@@ -150,6 +150,14 @@ def _images_root(value):
     return root
 
 
+def nix_image(path):
+    """Only the builder's immutable NixOS disk output may be a store base."""
+    if not re.fullmatch(r'/nix/store/[a-z0-9]{32}-nixos-disk-image/[A-Za-z0-9_.-]+\.qcow2', str(path)):
+        return False
+    metadata = _no_symlinks(path).stat()
+    return stat.S_ISREG(metadata.st_mode) and metadata.st_uid == 0 and not metadata.st_mode & 0o222
+
+
 def _run_state(run, images_root=None):
     run = _no_symlinks(run)
     allowed = [ROOT / 'work/lab-runs', ROOT / 'work/windows/runs']
@@ -172,6 +180,13 @@ def _run_state(run, images_root=None):
     if not isinstance(identity, str) or not identity or not isinstance(base_name, str):
         raise CleanupError('Missing run or base identity')
     base = _no_symlinks(base_name)
+    if run.parent == allowed[0] and info.get('profile') == 'nixos-hyprland' and nix_image(base):
+        # Store paths are root-owned and may be hardlinked by auto-optimise-store.
+        # Only the overlay may be removed. Match its backing chain as usual.
+        with base.open('rb') as stream:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != info.get('golden_sha256'):
+                raise CleanupError('Store image differs from the recorded golden')
+        return run, disk, base, identity
     if not Path(base_name).is_absolute() or not base.is_relative_to(base_root):
         raise CleanupError('Recorded base is outside its canonical golden/base root')
     if run.parent == allowed[1]:
@@ -455,7 +470,8 @@ def _privileged_process_inventory(run, device, inode, lock_pid):
     # directory; -B writes no bytecode. No sudoers changes, prompts, installation, disk
     # opens or mutations.
     try:
-        result = subprocess.run(['sudo', '-n', '--', '/usr/bin/python3', '-I', '-B', '-c',
+        python = '/run/current-system/sw/bin/python3' if Path('/etc/NIXOS').is_file() else '/usr/bin/python3'
+        result = subprocess.run(['sudo', '-n', '--', python, '-I', '-B', '-c',
                                  _PRIVILEGED_PROBE, str(run), str(device), str(inode), str(lock_pid)],
                                 capture_output=True, text=True, timeout=15)
     except (OSError, subprocess.SubprocessError) as error:

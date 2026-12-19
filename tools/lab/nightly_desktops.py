@@ -64,7 +64,7 @@ UNSUPPORTED = {}
 STATUS_MARK = {'green': '🟢', 'red': '🔴', 'not_run': '⚪', 'unsupported': '➖'}
 STABLE_TAG = re.compile(r'v\d{2}\.\d{3,4}\.\d+')
 TAG = re.compile(r'v\d{2}\.\d{3,4}\.\d+-nightly')
-HOSTS = ('m74', 'd69', 'k72', 'aurora-amd', 'f44')
+HOSTS = ('m74', 'd69', 'k72', 'aurora-amd', 'f44', 'nixos66')
 MAX_ROWS = 2  # Per builder, run in turn; each row is about half an hour.
 # The worker budget includes checkout verification, await_host and setup. Leave
 # fifteen minutes for retirement/lease cleanup before the controller's limit.
@@ -355,7 +355,7 @@ def release_assets(github, tag, out, rows, *, release=None):
     """Download the published bytes; every selected package must match SHA256SUMS."""
     out.mkdir(mode=0o700)
     version = tag[1:]
-    assets = {f'putgd-{version}-{row["asset"]}' for row in rows}
+    assets = {f'putgd-{version}-{row["asset"]}' for row in rows if row.get("package") != "nix"}
     for name in sorted(assets | {'SHA256SUMS', 'release-builds.json'}):
         if release is not None:
             matches = [a for a in release['assets'] if a['name'] == name]
@@ -1247,6 +1247,26 @@ def lease(host, session, out, *, reservation=None):
                 raise
 
 
+def nixos_image(row, out):
+    """Build only the VM image on the host. Nix reuses an unchanged store output."""
+    from tools.lab import overlay_cleanup
+    command([sys.executable, 'tools/lab/desktop_lock.py', 'guard'])
+    public = Path(str(private_file(row['bootstrapKey']))+'.pub').read_text().strip()
+    if not re.fullmatch(r'ssh-ed25519 [A-Za-z0-9+/]{68}(?: [^\r\n]*)?', public):
+        raise NotRun('NixOS guest bootstrap public key missing or malformed')
+    # The symlink is a GC root. Replacing it releases the previous image for
+    # the builder's weekly GC after the earlier guest has been retired.
+    result = Path.home()/'putgd-lab/nixos-hyprland-image'
+    command(['nice', '-n', '10', 'nix', 'build', '--max-jobs', '1', '--cores', '4',
+             '--impure', '--file', 'tools/lab/nixos66/nightly-image.nix',
+             '--argstr', 'bootstrapPublicKey', public, '--out-link', result],
+            log=out/'image-build.log', timeout=1800)
+    images = list(result.resolve(strict=True).glob('*.qcow2'))
+    if len(images) != 1 or not overlay_cleanup.nix_image(images[0]):
+        raise NotRun('NixOS image is not a single immutable store disk')
+    return str(images[0])
+
+
 def preflight(config, row):
     from tools.lab import lab
     if not Path(row['golden']).is_file():
@@ -1616,6 +1636,15 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
         try:
             with recovery_deadline():
                 recover_stale_guest(config, rowout)
+            if row['profile'] == 'nixos-hyprland':
+                if host != 'nixos66' or row['package'] not in ('nix', 'appimage'):
+                    raise NotRun('NixOS image requires nixos66 and a published package')
+                from tools.lab import nightly_nix
+                row = dict(row, golden=nixos_image(row, rowout))
+            if row['package'] == 'nix':
+                if row['profile'] != 'nixos-hyprland':
+                    raise NotRun('Nix package requires the NixOS guest')
+                output = nightly_nix.published_path(tag, deadline)
             record['waitSeconds'] = round(await_host(config, rowout, row, worker_deadline=deadline), 3)
             with lease(host, session, rowout, reservation=reservation) as lease_errors:
                 try:
@@ -1625,31 +1654,40 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                     command([sys.executable, 'tools/diagnostics/check_socket_paths.py', '--socket',
                              run/'qmp.sock', run/'vnc.sock', '/dev/shm/nd/runtime/putgd/session.sock'],
                             log=rowout/'sockets.json')
-                    # Remap an existing authenticated pin, never scan/trust a new key.
-                    pins = Path(row['knownHosts']).read_text().splitlines()
-                    key = next(' '.join(p.split()[1:3]) for p in pins if ' ssh-ed25519 ' in p)
-                    known = rowout/'known_hosts'
                     ssh_port = config.get('sshPort', 22446)
                     vnc_display = config.get('vncDisplay', 46)
-                    known.write_text(f'[127.0.0.1]:{ssh_port} '+key+'\n')
+                    pin_args = []
+                    if row['profile'] != 'nixos-hyprland':
+                        # Remap an authenticated pin. The NixOS guest sends a
+                        # fresh key over its private serial port instead.
+                        pins = Path(row['knownHosts']).read_text().splitlines()
+                        key = next(' '.join(p.split()[1:3]) for p in pins if ' ssh-ed25519 ' in p)
+                        known = rowout/'known_hosts'
+                        known.write_text(f'[127.0.0.1]:{ssh_port} '+key+'\n')
+                        pin_args = ['--known-hosts', known]
                     command([sys.executable, 'tools/lab/lab.py', 'launch', '--profile', row['profile'],
                         '--golden', row['golden'], '--run', run, '--bootstrap-key', row['bootstrapKey'],
-                        '--known-hosts', known, '--ssh-port', str(ssh_port), '--vnc-display', str(vnc_display), '--timeout', '420'],
+                        *pin_args, '--ssh-port', str(ssh_port), '--vnc-display', str(vnc_display), '--timeout', '420'],
                         log=rowout/'launch.log', timeout=600)
                     hold_package_updates(run, rowout)
-                    package = package_path(artifacts, tag, row, identity)
-                    if digest(package) != identity['packages'][package.name]:
-                        raise RuntimeError('worker package checksum mismatch')
-                    if row['package'] == 'rpm':
-                        install_rpm(run, package, rowout)
+                    if row['package'] == 'nix':
+                        receipt = nightly_nix.install(run, output, identity['gitCommit'])
+                        save(rowout/'substitution.json', receipt)
+                        record.update(narHash=receipt['narHash'], storePath=receipt['installedPath'])
                     else:
-                        command([sys.executable, 'tools/lab/lab.py', 'install', '--run', run,
-                            '--appimage' if row['package'] == 'appimage' else '--deb', package],
-                            log=rowout/'install.log', timeout=1600)
+                        package = package_path(artifacts, tag, row, identity)
+                        if digest(package) != identity['packages'][package.name]:
+                            raise RuntimeError('worker package checksum mismatch')
+                        if row['package'] == 'rpm':
+                            install_rpm(run, package, rowout)
+                        else:
+                            command([sys.executable, 'tools/lab/lab.py', 'install', '--run', run,
+                                '--appimage' if row['package'] == 'appimage' else '--deb', package],
+                                log=rowout/'install.log', timeout=1600)
+                        record['packageSha256'] = digest(package)
                     profiles = prepare(run, row, rowout)
                     save(rowout/'identity.json', dict(lab.state(run), driver=identity['driver']))
-                    record.update(runId=lab.state(run)['id'], goldenSha256=lab.state(run)['golden_sha256'],
-                                  packageSha256=digest(package))
+                    record.update(runId=lab.state(run)['id'], goldenSha256=lab.state(run)['golden_sha256'])
                     record['setupSeconds'] = round(time.monotonic()-setup_started, 3)
                     env = dict(os.environ, PUTGD_TIER1_SESSION=session, HOME=str(Path.home().resolve()))
                     keyring_ready = False
@@ -1933,7 +1971,7 @@ def publish(github, result, out, *, previous=None):
                                          for a in value.get('attempts', [])]
         receipt = dict(desktop=row['desktop'], host=row['host'], release=result['release'],
             build=result['build'], cells=compact, evidence=row['evidence'],
-            identity={k:row.get(k) for k in ('profile','driver','session','runId','goldenSha256','packageSha256')},
+            identity={k:row.get(k) for k in ('profile','driver','session','runId','goldenSha256','packageSha256','narHash','storePath')},
             seconds=row.get('totalSeconds', row.get('seconds')), waitSeconds=row.get('waitSeconds', 0),
             attachments=row['evidence']+'/attachments.tgz', notRunReason=row.get('notRunReason'))
         if row.get('hostBlockedNights'):
@@ -2237,10 +2275,20 @@ def controller(args, config, *, local_workers=None):
         if tested_release(done) and not args.now and not stable_draft:
             print('Already tested '+tag)
             return
-        if set(config['builders']) != set(HOSTS) or any(not 1 <= len(b['rows']) <= MAX_ROWS
+        if set(config['builders']) not in (set(HOSTS), set(HOSTS)-{'nixos66'}) or any(not 1 <= len(b['rows']) <= MAX_ROWS
                                                         for b in config['builders'].values()):
-            raise RuntimeError('configure one to '+str(MAX_ROWS)+' desktops on each of the five builders')
-        builders = selected_builders(config['builders'], args.desktops)
+            raise RuntimeError('configure one to '+str(MAX_ROWS)+' desktops on each configured builder')
+        configured = dict(config['builders'])
+        if stable_draft:
+            # Stable paths only enter Cachix on publication, after draft acceptance.
+            configured.pop('nixos66', None)
+        elif 'nixos66' in configured:
+            rows = configured['nixos66']['rows']
+            if ({row['package'] for row in rows} != {'nix', 'appimage'}
+                    or any(row['profile'] != 'nixos-hyprland' or row['desktop'] != 'nixos-hyprland-wayland'
+                           for row in rows)):
+                raise RuntimeError('nixos66 requires a Hyprland guest for each of the flake and AppImage')
+        builders = selected_builders(configured, args.desktops)
         previous = None
         if args.desktops and not stable_draft:
             marker = json.loads((state/'last-run.json').read_text())

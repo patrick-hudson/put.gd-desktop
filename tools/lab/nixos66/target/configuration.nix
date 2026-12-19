@@ -2,6 +2,9 @@
 # hardware-configuration.nix and boot.nix, written by the installer.
 { pkgs, lib, ... }:
 {
+  imports = [ ./autostart.nix ];
+  programs.putgd.hyprlandAutostart.enable = true;
+  environment.etc."putgd/version-count-off".text = "";
   networking.hostName = "nixos66";
   networking.networkmanager.enable = true;
   time.timeZone = "America/Chicago";
@@ -15,7 +18,9 @@
     isNormalUser = true;
     description = "patrick";
     extraGroups = [ "wheel" "networkmanager" "kvm" "libvirtd" "video" "audio" "input" "render" ];
-    openssh.authorizedKeys.keyFiles = [ ./authorized_key.pub ];
+    # Provisioned separately on builders that participate in nightly checks.
+    openssh.authorizedKeys.keyFiles = [ ./authorized_key.pub ]
+      ++ lib.optional (builtins.pathExists ./nightly_key.pub) ./nightly_key.pub;
   };
   security.sudo.wheelNeedsPassword = false;
 
@@ -81,7 +86,7 @@
   '';
 
   environment.systemPackages = with pkgs; [
-    git vim curl wget rsync jq file tmux htop btop fastfetch python3 socat
+    git vim curl wget rsync jq file tmux htop btop fastfetch (python3.withPackages (p: [ p.pillow ])) socat
     pciutils usbutils lsof psmisc efibootmgr
     # Hyprland session basics; wayvnc serves the desktop to the wall.
     kitty wofi waybar mako swaybg pavucontrol grim slurp wl-clipboard wayvnc hyprpolkitagent
