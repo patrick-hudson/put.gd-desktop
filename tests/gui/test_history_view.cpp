@@ -98,7 +98,11 @@ private slots:
   PUTGD_TRY_VERIFY(!result.isEmpty());
   QCOMPARE(result["leftOut"].toArray().size(),1);
   QCOMPARE(result["leftOut"].toArray().first().toObject()["reason"].toString(),QString("local_moved"));
-  QVERIFY(notice->isVisible());
+  // The notice shows in History's floating feedback layer, which places and
+  // shows itself on the next event-loop turn (Ui::floatingFeedback), so the
+  // reply can arrive before the banner is on screen.
+  QVERIFY(!view.historyState()["errorNotice"].toObject().isEmpty());
+  PUTGD_TRY_VERIFY(notice->isVisible());
   QCOMPARE(notice->text(),QString("Nothing to add. sample.png (local copy moved or changed)."));
  }
  void errorFactsKeepOpaqueMessagesAndSeparateAlbumAdvice(){
