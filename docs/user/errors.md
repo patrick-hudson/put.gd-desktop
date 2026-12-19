@@ -23,6 +23,7 @@ filenames, history URLs, authorization values or credential references.
 | `operation_settling` | "Previous attempt is still finishing. Wait a moment and try again." The attempt has finished but is still recording its result (its link copy, for example), and nothing was queued. Try again once `operation.inspect` for the same operation ID no longer shows `settling: true` (`operation.recent` is a bounded list, and a newer operation can push this one out of it while it still settles); History hides **Retry upload**, **Retry local save** and **Finish share link** until then. The new retry faces the usual checks |
 | `retry_would_upload` | Finish share link (a retry with `scope` `sharing`) only makes links, and a file of this upload still needs its upload (`details.itemId`). Select **Retry upload**, which finishes the links too |
 | `provider_unavailable` | Restore the adapter/credential access for the recorded destination |
+| `keychain_unavailable` (Proton Drive, `details.locked: true`) | "Your system keychain is locked, so put.gd can't read the saved Proton session. Unlock the keychain and try again. If Proton still asks you to sign in, reconnect the account." The keychain's default collection is locked. Your saved session is still in it. Unlock the keychain, then select **Retry upload** or check again. Reconnect only if Proton still asks you to sign in |
 | `unsupported_capability` | Choose a provider/policy that supports the required safeguards |
 | `existence_unknown`, `collision_exhausted`, `precondition_changed` | Inspect the saved candidate and retry deliberately |
 | `history_io` | put.gd could not read or write its History database (a full disk, an I/O error). Free disk space and try again. If History couldn't save an upload's result, put.gd says once "Couldn't save recent items to History. Restart put.gd to finish saving them." (when notifications are on). Until the restart, that upload's row may be out of date (a later successful save can still update it), and retrying it answers `history_io` either way. After it, History shows what put.gd could establish. The **Upload** line in the file's details may read "Upload status unknown", and **Retry upload** checks with the destination as usual. If a local save made its file but couldn't record it, the copy may already be in your folder: check there before saving again |
@@ -201,7 +202,7 @@ is final. `image_unavailable` means History's Copy text has no retained local co
 for a source of text recognition means it holds no PNG, JPEG or clipboard image, and
 `source_unavailable` that a file could not be read.
 
-## GNOME 50 setup states
+## GNOME setup states
 
 For first-time GNOME setup, follow the login prompt. Each
 state below has its own step. These states report what's missing
@@ -214,7 +215,7 @@ helper). An older connected extension can still provide compatible actions. An a
 | `user_extensions_disabled` | `gnome_user_extensions_off` | Turn on **Extensions** in the Extensions app; put.gd's extension starts with them |
 | `disabled_by_user` | `gnome_extension_disabled` | Turn the put.gd extension on again in the Extensions app |
 | `foreign_user_copy` | `gnome_foreign_extension` | A copy put.gd didn't install is in your user extensions folder (by default `~/.local/share/gnome-shell/extensions/putgd@put.gd`). Remove it, start put.gd again, then log out and back in once, or turn that copy on yourself in the Extensions app |
-| `unsupported_shell` | `gnome_shell_unsupported` | This GNOME Shell isn't 50; use a supported session |
+| `unsupported_shell` | `gnome_shell_unsupported` | The extension supports GNOME 50 and 51, not this Shell. Check for a put.gd update, or use a supported session |
 | `settings_locked` | `gnome_settings_locked` | Your administrator has locked GNOME's extension list |
 | `settings_unavailable` | `gnome_settings_unavailable` | `gsettings` is missing or failed, or put.gd couldn't check which settings database GNOME uses (it reads that from the running `dconf-service`), so it changed nothing. The message gives the reason. Start put.gd from your GNOME session |
 | `install_failed` | `gnome_extension_install_failed` | A directory or file under `~/.local/share/gnome-shell/` isn't writable or can't be removed (`putgd --remove-gnome-extension` can also return this code). The message names it. Logging out won't help until that's fixed; then start put.gd again |

@@ -133,9 +133,9 @@ Hyprland hotkeys need the Lua configuration. For audio, enable PipeWire
 with PulseAudio compatibility. Unlock your desktop keyring before connecting
 a destination such as Proton Drive.
 
-## GNOME 50: log out once
+## GNOME: log out once
 
-On GNOME 50, put.gd's capture and hotkeys need a Shell extension that put.gd sets
+On GNOME 50 and 51, put.gd's capture and hotkeys need a Shell extension that put.gd sets
 up for you. After installing, whether by the one-line installer, a DEB or RPM, or an
 AppImage, start put.gd and log out and back in once when it asks, then start put.gd
 again unless you turned on Launch at login. There is nothing to run or download. If
