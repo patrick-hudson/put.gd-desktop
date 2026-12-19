@@ -5,6 +5,9 @@
 #include "core/ByteSize.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVariant>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -36,6 +39,20 @@
 
 namespace putgd {
 namespace {
+// Whether the desktop's Secret Service has its default collection, where the Proton session is
+// saved, locked. A locked collection hides its items from a search (oo7-daemon, the Secret
+// Service of Fedora 45, answers no match at all, and an autologin leaves its login collection
+// locked), so the helper finds no session and says authentication_required for an account that
+// is still connected. Asking the user to reconnect would save a second session beside the
+// hidden one; unlocking the keychain brings the first one back.
+bool defaultKeychainLocked() {
+ auto bus=QDBusConnection::sessionBus();
+ if(!bus.isConnected())return false;
+ auto get=QDBusMessage::createMethodCall("org.freedesktop.secrets","/org/freedesktop/secrets/aliases/default","org.freedesktop.DBus.Properties","Get");
+ get.setArguments({QStringLiteral("org.freedesktop.Secret.Collection"),QStringLiteral("Locked")});
+ const auto reply=bus.call(get,QDBus::Block,2000);
+ return reply.type()==QDBusMessage::ReplyMessage&&!reply.arguments().isEmpty()&&reply.arguments().first().value<QDBusVariant>().variant().toBool();
+}
 Error parseError(const QJsonObject& value) {auto code=value["code"].toString();if(code=="request_timeout")code="proton_request_timeout";return {code,value["message"].toString(),value["details"].toObject()};}
 bool nodeUid(const QString& value) {
  static const QRegularExpression pattern("^([A-Za-z0-9=_-]{88,108}|[A-Za-z0-9_-]{22})~([A-Za-z0-9=_-]{88,108}|[A-Za-z0-9_-]{22})$");
@@ -489,9 +506,13 @@ QJsonObject ProtonProvider::diagnostics() const {
 // it finds: an account that really is not connected answers as before, one helper later.
 QJsonObject ProtonProvider::call(const QString& method,const Destination& destination,QJsonObject params,Error& error,std::shared_ptr<std::atomic_bool> cancelled,SetupEvent event,bool* outcomeUncertain,std::function<void(const UploadProgress&)> progress) {
  auto result=callOnce(method,destination,params,error,cancelled,event,outcomeUncertain,progress);
- if(error.code!="session_unread")return result;
- error={};params["sessionRetry"]=true;
- return callOnce(method,destination,params,error,cancelled,event,outcomeUncertain,progress);
+ if(error.code=="session_unread"){
+  error={};params["sessionRetry"]=true;
+  result=callOnce(method,destination,params,error,cancelled,event,outcomeUncertain,progress);
+ }
+ if(error.code=="authentication_required"&&defaultKeychainLocked())
+  error={"keychain_unavailable",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
+ return result;
 }
 QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& destination,QJsonObject params,Error& error,std::shared_ptr<std::atomic_bool> cancelled,SetupEvent event,bool* outcomeUncertain,std::function<void(const UploadProgress&)> progress) {
  if(outcomeUncertain)*outcomeUncertain=false;

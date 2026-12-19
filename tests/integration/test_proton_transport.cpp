@@ -2,6 +2,7 @@
 #include "fixtures/Waits.h"
 #include "storage/proton/ProtonProvider.h"
 #include <QCryptographicHash>
+#include <QDBusConnection>
 #include <QDir>
 #include <QFile>
 #include <QLockFile>
@@ -12,6 +13,14 @@
 #include <cerrno>
 #include <QFileInfo>
 using namespace putgd;
+// The default collection of a Secret Service on the test's private bus.
+class LockedCollection:public QObject {
+ Q_OBJECT
+ Q_CLASSINFO("D-Bus Interface","org.freedesktop.Secret.Collection")
+ Q_PROPERTY(bool Locked READ locked)
+public:
+ bool locked()const{return true;}
+};
 class ProtonTransportTest:public QObject {
  Q_OBJECT
  static Destination destination(const QString& fixture="auth") {
@@ -35,6 +44,20 @@ private slots:
   const auto r=upload(provider,d);QCOMPARE(r.status,status);QCOMPARE(r.error.code,error);
   ShareRequest req;req.id="synthetic-share";req.action="create";req.receipt.destination=d;ShareResult sharing;
   provider.share(req,[](const QJsonObject&,auto ack){ack({});},[&](ShareResult r){sharing=r;});QCOMPARE(sharing.status,status);QCOMPARE(sharing.error.code,error);QCOMPARE(provider.diagnostics()["activeHelpers"].toInt(),0);
+ }
+ // A helper that finds no session while the keychain's default collection is locked was hidden
+ // the session, not signed out: the user is told to unlock, not to reconnect.
+ void lockedKeychainIsNotSignedOut(){
+  auto bus=QDBusConnection::sessionBus();QVERIFY(bus.isConnected());
+  LockedCollection collection;
+  QVERIFY(bus.registerObject("/org/freedesktop/secrets/aliases/default",&collection,QDBusConnection::ExportAllProperties));
+  QVERIFY(bus.registerService("org.freedesktop.secrets"));
+  ProtonProvider provider;
+  auto r=upload(provider,destination("auth"));
+  QCOMPARE(r.status,QString("failed"));QCOMPARE(r.error.code,QString("keychain_unavailable"));QVERIFY(r.error.details["locked"].toBool());
+  QVERIFY(bus.unregisterService("org.freedesktop.secrets"));bus.unregisterObject("/org/freedesktop/secrets/aliases/default");
+  r=upload(provider,destination("auth"));
+  QCOMPARE(r.error.code,QString("authentication_required"));
  }
  void invalidOrUnboundedProgressIsUnknown_data(){
   QTest::addColumn<QString>("fixture");QTest::addColumn<int>("timeoutMs");

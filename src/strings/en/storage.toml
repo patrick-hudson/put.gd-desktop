@@ -6296,6 +6296,10 @@ context = "Upload feedback for users and agents from S3 file transfers."
 text = "This upload's record is missing the identity details put.gd needs to delete it safely."
 context = "Deletion feedback for users and agents from S3 file transfers."
 
+[storage.proton_provider.keychain_locked]
+text = "The system keychain is locked, so put.gd can't read your Proton session. Unlock it, for example by logging in with your password, and try again. You don't need to reconnect."
+context = "User feedback and command results for Proton Drive destination actions. Shown when the helper found no saved session and the desktop keychain's default collection is locked."
+
 [storage.proton_provider.deadline_file]
 text = "Proton Drive didn't finish within the %{seconds}-second Request deadline, so the file may already be in Proton Drive. Check there before retrying, or raise Request deadline in Advanced link settings."
 params = {seconds = "string"}
