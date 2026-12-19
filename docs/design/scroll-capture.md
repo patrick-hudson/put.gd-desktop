@@ -1317,9 +1317,10 @@ or for Done. The resident refuses a result that breaks these promises:
 `top_not_reached` without `topReached: false`; `lost_track` without `endedLost`;
 `truncated` other than the table says; no frame placed.
 
-`height_cap`, `top_not_reached` and `lost_track` raise a warning notification (titled
+`height_cap`, `top_not_reached` and `lost_track` raise a warning notification while
+**Show desktop notifications** is on in Settings (titled
 **Scrolling capture stopped** for `height_cap` and **Scrolling capture incomplete** for the
-other two) and put a note on the History row: "Stopped
+other two), and always put a note on the History row: "Stopped
 at 30,000 px. The page continues below.", "Could not reach the top of the page. The image
 starts partway down." and "Lost track of the page before finishing. The image ends where
 it last matched." The idle bound puts "Finished by itself after 10 minutes without
@@ -1339,7 +1340,7 @@ desktop refused the input or the stream ended), `encoding_failed` or `input_exce
 (the spool or the PNG). The codes and what to do are in
 [errors](../user/errors.md#scrolling-capture).
 
-A positive `foundAgain` adds a History note and, when there is no other warning, the notice `scroll_found_again`, titled **Scrolling capture may have gaps**: "Lost track of the page once while scrolling. Check the image for missing sections." For more than one it says "N times" instead of "once". The sentence is appended when another note exists; `endReason` and `truncated` stay unchanged. An existing warning keeps its notice kind.
+A positive `foundAgain` adds a History note and, when there is no other warning and notifications are on, the notice `scroll_found_again`, titled **Scrolling capture may have gaps**: "Lost track of the page once while scrolling. Check the image for missing sections." For more than one it says "N times" instead of "once". The sentence is appended when another note exists; `endReason` and `truncated` stay unchanged. An existing warning keeps its notice kind.
 
 ## Known limits
 
@@ -1472,8 +1473,9 @@ A positive `foundAgain` adds a History note and, when there is no other warning,
   bar and the side margins, so a pinned header and footer do not count). Auto-scroll stops
   there: frames with nothing on them show no movement, so its steps look still, though the
   wheel may still be moving the page. It does not call that the end of the page: the capture
-  ends `done` with `reachedEnd: false`, and the resident shows the note "Auto-scroll stopped
-  where the page showed nothing" in a notice, in History and in the result. Your own
+  ends `done` with `reachedEnd: false`, and the resident puts the note "Auto-scroll stopped
+  where the page showed nothing" in History and in the result, and in a notice while
+  **Show desktop notifications** is on in Settings. Your own
   scrolling past it leaves the page where the tracker cannot place it (lost) until you
   scroll back. Including the scrollbar does not help: the tracker leaves the
   side margins out of its vote.
