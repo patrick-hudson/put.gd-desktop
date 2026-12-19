@@ -40,10 +40,12 @@ def secret_service(run=subprocess.run):
             return None
         return result.stdout.strip() if result.returncode == 0 else None
     destination = os.environ.get('SECRET_SERVICE_BUS_NAME', 'org.freedesktop.secrets')
-    owner = call('status', destination)
-    provider = next((line.split('=', 1)[1] for line in (owner or '').splitlines() if line.startswith('Comm=')), None)
+    # ReadAlias first: a method call D-Bus-activates a daemon that isn't running yet, and busctl
+    # status never does, so asking for the owner first reads none on a fresh login or guest.
     alias = call('call', destination, '/org/freedesktop/secrets', 'org.freedesktop.Secret.Service',
                  'ReadAlias', 's', 'default')
+    owner = call('status', destination)
+    provider = next((line.split('=', 1)[1] for line in (owner or '').splitlines() if line.startswith('Comm=')), None)
     path = alias.split('"')[1] if alias and '"' in alias else '/'
     if path == '/':
         return {'provider': provider, 'default': None, 'locked': None}

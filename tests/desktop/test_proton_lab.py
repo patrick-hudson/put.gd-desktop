@@ -1157,6 +1157,19 @@ class Oo7LabKeyring(unittest.TestCase):
             with self.assertRaisesRegex(proton.keyrings.KeyringFailure, 'unknown'):
                 proton.keyrings.lab_keyring()
 
+    def test_read_alias_activates_the_daemon_before_the_owner_is_read(self):
+        # busctl status never activates a service; a daemon not yet running answers only after ReadAlias.
+        running = []
+
+        def run(command, **_):
+            if 'ReadAlias' in command:
+                running.append(True)
+                return subprocess.CompletedProcess(command, 0, 'o "/"\n', '')
+            if command[2] == 'status':
+                return subprocess.CompletedProcess(command, 0, 'Comm=oo7-daemon\n' if running else '', '')
+            return subprocess.CompletedProcess(command, 1, '', '')
+        self.assertEqual(proton.keyrings.secret_service(run)['provider'], 'oo7-daemon')
+
 
 if __name__ == '__main__':
     unittest.main()
