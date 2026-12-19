@@ -127,7 +127,8 @@ lost the page and found it again (`foundAgain`), rows may be missing there, so c
 had lost the page: the image ends where it last found it) and `top_not_reached` (the way
 to the top could not reach the top, so the image starts partway down) are marked
 `truncated`, with a warning and a note in History. Losing the page no longer ends a
-capture: scroll back a little and it finds its place again.
+capture: scroll back a little and it finds its place again. At a fractional display scale
+scrolling back can't find the page, so select **Done** to keep the image.
 
 | Code | `details` | User action |
 |---|---|---|
