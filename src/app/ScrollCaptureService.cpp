@@ -34,6 +34,9 @@ QJsonObject ScrollCaptureService::capabilities()const{
  return c;
 }
 void ScrollCaptureService::update(QString state){
+ // From the start of a capture, before its first progress: nothing is lost
+ // yet and the bar offers Auto-scroll (#2708).
+ if(state=="capturing"&&!view_.contains("autoScrollAvailable")){view_["autoScrollAvailable"]=true;view_["lostForGood"]=false;}
  if(shell_&&view_.contains("rect")&&(state=="capturing"||state=="ready")){
   const QJsonObject frame{{"rect",view_["rect"]},{"kind","region"},{"state",state=="capturing"?"recording":"ready"},{"pid",double(backend_->processId(id_))}};
   if(frame!=shownFrame_){shownFrame_=frame;shell_->showFrame(frame,[](Error,QJsonObject){});}
@@ -159,7 +162,11 @@ void ScrollCaptureService::event(QJsonObject e){if(e.value("id")!=id_||id_.isEmp
  // The helper asks for the Shell's pointer watch for the length of an auto-scroll, and gives it up (#1531).
  else if(type=="pointerWatch"){if(!shell_||!shell_->watchesPointer())return;if(!e["on"].toBool()){shell_->unwatchPointer();return;}
   QPointer<ScrollCaptureService> g(this);const auto id=id_;
-  shell_->watchPointer([g,id](QJsonObject at){if(!g||g->id_!=id||g->cancelling_)return;g->backend_->control(id,"pointer",at,[](Error,QJsonObject){});});}else if(type=="progress"){for(auto i=e.begin();i!=e.end();++i)if(i.key()!="paused"&&i.key()!="pausedBy"&&i.key()!="state"&&i.key()!="picture"&&i.key()!="serial")view_[i.key()]=i.value();
+  shell_->watchPointer([g,id](QJsonObject at){if(!g||g->id_!=id||g->cancelling_)return;g->backend_->control(id,"pointer",at,[](Error,QJsonObject){});});}else if(type=="progress"){
+  // Stopping: a progress already on its way says nothing about this capture any more, and
+  // would put the view back to capturing with Auto-scroll on offer.
+  if(pending_=="stop"||view_["state"]=="finishing")return;
+  for(auto i=e.begin();i!=e.end();++i)if(i.key()!="paused"&&i.key()!="pausedBy"&&i.key()!="state"&&i.key()!="picture"&&i.key()!="serial")view_[i.key()]=i.value();
   // What the bar says, as one word: waiting, following, lost, scrollingToTop, autoScrolling, paused, resuming.
   if(e["state"].isString())view_["activity"]=e["state"];paused(e);update("capturing");}}
 // #1515: who turns the page ("user", "putgd"), and why auto-scroll handed the

@@ -821,9 +821,6 @@ void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
     // Escape on X11 is Done: the image so far is kept.
     if (surfaceMode() == SurfaceMode::X11) escape_.start([this] { if (state_ == State::Capturing && !stopRequested_ && !cancelRequested_) stop([](Error, QJsonObject) {}); });
     reply({}, {{"state", "capturing"}, {"rect", rectJson(rect_)}});
-    // The view has lostForGood and autoScrollAvailable from the start, not
-    // only from the first frame's progress.
-    emitProgress();
 }
 
 void ScrollCapture::stop(Reply reply) {
