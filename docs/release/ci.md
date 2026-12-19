@@ -854,7 +854,9 @@ up. Each run does this:
    It never takes the quiet lease, which is for timing runs only
    ([quiet leases](../lab/remote-builders.md#quiet-leases-for-timing-runs)):
    holding it would make other sessions' lab helpers on k72 refuse. Every
-   child runs under `nice -n 10 ionice -c 3`, with at most 4 jobs. After the
+   build and test step runs under `nice -n 10 ionice -c 3`, with at most 4
+   jobs. The busy loops run at nice 19 with idle I/O (`--hog-nice 19`), so
+   another session's build on k72 wins the CPU over them. After the
    build, before the tests start, it checks the desktop lock, the quiet lease,
    the other suites and the load again.
 2. **It fetches `origin/nightly`** into its own tree, `~/work/put.gd-stress`,
@@ -863,7 +865,7 @@ up. Each run does this:
    disk lacks the reserve from [lab-storage.md](../lab/lab-storage.md): 10 GiB plus
    the build.
 3. **It runs the tests:** `stress_suite.py --iterations 10 --hogs 4
-   --time-scale 3 -- --preset dev -L integration --parallel 4
+   --hog-nice 19 --time-scale 3 -- --preset dev -L integration --parallel 4
    --resource-spec-file tools/ci/ctest-resources.json`.
 4. **It writes the results** to `~/work/flake-stress/weekly-DATE/` on k72:
    `ledger.json`, `summary.md`, each iteration's JUnit and log, `build.log`,

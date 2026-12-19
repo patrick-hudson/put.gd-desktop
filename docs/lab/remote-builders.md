@@ -1482,7 +1482,7 @@ lab desktop needs the same treatment.
   build, and more after a fresh clone (the first full build took 10 minutes).
   Don't start another full suite on k72 then.
 - The lane takes no quiet lease. It runs at `nice -n 10` with idle I/O, the build
-  at `-j3` and `ctest --parallel 4`, plus the stress suite's 4 busy loops. Before you
+  at `-j3` and `ctest --parallel 4`, plus the stress suite's 4 busy loops at nice 19. Before you
   time anything on k72 on a Sunday morning, check for it as above and pick another
   host while it runs.
 - To keep the run away from a timing run, hold the k72 quiet lease
