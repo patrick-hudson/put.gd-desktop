@@ -412,7 +412,7 @@ void Matcher::depth(const Features& A, const Features& B) const {
 // unmasked curve's own over cells left out as 0. Each frame's transforms are
 // built once, when it comes in, and serve again while it is the reference;
 // one inverse transform gives the sum (real part) and the count (imaginary).
-bool Matcher::maskedDepth(const Features& A, const Features& B, const Mask& mask) const {
+bool Matcher::maskedDepth(const Features& A, const Features& B, const Mask& mask, int minOverlap) const {
   const size_t cells = size_t(B.h) * size_t(B.cf);
   const uint64_t ka = maskKey(mask.a, cells), kb = maskKey(mask.b, cells);
   if (!ka && !kb) return false;
@@ -463,11 +463,31 @@ bool Matcher::maskedDepth(const Features& A, const Features& B, const Mask& mask
     }
   }
   fftFor(N).run(work_.data(), true);
+  // An offset is thin when the cells both frames keep add up to less than
+  // the overlap the unmasked curve needs: minOverlap rows of every column
+  // some cell of both frames keeps. A thin offset stays on the curve, where
+  // it can still be the rival that refuses a frame, but match() never places
+  // a frame on it: a far offset whose overlap lies mostly under the bar ranks
+  // on a sliver of rows, and on a repeating page or a torn frame a sliver
+  // fits exactly (#2708: Plasma at 125%, a sliver of 27 rows placed a frame
+  // 973 rows off).
+  int live = 0;
+  for (int c = 0; c < S; ++c) {
+    bool a = false, b = false;
+    for (int y = 0; y < H && !(a && b); ++y) {
+      a = a || A.masked.kept[size_t(y) * S + c];
+      b = b || B.masked.kept[size_t(y) * S + c];
+    }
+    live += a && b;
+  }
+  const double need = std::max(1.0, double(minOverlap) * live);
   msd_.assign(size_t(2 * H - 1), 1e30);
+  thin_.assign(size_t(2 * H - 1), 1);
   for (int s = -(H - 1); s <= H - 1; ++s) {
     const cd v = work_[size_t(((s % N) + N) % N)];
     const double n = std::round(v.imag());
     if (n >= 1) msd_[size_t(s + H - 1)] = std::max(0.0, v.real()) / n;
+    thin_[size_t(s + H - 1)] = n < need;
   }
   return true;
 }
@@ -552,7 +572,8 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
   // moves, and its mismatch, divided by the overlap, costs a long move the
   // most. Left in, it ranked a pixel-exact far offset of a repeating page
   // out of the candidates (#2708, frame 725 of run 6).
-  if (!maskedDepth(A, B, mask)) depth(A, B);
+  thin_.clear();
+  if (!maskedDepth(A, B, mask, minOverlap)) depth(A, B);
   const auto D = [&](int s) { return s >= -(H - 1) && s <= H - 1 ? msd_[size_t(s + H - 1)] : 1e30; };
   std::vector<int> minima;
   for (int s = -feasible; s <= feasible; ++s) {
@@ -710,6 +731,15 @@ Match Matcher::match(const Features& A, const Features& B, const Mask& mask, boo
       continue;
     M.rival = r.rms;
     return refuse("rival offset");
+  }
+  // A frame is never placed on a thin offset (see maskedDepth()).
+  if (!thin_.empty()) {
+    const int s0 = int(std::floor(best.pos)), s1 = int(std::ceil(best.pos));
+    const auto thin = [&](int s) { return s <= -H || s >= H || thin_[size_t(s + H - 1)]; };
+    if (thin(s0) || thin(s1)) {
+      M.rival = rivalBest;
+      return refuse("thin overlap");
+    }
   }
   M.rival = rivalBest;
   double pos = best.pos;

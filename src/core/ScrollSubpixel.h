@@ -132,7 +132,7 @@ class Matcher {
   // D(s), the mean squared difference of the screen cells at every offset,
   // into msd_. Masked: only cells neither mask leaves out count.
   void depth(const Features& a, const Features& b) const;
-  bool maskedDepth(const Features& a, const Features& b, const Mask& mask) const;
+  bool maskedDepth(const Features& a, const Features& b, const Mask& mask, int minOverlap) const;
   void buildMasked(const Features& f, const uint8_t* mask, uint64_t key) const;
   void buildSums(const Features& f, const std::vector<int>& groups, int count) const;
   Fft& fftFor(int n) const;
@@ -143,6 +143,9 @@ class Matcher {
   mutable std::unique_ptr<Fft> fft_;
   mutable std::vector<std::complex<double>> work_, product_;
   mutable std::vector<double> msd_, histSum_, histCount_;
+  // Offsets of the last masked curve whose kept overlap is too thin to place
+  // a frame on; empty for the unmasked curve.
+  mutable std::vector<uint8_t> thin_;
 };
 
 }  // namespace putgd::scroll::subpixel

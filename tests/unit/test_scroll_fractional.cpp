@@ -784,6 +784,38 @@ void testFarMoveUnderBar() {
   }
 }
 
+
+// A torn frame on a page that repeats: KWin sent a frame whose last rows show
+// the top of the previous frame (aurora, Plasma at 125%, #2708). Most of that
+// sliver lies under put.gd's still bar, so only a few rows of it are kept, and
+// they fit a move of nearly a whole frame exactly. Ranked on those few rows,
+// the far offset was placed and every later frame was stitched a frame off.
+// Here the page moves a fraction of a row with the bottom rows torn: the frame
+// is placed where the page is, or skipped, never on the sliver.
+void testTornSliverUnderBar() {
+  constexpr int H = 800, bx = 300, by = 700, bw = 480, bh = 80;
+  for (Content content : {Content::GtkRuler, Content::LabelsOnly}) {
+    const FracPage page = makeFracPage(content, kPageW, 200);
+    for (int tail : {88, 96, 104}) {
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas, page.options());
+      tracker.setExcluded({bx, by, bw, bh});
+      Buf a = page.frame(400, H);
+      Buf b = page.frameAtUnits((long long)page.num * 400 + 95, H);
+      std::copy(a.px.begin(), a.px.begin() + std::ptrdiff_t(tail) * a.w * 4, b.px.end() - std::ptrdiff_t(tail) * b.w * 4);
+      barOver(a, bx, by, bw, bh);
+      barOver(b, bx, by, bw, bh);
+      tracker.addFrame(a.view(), {}, 0);
+      const TrackResult r = tracker.addFrame(b.view(), {}, 700);
+      const double truth = 95.0 / page.den;
+      const std::string name = std::string(content == Content::GtkRuler ? "125% GTK ruler" : "125% labels-only ruler") +
+                               ", torn " + std::to_string(tail) + " rows under the bar";
+      std::printf("%-48s %s %s %lld (true %.2f)\n", name.c_str(), toString(r.status), toString(r.reason), r.position, truth);
+      check(name + ": not placed on the sliver", r.status != TrackStatus::Placed || std::fabs(double(r.position) - truth) <= 1.0);
+    }
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -807,6 +839,7 @@ int main() {
   testBeyondOverlapNearRepeat();
   testOffLatticeKeepsEstimate();
   testFarMoveUnderBar();
+  testTornSliverUnderBar();
   if (g_fail) return 1;
   std::puts("PASS scroll_fractional_contract");
   return 0;
