@@ -50,7 +50,7 @@ class Workflows(unittest.TestCase):
 
     def test_nix_cache_writes_only_after_publication(self):
         action = (ROOT / '.github/actions/nix-build/action.yml').read_text()
-        self.assertIn("--no-link --print-out-paths 'nixpkgs#cachix^bin'", action)
+        self.assertIn('--no-link --print-out-paths nixpkgs#cachix)', action)
         self.assertIn('echo "CACHIX_BIN=$client/bin/cachix" >> "$GITHUB_ENV"', action)
         self.assertNotIn('CACHIX_AUTH_TOKEN', workflow('ci.yml'))
         self.assertNotIn('nix', job(workflow('ci.yml'), 'ci').split('steps:', 1)[0])
@@ -84,8 +84,11 @@ echo "$MESSAGE" >&2
 exit "$STATUS"
 """)
             client.chmod(0o700)
-            for message, status, denied in [('OK', 0, False), ('HTTP 401', 1, True),
-                                            ('HTTP 403', 1, True), ('network error', 2, False)]:
+            for message, status, denied in [
+                ('OK', 0, False), ('HTTP 401', 1, True), ('HTTP/2 403', 1, True),
+                ('statusCode = 403', 1, True), ('no permissions to push', 1, True),
+                ('network error', 2, False), ('/nix/store/pkg-1.401.0 403.2 KiB\nHTTP 503', 1, False),
+            ]:
                 with self.subTest(message=message):
                     result = subprocess.run(
                         ['bash', ROOT / '.github/actions/nix-build/push.sh', 'putgd'],
@@ -94,8 +97,7 @@ exit "$STATUS"
                     self.assertEqual(result.returncode, status)
                     log = result.stdout + result.stderr
                     self.assertEqual('CACHIX_AUTH_TOKEN can write to putgd' in log, denied)
-                    if not denied:
-                        self.assertIn(message, log)
+                    self.assertIn(message, result.stderr if status else result.stdout)
 
     def test_every_action_is_pinned_to_a_full_commit(self):
         for path in [*WORKFLOWS.glob('*.yml'), *(ROOT / '.github/actions').rglob('action.yml')]:

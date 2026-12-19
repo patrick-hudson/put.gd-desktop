@@ -48,6 +48,13 @@ runs:
       run: |
         published=$(nix eval --raw --no-accept-flake-config --no-write-lock-file "github:$GITHUB_REPOSITORY/$TAG#putgd.outPath")
         test "$published" = "$(realpath "$RUNNER_TEMP/putgd-nix")"
-        client=$(nix build --inputs-from . --no-link --print-out-paths 'nixpkgs#cachix^bin')
-        "$client/bin/cachix" --version
-        echo "CACHIX_BIN=$client/bin/cachix" >> "$GITHUB_ENV"
+        outputs=$(nix build --inputs-from . --no-link --print-out-paths nixpkgs#cachix)
+        while IFS= read -r client; do
+          if [[ -n "$client" && -x "$client/bin/cachix" ]]; then
+            "$client/bin/cachix" --version
+            echo "CACHIX_BIN=$client/bin/cachix" >> "$GITHUB_ENV"
+            exit 0
+          fi
+        done <<< "$outputs"
+        echo "::error::No nixpkgs#cachix output contains an executable bin/cachix."
+        exit 1
