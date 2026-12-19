@@ -44,8 +44,8 @@ let
             script = "cat /etc/ssh/ssh_host_ed25519_key.pub > /dev/ttyS1";
           };
           nix.settings = {
-            extra-substituters = [ "https://patrick-hudson.cachix.org" ];
-            extra-trusted-public-keys = [ "patrick-hudson.cachix.org-1:sYwpWtPkGVY3vJcsb3dX4DceqZpOHaLHhATrfcZAASE=" ];
+            extra-substituters = [ "https://putgd.cachix.org" ];
+            extra-trusted-public-keys = [ "putgd.cachix.org-1:+oejJEmBvrMmbYFKuDmumlKjeWm3P3+AWiiFTr7Y0oI=" ];
             max-jobs = 0;
             builders = lib.mkForce "";
           };

@@ -25,6 +25,14 @@ STORE = '/nix/store/' + 'a' * 32 + '-putgd-' + COMMIT[:12]
 
 
 class PublishedFlake(unittest.TestCase):
+    def test_flake_and_guest_trust_the_same_cache(self):
+        self.assertEqual(nightly_nix.CACHE, 'https://putgd.cachix.org')
+        root = Path(__file__).resolve().parents[2]
+        for path in ('flake.nix', 'tools/lab/nixos66/nightly-image.nix'):
+            text = (root / path).read_text()
+            self.assertIn('extra-substituters = [ "' + nightly_nix.CACHE + '" ];', text)
+            self.assertIn('putgd.cachix.org-1:+oejJEmBvrMmbYFKuDmumlKjeWm3P3+AWiiFTr7Y0oI=', text)
+
     def test_requires_published_tag_and_exact_narinfo(self):
         with patch.object(subprocess, 'check_output', return_value=STORE) as evaluate, \
              patch('urllib.request.urlopen') as fetch:
@@ -46,8 +54,9 @@ class PublishedFlake(unittest.TestCase):
             self.assertEqual(request.get_header('User-agent'), 'putgd-nightly-desktops/1.0')
 
     def test_cold_signed_substitution_only(self):
-        signed = dict(narHash='sha256-example', signatures=['patrick-hudson.cachix.org-1:example'])
-        for override in (dict(ultimate=True), dict(signatures=[]), dict(narHash='wrong'), {}):
+        signed = dict(narHash='sha256-example', signatures=['putgd.cachix.org-1:example'])
+        for override in (dict(ultimate=True), dict(signatures=[]), dict(signatures=['other.cachix.org-1:example']),
+                         dict(narHash='wrong'), {}):
             with self.subTest(override=override), tempfile.TemporaryDirectory() as home:
                 root = Path(home)/'output'
                 profile = Path(home)/'.nix-profile'

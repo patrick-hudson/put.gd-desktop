@@ -3,8 +3,8 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
   nixConfig = {
-    extra-substituters = [ "https://patrick-hudson.cachix.org" ];
-    extra-trusted-public-keys = [ "patrick-hudson.cachix.org-1:sYwpWtPkGVY3vJcsb3dX4DceqZpOHaLHhATrfcZAASE=" ];
+    extra-substituters = [ "https://putgd.cachix.org" ];
+    extra-trusted-public-keys = [ "putgd.cachix.org-1:+oejJEmBvrMmbYFKuDmumlKjeWm3P3+AWiiFTr7Y0oI=" ];
   };
 
   outputs = { self, nixpkgs }:

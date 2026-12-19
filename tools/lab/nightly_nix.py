@@ -8,7 +8,7 @@ import time
 import urllib.error
 import urllib.request
 
-CACHE = 'https://patrick-hudson.cachix.org'
+CACHE = 'https://putgd.cachix.org'
 
 
 def published_path(tag, deadline):
@@ -64,7 +64,7 @@ def guest_install(ref, path, commit, cache):
     remote = json.loads(nix('path-info', '--json', '--json-format', '1', '--store', cache, path))[path]
     signatures = set(info.get('signatures', [])) & set(remote.get('signatures', []))
     if (info.get('ultimate') or info['narHash'] != remote['narHash']
-            or not any(s.startswith('patrick-hudson.cachix.org-1:') for s in signatures)):
+            or not any(s.startswith('putgd.cachix.org-1:') for s in signatures)):
         raise RuntimeError('no signed Cachix substitution')
     nix('profile', 'add', *flags, path)
     binary = Path.home()/'.nix-profile/bin/putgd'
