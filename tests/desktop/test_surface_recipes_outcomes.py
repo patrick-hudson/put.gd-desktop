@@ -4,10 +4,11 @@ import io
 import re
 from pathlib import Path
 import sys
-import tomllib
+import subprocess
+import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -71,6 +72,38 @@ class FileManagerUpload(unittest.TestCase):
         self.assertIsNone(ctx._popup)
 
 
+    def test_notice_is_the_tested_builds_catalog(self):
+        # #2685 reworded tray.copy.holds_last and a copied literal timed out on every desktop. The
+        # driver checkout runs ahead of the tag it tests, so the tag's wording counts, not HEAD's.
+        def catalog(holds_last):
+            return ('[tray.copy.links]\ntext = "%{count} links went."\n'
+                    '[tray.copy.holds_last]\ntext = "' + holds_last + '"\n')
+        with tempfile.TemporaryDirectory() as folder:
+            git = ['git', '-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+            subprocess.run([*git, 'init', '-q'], check=True)
+            path = Path(folder, outcomes.TRAY_CATALOG)
+            path.parent.mkdir(parents=True)
+            path.write_text(catalog('The tag says this.'))
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'tag'], check=True)
+            tag = subprocess.run([*git, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+            path.write_text(catalog('Nightly reworded it.'))
+            subprocess.run([*git, 'commit', '-qam', 'later'], check=True)
+            ctx = SimpleNamespace(call=Mock(return_value=dict(build=dict(gitCommit=tag))))
+            with patch.object(outcomes, 'CHECKOUT', Path(folder)):
+                self.assertEqual(outcomes.file_manager_notice(ctx), '3 links went. The tag says this.')
+                ctx.call.return_value = dict(build=dict(gitCommit='0' * 40))
+                with self.assertRaisesRegex(RecipeBlocked, 'has no string catalog'):
+                    outcomes.file_manager_notice(ctx)
+                ctx.call.return_value = dict(build={})
+                with self.assertRaisesRegex(RecipeBlocked, 'no exact commit'):
+                    outcomes.file_manager_notice(ctx)
+
+    def test_upload_waits_for_the_tested_builds_notice(self):
+        with patch.object(outcomes, 'file_manager_notice', return_value='3 links went. The tag says this.'):
+            notice = self.upload_case()
+        notice.assert_called_once_with(ANY, 'Upload complete', '3 links went. The tag says this.')
+
     def upload_case(self, *, notices=1):
         ctx = self.context()
         ctx.profile.update(file_manager={'process': 'nemo'}, guest='cinnamon-x11')
@@ -85,7 +118,7 @@ class FileManagerUpload(unittest.TestCase):
              patch.object(outcomes, '_file_manager_window', return_value=('role', 'fm-1.txt', {}, 'window')), \
              patch.object(outcomes, '_right_click_file') as right_click, patch.object(outcomes, '_click_menu_entry'), \
              patch.object(outcomes.history, '_new_operation', return_value=dict(id='operation')), \
-             patch.object(outcomes.tray, '_notice', return_value=dict(summary='Upload complete')), \
+             patch.object(outcomes.tray, '_notice', return_value=dict(summary='Upload complete')) as notice, \
              patch.object(outcomes.tray, '_drawn_notice'), \
              patch.object(outcomes, '_complete_files', return_value=details), \
              patch.object(outcomes, '_auto_copy_batch'), patch.object(outcomes, '_history_rows') as history, \
@@ -98,6 +131,7 @@ class FileManagerUpload(unittest.TestCase):
         self.assertEqual(right_click.call_args_list[0].kwargs, dict(select_all=True, scope=scope))
         # Closed first, so the History frame shows the rows.
         self.assertEqual(order.mock_calls, [call.stop('window'), call.history(ctx, details)])
+        return notice
 
 
     def files_case(self, *, items=3, records=3, digests=None):
