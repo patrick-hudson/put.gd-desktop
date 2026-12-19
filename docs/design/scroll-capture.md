@@ -89,7 +89,7 @@ The contract in `ScrollBackend.h`:
   session. Once a `cancel` is on its way it decides the end: see
   [Done and Cancel](#output-and-limits).
 - Events, each with the session id: `selected {rect}`; `progress {state, driver, paused,
-  pausedBy?, height, placed, skipped, steps, pixelsPerNotch}`; `finished` with the
+  pausedBy?, autoScrollAvailable, lostForGood, height, placed, skipped, steps, pixelsPerNotch}`; `finished` with the
   [result](#results-and-end-reasons); `cancelled`; `failed {error}`. After `finished`,
   `cancelled` or `failed` the helper injects nothing more for that id.
 - Deadlines: 10 s for the helper to start, 15 s per command, 30 s for `stop`. A capture
@@ -1123,7 +1123,8 @@ paused although nobody had scrolled
 back do not find the page. Each step back is judged on at least three frames and 2.5 s,
 because a lost tracker takes about a second per frame. It does the same after more than
 five ways back in a row that did not make the image grow. The bar then says **Auto-scroll
-lost the page** and **Scroll back a little**. Once you have scrolled back to where the image
+lost the page** and **Scroll back a little**, or **Select Done to keep the image** at a
+fractional scale, where scrolling back cannot find the page ([The bar](#the-bar)). Once you have scrolled back to where the image
 finds the page, it says **Found the page again** (`paused`, `pausedBy: lost`), and
 **Auto-scroll** carries on from there. The capture goes on following you each time.
 
@@ -1203,12 +1204,21 @@ region** (which is Done during a capture) are the controls.
 | --- | --- | --- |
 | `waiting` | Scroll the page | The finish hint (below) |
 | `following` | Following | The finish hint (below) |
-| `lost` | Lost the page (Auto-scroll lost the page, after it gave up) | Scroll back a little |
+| `lost` | Lost the page (Auto-scroll lost the page, after it gave up) | Scroll back a little; Select Done to keep the image when the tracker cannot recover by hand (below) |
 | `scrollingToTop` | Scrolling to the top… | Move the mouse to pause |
 | `autoScrolling` | Auto-scrolling | Move the mouse to pause |
 | `paused` | Paused (mouse moved) / Paused (scrolled) / Found the page again / Nothing scrolled here / Can’t check the pointer | Scroll, or select Auto-scroll / Scroll the page yourself |
 | `resuming` | Auto-scroll in a moment… | Let go of the mouse |
 | `finishing` | Saving… | |
+
+At a fractional scale the tracker refuses unhinted frames after a skip run, so scrolling back
+cannot find a lost page (`ScrollTracker::recoversByHand()` is false). The session
+reports `lostForGood` (lost, auto-scroll off, no recovery by hand) and the bar swaps "Scroll
+back a little" for "Select Done to keep the image". **Auto-scroll** is disabled in
+`resuming`, `finishing`, `ready` and in `lost` with auto-scroll off, at any scale, because the
+session does not start auto-scroll while lost; its tooltip then says "Not available while the
+page is lost". `ScrollBar::autoScrollAvailable` decides it for the bar and for the
+`autoScrollAvailable` field of `scroll.inspect`. The bar keeps one size across all of these.
 
 The finish hint names the keys the bar knows about (`finishKey`, one per line). With none it
 says "Select Done to finish", with one key "Select Done, or press %1", with two "Select Done,
