@@ -35,7 +35,9 @@ and rebuild with `sudo nixos-rebuild switch`.
 }
 ```
 
-Choose which revision to install. Use a revision that includes `flake.nix`.
+Check that your chosen revision includes `flake.nix`. Until the first stable
+release with the flake, choose a published nightly that includes it.
+The AppImage modules need the same flake input.
 
 - **Stable branch.** The command below follows `main`. A promotion advances
   `main` before we finish testing and publish the release. Installing or
