@@ -26,6 +26,9 @@ QMap<QString, QString> ownEnvironment() {
 }
 }
 void useBundledGStreamer() {
+#ifdef PUTGD_GSTREAMER_PLUGIN_PATH
+    qputenv("GST_PLUGIN_SYSTEM_PATH_1_0", PUTGD_GSTREAMER_PLUGIN_PATH);
+#endif
     const auto values = ownEnvironment();
     for (auto it = values.cbegin(); it != values.cend(); ++it) qputenv(it.key().toUtf8().constData(), it.value().toUtf8());
 }

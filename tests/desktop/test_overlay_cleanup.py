@@ -66,6 +66,12 @@ class ProcessInventory(unittest.TestCase):
             self.probe()
             privileged.assert_not_called()
 
+    def test_wrapped_qemu_still_owns_the_run(self):
+        (self.process / 'comm').write_text('.qemu-system-x8\n')
+        (self.process / 'cmdline').write_bytes(b'wrapper\0-drive\0file=' + bytes(self.disk))
+        with self.assertRaisesRegex(cleanup.CleanupError, 'still owns the run'):
+            self.probe()
+
     def test_foreign_and_root_holders_are_never_exempt(self):
         original = Path.stat
         for uid in (0, os.getuid() + 1):

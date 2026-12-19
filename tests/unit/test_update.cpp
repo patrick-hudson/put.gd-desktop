@@ -28,6 +28,8 @@ private slots:
   QTest::newRow("candidate follows stable")<<"0.1.1-rc.2"<<"fedora44"<<true<<"stable"<<true<<"";
   QTest::newRow("fedora 45 rpm")<<"0.1.1-nightly.588"<<"fedora45"<<true<<"nightly"<<true<<"";
   QTest::newRow("turned off at build")<<"0.1.1"<<"ubuntu24.04"<<false<<"stable"<<false<<"disabled_at_build";
+  QTest::newRow("Nix profile")<<"0.1.1"<<"nix"<<false<<"stable"<<false<<"nix_managed";
+  QTest::newRow("Nix cannot opt into the feed")<<"0.1.1-nightly.588"<<"nix"<<true<<"nightly"<<false<<"nix_managed";
   QTest::newRow("no package job")<<"0.1.1-nightly.588"<<""<<true<<"nightly"<<false<<"no_package";
   QTest::newRow("unknown package")<<"0.1.1"<<"arch"<<true<<"stable"<<false<<"no_package";
   QTest::newRow("development")<<"0.1.1-dev.430+g528fe444b0cb"<<"debian13"<<true<<""<<false<<"development_build";
@@ -80,6 +82,8 @@ private slots:
   QTest::newRow("numbered candidate")<<"26.1101.960-rc.1";
   QTest::newRow("numbered nightly")<<"26.1022.942-nightly.942";
   QTest::newRow("development")<<"26.1022.942-dev+g528fe444b0cb";
+  QTest::newRow("Nix development")<<"0.0.0-dev";
+  QTest::newRow("Nix revision")<<"0.0.0-dev+Nix.528fe444b0cb";
   QTest::newRow("tag prefix")<<"v26.1022.942";
   QTest::newRow("pre-#373 major other than 0")<<"1.10.0";
  }

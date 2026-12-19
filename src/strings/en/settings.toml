@@ -6436,6 +6436,10 @@ context = "Updates: before the commands that move a repository install to stable
 text = "Run these commands in a terminal to switch to nightly. Nightly builds update daily from the latest code."
 context = "Updates: before the commands that move a repository install to nightly."
 
+[settings.settings_window.nix_managed]
+text = "Update put.gd through your Nix profile or NixOS configuration."
+context = "Updates: a Nix installation only changes when the user updates the profile or system."
+
 [settings.settings_window.checks_disabled_at_build]
 text = "Update checks were turned off when this build was made, for example by a distribution's own package."
 context = "Updates: why this build doesn't check for updates."

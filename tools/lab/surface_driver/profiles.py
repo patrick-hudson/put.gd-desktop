@@ -18,6 +18,13 @@ def load_profile(desktop, directory=None):
     if Path(desktop).name != desktop:
         raise ValueError('desktop must be an id, not a path')
     value = json.loads((directory / (desktop + '.json')).read_text())
+    if desktop == 'nixos-hyprland-wayland':
+        # Share the compositor witness and widget selectors. The bar,
+        # notification service, browser and file manager belong to the guest.
+        base = load_profile('omarchy-hyprland-wayland', directory)
+        for key in ('notifications', 'file_manager', 'tray'):
+            base.pop(key, None)
+        value = merge(base, value)
     for fragment in sorted((directory / (desktop + '.d')).glob('*.json')):
         value = merge(value, json.loads(fragment.read_text()))
     if value.get('desktop') != desktop:

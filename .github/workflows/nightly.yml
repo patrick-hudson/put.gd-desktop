@@ -488,3 +488,32 @@ jobs:
           path: build/stable-vulnerabilities/
           if-no-files-found: warn
           retention-days: 90
+
+  nix-cache:
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success' &&
+      github.repository == 'patrick-hudson/put.gd-desktop' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/nightly' && endsWith(needs.plan.outputs.tag, '-nightly')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.tag }}
+          persist-credentials: false
+      - uses: ./.github/actions/nix-build
+        with:
+          tag: ${{ needs.plan.outputs.tag }}
+      - name: Cache the published nightly build
+        if: >-
+          github.repository == 'patrick-hudson/put.gd-desktop' &&
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+          github.ref == 'refs/heads/nightly' && endsWith(needs.plan.outputs.tag, '-nightly')
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: '"$RUNNER_TEMP/cachix/bin/cachix" push patrick-hudson "$(realpath "$RUNNER_TEMP/putgd-nix")"'

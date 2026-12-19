@@ -27,7 +27,7 @@ PACKAGE = re.compile(r'(?:ubuntu[0-9]{2}\.[0-9]{2}-x86_64\.deb|fedora[0-9]{2}-x8
 WEEK = 7 * 86400
 CONFIG = Path.home()/'.config/putgd-nightly'
 PROFILES = {'aurora-kde-wayland', 'fedora-gnome-wayland', 'fedora45-budgie',
-            'omarchy-hyprland', 'kde-wayland', 'cinnamon-x11', 'gnome-wayland'}
+            'nixos-hyprland', 'omarchy-hyprland', 'kde-wayland', 'cinnamon-x11', 'gnome-wayland'}
 
 
 class Retained(ValueError):

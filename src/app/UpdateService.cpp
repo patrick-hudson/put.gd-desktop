@@ -28,11 +28,11 @@ UpdateService::UpdateService(SettingsService& settings,QString stateRoot,QString
  installDeadline_.setSingleShot(true);installDeadline_.setInterval(installTimeoutMs);
  connect(&installDeadline_,&QTimer::timeout,this,[this]{if(installer_){logging::warning(logApp(),"Update install took too long and was stopped");installer_->kill();}});
  // AppRun's $APPIMAGE: the file an install replaces and a restart starts.
- if(const auto image=qEnvironmentVariable("APPIMAGE");!image.isEmpty()&&QFileInfo(image).isAbsolute())image_=QFileInfo(image).canonicalFilePath();
+ if(const auto image=qEnvironmentVariable("APPIMAGE");build_.target!="nix"&&!image.isEmpty()&&QFileInfo(image).isAbsolute())image_=QFileInfo(image).canonicalFilePath();
  restarter_=[](qint64 pid,const QString& image){
   // A host shell, not a program inside this image's mount, which goes away
   // with this process; with the host's environment, not the image's (#326).
-  return host::startDetached("/bin/bash",{"-c",restartScript(),"putgd-restart",QString::number(pid),image});
+  return host::startDetached(QFileInfo("/bin/bash").isExecutable()?QStringLiteral("/bin/bash"):QStringLiteral("bash"),{"-c",restartScript(),"putgd-restart",QString::number(pid),image});
  };
 }
 QString UpdateService::restartScript() {
@@ -55,6 +55,9 @@ QString UpdateService::repositoryChannel() const {
 }
 bool UpdateService::enabled() const {return build_.supported&&settings_.snapshot().checkForUpdates&&!channel().isEmpty();}
 void UpdateService::start() {
+ // A profile can share its data directory with an AppImage. Leave any pending
+ // swap, restart and cleanup for the AppImage itself.
+ if(build_.target=="nix")return;
  refreshSystemAction();
  startedAt_=now();startupDelayMs_=random(startupMinimumMs,startupMaximumMs);jitter_=random(-jitterMs,jitterMs);
  QFile file(statePath_);

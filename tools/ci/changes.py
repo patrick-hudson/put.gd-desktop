@@ -59,6 +59,9 @@ def _documentation(path):
 
 
 def _contract_only(path):
+    # The host configuration also supplies public flake modules.
+    if path.startswith('tools/lab/nixos66/') and path.endswith('.nix'):
+        return False
     if path in CONTRACT_FILES or path.startswith(CONTRACT_PREFIXES):
         return True
     parent = str(PurePosixPath(path).parent)

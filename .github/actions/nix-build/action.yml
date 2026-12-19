@@ -1,0 +1,42 @@
+name: Build put.gd with Nix
+description: Build the Linux flake and run its installed-package checks
+inputs:
+  tag:
+    description: Verify a published tag before preparing a cache upload
+    default: ''
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Confirm the release belongs to the checked-out commit
+      if: inputs.tag != ''
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python3 tools/releases/verify_tag.py --tag "$TAG" --output "$RUNNER_TEMP/identity.json"
+        gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$RUNNER_TEMP/published.json"
+        jq -e --slurpfile expected "$RUNNER_TEMP/identity.json" '
+          .draft == false and .published_at != null and
+          .tag_name == $expected[0].tag and .prerelease == $expected[0].prerelease
+        ' "$RUNNER_TEMP/published.json"
+        if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+          git merge-base --is-ancestor HEAD origin/main
+          jq -e '.prerelease == false' "$RUNNER_TEMP/identity.json"
+        else
+          jq -e '.prerelease == true' "$RUNNER_TEMP/identity.json"
+        fi
+    - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+    - name: Check the NixOS modules and smoke-test the installed package
+      shell: bash
+      run: nix build -L --accept-flake-config --out-link "$RUNNER_TEMP/putgd-nix" .#checks.x86_64-linux.putgd
+    - name: Prepare the cache client
+      if: inputs.tag != ''
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+      run: |
+        published=$(nix eval --raw --no-accept-flake-config --no-write-lock-file "github:$GITHUB_REPOSITORY/$TAG#putgd.outPath")
+        test "$published" = "$(realpath "$RUNNER_TEMP/putgd-nix")"
+        nix build --inputs-from . --out-link "$RUNNER_TEMP/cachix" nixpkgs#cachix

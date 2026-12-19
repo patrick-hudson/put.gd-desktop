@@ -107,6 +107,13 @@ target_compile_definitions(putgd_proton PRIVATE
   PUTGD_PROTON_BUILD_RUNTIME="${CMAKE_CURRENT_BINARY_DIR}/proton/putgd-proton-runtime"
   PUTGD_PROTON_INSTALL_RELATIVE="${proton_install_relative}"
   PUTGD_PROTON_RUNTIME_SHA512="${proton_hash}")
+set(PUTGD_PROTON_LOADER "" CACHE FILEPATH "ELF loader for the unmodified Proton runtime on non-FHS systems")
+set(PUTGD_PROTON_LIBRARY_PATH "" CACHE STRING "Library search path for Bun's Secret Service backend")
+if(PUTGD_PROTON_LOADER)
+  target_compile_definitions(putgd_proton PRIVATE
+    "PUTGD_PROTON_LIBRARY_PATH=\"${PUTGD_PROTON_LIBRARY_PATH}\""
+    "PUTGD_PROTON_LOADER=\"${PUTGD_PROTON_LOADER}\"")
+endif()
 target_link_libraries(putgd PRIVATE putgd_proton)
 target_link_libraries(putgd_ui PRIVATE putgd_proton)
 if(BUILD_TESTING)
