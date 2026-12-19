@@ -370,6 +370,11 @@ class ScrollTracker {
   TrackTotals finish();
 
   TrackState state() const { return state_; }
+  // False at a fractional scale: there a frame without a hint is not matched
+  // after two skipped in a row, so a page lost while the user scrolls stays
+  // lost however they scroll back (#2708). Only auto-scroll's own steps,
+  // which carry hints, can find it again.
+  bool recoversByHand() const { return !sub_; }
   const TrackTotals& totals() const { return totals_; }
   long long top() const { return top_; }
   long long bottom() const { return bottom_; }

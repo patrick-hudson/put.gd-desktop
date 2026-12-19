@@ -403,6 +403,35 @@ void testRepeatingStill() {
   }
 }
 
+// A page lost while the user scrolls (no hint) stays lost at a fractional
+// scale however they scroll back, so the bar must not tell them to scroll
+// back there (#2708). At 100% scrolling back to the image finds it again.
+void testLostByHand() {
+  for (int den : {4, 1}) {
+    const int num = den == 4 ? 5 : 1;
+    const FracPage page = makeFracPage(Content::GtkRuler, kPageW, 200, num, den);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas, page.options());
+    int64_t t = 0;
+    tracker.addFrame(page.frame(400, 800).view(), {}, t);
+    tracker.addFrame(page.frame(420, 800).view(), {}, t += 700);
+    for (int i = 0; i < 4; ++i) tracker.addFrame(page.frame(5000 + 37 * i, 800).view(), {}, t += 700);
+    const bool lost = tracker.state() == TrackState::Lost;
+    TrackState back = TrackState::Lost;
+    for (int i = 0; i < 4; ++i) back = tracker.addFrame(page.frame(420, 800).view(), {}, t += 700).state;
+    const std::string name = den == 4 ? "125% ruler lost by hand" : "100% ruler lost by hand";
+    std::printf("%-48s lost=%d back=%s byHand=%d\n", name.c_str(), lost, back == TrackState::Lost ? "lost" : "found", tracker.recoversByHand());
+    check(name + ": lost after the jump", lost);
+    if (den == 4) {
+      check(name + ": scrolling back does not find it", back == TrackState::Lost);
+      check(name + ": reports it cannot recover by hand", !tracker.recoversByHand());
+    } else {
+      check(name + ": scrolling back finds it", back != TrackState::Lost);
+      check(name + ": reports it recovers by hand", tracker.recoversByHand());
+    }
+  }
+}
+
 // The filter itself: at 125% a logical edge on a quarter-pixel phase gives a
 // physical row of mixed coverage, as Mutter's real frames show (#2708).
 void testBoxFilter() {
@@ -723,6 +752,7 @@ int main() {
   testRepeatingPagesRefuse();
   testRepeatingPeriodMoves();
   testRepeatingStill();
+  testLostByHand();
   testStillPanel();
   testStillPageMovingBox();
   testStillPageBoxUnderHint();

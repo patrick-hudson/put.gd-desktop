@@ -1432,9 +1432,11 @@ void ScrollSession::progress(bool force) {
     p.steps = stats_.steps;
     p.pixelsPerNotch = stats_.pxPerNotch;
     p.picture = totals.placed > 0;
+    p.lostForGood = p.state == SessionState::Lost && !auto_ && !tracker_->recoversByHand();
     p.serial = seenSerial_;
     const int64_t now = clock_.nowMs();
-    const bool changed = p.state != shown_.state || p.driver != shown_.driver || p.pausedBy != shown_.pausedBy || p.picture != shown_.picture;
+    const bool changed = p.state != shown_.state || p.driver != shown_.driver || p.pausedBy != shown_.pausedBy || p.picture != shown_.picture ||
+                         p.lostForGood != shown_.lostForGood;
     const bool grew = p.height != shown_.height || p.placed != shown_.placed || p.skipped != shown_.skipped || p.steps != shown_.steps;
     if (!force && !changed && !(grew && now - shownAt_ >= 100)) return;
     shown_ = p;

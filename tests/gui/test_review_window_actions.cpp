@@ -8,6 +8,7 @@
 #include "record/FilmstripTimeline.h"
 #include "record/Overlays.h"
 #include "record/ReviewWindow.h"
+#include "record/ScrollBar.h"
 #include "ui/Fonts.h"
 #include "ui/Theme.h"
 #include "fixtures/Waits.h"
@@ -1278,6 +1279,38 @@ private slots:
         window.resize(1280, 560);
         QCoreApplication::processEvents();
         QVERIFY2(view->height() >= 180, qPrintable(QStringLiteral("stage height %1 < 180").arg(view->height())));
+    }
+    // #2708: lost where scrolling back finds the page, the scrolling capture's
+    // bar says to scroll back; lost at a fractional scale, where it cannot,
+    // the bar names Done. Both keep the bar's one size.
+    void scrollBarLostAdviceMatchesWhatCanRecover() {
+        ScrollBar bar;
+        bar.setFinishKey(QStringLiteral("Esc"));
+        bar.setHeight(12340);
+        bar.setPicture(true);
+        bar.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        const QSize size = bar.size();
+        auto* state = bar.findChild<QLabel*>(QStringLiteral("state"));
+        auto* hint = bar.findChild<QLabel*>(QStringLiteral("hint"));
+        QVERIFY(state && hint);
+        bar.setState(QStringLiteral("lost"));
+        QCOMPARE(state->text(), QStringLiteral("Lost the page"));
+        QCOMPARE(hint->text(), QStringLiteral("Scroll back a little"));
+        bar.setLostForGood(true);
+        QCOMPARE(state->text(), QStringLiteral("Lost the page"));
+        QCOMPARE(hint->text(), QStringLiteral("Select Done to keep the image"));
+        QCOMPARE(bar.size(), size);
+        // Auto-scroll gave up: the same advice under its own label.
+        bar.setState(QStringLiteral("lost"), QStringLiteral("lost"));
+        QCOMPARE(hint->text(), QStringLiteral("Select Done to keep the image"));
+        bar.setLostForGood(false);
+        QCOMPARE(hint->text(), QStringLiteral("Scroll back a little"));
+        QCOMPARE(bar.size(), size);
+        // Found again: the flag only changes the lost advice.
+        bar.setLostForGood(true);
+        bar.setState(QStringLiteral("following"));
+        QCOMPARE(hint->text(), ScrollBar::words(QStringLiteral("following"), QString(), QStringLiteral("Esc"))[1]);
     }
 };
 

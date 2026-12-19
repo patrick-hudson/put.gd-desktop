@@ -2393,6 +2393,10 @@ context = "Action or status in the scrolling capture toolbar."
 text = "Select Done to finish"
 context = "Short label in the scrolling capture toolbar."
 
+[record.scroll_bar.select_done_to_keep_the_image]
+text = "Select Done to keep the image"
+context = "Short label in the scrolling capture toolbar, under Lost the page, when scrolling back cannot find the page again (a fractional display scale). Done keeps the image captured so far."
+
 [record.scroll_capture.a_modifier_key_stayed_held]
 text = "A modifier key stayed held down, so auto-scroll couldn't start. Release the keys and try again."
 context = "User feedback and command results for stitching a scrolling capture."

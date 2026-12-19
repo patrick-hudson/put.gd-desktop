@@ -40,12 +40,15 @@ public:
     void setAutoScroll(bool on);
     // Done keeps something: the first frame is in.
     void setPicture(bool picture);
+    // Lost where scrolling back cannot find the page (a fractional scale,
+    // #2708): the hint names Done instead of scrolling back.
+    void setLostForGood(bool lostForGood);
     // The key that finishes the capture here ("Esc", a hotkey), named in the hint; empty: none.
     void setFinishKey(const QString& key);
     // The height as the bar writes it: "12,340 px".
     static QString heightText(int rows);
     // The words the bar shows for a state: {label, hint}.
-    static QStringList words(const QString& state, const QString& pausedBy, const QString& finishKey);
+    static QStringList words(const QString& state, const QString& pausedBy, const QString& finishKey, bool lostForGood = false);
 signals:
     void autoScrollRequested(bool on);
     void doneRequested();
@@ -57,7 +60,7 @@ private:
     void fitSize();
     QString state_ = QStringLiteral("ready"), pausedBy_, finishKey_;
     int rows_ = 0;
-    bool outside_ = false, auto_ = false, picture_ = false;
+    bool outside_ = false, auto_ = false, picture_ = false, lostForGood_ = false;
     Ui::Dot* dot_ = nullptr;
     QLabel *label_ = nullptr, *height_ = nullptr, *hint_ = nullptr;
     QPushButton *autoScroll_ = nullptr, *done_ = nullptr, *cancel_ = nullptr;
