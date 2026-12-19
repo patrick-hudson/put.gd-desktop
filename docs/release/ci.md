@@ -736,8 +736,8 @@ waits for something that will happen. Product timing contracts are not
 budgets and never scale. The B2 and S3 fixture servers scale their own
 barriers the same way.
 
-`tools/ci/check_test_waits.py` (run by `tests/ci/test_flake_tools.py` in the
-`contracts` job) rejects `QTest::qWait`, `qWaitFor`, `QTRY_*`,
+`tools/ci/check_test_waits.py` (run by `tests/ci/test_wait_lint.py` in the
+`contracts` job's `release` group) rejects `QTest::qWait`, `qWaitFor`, `QTRY_*`,
 `QSignalSpy::wait`, `qWaitForWindowExposed/Active`, and a `settle()` followed
 directly by a plain `QVERIFY`/`QCOMPARE` (a sleep standing in for a wait).
 Exceptions go in `tools/ci/test-waits-allowlist.json` with a reason and an
