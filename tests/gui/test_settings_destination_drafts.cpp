@@ -26,6 +26,7 @@ private slots:
   } secrets;
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
   auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();
+  doc["clipboardShortener"]="team";
   doc["shorteners"]=QJsonArray{QJsonObject{{"id","team"},{"service","shlink"},{"label","Team"},{"baseUrl","https://short.example"}}};
   for(int i=0;i<2;++i){auto profile=profiles[i].toObject();profile["shortener"]="team";profiles[i]=profile;}
   doc["profiles"]=profiles;
@@ -54,6 +55,7 @@ private slots:
   const auto saved=service.document()["shorteners"].toArray().first().toObject();
   const auto oldKey=shorteners::reference(doc["shorteners"].toArray().first().toObject());
   QCOMPARE(secrets.erased,QList<QJsonObject>{oldKey});
+  QCOMPARE(service.document()["clipboardShortener"].toString(),QString("team"));
   QCOMPARE(saved["id"].toString(),QString("team"));
   QCOMPARE(saved["baseUrl"].toString(),QString("https://new.example"));
   for(int i=0;i<2;++i)QCOMPARE(service.document()["profiles"].toArray().at(i).toObject()["shortener"].toString(),QString("team"));
@@ -62,6 +64,7 @@ private slots:
   PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
   QVERIFY(fixture.client.release());
   PUTGD_TRY_VERIFY(service.document()["shorteners"].toArray().isEmpty()&&window.settings()->flushAutosave());
+  QVERIFY(!service.document().contains("clipboardShortener"));
   QCOMPARE(secrets.erased,(QList<QJsonObject>{oldKey,shorteners::reference(saved)}));
   for(int i=0;i<2;++i)QVERIFY(!service.document()["profiles"].toArray().at(i).toObject().contains("shortener"));
   QCOMPARE(passphrase->text(),QString("synthetic-pending-passphrase"));

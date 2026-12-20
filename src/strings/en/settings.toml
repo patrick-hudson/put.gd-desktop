@@ -7984,3 +7984,11 @@ context = "Settings → Shorteners · cancel."
 [settings.shorteners.invalid_key]
 text = "Enter a key of up to 1,024 printable ASCII characters without spaces."
 context = "Link shorteners. shorteners invalid key."
+
+[settings.shorteners.clipboard]
+text = "Clipboard links"
+context = "Link shorteners. shorteners clipboard."
+
+[settings.shorteners.clipboard_hint]
+text = "Shorten clipboard link sends the full address to this service, including private links and access codes."
+context = "Link shorteners. shorteners clipboard hint."

@@ -3681,3 +3681,63 @@ context = "Shortener request · unknown."
 [resident.shorteners.limit]
 text = "The shortener’s usage limit was reached. Try again later."
 context = "Shortener request · limit."
+
+[resident.shorteners.choose]
+text = "Choose a service for Clipboard links in Settings → Shorteners."
+context = "Link shorteners. shorteners choose."
+
+[resident.shorteners.one_url]
+text = "Copy one complete http or https address first."
+context = "Link shorteners. shorteners one url."
+
+[resident.shorteners.already_short]
+text = "This address is already a short link from that service."
+context = "Link shorteners. shorteners already short."
+
+[resident.shorteners.busy]
+text = "A clipboard link is already being shortened."
+context = "Link shorteners. shorteners busy."
+
+[resident.shorteners.no_options]
+text = "Shorten clipboard link takes no options."
+context = "Link shorteners. shorteners no options."
+
+[resident.shorteners.changed]
+text = "The clipboard changed. Find the short link in History."
+context = "Link shorteners. shorteners changed."
+
+[resident.shorteners.copy_failed]
+text = "Couldn’t copy the short link. Find it in History."
+context = "Link shorteners. shorteners copy failed."
+
+[resident.shorteners.save_failed]
+text = "The service created a short link, but put.gd couldn’t save it in History."
+context = "Link shorteners. shorteners save failed."
+
+[resident.shorteners.read_failed]
+text = "Couldn’t read the clipboard."
+context = "Link shorteners. shorteners read failed."
+
+[resident.shorteners.delete_unavailable]
+text = "This short link can’t be deleted through put.gd. You can remove it from History."
+context = "Link shorteners. shorteners delete unavailable."
+
+[resident.shorteners.delete_changed]
+text = "The original shortener or its server changed. Restore it in Settings → Shorteners to delete this link."
+context = "Link shorteners. shorteners delete changed."
+
+[resident.shorteners.delete_unknown]
+text = "The service didn’t confirm deletion. Check the link on the shortener."
+context = "Link shorteners. shorteners delete unknown."
+
+[resident.shorteners.delete_refused]
+text = "The shortener refused deletion. Check the key’s permissions and the link on the service."
+context = "Link shorteners. shorteners delete refused."
+
+[resident.shorteners.archived]
+text = "The service archived the link. It didn’t confirm deletion."
+context = "Link shorteners. shorteners archived."
+
+[resident.shorteners.tinyurl_permission]
+text = "TinyURL didn’t allow deletion. You need a paid plan and a token with the Delete TinyURL permission."
+context = "Link shorteners. shorteners tinyurl permission."

@@ -614,6 +614,7 @@ src/platform/hyprland/HyprlandShortcuts.cpp	ff00ea6c942bb418fee4bab381f553522f7c
 src/platform/hyprland/HyprlandShortcuts.cpp	4d4c7e79f5ea598ceb954fe8bd9406f9af1d0b8c	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Copy image from region"
 src/platform/hyprland/HyprlandShortcuts.cpp	184c832238bd14c28ffb64de7c7419cbd6606faa	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Record screen"
 src/platform/hyprland/HyprlandShortcuts.cpp	a0fd8c19308347415e5cf600326e1b1458afbb74	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Upload clipboard"
+src/platform/hyprland/HyprlandShortcuts.cpp	ab3e023edc9ef10e15a8b022a049ce54bb802c90	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Shorten clipboard link"
 src/platform/hyprland/HyprlandShortcuts.cpp	fcbea1b4c383f177e6e6df1a77f84b2f099409f4	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Capture region (encrypted)"
 src/platform/hyprland/HyprlandShortcuts.cpp	25cef6554cadbfeb20149b6c5753f864acf3bec2	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Upload files…"
 src/platform/hyprland/HyprlandShortcuts.cpp	c9e1bad9ff5fc89d04daea6499cd8d1dcc443f38	frozen Hyprland bind description (#2453): put.gd finds its own binds by it, so it never changes: "Upload encrypted files…"

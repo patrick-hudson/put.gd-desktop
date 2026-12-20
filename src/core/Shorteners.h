@@ -7,6 +7,7 @@ struct Result {
     QString url;
     Error error;
     bool unknown = false;
+    QString deletionId{};
 };
 enum class Auth { None, Bearer, ApiKey, Signature };
 struct Service {

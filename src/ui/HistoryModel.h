@@ -45,7 +45,7 @@ public:
  // Failed uploads: no day sections; the time column carries the date.
  bool daySections()const{return query_.uploadStatus!="failed";}
  // history.counts for the page shown: totals per category (all, images,
- // videos, text+other, failed) ignoring the search and filters, empty until
+ // videos, text+other, links, failed) ignoring the search and filters, empty until
  // known; and the stored files of each day on the page within the query.
  QJsonObject categoryTotals()const{return categoryTotals_;}
  QJsonArray dayCounts()const;

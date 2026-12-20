@@ -630,6 +630,13 @@
           },
           "description": "Make an album: a hotkey only. It opens the album composer on the current draft. Optional; when absent it has no hotkey."
         },
+        "shorten": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["shortcut"],
+          "properties": {"shortcut": {"type": "string", "maxLength": 128}},
+          "description": "Shorten one web address from the clipboard. Unbound by default."
+        },
         "albumimages": {
           "type": "object",
           "additionalProperties": false,
@@ -643,6 +650,11 @@
           "description": "Make an album from images…: a hotkey only. It opens the image picker to add images to an album. Optional; when absent it has no hotkey."
         }
       }
+    },
+    "clipboardShortener": {
+      "type": ["string", "null"],
+      "maxLength": 64,
+      "description": "Saved shortener ID for the clipboard action. Null clears the selection."
     },
     "shorteners": {
       "type": "array",

@@ -992,7 +992,7 @@ public:
    // No preview: an honest file-type glyph, never a fabricated picture. A page shows its first item's type.
    auto category=record["category"].toString();const int side=grid()?36:24;
    if(page){const auto items=HistoryModel::pageItems(record);const auto type=items.isEmpty()?QString():items.first().toObject().value("type").toString();category=type.startsWith("image/")?"images":type.startsWith("video/")?"videos":type.startsWith("text/")?"text":"other";}
-   Ui::icon(category=="images"?"images":category=="videos"?"record":category=="text"?"clipboard":"document").paint(p,QRect(thumb.center()-QPoint(side/2,side/2),QSize(side,side)));
+   Ui::icon(category=="images"?"images":category=="videos"?"record":category=="text"?"clipboard":category=="links"?"open-external":"document").paint(p,QRect(thumb.center()-QPoint(side/2,side/2),QSize(side,side)));
   }
   p->restore();
   // #2179: a page carries the page-stack badge at its picture's lower right (a gallery's recovery action is lower left).
@@ -1229,6 +1229,7 @@ HistoryWindow::HistoryWindow(UiSession& session,QWidget* parent):RetainedWindow(
  addCategory({},"history",strings::history::window::all_items());
  addCategory("images","images",strings::history::window::images());
  addCategory("videos","record",strings::history::window::recordings());
+ addCategory("links","open-external",strings::history::shorteners::links());
  addCategory("text+other","document",strings::history::window::other_files());
  choices->addSeparator();
  addCategory("failed","failed-uploads",strings::history::window::failed_uploads());
@@ -1437,6 +1438,13 @@ bar->addWidget(selectionNote_,1);
  summary_=new HistorySummary(this);summary_->setObjectName("historySummary");summary_->setAccessibleName(strings::history::window::file_size_pixel_dimensions_destination());inspect->addWidget(summary_);
  auto* receiptToggle=new QToolButton(this);receiptToggle->setObjectName("historyReceiptExpanded");receiptToggle->setText(strings::history::window::advanced_file_details());Ui::disclosure(receiptToggle);receiptToggle->setProperty("uiFlush",true);receiptToggle->setAccessibleName(strings::history::window::show_advanced_receipt_details());inspect->addWidget(receiptToggle,0,Qt::AlignLeft);details_=new QPlainTextEdit(this);details_->setObjectName("historyDetails");details_->setReadOnly(true);Ui::role(details_,"diagnostics");details_->setAccessibleName(strings::history::window::advanced_original_receipt_details());details_->setMaximumHeight(180);details_->hide();previousLink_=new QWidget(inspector);previousLink_->setObjectName("historyPreviousLinkDetails");auto* previousBox=new QVBoxLayout(previousLink_);previousBox->setContentsMargins(0,0,0,0);previousBox->setSpacing(space(Space::xs));auto* previousLabel=new QLabel(strings::history::window::previous_link_unavailable(),previousLink_);Ui::role(previousLabel,"meta");previousBox->addWidget(previousLabel);previousUrl_=new HistoryLink(previousLink_);previousUrl_->setObjectName("historyPreviousLink");previousUrl_->setReadOnly(true);previousUrl_->setAccessibleName(previousLabel->text());previousLabel->setBuddy(previousUrl_);previousBox->addWidget(previousUrl_);previousLink_->hide();inspect->addWidget(previousLink_);inspect->addWidget(details_);connect(receiptToggle,&QToolButton::toggled,details_,&QWidget::setVisible);connect(receiptToggle,&QToolButton::toggled,this,[this](bool on){previousLink_->setVisible(on&&!previousUrl_->text().isEmpty());});inspect->addStretch();
  remove_=new QPushButton(strings::history::window::delete_from_destination(),this);remove_->setObjectName("deleteHistoryRemote");Ui::role(remove_,"danger");remove_->hide();inspect->addWidget(remove_,0,Qt::AlignLeft);connect(remove_,&QPushButton::clicked,this,qOverload<>(&HistoryWindow::prepareDelete));
+ forgetShortLink_=new QPushButton(strings::history::window::remove_from_history_only_topic(),inspector);
+ forgetShortLink_->setObjectName("forgetShortLink");Ui::role(forgetShortLink_,"secondary");
+ forgetShortLink_->hide();inspect->addWidget(forgetShortLink_,0,Qt::AlignLeft);
+ connect(forgetShortLink_,&QPushButton::clicked,this,[this]{
+  if(currentDetail_["kind"]!="shortenedLink")return;
+  changeShortLink(currentDetail_.value("id").toString(),false);
+ });
  inspectorScroll_->setWidget(inspector);split_->addWidget(inspectorScroll_);layout->addWidget(split_,1);inspectorScroll_->hide();
  // The header (title and close) sits above the preview, so Tab reaches the preview from close (#2240).
  static_cast<HistoryPreview*>(preview_)->tabAfter=detailsClose_;
@@ -1784,13 +1792,26 @@ void HistoryWindow::updateFilterChips(){
 }
 void HistoryWindow::updateMultiSummary(){
  const auto rows=table_->selectionModel()->selectedRows();qint64 bytes=0;QStringList destinations;QMap<QString,int> states;const auto files=selectedFiles();
- for(const auto& file:files){bytes+=file["bytes"].toInteger();const auto destination=destinationLabel(file);if(!destinations.contains(destination))destinations.append(destination);++states[file["uploadStatus"].toString()];}
- for(const auto& index:rows){const auto group=model_->record(index.row());if(group["records"].toArray().isEmpty())++states[group["uploadStatus"].toString().isEmpty()?group["operation"].toObject()["phase"].toString():group["uploadStatus"].toString()];}
+ int shortened=0;
+ for(const auto& file:files){
+  bytes+=file["bytes"].toInteger();
+  const auto destination=destinationLabel(file);
+  if(!destinations.contains(destination))destinations.append(destination);
+  if(file["kind"]=="shortenedLink")++shortened;
+  else ++states[file["uploadStatus"].toString()];
+ }
+ const int fileCount=files.size()-shortened;
+ for(const auto& index:rows){const auto group=model_->record(index.row());if(group["kind"]!="shortenedLink"&&group["records"].toArray().isEmpty())++states[group["uploadStatus"].toString().isEmpty()?group["operation"].toObject()["phase"].toString():group["uploadStatus"].toString()];}
  destinations.sort();QStringList tally;QJsonObject counts;const auto* choices=findChild<QComboBox*>("historyChoiceuploadStatus");
  for(auto it=states.cbegin();it!=states.cend();++it){const int choice=choices->findData(it.key());const auto name=choice>=0?choices->itemText(choice):it.key().isEmpty()?strings::history::window::not_recorded():it.key();tally.append(strings::history::window::field(name,QString::number(it.value())));counts[it.key()]=it.value();}
- selectionSummaryState_={{"items",rows.size()},{"files",files.size()},{"bytes",double(bytes)},{"destinations",QJsonArray::fromStringList(destinations)},{"uploadStates",counts}};
- const bool same=rows.size()==files.size();findChild<QLabel*>("historySelectionTitle")->setText(same?strings::history::window::selected_files(files.size()):strings::history::window::selected_items_title());
- QList<std::pair<QString,QString>> fields;if(!same){fields.append({strings::history::window::items_field(),QString::number(rows.size())});fields.append({strings::history::window::files(),QString::number(files.size())});}fields.append({strings::history::window::total_size(),HistoryModel::fileSize(bytes)});fields.append({strings::history::window::destinations(),destinations.isEmpty()?strings::history::window::no_stored_files():destinations.join("\n")});fields.append({strings::history::window::upload_states(),tally.join("\n")});static_cast<HistorySummary*>(selectionSummary_)->setFields(fields);
+ selectionSummaryState_={{"items",rows.size()},{"files",fileCount},{"shortenedLinks",shortened},{"bytes",double(bytes)},{"destinations",QJsonArray::fromStringList(destinations)},{"uploadStates",counts}};
+ const bool same=rows.size()==fileCount;findChild<QLabel*>("historySelectionTitle")->setText(same?strings::history::window::selected_files(files.size()):strings::history::window::selected_items_title());
+ QList<std::pair<QString,QString>> fields;if(!same){fields.append({strings::history::window::items_field(),QString::number(rows.size())});if(fileCount)fields.append({strings::history::window::files(),QString::number(fileCount)});}
+ if(shortened)fields.append({strings::history::shorteners::links(),QString::number(shortened)});
+ if(fileCount)fields.append({strings::history::window::total_size(),HistoryModel::fileSize(bytes)});
+ fields.append({strings::history::window::destinations(),destinations.isEmpty()?strings::history::window::no_stored_files():destinations.join("\n")});
+ if(!tally.isEmpty())fields.append({strings::history::window::upload_states(),tally.join("\n")});
+ static_cast<HistorySummary*>(selectionSummary_)->setFields(fields);
 }
 void HistoryWindow::prepareCancelAll(){
  QStringList ids;for(const auto& value:model_->activeOperations()){const auto id=value.toObject()["id"].toString();if(!id.isEmpty()&&!ids.contains(id))ids.append(id);}confirmUploads(ids);
@@ -1818,11 +1839,17 @@ void HistoryWindow::cancelUploads(const QStringList& ids){
 void HistoryWindow::updateSelectionBar(){if(!selectionBar_)return;
  const int rows=table_->selectionModel()->selectedRows().size();const bool several=rows>1;
  const auto files=selectedFiles();const auto links=selectedLinkIds();const int missing=int(files.size()-links.size());
- selectionCount_->setText(strings::history::window::rows_selected(rows));selectionCount_->setAccessibleName(rows==files.size()?strings::history::window::selected_files(rows):strings::history::window::selected_items_files(rows,strings::history::window::files_chip(files.size())));
+ const int shortened=selectionSummaryState_["shortenedLinks"].toInt();
+ selectionCount_->setText(strings::history::window::rows_selected(rows));selectionCount_->setAccessibleName(shortened?selectionCount_->text():rows==files.size()?strings::history::window::selected_files(rows):strings::history::window::selected_items_files(rows,strings::history::window::files_chip(files.size())));
  // What the selection holds, from the same tallies the details pane shows.
- {QStringList note;if(files.size()!=rows)note<<strings::history::window::files_chip(files.size());note<<HistoryModel::fileSize(selectionSummaryState_["bytes"].toInteger());const auto states=selectionSummaryState_["uploadStates"].toObject();
+ {QStringList note;
+  if(shortened)note<<strings::history::window::field(strings::history::shorteners::links(),QString::number(shortened));
+  if((files.size()!=rows||shortened)&&files.size()>shortened)note<<strings::history::window::files_chip(files.size()-shortened);
+  if(!shortened||files.size()>shortened)note<<HistoryModel::fileSize(selectionSummaryState_["bytes"].toInteger());
+  const auto states=selectionSummaryState_["uploadStates"].toObject();
   if(states.size()==1&&states.contains("uploaded"))note<<strings::history::window::all_uploaded();else if(!states.isEmpty()){QString tally;for(auto it=states.begin();it!=states.end();++it){const auto phrase=uploadTally(it.key(),it.value().toInt());tally=tally.isEmpty()?phrase:strings::history::window::comma_list(tally,phrase);}note<<tally;}
-  if(!model_->query().search.isEmpty())note<<strings::history::window::in_results(model_->query().search);selectionNote_->setText(note.join(" · "));selectionNote_->setToolTip(note.join(" · "));}
+  if(!model_->query().search.isEmpty())note<<strings::history::window::in_results(model_->query().search);
+  selectionNote_->setText(note.join(" · "));selectionNote_->setToolTip(note.join(" · "));}
  findChild<QAction*>("historyShowDetails")->setEnabled(rows>=1);copyLinks_->setVisible(several&&!links.isEmpty());{auto* markdown=findChild<QAction*>("historySelectionCopyMarkdown");markdown->setVisible(several&&!links.isEmpty());markdown->setText(strings::history::window::copy_links_markdown(links.size()));}copyLinks_->setText(strings::history::window::copy_links_count(links.size()));copyLinks_->setAccessibleName(copyLinks_->text());
  selectionLinkHint_->setText(rows==files.size()?strings::history::window::missing_links_items(missing):strings::history::window::missing_links_files(missing));selectionLinkHint_->setVisible(several&&!links.isEmpty()&&missing>0);
  const auto deletable=several?deletableIds():QStringList{};const int fileCount=several?int(files.size()):0;deleteSelected_->setVisible(!deletable.isEmpty());sharePage_->setVisible(several);
@@ -1920,6 +1947,7 @@ void HistoryWindow::clearFilters(bool all){
  const bool focus=clearFilters_->hasFocus()||resetView_->hasFocus();applyFilters();if(focus)(all?static_cast<QWidget*>(table_):filtersToggle_)->setFocus(Qt::OtherFocusReason);
 }
 QString HistoryWindow::destinationLabel(const QJsonObject& r)const{
+ if(r["kind"]=="shortenedLink")return r["shortening"].toObject()["label"].toString();
  if(r["uploadStatus"]=="local_only")return strings::history::window::device();
  auto destination=r["receipt"].toObject()["destination"].toObject();if(destination["providerId"].toString().isEmpty())destination=r["operation"].toObject()["destination"].toObject();
  const auto profiles=session_.document()["profiles"].toArray();if(destination["providerId"].toString().isEmpty())for(const auto& value:profiles){const auto profile=value.toObject();if(profile["id"]==r["profileId"]){destination={{"providerId",profile["provider"]},{"profileId",profile["id"]},{"settings",profile["settings"]}};break;}}
@@ -1934,7 +1962,7 @@ void HistoryWindow::resetSelectedItem(const QString& next){
  currentDetail_={};if(unlockLinkItemId_!=next){unlockLinkItemId_.clear();if(auto* unlock=findChild<QPushButton*>("historyUnlockLinkCredentials")){unlock->hide();unlock->setEnabled(true);}}updateStage();previewStatus_->hide();retryPreview_->hide();details_->clear();static_cast<HistorySummary*>(summary_)->setFields({});capabilityHint_->hide();changeLocalCopies_->hide();title_->clear();outcome_->clear();outcome_->show();link_->clear();link_->hide();link_->parentWidget()->hide();previousUrl_->clear();previousLink_->hide();browserFeedback_->clear();browserFeedback_->hide();linkExpiry_->clear();linkExpiry_->hide();Ui::role(copy_,"primary");for(auto* b:{copy_,open_,copyImage_,saveAs_,editAgain_,copyText_,showQr_,editAsNew_}){b->setEnabled(false);b->hide();}for(auto* b:{share_,revoke_,inspectLink_,retry_,cancel_,saveDiagnostics_})b->hide();
  // #2179: a page's items belong to the page shown; Show all stays expanded only for it.
  if(pageItemsFor_!=next){pageItemsExpanded_=false;pageItemsFor_=next;}pageItems_->hide();showAllPageItems_->hide();pageReason_->hide();pageItemsShown_={};forgetKey_->setVisible(false);
- const auto rows=table_->selectionModel()->selectedRows();remove_->hide();deletionStatus_->hide();deletionRetry_->hide();deletionCancel_->hide();deletionForget_->hide();deletionUnlock_->hide();deletionDestination_->hide();selectedDeletion_={};updateActions();if(rows.size()!=1){if(statusShows(status_,resendNotice()))Ui::feedback(status_,{});updateMultiSummary();return;}const auto group=model_->record(rows.first().row());title_->setText(rows.first().data().toString());setHistoryOutcome(outcome_,group);// #2179: a failed page recovers with Edit page or Retry upload; one shared again as a new page with neither.
+ const auto rows=table_->selectionModel()->selectedRows();remove_->hide();forgetShortLink_->hide();deletionStatus_->hide();deletionRetry_->hide();deletionCancel_->hide();deletionForget_->hide();deletionUnlock_->hide();deletionDestination_->hide();selectedDeletion_={};updateActions();if(rows.size()!=1){if(statusShows(status_,resendNotice()))Ui::feedback(status_,{});updateMultiSummary();return;}const auto group=model_->record(rows.first().row());title_->setText(rows.first().data().toString());setHistoryOutcome(outcome_,group);// #2179: a failed page recovers with Edit page or Retry upload; one shared again as a new page with neither.
  const auto pageRecovery=HistoryModel::pageRecovery(group);const bool pageRow=HistoryModel::isPage(group);
  retry_->setText(!pageRecovery.isEmpty()?pageRecovery:HistoryModel::retryUpload(group)?HistoryModel::retryUploadLabel(group):HistoryModel::finishShareLink(group)?HistoryModel::finishShareLabel(group):strings::history::window::retry_local_save());retry_->setAccessibleName(retry_->text());
  // #2287: a Retry that sends other files of the same upload names them.
@@ -1973,8 +2001,17 @@ void HistoryWindow::loadSelectedItem(){
  // Copy text and Show QR code stay in view when they cannot apply, disabled with the reason.
  {const auto noText=copyTextUnavailable(data),noQr=qrUnavailable(data);const bool image=data["mime"].toString().startsWith("image/");const bool uploaded=data["uploadStatus"]=="uploaded";
   g->copyText_->setVisible(image);g->copyText_->setEnabled(noText.isEmpty()&&!g->textPoll_->isActive());g->copyText_->setToolTip(noText.isEmpty()?strings::history::window::copy_image_text():noText);
-  g->showQr_->setVisible(uploaded&&(data["linkAvailable"].toBool()));g->showQr_->setEnabled(noQr.isEmpty());g->showQr_->setToolTip(noQr.isEmpty()?strings::history::window::show_the_link_as_a():noQr);}auto observed=data;{const auto shown=g->model_->record(g->table_->currentIndex().row());observed["operation"]=shown["operation"];if(shown.value("item").isObject())observed["item"]=shown["item"];}{QSet<QString> says,pageSays;const auto hint=missingLocalCopyHint(observed,false,&says);g->capabilityHint_->setProperty("baseText",hint);g->capabilityHint_->setProperty("pageBaseText",missingLocalCopyHint(observed,true,&pageSays));g->capabilityHint_->setText(hint);
+  g->showQr_->setVisible((uploaded||data["kind"]=="shortenedLink")&&(data["linkAvailable"].toBool()));g->showQr_->setEnabled(noQr.isEmpty());g->showQr_->setToolTip(noQr.isEmpty()?strings::history::window::show_the_link_as_a():noQr);}auto observed=data;{const auto shown=g->model_->record(g->table_->currentIndex().row());observed["operation"]=shown["operation"];if(shown.value("item").isObject())observed["item"]=shown["item"];}{QSet<QString> says,pageSays;const auto hint=missingLocalCopyHint(observed,false,&says);g->capabilityHint_->setProperty("baseText",hint);g->capabilityHint_->setProperty("pageBaseText",missingLocalCopyHint(observed,true,&pageSays));g->capabilityHint_->setText(hint);
    g->capabilityHint_->setProperty("baseSays",QStringList(says.cbegin(),says.cend()));g->capabilityHint_->setProperty("pageBaseSays",QStringList(pageSays.cbegin(),pageSays.cend()));g->capabilityHint_->setProperty("says",g->capabilityHint_->property("baseSays"));}g->outcome_->setVisible(localAvailable);g->capabilityHint_->setVisible(!localAvailable);g->changeLocalCopies_->setVisible(!localAvailable);g->link_->parentWidget()->setVisible(g->copy_->isEnabled()||data["linkAvailable"].toBool());
+  // A clipboard link has no file, upload receipt or local-copy setting.
+  const bool linkOnly=data.value("kind")=="shortenedLink";
+  auto* receipt=g->findChild<QToolButton*>("historyReceiptExpanded");
+  receipt->setVisible(!linkOnly);
+  g->details_->setVisible(!linkOnly&&receipt->isChecked());
+  if(linkOnly){
+   g->capabilityHint_->hide();g->changeLocalCopies_->hide();g->previewStatus_->hide();
+   g->outcome_->hide();
+  }
   // #2179: a page has no image actions and no local copy; it lists its items and starts a new page from them.
   if(HistoryModel::isPage(data)){
    for(auto* b:{g->copyImage_,g->saveAs_,g->editAgain_,g->copyText_}){b->setEnabled(false);b->hide();}g->capabilityHint_->hide();g->changeLocalCopies_->hide();g->outcome_->show();g->previewStatus_->hide();
@@ -1990,6 +2027,17 @@ void HistoryWindow::loadSelectedItem(){
   // #1759: a removed destination opens the same confirmation, which offers Remove from History only, whatever the service could delete.
   const bool removed=data["destinationRemoved"].toBool();g->remove_->setText(removed?strings::history::window::remove_from_history_only():strings::history::window::delete_from_destination());g->remove_->setToolTip(removed?strings::history::window::remove_only_the_history_record():QString());Ui::role(g->remove_,removed?"secondary":"danger");
   g->remove_->setVisible(removed||(HistoryModel::remoteDeletable(data)&&caps["delete"].toBool()&&(caps["referenceDelete"].toBool()||(caps["stat"].toBool()&&(caps["conditionalDelete"].toBool()||caps["versionAddressing"].toBool())))&&!caps["deletionEffect"].toString().isEmpty()));
+  if(data["kind"]=="shortenedLink"){
+   const bool supported=!data["shortening"].toObject()["deletionId"].toString().isEmpty();
+   g->forgetShortLink_->show();
+   g->remove_->setText(strings::history::shorteners::delete_link());
+   g->remove_->setVisible(supported&&data["remoteStatus"]=="present");
+   if(!supported||data["remoteStatus"]=="unknown"){
+    g->deletionStatus_->setText(supported?strings::history::shorteners::uncertain():strings::history::shorteners::unsupported());
+    g->deletionStatus_->show();
+   }
+  }
+  g->updateShortLinkButtons(data);
   // #1361: an upload that came back without a deletion URL says why it cannot be deleted here.
   if(HistoryModel::remoteDeletable(data)&&!caps["delete"].toBool()&&!caps["removeUnavailable"].toString().isEmpty()){g->deletionStatus_->setText(caps["removeUnavailable"].toString());g->deletionStatus_->show();}}
  if(data["superseded"].toBool()||data["remoteStatus"]=="superseded")Ui::feedback(g->status_,strings::history::window::a_newer_upload_replaced_file(),true);
@@ -2221,7 +2269,7 @@ void HistoryWindow::showRowMenu(const QModelIndex& i,const QPoint& point,bool ov
    action->setObjectName("refreshHistoryPreview");
   }
   if(file["mime"].toString().startsWith("image/")){const auto reason=copyTextUnavailable(file);auto* text=menu.addAction(Ui::icon("copy-text"),strings::history::window::copy_text(),this,[this,file]{copyText(file);});text->setEnabled(reason.isEmpty()&&!textPoll_->isActive());text->setToolTip(reason.isEmpty()?strings::history::window::copy_image_text():reason);}
-  if(file["uploadStatus"]=="uploaded"){const auto reason=qrUnavailable(file);auto* qr=menu.addAction(Ui::icon("qr-code"),strings::history::window::show_qr_code(),this,[this,file]{requestQrCode(file);});qr->setEnabled(reason.isEmpty());qr->setToolTip(reason.isEmpty()?strings::history::window::show_the_link_as_a():reason);}
+  if(file["uploadStatus"]=="uploaded"||(file["kind"]=="shortenedLink"&&file["linkAvailable"].toBool())){const auto reason=qrUnavailable(file);auto* qr=menu.addAction(Ui::icon("qr-code"),strings::history::window::show_qr_code(),this,[this,file]{requestQrCode(file);});qr->setEnabled(reason.isEmpty());qr->setToolTip(reason.isEmpty()?strings::history::window::show_the_link_as_a():reason);}
   menu.setToolTipsVisible(true);}
  if(!page){const auto share=pageAction();auto* action=menu.addAction(share.label,this,[this]{sharePage();});action->setObjectName("historyRowMenuSharePage");action->setEnabled(share.enabled);action->setToolTip(share.tooltip);menu.setToolTipsVisible(true);}
  if(!inspector)menu.addAction(findChild<QAction*>("historyShowDetails"));
@@ -2249,6 +2297,15 @@ void HistoryWindow::updateSummary(){
  auto created=QDateTime::fromString(data["created"].toString(),Qt::ISODateWithMs);if(!created.isValid())created=QDateTime::fromString(data["created"].toString(),Qt::ISODate);
  const auto when=HistoryModel::longTimestamp(created);
  QList<std::pair<QString,QString>> rows;int fileRow=-1;auto row=[&](const QString& label,const QString& value){if(!value.isEmpty())rows.append({label,value});};
+ if(data["kind"]=="shortenedLink"){
+  row(strings::history::window::type(),strings::history::shorteners::link());
+  row(strings::history::shorteners::service(),data["shortening"].toObject()["label"].toString());
+  row(strings::history::window::created(),when);
+  row(strings::history::shorteners::original(),data["originalUrl"].toString());
+  if(data["remoteStatus"]=="removed")row(strings::history::shorteners::link(),strings::history::shorteners::deleted());
+  static_cast<HistorySummary*>(summary_)->setFields(rows,-1);
+  return;
+ }
  row(strings::history::window::type(),type);row(strings::history::window::destination(),destinationLabel(data));row(strings::history::window::created(),when);row(strings::history::window::size(),size);
  // #2179: a page's size is its content; what the destination stores is about a third more, as text. Its items
  // are listed above, so they need no count.
@@ -2287,7 +2344,7 @@ void HistoryWindow::updateSummary(){
 }
 void HistoryWindow::updatePreviewState(){
  static_cast<HistoryPreview*>(preview_)->clearImage();expandPreview_->hide();
- const auto id=currentDetail_.value("id").toString();const bool supported=currentDetail_.value("category")=="images"||video(currentDetail_);preview_->setVisible(!filmMode_&&supported);previewStatus_->setVisible(!supported&&capabilityHint_->isHidden()&&!HistoryModel::isPage(currentDetail_));previewStatus_->setText(supported?QString{}:strings::history::window::no_preview_file_type());retryPreview_->hide();
+ const auto id=currentDetail_.value("id").toString();const bool supported=currentDetail_.value("category")=="images"||video(currentDetail_);preview_->setVisible(!filmMode_&&supported);previewStatus_->setVisible(!supported&&currentDetail_.value("kind")!="shortenedLink"&&capabilityHint_->isHidden()&&!HistoryModel::isPage(currentDetail_));previewStatus_->setText(supported?QString{}:strings::history::window::no_preview_file_type());retryPreview_->hide();
  if(supported){if(previewErrors_.contains(id))previewFailure(previewErrors_.value(id));else preview_->setText(strings::history::window::making_a_preview());}updateStage();
 }
 void HistoryWindow::previewFailure(const Error& error){
@@ -2597,7 +2654,35 @@ void HistoryWindow::pollSharing(){
   g->refresh();
  });
 }
-void HistoryWindow::prepareDelete(){const auto file=selectedRecord();if(!file.isEmpty())prepareDelete({file["id"].toString()},0);}
+void HistoryWindow::updateShortLinkButtons(const QJsonObject& item){
+ const bool pending=pendingLinks_.contains(item["id"].toString());
+ remove_->setEnabled(!pending);forgetShortLink_->setEnabled(!pending);
+ remove_->setAccessibleName(remove_->text());
+ if(pending){
+  deletionStatus_->setText(strings::history::shorteners::removing());
+  deletionStatus_->show();
+ }
+}
+void HistoryWindow::changeShortLink(const QString& id,bool remote){
+ if(id.isEmpty()||pendingLinks_.contains(id))return;
+ pendingLinks_.insert(id);
+ if(currentDetail_["id"]==id)updateShortLinkButtons(currentDetail_);
+ const auto params=remote?QJsonObject{{"id",id}}:QJsonObject{{"ids",QJsonArray{id}}};
+ session_.request(remote?"history.deleteShortLink":"history.forget",params,this,[this,id,remote](Error e,QJsonObject result){
+  pendingLinks_.remove(id);
+  if(currentDetail_["id"]==id)deletionStatus_->hide();
+  if(e)notify(e);
+  else if(remote)notice(strings::history::shorteners::deleted());
+  else if(result["removed"].toInt()==1)notice(strings::history::shorteners::forgotten());
+  refresh();
+ });
+}
+void HistoryWindow::prepareDelete(){
+ const auto file=selectedRecord();
+ if(file["kind"]=="shortenedLink"){
+  changeShortLink(file["id"].toString(),true);
+ }else if(!file.isEmpty())prepareDelete({file["id"].toString()},0);
+}
 // Exact IDs go to delete.prepare; the confirmation shows its targets and
 // confirms with that preparation's own acknowledgement.
 void HistoryWindow::prepareDelete(const QStringList& ids,int skipped){

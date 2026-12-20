@@ -185,6 +185,7 @@ public:
  void setPageLimitForTesting(qint64 bytes) {pageLimit_=bytes;}
  qint64 pageLimit() const {return pageLimit_;}
  // Install the resident key cache before accepting uploads. Workers never prompt.
+ void deleteShortLink(const QString& historyId,JsonReply);
  void setShortenerCredentials(const CredentialStore* store){shortenerCredentials_=store;}
  // Encrypted links (#2079): the destination's Test check ({state, reason}, DestinationStatus) and
  // its Encrypted links passphrase from the credential cache (empty when not loaded). Both may be
@@ -448,6 +449,7 @@ signals:
  void incompleteUploadsKept(const QJsonObject& notice);
  // History could not save an operation's result (#1579); sent once per resident session.
  void historyResultsUnsaved();
+ void shortenedLinkSaved();
  // A text recognition ended (#1428). record is its terminal record, which holds
  // nothing recognized; notification is the Copy text message for an operation
  // that asked for a copy (after the clipboard's acknowledgement), else empty.
@@ -574,7 +576,7 @@ private:
  // Items whose preview could not be made in this run: selecting one again
  // answers at once instead of decoding the same file again.
  QHash<QString,Error> previewFailures_;
- std::shared_ptr<std::atomic_bool> posterCancel_=std::make_shared<std::atomic_bool>(false);
+ std::shared_ptr<std::atomic_bool> shutdownCancel_=std::make_shared<std::atomic_bool>(false);
  void releaseActive(const QString&);
  // Operations whose result History could not save (#1579). Their rows stay as last saved until a restart's
  // recovery fixes them; Retry refuses them until then. One notification per session says so.
@@ -639,6 +641,8 @@ private:
  QJsonObject locations_;
  std::unique_ptr<QLockFile> journalOwner_;
  SettingsService& settings_;
+ void shortenClipboard(JsonReply);
+ bool shorteningClipboard_=false;
  const CredentialStore* shortenerCredentials_=nullptr;
  std::mutex shortenerMutex_;
  QHash<QString,QJsonObject> shortenersByProfile_;

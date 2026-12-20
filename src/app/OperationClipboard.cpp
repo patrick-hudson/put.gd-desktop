@@ -1,11 +1,130 @@
 #include "OperationService.h"
 #include "core/LinkFormat.h"
 #include "core/Log.h"
+#include "ShortenerClient.h"
+#include "core/HistoryStore.h"
+#include <algorithm>
+#include <QDateTime>
+#include <QUuid>
+#include <QUrl>
 #include <QMap>
 #include <QPointer>
 #include "putgd/strings/resident.h"
 
 namespace putgd {
+namespace {
+namespace linkmsg = strings::resident::shorteners;
+bool knownShortDomain(const QJsonObject& def,const QUrl& url){
+ const auto service=def["service"].toString();
+ auto host=url.host().toLower();
+ if(host.endsWith('.'))host.truncate(host.size()-1);
+ if(!def["domain"].toString().isEmpty()&&host==def["domain"].toString().toLower())return true;
+ if(const auto* api=shorteners::service(service);api&&api->customBase){
+  const QUrl base(def["baseUrl"].toString());
+  const auto port=[](const QUrl& address){return address.port(address.scheme()=="https"?443:80);};
+  auto prefix=base.adjusted(QUrl::NormalizePathSegments).path();
+  if(!prefix.endsWith('/'))prefix+='/';
+  if(host==base.host()&&port(url)==port(base)&&url.adjusted(QUrl::NormalizePathSegments).path().startsWith(prefix))return true;
+ }
+ return (service=="isgd"&&host=="is.gd")||(service=="vgd"&&host=="v.gd")||
+        (service=="tinyurl"&&host=="tinyurl.com")||(service=="bitly"&&host=="bit.ly")||
+        (service=="kutt"&&QUrl(def["baseUrl"].toString()).host()=="kutt.to"&&host=="kutt.to");
+}
+QString clipboardAddress(const ClipboardPayload& payload){
+ if(payload.kind!="text"||!payload.bytes.isValidUtf8())return {};
+ const auto text=QString::fromUtf8(payload.bytes).trimmed();
+ if(text.size()>8192||std::any_of(text.cbegin(),text.cend(),[](QChar c){return c.isSpace()||c.category()==QChar::Other_Control;}))return {};
+ const QUrl url(text,QUrl::StrictMode);
+ if(!url.isValid()||url.host().isEmpty()||url.authority().contains('@')||
+    (url.scheme()!="https"&&url.scheme()!="http"))return {};
+ return text;
+}
+}
+void OperationService::shortenClipboard(JsonReply reply) {
+ if(shorteningClipboard_){reply({"shortener_busy",linkmsg::busy(),{}},{});return;}
+ const auto snapshot=settings_.snapshot();
+ const auto def=shorteners::find(snapshot.document,snapshot.document["clipboardShortener"].toString());
+ if(def.isEmpty()){reply({"shortener_unset",linkmsg::choose(),{}},{});return;}
+ shorteningClipboard_=true;
+ const auto ticket=invalidateCopyEligibility();
+ const auto revision=source_.clipboardRevision();
+ const auto done=[this,reply=std::move(reply)](Error error,QJsonObject result){
+  shorteningClipboard_=false;reply(error,result);
+ };
+ auto read=source_.prepareAcquisition("clipboard",snapshot.limits);
+ read(snapshot.limits,[guard=QPointer<OperationService>(this),def,ticket,revision,done](PayloadResult input){
+  if(!guard)return;
+  QMetaObject::invokeMethod(guard,[guard,def,ticket,revision,done,input=std::move(input)]{
+   if(!guard||guard->stopping_)return;
+   auto& self=*guard;
+   const auto target=clipboardAddress(input.payload);
+   if(input.error.code=="clipboard_changed"){done({"copy_suppressed",strings::resident::operation_service::the_clipboard_changed_before_the(),{}},{});return;}
+   if(input.error&&input.error.code!="source_unsupported"){done({"clipboard_read",linkmsg::read_failed(),{}},{});return;}
+   if(input.error||target.isEmpty()){done({"clipboard_url",linkmsg::one_url(),{}},{});return;}
+   const auto eligible=[guard,ticket,revision]{return guard&&ticket==guard->invocation_&&revision==guard->source_.clipboardRevision();};
+   if(!eligible()){done({"copy_suppressed",strings::resident::operation_service::the_clipboard_changed_before_the(),{}},{});return;}
+   const auto token=self.shortenerCredentials_?shorteners::key(def,*self.shortenerCredentials_):QString{};
+   self.background([path=self.databasePath(),def,token,target,cancel=self.shutdownCancel_](Error& error)->QJsonObject{
+    HistoryStore store(path);
+    if(knownShortDomain(def,QUrl(target))||store.alreadyShortened(target.section('#',0,0),def,error)){
+     error={"already_shortened",linkmsg::already_short(),{}};return {};
+    }
+    if(error)return {};
+    const auto result=shorteners::request(def,token,target,cancel,true);
+    if(result.error){error=result.error;return {};}
+    const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
+    auto info=def;info["status"]="shortened";info["url"]=result.url;
+    if(!result.deletionId.isEmpty())info["deletionId"]=result.deletionId;
+    const QJsonObject record{{"id",id},{"kind","shortenedLink"},{"created",QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+       {"name",result.url},{"category","links"},{"mime","text/uri-list"},{"shortening",info},{"originalUrl",target},{"remoteStatus","present"}};
+    if(store.saveShortenedLink(record)){error={"history_write",linkmsg::save_failed(),{}};return {};}
+    return {{"historyId",id},{"link",result.url},{"shortener",def["id"]}};
+   },[guard,done,eligible](Error error,QJsonObject result){
+    if(error){done(error,{});return;}
+    emit guard->shortenedLinkSaved();
+    CopyPayload payload;payload.kind="text";payload.text=result["link"].toString();
+    guard->deliverCopy(payload,[done,result](Error error)mutable{
+     result["copied"]=!error;
+     if(error)result["message"]=error.code=="copy_suppressed"?linkmsg::changed():linkmsg::copy_failed();
+     done({},result);
+    },eligible);
+   });
+  },Qt::QueuedConnection);
+ });
+}
+
+void OperationService::deleteShortLink(const QString& id,JsonReply reply){
+ if(!ready_){reply(notReadyError(),{});return;}
+ const auto path=databasePath();
+ background([id,path](Error& error){return HistoryStore(path).detail(id,&error);},
+ [this,path,id,reply](Error error,QJsonObject record){
+  if(error){reply(error,{});return;}
+  const auto info=record.value("shortening").toObject();
+  const auto identity=info["deletionId"].toString();
+  if(record["kind"]!="shortenedLink"||record["remoteStatus"]!="present"||identity.isEmpty()){
+   reply({"shortener_delete_unavailable",linkmsg::delete_unavailable(),{}},{});return;
+  }
+  const auto def=shorteners::find(settings_.snapshot().document,info["id"].toString());
+  if(def.isEmpty()||shorteners::reference(info)!=shorteners::reference(def)){
+   reply({"shortener_changed",linkmsg::delete_changed(),{}},{});return;
+  }
+  const auto token=shortenerCredentials_?shorteners::key(def,*shortenerCredentials_):QString{};
+  if(token.isEmpty()){reply({"shortener_locked",linkmsg::locked(),{}},{});return;}
+  background([path,id,identity,def,token,cancel=shutdownCancel_](Error& error)->QJsonObject{
+   HistoryStore store(path);
+   // Claim exactly this local row before sending. A crash or uncertain reply
+   // must not prompt a second delete of a potentially reassigned address.
+   if((error=store.changeShortLinkStatus(id,"present","unknown")))return {};
+   const auto outcome=shorteners::request(def,token,{},cancel,false,identity);
+   error=outcome.error;
+   if(!outcome.unknown&&!(error&&cancel->load())){
+    if(auto write=store.changeShortLinkStatus(id,"unknown",error?"present":"removed"))error=write;
+   }
+   return {{"historyId",id},{"removed",!error}};
+  },[this,reply](Error e,QJsonObject result){emit shortenedLinkSaved();reply(e,result);});
+ });
+}
+
 struct OperationService::PendingCopy {
  std::function<CopyPayload()> payload;
  std::function<void(Error)> reply;

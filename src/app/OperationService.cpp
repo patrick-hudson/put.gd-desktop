@@ -354,7 +354,7 @@ void OperationService::recoverJournal() {
  });
 }
 OperationService::~OperationService() {shutdown();}
-void OperationService::shutdown() {if(stopping_)return;stopping_=true;posterCancel_->store(true);cleanupTimer_.stop();if(cleanupStop_)cleanupStop_->store(true);heapReclamationTimer_.stop();imagePageTimer_.stop();observationTimer_.stop();for(auto flag:std::as_const(active_)) flag->store(true);{std::lock_guard lock(itemCancelsMutex_);for(const auto& items:std::as_const(itemCancels_))for(const auto& flag:items)flag->store(true);}uploadSlots_.close();if(scroll_)scroll_->shutdown();if(text_)text_->shutdown();if(recording_)recording_->shutdown();if(ocrModels_)ocrModels_->shutdown();if(editor_)editor_->cancel();for(const auto& check:std::as_const(checkSessions_))check->cancel();checkQueue_.clear();invalidateCopyEligibility();source_.cancelAcquisition();
+void OperationService::shutdown() {if(stopping_)return;stopping_=true;shutdownCancel_->store(true);cleanupTimer_.stop();if(cleanupStop_)cleanupStop_->store(true);heapReclamationTimer_.stop();imagePageTimer_.stop();observationTimer_.stop();for(auto flag:std::as_const(active_)) flag->store(true);{std::lock_guard lock(itemCancelsMutex_);for(const auto& items:std::as_const(itemCancels_))for(const auto& flag:items)flag->store(true);}uploadSlots_.close();if(scroll_)scroll_->shutdown();if(text_)text_->shutdown();if(recording_)recording_->shutdown();if(ocrModels_)ocrModels_->shutdown();if(editor_)editor_->cancel();for(const auto& check:std::as_const(checkSessions_))check->cancel();checkQueue_.clear();invalidateCopyEligibility();source_.cancelAcquisition();
  // Cancelling scrolling capture and text recognition above can enqueue final journal writes.
  workersClosed_=true;
  for(auto* thread:threads_) {thread->wait();delete thread;}
@@ -480,6 +480,10 @@ void OperationService::invoke(const QString& action,JsonReply reply,const QJsonO
   if((!options.isEmpty()&&!(options.size()==1&&options.contains("mode")))||(mode!="open"&&mode!="toggle")){reply({"invalid_request",putgd::strings::resident::operation_service::the_record_action_takes_mode(),{}},{});return;}
   if(editor_){reply({"editor_active",putgd::strings::resident::operation_service::an_image_edit_is_already(),{{"operationId",editingId_}}},{});return;}
   recording_->invoke(mode,reply);return;
+ }
+ if(action==Settings::shortenActionName()){
+  if(!options.isEmpty()){reply({"invalid_request",strings::resident::shorteners::no_options(),{}},{});return;}
+  shortenClipboard(std::move(reply));return;
  }
  // Copy text (#1428) is route-free and never reaches the upload pipeline: a
  // region selected as for Capture region, read by the helper, then one copy.
@@ -3148,7 +3152,7 @@ Operation OperationService::run(Job job) {
   const auto original=item.receipt.directUrl;
   if(original.contains('#')||item.receipt.destination.settings.value("linkMode").toString("public")!="public")return {};
   item.shortening={{"id",shortener["id"]},{"label",shortener["label"]},{"service",shortener["service"]},
-                   {"target",shorteners::targetId(original)},{"status","unknown"}};
+                   {"baseUrl",shortener["baseUrl"]},{"target",shorteners::targetId(original)},{"status","unknown"}};
   if(auto e=persist(item,index))return e;
   const auto token=shortenerCredentials_?shorteners::key(shortener,*shortenerCredentials_):QString{};
   const auto result=shorteners::request(shortener,token,original,job.cancelled);
@@ -3636,7 +3640,7 @@ void OperationService::pumpPosters() {
  // The reply deadline counts from the request: a selection that waited this
  // long behind other previews is answered instead of decoded.
  if(task.onDemand&&task.waiting.elapsed()>maximumPreviewWaitMs){settlePreview(task,{"preview_busy",putgd::strings::resident::operation_service::other_previews_are_still_loading(),{}},{});pumpPosters();return;}
- posterRunning_=true;const auto path=databasePath(),root=root_;const auto cancelled=posterCancel_;
+ posterRunning_=true;const auto path=databasePath(),root=root_;const auto cancelled=shutdownCancel_;
  background([path,root,task,cancelled](Error& e) {
   QElapsedTimer clock;clock.start();
   HistoryStore store(path);e=store.error();if(e)return QJsonObject{};
@@ -4001,7 +4005,7 @@ QJsonObject OperationService::routes() const {
  };
  const auto profileOf=[&](const QString& action){const auto route=snapshot.actions.value(action);return route.destination=="upload"?route.profileId:QString();};
  for(const auto& action:Settings::shortcutOrder()){
-  if(action==Settings::textActionName()||action==Settings::imageCopyActionName()){out[action]=QJsonObject{{"available",true}};continue;}
+  if(action==Settings::shortenActionName()||action==Settings::textActionName()||action==Settings::imageCopyActionName()){out[action]=QJsonObject{{"available",true}};continue;}
   if(action==Settings::regionEncryptedActionName()){
    const auto entry=encryptedRegionEntry();QJsonObject state{{"available",entry.value("available").toBool()||entry.value("checkRequired").toBool()}};
    for(const auto* key:{"profileId","reason","reasonCode"})if(!entry.value(key).toString().isEmpty())state[key]=entry.value(key);

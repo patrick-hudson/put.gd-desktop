@@ -98,6 +98,8 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('copy_history_links', {'ids': ['synthetic-entry'], 'format': 'Markdown'}),
             ('delete_history_uploads', {'ids': [], 'acknowledgement': ''}),
             ('setup_shortener', {'action': 'test', 'shortener_id': 's', 'expected_revision': 'r', 'definition': {'id': 's', 'token': 'inline'}}),
+            ('perform_action', {'action': 'shorten', 'encrypt': True}),
+            ('perform_action', {'action': 'shorten', 'delay_seconds': 3}),
             ('setup_shortener', {'action': 'store', 'shortener_id': 's', 'expected_revision': 'r'}),
             ('setup_shortener', {'action': 'store', 'shortener_id': 's', 'expected_revision': 'r', 'key_file': 'inline'}),
             ('patch_configuration', {'patch': {'shorteners': [{'apiKey': 'synthetic'}]}, 'expected_revision': 'r'}),

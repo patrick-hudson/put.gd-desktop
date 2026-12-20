@@ -1156,6 +1156,27 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  shortenersPanel_=new ShortenersPanel(settings_,
   [this](const QJsonArray& defs,const QString& removed,std::function<void(Result)> done){saveShorteners(defs,removed,std::move(done));},
   savedShorteners,shortenerForm,[&](QFormLayout* form,const QString& label,QWidget* control,const QString& hint){return setting(form,label,control,{},hint);},this);
+ auto* clipboardChoice=choices(this,"clipboardShortener",{});
+ auto* clipboardForm=section(shortenersPage,Settings::actionLabel(Settings::shortenActionName()));
+ setting(clipboardForm,strings::settings::shorteners::clipboard(),clipboardChoice,{},strings::settings::shorteners::clipboard_hint());
+ const auto refreshClipboard=[this,clipboardChoice]{
+  const QSignalBlocker block(clipboardChoice);
+  clipboardChoice->clear();clipboardChoice->addItem(strings::settings::shorteners::none(),QString{});
+  const auto document=settings_.document();
+  for(const auto& value:document["shorteners"].toArray()){
+   const auto def=value.toObject();clipboardChoice->addItem(def["label"].toString(),def["id"].toString());
+  }
+  clipboardChoice->setCurrentIndex(qMax(0,clipboardChoice->findData(document["clipboardShortener"].toString())));
+  clipboardChoice->setEnabled(clipboardChoice->count()>1);
+ };
+ refreshClipboard();
+ connect(&settings_,&UiSession::accepted,clipboardChoice,refreshClipboard);
+ connect(clipboardChoice,&QComboBox::activated,this,[this,clipboardChoice,refreshClipboard]{
+  clipboardChoice->setEnabled(false);
+  saveShorteners(settings_.document()["shorteners"].toArray(),{},[this,refreshClipboard](Result result){
+   refreshClipboard();if(result.error)status(result.error);
+  },clipboardChoice->currentData().toString());
+ });
  auto* preferences=section(general,putgd::strings::settings::settings_window::startup_notifications());
  login_=new PreferenceCheck(putgd::strings::settings::settings_window::launch_at_login());login_->setObjectName("launchAtLogin");setting(preferences,putgd::strings::settings::settings_window::startup(),login_,"/preferences/launchAtLogin");
  unlockAtStartup_=new PreferenceCheck(putgd::strings::settings::settings_window::unlock_saved_credentials_when_put());unlockAtStartup_->setObjectName("unlockCredentialsAtStartup");setting(preferences,putgd::strings::settings::settings_window::credentials_card(),unlockAtStartup_,"/preferences/unlockCredentialsAtStartup");
@@ -4348,19 +4369,24 @@ bool SettingsWindow::flushAutosave(){
 }
 // The shortener form has an explicit Save. Serialize it with autosaves and apply
 // only its fields to the accepted document, never a destination's unsaved inputs.
-void SettingsWindow::saveShorteners(const QJsonArray& defs,const QString& removed,std::function<void(Result)> done){
+void SettingsWindow::saveShorteners(const QJsonArray& defs,const QString& removed,std::function<void(Result)> done,std::optional<QString> clipboard){
  if(conflict_||resetting_||autosaveBlocked_||baseRevision_!=settings_.revision()){
   done({{"config_conflict",conflictMessage(),{}}});return;
  }
  if(saving_||setupAccepting_||!setupJobs_.isEmpty()){
-  saveWaiters_.append([this,defs,removed,done=std::move(done)](Error error){
-   if(error)done({error});else saveShorteners(defs,removed,done);
+  saveWaiters_.append([this,defs,removed,clipboard,done=std::move(done)](Error error){
+   if(error)done({error});else saveShorteners(defs,removed,done,clipboard);
   });
   return;
  }
- const auto apply=[defs,removed](QJsonObject& doc){
+ const auto apply=[defs,removed,clipboard](QJsonObject& doc){
+  if(clipboard){
+   if(clipboard->isEmpty())doc.remove("clipboardShortener");else doc["clipboardShortener"]=*clipboard;
+   return;
+  }
   doc["shorteners"]=defs;
   if(removed.isEmpty())return;
+  if(doc.value("clipboardShortener")==removed)doc.remove("clipboardShortener");
   auto profiles=doc.value("profiles").toArray();
   for(auto value:profiles){
    auto profile=value.toObject();

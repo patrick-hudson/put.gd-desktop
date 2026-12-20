@@ -1431,7 +1431,7 @@ text = "Copy to clipboard"
 context = "Group heading on the Hotkeys page of Settings."
 
 [core.settings.define_exactly_region_window_desktop]
-text = "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat, text, copyimage, scrolledit, regionencrypted, uploadfiles, uploadencrypted, album and albumimages actions."
+text = "Define exactly region, window, desktop, clipboard, and optional edit, monitor, record, repeat, text, copyimage, shorten, scrolledit, regionencrypted, uploadfiles, uploadencrypted, album and albumimages actions."
 context = "Settings validation error for text recognition and redaction, shown to users and returned to agents."
 
 [core.settings.delaying_hotkey_captures_is]
@@ -2470,3 +2470,11 @@ context = "Shortener settings and validation · reserved."
 [core.shorteners.retired_host]
 text = "Kutt no longer owns kutt.it. Use https://kutt.to or your own server."
 context = "Link shorteners. shorteners retired host."
+
+[core.shorteners.clipboard_action]
+text = "Shorten clipboard link"
+context = "Link shorteners. shorteners clipboard action."
+
+[core.shorteners.link_changed]
+text = "This link changed or was removed from History."
+context = "Link shorteners. shorteners link changed."

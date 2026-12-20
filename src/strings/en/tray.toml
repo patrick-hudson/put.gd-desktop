@@ -1283,3 +1283,7 @@ context = "Upload notification for one file when shortening failed and the origi
 [tray.shorteners.limit]
 text = "The shortener’s usage limit was reached."
 context = "Upload notification · limit."
+
+[tray.tray_controller.short_link_copied]
+text = "Short link copied."
+context = "Link shorteners. tray_controller short link copied."

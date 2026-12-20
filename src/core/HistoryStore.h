@@ -39,8 +39,11 @@ public:
  QStringList previewIds(const QString& after,Error&,bool imagesOnly=false) const;
  Error attachPreview(const QString& id,const QString& path);
  HistoryPage list(const HistoryQuery&) const;
+ Error saveShortenedLink(const QJsonObject& record);
+ Error changeShortLinkStatus(const QString& id,const QString& before,const QString& after);
+ bool alreadyShortened(const QString& url,const QJsonObject& definition,Error&) const;
  // History's counts: per-category totals of every stored file (all, images,
- // videos, text+other, failed; failed counts failed and unknown-outcome uploads),
+ // videos, text+other, links, failed; failed counts failed and unknown-outcome uploads),
  // the query's total, and the query's files in
  // each [from, to] ISO range of days (at most 64).
  QJsonObject counts(const HistoryQuery&,const QList<std::pair<QString,QString>>& days,Error* = nullptr) const;

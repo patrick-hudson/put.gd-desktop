@@ -153,6 +153,7 @@ HistoryService::HistoryService(OperationService& operations,QObject* parent):QOb
  if(operations_.ready())maintainPreviews();
  profiles_=operations_.settingsSnapshot().document["profiles"].toArray();
  connect(&operations_,&OperationService::settingsAccepted,this,keepProfiles);
+ connect(&operations_,&OperationService::shortenedLinkSaved,this,&HistoryService::notifyChanged);
  connect(&operations_,&OperationService::sharingStopped,this,&HistoryService::recordStoppedSharing);
  notification_.setSingleShot(true);notification_.setInterval(25);connect(&notification_,&QTimer::timeout,this,&HistoryService::changed);
  retention_.setInterval(60*60*1000);connect(&retention_,&QTimer::timeout,this,&HistoryService::expireConfigured);connect(&operations_,&OperationService::initialized,this,&HistoryService::expireConfigured);retention_.start();if(operations_.ready())expireConfigured();

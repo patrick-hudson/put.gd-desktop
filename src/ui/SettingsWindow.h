@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "UiSession.h"
 #include <functional>
 #include "core/Settings.h"
@@ -218,7 +219,7 @@ private:
  QJsonObject baseDocument_;
  // Sidebars as wide as their labels need, between the baseline and the cap.
  class ShortenersPanel* shortenersPanel_=nullptr;
- void saveShorteners(const QJsonArray&,const QString& removed,std::function<void(Result)> done);
+ void saveShorteners(const QJsonArray&,const QString& removed,std::function<void(Result)> done,std::optional<QString> clipboard=std::nullopt);
  QComboBox* shortener_=nullptr;
  QWidget* shortenerSection_=nullptr;
  ErrorLogPage* errorLogPage_=nullptr;

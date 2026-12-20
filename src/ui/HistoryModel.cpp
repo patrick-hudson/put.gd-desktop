@@ -143,6 +143,7 @@ QJsonArray HistoryModel::dayCounts()const{
 // destination was since removed.
 QString HistoryModel::destination(int row,bool* onDevice)const{
  const auto r=record(row);const auto op=r["operation"].toObject();if(onDevice)*onDevice=false;
+ if(r["kind"]=="shortenedLink")return r["shortening"].toObject()["label"].toString();
  if(r["uploadStatus"]=="local_only"){if(onDevice)*onDevice=true;return strings::history::model::this_device();}
  const auto profileId=r["profileId"].toString(op["destination"].toObject()["profileId"].toString());
  for(const auto& value:history_.document()["profiles"].toArray())if(value.toObject()["id"]==profileId&&!profileId.isEmpty())return value.toObject()["label"].toString();
@@ -430,6 +431,13 @@ QList<HistoryModel::Fact> HistoryModel::statusFacts(const QJsonObject& r,const Q
 }
 QList<HistoryModel::Fact> HistoryModel::statusFactsOf(const QJsonObject& r,const QString& failedTarget,Presentation presentation){
  using F=Fact;const auto state_=[](const QString& text,const char* key){return F{text,FactRole::State,Tone::Neutral,QString::fromLatin1(key)};};
+ if(r["kind"]=="shortenedLink"){
+  QList<F> facts{{strings::history::shorteners::link(),FactRole::Kind},
+                 {r["shortening"].toObject()["label"].toString(),FactRole::Destination}};
+  if(r["remoteStatus"]=="removed")facts<<state_(strings::history::shorteners::deleted(),"remote:removed");
+  if(r["remoteStatus"]=="unknown")facts<<state_(strings::history::shorteners::uncertain(),"remote:unknown");
+  return facts;
+ }
  const auto op=shownOperation(r);
  // A request a destination rule stopped before anything was stored (image-only council 2026-12-08): muted, not failed.
  if(refusedByRule(r))return {state_(strings::history::status::didnt_start(),"didnt_start"),state_(refusalCause(r),"cause")};
@@ -526,7 +534,7 @@ QList<HistoryModel::Fact> HistoryModel::subtitleFacts(int row)const{
  const auto files=r["records"].toArray();bool onDevice=false;const auto where=destination(row,&onDevice);
  const auto outcomes=[](QList<F> facts){for(auto& fact:facts)fact.outcome=true;return facts;};
  if(facts_.at(row).failed)return outcomes(statusFacts(r,failure(r)==Failure::Upload&&!where.isEmpty()&&!onDevice?where:QString(),Presentation::Row));
- if(files.isEmpty())return outcomes(statusFacts(r));
+ if(files.isEmpty()||r["kind"]=="shortenedLink")return outcomes(statusFacts(r));
  QList<F> facts{F{friendlyAction(isPage(r)?QStringLiteral("page"):op["action"].toString(r["category"].toString())),FactRole::Kind},F{fileSize(r["bytes"].toInteger()),FactRole::Size}};
  if(files.size()>1)facts.append(F{strings::history::model::files_chip(files.size()),FactRole::Count});
  // #2179: a page counts its items before its size, as everywhere else; an untitled page's name already says
