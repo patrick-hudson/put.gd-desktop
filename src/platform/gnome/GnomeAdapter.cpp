@@ -179,7 +179,7 @@ void GnomeAdapter::helperAction(const QString& action,const QString& ticket){
  // Recording, scroll and UI-opening actions prepare no frozen Shell source; only the key press is relayed.
  if(action=="scroll"||action==Settings::scrollEditActionName()||action==Settings::recordingActionName()||
     action==Settings::uploadFilesActionName()||action==Settings::uploadEncryptedActionName()||
-    action==Settings::albumActionName()||action==Settings::albumImagesActionName()){emit actionRequested(action);return;}
+    action==Settings::albumActionName()||action==Settings::albumImagesActionName()||action==Settings::shortenActionName()){emit actionRequested(action);return;}
  const QString preparedKey=action==Settings::regionEncryptedActionName()?QStringLiteral("region"):action;
  hotkeyPrepared_[preparedKey].append(ticket);emit actionRequested(action);
  // Rejected actions (or encrypted region opening its check card) do not leave unused frozen targets behind.
@@ -501,6 +501,7 @@ void GnomeAdapter::setShortcutRecording(bool active,std::function<void(Error)> r
 }
 bool GnomeAdapter::supportsShortcut(const QString& action)const{
  const int version=helper_["extensionVersion"].toInt();
+ if(action==Settings::shortenActionName())return version>=30;
  if(Settings::extraShortcutActionNames().contains(action))return version>=28;
  if(action==Settings::scrollEditActionName())return version>=27;
  if(action==Settings::imageCopyActionName())return version>=26;

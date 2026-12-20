@@ -888,7 +888,7 @@ void TrayController::retintMenu() {
  const auto tint=Theme::trayTints(panel_.light()).idle;
  // Menu entry IDs name actions, not glyphs: map each one, so an ID without its
  // own IconArt glyph never falls back to the generic file.
- static const QHash<QString,QString> glyphs{{"region","region"},{"other-captures","desktop"},{"trayRegionEncrypted","lock"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"scrolledit","scroll"},{"copy-sources","copy"},{"text","copy-text"},{"copyimage","copy-image"},{"record","record"},{"trayShowRecording","record"},{"clipboard","clipboard"},{"files-and-albums","upload"},{"preferences","preferences"},{"history","history"},{"update","download"},{"trayUploadFiles","upload"},{"trayUploadEncryptedFiles","lock"},{"trayAlbum","page-stack"},{"trayAlbumImages","images"},{"trayAlbumHost","preferences"}};
+ static const QHash<QString,QString> glyphs{{"region","region"},{"other-captures","desktop"},{"trayRegionEncrypted","lock"},{"repeat","refresh"},{"edit","edit"},{"edit-sources","edit"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"scroll","scroll"},{"scrolledit","scroll"},{"copy-sources","copy"},{"text","copy-text"},{"copyimage","copy-image"},{"record","record"},{"trayShowRecording","record"},{"clipboard","clipboard"},{"files-and-albums","upload"},{"preferences","preferences"},{"history","history"},{"update","download"},{"trayShortenClipboard","open-external"},{"trayUploadFiles","upload"},{"trayUploadEncryptedFiles","lock"},{"trayAlbum","page-stack"},{"trayAlbumImages","images"},{"trayAlbumHost","preferences"}};
  for(auto* action:std::as_const(menuRows_))if(const auto glyph=glyphs.value(action->data().toString());!glyph.isEmpty())action->setIcon(Ui::icon(glyph,tint));
 }
 QJsonObject TrayController::trayTint()const {
@@ -1247,9 +1247,11 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
  // work: painting the icon and its menu first held the selector back by about
  // 3 ms on every desktop, more after the kernel had reclaimed that code.
  if(capture){++startPending_;startTimer_.start();failureShown_=false;completeShown_=false;failureTimer_.stop();completeTimer_.stop();QTimer::singleShot(0,this,&TrayController::refreshActivity);}
- operations_.invoke(action, [guard = QPointer<TrayController>(this), fromShortcut,action,capture](Error error, QJsonObject) {
+ operations_.invoke(action, [guard = QPointer<TrayController>(this), fromShortcut,action,capture](Error error, QJsonObject result) {
   // Accepted work is an observation by now; a refusal ends the press.
   if (guard && capture) {guard->startPending_=qMax(0,guard->startPending_-1);if(!guard->startPending_)guard->startTimer_.stop();guard->refreshActivity();}
+  if (guard && !error && action == Settings::shortenActionName() && guard->operations_.settingsSnapshot().notifications)
+   guard->notifyMessage("short_link", Settings::actionLabel(action), result["copied"].toBool() ? strings::tray::tray_controller::short_link_copied() : result["message"].toString(), !result["copied"].toBool());
   if (guard && !error && guard->errorLog_) guard->errorLog_->resolve("action.invoke:"+action,putgd::strings::tray::tray_controller::it_worked_when_tried_again());
   if (guard && error) {
    qWarning("Action rejected: %s", qPrintable(error.code));

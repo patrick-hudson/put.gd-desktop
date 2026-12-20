@@ -3790,3 +3790,31 @@ context = "History details for a shortened link · failure."
 [history.shorteners.unknown]
 text = "Short link unconfirmed. Using the original."
 context = "History details for a shortened link · unknown."
+
+[history.shorteners.links]
+text = "Shortened links"
+context = "Link shorteners. shorteners links."
+
+[history.shorteners.link]
+text = "Shortened link"
+context = "Link shorteners. shorteners link."
+
+[history.shorteners.delete_link]
+text = "Delete from the shortener"
+context = "Link shorteners. shorteners delete."
+
+[history.shorteners.unsupported]
+text = "This link can only be removed from History. It will stay on the shortener."
+context = "Link shorteners. shorteners unsupported."
+
+[history.shorteners.deleted]
+text = "Link deleted from the shortener."
+context = "Link shorteners. shorteners deleted."
+
+[history.shorteners.uncertain]
+text = "Deletion wasn’t confirmed. Check the link on the shortener."
+context = "Link shorteners. shorteners uncertain."
+
+[history.shorteners.forgotten]
+text = "Removed the short link from History."
+context = "Link shorteners. shorteners forgotten."

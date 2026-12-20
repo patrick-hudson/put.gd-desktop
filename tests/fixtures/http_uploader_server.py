@@ -276,6 +276,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {'deleted': True}, headers=headers) if valid else self.reply(404, {'error': 'no such file'}, headers=headers)
         self.reply(404, {'error': 'unknown path'})
 
+    def do_DELETE(self):
+        if self.path == '/rest/v3/short-urls/tiny' and self.headers.get('X-Api-Key') == TOKEN:
+            self.record('delete-short-link')
+            if self.rule('delete-short-link').get('drop'):
+                return self.drop()
+            self.send_response(204)
+            self.end_headers()
+            return
+        self.reply(404, {})
+
     def do_POST(self):
         self.php, self.cut = False, None
         if self.path == '/__reset':
@@ -301,8 +311,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(401, {})
             self.record('shorten', {'target': value['longUrl']})
             rule = self.rule('shorten')
+            if rule.get('barrier'):
+                with lock:
+                    barrier = barriers.setdefault(rule['barrier'], threading.Event())
+                barrier.wait(15)
             self.cut = rule.get('cut')
-            return self.reply(rule.get('status', 201), {'shortUrl': self.origin() + '/' + rule.get('path', 'tiny')})
+            return self.reply(rule.get('status', 201), {'shortUrl': self.origin() + '/' + rule.get('path', 'tiny'), 'shortCode': rule.get('path', 'tiny')})
         if self.path.startswith('/upload/'):
             early = self.early()
             if early:

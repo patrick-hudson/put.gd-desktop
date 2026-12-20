@@ -82,6 +82,7 @@ const QStringList& ErrorLog::kinds() {
 }
 QString ErrorLog::kindForAction(const QString& action) {
  if(action==Settings::recordingActionName())return "recording";
+ if(action==Settings::shortenActionName())return "copy";
  if(action==Settings::textActionName())return "text_recognition";
  if(action==OperationService::fileManagerAction)return "upload";
  if(action==OperationService::diagnosticsAction)return "diagnostics";

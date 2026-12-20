@@ -74,16 +74,17 @@ QString Settings::regionEncryptedActionName() { return QStringLiteral("regionenc
 QString Settings::uploadFilesActionName() { return QStringLiteral("uploadfiles"); }
 QString Settings::uploadEncryptedActionName() { return QStringLiteral("uploadencrypted"); }
 QString Settings::albumActionName() { return QStringLiteral("album"); }
+QString Settings::shortenActionName() { return QStringLiteral("shorten"); }
 QString Settings::albumImagesActionName() { return QStringLiteral("albumimages"); }
-QStringList Settings::extraShortcutActionNames() { return {regionEncryptedActionName(), uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName()}; }
-QStringList Settings::invocableActionNames() { return actionNames() << recordingActionName() << repeatActionName() << textActionName() << imageCopyActionName() << scrollEditActionName(); }
+QStringList Settings::extraShortcutActionNames() { return {regionEncryptedActionName(), uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName(), shortenActionName()}; }
+QStringList Settings::invocableActionNames() { return actionNames() << recordingActionName() << repeatActionName() << textActionName() << imageCopyActionName() << scrollEditActionName() << shortenActionName(); }
 const QList<Settings::HotkeyGroup>& Settings::hotkeyGroups() {
     static const QList<HotkeyGroup> groups{
         {putgd::strings::core::settings::screen_capture(), {
             QStringLiteral("region"), QStringLiteral("window"), QStringLiteral("monitor"), QStringLiteral("desktop"),
             QStringLiteral("scroll"), repeatActionName(), QStringLiteral("edit"), scrollEditActionName(),
             regionEncryptedActionName(), recordingActionName()}},
-        {putgd::strings::core::settings::copy_to_clipboard(), {textActionName(), imageCopyActionName()}},
+        {putgd::strings::core::settings::copy_to_clipboard(), {textActionName(), imageCopyActionName(), shortenActionName()}},
         {putgd::strings::core::settings::upload(), {QStringLiteral("clipboard"), uploadFilesActionName(), uploadEncryptedActionName()}},
         {putgd::strings::core::settings::albums(), {albumActionName(), albumImagesActionName()}},
     };
@@ -102,6 +103,7 @@ const QList<Settings::Command>& Settings::actionTable() {
         {"record", putgd::strings::core::settings::record_screen(), putgd::strings::core::settings::record_screen(), 1, true},
         {"text", putgd::strings::core::settings::copy_text_from_region(), putgd::strings::core::settings::copy_text(), 2, false},
         {"copyimage", putgd::strings::core::settings::copy_image_from_region(), {}, 2, false},
+        {"shorten", strings::core::shorteners::clipboard_action(), {}, 2, false},
         {"clipboard", putgd::strings::core::settings::upload_clipboard(), putgd::strings::core::settings::upload_clipboard(), 3, true},
         // Council 2026-12-02: tray rows and bar entries whose hotkey IDs are hyphen-free in hotkeyGroups().
         {"upload-files", putgd::strings::core::settings::upload_files(), {}, 3, false, false},
@@ -332,7 +334,7 @@ QJsonObject Settings::developmentTemplate() {
 
 Error Settings::validate(const QJsonObject& original, const ProfileValidator& validateProfile, const CredentialValidator& validateCredentials, bool allowLegacyShortcuts) {
     const auto doc = normalized(original);
-    auto root=doc;root.remove("captureDefaults");root.remove("shorteners");
+    auto root=doc;root.remove("captureDefaults");root.remove("shorteners");root.remove("clipboardShortener");
     if (!keys(root, {"schemaVersion", "actions", "profiles", "archive", "naming", "limits", "retention", "preferences"}))
         return invalid("/", putgd::strings::core::settings::configuration_has_missing_unsupported_fields());
     if (!integer(doc["schemaVersion"], 1, 1)) return invalid("/schemaVersion", putgd::strings::core::settings::unsupported_configuration_version());
@@ -352,6 +354,9 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         shortenerIds.append(def["id"].toString());
         shortenerNames.append(name);
     }
+    if (doc.contains("clipboardShortener") && !doc["clipboardShortener"].isNull() &&
+        !shortenerIds.contains(doc["clipboardShortener"].toString()))
+        return invalid("/clipboardShortener", strings::core::shorteners::missing());
     QStringList profileIds;
     for (const auto& entry : doc["profiles"].toArray()) {
         if (!entry.isObject()) return invalid("/profiles", putgd::strings::core::settings::each_profile_must_be_an());
@@ -777,7 +782,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.actions.insert(scrollEditActionName(), {scrollEdit["destination"].toString(), scrollEdit["profileId"].toString(), scrollEdit["shortcut"].toString(), scrollEdit["publicationMode"].toString("default")});
     const auto regionEncrypted = effectiveAction(doc, regionEncryptedActionName());
     settings.actions.insert(regionEncryptedActionName(), {regionEncrypted["destination"].toString(), regionEncrypted["profileId"].toString(), regionEncrypted["shortcut"].toString(), regionEncrypted["publicationMode"].toString("default")});
-    for (const auto& extra : QStringList{uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName()})
+    for (const auto& extra : QStringList{uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName(), shortenActionName()})
         settings.actions.insert(extra, {QString{}, QString{}, doc["actions"].toObject().value(extra).toObject().value("shortcut").toString(), QStringLiteral("default")});
     for (const auto& entry : doc["profiles"].toArray()) settings.profiles.insert(entry.toObject()["id"].toString(), entry.toObject());
     const auto archive = doc["archive"].toObject();

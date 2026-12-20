@@ -1073,10 +1073,11 @@ int main(int argc, char** argv) {
         [](QJsonObject& request, putgd::Error& error, bool& uncertain) {
             if (request["method"] == "shorten") {
                 const auto result = putgd::shorteners::runRequest(request["definition"].toObject(),
-                    request.take("token").toString(), request["target"].toString(), putgd::http::cancelled);
+                    request.take("token").toString(), request["target"].toString(), putgd::http::cancelled, request["clipboard"].toBool(), request["deletionId"].toString());
                 error = result.error;
                 uncertain = result.unknown;
-                return QJsonObject{{"url", result.url}};
+                return QJsonObject{{"url", result.url}, {"deletionId", result.deletionId},
+                                   {"removed", !request["deletionId"].toString().isEmpty() && !error}};
             }
             putgd::http::Worker worker(request);
             request = {};

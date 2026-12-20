@@ -28,6 +28,15 @@ const QString token = "putgd-synthetic-uploader-token-not-real";
 QJsonArray rows(std::initializer_list<QJsonObject> list) { QJsonArray out; for (const auto& row : list) out.append(row); return out; }
 QJsonObject secretRow(const QString& name) { return {{"name", name}, {"secret", true}}; }
 QJsonObject plainRow(const QString& name, const QString& value) { return {{"name", name}, {"secret", false}, {"value", value}}; }
+class ShortenerKeys final : public CredentialStore {
+public:
+    void seed(const QJsonObject& definition) {
+        Credentials value;
+        value.values.insert("token", token);
+        rememberRead("shortener:test", shorteners::reference(definition), value);
+    }
+};
+
 class HttpFixture {
 public:
     QProcess process;
@@ -1236,6 +1245,95 @@ private slots:
             QCOMPARE(f.stored(), retried == "removed" ? 0 : 1);
         }
     }
+    void clipboardShorteningKeepsNewerTextAndBindsDeletionToTheOriginalServer() {
+        HttpFixture f;
+        f.reset();
+        ProviderRegistry registry;
+        SettingsService settings(f.directory.filePath("config.json"), [](auto, auto) { return Error{}; });
+        auto doc = Settings::defaults();
+        QJsonObject def{{"service", "shlink"}, {"baseUrl", f.base}, {"id", "test"}, {"label", "Test"}};
+        doc["shorteners"] = QJsonArray{def};
+        doc["clipboardShortener"] = "test";
+        QVERIFY(settings.save(doc, {}));
+        ShortenerKeys keys;
+        keys.seed(def);
+        Source source;
+        source.payload.kind = "text";
+        OperationService operations(f.directory.filePath("data"), settings, registry, source);
+        operations.setShortenerCredentials(&keys);
+        PUTGD_TRY_VERIFY(operations.ready());
+        bool done = false;
+        Error error;
+        QJsonObject result;
+        const auto received = [&](Error e, QJsonObject data) { done = true; error = e; result = data; };
+        source.payload.bytes = "https://private.example/a\nhttps://private.example/b";
+        operations.invoke("shorten", received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("clipboard_url"));
+        QVERIFY(f.events("shorten").isEmpty());
+        done = false;
+        f.rules({{{"call", "shorten"}, {"barrier", "clipboard"}}});
+        source.payload.bytes = "  https://private.example/a?sig=test#part  ";
+        operations.invoke("shorten", received);
+        PUTGD_TRY_COMPARE(f.events("shorten").size(), 1);
+        ++source.revision;
+        QVERIFY(tryHttpControl(f.base, "/__release", {{"barrier", "clipboard"}}, true));
+        PUTGD_TRY_VERIFY(done);
+        QVERIFY2(!error, qPrintable(error.message));
+        QVERIFY(!result["copied"].toBool());
+        QCOMPARE(source.copies, 0);
+        const auto id = result["historyId"].toString();
+        HistoryStore store(operations.databasePath());
+        const auto record = store.detail(id);
+        QCOMPARE(record["originalUrl"].toString(), QString::fromUtf8(source.payload.bytes.trimmed()));
+        QCOMPARE(record["link"].toString(), f.base + "/tiny");
+        QVERIFY(!record.contains("operationId"));
+        HistoryQuery query;
+        query.category = "links";
+        query.search = "private.example";
+        QCOMPARE(store.list(query).total, 1);
+        done = false;
+        source.payload.bytes = record["link"].toString().toUtf8();
+        operations.invoke("shorten", received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("already_shortened"));
+        QCOMPARE(f.events("shorten").size(), 1);
+        auto moved = doc;
+        def["baseUrl"] = f.base + "/new";
+        moved["shorteners"] = QJsonArray{def};
+        QVERIFY(settings.save(moved, settings.revision()));
+        done = false;
+        operations.deleteShortLink(id, received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("shortener_changed"));
+        QVERIFY(settings.save(doc, settings.revision()));
+        done = false;
+        operations.deleteShortLink(id, received);
+        PUTGD_TRY_VERIFY(done);
+        QVERIFY2(!error, qPrintable(error.message));
+        QCOMPARE(f.events("delete-short-link").size(), 1);
+        QCOMPARE(store.detail(id)["remoteStatus"].toString(), QString("removed"));
+        QVERIFY(!store.detail(id)["linkAvailable"].toBool());
+
+        // Losing a DELETE reply must not let the next click delete a reassigned alias.
+        source.payload.bytes = "https://private.example/b";
+        done = false;
+        operations.invoke("shorten", received);
+        PUTGD_TRY_VERIFY(done);
+        QVERIFY2(!error, qPrintable(error.message));
+        const auto second = result["historyId"].toString();
+        f.rules({{{"call", "delete-short-link"}, {"drop", true}}});
+        done = false;
+        operations.deleteShortLink(second, received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("shortener_delete_unknown"));
+        QCOMPARE(store.detail(second)["remoteStatus"].toString(), QString("unknown"));
+        done = false;
+        operations.deleteShortLink(second, received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("shortener_delete_unavailable"));
+        QCOMPARE(f.events("delete-short-link").size(), 2);
+    }
     void shorteningPreservesTheReceiptAndNeverCopiesAnEchoedKey() {
         HttpFixture f;
         f.reset();
@@ -1249,14 +1347,7 @@ private slots:
         doc["profiles"] = QJsonArray{profile};
         doc["shorteners"] = QJsonArray{def};
         QVERIFY(settings.save(doc, {}));
-        class Keys final : public CredentialStore {
-        public:
-            void seed(const QJsonObject& definition) {
-                Credentials value;
-                value.values.insert("token", token);
-                rememberRead("shortener:test", shorteners::reference(definition), value);
-            }
-        } keys;
+        ShortenerKeys keys;
         keys.seed(def);
         Source source;
         source.payload.kind = "files";

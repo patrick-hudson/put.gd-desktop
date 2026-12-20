@@ -481,6 +481,10 @@ void OperationService::invoke(const QString& action,JsonReply reply,const QJsonO
   if(editor_){reply({"editor_active",putgd::strings::resident::operation_service::an_image_edit_is_already(),{{"operationId",editingId_}}},{});return;}
   recording_->invoke(mode,reply);return;
  }
+ if(action==Settings::shortenActionName()){
+  if(!options.isEmpty()){reply({"invalid_request",strings::resident::shorteners::no_options(),{}},{});return;}
+  shortenClipboard(std::move(reply));return;
+ }
  // Copy text (#1428) is route-free and never reaches the upload pipeline: a
  // region selected as for Capture region, read by the helper, then one copy.
  if(action==Settings::textActionName()) {
@@ -3148,7 +3152,7 @@ Operation OperationService::run(Job job) {
   const auto original=item.receipt.directUrl;
   if(original.contains('#')||item.receipt.destination.settings.value("linkMode").toString("public")!="public")return {};
   item.shortening={{"id",shortener["id"]},{"label",shortener["label"]},{"service",shortener["service"]},
-                   {"target",shorteners::targetId(original)},{"status","unknown"}};
+                   {"baseUrl",shortener["baseUrl"]},{"target",shorteners::targetId(original)},{"status","unknown"}};
   if(auto e=persist(item,index))return e;
   const auto token=shortenerCredentials_?shorteners::key(shortener,*shortenerCredentials_):QString{};
   const auto result=shorteners::request(shortener,token,original,job.cancelled);
@@ -4001,7 +4005,7 @@ QJsonObject OperationService::routes() const {
  };
  const auto profileOf=[&](const QString& action){const auto route=snapshot.actions.value(action);return route.destination=="upload"?route.profileId:QString();};
  for(const auto& action:Settings::shortcutOrder()){
-  if(action==Settings::textActionName()||action==Settings::imageCopyActionName()){out[action]=QJsonObject{{"available",true}};continue;}
+  if(action==Settings::shortenActionName()||action==Settings::textActionName()||action==Settings::imageCopyActionName()){out[action]=QJsonObject{{"available",true}};continue;}
   if(action==Settings::regionEncryptedActionName()){
    const auto entry=encryptedRegionEntry();QJsonObject state{{"available",entry.value("available").toBool()||entry.value("checkRequired").toBool()}};
    for(const auto* key:{"profileId","reason","reasonCode"})if(!entry.value(key).toString().isEmpty())state[key]=entry.value(key);
