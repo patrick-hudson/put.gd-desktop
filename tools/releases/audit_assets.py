@@ -174,10 +174,12 @@ def verify_source_catalog(export, catalog_path):
 
 def download_part(item, repository, directory):
     url = urlsplit(item['url'])
-    prefix = '/' + repository + '/releases/download/'
-    tail = url.path.removeprefix(prefix).split('/')
+    # A catalog recorded before the move to putgd (#2554) names the old owner.
+    prefix = next((f'/{name}/releases/download/' for name in repository_names.names(repository)
+                   if url.path.startswith(f'/{name}/releases/download/')), None)
+    tail = url.path.removeprefix(prefix or '').split('/')
     if (url.scheme != 'https' or url.netloc != 'github.com' or url.query or url.fragment
-            or not url.path.startswith(prefix) or len(tail) != 2 or unquote(tail[1]) != item['file']):
+            or prefix is None or len(tail) != 2 or unquote(tail[1]) != item['file']):
         raise ValueError('Invalid Proton source delivery URL')
     run('gh', 'release', 'download', unquote(tail[0]), '--repo', repository,
         '--pattern', item['file'], '--dir', directory)

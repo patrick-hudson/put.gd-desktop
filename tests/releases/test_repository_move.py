@@ -11,9 +11,11 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/releases'))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import audit_assets  # noqa: E402
 import pkgrepo  # noqa: E402
 import prune_nightlies as prune  # noqa: E402
 import repository_names  # noqa: E402
@@ -102,6 +104,22 @@ class RetentionAfterTransfer(unittest.TestCase):
     def test_a_site_naming_a_third_owner_still_aborts(self):
         with self.assertRaisesRegex(ValueError, 'another repository'):
             prune.plan(self.api, self.releases, {}, {**self.site, 'repo': OTHER})
+
+
+class AuditAfterTransfer(unittest.TestCase):
+    def test_proton_parts_recorded_under_either_owner_download_from_this_repository(self):
+        tag, name = 'proton-sources-0.25.0-crypto2.2.0-bun1.4.5', 'putgd-proton-corresponding-source.tar.gz.part1'
+        with unittest.mock.patch.object(audit_assets, 'run') as run:
+            for owner in (LEGACY, CURRENT):
+                item = {'file': name, 'url': f'https://github.com/{owner}/releases/download/{tag}/{name}'}
+                audit_assets.download_part(item, CURRENT, 'parts')
+            self.assertEqual(run.call_args_list, [unittest.mock.call(
+                'gh', 'release', 'download', tag, '--repo', CURRENT, '--pattern', name, '--dir', 'parts')] * 2)
+            for url in (f'https://github.com/{OTHER}/releases/download/{tag}/{name}',
+                        f'https://github.com/{CURRENT}-evil/releases/download/{tag}/{name}'):
+                with self.subTest(url=url), self.assertRaisesRegex(ValueError, 'Proton source delivery URL'):
+                    audit_assets.download_part({'file': name, 'url': url}, CURRENT, 'parts')
+            self.assertEqual(run.call_count, 2)
 
 
 class SignerAfterTransfer(unittest.TestCase):
