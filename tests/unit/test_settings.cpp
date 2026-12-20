@@ -41,6 +41,19 @@ private slots:
         doc["shorteners"] = QJsonArray{def};
         QVERIFY(!Settings::validate(doc, validator));
         QCOMPARE(shorteners::service("kutt")->base, QString("https://kutt.to"));
+        auto clipboard = doc;
+        clipboard["clipboardShortener"] = "team";
+        QVERIFY(!Settings::validate(clipboard, validator));
+        for (const auto value : QJsonArray{"missing", true}) {
+            clipboard["clipboardShortener"] = value;
+            QCOMPARE(Settings::validate(clipboard, validator).details["path"].toString(), QString("/clipboardShortener"));
+        }
+        clipboard["clipboardShortener"] = QJsonValue::Null;
+        QVERIFY(!Settings::validate(clipboard, validator));
+        auto actions = clipboard["actions"].toObject();
+        actions["shorten"] = QJsonObject{{"shortcut", ""}, {"destination", "upload"}};
+        clipboard["actions"] = actions;
+        QVERIFY(Settings::validate(clipboard, validator));
         auto retired = def;
         retired["service"] = "kutt";
         for (const auto host : {"https://kutt.it", "https://API.KUTT.IT.:443/root"}) {

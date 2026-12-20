@@ -93,7 +93,7 @@ bool ErrorLog::userFacing(const Error& error) {
  const auto& code=error.code;
  if(code.isEmpty()||protocol.contains(code)||code.endsWith("_busy")||code.startsWith("ui_")||code=="cancelled"||code=="copy_suppressed")return false;
  // A refused request (a file manager's ZIP to an image-only destination, a hotkey's capture) isn't a failure (#2466).
- if(isRuleRefusal(error))return false;
+ if(isRuleRefusal(error)||code=="shortener_unset"||code=="clipboard_url"||code=="already_shortened")return false;
  return true;
 }
 // A subject is matched by its digest: stable across restarts, distinct for distinct subjects,

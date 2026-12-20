@@ -42,6 +42,11 @@ QString deletionPath(const QString& service, const QString& identity) {
     if (service == "bitly") return "v4/bitlinks/" + identity;
     return {};
 }
+// The domain is case-insensitive, but the alias is case-sensitive.
+QString linkIdentity(const QString& id) {
+    const auto slash = id.indexOf('/');
+    return slash > 0 ? id.left(slash).toLower() + id.mid(slash) : QString{};
+}
 constexpr int maxReply = 128 * 1024;
 }
 Result runRequest(const QJsonObject& def, const QString& token, const QString& target,
@@ -146,6 +151,7 @@ Result runRequest(const QJsonObject& def, const QString& token, const QString& t
         const auto response = QJsonDocument::fromJson(reply->read(maxReply)).object();
         const int code = response["code"].toInt(-1);
         if (id == "tinyurl" && code >= 0 && code <= 7) details["serviceCode"] = code;
+        if (status == 429) return limited();
         if (id == "tinyurl" && (status == 401 || status == 403 ||
                 (status == 200 && (code == 1 || code == 3 || code == 4))))
             return {{}, {"shortener_delete_refused", msg::tinyurl_permission(), details}};
@@ -153,17 +159,22 @@ Result runRequest(const QJsonObject& def, const QString& token, const QString& t
             (id == "tinyurl" && status == 200 && code > 0 && code < 7))
             return {{}, {"shortener_delete_refused", msg::delete_refused(), details}};
         if (reply->error() == QNetworkReply::NoError && (status == 204 || status == 200)) {
-            if ((id == "shlink" && status == 204) || id == "kutt" || id == "shortio") return {};
+            if (status == 204 && (id == "shlink" || id == "kutt" || id == "shortio")) return {};
+            // A proxy's HTML sign-in page can also have a 200 status.
+            // Kutt v2 returns a fixed protocol message (server/handlers/links.handler.js).
+            if (id == "kutt" && response["message"] == "Link has been deleted successfully.") return {};
+            if (id == "shortio" && response["success"].toBool() &&
+                (!response.contains("idString") || response["idString"] == deletionId)) return {};
             if (id == "tinyurl" && response["code"].toInt(-1) == 0) {
                 const auto data = response["data"].toObject();
                 if (data["archived"].toBool())
                     return {{}, {"shortener_archived", msg::archived(), details}, true};
                 if (data["deleted"].toBool() &&
-                    data["domain"].toString() + "/" + data["alias"].toString() == deletionId) return {};
+                    data["domain"].toString().toLower() + "/" + data["alias"].toString() == deletionId) return {};
             }
             if (id == "bitly") {
                 for (const auto& item : response["links_deleted"].toArray())
-                    if (item.toObject()["id"] == deletionId || item.toString() == deletionId) return {};
+                    if (linkIdentity(item.toObject()["id"].toString(item.toString())) == deletionId) return {};
             }
         }
         return {{}, {"shortener_delete_unknown", msg::delete_unknown(), details}, true};
@@ -205,7 +216,7 @@ Result runRequest(const QJsonObject& def, const QString& token, const QString& t
         } else if (id == "kutt") identity = out["id"].toString();
         else if (id == "shortio") identity = out["idString"].toString();
         else if (id == "tinyurl" && out["alias"] == data["alias"] && url.path() == "/" + data["alias"].toString()) identity = url.host() + url.path();
-        else if (id == "bitly" && status == 201 && out["id"].toString() == url.host() + url.path()) identity = out["id"].toString();
+        else if (id == "bitly" && status == 201 && linkIdentity(out["id"].toString()) == url.host() + url.path()) identity = url.host() + url.path();
         if (deletionPath(id, identity).isEmpty() || (!token.isEmpty() && identity.contains(token, Qt::CaseInsensitive))) identity.clear();
     }
     return {link, {}, false, identity};

@@ -277,6 +277,10 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {'error': 'unknown path'})
 
     def do_DELETE(self):
+        if self.path == '/api/v2/links/5d8f0097-c731-4eb6-8204-1afd033a46ab' and self.headers.get('X-Api-Key') == TOKEN:
+            self.record('delete-kutt')
+            rule = self.rule('delete-kutt')
+            return self.reply(rule.get('status', 200), rule.get('body', '<html>Sign in</html>'))
         if self.path == '/rest/v3/short-urls/tiny' and self.headers.get('X-Api-Key') == TOKEN:
             self.record('delete-short-link')
             if self.rule('delete-short-link').get('drop'):
@@ -305,6 +309,11 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 barriers.setdefault(name, threading.Event()).set()
             return self.reply(200, {})
+        if self.path == '/api/v2/links' and self.headers.get('X-Api-Key') == TOKEN:
+            value = json.loads(self.body())
+            if value.get('reuse') is not False:
+                return self.reply(400, {})
+            return self.reply(201, {'link': self.origin() + '/sample', 'id': '5d8f0097-c731-4eb6-8204-1afd033a46ab'})
         if self.path == '/rest/v3/short-urls':
             value = json.loads(self.body())
             if self.headers.get('X-Api-Key') != TOKEN:

@@ -19,6 +19,13 @@ bool knownShortDomain(const QJsonObject& def,const QUrl& url){
  auto host=url.host().toLower();
  if(host.endsWith('.'))host.truncate(host.size()-1);
  if(!def["domain"].toString().isEmpty()&&host==def["domain"].toString().toLower())return true;
+ if(const auto* api=shorteners::service(service);api&&api->customBase){
+  const QUrl base(def["baseUrl"].toString());
+  const auto port=[](const QUrl& address){return address.port(address.scheme()=="https"?443:80);};
+  auto prefix=base.adjusted(QUrl::NormalizePathSegments).path();
+  if(!prefix.endsWith('/'))prefix+='/';
+  if(host==base.host()&&port(url)==port(base)&&url.adjusted(QUrl::NormalizePathSegments).path().startsWith(prefix))return true;
+ }
  return (service=="isgd"&&host=="is.gd")||(service=="vgd"&&host=="v.gd")||
         (service=="tinyurl"&&host=="tinyurl.com")||(service=="bitly"&&host=="bit.ly")||
         (service=="kutt"&&QUrl(def["baseUrl"].toString()).host()=="kutt.to"&&host=="kutt.to");
@@ -51,18 +58,19 @@ void OperationService::shortenClipboard(JsonReply reply) {
    if(!guard||guard->stopping_)return;
    auto& self=*guard;
    const auto target=clipboardAddress(input.payload);
+   if(input.error.code=="clipboard_changed"){done({"copy_suppressed",strings::resident::operation_service::the_clipboard_changed_before_the(),{}},{});return;}
    if(input.error&&input.error.code!="source_unsupported"){done({"clipboard_read",linkmsg::read_failed(),{}},{});return;}
    if(input.error||target.isEmpty()){done({"clipboard_url",linkmsg::one_url(),{}},{});return;}
    const auto eligible=[guard,ticket,revision]{return guard&&ticket==guard->invocation_&&revision==guard->source_.clipboardRevision();};
    if(!eligible()){done({"copy_suppressed",strings::resident::operation_service::the_clipboard_changed_before_the(),{}},{});return;}
    const auto token=self.shortenerCredentials_?shorteners::key(def,*self.shortenerCredentials_):QString{};
-   self.background([path=self.databasePath(),def,token,target](Error& error)->QJsonObject{
+   self.background([path=self.databasePath(),def,token,target,cancel=self.shutdownCancel_](Error& error)->QJsonObject{
     HistoryStore store(path);
     if(knownShortDomain(def,QUrl(target))||store.alreadyShortened(target.section('#',0,0),def,error)){
      error={"already_shortened",linkmsg::already_short(),{}};return {};
     }
     if(error)return {};
-    const auto result=shorteners::request(def,token,target,{},true);
+    const auto result=shorteners::request(def,token,target,cancel,true);
     if(result.error){error=result.error;return {};}
     const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
     auto info=def;info["status"]="shortened";info["url"]=result.url;
@@ -102,14 +110,14 @@ void OperationService::deleteShortLink(const QString& id,JsonReply reply){
   }
   const auto token=shortenerCredentials_?shorteners::key(def,*shortenerCredentials_):QString{};
   if(token.isEmpty()){reply({"shortener_locked",linkmsg::locked(),{}},{});return;}
-  background([path,id,identity,def,token](Error& error)->QJsonObject{
+  background([path,id,identity,def,token,cancel=shutdownCancel_](Error& error)->QJsonObject{
    HistoryStore store(path);
    // Claim exactly this local row before sending. A crash or uncertain reply
    // must not prompt a second delete of a potentially reassigned address.
    if((error=store.changeShortLinkStatus(id,"present","unknown")))return {};
-   const auto outcome=shorteners::request(def,token,{},{},false,identity);
+   const auto outcome=shorteners::request(def,token,{},cancel,false,identity);
    error=outcome.error;
-   if(!outcome.unknown){
+   if(!outcome.unknown&&!(error&&cancel->load())){
     if(auto write=store.changeShortLinkStatus(id,"unknown",error?"present":"removed"))error=write;
    }
    return {{"historyId",id},{"removed",!error}};

@@ -3818,3 +3818,7 @@ context = "Link shorteners. shorteners uncertain."
 [history.shorteners.forgotten]
 text = "Removed the short link from History."
 context = "Link shorteners. shorteners forgotten."
+
+[history.shorteners.removing]
+text = "Removing link…"
+context = "Link shorteners. shorteners removing."

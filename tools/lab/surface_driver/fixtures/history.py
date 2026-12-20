@@ -43,7 +43,7 @@ def rows(scope):
     # Seed only truthful categories. Empty categories exercise their empty UI;
     # media/text import support can add their own real operations later.
     failed=submit(scope,remote=True,failure=True)
-    return Fixture(image={'id':image.id,'name':image.name},category_counts={'':2,'images':2,'videos':0,'text+other':0,'failed':1},
+    return Fixture(image={'id':image.id,'name':image.name},category_counts={'':2,'images':2,'videos':0,'links':0,'text+other':0,'failed':1},
                    ids=[image.id,failed.id])
 
 

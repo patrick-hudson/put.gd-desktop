@@ -1254,6 +1254,14 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
    guard->notifyMessage("short_link", Settings::actionLabel(action), result["copied"].toBool() ? strings::tray::tray_controller::short_link_copied() : result["message"].toString(), !result["copied"].toBool());
   if (guard && !error && guard->errorLog_) guard->errorLog_->resolve("action.invoke:"+action,putgd::strings::tray::tray_controller::it_worked_when_tried_again());
   if (guard && error) {
+   if(action==Settings::shortenActionName()){
+    // No upload to inspect. Routine input refusals need a hint, not an attention badge.
+    const bool failure=ErrorLog::userFacing(error);
+    if(failure)guard->logError("copy",error,"action.invoke:"+action,action);
+    if(guard->operations_.settingsSnapshot().notifications)
+     guard->notifyMessage("short_link",Settings::actionLabel(action),error.message,failure);
+    return;
+   }
    qWarning("Action rejected: %s", qPrintable(error.code));
    if (error.code != "busy_selecting") guard->logError(ErrorLog::kindForAction(action),error,"action.invoke:"+action,action);
    // A second Copy text press while one runs: say so and change nothing else.

@@ -3,6 +3,7 @@
 // the real operation and history services. Synthetic token and payloads only.
 #include "fixtures/U2Fixtures.h"
 #include "core/Shorteners.h"
+#include "app/ShortenerClient.h"
 #include "fixtures/HttpControl.h"
 #include "fixtures/ChildProcesses.h"
 #include "fixtures/Waits.h"
@@ -1272,6 +1273,13 @@ private slots:
         QCOMPARE(error.code, QString("clipboard_url"));
         QVERIFY(f.events("shorten").isEmpty());
         done = false;
+        // Another machine could have created this link. There is no local receipt.
+        source.payload.bytes = (f.base + "/existing").toUtf8();
+        operations.invoke("shorten", received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("already_shortened"));
+        QVERIFY(f.events("shorten").isEmpty());
+        done = false;
         f.rules({{{"call", "shorten"}, {"barrier", "clipboard"}}});
         source.payload.bytes = "  https://private.example/a?sig=test#part  ";
         operations.invoke("shorten", received);
@@ -1333,6 +1341,21 @@ private slots:
         PUTGD_TRY_VERIFY(done);
         QCOMPARE(error.code, QString("shortener_delete_unavailable"));
         QCOMPARE(f.events("delete-short-link").size(), 2);
+    }
+    void kuttDeletionNeedsConfirmationEvenOnHttpSuccess() {
+        HttpFixture f;
+        f.reset();
+        QJsonObject def{{"service", "kutt"}, {"baseUrl", f.base}, {"id", "lab"}, {"label", "Lab"}};
+        const auto created = shorteners::request(def, token, "https://example.org/page", {}, true);
+        QVERIFY2(!created.error, qPrintable(created.error.message));
+        QVERIFY(!created.deletionId.isEmpty());
+        const auto remove = [&] { return shorteners::request(def, token, {}, {}, false, created.deletionId); };
+        f.rules({{{"call", "delete-kutt"}, {"status", 429}}});
+        QCOMPARE(remove().error.code, QString("shortener_limit"));
+        // A sign-in page from a proxy does not confirm deletion.
+        const auto ambiguous = remove();
+        QVERIFY(ambiguous.unknown);
+        QCOMPARE(ambiguous.error.code, QString("shortener_delete_unknown"));
     }
     void shorteningPreservesTheReceiptAndNeverCopiesAnEchoedKey() {
         HttpFixture f;

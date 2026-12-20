@@ -78,7 +78,7 @@ class FakeContext(Context):
         if name == 'history_window':
             return {'header_drag_point': [450, 104]}
         if name == 'history_rows':
-            return {'image': row, 'category_counts': {'': 5, 'images': 2, 'videos': 1, 'text+other': 2, 'failed': 1}}
+            return {'image': row, 'category_counts': {'': 5, 'images': 2, 'videos': 1, 'links': 0, 'text+other': 2, 'failed': 1}}
         if name == 'history_pair':
             return {'ids': ['image-1', 'image-2'], 'bytes': 3 * 1024 * 1024}
         if name == 'history_paging':
@@ -95,7 +95,7 @@ class FakeContext(Context):
         return row
 
     def state(self):
-        counts = {'': 5, 'images': 2, 'videos': 1, 'text+other': 2}
+        counts = {'': 5, 'images': 2, 'videos': 1, 'links': 0, 'text+other': 2}
         total = (counts.get(self.query['category'], 5) if self.query['category'] else self.total)
         if self.query['uploadStatus'] == 'failed':
             total = 1
@@ -313,8 +313,8 @@ class FakeContext(Context):
             elif key == 'Down' and self.focused_control == 'historyCategoryMenu':
                 self.category_index += 1
             elif key == 'Return' and self.focused_control == 'historyCategoryMenu':
-                category = ['', 'images', 'videos', 'text+other', ''][self.category_index]
-                self.query.update(category=category, uploadStatus='failed' if self.category_index == 4 else '')
+                category = ['', 'images', 'videos', 'links', 'text+other', ''][self.category_index]
+                self.query.update(category=category, uploadStatus='failed' if self.category_index == 5 else '')
             elif key == 'Down' and self.focused_control == 'historyChoiceuploadStatus':
                 self.query['uploadStatus'] = 'uploaded'
             elif key == 'Backspace' and self.focused_control == 'historySearch':

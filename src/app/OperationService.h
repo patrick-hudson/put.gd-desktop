@@ -576,7 +576,7 @@ private:
  // Items whose preview could not be made in this run: selecting one again
  // answers at once instead of decoding the same file again.
  QHash<QString,Error> previewFailures_;
- std::shared_ptr<std::atomic_bool> posterCancel_=std::make_shared<std::atomic_bool>(false);
+ std::shared_ptr<std::atomic_bool> shutdownCancel_=std::make_shared<std::atomic_bool>(false);
  void releaseActive(const QString&);
  // Operations whose result History could not save (#1579). Their rows stay as last saved until a restart's
  // recovery fixes them; Retry refuses them until then. One notification per session says so.

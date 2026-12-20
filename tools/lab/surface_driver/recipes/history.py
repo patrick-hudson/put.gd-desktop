@@ -300,7 +300,7 @@ def categories(ctx):
     _open(ctx)
     _frame(ctx, 'before')
     # The disabled separator is skipped by keyboard navigation.
-    choices = (('', ''), ('images', ''), ('videos', ''), ('text+other', ''), ('', 'failed'))
+    choices = (('', ''), ('images', ''), ('videos', ''), ('links', ''), ('text+other', ''), ('', 'failed'))
     counts = ctx.fixture('history_rows')['category_counts']
     for index, (category, upload) in enumerate(choices):
         ctx.click('historyCategoryMenu', window='history')
