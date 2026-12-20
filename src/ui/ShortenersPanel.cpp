@@ -18,8 +18,8 @@
 
 namespace putgd {
 namespace label = strings::settings::shorteners;
-ShortenersPanel::ShortenersPanel(UiSession& session, QFormLayout* list, QFormLayout* form, const Row& row, QWidget* parent)
-    : QObject(parent), session_(session), card_(PreferenceRows::sectionFor(form)) {
+ShortenersPanel::ShortenersPanel(UiSession& session, Save saveDefinitions, QFormLayout* list, QFormLayout* form, const Row& row, QWidget* parent)
+    : QObject(parent), session_(session), saveDefinitions_(std::move(saveDefinitions)), card_(PreferenceRows::sectionFor(form)) {
     heading_ = card_->findChild<QLabel*>(QString(), Qt::FindDirectChildrenOnly);
     empty_ = PreferenceRows::caption(label::no_services());
     list->addRow(empty_);
@@ -63,7 +63,8 @@ ShortenersPanel::ShortenersPanel(UiSession& session, QFormLayout* list, QFormLay
     domainRow_ = row(form, label::domain(), domain_, {});
     group_ = line("shortenerGroup", 128);
     groupRow_ = row(form, label::group(), group_, {});
-    token_ = line("shortenerToken", 1024);
+    // Let validation see an overlong paste rather than silently storing its prefix.
+    token_ = line("shortenerToken", 32767);
     card_->installEventFilter(this);
     token_->setEchoMode(QLineEdit::Password);
     token_->setInputMethodHints(Qt::ImhSensitiveData | Qt::ImhNoPredictiveText);
@@ -94,7 +95,6 @@ ShortenersPanel::ShortenersPanel(UiSession& session, QFormLayout* list, QFormLay
     feedback_ = PreferenceRows::caption({});
     feedback_->setObjectName("shortenerFeedback");
     feedback_->setTextFormat(Qt::PlainText);
-    feedback_->setContentsMargins(inset, 0, inset, Ui::space(Ui::Space::s));
     form->addRow(feedback_);
     connect(cancel, &QPushButton::clicked, this, [this] { closeForm(); });
     connect(add_, &QPushButton::clicked, this, [this] { load({}); service_->setFocus(); });
@@ -225,6 +225,9 @@ void ShortenersPanel::finish(const QString& text, bool error) {
 }
 void ShortenersPanel::save(bool remove) {
     if (busy_) return;
+    const auto token = remove ? QString{} : token_->text().trimmed();
+    if (!remove && !token_->text().isEmpty() && !shorteners::validKey(token))
+        return finish(label::invalid_key(), true);
     auto doc = session_.document().isEmpty() ? Settings::defaults() : session_.document();
     auto defs = doc.value("shorteners").toArray();
     auto def = definition();
@@ -233,23 +236,14 @@ void ShortenersPanel::save(bool remove) {
     if (editing_ != shorteners::find(doc, id)) return finish(label::changed(), true);
     int index = 0;
     while (index < defs.size() && defs.at(index) != editing_) ++index;
-    if (remove) {
-        defs.removeAt(index);
-        auto profiles = doc["profiles"].toArray();
-        for (auto v : profiles) {
-            auto profile = v.toObject();
-            if (profile.value("shortener") == id) { profile.remove("shortener"); v = profile; }
-        }
-        doc["profiles"] = profiles;
-    } else if (editing_.isEmpty()) defs.append(def);
+    if (remove) defs.removeAt(index);
+    else if (editing_.isEmpty()) defs.append(def);
     else defs.replace(index, def);
-    doc["shorteners"] = defs;
     busy_ = true;
     card_->setEnabled(false);
     saved_->setEnabled(false);
     add_->setEnabled(false);
-    const auto token = token_->text();
-    session_.saveAsync(doc, session_.revision(), [guard=QPointer<ShortenersPanel>(this), remove, id, token](Result result) {
+    saveDefinitions_(defs, remove ? id : QString{}, [guard=QPointer<ShortenersPanel>(this), remove, id, token](Result result) {
         if (!guard) return;
         if (result.error) return guard->finish(result.error.message, true);
         if (remove) { guard->closeForm(); guard->removed_->show(); }
@@ -270,10 +264,15 @@ void ShortenersPanel::setup(const QString& kind, const QString& token) {
     if (kind == "testShortener" && (definition() != editing_ || !token_->text().isEmpty())) {
         auto def = definition();
         if (editing_.isEmpty()) def["id"] = QUuid::createUuid().toString(QUuid::Id128);
+        if (shorteners::retiredHost(def)) return finish(strings::core::shorteners::retired_host(), true);
         if (!shorteners::valid(def)) return finish(strings::core::shorteners::invalid(), true);
         params["profileId"] = def["id"];
         QJsonObject input{{"definition", def}};
-        if (!token_->text().isEmpty()) input["token"] = token_->text();
+        if (!token_->text().isEmpty()) {
+            const auto typed = token_->text().trimmed();
+            if (!shorteners::validKey(typed)) return finish(label::invalid_key(), true);
+            input["token"] = typed;
+        }
         params["input"] = input;
     } else if (!token.isEmpty()) params["input"] = QJsonObject{{"token", token}};
     session_.request("setup." + kind, params, this, [this, kind](Error e, QJsonObject job) {

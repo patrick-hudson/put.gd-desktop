@@ -10,10 +10,12 @@ namespace putgd {
 class ShortenersPanel final : public QObject {
 public:
     using Row = std::function<QWidget*(QFormLayout*, const QString&, QWidget*, const QString&)>;
-    ShortenersPanel(UiSession&, QFormLayout*, QFormLayout*, const Row&, QWidget*);
+    using Save = std::function<void(const QJsonArray&, const QString&, std::function<void(Result)>)>;
+    ShortenersPanel(UiSession&, Save, QFormLayout*, QFormLayout*, const Row&, QWidget*);
     void refresh();
 private:
     UiSession& session_;
+    Save saveDefinitions_;
     QListWidget* saved_;
     QComboBox* service_;
     QPushButton* add_;

@@ -2466,3 +2466,7 @@ context = "Shortener settings and validation · missing."
 [core.shorteners.reserved]
 text = "Choose a separate keychain entry for this destination."
 context = "Shortener settings and validation · reserved."
+
+[core.shorteners.retired_host]
+text = "Kutt no longer owns kutt.it. Use https://kutt.to or your own server."
+context = "Link shorteners. shorteners retired host."

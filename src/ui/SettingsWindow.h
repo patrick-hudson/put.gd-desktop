@@ -218,6 +218,7 @@ private:
  QJsonObject baseDocument_;
  // Sidebars as wide as their labels need, between the baseline and the cap.
  class ShortenersPanel* shortenersPanel_=nullptr;
+ void saveShorteners(const QJsonArray&,const QString& removed,std::function<void(Result)> done);
  QComboBox* shortener_=nullptr;
  QWidget* shortenerSection_=nullptr;
  ErrorLogPage* errorLogPage_=nullptr;

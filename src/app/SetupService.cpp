@@ -1,6 +1,7 @@
 #include "SetupService.h"
 #include "ShortenerClient.h"
 #include "core/Shorteners.h"
+#include "putgd/strings/core.h"
 #include <QThreadPool>
 #include "core/DestinationCheck.h"
 #include "core/EncryptJob.h"
@@ -40,11 +41,7 @@ bool validInput(const QString& kind,const QJsonObject& input) {
   return input.size()==2&&shorteners::service(def["service"].toString())->auth!=shorteners::Auth::None&&
       validInput("storeShortenerKey",{{"token",input["token"]}});
  }
- if(kind=="storeShortenerKey") {
-  const auto token=input["token"].toString();
-  return input.size()==1&&!token.isEmpty()&&token.size()<=1024&&
-      std::all_of(token.cbegin(),token.cend(),[](QChar c){return c.unicode()>=33&&c.unicode()<=126;});
- }
+ if(kind=="storeShortenerKey")return input.size()==1&&shorteners::validKey(input["token"].toString());
  if(kind!="storeCredentials")return input.isEmpty();
  // Named values of a custom HTTP uploader: {"values":{key:value}}; the provider checks them.
  if(input.size()==1&&input.contains("values")) {
@@ -104,6 +101,9 @@ SetupService::~SetupService() {
  std::lock_guard lock(completion_->mutex);completion_->owner=nullptr;
 }
 void SetupService::start(const QString& kind,const QString& profileId,const QString& expectedRevision,const QJsonObject& input,JsonReply reply) {
+ if(kind=="testShortener"&&shorteners::retiredHost(input["definition"].toObject())){
+  reply({"invalid_request",strings::core::shorteners::retired_host(),{}},{});return;
+ }
  if(!QStringList{"storeCredentials","unlockCredentials","testDestination","connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey","storeEncryptPassphrase","unlockEncryptPassphrase","storeShortenerKey","unlockShortener","testShortener"}.contains(kind)||!validInput(kind,input)) {reply(invalid(),{});return;}
  const auto metadata=settings_.metadata();
  if(expectedRevision!=settings_.revision()||expectedRevision!=metadata["observedRevision"].toString()) {
@@ -144,6 +144,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  const bool storedBefore=kind=="storeCredentials"&&!entry.isEmpty()&&status_&&status_->keychainSaved(reference["reference"].toString());
  const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
  jobs_.insert(id,{{"setupId",id},{"kind",kind},{"profileId",profileId},{"state","running"},{"error",Error{}.toJson()}});
+ if(draft)jobs_[id]["draft"]=true;
  active_.insert(key);
  if(!entry.isEmpty()){active_.insert(entry);entrySlots_.insert(id,entry);}
  if(kind=="testDestination"&&status_)testStarts_.insert(id,{destinationcheck::fingerprint(profile),status_->credentialRevision(profileId)});

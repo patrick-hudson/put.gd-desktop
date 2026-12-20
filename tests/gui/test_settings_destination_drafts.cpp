@@ -13,6 +13,31 @@
 class SettingsGui:public QObject {
  Q_OBJECT
 private slots:
+ // Saving a shortener while a destination edit is in flight must not lose a
+ // private draft or turn this window's own save into a conflict.
+ void shortenerSavePreservesDestinationDraft(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  QVERIFY(service.save(threeDestinations(),{}));
+  UiSessionFixture fixture(service,secrets);
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="settings.save";};
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* secret=window.findChild<QLineEdit*>("credentialSecretKey");
+  secret->setText("synthetic-pending-input");
+  auto* label=window.findChild<QLineEdit*>("destinationLabel");
+  label->setText("Renamed");QMetaObject::invokeMethod(label,"editingFinished");
+  PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
+  window.findChild<QPushButton*>("shortenerAdd")->click();
+  window.findChild<QPushButton*>("shortenerSave")->click();
+  QCOMPARE(fixture.client.held.size(),qsizetype(1));
+  QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
+  QVERIFY(fixture.client.release());
+  PUTGD_TRY_VERIFY(service.document()["shorteners"].toArray().size()==1&&window.settings()->flushAutosave());
+  QCOMPARE(service.document()["profiles"].toArray().first().toObject()["label"].toString(),QString("Renamed"));
+  QVERIFY(!window.settings()->saveViewState()["conflict"].toBool());
+  QCOMPARE(secret->text(),QString("synthetic-pending-input"));
+  QVERIFY(!QJsonDocument(service.document()).toJson().contains("synthetic-pending-input"));
+ }
  // #1762: removing the default destination leaves no unsaved edits behind, so a change made
  // elsewhere afterwards updates the window quietly instead of showing "Settings changed elsewhere".
  // Each file holds routes the form would write differently: actions naming the destination with no

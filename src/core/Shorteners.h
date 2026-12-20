@@ -17,6 +17,8 @@ struct Service {
 };
 const QList<Service>& services();
 const Service* service(const QString& id);
+bool retiredHost(const QJsonObject& definition);
+bool validKey(const QString& key);
 bool valid(const QJsonObject& definition);
 bool eligible(const QJsonObject& profile);
 QJsonObject find(const QJsonObject& document, const QString& id);

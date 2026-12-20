@@ -20,7 +20,7 @@
 using namespace putgd;
 namespace {
 const QStringList canaries{"synthetic-private-secret","synthetic-private-token","synthetic-private-clipboard","putgd/synthetic-private-reference"};
-const QStringList names{"synthetic-private-bucket","synthetic-private-endpoint.example.invalid","synthetic-private-cdn.example.invalid","Synthetic Private Label"};
+const QStringList names{"synthetic-private-bucket","synthetic-private-endpoint.example.invalid","synthetic-private-cdn.example.invalid","Synthetic Private Label","short.example.invalid","private-bitly-group","Team shortener"};
 class DeniedProvider final:public StorageProvider {
 public:
  ProviderCapabilities capabilities(const Destination&) const override {return {true,true,true,true,true,true,true,255,"Remove the recorded object"};}
@@ -62,6 +62,8 @@ class DiagnosticsBundleContract final:public QObject {
   profiles.append(QJsonObject{{"id","synthetic-s3"},{"label","Synthetic Private Label"},{"provider","s3"},
    {"settings",QJsonObject{{"bucket","synthetic-private-bucket"},{"endpoint","https://synthetic-private-endpoint.example.invalid"},{"publicUrlBase","https://synthetic-private-cdn.example.invalid"},{"region","us-east-2"},{"storageClass","STANDARD"}}},
    {"credentials",QJsonObject{{"mode","keychain"},{"reference","putgd/synthetic-private-reference"}}}});
+  settings["shorteners"]=QJsonArray{QJsonObject{{"id","team"},{"label","Team shortener"},{"service","bitly"},
+    {"baseUrl","https://api-ssl.bitly.com"},{"domain","short.example.invalid"},{"group","private-bitly-group"}}};
   settings["profiles"]=profiles;context.settings=settings;
   context.diagnostics=operations_->diagnostics();
   context.environment={{"platform","offscreen"},{"trayAvailable",false},{"screens",QJsonArray{QJsonObject{{"scale",1.5}}}}};

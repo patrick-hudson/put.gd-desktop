@@ -1,4 +1,5 @@
 #include "ErrorLog.h"
+#include "core/Shorteners.h"
 #include "core/Log.h"
 #include <QCryptographicHash>
 #include <QJsonDocument>
@@ -267,6 +268,20 @@ void ErrorLog::sharingFinished(const QJsonObject& doc) {
 }
 void ErrorLog::setupFinished(const QJsonObject& job) {
  const auto kind=job["kind"].toString(),profileId=job["profileId"].toString(),state=job["state"].toString();
+ // Shorteners do not name destinations, even if their IDs happen to match.
+ // A form test has no saved setup to fix. Report it only to its caller.
+ if(kind=="testShortener"||kind=="storeShortenerKey"||kind=="unlockShortener"){
+  if(job["draft"].toBool())return;
+  const bool test=kind=="testShortener";
+  const auto subject=(test?QStringLiteral("shortener-test:"):QStringLiteral("shortener-key:"))+profileId;
+  if(state=="completed"){resolve(subject,test?strings::resident::error_log::test_connection_passed():strings::resident::error_log::credentials_loaded());return;}
+  const auto error=errorFrom(job["error"].toObject());
+  if(state!="failed"||!userFacing(error))return;
+  Entry context;context.setupId=job["setupId"].toString();context.action=kind;context.subject=subject;
+  context.itemName=shorteners::find(operations_.settingsSnapshot().document,profileId)["label"].toString();
+  record(test?"other":"credentials",error,context);
+  return;
+ }
  const bool credential=QStringList{"storeCredentials","unlockCredentials","storeSharePassword"}.contains(kind);
  const auto subject=(kind=="testDestination"?QStringLiteral("test:"):credential?QStringLiteral("credentials:"):QStringLiteral("setup:"))+profileId;
  if(state=="completed"){resolve(subject,kind=="testDestination"?putgd::strings::resident::error_log::test_connection_passed():credential?putgd::strings::resident::error_log::credentials_loaded():putgd::strings::resident::error_log::finished());return;}

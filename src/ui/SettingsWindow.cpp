@@ -1153,7 +1153,9 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  };
  auto* savedShorteners=section(shortenersPage,strings::settings::shorteners::saved(),strings::settings::shorteners::intro());
  auto* shortenerForm=section(shortenersPage,strings::settings::shorteners::edit());
- shortenersPanel_=new ShortenersPanel(settings_,savedShorteners,shortenerForm,[&](QFormLayout* form,const QString& label,QWidget* control,const QString& hint){return setting(form,label,control,{},hint);},this);
+ shortenersPanel_=new ShortenersPanel(settings_,
+  [this](const QJsonArray& defs,const QString& removed,std::function<void(Result)> done){saveShorteners(defs,removed,std::move(done));},
+  savedShorteners,shortenerForm,[&](QFormLayout* form,const QString& label,QWidget* control,const QString& hint){return setting(form,label,control,{},hint);},this);
  auto* preferences=section(general,putgd::strings::settings::settings_window::startup_notifications());
  login_=new PreferenceCheck(putgd::strings::settings::settings_window::launch_at_login());login_->setObjectName("launchAtLogin");setting(preferences,putgd::strings::settings::settings_window::startup(),login_,"/preferences/launchAtLogin");
  unlockAtStartup_=new PreferenceCheck(putgd::strings::settings::settings_window::unlock_saved_credentials_when_put());unlockAtStartup_->setObjectName("unlockCredentialsAtStartup");setting(preferences,putgd::strings::settings::settings_window::credentials_card(),unlockAtStartup_,"/preferences/unlockCredentialsAtStartup");
@@ -2295,7 +2297,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // One label column across Settings, measured from the captions that sit in it, so values stay at
  // one x when you move between pages.
  PreferenceRows::alignChoices(tabs_);
- for(auto* box:preferencePages){box->setSizeConstraint(QLayout::SetMinimumSize);auto* body=box->parentWidget();auto* scroll=qobject_cast<QScrollArea*>(body->parentWidget()->parentWidget());auto* column=new FormRow;column->setObjectName(box==general?"generalPreferenceColumn":box==capture?"capturePreferenceColumn":box==output?"outputPreferenceColumn":box==textPage?"textPreferenceColumn":box==shortcutsPage?"shortcutsPreferenceColumn":"advancedPreferenceColumn");auto* centered=new QVBoxLayout(column);centered->setContentsMargins(0,0,0,0);centered->setSpacing(0);
+ for(auto* box:preferencePages){box->setSizeConstraint(QLayout::SetMinimumSize);auto* body=box->parentWidget();auto* scroll=qobject_cast<QScrollArea*>(body->parentWidget()->parentWidget());auto* column=new FormRow;column->setObjectName(box==general?"generalPreferenceColumn":box==capture?"capturePreferenceColumn":box==output?"outputPreferenceColumn":box==shortenersPage?"shortenersPreferenceColumn":box==textPage?"textPreferenceColumn":box==shortcutsPage?"shortcutsPreferenceColumn":"advancedPreferenceColumn");auto* centered=new QVBoxLayout(column);centered->setContentsMargins(0,0,0,0);centered->setSpacing(0);
   // The page header spans the content; its sections flow into one column, or two on a wide window
   // (Ui::CardColumns), in their reading order. Hotkeys has one section that splits by itself.
   auto* sections=new FormRow;sections->setObjectName(column->objectName().replace("PreferenceColumn","PreferenceSections"));sections->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);auto* flow=new Ui::CardColumns(sections);flow->setSpacing(space(Space::xxl));
@@ -4344,7 +4346,50 @@ bool SettingsWindow::flushAutosave(){
  if(autosaveBlocked_||conflict_)return true;
  drainSaves();return !saving_;
 }
-// The one place a save is sent: after a reply, when setup or a connection test ends, on Retry
+// The shortener form has an explicit Save. Serialize it with autosaves and apply
+// only its fields to the accepted document, never a destination's unsaved inputs.
+void SettingsWindow::saveShorteners(const QJsonArray& defs,const QString& removed,std::function<void(Result)> done){
+ if(conflict_||resetting_||autosaveBlocked_||baseRevision_!=settings_.revision()){
+  done({{"config_conflict",conflictMessage(),{}}});return;
+ }
+ if(saving_||setupAccepting_||!setupJobs_.isEmpty()){
+  saveWaiters_.append([this,defs,removed,done=std::move(done)](Error error){
+   if(error)done({error});else saveShorteners(defs,removed,done);
+  });
+  return;
+ }
+ const auto apply=[defs,removed](QJsonObject& doc){
+  doc["shorteners"]=defs;
+  if(removed.isEmpty())return;
+  auto profiles=doc.value("profiles").toArray();
+  for(auto value:profiles){
+   auto profile=value.toObject();
+   if(profile.value("shortener")==removed){profile.remove("shortener");value=profile;}
+  }
+  doc["profiles"]=profiles;
+ };
+ auto doc=acceptedDocument();apply(doc);
+ saving_=true;sending_={};sending_.key="/shorteners";emit viewStateChanged();
+ settings_.saveAsync(doc,observed_,[guard=QPointer<SettingsWindow>(this),apply,removed,done=std::move(done)](Result result){
+  if(!guard)return;
+  auto& w=*guard;
+  w.saving_=false;w.sending_={};
+  if(result){
+   w.baseRevision_=w.settings_.revision();w.baseDocument_=w.settings_.document();
+   w.observed_=w.settings_.metadata()["observedRevision"].toString();
+   apply(w.draft_);
+   if(w.restoredDraft_&&!w.restoredBase_.isEmpty())apply(w.restoredBase_);
+   for(auto& op:w.saveQueue_)if(!removed.isEmpty()&&op.kind==SaveOperation::Kind::Fields){
+    if(op.profile.value("shortener")==removed)op.profile.remove("shortener");
+    if(op.values.value("shortener")==removed)op.values["shortener"]=QJsonValue::Undefined;
+   }
+   w.loadEncryptPanel(false);
+  }
+  done(result);
+  if(guard)w.drainSaves();
+ });
+}
+// The one place an autosave is sent: after a reply, when setup or a connection test ends, on Retry
 // saving, and whenever an edit is queued while nothing is in flight.
 void SettingsWindow::drainSaves(){
  if(saving_||autosaveBlocked_||conflict_||resetting_||setupAccepting_||!setupJobs_.isEmpty())return;
@@ -5829,7 +5874,7 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
    }
    if(row->findChild<QFormLayout*>()){for(auto* nested:row->findChildren<QFormLayout*>())if(nested->parentWidget()&&nested->parentWidget()->isVisibleTo(scroll))readForm(nested,nested->parentWidget()->objectName(),rows);continue;}
    // Spacers (Hotkeys' group gaps) have nothing to read.
-   const auto shown=describeRow(row,in);if(shown["kind"]=="note"&&shown["label"].toString().isEmpty()&&!shown.contains("notes"))continue;
+   const auto shown=describeRow(row,in);if(shown["kind"]=="note"&&shown["label"].toString().isEmpty()&&!shown.contains("notes")&&!shown.contains("buttons"))continue;
    rows.append(shown);
   }
  };

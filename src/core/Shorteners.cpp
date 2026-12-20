@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QUrl>
+#include <algorithm>
 
 namespace putgd::shorteners {
 const QList<Service>& services() {
@@ -16,7 +17,7 @@ const QList<Service>& services() {
         {"shortio", labels::shortio(), "https://api.short.io", Auth::ApiKey, false, true},
         {"shlink", labels::shlink(), {}, Auth::ApiKey, true},
         {"yourls", labels::yourls(), {}, Auth::Signature, true},
-        {"kutt", labels::kutt(), "https://kutt.it", Auth::ApiKey, true}
+        {"kutt", labels::kutt(), "https://kutt.to", Auth::ApiKey, true}
     };
     return all;
 }
@@ -24,10 +25,21 @@ const Service* service(const QString& id) {
     for (const auto& s : services()) if (s.id == id) return &s;
     return nullptr;
 }
+// Kutt lost its old domain. Never send a key there, even from a saved
+// definition, a draft or another service using a custom base address.
+bool retiredHost(const QJsonObject& def) {
+    auto host = QUrl(def["baseUrl"].toString(), QUrl::StrictMode).host().toLower();
+    while (host.endsWith('.')) host.chop(1);
+    return host == "kutt.it" || host.endsWith(".kutt.it");
+}
+bool validKey(const QString& key) {
+    return !key.isEmpty() && key.size() <= 1024 && std::all_of(key.cbegin(), key.cend(),
+        [](QChar c) { return c.unicode() >= 33 && c.unicode() <= 126; });
+}
 bool valid(const QJsonObject& def) {
     const auto* s = service(def["service"].toString());
     static const QRegularExpression id(QStringLiteral(R"(\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z)"));
-    if (!s || !id.match(def["id"].toString()).hasMatch() || def["label"].toString().size() > 128) return false;
+    if (!s || retiredHost(def) || !id.match(def["id"].toString()).hasMatch() || def["label"].toString().size() > 128) return false;
     const auto base = def["baseUrl"].toString();
     const QUrl url(base, QUrl::StrictMode);
     if ((!s->customBase && base != s->base) || base.size() > 2048 || !url.isValid() ||

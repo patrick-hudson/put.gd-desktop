@@ -344,6 +344,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         return invalid("/shorteners", strings::core::shorteners::invalid());
     for (const auto& value : definitions) {
         const auto def = value.toObject();
+        if (shorteners::retiredHost(def)) return invalid("/shorteners", strings::core::shorteners::retired_host());
         const auto name = def["label"].toString().trimmed().toCaseFolded();
         if (!identifier(def["id"]) || !text(def["label"], 1, 128) || !shorteners::valid(def) ||
             shortenerIds.contains(def["id"].toString()) || shortenerNames.contains(name))

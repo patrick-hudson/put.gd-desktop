@@ -350,6 +350,10 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
         key.write_text(self.TOKEN + '\n')
         params = dict(action='test', shortener_id='sample', definition=draft, key_file=str(key),
                       expected_revision=before['metadata']['acceptedRevision'])
+        blocked = dict(params, definition=dict(draft, service='kutt', baseUrl='https://kutt.it'))
+        blocked.pop('key_file')
+        refused = (await server.call_tool('setup_shortener', blocked)).structured_content
+        self.assertIn('https://kutt.to', refused['error']['message'])
         key.chmod(0o644)
         refused = (await server.call_tool('setup_shortener', params)).structured_content
         self.assertEqual(refused['error']['code'], 'shortener_key_file')
