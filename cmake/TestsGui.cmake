@@ -14,6 +14,12 @@
     target_link_libraries(putgd-ui-catalog PRIVATE test_review_window_support Qt6::DBus)
     target_compile_definitions(putgd-ui-catalog PRIVATE PUTGD_CATALOG_REVIEW=1)
   endif()
+  # The tray menu Tier 1's lane expects (tests/fixtures/tray/lane-menu.txt, shared with the lab oracle).
+  add_executable(test_tray_menu tests/unit/test_tray_menu.cpp)
+  target_include_directories(test_tray_menu PRIVATE src)
+  target_link_libraries(test_tray_menu PRIVATE putgd_tray Qt6::Test)
+  target_compile_definitions(test_tray_menu PRIVATE "PUTGD_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
+  add_test(NAME tray_menu_contract COMMAND test_tray_menu)
   # #237: theme switch timing with History (gallery) and Settings open.
   add_executable(putgd-bench-theme-switch tests/performance/bench_theme_switch.cpp)
   target_include_directories(putgd-bench-theme-switch PRIVATE tests src)

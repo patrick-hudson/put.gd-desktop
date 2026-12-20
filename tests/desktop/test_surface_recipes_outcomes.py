@@ -197,6 +197,52 @@ class ClipboardContext:
         raise RecipeBlocked(message)
 
 
+class TrayOracle(unittest.TestCase):
+    """v26.1220.8981-nightly: #2793 added Shorten clipboard link to Files & albums and the lane oracle
+    kept the old list, so the tray cell went red on every row. tray_menu_contract renders ui/TrayMenu's
+    lane menu into tests/fixtures/tray/lane-menu.txt; this keeps the oracle on that same file."""
+
+    VALUES = {'Capture delay: none': 'Capture delay: *', 'Output': 'Output: *'}
+
+    def fixture(self):
+        """Top-level rows and each submenu's rows as NativeTray serves them: separators left out,
+        Info and Choice rows kept (they only sit in the two settings submenus today)."""
+        path = Path(__file__).resolve().parents[1]/'fixtures'/'tray'/'lane-menu.txt'
+        top, submenus, current = [], {}, None
+        for line in path.read_text(encoding='utf-8').splitlines():
+            row = re.fullmatch(r'(?P<indent>(?:    )*)(?P<body>\S.*?)    #\d+', line)
+            self.assertIsNotNone(row, 'unexpected fixture line: '+line)
+            depth, label = len(row['indent'])//4, row['body']
+            self.assertTrue(depth == 0 or (depth == 1 and current is not None), 'unexpected nesting: '+line)
+            if label == '────':
+                current = None if depth == 0 else current
+                continue
+            submenu = label.endswith('▸')
+            label = label.removesuffix('▸').strip()
+            if depth == 0:
+                top.append(self.VALUES.get(label, label))
+                current = label if submenu else None
+                if submenu:
+                    submenus[label] = []
+            else:
+                submenus[current].append(label)
+        return top, submenus
+
+    def test_top_level_rows_match_the_app(self):
+        top, _ = self.fixture()
+        self.assertEqual(list(outcomes.tray_layout(encrypted_upload=True)), top)
+
+    def test_every_action_submenu_matches_the_app(self):
+        _, submenus = self.fixture()
+        lane = outcomes._lane_tray_submenus()
+        for name, rows in lane.items():
+            self.assertEqual(list(rows), submenus.get(name), name)
+        # A new action submenu in the app needs its rows in the oracle too.
+        settings = {'Capture delay: none', 'Output'}
+        self.assertLessEqual(settings, set(submenus))
+        self.assertEqual(sorted(set(submenus)-settings), sorted(lane))
+
+
 def elf(needed, wide=True):
     """A minimal little-endian ELF: a null section, .dynstr and .dynamic naming NEEDED."""
     import struct
