@@ -1245,9 +1245,10 @@ Bitly (`v4/shorten`, `long_url` → `link`) and TinyURL (`create`, `url` →
 `data.tiny_url`) take a bearer token. Short.io (`links`, `originalURL` → `secureShortURL`) takes a raw
 Authorization key and requires a domain. TinyURL and Bitly allow an optional
 domain and Bitly allows a group GUID. For Kutt, Settings fills in
-`https://kutt.it` and lets you change it. JSON always requires `baseUrl`.
-A quota refusal keeps the
-original link and tells the user the service limit was reached.
+`https://kutt.to` and lets you change it. JSON always requires `baseUrl`.
+Reject the former domain and its subdomains before any request because
+[Kutt no longer owns that address](https://github.com/thedevs-network/kutt#readme).
+A quota refusal keeps the original link and tells the user the service limit was reached.
 
 Session clients, the CLI and MCP change definitions and selections through
 revision-checked settings. [Setup jobs](../automation/cli.md#link-shorteners)

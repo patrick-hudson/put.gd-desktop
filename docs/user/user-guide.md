@@ -587,7 +587,7 @@ The shortener receives the original public address and can record visits. Privat
 | TinyURL | An API token. A custom domain is optional. |
 | Short.io | An API key and your short domain. |
 | Shlink or YOURLS | Your server address and a Shlink API key or YOURLS signature. |
-| Kutt | An API key for kutt.it or your own server. |
+| Kutt | An API key for kutt.to or your own server. |
 
 Keys stay in your system keychain. If a key isn’t loaded, select the shortener and choose **Load key from keychain**. Changing the server requires a key for the new server.
 
