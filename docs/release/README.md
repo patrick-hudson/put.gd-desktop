@@ -20,4 +20,5 @@ How a commit becomes a version, what CI runs and how packages ship.
 - [Linux releases](release.md): branches, channels, assets and the acceptance boundary.
 - [Release runbook](release-runbook.md): the agent procedure for releasing a version.
 - [Package repositories](package-repositories.md): the signed apt and dnf repositories at pkg.put.gd, the signer and its keys.
+- [Organization move cutover](org-move-cutover.md): transferring the repository to the putgd organization (#2554), and why `patrick-hudson/put.gd-desktop` must never be recreated.
 - [ONNX and protobuf findings in the bundled OCR runtime](ort-security-2592.md) cover the AppImage and Ubuntu 24.04 DEB.
