@@ -1087,27 +1087,77 @@ print(json.dumps(result))
 
 IDLE_SECONDS = 180
 IDLE_BUDGET_KB = 40*1024  # Acceptance matrix gate C.
-# Matched on mapped basenames. libgdk_pixbuf is not GTK; libcrypto is recorded only.
-IDLE_FORBIDDEN = re.compile(r'lib(?:gtk|gdk)-\d|libqgtk3\.so|KDEPlasmaPlatformTheme\d*\.so|libssl\.so|libQt6Network\.so')
+# Matched on mapped basenames. libgdk_pixbuf is not GTK; libcrypto is recorded only. TLS in the
+# resident shows as QtNetwork or a Qt TLS backend plugin; libssl alone is excused only by QtCore
+# (QTCORE_LIBSSL below).
+IDLE_FORBIDDEN = re.compile(r'lib(?:gtk|gdk)-\d|libqgtk3\.so|KDEPlasmaPlatformTheme\d*\.so|libssl\.so|libQt6Network\.so'
+                            r'|libq(?:openssl|gnutls|certonly)backend\.so')
+# nixpkgs links OpenSSL into QtCore for QCryptographicHash. Its libQt6Core.so.6 names libssl.so.3
+# in DT_NEEDED although it uses only libcrypto, so the loader maps libssl into every Qt process
+# before main(). The receipt records that as libssl=qtcore-dt-needed; any other libssl stays red.
+QTCORE_LIBSSL = 'qtcore-dt-needed'
+
+
+def elf_needed(data):
+    """The DT_NEEDED names in an ELF file's .dynamic section, from its section headers."""
+    import struct
+    if data[:4] != b'\x7fELF' or data[4] not in (1, 2) or data[5] not in (1, 2):
+        return []
+    wide, end = data[4] == 2, '<' if data[5] == 1 else '>'
+    if wide:
+        shoff, = struct.unpack_from(end+'Q', data, 0x28)
+        shentsize, shnum = struct.unpack_from(end+'HH', data, 0x3A)
+        section, entry = end+'IIQQQQIIQQ', end+'qQ'
+    else:
+        shoff, = struct.unpack_from(end+'I', data, 0x20)
+        shentsize, shnum = struct.unpack_from(end+'HH', data, 0x2E)
+        section, entry = end+'IIIIIIIIII', end+'iI'
+    headers = [struct.unpack_from(section, data, shoff+i*shentsize) for i in range(shnum)]
+    names = []
+    for header in headers:
+        if header[1] != 6:  # SHT_DYNAMIC
+            continue
+        offset, size, link = header[4], header[5], header[6]
+        strings = headers[link][4]
+        for at in range(offset, offset+size, struct.calcsize(entry)):
+            tag, value = struct.unpack_from(entry, data, at)
+            if tag == 0:
+                break
+            if tag == 1:  # DT_NEEDED
+                names.append(data[strings+value:data.index(b'\0', strings+value)].decode())
+    return names
+
+
 IDLE_READ = r"""import json,os
 from pathlib import Path
 p=Path('/proc')/str(IDENTITY['pid'])
 assert (p/'stat').read_text().split(') ',1)[1].split()[19]==IDENTITY['start']
 fields=[line.split(None,5) for line in (p/'maps').read_text().splitlines()]
-names=sorted({f[5].rsplit('/',1)[-1] for f in fields if len(f)==6 and f[5].startswith('/')})
-print(json.dumps(dict(rollup=(p/'smaps_rollup').read_text(),names=names,load=os.getloadavg()[0],cpus=os.cpu_count())))
-"""
+paths=sorted({f[5] for f in fields if len(f)==6 and f[5].startswith('/')})
+names=sorted({path.rsplit('/',1)[-1] for path in paths})
+ELF_NEEDED
+# The exact QtCore files mapped, each read from its own path.
+qtcore=sorted({n for path in paths if path.rsplit('/',1)[-1].startswith('libQt6Core.so')
+               for n in elf_needed(Path(path).read_bytes())})
+print(json.dumps(dict(rollup=(p/'smaps_rollup').read_text(),names=names,qtcoreNeeded=qtcore,
+                      load=os.getloadavg()[0],cpus=os.cpu_count())))
+""".replace('ELF_NEEDED', __import__('inspect').getsource(elf_needed))
 
 
 def idle_summary(reading, host_load, host_cpus):
     """The receipt's flat record of one idle reading; sizes in kB as the kernel gives them."""
     kb = {m[1]: int(m[2]) for m in re.finditer(r'^(Rss|Pss|Private_Clean|Private_Dirty|Swap):\s+(\d+) kB$',
                                                reading['rollup'], re.M)}
-    return dict(rssKb=kb['Rss'], pssKb=kb['Pss'], ussKb=kb['Private_Clean']+kb['Private_Dirty'], swapKb=kb['Swap'],
-                forbidden=[n for n in reading['names'] if IDLE_FORBIDDEN.match(n)],
-                libcrypto=[n for n in reading['names'] if n.startswith('libcrypto.so')],
-                guestLoad=round(reading['load'], 2), guestCpus=reading['cpus'],
-                builderLoad=round(host_load, 2), builderCpus=host_cpus)
+    needed = set(reading.get('qtcoreNeeded') or ())
+    excused = [n for n in reading['names'] if n.startswith('libssl.so') and n in needed]
+    summary = dict(rssKb=kb['Rss'], pssKb=kb['Pss'], ussKb=kb['Private_Clean']+kb['Private_Dirty'], swapKb=kb['Swap'],
+                   forbidden=[n for n in reading['names'] if IDLE_FORBIDDEN.match(n) and n not in excused],
+                   libcrypto=[n for n in reading['names'] if n.startswith('libcrypto.so')],
+                   guestLoad=round(reading['load'], 2), guestCpus=reading['cpus'],
+                   builderLoad=round(host_load, 2), builderCpus=host_cpus)
+    if excused:
+        summary['libssl'] = QTCORE_LIBSSL
+    return summary
 
 
 def judge_idle(summary):

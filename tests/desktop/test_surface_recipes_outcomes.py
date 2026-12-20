@@ -197,5 +197,70 @@ class ClipboardContext:
         raise RecipeBlocked(message)
 
 
+def elf(needed, wide=True):
+    """A minimal little-endian ELF: a null section, .dynstr and .dynamic naming NEEDED."""
+    import struct
+    strings = b'\0'+b''.join(n.encode()+b'\0' for n in needed)
+    offsets = [1+sum(len(n)+1 for n in needed[:i]) for i in range(len(needed))]
+    entry = '<qQ' if wide else '<iI'
+    dynamic = b''.join(struct.pack(entry, 1, o) for o in offsets)+struct.pack(entry, 5, 0)+struct.pack(entry, 0, 0)
+    header = 64 if wide else 52
+    shentsize = 64 if wide else 40
+    strings_at, dynamic_at = header, header+len(strings)
+    shoff = dynamic_at+len(dynamic)
+    section = '<IIQQQQIIQQ' if wide else '<IIIIIIIIII'
+    sections = (struct.pack(section, *[0]*10)
+                + struct.pack(section, 0, 3, 0, 0, strings_at, len(strings), 0, 0, 1, 0)
+                + struct.pack(section, 0, 6, 0, 0, dynamic_at, len(dynamic), 1, 0, 8, struct.calcsize(entry)))
+    ident = b'\x7fELF'+bytes([2 if wide else 1, 1, 1])+b'\0'*9
+    if wide:
+        head = ident+struct.pack('<HHIQQQIHHHHHH', 3, 62, 1, 0, 0, shoff, 0, header, 0, 0, shentsize, 3, 1)
+    else:
+        head = ident+struct.pack('<HHIIIIIHHHHHH', 3, 3, 1, 0, 0, shoff, 0, header, 0, 0, shentsize, 3, 1)
+    return head+strings+dynamic+sections
+
+
+class IdleLibssl(unittest.TestCase):
+    """v26.1220.8981-nightly, NixOS flake: nixpkgs' libQt6Core.so.6 names libssl.so.3 in DT_NEEDED,
+    so libssl is mapped before main() in every Qt process there. Only that excuses it."""
+
+    ROLLUP = 'Rss: 12348 kB\nPss: 7713 kB\nPrivate_Clean: 100 kB\nPrivate_Dirty: 6580 kB\nSwap: 0 kB\n'
+
+    def reading(self, names, qtcore_needed=None):
+        value = dict(rollup=self.ROLLUP, names=names, load=0.1, cpus=2)
+        if qtcore_needed is not None:
+            value['qtcoreNeeded'] = qtcore_needed
+        return value
+
+    def test_elf_needed_reads_dt_needed(self):
+        for wide in (True, False):
+            self.assertEqual(outcomes.elf_needed(elf(['libz.so.1', 'libssl.so.3', 'libcrypto.so.3'], wide)),
+                             ['libz.so.1', 'libssl.so.3', 'libcrypto.so.3'])
+        self.assertEqual(outcomes.elf_needed(b'not an elf'), [])
+
+    def test_libssl_named_by_the_mapped_qtcore_is_recorded_not_red(self):
+        names = ['libQt6Core.so.6', 'libcrypto.so.3', 'libssl.so.3']
+        summary = outcomes.idle_summary(self.reading(names, outcomes.elf_needed(elf(['libssl.so.3', 'libcrypto.so.3']))), 0.1, 20)
+        self.assertEqual(summary['forbidden'], [])
+        self.assertEqual(summary['libssl'], 'qtcore-dt-needed')
+        self.assertEqual(summary['libcrypto'], ['libcrypto.so.3'])
+        outcomes.judge_idle(summary)
+
+    def test_libssl_without_qtcore_needing_it_is_red(self):
+        names = ['libQt6Core.so.6', 'libcrypto.so.3', 'libssl.so.3']
+        for needed in (None, outcomes.elf_needed(elf(['libcrypto.so.3']))):
+            summary = outcomes.idle_summary(self.reading(names, needed), 0.1, 20)
+            self.assertEqual(summary['forbidden'], ['libssl.so.3'])
+            self.assertNotIn('libssl', summary)
+            with self.assertRaisesRegex(RecipeFailed, 'libssl.so.3'):
+                outcomes.judge_idle(summary)
+
+    def test_network_and_tls_plugins_stay_red_when_qtcore_needs_libssl(self):
+        for extra in ('libQt6Network.so.6', 'libqopensslbackend.so', 'libqcertonlybackend.so', 'libqgnutlsbackend.so'):
+            names = ['libQt6Core.so.6', 'libssl.so.3', extra]
+            summary = outcomes.idle_summary(self.reading(names, ['libssl.so.3']), 0.1, 20)
+            self.assertEqual(summary['forbidden'], [extra])
+
+
 if __name__ == '__main__':
     unittest.main()
