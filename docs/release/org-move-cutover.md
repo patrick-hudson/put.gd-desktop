@@ -18,7 +18,7 @@ signing keys, channels and domains don't change.
 
 | Step | Who |
 | --- | --- |
-| Pick the cutover window, click **Transfer**, change package visibility, install GitHub Apps on putgd | Patrick, in the GitHub web interface |
+| Pick the cutover window, click **Transfer**, change package visibility, install GitHub Apps on putgd, make the two lab tokens | Patrick, in the GitHub web interface |
 | Apply put.gd-site Terraform, merge pull requests | The Sr Manager |
 | Everything else below, including the supervised nightly once Patrick says go | The cutover agent |
 
@@ -45,6 +45,8 @@ repository, reading names only, never values.
 | Organization Actions policy, organization secrets and variables | Not readable with the agent's token: Patrick checks them in the UI before cutover |
 | Signer `~/.config/putgd-signer/signer.json` on d69 | Has no `repository` key, so it uses `pkgrepo.REPOSITORY`. Set it at cutover |
 | Nightly controller and Imgur canary, `~/.config/putgd-nightly/config.json` on d69 | `"repository": "patrick-hudson/put.gd-desktop"`. Set it at cutover |
+| Their token `~/.config/putgd-nightly/github-token` on d69, and the weekly stress lane's `~/.config/putgd-stress/github-token` on k72 | Both are fine-grained tokens owned by `patrick-hudson`, so they lose access when the repository leaves the account. Patrick makes new ones for `putgd/put.gd-desktop` |
+| Weekly stress wrapper `~/.local/libexec/putgd-stress/stress_weekly.py` on k72 | An installed copy with `REPO = 'patrick-hudson/put.gd-desktop'`. Reinstall it after #2781 merges |
 | Builder and workstation checkouts (about 37 on the builders) | Keep working through the redirect. Update remotes when convenient |
 | put.gd-site and put.gd-evidence | Not moving now. Their own references stay |
 
@@ -61,10 +63,17 @@ repository, reading names only, never values.
    - **Settings → Secrets and variables → Actions:** no organization secret or variable shares
      a name with the repository's.
    - **Settings → Packages → Package creation:** allow public packages.
+   - **Settings → Personal access tokens → Settings:** allow fine-grained personal access
+     tokens. New organizations block them, and the two lab tokens need them.
 3. **Nothing is running.** No nightly, release or CI image run is in progress:
    `gh run list -R patrick-hudson/put.gd-desktop --status in_progress`. Finish or park open
    pull requests that would merge during the window.
-4. **Know the time.** Nightly runs on schedule at 10:23 UTC and CI images at 00:17 UTC. The d69
+4. **The signer has #2560.** On d69,
+   `git -C ~/putgd-signer/src merge-base --is-ancestor d90b7c5d1 HEAD` must succeed. Without
+   that commit the signer would write feed links under `putgd`, which clients older than #2553
+   don't accept.
+   Update the signer first if it fails.
+5. **Know the time.** Nightly runs on schedule at 10:23 UTC and CI images at 00:17 UTC. The d69
    signer runs every ten minutes, and the nightly desktop check at 12:30 UTC.
 
 ## Cutover
@@ -75,14 +84,16 @@ repository, reading names only, never values.
 gh workflow disable nightly.yml -R patrick-hudson/put.gd-desktop
 ```
 
-On d69, wait until `putgd-signer.service` is inactive, then stop the timers that act on the
-repository:
+On d69, stop the timers that act on the repository, then wait for any run already started:
 
 ```sh
-systemctl --user is-active putgd-signer.service   # wait for "inactive"
 systemctl --user stop putgd-signer.timer putgd-nightly-desktops.timer putgd-imgur-canary.timer
-systemctl --user list-timers --all | grep putgd
+systemctl --user is-active putgd-signer.service putgd-nightly-desktops.service putgd-imgur-canary.service
+# repeat until all three print "inactive"
 ```
+
+On k72, stop the weekly stress lane the same way:
+`systemctl --user stop putgd-stress-weekly.timer`.
 
 ### 2. Record what is known to be good
 
@@ -98,7 +109,7 @@ On d69 (SSH as [remote builders](../lab/remote-builders.md) pins it):
 
 ```sh
 git -C ~/putgd-signer/src log --oneline -1
-ls -t ~/.local/state/putgd-signer/receipts | head -4
+ls -t ~/.local/state/putgd-signer/receipts/live | head -4
 ```
 
 ### 3. Trust the new OIDC subject
@@ -123,7 +134,7 @@ gh api repos/putgd/put.gd-desktop/actions/oidc/customization/sub
 gh api repos/putgd/put.gd-desktop/rulesets --jq '.[].name'
 gh api repos/putgd/put.gd-desktop/actions/secrets --jq '[.secrets[].name]'
 gh api repos/putgd/put.gd-desktop/actions/variables --jq '[.variables[].name]'
-T=$(gh release list -R putgd/put.gd-desktop -L 1 --json tagName --jq '.[0].tagName')
+T=$(gh release list -R putgd/put.gd-desktop -L 1 --exclude-drafts --json tagName --jq '.[0].tagName')
 curl -sIL https://github.com/patrick-hudson/put.gd-desktop/releases/download/$T/SHA256SUMS | grep -iE '^(HTTP|location)'
 ```
 
@@ -152,8 +163,8 @@ print('repository set')
 EOF
 ```
 
-The signer stays on its current checkout (570e3daeb or later), which accepts the repository
-from `signer.json`. It moves to a nightly that contains #2781 only after the supervised nightly
+The signer stays on its current checkout, which reads the repository from `signer.json` and
+already keeps the v1 feed links on `patrick-hudson` (#2560, checked before the window). It moves to a nightly that contains #2781 only after the supervised nightly
 below, as an ordinary signer update with Patrick's approval. Set the same value in the
 controller's configuration:
 
@@ -171,6 +182,12 @@ print('repository set')
 EOF
 ```
 
+Patrick makes the two replacement fine-grained tokens, each with resource owner `putgd` and
+access to `put.gd-desktop` only: Issues read and write for the controller and the canary, as
+[remote builders](../lab/remote-builders.md) describes for the stress lane. Write each one into
+its file (`~/.config/putgd-nightly/github-token` on d69, `~/.config/putgd-stress/github-token`
+on k72) with mode 0600, without echoing it. Revoke the old ones afterwards.
+
 Run the signer once by hand and read its log. With no new release it changes nothing:
 
 ```sh
@@ -179,8 +196,9 @@ systemctl --user start putgd-signer.service; journalctl --user -u putgd-signer.s
 
 ### 7. Build the CI images under putgd
 
-The ghcr.io/putgd/putgd-ci package doesn't exist yet. Container jobs in `package.yml` pull
-without credentials, so they fail until the package is public.
+The ghcr.io/putgd/putgd-ci package doesn't exist yet, and a new package starts private.
+`package.yml` sets `permissions: contents: read`, so its token can't read packages, and its
+container jobs fail until the package is public. Dispatching the workflow builds every profile.
 
 ```sh
 gh workflow run ci-images.yml -R putgd/put.gd-desktop --ref nightly
@@ -191,13 +209,18 @@ organization's **Packages**, **Package settings → Change visibility → Public
 change this. Check an anonymous pull:
 
 ```sh
-curl -s "https://ghcr.io/token?scope=repository:putgd/putgd-ci:pull" | jq -r .token | head -c 8; echo
+curl -fsS "https://ghcr.io/token?scope=repository:putgd/putgd-ci:pull" | jq -e '.token | length > 0' > /dev/null && echo ok
 ```
 
 ### 8. Merge the code pull request
 
-Rerun #2781's checks so they use the new images. When `CI` passes, the Sr Manager merges it.
-Its push to `nightly` runs CI on `putgd/put.gd-desktop`.
+Wait for step 7's `ci-images.yml` run to succeed. Then close and reopen #2781, which starts a
+new `pull_request` run under `putgd/put.gd-desktop` on the same head. Don't rerun an old run: a
+rerun replays the event from before the transfer. When `CI` passes, the Sr Manager merges it. Its
+push to `nightly` runs CI on `putgd/put.gd-desktop`.
+
+On k72, reinstall the stress wrapper from a checkout of the merged `nightly`:
+`sh tools/lab/install-stress-weekly.sh`, as [remote builders](../lab/remote-builders.md) shows.
 
 ### 9. Supervised nightly
 
@@ -208,14 +231,15 @@ gh workflow enable nightly.yml -R putgd/put.gd-desktop
 gh workflow run nightly.yml -R putgd/put.gd-desktop --ref nightly
 ```
 
-Watch it publish, notify put.gd-site, publish map.put.gd through `putgd-map-publish`, and prune.
+Watch it publish, notify put.gd-site, push the flake to Cachix (`nix-cache`), publish map.put.gd
+through `putgd-map-publish`, and prune.
 Then start the signer timer (`systemctl --user start putgd-signer.timer`) and wait for its
 receipt. Then check:
 
 - **Feed:** `https://app.put.gd/update/v1/nightly.json` names the new tag. Its asset URLs
   still start with `https://github.com/patrick-hudson/put.gd-desktop/releases/download/`, and its
   `notesUrl` names `putgd`.
-- **Packages:** apt and dnf on pkg.put.gd carry the new version, signed by the nightly key.
+- **Packages:** apt, dnf and pacman on pkg.put.gd carry the new version, signed by the nightly key.
 - **Clients:** on both channels, update an older installed AppImage (the 2026-11-05 stable
   26.1105.3906 for stable, an earlier nightly for nightly) and a current one. Use each one's
   **Download and install**, by zsync and by full download. Install the new DEB and RPM from
@@ -231,6 +255,8 @@ check the same way.
 systemctl --user start putgd-nightly-desktops.timer putgd-imgur-canary.timer
 systemctl --user list-timers --all | grep putgd
 ```
+
+On k72: `systemctl --user start putgd-stress-weekly.timer`.
 
 Step 9 turned the scheduled nightly back on. Watch the next scheduled nightly and the
 signer run after it.
