@@ -205,13 +205,17 @@ class TrayOracle(unittest.TestCase):
     VALUES = {'Capture delay: none': 'Capture delay: *', 'Output': 'Output: *'}
 
     def fixture(self):
-        """Top-level rows and each submenu's rows, separators and radio choices left out."""
+        """Top-level rows and each submenu's rows as NativeTray serves them: separators left out,
+        Info and Choice rows kept (they only sit in the two settings submenus today)."""
         path = Path(__file__).resolve().parents[1]/'fixtures'/'tray'/'lane-menu.txt'
         top, submenus, current = [], {}, None
         for line in path.read_text(encoding='utf-8').splitlines():
-            depth = (len(line)-len(line.lstrip(' ')))//4
-            label = re.sub(r'\s+#\d+$', '', line.strip())
-            if label == '────' or label.startswith(('● ', '○ ', '[')):
+            row = re.fullmatch(r'(?P<indent>(?:    )*)(?P<body>\S.*?)    #\d+', line)
+            self.assertIsNotNone(row, 'unexpected fixture line: '+line)
+            depth, label = len(row['indent'])//4, row['body']
+            self.assertTrue(depth == 0 or (depth == 1 and current is not None), 'unexpected nesting: '+line)
+            if label == '────':
+                current = None if depth == 0 else current
                 continue
             submenu = label.endswith('▸')
             label = label.removesuffix('▸').strip()
@@ -220,7 +224,7 @@ class TrayOracle(unittest.TestCase):
                 current = label if submenu else None
                 if submenu:
                     submenus[label] = []
-            elif depth == 1 and current is not None:
+            else:
                 submenus[current].append(label)
         return top, submenus
 
@@ -235,6 +239,7 @@ class TrayOracle(unittest.TestCase):
             self.assertEqual(list(rows), submenus.get(name), name)
         # A new action submenu in the app needs its rows in the oracle too.
         settings = {'Capture delay: none', 'Output'}
+        self.assertLessEqual(settings, set(submenus))
         self.assertEqual(sorted(set(submenus)-settings), sorted(lane))
 
 
