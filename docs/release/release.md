@@ -95,7 +95,7 @@ or failed run alone is not a published nightly, so unchanged source whose last
 attempt failed is retried.
 
 After publishing, the run notifies the download site
-(`patrick-hudson/put.gd-site`), which refreshes its links within about a minute
+(`putgd/put.gd-site`), which refreshes its links within about a minute
 instead of at its next six-hourly deploy. The step needs the `SITE_DISPATCH_TOKEN`
 secret and only warns when the notification fails; see
 [Notifying put.gd-site](ci.md#notifying-putgd-site).
@@ -209,12 +209,12 @@ which adds the version checks, acceptance recording and confirmation points.
    python3 tools/releases/publish.py --tag vYY.MDD.N --directory build/publish --publish --acceptance /private/current-package-acceptance.json
    ```
 
-   After the draft goes public, the command notifies `patrick-hudson/put.gd-site`
+   After the draft goes public, the command notifies `putgd/put.gd-site`
    with your `gh` login (a `release-published` dispatch with the tag and whether
    it is a prerelease), and the receipt's `siteNotified` records whether that
    worked. A "could not notify" warning doesn't undo the publication: the site
    catches up on its six-hour schedule, or run its deploy by hand with
-   `gh workflow run deploy.yml -R patrick-hudson/put.gd-site`.
+   `gh workflow run deploy.yml -R putgd/put.gd-site`.
 
    If acceptance fails, leave the draft unpublished, fix it on `nightly` and
    promote again. The next push to `main` is a new commit with a new version;

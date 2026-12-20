@@ -207,7 +207,7 @@ The configuration lives in `~/.config/putgd-signer/` (0700):
 - **`aws-credentials`:** the access key of IAM user `putgd-pkg-signer`, whose only permission is to assume that role. Patrick writes this file himself.
 
 The bucket, CloudFront distribution, certificate and roles are Terraform in
-patrick-hudson/put.gd-site `infra/pkg.tf`.
+putgd/put.gd-site `infra/pkg.tf`.
 
 ### Operating it
 
@@ -335,4 +335,4 @@ pacman clean-container installation and CDN database readback before live use.
 No live d69 change was made by the implementation worker. Small key/index
 objects and packages use the existing signer upload flow; no VM images are
 uploaded from the LAN. Site download/install prerequisites are tracked in
-[put.gd-site #24](https://github.com/patrick-hudson/put.gd-site/issues/24).
+[put.gd-site #24](https://github.com/putgd/put.gd-site/issues/24).
