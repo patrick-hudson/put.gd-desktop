@@ -34,7 +34,7 @@ class Workflows(unittest.TestCase):
             with self.subTest(workflow=path.name):
                 self.assertNotIn('tags:', text)
                 # Workflows never start each other; the only dispatch goes to the site repository.
-                self.assertNotIn('/dispatches', text.replace('repos/patrick-hudson/put.gd-site/dispatches', ''))
+                self.assertNotIn('/dispatches', text.replace('repos/putgd/put.gd-site/dispatches', ''))
                 self.assertNotIn('gh workflow run', text)
 
     def test_push_nix_build_is_independent_of_nightly_reuse(self):
@@ -246,7 +246,7 @@ exit "$STATUS"
         notify = publish.split('- name: Notify put.gd-site\n', 1)[1].split('      - name:', 1)[0]
         self.assertIn('SITE_DISPATCH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}', notify)
         self.assertIn('if [ -z "$SITE_DISPATCH_TOKEN" ]', notify)
-        self.assertIn('gh api repos/patrick-hudson/put.gd-site/dispatches', notify)
+        self.assertIn('gh api repos/putgd/put.gd-site/dispatches', notify)
         self.assertIn('-f event_type=release-published', notify)
         self.assertIn('-f "client_payload[tag]=$TAG"', notify)
         self.assertIn('-F "client_payload[prerelease]=true"', notify)

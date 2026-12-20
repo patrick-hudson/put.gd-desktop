@@ -333,7 +333,7 @@ def publish_nightly(args, release, listed):
     (args.directory / 'publication.json').write_text(json.dumps(receipt, indent=2) + '\n')
 
 
-SITE_REPOSITORY = 'patrick-hudson/put.gd-site'
+SITE_REPOSITORY = 'putgd/put.gd-site'
 
 
 def notify_site(tag):
