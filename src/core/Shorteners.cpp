@@ -28,9 +28,9 @@ const Service* service(const QString& id) {
 // Kutt lost its old domain. Never send a key there, even from a saved
 // definition, a draft or another service using a custom base address.
 bool retiredHost(const QJsonObject& def) {
-    auto host = QUrl(def["baseUrl"].toString(), QUrl::StrictMode).host().toLower();
-    while (host.endsWith('.')) host.chop(1);
-    return host == "kutt.it" || host.endsWith(".kutt.it");
+    static const QRegularExpression retired(QStringLiteral(R"((?:^|\.)kutt\.it\.*\z)"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    return retired.match(QUrl(def["baseUrl"].toString(), QUrl::StrictMode).host()).hasMatch();
 }
 bool validKey(const QString& key) {
     return !key.isEmpty() && key.size() <= 1024 && std::all_of(key.cbegin(), key.cend(),

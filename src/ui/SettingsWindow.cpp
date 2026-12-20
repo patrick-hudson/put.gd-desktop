@@ -4382,8 +4382,10 @@ void SettingsWindow::saveShorteners(const QJsonArray& defs,const QString& remove
    for(auto& op:w.saveQueue_)if(!removed.isEmpty()&&op.kind==SaveOperation::Kind::Fields){
     if(op.profile.value("shortener")==removed)op.profile.remove("shortener");
     if(op.values.value("shortener")==removed)op.values["shortener"]=QJsonValue::Undefined;
+    auto whole=op.values.value(QString()).toObject();
+    if(whole.value("shortener")==removed){whole.remove("shortener");op.values[QString()]=whole;}
    }
-   w.loadEncryptPanel(false);
+   w.loadEncryptPanel(true);
   }
   done(result);
   if(guard)w.drainSaves();
@@ -5584,7 +5586,7 @@ void SettingsWindow::updateSetupButton(){
  if(gdrivePanel_)gdrivePanel_->setBusy(busy);
  if(dropboxPanel_)dropboxPanel_->setBusy(busy);
  allowControl(findControl<QPushButton*>("inspectProtonAccount"),!protonAccountUid_.isEmpty());
- if(!busy&&typingPause_&&!saveQueue_.isEmpty()&&!conflict_&&!resetting_)drainSaves();
+ if(!busy&&typingPause_&&(!saveQueue_.isEmpty()||!saveWaiters_.isEmpty())&&!conflict_&&!resetting_)drainSaves();
  profile_->setEnabled(!busy);findControl<QPushButton*>("addS3Destination")->setEnabled(!busy);findControl<QPushButton*>("removeDestination")->setEnabled(!busy);findControl<QPushButton*>("importDevelopmentS3")->setEnabled(!busy);
  updateStoreButtons();
  const bool pending=std::any_of(setupJobs_.cbegin(),setupJobs_.cend(),[](const QJsonValue& value){return value.toObject()["kind"]=="testDestination";});
