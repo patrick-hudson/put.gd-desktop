@@ -18,7 +18,8 @@ signing keys, channels and domains don't change.
 
 | Step | Who |
 | --- | --- |
-| Pick the cutover window, click **Transfer**, change package visibility, install GitHub Apps on putgd, make the two lab tokens | Patrick, in the GitHub web interface |
+| Pick the cutover window, click **Transfer**, change package visibility, install GitHub Apps on putgd | Patrick, in the GitHub web interface |
+| Make the two replacement lab tokens and write them into their files on d69 and k72 | Patrick only. A token never passes through an agent session |
 | Apply put.gd-site Terraform, merge pull requests | The Sr Manager |
 | Everything else below, including the supervised nightly once Patrick says go | The cutover agent |
 
@@ -93,7 +94,8 @@ systemctl --user is-active putgd-signer.service putgd-nightly-desktops.service p
 ```
 
 On k72, stop the weekly stress lane the same way:
-`systemctl --user stop putgd-stress-weekly.timer`.
+`systemctl --user stop putgd-stress-weekly.timer`, then repeat
+`systemctl --user is-active putgd-stress-weekly.service` until it prints `inactive`.
 
 ### 2. Record what is known to be good
 
@@ -183,10 +185,16 @@ EOF
 ```
 
 Patrick makes the two replacement fine-grained tokens, each with resource owner `putgd` and
-access to `put.gd-desktop` only: Issues read and write for the controller and the canary, as
-[remote builders](../lab/remote-builders.md) describes for the stress lane. Write each one into
-its file (`~/.config/putgd-nightly/github-token` on d69, `~/.config/putgd-stress/github-token`
-on k72) with mode 0600, without echoing it. Revoke the old ones afterwards.
+access to `put.gd-desktop` only:
+
+- **d69, `~/.config/putgd-nightly/github-token`** (nightly controller and Imgur canary): Issues
+  read and write, and Actions read, because the controller downloads the `ui-catalog` artifact
+  with `gh run download`.
+- **k72, `~/.config/putgd-stress/github-token`** (weekly stress lane): Issues read and write.
+
+Patrick writes each file himself on its builder, mode 0600, the way
+[remote builders](../lab/remote-builders.md) shows for the stress token, and revokes the old
+tokens afterwards. Never create, copy, print or paste a token in an agent session.
 
 Run the signer once by hand and read its log. With no new release it changes nothing:
 
@@ -219,8 +227,6 @@ new `pull_request` run under `putgd/put.gd-desktop` on the same head. Don't reru
 rerun replays the event from before the transfer. When `CI` passes, the Sr Manager merges it. Its
 push to `nightly` runs CI on `putgd/put.gd-desktop`.
 
-On k72, reinstall the stress wrapper from a checkout of the merged `nightly`:
-`sh tools/lab/install-stress-weekly.sh`, as [remote builders](../lab/remote-builders.md) shows.
 
 ### 9. Supervised nightly
 
@@ -256,7 +262,10 @@ systemctl --user start putgd-nightly-desktops.timer putgd-imgur-canary.timer
 systemctl --user list-timers --all | grep putgd
 ```
 
-On k72: `systemctl --user start putgd-stress-weekly.timer`.
+On k72, reinstall the stress wrapper from a checkout of the merged `nightly`:
+`sh tools/lab/install-stress-weekly.sh`, as [remote builders](../lab/remote-builders.md) shows.
+The installer copies the wrapper, which now names `putgd/put.gd-desktop`, and starts
+`putgd-stress-weekly.timer` again.
 
 Step 9 turned the scheduled nightly back on. Watch the next scheduled nightly and the
 signer run after it.
