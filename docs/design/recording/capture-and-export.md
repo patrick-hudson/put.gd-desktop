@@ -66,7 +66,7 @@ and in `recording.inspect` progress. If a GPU's encoder fails at
 `prepare`, the probe moves on to the next one. The observations are in
 [recording encoder records](../../history/recording-encoder-records.md);
 kernel versions, drivers and the per-host table are in
-[the closeout receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-closeout.md#89-gpu-first-encoder-order-kept).
+[the closeout receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-closeout.md#89-gpu-first-encoder-order-kept).
 
 Stop ends the clip at once: from that running time on nothing is kept, however
 long the drain takes. It then sends EOS into each branch at the element after
@@ -346,7 +346,7 @@ once per display refresh (#6). `PUTGD_REGION_DEBUG_LOG=<file>` appends one
 line per selection with the pointer moves, paints or presents and their
 timing. `tools/lab/fluidity.py` and `tools/lab/fluidity_run.py` measure a
 recording's distinct frames per second and a drag's cost per build on a
-physical desktop ([receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-fluidity-campaign.md)).
+physical desktop ([receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-fluidity-campaign.md)).
 
 ### Lab diagnostics
 

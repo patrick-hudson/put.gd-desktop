@@ -19,10 +19,10 @@ explicit in the raw receipt. Startup CTest, 26 shell tests, 14 source-collection
 tests and complete branch/integration CI passed; earlier failing attempts are
 retained. Test VMs were retired after verified export and physical locks released.
 
-[Exact matrix, source/artifact identities, pictures and limits](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-uninstall-startup-382/package-acceptance/README.md).
+[Exact matrix, source/artifact identities, pictures and limits](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-uninstall-startup-382/package-acceptance/README.md).
 #382 is closed per Patrick’s explicit decision that old entries in accounts
 which never ran the updated app are not a first-release blocker given limited
-existing usage. The [decision and closure receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-uninstall-startup-382/legacy-rollout-decision.json)
+existing usage. The [decision and closure receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-uninstall-startup-382/legacy-rollout-decision.json)
 record that exception. Code #544 merged into `nightly` at
 `35a16d0e6c63bc57bffe8d7bfeeeca5ad428c28c`; companion #545 carries the docs.
 Published-nightly lifecycle verification, including AppImage replacement with

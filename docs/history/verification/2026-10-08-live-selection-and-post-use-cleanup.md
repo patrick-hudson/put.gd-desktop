@@ -9,7 +9,7 @@ Native Cinnamon proof changed the independent fixture color during dragging,
 then verified both normal and rapid-release saved pixels and independent Qt paste
 contained the final color without the outline. Escape and right-click cancellation
 preserved clipboard text. The single-head record is in
-[live-region evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-live-region.json); fresh GNOME/KDE
+[live-region evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-live-region.json); fresh GNOME/KDE
 graphical proof, mixed displays and the physical latency gate remain open.
 
 After five local capture/clipboard cycles, production idle heap reclamation
@@ -21,7 +21,7 @@ This comparison uses different binary identities and establishes neither cold
 acquisition that never enqueues a payload. Final coherent development tests pass
 25/25 (81.39s); affected operation ASan/UBSan with leak detection passes 1/1
 (24.70s), and instrumented-Qt TSan passes 1/1 (26.34s), with no new suppression.
-[The cleanup record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-heap-reclaim.json) retains source identities,
+[The cleanup record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-heap-reclaim.json) retains source identities,
 complete controlled samples, JUnit reports and the cancellation test delta.
 
 A test-first lab-finalizer correction also verifies that input cleanup failures do

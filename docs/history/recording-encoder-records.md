@@ -15,7 +15,7 @@ events, overlapped a `vah264lpenc` recording at host load 5–9. m74 (the same G
 recorded with `vah264lpenc` without a hang, and k72 was taken out of the
 lab for a hardware check on 2026-10-20. Kernel versions, drivers and
 the per-host table are in
-[the closeout receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-closeout.md#89-gpu-first-encoder-order-kept).
+[the closeout receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-closeout.md#89-gpu-first-encoder-order-kept).
 
 ## Export speeds on the workstation, 2026-10-18
 

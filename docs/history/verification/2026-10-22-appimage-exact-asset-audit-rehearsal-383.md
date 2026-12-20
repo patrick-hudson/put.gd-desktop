@@ -8,7 +8,7 @@ Asset: `putgd-26.1022.968-nightly-x86_64.AppImage`, SHA-256
 `dc17d5c6fb92a35514f381051d58f9a0170fad2b40c7e0e328dae64b219f51cf`, from
 [Nightly run 39737710388](https://github.com/patrick-hudson/put.gd-desktop/actions/runs/39737710388)
 on `ddc7981e`. Audited on m74 (Ubuntu 24.04 base). Evidence and repeatable
-scripts: [`records/2026-10-22-appimage-license-audit/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-appimage-license-audit). This is a nightly
+scripts: [`records/2026-10-22-appimage-license-audit/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-appimage-license-audit). This is a nightly
 pass; it does not certify release bytes.
 
 - **Provenance passes.** `SHA256SUMS` matches GitHub's digests and the
@@ -35,7 +35,7 @@ pass; it does not certify release bytes.
   chose to bump Qt; the AppImage now bundles Qt 6.12.0
   ([#497](https://github.com/patrick-hudson/put.gd-desktop/pull/497)), with an
   A–K re-acceptance on six desktops
-  ([evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-appimage-qt612-418/README.md)).
+  ([evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-appimage-qt612-418/README.md)).
 
 Not covered: the Proton per-release check. The DEBs and the RPM are in the
 section above.

@@ -4,7 +4,7 @@
 
 ## Screen recording — 2026-10-18
 
-The [issue 50 receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-issue50-screen-recording.md) records
+The [issue 50 receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-issue50-screen-recording.md) records
 candidates `8252f03` (X11 capture, review, export, tray) and `625b7ff` (Wayland
 acquisition) on pull request #68:
 

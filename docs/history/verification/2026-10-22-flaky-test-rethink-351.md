@@ -8,7 +8,7 @@ Code: [#351](https://github.com/patrick-hudson/put.gd-desktop/pull/351), head
 `7ffcf42`, all CI jobs green
 ([run 39712963621](https://github.com/patrick-hudson/put.gd-desktop/actions/runs/39712963621)).
 Policy and tools: [CI coverage, flaky tests](../../release/ci.md#flaky-tests). Evidence:
-[`records/2026-10-22-flaky-tests/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-flaky-tests).
+[`records/2026-10-22-flaky-tests/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-flaky-tests).
 
 - **History.** Every failed `linux` and `sanitizers` job with a failed test from
   2026-10-16 to 2026-10-22, all attempts, re-pulled from the Actions API

@@ -928,7 +928,7 @@ The first hand-started runs are in [the CI records](../history/ci-records.md#fir
 
 `tools/ci/ctest_cpu_profile.py` runs each test alone and reports its wall and
 CPU time; `cmake/TestPolicy.cmake`'s CPU pool comes from its k72 profile
-([`records/2026-10-22-flaky-tests/k72-cpu-profile.json`](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-flaky-tests/k72-cpu-profile.json)). With that pool,
+([`records/2026-10-22-flaky-tests/k72-cpu-profile.json`](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-flaky-tests/k72-cpu-profile.json)). With that pool,
 the full suite on k72 (four cores, like the runner) took:
 
 ![Full CTest wall time against tests run at once on k72](https://raw.githubusercontent.com/putgd/put.gd-desktop/396b54e2d55ef5e4e4dafdf0f66c26824f48b574/docs/evidence/2026-10-22-flaky-tests/parallelism.png)

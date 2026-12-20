@@ -212,9 +212,9 @@ On Wayland the recorder's windows behave like the image's other windows (see
 clients, and on Plasma the helper's region selector, ring and dimming are
 LayerShellQt overlay surfaces. Frames still come from KWin's or Mutter's
 stream. The AppImage recordings in the
-[packaging receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-recording-packaging.md)
+[packaging receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-recording-packaging.md)
 ran before the image carried `xdg-shell`, with those windows on XWayland.
-[2026-10-19 Wayland recording](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-recording-wayland.md)
+[2026-10-19 Wayland recording](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-recording-wayland.md)
 repeats them with nightly `9042776`. On Debian 13 Plasma 6.3 Wayland, Fedora 44
 GNOME 50 Wayland and the Kubuntu Plasma X11 control:
 
@@ -278,7 +278,7 @@ normal tray Quit removed the resident and FUSE processes. The operation counts
 differed (14 versus 9), so attribute the FUSE reduction separately rather than
 claim the entire family difference is solely due to compression.
 
-[Recorded prototype evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/releases/2026-10-12-prototypes.json)
+[Recorded prototype evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/releases/2026-10-12-prototypes.json)
 pins the package bytes, commands, observer and results. Include every mount and
 launcher process in future quiet-family measurements; never hide FUSE from RSS.
 
@@ -312,7 +312,7 @@ release tag gives a lab build the live layout under the signer's lab prefix
 (`zsync|BASE/dl/nightly/appimage.zsync`, `BASE/releases/TAG/NAME`), which the signer's
 `publish-local` serves. The recorded check moves one build to the next with
 `appimageupdatetool`:
-[AppImage zsync updates (issue #293)](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-appimage-zsync-293/README.md).
+[AppImage zsync updates (issue #293)](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-appimage-zsync-293/README.md).
 
 The AppDir root holds exactly one desktop entry, `putgd.desktop`, as the AppImage
 spec requires. A linuxdeploy pass without `--desktop-file` links the first entry it
@@ -374,8 +374,8 @@ GNOME's icon but not KWin's. AppRun skips an ID the host already has, in
 another running launch), and publishes each entry with `ln`, so it never
 replaces one. On X11 the windows carry their own icon and nothing is written.
 Acceptance:
-[2026-10-19 native Wayland](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-native-wayland.md),
-[2026-10-19 window icons](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-wayland-icons.md).
+[2026-10-19 native Wayland](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-native-wayland.md),
+[2026-10-19 window icons](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-wayland-icons.md).
 
 The application AppRun is installed after deployment, so generic deployment
 hooks cannot override its host-tool environment or force unavailable GTK2 themes.

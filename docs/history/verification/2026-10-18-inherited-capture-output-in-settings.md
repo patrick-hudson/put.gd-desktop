@@ -4,7 +4,7 @@
 
 ## Inherited capture output in Settings — 2026-10-18
 
-The [issue 58 receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-issue58-inherited-capture-output.md)
+The [issue 58 receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-issue58-inherited-capture-output.md)
 records candidate `48c2b57`: `ctest --preset dev` 72/72, the MCP suite 3/3, and a
 native check on the workstation's Cinnamon X11 session with an isolated instance
 and synthetic destinations. Inherited per-action cards stayed visible with their

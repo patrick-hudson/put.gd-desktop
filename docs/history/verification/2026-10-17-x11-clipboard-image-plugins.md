@@ -4,7 +4,7 @@
 
 ## X11 clipboard image plugins — 2026-10-17
 
-The [X11 clipboard receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-x11-clipboard-plugins.md) records
+The [X11 clipboard receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-x11-clipboard-plugins.md) records
 candidate `d11940f` on `feat/edit-and-upload`:
 
 - Dev suite 64/64 on Mint.
@@ -14,4 +14,4 @@ candidate `d11940f` on `feat/edit-and-upload`:
 - Plasma/X11 resident 10.2 MiB smaller after its first clipboard import, with no
   image plugin mapped. The one Debian window failure was a lab expectation tied
   to the physical profile name, fixed in the
-  [window frame receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-kde-window-frame.md).
+  [window frame receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-kde-window-frame.md).

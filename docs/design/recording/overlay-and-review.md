@@ -126,7 +126,7 @@ Every Stop (from the bar, the CLI, or the byte budget) opens the helper's
 private review window. It is the image editor's cousin for time: a picture, a
 timeline of thumbnails, and a panel that says what the selection can do. The
 design was agreed by a council in the
-[2026-11-17 record](https://github.com/patrick-hudson/put.gd-evidence/tree/e2d072343dc15e433648d1512d4f29fe45cd1833/records/2026-11-17-recording-review-redesign)
+[2026-11-17 record](https://github.com/putgd/put.gd-evidence/tree/e2d072343dc15e433648d1512d4f29fe45cd1833/records/2026-11-17-recording-review-redesign)
 (#1613), which also holds its pictures and the filmstrip measurement.
 
 ### Size and layout
@@ -866,7 +866,7 @@ These were weighed and left as they are:
   [Lab diagnostics](capture-and-export.md#lab-diagnostics).)
 - The timings below come from a **separate benchmark harness**, `bench.cpp` in the
   council record's
-  [`filmstrip-test`](https://github.com/patrick-hudson/put.gd-evidence/tree/e2d072343dc15e433648d1512d4f29fe45cd1833/records/2026-11-17-recording-review-redesign/filmstrip-test)
+  [`filmstrip-test`](https://github.com/putgd/put.gd-evidence/tree/e2d072343dc15e433648d1512d4f29fe45cd1833/records/2026-11-17-recording-review-redesign/filmstrip-test)
   folder, which links the nightly's FFmpeg and runs the same keyframe method; they
   are not measurements of the shipped review window or of the production worker.
   `putgd-record --filmstrip` is a separate standalone worker benchmark (it runs the
@@ -875,7 +875,7 @@ These were weighed and left as they are:
   9.0.2: the two end thumbnails in 156 ms, 12 in 433 ms and 24 in 739 ms (p95, warm;
   490 ms and 846 ms cold), on one core and 55 MiB. Decoding every frame of that clip
   takes 24 s, which is why there is no whole-clip pass
-  ([results](https://github.com/patrick-hudson/put.gd-evidence/blob/e2d072343dc15e433648d1512d4f29fe45cd1833/records/2026-11-17-recording-review-redesign/filmstrip-test/results.md)).
+  ([results](https://github.com/putgd/put.gd-evidence/blob/e2d072343dc15e433648d1512d4f29fe45cd1833/records/2026-11-17-recording-review-redesign/filmstrip-test/results.md)).
 - **Skim.** The viewer never shows a thumbnail: see [Skimming](#skimming) for when it
   skims and what it shows. Each exact frame is decoded by a worker (one for the skim, one
   for the playhead's frames) that keeps its input open, with the covers active at that

@@ -5,7 +5,7 @@
 ## AppImage window icon on Plasma (#523) — 2026-10-23
 
 Lab code: [#530](https://github.com/patrick-hudson/put.gd-desktop/pull/530).
-Evidence: [2026-10-23-appimage-icon-523](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-appimage-icon-523/README.md).
+Evidence: [2026-10-23-appimage-icon-523](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-appimage-icon-523/README.md).
 
 - **Cause.** The neon smoke runs' "W" icon was a lab artifact. `lab.py`'s
   private `XDG_DATA_HOME` hid AppRun's `putgd-ui.desktop` from KWin, and the

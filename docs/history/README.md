@@ -10,7 +10,7 @@ deletion. Preserve acceptance summaries, exact source/build identities,
 reproducible parameters, failures and resolutions, raw evidence references and
 cleanup receipts. Compress cold bulk evidence only with verified checksums and
 a restore index. Evidence records live in
-[put.gd-evidence](https://github.com/patrick-hudson/put.gd-evidence); none are moved here. Historical Markdown gets an explicit banner; the three JSON
+[put.gd-evidence](https://github.com/putgd/put.gd-evidence); none are moved here. Historical Markdown gets an explicit banner; the three JSON
 review receipts are preserved byte-for-byte and classified by this index so their
 machine-readable content and provenance remain intact.
 

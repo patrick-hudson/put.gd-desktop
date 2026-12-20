@@ -4,7 +4,7 @@
 
 ## History gallery blanking, scrolling and gap crash (#1151) — 2026-11-02
 
-[Evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-11-02-history-gallery/README.md): with `v26.1102.3796-nightly` on Mint
+[Evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-11-02-history-gallery/README.md): with `v26.1102.3796-nightly` on Mint
 Cinnamon X11, a desktop recording blanked 15 or more of about 45 gallery tiles at its worst and resting the pointer
 between tiles crashed `putgd-ui`. With PR #1151's DEB at `3f5d0b0da071`, no sampled frame (about 4 a
 second) showed a blanked tile and the crash was gone. `putgd-ui` CPU per wheel notch fell from 144.5 ms to 59.2 ms. The scroll

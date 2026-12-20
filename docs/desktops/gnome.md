@@ -9,7 +9,7 @@ extension 28's code unchanged once its `metadata.json` listed 51. That metadata 
 extension 29. Shell 51 has every JS module and GI symbol the extension uses. On the physical
 f44 desktop, region, window and desktop capture, the hotkeys, the tray, clipboard transfer,
 recording and scrolling capture passed
-([record](https://github.com/patrick-hudson/put.gd-evidence/tree/d658e7d50ed253f29567c631b79426c1583a5e33/records/2026-12-19-gnome-51-extension)).
+([record](https://github.com/putgd/put.gd-evidence/tree/d658e7d50ed253f29567c631b79426c1583a5e33/records/2026-12-19-gnome-51-extension)).
 Both versions use the same `ExtensionState` values (ACTIVE 1, ERROR 3, OUT_OF_DATE 4,
 ACTIVATING 8; Shell's `misc/extensionUtils.js`), which `src/platform/gnome/GnomeExtensionSetup.cpp`
 reads. The links that follow come from the GNOME 50 inspection.
@@ -157,7 +157,7 @@ put.gd starts get the user's own value back. Plasma does not attach dialogs.
 Cinnamon leaves `org.cinnamon.muffin attach-modal-dialogs` off by default. A
 user who turns it on gets attached put.gd dialogs there, because the X11 modal
 hint is not covered by this setting
-([evidence](https://github.com/patrick-hudson/put.gd-evidence/tree/3268fed84fc28f2ecfbb274bb1a9a2ba17816c59/records/2026-11-07-gnome-attached-dialogs)).
+([evidence](https://github.com/putgd/put.gd-evidence/tree/3268fed84fc28f2ecfbb274bb1a9a2ba17816c59/records/2026-11-07-gnome-attached-dialogs)).
 
 Because they aren't attached, Mutter places put.gd's dialogs by its rule for
 an ordinary window with a parent. It centres them left to right and a third of
@@ -183,7 +183,7 @@ reads and remove only the companion's own label/signals/timers.
 The existing `gjs -m tests/desktop/test_gnome_ownership.mjs
 integrations/gnome/extension.js` suite adds synthetic tooltip ownership,
 updates, ambiguity, bounds and lifecycle contracts. They prove no graphical
-hover behavior. The [current Proton package receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-15-proton-p4-p6-acceptance.md) records
+hover behavior. The [current Proton package receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-15-proton-p4-p6-acceptance.md) records
 visible active/idle companion text, the existing icon, native Activity/paste and
 product-family post-use memory at `a5112bc` on a fresh GNOME session. It does not
 certify every menu/lock/disable/actor-replacement case or the Shell heap. An
@@ -233,7 +233,7 @@ opener runs in its own session and is not a child of the process that launched
 it; a cancelled or unanswered portal request skips the launcher (see
 [diagnostics](../design/diagnostics.md)). The browser or file manager is therefore
 never classified as put.gd's own window. The
-[editor refusal receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-gnome-editor-refusal.md)
+[editor refusal receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-gnome-editor-refusal.md)
 records the physical Fedora 44 runs from the RPM and the AppImage.
 
 Recording protocol 1 (`recordingVersion: 1` in `Hello`) serves screen
@@ -473,5 +473,5 @@ The default `gnome_bridge_contract` remains a headless decoder test. This extra
 mode fails if native Wayland is unavailable; it is not an offscreen replacement
 for graphical capture or tray acceptance.
 
-[The recovery receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-gnome-recovery.json) preserves the
+[The recovery receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-gnome-recovery.json) preserves the
 unchanged-production failure and passing correction, source hashes and replay.

@@ -7,7 +7,7 @@
 Code: [#364](https://github.com/patrick-hudson/put.gd-desktop/pull/364). How it
 works: [CI coverage, weekly run on k72](../../release/ci.md#weekly-run-on-k72) and
 [remote builders](../../lab/remote-builders.md#weekly-stress-lane-on-k72). Evidence:
-[`records/2026-10-22-stress-weekly/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-stress-weekly).
+[`records/2026-10-22-stress-weekly/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-stress-weekly).
 
 - **Installed.** `tools/lab/install-stress-weekly.sh` ran on k72 and enabled
   lingering. `systemctl --user list-timers` shows the next run at

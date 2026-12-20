@@ -224,7 +224,7 @@ no key and uses 30; an existing explicit key is preserved when saved. CLI `setti
 ![Settings → Capture → Screen recording → Frame rate, with the new control annotated](https://github.com/putgd/put.gd-desktop/blob/fd139d3349b0dddb6a24bb889b2f0b1a55ceba78/docs/evidence/2026-10-31-recording-rate/settings-frame-rate-annotated.png?raw=true)
 
 This is a synthetic UI catalog render, not desktop acceptance. Its provenance
-and the bounded physical measurements are in the [frame-rate receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-recording-rate/README.md).
+and the bounded physical measurements are in the [frame-rate receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-recording-rate/README.md).
 
 The adaptive rate is enabled by default. The helper samples one window per
 second, waits two warm-up windows, then lowers the rate after three bad windows
@@ -266,7 +266,7 @@ with a timeout bar lowers the cadence with either encoder while it is on screen,
 arrivals roughly double, the cadence lock drops the extra arrivals as early, and
 the recorded window's own frame clock slows too. With no recorder running, the
 same notifications cost the window nothing. See the
-[#1216 record](https://github.com/patrick-hudson/put.gd-evidence/blob/60f55f661388abea6f37f53cc2d816cb19d01b9c/records/2026-11-09-amd-cadence-1216/README.md).
+[#1216 record](https://github.com/putgd/put.gd-evidence/blob/60f55f661388abea6f37f53cc2d816cb19d01b9c/records/2026-11-09-amd-cadence-1216/README.md).
 
 `recording.inspect` (MCP `get_recording`) reports these under `progress`:
 

@@ -17,7 +17,7 @@ restart recovery, and wrong-build/wrong-transport rejection fixtures fail when
 the corresponding guards are removed. Eight affected SDK contracts pass in
 Dev, Release, ASan and TSan; installed-package checks pass. The combined canonical
 SDK/live-region/cleanup development suite passes 26/26 (112.90 seconds).
-[The SDK record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-sdk-memory.json) retains exact source, binaries,
+[The SDK record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-sdk-memory.json) retains exact source, binaries,
 review and raw measurements. Third-party uninstrumented library limits remain.
 
 Three empty-view cycles on the reviewed binary finish at 79.551 MiB; no operations

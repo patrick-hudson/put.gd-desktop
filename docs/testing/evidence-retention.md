@@ -8,7 +8,7 @@ coverage. Compression changes storage, never a pass/fail decision.
 
 | Material | Retention |
 | --- | --- |
-| Merged acceptance summaries, source/tree and binary identities, workload parameters, evaluator inputs, original failures, review resolutions, production cleanup receipts | Keep readable and indexed in [put.gd-evidence](https://github.com/patrick-hudson/put.gd-evidence) when sanitized; retain referenced raw evidence |
+| Merged acceptance summaries, source/tree and binary identities, workload parameters, evaluator inputs, original failures, review resolutions, production cleanup receipts | Keep readable and indexed in [put.gd-evidence](https://github.com/putgd/put.gd-evidence) when sanitized; retain referenced raw evidence |
 | Cold source-transfer tar files and large repeated build/test logs | Lossless compression with original and compressed SHA-256, original path, size, mode and restore instructions |
 | Latest baseline, active experiment, pending PR/release evidence | Keep directly usable until superseded and reviewed |
 | Rebuildable object files and dependency caches | Separate lifecycle decision; verify no active build or installed runtime needs them before removal |
@@ -23,7 +23,7 @@ or relabel old measurements with a newer documentation commit.
 
 ## Where records live
 
-Records live in [put.gd-evidence](https://github.com/patrick-hudson/put.gd-evidence)
+Records live in [put.gd-evidence](https://github.com/putgd/put.gd-evidence)
 under `records/<name>/`. They are add-only; a correction needs an `Evidence-Amend:`
 trailer. Publish a record with:
 
@@ -45,7 +45,7 @@ Never add files under `docs/evidence`. What remains there is the
 
 ## Find the accepted checkpoints
 
-Start at [the evidence index](https://github.com/patrick-hudson/put.gd-evidence/blob/main/records/README.md), [verification](verification.md)
+Start at [the evidence index](https://github.com/putgd/put.gd-evidence/blob/main/records/README.md), [verification](verification.md)
 and [memory strategy](../design/memory-strategy.md). Historical experiment documents remain
 available, but their unmerged/open-gate statements describe their own revision.
 The later source114 record includes replayable, sanitized archives and production

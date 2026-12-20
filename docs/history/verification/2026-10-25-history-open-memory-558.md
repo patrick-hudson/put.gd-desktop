@@ -7,7 +7,7 @@
 The History-only helper now defers hidden Settings/destination construction,
 while retaining active drafts and accepted setup inspection. Controlled builder
 measurements and lifecycle tests are recorded in the
-[History memory evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-25-history-open-558/README.md).
+[History memory evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-25-history-open-558/README.md).
 The exact local development DEB passes physical Cinnamon 300/30/300 memory
 (46,641,152 B History-open family PSS) and separate targeted native UI checks.
 All 107 configured dev tests pass across two invocations; four minimum-Qt suites

@@ -4,7 +4,7 @@
 
 ### Live S3 and Cinnamon resident experiment — 2026-10-10
 
-The [source55 live S3 record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-09-live-s3-cinnamon.json)
+The [source55 live S3 record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-09-live-s3-cinnamon.json)
 uses the clean `0.1.1-dev.55+g033b73fb58a3` resident, commit
 `033b73fb58a38f853bd79b1902d88117e723a122`, in the Cinnamon/X11 VM.
 One synthetic 30-byte clipboard text upload passed unsigned public-byte
@@ -66,7 +66,7 @@ The GNOME resident experiment subsequently passed all fifty registered guest tes
 native capture/clipboard/cancellation cases and the local focused UI gates on
 its verified Core route. Two separate 300-second post-use observations both
 peaked at 32.77 MiB RSS, with 61 valid samples each and worst CPU 0.0334% of one
-core. The [structured record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-10-gnome-core57-memory.json)
+core. The [structured record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-10-gnome-core57-memory.json)
 pins exact source, workload, process and original result hashes. The approved
 30-minute extension completed the fresh empty-profile cold confirmation at
 26.95 MiB peak RSS and 0.0067% of one CPU core over 300.000 seconds. All 61
