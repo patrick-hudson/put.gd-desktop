@@ -1199,12 +1199,15 @@ check and the upload fail with `credential_setup_required`. Litterbox keeps no c
 
 ## Shorten links (#2788)
 
-**Settings → Shorteners** has its own entry beside Destinations in the side
-navigation. The list shows each name, service and connection status. Add a
+**Shorteners** sits between **Save & share** and **Text & redaction** in the
+Settings sidebar. The list shows each name, service and connection status. Add a
 shortener below the list, or select one to edit, load its key or remove it.
 Test works before Save. A draft test uses the form values and a typed key
-without saving either. Closing the form clears a typed key. Each destination
-that can publish a link has one **Shorten links** choice, **None** by default.
+without saving either. Closing the form clears a typed key.
+
+In **Destinations**, **Public links → Shorten links** defaults to **None**.
+Hide it for Proton Drive, for signed, presigned or authorized links, and for
+SFTP or WebDAV destinations without a public link address.
 When the list is empty, point to Shorteners. Removing a service clears its
 selections together. A service sees the original address and can track visits.
 
@@ -1241,8 +1244,9 @@ Limit concurrent requests to five and treat error 3 as a rate limit.
 Bitly (`v4/shorten`, `long_url` → `link`) and TinyURL (`create`, `url` →
 `data.tiny_url`) take a bearer token. Short.io (`links`, `originalURL` → `secureShortURL`) takes a raw
 Authorization key and requires a domain. TinyURL and Bitly allow an optional
-domain and Bitly allows a group GUID. Kutt defaults to kutt.it
-and also accepts a server address. A quota refusal keeps the
+domain and Bitly allows a group GUID. For Kutt, Settings fills in
+`https://kutt.it` and lets you change it. JSON always requires `baseUrl`.
+A quota refusal keeps the
 original link and tells the user the service limit was reached.
 
 Session clients, the CLI and MCP change definitions and selections through

@@ -535,7 +535,9 @@ Read `settings.get` before a change. Use `settings.patch` with the observed revi
 | `bitly` | `https://api-ssl.bitly.com` | Optional `domain` and `group` |
 | `tinyurl` | `https://api.tinyurl.com` | Optional `domain` |
 | `shortio` | `https://api.short.io` | Required `domain` |
-| `shlink`, `yourls`, `kutt` | Your HTTPS server, including any path prefix. Kutt defaults to `https://kutt.it`. HTTP works on loopback. | No extra fields |
+| `shlink`, `yourls`, `kutt` | Set `baseUrl` to `https://kutt.it` for hosted Kutt or to your own HTTPS server, including any path prefix. HTTP works on loopback. | No extra fields |
+
+JSON requires `baseUrl` for every service, including drafts. Only the Settings form fills in the hosted Kutt address for you.
 
 In `profiles`, set a public destination’s `shortener` to a saved ID or remove that field to clear the choice. When removing a definition, clear all its selections in the same patch.
 
