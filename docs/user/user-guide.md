@@ -605,7 +605,7 @@ The service receives the full address, including any access code or signature. O
 
 If you copy something else while waiting, put.gd leaves it on the clipboard. Find the short link in **History → Shortened links**. put.gd explains why it stopped if you copied several links, included other text or copied a link it recognizes from the same shortener. A refusal or timeout also leaves the clipboard unchanged.
 
-Search History by the original address, the short link or the shortener’s name. **Copy link** copies the short link. **Remove from History only** clears the local entry and leaves the link on the service. When available, **Delete from the shortener** removes the link at the service. TinyURL requires a paid plan and a token with the **Delete TinyURL** permission. If the service doesn’t confirm deletion, check the link there before taking further action.
+Search History by the original address, the short link or the shortener’s name. **Copy link** copies the short link. **Remove from History only** clears the local entry and leaves the link on the service. When available, **Delete from the shortener** removes the link at the service. History marks it as deleted and keeps the entry until you remove it. TinyURL requires a paid plan and a token with the **Delete TinyURL** permission. If the service doesn’t confirm deletion, check the link there before taking further action.
 
 ## Encrypted links
 

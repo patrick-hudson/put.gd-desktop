@@ -1283,7 +1283,7 @@ and original. **Copy link** copies the short link. There is no upload,
 file or destination. Exclude the original from logs and diagnostics even
 when names are included.
 
-**Remove from History** always removes only the local item. Offer **Delete
+**Remove from History only** clears the local entry. Offer **Delete
 from the shortener** when the API supports deletion and the response identifies
 a newly created mapping. Bind its deletion identity to the original service,
 server and keychain reference. Refuse a changed binding or a duplicate
