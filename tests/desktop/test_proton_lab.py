@@ -1182,6 +1182,9 @@ class Oo7LabKeyring(unittest.TestCase):
         store = '/nix/store/zv5xc1qja367iz7f09vs08xbqin3h6w3-gnome-keyring-50.0/bin/'
         self.assertEqual(status('.gnome-keyring-', store+'.gnome-keyring-daemon-wrapped'), 'gnome-keyring-d')
         self.assertEqual(status('gnome-keyring-d', '/usr/bin/gnome-keyring-daemon'), 'gnome-keyring-d')
+        # A shorter program keeps part of -wrapped in its process name.
+        self.assertEqual(status('.oo7-daemon-wra', '/nix/store/x-oo7/bin/.oo7-daemon-wrapped'), 'oo7-daemon')
+        self.assertEqual(status('.ksecretd-wrapp', '/nix/store/x-kwallet/bin/.ksecretd-wrapped'), 'ksecretd')
         # Only a wrapper whose own name matches is renamed; anything else stays unknown.
         self.assertEqual(status('.gnome-keyring-', '/usr/bin/other'), '.gnome-keyring-')
         self.assertEqual(status('.evil-wrapped', store+'.gnome-keyring-daemon-wrapped'), '.evil-wrapped')

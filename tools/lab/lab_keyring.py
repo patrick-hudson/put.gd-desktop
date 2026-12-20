@@ -49,9 +49,10 @@ def secret_service(run=subprocess.run):
     status = dict(line.split('=', 1) for line in (owner or '').splitlines() if '=' in line)
     provider = status.get('Comm')
     # nixpkgs wraps gnome-keyring-daemon: the daemon runs as bin/.gnome-keyring-daemon-wrapped, which
-    # the kernel shortens to .gnome-keyring-. Name it by the program it wraps.
+    # the kernel shortens to .gnome-keyring-. Name it by the program it wraps, when the process name
+    # is that wrapper's own (the kernel keeps its first 15 characters).
     wrapped = re.fullmatch(r'\.(.+)-wrapped', status.get('Exe', '').rsplit('/', 1)[-1])
-    if wrapped and provider == ('.'+wrapped[1])[:15]:
+    if wrapped and provider == wrapped[0][:15]:
         provider = wrapped[1][:15]
     path = alias.split('"')[1] if alias and '"' in alias else '/'
     if path == '/':
