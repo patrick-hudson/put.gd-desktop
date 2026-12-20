@@ -217,6 +217,9 @@ private:
  // from changes another writer made.
  QJsonObject baseDocument_;
  // Sidebars as wide as their labels need, between the baseline and the cap.
+ class ShortenersPanel* shortenersPanel_=nullptr;
+ QComboBox* shortener_=nullptr;
+ QWidget* shortenerSection_=nullptr;
  ErrorLogPage* errorLogPage_=nullptr;
  void fitRails();QWidget *settingsRail_=nullptr,*destinationRail_=nullptr;QListWidget* settingsNavigation_=nullptr;QPushButton* addDestination_=nullptr;
  QTimer* typingPause_=nullptr;QPointer<QWidget> destinationPage_;QTabWidget* tabs_=nullptr;QListWidget* destinationList_=nullptr;

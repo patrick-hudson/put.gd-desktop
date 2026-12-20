@@ -49,7 +49,7 @@ def safe_patch(value: Any) -> bool:
     # Complete configuration semantics remain the resident validator's responsibility.
     forbidden = {'accesskey', 'accesskeyid', 'secretkey', 'secretaccesskey',
                  'awsaccesskeyid', 'awssecretaccesskey', 'awssessiontoken',
-                 'sessiontoken', 'password', 'authorization', 'token'}
+                 'sessiontoken', 'password', 'authorization', 'token', 'apikey', 'signature'}
     if isinstance(value, dict):
         return all(isinstance(key, str) and
                    key.lower().replace('_', '').replace('-', '') not in forbidden and
@@ -134,7 +134,7 @@ ERROR_KINDS = {'upload', 'capture', 'recording', 'local_save', 'copy', 'deletion
                'credentials', 'settings_save', 'text_recognition', 'diagnostics', 'history', 'desktop_setup', 'other'}
 ERROR_ACTIONS = {'unlock_credentials', 'retry', 'save_diagnostics', 'remove_from_history'}
 ERROR_STEPS = ERROR_ACTIONS | {'open_destination', 'show_in_history'}
-SETTINGS_PAGES = {'General', 'Capture', 'Output', 'Text', 'Shortcuts', 'Advanced', 'Errors'}
+SETTINGS_PAGES = {'General', 'Capture', 'Output', 'Shorteners', 'Text', 'Shortcuts', 'Advanced', 'Errors'}
 HOTKEY_COMMANDS = {'inspect', 'set', 'clear', 'restore', 'check'}
 HOTKEY_ACTIONS = {
     'region', 'window', 'monitor', 'desktop', 'scroll', 'repeat', 'edit', 'scrolledit', 'regionencrypted', 'record',
@@ -366,6 +366,10 @@ class CliAdapter:
         self.cli, self.socket, self.timeout = cli, socket, timeout
 
     async def call(self, method: str, params: Json, timeout: float | None = None) -> Json:
+        key_file = None
+        if method in {'setup.storeShortenerKey', 'setup.testShortener'}:
+            params = dict(params)
+            key_file = params.pop('keyFile', None)
         # A longer deadline for methods whose resident reply waits on the network.
         timeout = max(self.timeout, timeout or 0)
         request_id = str(uuid4())
@@ -377,6 +381,8 @@ class CliAdapter:
         args = [self.cli, '--request-id', request_id]
         if self.socket is not None:
             args += ['--socket', self.socket]
+        if key_file:
+            args += ['--key-file', key_file]
         args += ['--params-stdin', method]
         try:
             process = await asyncio.create_subprocess_exec(
@@ -1468,8 +1474,8 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
     async def patch_configuration(patch: Json, expected_revision: str) -> Json:
-        """Patch non-secret settings with expected file revision; conflicts require reread/rebase. Null is explicit. limits.maxFileBytes, maxBatchBytes and pendingArtifactBytes take a byte count, "auto" or null (no byte limit of put.gd's own; free disk and the destination's maximum still apply); inspect shows the resolved values and disk figures under configuration.result.effectiveLimits. preferences.historyPreviewQuality selects low (256 px) or high (default, up to 1280 px) for new cached History images. preferences.annotationDefaults has separate photo and video tools (step, arrow, line, rectangle, ellipse, pen, highlighter, text, blur). Use color (#RRGGBB) except for blur, size in pixels except for highlighter, and photo-only text.font or blur.pixelate. For a one-time copy from the other editor or a reset, send just one editor key under annotationDefaults with value "mirror" or "reset". preferences.mainCaptureAction sets the Silver header button to region (default), edit, window, monitor, desktop or scroll. preferences.regionSelectionMode picks how region screenshots select (#629): "live" (default; the desktop keeps updating and an open menu must close first) or "screenshot_first" (every monitor is captured before the selector opens and the region is cut from that frozen frame, so open menus are included); recording always selects live. preferences.captureStyle (#1893) is {enabled, backdrop {kind color|gradient|picture|none, color, colorEnd, picture}, padding small|medium|large, corners, shadow}: with enabled true, region, window, monitor, desktop and scrolling captures are put on a backdrop with padding, rounded corners and a shadow before they upload or are saved (absent or false: off, output unchanged); get_operation's style.applied says it was. preferences.sensitiveTextCheck (#1804, #1820) is {enabled, kinds}: kinds maps email, phone, ip, card, key, name and list to off, warn (the upload waits in sensitive_text_found for decide_upload) or redact (covered automatically and uploaded without waiting; get_operation's sensitive.covered counts them); redact covers only detected text. preferences.commandLineTools (#2530), true or false (absent: true), controls whether an AppImage install manages putgd and putgd-cli command shims in ~/.local/bin (inspect reports live state under diagnostics.result.commandLineTools). preferences.unhingedMode (#1937), true or false (absent: off), lets text recognition, recording encode, video posters and History previews use every CPU core at normal priority; memory limits stay, scaled to free memory."""
-        allowed = {'schemaVersion', 'actions', 'captureDefaults', 'profiles', 'archive', 'naming', 'limits', 'retention', 'preferences'}
+        """Patch non-secret settings with expected file revision. Replace shorteners with a list of {id, label, service, baseUrl, domain?, group?}. Services are isgd (https://is.gd), vgd (https://v.gd), bitly (https://api-ssl.bitly.com), tinyurl (https://api.tinyurl.com), shortio (https://api.short.io, domain required), kutt (https://kutt.it or self-hosted), shlink and yourls (self-hosted). Only isgd and vgd need no key. Use setup_shortener with a protected key file or enter keys in Settings → Shorteners. In the profiles array set shortener to a saved ID or omit it for None. Remove references and definitions together. For all changes, conflicts require reread/rebase. Null is explicit. limits.maxFileBytes, maxBatchBytes and pendingArtifactBytes take a byte count, "auto" or null (no byte limit of put.gd's own; free disk and the destination's maximum still apply); inspect shows the resolved values and disk figures under configuration.result.effectiveLimits. preferences.historyPreviewQuality selects low (256 px) or high (default, up to 1280 px) for new cached History images. preferences.annotationDefaults has separate photo and video tools (step, arrow, line, rectangle, ellipse, pen, highlighter, text, blur). Use color (#RRGGBB) except for blur, size in pixels except for highlighter, and photo-only text.font or blur.pixelate. For a one-time copy from the other editor or a reset, send just one editor key under annotationDefaults with value "mirror" or "reset". preferences.mainCaptureAction sets the Silver header button to region (default), edit, window, monitor, desktop or scroll. preferences.regionSelectionMode picks how region screenshots select (#629): "live" (default; the desktop keeps updating and an open menu must close first) or "screenshot_first" (every monitor is captured before the selector opens and the region is cut from that frozen frame, so open menus are included); recording always selects live. preferences.captureStyle (#1893) is {enabled, backdrop {kind color|gradient|picture|none, color, colorEnd, picture}, padding small|medium|large, corners, shadow}: with enabled true, region, window, monitor, desktop and scrolling captures are put on a backdrop with padding, rounded corners and a shadow before they upload or are saved (absent or false: off, output unchanged); get_operation's style.applied says it was. preferences.sensitiveTextCheck (#1804, #1820) is {enabled, kinds}: kinds maps email, phone, ip, card, key, name and list to off, warn (the upload waits in sensitive_text_found for decide_upload) or redact (covered automatically and uploaded without waiting; get_operation's sensitive.covered counts them); redact covers only detected text. preferences.commandLineTools (#2530), true or false (absent: true), controls whether an AppImage install manages putgd and putgd-cli command shims in ~/.local/bin (inspect reports live state under diagnostics.result.commandLineTools). preferences.unhingedMode (#1937), true or false (absent: off), lets text recognition, recording encode, video posters and History previews use every CPU core at normal priority; memory limits stay, scaled to free memory."""
+        allowed = {'schemaVersion', 'actions', 'captureDefaults', 'profiles', 'shorteners', 'archive', 'naming', 'limits', 'retention', 'preferences'}
         if (not isinstance(patch, dict) or set(patch) - allowed or not safe_patch(patch) or
             not isinstance(expected_revision, str) or len(expected_revision) > 256):
             return invalid()
@@ -1524,6 +1530,24 @@ def create_server(adapter: CliAdapter) -> MCPServer:
         if not identifier(profile_id, 64) or not isinstance(expected_revision, str) or len(expected_revision) > 256:
             return invalid()
         return await adapter.call('setup.testDestination', {'profileId': profile_id, 'expectedRevision': expected_revision})
+
+    @server.tool(annotations=effect)
+    async def setup_shortener(shortener_id: str, expected_revision: str, action: str = 'test', key_file: str | None = None, definition: Json | None = None) -> Json:
+        """Test without creating a link. To test before saving, pass definition with id matching shortener_id and the same fields as patch_configuration, plus key_file if needed. Omit definition to test the saved shortener. action is test, unlock or store. For store, key_file must be an absolute path to a private one-line key file. The CLI reads it into the keychain. For isgd and vgd test checks reachability only. Follow setupId with get_setup_job. Never supply tokens."""
+        if action not in {'test', 'unlock', 'store'} or not identifier(shortener_id, 64) or not isinstance(expected_revision, str) or len(expected_revision) > 256:
+            return invalid()
+        params = {'profileId': shortener_id, 'expectedRevision': expected_revision}
+        if definition is not None:
+            if action != 'test' or definition.get('id') != shortener_id or not safe_patch(definition):
+                return invalid()
+            params['input'] = {'definition': definition}
+        if action == 'store' or (definition is not None and key_file is not None):
+            if not isinstance(key_file, str) or not key_file.startswith('/') or '\x00' in key_file or len(key_file) > 4096:
+                return invalid()
+            params['keyFile'] = key_file
+        elif key_file is not None:
+            return invalid()
+        return await adapter.call('setup.storeShortenerKey' if action == 'store' else 'setup.' + action + 'Shortener', params)
 
     @server.tool(annotations=read)
     async def get_setup_job(id: str) -> Json:
@@ -1933,7 +1957,7 @@ def create_server(adapter: CliAdapter) -> MCPServer:
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
     async def drive_settings_page(action: str, page: str | None = None) -> Json:
-        """Show or read a page of the open Settings window by its key (#2151; open Settings first: ui.show settings). Keys: General, Capture (region selection, capture delay, scrolling capture, screen recording, capture style), Output (shown as Save & share: Capture output, Local copies, File names), Text (shown as Text & redaction: Text recognition, My redaction list, Sensitive text), Shortcuts (shown as Hotkeys), Advanced, Errors (Error log; drive it with drive_error_log). action: show (page required) selects the page as its rail row does; inspect reads the page shown, or the one page names, without changing anything. Returns page, name, current, pages (page, name, current) and cards (title, description, rows). Each visible row has label, kind (choice, number, text, lines, check, disclosure, menu or note), control (its object name), enabled, and value (choice, number, text), checked (check), open (disclosure) or lines (the count of lines in a redaction box; its text is never returned), plus visible notes (text, tone warning or error, name) and buttons (name, text, enabled). Change values with settings.patch."""
+        """Show or read a page of the open Settings window by its key (#2151; open Settings first: ui.show settings). Keys: General, Capture (region selection, capture delay, scrolling capture, screen recording, capture style), Output (shown as Save & share: Capture output, Local copies, File names), Text (shown as Text & redaction: Text recognition, My redaction list, Sensitive text), Shorteners (shared link services), Shortcuts (shown as Hotkeys), Advanced, Errors (Error log; drive it with drive_error_log). action: show (page required) selects the page as its rail row does; inspect reads the page shown, or the one page names, without changing anything. Returns page, name, current, pages (page, name, current) and cards (title, description, rows). Each visible row has label, kind (choice, number, text, lines, check, disclosure, menu or note), control (its object name), enabled, and value (choice, number, text), checked (check), open (disclosure) or lines (the count of lines in a redaction box; its text is never returned), plus visible notes (text, tone warning or error, name) and buttons (name, text, enabled). Change values with settings.patch."""
         if action not in {'inspect', 'show'} or (action == 'show' and page is None) or (page is not None and page not in SETTINGS_PAGES):
             return invalid()
         params: Json = {'action': action}

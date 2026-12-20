@@ -37,6 +37,7 @@ public:
  QString personToken()const{return personToken_;}
  // Each destination's last check, as the resident keeps it (#1692): passed, failed or
  // untested against the saved settings, with the connection fingerprint it was for.
+ QJsonObject shortenerStatus()const{return shortenerStatus_;}
  QJsonObject destinationStatus()const{return destinationStatus_;}
  // The error log's {revision, total, unresolved} (#1753).
  QJsonObject errorLog()const{return errorLog_;}
@@ -63,6 +64,7 @@ signals:
  // such as the resident's startup unlock: saved-key hints may have changed.
  void credentialsChanged();
  // A destination's last check changed in the resident: a Test, an upload or new credentials.
+ void shortenerStatusChanged();
  void destinationStatusChanged();
  void errorLogChanged();
  // #2179: the page draft changed in the resident (an add, an edit from the composer or an agent, a share).
@@ -72,7 +74,7 @@ private:
  void applySettings(const QJsonObject&);
  ShortcutRecordingHandler shortcutRecording_;
  SessionClient& client_;
- QJsonObject document_,metadata_,diagnostics_,build_,destinationStatus_,errorLog_,pageDraft_;
+ QJsonObject document_,metadata_,diagnostics_,build_,shortenerStatus_,destinationStatus_,errorLog_,pageDraft_;
  QString epoch_;
  Error journalError_;
  QThreadPool previews_;

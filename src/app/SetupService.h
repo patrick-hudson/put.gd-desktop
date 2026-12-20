@@ -53,6 +53,7 @@ public:
  // that is not cached, unless the preference is off. The desktop keyring may
  // show its own unlock prompt. Returns the started setup IDs.
  QStringList unlockSavedCredentials();
+ QJsonObject shortenerStatus() const;
  // Whether that startup read has run and every job it started has ended. A
  // file-manager upload waits for it (#1105): a resident started for one would
  // otherwise reach the destination before its saved credentials are read.
@@ -85,6 +86,8 @@ private:
  QHash<QString,TestStart> testStarts_;
  bool usesCredentialStore(const QJsonObject& profile) const;
  QHash<QString,QJsonObject> jobs_;
+ QHash<QString,QJsonObject> shortenerTests_;
+ QHash<QString,QString> shortenerStates_;
  QQueue<QString> completed_;
  QSet<QString> active_;
  QHash<QString,QString> entrySlots_;  // setup ID → the keychain entry its store holds

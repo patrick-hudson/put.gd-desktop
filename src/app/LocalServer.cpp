@@ -723,16 +723,16 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   QStringList ids;for(const auto& id:p["ids"].toArray()) {if(!id.isString()||id.toString().isEmpty()||id.toString().size()>128) {reply(invalid(),{});return;}ids.append(id.toString());}
   if(method=="delete.prepare")history_.prepareDelete(ids,reply);else history_.deleteConfirmed(ids,p["acknowledgement"].toString(),reply);return;
  }
- if(QStringList{"setup.connectAccount","setup.inspectAccount","setup.createFolder","setup.storeSharePassword","setup.signOut","setup.trustHostKey","setup.storeEncryptPassphrase","setup.unlockEncryptPassphrase"}.contains(method)) {
-  const bool hasInput=method=="setup.createFolder"||method=="setup.storeSharePassword"||method=="setup.trustHostKey"||method=="setup.storeEncryptPassphrase";
-  const bool optionalInput=method=="setup.signOut";
+ if(QStringList{"setup.connectAccount","setup.inspectAccount","setup.createFolder","setup.storeSharePassword","setup.signOut","setup.trustHostKey","setup.storeEncryptPassphrase","setup.unlockEncryptPassphrase","setup.storeShortenerKey","setup.unlockShortener","setup.testShortener"}.contains(method)) {
+  const bool hasInput=method=="setup.storeShortenerKey"||method=="setup.createFolder"||method=="setup.storeSharePassword"||method=="setup.trustHostKey"||method=="setup.storeEncryptPassphrase";
+  const bool optionalInput=method=="setup.signOut"||method=="setup.testShortener";
   const bool validFields=optionalInput
       ? fields(p,{"profileId","expectedRevision"},{"input"})
       : fields(p,hasInput?QStringList{"profileId","expectedRevision","input"}:QStringList{"profileId","expectedRevision"});
   bool validInput=true;
   if(p.contains("input")) {
    validInput=p["input"].isObject();
-   if(validInput&&optionalInput) {
+   if(validInput&&method=="setup.signOut") {
     const auto obj=p["input"].toObject();
     // Provider-specific sign-out options (localOnly, eraseAll) are further validated against
     // the saved profile's provider in SetupService::start before any sign-out job starts.
@@ -887,7 +887,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  // #2151: show a Settings page by key, or read one's cards and visible rows.
  if(method=="ui.settingsPage") {
-  static const QStringList pages{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"};
+  static const QStringList pages{"General","Capture","Output","Shorteners","Text","Shortcuts","Advanced","Errors"};
   if(!fields(p,{"action"},{"page"})||!p["action"].isString()||!QStringList{"inspect","show"}.contains(p["action"].toString())
      ||(p["action"]=="show"&&!p.contains("page"))||(p.contains("page")&&(!p["page"].isString()||!pages.contains(p["page"].toString())))){reply(invalid(),{});return;}
   if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
@@ -981,6 +981,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!operations_.ready())snapshot["operationsError"]=operations_.notReadyError().toJson();
   // A changed generation tells an open window that a credential read or store ended (#600).
   if(setup_)snapshot["credentials"]=QJsonObject{{"generation",double(setup_->credentialGeneration())}};
+  if(setup_)snapshot["shortenerStatus"]=setup_->shortenerStatus();
   if(destinationStatus_)snapshot["destinationStatus"]=destinationStatus_->publicJson();
   // The error log's counts and revision (#1753): an open Error log page reloads when it changes.
   if(errorLog_)snapshot["errorLog"]=errorLog_->summary();
@@ -990,7 +991,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  else if(method=="ui.viewState"){if(uiViewState_)reply({},uiViewState_());else reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_interface_view(),{}},{});}
  // effectiveLimits: the resolved byte limits (null for none) and the disk that bounds imports.
- else if(method=="settings.get"){auto limits=settings_.snapshot().effectiveArtifactLimits();limits["disk"]=operations_.artifactDisk();QJsonObject result{{"document",settings_.document()},{"metadata",settings_.metadata()},{"effectiveLimits",limits}};if(destinationStatus_)result["destinationStatus"]=destinationStatus_->publicJson();reply({},result);}
+ else if(method=="settings.get"){auto limits=settings_.snapshot().effectiveArtifactLimits();limits["disk"]=operations_.artifactDisk();QJsonObject result{{"document",settings_.document()},{"metadata",settings_.metadata()},{"effectiveLimits",limits}};if(setup_)result["shortenerStatus"]=setup_->shortenerStatus();if(destinationStatus_)result["destinationStatus"]=destinationStatus_->publicJson();reply({},result);}
  else if(method=="settings.developmentTemplate")reply({},{{"document",Settings::developmentTemplate()},{"explicitImportRequired",true}});
  else if(method=="settings.reload") {QPointer<LocalServer> guarded(this);settings_.reloadAsync([guarded,reply](Result result) {if(guarded)reply(result.error,guarded->settings_.metadata());});}
  else if(method=="capabilities")reply({},operations_.capabilities());

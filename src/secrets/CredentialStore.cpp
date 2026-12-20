@@ -93,6 +93,7 @@ CredentialStore::CredentialStore(QObject* parent) : QObject(parent) {}
 QString CredentialStore::cacheKey(const QString& profile, const QJsonObject& reference) {
     const auto mode = reference["mode"].toString();
     const auto name = reference["reference"].toString();
+    if (name.startsWith("putgd/shorteners/") != profile.startsWith("shortener:")) return {};
     if (mode == "keychain" && !name.isEmpty() && name.size() <= 256)
         return "keychain:" + name;
     if (mode == "session" && reference["reference"].isNull())

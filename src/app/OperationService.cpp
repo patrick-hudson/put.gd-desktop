@@ -1,5 +1,7 @@
 #include "core/Recovery.h"
 #include "OperationService.h"
+#include "ShortenerClient.h"
+#include "core/Shorteners.h"
 #include "putgd/strings/core.h"
 #include "putgd/strings/resident.h"
 #include "encrypt/EncryptPage.h"
@@ -189,6 +191,17 @@ QJsonObject UnavailableSource::capabilities() const {return {{"region",false},{"
 void UnavailableSource::acquire(const QString&,const ResourceLimits&,std::function<void(PayloadResult)> cb) {cb({{},unsupported()});}
 void UnavailableSource::copy(const CopyPayload&,std::function<void(Error)> cb) {cb(unsupported());}
 OperationService::OperationService(QString root,SettingsService& settings,ProviderRegistry& providers,SourceAdapter& source,QObject* parent):QObject(parent),root_(std::move(root)),settings_(settings),providers_(providers),source_(source),heapReclamationTimer_(this),observationTimer_(this),installation_(host::installationClass()) {
+ // Workers consult the current selection after routing, including on a retry of an old operation.
+ const auto refreshShorteners=[this]{
+  const auto snapshot=settings_.snapshot();
+  std::lock_guard guard(shortenerMutex_);
+  shortenersByProfile_.clear();
+  for(auto it=snapshot.profiles.cbegin();it!=snapshot.profiles.cend();++it)
+   if(const auto def=shorteners::find(snapshot.document,it.value()["shortener"].toString());!def.isEmpty())
+    shortenersByProfile_.insert(it.key(),def);
+ };
+ refreshShorteners();
+ connect(&settings_,&SettingsService::accepted,this,refreshShorteners);
  connect(&settings_,&SettingsService::accepted,this,[this](const QString&){emit settingsAccepted();});
  observationTimer_.setSingleShot(true);observationTimer_.setInterval(250);
  connect(&observationTimer_,&QTimer::timeout,this,[this]{
@@ -3123,7 +3136,33 @@ Operation OperationService::run(Job job) {
   std::lock_guard lock(itemsMutex);place(item,index);HistoryStore durable(databasePath());return refused(durable.checkpointOperation(op,{item.artifact.id},&providers_));
  };
  auto show=[&](const OperationItem& item,int index){std::lock_guard lock(itemsMutex);place(item,index);observe(op.publicJson());};
- auto commit=[&](const OperationItem& item,int index)->bool {
+ QJsonObject shortener;
+ if(publicationMode!="private"&&op.action!=diagnosticsAction&&shorteners::eligible(op.settings.profiles.value(op.destination.profileId))){
+  std::lock_guard guard(shortenerMutex_);
+  shortener=shortenersByProfile_.value(op.destination.profileId);
+ }
+ // Checkpoint the original before sending anything. A restart in the middle of a create
+ // must keep the original and never automatically repeat an uncertain request.
+ const auto shorten=[&](OperationItem& item,int index)->Error{
+  if(shortener.isEmpty()||item.encrypted()||!item.linkAvailable()||!item.shortening.isEmpty()||job.cancelled->load())return {};
+  const auto original=item.receipt.directUrl;
+  if(original.contains('#')||item.receipt.destination.settings.value("linkMode").toString("public")!="public")return {};
+  item.shortening={{"id",shortener["id"]},{"label",shortener["label"]},{"service",shortener["service"]},
+                   {"target",shorteners::targetId(original)},{"status","unknown"}};
+  if(auto e=persist(item,index))return e;
+  const auto token=shortenerCredentials_?shorteners::key(shortener,*shortenerCredentials_):QString{};
+  const auto result=shorteners::request(shortener,token,original,job.cancelled);
+  if(result.error){
+   item.shortening["status"]=result.unknown?"unknown":"failed";
+   item.shortening["error"]=result.error.toJson();
+  }else{
+   item.shortening["status"]="shortened";
+   item.shortening["url"]=result.url;
+  }
+  return {};
+ };
+ auto commit=[&](OperationItem& item,int index)->bool {
+  if(auto e=shorten(item,index)){std::lock_guard lock(itemsMutex);op.error=e;op.advance(OperationState::Failed);persisted=false;return false;}
   if(auto e=persist(item,index)){std::lock_guard lock(itemsMutex);op.error=e;op.advance(OperationState::Failed);persisted=false;return false;}
   {std::lock_guard lock(itemsMutex);observe(op.publicJson());}
   if(item.linkAvailable()) {
@@ -3437,6 +3476,7 @@ Operation OperationService::run(Job job) {
     return op;
    }
    const auto committed=store.sharing(shareId);if(result.status=="shared"||result.status=="revoked"||result.status=="changed"){item.shareIntent.clear();item.shareIntentOptions={};}else if(committed["action"]=="create"){item.shareIntent="create";item.shareIntentOptions=committed["options"].toObject();}
+   if(auto e=shorten(item,index)){op.error=e;op.advance(OperationState::Failed);return op;}
    if(!saveItem(item))return op;
    action=action=="inspect"&&!job.acquire&&result.status=="private"&&item.shareIntent=="create"&&!job.cancelled->load()?"create":QString{};
   }

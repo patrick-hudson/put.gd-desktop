@@ -1,4 +1,9 @@
+#include <algorithm>
 #include <cstring>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <QFile>
 #include "OcrModelDownload.h"
 #include "UpdateCheck.h"
 #include "VersionCountSend.h"
@@ -79,7 +84,7 @@ int main(int argc,char** argv) {
  if(putgd::cli::isEncryptCommand(argc,argv))return putgd::cli::runEncryptCommand(argc,argv);
  if(argc>=2&&std::strcmp(argv[1],"page")==0)return runPageCommand(argc,argv);
  QCoreApplication app(argc,argv);QCoreApplication::setOrganizationName("putgd");QCoreApplication::setApplicationName("putgd-cli");QCoreApplication::setApplicationVersion(putgd::buildVersion());
- QCommandLineParser parser;parser.addOption({"params-stdin",putgd::strings::cli::main::read_the_json_parameter_object()});parser.setApplicationDescription(putgd::strings::cli::main::json_client_the_resident_put());parser.addHelpOption();parser.addVersionOption();parser.addOption({"socket",putgd::strings::cli::main::session_socket_path(),"path"});parser.addOption({"request-id",putgd::strings::cli::main::correlation_id(),"id"});
+ QCommandLineParser parser;parser.addOption({"key-file",putgd::strings::cli::shorteners::file(),"path"});parser.addOption({"params-stdin",putgd::strings::cli::main::read_the_json_parameter_object()});parser.setApplicationDescription(putgd::strings::cli::main::json_client_the_resident_put());parser.addHelpOption();parser.addVersionOption();parser.addOption({"socket",putgd::strings::cli::main::session_socket_path(),"path"});parser.addOption({"request-id",putgd::strings::cli::main::correlation_id(),"id"});
  // diagnostics.bundle options (#74); the same fields as its JSON parameters.
  parser.addOption({"operation",putgd::strings::cli::main::diagnostics_bundle_package_one_operation(),"id"});parser.addOption({"since",putgd::strings::cli::main::diagnostics_bundle_failures_logs_from(),"duration"});
  parser.addOption({"include-names",putgd::strings::cli::main::diagnostics_bundle_keep_file_names()});parser.addOption({"output",putgd::strings::cli::main::diagnostics_bundle_a_zip_path(),"path"});
@@ -97,6 +102,33 @@ int main(int argc,char** argv) {
  if(parser.isSet("params-stdin")){bytes.clear();char chunk[8192];while(const auto count=std::fread(chunk,1,sizeof(chunk),stdin)){bytes.append(chunk,qsizetype(count));if(bytes.size()>1024*1024)break;}if(std::ferror(stdin))return error("invalid_request",putgd::strings::cli::main::cannot_read_json_parameters_from());}
  if(bytes.size()>1024*1024)return error("request_too_large",putgd::strings::cli::main::request_exceeds_1_mb());
  QJsonParseError parseError;auto params=QJsonDocument::fromJson(bytes,&parseError);if(parseError.error!=QJsonParseError::NoError||!params.isObject())return error("invalid_json",putgd::strings::cli::main::parameters_must_be_a_json());
+ const bool shortenerTest=args[0]=="setup.testShortener";
+ if(shortenerTest&&params.object().contains("input")){
+  const auto input=params.object()["input"].toObject();
+  if(input.size()!=1||!input["definition"].isObject())return error("invalid_request",putgd::strings::cli::shorteners::required());
+ }
+ if(parser.isSet("key-file")||args[0]=="setup.storeShortenerKey"){
+  auto object=params.object();
+  if((!shortenerTest&&args[0]!="setup.storeShortenerKey")||!parser.isSet("key-file")||object.size()!=(shortenerTest?3:2)||(shortenerTest&&!object.contains("input"))||!object["profileId"].isString()||!object["expectedRevision"].isString())
+   return error("invalid_request",putgd::strings::cli::shorteners::required());
+  const auto path=QFile::encodeName(parser.value("key-file"));
+  QFile file;
+  const int fd=::open(path.constData(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);
+  struct stat st{};
+  if(fd<0||::fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_uid!=::geteuid()||(st.st_mode&0077)||
+     !file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){
+   if(fd>=0)::close(fd);
+   return error("shortener_key_file",putgd::strings::cli::shorteners::private_file());
+  }
+  auto raw=file.read(1027);
+  if(raw.endsWith('\n'))raw.chop(1);
+  if(raw.endsWith('\r'))raw.chop(1);
+  if(raw.isEmpty()||raw.size()>1024||!std::all_of(raw.cbegin(),raw.cend(),[](char c){return c>=33&&c<=126;}))
+   return error("shortener_key_file",putgd::strings::cli::shorteners::one_line());
+  auto input=object.value("input").toObject();input["token"]=QString::fromLatin1(raw);raw.fill(0);
+  object["input"]=input;
+  params=QJsonDocument(object);
+ }
  const bool bundleOptions=parser.isSet("operation")||parser.isSet("since")||parser.isSet("include-names")||parser.isSet("output")||parser.isSet("upload")||parser.isSet("profile")||parser.isSet("copy-link")||parser.isSet("false-alarm-reports");
  if(bundleOptions) {
   if(args[0]!="diagnostics.bundle"||args.size()==2||parser.isSet("params-stdin"))return error("invalid_request",putgd::strings::cli::main::operation_since_include_names_output());

@@ -2279,7 +2279,7 @@ QSize NavigationDelegate::sizeHint(const QStyleOptionViewItem& option, const QMo
     const bool two = !index.data(SecondLineRole).toString().isEmpty();
     const QFontMetrics metrics(Ui::font());
     const auto trailing = index.data(TrailingRole).toString();
-    const int trailingWidth = trailing.isEmpty() ? 0 : QFontMetrics(Ui::font(Type::caption)).horizontalAdvance(trailing) + space(Space::s);
+    const int trailingWidth = trailing.isEmpty() ? 0 : QFontMetrics(Ui::font(index.data(StatusToneRole).isValid() ? Type::body : Type::caption)).horizontalAdvance(trailing) + space(Space::s);
     // Before the view lays its items out the option has no width: measure against the view's.
     const auto* view = qobject_cast<const QAbstractItemView*>(option.widget);
     const int width = option.rect.width() > 0 ? option.rect.width() : view ? view->viewport()->width() : 0;
@@ -2308,9 +2308,12 @@ void NavigationDelegate::paint(QPainter* p, const QStyleOptionViewItem& option, 
     const QColor ink = !enabled ? c.textDisabled : selected ? c.text : c.textSecondary;
     qreal right = box.right() - 10;
     if (const auto trailing = index.data(TrailingRole).toString(); !trailing.isEmpty()) {
-        const auto font = Ui::font(Type::caption);
+        const auto tone = index.data(StatusToneRole);
+        const auto font = Ui::font(tone.isValid() ? Type::body : Type::caption);
+        const auto colour = !enabled ? c.textDisabled : index.data(TrailingDangerRole).toBool() || tone == "error" ? c.danger :
+                            tone == "success" ? c.success : tone == "warning" ? c.warning : tone.isValid() ? c.textSecondary : c.textMuted;
         const qreal width = QFontMetricsF(font).horizontalAdvance(trailing);
-        paintText(*p, QRectF(right - width, box.top(), width, box.height()), trailing, !enabled ? c.textDisabled : index.data(TrailingDangerRole).toBool() ? c.danger : c.textMuted, font, Qt::AlignRight | Qt::AlignVCenter, Qt::ElideNone);
+        paintText(*p, QRectF(right - width, box.top(), width, box.height()), trailing, colour, font, Qt::AlignRight | Qt::AlignVCenter, Qt::ElideNone);
         right -= width + space(Space::s);
     }
     const QRectF text(x, box.top(), right - x, box.height());

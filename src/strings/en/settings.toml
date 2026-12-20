@@ -1856,7 +1856,7 @@ text = "action is inspect, set, clear, restore or check."
 context = "Command feedback for users and agents in Hotkeys in Settings."
 
 [settings.settings_window.action_is_inspect_show_page]
-text = "Set action to inspect or show. Set page to General, Capture, Output, Text, Shortcuts, Advanced or Errors."
+text = "Set action to inspect or show. Set page to General, Capture, Output, Shorteners, Text, Shortcuts, Advanced or Errors."
 context = "Command feedback for users and agents in Settings."
 
 [settings.settings_window.add_a_unique_suffix]
@@ -7816,3 +7816,167 @@ context = "A check of the stored previews stopped before it finished."
 text = "%{status} %{note}"
 params = {status = "string", note = "string"}
 context = "Settings status and an additional sentence about the same setting."
+
+[settings.shorteners.title]
+text = "Shorteners"
+context = "Settings → Shorteners · title."
+
+[settings.shorteners.intro]
+text = "Choose a shortener on each destination. It receives the original public link and can count visits."
+context = "Settings → Shorteners · intro."
+
+[settings.shorteners.saved]
+text = "Saved shorteners"
+context = "Settings → Shorteners · saved."
+
+[settings.shorteners.add]
+text = "Add shortener"
+context = "Settings → Shorteners · add."
+
+[settings.shorteners.service]
+text = "Service"
+context = "Settings → Shorteners · service."
+
+[settings.shorteners.name]
+text = "Name"
+context = "Settings → Shorteners · name."
+
+[settings.shorteners.server]
+text = "Server address"
+context = "Settings → Shorteners · server."
+
+[settings.shorteners.server_hint]
+text = "Use HTTPS, or HTTP for a server on this computer."
+context = "Settings → Shorteners · server hint."
+
+[settings.shorteners.domain]
+text = "Short domain"
+context = "Settings → Shorteners · domain."
+
+[settings.shorteners.group]
+text = "Group GUID (optional)"
+context = "Settings → Shorteners · group."
+
+[settings.shorteners.token]
+text = "API key or token"
+context = "Settings → Shorteners · token."
+
+[settings.shorteners.key_hint]
+text = "Save stores the key in your keychain. Leave blank to keep the key for this server."
+context = "Settings → Shorteners · key hint."
+
+[settings.shorteners.save]
+text = "Save"
+context = "Settings → Shorteners · save."
+
+[settings.shorteners.test]
+text = "Test connection"
+context = "Settings → Shorteners · test."
+
+[settings.shorteners.unlock]
+text = "Load key from keychain"
+context = "Settings → Shorteners · unlock."
+
+[settings.shorteners.remove]
+text = "Remove"
+context = "Settings → Shorteners · remove."
+
+[settings.shorteners.required]
+text = "Required"
+context = "Settings → Shorteners · required."
+
+[settings.shorteners.optional]
+text = "Optional"
+context = "Settings → Shorteners · optional."
+
+[settings.shorteners.signature]
+text = "YOURLS signature"
+context = "Settings → Shorteners · signature."
+
+[settings.shorteners.test_hint]
+text = "Check the key without creating a link."
+context = "Settings → Shorteners · test hint."
+
+[settings.shorteners.reach_hint]
+text = "Check that the service is reachable. No link is created."
+context = "Settings → Shorteners · reach hint."
+
+[settings.shorteners.changed]
+text = "The shortener changed elsewhere. Select it again."
+context = "Settings → Shorteners · changed."
+
+[settings.shorteners.removed]
+text = "Shortener removed. Its destinations will use the original links."
+context = "Settings → Shorteners · removed."
+
+[settings.shorteners.saved_ok]
+text = "Shortener saved."
+context = "Settings → Shorteners · saved ok."
+
+[settings.shorteners.working]
+text = "Working…"
+context = "Settings → Shorteners · working."
+
+[settings.shorteners.reachable]
+text = "Service reached. No link was created."
+context = "Settings → Shorteners · reachable."
+
+[settings.shorteners.connected]
+text = "Connected. No link was created."
+context = "Settings → Shorteners · connected."
+
+[settings.shorteners.unlocked]
+text = "Key loaded from your keychain."
+context = "Settings → Shorteners · unlocked."
+
+[settings.shorteners.choice]
+text = "Shorten links"
+context = "Settings → Shorteners · choice."
+
+[settings.shorteners.none]
+text = "None"
+context = "Settings → Shorteners · none."
+
+[settings.shorteners.empty]
+text = "Add a service in Settings → Shorteners."
+context = "Settings → Shorteners · empty."
+
+[settings.shorteners.card]
+text = "Public links"
+context = "Settings → Shorteners · card."
+
+[settings.shorteners.hint]
+text = "Private and encrypted links stay unchanged."
+context = "Settings → Shorteners · hint."
+
+[settings.shorteners.no_services]
+text = "No shorteners yet. Add one to use it on your destinations."
+context = "Settings → Shorteners · no services."
+
+[settings.shorteners.edit]
+text = "Edit shortener"
+context = "Settings → Shorteners · edit."
+
+[settings.shorteners.passed]
+text = "Connected"
+context = "Settings → Shorteners · passed."
+
+[settings.shorteners.reached]
+text = "Reachable"
+context = "Settings → Shorteners · reached."
+
+[settings.shorteners.untested]
+text = "Not tested"
+context = "Settings → Shorteners · untested."
+
+[settings.shorteners.locked]
+text = "Key not loaded"
+context = "Settings → Shorteners · locked."
+
+[settings.shorteners.failed]
+text = "Test failed"
+context = "Settings → Shorteners · failed."
+
+[settings.shorteners.cancel]
+text = "Cancel"
+context = "Settings → Shorteners · cancel."

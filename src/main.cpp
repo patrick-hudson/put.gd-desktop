@@ -386,6 +386,7 @@ int main(int argc,char* argv[]) {
  if(kde)kde->setShortcutStatePath(dataRoot+"/shortcut-state.json");
 #endif
  putgd::OperationService operations(dataRoot,settings,providers,*source);
+ operations.setShortenerCredentials(&credentials);
  operations.setLocations(locations.report);
  // The recording helper is probed lazily; a missing binary reports recording_helper_missing.
  auto recordingBackend=std::make_unique<putgd::RecordingHelperBackend>();

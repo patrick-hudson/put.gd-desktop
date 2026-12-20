@@ -644,6 +644,29 @@
         }
       }
     },
+    "shorteners": {
+      "type": "array",
+      "maxItems": 32,
+      "description": "Shared shorteners. Store API keys in the system keychain.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "label", "service", "baseUrl"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+          "label": {"type": "string", "minLength": 1, "maxLength": 128},
+          "service": {"enum": ["isgd", "vgd", "bitly", "tinyurl", "shortio", "shlink", "yourls", "kutt"]},
+          "baseUrl": {"type": "string", "format": "uri", "maxLength": 2048},
+          "domain": {"type": "string", "minLength": 1, "maxLength": 253},
+          "group": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"}
+        },
+        "allOf": [
+          {"if": {"properties": {"service": {"const": "shortio"}}}, "then": {"required": ["domain"]}},
+          {"if": {"required": ["group"]}, "then": {"properties": {"service": {"const": "bitly"}}}},
+          {"if": {"required": ["domain"]}, "then": {"properties": {"service": {"enum": ["bitly", "tinyurl", "shortio"]}}}}
+        ]
+      }
+    },
     "profiles": {
       "type": "array",
       "maxItems": 32,
@@ -700,6 +723,11 @@
           },
           "settings": {
             "type": "object"
+          },
+          "shortener": {
+            "description": "ID of the shortener to use for public links. Omit to keep original links.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
           },
           "otherUploads": {
             "description": "Other uploads go to: for a destination that takes only some files (an image host), the ID of another saved destination that takes the rest. Text, other files, video recordings, encrypted links and albums this destination can't take go there instead. That destination has no otherUploads of its own.",
