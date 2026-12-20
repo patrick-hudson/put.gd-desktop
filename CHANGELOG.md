@@ -15,11 +15,11 @@ date is the day it was published.
 
 ### Fixed
 
-- Scrolling capture avoids adding extra pixels beside a fixed sidebar on pages with repeating rows. ([#2653](https://github.com/patrick-hudson/put.gd-desktop/pull/2653))
-- Scrolling capture rejects false matches beside fixed panels and strips that redraw as the page moves. ([#2661](https://github.com/patrick-hudson/put.gd-desktop/pull/2661))
-- Scrolling capture keeps repeating rows and checks that the page still matches after a gap. ([#2665](https://github.com/patrick-hudson/put.gd-desktop/pull/2665))
-- Moving the mouse during auto-scroll gives you control of the pointer again. ([#2659](https://github.com/patrick-hudson/put.gd-desktop/pull/2659))
-- During slow scrolling, fixed chat bars stay out of the captured messages. ([#2663](https://github.com/patrick-hudson/put.gd-desktop/pull/2663))
+- Scrolling capture avoids adding extra pixels beside a fixed sidebar on pages with repeating rows. ([#2653](https://github.com/putgd/put.gd-desktop/pull/2653))
+- Scrolling capture rejects false matches beside fixed panels and strips that redraw as the page moves. ([#2661](https://github.com/putgd/put.gd-desktop/pull/2661))
+- Scrolling capture keeps repeating rows and checks that the page still matches after a gap. ([#2665](https://github.com/putgd/put.gd-desktop/pull/2665))
+- Moving the mouse during auto-scroll gives you control of the pointer again. ([#2659](https://github.com/putgd/put.gd-desktop/pull/2659))
+- During slow scrolling, fixed chat bars stay out of the captured messages. ([#2663](https://github.com/putgd/put.gd-desktop/pull/2663))
 
 ## [26.1216.8716] - 2026-12-17
 
@@ -238,7 +238,7 @@ For anyone moving from the nightly builds:
 - **GNOME 50:** needs the put.gd Shell extension. After installing a DEB or RPM, log out and back in, then enable it. The AppImage needs the matching extension installed separately; see the [GNOME desktop notes](docs/desktops/gnome.md).
 - **Fedora recording:** needs extra encoder packages. See the [recording guide](docs/design/recording.md).
 
-[Unreleased]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1216.8716...nightly
+[Unreleased]: https://github.com/putgd/put.gd-desktop/compare/v26.1216.8716...nightly
 [26.1216.8716]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1201.7501...v26.1216.8716
 [26.1201.7501]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1124.6926...v26.1201.7501
 [26.1124.6926]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1105.3906...v26.1124.6926

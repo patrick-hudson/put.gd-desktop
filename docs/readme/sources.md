@@ -6,8 +6,8 @@ always matches the app. Everything else it shows is in `shots/`.
 ## Screenshots
 
 `shots/` holds six screenshots copied unchanged from the put.gd website
-([put.gd-site PR #54](https://github.com/patrick-hudson/put.gd-site/pull/54),
-[site commit `1939c6bc9`](https://github.com/patrick-hudson/put.gd-site/tree/1939c6bc9f75dc39ef9999d76db941f1e70bd4ec/public/_site/shots)).
+([put.gd-site PR #54](https://github.com/putgd/put.gd-site/pull/54),
+[site commit `1939c6bc9`](https://github.com/putgd/put.gd-site/tree/1939c6bc9f75dc39ef9999d76db941f1e70bd4ec/public/_site/shots)).
 They show put.gd 26.1216.8709 (desktop commit `add9e4bf13bf939bb4ac9e459903829c4d44a755`)
 in a Fedora Linux 44 QEMU guest running GNOME 50.0 on Wayland at 3840 × 2160
 and 200% scale. The lab used the Fedora 44 x86-64 RPM from the stable draft

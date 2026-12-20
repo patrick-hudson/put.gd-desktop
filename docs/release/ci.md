@@ -430,7 +430,7 @@ its log is an artifact. The Renovate image is pinned by version and digest in
 
 ## Notifying put.gd-site
 
-The download site ([patrick-hudson/put.gd-site](https://github.com/patrick-hudson/put.gd-site))
+The download site ([putgd/put.gd-site](https://github.com/putgd/put.gd-site))
 builds its links from this repository's releases. Its deploy workflow
 (`.github/workflows/deploy.yml` there) runs every six hours, and also on a
 `repository_dispatch` of type `release-published`, when it regenerates
@@ -438,18 +438,19 @@ builds its links from this repository's releases. Its deploy workflow
 
 `nightly.yml`'s `publish` job sends that event after `publish.py --nightly` has
 published the prerelease. The `Notify put.gd-site` step posts
-`repos/patrick-hudson/put.gd-site/dispatches` with the payload `tag` (the nightly
+`repos/putgd/put.gd-site/dispatches` with the payload `tag` (the nightly
 tag) and `prerelease: true`.
 
 - The workflow token cannot dispatch to another repository, so the step uses the
   `SITE_DISPATCH_TOKEN` repository secret: a fine-grained personal access token
-  for `patrick-hudson/put.gd-site` only, with Contents: read and write. Store it
+  with resource owner `putgd`, for `putgd/put.gd-site` only, with Contents: read
+  and write. Store it
   under Settings, Secrets and variables, Actions.
 - Without the secret, the step logs that it isn't notifying the site and exits 0.
 - A failed dispatch is a warning, not a failure. The release is already public,
   and rerunning `publish` would stop at the already-published check. The site
   catches up on its schedule, or when its deploy workflow is run by hand:
-  `gh workflow run deploy.yml -R patrick-hudson/put.gd-site`.
+  `gh workflow run deploy.yml -R putgd/put.gd-site`.
 
 `release.yml` only stages drafts and sends nothing. A stable draft
 is published by hand with `publish.py --publish`, which sends the same event with
