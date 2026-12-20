@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/511",
+  "issue": "https://github.com/putgd/put.gd-desktop/issues/511",
   "reviewDate": "2026-10-23",
   "scope": "Only the audited AppImage ICU build and Qt 6.12.1's embedded SQLite driver. Does not waive other CVEs, native/system dependencies or release/desktop acceptance. The HarfBuzz (#1055) and SQLite 3.53.4 (#1210, under sqlite.previous) dispositions below were retired when Qt 6.12.1 shipped the fixed versions (#2168); they stay as the audit record.",
   "package": {
@@ -107,7 +107,7 @@
   "ffmpeg": {
     "release": "9.0.2",
     "reviewDate": "2026-11-07",
-    "pullRequest": "https://github.com/patrick-hudson/put.gd-desktop/pull/1249",
+    "pullRequest": "https://github.com/putgd/put.gd-desktop/pull/1249",
     "initialScanRun": 42393675852,
     "initialScanJob": 128471351024,
     "sourceCommit": "946fcce07b6dcd0331c8cc609192aeff5e1924f8",
@@ -156,7 +156,7 @@
     "retired": {
       "scope": "appimage-ffmpeg-9.0.2",
       "date": "2026-11-25",
-      "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/2047",
+      "issue": "https://github.com/putgd/put.gd-desktop/issues/2047",
       "release": "9.1",
       "sourceCommit": "74e4393595cf2b5857f0da925c4e0dd74ea306e5",
       "scanRun": 45606650620,
@@ -186,7 +186,7 @@
         "source": "ff_rtsp_connect() in libavformat/rtsp.c follows RTSP 3xx redirects without a limit (goto redirect at rtsp.c:2225 in n9.0.2). The function is under #if CONFIG_RTSP_DEMUXER || CONFIG_RTSP_MUXER, and libavformat/Makefile links rtsp.o only for the RTSP demuxer, the RTSP muxer and the SDP demuxer. None is enabled: configure's enabled demuxers are gif, matroska and mov, the muxers gif, mov, webm, matroska, mp4 and webp, and the only protocol is file.",
         "reason": "Affected code is not built or shipped: RTSP demuxer and muxer (ff_rtsp_connect's redirect loop in libavformat/rtsp.c, compiled only for the RTSP demuxer/muxer and SDP demuxer; the build has --disable-network and only the file protocol). Verified against the pinned source, CI configure output and exact bundled libraries.",
         "references": [
-          "https://github.com/patrick-hudson/put.gd-desktop/actions/runs/42393675852/job/128471351024",
+          "https://github.com/putgd/put.gd-desktop/actions/runs/42393675852/job/128471351024",
           "https://github.com/FFmpeg/FFmpeg/blob/n9.0.2/libavformat/rtsp.c#L2225"
         ]
       }
@@ -330,7 +330,7 @@
     }
   },
   "harfbuzz": {
-    "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/1055",
+    "issue": "https://github.com/putgd/put.gd-desktop/issues/1055",
     "reviewDate": "2026-10-31",
     "id": "CVE-2026-113679",
     "aliases": [
@@ -461,7 +461,7 @@
       "https://github.com/qt/qtbase/blob/025bdad181de241e81bf853c8a2d7bf3d19261a9/src/3rdparty/harfbuzz-ng/CMakeLists.txt",
       "https://github.com/qt/qtbase/blob/025bdad181de241e81bf853c8a2d7bf3d19261a9/src/3rdparty/harfbuzz-ng/config.h",
       "https://github.com/harfbuzz/harfbuzz/blob/14.5.0/src/hb-shaper-list.hh",
-      "https://github.com/patrick-hudson/put.gd-desktop/blob/957f6bfadc08c00e8552b74bb97a2e7910eb7033/docs/evidence/2026-10-31-exact-asset-audit/README.md"
+      "https://github.com/putgd/put.gd-desktop/blob/957f6bfadc08c00e8552b74bb97a2e7910eb7033/docs/evidence/2026-10-31-exact-asset-audit/README.md"
     ],
     "retired": {
       "date": "2026-11-30",
@@ -472,7 +472,7 @@
     }
   },
   "sqlite": {
-    "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/1210",
+    "issue": "https://github.com/putgd/put.gd-desktop/issues/1210",
     "reviewDate": "2026-11-30",
     "ids": [
       "CVE-2026-119586"
@@ -528,7 +528,7 @@
       "vulnerabilityReportSha256": "4081e94412e705d40ddfd3b4907bcb87dff735ac1ebe868715050d0f35d1a61d"
     },
     "previous": {
-      "issue": "https://github.com/patrick-hudson/put.gd-desktop/issues/1210",
+      "issue": "https://github.com/putgd/put.gd-desktop/issues/1210",
       "reviewDate": "2026-11-05",
       "ids": [
         "CVE-2026-119373",
