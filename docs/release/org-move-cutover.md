@@ -38,7 +38,7 @@ repository, reading names only, never values.
 | Ruleset "nightly and main" (no deletion or force push, pull request required, required check `CI`) | Moves |
 | Actions permissions (all actions allowed, read-only default token, may approve pull requests) | Moves, but an organization policy can narrow it: check in the UI first |
 | OIDC subject `use_immutable_subject: true` | Moves. The subject becomes `repo:putgd@368084315/put.gd-desktop@1409524888:...` |
-| AWS role `putgd-map-publish` | Must trust the new subject first: put.gd-site `infra/map.tf` |
+| AWS role `putgd-map-publish` | Trusts both subjects since put.gd-site#55 (applied 2026-12-20) |
 | GitHub Apps CodeRabbit, cubic, Macroscope, Greptile, Graphite, Blacksmith | Installed on the `patrick-hudson` account: install each on `putgd` for this repository |
 | Renovate | Runs as `renovate.yml` with the workflow's own token: nothing to do |
 | Container package `ghcr.io/patrick-hudson/putgd-ci` | Stays with the account. CI pushes `ghcr.io/putgd/putgd-ci`, which starts private |
@@ -54,9 +54,7 @@ repository, reading names only, never values.
 ## Before the window
 
 1. **Pull requests are ready.** The code pull request that switches references to `putgd`
-   (#2781) is green, approved by its reviewer on its current head, and still open. The put.gd-site
-   Terraform pull request that adds the new OIDC subject (put.gd-site#55) has a clean plan:
-   `0 to add, 1 to change, 0 to destroy`, a change only to `aws_iam_role.map_publish`.
+   (#2781) is green, approved by its reviewer on its current head, and still open.
 2. **Patrick checks the putgd organization in the UI:**
    - **Settings → Actions → General:** allow all actions and reusable workflows, and let
      workflows create and approve pull requests. Otherwise the repository's own setting is
@@ -116,7 +114,9 @@ ls -t ~/.local/state/putgd-signer/receipts/live | head -4
 
 ### 3. Trust the new OIDC subject
 
-The Sr Manager applies put.gd-site#55's saved plan. Check that the role now lists both
+put.gd-site#55 added the new subject to `putgd-map-publish`, and the Sr Manager applied it on
+2026-12-20. Only `putgd/put.gd-desktop` can use the new subject, and that repository doesn't
+exist until the transfer, so applying early was safe. Check that the role still lists both
 subjects:
 
 ```sh
@@ -217,8 +217,16 @@ organization's **Packages**, **Package settings → Change visibility → Public
 change this. Check an anonymous pull:
 
 ```sh
-curl -fsS "https://ghcr.io/token?scope=repository:putgd/putgd-ci:pull" | jq -e '.token | length > 0' > /dev/null && echo ok
+R=putgd/putgd-ci
+token=$(curl -fsS "https://ghcr.io/token?scope=repository:$R:pull" | jq -er .token) &&
+tag=$(curl -fsS -H "Authorization: Bearer $token" "https://ghcr.io/v2/$R/tags/list" | jq -er '.tags[0]') &&
+curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
+  -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+  "https://ghcr.io/v2/$R/manifests/$tag" && echo "anonymous pull ok: $tag"
 ```
+
+The token is the anonymous pull token GHCR gives anyone. While the package is private the
+first request fails with `403`.
 
 ### 8. Merge the code pull request
 
@@ -246,10 +254,14 @@ receipt. Then check:
   still start with `https://github.com/patrick-hudson/put.gd-desktop/releases/download/`, and its
   `notesUrl` names `putgd`.
 - **Packages:** apt, dnf and pacman on pkg.put.gd carry the new version, signed by the nightly key.
-- **Clients:** on both channels, update an older installed AppImage (the 2026-11-05 stable
-  26.1105.3906 for stable, an earlier nightly for nightly) and a current one. Use each one's
-  **Download and install**, by zsync and by full download. Install the new DEB and RPM from
-  pkg.put.gd, and switch an AppImage from nightly to stable and back.
+- **Updates:** a current AppImage has no newer version on its own channel, so test updates
+  from older ones. On nightly, update the nightly before the supervised one to the new nightly
+  with **Download and install**, once by zsync and once by full download. On stable, the
+  2026-11-05 stable 26.1105.3906 updates to the current stable, through the old-path links the
+  v1 feed still serves.
+- **Current builds:** the new nightly AppImage reports itself up to date, its release-notes
+  link opens the `putgd` release page, and **Switch to stable** and back works. The new DEB and
+  RPM install from pkg.put.gd.
 
 Stable has no new release here. Its feed and old clients keep working through the redirect, and
 the practice transfer showed it. The next stable promotion from `putgd` is the first stable to
@@ -287,10 +299,43 @@ signer run after it.
 
 ## If a check fails
 
-Stop publishing: disable `nightly.yml` and stop `putgd-signer.timer`. pkg.put.gd and the feeds
-keep serving the last good, signed versions recorded in step 2. Fix the permission, credential or
-configuration that failed, and resume only after its check passes. Don't transfer the
-repository back, don't recreate the old path, and never bypass a signature check.
+First stop publishing: disable `nightly.yml` and stop `putgd-signer.timer`. That prevents new
+publication and changes nothing already published.
+
+**Before the signer publishes the supervised nightly,** pkg.put.gd and both feeds still serve
+the versions recorded in step 2. Fix the permission, credential or configuration that failed,
+and resume only after its check passes.
+
+**After the signer has published it,** the new nightly is live in `update/v1/nightly.json`,
+`dl/nightly/appimage.zsync` and the nightly apt, dnf and pacman repositories. Stable doesn't
+change, because the window has no stable release. If installed clients can't update to it:
+
+1. **Roll the nightly feed back.** The `putgd-pkg` bucket is versioned and keeps old object
+   versions for 14 days. With the signer timer still stopped, copy back the versions that were
+   current in step 2, then invalidate the two distributions that serve them:
+
+   ```sh
+   for k in update/v1/nightly.json update/v1/nightly.json.minisig dl/nightly/appimage.zsync; do
+     aws s3api list-object-versions --bucket putgd-pkg --prefix "$k" \
+       --query 'Versions[?Key==`'"$k"'`].[VersionId,LastModified,IsLatest]' --output text
+   done
+   # pick the version whose LastModified is before the supervised nightly, then for each key:
+   aws s3api copy-object --bucket putgd-pkg --key "$k" --copy-source "putgd-pkg/$k?versionId=$V"
+   aws cloudfront create-invalidation --distribution-id EP85P0MVCKASG --paths '/update/v1/nightly.json*' '/dl/nightly/appimage.zsync'
+   aws cloudfront create-invalidation --distribution-id EY4KKRLYNFZ1W --paths '/update/v1/nightly.json*' '/dl/nightly/appimage.zsync'
+   ```
+
+   Restore the feed and its `.minisig` together, or clients reject the feed's signature.
+   Clients then see the earlier nightly as the newest and are offered nothing.
+2. **Leave the package repositories alone.** Their metadata is signed as a whole, and copying
+   back single objects would break it. The new nightly's packages are signed and verified like
+   any other. If the build itself is at fault, fix forward with the next nightly, as with any
+   bad nightly. dnf keeps the last three versions (`dnf downgrade putgd`).
+3. Keep the signer timer stopped until the cause is fixed. Its next run rewrites the feed from
+   the newest release.
+
+Don't transfer the repository back, don't recreate the old path, and never bypass a signature
+check.
 
 ## Practice transfer, 2026-12-20 UTC
 
