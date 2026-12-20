@@ -25,6 +25,7 @@ Approved for f44 on 2026-12-19, in place of a blank keyring oo7 can't open.
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -45,7 +46,13 @@ def secret_service(run=subprocess.run):
     alias = call('call', destination, '/org/freedesktop/secrets', 'org.freedesktop.Secret.Service',
                  'ReadAlias', 's', 'default')
     owner = call('status', destination)
-    provider = next((line.split('=', 1)[1] for line in (owner or '').splitlines() if line.startswith('Comm=')), None)
+    status = dict(line.split('=', 1) for line in (owner or '').splitlines() if '=' in line)
+    provider = status.get('Comm')
+    # nixpkgs wraps gnome-keyring-daemon: the daemon runs as bin/.gnome-keyring-daemon-wrapped, which
+    # the kernel shortens to .gnome-keyring-. Name it by the program it wraps.
+    wrapped = re.fullmatch(r'\.(.+)-wrapped', status.get('Exe', '').rsplit('/', 1)[-1])
+    if wrapped and provider == ('.'+wrapped[1])[:15]:
+        provider = wrapped[1][:15]
     path = alias.split('"')[1] if alias and '"' in alias else '/'
     if path == '/':
         return {'provider': provider, 'default': None, 'locked': None}

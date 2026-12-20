@@ -1170,6 +1170,22 @@ class Oo7LabKeyring(unittest.TestCase):
             return subprocess.CompletedProcess(command, 1, '', '')
         self.assertEqual(proton.keyrings.secret_service(run)['provider'], 'oo7-daemon')
 
+    def test_nixpkgs_wrapped_gnome_keyring_is_gnome_keyring(self):
+        # v26.1220.8981-nightly: both NixOS rows' Proton lends stopped at prepare_keyring, because
+        # NixOS runs bin/.gnome-keyring-daemon-wrapped, whose process name is .gnome-keyring-.
+        def status(comm, exe):
+            def run(command, **_):
+                if command[2] == 'status':
+                    return subprocess.CompletedProcess(command, 0, f'PID=766\nComm={comm}\nExe={exe}\n', '')
+                return subprocess.CompletedProcess(command, 0, 'o "/"\n', '')
+            return proton.keyrings.secret_service(run)['provider']
+        store = '/nix/store/zv5xc1qja367iz7f09vs08xbqin3h6w3-gnome-keyring-50.0/bin/'
+        self.assertEqual(status('.gnome-keyring-', store+'.gnome-keyring-daemon-wrapped'), 'gnome-keyring-d')
+        self.assertEqual(status('gnome-keyring-d', '/usr/bin/gnome-keyring-daemon'), 'gnome-keyring-d')
+        # Only a wrapper whose own name matches is renamed; anything else stays unknown.
+        self.assertEqual(status('.gnome-keyring-', '/usr/bin/other'), '.gnome-keyring-')
+        self.assertEqual(status('.evil-wrapped', store+'.gnome-keyring-daemon-wrapped'), '.evil-wrapped')
+
 
 if __name__ == '__main__':
     unittest.main()
