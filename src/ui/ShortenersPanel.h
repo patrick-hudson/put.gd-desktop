@@ -19,7 +19,7 @@ private:
     QPushButton* add_;
     QLabel *empty_, *heading_;
     QLineEdit *label_, *base_, *domain_, *group_, *token_;
-    QLabel* feedback_;
+    QLabel *feedback_, *removed_;
     QPushButton *save_, *remove_, *test_, *unlock_;
     QWidget *baseRow_, *domainRow_, *groupRow_, *tokenRow_, *card_;
     QJsonObject editing_;

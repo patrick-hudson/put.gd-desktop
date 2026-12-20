@@ -40,10 +40,9 @@ ShortenersPanel::ShortenersPanel(UiSession& session, QFormLayout* list, QFormLay
     buttons->setContentsMargins(0, 0, 0, 0);
     buttons->addWidget(add_);
     buttons->addStretch();
-    feedback_ = PreferenceRows::caption({});
-    feedback_->setObjectName("shortenerFeedback");
-    feedback_->setTextFormat(Qt::PlainText);
-    buttons->addWidget(feedback_, 1);
+    removed_ = PreferenceRows::caption(label::removed());
+    removed_->hide();
+    buttons->addWidget(removed_, 1);
     list->addRow(footer);
     service_ = Ui::choiceBox(parent);
     service_->setObjectName("shortenerService");
@@ -92,6 +91,11 @@ ShortenersPanel::ShortenersPanel(UiSession& session, QFormLayout* list, QFormLay
     Ui::responsiveColumns(layout, actions, 600);
     layout->setAlignment(Qt::AlignTop);
     form->addRow(actions);
+    feedback_ = PreferenceRows::caption({});
+    feedback_->setObjectName("shortenerFeedback");
+    feedback_->setTextFormat(Qt::PlainText);
+    feedback_->setContentsMargins(inset, 0, inset, Ui::space(Ui::Space::s));
+    form->addRow(feedback_);
     connect(cancel, &QPushButton::clicked, this, [this] { closeForm(); });
     connect(add_, &QPushButton::clicked, this, [this] { load({}); service_->setFocus(); });
     const auto select = [this](QListWidgetItem* item) {
@@ -169,6 +173,7 @@ void ShortenersPanel::closeForm() {
     feedback_->hide();
 }
 void ShortenersPanel::load(const QString& id) {
+    removed_->hide();
     editing_ = shorteners::find(session_.document(), id);
     if (id.isEmpty()) saved_->setCurrentRow(-1);
     if (heading_) heading_->setText(id.isEmpty() ? label::add() : label::edit());
@@ -212,8 +217,10 @@ void ShortenersPanel::finish(const QString& text, bool error) {
     saved_->setEnabled(true);
     add_->setEnabled(true);
     card_->setEnabled(true);
-    Ui::feedback(feedback_, text, error);
-    feedback_->show();
+    if (!text.isEmpty()) {
+        Ui::feedback(feedback_, text, error);
+        feedback_->show();
+    }
     update();
 }
 void ShortenersPanel::save(bool remove) {
@@ -245,11 +252,11 @@ void ShortenersPanel::save(bool remove) {
     session_.saveAsync(doc, session_.revision(), [guard=QPointer<ShortenersPanel>(this), remove, id, token](Result result) {
         if (!guard) return;
         if (result.error) return guard->finish(result.error.message, true);
-        if (remove) guard->closeForm();
+        if (remove) { guard->closeForm(); guard->removed_->show(); }
         else guard->load(id);
         guard->refresh();
         if (!remove && !token.isEmpty()) guard->setup("storeShortenerKey", token);
-        else guard->finish(remove ? label::removed() : label::saved_ok());
+        else guard->finish(remove ? QString{} : label::saved_ok());
     });
 }
 void ShortenersPanel::setup(const QString& kind, const QString& token) {
