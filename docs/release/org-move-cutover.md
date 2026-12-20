@@ -18,7 +18,7 @@ signing keys, channels and domains don't change.
 
 | Step | Who |
 | --- | --- |
-| Pick the cutover window, click **Transfer**, change package visibility, install GitHub Apps on putgd | Patrick, in the GitHub web interface |
+| Pick the cutover window, click **Transfer**, check the CI image package's visibility | Patrick, in the GitHub web interface |
 | Make the two replacement lab tokens and write them into their files on d69 and k72 | Patrick only. A token never passes through an agent session |
 | Apply put.gd-site Terraform, merge pull requests | The Sr Manager |
 | Everything else below, including the supervised nightly once Patrick says go | The cutover agent |
@@ -39,7 +39,7 @@ repository, reading names only, never values.
 | Actions permissions (all actions allowed, read-only default token, may approve pull requests) | Moves, but an organization policy can narrow it: check in the UI first |
 | OIDC subject `use_immutable_subject: true` | Moves. The subject becomes `repo:putgd@368084315/put.gd-desktop@1409524888:...` |
 | AWS role `putgd-map-publish` | Trusts both subjects since put.gd-site#55 (applied 2026-12-20) |
-| GitHub Apps CodeRabbit, cubic, Macroscope, Greptile, Graphite, Blacksmith | Installed on the `patrick-hudson` account: install each on `putgd` for this repository |
+| GitHub Apps | Apps don't move. On `putgd`, Patrick installed only Macroscope, for this repository. CodeRabbit, cubic, Greptile, Graphite and Blacksmith stay off; every job runs on GitHub-hosted runners |
 | Renovate | Runs as `renovate.yml` with the workflow's own token: nothing to do |
 | Container package `ghcr.io/patrick-hudson/putgd-ci` | Stays with the account. CI pushes `ghcr.io/putgd/putgd-ci`, which starts private |
 | Environments, deploy keys, webhooks, Pages, autolinks, Dependabot and Codespaces secrets | None exist |
@@ -142,12 +142,7 @@ curl -sIL https://github.com/patrick-hudson/put.gd-desktop/releases/download/$T/
 
 The last command must show `301` to `putgd`, then `302`, then `200`.
 
-### 5. Reinstall the GitHub Apps
-
-Patrick installs CodeRabbit, cubic, Macroscope, Greptile, Graphite and Blacksmith on `putgd`,
-with access to `put.gd-desktop` only.
-
-### 6. Point d69 at the new path
+### 5. Point d69 at the new path
 
 Set the signer's repository without printing the file:
 
@@ -202,19 +197,19 @@ Run the signer once by hand and read its log. With no new release it changes not
 systemctl --user start putgd-signer.service; journalctl --user -u putgd-signer.service -n 30 --no-pager
 ```
 
-### 7. Build the CI images under putgd
+### 6. Build the CI images under putgd
 
-The ghcr.io/putgd/putgd-ci package doesn't exist yet, and a new package starts private.
-`package.yml` sets `permissions: contents: read`, so its token can't read packages, and its
-container jobs fail until the package is public. Dispatching the workflow builds every profile.
+The ghcr.io/putgd/putgd-ci package doesn't exist yet. `package.yml` sets
+`permissions: contents: read`, so its token can't read packages, and its container jobs fail
+unless the package is public. Dispatching the workflow builds every profile.
 
 ```sh
 gh workflow run ci-images.yml -R putgd/put.gd-desktop --ref nightly
 ```
 
-When the run has pushed its first image, Patrick opens the `putgd-ci` package under the
-organization's **Packages**, **Package settings → Change visibility → Public**. The API can't
-change this. Check an anonymous pull:
+In the 2026-12-20 cutover the package came up public with the first push, because the putgd
+organization allows public packages. When the run has pushed its first image, check an
+anonymous pull:
 
 ```sh
 R=putgd/putgd-ci
@@ -225,18 +220,19 @@ curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
   "https://ghcr.io/v2/$R/manifests/$tag" && echo "anonymous pull ok: $tag"
 ```
 
-The token is the anonymous pull token GHCR gives anyone. While the package is private the
-first request fails with `403`.
+The token is the anonymous pull token GHCR gives anyone. If the package is private the first
+request fails with `403`: Patrick then opens the `putgd-ci` package under the organization's
+**Packages**, **Package settings → Change visibility → Public**. The API can't change this.
 
-### 8. Merge the code pull request
+### 7. Merge the code pull request
 
-Wait for step 7's `ci-images.yml` run to succeed. Then close and reopen #2781, which starts a
+Wait for step 6's `ci-images.yml` run to succeed. Then close and reopen #2781, which starts a
 new `pull_request` run under `putgd/put.gd-desktop` on the same head. Don't rerun an old run: a
 rerun replays the event from before the transfer. When `CI` passes, the Sr Manager merges it. Its
 push to `nightly` runs CI on `putgd/put.gd-desktop`.
 
 
-### 9. Supervised nightly
+### 8. Supervised nightly
 
 With Patrick's go, and only then:
 
@@ -267,7 +263,7 @@ Stable has no new release here. Its feed and old clients keep working through th
 the practice transfer showed it. The next stable promotion from `putgd` is the first stable to
 check the same way.
 
-### 10. Resume
+### 9. Resume
 
 ```sh
 systemctl --user start putgd-nightly-desktops.timer putgd-imgur-canary.timer
@@ -279,7 +275,7 @@ On k72, reinstall the stress wrapper from a checkout of the merged `nightly`:
 The installer copies the wrapper, which now names `putgd/put.gd-desktop`, and starts
 `putgd-stress-weekly.timer` again.
 
-Step 9 turned the scheduled nightly back on. Watch the next scheduled nightly and the
+Step 8 turned the scheduled nightly back on. Watch the next scheduled nightly and the
 signer run after it.
 
 ## After the first full cycle
