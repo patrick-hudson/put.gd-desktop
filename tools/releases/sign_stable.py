@@ -109,7 +109,7 @@ def gpg(arguments, data, fingerprint):
 
 def sign_rpm(asset, file_name, digest, tag, fingerprint, directory):
     """Download the tag's RPM from GitHub, check it and sign a copy named as its header names it."""
-    subprocess.run(['gh', 'release', 'download', tag, '--repo', 'patrick-hudson/put.gd-desktop', '--pattern', asset,
+    subprocess.run(['gh', 'release', 'download', tag, '--repo', 'putgd/put.gd-desktop', '--pattern', asset,
                     '--dir', str(directory)], check=True)
     path = Path(directory) / asset
     if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
@@ -164,7 +164,7 @@ def main(argv=None):
     sums = {}
     if arguments.tag:
         with tempfile.TemporaryDirectory(prefix='pgsign-') as directory:
-            subprocess.run(['gh', 'release', 'download', arguments.tag, '--repo', 'patrick-hudson/put.gd-desktop',
+            subprocess.run(['gh', 'release', 'download', arguments.tag, '--repo', 'putgd/put.gd-desktop',
                             '--pattern', 'SHA256SUMS', '--dir', directory], check=True)
             github_sums = (Path(directory) / 'SHA256SUMS').read_bytes()
         if github_sums != files[f'releases/{arguments.tag}/SHA256SUMS']:
@@ -186,7 +186,7 @@ def main(argv=None):
     with tempfile.TemporaryDirectory(prefix='pgsign-') as directory:
         if manifest.get('pacman'):
             pacman = manifest['pacman']
-            subprocess.run(['gh', 'release', 'download', arguments.tag, '--repo', 'patrick-hudson/put.gd-desktop', '--pattern', pacman['asset'], '--dir', directory], check=True)
+            subprocess.run(['gh', 'release', 'download', arguments.tag, '--repo', 'putgd/put.gd-desktop', '--pattern', pacman['asset'], '--dir', directory], check=True)
             data = (Path(directory) / pacman['asset']).read_bytes()
             if hashlib.sha256(data).hexdigest() != pacman['sha256']:
                 raise SystemExit('Downloaded Arch package differs from release checksums')

@@ -125,7 +125,7 @@ def build(name, registry, period, push, root=ROOT):
         command = ['docker', 'build', '--pull', '--file', str(directory / DOCKERFILE),
                    '--target', profile.get('target', 'profile'), '--tag', image,
                    '--label', 'org.opencontainers.image.source=https://github.com/'
-                   + os.environ.get('GITHUB_REPOSITORY', 'patrick-hudson/put.gd'),
+                   + os.environ.get('GITHUB_REPOSITORY', 'putgd/put.gd-desktop'),
                    '--label', f'org.opencontainers.image.description=put.gd CI image {name}']
         for key, value in build_args(name, profile, root).items():
             command += ['--build-arg', f'{key}={value}']

@@ -6,7 +6,7 @@
       "id": "putgd",
       "name": "put.gd",
       "version": {"from": "build"},
-      "source": {"from": "build", "repository": "https://github.com/patrick-hudson/put.gd-desktop"},
+      "source": {"from": "build", "repository": "https://github.com/putgd/put.gd-desktop"},
       "license": "MIT",
       "licenseTexts": {"MIT": "usr/share/doc/putgd/LICENSE"},
       "files": ["AppRun", ".DirIcon", "putgd.desktop", "putgd.svg", "usr/bin/putgd", "usr/bin/putgd-*", "usr/bin/qt.conf",

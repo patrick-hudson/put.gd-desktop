@@ -64,7 +64,7 @@ import sys
 import time
 
 HOME = Path.home()
-REPO = 'patrick-hudson/put.gd-desktop'
+REPO = 'putgd/put.gd-desktop'
 REPO_URL = f'https://github.com/{REPO}.git'
 TREE_MARKER = 'putgd-stress-tree'  # inside the tree's .git, so `git clean` keeps it
 RUN_MARKER = '.putgd-stress-weekly'

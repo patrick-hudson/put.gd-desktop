@@ -62,7 +62,7 @@ class Workflows(unittest.TestCase):
             self.assertLess(cache.index('uses: ./.github/actions/nix-build'), cache.index('secrets.CACHIX_AUTH_TOKEN'))
             push = cache.split('- name: Cache the published ', 1)[1]
             self.assertIn('run: bash .github/actions/nix-build/push.sh putgd', push)
-            self.assertIn("github.repository == 'patrick-hudson/put.gd-desktop'", push)
+            self.assertIn("github.repository == 'putgd/put.gd-desktop'", push)
             if name == 'nightly.yml':
                 self.assertIn("needs.publish.result == 'success'", cache)
                 self.assertIn("github.ref == 'refs/heads/nightly'", push)

@@ -130,8 +130,10 @@ QString PackageRedactor::text(const QString& input) const {
   const auto match=it.next();auto value=match.captured();
   // Trailing punctuation belongs to the sentence, not the URL.
   while(!value.isEmpty()&&QStringLiteral(".,;:)]}").contains(value.back()))value.chop(1);
-  // put.gd's own release links identify a build, not a user.
-  const auto replacement=value.startsWith("https://github.com/patrick-hudson/")?value:token("url",value);
+  // put.gd's own release links identify a build, not a user. The project moved
+  // from patrick-hudson to the putgd organization (#2554); both owners are its own.
+  const bool own=value.startsWith("https://github.com/putgd/")||value.startsWith("https://github.com/patrick-hudson/");
+  const auto replacement=own?value:token("url",value);
   result+=text.mid(last,match.capturedStart()-last)+replacement;last=match.capturedStart()+value.size();
  }
  return result+text.mid(last);

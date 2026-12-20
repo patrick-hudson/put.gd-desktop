@@ -15,7 +15,7 @@ def published_path(tag, deadline):
     """Wait for the output before taking a desktop lease or booting a VM."""
     if not re.fullmatch(r'v\d{2}\.\d{3,4}\.\d+-nightly', tag):
         raise RuntimeError('Nix desktop requires a published nightly tag')
-    ref = 'github:patrick-hudson/put.gd-desktop/'+tag+'#putgd'
+    ref = 'github:putgd/put.gd-desktop/'+tag+'#putgd'
     path = subprocess.check_output([
         'nix', 'eval', '--raw', '--no-accept-flake-config', '--no-write-lock-file',
         '--option', 'allow-import-from-derivation', 'false', ref+'.outPath',

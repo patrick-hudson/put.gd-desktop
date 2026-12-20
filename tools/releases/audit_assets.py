@@ -25,13 +25,14 @@ from audit_proton import audit_proton
 from collect import identity_matches, verified_source
 from native import package_metadata
 import proton_sources
+import repository_names
 from release_identity import parse_tag, calendar_base
 import sbom
 import source_archive
 import support_assets
 
 ROOT = Path(__file__).resolve().parents[2]
-REPOSITORY = 'patrick-hudson/put.gd-desktop'
+REPOSITORY = repository_names.CURRENT
 
 
 def write(path, value):
