@@ -1292,9 +1292,9 @@ def window_recording(ctx):
 
 
 # The agreed consolidated tray layout (#1532, #2342; docs/user/user-guide.md lists it), idle and
-# with no update. It must list the idle top-level rows tests/integration/test_native_tray.cpp reads
-# from NativeTray's own menu, in that order; tests/desktop/test_surface_recipes_outcomes.py fails
-# PR CI when a tray row is added without it.
+# with no update. It and TRAY_SUBMENUS must match tests/fixtures/tray/lane-menu.txt, the menu
+# ui/TrayMenu builds for the lane's state: tray_menu_contract fails PR CI when the app's menu leaves
+# that file, and tests/desktop/test_surface_recipes_outcomes.py when this oracle does.
 TRAY_LAYOUT = ('Capture region', 'Other captures', 'Capture region & edit', 'Edit image',
                'Copy from region', 'Record screen', 'Upload clipboard', 'Files & albums',
                'Capture delay: *', 'Output: *', 'Open put.gd', 'Settings', 'Quit put.gd')
@@ -1304,7 +1304,7 @@ TRAY_SUBMENUS = {
                        'Capture desktop', 'Capture scrolling region'),
     'Edit image': ('Scroll capture & edit', 'Edit clipboard image', 'Edit an image file…'),
     'Copy from region': ('Copy text from region', 'Copy image from region'),
-    'Files & albums': ('Upload files…', 'Make an album', 'Album from images…'),
+    'Files & albums': ('Upload files…', 'Shorten clipboard link', 'Make an album', 'Album from images…'),
 }
 # The tray's two conditional rows (council 2026-12-02, #2300, reparented into depth-1 submenus by
 # #2342), naming (submenu, row, after). Each has its own condition by design: Upload encrypted

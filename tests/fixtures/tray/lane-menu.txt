@@ -1,0 +1,39 @@
+Capture region    #1
+Other captures  ▸    #58
+    Repeat last region    #32
+    Capture window    #2
+    Capture monitor    #31
+    Capture desktop    #3
+    Capture scrolling region    #39
+Capture region & edit    #5
+Edit image  ▸    #13
+    Scroll capture & edit    #52
+    ────    #61
+    Edit clipboard image    #14
+    Edit an image file…    #15
+Copy from region  ▸    #59
+    Copy text from region    #41
+    Copy image from region    #51
+Record screen    #16
+────    #53
+Upload clipboard    #4
+Files & albums  ▸    #60
+    Upload files…    #54
+    Upload encrypted files…    #55
+    Shorten clipboard link    #64
+    ────    #62
+    Make an album    #56
+    Album from images…    #57
+────    #47
+Capture delay: none  ▸    #33
+    ● None    #34
+    ○ 3 seconds    #35
+    ○ 5 seconds    #36
+    ○ 10 seconds    #37
+Output  ▸    #23
+    ────    #46
+    Change output…    #30
+────    #48
+Open put.gd    #8
+Settings    #7
+Quit put.gd    #12
