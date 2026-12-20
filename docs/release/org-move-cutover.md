@@ -317,7 +317,7 @@ change, because the window has no stable release. If installed clients can't upd
    ```sh
    for k in update/v1/nightly.json update/v1/nightly.json.minisig dl/nightly/appimage.zsync; do
      aws s3api list-object-versions --bucket putgd-pkg --prefix "$k" \
-       --query 'Versions[?Key==`'"$k"'`].[VersionId,LastModified,IsLatest]' --output text
+       --query "Versions[?Key=='$k'].[Key,VersionId,LastModified,IsLatest]" --output text
    done
    # pick the version whose LastModified is before the supervised nightly, then for each key:
    aws s3api copy-object --bucket putgd-pkg --key "$k" --copy-source "putgd-pkg/$k?versionId=$V"
@@ -327,12 +327,15 @@ change, because the window has no stable release. If installed clients can't upd
 
    Restore the feed and its `.minisig` together, or clients reject the feed's signature.
    Clients then see the earlier nightly as the newest and are offered nothing.
-2. **Leave the package repositories alone.** Their metadata is signed as a whole, and copying
-   back single objects would break it. The new nightly's packages are signed and verified like
+2. **Leave the package repositories alone.** apt's `InRelease` and pacman's database signature
+   cover their whole metadata, and dnf's `repomd.xml` lists the hash of each repodata file.
+   Copying back single objects would leave the metadata and the files out of step. The new nightly's packages are signed and verified like
    any other. If the build itself is at fault, fix forward with the next nightly, as with any
    bad nightly. dnf keeps the last three versions (`dnf downgrade putgd`).
-3. Keep the signer timer stopped until the cause is fixed. Its next run rewrites the feed from
-   the newest release.
+3. Keep the signer timer stopped and `nightly.yml` disabled until the cause is fixed. The
+   signer records the supervised nightly in `published.json` and skips any release at or below
+   that version, so restarting it doesn't rewrite the rolled-back feed. The feed moves again only
+   when a newer nightly is released, which is the fix-forward nightly.
 
 Don't transfer the repository back, don't recreate the old path, and never bypass a signature
 check.
