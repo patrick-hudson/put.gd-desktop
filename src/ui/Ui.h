@@ -235,6 +235,7 @@ public:
     // TrailingDangerRole paints it in the error colour.
     static constexpr int TrailingRole = Qt::UserRole + 42;
     static constexpr int TrailingDangerRole = Qt::UserRole + 43;
+    static constexpr int StatusToneRole = Qt::UserRole + 44;
     explicit NavigationDelegate(QObject* parent, int rowHeight = Metric::navRow);
     QSize sizeHint(const QStyleOptionViewItem&, const QModelIndex&) const override;
     void paint(QPainter*, const QStyleOptionViewItem&, const QModelIndex&) const override;

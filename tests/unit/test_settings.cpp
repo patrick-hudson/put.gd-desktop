@@ -1,4 +1,5 @@
 #include "core/SettingsService.h"
+#include "core/Shorteners.h"
 #include "core/CommandText.h"
 #include "core/TextJobProtocol.h"
 #include "core/CpuShare.h"
@@ -29,6 +30,41 @@ class SettingsContract final : public QObject {
         return file.readAll();
     }
 private slots:
+    void shortenerCannotReceiveAccessLinksOrReuseAKeyOnAnotherServer() {
+        using namespace putgd;
+        const auto validator = [](auto, auto) { return Error{}; };
+        auto doc = Settings::developmentTemplate();
+        auto profile = doc["profiles"].toArray().first().toObject();
+        profile["shortener"] = "team";
+        QJsonObject def{{"id", "team"}, {"label", "Team"}, {"service", "shlink"}, {"baseUrl", "https://short.example"}};
+        doc["profiles"] = QJsonArray{profile};
+        doc["shorteners"] = QJsonArray{def};
+        QVERIFY(!Settings::validate(doc, validator));
+        QCOMPARE(shorteners::service("kutt")->base, QString("https://kutt.to"));
+        auto retired = def;
+        retired["service"] = "kutt";
+        for (const auto host : {"https://kutt.it", "https://API.KUTT.IT.:443/root"}) {
+            retired["baseUrl"] = host;
+            doc["shorteners"] = QJsonArray{retired};
+            QVERIFY(Settings::validate(doc, validator).message.contains("https://kutt.to"));
+            QVERIFY(!shorteners::valid(retired));
+        }
+        doc["shorteners"] = QJsonArray{def};
+        auto settings = profile["settings"].toObject();
+        for (const auto mode : {"presigned", "authorized", "signed"}) {
+            settings["linkMode"] = mode;
+            profile["settings"] = settings;
+            doc["profiles"] = QJsonArray{profile};
+            QCOMPARE(Settings::validate(doc, validator).details["path"].toString(), QString("/profiles/shortener"));
+        }
+        const auto ref = shorteners::reference(def);
+        def["label"] = "New label";
+        QCOMPARE(shorteners::reference(def), ref);
+        def["baseUrl"] = "https://other.example";
+        QVERIFY(shorteners::reference(def) != ref);
+        def["token"] = "synthetic";
+        QVERIFY(!shorteners::valid(def));
+    }
     void independentAnnotationDefaults() {
         QTemporaryDir dir;
         const auto path = dir.filePath("config.json");

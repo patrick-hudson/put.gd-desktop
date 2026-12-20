@@ -1,5 +1,6 @@
 #include "core/AnnotationDefaults.h"
 #include "ViewState.h"
+#include "core/Shorteners.h"
 #include <QRegularExpression>
 #include <QJsonArray>
 #include <QDir>
@@ -113,14 +114,18 @@ bool encryptDraft(const QJsonValue& value){
  return QStringList{"off","on","passphrase"}.contains(encrypt["mode"].toString())&&(!encrypt.contains("passphraseCredentials")||scalars(encrypt["passphraseCredentials"],{"mode","reference"}));
 }
 bool safeProfile(const QJsonValue& value){
- if(!fields(value,{"id","label","provider","settings","credentials","encrypt","otherUploads"}))return false;
+ if(!fields(value,{"id","label","provider","settings","credentials","encrypt","otherUploads","shortener"}))return false;
  const auto profile=value.toObject();const auto provider=profile["provider"].toString();
  return profile["id"].isString()&&profile["label"].isString()&&QStringList{"s3","proton-drive","backblaze-b2","cloudflare-r2","custom-http","nextcloud","webdav","sftp","gcs","google-drive","dropbox","uguu","catbox","litterbox","imgur"}.contains(provider)
-  &&providerSettings(provider,profile["settings"])&&scalars(profile["credentials"],{"mode","reference"})&&(!profile.contains("encrypt")||encryptDraft(profile["encrypt"]))&&(!profile.contains("otherUploads")||profile["otherUploads"].isString());
+  &&(!profile.contains("shortener")||profile["shortener"].isString())&&providerSettings(provider,profile["settings"])&&scalars(profile["credentials"],{"mode","reference"})&&(!profile.contains("encrypt")||encryptDraft(profile["encrypt"]))&&(!profile.contains("otherUploads")||profile["otherUploads"].isString());
 }
 bool safeDocument(const QJsonValue& value){
- if(!fields(value,{"schemaVersion","actions","profiles","archive","naming","limits","retention","preferences","captureDefaults"}))return false;
+ if(!fields(value,{"schemaVersion","actions","profiles","archive","naming","limits","retention","preferences","captureDefaults","shorteners"}))return false;
  const auto d=value.toObject();
+ if(d.contains("shorteners")){
+  if(!d["shorteners"].isArray()||d["shorteners"].toArray().size()>32)return false;
+  for(const auto& def:d["shorteners"].toArray())if(!shorteners::valid(def.toObject()))return false;
+ }
  if(d.contains("captureDefaults")&&!scalars(d["captureDefaults"],{"destination","profileId","publicationMode"}))return false;
  if(d["schemaVersion"]!=1||!fields(d["actions"],{"region","window","desktop","clipboard","edit","scroll","record","monitor","repeat","text","copyimage","scrolledit","regionencrypted","uploadfiles","uploadencrypted","album","albumimages"}))return false;
  for(auto action:d["actions"].toObject())if(!scalars(action,{"destination","profileId","shortcut","publicationMode"}))return false;
@@ -188,7 +193,7 @@ bool settingsState(const QJsonObject& s){
  for(const auto& key:QStringList{"dirty","conflict","initialProfile","advanced"})if(!s[key].isBool())return false;
  for(const auto& key:QStringList{"baseRevision","observedRevision"})if(!s[key].isString())return false;
  // #2151: section is the page's key; a view saved before the split has its old index.
- const bool section=s["section"].isDouble()||QStringList{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"}.contains(s["section"].toString());
+ const bool section=s["section"].isDouble()||QStringList{"General","Capture","Output","Shorteners","Text","Shortcuts","Advanced","Errors"}.contains(s["section"].toString());
  if(!s["profileIndex"].isDouble()||!section||!s["profileEditors"].isArray()||s["profileEditors"].toArray().size()>32)return false;
  for(auto v:s["profileEditors"].toArray())if(!profileEditor(v))return false;
  if(s.contains("provisionalProfile")){

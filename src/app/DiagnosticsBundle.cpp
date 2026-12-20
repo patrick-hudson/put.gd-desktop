@@ -147,7 +147,9 @@ QJsonValue PackageRedactor::json(const QJsonValue& value,const QString& key) con
   if(string.isEmpty())return value;
   if(!names_) {
    if(nameKeys().contains(key))return token("name",string);
-   if(urlKeys().contains(key))return token("url",string);
+   if(urlKeys().contains(key)||key=="baseUrl")return token("url",string);
+   if(key=="domain")return token("host",string);
+   if(key=="group")return token("id",string);
    if(objectKeys().contains(key))return token("key",string);
    if(idKeys().contains(key))return token("id",string);
    if(key=="bucket")return token("bucket",string);
@@ -412,6 +414,13 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
  for(auto it=context.roots.begin();it!=context.roots.end();++it)redactor.root(it.key(),it.value());
  if(!context.home.isEmpty())redactor.root(context.home,"<home>");
  // Everything free text may name: destinations from settings, items from history.
+ for(const auto& value:context.settings["shorteners"].toArray()) {
+  const auto def=value.toObject();
+  redactor.literal("label",def["label"].toString());
+  redactor.literal("url",def["baseUrl"].toString());
+  redactor.literal("host",def["domain"].toString());
+  redactor.literal("id",def["group"].toString());
+ }
  for(const auto& value:context.settings["profiles"].toArray()) {
   const auto profile=value.toObject();const auto settings=profile["settings"].toObject();
   redactor.literal("label",profile["label"].toString());

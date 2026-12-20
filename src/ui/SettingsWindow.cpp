@@ -17,6 +17,8 @@
 #include "CatboxPanel.h"
 #include "ImgurPanel.h"
 #include "OtherUploadsCard.h"
+#include "ShortenersPanel.h"
+#include "core/Shorteners.h"
 #include "EncryptedLinksPanel.h"
 #include "core/CommandText.h"
 #include "MainWindow.h"
@@ -376,7 +378,7 @@ void boxPreferenceRows(QFormLayout* form){
    if(stacked){column->addWidget(label);column->addWidget(value);}
    else{auto* line=new QHBoxLayout;line->setContentsMargins(0,0,0,0);line->setSpacing(space(Space::l));line->addWidget(label,check||choice||compactValue?1:0,Qt::AlignTop);line->addWidget(value,check||choice||compactValue?0:1,compactValue?Qt::AlignRight|Qt::AlignTop:Qt::AlignTop);if(check)value->setFixedWidth(Ui::scaled(24));column->addLayout(line);}
    for(auto* full:fullRows)column->addWidget(full);for(auto* error:errors)column->addWidget(error);label->show();value->show();if(check)new PreferenceCheckRow(check,field);
-   for(auto* control:value->findChildren<QWidget*>())if((qobject_cast<QLineEdit*>(control)&&!qobject_cast<QAbstractSpinBox*>(control->parentWidget()))||qobject_cast<QComboBox*>(control)){control->setProperty("uiFullWidth",true);control->setMinimumWidth(0);if(!numeric||qobject_cast<QComboBox*>(control))control->setMaximumWidth(QWIDGETSIZE_MAX);if(technicalField&&qobject_cast<QLineEdit*>(control))Ui::role(control,"technical");if(auto* combo=qobject_cast<QComboBox*>(control)){combo->setProperty("preferenceChoice",choice);combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);}for(auto* line:value->findChildren<QLayout*>())line->setAlignment(control,{});control->show();}
+   for(auto* control:value->findChildren<QWidget*>())if((qobject_cast<QLineEdit*>(control)&&!qobject_cast<QAbstractSpinBox*>(control->parentWidget()))||qobject_cast<QComboBox*>(control)){control->setProperty("uiFullWidth",true);control->setMinimumWidth(0);if(!numeric||qobject_cast<QComboBox*>(control))control->setMaximumWidth(QWIDGETSIZE_MAX);if(technicalField&&qobject_cast<QLineEdit*>(control)&&control->property("visualRole")!="body")Ui::role(control,"technical");if(auto* combo=qobject_cast<QComboBox*>(control)){combo->setProperty("preferenceChoice",choice);combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);}for(auto* line:value->findChildren<QLayout*>())line->setAlignment(control,{});control->show();}
    if(!check&&!choice&&!stacked&&!numeric)for(auto* text:value->findChildren<QLabel*>()){{const bool left=text->objectName()=="archiveRootHint"||text->objectName()=="updateStatus"||text->objectName().endsWith("Applicability")||text->property("preferenceNote").toBool();text->setAlignment((left?Qt::AlignLeft:Qt::AlignRight)|Qt::AlignVCenter);text->setProperty("preferenceReadoutText",!left);}if(text->property("visualRole")!="technical")Ui::role(text,"secondary");}
   }
   if(field->property("preferenceRowInset").toBool())continue;if(field->findChild<QFormLayout*>())continue;
@@ -1111,8 +1113,8 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // No title: the header navigation already names the page.
  
  auto* navigation=new QListWidget(rail);settingsNavigation_=navigation;navigation->setObjectName("settingsNavigation");navigation->setAccessibleName(putgd::strings::settings::settings_window::settings_categories());navigation->setFrameShape(QFrame::NoFrame);navigation->setItemDelegate(new Ui::NavigationDelegate(navigation));navigation->setMouseTracking(true);navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);navigation->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);navigation->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);navigation->setResizeMode(QListView::Adjust);
- // Seven rows by key; a name too wide at large text wraps rather than eliding or widening the rail.
- const QHash<QString,QString> glyphs{{"General","preferences"},{"Capture","region"},{"Output","save"},{"Text","redact"},{"Shortcuts","shortcuts"},{"Advanced","settings"},{"Errors","alert"}};
+ // Rows by key; a name too wide at large text wraps rather than eliding or widening the rail.
+ const QHash<QString,QString> glyphs{{"General","preferences"},{"Capture","region"},{"Output","save"},{"Shorteners","open-external"},{"Text","redact"},{"Shortcuts","shortcuts"},{"Advanced","settings"},{"Errors","alert"}};
  for(const auto& key:pageKeys()){auto* item=new QListWidgetItem(Ui::icon(glyphs.value(key)),pageName(key),navigation);item->setData(Qt::UserRole,key);item->setData(Ui::NavigationDelegate::WrapLabelRole,true);}
  // The list takes the rail's height and scrolls when it can't fit (as History's sidebar
  // does), so the window's minimum height never grows with the rows.
@@ -1122,15 +1124,15 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  tabs_->tabBar()->setFocusPolicy(Qt::NoFocus);tabs_->setFocusPolicy(Qt::NoFocus);tabs_->setDocumentMode(true);layout->addWidget(tabs_,1);
  connect(navigation,&QListWidget::currentRowChanged,tabs_,[this](int row){if(row>=0)tabs_->setCurrentIndex(row);});connect(tabs_,&QTabWidget::currentChanged,this,[this](int index){clearCompletedFeedback();if(pageKeyAt(index)==QLatin1String("Text"))maybeRecheckOrtOnTextPage();});connect(tabs_,&QTabWidget::currentChanged,navigation,[navigation](int index){const QSignalBlocker block(navigation);navigation->setCurrentRow(index);});
  // Hidden on purpose (CompactPageHeading); kept true for agents and accessibility.
- const QHash<QString,QString> pageIntros{{"General",putgd::strings::settings::settings_window::startup_notifications_appearance_updates()},{"Capture",putgd::strings::settings::settings_window::region_selection_capture_delay_scrolling()},{"Output",putgd::strings::settings::settings_window::where_captures_go_sharing_local()},{"Text",putgd::strings::settings::settings_window::text_recognition_languages_your_redaction()},{"Shortcuts",putgd::strings::settings::settings_window::global_shortcuts_captures_uploads()},{"Advanced",putgd::strings::settings::settings_window::limits_history_retention_diagnostics_configuration()}};
+ const QHash<QString,QString> pageIntros{{"Shorteners",strings::settings::shorteners::intro()},{"General",putgd::strings::settings::settings_window::startup_notifications_appearance_updates()},{"Capture",putgd::strings::settings::settings_window::region_selection_capture_delay_scrolling()},{"Output",putgd::strings::settings::settings_window::where_captures_go_sharing_local()},{"Text",putgd::strings::settings::settings_window::text_recognition_languages_your_redaction()},{"Shortcuts",putgd::strings::settings::settings_window::global_shortcuts_captures_uploads()},{"Advanced",putgd::strings::settings::settings_window::limits_history_retention_diagnostics_configuration()}};
  // Pages keep their keys in object names (settingsPageHeadingShortcuts, settingsPageHeadingOutput)
  // and in the hidden tab bar's text, so "&" never reaches either; only the visible heading and rail name differ.
  QHash<QString,QHBoxLayout*> pageTitles;
  auto scrollPage=[&](const QString& title){auto* body=new Ui::Surface("preferencePage");auto* box=new QVBoxLayout(body);box->setContentsMargins(space(Space::xxl),qMin(Ui::pageHeaderTop(),space(Space::l)),space(Space::xxl),space(Space::xl));box->setSpacing(space(Space::xxl));box->setAlignment(Qt::AlignTop);auto* header=new QWidget(body);header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Maximum);auto* headerBox=new QVBoxLayout(header);headerBox->setContentsMargins(0,0,0,0);headerBox->setSpacing(space(Space::s));auto* heading=new QLabel(pageName(title),header);Ui::role(heading,"title");heading->setMinimumHeight(Ui::scaled(Ui::Metric::control));heading->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);auto* titleRow=pageTitles[title]=new QHBoxLayout;titleRow->setContentsMargins(0,0,0,0);titleRow->setSpacing(space(Space::l));titleRow->addWidget(heading,1,Qt::AlignVCenter);headerBox->addLayout(titleRow);auto* intro=new QLabel(pageIntros.value(title),header);intro->setWordWrap(true);Ui::role(intro,"muted");headerBox->addWidget(intro);addPreferenceWidget(box,header);auto* scroll=new QScrollArea;scroll->setWidgetResizable(true);scroll->setFrameShape(QFrame::NoFrame);scroll->setWidget(body);heading->setObjectName("settingsPageHeading"+title);intro->setObjectName("settingsPageDescription"+title);new CompactPageHeading(scroll,heading,intro,false,title=="Shortcuts"?space(Space::s):-1);Ui::responsiveColumns(titleRow,scroll->viewport(),400);scroll->setProperty(kPageKey,title);tabs_->addTab(scroll,title);return box;};
- auto* general=scrollPage("General");auto* capture=scrollPage("Capture");auto* output=scrollPage("Output");auto* textPage=scrollPage("Text");auto* shortcutsPage=scrollPage("Shortcuts");auto* advancedPage=scrollPage("Advanced");
+ auto* general=scrollPage("General");auto* capture=scrollPage("Capture");auto* output=scrollPage("Output");auto* shortenersPage=scrollPage("Shorteners");auto* textPage=scrollPage("Text");auto* shortcutsPage=scrollPage("Shortcuts");auto* advancedPage=scrollPage("Advanced");
  // #1753: the Error log, a page of its own after Advanced.
  errorLogPage_=new ErrorLogPage(settings_,this);errorLogPage_->setProperty(kPageKey,QStringLiteral("Errors"));tabs_->addTab(errorLogPage_,"Errors");
- const auto preferencePages={general,capture,output,textPage,shortcutsPage,advancedPage};
+ const auto preferencePages={general,capture,output,shortenersPage,textPage,shortcutsPage,advancedPage};
  connect(errorLogPage_,&ErrorLogPage::destinationRequested,this,&SettingsWindow::destinationSettingsRequested);
  connect(errorLogPage_,&ErrorLogPage::historyRequested,this,&SettingsWindow::historyItemRequested);
  connect(errorLogPage_,&ErrorLogPage::unresolvedChanged,navigation,[navigation](int open){QListWidgetItem* item=nullptr;for(int row=0;row<navigation->count()&&!item;++row)if(navigation->item(row)->data(Qt::UserRole)=="Errors")item=navigation->item(row);if(!item)return;item->setData(Ui::NavigationDelegate::TrailingRole,open>0?QString::number(open):QString{});item->setData(Qt::AccessibleDescriptionRole,open>0?putgd::strings::settings::settings_window::open_open(open):QString{});});
@@ -1138,7 +1140,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  if(const int open=settings_.errorLog()["unresolved"].toInt();open>0)emit errorLogPage_->unresolvedChanged(open);
  navigation->setCurrentRow(0);
  QList<QFormLayout*> preferenceForms;
- auto section=[&](QVBoxLayout* box,const QString& heading,const QString& description=QString{}){if(box==general||box==capture||box==output||box==textPage||box==advancedPage){auto* form=PreferenceRows::card(box,heading,description);preferenceForms.append(form);return form;}auto* card=Ui::card(heading,description,this);card->layout()->setSizeConstraint(QLayout::SetMinimumSize);box->addWidget(card);auto* form=new QFormLayout;Ui::styleForm(form);qobject_cast<QVBoxLayout*>(card->layout())->addLayout(form);return form;};
+ auto section=[&](QVBoxLayout* box,const QString& heading,const QString& description=QString{}){if(box==general||box==capture||box==output||box==shortenersPage||box==textPage||box==advancedPage){auto* form=PreferenceRows::card(box,heading,description);preferenceForms.append(form);return form;}auto* card=Ui::card(heading,description,this);card->layout()->setSizeConstraint(QLayout::SetMinimumSize);box->addWidget(card);auto* form=new QFormLayout;Ui::styleForm(form);qobject_cast<QVBoxLayout*>(card->layout())->addLayout(form);return form;};
  auto bind=[&](QWidget* widget,const QString& path){widget->setProperty("configPath",path);};
  auto setting=[&](QFormLayout* form,const QString& label,QWidget* control,const QString& path,const QString& hint=QString{},const QString& unit=QString{}){
   if(!qobject_cast<QCheckBox*>(control))control->setAccessibleName(label);if(qobject_cast<QLineEdit*>(control)||qobject_cast<QComboBox*>(control)||qobject_cast<QAbstractSpinBox*>(control))control->setMinimumHeight(Ui::scaled(Ui::Metric::control));if(qobject_cast<QLineEdit*>(control))control->setMaximumWidth(Ui::scaled(480));if(qobject_cast<QAbstractSpinBox*>(control))control->setMaximumWidth(qMax(Ui::scaled(120),control->minimumSizeHint().width()));bind(control,path);const bool separateHints=form->property("separateFieldHints").toBool();QLabel* fieldHint=nullptr;auto* wrapper=new FormRow;wrapper->setProperty("preferenceCaption",label);wrapper->setProperty("visualRole","settingRow");auto* column=new QVBoxLayout(wrapper);column->setSizeConstraint(QLayout::SetMinimumSize);column->setContentsMargins(0,0,0,separateHints?space(Space::s):0);column->setSpacing(space(Space::xs));auto* row=new QHBoxLayout;row->setContentsMargins(0,0,0,0);row->setSpacing(space(Space::s));if(unit.isEmpty()){row->addWidget(control,1);if(qobject_cast<QLineEdit*>(control))row->setAlignment(control,Qt::AlignLeft|Qt::AlignVCenter);}
@@ -1149,6 +1151,11 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
    form->addRow(wrapper);check->setAccessibleName(check->text());if(!help.isEmpty()&&!routine&&control->objectName()!="debugLogging")row->addWidget(Ui::helpButton(check->text(),help,control,wrapper),0,Qt::AlignLeft);check->setAccessibleDescription(help.isEmpty()?hint:help+(hint.isEmpty()?QString{}:" "+hint));check->setProperty("settingDescription",check->accessibleDescription());row->setStretchFactor(check,0);row->addStretch(1);
   }else form->addRow(Ui::settingLabel(label,routine?QString{}:help,control,this),wrapper);if(routine){control->setToolTip(help);control->setAccessibleDescription(help);control->setProperty("settingDescription",help);}if(help.isEmpty()){const auto description=qobject_cast<QCheckBox*>(control)?label+(hint.isEmpty()?QString{}:". "+hint):hint;control->setAccessibleDescription(description);control->setProperty("settingDescription",description);}if(fieldHint)form->addRow(static_cast<QWidget*>(nullptr),fieldHint);return wrapper;
  };
+ auto* savedShorteners=section(shortenersPage,strings::settings::shorteners::saved(),strings::settings::shorteners::intro());
+ auto* shortenerForm=section(shortenersPage,strings::settings::shorteners::edit());
+ shortenersPanel_=new ShortenersPanel(settings_,
+  [this](const QJsonArray& defs,const QString& removed,std::function<void(Result)> done){saveShorteners(defs,removed,std::move(done));},
+  savedShorteners,shortenerForm,[&](QFormLayout* form,const QString& label,QWidget* control,const QString& hint){return setting(form,label,control,{},hint);},this);
  auto* preferences=section(general,putgd::strings::settings::settings_window::startup_notifications());
  login_=new PreferenceCheck(putgd::strings::settings::settings_window::launch_at_login());login_->setObjectName("launchAtLogin");setting(preferences,putgd::strings::settings::settings_window::startup(),login_,"/preferences/launchAtLogin");
  unlockAtStartup_=new PreferenceCheck(putgd::strings::settings::settings_window::unlock_saved_credentials_when_put());unlockAtStartup_->setObjectName("unlockCredentialsAtStartup");setting(preferences,putgd::strings::settings::settings_window::credentials_card(),unlockAtStartup_,"/preferences/unlockCredentialsAtStartup");
@@ -2132,6 +2139,19 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  connect(storePassword,&QPushButton::clicked,this,[this]{if(!admitSetup())return;const auto reference="putgd/proton/link/"+QUuid::createUuid().toString(QUuid::Id128);auto value=protonPassword_->text();beginSetup("storeSharePassword",{{"password",value},{"reference",reference}});value.fill(QChar{});});connect(clearPassword,&QPushButton::clicked,this,[this]{auto profiles=draft_["profiles"].toArray();if(profileIndex_<0||profileIndex_>=profiles.size())return;auto p=profiles[profileIndex_].toObject();auto s=p["settings"].toObject();s["sharePasswordReference"]=QJsonValue::Null;p["settings"]=s;profiles[profileIndex_]=p;draft_["profiles"]=profiles;queueEdit(protonShare_,"/profiles/{profile}/settings");});
  auto formRow=[this](QWidget* field)->QWidget*{return errors_.contains(field)?errors_[field]->parentWidget():field;};
  const auto relabel=[](QFormLayout* form,QWidget* row,const QString& text){auto* holder=PreferenceRows::labelFor(form,row);if(auto* label=holder?holder->findChild<QLabel*>():nullptr)label->setText(text);};
+ auto* publicLinks=PreferenceRows::card(pageLayout,strings::settings::shorteners::card());
+ shortenerSection_=PreferenceRows::sectionFor(publicLinks);
+ shortener_=choices(this,"destinationShortener",{});
+ setting(publicLinks,strings::settings::shorteners::choice(),shortener_,{},strings::settings::shorteners::hint());
+ connect(shortener_,&QComboBox::activated,this,[this]{
+  if(loading_||profileIndex_<0)return;
+  auto profiles=draft_["profiles"].toArray();if(profileIndex_>=profiles.size())return;
+  auto profile=profiles[profileIndex_].toObject();
+  const auto id=shortener_->currentData().toString();
+  if(id.isEmpty())profile.remove("shortener");else profile["shortener"]=id;
+  profiles[profileIndex_]=profile;draft_["profiles"]=profiles;
+  dirty();queueEdit(shortener_,"/profiles/{profile}/shortener");emit viewStateChanged();
+ });
  // #2079: Encrypted links, after Credentials: Test upload and link there decides whether it's offered.
  auto* encryptForm=PreferenceRows::card(pageLayout,putgd::strings::settings::settings_window::encrypted_links(),putgd::strings::settings::settings_window::encrypts_uploads_on_computer_only());
  encryptForm->parentWidget()->setObjectName("encryptedLinksSection");encryptSection_=PreferenceRows::sectionFor(encryptForm);
@@ -2273,10 +2293,11 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // Keep each existing field as the form's row, so autosave and row visibility keep their identities.
  auto privacyRow=updatesForm->takeRow(privacy);auto privacyNote=updatesForm->takeRow(privacyText);delete privacyRow.fieldItem;delete privacyNote.fieldItem;updatesForm->addRow(privacy);updatesForm->addRow(privacyText);
  for(auto* form:preferenceForms)PreferenceRows::box(form);
+ shortenersPanel_->refresh();
  // One label column across Settings, measured from the captions that sit in it, so values stay at
  // one x when you move between pages.
  PreferenceRows::alignChoices(tabs_);
- for(auto* box:preferencePages){box->setSizeConstraint(QLayout::SetMinimumSize);auto* body=box->parentWidget();auto* scroll=qobject_cast<QScrollArea*>(body->parentWidget()->parentWidget());auto* column=new FormRow;column->setObjectName(box==general?"generalPreferenceColumn":box==capture?"capturePreferenceColumn":box==output?"outputPreferenceColumn":box==textPage?"textPreferenceColumn":box==shortcutsPage?"shortcutsPreferenceColumn":"advancedPreferenceColumn");auto* centered=new QVBoxLayout(column);centered->setContentsMargins(0,0,0,0);centered->setSpacing(0);
+ for(auto* box:preferencePages){box->setSizeConstraint(QLayout::SetMinimumSize);auto* body=box->parentWidget();auto* scroll=qobject_cast<QScrollArea*>(body->parentWidget()->parentWidget());auto* column=new FormRow;column->setObjectName(box==general?"generalPreferenceColumn":box==capture?"capturePreferenceColumn":box==output?"outputPreferenceColumn":box==shortenersPage?"shortenersPreferenceColumn":box==textPage?"textPreferenceColumn":box==shortcutsPage?"shortcutsPreferenceColumn":"advancedPreferenceColumn");auto* centered=new QVBoxLayout(column);centered->setContentsMargins(0,0,0,0);centered->setSpacing(0);
   // The page header spans the content; its sections flow into one column, or two on a wide window
   // (Ui::CardColumns), in their reading order. Hotkeys has one section that splits by itself.
   auto* sections=new FormRow;sections->setObjectName(column->objectName().replace("PreferenceColumn","PreferenceSections"));sections->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Minimum);auto* flow=new Ui::CardColumns(sections);flow->setSpacing(space(Space::xxl));
@@ -2986,7 +3007,7 @@ QJsonObject SettingsWindow::editedProfile()const{auto profiles=draft_["profiles"
   // #1678: what the R2 form shows; the endpoint, region and addressing come from r2::s3Settings().
   QJsonObject r2;for(const auto& key:r2::settingKeys())if(s3_.contains(key)){auto* field=s3_.value(key);if(key.endsWith("Ms")||key.startsWith("lowSpeed"))r2[key]=connectionValue(key,inputText(field));else if(key=="publicUrlBase"&&field->text().isEmpty())r2[key]=QJsonValue::Null;else r2[key]=field->text();}
   r2["accountId"]=r2AccountId_->text();r2["jurisdiction"]=r2Jurisdiction_->currentData().toString();r2["linkMode"]=b2LinkMode_->currentData().toString();r2["linkValidityDays"]=b2LinkDays_->value();s=r2;
- }else if(p["provider"]=="backblaze-b2"){for(const auto& key:b2SharedKeys()){auto* field=s3_.value(key);if(key.endsWith("Ms"))s[key]=ByteSize::fromDecimal(inputText(field),1000);else if(key=="publicUrlBase"&&field->text().isEmpty())s[key]=QJsonValue::Null;else s[key]=field->text();}s["linkMode"]=b2LinkMode_->currentData().toString();s["linkValidityDays"]=b2LinkDays_->value();if(s["linkMode"]=="authorized")s["publicUrlBase"]=QJsonValue::Null;}else if(p["provider"]==gcs::providerId){for(const auto& key:gcs::sharedSettingKeys()){auto* field=s3_.value(key);if(key.endsWith("Ms"))s[key]=ByteSize::fromDecimal(inputText(field),1000);else if(key=="publicUrlBase"&&field->text().isEmpty())s[key]=QJsonValue::Null;else s[key]=field->text();}if(!s["apiUrl"].isString()||s["apiUrl"].toString().isEmpty())s["apiUrl"]=gcs::defaults()["apiUrl"];s["linkMode"]=b2LinkMode_->currentData().toString();s["linkValidityDays"]=b2LinkDays_->value();s["storageClass"]=gcsStorageClass_->currentData().toString();}else if(p["provider"]==CustomUploaderPanel::provider()){s=uploader_->settings();}else if(dav::isDav(p["provider"].toString())){s=dav_->settings();}else if(p["provider"]==SftpPanel::provider()){s=sftpPanel_->settings();}else if(p["provider"]==gdrive::providerId){s=gdrivePanel_->settings();}else if(p["provider"]==dropbox::providerId){s=dropboxPanel_->settings();}else if(UguuPanel::handles(p["provider"].toString())){s=uguuPanel_->settings();}else if(ImgurPanel::handles(p["provider"].toString())){s=imgurPanel_->settings();}else if(CatboxPanel::handles(p["provider"].toString())){s=catboxPanel_->settings();}else {auto parsed=QJsonDocument::fromJson(providerJson_->toPlainText().toUtf8());if(parsed.isObject())s=parsed.object();else s={{"invalidJson",true}};}p["settings"]=s;p["credentials"]=QJsonObject{{"mode",credentialMode_->currentData().toString()},{"reference",credentialMode_->currentData().toString()=="session"?QJsonValue(QJsonValue::Null):QJsonValue(reference_->text().isEmpty()&&p["provider"]==SftpPanel::provider()?"putgd/sftp/"+p["id"].toString():reference_->text())}};if(encryptPanel_)p=encryptPanel_->apply(p);return p;}
+ }else if(p["provider"]=="backblaze-b2"){for(const auto& key:b2SharedKeys()){auto* field=s3_.value(key);if(key.endsWith("Ms"))s[key]=ByteSize::fromDecimal(inputText(field),1000);else if(key=="publicUrlBase"&&field->text().isEmpty())s[key]=QJsonValue::Null;else s[key]=field->text();}s["linkMode"]=b2LinkMode_->currentData().toString();s["linkValidityDays"]=b2LinkDays_->value();if(s["linkMode"]=="authorized")s["publicUrlBase"]=QJsonValue::Null;}else if(p["provider"]==gcs::providerId){for(const auto& key:gcs::sharedSettingKeys()){auto* field=s3_.value(key);if(key.endsWith("Ms"))s[key]=ByteSize::fromDecimal(inputText(field),1000);else if(key=="publicUrlBase"&&field->text().isEmpty())s[key]=QJsonValue::Null;else s[key]=field->text();}if(!s["apiUrl"].isString()||s["apiUrl"].toString().isEmpty())s["apiUrl"]=gcs::defaults()["apiUrl"];s["linkMode"]=b2LinkMode_->currentData().toString();s["linkValidityDays"]=b2LinkDays_->value();s["storageClass"]=gcsStorageClass_->currentData().toString();}else if(p["provider"]==CustomUploaderPanel::provider()){s=uploader_->settings();}else if(dav::isDav(p["provider"].toString())){s=dav_->settings();}else if(p["provider"]==SftpPanel::provider()){s=sftpPanel_->settings();}else if(p["provider"]==gdrive::providerId){s=gdrivePanel_->settings();}else if(p["provider"]==dropbox::providerId){s=dropboxPanel_->settings();}else if(UguuPanel::handles(p["provider"].toString())){s=uguuPanel_->settings();}else if(ImgurPanel::handles(p["provider"].toString())){s=imgurPanel_->settings();}else if(CatboxPanel::handles(p["provider"].toString())){s=catboxPanel_->settings();}else {auto parsed=QJsonDocument::fromJson(providerJson_->toPlainText().toUtf8());if(parsed.isObject())s=parsed.object();else s={{"invalidJson",true}};}p["settings"]=s;p["credentials"]=QJsonObject{{"mode",credentialMode_->currentData().toString()},{"reference",credentialMode_->currentData().toString()=="session"?QJsonValue(QJsonValue::Null):QJsonValue(reference_->text().isEmpty()&&p["provider"]==SftpPanel::provider()?"putgd/sftp/"+p["id"].toString():reference_->text())}};if(encryptPanel_)p=encryptPanel_->apply(p);if(!shorteners::eligible(p))p.remove("shortener");return p;}
 void SettingsWindow::storeProfile(){
  auto profiles=draft_["profiles"].toArray();if(profileIndex_<0||profileIndex_>=profiles.size())return;
  while(profileEditors_.size()<profiles.size())profileEditors_.append(QJsonValue::Null);
@@ -3960,7 +3981,7 @@ QJsonObject SettingsWindow::applyOperation(QJsonObject doc,const SaveOperation& 
    QJsonValue profile=profiles[index];auto values=sendableValues(op,doc,nullptr);
    if(!op.probing.isEmpty())for(auto it=values.begin();it!=values.end();)if(fieldGroup(it.key(),op.profile["provider"].toString()).join('+')!=op.probing.first())it=values.erase(it);else ++it;
    for(auto it=values.cbegin();it!=values.cend();++it)profile=withValue(profile,pathParts(it.key()),0,it.value());
-   auto object=profile.toObject();object["id"]=op.id;profiles[index]=object;
+   auto object=profile.toObject();object["id"]=op.id;if(!shorteners::eligible(object))object.remove("shortener");profiles[index]=object;
   }
   doc["profiles"]=profiles;return doc;
  }
@@ -4095,9 +4116,9 @@ void SettingsWindow::revealAndFocus(QWidget* target){
 void SettingsWindow::showLocalCopySettings(){
  showPage("Output");revealAndFocus(keep_);
 }
-const QStringList& SettingsWindow::pageKeys(){static const QStringList keys{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"};return keys;}
+const QStringList& SettingsWindow::pageKeys(){static const QStringList keys{"General","Capture","Output","Shorteners","Text","Shortcuts","Advanced","Errors"};return keys;}
 // Every page names itself here, so a page's visible name is never its key.
-QString SettingsWindow::pageName(const QString& key){static const QHash<QString,QString> names{{"General",putgd::strings::settings::settings_window::page_general()},{"Capture",putgd::strings::settings::settings_window::page_capture()},{"Output",putgd::strings::settings::settings_window::save_share()},{"Text",putgd::strings::settings::settings_window::page_text()},{"Shortcuts",putgd::strings::settings::settings_window::hotkeys()},{"Advanced",putgd::strings::settings::settings_window::page_advanced()},{"Errors",putgd::strings::settings::settings_window::error_log()}};return names.value(key);}
+QString SettingsWindow::pageName(const QString& key){static const QHash<QString,QString> names{{"Shorteners",strings::settings::shorteners::title()},{"General",putgd::strings::settings::settings_window::page_general()},{"Capture",putgd::strings::settings::settings_window::page_capture()},{"Output",putgd::strings::settings::settings_window::save_share()},{"Text",putgd::strings::settings::settings_window::page_text()},{"Shortcuts",putgd::strings::settings::settings_window::hotkeys()},{"Advanced",putgd::strings::settings::settings_window::page_advanced()},{"Errors",putgd::strings::settings::settings_window::error_log()}};return names.value(key);}
 // Pages are found by the key each page widget carries, never by tab or rail text, so wording a page differently can't lose it.
 QString SettingsWindow::pageKeyAt(int index)const{auto* page=index>=0?tabs_->widget(index):nullptr;return page?page->property(kPageKey).toString():QString{};}
 int SettingsWindow::pageIndex(const QString& key)const{for(int i=0;i<tabs_->count();++i)if(pageKeyAt(i)==key)return i;return -1;}
@@ -4325,7 +4346,52 @@ bool SettingsWindow::flushAutosave(){
  if(autosaveBlocked_||conflict_)return true;
  drainSaves();return !saving_;
 }
-// The one place a save is sent: after a reply, when setup or a connection test ends, on Retry
+// The shortener form has an explicit Save. Serialize it with autosaves and apply
+// only its fields to the accepted document, never a destination's unsaved inputs.
+void SettingsWindow::saveShorteners(const QJsonArray& defs,const QString& removed,std::function<void(Result)> done){
+ if(conflict_||resetting_||autosaveBlocked_||baseRevision_!=settings_.revision()){
+  done({{"config_conflict",conflictMessage(),{}}});return;
+ }
+ if(saving_||setupAccepting_||!setupJobs_.isEmpty()){
+  saveWaiters_.append([this,defs,removed,done=std::move(done)](Error error){
+   if(error)done({error});else saveShorteners(defs,removed,done);
+  });
+  return;
+ }
+ const auto apply=[defs,removed](QJsonObject& doc){
+  doc["shorteners"]=defs;
+  if(removed.isEmpty())return;
+  auto profiles=doc.value("profiles").toArray();
+  for(auto value:profiles){
+   auto profile=value.toObject();
+   if(profile.value("shortener")==removed){profile.remove("shortener");value=profile;}
+  }
+  doc["profiles"]=profiles;
+ };
+ auto doc=acceptedDocument();apply(doc);
+ saving_=true;sending_={};sending_.key="/shorteners";emit viewStateChanged();
+ settings_.saveAsync(doc,observed_,[guard=QPointer<SettingsWindow>(this),apply,removed,done=std::move(done)](Result result){
+  if(!guard)return;
+  auto& w=*guard;
+  w.saving_=false;w.sending_={};
+  if(result){
+   w.baseRevision_=w.settings_.revision();w.baseDocument_=w.settings_.document();
+   w.observed_=w.settings_.metadata()["observedRevision"].toString();
+   apply(w.draft_);
+   if(w.restoredDraft_&&!w.restoredBase_.isEmpty())apply(w.restoredBase_);
+   for(auto& op:w.saveQueue_)if(!removed.isEmpty()&&op.kind==SaveOperation::Kind::Fields){
+    if(op.profile.value("shortener")==removed)op.profile.remove("shortener");
+    if(op.values.value("shortener")==removed)op.values["shortener"]=QJsonValue::Undefined;
+    auto whole=op.values.value(QString()).toObject();
+    if(whole.value("shortener")==removed){whole.remove("shortener");op.values[QString()]=whole;}
+   }
+   w.loadEncryptPanel(true);
+  }
+  done(result);
+  if(guard)w.drainSaves();
+ });
+}
+// The one place an autosave is sent: after a reply, when setup or a connection test ends, on Retry
 // saving, and whenever an edit is queued while nothing is in flight.
 void SettingsWindow::drainSaves(){
  if(saving_||autosaveBlocked_||conflict_||resetting_||setupAccepting_||!setupJobs_.isEmpty())return;
@@ -5520,7 +5586,7 @@ void SettingsWindow::updateSetupButton(){
  if(gdrivePanel_)gdrivePanel_->setBusy(busy);
  if(dropboxPanel_)dropboxPanel_->setBusy(busy);
  allowControl(findControl<QPushButton*>("inspectProtonAccount"),!protonAccountUid_.isEmpty());
- if(!busy&&typingPause_&&!saveQueue_.isEmpty()&&!conflict_&&!resetting_)drainSaves();
+ if(!busy&&typingPause_&&(!saveQueue_.isEmpty()||!saveWaiters_.isEmpty())&&!conflict_&&!resetting_)drainSaves();
  profile_->setEnabled(!busy);findControl<QPushButton*>("addS3Destination")->setEnabled(!busy);findControl<QPushButton*>("removeDestination")->setEnabled(!busy);findControl<QPushButton*>("importDevelopmentS3")->setEnabled(!busy);
  updateStoreButtons();
  const bool pending=std::any_of(setupJobs_.cbegin(),setupJobs_.cend(),[](const QJsonValue& value){return value.toObject()["kind"]=="testDestination";});
@@ -5772,7 +5838,7 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
   else if(auto* spin=qobject_cast<QAbstractSpinBox*>(control))shown["value"]=spin->text();
   else if(auto* lines=qobject_cast<QPlainTextEdit*>(control))shown["lines"]=int(lines->toPlainText().split('\n',Qt::SkipEmptyParts).size());
   else if(auto* button=qobject_cast<QPushButton*>(control))shown["value"]=button->text();
-  else if(auto* line=qobject_cast<QLineEdit*>(control))shown["value"]=line->text();
+  else if(auto* line=qobject_cast<QLineEdit*>(control)){if(line->echoMode()==QLineEdit::Normal)shown["value"]=line->text();}
   else if(auto* check=qobject_cast<QCheckBox*>(control))shown["checked"]=check->isChecked();
   else if(auto* tool=qobject_cast<QToolButton*>(control);tool&&kind=="disclosure")shown["open"]=tool->isChecked();
   // A row that is itself a line of text (a status line) is its own note.
@@ -5810,7 +5876,7 @@ void SettingsWindow::settingsPageCommand(const QJsonObject& params,std::function
    }
    if(row->findChild<QFormLayout*>()){for(auto* nested:row->findChildren<QFormLayout*>())if(nested->parentWidget()&&nested->parentWidget()->isVisibleTo(scroll))readForm(nested,nested->parentWidget()->objectName(),rows);continue;}
    // Spacers (Hotkeys' group gaps) have nothing to read.
-   const auto shown=describeRow(row,in);if(shown["kind"]=="note"&&shown["label"].toString().isEmpty()&&!shown.contains("notes"))continue;
+   const auto shown=describeRow(row,in);if(shown["kind"]=="note"&&shown["label"].toString().isEmpty()&&!shown.contains("notes")&&!shown.contains("buttons"))continue;
    rows.append(shown);
   }
  };
@@ -5928,6 +5994,17 @@ void SettingsWindow::loadEncryptPanel(bool edited){
  encryptPanel_->load(profile,status,false,edited);
  // #2145: no card where the destination can never encrypt; on SFTP it comes and goes with the Link address.
  if(encryptSection_)encryptSection_->setVisible(encryptPanel_->shown());
+ if(shortener_){
+  const QSignalBlocker block(shortener_);
+  shortenerSection_->setVisible(shorteners::eligible(profile));
+  shortener_->clear();shortener_->addItem(strings::settings::shorteners::none(),QString{});
+  for(const auto& value:draft_.value("shorteners").toArray()){
+   const auto def=value.toObject();shortener_->addItem(def["label"].toString(),def["id"].toString());
+  }
+  shortener_->setEnabled(shortener_->count()>1);
+  shortener_->setCurrentIndex(qMax(0,shortener_->findData(profile["shortener"].toString())));
+  if(auto* hint=findControl<QLabel*>("destinationShortenerHint"))hint->setText(shortener_->count()>1?strings::settings::shorteners::hint():strings::settings::shorteners::empty());
+ }
  loading_=previous;
 }
 // ui.encryptedLinks (#2079): inspect the Encrypted links card, change its mode or unlock its passphrase.

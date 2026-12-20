@@ -1271,3 +1271,15 @@ context = "Error message (diagnostics_reveal_unsupported) outside Linux."
 text = "%{summary} %{message}"
 params = {summary = "string", message = "string"}
 context = "Notification. A provider's full message follows a failure summary when there is no short reason."
+
+[tray.shorteners.fallback]
+text = "Couldn’t shorten a link. The original is in History."
+context = "Upload notification · fallback."
+
+[tray.shorteners.single]
+text = "Couldn’t shorten the link. Copied the original."
+context = "Upload notification for one file when shortening failed and the original was copied."
+
+[tray.shorteners.limit]
+text = "The shortener’s usage limit was reached."
+context = "Upload notification · limit."

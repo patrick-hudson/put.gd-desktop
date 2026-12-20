@@ -223,6 +223,11 @@ class Handler(BaseHTTPRequestHandler):
         self.php, self.cut = False, None  # one connection serves several requests
         parsed = urllib.parse.urlsplit(self.path)
         parts = parsed.path.strip('/').split('/')
+        if parsed.path == '/rest/v3/short-urls':
+            self.record('check-shortener')
+            if self.headers.get('X-Api-Key') != TOKEN:
+                return self.reply(401, {})
+            return self.reply(200, {'shortUrls': {}})
         if parsed.path == '/__state':
             with lock:
                 return self.reply(200, state)
@@ -290,6 +295,14 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 barriers.setdefault(name, threading.Event()).set()
             return self.reply(200, {})
+        if self.path == '/rest/v3/short-urls':
+            value = json.loads(self.body())
+            if self.headers.get('X-Api-Key') != TOKEN:
+                return self.reply(401, {})
+            self.record('shorten', {'target': value['longUrl']})
+            rule = self.rule('shorten')
+            self.cut = rule.get('cut')
+            return self.reply(rule.get('status', 201), {'shortUrl': self.origin() + '/' + rule.get('path', 'tiny')})
         if self.path.startswith('/upload/'):
             early = self.early()
             if early:

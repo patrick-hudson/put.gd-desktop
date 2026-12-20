@@ -1,6 +1,7 @@
 #include "core/AnnotationDefaults.h"
 #include "core/ByteSize.h"
 #include "Settings.h"
+#include "Shorteners.h"
 #include "RecordingModel.h"
 #include "TextJobProtocol.h"
 #include "UploadNaming.h"
@@ -331,18 +332,37 @@ QJsonObject Settings::developmentTemplate() {
 
 Error Settings::validate(const QJsonObject& original, const ProfileValidator& validateProfile, const CredentialValidator& validateCredentials, bool allowLegacyShortcuts) {
     const auto doc = normalized(original);
-    auto root=doc;root.remove("captureDefaults");
+    auto root=doc;root.remove("captureDefaults");root.remove("shorteners");
     if (!keys(root, {"schemaVersion", "actions", "profiles", "archive", "naming", "limits", "retention", "preferences"}))
         return invalid("/", putgd::strings::core::settings::configuration_has_missing_unsupported_fields());
     if (!integer(doc["schemaVersion"], 1, 1)) return invalid("/schemaVersion", putgd::strings::core::settings::unsupported_configuration_version());
     if (!doc["profiles"].isArray() || doc["profiles"].toArray().size() > 32)
         return invalid("/profiles", putgd::strings::core::settings::profiles_must_be_an_array());
+    QStringList shortenerIds, shortenerNames;
+    const auto definitions = doc["shorteners"].toArray();
+    if ((doc.contains("shorteners") && !doc["shorteners"].isArray()) || definitions.size() > 32)
+        return invalid("/shorteners", strings::core::shorteners::invalid());
+    for (const auto& value : definitions) {
+        const auto def = value.toObject();
+        if (shorteners::retiredHost(def)) return invalid("/shorteners", strings::core::shorteners::retired_host());
+        const auto name = def["label"].toString().trimmed().toCaseFolded();
+        if (!identifier(def["id"]) || !text(def["label"], 1, 128) || !shorteners::valid(def) ||
+            shortenerIds.contains(def["id"].toString()) || shortenerNames.contains(name))
+            return invalid("/shorteners", strings::core::shorteners::invalid());
+        shortenerIds.append(def["id"].toString());
+        shortenerNames.append(name);
+    }
     QStringList profileIds;
     for (const auto& entry : doc["profiles"].toArray()) {
         if (!entry.isObject()) return invalid("/profiles", putgd::strings::core::settings::each_profile_must_be_an());
         const auto profile = entry.toObject();
         QStringList fields{"id", "label", "provider", "settings", "credentials"};
         if (profile.contains("encrypt")) fields.append("encrypt");
+        if (profile.contains("shortener")) {
+            fields.append("shortener");
+            if (!shortenerIds.contains(profile["shortener"].toString()) || !shorteners::eligible(profile))
+                return invalid("/profiles/shortener", strings::core::shorteners::missing());
+        }
         if (profile.contains("otherUploads")) fields.append("otherUploads");
         if (!keys(profile, fields) ||
             !identifier(profile["id"]) || !text(profile["label"], 1, 128) ||
@@ -352,6 +372,9 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         if (profileIds.contains(id)) return invalid("/profiles", putgd::strings::core::settings::profile_identifiers_must_be_unique());
         profileIds.append(id);
         const auto credentials = profile["credentials"].toObject();
+        for (const auto& ref : {credentials, profile["encrypt"].toObject()["passphraseCredentials"].toObject()})
+            if (ref["reference"].toString().startsWith("putgd/shorteners/"))
+                return invalid("/profiles/credentials", strings::core::shorteners::reserved());
         if (!keys(credentials, {"mode", "reference"}) || !choice(credentials["mode"], {"keychain", "session"}) ||
             (credentials["mode"] == "keychain" && !text(credentials["reference"], 1, 256)) ||
             (credentials["mode"] == "session" && !credentials["reference"].isNull()))

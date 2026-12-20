@@ -97,6 +97,11 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
             ('copy_history_link', {'id': 'synthetic-entry', 'format': 'bbcode'}),
             ('copy_history_links', {'ids': ['synthetic-entry'], 'format': 'Markdown'}),
             ('delete_history_uploads', {'ids': [], 'acknowledgement': ''}),
+            ('setup_shortener', {'action': 'test', 'shortener_id': 's', 'expected_revision': 'r', 'definition': {'id': 's', 'token': 'inline'}}),
+            ('setup_shortener', {'action': 'store', 'shortener_id': 's', 'expected_revision': 'r'}),
+            ('setup_shortener', {'action': 'store', 'shortener_id': 's', 'expected_revision': 'r', 'key_file': 'inline'}),
+            ('patch_configuration', {'patch': {'shorteners': [{'apiKey': 'synthetic'}]}, 'expected_revision': 'r'}),
+            ('patch_configuration', {'patch': {'shorteners': [{'signature': 'synthetic'}]}, 'expected_revision': 'r'}),
             ('patch_configuration', {'patch': {'accessKey': 'synthetic'}, 'expected_revision': 'r'}),
             ('patch_configuration', {'patch': {'captureDefaults': {'accessKey': 'synthetic'}}, 'expected_revision': 'r'}),
             ('install_update', {'confirm': True, 'image': '/tmp/x.AppImage'}),
@@ -335,6 +340,39 @@ class CustomUploaderResidentTests(unittest.IsolatedAsyncioTestCase):
             if path.is_file() and path.suffix != '.sxcu' and self.TOKEN.encode() in path.read_bytes():
                 found.append(str(path.relative_to(self.root)))
         return found
+
+    async def test_shortener_draft_uses_a_private_file_without_saving_or_creating_a_link(self):
+        adapter = CliAdapter(self.cli, self.socket)
+        server = create_server(adapter)
+        before = (await adapter.call('settings.get', {}))['result']
+        draft = dict(id='sample', service='shlink', label='Draft', baseUrl=self.base)
+        key = self.root / 'shortener-input'
+        key.write_text(self.TOKEN + '\n')
+        params = dict(action='test', shortener_id='sample', definition=draft, key_file=str(key),
+                      expected_revision=before['metadata']['acceptedRevision'])
+        blocked = dict(params, definition=dict(draft, service='kutt', baseUrl='https://kutt.it'))
+        blocked.pop('key_file')
+        refused = (await server.call_tool('setup_shortener', blocked)).structured_content
+        self.assertIn('https://kutt.to', refused['error']['message'])
+        key.chmod(0o644)
+        refused = (await server.call_tool('setup_shortener', params)).structured_content
+        self.assertEqual(refused['error']['code'], 'shortener_key_file')
+        key.chmod(0o600)
+        started = (await server.call_tool('setup_shortener', params)).structured_content
+        key.unlink()
+        self.assertTrue(started['ok'], started)
+        for _ in range(100):
+            job = (await adapter.call('setup.inspect', {'id': started['result']['setupId']}))['result']
+            if job['state'] != 'running':
+                break
+            await asyncio.sleep(.1)
+        self.assertEqual(job['state'], 'completed', job)
+        self.assertNotIn(self.TOKEN, json.dumps(job))
+        self.assertEqual([e['call'] for e in self.receiver_call('/__state')['events']], ['check-shortener'])
+        after = (await adapter.call('settings.get', {}))['result']
+        self.assertEqual(after['document'], before['document'])
+        self.assertNotIn('sample', after['shortenerStatus'])
+        self.assertEqual(self.files_with_token(), [])
 
     async def test_annotation_defaults_round_trips_through_the_resident(self):
         from jsonschema import Draft202012Validator

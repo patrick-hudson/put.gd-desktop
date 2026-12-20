@@ -2,6 +2,7 @@
 // scripted loopback receiver, and the journal, retry and unknown-outcome behaviour through
 // the real operation and history services. Synthetic token and payloads only.
 #include "fixtures/U2Fixtures.h"
+#include "core/Shorteners.h"
 #include "fixtures/HttpControl.h"
 #include "fixtures/ChildProcesses.h"
 #include "fixtures/Waits.h"
@@ -1234,6 +1235,69 @@ private slots:
             QCOMPARE(item(operations)["status"].toString(), retried);
             QCOMPARE(f.stored(), retried == "removed" ? 0 : 1);
         }
+    }
+    void shorteningPreservesTheReceiptAndNeverCopiesAnEchoedKey() {
+        HttpFixture f;
+        f.reset();
+        ProviderRegistry registry;
+        registry.add("custom-http", std::make_shared<HttpUploaderProvider>(f.credentials));
+        SettingsService settings(f.directory.filePath("config.json"), [&](auto id, auto value) { return registry.validate(id, value); });
+        auto doc = configuration(f);
+        auto profile = doc["profiles"].toArray().first().toObject();
+        profile["shortener"] = "test";
+        const QJsonObject def{{"service", "shlink"}, {"baseUrl", f.base}, {"id", "test"}, {"label", "Test"}};
+        doc["profiles"] = QJsonArray{profile};
+        doc["shorteners"] = QJsonArray{def};
+        QVERIFY(settings.save(doc, {}));
+        class Keys final : public CredentialStore {
+        public:
+            void seed(const QJsonObject& definition) {
+                Credentials value;
+                value.values.insert("token", token);
+                rememberRead("shortener:test", shorteners::reference(definition), value);
+            }
+        } keys;
+        keys.seed(def);
+        Source source;
+        source.payload.kind = "files";
+        source.payload.files = {fixture(f.directory.path(), "note.txt", "synthetic note")};
+        OperationService operations(f.directory.filePath("data"), settings, registry, source);
+        operations.setShortenerCredentials(&keys);
+        HistoryService history(operations);
+        PUTGD_TRY_VERIFY(operations.ready());
+        f.rules({{{"call", "shorten"}}, {{"call", "shorten"}, {"path", token}},
+                 {{"call", "shorten"}, {"cut", "empty"}}, {{"call", "shorten"}, {"status", 429}}});
+        QString first;
+        for (const auto& state : QStringList{"shortened", "unknown", "unknown", "failed"}) {
+            const auto copies = source.copies;
+            QString id;
+            operations.invoke("clipboard", [&](auto error, auto result) { QVERIFY(!error); id = result["operationId"].toString(); });
+            PUTGD_TRY_VERIFY(!id.isEmpty());
+            const auto op = waitOperation(operations, id);
+            QCOMPARE(op.stateName(), QString("completed"));
+            QCOMPARE(op.items.size(), 1);
+            const auto item = op.items.first();
+            QCOMPARE(item.uploadStatus, QString("uploaded"));
+            QCOMPARE(item.shortening["status"].toString(), state);
+            QVERIFY(item.receipt.directUrl.startsWith(f.base + "/f/"));
+            QCOMPARE(f.events("shorten").last().toObject()["target"].toString(), item.receipt.directUrl);
+            const auto expected = state == "shortened" ? f.base + "/tiny" : item.receipt.directUrl;
+            PUTGD_TRY_COMPARE(source.copies, copies + 1);
+            QCOMPARE(source.copied.text, expected);
+            const auto detail = HistoryStore(operations.databasePath()).detail(item.artifact.id);
+            QCOMPARE(detail["link"].toString(), expected);
+            QVERIFY(!QJsonDocument(detail).toJson().contains(token.toUtf8()));
+            if (first.isEmpty()) first = item.artifact.id;
+        }
+        QCOMPARE(f.events("shorten").size(), 4);
+        QJsonObject prepared;
+        history.prepareDelete({first}, [&](Error e, QJsonObject data) { QVERIFY(!e); prepared = data; });
+        PUTGD_TRY_VERIFY(!prepared.isEmpty());
+        QCOMPARE(prepared["targets"].toArray().size(), 1);
+        QVERIFY(prepared["targets"].toArray().first().toObject()["effect"].toString().contains("deletion URL"));
+        history.deleteConfirmed({first}, prepared["acknowledgement"].toString(), [](Error e, QJsonObject) { QVERIFY(!e); });
+        PUTGD_TRY_COMPARE_WITH_TIMEOUT(HistoryStore(operations.databasePath()).detail(first)["remoteStatus"].toString(), QString("removed"), 20000);
+        QCOMPARE(f.stored(), 3);
     }
     void sameNamesAreSeparateUploadsAndHistoryDeletesByReference() {
         HttpFixture f;

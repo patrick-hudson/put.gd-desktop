@@ -675,3 +675,19 @@ context = "putgd-cli --send-version-count failure: network error or a non-2xx an
 [cli.version_count_send.this_build_or_session_does]
 text = "This build or session doesn't send the version count."
 context = "putgd-cli --send-version-count refusal: PUTGD_VERSION_COUNT=OFF or PUTGD_UPDATE_CHECK=OFF at build time, an untagged build, PUTGD_VERSION_COUNT=0 in the environment, or /etc/putgd/version-count-off."
+
+[cli.shorteners.file]
+text = "Read a shortener key from a private file."
+context = "CLI key file · file."
+
+[cli.shorteners.required]
+text = "Use --key-file to store a key or test a draft. Supply the shortener ID and settings revision."
+context = "CLI key file · required."
+
+[cli.shorteners.private_file]
+text = "Choose a private file you own. Only you should be able to read or write it."
+context = "CLI key file · private file."
+
+[cli.shorteners.one_line]
+text = "The file must contain one key of up to 1 KB, without spaces."
+context = "CLI key file · one line."

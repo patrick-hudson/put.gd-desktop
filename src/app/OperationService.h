@@ -24,6 +24,7 @@
 #include "putgd/strings/resident.h"
 namespace putgd {
 using JsonReply=std::function<void(Error,QJsonObject)>;
+class CredentialStore;
 class FalseAlarmReports;
 class UnavailableSource final:public SourceAdapter {
 public:
@@ -183,6 +184,8 @@ public:
  // Tests: the page limit (64 MiB of content).
  void setPageLimitForTesting(qint64 bytes) {pageLimit_=bytes;}
  qint64 pageLimit() const {return pageLimit_;}
+ // Install the resident key cache before accepting uploads. Workers never prompt.
+ void setShortenerCredentials(const CredentialStore* store){shortenerCredentials_=store;}
  // Encrypted links (#2079): the destination's Test check ({state, reason}, DestinationStatus) and
  // its Encrypted links passphrase from the credential cache (empty when not loaded). Both may be
  // called from upload workers. Unset: no destination counts as checked.
@@ -636,6 +639,9 @@ private:
  QJsonObject locations_;
  std::unique_ptr<QLockFile> journalOwner_;
  SettingsService& settings_;
+ const CredentialStore* shortenerCredentials_=nullptr;
+ std::mutex shortenerMutex_;
+ QHash<QString,QJsonObject> shortenersByProfile_;
  void rememberEditorColors(const QStringList&);
  ProviderRegistry& providers_;
  SourceAdapter& source_;

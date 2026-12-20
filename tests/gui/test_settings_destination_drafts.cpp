@@ -1,4 +1,5 @@
 #include "SettingsGuiFixture.h"
+#include "core/Shorteners.h"
 #include "storage/s3/S3Provider.h"
 #include "storage/s3/R2Provider.h"
 #include "storage/s3/R2Settings.h"
@@ -7,12 +8,68 @@
 #include "ui/CustomUploaderPanel.h"
 #include "ui/Ui.h"
 #include <QInputDialog>
+#include <QListWidget>
 #include <QTimer>
 // Removing destinations, restored drafts and checkpoints, routes, and the R2, uploader and help
 // forms: the second half of the destination edits (split from test_settings_destinations.cpp, #2265).
 class SettingsGui:public QObject {
  Q_OBJECT
 private slots:
+ // Saving a shortener while a destination edit is in flight must not lose a
+ // private draft or turn this window's own save into a conflict.
+ void shortenerSavePreservesDestinationDraft(){
+  struct TestStore final:CredentialStore {
+   QList<QJsonObject> erased;
+   void erase(const QString&,const QJsonObject& ref,std::function<void(Error)> reply) override {
+    erased.append(ref);reply({});
+   }
+  } secrets;
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();
+  doc["shorteners"]=QJsonArray{QJsonObject{{"id","team"},{"service","shlink"},{"label","Team"},{"baseUrl","https://short.example"}}};
+  for(int i=0;i<2;++i){auto profile=profiles[i].toObject();profile["shortener"]="team";profiles[i]=profile;}
+  doc["profiles"]=profiles;
+  QVERIFY(service.save(doc,{}));
+  UiSessionFixture fixture(service,secrets);
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="settings.save";};
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* secret=window.findChild<QLineEdit*>("credentialSecretKey");
+  secret->setText("synthetic-pending-input");
+  auto* label=window.findChild<QLineEdit*>("destinationLabel");
+  label->setText("Renamed");QMetaObject::invokeMethod(label,"editingFinished");
+  PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
+  auto* passphrase=window.findChild<QLineEdit*>("encryptedLinksPassphrase");
+  passphrase->setText("synthetic-pending-passphrase");
+  auto* list=window.findChild<QListWidget*>("savedShorteners");
+  QCOMPARE(list->count(),1);list->itemClicked(list->item(0));
+  window.findChild<QLineEdit*>("shortenerLabel")->setText("New name");
+  auto* base=window.findChild<QLineEdit*>("shortenerBase");
+  base->setText("https://new.example");base->textEdited(base->text());
+  window.findChild<QPushButton*>("shortenerSave")->click();
+  QCOMPARE(fixture.client.held.size(),qsizetype(1));
+  QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
+  QVERIFY(fixture.client.release());
+  PUTGD_TRY_VERIFY(service.document()["shorteners"].toArray().first().toObject()["label"]=="New name"&&window.settings()->flushAutosave());
+  const auto saved=service.document()["shorteners"].toArray().first().toObject();
+  const auto oldKey=shorteners::reference(doc["shorteners"].toArray().first().toObject());
+  QCOMPARE(secrets.erased,QList<QJsonObject>{oldKey});
+  QCOMPARE(saved["id"].toString(),QString("team"));
+  QCOMPARE(saved["baseUrl"].toString(),QString("https://new.example"));
+  for(int i=0;i<2;++i)QCOMPARE(service.document()["profiles"].toArray().at(i).toObject()["shortener"].toString(),QString("team"));
+  QCOMPARE(passphrase->text(),QString("synthetic-pending-passphrase"));
+  window.findChild<QPushButton*>("shortenerRemove")->click();
+  PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));
+  QVERIFY(fixture.client.release());
+  PUTGD_TRY_VERIFY(service.document()["shorteners"].toArray().isEmpty()&&window.settings()->flushAutosave());
+  QCOMPARE(secrets.erased,(QList<QJsonObject>{oldKey,shorteners::reference(saved)}));
+  for(int i=0;i<2;++i)QVERIFY(!service.document()["profiles"].toArray().at(i).toObject().contains("shortener"));
+  QCOMPARE(passphrase->text(),QString("synthetic-pending-passphrase"));
+  QCOMPARE(service.document()["profiles"].toArray().first().toObject()["label"].toString(),QString("Renamed"));
+  QVERIFY(!window.settings()->saveViewState()["conflict"].toBool());
+  QCOMPARE(secret->text(),QString("synthetic-pending-input"));
+  QVERIFY(!QJsonDocument(service.document()).toJson().contains("synthetic-pending-input"));
+ }
  // #1762: removing the default destination leaves no unsaved edits behind, so a change made
  // elsewhere afterwards updates the window quietly instead of showing "Settings changed elsewhere".
  // Each file holds routes the form would write differently: actions naming the destination with no

@@ -599,6 +599,14 @@ QString TrayController::copySentence(const QJsonObject& operation) {
   said<<pick(strings::tray::copy::rest(),strings::tray::copy::rest_html(),strings::tray::copy::rest_markdown());
   if(copiedEncrypted&&passphrase)said<<strings::tray::copy::send_passphrase();
  }
+ for(const auto& value:items){
+  const auto result=value.toObject()["shortening"].toObject();
+  if(result["status"]!="failed"&&result["status"]!="unknown")continue;
+  if(copy=="copied"&&items.size()==1&&as==0)said=QStringList{strings::tray::shorteners::single()};
+  else said<<strings::tray::shorteners::fallback();
+  if(result["error"].toObject()["code"]=="shortener_limit")said<<strings::tray::shorteners::limit();
+  break;
+ }
  return said.join(' ');
 }
 void TrayController::collectSplitPart(const QJsonObject& operation) {

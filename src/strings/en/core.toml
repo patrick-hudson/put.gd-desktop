@@ -2422,3 +2422,51 @@ context = "History preview recovery cannot verify the remote object."
 text = "%{reason} %{next_step}"
 params = {reason = "string", next_step = "string"}
 context = "Full error for the inspector and clients. The reason can also stand alone beside a recovery button."
+
+[core.shorteners.isgd]
+text = "is.gd"
+context = "Shortener settings and validation · isgd."
+
+[core.shorteners.vgd]
+text = "v.gd"
+context = "Shortener settings and validation · vgd."
+
+[core.shorteners.bitly]
+text = "Bitly"
+context = "Shortener settings and validation · bitly."
+
+[core.shorteners.tinyurl]
+text = "TinyURL"
+context = "Shortener settings and validation · tinyurl."
+
+[core.shorteners.shortio]
+text = "Short.io"
+context = "Shortener settings and validation · shortio."
+
+[core.shorteners.shlink]
+text = "Shlink"
+context = "Shortener settings and validation · shlink."
+
+[core.shorteners.yourls]
+text = "YOURLS"
+context = "Shortener settings and validation · yourls."
+
+[core.shorteners.kutt]
+text = "Kutt"
+context = "Shortener settings and validation · kutt."
+
+[core.shorteners.invalid]
+text = "Check the shortener name, service, server address and domain."
+context = "Shortener settings and validation · invalid."
+
+[core.shorteners.missing]
+text = "Choose a saved shortener or None."
+context = "Shortener settings and validation · missing."
+
+[core.shorteners.reserved]
+text = "Choose a separate keychain entry for this destination."
+context = "Shortener settings and validation · reserved."
+
+[core.shorteners.retired_host]
+text = "Kutt no longer owns kutt.it. Use https://kutt.to or your own server."
+context = "Link shorteners. shorteners retired host."

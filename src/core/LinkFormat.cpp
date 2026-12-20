@@ -87,6 +87,7 @@ QString recordText(const QJsonObject& record,const QString& format) {
  const auto receipt=record.value("receipt").toObject();
  const auto provider=receipt.value("destination").toObject().value("providerId").toString();
  const auto target=receipt.value("objectReference").toObject().value("target").toString();
- return text(url,encrypted?putgd::strings::core::link_format::encrypted_file():record.value("name").toString(),showsImage(record.value("mime").toString(),provider,url,encrypted,target),format);
+ const auto original=receipt.value("directUrl").toString();
+ return text(url,encrypted?putgd::strings::core::link_format::encrypted_file():record.value("name").toString(),showsImage(record.value("mime").toString(),provider,original.isEmpty()?url:original,encrypted,target),format);
 }
 }

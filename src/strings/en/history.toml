@@ -3774,3 +3774,19 @@ other = "Removed from History. The files stay where they were uploaded."
 count = "count"
 params = {count = "int"}
 context = "After forgetting all selected History entries without deleting the remote files."
+
+[history.shorteners.original]
+text = "Original link"
+context = "History details for a shortened link · original."
+
+[history.shorteners.service]
+text = "Shortener"
+context = "History details for a shortened link · service."
+
+[history.shorteners.failure]
+text = "Using the original link."
+context = "History details for a shortened link · failure."
+
+[history.shorteners.unknown]
+text = "Short link unconfirmed. Using the original."
+context = "History details for a shortened link · unknown."

@@ -3661,3 +3661,23 @@ context = "Next step after a failed request. History can show the action as a bu
 [resident.recovery.edit_to_fix]
 text = "Select Edit album to fix it."
 context = "Next step after a failed request. History can show the action as a button."
+
+[resident.shorteners.locked]
+text = "Enter a key or load it from your keychain in Settings → Shorteners."
+context = "Shortener request · locked."
+
+[resident.shorteners.refused]
+text = "The service declined the request."
+context = "Shortener request · refused."
+
+[resident.shorteners.unreachable]
+text = "Couldn’t reach the shortener or read its reply."
+context = "Shortener request · unreachable."
+
+[resident.shorteners.unknown]
+text = "The shortener may have created a link, but didn’t confirm it."
+context = "Shortener request · unknown."
+
+[resident.shorteners.limit]
+text = "The shortener’s usage limit was reached. Try again later."
+context = "Shortener request · limit."

@@ -2274,6 +2274,11 @@ void HistoryWindow::updateSummary(){
  const QHash<QString,QString> uploads{{"uploaded",strings::history::window::upload_uploaded()},{"local_only",strings::history::window::local_capture()},{"pending",strings::history::window::waiting_to_upload()},{"uploading",strings::history::window::upload_in_progress()},{"failed",strings::history::window::upload_failed()},{"unknown",strings::history::window::upload_status_unknown()},{"not_requested",strings::history::window::no_upload_requested()}};
  // #2179: a page that was never built had no upload and no link; its headline already says "Page not shared".
  const bool notShared=page&&HistoryModel::failed(data)&&HistoryModel::failure(data)==HistoryModel::Failure::AlbumNotShared;
+ if(const auto result=data["shortening"].toObject();!result.isEmpty()){
+  row(strings::history::shorteners::service(),result["label"].toString());
+  if(data["linkAvailable"].toBool()&&data["link"]!=data["receipt"].toObject()["directUrl"])
+   row(strings::history::shorteners::original(),data["receipt"].toObject()["directUrl"].toString());
+ }
  {const auto upload=uploads.value(data["uploadStatus"].toString(),strings::history::window::not_recorded());if(!notShared&&(items_->count()>1||(data["uploadStatus"]!="local_only"&&!data["linkAvailable"].toBool()&&!rowSaid(Row::Upload)&&HistoryModel::remoteStateText(data).isEmpty())))row(strings::history::window::upload_field(),upload);}
  const auto copy=HistoryModel::localCopyUnavailable(data)?strings::history::window::local_file_unavailable():copies.value(local["status"].toString(),strings::history::window::not_recorded()),link=data["uploadStatus"]=="failed"&&data["receipt"].toObject()["objectReference"].toObject().isEmpty()?strings::history::window::not_created_upload_failed():data["linkRefreshable"].toBool()?strings::history::window::expired_refreshes_on_copy():data["linkAvailable"].toBool()?strings::history::window::link_created():data["uploadStatus"]=="uploaded"&&data["error"].toObject()["code"]=="page_link_insecure"?strings::history::window::not_given_out_plain_http():data["linkFinishable"].toBool()?strings::history::remote::link_unfinished():sharing.value(data["shareStatus"].toString(),strings::history::window::not_recorded());
  if(!page&&(items_->count()>1||(!HistoryModel::localCopyUnavailable(data)&&capabilityHint_->isHidden()&&!rowSaid(Row::LocalCopy))))row(strings::history::window::local_copy(),copy);if(!notShared&&data["uploadStatus"]!="local_only"&&!data["linkAvailable"].toBool()&&(items_->count()>1||!rowSaid(Row::Link)))row(strings::history::window::link(),link);const auto remoteState=data["remoteStatus"].toString();if(!QStringList{"present","not_requested"}.contains(remoteState)&&(items_->count()>1||!rowSaid(Row::Remote)))row(strings::history::window::remote_file(),remote.value(remoteState,strings::history::window::not_recorded()));
@@ -2299,6 +2304,11 @@ void HistoryWindow::updateStage(){
  QString message;
  if(data.value("uploadStatus")=="local_only")message=labels::link_local();
  else if(data.value("linkAvailable").toBool()){
+  const auto result=data.value("shortening").toObject();
+  if(result["status"]=="failed"||result["status"]=="unknown"){
+   message=result["status"]=="failed"?strings::history::shorteners::failure():strings::history::shorteners::unknown();
+   if(result["status"]=="failed")message+=" "+result["error"].toObject()["message"].toString();
+  }
   if(data.value("encrypted").toBool())message=encrypted["passphrase"].toBool()?labels::link_password():labels::link_key();
  }else if(encrypted["keyForgotten"].toBool())message=labels::link_key_missing();
  else if(data.value("shareStatus")=="private"&&data.value("uploadStatus")=="uploaded")message=labels::link_private();
