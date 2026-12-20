@@ -9,7 +9,7 @@ What must be tested, how, and what has been recorded.
 - Every declared desktop requires current-version evidence on the exact build before acceptance. A failure on any desktop blocks acceptance until it is fixed or shown to predate the build.
 - Never substitute VM or XWayland evidence for a gate that requires physical or native hardware.
 - Use synthetic payloads and an isolated test destination. Never put credentials in source, configuration, logs, diagnostics, history, command lines or review packets.
-- Age alone does not justify deleting evidence. Evidence records live in [put.gd-evidence](https://github.com/patrick-hudson/put.gd-evidence); never add files under `docs/evidence`.
+- Age alone does not justify deleting evidence. Evidence records live in [put.gd-evidence](https://github.com/putgd/put.gd-evidence); never add files under `docs/evidence`.
 
 ## Documents
 

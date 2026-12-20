@@ -4,7 +4,7 @@
 
 ## Resident PNG readers — 2026-10-17
 
-The [resident PNG receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-resident-png-codecs.md) records the
+The [resident PNG receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-resident-png-codecs.md) records the
 kept reader change `e9a4dac` and the dropped libpng writer. The writer prototype
 passed the Mint dev suite 69/69 and 18/18 scenarios each on a Mint Cinnamon VM and
 the physical Debian Plasma desktop. It saved only the 220-436 KiB of plugin files

@@ -44,14 +44,14 @@ for example gnome-keyring with no login keyring and no prompt to create a defaul
 one. Connect then fails with "The private keychain is unavailable."
 (`keychain_unavailable`), and token refreshes report the same error. Create or
 unlock a default keyring, then connect again. KWallet and KeePassXC secret
-services were not tested; see [the round-11 evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round11-proton/README.md).
+services were not tested; see [the round-11 evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round11-proton/README.md).
 
 A locked default collection hides your saved session without removing it. Fedora 45's
 oo7-daemon leaves its `login` keyring locked after an automatic login, for example. Uploads,
 **Check account and folder** and account checks then fail with `keychain_unavailable` and
 `details.locked: true`, and say: "Your system keychain is locked, so put.gd can't read the saved Proton session. Unlock the keychain and try again. If Proton still asks you to sign in, reconnect the account." Unlock the keychain (a password login unlocks `login`),
 then select **Retry upload** in History or check again. Reconnect only if Proton still asks
-you to sign in ([evidence](https://github.com/patrick-hudson/put.gd-evidence/tree/6be0f3ec0d73fdb8381a48913fe2689e2981871f/records/2026-12-19-proton-locked-keychain)).
+you to sign in ([evidence](https://github.com/putgd/put.gd-evidence/tree/6be0f3ec0d73fdb8381a48913fe2689e2981871f/records/2026-12-19-proton-locked-keychain)).
 
 Use **Check account and folder** to check that the saved account and selected upload
 folder are still accessible. A successful check shows **Account and folder checked**,
@@ -77,7 +77,7 @@ reconciling. A taken name or a failed check leaves the item unknown until Retry
 reconciles it. On a free 5 GiB plan, tested live on 2026-10-20, Proton refused every
 oversized file at draft creation with the storage quota (`quota_exceeded`, service
 error 200002) before any per-file limit, from 5.5 GiB to 100 TiB, so 200003 was not
-observed; see [the round-10 evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round10-proton/README.md).
+observed; see [the round-10 evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round10-proton/README.md).
 
 Sharing is the destination default. Clear that choice for private uploads, or
 use Settings → Save & share → Capture output → Different output for some actions to override
@@ -519,5 +519,5 @@ A guest that refreshed the session was carried back live for the first time on
 2026-10-29: d69's and m74's lends reported `rotated: true`, the carry-back was
 `replace_confirmed`, and each builder's `check` passed afterwards
 ([#527](https://github.com/putgd/put.gd-desktop/issues/527)). Evidence:
-[the 2026-10-23 lab sessions](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-proton-lab-sessions/README.md) and
-[lending on every builder, 2026-10-29](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-29-proton-guest-bridge/README.md).
+[the 2026-10-23 lab sessions](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-proton-lab-sessions/README.md) and
+[lending on every builder, 2026-10-29](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-29-proton-guest-bridge/README.md).

@@ -44,5 +44,5 @@ editor, and the History thumbnails).
 Everything under `docs/readme/` exists only for the repository README. Nothing here is
 packaged, exported in the curated source archive or used by a test. The README claims no
 acceptance result from these images; acceptance evidence lives in
-[put.gd-evidence](https://github.com/patrick-hudson/put.gd-evidence) and is recorded in
+[put.gd-evidence](https://github.com/putgd/put.gd-evidence) and is recorded in
 `docs/testing/verification.md`.

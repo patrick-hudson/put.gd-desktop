@@ -27,7 +27,7 @@ normal generation-four helper exit. Independent recomputation verified counters,
 attribution hashes and native/source joins. Measurement integrity and CPU pass;
 the 40 MiB RSS target fails. PSS does not replace the requested RSS target.
 
-The [bounded record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-10-kde-source57-memory-baseline.json) and
+The [bounded record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-10-kde-source57-memory-baseline.json) and
 [procedure](../testing-kde-memory.md) preserve deterministic parameters, commands,
 hashes, failed attempts and workload qualifications. Current cold and post-S3
 memory, remote History, full geometry, physical KDE, canonical clean-checkout

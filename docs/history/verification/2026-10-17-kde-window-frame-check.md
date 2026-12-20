@@ -4,7 +4,7 @@
 
 ## KDE window frame check — 2026-10-17
 
-The [KDE window frame receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-kde-window-frame.md) records
+The [KDE window frame receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-kde-window-frame.md) records
 the decision to keep frame-inclusive window capture on Plasma/Wayland, and the
 lab fix. The runner now asks KWin for the frame on any observed KDE Wayland
 session, not only a profile named `kde-wayland`. Window runs pass 2/2 on

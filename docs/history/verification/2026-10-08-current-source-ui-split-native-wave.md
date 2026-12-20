@@ -33,7 +33,7 @@ physical cold 40 MiB target. GNOME's successful sampler was followed by a host
 launcher `Popen.check_returncode` error; retain it and the corrected future replay
 driver. No timed sample was repeated to hide that error.
 
-[Current-source receipts and raw replay evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-process-native-memory.json)
+[Current-source receipts and raw replay evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-process-native-memory.json)
 distinguish these demonstrated subsets from full AE17. Real S3 publication and
 precise deletion, native crash/version/typed-credential cases, the historical
 GNOME readiness/focus concerns, mixed displays and remaining release gates stay

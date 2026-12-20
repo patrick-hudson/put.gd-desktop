@@ -71,8 +71,8 @@ paths; the tables below resolve them.
 ## Evidence
 
 `docs/evidence/<name>` became `records/<name>` in
-[put.gd-evidence](https://github.com/patrick-hudson/put.gd-evidence). Its commit
-[`874703b35562c732268c6fe0bc9b42614ffda928`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records)
+[put.gd-evidence](https://github.com/putgd/put.gd-evidence). Its commit
+[`874703b35562c732268c6fe0bc9b42614ffda928`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records)
 is a byte-for-byte import of put.gd-desktop commit
 `6677938767e732247f9097e0ae5f063cb63140ef`: every file has the same Git blob ID at the
 same relative path. The earlier commits of this repository still hold the same bytes

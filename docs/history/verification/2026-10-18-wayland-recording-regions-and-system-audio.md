@@ -4,7 +4,7 @@
 
 ## Wayland recording regions and system audio — 2026-10-18
 
-The [Wayland region receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-wayland-recording-region.md)
+The [Wayland region receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-wayland-recording-region.md)
 covers the follow-up on `claude/wayland-recording-region`: region selection
 before the stream (KDE layer-shell selector, GNOME Shell extension), ring,
 dimming and bar placement with `overlayPlacement`, and the synthetic A/V-sync

@@ -4,7 +4,7 @@
 
 ## GNOME editor window refusal — 2026-10-19
 
-The [GNOME editor refusal receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-gnome-editor-refusal.md)
+The [GNOME editor refusal receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-gnome-editor-refusal.md)
 records #104 (issue #103), from pull request CI merge `3a9438c`. The Fedora 44
 RPM (sha256 `ba4d1774…`) and the AppImage (sha256 `3a4cae53…`) both ran with
 the RPM's Shell extension, version 2, loaded.

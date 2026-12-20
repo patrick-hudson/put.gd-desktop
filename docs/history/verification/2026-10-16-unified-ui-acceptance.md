@@ -4,7 +4,7 @@
 
 ## Unified UI acceptance — 2026-10-16
 
-The [issue 40 receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-issue40-redesign-acceptance.md) records
+The [issue 40 receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-issue40-redesign-acceptance.md) records
 frozen product source `1010842`, including the History clipboard ownership and
 16-bit precision corrections: full
 58/58 Dev and ASan/UBSan suites, audited native

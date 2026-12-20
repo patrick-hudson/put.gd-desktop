@@ -19,7 +19,7 @@ The GTK debug startup failure was reproduced and corrected using private control
 descriptors established before QApplication. These are headless/isolated checks,
 not current Cinnamon/GNOME/KDE acceptance.
 
-[The structured checkpoint](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-process.json) retains the
+[The structured checkpoint](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-process.json) retains the
 completed review, four confirmed findings and caller fixes, command scripts,
 JUnit results, source hashes and a 15-case total-process sampler test receipt.
 GNOME ownership-clear and expired setup-result recovery remain scheduled fixes.
@@ -33,6 +33,6 @@ new regressions failed before the fix; the full Settings suite and affected
 ASan/UBSan and instrumented-Qt TSan checks pass. GNOME now retries failed UI-PID
 clearing through the existing probe. A native Qt Wayland/private-D-Bus regression
 reproduced the failure and now passes all three recovery scenarios, including
-newer PID and Shell-owner protections. See the [setup receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-setup-recovery.json)
-and [GNOME receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-gnome-recovery.json). These checks do not
+newer PID and Shell-owner protections. See the [setup receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-setup-recovery.json)
+and [GNOME receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-ui-gnome-recovery.json). These checks do not
 close the pending current-source graphical or total-process memory gates.

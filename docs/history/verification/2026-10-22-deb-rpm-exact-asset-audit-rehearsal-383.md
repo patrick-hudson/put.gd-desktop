@@ -9,7 +9,7 @@ Assets: the ubuntu24.04, ubuntu26.04 and debian13 DEBs and the fedora44 RPM of
 [Nightly run 39864143584](https://github.com/patrick-hudson/put.gd-desktop/actions/runs/39864143584).
 The README lists each package's SHA-256. Audited on f44, with lint in rootless
 containers, and identities on m74, k72 and d69. Evidence and repeatable scripts:
-[`records/2026-10-22-native-license-audit/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-native-license-audit). This is a nightly pass; it
+[`records/2026-10-22-native-license-audit/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-native-license-audit). This is a nightly pass; it
 does not certify release bytes.
 
 - **Provenance passes.** `SHA256SUMS` and its minisig verify. Each receipt's

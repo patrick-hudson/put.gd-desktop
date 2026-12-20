@@ -4,7 +4,7 @@
 
 ## Screen recording packages — 2026-10-18
 
-The [recording packaging receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-recording-packaging.md)
+The [recording packaging receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-recording-packaging.md)
 records pull request #75, with final code `7aa1aff`:
 
 - Pull request CI on `7aa1aff`: contracts, Linux suites, the then-supported cross-platform build, three

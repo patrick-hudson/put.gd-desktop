@@ -4,7 +4,7 @@
 
 ## Screen recording acceptance sweep (#87) — 2026-10-19
 
-The [#87 acceptance receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-recording-acceptance-87.md)
+The [#87 acceptance receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-recording-acceptance-87.md)
 records the lab-reachable checks from issue #87, on nightly `5ac6bbc` (AppImage
 and Ubuntu 26.04 DEB, CI run 39325350860) and `8e568fd` (Fedora 44 RPM, Ubuntu
 26.04 DEB, CI run 39336656763). Every run used a moving pattern with a scored

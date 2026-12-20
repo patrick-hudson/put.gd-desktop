@@ -4,7 +4,7 @@
 
 ## Cinnamon login startup — issue #24 (2026-10-16)
 
-The [login-fix report](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-issue24-login-fix.md) and its payload-free
+The [login-fix report](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-issue24-login-fix.md) and its payload-free
 JSON receipt record frozen implementation `09ce25b7851624e602c96dba855b4465e688fec9`.
 Two actual Cinnamon console logout/login cycles started distinct verified
 residents with a registered tray, preserved configuration and no app window or

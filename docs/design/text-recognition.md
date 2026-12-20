@@ -284,7 +284,7 @@ aurora-amd the candidate AppImage was compared with the nightly AppImage. Its bu
 peaked at about 90 MiB on the corpus, so the old budget never held it back there, and only the
 dense page got faster: 15.35 s to 12.8 s. The text was
 byte-identical on all 176 captures on both hosts
-([evidence](https://github.com/patrick-hudson/put.gd-evidence/tree/0e6051e3c427dd671ea776b25aae7dde215b1805/records/2026-11-21-issue-1808-ocr-memory-budget)). Patrick allowed the larger figure
+([evidence](https://github.com/putgd/put.gd-evidence/tree/0e6051e3c427dd671ea776b25aae7dde215b1805/records/2026-11-21-issue-1808-ocr-memory-budget)). Patrick allowed the larger figure
 because the helper is short-lived: it holds the memory only while it recognizes and exits after
 the job, never living in the resident, and `RLIMIT_DATA` still bounds a runaway.
 
@@ -518,7 +518,7 @@ How this was chosen, on Patrick's 10k secret corpus (test split, 978 images):
     | Peak, dense page | 139 MiB | 204 MiB |
 
     The text was identical on all 176 captures. On k72's four cores nothing changed. The record
-    is [put.gd-evidence `records/2026-11-22-issue-1812-ocr-engine-count`](https://github.com/patrick-hudson/put.gd-evidence/tree/03ec9a20f11f719e5ddac17014e32073bf79c6dd/records/2026-11-22-issue-1812-ocr-engine-count).
+    is [put.gd-evidence `records/2026-11-22-issue-1812-ocr-engine-count`](https://github.com/putgd/put.gd-evidence/tree/03ec9a20f11f719e5ddac17014e32073bf79c6dd/records/2026-11-22-issue-1812-ocr-engine-count).
   - The bands and strips of every panel go into one pool. Results join in task order, never in
     the order the tasks finish. Extra engines start at once, and only while the time left covers
     twice an engine's start plus the slowest task. A banded page or a screen of panels reserves
@@ -767,7 +767,7 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     24 MP (`6000×4000`, banded) inputs, normal-density text (18 lines, 843 chars) ran in
     `740 ms` at `213.4 MiB` Peak RSS and high-density text (126 lines, 9,910 chars) ran in
     `1,335 ms` at `257.1 MiB` Peak RSS — both below the `320 MiB` OCR memory budget
-    ([evidence `e8caefc`](https://github.com/patrick-hudson/put.gd-evidence/commit/e8caefc1f3fb05525301c69a6ef60993861d4762)).
+    ([evidence `e8caefc`](https://github.com/putgd/put.gd-evidence/commit/e8caefc1f3fb05525301c69a6ef60993861d4762)).
 
 ### What the copy keeps
 
@@ -886,7 +886,7 @@ helper finds emoji in the colour plane and names them itself, from templates bui
   - Before #1815 it ran first, on one core. Overlapping it made the 176-capture corpus 11% faster
     and 4 MP+ screens 15% faster on aurora-amd (6 cores), and the corpus 8% faster on k72 (4
     cores). The text was identical on all 176 captures and on the 26 #1748 emoji crops. The
-    record is [put.gd-evidence `records/2026-11-22-issue-1815-emoji-scan-overlap`](https://github.com/patrick-hudson/put.gd-evidence/tree/1d1dc859d798c1a16789475e4fc1f7cec9a4e659/records/2026-11-22-issue-1815-emoji-scan-overlap).
+    record is [put.gd-evidence `records/2026-11-22-issue-1815-emoji-scan-overlap`](https://github.com/putgd/put.gd-evidence/tree/1d1dc859d798c1a16789475e4fc1f7cec9a4e659/records/2026-11-22-issue-1815-emoji-scan-overlap).
   - The colour rows the scan has passed, and the rows read again around each glyph once it is
     done, are given back as it goes. The template pages it read are given back when the scan
     ends. Its large working buffers come
@@ -2854,7 +2854,7 @@ host's own Tesseract, aurora-amd the AppImage), one job per driver, the check of
 of 5. Each image here is a whole window or screen; a region of a few lines costs less. The later commits
 of #1986 change only which confident lines the rest-of-page pass replaces and what Quick redact keeps.
 The raw rows are in the evidence record's
-[timing](https://github.com/patrick-hudson/put.gd-evidence/tree/3f2fd18f3b17fab7d2df5ce4b6fc288827b58991/records/2026-11-24-issue-1981-script-detection/timing).
+[timing](https://github.com/putgd/put.gd-evidence/tree/3f2fd18f3b17fab7d2df5ce4b6fc288827b58991/records/2026-11-24-issue-1981-script-detection/timing).
 
 | Median, off → on (ms) | aurora-amd | m74 (i5-6500T) | f44 | k72 | d69 |
 | --- | --- | --- | --- | --- | --- |
@@ -2879,7 +2879,7 @@ The raw rows are in the evidence record's
   budget of 320 MiB plus the data beyond English, `osd` and `chi_sim` (about 332 MiB). Russian pages
   peaked under 180 MiB. Latin pages' peaks were unchanged.
 - Raw rows and the five-desktop acceptance are in the evidence record
-  [2026-11-24-issue-1981-script-detection](https://github.com/patrick-hudson/put.gd-evidence/tree/0b96d3c677abc293a5781329027f8a70b426d4e3/records/2026-11-24-issue-1981-script-detection).
+  [2026-11-24-issue-1981-script-detection](https://github.com/putgd/put.gd-evidence/tree/0b96d3c677abc293a5781329027f8a70b426d4e3/records/2026-11-24-issue-1981-script-detection).
 
 ### Quality
 

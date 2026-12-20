@@ -109,12 +109,12 @@ The lane also found four races the scaled waits alone did not fix, each fixed in
 (it now waits for the new `previews` diagnostic), three operations tests
 assumed the first operation takes the shared upload lock, and an X11 test read
 grabs before the resident's ungrab reached the server. The ledgers are in
-[`records/2026-10-22-flaky-tests/stress/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-flaky-tests/stress).
+[`records/2026-10-22-flaky-tests/stress/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-flaky-tests/stress).
 
 ## First weekly runs on k72, 2026-10-21
 
 The first runs, on 2026-10-21, were started by hand
-([`records/2026-10-22-stress-weekly/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-stress-weekly)):
+([`records/2026-10-22-stress-weekly/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-stress-weekly)):
 
 - A fake quiet A/V lock in a test copy skipped the week and logged why.
 - The first full run timed out five native and X11 tests in every iteration.
@@ -150,7 +150,7 @@ retry, four failed attempts installed from the snapshot and built the package,
 and a fault on every attempt and on the snapshot failed the job. Job summaries
 and logs are visible only to signed-in viewers, so the after picture lists the
 same lines from the check-runs API. The files are in
-[`records/2026-10-22-package-installs-368/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-package-installs-368). To repeat it, push such a
+[`records/2026-10-22-package-installs-368/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-package-installs-368). To repeat it, push such a
 wrapper to a pull request branch, never to `nightly`.
 
 ## Stalled install demonstration (#467)
@@ -166,7 +166,7 @@ hang. With a 60 s stall limit, a stall during the first 75 s was stopped and
 the retry passed. Two stopped attempts were followed by an offline install
 from a snapshot. With the default limits and no snapshot, every attempt
 stalled and the job failed red after 43.5 minutes, inside its 90-minute timeout. Evidence:
-[`records/2026-10-23-package-install-stalls-467/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-package-install-stalls-467).
+[`records/2026-10-23-package-install-stalls-467/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-package-install-stalls-467).
 
 ## Rollout measurements (October 2026)
 

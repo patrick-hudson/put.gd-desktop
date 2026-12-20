@@ -8,7 +8,7 @@ Code: [#388](https://github.com/patrick-hudson/put.gd-desktop/pull/388), head
 `aca7858f`, all CI jobs green
 ([run 39727602972](https://github.com/patrick-hudson/put.gd-desktop/actions/runs/39727602972)).
 Policy: [CI coverage, package installs](../../release/ci.md#package-installs). Evidence:
-[`records/2026-10-22-package-installs-368/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-package-installs-368).
+[`records/2026-10-22-package-installs-368/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-package-installs-368).
 
 - **Before.** Run 39717118907 (#357, `fd9e255`): `native (fedora44)` failed
   twice because no mirror, `dl.fedoraproject.org` included, served mesa

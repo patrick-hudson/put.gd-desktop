@@ -4,7 +4,7 @@
 
 ## AppImage screen recording on Wayland — 2026-10-19
 
-The [Wayland AppImage recording receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-recording-wayland.md)
+The [Wayland AppImage recording receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-recording-wayland.md)
 records the nightly `9042776` CI AppImage (#75, #77 and #81), sha256
 `1be3fbdc…`. It ran from the image with private XDG directories and nothing
 installed.

@@ -4,8 +4,8 @@
 
 ## Recording session contract (#410) — 2026-10-24
 
-The [companion report](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-recording-session-410/README.md) and
-[JSON ledger](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-recording-session-410/summary.json) bind clean
+The [companion report](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-recording-session-410/README.md) and
+[JSON ledger](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-recording-session-410/summary.json) bind clean
 `3440ab9c` to 108/108 Dev tests, 5/5 MCP tests, three relevant whole unsuppressed
 ASan/UBSan suites and the actual product probe, plus required code CI.
 Cinnamon X11 and GNOME Wayland guests and physical Debian KDE Wayland passed

@@ -12,5 +12,5 @@ runs where that native runtime is already installed. The shared C++/Qt tests
 remain portable; real GNOME capture/clipboard tests remain separate from these
 mocked ownership assertions. Do not install Node to fill a guest coverage gap.
 All five ownership assertions pass under the guest’s existing GJS 1.88.0.
-Host CMake configuration passes without Node lookup. [The receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-gjs-ownership.json)
+Host CMake configuration passes without Node lookup. [The receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-gjs-ownership.json)
 keeps this result separate from the frozen source-43 native build.

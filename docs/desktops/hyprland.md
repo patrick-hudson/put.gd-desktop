@@ -166,7 +166,7 @@ Use Lua long strings (`[[...]]`): a `"\."` escape is a Lua error, and a Lua
 error drops Hyprland back to its default configuration. Enforcement changes
 need a Hyprland restart. An unlisted client gets Hyprland's "ask" dialog.
 
-![put.gd reports a denied capture with the rule to add (CI build 26.1108.4146-dev+g3af1e6b2b0a5)](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/3c57254830be09016030f82bf5b51d561f298bdf/records/2026-11-08-hyprland-omarchy-1275/pictures/omarchy-capture-permission-refused.png)
+![put.gd reports a denied capture with the rule to add (CI build 26.1108.4146-dev+g3af1e6b2b0a5)](https://raw.githubusercontent.com/putgd/put.gd-evidence/3c57254830be09016030f82bf5b51d561f298bdf/records/2026-11-08-hyprland-omarchy-1275/pictures/omarchy-capture-permission-refused.png)
 
 ## Hotkeys
 
@@ -212,7 +212,7 @@ Omarchy 4.5:
 On the legacy `hyprland.conf` parser `eval` is unavailable and hotkeys report
 `shortcut_unavailable` with that reason; put.gd writes no `keyword` binds.
 
-![Settings shows Ctrl+Shift+1/2/3 bound and Omarchy's Print and Super+Shift+S as conflicts (CI build 26.1108.4146-dev+g3af1e6b2b0a5)](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/3c57254830be09016030f82bf5b51d561f298bdf/records/2026-11-08-hyprland-omarchy-1275/pictures/omarchy-settings-shortcuts-conflicts.png)
+![Settings shows Ctrl+Shift+1/2/3 bound and Omarchy's Print and Super+Shift+S as conflicts (CI build 26.1108.4146-dev+g3af1e6b2b0a5)](https://raw.githubusercontent.com/putgd/put.gd-evidence/3c57254830be09016030f82bf5b51d561f298bdf/records/2026-11-08-hyprland-omarchy-1275/pictures/omarchy-settings-shortcuts-conflicts.png)
 
 Settings → Hotkeys shows each binding's state, and `putgd-cli capabilities`
 reports it under `source.shortcuts` (`backend: hyprland-ipc`, per-action
@@ -378,7 +378,7 @@ them on at runtime with a multi-second `layers`/`fadeLayers` animation and give
 slurp a later rule with `no_anim = false` (Omarchy ships `no_anim` for its
 `selection` layer): slurp then fades in over the animation while put.gd's
 selector appears in one step, and a capture contains no selector.
-Acceptance evidence (Omarchy 4.5.0 on `omarchy-hyprland-20261108`): [2026-11-08-hyprland-omarchy-1275](https://github.com/patrick-hudson/put.gd-evidence/tree/82185b9d2ccfa39c976ab2fd36b45eac4ebe5c35/records/2026-11-08-hyprland-omarchy-1275). On `omarchy-hyprland-20261108` (Omarchy 4.5.0), the Arch package built against Arch's OpenSSL 4 could not load against Omarchy's OpenSSL 3.6.5 ([#1525](https://github.com/putgd/put.gd-desktop/issues/1525)); `omarchy-hyprland-20261206` upgrades to Omarchy 4.6.0 with OpenSSL 4.1.1-1 (`libcrypto.so.4`) and pre-installs all nightly `PACMAN_TOOLS`. Hyprland cannot run headless
+Acceptance evidence (Omarchy 4.5.0 on `omarchy-hyprland-20261108`): [2026-11-08-hyprland-omarchy-1275](https://github.com/putgd/put.gd-evidence/tree/82185b9d2ccfa39c976ab2fd36b45eac4ebe5c35/records/2026-11-08-hyprland-omarchy-1275). On `omarchy-hyprland-20261108` (Omarchy 4.5.0), the Arch package built against Arch's OpenSSL 4 could not load against Omarchy's OpenSSL 3.6.5 ([#1525](https://github.com/putgd/put.gd-desktop/issues/1525)); `omarchy-hyprland-20261206` upgrades to Omarchy 4.6.0 with OpenSSL 4.1.1-1 (`libcrypto.so.4`) and pre-installs all nightly `PACMAN_TOOLS`. Hyprland cannot run headless
 in CI (aquamarine needs a DRM device), so CI covers routing, key and bind
 normalisation, the bind plan, refusal frames and the hotkey backend against a
 fake IPC server; the compositor itself is covered by the golden.
