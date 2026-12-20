@@ -572,6 +572,29 @@ With a shared Proton output, anyone with the link can view the file, but they al
 
 For a custom uploader, the **Secret** switch on a header keeps its value out of the configuration file, and it is on by default. With **Credential storage** set to **System keychain**, the value is saved in your keychain. With **This session only**, it never reaches the keychain and lasts until put.gd exits. **Other secret values** can be used in the request or deletion URL as `{secret:secrets/name}`. **Request timeout** is how long one upload can take, including the server's reply (default 600 seconds). The server names each upload, so put.gd can't check whether a file arrived when a reply is lost. In that case History says the file may already be on the server, and selecting **Retry upload** sends it again and may create a duplicate.
 
+## Shorten links
+
+1. In **Settings → Shorteners**, choose **Add shortener**. Select a service and give it a name you’ll recognize.
+2. Fill in the fields and choose **Test connection**. This checks the service without saving your changes or creating a link. Choose **Save** to keep the shortener.
+3. In **Destinations**, open the destination and pick the saved name under **Public links → Shorten links**. You can use the same shortener for several destinations. Choose **None** to turn it off for just one.
+
+The shortener receives the original public address and can record visits. Private uploads, encrypted links, links signed for temporary access and diagnostics uploads skip this step. Proton Drive keeps its original link because the address includes an access key.
+
+| Service | What you need |
+| --- | --- |
+| is.gd or v.gd | No account. Test connection checks whether the site responds. v.gd shows visitors a preview. |
+| Bitly | An access token. You can specify a domain and group GUID. |
+| TinyURL | An API token. A custom domain is optional. |
+| Short.io | An API key and your short domain. |
+| Shlink or YOURLS | Your server address and a Shlink API key or YOURLS signature. |
+| Kutt | An API key for kutt.to or your own server. |
+
+Keys stay in your system keychain. If a key isn’t loaded, select the shortener and choose **Load key from keychain**. Changing the server requires a key for the new server.
+
+When shortening works, put.gd copies the short link according to your **After uploading** setting. **History** keeps the original address and the shortener’s name. If the service refuses a link, reaches a limit or doesn’t answer, the upload still succeeds. put.gd uses the original address and explains what happened in History. A timed-out request may have created a link, so put.gd won’t repeat it.
+
+Removing a shortener switches its destinations to **None**. Existing short links stay with the service. **Delete from destination** in History deletes the original file. The short link still points to its old address.
+
 ## Encrypted links
 
 An encrypted link is an upload that only people who have the link can open. put.gd encrypts the file on your computer and uploads it inside a small web page that decrypts itself in the recipient's browser. The key is the part of the link after `#`. Browsers never send that part to a server, so your bucket, its CDN and their logs only ever see encrypted data under a random name like `k3Xq9vTa2mPw.html`. There is no put.gd server and no account. The recipient opens the link, and the picture, video or file appears in their browser. A link to a file up to 64 MB works offline once the page has loaded. A larger file's page also downloads a `.bin` file beside it, so it works offline only after that download. Encrypted links work on phones through **Show QR code**. The design is in [encrypted links](../design/encrypted-links.md).
@@ -710,15 +733,16 @@ When you add a mix, put.gd adds what it can and names the rest: "2 left out: …
 
 ## Settings and autosave
 
-Settings has seven pages, listed down its left side:
+Settings has eight pages in the sidebar.
 
 - **General**: startup, notifications, appearance, the file-manager menu, command line tools (AppImage) and updates.
 - **Capture**: how a capture is taken. Region selection, Capture delay, Scrolling capture, Screen recording and Capture style.
 - **Save & share**: where the file goes and what it is called. Capture output (Destination, Sharing, After uploading, Link format and Different output for some actions), Local copies and File names.
+- **Shorteners** lets you [set up services for public links](#shorten-links).
 - **Text & redaction**: reading and hiding text. Text recognition languages, My redaction list and the sensitive-text check.
 - **Hotkeys**, **Advanced** and **Error log**.
 
-Settings save automatically: typed text once you stop typing for a moment or leave the field, and a toggle, a selection or a paste at once. Focusing and leaving an unchanged value does not save. The footer explains autosave without routine success banners.
+Use **Save** when adding or editing a shortener. Other settings save automatically. Text saves when you pause or leave the field. Toggles, selections and pastes save immediately. Opening a field and leaving it unchanged won’t save anything.
 
 A value that can't be saved, such as a Region that isn't a region code, shows why beside it and isn't sent. The saved value stays in use, and your other changes still save. Some fields only save together: Region with Endpoint, and on Cloudflare R2, Account ID, Jurisdiction and Bucket. The footer can name another destination whose settings weren't saved: "<name> wasn't saved: <reason>". If saving fails, for example because put.gd isn't answering, your changes stay and put.gd offers **Retry saving**; it doesn't try again by itself.
 
