@@ -18,7 +18,7 @@ signing keys, channels and domains don't change.
 
 | Step | Who |
 | --- | --- |
-| Pick the cutover window, click **Transfer**, check the CI image package's visibility | Patrick, in the GitHub web interface |
+| Pick the cutover window, click **Transfer**, make the CI image package public if the step 6 check fails | Patrick, in the GitHub web interface |
 | Make the two replacement lab tokens and write them into their files on d69 and k72 | Patrick only. A token never passes through an agent session |
 | Apply put.gd-site Terraform, merge pull requests | The Sr Manager |
 | Everything else below, including the supervised nightly once Patrick says go | The cutover agent |
@@ -41,7 +41,7 @@ repository, reading names only, never values.
 | AWS role `putgd-map-publish` | Trusts both subjects since put.gd-site#55 (applied 2026-12-20) |
 | GitHub Apps | Apps don't move. On `putgd`, Patrick installed only Macroscope, for this repository. CodeRabbit, cubic, Greptile, Graphite and Blacksmith stay off; every job runs on GitHub-hosted runners |
 | Renovate | Runs as `renovate.yml` with the workflow's own token: nothing to do |
-| Container package `ghcr.io/patrick-hudson/putgd-ci` | Stays with the account. CI pushes `ghcr.io/putgd/putgd-ci`, which starts private |
+| Container package `ghcr.io/patrick-hudson/putgd-ci` | Stays with the account. CI pushes `ghcr.io/putgd/putgd-ci`, which came up public on its first push because `putgd` allows public packages. Step 6 checks it with an anonymous pull |
 | Environments, deploy keys, webhooks, Pages, autolinks, Dependabot and Codespaces secrets | None exist |
 | Organization Actions policy, organization secrets and variables | Not readable with the agent's token: Patrick checks them in the UI before cutover |
 | Signer `~/.config/putgd-signer/signer.json` on d69 | Has no `repository` key, so it uses `pkgrepo.REPOSITORY`. Set it at cutover |
