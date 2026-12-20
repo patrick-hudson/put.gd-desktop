@@ -144,10 +144,10 @@ is uploaded. Free space may also need to be restored before export; a failed
 export keeps an existing review open. Preview, save copy and review never
 authorize Upload.
 
-This contract depends on companion [code PR #572](https://github.com/patrick-hudson/put.gd-desktop/pull/572)
+This contract depends on companion [code PR #572](https://github.com/putgd/put.gd-desktop/pull/572)
 at `4ee657db2d7ee00b2e784a6d7b3f0e4e722f7dd6`, which merges before these docs.
-The [pipeline mapping](https://github.com/patrick-hudson/put.gd-desktop/blob/4ee657db2d7ee00b2e784a6d7b3f0e4e722f7dd6/src/record/RecordingPipeline.cpp#L361)
-sets `error.details.cause`; the [session failure handler](https://github.com/patrick-hudson/put.gd-desktop/blob/4ee657db2d7ee00b2e784a6d7b3f0e4e722f7dd6/src/record/RecordSession.cpp#L82)
+The [pipeline mapping](https://github.com/putgd/put.gd-desktop/blob/4ee657db2d7ee00b2e784a6d7b3f0e4e722f7dd6/src/record/RecordingPipeline.cpp#L361)
+sets `error.details.cause`; the [session failure handler](https://github.com/putgd/put.gd-desktop/blob/4ee657db2d7ee00b2e784a6d7b3f0e4e722f7dd6/src/record/RecordSession.cpp#L82)
 adds `stopDetails` and `finalized` inside `error.details`. The resident
-[forwards those details unchanged](https://github.com/patrick-hudson/put.gd-desktop/blob/4ee657db2d7ee00b2e784a6d7b3f0e4e722f7dd6/src/app/RecordingService.cpp#L274)
-and [stores the same Error](https://github.com/patrick-hudson/put.gd-desktop/blob/4ee657db2d7ee00b2e784a6d7b3f0e4e722f7dd6/src/app/RecordingService.cpp#L207) on the failed operation.
+[forwards those details unchanged](https://github.com/putgd/put.gd-desktop/blob/4ee657db2d7ee00b2e784a6d7b3f0e4e722f7dd6/src/app/RecordingService.cpp#L274)
+and [stores the same Error](https://github.com/putgd/put.gd-desktop/blob/4ee657db2d7ee00b2e784a6d7b3f0e4e722f7dd6/src/app/RecordingService.cpp#L207) on the failed operation.

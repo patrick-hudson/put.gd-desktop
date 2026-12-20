@@ -1,7 +1,7 @@
 # KDE neon VMs: released Plasma and Plasma master
 
 The new visibility-helper provisioning below requires the companion
-[code PR #584](https://github.com/patrick-hudson/put.gd-desktop/pull/584).
+[code PR #584](https://github.com/putgd/put.gd-desktop/pull/584).
 This documentation-only PR is intended to merge after that code. Stage the
 bootstrap script and `guest_idle.py` from the same code revision; the older
 nightly script does not install the new helper. Existing golden bytes are unchanged.
@@ -50,7 +50,7 @@ Both are standalone qcow2 files (32 GiB virtual) under
 | Gear | 26.08.2 master builds (Dolphin, Konsole) | 26.08.2 |
 | Qt | `qt6-base 6.11.1` (neon build 163) | `qt6-base 6.11.1` (neon build 162) |
 | Graphics, audio, portal | Mesa 25.3.6, PipeWire 1.6.0, xdg-desktop-portal 1.18.4 with the KDE backend from master | same versions from the release archive |
-| Rendering | llvmpipe through `virtio-vga` (no GL passthrough; see [#522](https://github.com/patrick-hudson/put.gd-desktop/issues/522)) | same |
+| Rendering | llvmpipe through `virtio-vga` (no GL passthrough; see [#522](https://github.com/putgd/put.gd-desktop/issues/522)) | same |
 | Host key | `SHA256:KrjLS2FI82YHbSrVfx7np6wM2z2j2AnyGeG475I7PrY`; `known_hosts` pins `[127.0.0.1]:22468` and `:22471` | `SHA256:KHZxSDQk/Ezdndqafa/jVhEHtcY2GPPclrX33Ye5Tgw`; pins `:22469` and `:22472` |
 | Bootstrap key | `~/work/put.gd/work/lab-bootstrap-<host>/neon-unstable/identity` on d69 and f44 | `…/lab-bootstrap-<host>/neon-user/identity` on f44 and d69 |
 | Size | 8.2 GB allocated; 3.19 GB as `.qcow2.zst` | 8.0 GB; 3.20 GB as `.qcow2.zst` |
@@ -124,7 +124,7 @@ Each in a fresh provisioning directory (`work/neon-lab/p2` on d69 for Unstable,
    both log "Unable to find autologin session entry" and show the greeter.
    The bootstrap script repairs that `[Autologin]` entry to `plasma.desktop`,
    retaining a private backup of the original main config
-   ([#524](https://github.com/patrick-hudson/put.gd-desktop/issues/524)).
+   ([#524](https://github.com/putgd/put.gd-desktop/issues/524)).
 6. Set `Prompt=never`, `apt-get clean`, vacuum the journal, delete the upgrade
    log and shell history, `fstrim -av`, `systemctl poweroff`.
 7. `qemu-img check`, `qemu-img convert -O qcow2` to the new golden directory,
@@ -242,25 +242,25 @@ builder:
 All three were retired with an explicit completion manifest; cleanup removed
 only `disk.qcow2`. On both Plasma versions the 1058 AppImage's windows showed
 KWin's generic Wayland icon in the title bar, where the DEB showed the put.gd
-icon ([#523](https://github.com/patrick-hudson/put.gd-desktop/issues/523)).
+icon ([#523](https://github.com/putgd/put.gd-desktop/issues/523)).
 That was a lab artifact. The runner's private `XDG_DATA_HOME` hid AppRun's
 `putgd-ui.desktop` from KWin, and Qt 6.8.3 can't send the icon itself. The Qt
 6.12 AppImage shows the put.gd icon either way, and the runner now links the
 private data home's `applications/` to the session's
-([#530](https://github.com/patrick-hudson/put.gd-desktop/pull/530);
+([#530](https://github.com/putgd/put.gd-desktop/pull/530);
 [evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-appimage-icon-523/README.md)).
 
 ## Follow-ups
 
 - Rebuild the Unstable golden on Ubuntu 26.04 once neon publishes that base
-  ([#521](https://github.com/patrick-hudson/put.gd-desktop/issues/521)). On
+  ([#521](https://github.com/putgd/put.gd-desktop/issues/521)). On
   2026-10-23 the `resolute` Unstable archive existed but was incomplete, and
   neon's meta-release still listed only noble.
 - Refresh the Unstable golden regularly: master moves daily. Make a new golden
   directory each time; never upgrade an existing one in place.
 - A GPU-accelerated (virgl) variant so KWin's hardware GL paths are exercised
-  ([#522](https://github.com/patrick-hudson/put.gd-desktop/issues/522)).
+  ([#522](https://github.com/putgd/put.gd-desktop/issues/522)).
 - Report the plasmalogin absolute-session-path problem upstream, with Patrick's
-  OK ([#524](https://github.com/patrick-hudson/put.gd-desktop/issues/524)).
+  OK ([#524](https://github.com/putgd/put.gd-desktop/issues/524)).
 
 New disposable overlays use the [verified visibility preflight](vm-lab/guests-and-displays.md#visible-guest-preflight) before acceptance. Existing immutable golden contents and manifests remain historical; do not retrofit them in place.

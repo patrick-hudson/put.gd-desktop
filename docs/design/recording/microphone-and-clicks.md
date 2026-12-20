@@ -1,7 +1,7 @@
 # Screen recording: microphone and click highlights
 
 Part of [Screen recording](../recording.md). Tracking issue
-[#1364](https://github.com/patrick-hudson/put.gd-desktop/issues/1364).
+[#1364](https://github.com/putgd/put.gd-desktop/issues/1364).
 
 ## Microphone
 

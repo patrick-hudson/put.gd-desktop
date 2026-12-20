@@ -168,7 +168,7 @@ storage and session integration tests, scroll tracking and fuzz tests.
 Both ASan and UBSan reports are fatal. Waits and test timeouts scale by 5,
 and the same
 [retry policy](#flaky-tests) applies. The sanitizer result is advisory for the required summary
-([#90](https://github.com/patrick-hudson/put.gd-desktop/issues/90)).
+([#90](https://github.com/putgd/put.gd-desktop/issues/90)).
 Both Linux jobs and the sanitizer preset run every `scroll_tracker_contract_`
 group as an independent unit test. CTest can run groups in parallel, and a
 failed group is never retried. Running `test_scroll_tracker` without a group
@@ -180,7 +180,7 @@ The sanitizer steps live in the composite action
 `.github/actions/sanitizers`, which the nightly run of every test shares.
 
 Distro Qt is not instrumented, so ASan can't check loads made inside it. The bug
-[#76](https://github.com/patrick-hudson/put.gd-desktop/pull/76) fixed kept a
+[#76](https://github.com/putgd/put.gd-desktop/pull/76) fixed kept a
 `QJsonValueRef` to a destroyed temporary `QJsonObject`, and only exported QtCore
 functions read through it. It passed both GCC and clang ASan against distro Qt; both
 compilers do poison the temporary, but no instrumented code read it. The job
@@ -248,7 +248,7 @@ images ([CI images](#ci-images)), so they download no distro packages. Only the
 the source indexes of the packages the AppImage bundles. The runner names one Ubuntu
 mirror, its region's or Azure's, through `/etc/apt/apt-mirrors.txt`, and when that
 mirror stalled every attempt stalled with it
-([#1668](https://github.com/patrick-hudson/put.gd-desktop/issues/1668)). So the job
+([#1668](https://github.com/putgd/put.gd-desktop/issues/1668)). So the job
 writes the Ubuntu archive and security sources as plain `archive.ubuntu.com` and
 `security.ubuntu.com` URIs (`tools/ci/hosted_apt_mirrors.py`), then ranks
 `us.archive.ubuntu.com`, `mirrors.edge.kernel.org`, `azure.archive.ubuntu.com` and
@@ -401,7 +401,7 @@ personal access token or app. That has three costs:
   action SHAs current instead (below). The container digests, actionlint and
   the Renovate image inside the workflows are not actions, so neither bot
   updates them; they stay manual
-  ([#507](https://github.com/patrick-hudson/put.gd-desktop/issues/507)).
+  ([#507](https://github.com/putgd/put.gd-desktop/issues/507)).
 
 Patrick chose this setup on 2026-10-23: the workflow token for Renovate, and
 Dependabot for the workflow pins.
@@ -662,7 +662,7 @@ bound, not a relaxed production timeout or memory benchmark.
 
 ## Hosted CTest schedule
 
-Issue [#62](https://github.com/patrick-hudson/put.gd-desktop/issues/62) cut
+Issue [#62](https://github.com/putgd/put.gd-desktop/issues/62) cut
 hosted Linux CTest from about five minutes to about 80 seconds on each
 distro. No test was removed, split or weakened, and every timing assertion above
 is unchanged; two tests gained missing synchronization waits (below). Socket
@@ -744,7 +744,7 @@ requests. Thirteen tests flaked. Each earlier fix (#184, #187, #272, #275,
   worker threads, child processes and Xvfb. Under that load, a step that takes
   0.2 s alone sometimes takes more than 5 s.
 
-![Every failed Linux and sanitizer test job from 2026-10-16 to 2026-10-22, classified](https://raw.githubusercontent.com/patrick-hudson/put.gd-desktop/396b54e2d55ef5e4e4dafdf0f66c26824f48b574/docs/evidence/2026-10-22-flaky-tests/ci-failure-history.png)
+![Every failed Linux and sanitizer test job from 2026-10-16 to 2026-10-22, classified](https://raw.githubusercontent.com/putgd/put.gd-desktop/396b54e2d55ef5e4e4dafdf0f66c26824f48b574/docs/evidence/2026-10-22-flaky-tests/ci-failure-history.png)
 
 The rest were tests that assumed which of two operations would take an upload
 first, a sleep standing in for a wait, and an X request read before another
@@ -791,7 +791,7 @@ budget. Assertions with side effects stayed plain. `waitFor` polls like
 `QTRY_*` (every 50 ms, running the event loop in between) and ends only when
 both the scaled budget and its steps have run out, so it is never stricter
 than the loop it replaced. About 50 other `settle()` calls are fixed time on
-purpose; [#354](https://github.com/patrick-hudson/put.gd-desktop/issues/354)
+purpose; [#354](https://github.com/putgd/put.gd-desktop/issues/354)
 tracks replacing those that still stand in for a completion.
 
 ### Labels and one reported retry
@@ -820,7 +820,7 @@ with them, and its result counts from that run:
 
 Nothing passes silently. `tools/ci/flake_ledger.py` writes every test that
 failed, retried or not, to the job summary, and records each pass on a retry
-in that test's [`flaky-test`](https://github.com/patrick-hudson/put.gd-desktop/issues?q=label%3Aflaky-test)
+in that test's [`flaky-test`](https://github.com/putgd/put.gd-desktop/issues?q=label%3Aflaky-test)
 issue: one issue per test, titled `Flaky test: NAME`, with a comment per
 occurrence (run link, job, commit, first failure lines). A recurrence reopens
 a closed issue. The `linux` and `sanitizers` jobs need `issues: write`, so
@@ -870,7 +870,7 @@ The per-host results, their picture and the four races the lane found are in [th
 
 Since 2026-10-21 the lane runs every week on k72 (Kubuntu 26.04, four cores
 like the hosted runner), so a new flaky test shows up before it turns CI red
-([#360](https://github.com/patrick-hudson/put.gd-desktop/issues/360), approved
+([#360](https://github.com/putgd/put.gd-desktop/issues/360), approved
 by Patrick). `tools/ci/stress_weekly.py` runs as the systemd user service
 `putgd-stress-weekly.service`, which `putgd-stress-weekly.timer` starts on
 Sundays at 03:00 local time. `Persistent=false` means a missed week isn't caught
@@ -931,7 +931,7 @@ CPU time; `cmake/TestPolicy.cmake`'s CPU pool comes from its k72 profile
 ([`records/2026-10-22-flaky-tests/k72-cpu-profile.json`](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-flaky-tests/k72-cpu-profile.json)). With that pool,
 the full suite on k72 (four cores, like the runner) took:
 
-![Full CTest wall time against tests run at once on k72](https://raw.githubusercontent.com/patrick-hudson/put.gd-desktop/396b54e2d55ef5e4e4dafdf0f66c26824f48b574/docs/evidence/2026-10-22-flaky-tests/parallelism.png)
+![Full CTest wall time against tests run at once on k72](https://raw.githubusercontent.com/putgd/put.gd-desktop/396b54e2d55ef5e4e4dafdf0f66c26824f48b574/docs/evidence/2026-10-22-flaky-tests/parallelism.png)
 
 | `--parallel` | CPU pool | k72 wall (median of 3) | Failures |
 | ---: | --- | ---: | --- |
@@ -944,19 +944,20 @@ the full suite on k72 (four cores, like the runner) took:
 The longest test takes about 75 s, so twelve at once is close to the floor.
 The load average was 4-5 on four cores. On the hosted runners the CTest step
 went from 107.4 s (24.04) and 97.8 s (26.04) at eight
-([run 39704821072](https://github.com/patrick-hudson/put.gd-desktop/actions/runs/39704821072))
+([run 39704821072](https://github.com/putgd/put.gd-desktop/actions/runs/39704821072))
 to 76.6 s and 95.0 s at twelve
-([run 39712963621](https://github.com/patrick-hudson/put.gd-desktop/actions/runs/39712963621)).
+([run 39712963621](https://github.com/putgd/put.gd-desktop/actions/runs/39712963621)).
 A retry costs only the failed tests' own time. The repository is public, so
 hosted minutes are free; the change saves about 15-30 s per Linux job.
 
 ## CI images
 
 Every container job in `ci.yml` and `package.yml` runs in a prebuilt image from the
-private package `ghcr.io/patrick-hudson/putgd-ci`, so jobs never download distro
+public package `ghcr.io/putgd/putgd-ci`, so jobs never download distro
 packages. A slow Ubuntu mirror can hold up only a pull request that changes an
-image's inputs, because CI builds that image before its jobs start. The jobs pull with the
-run's token (`packages: read`); `ci.yml`'s `images` job builds with `packages: write`,
+image's inputs, because CI builds that image before its jobs start. The jobs pull with the run's
+token: `ci.yml` grants it `packages: read`, while `package.yml` grants only `contents: read`
+and relies on the package being public. `ci.yml`'s `images` job builds with `packages: write`,
 which the nightly and release callers grant. Only `arch-install` still runs in plain
 `archlinux:base`, because it checks the package on a clean system.
 
@@ -1086,14 +1087,14 @@ demonstration are in [the CI records](../history/ci-records.md#fedora-mirror-inc
 In `package.yml`'s native and AppImage jobs, `npm ci` in the Proton helper step runs
 with `npm_config_fetch_retries=5`. `ci.yml`'s `linux` job runs the same step with npm's
 default of 2 retries. All three have a 15-minute step limit. That step's exit-152
-failure ([#332](https://github.com/patrick-hudson/put.gd-desktop/issues/332)) is
+failure ([#332](https://github.com/putgd/put.gd-desktop/issues/332)) is
 128 + 24, SIGXCPU, which points to a CPU-time limit rather than a network error.
 It was last seen on 2026-10-21, and the issue was closed as stale with the cause
 unconfirmed.
 
 ### Stalled installs
 
-Before [#467](https://github.com/patrick-hudson/put.gd-desktop/issues/467), an
+Before [#467](https://github.com/putgd/put.gd-desktop/issues/467), an
 attempt that never returned was never retried. Nightly run 39851369595
 (2026-10-22) hung for 93 minutes in `packages / appimage` after
 `Get:5 https://archive.ubuntu.com/ubuntu noble-security InRelease [126 kB]`
@@ -1106,9 +1107,9 @@ runner's Azure mirror served 40–55 kB/s, and five green AppImage installs took
 26 to 113 minutes. The longest silence in them was 8.2 minutes, a 27 MB
 package, so the stall limit is 10 minutes. The AppImage job later got a package
 snapshot, four ranked mirrors and the last-resort mirrors
-([#500](https://github.com/patrick-hudson/put.gd-desktop/issues/500),
-[#1668](https://github.com/patrick-hudson/put.gd-desktop/issues/1668)), and since
-[#1707](https://github.com/patrick-hudson/put.gd-desktop/pull/1707) it installs nothing:
+([#500](https://github.com/putgd/put.gd-desktop/issues/500),
+[#1668](https://github.com/putgd/put.gd-desktop/issues/1668)), and since
+[#1707](https://github.com/putgd/put.gd-desktop/pull/1707) it installs nothing:
 its packages come with the `appimage` image.
 
 Every Linux job with a network step has a `timeout-minutes` above its normal
@@ -1140,7 +1141,7 @@ Steps that clone or download outside the helper have step limits:
 --connect-timeout 30 --max-time 300`, and `portable_appimage.py` downloads the
 AppImage tools with a 120 s socket timeout. The remaining gap is
 `provision-qt-asan.sh`'s curl
-([#502](https://github.com/patrick-hudson/put.gd-desktop/issues/502)).
+([#502](https://github.com/putgd/put.gd-desktop/issues/502)).
 
 The stalled-install demonstration is in [the CI records](../history/ci-records.md#stalled-install-demonstration-467).
 

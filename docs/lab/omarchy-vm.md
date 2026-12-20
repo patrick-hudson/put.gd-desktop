@@ -3,12 +3,12 @@
 Omarchy is an Arch Linux and Hyprland setup from omarchy.org
 ([basecamp/omarchy](https://github.com/basecamp/omarchy)). Its guest is the lab target for
 Hyprland and for Arch packages, tracked in
-[#1275](https://github.com/patrick-hudson/put.gd-desktop/issues/1275). It has an acceptance
+[#1275](https://github.com/putgd/put.gd-desktop/issues/1275). It has an acceptance
 row in the [matrix](../testing/acceptance-matrix.md#hyprland-omarchy-vm-row) that is not a
 release gate. The nightly desktop check runs it as a row on m74 with the AppImage (Patrick,
 2026-11-19). No nightly row installs
 the Arch package on an Omarchy package set; the Arch CI job installs it on current Arch,
-where OpenSSL always matches. That is why [#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525)
+where OpenSSL always matches. That is why [#1525](https://github.com/putgd/put.gd-desktop/issues/1525)
 (a package that pacman accepted on Omarchy and that then could not load `libcrypto.so.4`)
 went unseen for five nightlies.
 
@@ -17,8 +17,8 @@ went unseen for five nightlies.
 Omarchy's core and extra repositories come from its own pinned Arch mirror, which lags
 Arch. Arch moved to OpenSSL 4 on 2026-10-24; through 2026-11-22 the `omarchy-hyprland-20261108`
 golden (Omarchy `4.5.0-3`) still carried `openssl 3.6.5-1` and `libcrypto.so.3`
-([#1909](https://github.com/patrick-hudson/put.gd-desktop/issues/1909),
-[#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525)). On 2026-12-06,
+([#1909](https://github.com/putgd/put.gd-desktop/issues/1909),
+[#1525](https://github.com/putgd/put.gd-desktop/issues/1525)). On 2026-12-06,
 upgrading a disposable overlay via `omarchy update -y` brought Omarchy `4.6.0-1` and
 `openssl 4.1.1-1` (`libcrypto.so.4`), which is now baked into `omarchy-hyprland-20261206`.
 To check future mirror updates without modifying a golden, run `omarchy update -y` in a
@@ -68,7 +68,7 @@ sealed as a standalone qcow2 while keeping `omarchy-hyprland-20261108` immutable
 | Copies | `f44`, `d69`, `m74` and S3 (`GLACIER_IR`, SSE-S3, verified 2026-12-06); see [golden images](remote-golden-images.md#omarchy-hyprland-golden). |
 
 Use the `omarchy-hyprland` profile in `tools/lab/profiles/` with this golden. It needs
-the lab changes from [#1284](https://github.com/patrick-hudson/put.gd-desktop/pull/1284):
+the lab changes from [#1284](https://github.com/putgd/put.gd-desktop/pull/1284):
 quickshell as the session process, the Stay Awake idle policy, and Hyprland outputs through
 `hyprctl`.
 

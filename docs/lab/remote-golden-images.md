@@ -303,7 +303,7 @@ and `qemu-img check`.
 
 ### Aurora Fedora 45 cloud golden and Boat snapshot
 
-For [#665](https://github.com/patrick-hudson/put.gd-desktop/issues/665), Patrick
+For [#665](https://github.com/putgd/put.gd-desktop/issues/665), Patrick
 approved using the EC2-built `aurora-testing-45.20261022.1-ec2-20261029-a1`
 instead of uploading the older builder disk over the home uplink. Both use
 Aurora `testing-45.20261022.1` from the same pinned OCI payload,
@@ -353,9 +353,9 @@ metadata and `qemu-img check` in 199.63 seconds. Its preparation CTest run had
 113 tests: `gui_tray` recovered on retry; `gui_settings` and `proton_transport`
 failed both attempts. Both match known flakes, not defects in this image:
 `gui_settings` at `test_settings.cpp:2250` is
-[#707](https://github.com/patrick-hudson/put.gd-desktop/issues/707), and
+[#707](https://github.com/putgd/put.gd-desktop/issues/707), and
 `proton_transport`'s cancellation reason mismatch is
-[#577](https://github.com/patrick-hudson/put.gd-desktop/issues/577). Run one at a
+[#577](https://github.com/putgd/put.gd-desktop/issues/577). Run one at a
 time on the snapshot's own build, with the guest stopped, `proton_transport` passed
 8 of 8 and `gui_settings` 2 of 2 (independent check, 2026-10-30). The failed
 attempts are kept in the template receipt.

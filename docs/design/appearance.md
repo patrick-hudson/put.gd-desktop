@@ -155,7 +155,7 @@ It re-reads them when `~/.config` changes on Plasma and on the portal's
 on Cinnamon the resident also follows dconf's change notice
 (`ca.desrt.dconf.Writer` `Notify`) for that schema: a desktop theme picked on its
 own (Themes, Advanced settings, Desktop) re-tints the tray too
-([#702](https://github.com/patrick-hudson/put.gd-desktop/issues/702),
+([#702](https://github.com/putgd/put.gd-desktop/issues/702),
 [evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-29-cinnamon-panel-theme-702/README.md)). The theme
 is read with `gsettings`, which reads dconf's database under the resident's own
 `XDG_CONFIG_HOME`: a lab run with a private configuration home must share the
@@ -192,7 +192,7 @@ writes a new file, because these hosts cache icons by name, and the last four ar
 kept, since a host can still be loading one it was told about.
 The PNG is encoded directly, so no Qt image plugin is loaded into the resident.
 Every other host keeps the pixmap only
-([#1294](https://github.com/patrick-hudson/put.gd-desktop/issues/1294)).
+([#1294](https://github.com/putgd/put.gd-desktop/issues/1294)).
 
 The Qt tray icon and the resident's StatusNotifier item offer every glyph at
 24, 48, 72, 22 and 16 physical pixels, in that order. Hosts that use the first

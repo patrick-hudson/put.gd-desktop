@@ -196,7 +196,7 @@ capture real Wayland pixels, or paste into another application. Real GNOME 50
 single-display capture, native paste, live upload and post-upload memory evidence
 was recorded in [the historical live-S3 campaign](../evidence/live-s3-memory/source114/README.md), with a
 later bounded current-main check in
-[issue #4](https://github.com/patrick-hudson/put.gd-desktop/issues/4#issuecomment-6152173663).
+[issue #4](https://github.com/putgd/put.gd-desktop/issues/4#issuecomment-6152173663).
 Those receipts identify the actual tested versions and cases; they do not mark
 every scenario in `tests/desktop/gnome.yaml` complete. Full display geometry,
 helper/package lifecycle and release acceptance remain separate gates in

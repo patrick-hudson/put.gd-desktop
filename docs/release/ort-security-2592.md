@@ -1,6 +1,6 @@
 # ONNX and protobuf findings in the bundled OCR runtime
 
-[Issue #2592](https://github.com/patrick-hudson/put.gd-desktop/issues/2592) covers the AppImage and
+[Issue #2592](https://github.com/putgd/put.gd-desktop/issues/2592) covers the AppImage and
 Ubuntu 24.04/Mint DEB. Both shipped ONNX Runtime 1.23.2 with ONNX 1.18.0 and protobuf 3.21.12.
 The four High findings blocked stable promotion. Grype also reported a Critical finding without
 a listed fix. The existing policy reports that case without blocking. No exception was added.
@@ -34,8 +34,8 @@ a listed fix. The existing policy reports that case without blocking. No excepti
 ## Reproducing the baseline
 
 Use the AppImage and Ubuntu 24.04 DEB and their CycloneDX files from
-[nightly 8660](https://github.com/patrick-hudson/put.gd-desktop/releases/tag/v26.1213.8660-nightly)
-and [PR #2586 run 49423287173](https://github.com/patrick-hudson/put.gd-desktop/actions/runs/49423287173).
+[nightly 8660](https://github.com/putgd/put.gd-desktop/releases/tag/v26.1213.8660-nightly)
+and [PR #2586 run 49423287173](https://github.com/putgd/put.gd-desktop/actions/runs/49423287173).
 Extract with `--appimage-extract` and `dpkg-deb -x`. Check `sha256sum`, `readelf -d` and
 `strings` on each `libonnxruntime.so.1`. All four list only the loader, libc, libm, libgcc_s
 and libstdc++ as needed libraries. The extracted trees contained no Python source, bytecode,
@@ -56,7 +56,7 @@ the D-Bus finding tracked in #2519.
 
 ## Replacement
 
-[PR #2593](https://github.com/patrick-hudson/put.gd-desktop/pull/2593) pins
+[PR #2593](https://github.com/putgd/put.gd-desktop/pull/2593) pins
 [Microsoft ONNX Runtime 1.32.0 and its dependency archives](https://github.com/microsoft/onnxruntime/blob/fab30a46491a40f5e4c968b80e8a59acbbb91b53/cmake/deps.txt).
 ONNX 1.23.2 includes canonical path checks. Protobuf release 33.6 identifies its
 [C++ runtime as 6.33.6](https://github.com/protocolbuffers/protobuf/blob/v33.6/src/google/protobuf/runtime_version.h).

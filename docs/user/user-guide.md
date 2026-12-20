@@ -42,13 +42,13 @@ The AppImage modules need the same flake input.
   `main` before we finish testing and publish the release. Installing or
   upgrading during that window can give you an unpublished draft.
 - **Published Stable only.** Replace `main` with the full stable tag
-  (`vYY.MDD.N`) from [Releases](https://github.com/patrick-hudson/put.gd-desktop/releases).
+  (`vYY.MDD.N`) from [Releases](https://github.com/putgd/put.gd-desktop/releases).
   Choose a release without the **Pre-release** label.
 - **Nightly.** Replace `main` with a published tag ending in `-nightly`.
   The `nightly` branch includes unpublished changes.
 
 ```sh
-nix profile add github:patrick-hudson/put.gd-desktop/main#putgd
+nix profile add github:putgd/put.gd-desktop/main#putgd
 putgd
 ```
 
@@ -65,7 +65,7 @@ To install for everyone, add this input to your system flake. Use the same
 channel choice as above.
 
 ```nix
-inputs.putgd.url = "github:patrick-hudson/put.gd-desktop/main";
+inputs.putgd.url = "github:putgd/put.gd-desktop/main";
 ```
 
 Include `putgd` in the arguments to `outputs`, then add this module to your
@@ -872,7 +872,7 @@ Offscreen tests prove widget/core behavior only. Native desktop acceptance uses 
 The install script recognizes Arch and Arch-based systems (including EndeavourOS,
 CachyOS and Omarchy), installs the pacman package from pkg.put.gd and configures
 signed pacman updates
-([#1275](https://github.com/patrick-hudson/put.gd-desktop/issues/1275)). The
+([#1275](https://github.com/putgd/put.gd-desktop/issues/1275)). The
 package is in nightly builds until the next stable release. Keep the system fully
 updated with `sudo pacman -Syu`, or on Omarchy with `omarchy update`, because Omarchy
 refuses a direct `pacman -Syu` unless told otherwise. Remove put.gd with `sudo pacman -R putgd`;

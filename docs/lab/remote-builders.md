@@ -197,7 +197,7 @@ as [the build guide](../release/build.md) describes. Preserve the prepared check
 and its prefix. Qt stays dynamically linked to distro libraries. Fedora's
 `openssl3-devel` / `openssl3-libs` 3.5.8 compatibility packages support this SDK;
 the OpenSSL 4 dependency update is tracked in
-[#646](https://github.com/patrick-hudson/put.gd-desktop/issues/646). The container
+[#646](https://github.com/putgd/put.gd-desktop/issues/646). The container
 also has the GStreamer media plugins and Cisco OpenH264 needed by recording
 contracts. Native `openssl3-libs` was added persistently with `rpm-ostree` and
 applied live. On 2026-10-29, for VM guests, `qemu-system-x86-core`, `qemu-img`,
@@ -227,14 +227,14 @@ collection `putgd lab`. `putgd-proton-lab` runs the keep-alive copy of `proton_l
 `proton_lab.py` resolves the home folder itself, so it uses the canonical
 `/var/home/patrick/putgd-lab/` paths and keeps the KDE session variables. The
 `aurora_lab.py` adapter that did this, with its October copy of the lab tools, was
-retired on 2026-12-03 ([#2313](https://github.com/patrick-hudson/put.gd-desktop/issues/2313)),
+retired on 2026-12-03 ([#2313](https://github.com/putgd/put.gd-desktop/issues/2313)),
 and Tier 1 runs the checkout's `proton_lab.py` here as on the other builders. Its registry is
 `~/putgd-lab/locks/proton-registry.json`. The weekly
 `putgd-proton-keepalive.timer` is enabled. Take `aurora-amd`'s Proton lock for
 session use and its desktop lock for GUI work, using the same commands as the
 other builders. KWallet 6.31's Secret Service split requires the prepared
 collection; the legacy bootstrap compatibility fix is tracked in
-[#647](https://github.com/patrick-hudson/put.gd-desktop/issues/647).
+[#647](https://github.com/putgd/put.gd-desktop/issues/647).
 
 The authorized test credential file is `~/Documents/creds.txt`, owned by
 `patrick`, mode `0600`, outside the source checkout. Read it only in memory for
@@ -665,7 +665,7 @@ At 12:30 UTC, d69's timer runs the nightly desktop check on f44, d69, k72,
 m74 and aurora-amd. The operator adds nixos66 as the sixth builder only
 after a published nightly includes `flake.nix`. The controller takes locks as
 `nightly-desktops` and posts to pinned
-[issue #1003](https://github.com/patrick-hudson/put.gd-desktop/issues/1003).
+[issue #1003](https://github.com/putgd/put.gd-desktop/issues/1003).
 Release manual desktop leases by 12:15 UTC so the check can acquire them.
 
 #### NixOS nightly rows
@@ -679,7 +679,7 @@ because the cache job runs after publication.
 
 | Row | Install in a fresh overlay | Live destination |
 | --- | --- | --- |
-| Hyprland (NixOS flake) | `github:patrick-hudson/put.gd-desktop/<published-tag>#putgd`, from the signed Cachix cache | Proton on nixos66 |
+| Hyprland (NixOS flake) | `github:putgd/put.gd-desktop/<published-tag>#putgd`, from the signed Cachix cache | Proton on nixos66 |
 | Hyprland (NixOS AppImage) | The x86_64 AppImage from that release, checked against `SHA256SUMS`, with the public nix-ld module | Proton on nixos66 |
 
 The worker builds or reuses the disk from `tools/lab/nixos66/nightly-image.nix`
@@ -1480,7 +1480,7 @@ the version you want, then delete the checkout:
 
 ```bash
 src=$(mkdir -p -m 700 ~/work/tmp && mktemp -d ~/work/tmp/pgsw-install.XXXXXX) && [ -n "$src" ] &&
-  git clone -q --depth 1 -b nightly https://github.com/patrick-hudson/put.gd-desktop.git "$src/put.gd" &&
+  git clone -q --depth 1 -b nightly https://github.com/putgd/put.gd-desktop.git "$src/put.gd" &&
   sh "$src/put.gd/tools/lab/install-stress-weekly.sh"
 status=$?
 [ -n "$src" ] && rm -rf -- "$src"
@@ -1494,7 +1494,7 @@ itself, but the wrapper does not.
 
 **The GitHub token.** Patrick creates and installs the token himself. Never
 create, copy, print or paste it in a session. It's a fine-grained token for
-the `patrick-hudson/put.gd-desktop` repository only, with the Issues
+the `putgd/put.gd-desktop` repository only, with the Issues
 permission set to read and write:
 
 ```bash
@@ -1550,7 +1550,7 @@ evidence is in [the 2026-10-23 lab sessions](https://github.com/patrick-hudson/p
 | --- | --- | --- | --- | --- |
 | f44 | `putgd/proton/lab-f44` | oo7-daemon `putgdlab` since Fedora 45 ([recipe](#oo7-builder-recipe)) | extracted AppImage | Cinnamon, GNOME and KDE goldens |
 | d69 | `putgd/proton/lab-d69` | gnome-keyring `putgd lab` | extracted debian13 .deb (#518) | Cinnamon, GNOME and KDE goldens |
-| k72 | `putgd/proton/lab-k72` | KWallet `putgdlab` | extracted ubuntu26.04 .deb (#518) | Cinnamon and GNOME goldens (VT-x enabled 2026-10-30, [#659](https://github.com/patrick-hudson/put.gd-desktop/issues/659)) |
+| k72 | `putgd/proton/lab-k72` | KWallet `putgdlab` | extracted ubuntu26.04 .deb (#518) | Cinnamon and GNOME goldens (VT-x enabled 2026-10-30, [#659](https://github.com/putgd/put.gd-desktop/issues/659)) |
 | m74 | `putgd/proton/lab-m74` | gnome-keyring `putgd lab` | extracted AppImage | Cinnamon and GNOME goldens |
 | aurora-amd | `putgd/proton/lab-aurora-amd` | KWallet `putgd lab` | extracted fedora45 .rpm; use `putgd-proton-lab` | Cinnamon and GNOME goldens |
 | nixos66 | `putgd/proton/lab-nixos66` | gnome-keyring `putgd lab` | extracted AppImage | Local `nixos-hyprland` guests for both nightly rows |
@@ -1608,7 +1608,7 @@ The Proton session check runs this lab app, not the build under test; a lend onl
 moves the session to a guest, which tests its own installed build. On
 2026-12-03 the original five builders' lab apps moved to 26.1203.8061-nightly; the October builds
 before it had no keychain retry and lost about one check in fifty to KDE's secret
-service ([#2313](https://github.com/patrick-hudson/put.gd-desktop/issues/2313)).
+service ([#2313](https://github.com/putgd/put.gd-desktop/issues/2313)).
 `proton_lab.py` refuses a lab app older than 26.1113, the first nightly with that
 retry, and `check` adds a `warning` to its reply when the lab app is more than 14
 days old. Refresh one with `install-app` under the builder's Proton lock, then run
@@ -1660,7 +1660,7 @@ lend proof on 2026-10-29 and 2026-10-30 ([evidence](https://github.com/patrick-h
 - **Public links.** All five sessions are in one Proton account, which is also the account
   Patrick's own put.gd uploads to (its `put.gd` folder). A link a lab run leaves behind stays
   public until someone revokes it
-  ([#2412](https://github.com/patrick-hudson/put.gd-desktop/issues/2412)). The lab tools
+  ([#2412](https://github.com/putgd/put.gd-desktop/issues/2412)). The lab tools
   revoke their own links on every way out they can reach. A run that is killed, or whose
   guest is lost, leaves its link for the sweep: `proton_lab.py sweep-links --session ID
   --owner NAME`, under the builder's Proton lock. The sweep revokes only links in lab folders
