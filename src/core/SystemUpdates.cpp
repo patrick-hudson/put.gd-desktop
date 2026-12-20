@@ -61,7 +61,7 @@ QString installFromRepositoryCommand(const QString& manager,const QString& chann
  if(manager=="pacman")return "sudo pacman -Syuu putgd";
  return manager=="apt"?"sudo apt install --allow-downgrades putgd/"+channel:QString("sudo dnf distro-sync --refresh putgd");
 }
-QString channelDocs() {return "https://github.com/patrick-hudson/put.gd-desktop/blob/main/docs/package-repositories.md#switching-channels";}
+QString channelDocs() {return "https://github.com/putgd/put.gd-desktop/blob/main/docs/release/package-repositories.md#switching-channels";}
 UpdaterChoice softwareUpdater(const QString& currentDesktop,const std::function<QString(const QString&)>& which) {
  const auto desktops=currentDesktop.toLower().split(':',Qt::SkipEmptyParts);
  const auto preferred=desktops.contains("x-cinnamon")||desktops.contains("cinnamon")?QString("mintupdate"):

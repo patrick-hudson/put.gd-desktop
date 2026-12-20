@@ -20,7 +20,7 @@ from tools.lab.surface_driver.profiles import load_profile
 
 TAG = 'v26.1218.8782-nightly'
 COMMIT = '0123456789' * 4
-REF = 'github:patrick-hudson/put.gd-desktop/' + TAG + '#putgd'
+REF = 'github:putgd/put.gd-desktop/' + TAG + '#putgd'
 STORE = '/nix/store/' + 'a' * 32 + '-putgd-' + COMMIT[:12]
 
 

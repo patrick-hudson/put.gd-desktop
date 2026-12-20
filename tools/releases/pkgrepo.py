@@ -57,11 +57,12 @@ import urllib.request
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from release_identity import parse_tag, parse_version  # noqa: E402
 import appimage_update  # noqa: E402
+import repository_names  # noqa: E402
 import pacman_repo
 import appstream_catalog  # noqa: E402
 import update_feed  # noqa: E402
 
-REPOSITORY = 'patrick-hudson/put.gd-desktop'
+REPOSITORY = repository_names.CURRENT
 DEB_LABELS = ('ubuntu24.04', 'ubuntu26.04', 'debian13')
 # Fedora 45 has its own build: its FFmpeg 9 has other sonames than Fedora 44's 8.1.
 RPM_LABELS = {'fedora44': 'rpm/fedora/44/x86_64', 'fedora45': 'rpm/fedora/45/x86_64'}
@@ -197,8 +198,9 @@ class GitHub:
         raise SignerError('Tag does not resolve to a commit')
 
     def download(self, url, destination, size):
-        prefix = f'https://github.com/{self.repository}/releases/download/'
-        if not url.startswith(prefix):
+        prefixes = tuple(f'https://github.com/{name}/releases/download/'
+                         for name in repository_names.names(self.repository))
+        if not url.startswith(prefixes):
             raise SignerError('Asset URL is outside the repository releases: ' + url)
         request = urllib.request.Request(url, headers={'User-Agent': 'put.gd-pkg-signer/1'})
         written = 0
@@ -351,7 +353,9 @@ def appimage_inputs(tag, image_path, zsync_path, sums, base, checks):
     """The AppImage and its .zsync, which must describe exactly these bytes. Its URL is the
     GitHub asset (releases built before the mirror) or this mirror's copy."""
     name = image_path.name
-    accepted = (appimage_update.asset_url(REPOSITORY, tag, name), mirror_url(base, tag, name))
+    # Images built before the move to putgd (#2554) name the old owner's release asset.
+    accepted = (*(appimage_update.asset_url(repository, tag, name) for repository in repository_names.names(REPOSITORY)),
+                mirror_url(base, tag, name))
     fields = appimage_update.zsync_header(zsync_path)[0]
     if fields.get('URL') not in accepted:
         raise SignerError('The .zsync names neither the release asset nor its mirror copy')

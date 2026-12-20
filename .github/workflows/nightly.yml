@@ -498,7 +498,7 @@ jobs:
     needs: [plan, publish]
     if: >-
       !cancelled() && needs.publish.result == 'success' &&
-      github.repository == 'patrick-hudson/put.gd-desktop' &&
+      github.repository == 'putgd/put.gd-desktop' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
       github.ref == 'refs/heads/nightly' && endsWith(needs.plan.outputs.tag, '-nightly')
     runs-on: ubuntu-24.04
@@ -516,7 +516,7 @@ jobs:
           tag: ${{ needs.plan.outputs.tag }}
       - name: Cache the published nightly build
         if: >-
-          github.repository == 'patrick-hudson/put.gd-desktop' &&
+          github.repository == 'putgd/put.gd-desktop' &&
           (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
           github.ref == 'refs/heads/nightly' && endsWith(needs.plan.outputs.tag, '-nightly')
         env:

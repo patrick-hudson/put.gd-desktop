@@ -32,7 +32,7 @@ optdepends=('gvfs: network locations' 'xdg-desktop-portal: desktop portal servic
 options=('!strip' '!debug')
 provides=('putgd')
 conflicts=('putgd')
-source=("putgd-${pkgver}-archlinux-x86_64.pkg.tar.zst::https://github.com/patrick-hudson/put.gd-desktop/releases/download/v${pkgver}/putgd-${pkgver}-archlinux-x86_64.pkg.tar.zst")
+source=("putgd-${pkgver}-archlinux-x86_64.pkg.tar.zst::https://github.com/putgd/put.gd-desktop/releases/download/v${pkgver}/putgd-${pkgver}-archlinux-x86_64.pkg.tar.zst")
 sha256sums=('@SHA256@')
 package() {
     cp -a "$srcdir/usr" "$pkgdir/"

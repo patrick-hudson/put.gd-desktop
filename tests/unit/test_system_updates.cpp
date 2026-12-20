@@ -86,7 +86,7 @@ private slots:
   QCOMPARE(other["channel"].toString(),QString("stable"));
   QCOMPARE(other["commands"].toArray(),QJsonArray({"sudo install -m 644 /usr/share/putgd/repo/putgd-stable.sources /etc/apt/sources.list.d/putgd.sources",
    "sudo apt update","sudo apt install --allow-downgrades putgd/stable"}));
-  QVERIFY(other["docs"].toString().endsWith("docs/package-repositories.md#switching-channels"));
+  QVERIFY(other["docs"].toString().endsWith("/putgd/put.gd-desktop/blob/main/docs/release/package-repositories.md#switching-channels"));
   QVERIFY(action("ubuntu24.04")["older"].isNull());
   write("/etc/apt/sources.list.d/putgd.sources",QByteArray(sources()).replace("Suites: nightly","Suites: stable"));
   QCOMPARE(action("ubuntu24.04")["channel"].toString(),QString("stable"));

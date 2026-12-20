@@ -1,7 +1,7 @@
 # Emoji template sources
 
 `templates.bin` holds the pictures `putgd-ocr` names emoji by when it reads text from the
-screen ([#1748](https://github.com/patrick-hudson/put.gd-desktop/issues/1748)). It is built
+screen ([#1748](https://github.com/putgd/put.gd-desktop/issues/1748)). It is built
 into the helper. No font ships with put.gd: each template is a small bitmap of one emoji
 as a font draws it.
 
