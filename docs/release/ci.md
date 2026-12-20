@@ -955,9 +955,9 @@ hosted minutes are free; the change saves about 15-30 s per Linux job.
 Every container job in `ci.yml` and `package.yml` runs in a prebuilt image from the
 public package `ghcr.io/putgd/putgd-ci`, so jobs never download distro
 packages. A slow Ubuntu mirror can hold up only a pull request that changes an
-image's inputs, because CI builds that image before its jobs start. `ci.yml`'s jobs pull with
-the run's token (`packages: read`). `package.yml` grants only `contents: read`, so its jobs pull
-anonymously, which works because the package is public. `ci.yml`'s `images` job builds with `packages: write`,
+image's inputs, because CI builds that image before its jobs start. The jobs pull with the run's
+token: `ci.yml` grants it `packages: read`, while `package.yml` grants only `contents: read`
+and relies on the package being public. `ci.yml`'s `images` job builds with `packages: write`,
 which the nightly and release callers grant. Only `arch-install` still runs in plain
 `archlinux:base`, because it checks the package on a clean system.
 
