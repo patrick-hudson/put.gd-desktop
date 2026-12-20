@@ -131,7 +131,7 @@ quoted above and elsewhere are headings on these pages.
 
 A recording can carry the microphone, alone or mixed with the system audio into its one
 audio track, and can draw a ring at the pointer on each click
-([#1364](https://github.com/patrick-hudson/put.gd-desktop/issues/1364)). The microphone is
+([#1364](https://github.com/putgd/put.gd-desktop/issues/1364)). The microphone is
 opened only while the bar's toggle is on and released at Stop; the monitor of an output is
 never used as one. Click highlights exist on every supported desktop: X11, GNOME and
 Hyprland for every target; KDE Plasma (KWin's own effect draws them) and Budgie on labwc

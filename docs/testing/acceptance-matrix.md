@@ -68,7 +68,7 @@ needs splitting into "already released" and "new on master":
 | User (release) | `neon-user-6.8.1-20261023-9ef808278853` | 6.8.1 / 6.8.1, Qt 6.11.1 | Newest released Plasma; the comparison point for Unstable findings |
 
 Budgie runs as VM rows on the [Budgie goldens](../lab/vm-lab.md#budgie-goldens)
-([#1275](https://github.com/patrick-hudson/put.gd-desktop/issues/1275)). They are
+([#1275](https://github.com/putgd/put.gd-desktop/issues/1275)). They are
 not required release gates. The nightly desktop check runs the Fedora 45 Budgie
 row with its RPM, the only nightly row that installs the `fedora45` RPM
 ([nightly cells](../lab/remote-builders.md#what-the-nightly-check-runs)). The [Budgie page](../desktops/budgie.md) says what each row must
@@ -162,7 +162,7 @@ real keyboard and tablet input through QEMU ([Hyprland adapter](../desktops/hypr
 | Package | Golden | Must show |
 | --- | --- | --- |
 | AppImage (no Arch package installed) | `omarchy-hyprland-20261206` (accepted on `omarchy-hyprland-20261108`) | Everything below; Folio (`0.8.4-1`) per-user plugin integration is implemented (`$XDG_DATA_HOME/folio/plugins/putgd/`, top-level right-click menu), full Omarchy 4.6 graphical re-acceptance pending (Nautilus was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108` through **Scripts**) |
-| Arch package (`pacman -U` after `pacman -Sy`) | same | Everything below; Folio (`0.8.4-1`) packaged plugin integration is implemented (`/usr/share/folio/plugins/putgd/manifest.json`, top-level right-click menu, refusing while an AppImage resident runs), full Omarchy 4.6 graphical re-acceptance pending (the packaged Nautilus plugin was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108`). `omarchy-hyprland-20261206` ships OpenSSL `4.1.1-1` (`libcrypto.so.4`), unblocking Arch-package re-verification after [#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525) |
+| Arch package (`pacman -U` after `pacman -Sy`) | same | Everything below; Folio (`0.8.4-1`) packaged plugin integration is implemented (`/usr/share/folio/plugins/putgd/manifest.json`, top-level right-click menu, refusing while an AppImage resident runs), full Omarchy 4.6 graphical re-acceptance pending (the packaged Nautilus plugin was accepted on Omarchy 4.5 / `omarchy-hyprland-20261108`). `omarchy-hyprland-20261206` ships OpenSSL `4.1.1-1` (`libcrypto.so.4`), unblocking Arch-package re-verification after [#1525](https://github.com/putgd/put.gd-desktop/issues/1525) |
 
 - A drag that starts right after the region hotkey (from about 0.1 s) selects
   exactly what was dragged, on one and on two settled outputs. Just after an
@@ -433,7 +433,7 @@ put.gd-evidence records for each candidate. A row says "met" only where the repo
 | Confinement | 16 of 16 rows including two recognition controls, on an unsanitized native build with Landlock ABI 6 |
 | Unavailable paths | With extension 22 loaded and 23 installed without a logout (8a3294c3c): the window button showed the log-out dialog, region actions returned `helper_outdated`, other hotkey recording worked, and window, monitor, desktop, clipboard and file sources worked. After a logout and login the text hotkey pasted the exact text. A History item whose retained copy was withheld returned `artifact_missing` and left the clipboard alone (fe838a950) |
 | Packages | Clean installs of a DEB, an RPM and a pacman package, the source-archive rebuild, the stable CVE rehearsal and the notices were met on bcb868f9a and carried forward. The recording Recommends are unchanged |
-| Upgrade through the signed repositories | Met on the first published nightly with the feature, 26.1114.5000 (df229be29), from 26.1113.4757 on systems without Tesseract data ([receipts](https://github.com/patrick-hudson/put.gd-evidence/blob/b00bc1114fc5ae1c91a2ab399afa7c95fed924a5/records/2026-11-14-issue-1428-repo-upgrade/README.md)). apt on d69 (Debian 13, Plasma Wayland): the upgrade of put.gd alone installed `tesseract-ocr-eng` and `tesseract-ocr`. dnf on f44 (Fedora 44, GNOME Wayland): the English data was already there, pulled in by FFmpeg; with extension 22 loaded, a region action answered `helper_outdated` until the next login, as documented. pacman on a fresh Omarchy guest (Hyprland): `omarchy update` installed `tesseract` and `tesseract-data-eng`, and Afrikaans data as pacman's default provider, which #1524 has since stopped. Omarchy refuses a direct `pacman -Syu`. On each, the signatures were accepted with the shipped checks, `putgd-ocr --version-json` ran, and one Copy text job pasted the exact 62-character fixture, read back with `wl-paste`. On Omarchy the job was driven by hotkey, because `putgd-cli` cannot load there ([#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525)) |
+| Upgrade through the signed repositories | Met on the first published nightly with the feature, 26.1114.5000 (df229be29), from 26.1113.4757 on systems without Tesseract data ([receipts](https://github.com/patrick-hudson/put.gd-evidence/blob/b00bc1114fc5ae1c91a2ab399afa7c95fed924a5/records/2026-11-14-issue-1428-repo-upgrade/README.md)). apt on d69 (Debian 13, Plasma Wayland): the upgrade of put.gd alone installed `tesseract-ocr-eng` and `tesseract-ocr`. dnf on f44 (Fedora 44, GNOME Wayland): the English data was already there, pulled in by FFmpeg; with extension 22 loaded, a region action answered `helper_outdated` until the next login, as documented. pacman on a fresh Omarchy guest (Hyprland): `omarchy update` installed `tesseract` and `tesseract-data-eng`, and Afrikaans data as pacman's default provider, which #1524 has since stopped. Omarchy refuses a direct `pacman -Syu`. On each, the signatures were accepted with the shipped checks, `putgd-ocr --version-json` ran, and one Copy text job pasted the exact 62-character fixture, read back with `wl-paste`. On Omarchy the job was driven by hotkey, because `putgd-cli` cannot load there ([#1525](https://github.com/putgd/put.gd-desktop/issues/1525)) |
 | Window sizes | The command band at 1060 px at normal and 150 percent text was checked on f44 on fe838a950 and not rerun |
 | Memory | After the workload, none of the forbidden libraries was mapped and the frozen Gate C evaluator was met on m74 (357210d2f) and nine other cells (8a3294c3c). The helper's highest peak was 126,064 KiB |
 | Latency | Recorded, not gated. 30 runs per batch on m74, and five runs on each other cell |
@@ -497,7 +497,7 @@ memory window and the coordinator's OK for each logout.
   - No GTK, KDE platform theme, `libssl` or `libQt6Network` is mapped in the resident.
     `libcrypto` is not on the list, but the bundled Qt does not link it, so a `libcrypto` mapping in the
     AppImage resident is still recorded as a finding. (The Fedora native package maps it through the
-    distro's `libQt6Core`; see the native profile's C and [#1171](https://github.com/patrick-hudson/put.gd-desktop/issues/1171).)
+    distro's `libQt6Core`; see the native profile's C and [#1171](https://github.com/putgd/put.gd-desktop/issues/1171).)
 - **D. Capture:** region, window and desktop captures each produce a PNG with a history entry.
   - **Edit & upload:** a blur and a solid redaction, checked in the uploaded pixels, then Upload.
   - **Save a copy…** opens the desktop's portal chooser (the themed fallback only where no portal FileChooser exists), and the saved file exists.
@@ -663,7 +663,7 @@ Each resident runs with private `XDG_CONFIG_HOME`,
     Save before/after process, mount and fd listings with both images' hashes and build identities.
 - **U8. appimageupdatetool** (continuous build, digest recorded) on N: `--check-for-update` says yes, and
   the update writes N+1 beside N, which matches `SHA256SUMS`. On Fedora this needs
-  `SSL_CERT_FILE=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem` ([#297](https://github.com/patrick-hudson/put.gd-desktop/issues/297)).
+  `SSL_CERT_FILE=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem` ([#297](https://github.com/putgd/put.gd-desktop/issues/297)).
   Run put.gd from N's path afterwards: login (U11) picks N+1.
 - **U9. Gear Lever and AppImageLauncher** (as in [#412](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-appimage-integrators-412/README.md)):
   - Each integrates N. Then put.gd's in-app update N → N+1 runs from the integrator's menu entry.
@@ -688,11 +688,11 @@ Each resident runs with private `XDG_CONFIG_HOME`,
   - an installed update still waits for its restart;
   - a DEB or RPM build (`not_appimage`);
   - a tampered image, an unsigned `SHA256SUMS` and a rewritten `SHA256SUMS` (loopback copy of N+1).
-- **U13. Discovery** ([#314](https://github.com/patrick-hudson/put.gd-desktop/issues/314)). With put.gd not
+- **U13. Discovery** ([#314](https://github.com/putgd/put.gd-desktop/issues/314)). With put.gd not
   installed, add only the live nightly repository file and its key. These are the bytes the DEB or RPM
   would install, taken from N+1's package without installing it.
   - The software centre's search finds put.gd, with name, icon and summary (Mint: "Putgd", from apt;
-    [#430](https://github.com/patrick-hudson/put.gd-desktop/issues/430)).
+    [#430](https://github.com/putgd/put.gd-desktop/issues/430)).
   - Installing it from there installs N+1. A later remove leaves the system as before.
 - **U14. Notifications, each checked against its feed at that moment** (a `dbus-monitor` log of
   `org.freedesktop.Notifications` beside the picture):
@@ -725,9 +725,9 @@ Each resident runs with private `XDG_CONFIG_HOME`,
 One pass of one exact published nightly's DEBs and RPM on every desktop below,
 with every item evidenced on every desktop where it applies. It covers the
 AppImage profile's A–K, adapted for an installed package, and the package
-lifecycle of [#375](https://github.com/patrick-hudson/put.gd-desktop/issues/375)
-(DEB), [#377](https://github.com/patrick-hudson/put.gd-desktop/issues/377) (RPM)
-and [#382](https://github.com/patrick-hudson/put.gd-desktop/issues/382) (the
+lifecycle of [#375](https://github.com/putgd/put.gd-desktop/issues/375)
+(DEB), [#377](https://github.com/putgd/put.gd-desktop/issues/377) (RPM)
+and [#382](https://github.com/putgd/put.gd-desktop/issues/382) (the
 login-startup entry after uninstall). The AppImage has its own profile above.
 
 The same rules as the AppImage profile apply:
@@ -749,8 +749,8 @@ Nothing is skipped silently. The passes are in the evidence folders named
 | Fedora 44 GNOME 50 Wayland | `fedora44` RPM, with the package's `putgd@put.gd` extension | Fedora 44 GNOME 50 Wayland VM on f44 |
 
 **Inputs:**
-- **The accepted nightly:** the exact `vYY.MDD.N-nightly` release the coordinator names (calendar versions, [#373](https://github.com/patrick-hudson/put.gd-desktop/issues/373)). Every asset is checked against the release's `SHA256SUMS`, and the `pkg.put.gd/releases/<tag>/SHA256SUMS` mirror copy against its `.minisig` and the nightly minisign key. The apt suites and the dnf repository carry only the newest nightly, so the items that install through pkg.put.gd (L and M2) run while the accepted nightly is still the newest. If a newer nightly is published mid-pass, those items stop, and the coordinator either names the newer nightly or approves rerunning them.
-- **The schema-5 build:** `v0.1.1-dev.133.20261013004314+gb0ed0461c600` (`b0ed0461`), the last published build with history `user_version=5`. Every later build writes 7. It has `ubuntu24.04` and `ubuntu26.04` DEBs, a `fedora44` RPM and an AppImage, but no `debian13` DEB. It also predates [#56](https://github.com/patrick-hudson/put.gd-desktop/issues/56): its config and data live in `~/.config/putgd/putgd/` and `~/.local/share/putgd/putgd/`, which the first newer start moves to `~/.config/putgd/` and `~/.local/share/putgd/`. So this upgrade runs both migrations.
+- **The accepted nightly:** the exact `vYY.MDD.N-nightly` release the coordinator names (calendar versions, [#373](https://github.com/putgd/put.gd-desktop/issues/373)). Every asset is checked against the release's `SHA256SUMS`, and the `pkg.put.gd/releases/<tag>/SHA256SUMS` mirror copy against its `.minisig` and the nightly minisign key. The apt suites and the dnf repository carry only the newest nightly, so the items that install through pkg.put.gd (L and M2) run while the accepted nightly is still the newest. If a newer nightly is published mid-pass, those items stop, and the coordinator either names the newer nightly or approves rerunning them.
+- **The schema-5 build:** `v0.1.1-dev.133.20261013004314+gb0ed0461c600` (`b0ed0461`), the last published build with history `user_version=5`. Every later build writes 7. It has `ubuntu24.04` and `ubuntu26.04` DEBs, a `fedora44` RPM and an AppImage, but no `debian13` DEB. It also predates [#56](https://github.com/putgd/put.gd-desktop/issues/56): its config and data live in `~/.config/putgd/putgd/` and `~/.local/share/putgd/putgd/`, which the first newer start moves to `~/.config/putgd/` and `~/.local/share/putgd/`. So this upgrade runs both migrations.
 - **The old-scheme nightly:** `v0.1.1-nightly.947`, the last nightly before calendar versions. It adds the same pkg.put.gd nightly repository as the CalVer packages.
 - **Payloads:** synthetic only. Uploads go to the loopback S3 fixture (`tests/fixtures/s3_server.py`), except item F's single object, which goes to the live S3 test prefix `put.gd/acceptance/` with builder key set 2. The key set is read on the builder into the driver's stdin and passed to put.gd over its session socket. It's never in a command line, file, log, picture or message.
 
@@ -796,7 +796,7 @@ On the accepted nightly, installed by item L.
   - The nightly desktop check's **Idle memory** cell enforces this on every row; see the AppImage profile's C for how it reads and what it records.
   - Record what the resident maps: GTK, the KDE platform theme, `libssl` and `libQt6Network`, against the AppImage's C (none).
     `libcrypto` is expected on Fedora only: Fedora's distro `libQt6Core` links it directly, so every program
-    on that Qt maps it ([#1171](https://github.com/patrick-hudson/put.gd-desktop/issues/1171)); it is not a
+    on that Qt maps it ([#1171](https://github.com/putgd/put.gd-desktop/issues/1171)); it is not a
     finding there. The Debian and Ubuntu Qt do not link it, so a mapping on those packages is recorded.
   - Record the host load beside the numbers.
 - **D. Capture:**
@@ -825,7 +825,7 @@ On the accepted nightly, installed by item L.
   - **Delete from destination…** removes an uploaded object from the fixture, and the row shows "Deleted from destination". The local file is kept by design.
 - **H. Settings:**
   - A theme switch (System, Dark, Light) repaints the open window live.
-  - **Updates** shows **Channel** *Nightly*, read-only, "set by the repository file", with no **Download and install** ([#428](https://github.com/patrick-hudson/put.gd-desktop/pull/428)).
+  - **Updates** shows **Channel** *Nightly*, read-only, "set by the repository file", with no **Download and install** ([#428](https://github.com/putgd/put.gd-desktop/pull/428)).
   - The **Other channel** commands, copied with a real click, match [package-repositories.md](../release/package-repositories.md#switching-channels) for this distro. They're compared as clipboard text, and not run; U6 runs them.
   - **Check now** gives a status from the live feed, and there's no notification.
   - **Open software updates**, with a real click, opens this desktop's updater: Update Manager on m74, Discover on k72, GNOME Software in the Fedora 44 VM and on d69, and in the Ubuntu VM whatever it finds, or its message with the command.
@@ -895,7 +895,7 @@ These run in this order on each desktop, around A–K: L, then A–K, then M1, M
   - Fedora: `sudo dnf remove putgd`. `rpm-postun.sh` removes `putgd.repo`, and the `RPM-GPG-KEY-putgd*` files go with the package.
   - User data is preserved: the default profile's digests match the ones from before.
   - After a real logout and login, there's no put.gd process.
-- **Q. Launch at login after uninstall.** Follow [Patrick’s decision on #382](https://github.com/patrick-hudson/put.gd-desktop/issues/382#issuecomment-6385319633) and the [startup contract](../design/configuration.md#launch-at-login-and-uninstall-linux). Exercise both account states separately with managed files created by the updated app.
+- **Q. Launch at login after uninstall.** Follow [Patrick’s decision on #382](https://github.com/putgd/put.gd-desktop/issues/382#issuecomment-6385319633) and the [startup contract](../design/configuration.md#launch-at-login-and-uninstall-linux). Exercise both account states separately with managed files created by the updated app.
   - **Active account.** Before P’s logout, check that the session removes both managed files after the package disappears. Allow for the watcher's settling delay of about two seconds. Check cleanup even when put.gd has already quit.
   - **Inactive account.** Enable startup, log out before removal, then log in again after removal. Check that the next login removes both managed files. An active session cannot prove this case.
   - For each case, compare settings and user data with their saved digests. The preference stays enabled. Record file observations and timing, the user journal, any failed user units, notifications and the desktop’s startup list after login. Check that the package scripts leave user homes alone.

@@ -71,13 +71,13 @@ tagged builds on Cinnamon (m74), GNOME with AppIndicator (f44) and Plasma Waylan
 - **Nightly:** only Settings and the rail show the update.
 
 On Plasma and GNOME the tray's **Update available** entry used to appear only after a
-restart. [#311](https://github.com/patrick-hudson/put.gd-desktop/pull/311) fixed that
+restart. [#311](https://github.com/putgd/put.gd-desktop/pull/311) fixed that
 ([evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-tray-update-visible-304/README.md)).
 
 **Channel** offers *Stable* and *Nightly* and starts on the build's own channel
-([#344](https://github.com/patrick-hudson/put.gd-desktop/issues/344); it replaced *This build's
+([#344](https://github.com/putgd/put.gd-desktop/issues/344); it replaced *This build's
 channel*, which named the channel it resolved to since
-[#305](https://github.com/patrick-hudson/put.gd-desktop/issues/305)).
+[#305](https://github.com/putgd/put.gd-desktop/issues/305)).
 
 ## Settings
 
@@ -144,7 +144,7 @@ installs on its own: not on the daily check, not from a notification.
    (built into put.gd from `packaging/linux/repo/keys/`) and name that release. An unsigned,
    foreign-signed or changed `SHA256SUMS` stops the install.
 2. **zsync first:** put.gd downloads only the parts that changed, with its own zsync client
-   and its own TLS ([#1766](https://github.com/patrick-hudson/put.gd-desktop/issues/1766)). It
+   and its own TLS ([#1766](https://github.com/putgd/put.gd-desktop/issues/1766)). It
    reads the release's `.zsync` from `pkg.put.gd` and uses it only when its SHA-256 matches its
    line in the signed `SHA256SUMS`. Then it reads the running AppImage and copies the blocks of
    the new version it can match there, at any offset, into a new file in a hidden folder
@@ -236,7 +236,7 @@ Aurora (Fedora Atomic) through all three paths, with tampered files refused and 
 memory unchanged within 0.2 MiB:
 [evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-updater-293/README.md).
 That acceptance used appimageupdatetool for the zsync path. put.gd's own zsync client
-([#1766](https://github.com/patrick-hudson/put.gd-desktop/issues/1766)) was checked on Debian 13
+([#1766](https://github.com/putgd/put.gd-desktop/issues/1766)) was checked on Debian 13
 against real releases on `pkg.put.gd`. From 26.1120.5780 to 26.1120.5875 it reused 92.4% of
 the image and downloaded 12.3 MB (12,901,996 bytes with the `.zsync`), and from 26.1118.5367 it
 reused 86.3% and downloaded 22.0 MB (23,088,748 bytes, also with the `.zsync`). Debian's zsync 0.6.2 reports 92.4% and
@@ -287,16 +287,16 @@ new version never starts, the backup stays too.
 Use `mv`, not `cp`: put.gd recognises its own backup back on the path, forgets the update and
 offers it again in Settings → Updates; nothing installs until you click. Moving also avoids leaving
 the hidden backup copy behind on disk. After `cp`, starting a rollback build from before
-[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334) leaves Settings saying the
+[#2334](https://github.com/putgd/put.gd-desktop/issues/2334) leaves Settings saying the
 update waits for a restart; when the started build includes #2334, put.gd clears the wait for a
 restart because the file's SHA-256 no longer matches the pending update, while leaving the hidden
 backup file untouched. Builds from before
-[#413](https://github.com/patrick-hudson/put.gd-desktop/pull/413) (26.1022.968-nightly and older)
+[#413](https://github.com/putgd/put.gd-desktop/pull/413) (26.1022.968-nightly and older)
 don't recognise the backup either way; for them, also delete
 `~/.local/state/putgd/update-install.json` (`$XDG_STATE_HOME/putgd/` if you set it) after the
 `mv`.
 
-Please [open an issue](https://github.com/patrick-hudson/put.gd-desktop/issues/new) with the
+Please [open an issue](https://github.com/putgd/put.gd-desktop/issues/new) with the
 version that didn't start, and a diagnostics bundle from the old version if you can
 (Settings → Advanced → Diagnostics → **Create diagnostics package…**).
 
@@ -308,7 +308,7 @@ rest of this section is about the AppImage.
 
 Settings → Updates → **Channel** picks which feed put.gd reads. For an AppImage that watches
 the other channel, **Download and install** becomes an explicit **Switch to CHANNEL VERSION**
-([#344](https://github.com/patrick-hudson/put.gd-desktop/issues/344)).
+([#344](https://github.com/putgd/put.gd-desktop/issues/344)).
 
 - **Nightly → stable:** choose **Stable**. Once the stable feed names a release, Settings says
   *"Stable 26.1101.960 is available. This is nightly 26.1105.951-nightly; switching replaces it with
@@ -391,7 +391,7 @@ Tagged AppImages also update through the usual AppImage tools; untagged builds c
 **Mixing in-app and external updates.** Once an in-app update has settled, replacing the same
 AppImage path externally (upgrading or downgrading through Gear Lever or a manual copy) clears
 put.gd's previous in-app install record when the started build includes
-[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334). (Downgrading to a build
+[#2334](https://github.com/putgd/put.gd-desktop/issues/2334). (Downgrading to a build
 from before #2334 still runs the older settlement logic and leaves Settings asking for a restart
 until `~/.local/state/putgd/update-install.json` is deleted.) If an external updater replaces the
 image before put.gd restarts into a pending in-app update, starting a different version that
@@ -415,7 +415,7 @@ the image's TLS clients at Fedora's CA bundle ([details](diagnostics.md)).
 with that bundle ([above](#download-and-install-from-putgd)). The rest of this section is about
 running appimageupdatetool yourself. It looks for the certificate bundle at Ubuntu's path,
 `/etc/ssl/certs/ca-certificates.crt`, which Fedora doesn't have
-([#297](https://github.com/patrick-hudson/put.gd-desktop/issues/297), upstream
+([#297](https://github.com/putgd/put.gd-desktop/issues/297), upstream
 [zsync2#91](https://github.com/AppImageCommunity/zsync2/issues/91)). Without it, it prints
 `zsync2: Unknown error while checking whether file (null) exists: Bad address` about thirty
 times and crashes. Setting `SSL_CERT_FILE=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`
@@ -482,7 +482,7 @@ told about a version apt or dnf can't fetch yet ([package-repositories.md](../re
     "tag": "v26.1022.942-nightly",
     "version": "26.1022.942-nightly",
     "publishedAt": "2026-10-22T05:55:50Z",
-    "notesUrl": "https://github.com/patrick-hudson/put.gd-desktop/releases/tag/v26.1022.942-nightly",
+    "notesUrl": "https://github.com/putgd/put.gd-desktop/releases/tag/v26.1022.942-nightly",
     "assets": {
       "debian13": {"name": "putgd-26.1022.942-nightly-debian13-x86_64.deb", "url": "https://github.com/…", "size": 52732030, "sha256": "…"}
     }
@@ -563,7 +563,7 @@ for checks, even if its version maps to a channel.
 - **Signed repositories:** signed apt and dnf repositories at `pkg.put.gd`, which the DEB and
   RPM add when installed; see [package-repositories.md](../release/package-repositories.md).
   AppStream catalog data in the repositories, so software centres can find put.gd before
-  it's installed, is [#314](https://github.com/patrick-hudson/put.gd-desktop/issues/314).
+  it's installed, is [#314](https://github.com/putgd/put.gd-desktop/issues/314).
 - **AppImage installation:** the AppImage's own **Download and install**
   ([above](#download-and-install-from-putgd)), with the signer's AppImage mirror on
   `pkg.put.gd`.

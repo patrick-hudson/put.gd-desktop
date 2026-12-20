@@ -5,7 +5,7 @@ route: region, desktop and window capture, hotkeys, clipboard import
 and result copy, and screen recording, with no picker, no dialog and no
 substitute tool. Tray, notifications, file dialogs and the Folio upload menu
 (Nautilus on Omarchy 4.5) use the desktop's own services. Tracking issue
-[#1275](https://github.com/patrick-hudson/put.gd-desktop/issues/1275).
+[#1275](https://github.com/putgd/put.gd-desktop/issues/1275).
 
 ## Status
 
@@ -116,7 +116,7 @@ is set back to normal, Hyprland 0.56 sends an existing client only the
 xdg-output size and `done`, with no `wl_output.geometry`; put.gd rebinds an
 output whose `done` carries no wl_output change, so the running resident
 captures the new geometry without a restart
-([#1299](https://github.com/patrick-hudson/put.gd-desktop/issues/1299)).
+([#1299](https://github.com/putgd/put.gd-desktop/issues/1299)).
 
 ## Capture monitor, delay and repeat
 
@@ -348,7 +348,7 @@ adapter never writes the user's Hyprland configuration and uses no `hl.unbind` o
   critical, and on this server only (`GetServerInformation` name `quickshell`)
   they also carry the spec's `transient` hint, so quickshell shows them until
   dismissed but does not bring them back after a reboot
-  ([#1298](https://github.com/patrick-hudson/put.gd-desktop/issues/1298)).
+  ([#1298](https://github.com/putgd/put.gd-desktop/issues/1298)).
   History keeps each failed operation with its diagnostics; a file-manager upload
   refused before it became an operation (no destination, another installation
   running) is not in History, so that notice is the only record of it.
@@ -357,7 +357,7 @@ adapter never writes the user's Hyprland configuration and uses no `hl.unbind` o
   packaged nautilus extension), accepted with a real S3 destination for a hotkey
   upload and a Nautilus upload, each link opened from put.gd in Omarchy's
   default browser (Chromium, through the portal)
-  ([#1300](https://github.com/patrick-hudson/put.gd-desktop/issues/1300)), with
+  ([#1300](https://github.com/putgd/put.gd-desktop/issues/1300)), with
   the packaged Nautilus entry refusing while an AppImage resident ran. Omarchy
   4.6 (`omarchy-hyprland-20261206`) replaced Nautilus with Folio (`0.8.4-1`);
   put.gd integrates through Folio's v1 plugin interface
@@ -373,12 +373,12 @@ Current nightly golden `omarchy-hyprland-20261206` (parent accepted golden
 `omarchy-hyprland-20261108`), profile `omarchy-hyprland`
 ([Omarchy VM](../lab/omarchy-vm.md)). Animations are off in that VM
 (`animations:enabled = false`). To observe the selector's `no_anim` layer rule
-([#1301](https://github.com/patrick-hudson/put.gd-desktop/issues/1301)), turn
+([#1301](https://github.com/putgd/put.gd-desktop/issues/1301)), turn
 them on at runtime with a multi-second `layers`/`fadeLayers` animation and give
 slurp a later rule with `no_anim = false` (Omarchy ships `no_anim` for its
 `selection` layer): slurp then fades in over the animation while put.gd's
 selector appears in one step, and a capture contains no selector.
-Acceptance evidence (Omarchy 4.5.0 on `omarchy-hyprland-20261108`): [2026-11-08-hyprland-omarchy-1275](https://github.com/patrick-hudson/put.gd-evidence/tree/82185b9d2ccfa39c976ab2fd36b45eac4ebe5c35/records/2026-11-08-hyprland-omarchy-1275). On `omarchy-hyprland-20261108` (Omarchy 4.5.0), the Arch package built against Arch's OpenSSL 4 could not load against Omarchy's OpenSSL 3.6.5 ([#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525)); `omarchy-hyprland-20261206` upgrades to Omarchy 4.6.0 with OpenSSL 4.1.1-1 (`libcrypto.so.4`) and pre-installs all nightly `PACMAN_TOOLS`. Hyprland cannot run headless
+Acceptance evidence (Omarchy 4.5.0 on `omarchy-hyprland-20261108`): [2026-11-08-hyprland-omarchy-1275](https://github.com/patrick-hudson/put.gd-evidence/tree/82185b9d2ccfa39c976ab2fd36b45eac4ebe5c35/records/2026-11-08-hyprland-omarchy-1275). On `omarchy-hyprland-20261108` (Omarchy 4.5.0), the Arch package built against Arch's OpenSSL 4 could not load against Omarchy's OpenSSL 3.6.5 ([#1525](https://github.com/putgd/put.gd-desktop/issues/1525)); `omarchy-hyprland-20261206` upgrades to Omarchy 4.6.0 with OpenSSL 4.1.1-1 (`libcrypto.so.4`) and pre-installs all nightly `PACMAN_TOOLS`. Hyprland cannot run headless
 in CI (aquamarine needs a DRM device), so CI covers routing, key and bind
 normalisation, the bind plan, refusal frames and the hotkey backend against a
 fake IPC server; the compositor itself is covered by the golden.

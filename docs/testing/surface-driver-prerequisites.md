@@ -63,7 +63,7 @@ persists one preferred supported format after owner exit, with a 4 MiB text limi
   blocked until their persistence handoff is verified. Empty clipboards are safe.
 
 No Shell clipboard extension is added. Full native GNOME MIME persistence is
-tracked in [#879](https://github.com/patrick-hudson/put.gd-desktop/issues/879).
+tracked in [#879](https://github.com/putgd/put.gd-desktop/issues/879).
 The helper always exits; it never remains as a clipboard owner after the run.
 Successful cleanup removes the private root; a failed cleanup retains it and
 reports an explicit error. See the [#860 evidence and limits](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-30-surface-clipboard-860/README.md).

@@ -221,7 +221,7 @@ gives AI agents the same controls.
 [Troubleshooting](https://app.put.gd/userguide/troubleshooting.html) ·
 [Build from source](docs/release/build.md) ·
 [Developer docs](docs/README.md) ·
-[Report a bug](https://github.com/patrick-hudson/put.gd-desktop/issues) ·
+[Report a bug](https://github.com/putgd/put.gd-desktop/issues) ·
 [MIT license](LICENSE)
 
 <sub>Screenshots from put.gd 26.1216.8709 in a Fedora 44 guest running GNOME 50.0 on Wayland.

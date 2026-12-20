@@ -476,7 +476,7 @@ surface asks them:
 
 `sensitive_check_integration` scans the operation returned by Inspect for fragments of
 the synthetic card number and key. A random preview filename can contain the same
-digits ([#1889](https://github.com/patrick-hudson/put.gd-desktop/issues/1889)).
+digits ([#1889](https://github.com/putgd/put.gd-desktop/issues/1889)).
 The check sets aside a preview path only when it exactly matches
 `data/previews/<id>.png` under the fixture directory and the journal gives that item
 a valid v4 UUID for its artifact ID.
@@ -495,7 +495,7 @@ design is in [scrolling capture](../design/scroll-capture.md).
 - `scroll_tracker_contract` (`tests/unit/test_scroll_tracker.cpp`, on scenes of
   `tests/fixtures/ScrollSynthetic.*`; no display): the matching engine. A frame placed at another
   offset than the page's own, a pinned part in the image more than once, a row lost or doubled at a
-  seam ([#1527](https://github.com/patrick-hudson/put.gd-desktop/pull/1527)); a page's last lines above
+  seam ([#1527](https://github.com/putgd/put.gd-desktop/pull/1527)); a page's last lines above
   a blank tail under a header and a footer placed where the page is, never unmatched.
 - `scroll_session_contract` (`tests/unit/test_scroll_session.cpp`, on the synthetic application in
   `tests/fixtures/ScrollSynthetic.*`, with the helper's spool file; no display): the session loop. A

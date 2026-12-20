@@ -51,7 +51,7 @@ python3 tools/lab/lab.py layout --run "$lab_run"
 
 ## Visible guest preflight
 
-[Code PR #584](https://github.com/patrick-hudson/put.gd-desktop/pull/584) adds the
+[Code PR #584](https://github.com/putgd/put.gd-desktop/pull/584) adds the
 common disposable-guest visibility preflight. `lab.py launch` applies it after
 authenticated SSH and before returning; `start` also applies it. Graphical
 scenarios use check-only preflights both before and after the workload, so policy

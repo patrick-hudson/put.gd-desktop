@@ -1066,7 +1066,7 @@ worker passes it to the AWS SDK as `caFile`, for uploads and Test connection's l
   setup unchanged.
 - The Proton Drive helper (Bun) carries its own root certificates and wasn't affected.
 - appimageupdatetool is a separate image with its own copy of libcurl. Its Fedora problem
-  is [#297](https://github.com/patrick-hudson/put.gd-desktop/issues/297); see
+  is [#297](https://github.com/putgd/put.gd-desktop/issues/297); see
   [Updates](updates.md#fedora).
 
 Evidence: [AppImage TLS on Fedora](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-ca-bundle-329/README.md).

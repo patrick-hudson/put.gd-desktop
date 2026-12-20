@@ -252,7 +252,7 @@ can extend an animation: one 15 fps tick of 66.667 ms can be stored as 70 ms.
 
 **When frames are far apart.** The frame grid has gaps, for two reasons. After the
 adaptive rate steps down, the encoder never sees `videorate`'s repeats
-([#1045](https://github.com/patrick-hudson/put.gd-desktop/issues/1045)), and a static
+([#1045](https://github.com/putgd/put.gd-desktop/issues/1045)), and a static
 PipeWire or wlr screen resends its picture only once per 1 s keepalive, so a still
 screen leaves gaps of about a second. Snapping a span to the nearest frame would then
 move its edge by up to a second, and drop the narration over the still picture. So the

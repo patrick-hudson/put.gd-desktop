@@ -6,9 +6,9 @@ placement that keeps physical acceptance hosts quiet. It provides package and
 offscreen catalog evidence, not desktop, hardware or release acceptance.
 
 Nonce leases and size-scaled collection arrived in
-[code PR #753](https://github.com/patrick-hudson/put.gd-desktop/pull/753).
+[code PR #753](https://github.com/putgd/put.gd-desktop/pull/753).
 The original controller arrived in
-[#685](https://github.com/patrick-hudson/put.gd-desktop/pull/685).
+[#685](https://github.com/putgd/put.gd-desktop/pull/685).
 Also require authenticated `boat`, OpenSSH (the Boat CLI's local
 `~/.ssh/ascii_box_ed25519` identity), Git, Python 3 and the distro's
 `python3-yaml` package. The public candidate commit must be pushed and available
@@ -179,7 +179,7 @@ of the remaining original 120-second `boat new` window and 30 seconds after the
 CLI stops, including a timeout kill, plus up to 120 seconds for deletion. This is
 a bounded observation window for late creates; it cannot prove that the service
 will never create a worker afterward. With the F1 fix in
-[code PR #766](https://github.com/patrick-hudson/put.gd-desktop/pull/766), a create
+[code PR #766](https://github.com/putgd/put.gd-desktop/pull/766), a create
 that never printed an ID records `cleanupVerified: "qualified"`,
 `lateCreateRuledOut: false`, and a `cleanupQualification` reason, even when
 name-based recovery found and deleted a worker. `cleanup.verified: true` then
@@ -261,6 +261,6 @@ visuals. Wait for full hydration, use `--no-env` and a finite TTL, and delete
 every worker after exporting verified evidence. Never overwrite a named
 snapshot or boot, modify or delete a source golden.
 
-Aurora v2 is deferred in [#769](https://github.com/patrick-hudson/put.gd-desktop/issues/769):
+Aurora v2 is deferred in [#769](https://github.com/putgd/put.gd-desktop/issues/769):
 its Toolbx/overlay probe route still needs validation without an rpm-ostree
 change to a golden. Its original named snapshot is preserved.

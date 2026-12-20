@@ -5,7 +5,7 @@ package adds put.gd's signed repository for its channel, so `apt upgrade`, `dnf 
 Update Manager, Discover and GNOME Software install new versions. Legacy pre-#373
 `0.Y.Z-rc.N` builds, parsed as kind `candidate`, use the stable repository; there is
 no candidate channel. This is phase 2 of
-[#293](https://github.com/patrick-hudson/put.gd-desktop/issues/293). The update check in
+[#293](https://github.com/putgd/put.gd-desktop/issues/293). The update check in
 [updates.md](../design/updates.md) then points to the system's updater instead of a download.
 
 ## What the packages add
@@ -17,7 +17,7 @@ nothing.
 | Package | File | Notes |
 | --- | --- | --- |
 | DEB (`ubuntu24.04`, `ubuntu26.04`, `debian13`) | `/etc/apt/sources.list.d/putgd.sources` | A dpkg conffile. `Signed-By` holds the channel's public key inline, so a removed but not purged package still leaves a source apt can verify. The key is also at `/usr/share/keyrings/putgd-archive-keyring.gpg`. Both channels' files are in `/usr/share/putgd/repo/putgd-{nightly,stable}.sources` ([switching](#switching-channels)). |
-| RPM (`fedora44`, `fedora45`) | `/etc/yum.repos.d/putgd.repo` | Copied in on the first install only, from `/usr/share/putgd/repo/putgd.repo`, and declared `%ghost %config(noreplace)`. Both RPMs ship the same file: its `baseurl` names `$releasever`, so dnf reads the repository of the running Fedora release and `dnf system-upgrade` moves put.gd to the next release's build (`1.fc45` sorts after `1.fc44`). `skip_if_unavailable=1` turns a release with no put.gd repository yet into a warning. Files written before [#1509](https://github.com/patrick-hudson/put.gd-desktop/pull/1509) name `/44/`; on upgrade, the RPM's post-install script rewrites only that `baseurl` line to `$releasever` and leaves any other edit alone. That rewrite runs only when put.gd itself upgrades, so update put.gd on Fedora 44 (`sudo dnf upgrade --refresh putgd`) before `dnf system-upgrade`. Otherwise the system upgrade still reads `/44/`, finds no Fedora 45 build and stops on put.gd's FFmpeg 8 dependencies. If it already ran, set that `baseurl` to `$releasever` by hand, then run `sudo dnf distro-sync --refresh putgd`. Both channels' files are in `/usr/share/putgd/repo/putgd-{nightly,stable}.repo`, and each names its own key, `/etc/pki/rpm-gpg/RPM-GPG-KEY-putgd-{nightly,stable}`. `RPM-GPG-KEY-putgd` holds the package's own channel key, for files written before [#386](https://github.com/patrick-hudson/put.gd-desktop/issues/386). |
+| RPM (`fedora44`, `fedora45`) | `/etc/yum.repos.d/putgd.repo` | Copied in on the first install only, from `/usr/share/putgd/repo/putgd.repo`, and declared `%ghost %config(noreplace)`. Both RPMs ship the same file: its `baseurl` names `$releasever`, so dnf reads the repository of the running Fedora release and `dnf system-upgrade` moves put.gd to the next release's build (`1.fc45` sorts after `1.fc44`). `skip_if_unavailable=1` turns a release with no put.gd repository yet into a warning. Files written before [#1509](https://github.com/putgd/put.gd-desktop/pull/1509) name `/44/`; on upgrade, the RPM's post-install script rewrites only that `baseurl` line to `$releasever` and leaves any other edit alone. That rewrite runs only when put.gd itself upgrades, so update put.gd on Fedora 44 (`sudo dnf upgrade --refresh putgd`) before `dnf system-upgrade`. Otherwise the system upgrade still reads `/44/`, finds no Fedora 45 build and stops on put.gd's FFmpeg 8 dependencies. If it already ran, set that `baseurl` to `$releasever` by hand, then run `sudo dnf distro-sync --refresh putgd`. Both channels' files are in `/usr/share/putgd/repo/putgd-{nightly,stable}.repo`, and each names its own key, `/etc/pki/rpm-gpg/RPM-GPG-KEY-putgd-{nightly,stable}`. `RPM-GPG-KEY-putgd` holds the package's own channel key, for files written before [#386](https://github.com/putgd/put.gd-desktop/issues/386). |
 
 ```ini
 # /etc/apt/sources.list.d/putgd.sources (nightly, Ubuntu 24.04 and Mint 22)
@@ -54,7 +54,7 @@ The packages also install AppStream metadata, `/usr/share/metainfo/gd.put.Putgd.
 
 put.gd doesn't change your repository file. A DEB or RPM follows the channel its repository file
 names, and you move it to the other channel yourself, in a terminal
-([#386](https://github.com/patrick-hudson/put.gd-desktop/issues/386); Patrick decided against
+([#386](https://github.com/putgd/put.gd-desktop/issues/386); Patrick decided against
 a password prompt inside put.gd).
 
 **In Settings → Updates**, while the repository file is present and enabled:
@@ -115,11 +115,11 @@ holds `{channel, commands, docs}`, and its `action.older` holds `{version, comma
 instructions only: there's no method that switches a repository install. If you remove or disable
 the repository file, the Channel choice comes back and put.gd offers **Download** again.
 
-![Settings on a nightly DEB: the channel follows putgd.sources, and the commands that move to stable](https://raw.githubusercontent.com/patrick-hudson/put.gd-desktop/2b0367ae90ef24511aff54e6fa43a14660eb444e/docs/evidence/2026-10-22-deb-rpm-channel-386/pictures/m74-1-nightly-repository.png)
+![Settings on a nightly DEB: the channel follows putgd.sources, and the commands that move to stable](https://raw.githubusercontent.com/putgd/put.gd-desktop/2b0367ae90ef24511aff54e6fa43a14660eb444e/docs/evidence/2026-10-22-deb-rpm-channel-386/pictures/m74-1-nightly-repository.png)
 
-![After moving the repository to stable by hand: stable 26.1018.989 is older, so apt keeps the nightly until the last command](https://raw.githubusercontent.com/patrick-hudson/put.gd-desktop/2b0367ae90ef24511aff54e6fa43a14660eb444e/docs/evidence/2026-10-22-deb-rpm-channel-386/pictures/m74-2-stable-repository-older.png)
+![After moving the repository to stable by hand: stable 26.1018.989 is older, so apt keeps the nightly until the last command](https://raw.githubusercontent.com/putgd/put.gd-desktop/2b0367ae90ef24511aff54e6fa43a14660eb444e/docs/evidence/2026-10-22-deb-rpm-channel-386/pictures/m74-2-stable-repository-older.png)
 
-The pictures come from lab builds of [#428](https://github.com/patrick-hudson/put.gd-desktop/pull/428), on Linux Mint 22.3 and Fedora 44. The lab channels were under `pkg.put.gd/lab`, and the stable side was signed with a lab-only key ([evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-deb-rpm-channel-386/README.md)).
+The pictures come from lab builds of [#428](https://github.com/putgd/put.gd-desktop/pull/428), on Linux Mint 22.3 and Fedora 44. The lab channels were under `pkg.put.gd/lab`, and the stable side was signed with a lab-only key ([evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-deb-rpm-channel-386/README.md)).
 
 ## AppStream catalog (#314)
 
@@ -135,8 +135,8 @@ The installed metainfo only lets a software centre show put.gd once it's install
 - **Recorded.** Archives are deterministic, so an unchanged catalog isn't uploaded again. The receipt's `catalog` map records each origin, the package and its SHA-256, and the files written.
 - **Both apt forms.** apt skips an optional index target unless `Release` lists its *uncompressed* name. So the signer lists and publishes both forms, as Ubuntu's archive does, and apt then fetches the `.gz`.
 - **Signing.** reprepro can't list files it didn't write, so it no longer signs. The signer adds the catalog to `Release` and then signs the finished file: nightly with `gpg --clearsign` and `--detach-sign` (SHA512); stable on the workstation, unchanged.
-- **Mint's Software Manager** doesn't read AppStream for apt packages: `mintcommon/installer/pkgInfo.py` `AptPkgInfo` reads apt and the icon theme only. It finds put.gd as "Putgd", shows the control file's summary, and shows a generic icon until the package is installed. [#430](https://github.com/patrick-hudson/put.gd-desktop/issues/430) adds an extended package description so it can show more text.
-- **No screenshots yet.** Adding them to the metainfo is [#431](https://github.com/patrick-hudson/put.gd-desktop/issues/431).
+- **Mint's Software Manager** doesn't read AppStream for apt packages: `mintcommon/installer/pkgInfo.py` `AptPkgInfo` reads apt and the icon theme only. It finds put.gd as "Putgd", shows the control file's summary, and shows a generic icon until the package is installed. [#430](https://github.com/putgd/put.gd-desktop/issues/430) adds an extended package description so it can show more text.
+- **No screenshots yet.** Adding them to the metainfo is [#431](https://github.com/putgd/put.gd-desktop/issues/431).
 
 ## Layout
 
@@ -195,7 +195,7 @@ Objects that leave the repository are deleted an hour later, after every cached 
 ```sh
 sudo apt-get install reprepro createrepo-c rpm minisign python3-boto3 appstream appstream-compose
 sudo loginctl enable-linger "$USER"
-git clone https://github.com/patrick-hudson/put.gd-desktop.git ~/putgd-signer/src   # then: git -C ~/putgd-signer/src checkout nightly
+git clone https://github.com/putgd/put.gd-desktop.git ~/putgd-signer/src   # then: git -C ~/putgd-signer/src checkout nightly
 install -d -m 700 ~/.config/putgd-signer
 cp ~/putgd-signer/src/packaging/signer/putgd-signer.{service,timer} ~/.config/systemd/user/
 systemctl --user daemon-reload && systemctl --user enable --now putgd-signer.timer
@@ -280,7 +280,7 @@ refuse the package on a system with an older OpenSSL, but it would also make `pa
 which is what `omarchy update` runs, fail as a whole once a newer put.gd needs an OpenSSL the system does
 not have: no update of anything would run. Arch derivatives that follow Arch with a delay (Omarchy)
 therefore can have an installed package whose `putgd-cli` and S3 libraries do not load
-([#1525](https://github.com/patrick-hudson/put.gd-desktop/issues/1525)).
+([#1525](https://github.com/putgd/put.gd-desktop/issues/1525)).
 
 Instead the installer decides, using `arch_libcrypto` (for example `libcrypto.so=4-64`) at the top of
 `packaging/install.sh`, and only from the installed system, never from the repositories. A wrong

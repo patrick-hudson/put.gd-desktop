@@ -27,7 +27,7 @@ destination's **Encrypted links** card instead of the chooser. The bar, the
 tray and the file managers can never disagree. Folders aren't offered there; the chooser picks files.
 
 The design, its council review and the decisions behind it are in
-[GitHub issue #1105](https://github.com/patrick-hudson/put.gd-desktop/issues/1105).
+[GitHub issue #1105](https://github.com/putgd/put.gd-desktop/issues/1105).
 
 ## Where the entry appears
 

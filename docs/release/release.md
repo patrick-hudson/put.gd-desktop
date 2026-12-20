@@ -48,9 +48,9 @@ the GitHub release or to `SHA256SUMS`.
 
 | Channel | Flake reference | Update |
 | --- | --- | --- |
-| Stable branch | `github:patrick-hudson/put.gd-desktop/main#putgd` | Upgrade the profile entry or run `nix flake update putgd` and rebuild. A promotion advances `main` before draft acceptance and publication. |
-| Published Stable | `github:patrick-hudson/put.gd-desktop/vYY.MDD.N#putgd` | Pin the latest published stable tag. Replace it after the next stable release. |
-| Nightly | `github:patrick-hudson/put.gd-desktop/vYY.MDD.N-nightly#putgd` | Pin the published nightly tag. The `nightly` branch includes unpublished changes. |
+| Stable branch | `github:putgd/put.gd-desktop/main#putgd` | Upgrade the profile entry or run `nix flake update putgd` and rebuild. A promotion advances `main` before draft acceptance and publication. |
+| Published Stable | `github:putgd/put.gd-desktop/vYY.MDD.N#putgd` | Pin the latest published stable tag. Replace it after the next stable release. |
+| Nightly | `github:putgd/put.gd-desktop/vYY.MDD.N-nightly#putgd` | Pin the published nightly tag. The `nightly` branch includes unpublished changes. |
 
 For either pinned channel, copy the new tag from Releases. In a profile,
 remove the old entry and add the new tagged reference. In a system flake,
@@ -140,7 +140,7 @@ numbers a title ends with, such as `(#146 #148)`, stand in, and publication
 continues. If the history itself can't be read, the section says so instead.
 
 Preview a section from a local checkout with
-`python3 tools/releases/changelog.py --tag vYY.MDD.N-nightly --repository patrick-hudson/put.gd-desktop`
+`python3 tools/releases/changelog.py --tag vYY.MDD.N-nightly --repository putgd/put.gd-desktop`
 (add `--offline` to skip the GitHub query). The fixture history in
 `tests/releases/test_changelog.py` covers the ranges, grouping and folding.
 
@@ -422,7 +422,7 @@ These are hard dependencies of every package, because one complete package is th
 - The distributions ship ZXing-cpp 2.2.1 (Ubuntu 24.04, Mint 22, Fedora), 2.3.0 (Ubuntu 26.04, Debian
   13) and 3.1.1 (Arch). The helper uses only `ReadBarcodes(ImageView, ReaderOptions)`, which all three
   have, so every package build proves it compiles and links. Fedora 45 has its own RPM
-  ([#1509](https://github.com/patrick-hudson/put.gd-desktop/pull/1509)). On Aurora and other Atomic systems the one-line installer installs the AppImage, so the
+  ([#1509](https://github.com/putgd/put.gd-desktop/pull/1509)). On Aurora and other Atomic systems the one-line installer installs the AppImage, so the
   system image is not changed. Mint's names come from its Ubuntu base and are confirmed in package acceptance.
 - Tesseract languages other than English come from the distribution's Tesseract language packages or from
   `~/.local/share/putgd/tessdata/`. put.gd downloads no Tesseract language data. Every package includes the
@@ -456,7 +456,7 @@ These are hard dependencies of every package, because one complete package is th
   (`b779c3b156cf7a57ce789d6fee4fc991ccc2913774d26c909d22bb8f26b2a793`), and the dependency verifier
   rejects a changed, missing or unsafe file. Every package gets its MIT notice, a `qrcodegen` SBOM
   component, and a line in `THIRD_PARTY_NOTICES.md`. The RPM carries it in its `%license` metadata.
-- The emoji templates ([#1748](https://github.com/patrick-hudson/put.gd-desktop/issues/1748)) are
+- The emoji templates ([#1748](https://github.com/putgd/put.gd-desktop/issues/1748)) are
   built into `putgd-ocr`, so they need no package either. `src/ocr/emoji/templates.bin` is made by
   `tools/text/emoji_templates.py` from Noto Color Emoji 2.051, 2.047 and 2.057 (OFL-1.1) and
   Twemoji Mozilla 0.7.0 (CC-BY-4.0), for the sequences of Unicode's `emoji-test.txt` 16.0 (Unicode-3.0);
@@ -758,12 +758,12 @@ the old file, `appimageupdatetool --remove-old` deletes it. Start at login from 
 AppImage runs a script put.gd keeps current, which starts the newest put.gd AppImage
 in that folder with the same update information, so the next login starts the new
 version after all three
-([#307](https://github.com/patrick-hudson/put.gd-desktop/issues/307); the rules are in
+([#307](https://github.com/putgd/put.gd-desktop/issues/307); the rules are in
 [AppImage assembly](../../packaging/appimage/README.md#start-at-login-after-an-update)).
 
 The image root holds exactly one desktop entry, `putgd.desktop`, and the build checks
 it, so AppImageLauncher integrates put.gd and offers **Update this AppImage**
-([#306](https://github.com/patrick-hudson/put.gd-desktop/issues/306)). Both are recorded
+([#306](https://github.com/putgd/put.gd-desktop/issues/306)). Both are recorded
 in a Mint 22.3 guest with real logouts and logins:
 [AppImage login and integration](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-login-306-307/README.md).
 
@@ -992,7 +992,7 @@ labelled `area: packaging` and `needs-patrick`. The issue is opened when the
 first finding is flagged, and its body is replaced with each day's table after
 that; close it by hand once a new stable ships or every finding is accepted.
 Whether a finding calls for a new stable release is the re-release policy in
-[#420](https://github.com/patrick-hudson/put.gd-desktop/issues/420). Releases
+[#420](https://github.com/putgd/put.gd-desktop/issues/420). Releases
 before the first with SBOMs are skipped.
 
 To scan a published release yourself, download its SBOM and run any CycloneDX
@@ -1129,5 +1129,5 @@ identity, notices, private AWS runtime, Proton source binding, split debug
 artifact and package SBOM as other native builds. Nightly and stable collection
 both require the Arch receipt. Clean-container package checks do not establish
 Hyprland or other desktop acceptance. An unpublished AUR recipe template lives
-under `packaging/aur/`; [#1279](https://github.com/patrick-hudson/put.gd-desktop/issues/1279)
+under `packaging/aur/`; [#1279](https://github.com/putgd/put.gd-desktop/issues/1279)
 tracks Patrick's publication decision.

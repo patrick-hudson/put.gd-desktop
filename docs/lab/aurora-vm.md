@@ -1,7 +1,7 @@
 # Aurora (Universal Blue) VM layer for AppImage testing
 
 The new visibility-helper provisioning below requires the companion
-[code PR #584](https://github.com/patrick-hudson/put.gd-desktop/pull/584).
+[code PR #584](https://github.com/putgd/put.gd-desktop/pull/584).
 This documentation-only PR is intended to merge after that code. Stage the
 bootstrap script and `guest_idle.py` from the same code revision; the older
 nightly script does not install the new helper. Existing golden bytes are unchanged.
@@ -138,7 +138,7 @@ goldens, it stays on this image; a later `testing` image needs a new golden.
 
 ### Application result
 
-[Nightly recheck](https://github.com/patrick-hudson/put.gd-desktop/issues/1003) of the
+[Nightly recheck](https://github.com/putgd/put.gd-desktop/issues/1003) of the
 Aurora row on `aurora-amd`, release `v26.1101.3698-nightly`, AppImage SHA-256
 `905d0eacce7466fe2d2dc0f0398598755adac7cb855f8dd75f305d71a3a13b96`: 12 of 12 cells
 green with no retries, including recording, live S3 and live Proton, in 872 seconds. The
@@ -194,7 +194,7 @@ restored, and its commands no longer run as written.
 base. It was made on 2026-10-23 (UTC) from an overlay of the v3 golden, because
 on 2026-10-22 the `stable` and `latest` Aurora tags still pointed at Fedora 44
 (`44.20261022.1`) and only `ghcr.io/ublue-os/aurora:testing` carried Fedora 45.
-Issue [#478](https://github.com/patrick-hudson/put.gd-desktop/issues/478) was
+Issue [#478](https://github.com/putgd/put.gd-desktop/issues/478) was
 reproduced on a hand-rebased copy of this base, which is why the Fedora 45
 guest is a required acceptance target. Provisioning receipts are on `f44` under
 `~/work/put.gd/work/aurora-lab/prov-f45/` (`launch.log`, `bootc-switch.log`,
@@ -426,4 +426,4 @@ or v2, unlock the session on the wall before capture tests.
 - Make `bootstrap-aurora-guest.sh` mask `uupd.timer`, and `fstrim` before the
   next flatten; rebuild the Aurora golden from the signed `stable` tag once it
   moves to Fedora 45, following [How it was made](#how-it-was-made)
-  ([#483](https://github.com/patrick-hudson/put.gd-desktop/issues/483)).
+  ([#483](https://github.com/putgd/put.gd-desktop/issues/483)).
