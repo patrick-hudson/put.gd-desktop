@@ -1254,3 +1254,41 @@ Session clients, the CLI and MCP change definitions and selections through
 revision-checked settings. [Setup jobs](../automation/cli.md#link-shorteners)
 store or load keys and test saved services or unsaved drafts. Setup,
 operation and History replies never include a key.
+
+### Shorten a clipboard link (#2792)
+
+**Clipboard links** in Settings → Shorteners selects a saved service or **None**
+(the default). Removing the service also clears this choice. It has no effect
+on upload destinations. Explain here that the service receives the full URL,
+including any private or signed parts. With no service selected, point back
+to this setting.
+
+**Shorten clipboard link** starts unbound in Hotkeys → Copy to clipboard.
+The **Files & albums** tray submenu, session, CLI and MCP invoke the same
+action. Agents can select the service, bind the shortcut and read the
+result. Reuse Upload clipboard's native Wayland and X11 access. Read only on
+request. Trim the text and accept a single complete HTTP or HTTPS URL with
+a host and no embedded whitespace. Reject prose, lists and links already
+shortened by that service. Check known short domains and saved results
+without visiting the address.
+
+Send one bounded request. On success, copy the short address and show the
+usual feedback unless the clipboard changed while waiting. Never overwrite
+newer text. Explain invalid input, refusal or an uncertain outcome without
+quoting the input, changing the clipboard or retrying automatically.
+
+Keep each confirmed result in local History, even if the clipboard changed.
+The searchable **Shortened link** kind shows the time, service, short link
+and original. **Copy link** copies the short link. There is no upload,
+file or destination. Exclude the original from logs and diagnostics even
+when names are included.
+
+**Remove from History only** clears the local entry. Offer **Delete
+from the shortener** when the API supports deletion and the response identifies
+a newly created mapping. Bind its deletion identity to the original service,
+server and keychain reference. Refuse a changed binding or a duplicate
+mapping. Shlink uses the code and domain, Kutt and Short.io use link IDs,
+TinyURL requires [a paid plan](https://tinyurl.com/blog/how-delete-tinyurl-link/)
+and [Delete TinyURL permission](https://tinyurl.com/blog/what-permission-tinyurl-api-tokens/).
+Bitly restricts which links can be deleted. Archiving leaves the link active. Explain unavailable deletion for
+YOURLS, is.gd and v.gd, and report any refusal or uncertain result.

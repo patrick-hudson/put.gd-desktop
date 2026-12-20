@@ -296,7 +296,7 @@ rules hold at every text size.
   unstack: nothing moves to the other column under the pointer. The right column takes any odd
   pixel, so it ends at the content's edge. The page
   heading and its introduction span both columns.
-- **Hotkeys splits sooner and stays narrower.** Its 17 rows sit in four named
+- **Hotkeys splits sooner and stays narrower.** Its 18 rows sit in four named
   cards (`Screen capture`, `Copy to clipboard`, `Upload`, and `Albums`), with a
   single-line holder caption and conditional status slot above them rather than
   a "How hotkeys work" disclosure. A hotkey row is a short caption and a compact
@@ -515,6 +515,7 @@ stay within 24 glyphs (`Scroll capture & edit`, `Album from images…`,
 | | `record` | Record screen | Record |
 | Copy | `text` | Copy text from region | Copy text |
 | | `copyimage` | Copy image from region | Copy text menu |
+| | `shorten` | Shorten clipboard link | Files & albums in the tray |
 | Upload/Make | `clipboard` | Upload clipboard | Upload |
 | | `upload-files` | Upload files… | Upload menu |
 | | `album` | Make an album | Album |
@@ -529,11 +530,12 @@ lists, or `action.invoke` capture routes.
 The tray places its top-level capture, edit, copy, and record actions in one
 capture group followed by separators before upload/files, delay/output, and
 app/quit.
-Settings → Hotkeys groups its 17 rows into four named cards
+Settings → Hotkeys groups its 18 rows into four named cards
 (`Screen capture`, `Copy to clipboard`, `Upload`, and `Albums`). Output lists leave out `repeat`
 (it follows Capture region), `scrolledit` (it follows Capture region & edit),
-`text` and `copyimage` (neither has an output: the result goes only to the
-clipboard). The words of the
+`text`, `copyimage` and `shorten`. These three copy to the clipboard without an
+upload route. [Shorten clipboard link](storage-providers.md#shorten-a-clipboard-link-2792)
+also saves the result in History. The words of the
 capture output summary and its rows come from one function
 (`commandtext::outputSummary`) for the tray (`Output: <short mode>`), the header and its output submenu; a
 timing word ("Uploads right away", "Upload when you choose") goes only on a row
