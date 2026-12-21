@@ -1,6 +1,10 @@
 {
  "schemaVersion": 1,
  "notes": "Inventory of every surface and interaction of put.gd for acceptance coverage. Kinds: button, menu-item, field, key, shortcut, gesture, state, cli, mcp, event, edge. `control` names an objectName (or text:LABEL, text-glob:PATTERN, glob:NAME-PATTERN, class:QtClass; one or a list) in the interaction's `capture` state (a name or list of names), falling back to the surface's catalog capture; `keys` are Qt portable key names; `method` is the resident method; `to` is the surface the interaction leads to. Visual applies unless `visual` is false (cli and mcp default to false). Desktop rows name every planned builder placement, not a single inferred host. Hostless v1 coverage stays unspecified. Cinnamon guests use the Mint cinnamon-x11 golden. Ubuntu GNOME VM rows on k72/aurora-amd include both session profiles; provision/verify the selected profile before acceptance.",
+ "builds": {
+  "cc9d9410d6e982dd93d58bcfda82f112c44a82f6": "v26.1030.3203-nightly",
+  "b5613bfc3a6c": "v26.1030.2516-nightly"
+ },
  "desktops": [
   {
    "id": "mint-cinnamon-x11",
@@ -173,6 +177,26 @@
     }
    ],
    "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability."
+  },
+  {
+   "id": "fedora-budgie-wayland",
+   "label": "Fedora Budgie/Wayland",
+   "required": false
+  },
+  {
+   "id": "omarchy-hyprland-wayland",
+   "label": "Omarchy Hyprland/Wayland",
+   "required": false
+  },
+  {
+   "id": "nixos-hyprland-wayland",
+   "label": "NixOS Hyprland/Wayland",
+   "required": false
+  },
+  {
+   "id": "nixos-kde-wayland",
+   "label": "NixOS KDE/Wayland",
+   "required": false
   }
  ],
  "surfaces": [
