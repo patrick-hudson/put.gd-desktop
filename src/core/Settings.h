@@ -250,6 +250,11 @@ struct Settings {
     // this form, whoever supplied the document (the Settings window, settings.patch,
     // the CLI or an agent); entries that are not strings are left for validation.
     static QJsonObject withCleanRedactLists(const QJsonObject&);
+    // The document without what the user never set (#2803): an action that is only an empty
+    // hotkey, an empty shortener list and a null clipboard shortener. normalized() reads each the
+    // same when absent. Every save writes this form, so an older version that rejects keys it
+    // doesn't know can still load the file.
+    static QJsonObject withoutUnsetKeys(const QJsonObject&);
     // textjob::redactPatternError, plus the length counted on the pattern as it runs: a pattern is never trimmed
     // when it is matched (its spaces can matter), so its 500 code points are the whole expression. Settings and
     // redactText both use this. Empty when valid.

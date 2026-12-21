@@ -61,14 +61,13 @@ private slots:
         QVERIFY2(!prepared, qPrintable(prepared.code));
         const QJsonObject id{{"id", view["id"]}};
         QVERIFY(!call("start", id).first);
-        // From the start, before any progress: Auto-scroll is on offer and nothing is lost.
+        // From the start, before any progress: Auto-scroll is on offer.
         auto inspect = call("inspect", id).second;
         QCOMPARE(inspect["state"].toString(), QStringLiteral("capturing"));
         QCOMPARE(inspect["autoScrollAvailable"].toBool(false), true);
-        QCOMPARE(inspect["lostForGood"].toBool(true), false);
         const QJsonObject progress{{"id", view["id"]}, {"event", "progress"}, {"state", "following"}, {"driver", "user"}, {"paused", false},
                                    {"height", 1200}, {"placed", 3}, {"skipped", 0}, {"steps", 0}, {"pixelsPerNotch", 0},
-                                   {"autoScrollAvailable", true}, {"lostForGood", false}};
+                                   {"autoScrollAvailable", true}};
         fake->send(progress);
         QVERIFY(putgd::test::waitFor([&] { return call("inspect", id).second["height"].toInt() == 1200; }));
         // Stop: the view is finishing and Auto-scroll is no longer on offer.

@@ -128,9 +128,10 @@ whole as far as the page was scrolled, unless the note in History says otherwise
 lost the page and found it again (`foundAgain`), rows may be missing there, so check the image. `height_cap`, `lost_track` (finished while put.gd
 had lost the page: the image ends where it last found it) and `top_not_reached` (the way
 to the top could not reach the top, so the image starts partway down) are marked
-`truncated`, with a warning and a note in History. Losing the page no longer ends a
-capture: scroll back a little and it finds its place again. At a fractional display scale
-scrolling back can't find the page, so select **Done** to keep the image.
+`truncated`, with a warning and a note in History. Losing the page doesn't end a
+capture. Try scrolling back a little to a part you already captured. At 125%, 150% or 175%
+display scale that may not work. If put.gd doesn't find its place, select **Done** to keep the
+image so far.
 
 | Code | `details` | User action |
 |---|---|---|
