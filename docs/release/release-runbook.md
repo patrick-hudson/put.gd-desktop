@@ -217,6 +217,20 @@ Latest. Confirm it:
 gh api repos/putgd/put.gd-desktop/releases/latest --jq .tag_name
 ```
 
+Once the release is public, put its acceptance results on [map.put.gd](https://map.put.gd):
+
+```sh
+python3 tools/lab/surface_map/release_checks.py "work/releases/$tag/acceptance.json"
+```
+
+It reads `counts` and each row's `id`, `profile`, `requirement`, `desktop`, `status` and
+`issue`, and writes `tools/lab/surface_map/coverage/YYYY-MM-DD-$tag.json`. If it says a check
+has no title, add one to `tools/lab/surface_map/release/checks.json`. If it asks what a
+failure broke, name the controls in `tools/lab/surface_map/release/$tag.json`, and list
+checks that ran on another build there too. `v26.1221.9027.json` beside it shows the format.
+Run the command again, then land the files through a pull request into `nightly`. The next
+nightly updates the page.
+
 ## 6. Sign the stable repositories
 
 Sign the stable apt and dnf repositories, which only the user's stable key can do
