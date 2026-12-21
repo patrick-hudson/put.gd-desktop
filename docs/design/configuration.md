@@ -152,12 +152,12 @@ cp ~/.config/putgd/config.json ~/.config/putgd/config.backup.json
 ### Get your old settings back
 
 1. Quit put.gd from its tray menu.
-2. Install the version you used when the copy was made, or a newer one.
+2. Install the version you used when put.gd made the copy, or a newer one.
 3. In `~/.config/putgd`, rename the copy to `config.json`, replacing the one there.
 4. Start put.gd.
 
-The update channel comes back as **Stable** if you picked Stable to make the switch, because the
-copy is made after that. Choose **Nightly** again in Settings → General → Updates if you want it.
+The update channel comes back as **Stable** if you picked Stable to make the switch, because
+put.gd makes the copy after that. Choose **Nightly** again in Settings → General → Updates if you want it.
 
 Passwords and keys aren't in the copy. They stay in the system keychain, so the restored
 destinations find them again unless you removed those destinations in the meantime.
