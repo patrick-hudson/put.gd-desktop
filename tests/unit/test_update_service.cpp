@@ -543,10 +543,22 @@ private slots:
   error={};updates->install({{"confirm",true},{"channel","nightly"},{"allowOlder","yes"}},[&](Error e,QJsonObject){error=e;});QCOMPARE(error.code,QString("invalid_request"));
   QCOMPARE(calls().size(),1);
   answerLines({{{"schemaVersion",1},{"ok",true},{"error",QJsonObject{}},{"result",QJsonObject{{"installed",true},{"version","0.1.1-nightly.900"},{"channel","nightly"},{"previousChannel","stable"},{"switched",true},{"method","zsync"}}}}});
+  // #2803: the older version may save its defaults over these settings, so a copy comes first.
+  const auto copies=[&]{return QDir(dir.path()).entryInfoList({"config.before-older-version-*.json"},QDir::Files);};
+  const auto contents=[](const QString& path){QFile f(path);return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();};
+  const auto before=contents(settings.path());QVERIFY(!before.isEmpty()&&copies().isEmpty());
+  // No copy, no switch: the configuration can't be locked or copied without its folder.
+  QVERIFY(QFile::setPermissions(dir.path(),QFile::ReadOwner|QFile::ExeOwner));
+  error={};updates->install({{"confirm",true},{"channel","nightly"},{"allowOlder",true}},[&](Error e,QJsonObject){error=e;});
+  QVERIFY(QFile::setPermissions(dir.path(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+  if(geteuid()!=0){QCOMPARE(error.code,QString("config_copy_failed"));QCOMPARE(calls().size(),1);QVERIFY(copies().isEmpty());QVERIFY(!updates->status()["install"].toObject()["running"].toBool());}
   bool replied=false;updates->install({{"confirm",true},{"channel","nightly"},{"allowOlder",true}},[&](Error e,QJsonObject){QVERIFY(!e);replied=true;});QVERIFY(replied);
   QVERIFY(appimage::writeState(dir.path(),{{"installed",QJsonObject{{"image",image},{"version","0.1.1-nightly.900"},{"channel","nightly"},{"previousChannel","stable"},{"method","zsync"}}}}));
   PUTGD_TRY_COMPARE(updates->status()["install"].toObject()["state"].toString(),QString("installed"));
   QCOMPARE(calls().last(),"--install-update nightly --method auto --state "+dir.path()+" --switch --allow-older");
+  QCOMPARE(copies().size(),1);QCOMPARE(contents(copies().first().filePath()),before);
+  QVERIFY(!(QFile::permissions(copies().first().filePath())&(QFile::ReadGroup|QFile::WriteGroup|QFile::ReadOther|QFile::WriteOther)));
+  PUTGD_TRY_COMPARE(settings.metadata()["olderVersionCopy"].toString(),copies().first().filePath());
   // The login script is written again from the new image, and the version switched to counts as seen.
   QCOMPARE(replaced.size(),1);QCOMPARE(updates->status()["install"].toObject()["restartRequired"].toBool(),true);
   const auto saved=QJsonDocument::fromJson([&]{QFile f(dir.filePath("update-check.json"));return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();}()).object();
@@ -560,6 +572,7 @@ private slots:
   QCOMPARE(updates->status()["install"].toObject()["switch"].toObject()["older"].toBool(),false);
   answerLines({},9);bool replied=false;updates->install({{"confirm",true},{"channel","nightly"}},[&](Error e,QJsonObject){QVERIFY(!e);replied=true;});QVERIFY(replied);
   PUTGD_TRY_COMPARE(calls().size(),2);QCOMPARE(calls().last(),"--install-update nightly --method auto --state "+dir.path()+" --switch");
+  QVERIFY(QDir(dir.path()).entryList({"config.before-*"},QDir::Files).isEmpty());
   PUTGD_TRY_COMPARE(updates->status()["install"].toObject()["state"].toString(),QString("failed"));
  }
  // Before the first stable release: a clear "none yet", never an error or a switch.

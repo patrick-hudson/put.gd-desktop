@@ -27,13 +27,16 @@ public:
     Result patch(const QJsonObject& patchObject, const QString& expectedRevision);
     // Validates candidate under the same grandfathering rules as save() against the currently accepted document.
     Error validateDocument(const QJsonObject& candidate) const;
+    // Copies the configuration file beside itself before an older version replaces this one (#2803).
+    // metadata()["olderVersionCopy"] names the newest such copy while it exists.
+    Error copyForOlderVersion();
     static QJsonObject defaults() { return Settings::defaults(); }
 signals:
     void accepted(const QString& revision);
     // The accepted settings or metadata() changed; an identical rescan stays silent.
     void statusChanged();
 private:
-    Result acceptLoaded(const QJsonObject&, const QString&, const Error&, quint64 sequence);
+    Result acceptLoaded(const QJsonObject&, const QString&, const Error&, quint64 sequence, const QString& kept = {});
     void asyncLoad(const QJsonObject&, const QString&, bool write, std::function<void(Result)>);
     void noteUnreadableCopy(const QString& copy);
     void armWatcher();
@@ -47,7 +50,7 @@ private:
     QString observedRevision_;
     Error lastError_;
     // Where the last file a save replaced without being able to load it was kept (#2803); empty until then.
-    QString unreadableCopy_;
+    QString unreadableCopy_, olderVersionCopy_;
     bool watching_ = false;
     QFileSystemWatcher watcher_;
     QTimer debounce_;

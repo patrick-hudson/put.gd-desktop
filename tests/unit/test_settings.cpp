@@ -33,6 +33,25 @@ class SettingsContract final : public QObject {
         if (!file.open(QIODevice::ReadOnly)) return {};
         return file.readAll();
     }
+#ifdef Q_OS_UNIX
+    // While it lives, no file this process writes can grow past the limit.
+    struct FileSizeLimit {
+        explicit FileSizeLimit(rlim_t bytes) : handler(std::signal(SIGXFSZ, SIG_IGN)) {
+            rlimit small{};
+            if (getrlimit(RLIMIT_FSIZE, &before)) return;
+            small = before;
+            small.rlim_cur = bytes;
+            set = !setrlimit(RLIMIT_FSIZE, &small);
+        }
+        ~FileSizeLimit() {
+            if (set) setrlimit(RLIMIT_FSIZE, &before);
+            std::signal(SIGXFSZ, handler);
+        }
+        rlimit before{};
+        void (*handler)(int);
+        bool set = false;
+    };
+#endif
     static QStringList unreadableCopies(const QString& folder) {
         return QDir(folder).entryList({"config.unreadable-*"}, QDir::Files | QDir::Hidden, QDir::Name);
     }
@@ -670,15 +689,37 @@ private slots:
     void onlyTheNewestUnreadableCopiesStay() {
         QTemporaryDir dir;
         const auto path = dir.filePath("config.json");
+        // Names of the user's own are never counted or removed.
+        const QStringList own{"config.unreadable-2026-12-20.json", "config.unreadable-20261220-120000-000-keep.json"};
+        for (const auto& name : own) replace(dir.filePath(name), "mine");
         putgd::SettingsService service(path);
-        for (int i = 0; i < 7; ++i) {
+        const auto saveOver = [&](int i) {
             replace(path, "{broken " + QByteArray::number(i));
-            QVERIFY(!service.reload());
-            QVERIFY(service.save(putgd::SettingsService::defaults(), service.metadata()["observedRevision"].toString()));
+            service.reload();
+            return service.save(putgd::SettingsService::defaults(), service.metadata()["observedRevision"].toString()).error;
+        };
+        const auto kept = [&] {
+            QList<QByteArray> result;
+            for (const auto& name : unreadableCopies(dir.path())) if (!own.contains(name)) result.append(read(dir.filePath(name)));
+            return result;
+        };
+        for (int i = 0; i < 7; ++i) QVERIFY(!saveOver(i));
+        QCOMPARE(kept(), (QList<QByteArray>{"{broken 2", "{broken 3", "{broken 4", "{broken 5", "{broken 6"}));
+        // A copy used again is the newest one, so the next save removes another.
+        QVERIFY(!saveOver(2));
+        QVERIFY(!saveOver(7));
+        QCOMPARE(kept(), (QList<QByteArray>{"{broken 2", "{broken 4", "{broken 5", "{broken 6", "{broken 7"}));
+#ifdef Q_OS_UNIX
+        // A save that fails after the copy removes none: the copy fits under the limit, the settings don't.
+        {
+            FileSizeLimit limit(1024);
+            QVERIFY(limit.set);
+            QCOMPARE(saveOver(8).code, QString("config_unwritable"));
         }
-        QList<QByteArray> kept;
-        for (const auto& name : unreadableCopies(dir.path())) kept.append(read(dir.filePath(name)));
-        QCOMPARE(kept, (QList<QByteArray>{"{broken 2", "{broken 3", "{broken 4", "{broken 5", "{broken 6"}));
+        QCOMPARE(read(path), QByteArray("{broken 8"));
+        QCOMPARE(kept().size(), 6);
+#endif
+        for (const auto& name : own) QCOMPARE(read(dir.filePath(name)), QByteArray("mine"));
     }
 #ifdef Q_OS_UNIX
     void aFailedCopyLeavesTheUnreadableFile() {
@@ -688,17 +729,11 @@ private slots:
         const auto bytes = "{broken" + QByteArray(512 * 1024, ' ');
         replace(path, bytes);
         putgd::SettingsService service(path);
-        rlimit before{};
-        QCOMPARE(getrlimit(RLIMIT_FSIZE, &before), 0);
-        const auto handler = std::signal(SIGXFSZ, SIG_IGN);
-        rlimit small = before;
-        small.rlim_cur = 256 * 1024;
-        QCOMPARE(setrlimit(RLIMIT_FSIZE, &small), 0);
-        const auto result = service.save(putgd::SettingsService::defaults(), service.metadata()["observedRevision"].toString());
-        const auto restored = setrlimit(RLIMIT_FSIZE, &before);
-        std::signal(SIGXFSZ, handler);
-        QCOMPARE(restored, 0);
-        QCOMPARE(result.error.code, QString("config_copy_failed"));
+        {
+            FileSizeLimit limit(256 * 1024);
+            QVERIFY(limit.set);
+            QCOMPARE(service.save(putgd::SettingsService::defaults(), service.metadata()["observedRevision"].toString()).error.code, QString("config_copy_failed"));
+        }
         QCOMPARE(read(path), bytes);
         QVERIFY(unreadableCopies(dir.path()).isEmpty());
         QVERIFY(!service.metadata().contains("unreadableCopy"));
@@ -727,6 +762,12 @@ private slots:
         // Nothing the user sees changed: every action is still there, unassigned.
         QCOMPARE(service.document()["actions"], accepted["actions"]);
         for (const auto& name : putgd::Settings::shortcutOrder()) QVERIFY2(service.snapshot().actions.contains(name), qPrintable(name));
+        // Every cleared hotkey stays cleared, also for an action whose default has one.
+        QJsonObject cleared;
+        for (const auto& name : putgd::Settings::shortcutOrder()) cleared[name] = QJsonObject{{"shortcut", ""}};
+        QVERIFY(service.patch({{"actions", cleared}}, service.revision()));
+        const auto reopened = putgd::SettingsService(service.path()).snapshot().actions;
+        for (const auto& name : putgd::Settings::shortcutOrder()) QVERIFY2(reopened[name].shortcut.isEmpty(), qPrintable(name));
         // A hotkey the user sets is written, and clearing it removes the action again.
         const auto shorten = [&](const char* key) { return service.patch({{"actions", QJsonObject{{"shorten", QJsonObject{{"shortcut", key}}}}}}, service.revision()); };
         const auto written = [&] { return QJsonDocument::fromJson(read(service.path())).object()["actions"].toObject().contains("shorten"); };

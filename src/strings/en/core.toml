@@ -1680,6 +1680,10 @@ context = "User feedback and command results for reading and validating the conf
 text = "Configuration must be a valid JSON object."
 context = "User feedback and command results for reading and validating the configuration."
 
+[core.settings_service.couldnt_copy_before_older_version]
+text = "put.gd didn't switch versions because it couldn't save a copy of your settings first. Check free space and folder permissions."
+context = "Error when switching an AppImage to an older version stops: copying the configuration file first failed. Nothing changed."
+
 [core.settings_service.couldnt_copy_unreadable_file]
 text = "Settings weren't saved. put.gd can't load the current configuration file and couldn't make a copy of it first. Check free space and folder permissions."
 context = "Error when a save would replace a configuration file put.gd can't load, and copying that file failed. The file is unchanged."

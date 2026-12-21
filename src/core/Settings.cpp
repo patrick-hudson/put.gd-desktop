@@ -200,20 +200,28 @@ QJsonObject Settings::withCleanRedactLists(const QJsonObject& original) {
     return result;
 }
 
+// Neither says more than its absence does (#2803).
+static void dropUnsetShorteners(QJsonObject& doc) {
+    if (doc.value("shorteners").isArray() && doc.value("shorteners").toArray().isEmpty()) doc.remove("shorteners");
+    if (doc.value("clipboardShortener").isNull()) doc.remove("clipboardShortener");
+}
+
 QJsonObject Settings::withoutUnsetKeys(const QJsonObject& original) {
     auto result = original;
     const QJsonObject unset{{"shortcut", QString{}}};
     auto actions = result.value("actions").toObject();
+    // One whose default has a hotkey stays: without it, a cleared hotkey would come back.
+    const auto initial = defaults().value("actions").toObject();
     const auto names = actions.keys();
-    for (const auto& name : names) if (actions.value(name) == unset) actions.remove(name);
+    for (const auto& name : names) if (actions.value(name) == unset && initial.value(name) == unset) actions.remove(name);
     if (actions.size() != names.size()) result["actions"] = actions;
-    if (result.value("shorteners").isArray() && result.value("shorteners").toArray().isEmpty()) result.remove("shorteners");
-    if (result.value("clipboardShortener").isNull()) result.remove("clipboardShortener");
+    dropUnsetShorteners(result);
     return result;
 }
 
 QJsonObject Settings::normalized(const QJsonObject& original) {
     auto doc = original;
+    dropUnsetShorteners(doc);
     // Before "auto" existed every configuration saved the 2 GiB default
     // explicitly; that exact value now means "auto".
     if (doc.value("limits").isObject()) {

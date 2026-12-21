@@ -13,6 +13,8 @@
 #include <QLockFile>
 #include <QSaveFile>
 #include <QPointer>
+#include <QRegularExpression>
+#include <algorithm>
 #include "putgd/strings/core.h"
 
 namespace putgd {
@@ -117,36 +119,59 @@ Error currentRules(const QJsonObject& proposed,const QByteArray& current,const P
     }
     return {};
 }
-// #2803: keeps the bytes of a file put.gd can't load beside it, owner-only, before a save replaces
-// that file. A copy that already holds the same bytes is used again, and only the newest few
-// stay. Called with the configuration locked. The save stops when this fails.
-constexpr int maximumUnreadableCopies = 5;
-Error keepUnreadable(const QString& path, const QByteArray& bytes, QString& kept) {
-    const Error failed{"config_copy_failed", putgd::strings::core::settings_service::couldnt_copy_unreadable_file(), {}};
+// #2803: put.gd copies the configuration beside itself before a save replaces one it can't load,
+// and before a switch to an older version, whose next save may replace it. `kind` says which, and
+// each kind keeps its newest few. All of this runs with the configuration locked.
+constexpr int maximumCopies = 5;
+const auto unreadableCopy = QStringLiteral("unreadable");
+const auto olderVersionCopy = QStringLiteral("before-older-version");
+// The copies put.gd made, oldest first. A name of the user's own never counts as one.
+QFileInfoList configCopies(const QDir& folder, const QString& kind) {
+    const QRegularExpression name(QStringLiteral("\\Aconfig\\.%1-[0-9]{8}-[0-9]{6}-[0-9]{3}\\.json\\z").arg(kind));
+    QFileInfoList copies;
+    const auto files = folder.entryInfoList({QStringLiteral("config.%1-*.json").arg(kind)}, QDir::Files | QDir::Hidden | QDir::NoSymLinks, QDir::Name);
+    for (const auto& info : files) if (name.match(info.fileName()).hasMatch()) copies.append(info);
+    std::stable_sort(copies.begin(), copies.end(), [](const QFileInfo& a, const QFileInfo& b) { return a.lastModified() < b.lastModified(); });
+    return copies;
+}
+// Copies the exact bytes, owner-only, and names the copy in `kept`. One that already holds them is
+// used again and counts as new. False when there is no copy, so the caller must stop.
+bool copyConfig(const QString& path, const QString& kind, const QByteArray& bytes, QString& kept) {
     constexpr auto ownerOnly = QFile::ReadOwner | QFile::WriteOwner;
     const QDir folder(QFileInfo(path).absolutePath());
-    // Only names put.gd writes. They carry their UTC time, so the oldest comes first.
-    auto copies = folder.entryInfoList({QStringLiteral("config.unreadable-[0-9]*-[0-9]*-[0-9]*.json")}, QDir::Files | QDir::Hidden | QDir::NoSymLinks, QDir::Name);
-    for (const auto& info : std::as_const(copies)) {
+    const auto copies = configCopies(folder, kind);
+    for (const auto& info : copies) {
         QFile copy(info.filePath());
         if (info.size() != bytes.size() || !copy.open(QIODevice::ReadOnly) || copy.readAll() != bytes || !copy.setPermissions(ownerOnly)) continue;
+        copy.setFileTime(QDateTime::currentDateTimeUtc(), QFileDevice::FileModificationTime);
         kept = info.filePath();
-        return {};
+        return true;
     }
     auto time = QDateTime::currentDateTimeUtc();
     QString target;
     do {
-        target = folder.filePath(QStringLiteral("config.unreadable-%1.json").arg(time.toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"))));
+        target = folder.filePath(QStringLiteral("config.%1-%2.json").arg(kind, time.toString(QStringLiteral("yyyyMMdd-HHmmss-zzz"))));
         time = time.addMSecs(1);
     } while (QFileInfo::exists(target) || QFileInfo(target).isSymLink());
     QSaveFile output(target);
     output.setDirectWriteFallback(false);
     if (!output.open(QIODevice::WriteOnly) || !output.setPermissions(ownerOnly) || output.write(bytes) != bytes.size() || !output.commit())
-        return failed;
-    // The new copy is never the one removed, even when the clock went back.
-    while (copies.size() >= maximumUnreadableCopies) QFile::remove(copies.takeFirst().filePath());
+        return false;
     kept = target;
-    return {};
+    return true;
+}
+// `kept` always stays, even when the clock went back.
+void pruneCopies(const QString& kind, const QString& kept) {
+    auto copies = configCopies(QFileInfo(kept).absoluteDir(), kind);
+    copies.removeIf([&](const QFileInfo& info) { return info.fileName() == QFileInfo(kept).fileName(); });
+    while (copies.size() >= maximumCopies) QFile::remove(copies.takeFirst().filePath());
+}
+Error lockConfig(QLockFile& lock) {
+    lock.setStaleLockTime(30000);
+    if (lock.tryLock(0)) return {};
+    if (lock.error() == QLockFile::LockFailedError)
+        return {"config_busy", putgd::strings::core::settings_service::another_process_is_saving_settings(), {}};
+    return {"config_unwritable", putgd::strings::core::settings_service::couldnt_lock_the_configuration_file(), {}};
 }
 // `kept` names the copy of the file this save replaced, when put.gd couldn't load that file.
 Error writeCandidate(const QString& path,const ProfileValidator& validator,const ProfileValidator& stored,const CredentialValidator& credentialValidator,const QJsonObject& proposed,const QString& expectedRevision,QString& kept) {
@@ -163,12 +188,7 @@ Error writeCandidate(const QString& path,const ProfileValidator& validator,const
             return {"config_unwritable", putgd::strings::core::settings_service::couldnt_create_put_gds_configuration(), {}};
     }
     QLockFile lock(path + QStringLiteral(".lock"));
-    lock.setStaleLockTime(30000);
-    if (!lock.tryLock(0)) {
-        if (lock.error() == QLockFile::LockFailedError)
-            return {"config_busy", putgd::strings::core::settings_service::another_process_is_saving_settings(), {}};
-        return {"config_unwritable", putgd::strings::core::settings_service::couldnt_lock_the_configuration_file(), {}};
-    }
+    if (auto error = lockConfig(lock)) return error;
     QByteArray current;
     bool exists = false;
     if (auto error = readConfig(path, current, exists)) return error;
@@ -177,12 +197,15 @@ Error writeCandidate(const QString& path,const ProfileValidator& validator,const
         return {"config_conflict", putgd::strings::core::settings_service::settings_changed_elsewhere_reload_them(), {{"observedRevision", actualRevision}}};
     if (auto error = currentRules(proposed, current, validator)) return error;
     if (QJsonObject unused; exists && parseConfig(current, stored ? stored : validator, credentialValidator, unused))
-        if (auto error = keepUnreadable(path, current, kept)) return error;
+        if (!copyConfig(path, unreadableCopy, current, kept))
+            return {"config_copy_failed", putgd::strings::core::settings_service::couldnt_copy_unreadable_file(), {}};
     QSaveFile output(path);
     output.setDirectWriteFallback(false);
     if (!output.open(QIODevice::WriteOnly) || !output.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
         output.write(bytes) != bytes.size() || !output.commit())
         return {"config_unwritable", putgd::strings::core::settings_service::couldnt_save_settings_your_earlier(), {}};
+    // Only once the save went through.
+    if (!kept.isEmpty()) pruneCopies(unreadableCopy, kept);
     return {};
 }
 
@@ -218,6 +241,7 @@ QJsonObject SettingsService::metadata() const {
         {"observedRevision", observedRevision_}, {"watching", watching_}, {"fallbackRescanMs", 2000},
         {"validation", QJsonObject{{"ok", !lastError_}, {"error", lastError_.toJson()}}}};
     if (!unreadableCopy_.isEmpty()) result["unreadableCopy"] = unreadableCopy_;
+    if (!olderVersionCopy_.isEmpty()) result["olderVersionCopy"] = olderVersionCopy_;
     return result;
 }
 
@@ -233,13 +257,15 @@ void SettingsService::noteUnreadableCopy(const QString& copy) {
     unreadableCopy_ = copy;
     logging::warning(logSettings(),"Kept a copy of a configuration file that couldn't be loaded",{{"file",QFileInfo(copy).fileName()}});
 }
-Result SettingsService::acceptLoaded(const QJsonObject& candidate,const QString& revision,const Error& error,quint64 sequence) {
-    if(sequence<appliedSequence_)return {error,false};
-    if(error&&(error.code!=lastError_.code||error.details!=lastError_.details||revision!=observedRevision_))logRejected(error,"load");
+Result SettingsService::acceptLoaded(const QJsonObject& candidate,const QString& revision,const Error& error,quint64 sequence,const QString& kept) {
     const auto before=metadata();
+    noteUnreadableCopy(kept);
+    if(sequence<appliedSequence_){if(metadata()!=before)emit statusChanged();return {error,false};}
+    if(error&&(error.code!=lastError_.code||error.details!=lastError_.details||revision!=observedRevision_))logRejected(error,"load");
     appliedSequence_=sequence;observedRevision_=revision;
     bool changed=false;
     if(!error&&revision!=acceptedRevision_) {settings_=Settings::fromValidated(candidate);acceptedRevision_=revision;changed=true;}
+    const auto copies=configCopies(QFileInfo(path_).absoluteDir(),olderVersionCopy);olderVersionCopy_=copies.isEmpty()?QString():copies.last().filePath();
     lastError_=error;armWatcher();if(changed)emit accepted(acceptedRevision_);
     // An unchanged rescan (the fallback timer, or a watcher event for a
     // neighbouring file) is not news: each emission refreshes every open view (#234).
@@ -252,11 +278,24 @@ Result SettingsService::reload() {
 }
 Result SettingsService::save(const QJsonObject& candidate,const QString& expectedRevision) {
     std::lock_guard guard(ioMutex_);QString kept;if(auto error=writeCandidate(path_,validator_,storedValidator_,credentialValidator_,candidate,expectedRevision,kept)){logRejected(error,"save");return {error};}
-    noteUnreadableCopy(kept);
-    auto loaded=loadValidated(path_,storedValidator_,credentialValidator_);auto result=acceptLoaded(loaded.candidate,loaded.revision,loaded.error,++sequence_);result.written=true;return result;
+    auto loaded=loadValidated(path_,storedValidator_,credentialValidator_);auto result=acceptLoaded(loaded.candidate,loaded.revision,loaded.error,++sequence_,kept);result.written=true;return result;
 }
 Result SettingsService::patch(const QJsonObject& patchObject, const QString& expectedRevision) {
     return save(applyPatch(document(), patchObject), expectedRevision);
+}
+Error SettingsService::copyForOlderVersion() {
+    std::lock_guard guard(ioMutex_);
+    if (!QFile::exists(path_)) return {};
+    QLockFile lock(path_ + QStringLiteral(".lock"));
+    if (auto error = lockConfig(lock); error.code == "config_busy") return error;
+    QByteArray bytes;
+    bool exists = false;
+    QString copy;
+    if (!lock.isLocked() || readConfig(path_, bytes, exists) || !exists || !copyConfig(path_, olderVersionCopy, bytes, copy))
+        return {"config_copy_failed", putgd::strings::core::settings_service::couldnt_copy_before_older_version(), {}};
+    pruneCopies(olderVersionCopy, copy);
+    scheduleReload();
+    return {};
 }
 Error SettingsService::validateDocument(const QJsonObject& candidate) const {
     if (auto error = Settings::validate(candidate, storedValidator_ ? storedValidator_ : validator_, credentialValidator_, true)) return error;
@@ -274,8 +313,8 @@ void SettingsService::asyncLoad(const QJsonObject& candidate,const QString& expe
         const auto sequence=++guarded->sequence_;
         QMetaObject::invokeMethod(guarded,[guarded,loaded,error,sequence,callback,write,kept] {
             if(!guarded)return;
-            if(error)logRejected(error,"save");else guarded->noteUnreadableCopy(kept);
-            auto result=error?Result{error}:guarded->acceptLoaded(loaded.candidate,loaded.revision,loaded.error,sequence);
+            if(error)logRejected(error,"save");
+            auto result=error?Result{error}:guarded->acceptLoaded(loaded.candidate,loaded.revision,loaded.error,sequence,kept);
             result.written=write&&!error;
             if(callback)callback(result);
         },Qt::QueuedConnection);
