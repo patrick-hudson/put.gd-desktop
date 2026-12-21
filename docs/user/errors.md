@@ -41,6 +41,7 @@ filenames, history URLs, authorization values or credential references.
 | remote `unknown` / `hidden_version_retained` | Explicitly retry the recorded deletion/progress |
 | `history_migration`, `history_version` | Preserve the database and restore a supported version; no partial migration is committed |
 | `config_invalid`, `config_missing`, `config_too_large` | Fix the original file; accepted settings remain available |
+| `config_copy_failed` | put.gd can't load the current configuration file and couldn't copy it, so it didn't save over it. Free some disk space or fix the folder's permissions, then save again ([how copies work](../design/configuration.md#a-file-putgd-cant-load)) |
 | `config_busy`, `config_conflict`, `config_unwritable` | Reload settings and save again, or fix folder permissions. Your earlier settings were kept |
 | `invalid_json`, `invalid_request`, `unsupported_version`, `wrong_session`, `request_too_large` | Correct the versioned session request; no operation was accepted |
 | `session_unavailable` | Start the resident app in the same user session |

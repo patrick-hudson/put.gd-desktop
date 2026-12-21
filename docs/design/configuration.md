@@ -109,10 +109,39 @@ verify live edits in an installed desktop session; headless checks alone do not
 establish that behavior.
 
 All required schema fields must be present and unknown fields are rejected. Declared optional fields, including `captureDefaults`, may be absent in older documents. Schema version 1
-has no predecessor to migrate. Unsupported versions stay untouched for explicit recovery.
+has no predecessor to migrate.
 Maximum configuration size is 1 MiB. Missing or invalid configuration on first startup
 means setup; it never selects the development destination. An invalid later edit preserves
 the last accepted in-memory settings and the bad file so it can be corrected.
+
+### A file put.gd can't load
+
+This covers broken JSON, an unsupported version, and a file that fails validation, such as
+one a newer put.gd wrote. put.gd runs on the last accepted settings, or on the defaults
+after a start. The file stays as it is until something saves (#2803).
+
+Every save, from Settings, `putgd-cli`, the MCP helper or put.gd itself, first copies such a
+file byte for byte to `config.unreadable-<yyyyMMdd-HHmmss-zzz>.json` (UTC) in the same
+folder. The copy is owner-only. If put.gd can't make it, the save fails with
+`config_copy_failed` and the file doesn't change. put.gd keeps the newest five copies, and
+doesn't copy the same bytes twice.
+
+Settings says the file is copied before a save. After the save it shows the copy's path
+until put.gd quits, and `settings.get` reports the same path as `metadata.unreadableCopy`.
+Logs and diagnostics packages can name the copy but never hold its contents.
+
+put.gd never replaces a file it can't open or one over 1 MiB, so it makes no copy of those.
+
+To get the old settings back, quit put.gd, install a version that can load the copy, rename
+the copy to `config.json` and start put.gd.
+
+### Settings an older version can load
+
+A save leaves out what you haven't set: an action that has only an empty hotkey, an empty
+`shorteners` list and a `clipboardShortener` of `null`. An older version rejects an action or
+field it doesn't know, so leaving these out lets it load the file. `settings.get` still lists
+every action, and a file that has these entries still loads. Once you add a link shortener or
+give a new action a hotkey, versions without that feature can't load the file.
 
 | Field | Meaning and default |
 | --- | --- |
