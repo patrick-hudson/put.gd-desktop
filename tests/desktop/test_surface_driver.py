@@ -502,7 +502,9 @@ class InputFoundations(unittest.TestCase):
         app=Node('putgd-ui','application',children=[Node('Open image','file chooser',children=[field,secret]),
                  Node('Edit image','filler',children=[Node('Image being edited','filler')])])
         fake=SimpleNamespace(DESKTOP_COORDS=0,**{'STATE_'+k.upper():k for k in ('visible','showing','enabled')})
-        with patch.dict(sys.modules,pyatspi=fake),patch.object(probe,'owned',return_value=True),\
+        # On Wayland a query without a compositor gets no position (#2808).
+        with patch.dict(os.environ,XDG_SESSION_TYPE='x11'),\
+             patch.dict(sys.modules,pyatspi=fake),patch.object(probe,'owned',return_value=True),\
              patch.object(probe,'desktop_root',return_value=Node('desktop','desktop frame',children=[app])):
             rows=probe.accessible({'text':'/tmp/*.png','role':'text','owned':True})
             self.assertEqual(len(rows),1)
