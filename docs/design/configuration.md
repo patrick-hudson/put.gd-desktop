@@ -118,34 +118,37 @@ the last accepted in-memory settings and the bad file so it can be corrected.
 
 This covers broken JSON, an unsupported version, and a file that fails validation, such as
 one a newer put.gd wrote. put.gd runs on the last accepted settings, or on the defaults
-after a start. The file stays as it is until something saves (#2803).
+after a start. The file stays as it is until something saves (#2803). 26.1220.8990-nightly and
+earlier replace such a file without keeping a copy.
 
 Every save, from Settings, `putgd-cli`, the MCP helper or put.gd itself, first copies such a
 file byte for byte to `config.unreadable-<yyyyMMdd-HHmmss-zzz>.json` (UTC) in the same
 folder. If put.gd can't make the copy, the save fails with `config_copy_failed` and the file
 doesn't change.
 
-Settings says the file is copied before a save. After the save it shows the copy's path
-until put.gd quits, and `settings.get` reports the same path as `metadata.unreadableCopy`.
+Settings says put.gd copies the file before a save. After the save it shows the copy's path,
+and `settings.get` reports the same path as `metadata.unreadableCopy`. Both stop when you move
+or delete the copy, or when put.gd quits.
 
 put.gd never replaces a file it can't open or one over 1 MiB, so it makes no copy of those.
 
 ### Before a switch to an older version
 
 An older version may refuse the current file, run on the defaults and save them over it.
-26.1216.8716 does this without keeping a copy. So when you confirm **Switch to … (older)** on
-an AppImage, put.gd first copies `config.json` to
-`config.before-older-version-<yyyyMMdd-HHmmss-zzz>.json` in the same folder. If it can't, the
-switch stops with `config_copy_failed` and the AppImage doesn't change. A setting you change
-after that, before the restart, isn't in the copy.
+So when you confirm **Switch to … (older)** on an AppImage, put.gd first copies `config.json` to
+`config.before-older-version-<yyyyMMdd-HHmmss-zzz>.json` (UTC) in the same folder. If it can't,
+the switch stops with `config_copy_failed`, or with `config_busy` when another program has the
+file locked, and the AppImage doesn't change. A setting you change between the copy and the
+restart isn't in the copy.
 
 Settings → General → Updates shows the path of the newest copy while that file exists,
 and `settings.get` reports it as `metadata.olderVersionCopy`.
 
 put.gd doesn't make this copy in two cases, so copy the file yourself first:
 
-- You're on 26.1220.8990 or earlier. Those versions switch without a copy.
-- You have a DEB or RPM. They downgrade through apt or dnf, not through put.gd.
+- You're on 26.1220.8990-nightly or earlier.
+- You install the older version outside put.gd: with apt, dnf, pacman or Nix, or by replacing the
+  AppImage yourself.
 
 ```sh
 cp ~/.config/putgd/config.json ~/.config/putgd/config.backup.json
@@ -153,10 +156,22 @@ cp ~/.config/putgd/config.json ~/.config/putgd/config.backup.json
 
 ### Get your old settings back
 
-1. Quit put.gd from its tray menu.
-2. Install the version you used when put.gd made the copy, or a newer one.
-3. In `~/.config/putgd`, rename the copy to `config.json`, replacing the one there.
-4. Start put.gd.
+1. Install the version you used when put.gd made the copy, or a newer one. On an AppImage you can
+   switch in Settings → General → Updates and restart.
+2. Quit put.gd from its tray menu.
+3. In `~/.config/putgd`, copy the file you want over `config.json`. This replaces any settings
+   you changed since. Don't rename the copy, so you still have it if something goes wrong:
+
+   ```sh
+   cd ~/.config/putgd
+   cp config.before-older-version-20261221-023000-000.json config.json   # your copy's name
+   ```
+
+4. Start put.gd and check that your destinations and hotkeys are back.
+
+If Settings still says it couldn't load the configuration file, the message names the problem.
+A `config.unreadable-…` copy can hold broken JSON or a wrong value from an edit by hand. Fix that
+in `config.json`, then choose **Reload from file…** in Settings → Advanced → Configuration file.
 
 The update channel comes back as **Stable** if you picked Stable to make the switch, because
 put.gd makes the copy after that. Choose **Nightly** again in Settings → General → Updates if you want it.
@@ -170,9 +185,10 @@ packages hold its contents.
 
 ### Settings an older version can load
 
-A save leaves out what you haven't set: an action whose hotkey is empty and is empty by
-default, an empty `shorteners` list and a `clipboardShortener` of `null`. An older version
-rejects an action or field it doesn't know, so leaving these out lets it load the file.
+A save leaves out what you haven't set: an action that is only a hotkey, such as `record`, when
+that hotkey is empty now and by default; an empty `shorteners` list; and a `clipboardShortener`
+of `null`. An older version rejects an action or field it doesn't know, so leaving these out
+lets it load the file.
 `settings.get` still lists every action, and a file that has these entries still loads. Once
 you add a link shortener or give a new action a hotkey, versions without that feature can't
 load the file.
@@ -214,7 +230,7 @@ load the file.
 | `limits.pendingImageBytes` | Optional aggregate retained decoded-image budget, default 67,108,864 bytes (64 MiB); released after persistence/cancellation |
 | `naming.recordingTemplate` | Optional screen-recording pattern, default `Screen-Recording-{yyyy}-{MM}-{dd}-{HH}-{mm}-{ss}.{ext}` |
 | `limits.recordingAnimationSeconds` / `recordingAnimationEdge` | Optional animated GIF/WebP export budget: retained seconds (default 60) and output long edge (default 1280); see [recording](recording.md) |
-| `actions.record` | The screen-recording action. Saved documents carry it as a hotkey-only entry `{shortcut}` that keeps following the region route; a full entry (`destination`, `profileId`, `shortcut`, optional `publicationMode`) routes recordings separately. Absent entries read as hotkey-only with no key |
+| `actions.record` | The screen-recording action. With a hotkey set, saved documents carry it as a hotkey-only entry `{shortcut}` that keeps following the region route; a full entry (`destination`, `profileId`, `shortcut`, optional `publicationMode`) routes recordings separately. Absent entries read as hotkey-only with no key |
 | `actions.scroll` | Capture scrolling region (#1376): a full action like `monitor`, with its own `destination`, `profileId`, `shortcut` and optional `publicationMode`. Its hotkey is unbound by default. A document saved before it existed gets an entry that copies the `region` route with no key, so the first load changes nothing about where scrolling captures go. `editor.open {"source":"scroll"}` takes the `edit` action's route instead. See [scrolling capture](scroll-capture.md) |
 | `naming.collisionPolicy` | `rename` by default; `skip` or explicit `overwrite` |
 | `limits.maxFiles` | 100; maximum clipboard batch file count |

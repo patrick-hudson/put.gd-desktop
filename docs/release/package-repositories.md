@@ -329,6 +329,7 @@ To change channels, copy `/usr/share/putgd/repo/putgd-CHANNEL.conf` to
 `/etc/pacman.d/putgd.conf`, import `/usr/share/putgd/repo/putgd-CHANNEL.asc`, and
 locally sign its full fingerprint (the pinned public keys are in source).
 `sudo pacman -Syuu putgd` explicitly permits a downgrade to the older channel.
+[Copy your settings](../design/configuration.md#before-a-switch-to-an-older-version) before a downgrade.
 
 Signer deployment is a separate operator step after code acceptance: update
 d69's signer source through its documented checkout/setup process, provision
