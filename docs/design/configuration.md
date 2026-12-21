@@ -122,26 +122,55 @@ after a start. The file stays as it is until something saves (#2803).
 
 Every save, from Settings, `putgd-cli`, the MCP helper or put.gd itself, first copies such a
 file byte for byte to `config.unreadable-<yyyyMMdd-HHmmss-zzz>.json` (UTC) in the same
-folder. The copy is owner-only. If put.gd can't make it, the save fails with
-`config_copy_failed` and the file doesn't change. put.gd keeps the newest five copies, and
-doesn't copy the same bytes twice.
+folder. If put.gd can't make the copy, the save fails with `config_copy_failed` and the file
+doesn't change.
 
 Settings says the file is copied before a save. After the save it shows the copy's path
 until put.gd quits, and `settings.get` reports the same path as `metadata.unreadableCopy`.
-Logs and diagnostics packages can name the copy but never hold its contents.
 
 put.gd never replaces a file it can't open or one over 1 MiB, so it makes no copy of those.
 
-To get the old settings back, quit put.gd, install a version that can load the copy, rename
-the copy to `config.json` and start put.gd.
+### Before a switch to an older version
+
+An older version may refuse the current file, run on the defaults and save them over it.
+26.1216.8716 does this without keeping a copy. So when you confirm **Switch to … (older)** on
+an AppImage, put.gd first copies `config.json` to
+`config.before-older-version-<yyyyMMdd-HHmmss-zzz>.json` in the same folder. If it can't, the
+switch stops with `config_copy_failed` and the AppImage doesn't change. A setting you change
+after that, before the restart, isn't in the copy.
+
+Settings → General → Updates shows the path of the newest copy while that file exists,
+and `settings.get` reports it as `metadata.olderVersionCopy`.
+
+DEB and RPM packages downgrade through apt or dnf, so put.gd can't make this copy for them.
+Copy the file yourself first:
+
+```sh
+cp ~/.config/putgd/config.json ~/.config/putgd/config.backup.json
+```
+
+### Get your old settings back
+
+1. Quit put.gd from its tray menu.
+2. Install the version you used when the copy was made, or a newer one.
+3. In `~/.config/putgd`, rename the copy to `config.json`, replacing the one there.
+4. Start put.gd.
+
+Passwords and keys aren't in the copy. They stay in the system keychain, so the restored
+destinations find them again unless you removed those destinations in the meantime.
+
+Both kinds of copy are readable only by you. put.gd keeps the newest five of each kind and
+doesn't copy the same bytes twice. Logs can name a copy, but neither logs nor diagnostics
+packages hold its contents.
 
 ### Settings an older version can load
 
-A save leaves out what you haven't set: an action that has only an empty hotkey, an empty
-`shorteners` list and a `clipboardShortener` of `null`. An older version rejects an action or
-field it doesn't know, so leaving these out lets it load the file. `settings.get` still lists
-every action, and a file that has these entries still loads. Once you add a link shortener or
-give a new action a hotkey, versions without that feature can't load the file.
+A save leaves out what you haven't set: an action whose hotkey is empty and is empty by
+default, an empty `shorteners` list and a `clipboardShortener` of `null`. An older version
+rejects an action or field it doesn't know, so leaving these out lets it load the file.
+`settings.get` still lists every action, and a file that has these entries still loads. Once
+you add a link shortener or give a new action a hotkey, versions without that feature can't
+load the file.
 
 | Field | Meaning and default |
 | --- | --- |

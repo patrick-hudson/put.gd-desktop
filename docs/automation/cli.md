@@ -202,7 +202,9 @@ For a configuration walkthrough, inspect `capabilities`, `settings.get`, and
 `result.document` and file state at `result.metadata`: `path`, `acceptedRevision`,
 `observedRevision`, `validation`, watcher status, and `unreadableCopy` once a save has
 replaced a file put.gd couldn't load (the path of
-[the copy it kept](../design/configuration.md#a-file-putgd-cant-load)). `result.effectiveLimits` holds
+[the copy it kept](../design/configuration.md#a-file-putgd-cant-load)). `olderVersionCopy` is the
+newest copy made [before a switch to an older version](../design/configuration.md#before-a-switch-to-an-older-version),
+while that file exists. `result.effectiveLimits` holds
 the resolved `maxFileBytes`, `maxBatchBytes` and `pendingArtifactBytes` (`null` for no
 limit) and, under `disk`, the upload store's `freeBytes`, `totalBytes`, system
 `reserveBytes`, `reservedBytes` held by imports in flight, and `availableBytes`. Use

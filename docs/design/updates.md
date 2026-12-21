@@ -323,7 +323,9 @@ the other channel, **Download and install** becomes an explicit **Switch to CHAN
 - **An older version:** when the other channel's release is older than this build (nightly
   → stable once nightlies have moved to the next patch, or stable → nightly before they
   have), the status says so, the button reads **Switch to … (older)**, and put.gd asks first:
-  an older version may not open settings or history saved by a newer one.
+  an older version may not open settings or history saved by a newer one. put.gd copies your
+  settings first and stops the switch if it can't
+  ([where the copy is](configuration.md#before-a-switch-to-an-older-version)).
 
 A switch runs the [Download and install](#download-and-install-from-putgd) steps, with the
 other channel's checks:
