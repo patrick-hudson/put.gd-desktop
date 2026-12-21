@@ -1252,7 +1252,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  installStatus_=new QLabel;installStatus_->setObjectName("updateInstallStatus");installStatus_->setWordWrap(true);installStatus_->setTextInteractionFlags(Qt::TextSelectableByMouse);installStatus_->setAccessibleName(putgd::strings::settings::settings_window::update_install_status());installLayout->addWidget(installStatus_);
  updatesForm->addRow(Ui::settingLabel(putgd::strings::settings::settings_window::install(),settingHelp({},"updateInstall"),installStatus_,this),installRow_);updatesForm->setRowVisible(installRow_,false);
  // #2803: where the settings from before a switch to an older version are, while that copy exists.
- olderVersionCopy_=new MetadataLabel;olderVersionCopy_->setObjectName("olderVersionCopy");olderVersionCopy_->setWordWrap(true);olderVersionCopy_->setTextFormat(Qt::PlainText);olderVersionCopy_->setTextInteractionFlags(Qt::TextSelectableByMouse);Ui::role(olderVersionCopy_,"secondary");updatesForm->addRow(QString(),olderVersionCopy_);updatesForm->setRowVisible(olderVersionCopy_,false);
+ olderVersionCopy_=new MetadataLabel;olderVersionCopy_->setObjectName("olderVersionCopy");olderVersionCopy_->setWordWrap(true);olderVersionCopy_->setTextFormat(Qt::PlainText);olderVersionCopy_->setTextInteractionFlags(Qt::TextSelectableByMouse);Ui::role(olderVersionCopy_,"secondary");updatesForm->addRow(olderVersionCopy_);updatesForm->setRowVisible(olderVersionCopy_,false);
  connect(installUpdate_,&QPushButton::clicked,this,[this]{
   // A channel switch (#344) names its channel; an older version is confirmed first.
   const auto offer=settings_.diagnostics()["update"].toObject()["install"].toObject()["switch"].toObject();
@@ -2478,7 +2478,7 @@ void SettingsWindow::showFileError(){
  const auto error=settings_.metadata()["validation"].toObject()["error"].toObject();const auto code=error["code"].toString();const bool refused=!code.isEmpty()&&code!="config_missing";
  if(const auto older=settings_.metadata()["olderVersionCopy"].toString();olderVersionCopy_){
   const auto line=older.isEmpty()?QString():putgd::strings::settings::settings_window::older_version_copy(older);
-  static_cast<MetadataLabel*>(olderVersionCopy_)->setExact(line);olderVersionCopy_->setAccessibleName(line);updatesForm_->setRowVisible(olderVersionCopy_,!line.isEmpty());
+  static_cast<MetadataLabel*>(olderVersionCopy_)->setExact(line);updatesForm_->setRowVisible(olderVersionCopy_,!line.isEmpty());
  }
  const auto copy=settings_.metadata()["unreadableCopy"].toString();QString text;
  if(refused){

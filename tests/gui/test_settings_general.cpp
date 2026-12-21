@@ -79,6 +79,17 @@ private slots:
   {QFile copy(path);QVERIFY(copy.open(QIODevice::ReadOnly));QCOMPARE(copy.readAll(),old);}
   QVERIFY(QFile::remove(path));PUTGD_TRY_VERIFY(line->isHidden());
  }
+ // #2803: the switch shows that line while Settings is open. Its row is as tall as its text at the
+ // width it gets, like the rows around it.
+ void theCopyLineAppearsWithoutEmptySpace(){
+  QTemporaryDir dir;const auto folder=dir.filePath(QString("a-long-folder-name-").repeated(5));QVERIFY(QDir().mkpath(folder));
+  SettingsService service(folder+"/config.json",[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.resize(1440,880);window.navigate("settings");QVERIFY(window.settings()->showPage("General"));window.show();
+  auto* line=window.findChild<QLabel*>("olderVersionCopy");QVERIFY(line);QVERIFY(line->isHidden());QVERIFY(!service.copyForOlderVersion());PUTGD_TRY_VERIFY(line->isVisible());
+  // Two lines or more, so the width matters.
+  PUTGD_TRY_VERIFY(line->heightForWidth(line->width())>line->minimumHeight());
+  PUTGD_TRY_COMPARE(line->height(),line->heightForWidth(line->width()));
+ }
  // #2803: 26.1220.8990 could save an empty shortener list. A save drops it, and the window must
  // not take its own older draft for an unsaved change that conflicts with the next one.
  void droppingAnEmptyShortenerListLeavesNothingUnsaved(){

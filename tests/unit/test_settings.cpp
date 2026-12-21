@@ -728,15 +728,21 @@ private slots:
         for (const auto& name : own) QCOMPARE(read(dir.filePath(name)), QByteArray("mine"));
     }
 #ifdef Q_OS_UNIX
+    // Qt 6.4 buffers a small write and forgets when it fails on commit; a large one skips the buffer.
+    void aFailedCopyLeavesTheUnreadableFile_data() {
+        QTest::addColumn<int>("size");
+        QTest::newRow("buffered") << 8 * 1024;
+        QTest::newRow("unbuffered") << 512 * 1024;
+    }
     void aFailedCopyLeavesTheUnreadableFile() {
+        QFETCH(int, size);
         QTemporaryDir dir;
         const auto path = dir.filePath("config.json");
-        // The new settings would fit under the limit; only the copy doesn't.
-        const auto bytes = "{broken" + QByteArray(512 * 1024, ' ');
+        const auto bytes = "{broken" + QByteArray(size, ' ');
         replace(path, bytes);
         putgd::SettingsService service(path);
         {
-            FileSizeLimit limit(256 * 1024);
+            FileSizeLimit limit(size / 2);
             QVERIFY(limit.set);
             QCOMPARE(service.save(putgd::SettingsService::defaults(), service.metadata()["observedRevision"].toString()).error.code, QString("config_copy_failed"));
         }
