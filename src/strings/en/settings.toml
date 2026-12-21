@@ -6201,6 +6201,15 @@ text = "Couldn't load the configuration file: %{reason}"
 params = {reason = "string"}
 context = "Settings: the configuration file was refused. reason is the error message."
 
+[settings.settings_window.config_copied_before_saving]
+text = "put.gd copies this file before saving new settings."
+context = "Settings: follows config_load_failed while the refused configuration file can still be replaced by a save."
+
+[settings.settings_window.config_copy_kept]
+text = "Couldn't load your old configuration file. put.gd saved a copy of it: %{path}"
+params = {path = "path"}
+context = "Settings: shown after a save replaced a configuration file put.gd couldn't load. path is the copy with the old settings."
+
 [settings.settings_window.enter_bucket_name]
 text = "Enter a bucket name to finish setting up this destination."
 context = "S3 destination: error under Bucket when it's empty."
@@ -6409,7 +6418,7 @@ params = {channel = "string", version = "code"}
 context = "Updates: a release named by its channel and version, such as nightly 26.1208.1."
 
 [settings.settings_window.switch_older_title_body]
-text = "Switch to %{target} (older than %{current})?\n\nReplaces %{image} with %{target} after verifying its %{channel} signature. An older version may not open settings or history saved by a newer one."
+text = "Switch to %{target} (older than %{current})?\n\nReplaces %{image} with %{target} after verifying its %{channel} signature. An older version may not open settings or history saved by a newer one, so put.gd saves a copy of your settings first."
 params = {target = "string", current = "code", image = "path", channel = "string"}
 context = "Updates: confirmation before switching an AppImage to an older release. target is channel_version; image the AppImage's file name."
 
@@ -6604,6 +6613,11 @@ context = "Updates: the AppImage switched channel and waits for a restart."
 text = "Switched to %{channel} %{version} %{how}. Restart put.gd to use it."
 params = {channel = "string", version = "code", how = "string"}
 context = "Updates: the AppImage switched channel and waits for a restart. how is a how_* clause."
+
+[settings.settings_window.older_version_copy]
+text = "put.gd saved a copy of your settings before switching to an older version: %{path}"
+params = {path = "path"}
+context = "Updates: shown while the copy exists, also after the user is back on a newer version. path is the newest copy of the configuration file."
 
 [settings.settings_window.previous_kept]
 text = "The previous version is kept as %{name} until the new one has started."

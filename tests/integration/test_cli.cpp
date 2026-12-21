@@ -26,6 +26,19 @@ private slots:
   client.start(PUTGD_CLI_PATH,{"--params-stdin","capabilities"});QVERIFY(client.waitForStarted());client.write(QByteArray(1024*1024+1,'x'));client.closeWriteChannel();PUTGD_TRY_COMPARE(client.state(),QProcess::NotRunning);QCOMPARE(QJsonDocument::fromJson(client.readAllStandardOutput()).object()["error"].toObject()["code"].toString(),QString("request_too_large"));
  }
 
+ // #2803: a CLI patch over a file the resident can't load keeps that file and says where.
+ void patchKeepsAnUnreadableFile(){
+  QTemporaryDir d;const auto path=d.filePath("config.json");const QByteArray old("{\"profiles\": [\"synthetic\"");
+  {QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));QCOMPARE(file.write(old),old.size());}
+  ProviderRegistry registry;SettingsService settings(path);QVERIFY(settings.revision().isEmpty());Source source;
+  OperationService ops(d.filePath("data"),settings,registry,source);HistoryService history(ops);LocalServer server(settings,ops,history);QVERIFY(server.listen(d.filePath("runtime")));PUTGD_TRY_VERIFY(ops.ready());
+  const auto params=QJsonDocument(QJsonObject{{"expectedRevision",settings.metadata()["observedRevision"]},{"patch",QJsonObject{{"preferences",QJsonObject{{"notifications",false}}}}}}).toJson(QJsonDocument::Compact);
+  QProcess client;client.start(PUTGD_CLI_PATH,{"--socket",server.socketPath(),"settings.patch",QString::fromUtf8(params)});PUTGD_TRY_COMPARE(client.state(),QProcess::NotRunning);
+  const auto response=QJsonDocument::fromJson(client.readAllStandardOutput()).object();QVERIFY(response["ok"].toBool());QVERIFY(!settings.snapshot().notifications);
+  const auto copies=QDir(d.path()).entryInfoList({"config.unreadable-*.json"},QDir::Files);QCOMPARE(copies.size(),1);
+  QFile copy(copies.first().filePath());QVERIFY(copy.open(QIODevice::ReadOnly));QCOMPARE(copy.readAll(),old);
+  QCOMPARE(response["result"].toObject()["unreadableCopy"].toString(),copies.first().filePath());
+ }
  // #190: history.preview takes exactly one history ID and waits for the
  // decode: the CLI and History give it longer than other history methods.
  void credentialEntryIsRejectedBeforeConnecting() {
