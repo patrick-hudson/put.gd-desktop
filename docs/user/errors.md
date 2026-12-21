@@ -128,8 +128,9 @@ lost the page and found it again (`foundAgain`), rows may be missing there, so c
 had lost the page: the image ends where it last found it) and `top_not_reached` (the way
 to the top could not reach the top, so the image starts partway down) are marked
 `truncated`, with a warning and a note in History. Losing the page doesn't end a
-capture. Try scrolling back a little to a part you already captured. If put.gd doesn't find its
-place, select **Done** to keep the image so far.
+capture. Try scrolling back a little to a part you already captured. At 125%, 150% or 175%
+display scale that may not work. If put.gd doesn't find its place, select **Done** to keep the
+image so far.
 
 | Code | `details` | User action |
 |---|---|---|

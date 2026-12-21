@@ -320,7 +320,7 @@ Tips:
 - GNOME shows its screen-sharing indicator while a capture runs. Clicking it finishes the capture like Done. Scrolling capture needs extension 22 or later with a compatible recording protocol. If your loaded extension lacks support, follow the setup message to load the update.
 - On Wayland (Plasma, GNOME, Hyprland, Budgie) there is no Esc for a capture: bind a hotkey to **Capture scrolling region** if you want a key that finishes it.
 - On the Ubuntu 24.04 package for KDE Wayland there is no region selector, so the window's button says scrolling capture is unavailable (`region_unavailable`); use the AppImage. A script cannot capture there either: with no selector, scrolling capture is unavailable for every caller, including a rectangle named through `putgd-cli` or MCP.
-- At a fractional display scale (125%, 150%, 175%), put.gd loses the page more often than at 100%, and on a page of near-identical rows it can join two parts in the wrong place without a warning. Check the image before you share it. To find a lost page, scroll back to a part you already captured, or select **Done** to keep what you have.
+- At a fractional display scale (125%, 150%, 175%), put.gd loses the page more often than at 100%, and on a page of near-identical rows it can join two parts in the wrong place without a warning. Check the image before you share it. If it loses the page, scrolling back may not find it again. Select **Done** to keep what was captured so far.
 - A new capture can start as soon as the image is finished, while it is still waiting to upload.
 - If the size of the captured area changes during a capture, it ends with `display_changed` and keeps nothing.
 
