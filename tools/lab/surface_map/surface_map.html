@@ -216,11 +216,11 @@ function checkLine(c){
 }
 function earlierLines(cell, visual){
  const c = cell.old ? cell : cell.older || {}, more = (c.receipts||[]).map(receiptLink).concat((c.notes||[]).map(esc));
- const from = (build, date, rest) => '<br><small>' + esc([build, longDate(date), rest].filter(Boolean).join(' · ')) + '</small> ';
- const picture = visual && cell.visual ? swatch(V[cell.visual], true) + esc(VL[cell.visual]) : '', together = c.functional && c.build===cell.visualBuild && c.date===cell.visualDate;
+ const from = (builds, rest) => '<br><small>' + esc([builds.map(([build, date]) => build + ', ' + longDate(date)).join(' and '), rest].filter(Boolean).join(' · ')) + '</small> ';
+ const picture = visual && cell.visual ? swatch(V[cell.visual], true) + esc(VL[cell.visual]) : '', together = c.functional && String(c.builds)===String(cell.visualBuilds);
  const lines = [];
- if(c.functional) lines.push(swatch(F[c.functional], true) + esc(c.functional) + (picture && together ? ' · ' + picture : '') + from(c.build, c.date, (c.packages||[]).map(pkg).join(', ')) + (c.issues||[]).map(issueLink).join(' '));
- if(picture && !together) lines.push(picture + from(cell.visualBuild, cell.visualDate));
+ if(c.functional) lines.push(swatch(F[c.functional], true) + esc(c.functional) + (picture && together ? ' · ' + picture : '') + from(c.builds, (c.packages||[]).map(pkg).join(', ')) + (c.issues||[]).map(issueLink).join(' '));
+ if(picture && !together) lines.push(picture + from(cell.visualBuilds));
  return lines.map(l => '<div class="earlier">Earlier build: ' + l + '</div>').join('') +
   (more.length ? '<details><summary>Receipts and notes</summary>' + more.join('<br>') + '</details>' : '');
 }

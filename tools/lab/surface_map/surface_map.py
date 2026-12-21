@@ -357,18 +357,19 @@ def apply_releases(model, entries, releases, summary):
     A cell the newest stable has a verdict for shows that verdict and keeps the one it
     replaced under `older`. Any other cell keeps its earlier verdict, marked `old`. A check
     that was not run replaces nothing. Pictures come only from the entries, so they keep
-    their own build and date.
+    their own builds and dates.
     """
     recorded = {}
     for entry in sorted(entries, key=lambda e: e.get('at', '')):
         for side in ('functional', 'visual'):
             if entry.get(side):
-                recorded[entry['interaction'], entry['desktop'], side] = (
+                # The newest result of each lab host counts, so one desktop can rest on two builds.
+                recorded.setdefault((entry['interaction'], entry['desktop'], side), {})[cell_key(entry)] = (
                     build_name(model, entry.get('build')), entry.get('at', '')[:10])
     for iid, item in summary.items():
         for desktop, cell in item['desktops'].items():
-            cell['build'], cell['date'] = recorded.get((iid, desktop, 'functional'), ('', ''))
-            cell['visualBuild'], cell['visualDate'] = recorded.get((iid, desktop, 'visual'), ('', ''))
+            for side, field in (('functional', 'builds'), ('visual', 'visualBuilds')):
+                cell[field] = list(dict.fromkeys(recorded.get((iid, desktop, side), {}).values()))
             cell['old'] = True
     for release in releases:
         for item in summary.values():
@@ -382,7 +383,7 @@ def apply_releases(model, entries, releases, summary):
         for (iid, desktop), checks in used.items():
             cells = summary[iid]['desktops']
             before = cells.get(desktop) or {}
-            pictures = {k: before.get(k) for k in ('visual', 'visualBuild', 'visualDate')}
+            pictures = {k: before.get(k) for k in ('visual', 'visualBuilds')}
             state = check_state([c['result'] for c in checks])
             if state == 'not-run':
                 cells.setdefault(desktop, {'functional': None, **pictures, 'packages': [], 'receipts': [],
@@ -391,13 +392,13 @@ def apply_releases(model, entries, releases, summary):
                 continue
             cells[desktop] = {
                 'functional': state, **pictures, 'old': False,
-                'build': release['tag'], 'date': release['at'][:10],
+                'builds': [(release['tag'], release['at'][:10])],
                 'packages': sorted({c['package'] for c in checks if c['result'] != 'not-run'}), 'receipts': [], 'notes': [],
                 'issues': sorted({c['issue'] for c in checks if 'issue' in c}),
                 'checks': [c['id'] for c in checks]}
             if before.get('functional'):
                 cells[desktop]['older'] = {k: before[k] for k in (
-                    'functional', 'build', 'date', 'packages', 'receipts', 'issues', 'notes')}
+                    'functional', 'builds', 'packages', 'receipts', 'issues', 'notes')}
     required = [d['id'] for d in model['desktops'] if d.get('required', True)]
     for item in summary.values():
         cells = item['desktops']
@@ -866,7 +867,7 @@ def checklist(args):
             functional = cell.get('functional') or 'untested'
             visual = cell.get('visual') or ('n/a' if not interaction_visual(item) else 'none')
             if cell.get('old') and cell.get('functional'):
-                functional += ' on %s' % cell['build']
+                functional += ' on ' + ' and '.join(build for build, _ in cell['builds'])
             if functional == 'passed' and visual in ('reviewed-ok', 'n/a'):
                 continue
             rows.append('- [ ] %s · %s (%s) — functional: %s, visual: %s%s' % (

@@ -10,6 +10,7 @@ MODEL = surface_map.load_model()
 RECORDS = sorted((surface_map.HERE / 'coverage').glob('*-v[0-9]*.json'))
 TAG = 'v1.2.3'
 THEME, OTHER, QUIT = 'settings.theme', 'settings.update-toggle', 'tray.menu-quit'
+OCTOBER = [('v26.1030.3203-nightly', '2026-10-30')]
 MINT, FEDORA = 'mint-cinnamon-x11', 'fedora-gnome-wayland'
 
 
@@ -28,11 +29,11 @@ def test_a_release_result_replaces_the_old_one_and_a_failure_beats_a_pass():
     summary = surface_map.summarise(MODEL, entries, [release(
         (THEME, MINT, 'passed'), (THEME, MINT, 'failed'), (OTHER, MINT, 'not-run'), (QUIT, MINT, 'not-run'))])
     mint = summary[THEME]['desktops'][MINT]
-    assert (mint['functional'], mint['old'], mint['older']['build']) == ('failed', False, 'v26.1030.3203-nightly')
+    assert (mint['functional'], mint['old'], mint['older']['builds']) == ('failed', False, OCTOBER)
     assert summary[THEME]['functional'] == 'failed'
     # Only October has a result here, so it stays marked old, with its build and date.
     fedora = summary[THEME]['desktops'][FEDORA]
-    assert (fedora['old'], fedora['build'], fedora['date']) == (True, 'v26.1030.3203-nightly', '2026-10-30')
+    assert (fedora['old'], fedora['builds']) == (True, OCTOBER)
     # A check nobody ran neither hides the old result nor counts as one.
     assert summary[OTHER]['desktops'][MINT]['old'] and summary[OTHER]['old']
     assert summary[QUIT]['functional'] == 'not-run'
@@ -54,8 +55,8 @@ def test_the_next_stable_turns_the_last_one_into_an_earlier_result():
     summary = surface_map.summarise(MODEL, [], [release((THEME, MINT, 'passed'), (THEME, FEDORA, 'failed')),
                                                release((THEME, MINT, 'passed'), at='2027-01-31T00:00:00Z', tag='v2')])
     cells = summary[THEME]['desktops']
-    assert (cells[MINT]['build'], cells[MINT]['old'], cells[MINT]['older']['build']) == ('v2', False, TAG)
-    assert (cells[FEDORA]['build'], cells[FEDORA]['old']) == (TAG, True)
+    assert (cells[MINT]['builds'][0][0], cells[MINT]['old'], cells[MINT]['older']['builds'][0][0]) == ('v2', False, TAG)
+    assert (cells[FEDORA]['builds'][0][0], cells[FEDORA]['old']) == (TAG, True)
 
 
 def test_what_the_next_stable_leaves_out_keeps_the_last_stables_result_marked_old():
@@ -66,7 +67,14 @@ def test_what_the_next_stable_leaves_out_keeps_the_last_stables_result_marked_ol
     # The pictures are October's, whichever stable they now sit beside.
     again = release((THEME, MINT, 'passed'), at='2027-01-31T00:00:00Z', tag='v2')
     cell = surface_map.summarise(MODEL, entries, [first, again])[THEME]['desktops'][MINT]
-    assert (cell['older']['build'], cell['visualBuild'], cell['visualDate']) == (TAG, 'v26.1030.2516-nightly', '2026-10-30')
+    assert (cell['older']['builds'][0][0], cell['visualBuilds']) == (TAG, [('v26.1030.2516-nightly', '2026-10-30')])
+
+
+def test_an_old_result_names_every_build_behind_it():
+    entries = [october(THEME, MINT, 'passed'), surface_map.make_entry(
+        THEME, MINT, 'deb', 'failed', at='2026-10-29T00:00:00Z', build='b5613bfc3a6c', host='boat', placement='boat')]
+    cell = surface_map.summarise(MODEL, entries, [release()])[THEME]['desktops'][MINT]
+    assert (cell['functional'], cell['builds']) == ('failed', [('v26.1030.2516-nightly', '2026-10-29'), *OCTOBER])
 
 
 def record(*rows):
