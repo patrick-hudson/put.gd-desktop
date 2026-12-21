@@ -15,7 +15,7 @@ date is the day it was published.
 
 ### Added
 
-- Add a shortener in **Settings → Shorteners** and choose it for a destination’s public links. The service receives the original address and can record visits. put.gd skips private uploads, encrypted links, temporary signed links, diagnostics and Proton Drive. If shortening fails, you still get the original link. ([#2790](https://github.com/putgd/put.gd-desktop/pull/2790))
+- Get short links for your public uploads. Add a service such as Bitly, TinyURL or your own Shlink server in **Settings → Shorteners**, then choose which destinations use it. The service receives the original address and can record visits. put.gd skips private uploads, encrypted links, temporary signed links, diagnostics and Proton Drive. If shortening fails, you still get the original link. ([#2790](https://github.com/putgd/put.gd-desktop/pull/2790))
 - Shorten a copied link with a hotkey or from the tray and find it again in **History → Shortened links**. Choose a service for **Clipboard links** first. It receives the full address, including any access code. ([#2793](https://github.com/putgd/put.gd-desktop/pull/2793))
 - Install put.gd on NixOS with the Nix flake or AppImage and use it on Hyprland or Plasma 6. ([#2751](https://github.com/putgd/put.gd-desktop/pull/2751))
 - The put.gd extension now works on GNOME 51. Log out and back in after updating to load the new extension. ([#2770](https://github.com/putgd/put.gd-desktop/pull/2770))
