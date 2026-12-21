@@ -198,6 +198,8 @@ void UpdateService::install(const QJsonObject& params,JsonReply reply) {
   reply({"update_switch_older",putgd::strings::resident::update_service::switch_older(channel(),offer["version"].toString(),build_.version),{{"switch",offer}}},{});return;
  }
  if(busy_)if(const auto reason=busy_();!reason.isEmpty()){reply({"update_install_busy",reason,{}},{});return;}
+ // An older version may refuse these settings and then save its defaults over them (#2803).
+ if(offer["older"].toBool())if(const auto error=settings_.copyForOlderVersion()){reply(error,{});return;}
  auto* process=new QProcess(this);installer_=process;process->setProcessChannelMode(QProcess::SeparateChannels);
  install_={{"state","running"},{"phase","starting"},{"method",method},{"bytes",0},{"total",0},{"startedAt",isoTime(now())}};
  auto buffer=std::make_shared<QByteArray>();auto last=std::make_shared<QByteArray>();

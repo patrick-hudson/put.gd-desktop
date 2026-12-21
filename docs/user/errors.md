@@ -41,6 +41,7 @@ filenames, history URLs, authorization values or credential references.
 | remote `unknown` / `hidden_version_retained` | Explicitly retry the recorded deletion/progress |
 | `history_migration`, `history_version` | Preserve the database and restore a supported version; no partial migration is committed |
 | `config_invalid`, `config_missing`, `config_too_large` | Fix the original file; accepted settings remain available |
+| `config_copy_failed` | put.gd couldn't copy the configuration file, so it didn't save over a file it can't load, or didn't switch to an older version. Free some disk space, or fix the permissions of the folder or `config.json`, then try again. Before a switch it also means `config.json` is over 1 MiB ([how copies work](../design/configuration.md#a-file-putgd-cant-load)) |
 | `config_busy`, `config_conflict`, `config_unwritable` | Reload settings and save again, or fix folder permissions. Your earlier settings were kept |
 | `invalid_json`, `invalid_request`, `unsupported_version`, `wrong_session`, `request_too_large` | Correct the versioned session request; no operation was accepted |
 | `session_unavailable` | Start the resident app in the same user session |
@@ -127,9 +128,10 @@ whole as far as the page was scrolled, unless the note in History says otherwise
 lost the page and found it again (`foundAgain`), rows may be missing there, so check the image. `height_cap`, `lost_track` (finished while put.gd
 had lost the page: the image ends where it last found it) and `top_not_reached` (the way
 to the top could not reach the top, so the image starts partway down) are marked
-`truncated`, with a warning and a note in History. Losing the page no longer ends a
-capture: scroll back a little and it finds its place again. At a fractional display scale
-scrolling back can't find the page, so select **Done** to keep the image.
+`truncated`, with a warning and a note in History. Losing the page doesn't end a
+capture. Try scrolling back a little to a part you already captured. At 125%, 150% or 175%
+display scale that may not work. If put.gd doesn't find its place, select **Done** to keep the
+image so far.
 
 | Code | `details` | User action |
 |---|---|---|
