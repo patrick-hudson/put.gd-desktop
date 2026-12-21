@@ -5,6 +5,7 @@
 #include "core/HostEnvironment.h"
 #include "core/Log.h"
 #include "core/RunMarker.h"
+#include "core/SaveFile.h"
 #include "core/Update.h"
 #include "storage/s3/S3Provider.h"
 #include "storage/s3/R2Provider.h"
@@ -184,7 +185,7 @@ putgd::Error checkpointFile(const QString& path,const QJsonObject& data) {
  QSaveFile file(path);file.setDirectWriteFallback(false);
  if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner))return {"setup_journal_io",putgd::strings::resident::main::couldnt_open_the_destination_test(),{}};
  const auto bytes=QJsonDocument(QJsonObject{{"schemaVersion",1},{"checkpoints",checkpoints}}).toJson(QJsonDocument::Compact);
- if(file.write(bytes)!=bytes.size()||!file.commit())return {"setup_journal_io",putgd::strings::resident::main::couldnt_save_the_destination_test(),{}};
+ if(file.write(bytes)!=bytes.size()||!putgd::commitSaved(file))return {"setup_journal_io",putgd::strings::resident::main::couldnt_save_the_destination_test(),{}};
  // The record is on disk before the step it records is sent (#1690): the file, the folder that
  // names it, and the data folder that names destination-tests/, every time.
  if(!syncToDisk(path,false)||!syncToDisk(parent,true)||!syncToDisk(QFileInfo(parent).absolutePath(),true))

@@ -1,5 +1,6 @@
 #include "LogService.h"
 #include "core/Log.h"
+#include "core/SaveFile.h"
 #include "FalseAlarmReports.h"
 #include <QThreadPool>
 #include <QFile>
@@ -29,7 +30,7 @@ void LogService::apply() {
    enabledAt_=now();
    QSaveFile state(statePath_);state.setDirectWriteFallback(false);
    const auto bytes=QJsonDocument(QJsonObject{{"enabledAt",enabledAt_.toString(Qt::ISODateWithMs)}}).toJson(QJsonDocument::Compact);
-   if(!state.open(QIODevice::WriteOnly)||!state.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||state.write(bytes)!=bytes.size()||!state.commit())
+   if(!state.open(QIODevice::WriteOnly)||!state.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||state.write(bytes)!=bytes.size()||!putgd::commitSaved(state))
     logging::warning(logApp(),"Cannot record when debug logging was turned on; it ends 24 hours after this start");
   }
  }

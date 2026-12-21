@@ -1,6 +1,7 @@
 #include "platform/gnome/GnomeExtensionSetup.h"
 #include "platform/gnome/GnomeProtocol.h"
 #include "core/HostEnvironment.h"
+#include "core/SaveFile.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDBusConnection>
@@ -112,7 +113,7 @@ bool hasSystemCopy(const QStringList& dataDirs,int* version,QString* where=nullp
 bool writeFile(const QString& path,const QByteArray& bytes){
  QSaveFile file(path);if(!file.open(QIODevice::WriteOnly))return false;
  if(file.write(bytes)!=bytes.size())return false;
- return file.commit();
+ return putgd::commitSaved(file);
 }
 bool removeCopyFiles(const QString& userDir,const QStringList& files){
  const QDir dir(userDir);

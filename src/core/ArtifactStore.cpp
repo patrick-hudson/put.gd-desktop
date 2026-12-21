@@ -1,4 +1,5 @@
 #include "ArtifactStore.h"
+#include "SaveFile.h"
 #include "DiskSpace.h"
 #include "FolderZip.h"
 #include "ByteSize.h"
@@ -180,7 +181,7 @@ bool publish(const QString& path,const QByteArray& bytes,bool charged){
  const auto hold=ArtifactStore::reserveDisk(QFileInfo(path).path(),bytes.size());
  if(!hold)return false;
  QSaveFile file(path);file.setDirectWriteFallback(false);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(bytes)!=bytes.size()||!file.commit())return false;
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(bytes)!=bytes.size()||!putgd::commitSaved(file))return false;
  ++preview::storageRevision;
  if(charged)previewIndex.add(path,bytes.size(),QFileInfo(path).lastModified().toMSecsSinceEpoch());
  return true;
@@ -451,13 +452,13 @@ Acquisition ArtifactStore::acquire(const QString& op,const ClipboardPayload& p,c
    if(output.write(chunk)!=chunk.size()) {fail("artifact_io",putgd::strings::core::artifact_store::couldnt_write_the_queued_file(),i); return result;} hash.addData(chunk);
   }
   if(a.bytes==0) {fail("source_empty",putgd::strings::core::artifact_store::the_file_is_empty(),i); return result;}
-  if(!output.commit()) {fail("artifact_io",putgd::strings::core::artifact_store::couldnt_finish_saving_the_queued(),i); return result;}
+  if(!putgd::commitSaved(output)) {fail("artifact_io",putgd::strings::core::artifact_store::couldnt_finish_saving_the_queued(),i); return result;}
   QFile::setPermissions(a.path,QFile::ReadOwner); a.sha256=QString::fromLatin1(hash.result().toHex()); if(p.kind=="files")a.mime=QMimeDatabase().mimeTypeForFile(a.path,QMimeDatabase::MatchContent).name();a.category=category(a.mime); total+=a.bytes; result.artifacts.append(a);
  }
  QJsonArray entries;for(const auto& artifact:std::as_const(result.artifacts)) {auto stored=artifact;stored.path=target+"/"+artifact.id;entries.append(stored.toJson());}
  const auto metadata=QJsonDocument(QJsonObject{{"schemaVersion",1},{"operationId",op},{"artifacts",entries}}).toJson(QJsonDocument::Compact);
  QSaveFile manifest(staging+"/_manifest.json");manifest.setDirectWriteFallback(false);
- if(metadata.size()>16*1024*1024||!manifest.open(QIODevice::WriteOnly)||!manifest.setPermissions(QFile::ReadOwner)||manifest.write(metadata)!=metadata.size()||!manifest.commit()) {fail("artifact_io",putgd::strings::core::artifact_store::couldnt_save_the_upload_batch(),0);return result;}
+ if(metadata.size()>16*1024*1024||!manifest.open(QIODevice::WriteOnly)||!manifest.setPermissions(QFile::ReadOwner)||manifest.write(metadata)!=metadata.size()||!putgd::commitSaved(manifest)) {fail("artifact_io",putgd::strings::core::artifact_store::couldnt_save_the_upload_batch(),0);return result;}
  if(!QDir().rename(staging,target)) {fail("artifact_io",putgd::strings::core::artifact_store::couldnt_finish_preparing_the_upload(),0); return result;}
  for(auto& a:result.artifacts) a.path=target+"/"+a.id;
  return result;

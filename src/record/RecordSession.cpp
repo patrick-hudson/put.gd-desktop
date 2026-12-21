@@ -1,4 +1,5 @@
 #include "RecordSession.h"
+#include "core/SaveFile.h"
 #include <algorithm>
 #include <chrono>
 #include "EffectiveAudio.h"
@@ -578,7 +579,7 @@ void RecordSession::storePortalToken(const QString& token) const {
     if (!save.open(QIODevice::WriteOnly)) return;
     save.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
     save.write(QJsonDocument(tokens).toJson(QJsonDocument::Compact));
-    save.commit();
+    putgd::commitSaved(save);
 }
 void RecordSession::preparePortal(Reply reply) {
     // The compositor's picker chooses the monitor or window; a region needs an
