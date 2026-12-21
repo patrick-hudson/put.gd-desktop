@@ -558,7 +558,7 @@ private slots:
   QCOMPARE(calls().last(),"--install-update nightly --method auto --state "+dir.path()+" --switch --allow-older");
   QCOMPARE(copies().size(),1);QCOMPARE(contents(copies().first().filePath()),before);
   QVERIFY(!(QFile::permissions(copies().first().filePath())&(QFile::ReadGroup|QFile::WriteGroup|QFile::ReadOther|QFile::WriteOther)));
-  PUTGD_TRY_COMPARE(settings.metadata()["olderVersionCopy"].toString(),copies().first().filePath());
+  QCOMPARE(settings.metadata()["olderVersionCopy"].toString(),copies().first().filePath());
   // The login script is written again from the new image, and the version switched to counts as seen.
   QCOMPARE(replaced.size(),1);QCOMPARE(updates->status()["install"].toObject()["restartRequired"].toBool(),true);
   const auto saved=QJsonDocument::fromJson([&]{QFile f(dir.filePath("update-check.json"));return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();}()).object();

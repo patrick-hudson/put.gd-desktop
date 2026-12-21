@@ -62,6 +62,8 @@ private slots:
   QFile copy(copies.first().filePath());QVERIFY(copy.open(QIODevice::ReadOnly));QCOMPARE(copy.readAll(),bytes);
   PUTGD_TRY_COMPARE(line->accessibleName(),strings::settings::settings_window::config_copy_kept(copies.first().filePath()));
   QVERIFY(line->isVisible());QCOMPARE(line->property("visualRole").toString(),QString("secondary"));
+  // Once the user moves or removes the copy, nothing names it.
+  QVERIFY(QFile::remove(copies.first().filePath()));PUTGD_TRY_VERIFY(line->isHidden());QVERIFY(!service.metadata().contains("unreadableCopy"));
  }
  // #2803: back on this version after an older one saved its defaults, Updates still says where the
  // settings from before the switch are, until that copy is gone.

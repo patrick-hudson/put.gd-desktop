@@ -140,11 +140,18 @@ bool copyConfig(const QString& path, const QString& kind, const QByteArray& byte
     constexpr auto ownerOnly = QFile::ReadOwner | QFile::WriteOwner;
     const QDir folder(QFileInfo(path).absolutePath());
     const auto copies = configCopies(folder, kind);
+    // Newer than every other copy, also within one millisecond or after the clock went back.
+    const auto keep = [&](const QString& file) {
+        auto time = QDateTime::currentDateTimeUtc();
+        if (!copies.isEmpty()) time = qMax(time, copies.last().lastModified().toUTC().addMSecs(1));
+        QFile copy(file);
+        if (copy.open(QIODevice::ReadOnly)) copy.setFileTime(time, QFileDevice::FileModificationTime);
+        kept = file;
+    };
     for (const auto& info : copies) {
         QFile copy(info.filePath());
         if (info.size() != bytes.size() || !copy.open(QIODevice::ReadOnly) || copy.readAll() != bytes || !copy.setPermissions(ownerOnly)) continue;
-        copy.setFileTime(QDateTime::currentDateTimeUtc(), QFileDevice::FileModificationTime);
-        kept = info.filePath();
+        keep(info.filePath());
         return true;
     }
     auto time = QDateTime::currentDateTimeUtc();
@@ -157,10 +164,10 @@ bool copyConfig(const QString& path, const QString& kind, const QByteArray& byte
     output.setDirectWriteFallback(false);
     if (!output.open(QIODevice::WriteOnly) || !output.setPermissions(ownerOnly) || output.write(bytes) != bytes.size() || !output.commit())
         return false;
-    kept = target;
+    keep(target);
     return true;
 }
-// `kept` always stays, even when the clock went back.
+// `kept` always stays.
 void pruneCopies(const QString& kind, const QString& kept) {
     auto copies = configCopies(QFileInfo(kept).absoluteDir(), kind);
     copies.removeIf([&](const QFileInfo& info) { return info.fileName() == QFileInfo(kept).fileName(); });
@@ -257,6 +264,12 @@ void SettingsService::noteUnreadableCopy(const QString& copy) {
     unreadableCopy_ = copy;
     logging::warning(logSettings(),"Kept a copy of a configuration file that couldn't be loaded",{{"file",QFileInfo(copy).fileName()}});
 }
+// Settings names a copy only while it exists.
+void SettingsService::refreshCopies() {
+    const auto copies = configCopies(QFileInfo(path_).absoluteDir(), olderVersionCopy);
+    olderVersionCopy_ = copies.isEmpty() ? QString() : copies.last().filePath();
+    if (!unreadableCopy_.isEmpty() && !QFileInfo::exists(unreadableCopy_)) unreadableCopy_.clear();
+}
 Result SettingsService::acceptLoaded(const QJsonObject& candidate,const QString& revision,const Error& error,quint64 sequence,const QString& kept) {
     const auto before=metadata();
     noteUnreadableCopy(kept);
@@ -265,7 +278,7 @@ Result SettingsService::acceptLoaded(const QJsonObject& candidate,const QString&
     appliedSequence_=sequence;observedRevision_=revision;
     bool changed=false;
     if(!error&&revision!=acceptedRevision_) {settings_=Settings::fromValidated(candidate);acceptedRevision_=revision;changed=true;}
-    const auto copies=configCopies(QFileInfo(path_).absoluteDir(),olderVersionCopy);olderVersionCopy_=copies.isEmpty()?QString():copies.last().filePath();
+    refreshCopies();
     lastError_=error;armWatcher();if(changed)emit accepted(acceptedRevision_);
     // An unchanged rescan (the fallback timer, or a watcher event for a
     // neighbouring file) is not news: each emission refreshes every open view (#234).
@@ -294,7 +307,9 @@ Error SettingsService::copyForOlderVersion() {
     if (!lock.isLocked() || readConfig(path_, bytes, exists) || !exists || !copyConfig(path_, olderVersionCopy, bytes, copy))
         return {"config_copy_failed", putgd::strings::core::settings_service::couldnt_copy_before_older_version(), {}};
     pruneCopies(olderVersionCopy, copy);
-    scheduleReload();
+    const auto before = metadata();
+    refreshCopies();
+    if (metadata() != before) emit statusChanged();
     return {};
 }
 Error SettingsService::validateDocument(const QJsonObject& candidate) const {

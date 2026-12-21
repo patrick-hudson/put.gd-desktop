@@ -39,6 +39,7 @@ private:
     Result acceptLoaded(const QJsonObject&, const QString&, const Error&, quint64 sequence, const QString& kept = {});
     void asyncLoad(const QJsonObject&, const QString&, bool write, std::function<void(Result)>);
     void noteUnreadableCopy(const QString& copy);
+    void refreshCopies();
     void armWatcher();
     void scheduleReload();
     QString path_;

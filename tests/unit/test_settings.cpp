@@ -705,7 +705,13 @@ private slots:
         };
         for (int i = 0; i < 7; ++i) QVERIFY(!saveOver(i));
         QCOMPARE(kept(), (QList<QByteArray>{"{broken 2", "{broken 3", "{broken 4", "{broken 5", "{broken 6"}));
-        // A copy used again is the newest one, so the next save removes another.
+        // A copy used again is the newest one, so the next save removes another; also when the
+        // clock went back since the others were made.
+        const auto later = QDateTime::currentDateTimeUtc().addDays(1);
+        for (const auto& name : unreadableCopies(dir.path())) {
+            QFile copy(dir.filePath(name));
+            QVERIFY(copy.open(QIODevice::ReadOnly) && copy.setFileTime(later, QFileDevice::FileModificationTime));
+        }
         QVERIFY(!saveOver(2));
         QVERIFY(!saveOver(7));
         QCOMPARE(kept(), (QList<QByteArray>{"{broken 2", "{broken 4", "{broken 5", "{broken 6", "{broken 7"}));
