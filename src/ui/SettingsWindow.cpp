@@ -5,6 +5,7 @@
 #include "SettingsWindow.h"
 #include "AnnotationPreferences.h"
 #include "core/StringsList.h"
+#include "core/SaveFile.h"
 #include "ErrorLogPage.h"
 #include "CustomUploaderPanel.h"
 #include "DavDestinationPanel.h"
@@ -2859,7 +2860,7 @@ void SettingsWindow::chooseStylePicture(){
   const auto folder=QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)+"/putgd/backdrops";
   const auto path=folder+"/"+QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())+".png";
   QSaveFile file(path);
-  if(png.isEmpty()||!QDir().mkpath(folder)||!file.open(QIODevice::WriteOnly)||file.write(png)!=png.size()||!file.commit()){stylePictureName_->setText(putgd::strings::settings::settings_window::picture_save_failed());return;}
+  if(png.isEmpty()||!QDir().mkpath(folder)||!file.open(QIODevice::WriteOnly)||file.write(png)!=png.size()||!putgd::commitSaved(file)){stylePictureName_->setText(putgd::strings::settings::settings_window::picture_save_failed());return;}
   QFile::setPermissions(path,QFile::ReadOwner|QFile::WriteOwner);
   styleCustom_=true;editCaptureStyle([path](CaptureStyle& style){style.backdrop="picture";style.picture=path;});
  });

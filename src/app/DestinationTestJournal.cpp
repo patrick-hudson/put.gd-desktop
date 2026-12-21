@@ -1,4 +1,5 @@
 #include "DestinationTestJournal.h"
+#include "core/SaveFile.h"
 #include <QDir>
 #include <algorithm>
 #include <QFile>
@@ -113,7 +114,7 @@ void scrubDestinationTestJournals(const QString& directory) {
         out.setDirectWriteFallback(false);
         if (!out.open(QIODevice::WriteOnly) || !out.setPermissions(QFile::ReadOwner | QFile::WriteOwner)) continue;
         const auto bytes = QJsonDocument(QJsonObject{{"schemaVersion", 1}, {"checkpoints", checkpoints}}).toJson(QJsonDocument::Compact);
-        if (out.write(bytes) == bytes.size()) out.commit();
+        if (out.write(bytes) == bytes.size()) putgd::commitSaved(out);
     }
 }
 void DestinationTestTrail::record(const QJsonObject& checkpoint) {

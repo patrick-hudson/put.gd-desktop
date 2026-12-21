@@ -1,5 +1,6 @@
 #include "EditorWindow.h"
 #include "core/AnnotationDefaults.h"
+#include "core/SaveFile.h"
 #include <QSignalBlocker>
 #include "core/StringsList.h"
 #include "core/DestinationRules.h"
@@ -924,7 +925,7 @@ bool EditorWindow::writeCopy(const QString& path,CopyDone done){
   result->png=snapshot.exportPng();
   if(result->png.isEmpty()){result->reason=putgd::strings::editor::editor_window::the_edited_image_could_not();return;}
   QSaveFile file(target);file.setDirectWriteFallback(false);
-  if(!file.open(QIODevice::WriteOnly)||file.write(result->png)!=result->png.size()||!file.commit()){result->reason=file.errorString();result->png.clear();}
+  if(!file.open(QIODevice::WriteOnly)||file.write(result->png)!=result->png.size()||!putgd::commitSaved(file)){result->reason=file.errorString();result->png.clear();}
  });
  connect(thread,&QThread::finished,this,[this,target,generation,result,done=std::move(done)]{
   setSavingCopy(false);

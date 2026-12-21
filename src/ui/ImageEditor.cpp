@@ -1,5 +1,6 @@
 #include "ImageEditor.h"
 #include "core/ByteSize.h"
+#include "core/SaveFile.h"
 #include "EditorWindow.h"
 #include "SensitivePrompt.h"
 #include "TooLargePrompt.h"
@@ -269,7 +270,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
   // A read that stopped early is never a saved copy.
   if(copied!=files.input.size()){target.cancelWriting();return putgd::strings::editor::image_editor::the_capture_couldnt_be_read();}
   if(!files.checkInput()){target.cancelWriting();return putgd::strings::editor::image_editor::put_gds_temporary_copy_of();}
-  if(!target.commit())return target.errorString();
+  if(!putgd::commitSaved(target))return target.errorString();
   return {};
  };
  // #1898: Redact and upload covers what was found: offered whenever the check found something on an image it read.

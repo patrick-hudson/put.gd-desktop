@@ -1,6 +1,7 @@
 #include "DestinationStatus.h"
 #include "OperationService.h"
 #include "core/DestinationCheck.h"
+#include "core/SaveFile.h"
 #include "core/Log.h"
 #include <QFile>
 #include <QFileInfo>
@@ -116,7 +117,7 @@ void DestinationStatus::save() {
  QDir().mkpath(QFileInfo(path_).absolutePath());
  QSaveFile file(path_);file.setDirectWriteFallback(false);
  // The record stays in memory when the write fails; the next change writes it again.
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(bytes)!=bytes.size()||!file.commit())
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(bytes)!=bytes.size()||!putgd::commitSaved(file))
   logging::warning(logSettings(),"Cannot save destination check records",{});
 }
 bool DestinationStatus::current(const QString& profileId,const QString& fingerprint,quint64 revision) const {

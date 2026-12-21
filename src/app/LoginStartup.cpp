@@ -1,4 +1,5 @@
 #include "LoginStartup.h"
+#include "core/SaveFile.h"
 #include "LoginStartScript.h"
 #include <QDir>
 #include <QCryptographicHash>
@@ -31,7 +32,7 @@ Error commit(const QString& path,const QByteArray& bytes,QFile::Permissions perm
     current.permissions().testFlags(permissions)&&!(current.permissions()&shared))return {};
  current.close();
  QSaveFile file(path);file.setDirectWriteFallback(false);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(permissions)||file.write(bytes)!=bytes.size()||!file.commit())return {"autostart_io",failure,{}};
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(permissions)||file.write(bytes)!=bytes.size()||!putgd::commitSaved(file))return {"autostart_io",failure,{}};
  return {};
 }
 // Remove put.gd's own login script; never a file it did not write.

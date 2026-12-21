@@ -1,6 +1,7 @@
 #include "KdeShortcuts.h"
 #include "KdeShortcutNormalization.h"
 #include "core/Settings.h"
+#include "core/SaveFile.h"
 #include <QDBusConnection>
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
@@ -100,7 +101,7 @@ void KdeShortcuts::saveState() const{
  if(!file.open(QIODevice::WriteOnly))return;
  file.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner);
  file.write(QJsonDocument(QJsonObject{{"version",1},{"actions",actions}}).toJson(QJsonDocument::Indented));
- file.commit();
+ putgd::commitSaved(file);
 }
 void KdeShortcuts::setKeyboardMap(xkb_keymap* map){
  if(map==keymap_)return;

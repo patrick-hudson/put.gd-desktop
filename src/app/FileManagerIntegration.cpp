@@ -3,6 +3,7 @@
 #include "LoginStartScript.h"
 #include "LoginStartup.h"
 #include "core/Log.h"
+#include "core/SaveFile.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
@@ -82,7 +83,7 @@ Write commit(const QString& path,const QByteArray& bytes,QFile::Permissions mode
  }
  if(!QDir().mkpath(info.path()))return Write::Failed;
  QSaveFile file(path);file.setDirectWriteFallback(false);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(mode)||file.write(bytes)!=bytes.size()||!file.commit())return Write::Failed;
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(mode)||file.write(bytes)!=bytes.size()||!putgd::commitSaved(file))return Write::Failed;
  return Write::Written;
 }
 // Remove a file put.gd owns: in its own folder any regular file of this user,
@@ -1418,7 +1419,7 @@ bool FileManagerIntegration::announceOnce(const FileManagerContext& c,const Erro
  if(!QDir().mkpath(ownDirectory(c)))return true;
  QSaveFile file(path);file.setDirectWriteFallback(false);
  // An unrecorded failure is announced again next time rather than never.
- if(file.open(QIODevice::WriteOnly)&&file.write(text)==text.size())file.commit();
+ if(file.open(QIODevice::WriteOnly)&&file.write(text)==text.size())putgd::commitSaved(file);
  return true;
 }
 
