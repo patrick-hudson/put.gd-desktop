@@ -1,6 +1,6 @@
 # Scroll capture (#1515): bounded ScrollTracker memory-safety workload for ASan/UBSan.
 if(BUILD_TESTING)
-  add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp src/core/ScrollTracker.cpp src/core/ScrollSubpixel.cpp src/record/ScrollSession.cpp)
+  add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp src/core/ScrollTracker.cpp src/record/ScrollSession.cpp)
   target_include_directories(test_scroll_tracker PRIVATE src)
   target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options putgd_strings)
   # Independent processes let CTest spread these CPU-bound cases across its workers.
@@ -10,12 +10,6 @@ if(BUILD_TESTING)
     set_tests_properties(${tracker_test} PROPERTIES TIMEOUT 360 RESOURCE_GROUPS "cpu:1")
     list(APPEND PUTGD_SCROLL_TRACKER_TESTS ${tracker_test})
   endforeach()
-  # #2708: pages drawn at a fractional scale (a box filter over logical rows).
-  add_executable(test_scroll_fractional tests/unit/test_scroll_fractional.cpp src/core/ScrollTracker.cpp src/core/ScrollSubpixel.cpp)
-  target_include_directories(test_scroll_fractional PRIVATE src)
-  target_link_libraries(test_scroll_fractional PRIVATE putgd_build_options)
-  add_test(NAME scroll_fractional_contract COMMAND test_scroll_fractional)
-  set_tests_properties(scroll_fractional_contract PROPERTIES TIMEOUT 120)
   # #2708: scroll.inspect's Auto-scroll state from start to Stop, against a fake backend.
   add_executable(test_scroll_capture_service tests/integration/test_scroll_capture_service.cpp)
   target_include_directories(test_scroll_capture_service PRIVATE src tests)

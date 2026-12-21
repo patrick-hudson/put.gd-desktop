@@ -1280,12 +1280,10 @@ private slots:
         QCoreApplication::processEvents();
         QVERIFY2(view->height() >= 180, qPrintable(QStringLiteral("stage height %1 < 180").arg(view->height())));
     }
-    // #2708: lost where scrolling back finds the page, the scrolling capture's
-    // bar says to scroll back; lost at a fractional scale, where it cannot,
-    // the bar names Done. Both keep the bar's one size. Lost with auto-scroll
-    // off, the Auto-scroll button is off at every scale (the session refuses
-    // it there), and scroll.inspect reads the same rule.
-    void scrollBarLostAdviceMatchesWhatCanRecover() {
+    // #2708: lost with auto-scroll off, the scrolling capture's bar says to
+    // scroll back and its Auto-scroll button is off (the session refuses it
+    // there); scroll.inspect reads the same rule. The bar keeps its one size.
+    void scrollBarTurnsAutoScrollOffWhileLost() {
         ScrollBar bar;
         bar.setFinishKey(QStringLiteral("Esc"));
         bar.setHeight(12340);
@@ -1313,21 +1311,13 @@ private slots:
         QVERIFY(!ScrollBar::autoScrollAvailable(QStringLiteral("lost"), false));
         QVERIFY(ScrollBar::autoScrollAvailable(QStringLiteral("lost"), true));
         QVERIFY(ScrollBar::autoScrollAvailable(QStringLiteral("following"), false));
-        bar.setLostForGood(true);
-        QCOMPARE(state->text(), QStringLiteral("Lost the page"));
-        QCOMPARE(hint->text(), QStringLiteral("Select Done to keep the image"));
-        QVERIFY(!autoScroll->isEnabled());
-        QVERIFY(done->isEnabled());
         QCOMPARE(bar.size(), size);
         // Auto-scroll gave up: the same advice under its own label.
         bar.setState(QStringLiteral("lost"), QStringLiteral("lost"));
-        QCOMPARE(hint->text(), QStringLiteral("Select Done to keep the image"));
-        QVERIFY(!autoScroll->isEnabled());
-        bar.setLostForGood(false);
         QCOMPARE(hint->text(), QStringLiteral("Scroll back a little"));
+        QVERIFY(!autoScroll->isEnabled());
         QCOMPARE(bar.size(), size);
-        // Found again: the flag only changes the lost advice.
-        bar.setLostForGood(true);
+        // Found again: the button comes back.
         bar.setState(QStringLiteral("following"));
         QVERIFY(autoScroll->isEnabled());
         QCOMPARE(autoScroll->toolTip(), QStringLiteral("Scroll automatically. Move the mouse to pause."));

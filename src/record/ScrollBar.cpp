@@ -88,7 +88,7 @@ bool ScrollBar::autoScrollAvailable(const QString& state, bool autoOn) {
     if (state == "finishing" || state == "ready" || state == "resuming") return false;
     return state != "lost" || autoOn;
 }
-QStringList ScrollBar::words(const QString& state, const QString& pausedBy, const QString& finishKey, bool lostForGood) {
+QStringList ScrollBar::words(const QString& state, const QString& pausedBy, const QString& finishKey) {
     // finishKey: the keys that finish the capture, one per line (X11: Esc,
     // then the bound `scroll` hotkey where there is one).
     const QStringList keys = finishKey.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
@@ -99,11 +99,8 @@ QStringList ScrollBar::words(const QString& state, const QString& pausedBy, cons
     if (state == "following") return {putgd::strings::record::scroll_bar::following(), finish};
     // Auto-scroll gave up: it went back five times and did not find the page
     // (a page that lays itself out anew under the viewport).
-    // At a fractional scale scrolling back does not find a lost page (#2708):
-    // the hint names what still works, Done with the image so far.
-    const QString back = lostForGood ? putgd::strings::record::scroll_bar::select_done_to_keep_the_image() : putgd::strings::record::scroll_bar::scroll_back_a_little();
-    if (state == "lost" && pausedBy == "lost") return {putgd::strings::record::scroll_bar::scroll_lost_the_page(), back};
-    if (state == "lost") return {putgd::strings::record::scroll_bar::lost_the_page(), back};
+    if (state == "lost" && pausedBy == "lost") return {putgd::strings::record::scroll_bar::scroll_lost_the_page(), putgd::strings::record::scroll_bar::scroll_back_a_little()};
+    if (state == "lost") return {putgd::strings::record::scroll_bar::lost_the_page(), putgd::strings::record::scroll_bar::scroll_back_a_little()};
     if (state == "scrollingToTop") return {putgd::strings::record::scroll_bar::scrolling_to_the_top(), putgd::strings::record::scroll_bar::move_the_mouse_to_pause()};
     if (state == "autoScrolling") return {putgd::strings::record::scroll_bar::scrolling(), putgd::strings::record::scroll_bar::move_the_mouse_to_pause()};
     if (state == "paused") {
@@ -123,12 +120,11 @@ void ScrollBar::fitSize() {
     const QFontMetrics text1(label_->font()), text2(hint_->font()), mono(height_->font());
     int widest = 0, widestHint = 0;
     for (const QString& state : allStates)
-        for (const QString& by : allPauses)
-            for (const bool forGood : {false, true}) {
-                const auto w = words(state, by, finishKey_, forGood);
-                widest = std::max(widest, text1.horizontalAdvance(w[0]));
-                widestHint = std::max(widestHint, text2.horizontalAdvance(w[1]));
-            }
+        for (const QString& by : allPauses) {
+            const auto w = words(state, by, finishKey_);
+            widest = std::max(widest, text1.horizontalAdvance(w[0]));
+            widestHint = std::max(widestHint, text2.horizontalAdvance(w[1]));
+        }
     label_->setMinimumWidth(widest + 4);
     hint_->setMinimumWidth(widestHint + 4);
     height_->setMinimumWidth(mono.horizontalAdvance(heightText(88888)) + 4);
@@ -172,14 +168,9 @@ void ScrollBar::setPicture(bool picture) {
     picture_ = picture;
     refresh();
 }
-void ScrollBar::setLostForGood(bool lostForGood) {
-    if (lostForGood_ == lostForGood) return;
-    lostForGood_ = lostForGood;
-    refresh();
-}
 void ScrollBar::refresh() {
     const auto& tokens = Theme::current();
-    const auto w = words(state_, pausedBy_, finishKey_, lostForGood_);
+    const auto w = words(state_, pausedBy_, finishKey_);
     const bool finishing = state_ == "finishing", ready = state_ == "ready";
     const bool driving = state_ == "autoScrolling" || state_ == "scrollingToTop";
     label_->setText(w[0]);
