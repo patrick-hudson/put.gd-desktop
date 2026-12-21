@@ -2266,7 +2266,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // notes stay meta type; errors take body type (the style's meta role).
  // #1675: a configuration file the resident refused has its own line, which form feedback never
  // writes or clears; only a successful reload or save does (configurationChanged).
- for(auto** line:{&fileError_,&destinationFileError_}){*line=new QLabel;(*line)->setObjectName(line==&fileError_?"configFileError":"destinationConfigFileError");(*line)->setAccessibleName(putgd::strings::settings::settings_window::configuration_file_status());(*line)->setWordWrap(true);(*line)->setTextFormat(Qt::PlainText);Ui::role(*line,"error");(*line)->hide();}
+ for(auto** line:{&fileError_,&destinationFileError_}){*line=new MetadataLabel;(*line)->setTextInteractionFlags(Qt::TextSelectableByMouse);(*line)->setObjectName(line==&fileError_?"configFileError":"destinationConfigFileError");(*line)->setAccessibleName(putgd::strings::settings::settings_window::configuration_file_status());(*line)->setWordWrap(true);(*line)->setTextFormat(Qt::PlainText);Ui::role(*line,"error");(*line)->hide();}
  showFileError();
  {
   settingsReceipt_=Ui::floatingFeedback(this);
@@ -2470,10 +2470,20 @@ bool SettingsWindow::updateRegionFeedback(bool clearOnly){
  }
  return true;
 }
-// #1675: the refused-file line follows the configuration's validation state alone.
+// #1675: the refused-file line follows the configuration's validation state alone. #2803: it says a
+// refused file is copied before a save replaces it, then where that copy is.
 void SettingsWindow::showFileError(){
  const auto error=settings_.metadata()["validation"].toObject()["error"].toObject();const auto code=error["code"].toString();const bool refused=!code.isEmpty()&&code!="config_missing";
- for(auto* line:{fileError_,destinationFileError_})if(line){line->setText(refused?putgd::strings::settings::settings_window::config_load_failed(error["message"].toString()):QString());line->setToolTip(refused?code:QString());line->setVisible(refused);}
+ const auto copy=settings_.metadata()["unreadableCopy"].toString();QString text;
+ if(refused){
+  text=putgd::strings::settings::settings_window::config_load_failed(error["message"].toString());
+  // A file put.gd can't open or that is over the limit is never replaced.
+  if(code!="config_unreadable"&&code!="config_too_large")text=putgd::strings::settings::notice::followed_by(text,putgd::strings::settings::settings_window::config_copied_before_saving());
+ }else if(!copy.isEmpty())text=putgd::strings::settings::settings_window::config_copy_kept(copy);
+ for(auto* line:{fileError_,destinationFileError_})if(line){
+  static_cast<MetadataLabel*>(line)->setExact(text);Ui::role(line,refused?"error":"secondary");
+  line->setAccessibleName(refused||text.isEmpty()?putgd::strings::settings::settings_window::configuration_file_status():text);line->setToolTip(refused?code:QString());line->setVisible(!text.isEmpty());
+ }
 }
 bool SettingsWindow::formOwnsFeedback(QWidget* control)const{
  // Cloudflare R2's fields are the form's too (#1699): updateR2Feedback() alone writes their messages.
@@ -4384,7 +4394,7 @@ void SettingsWindow::saveShorteners(const QJsonArray& defs,const QString& remove
    if(clipboard->isEmpty())doc.remove("clipboardShortener");else doc["clipboardShortener"]=*clipboard;
    return;
   }
-  doc["shorteners"]=defs;
+  if(defs.isEmpty())doc.remove("shorteners");else doc["shorteners"]=defs;
   if(removed.isEmpty())return;
   if(doc.value("clipboardShortener")==removed)doc.remove("clipboardShortener");
   auto profiles=doc.value("profiles").toArray();

@@ -200,6 +200,18 @@ QJsonObject Settings::withCleanRedactLists(const QJsonObject& original) {
     return result;
 }
 
+QJsonObject Settings::withoutUnsetKeys(const QJsonObject& original) {
+    auto result = original;
+    const QJsonObject unset{{"shortcut", QString{}}};
+    auto actions = result.value("actions").toObject();
+    const auto names = actions.keys();
+    for (const auto& name : names) if (actions.value(name) == unset) actions.remove(name);
+    if (actions.size() != names.size()) result["actions"] = actions;
+    if (result.value("shorteners").isArray() && result.value("shorteners").toArray().isEmpty()) result.remove("shorteners");
+    if (result.value("clipboardShortener").isNull()) result.remove("clipboardShortener");
+    return result;
+}
+
 QJsonObject Settings::normalized(const QJsonObject& original) {
     auto doc = original;
     // Before "auto" existed every configuration saved the 2 GiB default

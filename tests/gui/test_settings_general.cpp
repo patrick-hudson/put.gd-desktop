@@ -47,6 +47,22 @@ private slots:
   checkThemeRow();
   PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["appearance"].toObject()["theme"].toString(),QString("light"));
  }
+ // #2803: a change made while the file can't be loaded keeps that file, and Settings says where.
+ void aChangeKeepsAnUnreadableFileAndSaysWhere(){
+  QTemporaryDir dir;const auto path=dir.filePath("config.json");
+  auto old=Settings::defaults();auto actions=old["actions"].toObject();actions["fromanewerversion"]=QJsonObject{{"shortcut",""}};old["actions"]=actions;
+  const auto bytes=QJsonDocument(old).toJson();{QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));QCOMPARE(file.write(bytes),bytes.size());}
+  SettingsService service(path,[](auto,auto){return Error{};});CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* line=window.findChild<QLabel*>("configFileError");QVERIFY(line&&line->isVisible());
+  QVERIFY(line->text().startsWith("Couldn't load the configuration file")&&line->text().endsWith(strings::settings::settings_window::config_copied_before_saving()));
+  auto* notifications=window.findChild<QCheckBox*>("notifications");QVERIFY(notifications);notifications->click();
+  PUTGD_TRY_VERIFY(!service.snapshot().notifications&&window.settings()->flushAutosave());
+  const auto copies=QDir(dir.path()).entryInfoList({"config.unreadable-*.json"},QDir::Files);QCOMPARE(copies.size(),1);
+  QFile copy(copies.first().filePath());QVERIFY(copy.open(QIODevice::ReadOnly));QCOMPARE(copy.readAll(),bytes);
+  PUTGD_TRY_COMPARE(line->accessibleName(),strings::settings::settings_window::config_copy_kept(copies.first().filePath()));
+  QVERIFY(line->isVisible());QCOMPARE(line->property("visualRole").toString(),QString("secondary"));
+ }
  // Opening Settings on an existing configuration (mixed providers, an action
  // routed to a non-default destination) rewrites nothing: routes stay as saved.
  void openingExistingConfigurationPreservesExactFileAndRoutes(){

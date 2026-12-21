@@ -6201,6 +6201,15 @@ text = "Couldn't load the configuration file: %{reason}"
 params = {reason = "string"}
 context = "Settings: the configuration file was refused. reason is the error message."
 
+[settings.settings_window.config_copied_before_saving]
+text = "put.gd copies this file before saving new settings."
+context = "Settings: follows config_load_failed while the refused configuration file can still be replaced by a save."
+
+[settings.settings_window.config_copy_kept]
+text = "Couldn't load your old configuration file. put.gd saved a copy of it: %{path}"
+params = {path = "path"}
+context = "Settings: shown after a save replaced a configuration file put.gd couldn't load. path is the copy with the old settings."
+
 [settings.settings_window.enter_bucket_name]
 text = "Enter a bucket name to finish setting up this destination."
 context = "S3 destination: error under Bucket when it's empty."

@@ -35,6 +35,7 @@ signals:
 private:
     Result acceptLoaded(const QJsonObject&, const QString&, const Error&, quint64 sequence);
     void asyncLoad(const QJsonObject&, const QString&, bool write, std::function<void(Result)>);
+    void noteUnreadableCopy(const QString& copy);
     void armWatcher();
     void scheduleReload();
     QString path_;
@@ -45,6 +46,8 @@ private:
     QString acceptedRevision_;
     QString observedRevision_;
     Error lastError_;
+    // Where the last file a save replaced without being able to load it was kept (#2803); empty until then.
+    QString unreadableCopy_;
     bool watching_ = false;
     QFileSystemWatcher watcher_;
     QTimer debounce_;

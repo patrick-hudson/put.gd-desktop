@@ -75,6 +75,11 @@ def persisted(ctx):
     data = json.loads(reply['stdout'])
     ctx.expect(get(ctx)['metadata']['path'] == data['path'],
                'resident and shell use the same private configuration')
+    # put.gd leaves an action the user never set out of the file (#2803); settings.get lists it as
+    # an empty hotkey. Read both the same way. A set action missing from the file still differs.
+    for name, action in get(ctx)['document']['actions'].items():
+        if action == {'shortcut': ''}:
+            data['document']['actions'].setdefault(name, dict(action))
     return data['document']
 
 
