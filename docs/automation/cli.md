@@ -200,7 +200,12 @@ adapters are implemented and registered; current unsupported capabilities are ex
 For a configuration walkthrough, inspect `capabilities`, `settings.get`, and
 `diagnostics` before invoking an action. `settings.get` returns the accepted JSON at
 `result.document` and file state at `result.metadata`: `path`, `acceptedRevision`,
-`observedRevision`, `validation`, and watcher status. `result.effectiveLimits` holds
+`observedRevision`, `validation`, watcher status, and `unreadableCopy` once a save has
+replaced a file put.gd couldn't load (the path of
+[the copy it kept](../design/configuration.md#a-file-putgd-cant-load), until you move or delete
+that copy or put.gd quits). `olderVersionCopy` is the
+newest copy made [before a switch to an older version](../design/configuration.md#before-a-switch-to-an-older-version),
+while that file exists. `result.effectiveLimits` holds
 the resolved `maxFileBytes`, `maxBatchBytes` and `pendingArtifactBytes` (`null` for no
 limit) and, under `disk`, the upload store's `freeBytes`, `totalBytes`, system
 `reserveBytes`, `reservedBytes` held by imports in flight, and `availableBytes`. Use
