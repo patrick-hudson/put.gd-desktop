@@ -47,6 +47,46 @@ private slots:
   checkThemeRow();
   PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["appearance"].toObject()["theme"].toString(),QString("light"));
  }
+ // #2816: a setting kept in an optional group goes back to its default after a change, whether the
+ // change was saved first or is still being saved. Without its key the file would be refused.
+ void aGroupedSettingGoesBackToItsDefault_data(){
+  QTest::addColumn<QString>("changed");QTest::addColumn<QString>("original");QTest::addColumn<QString>("group");QTest::addColumn<QJsonObject>("before");QTest::addColumn<QJsonObject>("after");QTest::addColumn<bool>("saved");
+  for(const bool saved:{true,false}){
+   const char* when=saved?"after saving":"while saving";
+   for(const char* theme:{"dark","light"})QTest::addRow("%s theme, %s",theme,when)<<QString("schemeCard_%1").arg(theme)<<"schemeCard_system"<<"appearance"<<QJsonObject{{"theme",theme}}<<QJsonObject{{"theme","system"}}<<saved;
+   QTest::addRow("debug logging, %s",when)<<"debugLogging"<<"debugLogging"<<"diagnostics"<<QJsonObject{{"debugLogging",true}}<<QJsonObject{{"debugLogging",false}}<<saved;
+  }
+ }
+ void aGroupedSettingGoesBackToItsDefault(){
+  QFETCH(QString,changed);QFETCH(QString,original);QFETCH(QString,group);QFETCH(QJsonObject,before);QFETCH(QJsonObject,after);QFETCH(bool,saved);
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  const auto stored=[&]{return service.document()["preferences"].toObject()[group].toObject();};
+  QVERIFY(!service.document()["preferences"].toObject().contains(group));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);QJsonObject checkpoint;
+  // The first window starts from a file without the group; the second opens from the first one's
+  // checkpoint, as Settings does when it was closed and opened again.
+  for(int opened=0;opened<2;++opened){
+   MainWindow window(fixture.session);auto* settings=window.settings();if(opened)QVERIFY(settings->restoreViewState(checkpoint));
+   window.navigate("settings");window.show();
+   auto* change=window.findChild<QAbstractButton*>(changed);auto* back=window.findChild<QAbstractButton*>(original);auto* status=window.findChild<QLabel*>("settingsStatus");QVERIFY(change&&back&&status);
+   const auto settled=[&]{
+    QVERIFY2(status->property("feedbackTone").toString()!="error",qPrintable(status->text()));
+    const auto unsaved=settings->actionSaveError();QVERIFY2(!unsaved,qPrintable(unsaved.message));
+    QCOMPARE(back->isChecked(),change!=back);
+   };
+   if(opened)settled();
+   if(QTest::currentTestFailed())return;
+   for(int round=0;round<2;++round){
+    change->click();
+    if(saved)PUTGD_TRY_COMPARE(stored(),before);
+    back->click();
+    PUTGD_TRY_VERIFY(settings->flushAutosave());
+    settled();if(QTest::currentTestFailed())return;
+    QCOMPARE(stored(),after);
+   }
+   checkpoint=settings->saveViewState();
+  }
+ }
  // #2803: a change made while the file can't be loaded keeps that file, and Settings says where.
  void aChangeKeepsAnUnreadableFileAndSaysWhere(){
   QTemporaryDir dir;const auto path=dir.filePath("config.json");

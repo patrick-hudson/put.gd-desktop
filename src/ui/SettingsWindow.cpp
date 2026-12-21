@@ -3129,8 +3129,15 @@ QJsonObject SettingsWindow::candidate() const {
  if(preferences.contains("recordingClickHighlights")||recordingClicks_->isChecked())preferences["recordingClickHighlights"]=recordingClicks_->isChecked();
  if(preferences.contains("annotationDefaults")||!annotations_->profiles().isEmpty())preferences["annotationDefaults"]=annotations_->profiles();
  if(preferences.contains("unhingedMode")||unhinged_->isChecked())preferences["unhingedMode"]=unhinged_->isChecked();
- // An untouched config keeps no appearance object; it reads as "system".
- if(preferences.contains("appearance")||appearance_->currentData()!="system"){auto appearance=preferences["appearance"].toObject();appearance["theme"]=appearance_->currentData().toString();preferences["appearance"]=appearance;}
+ // An untouched config keeps no appearance or diagnostics object; they read as "system" and off. The file
+ // refuses either object without its key, so once the file has one, or a save is adding it, the key is
+ // always written: going back to the default never sends an object without it (#2816).
+ const auto savedPreferences=(restoredDraft_?restoredBase_:baseDocument_)["preferences"].toObject();
+ const auto keepKey=[&](const QString& group,const QString& key,const QJsonValue& value,const QJsonValue& standard){
+  if(value==standard&&!preferences.contains(group)&&!savedPreferences.contains(group)&&!queued("/preferences/"+group+"/"+key))return;
+  auto object=(preferences.contains(group)?preferences:savedPreferences).value(group).toObject();object[key]=value;preferences[group]=object;
+ };
+ keepKey("appearance","theme",appearance_->currentData().toString(),"system");
  // An untouched config keeps no updates object; it reads as a daily check on this build's channel.
  // The stored value stays until the choice shown is changed; then the build's
  // own channel is stored as "build", so a DEB and an AppImage that share this
@@ -3144,15 +3151,14 @@ QJsonObject SettingsWindow::candidate() const {
  // this draft is based on too (a saved edit can add or empty the object): the restored checkpoint's
  // base, or the file as of this window's last accepted save, never a newer one saved elsewhere,
  // whose keys a replay would fill with this draft's older values. A stored object stays, even empty.
- {const auto accepted=(restoredDraft_?restoredBase_:baseDocument_)["preferences"].toObject();
-  const bool stored=preferences.contains("updates")||accepted.contains("updates");
-  auto updates=preferences.contains("updates")?preferences.value("updates").toObject():accepted.value("updates").toObject();
+ {const bool stored=preferences.contains("updates")||savedPreferences.contains("updates");
+  auto updates=preferences.contains("updates")?preferences.value("updates").toObject():savedPreferences.value("updates").toObject();
   if(updates.contains("check")||!checkUpdates_->isChecked())updates["check"]=checkUpdates_->isChecked();
   if(updates.contains("channel")||channel!="build")updates["channel"]=channel;
   if(updates.contains("versionCount")||!sendVersionCount_->isChecked())updates["versionCount"]=sendVersionCount_->isChecked();
   if(stored||!updates.isEmpty())preferences["updates"]=updates;}
  // debugLogging is always written with the object; packageFolder stays as the draft holds it.
- if(preferences.contains("diagnostics")||debugLogging_->isChecked()){auto diagnostics=preferences["diagnostics"].toObject();diagnostics["debugLogging"]=debugLogging_->isChecked();preferences["diagnostics"]=diagnostics;}
+ keepKey("diagnostics","debugLogging",debugLogging_->isChecked(),false);
  doc["preferences"]=preferences;auto limits=doc["limits"].toObject(),retention=doc["retention"].toObject();
  for(auto it=numbers_.begin();it!=numbers_.end();++it){
   bool ok=false;const auto n=it.value()->text().toLongLong(&ok);QJsonValue value=displayUnit(it.key())!=1?ByteSize::fromDecimal(it.value()->text(),displayUnit(it.key())):(ok?QJsonValue(n):QJsonValue(it.value()->text()));
