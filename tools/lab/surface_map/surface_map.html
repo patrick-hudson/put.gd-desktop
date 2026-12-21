@@ -225,8 +225,8 @@ function earlierLines(cell, visual){
   (more.length ? '<details><summary>Receipts and notes</summary>' + more.join('<br>') + '</details>' : '');
 }
 // One row per desktop with a result: what the stable release's checks said, then what they replaced.
-function releaseRows(i){
- const ds = DATA.desktops.filter(d => !desktop || d.id===desktop), has = d => { const c = i.desktops[d.id]; return c && (c.functional || c.visual || c.checks); };
+function releaseRows(i, clicked){
+ const ds = DATA.desktops.filter(d => !desktop || d.id===desktop || d.id===clicked), has = d => { const c = i.desktops[d.id]; return c && (c.functional || c.visual || c.checks); };
  const rest = ds.filter(d => !has(d));
  return '<table>' + ds.filter(has).map(d => {
   const c = i.desktops[d.id];
@@ -261,7 +261,7 @@ function popover(i, anchor, matrixRow=null){
  pop.innerHTML = '<span class="x">✕</span><h4>' + esc(surfaceById[i.surface].label) + ' · ' + esc(i.label) + (i.keys && i.keys.length ? ' ' + keysHtml(i.keys) : '') + '</h4>' +
   '<div class="meta">' + esc(i.id) + ' · ' + esc(meta) + '</div>' +
   (i.notes ? '<div style="margin-bottom:6px;color:var(--muted)">' + esc(i.notes) + '</div>' : '') +
-  (REL && !host ? releaseRows(i) : (REL ? '<div class="earlier">Lab host results all come from earlier builds than ' + esc(REL.tag) + '.</div>' : '') +
+  (REL && !host ? releaseRows(i, matrixRow && matrixRow.desktop) : (REL ? '<div class="earlier">Lab host results all come from earlier builds than ' + esc(REL.tag) + '.</div>' : '') +
   '<table><tr><th></th><th style="text-align:left;font-weight:600;color:var(--muted)">functional</th><th style="text-align:left;font-weight:600;color:var(--muted)">visual</th><th></th><th></th></tr>' + rows + '</table>') +
   '<div style="margin-top:6px;color:var(--muted)">' + (desktop ? esc(desktopLabel[desktop]) : 'overall') + ': ' + esc((desktop ? word(s.f) : FL[s.f]) + (s.fo ? ' (earlier build)' : '') + ' · ' + VL[s.v] + (s.vo ? ' (earlier build)' : '')) + '</div>';
  pop.addEventListener('click', e => e.stopPropagation());
@@ -440,7 +440,7 @@ function renderMatrix(main){
   });
  });
  wrap.innerHTML = h + '</table>';
- wrap.querySelectorAll('.d[data-i]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); popover(byId[el.dataset.i], el, hosted ? ds[Number(el.dataset.row)] : null); }));
+ wrap.querySelectorAll('.d[data-i]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); popover(byId[el.dataset.i], el, hosted ? ds[Number(el.dataset.row)] : REL ? {desktop:ds[Number(el.dataset.row)].id} : null); }));
  main.appendChild(wrap);
 }
 
