@@ -356,16 +356,19 @@ def apply_releases(model, entries, releases, summary):
 
     A cell the newest stable has a verdict for shows that verdict and keeps the one it
     replaced under `older`. Any other cell keeps its earlier verdict, marked `old`. A check
-    that was not run replaces nothing.
+    that was not run replaces nothing. Pictures come only from the entries, so they keep
+    their own build and date.
     """
     recorded = {}
     for entry in sorted(entries, key=lambda e: e.get('at', '')):
-        if entry.get('functional') or entry.get('visual'):
-            recorded[entry['interaction'], entry['desktop']] = (
-                build_name(model, entry.get('build')), entry.get('at', '')[:10])
+        for side in ('functional', 'visual'):
+            if entry.get(side):
+                recorded[entry['interaction'], entry['desktop'], side] = (
+                    build_name(model, entry.get('build')), entry.get('at', '')[:10])
     for iid, item in summary.items():
         for desktop, cell in item['desktops'].items():
-            cell['build'], cell['date'] = recorded.get((iid, desktop), ('an earlier build', ''))
+            cell['build'], cell['date'] = recorded.get((iid, desktop, 'functional'), ('', ''))
+            cell['visualBuild'], cell['visualDate'] = recorded.get((iid, desktop, 'visual'), ('', ''))
             cell['old'] = True
     for release in releases:
         for item in summary.values():
@@ -378,34 +381,35 @@ def apply_releases(model, entries, releases, summary):
                 used.setdefault((iid, check['desktop']), []).append(check)
         for (iid, desktop), checks in used.items():
             cells = summary[iid]['desktops']
-            before = cells.get(desktop)
+            before = cells.get(desktop) or {}
+            pictures = {k: before.get(k) for k in ('visual', 'visualBuild', 'visualDate')}
             state = check_state([c['result'] for c in checks])
             if state == 'not-run':
-                cells.setdefault(desktop, {'functional': None, 'visual': None, 'packages': [], 'receipts': [],
+                cells.setdefault(desktop, {'functional': None, **pictures, 'packages': [], 'receipts': [],
                                            'issues': [], 'notes': [], 'old': True})
                 cells[desktop]['checks'] = [c['id'] for c in checks]
                 continue
             cells[desktop] = {
-                'functional': state, 'visual': before['visual'] if before else None, 'old': False,
+                'functional': state, **pictures, 'old': False,
                 'build': release['tag'], 'date': release['at'][:10],
-                'packages': sorted({c['package'] for c in checks}), 'receipts': [], 'notes': [],
+                'packages': sorted({c['package'] for c in checks if c['result'] != 'not-run'}), 'receipts': [], 'notes': [],
                 'issues': sorted({c['issue'] for c in checks if 'issue' in c}),
                 'checks': [c['id'] for c in checks]}
-            if before and (before['functional'] or before['visual']):
-                cells[desktop]['older'] = {k: v for k, v in before.items() if k not in ('checks', 'old')}
+            if before.get('functional'):
+                cells[desktop]['older'] = {k: before[k] for k in (
+                    'functional', 'build', 'date', 'packages', 'receipts', 'issues', 'notes')}
     required = [d['id'] for d in model['desktops'] if d.get('required', True)]
     for item in summary.values():
         cells = item['desktops']
         current = {d: c['functional'] for d, c in cells.items() if not c['old']}
-        if current:
+        verdicts = current or {d: c['functional'] for d, c in cells.items() if c['functional']}
+        item['old'] = bool(verdicts) and not current
+        if verdicts:
             # Optional desktops count too: a stable's failure there must not disappear.
-            state = aggregate_functional(current.values())
-            item['functional'] = 'partial' if state == 'passed' and not all(d in current for d in required) else state
-            item['old'] = False
-        else:
-            item['old'] = item['functional'] != 'untested'
-            if not item['old'] and any(c.get('checks') for c in cells.values()):
-                item['functional'] = 'not-run'
+            state = aggregate_functional(verdicts.values())
+            item['functional'] = 'partial' if state == 'passed' and not all(d in verdicts for d in required) else state
+        elif any(c.get('checks') for c in cells.values()):
+            item['functional'] = 'not-run'
     return summary
 
 

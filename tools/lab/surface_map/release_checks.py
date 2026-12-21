@@ -33,7 +33,8 @@ PRIVATE = re.compile(r'''\b\d{1,3}(?:\.\d{1,3}){3}\b     # an IPv4 address
     |/home/|~/|[\w.+-]+@[\w-]+\.\w                       # a home folder, an email or user@host
     |\b(?:m74|f44|d69|k72|nixos66|aurora-amd)\b          # a lab machine
     |s3://|\bkey\ set\b|credential''', re.X | re.I)
-NATIVE = {'fedora-gnome-wayland': 'rpm', 'fedora-budgie-wayland': 'rpm'}
+NATIVE = {'fedora-gnome-wayland': 'rpm', 'fedora-budgie-wayland': 'rpm', 'debian-kde-wayland': 'deb',
+          'kubuntu-kde-wayland': 'deb', 'ubuntu-gnome-wayland': 'deb', 'mint-cinnamon-x11': 'deb'}
 
 
 class RecordError(ValueError):
@@ -73,7 +74,7 @@ def convert(record, known, notes, model, warn=lambda text: None):
         name, desktop, package = known['desktops'].get(row['desktop'], (row['desktop'], None, None))
         package = package or rule.get('package') or area_package
         if package == 'native':
-            package = NATIVE.get(desktop, 'deb')
+            package = NATIVE.get(desktop)
         check = {'id': row['id'], 'area': area, 'check': rule['title'], 'on_desktop': name, 'result': result}
         if package:
             check['package'] = package

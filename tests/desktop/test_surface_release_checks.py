@@ -58,6 +58,17 @@ def test_the_next_stable_turns_the_last_one_into_an_earlier_result():
     assert (cells[FEDORA]['build'], cells[FEDORA]['old']) == (TAG, True)
 
 
+def test_what_the_next_stable_leaves_out_keeps_the_last_stables_result_marked_old():
+    entries = [surface_map.make_entry(THEME, MINT, 'deb', 'passed', 'frames', at='2026-10-30T00:00:00Z', build='b5613bfc3a6c')]
+    first = release((THEME, MINT, 'failed'))
+    left_out = surface_map.summarise(MODEL, entries, [first, release(at='2027-01-31T00:00:00Z', tag='v2')])[THEME]
+    assert (left_out['functional'], left_out['old']) == ('failed', True)
+    # The pictures are October's, whichever stable they now sit beside.
+    again = release((THEME, MINT, 'passed'), at='2027-01-31T00:00:00Z', tag='v2')
+    cell = surface_map.summarise(MODEL, entries, [first, again])[THEME]['desktops'][MINT]
+    assert (cell['older']['build'], cell['visualBuild'], cell['visualDate']) == (TAG, 'v26.1030.2516-nightly', '2026-10-30')
+
+
 def record(*rows):
     counts = {}
     rows = [{'id': n, 'profile': 'updates', 'requirement': requirement, 'desktop': 'x', 'status': status, 'issue': issue}

@@ -88,7 +88,7 @@ table.matrix td:first-child{white-space:normal;min-width:270px;max-width:350px}
 .pop td:first-child{white-space:normal;min-width:160px}
 /* A result from an earlier build: hollow dot, dashed box. */
 .h.box.old{border-style:dashed}
-.h.box.old::after{background:radial-gradient(circle,#0c0c0c 2.5px,var(--c) 3px)}
+.h.box.hollow::after{background:radial-gradient(circle,#0c0c0c 2.5px,var(--c) 3px)}
 .about{padding:12px 18px 0;max-width:1100px;font-size:13px}
 .about p{margin:0 0 4px}
 .about p+p{color:var(--muted)}
@@ -214,14 +214,15 @@ const checkById = {}; if(REL) REL.checks.forEach(c => checkById[c.id] = c);
 function checkLine(c){
  return swatch(F[c.result]) + esc(word(c.result)) + ': ' + esc(c.check) + ' <small>(' + esc([pkg(c.package), c.build ? 'on ' + c.build : null].filter(Boolean).join(', ')) + ')</small>' + (c.issue ? ' ' + issueLink(c.issue) : '');
 }
-function earlierLine(c, visual){
- const parts = [];
- if(c.functional) parts.push(swatch(F[c.functional], true) + esc(c.functional));
- if(visual && c.visual) parts.push(swatch(V[c.visual], true) + esc(VL[c.visual]));
- if(!parts.length) return '';
- const more = (c.receipts||[]).map(receiptLink).concat((c.notes||[]).map(esc));
- return '<div class="earlier">Earlier build: ' + parts.join(' · ') + '<br><small>' + esc([c.build, longDate(c.date), (c.packages||[]).map(pkg).join(', ')].filter(Boolean).join(' · ')) + '</small> ' + (c.issues||[]).map(issueLink).join(' ') +
-  (more.length ? '<details><summary>Receipts and notes</summary>' + more.join('<br>') + '</details>' : '') + '</div>';
+function earlierLines(cell, visual){
+ const c = cell.old ? cell : cell.older || {}, more = (c.receipts||[]).map(receiptLink).concat((c.notes||[]).map(esc));
+ const from = (build, date, rest) => '<br><small>' + esc([build, longDate(date), rest].filter(Boolean).join(' · ')) + '</small> ';
+ const picture = visual && cell.visual ? swatch(V[cell.visual], true) + esc(VL[cell.visual]) : '', together = c.functional && c.build===cell.visualBuild && c.date===cell.visualDate;
+ const lines = [];
+ if(c.functional) lines.push(swatch(F[c.functional], true) + esc(c.functional) + (picture && together ? ' · ' + picture : '') + from(c.build, c.date, (c.packages||[]).map(pkg).join(', ')) + (c.issues||[]).map(issueLink).join(' '));
+ if(picture && !together) lines.push(picture + from(cell.visualBuild, cell.visualDate));
+ return lines.map(l => '<div class="earlier">Earlier build: ' + l + '</div>').join('') +
+  (more.length ? '<details><summary>Receipts and notes</summary>' + more.join('<br>') + '</details>' : '');
 }
 // One row per desktop with a result: what the stable release's checks said, then what they replaced.
 function releaseRows(i){
@@ -230,7 +231,7 @@ function releaseRows(i){
  return '<table>' + ds.filter(has).map(d => {
   const c = i.desktops[d.id];
   return '<tr><td>' + esc(d.label) + '</td><td>' + ((c.checks||[]).length ? '<ul>' + c.checks.map(n => '<li>' + checkLine(checkById[n]) + '</li>').join('') + '</ul>' : '') +
-   earlierLine(c.old ? c : c.older || {}, i.visualApplies) + '</td></tr>';
+   earlierLines(c, i.visualApplies) + '</td></tr>';
  }).join('') + '</table>' + (rest.length ? '<div class="rest">No result on ' + esc(rest.map(d => d.label).join(', ')) + '.</div>' : '');
 }
 
@@ -349,7 +350,7 @@ function surfaceCard(s){
    const i = byId[h.interaction]; if(!i) return; hot[i.id] = true;
    const st = status(i);
    const [x,y,w,hh] = h.rect; const big = w*scale > 40 && hh*scale > 24;
-   const el = markButton('h' + (big ? ' box' : '') + (big && st.fo ? ' old' : ''), say(i, st));
+   const el = markButton('h' + (big ? ' box' : '') + (big && st.fo ? ' old hollow' : ''), say(i, st));
    el.style.setProperty('--c', F[st.f]);
    if(big){ el.style.left = (x*scale) + 'px'; el.style.top = (y*scale) + 'px'; el.style.width = (w*scale) + 'px'; el.style.height = (hh*scale) + 'px'; el.style.borderColor = F[st.f]; }
    else { el.style.left = ((x + w/2)*scale) + 'px'; el.style.top = ((y + hh/2)*scale) + 'px'; el.style.background = paint(st); }
@@ -407,7 +408,7 @@ function lightbox(s){
  shot.innerHTML = '<img src="' + esc(s.image) + '" width="' + w + '" height="' + h + '" alt="">';
  s.hotspots.forEach(hs => {
   const i = byId[hs.interaction]; if(!i) return; const st = status(i);
-  const [x,y,cw,ch] = hs.rect; const el = markButton('h box' + (st.fo ? ' old' : ''), say(i, st));
+  const [x,y,cw,ch] = hs.rect; const el = markButton('h box' + (st.fo ? ' old' : '') + (st.vo ? ' hollow' : ''), say(i, st));
   el.style.left = (x*scale) + 'px'; el.style.top = (y*scale) + 'px'; el.style.width = Math.max(10, cw*scale) + 'px'; el.style.height = Math.max(10, ch*scale) + 'px';
   el.style.borderColor = F[st.f]; el.style.setProperty('--c', V[st.v]);
   el.addEventListener('click', e => { e.stopPropagation(); popover(i, el); });
