@@ -13,13 +13,29 @@ date is the day it was published.
 
 ## [Unreleased]
 
+### Added
+
+- Get short links for your public uploads. Add a service such as Bitly, TinyURL or your own Shlink server in **Settings → Shorteners**, then choose which destinations use it. The service receives the original address and can record visits. put.gd skips private uploads, encrypted links, temporary signed links, diagnostics and Proton Drive. If shortening fails, you still get the original link. ([#2790](https://github.com/putgd/put.gd-desktop/pull/2790))
+- Shorten a copied link with a hotkey or from the tray and find it again in **History → Shortened links**. Choose a service for **Clipboard links** first. It receives the full address, including any access code. ([#2793](https://github.com/putgd/put.gd-desktop/pull/2793))
+- Install put.gd on NixOS with the Nix flake or AppImage and use it on Hyprland or Plasma 6. ([#2751](https://github.com/putgd/put.gd-desktop/pull/2751))
+- The put.gd extension now works on GNOME 51. Log out and back in after updating to load the new extension. ([#2770](https://github.com/putgd/put.gd-desktop/pull/2770))
+
+### Changed
+
+- Release and download links now point to the putgd organization on GitHub. ([#2781](https://github.com/putgd/put.gd-desktop/pull/2781))
+
 ### Fixed
 
-- Scrolling capture avoids adding extra pixels beside a fixed sidebar on pages with repeating rows. ([#2653](https://github.com/putgd/put.gd-desktop/pull/2653))
-- Scrolling capture rejects false matches beside fixed panels and strips that redraw as the page moves. ([#2661](https://github.com/putgd/put.gd-desktop/pull/2661))
-- Scrolling capture keeps repeating rows and checks that the page still matches after a gap. ([#2665](https://github.com/putgd/put.gd-desktop/pull/2665))
-- Moving the mouse during auto-scroll gives you control of the pointer again. ([#2659](https://github.com/putgd/put.gd-desktop/pull/2659))
-- During slow scrolling, fixed chat bars stay out of the captured messages. ([#2663](https://github.com/putgd/put.gd-desktop/pull/2663))
+- Before you switch to an older AppImage in **Settings → General → Updates**, put.gd copies your settings and shows where to find the copy. If the copy fails, the switch stops. If the older version overwrites your settings, [restore them by hand](https://github.com/putgd/put.gd-desktop/blob/cdfe7d7003c3d296fdbb4e31592567ccefc5049d/docs/design/configuration.md#get-your-old-settings-back). If you downgrade outside put.gd, make your own copy first. put.gd also keeps a copy before saving over a settings file it can’t read. ([#2807](https://github.com/putgd/put.gd-desktop/pull/2807))
+- Scrolling capture follows text and pictures more reliably when a browser redraws them as you scroll. Fixed sidebars and chat bars are less likely to cover part of the page. ([#2653](https://github.com/putgd/put.gd-desktop/pull/2653)) ([#2661](https://github.com/putgd/put.gd-desktop/pull/2661)) ([#2663](https://github.com/putgd/put.gd-desktop/pull/2663)) ([#2667](https://github.com/putgd/put.gd-desktop/pull/2667)) ([#2673](https://github.com/putgd/put.gd-desktop/pull/2673)) ([#2688](https://github.com/putgd/put.gd-desktop/pull/2688)) ([#2735](https://github.com/putgd/put.gd-desktop/pull/2735))
+- Scrolling capture checks for look-alike rows before joining parts of a table. ([#2665](https://github.com/putgd/put.gd-desktop/pull/2665)) ([#2714](https://github.com/putgd/put.gd-desktop/pull/2714)) ([#2726](https://github.com/putgd/put.gd-desktop/pull/2726))
+- If scrolling capture loses the page, you can’t start **Auto-scroll**. Try scrolling back a little. If put.gd can’t find its place, select **Done** to keep the image so far. ([#2758](https://github.com/putgd/put.gd-desktop/pull/2758))
+- Moving the mouse during auto-scroll hands control back to you more reliably, especially on Hyprland. On Plasma Wayland, auto-scroll is less likely to trigger pointer magnification. ([#2659](https://github.com/putgd/put.gd-desktop/pull/2659)) ([#2686](https://github.com/putgd/put.gd-desktop/pull/2686)) ([#2728](https://github.com/putgd/put.gd-desktop/pull/2728))
+- Turning off notifications also silences warnings about incomplete scrolling captures. ([#2767](https://github.com/putgd/put.gd-desktop/pull/2767))
+- History keeps the selected file’s details visible while they refresh. Clearing History now waits for a deletion in progress to finish writing its changes. ([#2694](https://github.com/putgd/put.gd-desktop/pull/2694)) ([#2690](https://github.com/putgd/put.gd-desktop/pull/2690))
+- History and notifications show the full error message. When put.gd skips an album item, it explains why. ([#2678](https://github.com/putgd/put.gd-desktop/pull/2678)) ([#2685](https://github.com/putgd/put.gd-desktop/pull/2685))
+- If the system keychain is locked, Proton Drive uploads now tell you to unlock it. ([#2772](https://github.com/putgd/put.gd-desktop/pull/2772))
+- On Plasma Wayland, the AppImage tries to register the screen recorder again if KWin misses it at startup. ([#2658](https://github.com/putgd/put.gd-desktop/pull/2658))
 
 ## [26.1216.8716] - 2026-12-17
 
