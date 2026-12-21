@@ -142,8 +142,10 @@ after that, before the restart, isn't in the copy.
 Settings → General → Updates shows the path of the newest copy while that file exists,
 and `settings.get` reports it as `metadata.olderVersionCopy`.
 
-DEB and RPM packages downgrade through apt or dnf, so put.gd can't make this copy for them.
-Copy the file yourself first:
+put.gd doesn't make this copy in two cases, so copy the file yourself first:
+
+- You're on 26.1220.8990 or earlier. Those versions switch without a copy.
+- You have a DEB or RPM. They downgrade through apt or dnf, not through put.gd.
 
 ```sh
 cp ~/.config/putgd/config.json ~/.config/putgd/config.backup.json
