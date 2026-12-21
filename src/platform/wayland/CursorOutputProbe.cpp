@@ -117,7 +117,7 @@ CursorOutputProbe::CursorOutputProbe(QObject* parent):QObject(parent){}
 CursorOutputProbe::~CursorOutputProbe(){if(run_){run_->reply={};delete run_;}}
 void CursorOutputProbe::cancel(){
  if(!run_)return;
- auto* run=std::exchange(run_,nullptr);run->finish({},{"cancelled",putgd::strings::platform::cursor_output_probe::monitor_capture_cancelled(),{}});
+ auto* run=std::exchange(run_,nullptr);run->finish({},{"cancelled",putgd::strings::platform::failure::monitor_cancelled(),{}});
 }
 void CursorOutputProbe::probe(Reply reply){
  cancel();

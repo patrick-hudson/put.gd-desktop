@@ -17,7 +17,7 @@
 namespace putgd::strings {
 
 // "loaded" when lookups read en.cat, else why they use the compiled English:
-// missing, unreadable, too_large, truncated, bad_size, bad_magic, bad_version,
+// missing, unreadable, path_too_long, too_large, truncated, bad_size, bad_magic, bad_version,
 // wrong_build, bad_offsets, bad_utf8 or bad_checksum. The first call runs the lookup's setup.
 QString catalogState();
 // The file the catalog was read from, or would have been: PUTGD_STRINGS_DIR/en.cat when
@@ -25,7 +25,7 @@ QString catalogState();
 // executable's own folder (its real path) and then at most three of its ancestors.
 // Empty when none exists.
 QString catalogPath();
-// The resident calls this once its persistent log is open. The one fallback warning goes out
+// logging::open calls this once its persistent log is ready. The one fallback warning goes out
 // at the first lookup, which can run in a static initializer before main, so before the log's
 // message handler exists; when it did, this writes it again, to the log. Does nothing when
 // en.cat is in use or the log already has the warning.

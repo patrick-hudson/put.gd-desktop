@@ -18,6 +18,7 @@
 // helper runs it on a worker thread.
 #pragma once
 #include "core/ScrollTracker.h"
+#include "ScrollPointerHistory.h"
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -85,6 +86,7 @@ const char* toString(Driver);
 enum class HandBack {
     None,
     Pointer,     // the user moved the mouse (#1514)
+    PointerUnavailable, // the desktop could not confirm the pointer position
     Scrolled,    // the page moved against auto-scroll's direction: the user scrolled
     Lost,        // the tracker lost the page and a step back did not find it again
     NoMovement,  // nothing scrolled under the wheel at any of its points
@@ -227,10 +229,21 @@ struct SessionOptions {
     // The user took the pointer, or auto-scroll is off on the helper's side:
     // nothing may be injected while it returns true (#1514).
     std::function<bool()> paused;
+    // Each placement, wheel send and return needs its own observation on
+    // Hyprland. A late answer cannot authorize a subsequent action.
+    std::function<void(std::shared_ptr<std::atomic<PointerCheck>>)> checkPointer;
+    // Done during a painted-pointer visit needs a fresh, unobscured grab.
+    std::function<bool()> pointerOffPage;
     // Asked once before auto-scroll's first injection of each run (the
     // helper puts up its rest and watch surfaces): where the pointer rests
     // between wheel steps. Must not block long.
     std::function<std::optional<RunPoint>()> beforeAuto;
+    // Optional per-wheel-point rest spot (frame pixels) for a visit to `at`.
+    // When unset or returning std::nullopt, visits return to `away`. Used on
+    // Plasma Wayland so visits to a distant fallback wheel point rest beside
+    // `at` on the watch surface instead of oscillating across hundreds of
+    // pixels and triggering KWin's Shake Cursor effect (#2717).
+    std::function<std::optional<RunPoint>(RunPoint at)> restForVisit;
     // Requests from other threads: auto-scroll on or off (a serial that
     // changes with every request, and the wish), and a count of commands
     // that changes with every one (they count against the idle bound).
@@ -281,6 +294,8 @@ private:
     bool pump(int ms);
     void applyRequests();
     void startAuto();
+    enum class WheelStage { BeforeSend, AfterSend };
+    bool pointerStillHere(WheelStage);
     void handBack(HandBack why);
     void autoTick();
     void toTopTick();

@@ -210,19 +210,20 @@ struct Settings {
     static QString uploadEncryptedActionName();
     static QString albumActionName();
     static QString albumImagesActionName();
+    static QString shortenActionName();
     static QStringList extraShortcutActionNames();
-    // Settings → Hotkeys groups (Option A, 2026-12-03): Screen capture (10), Copy to clipboard (2),
+    // Settings → Hotkeys groups (Option A, 2026-12-03): Screen capture (10), Copy to clipboard (3),
     // Upload (3), Albums (2). Used by Settings → Hotkeys only; tray and action bar keep actionTable().
     struct HotkeyGroup { QString title; QStringList actions; };
     static const QList<HotkeyGroup>& hotkeyGroups();
-    // All 17 hotkey action IDs in Settings → Hotkeys order.
+    // All 18 hotkey action IDs in Settings → Hotkeys order.
     static QStringList shortcutOrder();
     // One row per command the tray, the window's action bar, Settings → Hotkeys
     // and the output lists show: its action ID, full name, the bar's label
     // (empty when the bar has no button for it) and its group. The order is the
     // order every surface uses, in four groups (council 2026-12-02): Capture (region,
     // repeat, window, monitor, desktop, scroll), Edit/Record (edit, scrolledit,
-    // record), Copy (text, copyimage) and Upload/Make (clipboard, upload-files,
+    // record), Copy (text, copyimage, shorten) and Upload/Make (clipboard, upload-files,
     // album, album-images). The last three start no action and have no hotkey
     // (hotkey false): they are tray rows and bar entries only, never in
     // shortcutOrder(), invocableActionNames() or action.invoke. Each surface
@@ -249,6 +250,11 @@ struct Settings {
     // this form, whoever supplied the document (the Settings window, settings.patch,
     // the CLI or an agent); entries that are not strings are left for validation.
     static QJsonObject withCleanRedactLists(const QJsonObject&);
+    // The document without what the user never set (#2803): an action that is only an empty
+    // hotkey, an empty shortener list and a null clipboard shortener. normalized() reads each the
+    // same when absent. Every save writes this form, so an older version that rejects keys it
+    // doesn't know can still load the file.
+    static QJsonObject withoutUnsetKeys(const QJsonObject&);
     // textjob::redactPatternError, plus the length counted on the pattern as it runs: a pattern is never trimmed
     // when it is matched (its spaces can matter), so its 500 code points are the whole expression. Settings and
     // redactText both use this. Empty when valid.

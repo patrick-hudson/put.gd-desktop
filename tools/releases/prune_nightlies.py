@@ -21,10 +21,11 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 import xml.etree.ElementTree as ET
 
 from github_api import GitHub
+import repository_names
 from release_identity import parse_tag, parse_version
 from support_assets import snapshot
 
-REPOSITORY = 'patrick-hudson/put.gd-desktop'
+REPOSITORY = repository_names.CURRENT
 SITE = 'https://app.put.gd/_site/releases.json'
 MIRROR = 'https://pkg.put.gd/'
 LIMIT = 16 * 1024 * 1024
@@ -194,7 +195,8 @@ def links(api, release, by_tag):
         elif isinstance(value, list):
             for item in value:
                 visit(item)
-        elif isinstance(value, str) and value.startswith('https://github.com/' + api.repository + '/releases/'):
+        elif isinstance(value, str) and any(value.startswith(f'https://github.com/{name}/releases/')
+                                            for name in repository_names.names(api.repository)):
             url = urlsplit(value)
             tail = url.path.split('/releases/', 1)[1].split('/')
             if url.query or url.fragment or len(tail) not in (2, 3):
@@ -225,11 +227,12 @@ def links(api, release, by_tag):
         if manifest['schemaVersion'] != 1:
             raise ValueError('Unknown source manifest schema')
         if asset['name'] == 'source-delivery.json':
-            if manifest['repository'] != api.repository or not manifest['assets']:
+            # Releases published before the move to putgd (#2554) record the old owner.
+            if not repository_names.same(manifest['repository'], api.repository) or not manifest['assets']:
                 raise ValueError('Invalid source delivery')
             for name in manifest['assets']:
                 target(manifest['tag'], name)
-            if manifest['url'] != f'https://github.com/{api.repository}/releases/tag/{manifest["tag"]}':
+            if manifest['url'] != f'https://github.com/{manifest["repository"]}/releases/tag/{manifest["tag"]}':
                 raise ValueError('Source delivery URL differs from its tag')
         else:
             parts = manifest['delivery']['parts']
@@ -240,10 +243,11 @@ def links(api, release, by_tag):
                     target(release['tag_name'], part['file'])
                 else:
                     url = urlsplit(part['url'])
-                    prefix = f'/{api.repository}/releases/download/'
-                    tail = url.path[len(prefix):].split('/')
+                    prefix = next((f'/{name}/releases/download/' for name in repository_names.names(api.repository)
+                                   if url.path.startswith(f'/{name}/releases/download/')), None)
+                    tail = url.path[len(prefix or ''):].split('/')
                     if (url.scheme != 'https' or url.netloc != 'github.com' or url.query or url.fragment
-                            or not url.path.startswith(prefix) or len(tail) != 2
+                            or prefix is None or len(tail) != 2
                             or unquote(tail[1]) != part['file']):
                         raise ValueError('Proton source URL differs from catalog file')
                     target(unquote(tail[0]), part['file'])
@@ -265,7 +269,7 @@ def plan(api, releases, indexes, site):
     # Match put.gd-site tools/releases.py's published-at channel selection too.
     if nightlies:
         protected.add(max(nightlies, key=lambda r: r['published_at'])['tag_name'])
-    if site['repo'] != api.repository:
+    if not repository_names.same(site['repo'], api.repository):
         raise ValueError('Download site identifies another repository')
     for channel in ('nightly', 'stable'):
         if site[channel] is not None:

@@ -32,13 +32,13 @@ HelperPolicy policy() {
     p.session = "scroll";
     p.kind = HelperKind::Scroll;
     p.discarded = putgd::strings::resident::scroll_helper_backend::the_scrolling_capture_was_cancelled();
-    p.active = {"scroll_active", putgd::strings::resident::scroll_helper_backend::a_scrolling_capture_is_already(), {}};
+    p.active = {"scroll_active", putgd::strings::resident::failure::scroll_active(), {}};
     // A helper that stopped answering may still be turning the wheel: end it.
     p.timeoutEndsHelper = true;
     p.error = scrollError;
     p.probe.argument = "--scroll-capabilities";
     p.probe.limit = 64 * 1024;
-    p.probe.unavailableLog = putgd::strings::resident::scroll_helper_backend::scrolling_capture_is_unavailable();
+    p.probe.unavailableLog = putgd::strings::resident::failure::scroll_unavailable();
     p.probe.unavailable = [](const QString& reason) { return QJsonObject{{"available", false}, {"reason", reason}}; };
     p.probe.accept = [](const QJsonObject& probed) {
         if (!validCapabilities(probed)) return QJsonObject{};

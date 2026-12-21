@@ -79,9 +79,9 @@ def public_url(value):
         p = urlsplit(value)
         return (not p.query and
                 ((p.hostname == 'github.com' and
-                  (p.path in ('/patrick-hudson/put.gd-desktop', '/patrick-hudson/put.gd-desktop/releases', '/patrick-hudson/put.gd-desktop/releases/latest')
-                   or re.fullmatch(r'/patrick-hudson/put\.gd-desktop/releases/tag/v[0-9A-Za-z.+-]+', p.path)
-                   or re.fullmatch(r'/patrick-hudson/put\.gd-desktop/blob/(?:main|nightly)/docs/[a-z0-9/-]+\.md', p.path)))
+                  (re.fullmatch(r'/(?:putgd|patrick-hudson)/put\.gd-desktop(?:/releases(?:/latest)?)?', p.path)
+                   or re.fullmatch(r'/(?:putgd|patrick-hudson)/put\.gd-desktop/releases/tag/v[0-9A-Za-z.+-]+', p.path)
+                   or re.fullmatch(r'/(?:putgd|patrick-hudson)/put\.gd-desktop/blob/(?:main|nightly)/docs/[a-z0-9/-]+\.md', p.path)))
                  or (p.hostname == 'put.gd' and p.path in ('', '/', '/docs', '/docs/'))))
     except ValueError:
         return False

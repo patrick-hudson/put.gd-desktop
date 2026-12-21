@@ -28,10 +28,10 @@ https://files.example.com/Q7mz2PaX0bLk.html              plain page
 └── always exactly one object at the destination ──┘
 ```
 
-![The album window (then called Share as one page) with three captioned items, a title, the destination and Encrypt](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/02-composer.png)
+![The album window (then called Share as one page) with three captioned items, a title, the destination and Encrypt](https://raw.githubusercontent.com/putgd/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/02-composer.png)
 
 The pictures in this document are from the
-[#2217 pictures record](https://github.com/patrick-hudson/put.gd-evidence/blob/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/README.md),
+[#2217 pictures record](https://github.com/putgd/put.gd-evidence/blob/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/README.md),
 taken on m74 (Cinnamon, X11) with the PR's package, before the feature was called an album.
 
 ## The two decisions
@@ -469,7 +469,7 @@ preparation step, reads it before its confirmation opens; Revoke is disabled whi
 a failed read reports its error instead of opening a confirmation without the line. put.gd knows only
 the pages still in its History.
 
-![Deleting an item that is also on a live page: the confirmation names the page](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/05-delete-item-on-live-page.png)
+![Deleting an item that is also on a live page: the confirmation names the page](https://raw.githubusercontent.com/putgd/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/05-delete-item-on-live-page.png)
 
 ## The recipient
 
@@ -551,11 +551,11 @@ with its picture, and a tall capture prints at column width across pages. With t
 "Headers and footers" option on, the printout shows the page's address, key included
 ([known limits](encrypted-links.md#known-limits)).
 
-![A shared album at desktop width: title, step numbers in the left rail, captions, Zoom in and Download](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/chromium-1440-after-top.png)
+![A shared album at desktop width: title, step numbers in the left rail, captions, Zoom in and Download](https://raw.githubusercontent.com/putgd/put.gd-evidence/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/chromium-1440-after-top.png)
 
-![The picture viewer zoomed into a tall capture: Item 3 of 6, Previous and Next, the caption and Fit, Fit width and 1:1](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/chromium-1440-after-zoom.png)
+![The picture viewer zoomed into a tall capture: Item 3 of 6, Previous and Next, the caption and Fit, Fit width and 1:1](https://raw.githubusercontent.com/putgd/put.gd-evidence/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/chromium-1440-after-zoom.png)
 
-The pictures are from the [#2298 live acceptance record](https://github.com/patrick-hudson/put.gd-evidence/blob/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/README.md), an S3 album opened in Chromium.
+The pictures are from the [#2298 live acceptance record](https://github.com/putgd/put.gd-evidence/blob/a48cad781dc01bdaeee0f2abb022765896188b67/records/2026-12-03-album-page-2298/README.md), an S3 album opened in Chromium.
 
 ## The draft
 
@@ -746,7 +746,7 @@ entry.
 - After an add, the new rows are marked for a moment and the status says "Added 3 items (7 total)."
   with **Replace the earlier 4**, which removes the rows that were there before the add.
 
-![History: three selected items with Share as one page (now Make an album) in the selection's actions](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/01-after-history-selection.png)
+![History: three selected items with Share as one page (now Make an album) in the selection's actions](https://raw.githubusercontent.com/putgd/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/01-after-history-selection.png)
 
 ### The window, top to bottom
 
@@ -863,7 +863,7 @@ button and says "Shared again as a new album".
   local copy.
 - History's pager says "Items 51–100 of 236", because "Page 2 of 5" would read like a put.gd page.
 
-![A shared page in History, with its items and captions in the details](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/04-history-page-details.png)
+![A shared page in History, with its items and captions in the details](https://raw.githubusercontent.com/putgd/put.gd-evidence/08674cce5e909e37ca713a4f1f779de6a5d55714/records/2026-12-01-share-as-one-page-2217/pictures/04-history-page-details.png)
 
 ## Agents: session methods, CLI and MCP
 

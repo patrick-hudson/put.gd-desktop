@@ -126,7 +126,7 @@ LayerShellRegionOverlay::~LayerShellRegionOverlay(){
 }
 void LayerShellRegionOverlay::start(){
 #ifndef PUTGD_NATIVE_REGION
- cancel({"region_unavailable",putgd::strings::platform::layer_shell_region_overlay::build_has_no_region_selector(),{}});return;
+ cancel({"region_unavailable",putgd::strings::platform::failure::region_selector_missing(),{}});return;
 #else
  connect(qGuiApp,&QGuiApplication::screenAdded,this,[this]{cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::display_changed_during_region_selection(),{}});});connect(qGuiApp,&QGuiApplication::screenRemoved,this,[this]{cancel({"display_changed",putgd::strings::platform::layer_shell_region_overlay::display_changed_during_region_selection(),{}});});
  keyboardScreen_=0;for(int i=0;i<frames_.size();++i)if(frames_[i].logicalRect.contains(QCursor::pos()))keyboardScreen_=i;

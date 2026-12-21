@@ -214,7 +214,7 @@ against the receipt and makes the release public. A stable release becomes
 Latest. Confirm it:
 
 ```sh
-gh api repos/patrick-hudson/put.gd-desktop/releases/latest --jq .tag_name
+gh api repos/putgd/put.gd-desktop/releases/latest --jq .tag_name
 ```
 
 ## 6. Sign the stable repositories
@@ -278,7 +278,7 @@ build the promotion by hand:
    import promote
    git = promote.git
    promote.git = lambda root, *a, **k: '' if a[0] == 'fetch' else git(root, *a, **k)
-   plan = promote.plan(Path('.'), remote='pin', repository='patrick-hudson/put.gd-desktop',
+   plan = promote.plan(Path('.'), remote='pin', repository='putgd/put.gd-desktop',
                       released=promote.changelog.released_tags)
    if plan['changelog'] is None:
        sys.exit('CHANGELOG.md already has an [Unreleased] section')

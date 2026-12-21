@@ -30,7 +30,8 @@ public:
     // lost with by "lost": auto-scroll gave up there and handed the page back.
     void setState(const QString& state, const QString& by = QString());
     // paused, and why: "pointer" (the user moved the mouse), "scrolled" (the
-    // user scrolled), "no_movement" (nothing scrolled under the wheel), "lost"
+    // user scrolled), "pointer_unavailable" (position unknown),
+    // "no_movement" (nothing scrolled under the wheel), "lost"
     // (auto-scroll gave up lost, and the user has found the page again).
     void setPaused(const QString& by);
     QString state() const { return state_; }
@@ -43,6 +44,11 @@ public:
     void setFinishKey(const QString& key);
     // The height as the bar writes it: "12,340 px".
     static QString heightText(int rows);
+    // Whether Auto-scroll can be turned on or off in this state. Lost with
+    // auto-scroll off, turning it on does nothing (the session refuses to
+    // scroll away from a page it lost), so the button is off until the page
+    // is found (#2708).
+    static bool autoScrollAvailable(const QString& state, bool autoOn);
     // The words the bar shows for a state: {label, hint}.
     static QStringList words(const QString& state, const QString& pausedBy, const QString& finishKey);
 signals:

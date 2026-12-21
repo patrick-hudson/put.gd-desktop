@@ -420,6 +420,14 @@ QStringList readableDirectories(const QStringList& languageDirectories){
  // cpuinfo, #2364); landlock() grants fsReadFile only for regular files.
  QStringList out{QStringLiteral("/usr/lib"),QStringLiteral("/usr/lib64"),QStringLiteral("/lib"),QStringLiteral("/lib64"),
                  QStringLiteral("/proc/self"),QStringLiteral("/proc/cpuinfo"),QStringLiteral("/sys/devices/system/cpu")};
+#ifdef PUTGD_OCR_RUNTIME_LIBDIRS
+ // ONNX Runtime loads after confinement. A split package can give its
+ // library directories at build time without granting the whole store.
+ const auto home=homeDirectory();
+ for(const auto& path:QStringLiteral(PUTGD_OCR_RUNTIME_LIBDIRS).split(QLatin1Char(':'),Qt::SkipEmptyParts)){
+  if(path.endsWith(QLatin1String("/lib"))&&resolvedPath(path)==path&&!coversHome(path,home))out.append(path);
+ }
+#endif
  for(const auto& d:prefixDirectories())if(!out.contains(d))out.append(d);
  for(const auto& d:safeLanguageDirectories(languageDirectories))if(!out.contains(d))out.append(d);
  return out;

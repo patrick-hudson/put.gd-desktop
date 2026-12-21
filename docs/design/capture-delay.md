@@ -1,6 +1,6 @@
 # Capture monitor, delayed capture and Repeat last region
 
-Three capture additions from [#1363](https://github.com/patrick-hudson/put.gd-desktop/issues/1363).
+Three capture additions from [#1363](https://github.com/putgd/put.gd-desktop/issues/1363).
 Each one is native on every desktop adapter; no portal picker stands in for any of them.
 
 | Addition | What it does | How it is started |

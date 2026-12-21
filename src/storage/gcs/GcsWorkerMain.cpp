@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 // putgd-gcs-worker: one Google Cloud Storage JSON API v1 request per process (#2339).
 //
 // The resident writes one request line on stdin: {schemaVersion:1, method, destination,
@@ -636,9 +637,7 @@ private:
         const auto metageneration = gcsObj["metageneration"].toString();
         const auto returnedName = gcsObj["name"].toString();
         if (generation.isEmpty() || metageneration.isEmpty() || returnedName != key) {
-            error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the(),
-                     {{"requestStage", QStringLiteral("verify")}}};
+            error = recoveryError(QStringLiteral("gcs_upload_unconfirmed"), putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the(), strings::storage::recovery::check_before_resending(), {{"requestStage", QStringLiteral("verify")}});
             return std::nullopt;
         }
         bool sizeOk = false;
@@ -652,7 +651,7 @@ private:
         const auto md5Hash = gcsObj["md5Hash"].toString();
         if (!expectedMd5Base64.isEmpty() && !md5Hash.isEmpty() && md5Hash.toLatin1() != expectedMd5Base64) {
             error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     putgd::strings::storage::gcs_worker_main::google_cloud_storage_reported_a_2(),
+                     putgd::strings::storage::gcs_worker_main::md5_mismatch(),
                      {{"requestStage", QStringLiteral("verify")}}};
             return std::nullopt;
         }
@@ -754,7 +753,7 @@ private:
         const auto key = objectName(settings(), request_["candidate"].toString());
         if (!validObjectName(key)) {
             error = {QStringLiteral("gcs_name_invalid"),
-                     putgd::strings::storage::gcs_worker_main::the_file_name_is_invalid_2(), {}};
+                     putgd::strings::storage::gcs_worker_main::invalid_object_name(), {}};
             return {};
         }
         const auto precondition = buildPreconditionQuery(condition, reference, concurrencyToken, error);
@@ -826,9 +825,7 @@ private:
                                            true);
             if (r.ok()) {
                 if (r.json["generation"].toString().isEmpty()) {
-                    error = {QStringLiteral("gcs_upload_unconfirmed"),
-                             putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the_2(),
-                             {{"requestStage", QStringLiteral("upload")}}};
+                    error = recoveryError(QStringLiteral("gcs_upload_unconfirmed"), putgd::strings::storage::gcs_worker_main::missing_generation(), strings::storage::recovery::check_before_resending(), {{"requestStage", QStringLiteral("upload")}});
                     uncertain = true;
                     return {};
                 }
@@ -906,9 +903,7 @@ private:
                 return *live;
             }
             uncertain = true;
-            error = {QStringLiteral("gcs_upload_unconfirmed"),
-                     putgd::strings::storage::gcs_worker_main::google_cloud_storage_accepted_the_3(),
-                     {{"requestStage", stage}}};
+            error = recoveryError(QStringLiteral("gcs_upload_unconfirmed"), putgd::strings::storage::gcs_worker_main::incomplete_upload_reply(), strings::storage::recovery::check_before_resending(), {{"requestStage", stage}});
             return {};
         };
 
@@ -935,7 +930,7 @@ private:
                     }
                     if (rangeStatus == RangeParseStatus::OutOfRange) {
                         error = {QStringLiteral("gcs_protocol"),
-                                 putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_2(),
+                                 putgd::strings::storage::gcs_worker_main::invalid_resume_range(),
                                  {{"requestStage", QStringLiteral("resumable_probe")}}};
                         return {};
                     }
@@ -1045,12 +1040,12 @@ private:
                 const auto rangeStatus = parseConfirmedOffset(r.range, qMin(offset + len, artifact.bytes), confirmed);
                 if (rangeStatus == RangeParseStatus::Malformed) {
                     return failAndAbort({QStringLiteral("gcs_protocol"),
-                                         putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_3(),
+                                         putgd::strings::storage::gcs_worker_main::unreadable_upload_range(),
                                          {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
                 }
                 if (rangeStatus == RangeParseStatus::OutOfRange) {
                     return failAndAbort({QStringLiteral("gcs_protocol"),
-                                         putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_4(),
+                                         putgd::strings::storage::gcs_worker_main::upload_offset_range(),
                                          {{"requestStage", QStringLiteral("resumable_chunk")}}}, true);
                 }
                 if (confirmed <= offset) {
@@ -1108,12 +1103,12 @@ private:
                         const auto rangeStatus = parseConfirmedOffset(probe.range, qMin(offset + len, artifact.bytes), confirmed);
                         if (rangeStatus == RangeParseStatus::Malformed) {
                             return failAndAbort({QStringLiteral("gcs_protocol"),
-                                                 putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_5(),
+                                                 putgd::strings::storage::gcs_worker_main::unreadable_recovery_range(),
                                                  {{"requestStage", QStringLiteral("resumable_probe")}}}, true);
                         }
                         if (rangeStatus == RangeParseStatus::OutOfRange) {
                             return failAndAbort({QStringLiteral("gcs_protocol"),
-                                                 putgd::strings::storage::gcs_worker_main::google_cloud_storage_returned_an_6(),
+                                                 putgd::strings::storage::gcs_worker_main::recovery_offset_range(),
                                                  {{"requestStage", QStringLiteral("resumable_probe")}}}, true);
                         }
                         offset = confirmed;

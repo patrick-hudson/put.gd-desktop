@@ -4,7 +4,7 @@
 
 ## AppImage Wayland window icons — 2026-10-19
 
-The [Wayland window icon receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-wayland-icons.md)
+The [Wayland window icon receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-wayland-icons.md)
 records #101 (issue #88): candidate CI AppImage `930d228`, sha256 `98bba655…`,
 against nightly `9042776`. Both ran from the image with nothing installed.
 

@@ -87,7 +87,7 @@ struct WaylandOutputs::Impl:QObject {
   else if(!manager)nextError=putgd::strings::platform::wayland_outputs::compositor_lacks_named_xdg_output();
   else if(!unsupportedOutputs.isEmpty())nextError=putgd::strings::platform::wayland_outputs::compositor_output_protocol_lacks_wl();
   else if((!overflowOutputs.isEmpty()||overflowUntracked))nextError=putgd::strings::platform::wayland_outputs::more_than_16_monitors_are();
-  else if(outputs.isEmpty())nextError=putgd::strings::platform::wayland_outputs::waiting_compositor_outputs();
+  else if(outputs.isEmpty())nextError=putgd::strings::platform::failure::waiting_for_outputs();
   else for(const auto* output:std::as_const(outputs)){
    if(output->invalid){nextError=putgd::strings::platform::wayland_outputs::compositor_output_metadata_is_invalid();break;}
    if(!output->coherent){nextError=managerVersion<3?putgd::strings::platform::wayland_outputs::waiting_fresh_native_logical_output():putgd::strings::platform::wayland_outputs::waiting_a_completed_compositor_output();break;}

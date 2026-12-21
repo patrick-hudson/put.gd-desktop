@@ -6,7 +6,7 @@
 
 The [Proton register](../proton-drive-release-gates.md) credits the merged integration
 and the source-specific P1 recovery/recipient, P2 resource and P3 source/rebuild
-receipts. The [final P4/P6 receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-15-proton-p4-p6-acceptance.md) records the actual packaged
+receipts. The [final P4/P6 receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-15-proton-p4-p6-acceptance.md) records the actual packaged
 experimental Proton candidate `a5112bc`: source publication/extracted production
 rebuild, package inventories, Cinnamon-first functional/memory acceptance then
 GNOME/KDE, Fedora/AppImage smoke checks and secure test-session cleanup. P5 credits

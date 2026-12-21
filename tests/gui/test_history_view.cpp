@@ -13,6 +13,7 @@
 #include <QDialog>
 #include <QCheckBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QMenu>
 #include <QPlainTextEdit>
@@ -24,6 +25,7 @@
 #include "ui/HistoryDrag.h"
 #include "ui/ViewState.h"
 #include "ui/HistoryModel.h"
+#include "core/Recovery.h"
 #include "ui/HistoryWindow.h"
 #include "ui/Ui.h"
 #include "putgd/strings/history.h"
@@ -55,6 +57,70 @@ class HistoryGui:public QObject {
  static QDialog* deletionDialog(){for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog->isVisible()&&dialog->objectName()=="confirmAction"&&dialog->windowTitle()=="Delete from destination — put.gd")return dialog;return nullptr;}
  static void selectRow(QListView* view,int row){view->selectionModel()->select(view->model()->index(row,0),QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);view->setCurrentIndex(view->model()->index(row,0));}
 private slots:
+ // A file that moves after selection is refused by page.addToDraft. Keep its
+ // machine-readable reason in the reply, but explain it in the History notice.
+ void albumNoticeExplainsMissingLocalCopy(){
+  QTemporaryDir d;
+  SettingsService settings(d.filePath("config.json"));
+  QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  const auto path=d.filePath("sample.png");
+  QImage image(64,64,QImage::Format_RGB32);image.fill(Qt::blue);
+  QVERIFY(image.save(path));
+  {
+   HistoryStore ledger(operations.databasePath());
+   Operation op;op.id="sample";op.action="region";op.settings=settings.snapshot();
+   op.created=QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+   op.restore(OperationState::Completed);
+   OperationItem item;auto& file=item.artifact;
+   file.id="sample-file";file.name="sample.png";file.mime="image/png";file.category="images";
+   item.uploadStatus="local_only";item.local.status="saved";item.local.path=path;
+   QFile original(path);QVERIFY(original.open(QIODevice::ReadOnly));file.bytes=original.size();
+   file.sha256=QString::fromLatin1(QCryptographicHash::hash(original.readAll(),QCryptographicHash::Sha256).toHex());
+   op.items.append(item);QVERIFY(!ledger.saveOperation(op));
+  }
+  HistoryService history(operations);PageService pages(operations);
+  UiSessionFixture fixture(settings,operations,history);fixture.server.setPageService(&pages);
+  HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");
+  auto* notice=view.findChild<QLabel*>("historyErrorNoticeText");
+  QVERIFY(list&&notice);
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  selectRow(list,0);
+  PUTGD_TRY_VERIFY(view.historyState()["pageShare"].toObject()["action"].toObject()["enabled"].toBool());
+  QVERIFY(QFile::rename(path,d.filePath("moved.png")));
+  QJsonObject result;
+  view.command({{"action","sharePage"}},[&](Error error,QJsonObject state){
+   QVERIFY(!error);result=state["pageAdd"].toObject();
+  });
+  PUTGD_TRY_VERIFY(!result.isEmpty());
+  QCOMPARE(result["leftOut"].toArray().size(),1);
+  QCOMPARE(result["leftOut"].toArray().first().toObject()["reason"].toString(),QString("local_moved"));
+  // The notice shows in History's floating feedback layer, which places and
+  // shows itself on the next event-loop turn (Ui::floatingFeedback), so the
+  // reply can arrive before the banner is on screen.
+  QVERIFY(!view.historyState()["errorNotice"].toObject().isEmpty());
+  PUTGD_TRY_VERIFY(notice->isVisible());
+  QCOMPARE(notice->text(),QString("Nothing to add. sample.png (local copy moved or changed)."));
+ }
+ void errorFactsKeepOpaqueMessagesAndSeparateAlbumAdvice(){
+  const auto reason=QStringLiteral("Item (a. Select Edit page b, so c.png) changed! Try again.");
+  const auto step=QStringLiteral("Recommencez ici !");
+  auto error=recoveryError("page_item_changed",reason,step);
+  QJsonObject row{{"operationId","op"},{"page",QJsonObject{}},{"uploadStatus","failed"},
+                  {"records",QJsonArray{QJsonObject{}}},{"error",error.toJson()}};
+  const auto displayed=[&]{return HistoryModel::statusFacts(row,{},HistoryModel::Presentation::Row);};
+  QCOMPARE(displayed().value(1).text,reason);
+  QCOMPARE(HistoryModel::statusFacts(row).value(1).text,reason+" "+step);
+  error.details={};row["error"]=error.toJson();
+  QCOMPARE(displayed().value(1).text,error.message);
+  row.remove("page");
+  QCOMPARE(displayed().value(1).text,error.message);
+  error.message=HistoryModel::failureLabel(row);row["error"]=error.toJson();
+  QCOMPARE(displayed().size(),1);
+ }
  void feedbackDoesNotMoveTheWorkArea(){
   QWidget area;
   area.resize(720,460);
@@ -308,6 +374,48 @@ private slots:
  // shared. Without it the cancelled page offers no way back, and its items must be found and added again by hand.
  // Council 2026-12-02: an untitled album is named by its item count. Albums shared before the rename say "Page · N
  // items": both prefixes are untitled, so an old row never reads as a title the user typed, and shows as an album.
+ // #2691: copying a link reloads the selected file. A paint before the reply
+ // must still have the link and actions, even if the preview is already cached.
+ void copyLinkKeepsDetailsWhileRefreshing(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));
+  QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  Operation op;op.id="capture";op.created="2020-01-01T00:00:00.000Z";
+  op.restore(OperationState::Completed);op.settings=settings.snapshot();
+  OperationItem item;auto& file=item.artifact;
+  file.id="image";file.name="image.png";file.mime="image/png";file.category="images";
+  file.previewPath=d.filePath(file.name);
+  QImage image(320,180,QImage::Format_RGB32);image.fill(Qt::blue);QVERIFY(image.save(file.previewPath));
+  item.uploadStatus="uploaded";item.receipt.directUrl="https://example.invalid/image.png";
+  op.items.append(item);
+  {HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");
+  auto* copy=view.findChild<QPushButton*>("copyHistoryLink");
+  auto* link=view.findChild<QLineEdit*>("historyLink");
+  auto* preview=view.findChild<QLabel*>("historyPreview");
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  selectRow(list,0);
+  PUTGD_TRY_VERIFY(copy->isVisible()&&copy->isEnabled()&&!preview->pixmap().isNull());
+  QCOMPARE(link->text(),item.receipt.directUrl);
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="history.detail";};
+  QTest::mouseClick(copy,Qt::LeftButton);
+  PUTGD_TRY_COMPARE(source.copies,1);
+  PUTGD_TRY_VERIFY(!fixture.client.held.isEmpty());
+  QVERIFY(copy->isVisible()&&link->isVisible());
+  QCOMPARE(link->text(),item.receipt.directUrl);
+  QVERIFY(!preview->pixmap().isNull());
+  op.items.first().receipt.directUrl="https://example.invalid/updated.png";
+  {HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.saveOperation(op));}
+  fixture.client.hold={};
+  while(!fixture.client.held.isEmpty())QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(link->text(),op.items.first().receipt.directUrl);
+  QCOMPARE(list->currentIndex().row(),0);
+  QVERIFY(copy->isVisible()&&copy->isEnabled()&&!preview->pixmap().isNull());
+ }
  void offlineSearchUsesOriginalReceiptsAndRemovedLinksAreDisabled() {
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
   {HistoryStore ledger(operations.databasePath());Operation op;op.id="synthetic-operation";op.created="2020-01-01T00:00:00.000Z";op.restore(OperationState::Completed);op.settings=settings.snapshot();OperationItem item;item.artifact.id="old-item";item.artifact.name="old-image.png";item.artifact.mime="image/png";item.artifact.category="images";item.uploadStatus="uploaded";item.remoteStatus="removed";item.receipt.directUrl="https://example.invalid/original.png";op.items.append(item);QVERIFY(!ledger.saveOperation(op));}

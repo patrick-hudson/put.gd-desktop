@@ -4,7 +4,7 @@
 
 ## X11 editor window refusal — 2026-10-19
 
-The [X11 editor refusal receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-x11-editor-refusal.md)
+The [X11 editor refusal receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-x11-editor-refusal.md)
 records #106 (issue #103, the X11 half). The candidate was `85d04f0`, packaged by
 manual CI run 39266644046: the Ubuntu 26.04 DEB (sha256 `0b8aa778…`) and the
 AppImage (sha256 `d14dc770…`).

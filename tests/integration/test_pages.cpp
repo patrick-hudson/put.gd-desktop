@@ -173,6 +173,10 @@ private slots:
   const auto op=f.wait(id);
   QCOMPARE(op.stateName(),QString("failed"));QCOMPARE(op.error.code,QString("page_item_changed"));
   QVERIFY2(op.error.message.contains("Item 2 (clip.png)"),qPrintable(op.error.message));
+  const auto recovery=op.error.details.value("recovery").toObject();
+  QCOMPARE(recovery.value("reason").toString(),QString("Item 2 (clip.png) changed after you selected Share, so the upload didn't start."));
+  QCOMPARE(recovery.value("nextStep").toString(),QString("Select Edit album to fix it."));
+  QCOMPARE(op.error.message,recovery.value("reason").toString()+" "+recovery.value("nextStep").toString());
   QCOMPARE(f.provider->count(),before);
  }
  // Retry sends the page that was built, byte for byte, and never builds it again: a source changed since

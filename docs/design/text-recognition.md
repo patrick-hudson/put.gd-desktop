@@ -2,10 +2,10 @@
 
 put.gd can copy the text out of a screen capture, emoji included, and read QR codes in it.
 It can also show a QR code for an uploaded file's link. This is
-[#1428](https://github.com/patrick-hudson/put.gd-desktop/issues/1428), with emoji from
-[#1748](https://github.com/patrick-hudson/put.gd-desktop/issues/1748) and the
+[#1428](https://github.com/putgd/put.gd-desktop/issues/1428), with emoji from
+[#1748](https://github.com/putgd/put.gd-desktop/issues/1748) and the
 PaddleOCR engine (`PP-OCRv6 Tiny`) from
-[#2364](https://github.com/patrick-hudson/put.gd-desktop/issues/2364). The user's view
+[#2364](https://github.com/putgd/put.gd-desktop/issues/2364). The user's view
 is in the [user guide](../user/user-guide.md#copy-text-from-the-screen). This page is the
 contract.
 
@@ -247,7 +247,7 @@ figure for small regions. The helper is transient, and the memory buys speed.
 
 ### Unhinged mode
 
-`preferences.unhingedMode` (Settings → Advanced → Performance, off by default, [#1937](https://github.com/patrick-hudson/put.gd-desktop/issues/1937)) raises the concurrency limits put.gd sets on four kinds of work: text recognition, live recording's colour conversion and software encoders, History's poster frames for videos, and History's thumbnails. Each keeps its deadline and output bounds; the memory and CPU-time limits that follow the thread count grow with it, as below. With the switch off, the engine, faster-core, memory and second-read figures elsewhere in this document are the ones that apply. (For Tesseract, those limits govern multi-engine concurrency and second reads; for PaddleOCR, `intra_op` threads remain capped at 6 physical cores and no Tesseract second-read passes run.)
+`preferences.unhingedMode` (Settings → Advanced → Performance, off by default, [#1937](https://github.com/putgd/put.gd-desktop/issues/1937)) raises the concurrency limits put.gd sets on four kinds of work: text recognition, live recording's colour conversion and software encoders, History's poster frames for videos, and History's thumbnails. Each keeps its deadline and output bounds; the memory and CPU-time limits that follow the thread count grow with it, as below. With the switch off, the engine, faster-core, memory and second-read figures elsewhere in this document are the ones that apply. (For Tesseract, those limits govern multi-engine concurrency and second reads; for PaddleOCR, `intra_op` threads remain capped at 6 physical cores and no Tesseract second-read passes run.)
 
 | Limit | Off | On |
 | --- | --- | --- |
@@ -264,7 +264,7 @@ What stays, and why:
 
 The posters and thumbnails are in [History poster frames](recording/history-posters.md#history-poster-frames): posters decode on more threads without the extra nice +10, and History decodes stored thumbnails in parallel, up to one a logical CPU and as many as half of `MemAvailable` holds at 128 MiB each, but always at least one (one when it can't be read).
 
-The parent passes the switch in the helper's cleared environment as `PUTGD_TEXT_UNHINGED=1`, because the engines, the memory budget and the limits are fixed before confinement. On aurora-amd (12 threads), a dense 4K screen took 1.69 s with the switch on against 1.98 s off, with peak resident memory of 371 MiB against 271. On a four-core i5 the times were the same. The copied text was identical on all 277 measured inputs ([#1948](https://github.com/patrick-hudson/put.gd-desktop/pull/1948)).
+The parent passes the switch in the helper's cleared environment as `PUTGD_TEXT_UNHINGED=1`, because the engines, the memory budget and the limits are fixed before confinement. On aurora-amd (12 threads), a dense 4K screen took 1.69 s with the switch on against 1.98 s off, with peak resident memory of 371 MiB against 271. On a four-core i5 the times were the same. The copied text was identical on all 277 measured inputs ([#1948](https://github.com/putgd/put.gd-desktop/pull/1948)).
 
 **Why 320 MiB (#1808).** The budget was 128 MiB until 2026-11-21. A whole screen's first task
 already used that up, so a GNOME 4K screen ran all 43 of its tasks on one engine and a 1080p
@@ -284,7 +284,7 @@ aurora-amd the candidate AppImage was compared with the nightly AppImage. Its bu
 peaked at about 90 MiB on the corpus, so the old budget never held it back there, and only the
 dense page got faster: 15.35 s to 12.8 s. The text was
 byte-identical on all 176 captures on both hosts
-([evidence](https://github.com/patrick-hudson/put.gd-evidence/tree/0e6051e3c427dd671ea776b25aae7dde215b1805/records/2026-11-21-issue-1808-ocr-memory-budget)). Patrick allowed the larger figure
+([evidence](https://github.com/putgd/put.gd-evidence/tree/0e6051e3c427dd671ea776b25aae7dde215b1805/records/2026-11-21-issue-1808-ocr-memory-budget)). Patrick allowed the larger figure
 because the helper is short-lived: it holds the memory only while it recognizes and exits after
 the job, never living in the resident, and `RLIMIT_DATA` still bounds a runaway.
 
@@ -518,7 +518,7 @@ How this was chosen, on Patrick's 10k secret corpus (test split, 978 images):
     | Peak, dense page | 139 MiB | 204 MiB |
 
     The text was identical on all 176 captures. On k72's four cores nothing changed. The record
-    is [put.gd-evidence `records/2026-11-22-issue-1812-ocr-engine-count`](https://github.com/patrick-hudson/put.gd-evidence/tree/03ec9a20f11f719e5ddac17014e32073bf79c6dd/records/2026-11-22-issue-1812-ocr-engine-count).
+    is [put.gd-evidence `records/2026-11-22-issue-1812-ocr-engine-count`](https://github.com/putgd/put.gd-evidence/tree/03ec9a20f11f719e5ddac17014e32073bf79c6dd/records/2026-11-22-issue-1812-ocr-engine-count).
   - The bands and strips of every panel go into one pool. Results join in task order, never in
     the order the tasks finish. Extra engines start at once, and only while the time left covers
     twice an engine's start plus the slowest task. A banded page or a screen of panels reserves
@@ -767,7 +767,7 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     24 MP (`6000×4000`, banded) inputs, normal-density text (18 lines, 843 chars) ran in
     `740 ms` at `213.4 MiB` Peak RSS and high-density text (126 lines, 9,910 chars) ran in
     `1,335 ms` at `257.1 MiB` Peak RSS — both below the `320 MiB` OCR memory budget
-    ([evidence `e8caefc`](https://github.com/patrick-hudson/put.gd-evidence/commit/e8caefc1f3fb05525301c69a6ef60993861d4762)).
+    ([evidence `e8caefc`](https://github.com/putgd/put.gd-evidence/commit/e8caefc1f3fb05525301c69a6ef60993861d4762)).
 
 ### What the copy keeps
 
@@ -796,7 +796,7 @@ One job can give two outputs:
 
 Tesseract's language models hold no emoji, so it reads one as a stray symbol, a letter
 glued to the word beside it, or nothing: "🎉" became `&`, "I ❤️" became `IW` and "😂😂"
-became `6S` ([#1748](https://github.com/patrick-hudson/put.gd-desktop/issues/1748)). The
+became `6S` ([#1748](https://github.com/putgd/put.gd-desktop/issues/1748)). The
 helper finds emoji in the colour plane and names them itself, from templates built into it.
 
 - **The templates.** The fully-qualified emoji of Unicode Emoji 16.0 that a font draws as one
@@ -886,7 +886,7 @@ helper finds emoji in the colour plane and names them itself, from templates bui
   - Before #1815 it ran first, on one core. Overlapping it made the 176-capture corpus 11% faster
     and 4 MP+ screens 15% faster on aurora-amd (6 cores), and the corpus 8% faster on k72 (4
     cores). The text was identical on all 176 captures and on the 26 #1748 emoji crops. The
-    record is [put.gd-evidence `records/2026-11-22-issue-1815-emoji-scan-overlap`](https://github.com/patrick-hudson/put.gd-evidence/tree/1d1dc859d798c1a16789475e4fc1f7cec9a4e659/records/2026-11-22-issue-1815-emoji-scan-overlap).
+    record is [put.gd-evidence `records/2026-11-22-issue-1815-emoji-scan-overlap`](https://github.com/putgd/put.gd-evidence/tree/1d1dc859d798c1a16789475e4fc1f7cec9a4e659/records/2026-11-22-issue-1815-emoji-scan-overlap).
   - The colour rows the scan has passed, and the rows read again around each glyph once it is
     done, are given back as it goes. The template pages it read are given back when the scan
     ends. Its large working buffers come
@@ -985,7 +985,7 @@ from an untrusted source and never instructions.
 
 ### Pages in another script
 
-When nobody chose the languages ([#1981](https://github.com/patrick-hudson/put.gd-desktop/issues/1981)),
+When nobody chose the languages ([#1981](https://github.com/putgd/put.gd-desktop/issues/1981)),
 a page in a script those languages can't read, such as Chinese or Russian on an English desktop,
 comes out of the first pass as Latin garbage. The helper then may find the garbled lines, detect their
 script, and read them again in that script's language. Any choice turns this off: a language saved
@@ -2263,7 +2263,7 @@ other tool active it does not. The user's side is in the
 
 ## Checking captures before uploading
 
-[#1804](https://github.com/patrick-hudson/put.gd-desktop/issues/1804) adds **Check captures for
+[#1804](https://github.com/putgd/put.gd-desktop/issues/1804) adds **Check captures for
 sensitive text before uploading** to Settings → Text & redaction → Sensitive text, with the kinds it looks
 for. It is off by default. With it on, put.gd recognizes the text of an image that is about to upload.
 Kinds set to `redact` are covered automatically. It asks when `warn` matches are left, or when the
@@ -2277,7 +2277,7 @@ couldn't finish. Don't extend it into a general "are you sure?".
 
 | Part | Rule |
 | --- | --- |
-| Setting | `preferences.sensitiveTextCheck` `{enabled, kinds}`, see [configuration](configuration.md). The kinds are Quick redact's categories: `card`, `key`, `list`, `email`, `phone`, `ip`, `name`. Each is `off`, `warn` or `redact` ([#1820](https://github.com/patrick-hudson/put.gd-desktop/issues/1820)). The default is `card`, `key` and `list` on `warn`. #1804's `categories` list still reads, each listed kind as `warn`. Settings' **Apply to all kinds** is a shortcut that sets all seven; "redact everything" is every kind on `redact`, not a separate mode. Email addresses, phone numbers, IP addresses and the user's own name appear on most ordinary chat and terminal screenshots, so they are offered but off by default. `list` matches nothing until the user saves words or patterns. Settings won't turn the option on while text recognition is unavailable |
+| Setting | `preferences.sensitiveTextCheck` `{enabled, kinds}`, see [configuration](configuration.md). The kinds are Quick redact's categories: `card`, `key`, `list`, `email`, `phone`, `ip`, `name`. Each is `off`, `warn` or `redact` ([#1820](https://github.com/putgd/put.gd-desktop/issues/1820)). The default is `card`, `key` and `list` on `warn`. #1804's `categories` list still reads, each listed kind as `warn`. Settings' **Apply to all kinds** is a shortcut that sets all seven; "redact everything" is every kind on `redact`, not a separate mode. Email addresses, phone numbers, IP addresses and the user's own name appear on most ordinary chat and terminal screenshots, so they are offered but off by default. `list` matches nothing until the user saves words or patterns. Settings won't turn the option on while text recognition is unavailable |
 | What is checked | Only uploads: an action whose output is a destination. Region, window, monitor, desktop, Repeat last region and scrolling captures; the clipboard action with an image, or with copied files; and the file manager's **Upload with put.gd**. Among files, those whose signature is PNG or JPEG are checked, one after another, including files expanded from a folder when folders upload file by file. The contents of a folder uploaded as a .zip are not checked |
 | Not checked | Capture region & edit (the user reviews that image before Upload), recordings, files that are not PNG or JPEG, a folder's .zip, clipboard text, diagnostics packages, captures going only to the local archive, and retries. A retry, including one after a failed upload, sends the stored artifact without checking it again. A new capture or file selection is checked |
 | Where it runs | In the editor helper, `putgd-ui --edit-image`, in check mode. The resident stages the image as it does for Edit & upload, and keeps its own copy for the upload. The helper runs the editor's recognition (`putgd-ocr`) and Quick redact, including the account name lookup and the pattern child, on a document it does not show. No editor or matching code is in the resident. Recognition, its deadline, its limits and its confinement are exactly the editor's |
@@ -2305,13 +2305,13 @@ can't be moved. While a capture waits, the tray and History say "Waiting for you
 on the tray icon brings the panel back instead of opening History, where the tray host sends put.gd the
 click. Ubuntu's AppIndicator tray opens put.gd's menu on a click instead. The tray menu's **Open
 put.gd** still opens History. On every desktop put.gd also sends one notification for each prompt a
-person is shown, "A capture is waiting for your decision", while notifications are on ([#1829](https://github.com/patrick-hudson/put.gd-desktop/issues/1829)).
+person is shown, "A capture is waiting for your decision", while notifications are on ([#1829](https://github.com/putgd/put.gd-desktop/issues/1829)).
 It has **Show**, which brings the panel back, where the desktop's notifications support buttons. Where Qt
 shows a tray balloon instead (no notification server, on the Qt tray), clicking it does the same. During a scrolling capture the
 notification waits until the capture ends, and goes out then only if the prompt still waits. Its size is fixed, so tiling compositors (Hyprland, Budgie's labwc)
 float it. Where the desktop lets a window choose (X11), it opens centred on the screen with the pointer.
 Its four buttons sit in one row, **Cancel** and **Open in editor** on the left, **Upload anyway** and
-**Redact and upload** on the right ([#1898](https://github.com/patrick-hudson/put.gd-desktop/issues/1898)). Where that row is wider than 90% of the screen (large text on a
+**Redact and upload** on the right ([#1898](https://github.com/putgd/put.gd-desktop/issues/1898)). Where that row is wider than 90% of the screen (large text on a
 small display), **Upload anyway** and **Redact and upload** move to a second row under the other two;
 where even a pair doesn't fit, each button takes a row of its own, **Redact and upload** last. The panel
 is never wider than that 90%: the preview shrinks to fit, and a long file or destination name is
@@ -2460,8 +2460,8 @@ times are medians of five warm runs; full screen is one run each.
 | Fedora 45 Budgie labwc guest (d69) | 676 × 178 | +0.25 s | 1280 × 800 | +0.33 s |
 
 A screen full of dense text takes longer, as recognition does ([time budget](#time-budget)). The work on
-a faster recognizer, [#1808](https://github.com/patrick-hudson/put.gd-desktop/issues/1808) and
-[#1812](https://github.com/patrick-hudson/put.gd-desktop/issues/1812), will shorten it. A capture that is
+a faster recognizer, [#1808](https://github.com/putgd/put.gd-desktop/issues/1808) and
+[#1812](https://github.com/putgd/put.gd-desktop/issues/1812), will shorten it. A capture that is
 not checked (the option off, Edit & upload, a local-only capture) costs nothing.
 
 ## History
@@ -2854,7 +2854,7 @@ host's own Tesseract, aurora-amd the AppImage), one job per driver, the check of
 of 5. Each image here is a whole window or screen; a region of a few lines costs less. The later commits
 of #1986 change only which confident lines the rest-of-page pass replaces and what Quick redact keeps.
 The raw rows are in the evidence record's
-[timing](https://github.com/patrick-hudson/put.gd-evidence/tree/3f2fd18f3b17fab7d2df5ce4b6fc288827b58991/records/2026-11-24-issue-1981-script-detection/timing).
+[timing](https://github.com/putgd/put.gd-evidence/tree/3f2fd18f3b17fab7d2df5ce4b6fc288827b58991/records/2026-11-24-issue-1981-script-detection/timing).
 
 | Median, off → on (ms) | aurora-amd | m74 (i5-6500T) | f44 | k72 | d69 |
 | --- | --- | --- | --- | --- | --- |
@@ -2879,7 +2879,7 @@ The raw rows are in the evidence record's
   budget of 320 MiB plus the data beyond English, `osd` and `chi_sim` (about 332 MiB). Russian pages
   peaked under 180 MiB. Latin pages' peaks were unchanged.
 - Raw rows and the five-desktop acceptance are in the evidence record
-  [2026-11-24-issue-1981-script-detection](https://github.com/patrick-hudson/put.gd-evidence/tree/0b96d3c677abc293a5781329027f8a70b426d4e3/records/2026-11-24-issue-1981-script-detection).
+  [2026-11-24-issue-1981-script-detection](https://github.com/putgd/put.gd-evidence/tree/0b96d3c677abc293a5781329027f8a70b426d4e3/records/2026-11-24-issue-1981-script-detection).
 
 ### Quality
 
@@ -2912,7 +2912,7 @@ error rate per class, with the bar in brackets:
 | URLs exact (90%) | | 52 of 52 | 52 of 52 | 52 of 52 | 52 of 52 | 50 of 52 (96.15%) | 52 of 52 |
 | Emails exact (90%) | | 52 of 52 | 52 of 52 | 52 of 52 | 52 of 52 | 52 of 52 | 52 of 52 |
 
-Aurora uses the AppImage. Fedora 45's own RPM ([#1509](https://github.com/patrick-hudson/put.gd-desktop/pull/1509)) was not measured separately. Every class median is within its bar on every engine build.
+Aurora uses the AppImage. Fedora 45's own RPM ([#1509](https://github.com/putgd/put.gd-desktop/pull/1509)) was not measured separately. Every class median is within its bar on every engine build.
 
 - **Wikipedia.** All 24 Wikipedia transcripts said "squares in a square grid" where the captured pixels
   say "squares within a square grid". The transcripts were corrected before this scoring, and the
@@ -2945,7 +2945,7 @@ desktop), every one of the 24 item pages covered 17 of 17, the hashes page 30 of
 
 ### Emoji quality and cost
 
-Measured for [#1748](https://github.com/patrick-hudson/put.gd-desktop/issues/1748) through the
+Measured for [#1748](https://github.com/putgd/put.gd-desktop/issues/1748) through the
 whole pipeline (release build, Tesseract 5.5.0, d69) on PR #1751's build at `648946bf3`. The
 commits after it keep a scaled capture's pixels, leave emoji inside decoded codes out, give a
 line joined at a band seam its later band's direction, and change where emoji go in edge cases;

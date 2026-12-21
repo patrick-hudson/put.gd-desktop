@@ -52,6 +52,9 @@ C++20 was a choice I regret. I'd like to move to C++23 eventually.
 
 ## Install
 
+On **NixOS** (x86_64), [install the flake or set up the AppImage](docs/user/user-guide.md#install-on-nixos).
+Use the flake to update put.gd with your system or Nix profile.
+
 put.gd runs on x86_64 Linux. The installer picks the package for your distribution
 ([see where it runs](#where-it-runs)). A DEB or RPM is checked against the release
 checksums, then installed, and it adds the signed update repository. On Arch, pacman
@@ -80,7 +83,7 @@ Direct downloads (DEB, RPM, pacman and AppImage) are also on [app.put.gd](https:
 The guide covers [updating and switching between stable and nightly](https://app.put.gd/userguide/updating.html#switch-between-nightly-and-stable).
 A few desktops need one more thing:
 
-- **GNOME 50:** log out and back in [once](https://app.put.gd/userguide/desktops.html#gnome) when put.gd asks.
+- **GNOME 50 and 51:** log out and back in [once](https://app.put.gd/userguide/desktops.html#gnome) when put.gd asks.
 - **KDE Plasma on Ubuntu 24.04 (Wayland):** use the AppImage. The package there has no
   region selector.
 - **Budgie:** window capture needs labwc 0.20 or newer. With an older labwc, capture a
@@ -159,7 +162,7 @@ before you share.
 **Record your screen.** Record a region, window or screen as MP4 or WebM with system
 audio and your microphone, or as a silent GIF or animated WebP, with optional click
 highlights. Stopping opens a private review window where you trim the ends, cut out the
-middle, draw on the video, and redact or blur parts of the clip. Drag a drawing’s bar
+middle, draw on the video, and redact or blur parts of the clip. Drag a drawing's bar
 below the filmstrip to change when it appears.
 [Screen recording →](https://app.put.gd/userguide/record.html)
 
@@ -194,8 +197,8 @@ gives AI agents the same controls.
 
 | | |
 | --- | --- |
-| **Desktops** | [Cinnamon](https://app.put.gd/userguide/desktops.html#cinnamon), [GNOME 50](https://app.put.gd/userguide/desktops.html#gnome), [KDE Plasma](https://app.put.gd/userguide/desktops.html#kde-plasma), [Budgie](https://app.put.gd/userguide/desktops.html#budgie), [Hyprland](https://app.put.gd/userguide/desktops.html#hyprland) (tested on Omarchy) |
-| **Packages** | Signed `apt` repos for Ubuntu 24.04 and 26.04, Linux Mint 22 and Debian 13 (DEB). Signed `dnf` repos for Fedora 44 and 45 (RPM). Signed `pacman` repo for Arch and Arch-based distributions. Self-updating AppImage for any other distribution with glibc 2.39 or newer and FUSE. x86_64 only. |
+| **Desktops** | [Cinnamon](https://app.put.gd/userguide/desktops.html#cinnamon), [GNOME 50 and 51](https://app.put.gd/userguide/desktops.html#gnome), [KDE Plasma](https://app.put.gd/userguide/desktops.html#kde-plasma), [Budgie](https://app.put.gd/userguide/desktops.html#budgie), [Hyprland](https://app.put.gd/userguide/desktops.html#hyprland) (tested on Omarchy and NixOS) |
+| **Packages** | Signed `apt` repos for Ubuntu 24.04 and 26.04, Linux Mint 22 and Debian 13 (DEB). Signed `dnf` repos for Fedora 44 and 45 (RPM). Signed `pacman` repo for Arch and Arch-based distributions. Nix flake for NixOS. Self-updating AppImage for distributions with glibc 2.39 or newer and FUSE. x86_64 only. |
 | **Storage** | [Amazon S3 and S3-compatible servers](https://app.put.gd/userguide/destinations-s3.html#s3-compatible-services) (such as Garage), [Backblaze B2](https://app.put.gd/userguide/destinations-b2.html), [Cloudflare R2](https://app.put.gd/userguide/destinations-r2.html), [Google Cloud Storage](docs/user/gcs.md), [Nextcloud](https://app.put.gd/userguide/destinations-nextcloud.html#nextcloud), [Proton Drive](https://app.put.gd/userguide/destinations-proton.html) (experimental, links open a share page), [SFTP](https://app.put.gd/userguide/destinations-sftp.html) (using your OpenSSH client), [WebDAV](https://app.put.gd/userguide/destinations-nextcloud.html#webdav), and [custom HTTP uploaders](https://app.put.gd/userguide/destinations-custom.html) (ShareX `.sxcu`, tested with Zipline, Chibisafe and XBackBone) |
 
 [Your desktop](https://app.put.gd/userguide/desktops.html) says what put.gd can and can't do on each one.
@@ -218,10 +221,10 @@ gives AI agents the same controls.
 [Troubleshooting](https://app.put.gd/userguide/troubleshooting.html) ·
 [Build from source](docs/release/build.md) ·
 [Developer docs](docs/README.md) ·
-[Report a bug](https://github.com/patrick-hudson/put.gd-desktop/issues) ·
+[Report a bug](https://github.com/putgd/put.gd-desktop/issues) ·
 [MIT license](LICENSE)
 
-<sub>Screenshots from put.gd 26.1216.8695 in a Fedora 44 guest running GNOME 50.0 on Wayland.
+<sub>Screenshots from put.gd 26.1216.8709 in a Fedora 44 guest running GNOME 50.0 on Wayland.
 Demo footage from [Sintel](https://commons.wikimedia.org/wiki/File:Sintel_trailer-1080p.ogv)
 © copyright Blender Foundation | durian.blender.org,
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). NASA photos (public domain).</sub>

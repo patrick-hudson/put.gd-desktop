@@ -4,7 +4,7 @@
 
 ## Local S3 settings controls — 2026-10-16
 
-The [scoped receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-s3-settings-controls.md) records the
+The [scoped receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-s3-settings-controls.md) records the
 user-approved saved-secret reveal, visible connection-test progress/success,
 actionable sanitized S3 errors and synthetic regression checks. Current-candidate
 graphical and resident-memory acceptance remains pending; prior desktop evidence

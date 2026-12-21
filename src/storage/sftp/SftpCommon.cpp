@@ -167,7 +167,7 @@ QString problem(const QJsonObject& settings, const QString& field, bool forUse) 
     if (field == QLatin1String("server")) {
         if (!value.isString()) return putgd::strings::storage::sftp_common::enter_a_server_hostname_host();
         if (value.toString().isEmpty())
-            return forUse ? putgd::strings::storage::sftp_common::enter_a_server_hostname_host_2() : QString();
+            return forUse ? putgd::strings::storage::sftp_common::server_syntax() : QString();
         QString why;
         const auto address = parseServer(value.toString(), &why);
         if (!address) return why;

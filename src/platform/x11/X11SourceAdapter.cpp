@@ -20,7 +20,7 @@ Error selectionError(const X11Target& target,const QRectF& rectangle,const Resou
  const bool finite=std::isfinite(rectangle.x())&&std::isfinite(rectangle.y())&&std::isfinite(rectangle.width())&&std::isfinite(rectangle.height())&&std::isfinite(rectangle.right())&&std::isfinite(rectangle.bottom());
  if((target.action!="region"&&target.action!="repeat")||!finite||rectangle.isEmpty()||!bounds.contains(rectangle)||!std::isfinite(density)||density<=0)return {"capture_geometry",putgd::strings::platform::x11_source_adapter::invalid_region_selection(),{}};
  const auto width=std::ceil(rectangle.right()*density)-std::floor(rectangle.left()*density),height=std::ceil(rectangle.bottom()*density)-std::floor(rectangle.top()*density);
- if(!std::isfinite(width)||!std::isfinite(height)||width*height>std::min(limits.imagePixels,limits.imageBytes/4))return {"image_limit",putgd::strings::platform::x11_source_adapter::capture_exceeds_image_pixel_limit(),{}};
+ if(!std::isfinite(width)||!std::isfinite(height)||width*height>std::min(limits.imagePixels,limits.imageBytes/4))return {"image_limit",putgd::strings::platform::failure::pixel_limit(),{}};
  return {};
 }
 bool sameTarget(const X11Target& a,const X11Target& b){
@@ -58,7 +58,7 @@ QJsonObject X11SourceAdapter::capabilities()const {
 SourceAdapter::PreparedAcquisition X11SourceAdapter::prepareAcquisition(const QString& requested) {
  const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;
  QPointer<X11SourceAdapter> guard(this);
- if(action=="clipboard"){const auto revision=clipboard_.revision();return [guard,revision](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(guard)guard->clipboard_.acquire(limits,std::move(cb),revision);else cb({{},{"source_unavailable",putgd::strings::platform::x11_source_adapter::desktop_adapter_closed(),{}}});};}
+ if(action=="clipboard"){const auto revision=clipboard_.revision();return [guard,revision](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(guard)guard->clipboard_.acquire(limits,std::move(cb),revision);else cb({{},{"source_unavailable",putgd::strings::platform::failure::adapter_closed(),{}}});};}
  // Repeat last region (#1363): the remembered rectangle on an unchanged layout.
  Error error;auto target=capture_.freeze(action=="repeat"?QStringLiteral("region"):action,error);target.outcome=captureOutcome_;target.rememberRegion=!text;target.screenshotFirst=action=="region"&&regionScreenshotFirst_;
  target.delaySeconds=action=="region"&&!regionScreenshotFirst_?captureDelay_:0;
@@ -67,12 +67,12 @@ SourceAdapter::PreparedAcquisition X11SourceAdapter::prepareAcquisition(const QS
   else if(!sameLayout(lastRegion_->layout,target.layout))error=lastRegionLayoutChanged();
   else{target.action="repeat";target.logicalSelection=lastRegion_->rectangle;}
  }
- return [guard,target,error](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(error){cb({{},error});return;}if(guard)guard->capture(target,limits,std::move(cb));else cb({{},{"source_unavailable",putgd::strings::platform::x11_source_adapter::desktop_adapter_closed(),{}}});};
+ return [guard,target,error](const ResourceLimits& limits,std::function<void(PayloadResult)> cb){if(error){cb({{},error});return;}if(guard)guard->capture(target,limits,std::move(cb));else cb({{},{"source_unavailable",putgd::strings::platform::failure::adapter_closed(),{}}});};
 }
 void X11SourceAdapter::acquire(const QString& action,const ResourceLimits& limits,std::function<void(PayloadResult)> cb){prepareAcquisition(action)(limits,std::move(cb));}
 void X11SourceAdapter::acquireFrozen(const X11Target& target,const ResourceLimits& limits,std::function<void(PayloadResult)> callback){capture(target,limits,std::move(callback));}
 void X11SourceAdapter::capture(const X11Target& target,const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
- if(overlay_){cb({{},{"busy_selecting",putgd::strings::platform::x11_source_adapter::region_selection_is_already_active(),{}}});return;}
+ if(overlay_){cb({{},{"busy_selecting",putgd::strings::platform::failure::selection_active(),{}}});return;}
  qint64 pixels=0;for(const auto& frame:target.layout){const qint64 count=qint64(frame.nativeRect.width())*frame.nativeRect.height();if(count>limits.imagePixels-pixels){cb({{},{"image_limit",putgd::strings::platform::x11_source_adapter::the_combined_monitor_layout_exceeds(),{}}});return;}pixels+=count;}
  Error error;if(!capture_.unchanged(target,error)){cb({{},error});return;}
  if(target.action=="repeat"){acquireRepeatFrozen(target,limits,std::move(cb));return;}
@@ -88,7 +88,7 @@ void X11SourceAdapter::capture(const X11Target& target,const ResourceLimits& lim
  });
 }
 void X11SourceAdapter::acquireRepeatFrozen(const X11Target& target,const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
- if(overlay_){cb({{},{"busy_selecting",putgd::strings::platform::x11_source_adapter::region_selection_is_already_active(),{}}});return;}
+ if(overlay_){cb({{},{"busy_selecting",putgd::strings::platform::failure::selection_active(),{}}});return;}
  const auto error=selectionError(target,target.logicalSelection,limits);if(error){cb({{},error});return;}
  // The same path a selected region takes, with no selector to remove first.
  captureSelected(target,target.logicalSelection,limits,std::move(cb),generation_);
@@ -123,7 +123,7 @@ void X11SourceAdapter::countdown(int seconds,std::function<void(Error)> reply){
 void X11SourceAdapter::sessionLocked(std::function<void(bool)> reply){querySessionLocked(this,std::move(reply));}
 void X11SourceAdapter::selectRegionFrozen(const X11Target& target,const ResourceLimits& limits,std::function<void(RegionSelectionResult)> cb){
  if(target.action!="region"){cb({{},0,{"capture_target",putgd::strings::platform::x11_source_adapter::region_selection_a_region_target(),{}}});return;}
- if(overlay_){cb({{},0,{"busy_selecting",putgd::strings::platform::x11_source_adapter::region_selection_is_already_active(),{}}});return;}
+ if(overlay_){cb({{},0,{"busy_selecting",putgd::strings::platform::failure::selection_active(),{}}});return;}
  qint64 pixels=0;for(const auto& frame:target.layout){const qint64 count=qint64(frame.nativeRect.width())*frame.nativeRect.height();if(count<=0||count>limits.imagePixels-pixels){cb({{},0,{"image_limit",putgd::strings::platform::x11_source_adapter::the_combined_monitor_layout_exceeds(),{}}});return;}pixels+=count;}
  Error error;if(!capture_.unchanged(target,error)){cb({{},0,error});return;}
  // A fresh selection invalidates older geometry. A live selection reads no
@@ -132,7 +132,7 @@ void X11SourceAdapter::selectRegionFrozen(const X11Target& target,const Resource
  auto callback=std::make_shared<std::function<void(RegionSelectionResult)>>(std::move(cb));
  if(!target.screenshotFirst){openSelector(target,limits,generation,{},[callback](RegionSelectionResult result){(*callback)(std::move(result));});return;}
  captureLayout(target,limits,generation,[this,target,limits,generation,callback](QList<CaptureFrame> frames,Error error){
-  if(generation!=generation_){(*callback)({{},0,{"cancelled",putgd::strings::platform::x11_source_adapter::capture_cancelled(),{}}});return;}
+  if(generation!=generation_){(*callback)({{},0,{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}}});return;}
   if(error){if(!error.details.contains("stage"))error.details["stage"]="freeze";(*callback)({{},0,error});return;}
   openSelector(target,limits,generation,std::move(frames),[callback](RegionSelectionResult result){(*callback)(std::move(result));});
  });
@@ -143,14 +143,14 @@ void X11SourceAdapter::captureLayout(const X11Target& target,const ResourceLimit
  auto* request=new CinnamonRegionCapture(target.layout,limits,this);regionCaptures_.insert(request);
  connect(request,&CinnamonRegionCapture::acquired,this,[this,request,target,generation,cb=std::move(cb)](QList<CaptureFrame> frames,Error error)mutable{
   regionCaptures_.remove(request);
-  if(generation!=generation_){cb({},{"cancelled",putgd::strings::platform::x11_source_adapter::capture_cancelled(),{}});return;}
+  if(generation!=generation_){cb({},{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}});return;}
   if(!error)capture_.unchanged(target,error);
   cb(error?QList<CaptureFrame>{}:std::move(frames),error);
  });
  request->start();
 }
 void X11SourceAdapter::openSelector(const X11Target& target,const ResourceLimits& limits,quint64 generation,QList<CaptureFrame> frozen,std::function<void(RegionSelectionResult)> cb){
- if(overlay_){cb({{},0,{"busy_selecting",putgd::strings::platform::x11_source_adapter::region_selection_is_already_active(),{}}});return;}
+ if(overlay_){cb({{},0,{"busy_selecting",putgd::strings::platform::failure::selection_active(),{}}});return;}
  const bool screenshot=!frozen.isEmpty();
  auto layout=screenshot?frozen:target.layout;
  RegionSelector* overlay=nullptr;
@@ -170,7 +170,7 @@ void X11SourceAdapter::openSelector(const X11Target& target,const ResourceLimits
   // destruction too, so no later acquisition can include a selector surface.
   connect(overlay,&QObject::destroyed,this,[this,overlay,target,rectangle,limits,callback,generation,pixels]{
    if(overlay_==overlay)overlay_=nullptr;
-   if(generation!=generation_){(*callback)({{},0,{"cancelled",putgd::strings::platform::x11_source_adapter::capture_cancelled(),{}}});return;}
+   if(generation!=generation_){(*callback)({{},0,{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}}});return;}
    const auto error=selectionError(target,rectangle,limits);if(error){(*callback)({{},0,error});return;}
    selectedGeneration_=generation;selectedTarget_=target;frozenFrames_=std::move(*pixels);
    for(auto& frame:selectedTarget_.layout)frame.pixels={};
@@ -206,7 +206,7 @@ void X11SourceAdapter::acquireSelectedRegionFrozen(const X11Target& target,const
  captureSelected(target,selection.rectangle,limits,std::move(cb),selection.generation);
 }
 void X11SourceAdapter::captureSelected(const X11Target& target,QRectF selection,const ResourceLimits& limits,std::function<void(PayloadResult)> cb,quint64 generation){
- if(generation!=generation_){cb({{},{"cancelled",putgd::strings::platform::x11_source_adapter::capture_cancelled(),{}}});return;}
+ if(generation!=generation_){cb({{},{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}}});return;}
  Error error;if(!capture_.unchanged(target,error)){cb({{},error});return;}
  if(!capture_.cinnamonCompositor()){
   // The server has processed the selector's unmap, but a compositor presents
@@ -217,7 +217,7 @@ void X11SourceAdapter::captureSelected(const X11Target& target,QRectF selection,
   auto* settle=new X11CompositorSettle(areas,this);settles_.insert(settle);
   connect(settle,&X11CompositorSettle::settled,this,[this,settle,target,selection,limits,generation,cb=std::move(cb)]()mutable{
    settles_.remove(settle);settle->deleteLater();
-   if(generation!=generation_){cb({{},{"cancelled",putgd::strings::platform::x11_source_adapter::capture_cancelled(),{}}});return;}
+   if(generation!=generation_){cb({{},{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}}});return;}
    Error error;auto frames=capture_.frames(target,error);if(error){cb({{},error});return;}
    compose(std::move(frames),selection,limits,std::move(cb));
   });
@@ -227,11 +227,11 @@ void X11SourceAdapter::captureSelected(const X11Target& target,QRectF selection,
  // A root read can precede Muffin's presentation of the surface unmaps. Read
  // Cinnamon's freshly painted scene directly, using its native-coordinate API.
  QGuiApplication::sync();
- if(generation!=generation_){cb({{},{"cancelled",putgd::strings::platform::x11_source_adapter::capture_cancelled(),{}}});return;}
+ if(generation!=generation_){cb({{},{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}}});return;}
  auto* request=new CinnamonRegionCapture(target.layout,limits,this);regionCaptures_.insert(request);
  connect(request,&CinnamonRegionCapture::acquired,this,[this,request,target,selection,limits,generation,cb=std::move(cb)](QList<CaptureFrame> frames,Error error)mutable{
   regionCaptures_.remove(request);
-  if(generation!=generation_){cb({{},{"cancelled",putgd::strings::platform::x11_source_adapter::capture_cancelled(),{}}});return;}
+  if(generation!=generation_){cb({{},{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}}});return;}
   if(error){cb({{},error});return;}
   if(!capture_.unchanged(target,error)){cb({{},error});return;}
   compose(std::move(frames),selection,limits,std::move(cb));
@@ -240,7 +240,7 @@ void X11SourceAdapter::captureSelected(const X11Target& target,QRectF selection,
 }
 void X11SourceAdapter::compose(QList<CaptureFrame> frames,QRectF selection,const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
  const auto generation=generation_;auto result=std::make_shared<PayloadResult>();auto* worker=QThread::create([frames=std::move(frames),selection,limits,result]{result->payload.image=composeFrames(frames,selection,std::min(limits.imagePixels,limits.imageBytes/4),result->error);result->payload.kind="image";result->payload.mime="image/png";});workers_.append(worker);
- connect(worker,&QThread::finished,this,[this,worker,generation,result,cb=std::move(cb)]()mutable{workers_.removeOne(worker);worker->deleteLater();if(generation!=generation_)cb({{},{"cancelled",putgd::strings::platform::x11_source_adapter::capture_cancelled(),{}}});else cb(std::move(*result));});worker->start();
+ connect(worker,&QThread::finished,this,[this,worker,generation,result,cb=std::move(cb)]()mutable{workers_.removeOne(worker);worker->deleteLater();if(generation!=generation_)cb({{},{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}}});else cb(std::move(*result));});worker->start();
 }
 void X11SourceAdapter::cancelAcquisition(){if(countdown_)countdown_->cancel();++generation_;selectedGeneration_=0;selectedTarget_={};frozenFrames_.clear();if(overlay_)overlay_->cancel();const auto captures=std::move(regionCaptures_);regionCaptures_.clear();for(auto* request:captures)request->cancel();const auto settles=std::move(settles_);settles_.clear();for(auto* settle:settles)settle->cancel();}
 void X11SourceAdapter::copy(const CopyPayload& payload,std::function<void(Error)> cb){clipboard_.copy(payload,std::move(cb));}

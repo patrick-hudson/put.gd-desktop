@@ -121,6 +121,10 @@ void answerQuestion(const QString& button,bool* seen=nullptr){
 class PageComposerGui:public QObject {
  Q_OBJECT
 private slots:
+ void leftOutItemPreservesUnknownText(){
+  const auto reason=QStringLiteral("S3: Échec. Réessayer ?");
+  QCOMPARE(PageComposer::leftOutItem({{"name","a.png"},{"reason",reason}}),QString("a.png (")+reason+")");
+ }
  // Alt+Up/Alt+Down from inside a caption reorders the page, focus stays in that caption, and the resident gets the
  // new order: a step guide shared in the wrong order is wrong in a way the sender wouldn't notice.
  // Hovering a row's tools changes only their colour: rows that moved under the pointer would put Remove where Move

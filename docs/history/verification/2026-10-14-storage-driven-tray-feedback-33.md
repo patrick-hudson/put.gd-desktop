@@ -56,7 +56,7 @@ local adversarial reviewer completed the lens; all three code findings were appl
 The completed review and follow-up receipt are under
 `/tmp/compound-engineering-1000/ce-code-review/20261014-172954-89b34b02/`.
 
-The [native VM follow-up](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-14-storage-tray-native.md) tested frozen
+The [native VM follow-up](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-14-storage-tray-native.md) tested frozen
 commit `061c2d9c569d` on Cinnamon 6.6.4/X11/Qt 6.4.2, GNOME 50.1/Wayland/Qt 6.10.2
 and Plasma 6.6.6/Wayland/Qt 6.10.2. Each desktop passed twelve native
 capture/clipboard/cancellation cases, six view opens/closes with normal helper

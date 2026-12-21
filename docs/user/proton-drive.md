@@ -44,7 +44,14 @@ for example gnome-keyring with no login keyring and no prompt to create a defaul
 one. Connect then fails with "The private keychain is unavailable."
 (`keychain_unavailable`), and token refreshes report the same error. Create or
 unlock a default keyring, then connect again. KWallet and KeePassXC secret
-services were not tested; see [the round-11 evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round11-proton/README.md).
+services were not tested; see [the round-11 evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round11-proton/README.md).
+
+A locked default collection hides your saved session without removing it. Fedora 45's
+oo7-daemon leaves its `login` keyring locked after an automatic login, for example. Uploads,
+**Check account and folder** and account checks then fail with `keychain_unavailable` and
+`details.locked: true`, and say: "Your system keychain is locked, so put.gd can't read the saved Proton session. Unlock the keychain and try again. If Proton still asks you to sign in, reconnect the account." Unlock the keychain (a password login unlocks `login`),
+then select **Retry upload** in History or check again. Reconnect only if Proton still asks
+you to sign in ([evidence](https://github.com/putgd/put.gd-evidence/tree/6be0f3ec0d73fdb8381a48913fe2689e2981871f/records/2026-12-19-proton-locked-keychain)).
 
 Use **Check account and folder** to check that the saved account and selected upload
 folder are still accessible. A successful check shows **Account and folder checked**,
@@ -70,7 +77,7 @@ reconciling. A taken name or a failed check leaves the item unknown until Retry
 reconciles it. On a free 5 GiB plan, tested live on 2026-10-20, Proton refused every
 oversized file at draft creation with the storage quota (`quota_exceeded`, service
 error 200002) before any per-file limit, from 5.5 GiB to 100 TiB, so 200003 was not
-observed; see [the round-10 evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round10-proton/README.md).
+observed; see [the round-10 evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-round10-proton/README.md).
 
 Sharing is the destination default. Clear that choice for private uploads, or
 use Settings → Save & share → Capture output → Different output for some actions to override
@@ -326,7 +333,7 @@ shipping integration.
 
 ## Lab sessions on the builders
 
-Each lab builder (f44, d69, k72, m74, aurora-amd) holds one put.gd Proton
+Each lab builder (f44, d69, k72, m74, aurora-amd, nixos66) holds one put.gd Proton
 session, signed in once by Patrick with the dedicated test account
 phudson2@gmail.com. Later sessions
 test against it without a new sign-in: on the builder itself, or in a VM on that
@@ -352,9 +359,18 @@ The [Aurora builder guide](../lab/remote-builders.md#aurora-amd-fedora-45-builde
 records the build, keyring and keep-alive setup. Its host has QEMU and `dpkg`
 for guests, so it lends its session to VMs like the other builders.
 
+On [nixos66](../lab/remote-builders.md#nixos-nixos66-builder), Patrick signed in
+once for `putgd/proton/lab-nixos66`. Use that builder's Proton lock. Keep the
+profile in `~/putgd-lab/proton/`, the gnome-keyring collection and the user
+timer in the home directory across rebuilds. Never copy a session between
+builders. Only `lend` may give a disposable local guest temporary use of it.
+Run `systemctl --user is-enabled putgd-proton-keepalive.timer` and
+`systemctl --user is-active putgd-proton-keepalive.timer` after a rebuild.
+Use `proton_lab.py install-keepalive` to refresh the weekly check.
+
 Every builder can lend its session to a VM it hosts. k72 joined on 2026-10-30,
 after VT-x was enabled in its firmware
-([#659](https://github.com/patrick-hudson/put.gd-desktop/issues/659)). The goldens each builder lends to are in
+([#659](https://github.com/putgd/put.gd-desktop/issues/659)). The goldens each builder lends to are in
 [the builders' Proton sessions](../lab/remote-builders.md#proton-sessions-on-the-builders).
 
 ### Where each session lives
@@ -364,13 +380,15 @@ after VT-x was enabled in its firmware
 | Lab profile | `~/putgd-lab/proton/` with its own `config/`, `data/` and `state/` (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`); destination `proton-lab` |
 | Keychain entry | service `ch.proton.drive/putgd`, name `putgd/proton/lab-<host>`, in the builder's default Secret Service collection |
 | Registry | `~/putgd-lab/locks/proton-registry.json`, next to the lock: host, reference, app, keyring, last check and its outcome, nothing secret |
-| App | nightly 26.1203.8061 (since 2026-12-03) extracted into `~/putgd-lab/proton/app/`: AppImage on f44/m74, debian13 or ubuntu26.04 .deb on d69/k72 (until [#518](https://github.com/patrick-hudson/put.gd-desktop/issues/518) is fixed), fedora45 .rpm on aurora-amd. `proton_lab.py` won't start one older than 26.1113 |
+| App | In `~/putgd-lab/proton/app/`, nixos66 started with the extracted 26.1218.8782-nightly AppImage. The other five builders used 26.1203.8061 on 2026-12-03, with AppImage on f44/m74, debian13 or ubuntu26.04 .deb on d69/k72 (until [#518](https://github.com/putgd/put.gd-desktop/issues/518) is fixed), fedora45 .rpm on aurora-amd. `proton_lab.py` won't start one older than 26.1113 |
 | Bridge | `~/putgd-lab/proton/bridge/` holds the host relay and Bun 1.4.2 broker. `guest-bridge/` holds the relay built against Qt 6.4.2 on m74, for guests, and the same broker: one build, byte-identical on every builder (relay `12b70c49…`, broker `31a76c8d…`). The registry's `guests` entry records both hashes. |
 | Keep-alive | `~/.config/systemd/user/putgd-proton-keepalive.{service,timer}`, running a copy of the lab tools in `~/.local/libexec/putgd-proton/` |
 
 The default collection is a **blank-password lab keyring**: gnome-keyring
-`putgd lab` on f44, d69 and m74, KWallet `putgdlab` on k72 and KWallet
-`putgd lab` on aurora-amd.
+`putgd lab` on d69, m74 and nixos66, KWallet `putgdlab` on k72 and KWallet
+`putgd lab` on aurora-amd. f44 runs oo7-daemon, which can't open a blank collection without
+a prompt, so it uses the oo7 collection `putgdlab` with a published, non-secret password
+([oo7 builder recipe](../lab/remote-builders.md#oo7-builder-recipe)).
 - **Why blank:** the builders log in automatically, and a password-protected
   keyring stays locked after every boot, so the session would fail with
   `keychain_unavailable` until someone typed the password.
@@ -383,7 +401,7 @@ The default collection is a **blank-password lab keyring**: gnome-keyring
   prompt. Aurora's KWallet 6.31 uses the standard Secret Service interface;
   its collection was created through that interface and passes the synthetic
   check. The legacy bootstrap's compatibility fix is tracked in
-  [#647](https://github.com/patrick-hudson/put.gd-desktop/issues/647); preserve the
+  [#647](https://github.com/putgd/put.gd-desktop/issues/647); preserve the
   existing collection.
 
 ### Commands
@@ -422,7 +440,7 @@ Under the builder's Proton lock, `lend`:
    given. There is no second import when the removal is not confirmed: the Proton lock then
    stays blocked for `recover`. There is also none when the import never reached the guest
    (`nothing_imported`): `lend` then stops and releases the lock. KDE's keyring refuses about one new process in a hundred
-   ([#1418](https://github.com/patrick-hudson/put.gd-desktop/issues/1418)), so the bridge also
+   ([#1418](https://github.com/putgd/put.gd-desktop/issues/1418)), so the bridge also
    repeats a refused keychain call once in the same process.
 3. Runs COMMAND with `PUTGD_LAB_RUN`, `PUTGD_LAB_PROTON_REFERENCE` and
    `PUTGD_LAB_PROTON_RECEIPTS` set.
@@ -430,7 +448,7 @@ Under the builder's Proton lock, `lend`:
    builder's entry (an exact compare-and-replace under the production account lock,
    with `reconcile_carry_back` after an ambiguous reply). A failed collect is made once
    more by new broker processes. A new process's read can come back empty for an entry
-   that is there, and only a new process gets past that ([#2111](https://github.com/patrick-hudson/put.gd-desktop/issues/2111)).
+   that is there, and only a new process gets past that ([#2111](https://github.com/putgd/put.gd-desktop/issues/2111)).
    A failed collect changes neither keychain entry nor the session `lend` holds in memory.
    Before the second try, `lend` checks the guest keyring as it does for an import and
    pauses for two seconds. If the second collect fails too, the copy
@@ -500,6 +518,6 @@ lab app is open. To disable it, run
 A guest that refreshed the session was carried back live for the first time on
 2026-10-29: d69's and m74's lends reported `rotated: true`, the carry-back was
 `replace_confirmed`, and each builder's `check` passed afterwards
-([#527](https://github.com/patrick-hudson/put.gd-desktop/issues/527)). Evidence:
-[the 2026-10-23 lab sessions](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-proton-lab-sessions/README.md) and
-[lending on every builder, 2026-10-29](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-29-proton-guest-bridge/README.md).
+([#527](https://github.com/putgd/put.gd-desktop/issues/527)). Evidence:
+[the 2026-10-23 lab sessions](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-proton-lab-sessions/README.md) and
+[lending on every builder, 2026-10-29](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-29-proton-guest-bridge/README.md).

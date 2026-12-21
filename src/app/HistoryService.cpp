@@ -153,6 +153,7 @@ HistoryService::HistoryService(OperationService& operations,QObject* parent):QOb
  if(operations_.ready())maintainPreviews();
  profiles_=operations_.settingsSnapshot().document["profiles"].toArray();
  connect(&operations_,&OperationService::settingsAccepted,this,keepProfiles);
+ connect(&operations_,&OperationService::shortenedLinkSaved,this,&HistoryService::notifyChanged);
  connect(&operations_,&OperationService::sharingStopped,this,&HistoryService::recordStoppedSharing);
  notification_.setSingleShot(true);notification_.setInterval(25);connect(&notification_,&QTimer::timeout,this,&HistoryService::changed);
  retention_.setInterval(60*60*1000);connect(&retention_,&QTimer::timeout,this,&HistoryService::expireConfigured);connect(&operations_,&OperationService::initialized,this,&HistoryService::expireConfigured);retention_.start();if(operations_.ready())expireConfigured();
@@ -214,7 +215,7 @@ QJsonObject HistoryService::copyableLink(const QString& id,Error& e) {
   HistoryStore store(operations_.databasePath());auto data=store.detail(id,&e);if(e)return QJsonObject{};
   if(data["linkRefreshable"].toBool()) {
    auto receipt=StorageReceipt::fromJson(data["receipt"].toObject());auto provider=operations_.providers().find(receipt.destination.providerId);
-   if(!provider){e={"provider_unavailable",putgd::strings::resident::history_service::destination_is_unavailable_restore_access(),{}};return QJsonObject{};}
+   if(!provider){e={"provider_unavailable",putgd::strings::resident::failure::destination_access(),{}};return QJsonObject{};}
    auto lock=operations_.objectLock(receipt.destination,receipt.objectReference,{});std::unique_lock guard(*lock);
    data=store.detail(id,&e);if(e)return QJsonObject{};
    if(data["linkRefreshable"].toBool()) {
@@ -247,7 +248,7 @@ void HistoryService::unlockItemCredentials(const QString& id,JsonReply reply) {
   if(e){reply(e,{});return;}
   const auto receipt=StorageReceipt::fromJson(data["receipt"].toObject());
   auto provider=operations_.providers().find(receipt.destination.providerId);
-  if(receipt.validate()||!provider){reply({"provider_unavailable",putgd::strings::resident::history_service::destination_is_unavailable_restore_access(),{}},{});return;}
+  if(receipt.validate()||!provider){reply({"provider_unavailable",putgd::strings::resident::failure::destination_access(),{}},{});return;}
   QString replyProfileId=receipt.destination.profileId;
   QJsonObject activeRef=receipt.destination.credentialReference;
   if(receipt.destination.providerId==QLatin1String("google-drive")||receipt.destination.providerId==QLatin1String("dropbox")) {
@@ -268,7 +269,7 @@ void HistoryService::copyLink(const QString& id,JsonReply reply,const QString& f
  const auto ticket=operations_.invalidateCopyEligibility();
  operations_.background([this,id](Error& e) {return copyableLink(id,e); },[this,id,reply,ticket,format](Error e,QJsonObject data) {
   if(e){reply(e,{});return;}
-  if(!data["linkAvailable"].toBool()){reply({"link_unavailable",putgd::strings::resident::history_service::link_is_no_longer_available(),{}},{});return;}
+  if(!data["linkAvailable"].toBool()){reply({"link_unavailable",putgd::strings::resident::failure::link_unavailable(),{}},{});return;}
   notifyChanged();
   operations_.copyHistoryUrl(linkformat::recordText(data,format),[this,id,reply,format](Error e,QJsonObject result) {
    result["format"]=format;
@@ -301,7 +302,7 @@ void HistoryService::copyLinks(const QStringList& ids,JsonReply reply,const QStr
  const auto ticket=operations_.invalidateCopyEligibility();
  operations_.background([this,ids,format](Error& e) {
   QStringList urls;
-  for(const auto& id:ids){const auto data=copyableLink(id,e);if(e)return QJsonObject{};if(!data["linkAvailable"].toBool()){e={"link_unavailable",putgd::strings::resident::history_service::link_is_no_longer_available(),{{"historyId",id}}};return QJsonObject{};}urls.append(linkformat::recordText(data,format));}
+  for(const auto& id:ids){const auto data=copyableLink(id,e);if(e)return QJsonObject{};if(!data["linkAvailable"].toBool()){e={"link_unavailable",putgd::strings::resident::failure::link_unavailable(),{{"historyId",id}}};return QJsonObject{};}urls.append(linkformat::recordText(data,format));}
   return QJsonObject{{"text",urls.join('\n')}};
  },[this,ids,reply,ticket,format](Error e,QJsonObject links) {
   if(e){reply(e,{});return;}
@@ -317,7 +318,7 @@ void HistoryService::copyLinks(const QStringList& ids,JsonReply reply,const QStr
 void HistoryService::qr(const QString& id,const QString& mode,const QString& path,bool overwrite,JsonReply reply,QrShow show) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
  if(mode=="save"&&!path.endsWith(".png",Qt::CaseInsensitive)){reply({"invalid_request",putgd::strings::resident::history_service::save_a_qr_code_to(),{}},{});return;}
- if(mode=="show"&&!show){reply({"ui_unavailable",putgd::strings::resident::history_service::resident_has_no_graphical_interface(),{}},{});return;}
+ if(mode=="show"&&!show){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
  // Copy image is an explicit copy from the moment it is asked for, as Copy link is.
  const auto ticket=mode=="copy"?operations_.invalidateCopyEligibility():0;
  const auto revision=operations_.clipboardRevision();
@@ -347,7 +348,7 @@ void HistoryService::qr(const QString& id,const QString& mode,const QString& pat
     if(!saved&&errno==EEXIST){e={"file_exists",putgd::strings::resident::history_service::the_file_exists_pass_overwrite(),{{"path",path}}};return QJsonObject{};}
    }
   }
-  if(!saved){e={"save_failed",putgd::strings::resident::history_service::the_qr_code_could_not_2(),{{"path",path}}};return QJsonObject{};}
+  if(!saved){e={"save_failed",putgd::strings::resident::history_service::qr_save_failed(),{{"path",path}}};return QJsonObject{};}
   result["saved"]=true;result["path"]=path;return result;
  },[this,mode,reply,ticket,revision,show](Error e,QJsonObject result) {
   if(e){reply(e,{});return;}
@@ -369,8 +370,7 @@ QString readdedMessage(const QString& status,const QString& found,bool credentia
  QStringList sentences{credentials?strings::resident::history_service::started_other_credentials():strings::resident::history_service::started_before_removal()};
  if(found=="own")sentences<<strings::resident::history_service::file_still_there();
  else if(found=="unknown"){
-  // Legacy: the check's own message, inside parentheses without its full stop, until it has a clause form.
-  auto reason=checkError.message.trimmed();while(reason.endsWith('.'))reason.chop(1);
+  const auto& reason=checkError.message;
   sentences<<(reason.isEmpty()?strings::resident::history_service::not_checked():strings::resident::history_service::not_checked_because(reason));
  }else sentences<<(wayOut?strings::resident::history_service::check_or_remove():strings::resident::history_service::check_file());
  if(credentials)sentences<<strings::resident::history_service::restore_credentials();
@@ -501,7 +501,7 @@ QJsonObject HistoryService::prepare(const QStringList& ids,const QJsonArray& pro
   if(remote=="pending"||remote=="deleting"||remote=="unknown"||remote=="changed"||remote=="hidden_version_retained") {e={"delete_target_changed",putgd::strings::resident::history_service::a_deletion_of_file_is(),{{"historyId",id}}};return {};}
   // An earlier deletion that may have sent a request keeps its checkpoint for Retry (#1763): a new one would start without it.
   if(data["deleteProgress"].toObject().contains("phase")&&!QStringList{"removed","already_missing","changed"}.contains(remote)) {e={"delete_target_changed",putgd::strings::resident::history_service::an_earlier_deletion_of_file(),{{"historyId",id},{"deleteOperationId",data["deleteOperationId"]}}};return {};}
-  auto provider=operations_.providers().find(receipt.destination.providerId);if(!provider) {e={"provider_unavailable",putgd::strings::resident::history_service::destination_is_unavailable_restore_access(),{{"historyId",id}}};return {};}
+  auto provider=operations_.providers().find(receipt.destination.providerId);if(!provider) {e={"provider_unavailable",putgd::strings::resident::failure::destination_access(),{{"historyId",id}}};return {};}
   // A destination added back for the same place under another ID deletes it with its own
   // credentials when the deletion runs (runDelete); the receipt stays as recorded.
   QJsonObject target{{"historyId",id}};
@@ -568,7 +568,7 @@ void HistoryService::changeSharing(const QString& historyId,const QString& actio
   if(receipt.validate()||!provider||!provider->capabilities(receipt.destination).sharing){e={"sharing_unsupported",putgd::strings::resident::history_service::destination_doesnt_support_managing_share(),{}};return QJsonObject{};}
   if((receipt.destination.providerId==QLatin1String("google-drive")||receipt.destination.providerId==QLatin1String("dropbox"))&&servingProfileForReceipt(receipt,currentProfiles()).isEmpty()){
    const QString name=receipt.destination.providerId==QLatin1String("dropbox")?QStringLiteral("Dropbox"):QStringLiteral("Google Drive");
-   e={"destination_removed",putgd::strings::resident::history_service::files_destination_was_removed_add_2(name),{{"historyId",historyId}}};
+   e={"destination_removed",putgd::strings::resident::history_service::destination_removed(name),{{"historyId",historyId}}};
    return QJsonObject{};
   }
   auto lock=operations_.objectLock(receipt.destination,receipt.objectReference,{});std::unique_lock guard(*lock);
@@ -608,7 +608,7 @@ void HistoryService::runSharing(QJsonObject doc,std::shared_ptr<std::atomic_bool
  const auto path=operations_.databasePath(),id=doc["id"].toString();
  operations_.background([this,path,doc,cancelled](Error& e) mutable {
   HistoryStore store(path);auto receipt=StorageReceipt::fromJson(doc["receipt"].toObject());auto provider=operations_.providers().find(receipt.destination.providerId);
-  if(!provider){e={"provider_unavailable",putgd::strings::resident::history_service::destination_is_unavailable_restore_access(),{}};return doc;}
+  if(!provider){e={"provider_unavailable",putgd::strings::resident::failure::destination_access(),{}};return doc;}
   auto lock=operations_.objectLock(receipt.destination,receipt.objectReference,{});std::unique_lock guard(*lock);
   doc["state"]="running";if((e=store.saveSharing(doc)))return doc;
   // Pass the original recorded receipt to the provider without rewriting profileId, so Google Drive
@@ -617,14 +617,14 @@ void HistoryService::runSharing(QJsonObject doc,std::shared_ptr<std::atomic_bool
    const QString name=receipt.destination.providerId==QLatin1String("dropbox")?QStringLiteral("Dropbox"):QStringLiteral("Google Drive");
    doc["state"]="completed";doc["status"]="failed";
    auto failedReceipt=receipt;failedReceipt.directUrl.clear();doc["receipt"]=failedReceipt.toJson();
-   doc["error"]=Error{"destination_removed",putgd::strings::resident::history_service::files_destination_was_removed_add_2(name),{{"historyId",doc["historyId"]}}}.toJson();
+   doc["error"]=Error{"destination_removed",putgd::strings::resident::history_service::destination_removed(name),{{"historyId",doc["historyId"]}}}.toJson();
    e=store.saveSharing(doc);return doc;
   }
   auto checkpoint=[path,&doc](const QJsonObject& progress,std::function<void(Error)> ack){auto proposed=doc;proposed["progress"]=progress;HistoryStore durable(path);const auto error=durable.saveSharing(proposed);if(!error)doc=std::move(proposed);ack(error);};
   ShareRequest request{doc["id"].toString(),doc["action"].toString(),receipt,doc["options"].toObject(),doc["progress"].toObject(),cancelled};
   auto result=awaitProvider<ShareResult>([&](auto cb){provider->share(request,checkpoint,cb);});
   if(!shareResultMatchesReceipt(result,receipt)){
-   result.status="unknown";result.receipt=receipt;result.expiresAt.clear();result.error={"share_identity_changed",putgd::strings::resident::history_service::couldnt_confirm_that_the_share(),{}};
+   result.status="unknown";result.receipt=receipt;result.expiresAt.clear();result.error={"share_identity_changed",putgd::strings::resident::failure::share_identity(),{}};
   }
   if(!result.expiresAt.isEmpty())doc["expiresAt"]=result.expiresAt;
   if(result.status!="shared")result.receipt.directUrl.clear();
@@ -658,7 +658,7 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
    Error e;QString outcome;QJsonObject progress=item["progress"].toObject();
    // #1759: the destination serving this receipt now, read for each item, since Settings can change mid-batch.
    const auto current=servingProfileForReceipt(receipt,currentProfiles());
-   if(!provider) {e={"provider_unavailable",putgd::strings::resident::history_service::destination_is_unavailable_restore_access(),{}};outcome="failed";}
+   if(!provider) {e={"provider_unavailable",putgd::strings::resident::failure::destination_access(),{}};outcome="failed";}
    // Removed from Settings (#1759): said plainly, not as credentials not loaded. An earlier outcome that still
    // needs reconciling (unknown, a version left) and its checkpoint are kept; only a pending item becomes failed.
    else if(current.isEmpty()) {e=destinationRemovedError(item["historyId"].toString());outcome=status=="pending"?QStringLiteral("failed"):status;}
@@ -761,7 +761,7 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
      };
      DeleteRequest request{doc["id"].toString(),receipt,progress,cancelled,quitting};
      auto result=awaitProvider<DeleteResult>([&](auto cb) {provider->remove(request,checkpoint,cb);});outcome=result.status=="missing"?"already_missing":result.status;progress=result.progress.isEmpty()?items[index].toObject()["progress"].toObject():result.progress;e=result.error;
-     const QStringList allowed{"removed","already_missing","changed","failed","unknown","hidden_version_retained","version_retained","unsupported_safe_removal"};if(!allowed.contains(outcome)) {outcome="unknown";e={"delete_unknown",putgd::strings::resident::history_service::couldnt_confirm_whether_the_file_2(),{}};}
+     const QStringList allowed{"removed","already_missing","changed","failed","unknown","hidden_version_retained","version_retained","unsupported_safe_removal"};if(!allowed.contains(outcome)) {outcome="unknown";e={"delete_unknown",putgd::strings::resident::history_service::deletion_unconfirmed(),{}};}
      // Killed at quit before any checkpoint of this attempt: nothing was sent that
      // deletes, so the item goes back to what it recorded before (pending, or an
      // earlier attempt's unknown with its intent).
@@ -789,7 +789,7 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
    else if((outcome=="removed"||outcome=="already_missing")&&items[index].toObject().contains("encryptData")&&items[index].toObject()["encryptDataStatus"]!="removed"&&quitting->load()){outcome="unknown";
     e={"encrypt_data_left",items[index].toObject()["encryptDataStatus"]=="unknown"
      ?putgd::strings::resident::history_service::the_encrypted_page_was_deleted()
-     :putgd::strings::resident::history_service::the_encrypted_page_was_deleted_2(),{{"dataStatus",items[index].toObject()["encryptDataStatus"].toString()}}};}
+     :putgd::strings::resident::history_service::page_deleted_data_interrupted(),{{"dataStatus",items[index].toObject()["encryptDataStatus"].toString()}}};}
    else if((outcome=="removed"||outcome=="already_missing")&&items[index].toObject().contains("encryptData")&&!quitting->load()) {
     auto part=StorageReceipt::fromJson(items[index].toObject()["encryptData"].toObject());
     part.destination.profileId=receipt.destination.profileId;part.destination.credentialReference=receipt.destination.credentialReference;
@@ -820,7 +820,7 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
       // With an acknowledged checkpoint the delete may have gone out, so it is unknown; without one
       // nothing that deletes was sent this time, and the data file keeps what it recorded before.
       if(quitting->load()&&(partOutcome=="failed"||partOutcome=="unknown")) {
-       if(partAcknowledged->load()){partOutcome=QStringLiteral("unknown");partError={"delete_unknown",putgd::strings::resident::history_service::put_gd_quit_before_confirming_2(),{{"reportedError",partError.toJson()}}};}
+       if(partAcknowledged->load()){partOutcome=QStringLiteral("unknown");partError={"delete_unknown",putgd::strings::resident::history_service::data_deletion_interrupted(),{{"reportedError",partError.toJson()}}};}
        else partOutcome=items[index].toObject()["encryptDataStatus"]=="unknown"?QStringLiteral("unknown"):QStringLiteral("failed");
       }
      } else partError=found.error;
@@ -828,14 +828,14 @@ void HistoryService::runDelete(QJsonObject doc,std::shared_ptr<std::atomic_bool>
     auto target=items[index].toObject();target["encryptDataStatus"]=partOutcome;items[index]=target;doc["items"]=items;
     // Not finished until the data file goes too: Retry deletion finds the page gone and tries it again.
     // A data file changed at the destination isn't put.gd's to delete; it is said, not retried.
-    if(partOutcome=="changed")e={"encrypt_data_left",putgd::strings::resident::history_service::the_encrypted_page_was_deleted_3(),{{"dataStatus",partOutcome}}};
+    if(partOutcome=="changed")e={"encrypt_data_left",putgd::strings::resident::history_service::page_deleted_data_changed(),{{"dataStatus",partOutcome}}};
     else if(partOutcome!="removed"&&partOutcome!="already_missing"){
      outcome=partOutcome=="unknown"?QStringLiteral("unknown"):QStringLiteral("failed");
      // Unknown isn't "not deleted": put.gd only doesn't know yet.
      const auto message=partOutcome=="unknown"
       ?(quitting->load()?putgd::strings::resident::history_service::the_encrypted_page_was_deleted()
-        :putgd::strings::resident::history_service::the_encrypted_page_was_deleted_4())
-      :putgd::strings::resident::history_service::the_encrypted_page_was_deleted_5();
+        :putgd::strings::resident::history_service::page_deleted_data_unknown())
+      :putgd::strings::resident::history_service::page_deleted_data_kept();
      e={"encrypt_data_left",message,{{"dataStatus",partOutcome},{"dataError",partError.toJson()}}};
     }
    }

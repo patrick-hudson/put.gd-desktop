@@ -445,7 +445,7 @@ int ensureSafeDirectoryImpl(const QString& directory, QString& canonicalPath, bo
   }
   if (next < 0) {
    if (errno == ELOOP || errno == ENOTDIR) {
-    error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_folder_path_2(), {}};
+    error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::unsafe_model_path(), {}};
    } else {
     error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_open_the_paddleocr_model(), {}};
    }
@@ -682,7 +682,7 @@ bool ModelLock::acquireReaderFence(Error& error,
   if (errno == ELOOP) {
    error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::refused_to_follow_a_symbolic(), {}};
   } else {
-   error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_open_the_paddleocr_model_2(), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::reader_lock_open_failed(), {}};
   }
   return false;
  }
@@ -718,7 +718,7 @@ bool ModelLock::acquireReaderFence(Error& error,
  if (::fstatat(parentFd_, lockEncoded.constData(), &cur, AT_SYMLINK_NOFOLLOW) != 0 ||
      cur.st_dev != lst.st_dev || cur.st_ino != lst.st_ino) {
   ::flock(rfd.fd, LOCK_UN);
-  error = {QStringLiteral("ocr_model_busy"), putgd::strings::core::paddle_model::the_paddleocr_model_reader_lock_2(), {}};
+  error = {QStringLiteral("ocr_model_busy"), putgd::strings::core::paddle_model::reader_lock_changed(), {}};
   return false;
  }
  readLockFd_ = rfd.release();
@@ -758,7 +758,7 @@ bool ModelLock::acquire(const QString& directory, bool createParent, Error& erro
     if (missingParent) *missingParent = true;
     return false;
    }
-   error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::the_paddleocr_model_parent_folder_2(), {{QStringLiteral("reason"), openReason}}};
+   error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::unsafe_parent(), {{QStringLiteral("reason"), openReason}}};
    return false;
   }
  }
@@ -768,9 +768,9 @@ bool ModelLock::acquire(const QString& directory, bool createParent, Error& erro
  ScopedFd lfd(::openat(pfd.fd, lockEncoded.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK, 0600));
  if (lfd.fd < 0) {
   if (errno == ELOOP) {
-   error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::refused_to_follow_a_symbolic_2(), {}};
+   error = {QStringLiteral("ocr_model_unsafe"), putgd::strings::core::paddle_model::lock_symlink(), {}};
   } else {
-   error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::couldnt_open_the_paddleocr_model_3(), {}};
+   error = {QStringLiteral("ocr_model_io"), putgd::strings::core::paddle_model::writer_lock_open_failed(), {}};
   }
   return false;
  }

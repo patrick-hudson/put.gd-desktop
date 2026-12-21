@@ -4,7 +4,7 @@
 
 ## Integrated Linux development campaign — 2026-10-25
 
-The [integrated evidence packet](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-25-integrated-linux/README.md)
+The [integrated evidence packet](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-25-integrated-linux/README.md)
 freezes CI development source `6b7949f5` and exact assets combining #572/#574/#576.
 It records current Cinnamon/GNOME/KDE targeted functional, memory, History,
 native-capture burst, slow/stalled network and per-format media results, including

@@ -21,5 +21,5 @@ Integrated development tests pass 28/28 (144.57s). The affected operations
 contract passes Debug and Release, ASan/UBSan with leak checking (37.56s), and
 instrumented-Qt TSan with unchanged suppressions (39.47s). These are bounded
 application checks, not new desktop/cloud or whole-dependency certifications.
-[Complete evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-startup-reclaim.json) preserves exact
+[Complete evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-startup-reclaim.json) preserves exact
 source/binary identities, tests, review and both physical workloads.

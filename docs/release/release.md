@@ -2,7 +2,7 @@
 
 Release builds use C++20, Qt 6, the pinned official AWS SDK, CMake presets, Ninja
 and native packaging tools. The application is MIT licensed. The first public
-track is a prerelease. Supported packages are DEB, RPM, pacman and AppImage.
+track is a prerelease. Supported packages are DEB, RPM, pacman, AppImage and the Nix flake.
 
 ## Branches and channels
 
@@ -40,6 +40,43 @@ seven installers and twelve support files. Source downloads are linked
 separately; debug files stay in CI artifacts. Older releases retain their original
 asset layouts and remain verifiable.
 
+### Nix flake and Cachix
+
+The [NixOS install guide](../user/user-guide.md#install-on-nixos) covers
+`x86_64-linux`. The flake lives in the source tree. It adds no installer to
+the GitHub release or to `SHA256SUMS`.
+
+| Channel | Flake reference | Update |
+| --- | --- | --- |
+| Stable branch | `github:putgd/put.gd-desktop/main#putgd` | Upgrade the profile entry or run `nix flake update putgd` and rebuild. A promotion advances `main` before draft acceptance and publication. |
+| Published Stable | `github:putgd/put.gd-desktop/vYY.MDD.N#putgd` | Pin the latest published stable tag. Replace it after the next stable release. |
+| Nightly | `github:putgd/put.gd-desktop/vYY.MDD.N-nightly#putgd` | Pin the published nightly tag. The `nightly` branch includes unpublished changes. |
+
+For either pinned channel, copy the new tag from Releases. In a profile,
+remove the old entry and add the new tagged reference. In a system flake,
+replace the tag in `inputs.putgd.url`, run `nix flake update putgd` and
+rebuild. Updating the lock alone keeps the old tag. Until a channel includes
+`flake.nix`, use a published tag that does or the AppImage.
+
+The Nix build records the Git revision. About shows **Nix build ·** and
+the short hash. The version string `0.0.0-dev+Nix.<short hash>` identifies
+the source without claiming a release number. The app skips update checks.
+
+`flake.lock` pins nixpkgs for Qt 6, KDE libraries, PipeWire, GStreamer,
+FFmpeg, Tesseract, ZXing and ONNX Runtime. The AWS SDK and CRT use the
+revisions in `cmake/dependency-lock.json`. The Proton build uses
+`tools/proton/runtime-lock.json` for the SDK and Bun and checks the helper
+against `SOURCES.json`. See [the Nix derivations](../../packaging/nix/).
+
+After publication, the nightly and stable workflows check out the release
+tag and verify the release, channel and commit. They compare the local
+output path with the path Nix evaluates for the public tag before pushing
+to the public [putgd cache](https://putgd.cachix.org). Only the publishing jobs
+in this repository use the cache write token. Pull requests and forks
+cannot publish. A user can build from source on a cache miss. The
+[NixOS nightly check](../lab/remote-builders.md#nixos-nightly-rows)
+requires a signed cache hit.
+
 ### Nightly
 
 `.github/workflows/nightly.yml` runs at 10:23 UTC on `nightly` and on demand
@@ -58,7 +95,7 @@ or failed run alone is not a published nightly, so unchanged source whose last
 attempt failed is retried.
 
 After publishing, the run notifies the download site
-(`patrick-hudson/put.gd-site`), which refreshes its links within about a minute
+(`putgd/put.gd-site`), which refreshes its links within about a minute
 instead of at its next six-hourly deploy. The step needs the `SITE_DISPATCH_TOKEN`
 secret and only warns when the notification fails; see
 [Notifying put.gd-site](ci.md#notifying-putgd-site).
@@ -103,11 +140,11 @@ numbers a title ends with, such as `(#146 #148)`, stand in, and publication
 continues. If the history itself can't be read, the section says so instead.
 
 Preview a section from a local checkout with
-`python3 tools/releases/changelog.py --tag vYY.MDD.N-nightly --repository patrick-hudson/put.gd-desktop`
+`python3 tools/releases/changelog.py --tag vYY.MDD.N-nightly --repository putgd/put.gd-desktop`
 (add `--offline` to skip the GitHub query). The fixture history in
 `tests/releases/test_changelog.py` covers the ranges, grouping and folding.
 
-![The changes section for the range v0.1.1-nightly.588 to the current nightly: grouped entries with PR and closing-issue links; on the right, the same range as historical release notes with documentation, lab and test changes folded into one line](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/874703b35562c732268c6fe0bc9b42614ffda928/records/release-changelog-188/changes-section-annotated.png)
+![The changes section for the range v0.1.1-nightly.588 to the current nightly: grouped entries with PR and closing-issue links; on the right, the same range as historical release notes with documentation, lab and test changes folded into one line](https://raw.githubusercontent.com/putgd/put.gd-evidence/874703b35562c732268c6fe0bc9b42614ffda928/records/release-changelog-188/changes-section-annotated.png)
 
 ### CHANGELOG.md
 
@@ -144,7 +181,7 @@ The stable release's own source tree therefore carries its section under
 `tests/releases/test_promote.py` covers the section, the file update, the pull
 request order and `--finalize`.
 
-![A rendered CHANGELOG.md excerpt from a promote.py dry run on nightly: the Keep a Changelog header, the 0.1.1 section, Added, Fixed and Changed entries with PR and issue links, and the folded documentation, lab and test line](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-changelog-md-217/217-changelog-excerpt.png)
+![A rendered CHANGELOG.md excerpt from a promote.py dry run on nightly: the Keep a Changelog header, the 0.1.1 section, Added, Fixed and Changed entries with PR and issue links, and the folded documentation, lab and test line](https://raw.githubusercontent.com/putgd/put.gd-evidence/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-changelog-md-217/217-changelog-excerpt.png)
 
 ### Stable
 
@@ -172,12 +209,12 @@ which adds the version checks, acceptance recording and confirmation points.
    python3 tools/releases/publish.py --tag vYY.MDD.N --directory build/publish --publish --acceptance /private/current-package-acceptance.json
    ```
 
-   After the draft goes public, the command notifies `patrick-hudson/put.gd-site`
+   After the draft goes public, the command notifies `putgd/put.gd-site`
    with your `gh` login (a `release-published` dispatch with the tag and whether
    it is a prerelease), and the receipt's `siteNotified` records whether that
    worked. A "could not notify" warning doesn't undo the publication: the site
    catches up on its six-hour schedule, or run its deploy by hand with
-   `gh workflow run deploy.yml -R patrick-hudson/put.gd-site`.
+   `gh workflow run deploy.yml -R putgd/put.gd-site`.
 
    If acceptance fails, leave the draft unpublished, fix it on `nightly` and
    promote again. The next push to `main` is a new commit with a new version;
@@ -246,7 +283,7 @@ stable across npm 9/10/11 because the formerly optional peer dependency is pinne
 directly (#369), and ICU 78.3 is bound into both Linux redistribution copies
 (#461).
 
-The [native packaging evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-native-packaging-540/README.md)
+The [native packaging evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-native-packaging-540/README.md)
 records the clean Fedora/Debian build, strict metadata and filtered-install
 checks, npm-version comparison, original failures and the final CI run.
 
@@ -385,7 +422,7 @@ These are hard dependencies of every package, because one complete package is th
 - The distributions ship ZXing-cpp 2.2.1 (Ubuntu 24.04, Mint 22, Fedora), 2.3.0 (Ubuntu 26.04, Debian
   13) and 3.1.1 (Arch). The helper uses only `ReadBarcodes(ImageView, ReaderOptions)`, which all three
   have, so every package build proves it compiles and links. Fedora 45 has its own RPM
-  ([#1509](https://github.com/patrick-hudson/put.gd-desktop/pull/1509)). On Aurora and other Atomic systems the one-line installer installs the AppImage, so the
+  ([#1509](https://github.com/putgd/put.gd-desktop/pull/1509)). On Aurora and other Atomic systems the one-line installer installs the AppImage, so the
   system image is not changed. Mint's names come from its Ubuntu base and are confirmed in package acceptance.
 - Tesseract languages other than English come from the distribution's Tesseract language packages or from
   `~/.local/share/putgd/tessdata/`. put.gd downloads no Tesseract language data. Every package includes the
@@ -419,7 +456,7 @@ These are hard dependencies of every package, because one complete package is th
   (`b779c3b156cf7a57ce789d6fee4fc991ccc2913774d26c909d22bb8f26b2a793`), and the dependency verifier
   rejects a changed, missing or unsafe file. Every package gets its MIT notice, a `qrcodegen` SBOM
   component, and a line in `THIRD_PARTY_NOTICES.md`. The RPM carries it in its `%license` metadata.
-- The emoji templates ([#1748](https://github.com/patrick-hudson/put.gd-desktop/issues/1748)) are
+- The emoji templates ([#1748](https://github.com/putgd/put.gd-desktop/issues/1748)) are
   built into `putgd-ocr`, so they need no package either. `src/ocr/emoji/templates.bin` is made by
   `tools/text/emoji_templates.py` from Noto Color Emoji 2.051, 2.047 and 2.057 (OFL-1.1) and
   Twemoji Mozilla 0.7.0 (CC-BY-4.0), for the sequences of Unicode's `emoji-test.txt` 16.0 (Unicode-3.0);
@@ -661,7 +698,7 @@ posture if distribution becomes paid, bundled with hardware or services, or a
 specific applicable claim/licensing obligation is established. Source compliance
 and the existing security, exact-package and desktop release gates still apply.
 
-GNOME capture currently targets Shell 50 and requires the host extension.
+GNOME capture targets Shell 50 and 51 and requires the host extension.
 Release collection also emits the matching extension ZIP. Installing files inside
 an AppImage does not install a host extension. See [GNOME setup](../desktops/gnome.md).
 Minimum-Qt DEB compatibility compilation is separate from GNOME/KDE compositor
@@ -705,14 +742,14 @@ image's value with `./putgd-VERSION-x86_64.AppImage --appimage-updateinformation
 Assembly details are in
 [AppImage assembly](../../packaging/appimage/README.md#update-information); the lab
 update from one build to the next is recorded in
-[AppImage zsync updates](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-appimage-zsync-293/README.md).
+[AppImage zsync updates](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-appimage-zsync-293/README.md).
 On Fedora, appimageupdatetool can't find the certificate bundle; `SSL_CERT_FILE` alone
 isn't enough. The workaround and Gear Lever (unaffected) are in
 [Updating the AppImage](../design/updates.md#fedora) (#297).
 
 Gear Lever and AppImageLauncher both move N to N+1 through a 302, like the site
 permalink's, in a lab Mint 22.3 guest
-([desktop acceptance](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-updates-acceptance-303/README.md#4-appimage-updates-gear-lever-appimagelauncher-start-at-login-295)).
+([desktop acceptance](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-updates-acceptance-303/README.md#4-appimage-updates-gear-lever-appimagelauncher-start-at-login-295)).
 
 **Gear Lever** downloads the whole image and replaces the file in place.
 **AppImageLauncher**'s updater and appimageupdatetool do a zsync delta and write the
@@ -721,23 +758,23 @@ the old file, `appimageupdatetool --remove-old` deletes it. Start at login from 
 AppImage runs a script put.gd keeps current, which starts the newest put.gd AppImage
 in that folder with the same update information, so the next login starts the new
 version after all three
-([#307](https://github.com/patrick-hudson/put.gd-desktop/issues/307); the rules are in
+([#307](https://github.com/putgd/put.gd-desktop/issues/307); the rules are in
 [AppImage assembly](../../packaging/appimage/README.md#start-at-login-after-an-update)).
 
 The image root holds exactly one desktop entry, `putgd.desktop`, and the build checks
 it, so AppImageLauncher integrates put.gd and offers **Update this AppImage**
-([#306](https://github.com/patrick-hudson/put.gd-desktop/issues/306)). Both are recorded
+([#306](https://github.com/putgd/put.gd-desktop/issues/306)). Both are recorded
 in a Mint 22.3 guest with real logouts and logins:
-[AppImage login and integration](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-login-306-307/README.md).
+[AppImage login and integration](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-login-306-307/README.md).
 
 A live delta update from nightly 801 to 816 through the site permalink and GitHub's
 download CDN worked with appimageupdatetool in the Mint guest (95 % of the image reused,
 6.8 MB fetched, SHA-256 equal to 816's `SHA256SUMS` line;
-[pre-check](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-login-306-307/README.md#live-pre-check-801-to-816)).
+[pre-check](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-login-306-307/README.md#live-pre-check-801-to-816)).
 The live close-out moved nightly 842 to 847 (both with #307) through the permalink with
 appimageupdatetool, Gear Lever and AppImageLauncher in the Mint guest; after each, a real
 logout and login started 847, and the feed and permalinks answered as designed (no stable
-permalink yet): [live update](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-live-294-296/README.md).
+permalink yet): [live update](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-live-294-296/README.md).
 
 ## GitHub downloads and source
 
@@ -921,7 +958,7 @@ The evidence package is the development-identity AppImage of pull request
 #1249 (CI run 42393675852), not a published nightly or stable draft. Each
 later package must satisfy the fingerprint guards of the acceptances still in
 `policy.json` (ICU and SQLite), and the exact stable draft still requires its current scan and other
-release acceptance. The [remaining-findings assessment](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-release-blockers-511-416-419/README.md)
+release acceptance. The [remaining-findings assessment](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-release-blockers-511-416-419/README.md)
 checks the exact source behind libtiff CVE-2026-4775 and GStreamer CVE-2025-3887.
 Qt's pinned libtiff already contains all four upstream overflow corrections.
 The assessed image shipped the unpatched H.265 parser. After the backport
@@ -955,7 +992,7 @@ labelled `area: packaging` and `needs-patrick`. The issue is opened when the
 first finding is flagged, and its body is replaced with each day's table after
 that; close it by hand once a new stable ships or every finding is accepted.
 Whether a finding calls for a new stable release is the re-release policy in
-[#420](https://github.com/patrick-hudson/put.gd-desktop/issues/420). Releases
+[#420](https://github.com/putgd/put.gd-desktop/issues/420). Releases
 before the first with SBOMs are skipped.
 
 To scan a published release yourself, download its SBOM and run any CycloneDX
@@ -1092,5 +1129,5 @@ identity, notices, private AWS runtime, Proton source binding, split debug
 artifact and package SBOM as other native builds. Nightly and stable collection
 both require the Arch receipt. Clean-container package checks do not establish
 Hyprland or other desktop acceptance. An unpublished AUR recipe template lives
-under `packaging/aur/`; [#1279](https://github.com/patrick-hudson/put.gd-desktop/issues/1279)
+under `packaging/aur/`; [#1279](https://github.com/putgd/put.gd-desktop/issues/1279)
 tracks Patrick's publication decision.

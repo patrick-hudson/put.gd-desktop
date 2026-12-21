@@ -42,6 +42,6 @@ if [ -f "$token" ]; then
     echo "GitHub token: present, mode $(stat -c %a "$token") (needs 600)"
 else
     echo "GitHub token: missing; runs keep their local results and skip the flaky-test comments until" \
-         "Patrick installs a fine-grained token (patrick-hudson/put.gd-desktop only, Issues: read and write)" \
+         "Patrick installs a fine-grained token (putgd/put.gd-desktop only, Issues: read and write)" \
          "at $token with mode 600"
 fi

@@ -157,6 +157,28 @@ class EvidenceBase(unittest.TestCase):
         return real_git('rev-parse', 'refs/heads/main', cwd=self.bare)
 
 
+class RemoteTests(EvidenceBase):
+    def test_clone_on_a_moved_address_follows_the_move(self):
+        old = f'file://{self.root}/old-home/put.gd-evidence.git'
+        text = self.script.read_text()
+        line = "MOVED_REMOTES = {'https://github.com/patrick-hudson/put.gd-evidence.git': DEFAULT_REMOTE}"
+        self.assertIn(line, text)
+        self.script.write_text(text.replace(line, f'MOVED_REMOTES = {{{old!r}: {f"file://{self.bare}"!r}}}'))
+        self.tool('link', SEEDED)
+        real_git('remote', 'set-url', 'origin', old, cwd=self.clone)
+        result = self.tool('link', SEEDED)
+        self.assertIn('moved', result.stderr)
+        self.assertEqual(real_git('config', '--local', '--get', 'remote.origin.url', cwd=self.clone),
+                         f'file://{self.bare}')
+
+    def test_clone_on_another_repository_is_refused(self):
+        self.tool('link', SEEDED)
+        real_git('remote', 'set-url', 'origin', 'https://github.com/patrick-hudson/put.gd-evidence.git',
+                 cwd=self.clone)
+        result = self.tool('link', SEEDED, expect=1)
+        self.assertIn('Set PUTGD_EVIDENCE_DIR to another directory', result.stderr)
+
+
 class SecretScanTests(EvidenceBase):
     def test_mistyped_gitleaks_bin_stops_the_publish(self):
         before = self.main_head()

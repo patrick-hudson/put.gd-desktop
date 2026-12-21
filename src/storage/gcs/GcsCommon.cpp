@@ -234,10 +234,10 @@ std::optional<ServiceAccount> parseServiceAccountJson(const QString& jsonText, b
         return fail(putgd::strings::storage::gcs_common::the_json_key_must_have());
     const auto email = obj["client_email"].toString().trimmed();
     if (email.isEmpty() || email.size() > 320 || !email.contains(QLatin1Char('@')))
-        return fail(putgd::strings::storage::gcs_common::the_service_account_json_key_2());
+        return fail(putgd::strings::storage::gcs_common::missing_client_email());
     for (const QChar c : email) {
         if (c.isSpace() || c.unicode() < 0x21 || c.unicode() == 0x7f)
-            return fail(putgd::strings::storage::gcs_common::the_service_account_json_key_3());
+            return fail(putgd::strings::storage::gcs_common::invalid_client_email());
     }
     const auto key = obj["private_key"].toString();
     const QString dash = QStringLiteral("-----");
@@ -248,12 +248,12 @@ std::optional<ServiceAccount> parseServiceAccountJson(const QString& jsonText, b
     const bool pkcs8 = hasPemEnvelope(QLatin1String("PRIVATE KEY"));
     const bool pkcs1 = hasPemEnvelope(QLatin1String("RSA PRIVATE KEY"));
     if (!pkcs8 && !pkcs1)
-        return fail(putgd::strings::storage::gcs_common::the_service_account_json_key_4());
+        return fail(putgd::strings::storage::gcs_common::missing_private_key());
     const auto tokenUri = obj.contains(QLatin1String("token_uri")) && !obj["token_uri"].toString().isEmpty()
                               ? obj["token_uri"].toString()
                               : QStringLiteral("https://oauth2.googleapis.com/token");
     if (!allowedTokenUri(tokenUri, allowLoopbackTokenUri))
-        return fail(putgd::strings::storage::gcs_common::the_service_account_json_key_5());
+        return fail(putgd::strings::storage::gcs_common::unsupported_token_uri());
     return ServiceAccount{email, key, tokenUri};
 }
 

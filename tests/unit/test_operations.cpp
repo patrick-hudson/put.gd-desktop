@@ -617,6 +617,9 @@ private slots:
   QCOMPARE(text(dav("https://cdn.example/up/shot.png"),"markdown"),QString("![shot.png](https://cdn.example/up/shot.png)"));
   const QJsonObject record{{"link","https://dav.example/up/shot.png"},{"name","shot.png"},{"mime","image/png"},{"receipt",QJsonObject{{"destination",QJsonObject{{"providerId","webdav"}}},{"objectReference",QJsonObject{{"target","https://dav.example:443/up/shot.png"}}}}}};
   QCOMPARE(recordText(record,"html"),QString("<a href=\"https://dav.example/up/shot.png\">shot.png</a>"));
+  const QJsonObject shortened{{"link","https://short.example/x"},{"name","shot.png"},{"mime","image/png"},
+   {"receipt",QJsonObject{{"directUrl","https://host.example/i/abc.png"},{"destination",QJsonObject{{"providerId","custom-http"}}}}}};
+  QCOMPARE(recordText(shortened,"markdown"),QString("![shot.png](https://short.example/x)"));
   // Escaping: the name stays text, the URL stays one destination, the list stays one link per line.
   QCOMPARE(text("https://e.example/a.png","a]b*c_d`e<f&g!|h\\i[j",false,"markdown"),QString("[a\\]b\\*c\\_d\\`e\\<f\\&g\\!\\|h\\\\i\\[j](https://e.example/a.png)"));
   QCOMPARE(text("https://e.example/a b(1).png","x",true,"markdown"),QString("![x](<https://e.example/a b(1).png>)"));

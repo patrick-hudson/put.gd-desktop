@@ -27,6 +27,12 @@ QString publicationIdentity(const StorageReceipt& receipt,const ProviderRegistry
  return QString::fromLatin1(QCryptographicHash::hash(QJsonDocument(QJsonArray{provider_id,key}).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex());
 }
 QJsonObject publicRecord(QJsonObject data) {
+ if(data.value("kind")=="shortenedLink"){
+  const bool available=data.value("remoteStatus")=="present";
+  data["linkAvailable"]=available;
+  data["link"]=available?data.value("shortening").toObject().value("url").toString():QString{};
+  return data;
+ }
  if(data.contains("shareReceipt"))data["receipt"]=data.take("shareReceipt");
  // A link past its confirmed expiry no longer opens, so it is not offered for copying (#253).
  auto expiry=data.value("shareExpiresAt").toString();
@@ -395,7 +401,7 @@ void historyWhere(const HistoryQuery& query,QString& where,QVariantList& values)
  // "failed" or "unknown" still matches exactly, for technical queries.
  if(query.uploadStatus=="failed+unknown")where+=" AND upload_status IN ('failed','unknown')";else filter("upload_status",query.uploadStatus);filter("local_status",query.localStatus);
  // Friendly History groups retain exact recorded states for technical queries.
- if(query.remoteStatus=="available")where+=" AND upload_status='uploaded' AND remote_status IN ('present','not_requested')";
+ if(query.remoteStatus=="available")where+=" AND (upload_status='uploaded' OR category='links') AND remote_status IN ('present','not_requested')";
  else if(query.remoteStatus=="deleted")where+=" AND remote_status IN ('removed','already_missing')";
  else if(query.remoteStatus=="needs_attention")where+=" AND remote_status NOT IN ('present','not_requested','removed','already_missing')";
  else filter("remote_status",query.remoteStatus);
@@ -403,8 +409,42 @@ void historyWhere(const HistoryQuery& query,QString& where,QVariantList& values)
  if(!query.afterId.isEmpty()) {where+=" AND (created<? OR (created=? AND id>?))";values<<query.afterCreated<<query.afterCreated<<query.afterId;}
  // History shows an untitled album shared before albums were called that ("Page · 3 items") as "Album · 3 items"
  // (HistoryModel::shownName), so the search matches that shown name too.
- if(!query.search.isEmpty()) {where+=" AND (name LIKE ? ESCAPE '\\' OR (mime='application/vnd.putgd.page' AND name LIKE 'Page · %' AND COALESCE(trim(json_extract(data,'$.page.manifest.title')),'')='' AND 'Album · '||substr(name,8) LIKE ? ESCAPE '\\'))";auto escaped=query.search;escaped.replace("\\","\\\\");escaped.replace("%","\\%");escaped.replace("_","\\_");values.append("%"+escaped+"%");values.append("%"+escaped+"%");}
+ if(!query.search.isEmpty()) {where+=" AND (name LIKE ? ESCAPE '\\' OR (mime='application/vnd.putgd.page' AND name LIKE 'Page · %' AND COALESCE(trim(json_extract(data,'$.page.manifest.title')),'')='' AND 'Album · '||substr(name,8) LIKE ? ESCAPE '\\') OR (category='links' AND (json_extract(data,'$.originalUrl') LIKE ? ESCAPE '\\' OR json_extract(data,'$.shortening.label') LIKE ? ESCAPE '\\')))";auto escaped=query.search;escaped.replace("\\","\\\\");escaped.replace("%","\\%");escaped.replace("_","\\_");for(int i=0;i<4;++i)values.append("%"+escaped+"%");}
 }
+}
+// A clipboard link has no upload, file or operation journal. Keep the original
+// only in the private History row, never in diagnostics' operation snapshots.
+Error HistoryStore::saveShortenedLink(const QJsonObject& record) {
+ if(error_)return error_;
+ QSqlQuery q(db_);
+ q.prepare("INSERT INTO history(id,operation_id,item_id,created,name,mime,category,profile_id,upload_status,local_status,remote_status,data,publication_identity) "
+           "VALUES(?,'',?,?,?,'text/uri-list','links','','none','none','present',?,'')");
+ q.addBindValue(record["id"].toString());q.addBindValue(record["id"].toString());
+ q.addBindValue(record["created"].toString());q.addBindValue(record["name"].toString());
+ q.addBindValue(encode(record));
+ return q.exec()?Error{}:sqlError();
+}
+Error HistoryStore::changeShortLinkStatus(const QString& id,const QString& before,const QString& after) {
+ if(error_)return error_;
+ QSqlQuery q(db_);
+ q.prepare("UPDATE history SET remote_status=?, data=json_set(data,'$.remoteStatus',?) "
+           "WHERE id=? AND category='links' AND remote_status=?");
+ q.addBindValue(after);q.addBindValue(after);q.addBindValue(id);q.addBindValue(before);
+ if(!q.exec())return sqlError();
+ if(q.numRowsAffected()!=1)return {"history_changed",strings::core::shorteners::link_changed(),{}};
+ return {};
+}
+bool HistoryStore::alreadyShortened(const QString& url,const QJsonObject& definition,Error& error) const {
+ if(error_){error=error_;return false;}
+ QSqlQuery q(db_);
+ q.prepare("SELECT 1 FROM history WHERE json_extract(data,'$.shortening.url')=? "
+           "AND json_extract(data,'$.shortening.service')=? AND (json_extract(data,'$.shortening.baseUrl')=? "
+           "OR (json_extract(data,'$.shortening.baseUrl') IS NULL AND json_extract(data,'$.shortening.id')=?)) LIMIT 1");
+ // Older upload receipts stored the service and definition ID alone.
+ q.addBindValue(url);q.addBindValue(definition["service"].toString());
+ q.addBindValue(definition["baseUrl"].toString());q.addBindValue(definition["id"].toString());
+ if(!q.exec()){error=sqlError();return false;}
+ return q.next();
 }
 HistoryPage HistoryStore::list(const HistoryQuery& query) const {
  HistoryPage r;if(error_) {r.error=error_;return r;}
@@ -421,8 +461,8 @@ QJsonObject HistoryStore::counts(const HistoryQuery& query,const QList<std::pair
  // Category totals ignore the search and filters: History's sidebar and the
  // denominator of "12 of 168 items".
  auto q=forwardQuery(db_);
- if(!q.exec("SELECT count(*),coalesce(sum(category='images'),0),coalesce(sum(category='videos'),0),coalesce(sum(category IN ('text','other')),0),coalesce(sum(upload_status IN ('failed','unknown')),0) FROM history")||!q.next()) {if(error)*error=sqlError();return {};}
- const QJsonObject categories{{"all",double(q.value(0).toLongLong())},{"images",double(q.value(1).toLongLong())},{"videos",double(q.value(2).toLongLong())},{"text+other",double(q.value(3).toLongLong())},{"failed",double(q.value(4).toLongLong())}};
+ if(!q.exec("SELECT count(*),coalesce(sum(category='images'),0),coalesce(sum(category='videos'),0),coalesce(sum(category IN ('text','other')),0),coalesce(sum(upload_status IN ('failed','unknown')),0),coalesce(sum(category='links'),0) FROM history")||!q.next()) {if(error)*error=sqlError();return {};}
+ const QJsonObject categories{{"all",double(q.value(0).toLongLong())},{"images",double(q.value(1).toLongLong())},{"videos",double(q.value(2).toLongLong())},{"text+other",double(q.value(3).toLongLong())},{"failed",double(q.value(4).toLongLong())},{"links",double(q.value(5).toLongLong())}};
  q.finish();
  // Each day is a [from, to] range of ISO times the caller derives from its own
  // calendar; the count is the query's stored files created in it.
@@ -523,7 +563,8 @@ Error HistoryStore::expireBefore(const QString& timestamp) {
 
 Error HistoryStore::clear() {
  if(error_)return error_;
- if(!db_.transaction())return sqlError();
+ // Wait for a concurrent deletion journal write before reading which records to clear (#839).
+ if(!beginWrite())return sqlError();
  QSqlQuery q(db_);
  const auto retained=QStringLiteral(" WHERE id NOT IN (SELECT history_id FROM deletion_targets WHERE active=1) AND id NOT IN (SELECT id FROM item_state WHERE json_extract(data,'$.shareStatus') IN ('pending','unknown'))");
  QStringList removed;

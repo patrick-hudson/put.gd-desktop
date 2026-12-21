@@ -1,6 +1,7 @@
 #include "core/AnnotationDefaults.h"
 #include "core/ByteSize.h"
 #include "Settings.h"
+#include "Shorteners.h"
 #include "RecordingModel.h"
 #include "TextJobProtocol.h"
 #include "UploadNaming.h"
@@ -17,13 +18,6 @@
 
 namespace putgd {
 namespace {
-// A validator's message as a sentence: one full stop at the end.
-QString sentence(QString text) {
-    text = text.trimmed();
-    if (!text.isEmpty() && !text.endsWith('.') && !text.endsWith('!') && !text.endsWith('?')) text += '.';
-    return text;
-}
-
 Error invalid(const QString& path, const QString& message) {
     return {QStringLiteral("config_invalid"), message, {{QStringLiteral("path"), path}}};
 }
@@ -80,16 +74,17 @@ QString Settings::regionEncryptedActionName() { return QStringLiteral("regionenc
 QString Settings::uploadFilesActionName() { return QStringLiteral("uploadfiles"); }
 QString Settings::uploadEncryptedActionName() { return QStringLiteral("uploadencrypted"); }
 QString Settings::albumActionName() { return QStringLiteral("album"); }
+QString Settings::shortenActionName() { return QStringLiteral("shorten"); }
 QString Settings::albumImagesActionName() { return QStringLiteral("albumimages"); }
-QStringList Settings::extraShortcutActionNames() { return {regionEncryptedActionName(), uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName()}; }
-QStringList Settings::invocableActionNames() { return actionNames() << recordingActionName() << repeatActionName() << textActionName() << imageCopyActionName() << scrollEditActionName(); }
+QStringList Settings::extraShortcutActionNames() { return {regionEncryptedActionName(), uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName(), shortenActionName()}; }
+QStringList Settings::invocableActionNames() { return actionNames() << recordingActionName() << repeatActionName() << textActionName() << imageCopyActionName() << scrollEditActionName() << shortenActionName(); }
 const QList<Settings::HotkeyGroup>& Settings::hotkeyGroups() {
     static const QList<HotkeyGroup> groups{
         {putgd::strings::core::settings::screen_capture(), {
             QStringLiteral("region"), QStringLiteral("window"), QStringLiteral("monitor"), QStringLiteral("desktop"),
             QStringLiteral("scroll"), repeatActionName(), QStringLiteral("edit"), scrollEditActionName(),
             regionEncryptedActionName(), recordingActionName()}},
-        {putgd::strings::core::settings::copy_to_clipboard(), {textActionName(), imageCopyActionName()}},
+        {putgd::strings::core::settings::copy_to_clipboard(), {textActionName(), imageCopyActionName(), shortenActionName()}},
         {putgd::strings::core::settings::upload(), {QStringLiteral("clipboard"), uploadFilesActionName(), uploadEncryptedActionName()}},
         {putgd::strings::core::settings::albums(), {albumActionName(), albumImagesActionName()}},
     };
@@ -108,6 +103,7 @@ const QList<Settings::Command>& Settings::actionTable() {
         {"record", putgd::strings::core::settings::record_screen(), putgd::strings::core::settings::record_screen(), 1, true},
         {"text", putgd::strings::core::settings::copy_text_from_region(), putgd::strings::core::settings::copy_text(), 2, false},
         {"copyimage", putgd::strings::core::settings::copy_image_from_region(), {}, 2, false},
+        {"shorten", strings::core::shorteners::clipboard_action(), {}, 2, false},
         {"clipboard", putgd::strings::core::settings::upload_clipboard(), putgd::strings::core::settings::upload_clipboard(), 3, true},
         // Council 2026-12-02: tray rows and bar entries whose hotkey IDs are hyphen-free in hotkeyGroups().
         {"upload-files", putgd::strings::core::settings::upload_files(), {}, 3, false, false},
@@ -174,7 +170,7 @@ bool Settings::delayableEditSource(const QString& source) { return QStringList{"
 QString Settings::quickRedactPatternError(const QString& pattern) {
     const auto problem = textjob::redactPatternError(pattern);
     if (!problem.isEmpty()) return problem;
-    if (QStringView(pattern).toUcs4().size() > textjob::maxRedactPatternLength) return putgd::strings::core::settings::a_pattern_is_longer_than(textjob::maxRedactPatternLength);
+    if (QStringView(pattern).toUcs4().size() > textjob::maxRedactPatternLength) return putgd::strings::core::validation::pattern_too_long(textjob::maxRedactPatternLength);
     return {};
 }
 
@@ -204,8 +200,28 @@ QJsonObject Settings::withCleanRedactLists(const QJsonObject& original) {
     return result;
 }
 
+// Neither says more than its absence does (#2803).
+static void dropUnsetShorteners(QJsonObject& doc) {
+    if (doc.value("shorteners").isArray() && doc.value("shorteners").toArray().isEmpty()) doc.remove("shorteners");
+    if (doc.value("clipboardShortener").isNull()) doc.remove("clipboardShortener");
+}
+
+QJsonObject Settings::withoutUnsetKeys(const QJsonObject& original) {
+    auto result = original;
+    const QJsonObject unset{{"shortcut", QString{}}};
+    auto actions = result.value("actions").toObject();
+    // One whose default has a hotkey stays: without it, a cleared hotkey would come back.
+    const auto initial = defaults().value("actions").toObject();
+    const auto names = actions.keys();
+    for (const auto& name : names) if (actions.value(name) == unset && initial.value(name) == unset) actions.remove(name);
+    if (actions.size() != names.size()) result["actions"] = actions;
+    dropUnsetShorteners(result);
+    return result;
+}
+
 QJsonObject Settings::normalized(const QJsonObject& original) {
     auto doc = original;
+    dropUnsetShorteners(doc);
     // Before "auto" existed every configuration saved the 2 GiB default
     // explicitly; that exact value now means "auto".
     if (doc.value("limits").isObject()) {
@@ -338,18 +354,40 @@ QJsonObject Settings::developmentTemplate() {
 
 Error Settings::validate(const QJsonObject& original, const ProfileValidator& validateProfile, const CredentialValidator& validateCredentials, bool allowLegacyShortcuts) {
     const auto doc = normalized(original);
-    auto root=doc;root.remove("captureDefaults");
+    auto root=doc;root.remove("captureDefaults");root.remove("shorteners");root.remove("clipboardShortener");
     if (!keys(root, {"schemaVersion", "actions", "profiles", "archive", "naming", "limits", "retention", "preferences"}))
         return invalid("/", putgd::strings::core::settings::configuration_has_missing_unsupported_fields());
     if (!integer(doc["schemaVersion"], 1, 1)) return invalid("/schemaVersion", putgd::strings::core::settings::unsupported_configuration_version());
     if (!doc["profiles"].isArray() || doc["profiles"].toArray().size() > 32)
         return invalid("/profiles", putgd::strings::core::settings::profiles_must_be_an_array());
+    QStringList shortenerIds, shortenerNames;
+    const auto definitions = doc["shorteners"].toArray();
+    if ((doc.contains("shorteners") && !doc["shorteners"].isArray()) || definitions.size() > 32)
+        return invalid("/shorteners", strings::core::shorteners::invalid());
+    for (const auto& value : definitions) {
+        const auto def = value.toObject();
+        if (shorteners::retiredHost(def)) return invalid("/shorteners", strings::core::shorteners::retired_host());
+        const auto name = def["label"].toString().trimmed().toCaseFolded();
+        if (!identifier(def["id"]) || !text(def["label"], 1, 128) || !shorteners::valid(def) ||
+            shortenerIds.contains(def["id"].toString()) || shortenerNames.contains(name))
+            return invalid("/shorteners", strings::core::shorteners::invalid());
+        shortenerIds.append(def["id"].toString());
+        shortenerNames.append(name);
+    }
+    if (doc.contains("clipboardShortener") && !doc["clipboardShortener"].isNull() &&
+        !shortenerIds.contains(doc["clipboardShortener"].toString()))
+        return invalid("/clipboardShortener", strings::core::shorteners::missing());
     QStringList profileIds;
     for (const auto& entry : doc["profiles"].toArray()) {
         if (!entry.isObject()) return invalid("/profiles", putgd::strings::core::settings::each_profile_must_be_an());
         const auto profile = entry.toObject();
         QStringList fields{"id", "label", "provider", "settings", "credentials"};
         if (profile.contains("encrypt")) fields.append("encrypt");
+        if (profile.contains("shortener")) {
+            fields.append("shortener");
+            if (!shortenerIds.contains(profile["shortener"].toString()) || !shorteners::eligible(profile))
+                return invalid("/profiles/shortener", strings::core::shorteners::missing());
+        }
         if (profile.contains("otherUploads")) fields.append("otherUploads");
         if (!keys(profile, fields) ||
             !identifier(profile["id"]) || !text(profile["label"], 1, 128) ||
@@ -359,6 +397,9 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         if (profileIds.contains(id)) return invalid("/profiles", putgd::strings::core::settings::profile_identifiers_must_be_unique());
         profileIds.append(id);
         const auto credentials = profile["credentials"].toObject();
+        for (const auto& ref : {credentials, profile["encrypt"].toObject()["passphraseCredentials"].toObject()})
+            if (ref["reference"].toString().startsWith("putgd/shorteners/"))
+                return invalid("/profiles/credentials", strings::core::shorteners::reserved());
         if (!keys(credentials, {"mode", "reference"}) || !choice(credentials["mode"], {"keychain", "session"}) ||
             (credentials["mode"] == "keychain" && !text(credentials["reference"], 1, 256)) ||
             (credentials["mode"] == "session" && !credentials["reference"].isNull()))
@@ -401,7 +442,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
         for (const auto& entry : doc["profiles"].toArray()) {
             const auto pass = entry.toObject()["encrypt"].toObject()["passphraseCredentials"].toObject();
             if (pass["mode"] != "keychain") continue;
-            if (used.contains(pass["reference"].toString())) return invalid("/profiles/encrypt", putgd::strings::core::settings::the_encrypted_links_passphrase_needs_2());
+            if (used.contains(pass["reference"].toString())) return invalid("/profiles/encrypt", putgd::strings::core::settings::passphrase_reference_conflict());
             used.append(pass["reference"].toString());
         }
     }
@@ -415,7 +456,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             return invalid("/profiles/otherUploads", putgd::strings::core::settings::other_uploads_go_to_must());
         for (const auto& other : doc["profiles"].toArray())
             if (other.toObject().value("id") == link && other.toObject().contains("otherUploads"))
-                return invalid("/profiles/otherUploads", putgd::strings::core::settings::other_uploads_go_to_must_2());
+                return invalid("/profiles/otherUploads", putgd::strings::core::settings::fallback_destination_type());
     }
     if(doc.contains("captureDefaults")) {
         const auto output=doc["captureDefaults"].toObject();
@@ -524,9 +565,9 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
     if (limits.contains("pendingImageBytes") && !integer(limits["pendingImageBytes"], 1, 1099511627776LL))
         return invalid("/limits/pendingImageBytes", putgd::strings::core::settings::the_pending_image_budget_must());
     if (limits.contains("recordingAnimationSeconds") && !integer(limits["recordingAnimationSeconds"], 1, 86400))
-        return invalid("/limits/recordingAnimationSeconds", putgd::strings::core::settings::animated_duration_must_be_1());
+        return invalid("/limits/recordingAnimationSeconds", putgd::strings::core::settings::animation_duration_range());
     if (limits.contains("recordingAnimationEdge") && !integer(limits["recordingAnimationEdge"], 16, 16384))
-        return invalid("/limits/recordingAnimationEdge", putgd::strings::core::settings::animated_size_must_be_16());
+        return invalid("/limits/recordingAnimationEdge", putgd::strings::core::settings::animation_size_range());
     for (const auto& key : limitKeys) {
         qint64 maximum = 1099511627776LL; // 1 TiB, well within exact JSON integer representation
         if (key == "maxFiles") maximum = 10000;
@@ -617,7 +658,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
     if (preferences.contains("regionSelectionMode") && !choice(preferences["regionSelectionMode"], {"live", "screenshot_first"}))
         return invalid("/preferences/regionSelectionMode", putgd::strings::core::settings::choose_live_screenshot_first_region());
     if (preferences.contains("captureDelaySeconds") && !(preferences["captureDelaySeconds"].isDouble() && integer(preferences["captureDelaySeconds"], 0, 10) && captureDelayChoices().contains(preferences["captureDelaySeconds"].toInt())))
-        return invalid("/preferences/captureDelaySeconds", putgd::strings::core::settings::choose_0_3_5_10());
+        return invalid("/preferences/captureDelaySeconds", putgd::strings::core::settings::capture_delay_choices());
     if (preferences.contains("captureDelayShortcuts") && !preferences["captureDelayShortcuts"].isBool())
         return invalid("/preferences/captureDelayShortcuts", putgd::strings::core::settings::delaying_hotkey_captures_is());
     if (preferences.contains("recordingFrameRate") && !(integer(preferences["recordingFrameRate"], 30, 30) || integer(preferences["recordingFrameRate"], 60, 60)))
@@ -659,7 +700,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             ++index;
             if (!term.isString()) return invalid("/preferences/quickRedactTerms", wrong);
             const auto problem = textjob::redactTermError(term.toString());
-            if (!problem.isEmpty()) return invalid(QStringLiteral("/preferences/quickRedactTerms/%1").arg(index - 1), putgd::strings::core::settings::word_index_problem(index, sentence(problem)));
+            if (!problem.isEmpty()) return invalid(QStringLiteral("/preferences/quickRedactTerms/%1").arg(index - 1), putgd::strings::core::settings::word_index_problem(index, problem));
         }
     }
     if (preferences.contains("quickRedactPatterns")) {
@@ -671,7 +712,7 @@ Error Settings::validate(const QJsonObject& original, const ProfileValidator& va
             ++index;
             if (!pattern.isString()) return invalid("/preferences/quickRedactPatterns", wrong);
             const auto problem = quickRedactPatternError(pattern.toString());
-            if (!problem.isEmpty()) return invalid(QStringLiteral("/preferences/quickRedactPatterns/%1").arg(index - 1), putgd::strings::core::settings::pattern_index_problem(index, sentence(problem)));
+            if (!problem.isEmpty()) return invalid(QStringLiteral("/preferences/quickRedactPatterns/%1").arg(index - 1), putgd::strings::core::settings::pattern_index_problem(index, problem));
         }
     }
     // #1893: capture style; absent means off.
@@ -761,7 +802,7 @@ Settings Settings::fromValidated(const QJsonObject& original) {
     settings.actions.insert(scrollEditActionName(), {scrollEdit["destination"].toString(), scrollEdit["profileId"].toString(), scrollEdit["shortcut"].toString(), scrollEdit["publicationMode"].toString("default")});
     const auto regionEncrypted = effectiveAction(doc, regionEncryptedActionName());
     settings.actions.insert(regionEncryptedActionName(), {regionEncrypted["destination"].toString(), regionEncrypted["profileId"].toString(), regionEncrypted["shortcut"].toString(), regionEncrypted["publicationMode"].toString("default")});
-    for (const auto& extra : QStringList{uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName()})
+    for (const auto& extra : QStringList{uploadFilesActionName(), uploadEncryptedActionName(), albumActionName(), albumImagesActionName(), shortenActionName()})
         settings.actions.insert(extra, {QString{}, QString{}, doc["actions"].toObject().value(extra).toObject().value("shortcut").toString(), QStringLiteral("default")});
     for (const auto& entry : doc["profiles"].toArray()) settings.profiles.insert(entry.toObject()["id"].toString(), entry.toObject());
     const auto archive = doc["archive"].toObject();

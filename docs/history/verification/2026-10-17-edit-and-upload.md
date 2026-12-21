@@ -4,7 +4,7 @@
 
 ## Edit & upload — 2026-10-17
 
-The [issue 51 receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-issue51-edit-and-upload.md) records
+The [issue 51 receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-17-issue51-edit-and-upload.md) records
 candidate `329d736`:
 
 - Dev suites on Mint, Kubuntu and Debian.

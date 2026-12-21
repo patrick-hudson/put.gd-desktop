@@ -1,10 +1,59 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <optional>
+#include <vector>
 
 namespace putgd::record {
+
+// The compositor's millisecond clock wraps at 32 bits. A missing timestamp
+// or one ahead of our clock cannot authorize a correction (#1559).
+inline constexpr std::uint32_t putBackLateMs = 40;
+enum class PointerCorrection { None, TooLate, Hand, Visit };
+inline PointerCorrection pointerCorrection(std::uint64_t now, std::uint64_t stamp,
+                                           std::uint64_t sent, bool afterArrival) {
+    const auto age = std::uint32_t(now - stamp);
+    const bool movedAfterHand = std::int32_t(sent - stamp) > 0;
+    if (!stamp || age >= 1000 || (!movedAfterHand && !afterArrival)) return PointerCorrection::None;
+    if (age > putBackLateMs) return PointerCorrection::TooLate;
+    return movedAfterHand ? PointerCorrection::Hand : PointerCorrection::Visit;
+}
+
+// X11: a new run may begin without the hand ever having taken the pointer
+// from the previous run. Ignore pre-run events only at the first placement.
+class ScrollPointerRun {
+    std::atomic<bool> pending_{true};
+public:
+    void resume() { pending_.store(true); }
+    bool pending() const { return pending_.load(); }
+    bool firstPlacement() { return pending_.exchange(false); }
+};
+
+// Logical coordinates relative to the capture. Allow for the 26 x 34
+// painted arrow starting two pixels above and left of its tip, and a
+// two-pixel margin around the picture, both at rest and on Done.
+inline bool paintedPointerClear(double x, double y, int width, int height) {
+    return std::isfinite(x) && std::isfinite(y) &&
+           (x + 24 <= -2 || y + 32 <= -2 || x - 2 >= width + 2.0 || y - 2 >= height + 2.0);
+}
+
+// Hyprland cursorpos has no event timestamp. Only compare a sample taken
+// entirely between two completed placements in the same auto-scroll run.
+enum class PointerCheck { Pending, Clear, Moved, Unavailable };
+struct ScrollPointerSample {
+    std::uint64_t sequence;
+    double x, y;
+    PointerCheck check(std::uint64_t current, double cursorX, double cursorY, double tolerance) const {
+        if (sequence != current || !std::isfinite(cursorX) || !std::isfinite(cursorY)) return PointerCheck::Unavailable;
+        return std::hypot(cursorX - x, cursorY - y) > tolerance ? PointerCheck::Moved : PointerCheck::Clear;
+    }
+    bool taken(std::uint64_t current, double cursorX, double cursorY, double tolerance) const {
+        return check(current, cursorX, cursorY, tolerance) == PointerCheck::Moved;
+    }
+};
 
 // GNOME Shell timestamps observations before they travel through the resident
 // to the helper. Match only the target in effect then, even if the worker has
@@ -31,5 +80,55 @@ public:
         return false;
     }
 };
+
+// KWin's Shake Cursor effect magnifies the pointer once its motion bounding-box
+// diagonal reaches 100 logical px and repeated reversals exceed sensitivity,
+// compositing a separate overlay item even when the screencast hides the cursor
+// (#2717). When a wheel point lies farther than kKwinShortHopMaxPx from the
+// outside rest (e.g. fallback to parkPoint after a non-scrolling sidebar, or
+// barInside), Plasma Wayland rests on the already-mapped transparent watch
+// surface just beside the active wheel point so every visit stays well below
+// 100 logical px while the target window still receives wl_pointer.leave.
+inline constexpr double kKwinShortHopMaxPx = 84.0;
+inline constexpr int kWatchRestClearancePx = 8;
+
+struct WatchPoint { double x = 0, y = 0; };
+struct WatchRect { int x = 0, y = 0, w = 0, h = 0; };
+
+inline std::optional<WatchPoint> chooseWatchRest(WatchPoint hole, WatchPoint initialRest,
+                                                 WatchRect screen,
+                                                 const std::vector<WatchRect>& cutouts,
+                                                 double maxShortHop = kKwinShortHopMaxPx,
+                                                 int clearance = kWatchRestClearancePx) {
+    if (!std::isfinite(hole.x) || !std::isfinite(hole.y) ||
+        !std::isfinite(initialRest.x) || !std::isfinite(initialRest.y))
+        return std::nullopt;
+    if (std::hypot(hole.x - initialRest.x, hole.y - initialRest.y) <= maxShortHop)
+        return std::nullopt;
+    if (screen.w <= 2 * clearance || screen.h <= 2 * clearance)
+        return std::nullopt;
+    const auto clear = [&](double px, double py) {
+        if (px < screen.x + clearance || px >= screen.x + screen.w - clearance ||
+            py < screen.y + clearance || py >= screen.y + screen.h - clearance)
+            return false;
+        for (const auto& c : cutouts) {
+            if (c.w <= 0 || c.h <= 0) continue;
+            if (px >= c.x - clearance && px < c.x + c.w + clearance &&
+                py >= c.y - clearance && py < c.y + c.h + clearance)
+                return false;
+        }
+        return true;
+    };
+    static constexpr std::array<WatchPoint, 12> offsets{{
+        {-24, 0}, {24, 0}, {0, -24}, {0, 24},
+        {-20, -20}, {20, -20}, {-20, 20}, {20, 20},
+        {-36, 0}, {36, 0}, {0, -36}, {0, 36},
+    }};
+    for (const auto& d : offsets) {
+        const WatchPoint candidate{hole.x + d.x, hole.y + d.y};
+        if (clear(candidate.x, candidate.y)) return candidate;
+    }
+    return std::nullopt;
+}
 
 } // namespace putgd::record

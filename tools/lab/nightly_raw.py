@@ -142,9 +142,8 @@ def transfer(store, index, state, config, item, refs, restore=False):
         archive.require(len(data) == manifest['size'])
         if controller:
             media.log(data)
-            media.restore(path, entry, data, archive.check_lease)
+            media.restore(path, entry, data)
         else:
-            archive.check_lease()
             remote(builder, action='restore', data=base64.b64encode(data).decode(), **job)
     return key
 
@@ -171,45 +170,42 @@ def main():
     archive.regular(state/'controller.lock')
     with (state/'controller.lock').open('r') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        with archive.quiet() as renew:
-            if args.action != 'plan':
-                store = archive.Store(private)
-                index.mkdir(mode=0o700, exist_ok=True)
-                archive.directory(index)
-                archive.sync(state)
-            if args.action == 'restore':
-                key = archive.hex_id(args.receipt)
-                item = archive.read(index/(key+'.json'))['item']
-                archive.require(archive.RUN.fullmatch(item['run']) and media.digest(archive.encode(item)) == key)
-                transfer(store, index, state, config, item, refs, restore=True)
-                renew()
-                print('Verified restoration')
-                return
-            runs = []
-            for run in sorted(state.iterdir()):
-                if not archive.RUN.fullmatch(run.name) or args.run and args.run != run.name:
-                    continue
-                try:
-                    status = archive.process(run, config, policy, state/'archive-index', None, 'plan',
-                                             Path(rules['recovery']), renew)['status']
-                    if status in ('expired', 'restored'):
-                        checks = archive.worker_checks(archive.read(run/'results.json')['desktops'], config['builders'])
-                        if not all(c.get('postcheckClean', True) for c in checks):
-                            continue
-                except archive.Retained:
-                    continue
-                if status in ('candidate', 'expired', 'restored'):
-                    runs.append(run)
-            counts, items = inventory(config, runs, refs)
-            print(json.dumps(dict(runs=len(runs), counts=counts, expirableBytes=0)), flush=True)
-            if args.action == 'archive':
-                for item in items:
-                    renew()
-                    run = state/item['run']
-                    archive.require(archive.read(policy) == rules and archive.read(refs_path) == refs
-                                    and not os.path.lexists(run/'retain'))
-                    key = transfer(store, index, state, config, item, refs)
-                    print(json.dumps(dict(receipt=key)), flush=True)
+        if args.action != 'plan':
+            store = archive.Store(private)
+            index.mkdir(mode=0o700, exist_ok=True)
+            archive.directory(index)
+            archive.sync(state)
+        if args.action == 'restore':
+            key = archive.hex_id(args.receipt)
+            item = archive.read(index/(key+'.json'))['item']
+            archive.require(archive.RUN.fullmatch(item['run']) and media.digest(archive.encode(item)) == key)
+            transfer(store, index, state, config, item, refs, restore=True)
+            print('Verified restoration')
+            return
+        runs = []
+        for run in sorted(state.iterdir()):
+            if not archive.RUN.fullmatch(run.name) or args.run and args.run != run.name:
+                continue
+            try:
+                status = archive.process(run, config, policy, state/'archive-index', None, 'plan',
+                                         Path(rules['recovery']))['status']
+                if status in ('expired', 'restored'):
+                    checks = archive.worker_checks(archive.read(run/'results.json')['desktops'], config['builders'])
+                    if not all(c.get('postcheckClean', True) for c in checks):
+                        continue
+            except archive.Retained:
+                continue
+            if status in ('candidate', 'expired', 'restored'):
+                runs.append(run)
+        counts, items = inventory(config, runs, refs)
+        print(json.dumps(dict(runs=len(runs), counts=counts, expirableBytes=0)), flush=True)
+        if args.action == 'archive':
+            for item in items:
+                run = state/item['run']
+                archive.require(archive.read(policy) == rules and archive.read(refs_path) == refs
+                                and not os.path.lexists(run/'retain'))
+                key = transfer(store, index, state, config, item, refs)
+                print(json.dumps(dict(receipt=key)), flush=True)
 
 
 if __name__ == '__main__':

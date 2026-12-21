@@ -28,11 +28,11 @@ UpdateService::UpdateService(SettingsService& settings,QString stateRoot,QString
  installDeadline_.setSingleShot(true);installDeadline_.setInterval(installTimeoutMs);
  connect(&installDeadline_,&QTimer::timeout,this,[this]{if(installer_){logging::warning(logApp(),"Update install took too long and was stopped");installer_->kill();}});
  // AppRun's $APPIMAGE: the file an install replaces and a restart starts.
- if(const auto image=qEnvironmentVariable("APPIMAGE");!image.isEmpty()&&QFileInfo(image).isAbsolute())image_=QFileInfo(image).canonicalFilePath();
+ if(const auto image=qEnvironmentVariable("APPIMAGE");build_.target!="nix"&&!image.isEmpty()&&QFileInfo(image).isAbsolute())image_=QFileInfo(image).canonicalFilePath();
  restarter_=[](qint64 pid,const QString& image){
   // A host shell, not a program inside this image's mount, which goes away
   // with this process; with the host's environment, not the image's (#326).
-  return host::startDetached("/bin/bash",{"-c",restartScript(),"putgd-restart",QString::number(pid),image});
+  return host::startDetached(QFileInfo("/bin/bash").isExecutable()?QStringLiteral("/bin/bash"):QStringLiteral("bash"),{"-c",restartScript(),"putgd-restart",QString::number(pid),image});
  };
 }
 QString UpdateService::restartScript() {
@@ -55,6 +55,9 @@ QString UpdateService::repositoryChannel() const {
 }
 bool UpdateService::enabled() const {return build_.supported&&settings_.snapshot().checkForUpdates&&!channel().isEmpty();}
 void UpdateService::start() {
+ // A profile can share its data directory with an AppImage. Leave any pending
+ // swap, restart and cleanup for the AppImage itself.
+ if(build_.target=="nix")return;
  refreshSystemAction();
  startedAt_=now();startupDelayMs_=random(startupMinimumMs,startupMaximumMs);jitter_=random(-jitterMs,jitterMs);
  QFile file(statePath_);
@@ -195,6 +198,8 @@ void UpdateService::install(const QJsonObject& params,JsonReply reply) {
   reply({"update_switch_older",putgd::strings::resident::update_service::switch_older(channel(),offer["version"].toString(),build_.version),{{"switch",offer}}},{});return;
  }
  if(busy_)if(const auto reason=busy_();!reason.isEmpty()){reply({"update_install_busy",reason,{}},{});return;}
+ // An older version may refuse these settings and then save its defaults over them (#2803).
+ if(offer["older"].toBool())if(const auto error=settings_.copyForOlderVersion()){reply(error,{});return;}
  auto* process=new QProcess(this);installer_=process;process->setProcessChannelMode(QProcess::SeparateChannels);
  install_={{"state","running"},{"phase","starting"},{"method",method},{"bytes",0},{"total",0},{"startedAt",isoTime(now())}};
  auto buffer=std::make_shared<QByteArray>();auto last=std::make_shared<QByteArray>();

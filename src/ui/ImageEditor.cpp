@@ -230,7 +230,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  QTimer copyDeadline;copyDeadline.setSingleShot(true);copyDeadline.setInterval(30000);
  const auto copyFailed=[&](const QString& code,const QString& reason){
   copyPending=false;copyDeadline.stop();copyId.clear();files.discardCopy();window->showCopyFailed(reason);
-  if(auto reply=std::exchange(copyReply,{}))reply({},code,putgd::strings::editor::image_editor::couldnt_copy_the_image(reason));
+  if(auto reply=std::exchange(copyReply,{}))reply({},code,putgd::strings::editor::failure::copy_failed(reason));
  };
  const std::function<bool(std::function<void(QJsonObject,QString,QString)>)> startCopy=[&](std::function<void(QJsonObject,QString,QString)> reply)->bool{
   if(terminal||finalizing||!window||copyPending)return false;
@@ -281,10 +281,8 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
  // The line always reads "Couldn't save the report. <reason>", whoever gave the reason.
  const auto falseAlarmFailed=[&](const QString& code,QString reason){
   falseAlarmPending=false;falseAlarmDeadline.stop();falseAlarmId.clear();files.discardReport();
-  static const QString prefix=putgd::strings::editor::image_editor::couldnt_save_the_report();
-  reason=reason.trimmed();if(reason.startsWith(prefix))reason=reason.mid(prefix.size()).trimmed();while(reason.startsWith('.')||reason.startsWith(':'))reason=reason.mid(1).trimmed();
-  if(!reason.isEmpty()&&!reason.endsWith('.'))reason+='.';
-  const auto text=reason.isEmpty()?prefix+'.':prefix+". "+reason;
+  const auto text=reason.isEmpty()?strings::editor::image_editor::couldnt_save_the_report()
+                                  :strings::editor::image_editor::report_failed(reason);
   showFalseAlarm("failed",text);
   if(auto reply=std::exchange(falseAlarmReply,{}))reply({},code,text);
  };
@@ -335,11 +333,11 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    falseAlarmWorker.clear();
    if(falseAlarmCancel==cancel)falseAlarmCancel.reset();
    if(terminal||!falseAlarmPending||falseAlarmId!=id){files.discardReport();return;}
-   if(cancel->load()){falseAlarmFailed("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_decided_2());return;}
+   if(cancel->load()){falseAlarmFailed("editor_finalizing",putgd::strings::editor::image_editor::capture_already_decided());return;}
    if(!prepared->failure.isEmpty()){falseAlarmFailed(prepared->json.isEmpty()&&prepared->covered.isEmpty()&&prepared->jsonBytes==0?"edit_export_failed":"image_job_io",prepared->failure);return;}
    // F1: a decision that finalized meanwhile wins: the report goes only where the check still waits or edits.
    const QString now=deciding?QStringLiteral("prompt"):checkEditing&&!finalizing?QStringLiteral("editor"):QString();
-   if(now.isEmpty()){falseAlarmFailed("editor_finalizing",putgd::strings::editor::image_editor::the_capture_was_already_decided_2());return;}
+   if(now.isEmpty()){falseAlarmFailed("editor_finalizing",putgd::strings::editor::image_editor::capture_already_decided());return;}
    if(now!=from){falseAlarmFailed("editor_finalizing",putgd::strings::editor::image_editor::the_capture_moved_on_before());return;}
    auto frame=envelope(nonce);frame["reportId"]=id;frame["from"]=now;
    frame["json"]=QJsonObject{{"bytes",QString::number(prepared->jsonBytes)},{"sha256",prepared->json}};
@@ -500,7 +498,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(!(params.isEmpty()||(params.size()==1&&params["maxEdge"].isDouble())))return denied("invalid_request",putgd::strings::editor::image_editor::preview_accepts_only_maxedge());
    if(params.contains("maxEdge")){const double value=params["maxEdge"].toDouble();if(std::floor(value)!=value||value<64||value>editor::Commands::maximumPreviewEdge)return denied("invalid_request",putgd::strings::editor::image_editor::maxedge_must_be_an_integer());edge=int(value);}
    // The preview is drawn from the same sanitized render as Upload.
-   auto image=document->render();if(image.isNull())return denied("edit_export_failed",putgd::strings::editor::image_editor::the_preview_could_not_be_2());
+   auto image=document->render();if(image.isNull())return denied("edit_export_failed",putgd::strings::editor::image_editor::preview_render_failed());
    const QSize source=image.size();if(image.width()>edge||image.height()>edge)image=image.scaled(edge,edge,Qt::KeepAspectRatio,Qt::SmoothTransformation);
    QByteArray png;{QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);QImageWriter writer(&buffer,"png");if(!writer.write(image))return denied("edit_export_failed",putgd::strings::editor::image_editor::the_preview_could_not_be());}
    if(png.size()>6*1024*1024)return denied("preview_too_large",putgd::strings::editor::image_editor::request_a_smaller_maxedge());
@@ -526,7 +524,7 @@ int runImageEditor(QApplication& app,QIODevice& pipes){
    if(!params.isEmpty())return denied("invalid_request",putgd::strings::editor::image_editor::copy_has_no_parameters());
    if(!open)return denied("editor_finalizing",putgd::strings::editor::image_editor::the_edit_was_already_submitted());
    deferred=startCopy([done](QJsonObject result,QString code,QString message){done(std::move(result),std::move(code),std::move(message));});
-   if(!deferred)return denied("editor_busy",putgd::strings::editor::image_editor::the_image_is_still_being_2());
+   if(!deferred)return denied("editor_busy",putgd::strings::editor::image_editor::copy_in_progress());
    return {};
   }
   if(name=="fileDialog"){

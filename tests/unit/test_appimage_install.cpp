@@ -65,9 +65,9 @@ private slots:
   auto readOnly=allowed;readOnly.readOnly=[](const QString&){return true;};
   auto unwritable=allowed;unwritable.writable=[](const QString&){return false;};
   const QList<std::pair<appimage::Access,QString>> refusals{
-   {otherOwner,"The AppImage belongs to another user, so put.gd won't replace it"},
-   {readOnly,"The AppImage's folder is on a read-only file system"},
-   {unwritable,"put.gd can't write to the AppImage's folder"}};
+   {otherOwner,"The AppImage belongs to another user, so put.gd won't replace it."},
+   {readOnly,"The AppImage's folder is on a read-only file system."},
+   {unwritable,"put.gd can't write to the AppImage's folder."}};
   for(const auto& [access,message]:refusals) {
    error={};const auto image=appimage::inspect(path,1024,error,access);
    QCOMPARE(error.code,QString("update_image_not_writable"));QCOMPARE(error.message,message);
@@ -93,7 +93,7 @@ private slots:
    const auto restore=qScopeGuard([&]{QFile::setPermissions(folder,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);});
    QVERIFY(!host.writable(folder));
    Error error;appimage::inspect(path,1024,error);
-   QCOMPARE(error.code,QString("update_image_not_writable"));QCOMPARE(error.message,QString("put.gd can't write to the AppImage's folder"));
+   QCOMPARE(error.code,QString("update_image_not_writable"));QCOMPARE(error.message,QString("put.gd can't write to the AppImage's folder."));
   }
   // Any read-only mount this host has (a snap, /sys in a container) reads as one.
   QFile mounts("/proc/self/mounts");QVERIFY(mounts.open(QIODevice::ReadOnly));

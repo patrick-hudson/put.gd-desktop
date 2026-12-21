@@ -88,8 +88,8 @@ Native packages include desktop integration assets and dependency notices. Relea
 artifacts have build identities, package inventories and published checksums. Verify
 these against the exact artifact being installed. Installation and artifact auditing
 alone do not certify compositor support or install/upgrade/removal behavior; consult
-https://github.com/patrick-hudson/put.gd-desktop/blob/main/docs/verification.md
-and https://github.com/patrick-hudson/put.gd-desktop/blob/main/docs/release.md
+https://github.com/putgd/put.gd-desktop/blob/main/docs/testing/verification.md
+and https://github.com/putgd/put.gd-desktop/blob/main/docs/release/release.md
 for tested versions and remaining gates, including the complete release license audit.
 
 Emoji templates, built into putgd-ocr from src/ocr/emoji/templates.bin:

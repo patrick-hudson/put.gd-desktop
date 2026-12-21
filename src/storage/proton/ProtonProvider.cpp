@@ -5,6 +5,9 @@
 #include "core/ByteSize.h"
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusVariant>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -36,6 +39,22 @@
 
 namespace putgd {
 namespace {
+// Whether the desktop's Secret Service has its default collection, where the Proton session is
+// saved, locked. A locked collection hides its items from a search (oo7-daemon, the Secret
+// Service of Fedora 45, answers no match at all, and an autologin leaves its login collection
+// locked), so the helper finds no session and says authentication_required for an account that
+// is still connected. Asking the user to reconnect would save a second session beside the
+// hidden one; unlocking the keychain brings the first one back.
+bool defaultKeychainLocked() {
+ auto bus=QDBusConnection::sessionBus();
+ if(!bus.isConnected())return false;
+ auto get=QDBusMessage::createMethodCall("org.freedesktop.secrets","/org/freedesktop/secrets/aliases/default","org.freedesktop.DBus.Properties","Get");
+ get.setArguments({QStringLiteral("org.freedesktop.Secret.Collection"),QStringLiteral("Locked")});
+ // A read-only probe: never start a keyring daemon for it.
+ get.setAutoStartService(false);
+ const auto reply=bus.call(get,QDBus::Block,2000);
+ return reply.type()==QDBusMessage::ReplyMessage&&!reply.arguments().isEmpty()&&reply.arguments().first().value<QDBusVariant>().variant().toBool();
+}
 Error parseError(const QJsonObject& value) {auto code=value["code"].toString();if(code=="request_timeout")code="proton_request_timeout";return {code,value["message"].toString(),value["details"].toObject()};}
 bool nodeUid(const QString& value) {
  static const QRegularExpression pattern("^([A-Za-z0-9=_-]{88,108}|[A-Za-z0-9_-]{22})~([A-Za-z0-9=_-]{88,108}|[A-Za-z0-9_-]{22})$");
@@ -242,7 +261,16 @@ std::unique_ptr<ProtonProvider::Helper> ProtonProvider::start(const QString& ref
  if(stopping_.load()||(cancelled&&cancelled->load())){error={"operation_cancelled",putgd::strings::storage::proton_provider::cancelled_before_the_request_was(),{}};return {};}
  if(!started->root.isValid()){error={"proton_private_storage",putgd::strings::storage::proton_provider::couldnt_create_a_temporary_folder(),{}};return {};}
  QFile::setPermissions(started->root.path(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
- if(!started->process.start(runtimePath(),{lines?"--session":"--stdio"},helperEnvironment(host::environment(),started->root.path()))){error={"proton_runtime_start",putgd::strings::storage::proton_provider::couldnt_start_the_bundled_proton(),{}};return {};}
+ QString program=runtimePath();
+ QStringList arguments{lines?"--session":"--stdio"};
+#ifdef PUTGD_PROTON_LOADER
+ // The bundled Bun executable must remain byte-identical to its source catalog.
+ arguments.prepend(program);
+ const auto libraries=QString::fromUtf8(PUTGD_PROTON_LIBRARY_PATH);
+ if(!libraries.isEmpty()){arguments.prepend(libraries);arguments.prepend("--library-path");}
+ program=QString::fromUtf8(PUTGD_PROTON_LOADER);
+#endif
+ if(!started->process.start(program,arguments,helperEnvironment(host::environment(),started->root.path()))){error={"proton_runtime_start",putgd::strings::storage::proton_provider::couldnt_start_the_bundled_proton(),{}};return {};}
  return started;
 }
 // Ends a helper nobody will ask again, without making the caller wait for it. Until it has gone it
@@ -480,9 +508,22 @@ QJsonObject ProtonProvider::diagnostics() const {
 // it finds: an account that really is not connected answers as before, one helper later.
 QJsonObject ProtonProvider::call(const QString& method,const Destination& destination,QJsonObject params,Error& error,std::shared_ptr<std::atomic_bool> cancelled,SetupEvent event,bool* outcomeUncertain,std::function<void(const UploadProgress&)> progress) {
  auto result=callOnce(method,destination,params,error,cancelled,event,outcomeUncertain,progress);
- if(error.code!="session_unread")return result;
- error={};params["sessionRetry"]=true;
- return callOnce(method,destination,params,error,cancelled,event,outcomeUncertain,progress);
+ if(error.code=="session_unread"){
+  error={};params["sessionRetry"]=true;
+  result=callOnce(method,destination,params,error,cancelled,event,outcomeUncertain,progress);
+ }
+ // checkName, stat, reconcile and share answer ok with the failure in result.error; the
+ // status they report stays as it is.
+ auto nested=result.value("error").toObject();
+ const bool nestedAuth=nested.value("code")=="authentication_required";
+ // A cancelled request returns as it is, without waiting on the keychain.
+ const bool wasCancelled=cancelled&&cancelled->load();
+ if((error.code=="authentication_required"||nestedAuth)&&!wasCancelled&&defaultKeychainLocked()){
+  const Error locked{"keychain_unavailable",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
+  if(error.code=="authentication_required")error=locked;
+  if(nestedAuth)result["error"]=locked.toJson();
+ }
+ return result;
 }
 QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& destination,QJsonObject params,Error& error,std::shared_ptr<std::atomic_bool> cancelled,SetupEvent event,bool* outcomeUncertain,std::function<void(const UploadProgress&)> progress) {
  if(outcomeUncertain)*outcomeUncertain=false;
@@ -607,7 +648,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
     auto fields=value;fields.remove("event");const auto report=UploadProgress::fromJson(fields);
     if(method!="upload"||gotResult||!report){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_sent_invalid(),{}};return;}
     if(progress)progress(*report);
-   }else if(gotResult||!value["ok"].isBool()||value.size()!=2||(value["ok"].toBool()?!value["result"].isObject():!value["error"].isObject())){error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_returned_an_2(),{}};return;}
+   }else if(gotResult||!value["ok"].isBool()||value.size()!=2||(value["ok"].toBool()?!value["result"].isObject():!value["error"].isObject())){error={"proton_protocol",putgd::strings::storage::proton_provider::invalid_final_reply(),{}};return;}
    else{final=value;gotResult=true;}
   }
  };
@@ -666,7 +707,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
  if(gotResult&&helper.answered&&elapsed.elapsed()>keptSlowMs_.load()&&QStringList{"checkName","share","stat","reconcile"}.contains(method))helper.slow=true;
  if(gotResult)helper.answered=true;
  if(!waiting){process.waitForFinished(5000);consume();}
- if(!pending.trimmed().isEmpty()&&!error)error={"proton_protocol",putgd::strings::storage::proton_provider::the_proton_helper_returned_an_3(),{}};
+ if(!pending.trimmed().isEmpty()&&!error)error={"proton_protocol",putgd::strings::storage::proton_provider::incomplete_reply(),{}};
  pending.fill('\0');pending.clear();
  if(error){if(process.running()){process.kill();process.waitForFinished(5000);}end();return {};}
  if(!gotResult||(!waiting&&!process.exitedCleanly())){end();error={"proton_result_unknown",exitedMessage(),{}};return {};}
@@ -685,7 +726,7 @@ QJsonObject ProtonProvider::callOnce(const QString& method,const Destination& de
 }
 void ProtonProvider::checkName(const Destination& d,const QString& name,std::function<void(NameCheck)> reply,std::shared_ptr<std::atomic_bool> cancellation){Error e;auto r=call("checkName",d,{{"candidate",name}},e,cancellation);reply({e?"inconclusive":r["status"].toString("inconclusive"),r["objectReference"].toObject(),r["concurrencyToken"].toString(),e?e:parseError(r["error"].toObject())});}
 void ProtonProvider::upload(const UploadRequest& req,std::function<void(UploadResult)> reply){
- if(req.condition!="absent"){reply({"failed",{}, {"unsupported_capability",putgd::strings::storage::proton_provider::proton_drive_cant_safely_replace(),{}}});return;}
+ if(req.condition!="absent"){reply({"failed",{}, {"unsupported_capability",putgd::strings::storage::common::replace_unsupported(putgd::strings::storage::brand::proton_drive()),{}}});return;}
  QJsonObject params{{"requestTimeoutMs",req.requestTimeoutMs?QJsonValue(*req.requestTimeoutMs):QJsonValue(req.destination.settings["requestTimeoutMs"])},{"artifact",req.artifact.toJson()},{"candidate",req.candidate},{"publicationId",req.publicationId},{"condition",req.condition},{"objectReference",req.objectReference},{"concurrencyToken",req.concurrencyToken}};
  if(req.linkFollows)params["linkFollows"]=true;
  const auto account=req.destination.credentialReference["reference"].toString();

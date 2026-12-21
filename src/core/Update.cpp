@@ -23,7 +23,8 @@ Build build(const QJsonObject& manifest,const QString& target,bool built) {
  result.channel=link.kind=="nightly"?QString("nightly"):link.kind=="stable"||link.kind=="candidate"?QString("stable"):QString();
  // A distribution's own package turns checks off at build time;
  // untagged builds have no feed to follow.
- if(!built)result.reason="disabled_at_build";
+ if(target=="nix")result.reason="nix_managed";
+ else if(!built)result.reason="disabled_at_build";
  else if(target.isEmpty()||!targets().contains(target))result.reason="no_package";
  else if(result.channel.isEmpty())result.reason="development_build";
  result.supported=result.reason.isEmpty();

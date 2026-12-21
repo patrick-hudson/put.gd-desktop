@@ -212,8 +212,9 @@ class Adv(unittest.TestCase):
         r = Redactor()
         r.remember({'clipboard': 'text', 'loginSession': 'tty', 'token': 'local'}, opaque=True)
         self.assertFalse(r.audit_literals)
-        for url in ('https://put.gd', 'https://github.com/patrick-hudson/put.gd-desktop/releases/tag/v26.1029.1',
-                    'https://github.com/patrick-hudson/put.gd-desktop/blob/main/docs/package-repositories.md#switching-channels'):
+        for url in ('https://put.gd', 'https://github.com/putgd/put.gd-desktop/releases/tag/v26.1029.1',
+                    'https://github.com/patrick-hudson/put.gd-desktop/releases/tag/v26.1029.1',
+                    'https://github.com/putgd/put.gd-desktop/blob/main/docs/release/package-repositories.md#switching-channels'):
             self.assertFalse(r.has_sensitive_url(url))
             r.remember(url)
         self.assertFalse(r.audit_literals)
@@ -352,7 +353,7 @@ class Adv(unittest.TestCase):
 
 
     def test_explicit_secret_overrides_the_public_documentation_allowlist(self):
-        link = 'https://github.com/patrick-hudson/put.gd-desktop/blob/main/docs/package-repositories.md#SyntheticPrivateFragment726'
+        link = 'https://github.com/putgd/put.gd-desktop/blob/main/docs/release/package-repositories.md#SyntheticPrivateFragment726'
         redactor = Redactor()
         redactor.remember(link)
         self.assertFalse(redactor.audit_literals)

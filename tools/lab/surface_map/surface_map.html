@@ -148,7 +148,7 @@ function markButton(cls, label){
 // Receipt links come from coverage files. Only http(s) URLs and paths committed to the
 // repository (docs/, tools/, tests/) become links; the published map serves neither lab
 // run directories nor other schemes, so everything else is shown as text.
-const REPO = 'https://github.com/patrick-hudson/put.gd-desktop/blob/';
+const REPO = 'https://github.com/putgd/put.gd-desktop/blob/';
 function safeHref(r){
  const v = String(r||'').trim();
  if(/^https:\/\//i.test(v)) return v;

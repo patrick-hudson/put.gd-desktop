@@ -1,6 +1,6 @@
 # Capture style
 
-[#1893](https://github.com/patrick-hudson/put.gd-desktop/issues/1893) adds **Capture style**:
+[#1893](https://github.com/putgd/put.gd-desktop/issues/1893) adds **Capture style**:
 put.gd places a still capture on a styled canvas when it exports it. The canvas has padding
 around the capture, a backdrop in that space, rounded corners on the capture and a soft shadow
 under it. The capture is placed on a larger image and its corners are cut; its opaque pixels

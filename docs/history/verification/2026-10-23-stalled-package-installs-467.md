@@ -8,7 +8,7 @@ Code: [#498](https://github.com/patrick-hudson/put.gd-desktop/pull/498), head
 `1926941a`, all CI jobs green
 ([run 40008537011](https://github.com/patrick-hudson/put.gd-desktop/actions/runs/40008537011)).
 Policy: [CI coverage, stalled installs](../../release/ci.md#stalled-installs). Evidence:
-[`records/2026-10-23-package-install-stalls-467/`](https://github.com/patrick-hudson/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-package-install-stalls-467).
+[`records/2026-10-23-package-install-stalls-467/`](https://github.com/putgd/put.gd-evidence/tree/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-package-install-stalls-467).
 
 - **Before.** Nightly run 39851369595 (`eab13a18`): `packages / appimage`
   hung for 93 minutes after `Get:5 https://archive.ubuntu.com/ubuntu

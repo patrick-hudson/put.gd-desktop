@@ -175,7 +175,7 @@ QString formatHint(const QString& format, const QString& codec) {
     if (format == "mp4" && codec == "h265") return putgd::strings::record::overlays::smaller_files_but_firefox_chrome();
     if (format == "mp4") return putgd::strings::record::overlays::recommended_browser_sharing();
     if (format == "webm") return putgd::strings::record::overlays::vp9_with_opus_audio_plays();
-    if (format == "gif") return putgd::strings::record::overlays::silent_animation_up_to_60();
+    if (format == "gif") return putgd::strings::record::overlays::animation_limits();
     return putgd::strings::record::overlays::silent_animated_webp_up_to();
 }
 // A format's words in parts: its purpose ("Smaller video"), the purpose with its codec (the popup's title), and the
@@ -473,7 +473,7 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     format_->setObjectName("format");
     format_->setProperty("purposeMinimum", true);
     format_->setAccessibleName(putgd::strings::record::overlays::recording_format());
-    format_->setToolTip(putgd::strings::record::overlays::recording_format_2());
+    format_->setToolTip(putgd::strings::record::overlays::format_label());
     for (const auto& format : options.formats) {
         const auto codecs = options.codecs[format].toArray();
         if (codecs.isEmpty()) addFormat(format_, format, {});
@@ -514,7 +514,7 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     Ui::role(question_, "strong");
     keep_ = new QPushButton(putgd::strings::record::overlays::keep_recording(), this);
     keep_->setObjectName("keepRecording");
-    discard_ = new QPushButton(putgd::strings::record::overlays::discard_recording_2(), this);
+    discard_ = new QPushButton(putgd::strings::record::overlays::discard_recording_action(), this);
     discard_->setObjectName("discardRecording");
     Ui::role(discard_, "danger");
     for (auto* w : std::initializer_list<QWidget*>{dot_, state_label_, time_, choices_, question_}) top_->addWidget(w);
@@ -644,7 +644,7 @@ void ControlBar::refresh() {
     for (auto* w : std::initializer_list<QWidget*>{question_, keep_, discard_}) w->setVisible(asking);
     stop_->setEnabled(state_ != "stopping");
     cancel_->setEnabled(state_ != "stopping");
-    cancel_->setToolTip(ready ? putgd::strings::record::overlays::cancel_recording() : putgd::strings::record::overlays::discard_recording_2());
+    cancel_->setToolTip(ready ? putgd::strings::record::overlays::cancel_recording() : putgd::strings::record::overlays::discard_recording_action());
     layout()->setContentsMargins(handle ? QMargins(Ui::space(Ui::Space::s), Ui::space(Ui::Space::xs), Ui::space(Ui::Space::s), Ui::space(Ui::Space::xs)) : QMargins(Ui::space(Ui::Space::m), Ui::space(Ui::Space::s), Ui::space(Ui::Space::m), Ui::space(Ui::Space::s)));
     // Measure the current full text before applying any wrapping from a prior state.
     for (auto* label : {target_, lockedFacts_}) {

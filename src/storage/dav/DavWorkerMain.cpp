@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 // putgd-webdav-worker: one Nextcloud or WebDAV request per process (#1872).
 //
 // The resident writes one request line on stdin: {schemaVersion:1, method, destination,
@@ -717,7 +718,7 @@ private:
         uncertain = false;
         const auto artifact = Artifact::fromJson(request_["artifact"].toObject());
         const auto name = request_["candidate"].toString();
-        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", putgd::strings::storage::dav_provider::replace_unsupported(nextcloud() ? QStringLiteral("Nextcloud") : QStringLiteral("WebDAV")), {}}; return {{"status", "failed"}}; }
+        if (request_["condition"].toString() != "absent") { error = {"unsupported_capability", putgd::strings::storage::common::replace_unsupported(nextcloud() ? QStringLiteral("Nextcloud") : QStringLiteral("WebDAV")), {}}; return {{"status", "failed"}}; }
         if (name.isEmpty() || name.toUtf8().size() > maximumNameBytes || name.contains('/')) { error = {"webdav_name_invalid", putgd::strings::storage::dav_worker_main::the_file_name_is_empty(), {}}; return {{"status", "failed"}}; }
         progress("preparing", 0, artifact.bytes);
         if ((error = resolveAccount())) return {{"status", "failed"}};
@@ -748,7 +749,7 @@ private:
         // A definite 412 is someone else's file at the name: a collision, never reconciled into ours.
         if (r.status == 412) return {{"status", "collision"}};
         if (!r.ok()) {
-            if (r.status == 404 || r.status == 409) { error = nextcloud() ? Error{"webdav_folder_missing", putgd::strings::storage::dav_worker_main::the_nextcloud_folder_disappeared_during(), {}} : folderMissing(); return {{"status", "failed"}}; }
+            if (r.status == 404 || r.status == 409) { error = nextcloud() ? recoveryError("webdav_folder_missing", putgd::strings::storage::dav_worker_main::the_nextcloud_folder_disappeared_during(), strings::storage::recovery::recreate_folder(), {}) : folderMissing(); return {{"status", "failed"}}; }
             error = failure(r, target, "upload");
             uncertain = uncertainAfter(r);
             return {{"status", uncertain ? "unknown" : "failed"}};
@@ -1396,7 +1397,7 @@ private:
             if (!reachable && !error) {
                 const bool page = fetched.status == 200 && fetched.header("content-type").startsWith("text/html");
                 if (page) error = {"public_url_unreachable", nextcloud() ? putgd::strings::storage::dav_worker_main::the_upload_worked_but_the()
-                                                                         : putgd::strings::storage::dav_worker_main::the_upload_worked_but_the_2(), {{"httpStatus", fetched.status}}};
+                                                                         : putgd::strings::storage::dav_worker_main::test_link_html(), {{"httpStatus", fetched.status}}};
                 else if (fetched.status == 0) error = {"public_url_unreachable", putgd::strings::storage::dav_worker_main::test_link_failed(fetched.detail), {{"httpStatus", 0}}};
                 else error = {"public_url_unreachable", nextcloud() ? putgd::strings::storage::dav_worker_main::test_link_status_nextcloud(fetched.status)
                                                                      : putgd::strings::storage::dav_worker_main::test_link_status_webdav(fetched.status),

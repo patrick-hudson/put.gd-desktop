@@ -90,7 +90,7 @@ class RemoteDraftTest(unittest.TestCase):
             remote.assert_called_once_with('v0.1.1-rc.1', self.directory, self.listed, 'a' * 40)
             self.assertEqual(mutate.call_args_list, [
                 call(['gh', 'release', 'edit', 'v0.1.1-rc.1', '--draft=false'], check=True),
-                call(['gh', 'api', 'repos/patrick-hudson/put.gd-site/dispatches', '-f', 'event_type=release-published',
+                call(['gh', 'api', 'repos/putgd/put.gd-site/dispatches', '-f', 'event_type=release-published',
                       '-f', 'client_payload[tag]=v0.1.1-rc.1', '-F', 'client_payload[prerelease]=true'], check=True)])
         receipt = json.loads((self.directory / 'publication.json').read_text())
         self.assertEqual((receipt['published'], receipt['siteNotified']), (True, True))
@@ -113,7 +113,7 @@ class RemoteDraftTest(unittest.TestCase):
             acceptance.write_text(json.dumps({'tag': tag, 'gitCommit': 'a' * 40, 'status': 'passed', 'assetSha256': listed}))
             argv = ['publish.py', '--tag', tag, '--directory', str(self.directory), '--publish', '--acceptance', str(acceptance)]
             edit = ['gh', 'release', 'edit', tag, '--draft=false']
-            dispatch = ['gh', 'api', 'repos/patrick-hudson/put.gd-site/dispatches', '-f', 'event_type=release-published',
+            dispatch = ['gh', 'api', 'repos/putgd/put.gd-site/dispatches', '-f', 'event_type=release-published',
                         '-f', 'client_payload[tag]=' + tag, '-F', 'client_payload[prerelease]=' + prerelease]
             receipts = []
 
@@ -130,7 +130,7 @@ class RemoteDraftTest(unittest.TestCase):
                  patch.object(sys, 'stderr', io.StringIO()) as stderr:
                 publish.main()
                 self.assertEqual([c.args[0] for c in mutate.call_args_list], [edit, dispatch])
-                self.assertIn('could not notify patrick-hudson/put.gd-site', stderr.getvalue())
+                self.assertIn('could not notify putgd/put.gd-site', stderr.getvalue())
             # The receipt already said published when the notification was attempted.
             self.assertEqual([r['published'] for r in receipts], [True])
             receipt = json.loads((self.directory / 'publication.json').read_text())

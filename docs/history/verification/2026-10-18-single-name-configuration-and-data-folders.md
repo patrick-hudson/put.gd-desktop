@@ -4,7 +4,7 @@
 
 ## Single-name configuration and data folders — 2026-10-18
 
-The [issue 56 receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-issue56-storage-locations.md) records
+The [issue 56 receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-18-issue56-storage-locations.md) records
 candidate `d37a975`:
 
 - Workstation dev suite 73/73 on `d37a975` (671 s). The first candidate, `d7366b8`, failed

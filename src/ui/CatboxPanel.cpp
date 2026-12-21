@@ -87,8 +87,8 @@ void CatboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow) 
     expiry_ = Ui::choiceBox(this);
     expiry_->setObjectName(QStringLiteral("litterboxExpiry"));
     for (const auto& value : catbox::expiries()) expiry_->addItem(catbox::expiryLabel(value), value);
-    expiry_->setAccessibleName(putgd::strings::settings::catbox_panel::after());
-    row(expiryForm_, putgd::strings::settings::catbox_panel::after(), expiry_,
+    expiry_->setAccessibleName(putgd::strings::settings::catbox_panel::delete_after());
+    row(expiryForm_, putgd::strings::settings::catbox_panel::delete_after(), expiry_,
         putgd::strings::settings::catbox_panel::litterbox_deletes_each_upload_after());
     connect(expiry_, &QComboBox::activated, this, [this] {
         if (loading_) return;

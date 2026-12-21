@@ -56,7 +56,7 @@ quint64 X11Clipboard::revision()const {
 void X11Clipboard::acquire(const ResourceLimits& limits,std::function<void(PayloadResult)> cb,quint64 expectedRevision) {
  if(closing_){cb(failure("cancelled",putgd::strings::platform::x11_clipboard::clipboard_adapter_is_closing()));return;}
  const auto count=pending_.size()+((callback_||decoding_)?1:0);
- if(count>=qint64(limits.pendingOperations)+limits.concurrentUploads){cb(failure("queue_full",putgd::strings::platform::x11_clipboard::clipboard_upload_queue_is_full()));return;}
+ if(count>=qint64(limits.pendingOperations)+limits.concurrentUploads){cb(failure("queue_full",putgd::strings::platform::failure::clipboard_queue_full()));return;}
  const auto frozen=expectedRevision?expectedRevision:revision();
  pending_.enqueue({limits,std::move(cb),frozen});pump();
 }
@@ -70,8 +70,8 @@ void X11Clipboard::pump(){
 void X11Clipboard::beginImport(ImportRequest request){
  auto cb=std::move(request.callback);
  if(!available()){cb(failure("clipboard_unavailable",putgd::strings::platform::x11_clipboard::x11_clipboard_ownership_monitoring_is()));return;}
- const auto current=revision();if(request.revision!=current){cb(failure("clipboard_changed",putgd::strings::platform::x11_clipboard::clipboard_changed_before_reading_started()));return;}
- if(owner_==XCB_WINDOW_NONE){cb(failure("source_unsupported",putgd::strings::platform::x11_clipboard::clipboard_is_empty()));return;}
+ const auto current=revision();if(request.revision!=current){cb(failure("clipboard_changed",putgd::strings::platform::failure::clipboard_changed_before_read()));return;}
+ if(owner_==XCB_WINDOW_NONE){cb(failure("source_unsupported",putgd::strings::platform::failure::clipboard_empty()));return;}
  ++generation_;cancelled_=std::make_shared<std::atomic_bool>(false);limits_=request.limits;callback_=std::move(cb);acquiredRevision_=current;bytes_.clear();incremental_=false;timeout_.start(5000);convert(targets_);
 }
 void X11Clipboard::nextTarget(){
@@ -92,7 +92,7 @@ void X11Clipboard::events(){
    if(e->state==XCB_PROPERTY_DELETE)outgoingDeleted(e->window,e->atom);
    if(callback_&&incremental_&&e->window==window_&&e->atom==property_&&e->state==XCB_PROPERTY_NEW_VALUE)property(true);
   }
-  else if(type==fixesEvent_+XCB_XFIXES_SELECTION_NOTIFY){auto* e=reinterpret_cast<xcb_xfixes_selection_notify_event_t*>(raw);owner_=e->owner;++revision_;if(callback_&&revision_!=acquiredRevision_)complete(failure("clipboard_changed",putgd::strings::platform::x11_clipboard::clipboard_changed_before_reading_finished()));}
+  else if(type==fixesEvent_+XCB_XFIXES_SELECTION_NOTIFY){auto* e=reinterpret_cast<xcb_xfixes_selection_notify_event_t*>(raw);owner_=e->owner;++revision_;if(callback_&&revision_!=acquiredRevision_)complete(failure("clipboard_changed",putgd::strings::platform::failure::clipboard_changed_during_read()));}
   else if(type==XCB_SELECTION_NOTIFY&&callback_) {auto* e=reinterpret_cast<xcb_selection_notify_event_t*>(raw);if(e->requestor!=window_||e->selection!=clipboard_||e->target!=target_)continue;if(e->property==XCB_ATOM_NONE){complete(failure("source_unsupported",putgd::strings::platform::x11_clipboard::clipboard_owner_rejected_the_requested()));continue;}property(false);}
  }
  if(xcb_connection_has_error(connection_)&&callback_)complete(failure("clipboard_unavailable",putgd::strings::platform::x11_clipboard::x11_connection_closed_reading_the()));
@@ -146,7 +146,7 @@ void X11Clipboard::chooseTargets(const xcb_atom_t* supported,int count){
   const auto current=revision();
   // Ownership events drained by revision() may already have settled this import.
   if(generation!=generation_||!callback_)return;
-  if(current!=acquiredRevision_){complete(failure("clipboard_changed",putgd::strings::platform::x11_clipboard::clipboard_changed_during_image_format()));return;}
+  if(current!=acquiredRevision_){complete(failure("clipboard_changed",putgd::strings::platform::failure::clipboard_changed_during_discovery()));return;}
   if(*error){complete({{},*error});return;}
   imageTypes_=std::move(*types);
   offer(x11ClipboardImportTargets(names,[this]{return *imageTypes_;}),offered);timeout_.start(5000);nextTarget();
@@ -159,7 +159,7 @@ void X11Clipboard::offer(const QList<QByteArray>& targets,const QHash<QByteArray
  }
 }
 void X11Clipboard::received(){
- timeout_.stop();if(revision()!=acquiredRevision_){complete(failure("clipboard_changed",putgd::strings::platform::x11_clipboard::clipboard_changed_before_reading_finished()));return;}
+ timeout_.stop();if(revision()!=acquiredRevision_){complete(failure("clipboard_changed",putgd::strings::platform::failure::clipboard_changed_during_read()));return;}
  decoding_=true;const auto generation=generation_;
  const auto data=bytes_;const auto target=target_;const auto limits=limits_;const bool uris=target==atom("text/uri-list"),image=!imageFormat_.isEmpty();const auto cancelled=cancelled_;auto callback=std::move(callback_);callback_={};incremental_=false;bytes_.clear();
  // Parsing/decoding potentially large owner data must not run on the session thread.
@@ -170,7 +170,7 @@ void X11Clipboard::received(){
    if(imageFormatHint(data)=="png"){
     // Qt 6.4.2 and 6.8.2 instantiate every installed image plugin for a
     // named format unless detection is off; the signature is already checked.
-    QBuffer buffer;buffer.setData(data);buffer.open(QIODevice::ReadOnly);QImageReader reader(&buffer,"png");reader.setAutoDetectImageFormat(false);const auto size=reader.size();if(!size.isValid()||qint64(size.width())*size.height()>limits.imagePixels||qint64(size.width())*size.height()*4>limits.imageBytes){*result=failure("input_excessive",putgd::strings::platform::x11_clipboard::clipboard_image_dimensions_exceed_the());return;}decoded=reader.read();
+    QBuffer buffer;buffer.setData(data);buffer.open(QIODevice::ReadOnly);QImageReader reader(&buffer,"png");reader.setAutoDetectImageFormat(false);const auto size=reader.size();if(!size.isValid()||qint64(size.width())*size.height()>limits.imagePixels||qint64(size.width())*size.height()*4>limits.imageBytes){*result=failure("input_excessive",putgd::strings::platform::failure::clipboard_image_limit());return;}decoded=reader.read();
    }else{
     // Other formats need Qt's image plugins; the transient image job decodes
     // them so the resident never instantiates those codecs.
@@ -178,11 +178,11 @@ void X11Clipboard::received(){
    }
    mime.setImageData(decoded);
   }
-  else {if(data.size()>limits.clipboardTextBytes){*result=failure("input_excessive",putgd::strings::platform::x11_clipboard::clipboard_text_exceeds_the_size());return;}mime.setText(QString::fromUtf8(data));}
+  else {if(data.size()>limits.clipboardTextBytes){*result=failure("input_excessive",putgd::strings::platform::failure::clipboard_text_limit());return;}mime.setText(QString::fromUtf8(data));}
   *result=ClipboardPayload::fromMime(mime,limits);
  });decoders_.append(worker);connect(worker,&QThread::finished,this,[this,worker,result,noLocal,generation,callback=std::move(callback)]() mutable {
   decoders_.removeOne(worker);worker->deleteLater();decoding_=false;
-  if(generation!=generation_){callback(failure("cancelled",putgd::strings::platform::x11_clipboard::clipboard_import_cancelled()));pump();return;}
+  if(generation!=generation_){callback(failure("cancelled",putgd::strings::platform::failure::clipboard_cancelled()));pump();return;}
   // A remote URI list is not a file source. Use the owner's actual image/text
   // representations before relying on Qt's synthesized URI-list text.
   if(*noLocal&&!offered_.isEmpty()){
@@ -195,8 +195,8 @@ void X11Clipboard::received(){
 void X11Clipboard::complete(PayloadResult result){timeout_.stop();incremental_=false;bytes_.clear();if(callback_){cancelled_->store(true);auto cb=std::move(callback_);callback_={};cb(std::move(result));}pump();}
 void X11Clipboard::cancel(){
  ++generation_;cancelled_->store(true);auto pending=std::move(pending_);pending_.clear();
- if(callback_)complete(failure("cancelled",putgd::strings::platform::x11_clipboard::clipboard_import_cancelled()));
- for(auto& request:pending)request.callback(failure("cancelled",putgd::strings::platform::x11_clipboard::clipboard_import_cancelled()));
+ if(callback_)complete(failure("cancelled",putgd::strings::platform::failure::clipboard_cancelled()));
+ for(auto& request:pending)request.callback(failure("cancelled",putgd::strings::platform::failure::clipboard_cancelled()));
 }
 // Real server time keeps TIMESTAMP and stale SelectionRequest handling correct.
 // The reply orders the private property event before we drain the XCB queue;
@@ -221,10 +221,10 @@ void X11Clipboard::copy(const CopyPayload& payload,std::function<void(Error)> fi
   if(!payload.encodedImage.startsWith(QByteArray::fromHex("89504e470d0a1a0a"))){callback({"artifact_invalid",putgd::strings::platform::x11_clipboard::clipboard_image_is_not_a(),{}});return;}
   bytes=payload.encodedImage;content->targets={atom("image/png")};
  }else if(payload.kind=="files"){
-  for(const auto& path:payload.files){const auto uri=QUrl::fromLocalFile(path).toEncoded()+"\r\n";if(bytes.size()+uri.size()>bound){callback({"input_excessive",putgd::strings::platform::x11_clipboard::clipboard_file_list_exceeds_the(),{}});return;}bytes+=uri;}
+  for(const auto& path:payload.files){const auto uri=QUrl::fromLocalFile(path).toEncoded()+"\r\n";if(bytes.size()+uri.size()>bound){callback({"input_excessive",putgd::strings::platform::failure::clipboard_file_count(),{}});return;}bytes+=uri;}
   content->targets={atom("text/uri-list"),atom("UTF8_STRING"),atom("text/plain;charset=utf-8"),atom("text/plain")};
  }else if(payload.kind=="text"){
-  if(payload.text.size()>bound){callback({"input_excessive",putgd::strings::platform::x11_clipboard::clipboard_text_exceeds_the_size(),{}});return;}
+  if(payload.text.size()>bound){callback({"input_excessive",putgd::strings::platform::failure::clipboard_text_limit(),{}});return;}
   bytes=payload.text.toUtf8();content->targets={atom("UTF8_STRING"),atom("text/plain;charset=utf-8"),atom("text/plain")};
  }else{callback({"source_unsupported",putgd::strings::platform::x11_clipboard::unsupported_clipboard_result_type(),{}});return;}
  if(bytes.size()>bound){callback({"input_excessive",putgd::strings::platform::x11_clipboard::clipboard_result_exceeds_the_size(),{}});return;}
@@ -235,7 +235,7 @@ void X11Clipboard::copy(const CopyPayload& payload,std::function<void(Error)> fi
  content->data=std::move(bytes);
  const auto timestamp=serverTimestamp();
  if(!timestamp){callback({"clipboard_copy_failed",putgd::strings::platform::x11_clipboard::cannot_establish_clipboard_server_time(),{}});return;}
- if(revision()!=frozen){callback({"copy_suppressed",putgd::strings::platform::x11_clipboard::clipboard_changed_before_put_gd(),{}});return;}
+ if(revision()!=frozen){callback({"copy_suppressed",putgd::strings::platform::failure::clipboard_changed_before_copy(),{}});return;}
  content->timestamp=timestamp;
  xcb_set_selection_owner(connection_,window_,clipboard_,timestamp);
  auto actual=reply(xcb_get_selection_owner_reply(connection_,xcb_get_selection_owner(connection_,clipboard_),nullptr));

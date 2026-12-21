@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import textwrap
 import unittest
 
@@ -25,16 +26,78 @@ def job(text, name):
 
 
 class Workflows(unittest.TestCase):
-    def test_exactly_six_workflows_and_no_tag_or_cross_workflow_triggers(self):
+    def test_exactly_seven_workflows_and_no_tag_or_cross_workflow_triggers(self):
         self.assertEqual(sorted(path.name for path in WORKFLOWS.glob('*.yml')),
-                         ['ci-images.yml', 'ci.yml', 'nightly.yml', 'package.yml', 'release.yml', 'renovate.yml'])
+                         ['ci-images.yml', 'ci.yml', 'nightly.yml', 'nix.yml', 'package.yml', 'release.yml', 'renovate.yml'])
         for path in WORKFLOWS.glob('*.yml'):
             text = path.read_text()
             with self.subTest(workflow=path.name):
                 self.assertNotIn('tags:', text)
                 # Workflows never start each other; the only dispatch goes to the site repository.
-                self.assertNotIn('/dispatches', text.replace('repos/patrick-hudson/put.gd-site/dispatches', ''))
+                self.assertNotIn('/dispatches', text.replace('repos/putgd/put.gd-site/dispatches', ''))
                 self.assertNotIn('gh workflow run', text)
+
+    def test_push_nix_build_is_independent_of_nightly_reuse(self):
+        push = workflow('nix.yml')
+        self.assertIn('push:\n    branches: [nightly]', push)
+        self.assertIn('uses: ./.github/actions/nix-build', push)
+        self.assertNotIn('eval_only', push)
+        self.assertNotIn('secrets.', push)
+        for name in ('ci.yml', 'nightly.yml'):
+            self.assertNotIn('workflows/nix.yml', workflow(name))
+        self.assertIn("github.base_ref == 'nightly' && needs.changes.outputs.nix_eval_only == 'true'",
+                      job(workflow('ci.yml'), 'nix'))
+
+    def test_nix_cache_writes_only_after_publication(self):
+        action = (ROOT / '.github/actions/nix-build/action.yml').read_text()
+        self.assertIn('--no-link --print-out-paths nixpkgs#cachix)', action)
+        self.assertIn('echo "CACHIX_BIN=$client/bin/cachix" >> "$GITHUB_ENV"', action)
+        self.assertNotIn('CACHIX_AUTH_TOKEN', workflow('ci.yml'))
+        self.assertNotIn('nix', job(workflow('ci.yml'), 'ci').split('steps:', 1)[0])
+        for name in ('nightly.yml', 'release.yml'):
+            text = workflow(name)
+            cache = job(text, 'nix-cache')
+            self.assertEqual(text.count('secrets.CACHIX_AUTH_TOKEN'), 1)
+            self.assertIn('secrets.CACHIX_AUTH_TOKEN', cache)
+            self.assertLess(cache.index('uses: ./.github/actions/nix-build'), cache.index('secrets.CACHIX_AUTH_TOKEN'))
+            push = cache.split('- name: Cache the published ', 1)[1]
+            self.assertIn('run: bash .github/actions/nix-build/push.sh putgd', push)
+            self.assertIn("github.repository == 'putgd/put.gd-desktop'", push)
+            if name == 'nightly.yml':
+                self.assertIn("needs.publish.result == 'success'", cache)
+                self.assertIn("github.ref == 'refs/heads/nightly'", push)
+                self.assertIn("endsWith(needs.plan.outputs.tag, '-nightly')", push)
+            else:
+                self.assertIn("github.event_name == 'release'", push)
+                self.assertIn("github.event.action == 'published'", push)
+                self.assertIn('!github.event.release.prerelease', push)
+                self.assertIn("startsWith(github.ref, 'refs/tags/v')", push)
+                self.assertIn("github.event_name != 'release'", job(text, 'tag'))
+
+    def test_cachix_push_distinguishes_denied_writes_from_other_failures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            client = Path(tmp) / 'cachix'
+            (Path(tmp) / 'putgd-nix').mkdir()
+            client.write_text("""#!/bin/sh
+test "$1 $2 $3" = "push putgd $RUNNER_TEMP/putgd-nix" || exit 99
+echo "$MESSAGE" >&2
+exit "$STATUS"
+""")
+            client.chmod(0o700)
+            for message, status, denied in [
+                ('OK', 0, False), ('HTTP 401', 1, True), ('HTTP/2 403', 1, True),
+                ('statusCode = 403', 1, True), ('no permissions to push', 1, True),
+                ('network error', 2, False), ('/nix/store/pkg-1.401.0 403.2 KiB\nHTTP 503', 1, False),
+            ]:
+                with self.subTest(message=message):
+                    result = subprocess.run(
+                        ['bash', ROOT / '.github/actions/nix-build/push.sh', 'putgd'],
+                        env=dict(PATH=os.environ['PATH'], RUNNER_TEMP=tmp, CACHIX_BIN=str(client),
+                                 MESSAGE=message, STATUS=str(status)), text=True, capture_output=True)
+                    self.assertEqual(result.returncode, status)
+                    log = result.stdout + result.stderr
+                    self.assertEqual('CACHIX_AUTH_TOKEN can write to putgd' in log, denied)
+                    self.assertIn(message, result.stderr if status else result.stdout)
 
     def test_every_action_is_pinned_to_a_full_commit(self):
         for path in [*WORKFLOWS.glob('*.yml'), *(ROOT / '.github/actions').rglob('action.yml')]:
@@ -137,6 +200,9 @@ class Workflows(unittest.TestCase):
         self.assertIn('needs: arch', install)
         self.assertIn('name: release-native-archlinux', install)
         self.assertIn('bash tools/releases/smoke-arch.sh', install)
+        sources = job(packages, 'appimage-sources').split('steps:', 1)[0]
+        self.assertIn("if: github.event_name != 'pull_request' || github.base_ref != 'nightly' || "
+                      "!inputs.defer_sources || inputs.release_tag != '' || inputs.planned_nightly\n", sources)
         collect = job(packages, 'collect')
         self.assertIn("if: inputs.release_tag != ''", collect)
         self.assertIn('needs: [native, arch, arch-install, appimage, appimage-sources, sbom]', collect)
@@ -180,13 +246,26 @@ class Workflows(unittest.TestCase):
         notify = publish.split('- name: Notify put.gd-site\n', 1)[1].split('      - name:', 1)[0]
         self.assertIn('SITE_DISPATCH_TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}', notify)
         self.assertIn('if [ -z "$SITE_DISPATCH_TOKEN" ]', notify)
-        self.assertIn('gh api repos/patrick-hudson/put.gd-site/dispatches', notify)
+        self.assertIn('gh api repos/putgd/put.gd-site/dispatches', notify)
         self.assertIn('-f event_type=release-published', notify)
         self.assertIn('-f "client_payload[tag]=$TAG"', notify)
         self.assertIn('-F "client_payload[prerelease]=true"', notify)
         self.assertNotIn('/dispatches', workflow('release.yml'))
         self.assertIn('contents: write', job(nightly, 'plan'))
         self.assertIn('contents: read', ci)
+
+    def test_scroll_tracker_groups_all_run_in_dev_and_sanitizer_ci(self):
+        source = (ROOT / 'tests/unit/test_scroll_tracker.cpp').read_text()
+        table = source.split('constexpr Group groups[] = {', 1)[1].split('};', 1)[0]
+        groups = re.findall(r'\{\s*"([^"]+)"', table)
+        cmake = (ROOT / 'cmake/TestsScroll.cmake').read_text()
+        registered = re.search(r'foreach\(group ([^)]+)\)', cmake)[1].split()
+        self.assertTrue(groups)
+        self.assertCountEqual(groups, registered)
+        presets = json.loads((ROOT / 'CMakePresets.json').read_text())['testPresets']
+        pattern = next(p for p in presets if p['name'] == 'clang-asan')['filter']['include']['name']
+        for group in groups:
+            self.assertRegex('scroll_tracker_contract_' + group, pattern)
 
     def test_nightly_runs_every_test_under_the_sanitizers_without_gating_publication(self):
         # #2065: once a day, the whole set under ASan/UBSan; the pull-request job keeps the core contracts.
@@ -222,7 +301,8 @@ class Workflows(unittest.TestCase):
         release = workflow('release.yml')
         self.assertIn('  push:\n    branches: [main]\n  workflow_dispatch:\npermissions:', release)
         self.assertNotIn('candidate', release)
-        self.assertIn('group: release-main\n  cancel-in-progress: false', release)
+        self.assertIn("group: ${{ github.event_name == 'release' && format('nix-cache-{0}', github.ref_name) "
+                      "|| 'release-main' }}\n  cancel-in-progress: false", release)
         self.assertIn('python3 tools/releases/release_tag.py --output "$RUNNER_TEMP/release-tag.json"', job(release, 'tag'))
         self.assertIn('needs: [tag, ci]', job(release, 'draft'))
         self.assertIn('publish.py --tag "$TAG" --directory build/publish\n', job(release, 'draft'))

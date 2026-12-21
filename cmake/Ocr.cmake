@@ -57,6 +57,11 @@ set_source_files_properties(src/ocr/EmojiData.cpp PROPERTIES OBJECT_DEPENDS "${p
 add_library(putgd_ocr_engine STATIC src/ocr/TextEngine.cpp src/ocr/CodeReader.cpp src/ocr/Recognize.cpp src/ocr/Confinement.cpp src/ocr/OrtLoader.cpp src/ocr/PaddleEngine.cpp)
 target_link_libraries(putgd_ocr_engine PUBLIC putgd_ocr_logic PRIVATE PkgConfig::PUTGD_TESSERACT PkgConfig::PUTGD_ZXING ${CMAKE_DL_LIBS})
 target_compile_definitions(putgd_ocr_engine PRIVATE "PUTGD_INSTALL_LIBDIR=\"${CMAKE_INSTALL_LIBDIR}\"")
+set(PUTGD_OCR_RUNTIME_LIBDIRS "" CACHE STRING "Additional read-only library directories for the confined OCR engine")
+if(PUTGD_OCR_RUNTIME_LIBDIRS)
+  target_compile_definitions(putgd_ocr_engine PRIVATE
+    "PUTGD_OCR_RUNTIME_LIBDIRS=\"${PUTGD_OCR_RUNTIME_LIBDIRS}\"")
+endif()
 add_executable(putgd-ocr src/ocr/main.cpp)
 # Keep the read-only model in the confined helper alone, including in AppImages.
 set(pack_dir "${PROJECT_SOURCE_DIR}/src/ocr/ppocrv6-tiny")

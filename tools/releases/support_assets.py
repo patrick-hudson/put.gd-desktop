@@ -8,6 +8,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 from audit_native import sha256
 from github_api import full_sha, remote_tag_commit, tag_exists
+import repository_names
 
 LAYOUT = 'installers-v2'
 # installers-v1 releases have no Fedora 45 RPM; each published release keeps the layout it was made with.
@@ -52,10 +53,12 @@ def describe(directory, release, repository):
 
 
 def validate(delivery, release, repository):
-    if (delivery.get('schemaVersion') != 1 or delivery.get('repository') != repository
+    # A delivery recorded before the move to putgd (#2554) names the old owner.
+    recorded = delivery.get('repository')
+    if (delivery.get('schemaVersion') != 1 or not repository_names.same(recorded, repository)
             or delivery.get('tag') != source_tag(release)
             or delivery.get('gitCommit') != full_sha(release['gitCommit'])
-            or delivery.get('url') != f'https://github.com/{repository}/releases/tag/{delivery["tag"]}'):
+            or delivery.get('url') != f'https://github.com/{recorded}/releases/tag/{delivery["tag"]}'):
         raise ValueError('Source delivery differs from release identity')
     version = release['version']
     expected = {f'putgd-{version}-source.tar.gz', f'putgd-{version}-appimage-complete-source.tar.gz',
@@ -110,9 +113,10 @@ def verify_proton(api, catalog):
     """The large unchanged sources already have a public, checksum-pinned home."""
     for item in catalog['delivery']['parts']:
         url = urlsplit(item.get('url', ''))
-        prefix = '/' + api.repository + '/releases/download/'
+        prefix = next((f'/{name}/releases/download/' for name in repository_names.names(api.repository)
+                       if url.path.startswith(f'/{name}/releases/download/')), None)
         if (url.scheme != 'https' or url.netloc != 'github.com' or url.query or url.fragment
-                or not url.path.startswith(prefix)):
+                or prefix is None):
             raise ValueError('Proton source link must name this repository on GitHub')
         tail = url.path[len(prefix):].split('/')
         if len(tail) != 2 or unquote(tail[1]) != item['file']:

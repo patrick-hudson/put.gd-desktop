@@ -117,7 +117,7 @@ configure_file(putgd-launcher.in putgd-launcher @ONLY)
 install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/putgd-launcher" DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME putgd-launcher)
 putgd_install_snapshot("${PROJECT_SOURCE_DIR}/cmake/dependency-lock.json" "${CMAKE_INSTALL_DATADIR}/putgd")
 # The notices name the release page that carries this build's source (#416, #469).
-set(PUTGD_SOURCE_URL "https://github.com/patrick-hudson/put.gd-desktop/releases")
+set(PUTGD_SOURCE_URL "https://github.com/putgd/put.gd-desktop/releases")
 if(PUTGD_RELEASE_TAG)
   string(APPEND PUTGD_SOURCE_URL "/tag/${PUTGD_RELEASE_TAG}")
 endif()
@@ -355,7 +355,7 @@ set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
 # the Proton helper's crypto below. runtime-notices.txt lists every other
 # licence of the shipped code (#469, Patrick's decision).
 set(CPACK_RPM_PACKAGE_LICENSE "MIT AND Apache-2.0")
-set(CPACK_RPM_PACKAGE_URL "https://github.com/patrick-hudson/put.gd-desktop")
+set(CPACK_RPM_PACKAGE_URL "https://github.com/putgd/put.gd-desktop")
 set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtbase-gui, qt6-qtbase, qt6-qtwayland, qt6-qtimageformats, glib2, hicolor-icon-theme, /usr/bin/gtk-update-icon-cache")
 # The SFTP destination (#1871) runs the user's own OpenSSH client, ssh.
 string(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS ", openssh-client")

@@ -12,7 +12,7 @@ appear in searchable local history with the resulting link copied to the
 clipboard. Hotkeys and the tray keep these actions available while
 the main window is closed. See the [user guide](../user/user-guide.md) for everyday use.
 
-Windows and Flatpak are out of scope. Packages are DEB, RPM and AppImage. Retired experiments and implementation checkpoints live
+Windows and Flatpak are out of scope. Packages are DEB, RPM, pacman, AppImage and the [Nix flake](../release/release.md#nix-flake-and-cachix). Retired experiments and implementation checkpoints live
 in [history](../history/README.md).
 
 ## Processes and ownership
@@ -195,14 +195,16 @@ verify, install and restart an update, with active work guarded. See [updates](u
 
 ## Lab and acceptance
 
-Five physical builders host builds and visible native sessions: f44 (Fedora
-GNOME), d69 (Debian 13 Plasma), k72 (Kubuntu 26.04 Plasma), m74 (Mint 22.3 Cinnamon)
-and aurora-amd (Aurora Fedora 45 Plasma). Use desktop locks with heartbeat and
+Six physical builders host builds and visible native sessions: f44 (Fedora
+GNOME), d69 (Debian 13 Plasma), k72 (Kubuntu 26.04 Plasma), m74 (Mint 22.3 Cinnamon),
+aurora-amd (Aurora Fedora 45 Plasma) and nixos66 (NixOS 26.11 Hyprland and Plasma 6).
+Use desktop locks with heartbeat and
 verified cleanup before release; [remote builders](../lab/remote-builders.md) defines
 pins, capacity, session ownership and Aurora's Toolbx build environment.
 
-QEMU runs use fresh disposable overlays of immutable goldens stored on builders
-and in private S3. VNC remains visible on the workstation wall, with saved visuals,
+QEMU runs use fresh disposable overlays of immutable goldens. Most live on builders
+and in private S3. For NixOS, nixos66 builds the guest disk in its local Nix store.
+VNC remains visible on the workstation wall, with saved visuals,
 exact source/build/session identities and independent functional artifacts.
 [Boat candidate builds](../lab/boat-candidates.md) and [snapshots](../lab/boat-snapshots.md) provide
 disposable cloud build/sandbox capacity. The [surface driver](../../tools/lab/surface_driver)
@@ -211,7 +213,7 @@ and [prerequisites](../testing/surface-driver-prerequisites.md) govern reproduci
 
 The automatic [nightly desktop controller](../../tools/lab/nightly_desktops.py) runs
 from d69's [timer](../../tools/lab/putgd-nightly-desktops.timer) and posts a red/green
-table to pinned [issue #1003](https://github.com/patrick-hudson/put.gd-desktop/issues/1003).
+table to pinned [issue #1003](https://github.com/putgd/put.gd-desktop/issues/1003).
 One cell per row enforces the [idle memory gate](../testing/acceptance-matrix.md).
 Each build needs desktop functional and memory evidence. Offscreen tests, fixtures
 and earlier results establish their stated scope; hardware gates use the required physical host. See [acceptance matrix](../testing/acceptance-matrix.md),

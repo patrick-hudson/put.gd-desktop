@@ -414,7 +414,7 @@ void showHelp(const QString& title, const QString& description, QWidget* parent)
     dialog->open();
 }
 
-QString askText(QWidget* parent, const QString& topic, const QString& label, const QString& initial, const QString& action, bool* accepted, bool* edited) {
+QString askText(QWidget* parent, const QString& topic, const QString& label, const QString& initial, const QString& action, bool* accepted) {
     TextQuestion dialog(parent);
     dialog.setObjectName(QStringLiteral("askText"));
     dialog.topic = topic;
@@ -436,11 +436,8 @@ QString askText(QWidget* parent, const QString& topic, const QString& label, con
             named(initial);
         }
     }
-    bool changed = false;
-    QObject::connect(&dialog, &QInputDialog::textValueChanged, &dialog, [&changed] { changed = true; });
     const bool ok = dialog.exec() == QDialog::Accepted;
     if (accepted) *accepted = ok;
-    if (edited) *edited = changed;
     return ok ? dialog.textValue().trimmed() : QString();
 }
 
@@ -460,8 +457,8 @@ QColor chooseColor(const QColor& initial, QWidget* parent, const QString& topic,
     frameDialog(&dialog, DialogTone::Neutral, topic);
     // Sentence case, as everywhere else in put.gd; the wheel scrolls past a number, never changes it.
     for (auto* button : dialog.findChildren<QPushButton*>()) {
-        if (button->text() == QStringLiteral("&Pick Screen Color")) button->setText(putgd::strings::ui::dialog::pick_screen_color_2());
-        else if (button->text() == QStringLiteral("&Add to Custom Colors")) button->setText(putgd::strings::ui::dialog::add_to_custom_colors_2());
+        if (button->text() == QStringLiteral("&Pick Screen Color")) button->setText(putgd::strings::ui::dialog::pick_screen_color_mnemonic());
+        else if (button->text() == QStringLiteral("&Add to Custom Colors")) button->setText(putgd::strings::ui::dialog::add_custom_colors_mnemonic());
     }
     for (auto* number : dialog.findChildren<QSpinBox*>()) leaveWheelToPane(number);
     // Qt's picker fills some of its parts with the window colour: here that is the card.

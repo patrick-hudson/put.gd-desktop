@@ -64,7 +64,7 @@ struct Source {
         QString unused;QString& why = reason ? *reason : unused;why.clear();
         path = clip;
         format = avformat_alloc_context();
-        if (!format) return why = QStringLiteral("unreadable"), putgd::strings::record::filmstrip::cannot_open_the_working_clip();
+        if (!format) return why = QStringLiteral("unreadable"), putgd::strings::record::failure::clip_open();
         // A closing review window must not wait for a slow open or read.
         format->interrupt_callback = {&Source::interrupted, const_cast<std::atomic_bool*>(stop_)};
         int rc = avformat_open_input(&format, QFile::encodeName(clip).constData(), nullptr, nullptr);
@@ -72,7 +72,7 @@ struct Source {
         if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return why = QStringLiteral("unreadable"), putgd::strings::record::filmstrip::cannot_read_the_working_clip_reason(avText(rc));
         const AVCodec* found = nullptr;
         stream = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &found, 0);
-        if (stream < 0 || !found) return why = QStringLiteral("no_video"), putgd::strings::record::filmstrip::the_working_clip_has_no();
+        if (stream < 0 || !found) return why = QStringLiteral("no_video"), putgd::strings::record::failure::no_video();
         const AVStream* track = format->streams[stream];
         if (const QString error = decoder.open(track, hooks); !error.isEmpty()) return error;
         timeBase = track->time_base;
@@ -586,12 +586,12 @@ struct FrameSkimmer::Private final : QThread {
                 if (abort()) { decoderFollowsKept = false; continue; }
                 if (seekFailed) {
                     haveKept = decoderFollowsKept = keptDownscaled = false;
-                    fail(time, generation, putgd::strings::record::filmstrip::reading_the_working_clip_failed(), QStringLiteral("unreadable"));
+                    fail(time, generation, putgd::strings::record::failure::clip_read(), QStringLiteral("unreadable"));
                     continue;
                 }
                 if (!decoded) {
                     haveKept = decoderFollowsKept = keptDownscaled = false;
-                    fail(time, generation, putgd::strings::record::filmstrip::no_frame_could_be_decoded(), QStringLiteral("no_frame"));
+                    fail(time, generation, putgd::strings::record::failure::frame_decode(), QStringLiteral("no_frame"));
                     continue;
                 }
                 av_frame_unref(kept.get());
@@ -608,7 +608,7 @@ struct FrameSkimmer::Private final : QThread {
             const qint64 frameUs = source.clipTime(keptPts);
             QImage image;
             if (!renderScaled(scaler, scaled, kept.get(), keptSourceSize, edit, frameUs, time, canvasSize, edge, image)) {
-                if (!abort()) fail(time, generation, putgd::strings::record::filmstrip::cannot_convert_the_frame());
+                if (!abort()) fail(time, generation, putgd::strings::record::failure::frame_conversion());
                 continue;
             }
             if (abort()) continue;

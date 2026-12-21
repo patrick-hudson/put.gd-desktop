@@ -25,7 +25,7 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[3]
-REPOSITORY = 'https://github.com/patrick-hudson/put.gd-desktop.git'
+REPOSITORY = 'https://github.com/putgd/put.gd-desktop.git'
 TARGETS = ('appimage', 'ubuntu24.04', 'ubuntu26.04', 'debian13', 'fedora44', 'fedora45',
            'ui-catalog', 'lab-fixture')
 CANCEL = threading.Event()

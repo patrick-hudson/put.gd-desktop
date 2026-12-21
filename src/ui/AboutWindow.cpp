@@ -115,7 +115,10 @@ AboutWindow::AboutWindow(const QJsonObject& residentBuild,QWidget* parent):QDial
  auto* identity=new QWidget(content);identity->setObjectName("aboutIdentity");auto* column=new QVBoxLayout(identity);column->setContentsMargins(0,0,0,0);column->setSpacing(Ui::space(Ui::Space::xs));row->addWidget(identity,1,Qt::AlignVCenter);
  auto* name=Ui::label("put.gd","wordmark",identity);name->setObjectName("qt_msgbox_label");name->setMinimumHeight(name->fontMetrics().height());column->addWidget(name);
  auto* info=Ui::label(putgd::strings::ui::about_window::screen_capture_file_sharing(),"secondary",identity);info->setObjectName("qt_msgbox_informativelabel");info->setWordWrap(true);info->setMinimumHeight(info->fontMetrics().height());column->addWidget(info);
- auto* version=Ui::label(residentBuild["version"].toString().section('-',0,0).section('+',0,0),"binding",identity);version->setObjectName("aboutVersion");version->setToolTip(residentBuild["version"].toString());version->setTextInteractionFlags(Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard);version->setMinimumHeight(version->fontMetrics().height());column->addWidget(version);
+ const auto label=residentBuild["sourceProvenance"]=="nix"
+   ? strings::ui::about_window::nix_revision(residentBuild["gitCommit"].toString().left(12))
+   : residentBuild["version"].toString().section('-',0,0).section('+',0,0);
+ auto* version=Ui::label(label,"binding",identity);version->setObjectName("aboutVersion");version->setToolTip(residentBuild["version"].toString());version->setTextInteractionFlags(Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard);version->setMinimumHeight(version->fontMetrics().height());column->addWidget(version);
  auto* body=new QWidget(this);body->setObjectName("aboutBody");auto* bodyColumn=new QVBoxLayout(body);const int margin=Ui::space(Ui::Space::xl);bodyColumn->setContentsMargins(margin,Ui::space(Ui::Space::m),margin,margin);bodyColumn->setSpacing(Ui::space(Ui::Space::s));root->addWidget(body);
  // The disclosure and its copy action share a line above the facts they belong to.
  auto* detailsRow=new QWidget(body);detailsRow->setObjectName("aboutDetailsRow");auto* detailsLine=new QHBoxLayout(detailsRow);detailsLine->setContentsMargins(0,0,0,0);detailsLine->setSpacing(Ui::space(Ui::Space::s));bodyColumn->addWidget(detailsRow);

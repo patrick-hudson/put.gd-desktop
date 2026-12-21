@@ -43,10 +43,10 @@ SCHEMA_VERSION = 2
 
 FUNCTIONAL = ('passed', 'failed', 'blocked')
 VISUAL = ('frames', 'reviewed-ok', 'reviewed-wrong')
-PACKAGES = ('deb', 'rpm', 'appimage', 'source')
+PACKAGES = ('deb', 'rpm', 'appimage', 'nix', 'source')
 PLACEMENTS = ('native', 'guest', 'boat')
 DESTINATIONS = ('local', 's3', 'b2', 'proton', 'imgur')
-HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'boat')
+HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'nixos66', 'boat')
 
 
 class RecipeFailed(AssertionError):

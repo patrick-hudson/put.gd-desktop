@@ -66,7 +66,7 @@ and in `recording.inspect` progress. If a GPU's encoder fails at
 `prepare`, the probe moves on to the next one. The observations are in
 [recording encoder records](../../history/recording-encoder-records.md);
 kernel versions, drivers and the per-host table are in
-[the closeout receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-closeout.md#89-gpu-first-encoder-order-kept).
+[the closeout receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-closeout.md#89-gpu-first-encoder-order-kept).
 
 Stop ends the clip at once: from that running time on nothing is kept, however
 long the drain takes. It then sends EOS into each branch at the element after
@@ -252,7 +252,7 @@ can extend an animation: one 15 fps tick of 66.667 ms can be stored as 70 ms.
 
 **When frames are far apart.** The frame grid has gaps, for two reasons. After the
 adaptive rate steps down, the encoder never sees `videorate`'s repeats
-([#1045](https://github.com/patrick-hudson/put.gd-desktop/issues/1045)), and a static
+([#1045](https://github.com/putgd/put.gd-desktop/issues/1045)), and a static
 PipeWire or wlr screen resends its picture only once per 1 s keepalive, so a still
 screen leaves gaps of about a second. Snapping a span to the nearest frame would then
 move its edge by up to a second, and drop the narration over the still picture. So the
@@ -346,7 +346,7 @@ once per display refresh (#6). `PUTGD_REGION_DEBUG_LOG=<file>` appends one
 line per selection with the pointer moves, paints or presents and their
 timing. `tools/lab/fluidity.py` and `tools/lab/fluidity_run.py` measure a
 recording's distinct frames per second and a drag's cost per build on a
-physical desktop ([receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-fluidity-campaign.md)).
+physical desktop ([receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-fluidity-campaign.md)).
 
 ### Lab diagnostics
 

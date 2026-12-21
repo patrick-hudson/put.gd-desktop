@@ -41,10 +41,10 @@ Per case the run records, for every item: operation state, upload status, error 
 
 Eight destinations: the oracle, MinIO (Chainguard build, release 2026-11-16), versitygw 1.11.0, Garage 2.1.0, SeaweedFS (4.54), RustFS, Zenko CloudServer, plus AWS S3 and Cloudflare R2. Findings, each with its issue:
 
-- [#1581](https://github.com/patrick-hudson/put.gd-desktop/issues/1581): on Garage, History deletion refuses put.gd's own object (`changed`, nothing sent). Garage returns a version ID on every write but no version header on a versioned HEAD.
-- [#1582](https://github.com/patrick-hudson/put.gd-desktop/issues/1582): an `objectPrefix` with `//`, a leading `/` or dot segments gives a receipt and link that name a key the SDK and libcurl never sent (AWS S3 and every other server).
-- [#1583](https://github.com/patrick-hudson/put.gd-desktop/issues/1583): Garage and Zenko ignore `If-None-Match` and `If-Match` on `PutObject`; the no-overwrite guarantee is silently absent and Test connection cannot tell.
-- [#1584](https://github.com/patrick-hudson/put.gd-desktop/issues/1584): the Minisign verifier refuses CRLF line endings the reference accepts.
+- [#1581](https://github.com/putgd/put.gd-desktop/issues/1581): on Garage, History deletion refuses put.gd's own object (`changed`, nothing sent). Garage returns a version ID on every write but no version header on a versioned HEAD.
+- [#1582](https://github.com/putgd/put.gd-desktop/issues/1582): an `objectPrefix` with `//`, a leading `/` or dot segments gives a receipt and link that name a key the SDK and libcurl never sent (AWS S3 and every other server).
+- [#1583](https://github.com/putgd/put.gd-desktop/issues/1583): Garage and Zenko ignore `If-None-Match` and `If-Match` on `PutObject`; the no-overwrite guarantee is silently absent and Test connection cannot tell.
+- [#1584](https://github.com/putgd/put.gd-desktop/issues/1584): the Minisign verifier refuses CRLF line endings the reference accepts.
 
 Clean on every server: names with spaces, `+`, `%`, `?`, `#`, unicode in two normalisation forms, bidi and zero-width characters (stored byte-exact under the key put.gd reports, and the link opens them where the bucket can be made public), case collisions, keys at the 1024-byte limit (put.gd shortens the name to fit), all three collision policies, a name twice in a batch, the size ladder with composite multipart ETags, deletion of an object that is normal, already gone, replaced by someone else or deleted twice (on every server but Garage until #1581 is fixed), lost replies to PUT, to the multipart completion and to DELETE, failing parts, a failing completion and a cancel in the middle of a multipart upload (Retry finishes the kept upload and nothing stays incomplete), a part altered in transit (refused by the server's digest check, nothing stored), and a refused name check (no PUT follows).
 

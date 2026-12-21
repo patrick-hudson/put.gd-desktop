@@ -1,0 +1,56 @@
+{
+  "desktop": "nixos-hyprland-wayland",
+  "notification_server": "mako",
+  "tray": {
+    "icon": {
+      "name": "put.gd",
+      "role": "label",
+      "application": "waybar*"
+    },
+    "notification_server": "mako",
+    "resident_notifications": false,
+    "shortcut_channel": "hyprland-global-shortcuts",
+    "fixture_issue": 670,
+    "references": {
+      "full": "00-tray-menu-idle",
+      "output": "00-tray-output-submenu",
+      "uploading": "00-tray-menu-uploading",
+      "proton-busy": "00-tray-menu-proton-busy",
+      "edit": "00-tray-edit-submenu"
+    },
+    "pixels": {
+      "edge": "top",
+      "thickness": 30,
+      "scroll_menu": true
+    }
+  },
+  "notifications": {
+    "accessible": {
+      "application": "mako"
+    },
+    "placement": "unplaced",
+    "reason": "Mako draws banners on a layer surface. Read the top-right banner with OCR.",
+    "ocr_area": {
+      "anchor": "top-right",
+      "width": 400,
+      "height": 0.5
+    }
+  },
+  "file_manager": {
+    "process": "dolphin",
+    "command": [
+      "dolphin",
+      "--new-window"
+    ]
+  },
+  "known_gaps": [
+    "Hyprland lists surfaces without z-order. The witness uses the compositor drawing order."
+  ],
+  "evidence": {
+    "shell_processes": [
+      "waybar",
+      "mako",
+      "Hyprland"
+    ]
+  }
+}

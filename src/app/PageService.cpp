@@ -24,7 +24,7 @@ bool fields(const QJsonObject& object,const QStringList& required,const QStringL
  for(const auto& key:required)if(!object.contains(key))return false;
  return true;
 }
-Error invalid() {return {"invalid_request",putgd::strings::resident::page_service::invalid_request_fields_parameter_types(),{}};}
+Error invalid() {return {"invalid_request",putgd::strings::resident::failure::invalid_request(),{}};}
 // One row's source, found without hashing: the page job checks every size and SHA-256 while it reads.
 struct Resolved {OperationService::PageSource source;QString reason;bool ineligible=false;QJsonObject record;QStringList operations;};
 class Sources {
@@ -398,7 +398,7 @@ void PageService::draft(const QString& action,const QJsonObject& params,JsonRepl
  // expectRevision is the same check under its documented name (#2179 round 6); a caller that sends neither keeps
  // the old behaviour (discard without one empties whatever the draft is).
  const auto expected=params.contains("expectRevision")?params.value("expectRevision"):params.value("revision");
- if((action=="set"||params.contains("revision")||params.contains("expectRevision"))&&qint64(expected.toDouble())!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict",putgd::strings::resident::page_service::the_unfinished_album_changed_since_2(),{{"revision",current.value("revision")},{"current",current}}},{});});return;}
+ if((action=="set"||params.contains("revision")||params.contains("expectRevision"))&&qint64(expected.toDouble())!=revision_){answerDraft({},[reply](Error e,QJsonObject current){if(e){reply(e,{});return;}reply({"page_draft_conflict",putgd::strings::resident::page_service::draft_revision_conflict(),{{"revision",current.value("revision")},{"current",current}}},{});});return;}
  // The copies a set names are checked against the draft it is based on, once that is the current one: a stale set is a
  // conflict, never an unknown copy (Sol U2).
  if(action=="set")if(auto error=knownCopies(draft)){reply(error,{});return;}
@@ -470,7 +470,7 @@ void PageService::inspect(const QString& id,JsonReply reply) {
 void PageService::share(const QJsonObject& params,JsonReply reply) {
  if(!operations_.ready()){reply(operations_.notReadyError(),{});return;}
  // A page that starts while automatic cleanup runs stops it and waits, as Retry does.
- operations_.afterAutomaticCleanup([guarded=QPointer<PageService>(this),params,reply]{if(guarded)guarded->admit(params,reply);else reply({"cancelled",putgd::strings::resident::page_service::put_gd_is_shutting_down(),{}},{});});
+ operations_.afterAutomaticCleanup([guarded=QPointer<PageService>(this),params,reply]{if(guarded)guarded->admit(params,reply);else reply({"cancelled",putgd::strings::resident::failure::shutting_down(),{}},{});});
 }
 void PageService::admit(const QJsonObject& params,JsonReply given) {
  const bool fromDraft=params.value("fromDraft").toBool();
@@ -532,7 +532,7 @@ void PageService::admit(const QJsonObject& params,JsonReply given) {
   if(e){reply(cleaning&&e.code=="page_item_unavailable"?busy:e,{});return;}
   if(profileId.isEmpty()){reply({"destination_required",putgd::strings::resident::page_service::choose_a_destination_the_album(),{}},{});return;}
   QJsonObject destination;for(const auto& value:operations_.pageDestinations())if(value.toObject().value("profileId").toString()==profileId)destination=value.toObject();
-  if(destination.isEmpty()){reply({"profile_not_found",putgd::strings::resident::page_service::no_destination_has_id(),{{"profileId",profileId}}},{});return;}
+  if(destination.isEmpty()){reply({"profile_not_found",putgd::strings::resident::failure::unknown_destination(),{{"profileId",profileId}}},{});return;}
   // A destination changed since the window showed it is a changed draft, before anything about the changed one (its
   // check gone stale, say) is said (Sol CR-08). Checked again with the draft below, at admission.
   const auto destinationMoved=[&]{return !shownFingerprint.isEmpty()&&destination.value("fingerprint").toString()!=shownFingerprint;};

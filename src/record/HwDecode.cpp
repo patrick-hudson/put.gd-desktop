@@ -202,9 +202,9 @@ QString VideoDecoder::open(const AVStream* track, const HwDecodeHooks& hooks) {
     hwFrames_ = 0;
     candidates_.clear();
     candidateIndex_ = 0;
-    if (!track || !track->codecpar) return putgd::strings::record::filmstrip::cannot_decode_the_working_clip();
+    if (!track || !track->codecpar) return putgd::strings::record::failure::clip_decode();
     const AVCodec* decoder = avcodec_find_decoder(track->codecpar->codec_id);
-    if (!decoder) return putgd::strings::record::filmstrip::cannot_decode_the_working_clip();
+    if (!decoder) return putgd::strings::record::failure::clip_decode();
 
     if (hooks_.mode == HwDecodeMode::Auto) {
         if (hwPixFmtFor(decoder, AV_HWDEVICE_TYPE_VAAPI) != AV_PIX_FMT_NONE) {
@@ -225,7 +225,7 @@ QString VideoDecoder::open(const AVStream* track, const HwDecodeHooks& hooks) {
     candidates_.push_back({int(AV_HWDEVICE_TYPE_NONE), {}, false});
 
     if (!openFromCurrentCandidate(track))
-        return putgd::strings::record::filmstrip::cannot_decode_the_working_clip();
+        return putgd::strings::record::failure::clip_decode();
     return {};
 }
 

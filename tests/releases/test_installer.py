@@ -154,19 +154,19 @@ else:
     def test_fallback_only_for_missing_stable_release(self):
         self.env['STABLE'] = '404'
         out = self.run_script('--dry-run')
-        self.assertIn('falling back to nightly', out)
+        self.assertIn('Falling back to nightly', out)
         self.assertIn('nightly / ubuntu24.04', out)
         probes = [call[-1] for call in self.calls() if '--write-out' in call]
         self.assertEqual(probes, ['https://app.put.gd/dl/stable/ubuntu24.04',
                                   'https://app.put.gd/dl/nightly/ubuntu24.04'])
         for status in ('403', '500', '000'):
             self.env['STABLE'] = status
-            self.assertNotIn('falling back', self.run_script('--dry-run', ok=False))
+            self.assertNotIn('Falling back', self.run_script('--dry-run', ok=False))
 
     def test_package_404_never_reaches_sudo_or_package_manager(self):
         self.env.update(STABLE='404', NIGHTLY='404')
         out = self.run_script(ok=False)
-        self.assertIn('falling back to nightly', out)
+        self.assertIn('Falling back to nightly', out)
         self.assertIn('nightly ubuntu24.04 download (HTTP 404)', out)
         self.assertTrue(all(call[0] == 'curl' for call in self.calls()))
         self.assertFalse(list(self.root.glob('putgd-install.*')))
@@ -290,7 +290,7 @@ else:
         self.arch_cannot_satisfy()
         out = self.run_script('--channel', 'nightly')
         self.assertIn('Using the AppImage', out)
-        self.assertIn('putgd-cli and S3 and R2', out)
+        self.assertIn('putgd-cli and uploads to S3 and R2', out)
         self.assertNotIn('B2', out)
         self.assertEqual(self.pacman_calls(), [['-T', 'libcrypto.so=4-64']])
         self.assertEqual((self.home / '.local/bin/putgd.AppImage').read_bytes(), PAYLOAD)
@@ -406,7 +406,7 @@ else:
         self.env['RESOLVE'] = 'failed'
         out = self.run_script('--channel', 'nightly', ok=False)
         self.assertIn('failed to initialize alpm library', out)
-        self.assertIn('nothing installed', out)
+        self.assertIn('Installation stopped', out)
         self.assertEqual(self.pacman_calls(), [['-T', 'libcrypto.so=4-64']])
         self.assertFalse((self.home / '.local').exists())
         self.assertFalse((self.root / 'pacman.d/putgd.conf').exists())

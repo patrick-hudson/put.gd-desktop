@@ -97,7 +97,7 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
         putgd::strings::storage::exchange::start_installation(helper),
         unconfirmed(worker::Unconfirmed::Stalled, putgd::strings::storage::exchange::stalled_upload_bucket(helper)),
         unconfirmed(worker::Unconfirmed::Exited, putgd::strings::storage::exchange::exited_upload_bucket(helper)),
-        {"upload", "remove", "testDestination"}, mutation, true};
+        {"upload", "remove", "testDestination"}, mutation, true, method == "upload" ? strings::storage::recovery::check_before_resending() : QString{}};
     // File data has no request timeout (#1782), only the worker's stall limit: never cut a worker
     // while one of its requests may still be inside that limit.
     const auto perRequest = qMax(destination.settings["requestTimeoutMs"].toInt(600000), qMax(destination.settings["connectTimeoutMs"].toInt(10000), 30000));
@@ -140,7 +140,7 @@ void B2Provider::checkName(const Destination& destination, const QString& candid
 }
 void B2Provider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::b2::backblaze_b2_cant_safely_replace(), {}}});
+        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::common::replace_unsupported(putgd::strings::storage::brand::backblaze_b2()), {}}});
         return;
     }
     // A new large upload starts with a part plan; an existing journal keeps its own.

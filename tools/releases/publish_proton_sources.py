@@ -8,6 +8,7 @@ import subprocess
 from urllib.parse import unquote, urlsplit
 
 from github_api import GitHub, full_sha, remote_tag_commit, tag_exists
+import repository_names
 from proton_sources import PART_NAMES, catalog_value
 from support_assets import sha256, verify_metadata
 
@@ -43,9 +44,10 @@ def publish(api, catalog, directory, commit, notes):
     if commit != full_sha(catalog['publication'].get('sourceTagCommit')):
         raise ValueError('Source commit differs from catalog publication pin')
     url = urlsplit(catalog['publication']['releaseUrl'])
-    prefix = '/' + api.repository + '/releases/tag/'
+    prefix = next((f'/{name}/releases/tag/' for name in repository_names.names(api.repository)
+                   if url.path.startswith(f'/{name}/releases/tag/')), None)
     if (url.scheme != 'https' or url.netloc != 'github.com' or url.query or url.fragment
-            or not url.path.startswith(prefix)):
+            or prefix is None):
         raise ValueError('Source publication must name this repository on GitHub')
     tag = unquote(url.path[len(prefix):])
     if not re.fullmatch(r'proton-sources-[0-9.]+-crypto[0-9.]+-bun[0-9.]+', tag):
@@ -112,7 +114,7 @@ def main():
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--notes', type=Path, required=True)
-    parser.add_argument('--repository', default='patrick-hudson/put.gd-desktop')
+    parser.add_argument('--repository', default=repository_names.CURRENT)
     args = parser.parse_args()
     print(json.dumps(publish(GitHub(args.repository), catalog_value(args.catalog),
                              args.directory, args.commit, args.notes)))

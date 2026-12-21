@@ -18,7 +18,7 @@ receipts are separate from the graphical acceptance evidence below.
 The [golden inventory](remote-golden-images.md#budgie-goldens-ec2-2026-11-08)
 lists four immutable, EC2-built sources on f44 and S3; d69 keeps only
 `fedora45-budgie`, the nightly Budgie row. Use the matching
-profile from companion [code PR #1287](https://github.com/patrick-hudson/put.gd-desktop/pull/1287):
+profile from companion [code PR #1287](https://github.com/putgd/put.gd-desktop/pull/1287):
 
 | Profile / golden directory | Native session | Package input |
 | --- | --- | --- |
@@ -58,8 +58,8 @@ exact-build application acceptance. Never modify the golden for package updates.
 Live uploads use `tools/lab/provision_live_credentials.py` as on the other
 desktops; it accepts the `budgie-panel` session and keeps its Qt platform.
 Fedora 45 Budgie's Secret Service is `oo7-daemon`, whose `login` collection stays
-locked under autologin and ignores `SetAlias`, so `lab_keyring.py` can't make a
-lab default there. Instead, install `gnome-keyring` in the overlay and start a
+locked under autologin. The guest uses a private gnome-keyring, not the
+[oo7 builder recipe](remote-builders.md#oo7-builder-recipe). To set it up, install `gnome-keyring` in the overlay and start a
 private `gnome-keyring-daemon --components=secrets` on `/dev/shm`, as
 `nightly_desktop_guest.prepare_live_keyring` does for KWallet guests: find its
 unique bus name, then run `lab_keyring.py` with `SECRET_SERVICE_BUS_NAME` set to

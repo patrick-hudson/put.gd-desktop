@@ -14,9 +14,12 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import time
+import tomllib
 import uuid
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..api import RecipeBlocked, RecipeFailed, recipe
@@ -919,6 +922,8 @@ def file_manager_upload(ctx):
     manager = ctx.profile.get('file_manager')
     if not manager:
         ctx.blocked('this desktop declares no file manager')
+    # Read before any upload, so a build without its catalog in the checkout blocks with nothing to clean up.
+    body = file_manager_notice(ctx)
     with _lane(ctx) as (scope, service):
         _clipboard_reader(scope)
         if manager.get('show_banners'):
@@ -933,7 +938,7 @@ def file_manager_upload(ctx):
         _click_menu_entry(ctx, scope, role, manager, clicked)
         oid = history._new_operation(ctx, before, 'files')['id']
         # The lane copies each link as it finishes (#2289): the notice says so.
-        notice = tray._notice(ctx, 'Upload complete', FILE_MANAGER_NOTICE)
+        notice = tray._notice(ctx, 'Upload complete', body)
         tray._drawn_notice(ctx, notice)
         ctx.frame('upload-banner')
         details = _complete_files(scope, service, oid, digests)
@@ -947,10 +952,30 @@ def file_manager_upload(ctx):
 
 
 FILE_MANAGER_FILES = 3
-# The notice counts every link, then says the clipboard has the last one as its own sentence
-# (src/strings/en/tray.toml: tray.copy.links, then tray.copy.holds_last; the test holds them equal).
-FILE_MANAGER_NOTICE = (str(FILE_MANAGER_FILES) + ' links copied to clipboard. '
-                       'Each link was copied as it finished; the clipboard has the last one.')
+CHECKOUT = Path(__file__).resolve().parents[4]
+TRAY_CATALOG = 'src/strings/en/tray.toml'
+
+
+def file_manager_notice(ctx):
+    """The notice body the tested build says for the lane's links, from that build's English catalog.
+
+    TrayController joins whole catalog sentences with a space: tray.copy.links counts every
+    link, then tray.copy.holds_last says the clipboard has the last one. A copied literal went
+    stale when #2685 reworded holds_last, and every desktop's right-click cell timed out. The
+    driver checkout runs ahead of the published tag it tests, so the catalog is read at the
+    commit the resident reports (the worker has fetched it), never from the working tree.
+    """
+    build = ctx.call('ui.snapshot').get('build') or {}
+    commit = str(build.get('gitCommit') or build.get('commit') or '')
+    if not re.fullmatch('[0-9a-f]{40}', commit):
+        raise RecipeBlocked('the resident reports no exact commit to read its notice wording from')
+    try:
+        text = subprocess.run(['git', '-C', str(CHECKOUT), 'show', commit + ':' + TRAY_CATALOG],
+                              capture_output=True, text=True, check=True, timeout=120).stdout
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RecipeBlocked('the tested build ' + commit[:12] + ' has no string catalog in the driver checkout') from error
+    copy = tomllib.loads(text)['tray']['copy']
+    return copy['links']['text'].replace('%{count}', str(FILE_MANAGER_FILES)) + ' ' + copy['holds_last']['text']
 
 
 def _complete_files(scope, service, oid, digests):
@@ -1062,27 +1087,77 @@ print(json.dumps(result))
 
 IDLE_SECONDS = 180
 IDLE_BUDGET_KB = 40*1024  # Acceptance matrix gate C.
-# Matched on mapped basenames. libgdk_pixbuf is not GTK; libcrypto is recorded only.
-IDLE_FORBIDDEN = re.compile(r'lib(?:gtk|gdk)-\d|libqgtk3\.so|KDEPlasmaPlatformTheme\d*\.so|libssl\.so|libQt6Network\.so')
+# Matched on mapped basenames. libgdk_pixbuf is not GTK; libcrypto is recorded only. TLS in the
+# resident shows as QtNetwork or a Qt TLS backend plugin; libssl alone is excused only by QtCore
+# (QTCORE_LIBSSL below).
+IDLE_FORBIDDEN = re.compile(r'lib(?:gtk|gdk)-\d|libqgtk3\.so|KDEPlasmaPlatformTheme\d*\.so|libssl\.so|libQt6Network\.so'
+                            r'|libq(?:openssl|gnutls|certonly)backend\.so')
+# nixpkgs links OpenSSL into QtCore for QCryptographicHash. Its libQt6Core.so.6 names libssl.so.3
+# in DT_NEEDED although it uses only libcrypto, so the loader maps libssl into every Qt process
+# before main(). The receipt records that as libssl=qtcore-dt-needed; any other libssl stays red.
+QTCORE_LIBSSL = 'qtcore-dt-needed'
+
+
+def elf_needed(data):
+    """The DT_NEEDED names in an ELF file's .dynamic section, from its section headers."""
+    import struct
+    if data[:4] != b'\x7fELF' or data[4] not in (1, 2) or data[5] not in (1, 2):
+        return []
+    wide, end = data[4] == 2, '<' if data[5] == 1 else '>'
+    if wide:
+        shoff, = struct.unpack_from(end+'Q', data, 0x28)
+        shentsize, shnum = struct.unpack_from(end+'HH', data, 0x3A)
+        section, entry = end+'IIQQQQIIQQ', end+'qQ'
+    else:
+        shoff, = struct.unpack_from(end+'I', data, 0x20)
+        shentsize, shnum = struct.unpack_from(end+'HH', data, 0x2E)
+        section, entry = end+'IIIIIIIIII', end+'iI'
+    headers = [struct.unpack_from(section, data, shoff+i*shentsize) for i in range(shnum)]
+    names = []
+    for header in headers:
+        if header[1] != 6:  # SHT_DYNAMIC
+            continue
+        offset, size, link = header[4], header[5], header[6]
+        strings = headers[link][4]
+        for at in range(offset, offset+size, struct.calcsize(entry)):
+            tag, value = struct.unpack_from(entry, data, at)
+            if tag == 0:
+                break
+            if tag == 1:  # DT_NEEDED
+                names.append(data[strings+value:data.index(b'\0', strings+value)].decode())
+    return names
+
+
 IDLE_READ = r"""import json,os
 from pathlib import Path
 p=Path('/proc')/str(IDENTITY['pid'])
 assert (p/'stat').read_text().split(') ',1)[1].split()[19]==IDENTITY['start']
 fields=[line.split(None,5) for line in (p/'maps').read_text().splitlines()]
-names=sorted({f[5].rsplit('/',1)[-1] for f in fields if len(f)==6 and f[5].startswith('/')})
-print(json.dumps(dict(rollup=(p/'smaps_rollup').read_text(),names=names,load=os.getloadavg()[0],cpus=os.cpu_count())))
-"""
+paths=sorted({f[5] for f in fields if len(f)==6 and f[5].startswith('/')})
+names=sorted({path.rsplit('/',1)[-1] for path in paths})
+ELF_NEEDED
+# The exact QtCore files mapped, each read from its own path.
+qtcore=sorted({n for path in paths if path.rsplit('/',1)[-1].startswith('libQt6Core.so')
+               for n in elf_needed(Path(path).read_bytes())})
+print(json.dumps(dict(rollup=(p/'smaps_rollup').read_text(),names=names,qtcoreNeeded=qtcore,
+                      load=os.getloadavg()[0],cpus=os.cpu_count())))
+""".replace('ELF_NEEDED', __import__('inspect').getsource(elf_needed))
 
 
 def idle_summary(reading, host_load, host_cpus):
     """The receipt's flat record of one idle reading; sizes in kB as the kernel gives them."""
     kb = {m[1]: int(m[2]) for m in re.finditer(r'^(Rss|Pss|Private_Clean|Private_Dirty|Swap):\s+(\d+) kB$',
                                                reading['rollup'], re.M)}
-    return dict(rssKb=kb['Rss'], pssKb=kb['Pss'], ussKb=kb['Private_Clean']+kb['Private_Dirty'], swapKb=kb['Swap'],
-                forbidden=[n for n in reading['names'] if IDLE_FORBIDDEN.match(n)],
-                libcrypto=[n for n in reading['names'] if n.startswith('libcrypto.so')],
-                guestLoad=round(reading['load'], 2), guestCpus=reading['cpus'],
-                builderLoad=round(host_load, 2), builderCpus=host_cpus)
+    needed = set(reading.get('qtcoreNeeded') or ())
+    excused = [n for n in reading['names'] if n.startswith('libssl.so') and n in needed]
+    summary = dict(rssKb=kb['Rss'], pssKb=kb['Pss'], ussKb=kb['Private_Clean']+kb['Private_Dirty'], swapKb=kb['Swap'],
+                   forbidden=[n for n in reading['names'] if IDLE_FORBIDDEN.match(n) and n not in excused],
+                   libcrypto=[n for n in reading['names'] if n.startswith('libcrypto.so')],
+                   guestLoad=round(reading['load'], 2), guestCpus=reading['cpus'],
+                   builderLoad=round(host_load, 2), builderCpus=host_cpus)
+    if excused:
+        summary['libssl'] = QTCORE_LIBSSL
+    return summary
 
 
 def judge_idle(summary):
@@ -1267,9 +1342,9 @@ def window_recording(ctx):
 
 
 # The agreed consolidated tray layout (#1532, #2342; docs/user/user-guide.md lists it), idle and
-# with no update. It must list the idle top-level rows tests/integration/test_native_tray.cpp reads
-# from NativeTray's own menu, in that order; tests/desktop/test_surface_recipes_outcomes.py fails
-# PR CI when a tray row is added without it.
+# with no update. It and TRAY_SUBMENUS must match tests/fixtures/tray/lane-menu.txt, the menu
+# ui/TrayMenu builds for the lane's state: tray_menu_contract fails PR CI when the app's menu leaves
+# that file, and tests/desktop/test_surface_recipes_outcomes.py when this oracle does.
 TRAY_LAYOUT = ('Capture region', 'Other captures', 'Capture region & edit', 'Edit image',
                'Copy from region', 'Record screen', 'Upload clipboard', 'Files & albums',
                'Capture delay: *', 'Output: *', 'Open put.gd', 'Settings', 'Quit put.gd')
@@ -1279,7 +1354,7 @@ TRAY_SUBMENUS = {
                        'Capture desktop', 'Capture scrolling region'),
     'Edit image': ('Scroll capture & edit', 'Edit clipboard image', 'Edit an image file…'),
     'Copy from region': ('Copy text from region', 'Copy image from region'),
-    'Files & albums': ('Upload files…', 'Make an album', 'Album from images…'),
+    'Files & albums': ('Upload files…', 'Shorten clipboard link', 'Make an album', 'Album from images…'),
 }
 # The tray's two conditional rows (council 2026-12-02, #2300, reparented into depth-1 submenus by
 # #2342), naming (submenu, row, after). Each has its own condition by design: Upload encrypted

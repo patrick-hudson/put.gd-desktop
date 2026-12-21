@@ -7,6 +7,7 @@ struct ExchangePolicy {
     QStringList checkpointMethods;
     bool mutation = true;
     bool reclassifyOnError = false;
+    QString nextStep{};
 };
 // Why a helper program did not start, for the advice its message gives. Installation: the
 // program is not a regular executable file, so reinstalling put.gd is the fix. Temporary:

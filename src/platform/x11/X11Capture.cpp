@@ -10,7 +10,7 @@
 #include <cstring>
 #include "putgd/strings/platform.h"
 namespace putgd {
-namespace {using x11::reply;Error targetError(){return {"capture_target",putgd::strings::platform::x11_capture::the_active_window_is_unavailable(),{}};}}
+namespace {using x11::reply;Error targetError(){return {"capture_target",putgd::strings::platform::failure::window_unavailable(),{}};}}
 QJsonArray describeLayout(const QList<CaptureFrame>& frames){
  QJsonArray out;
  for(const auto& frame:frames)out.append(QJsonObject{{"identity",frame.identity},{"logical",QJsonArray{frame.logicalRect.x(),frame.logicalRect.y(),frame.logicalRect.width(),frame.logicalRect.height()}},{"native",QJsonArray{frame.nativeRect.x(),frame.nativeRect.y(),frame.nativeRect.width(),frame.nativeRect.height()}},{"rotation",frame.rotation}});
@@ -42,7 +42,7 @@ xcb_atom_t X11Capture::atom(const char* name){return x11::internAtom(connection_
 QList<CaptureFrame> X11Capture::layout(Error& error) {
  QList<CaptureFrame> result;
  if(!available()){error={"capture_unavailable",putgd::strings::platform::x11_capture::x11_capture_the_qt_xcb(),{}};return result;}
- const auto* extension=xcb_get_extension_data(connection_,&xcb_randr_id);if(!extension||!extension->present){error={"capture_unavailable",putgd::strings::platform::x11_capture::randr_monitor_discovery_is_unavailable(),{}};return {};}
+ const auto* extension=xcb_get_extension_data(connection_,&xcb_randr_id);if(!extension||!extension->present){error={"capture_unavailable",putgd::strings::platform::failure::randr_missing(),{}};return {};}
  auto resources=reply(xcb_randr_get_screen_resources_current_reply(connection_,xcb_randr_get_screen_resources_current(connection_,root_),nullptr));
  if(!resources){error={"capture_geometry",putgd::strings::platform::x11_capture::cannot_discover_enabled_x11_outputs(),{}};return {};}
  auto outputs=xcb_randr_get_screen_resources_current_outputs(resources.get());
@@ -79,10 +79,10 @@ X11Target X11Capture::freeze(const QString& action,Error& error) {
   auto active=reply(xcb_get_property_reply(connection_,xcb_get_property(connection_,0,root_,atom("_NET_ACTIVE_WINDOW"),XCB_ATOM_WINDOW,0,1),nullptr));
   if(!active||active->format!=32||xcb_get_property_value_length(active.get())!=4){error=targetError();return target;}
   memcpy(&target.window,xcb_get_property_value(active.get()),4);if(!target.window||target.window==root_){error=targetError();return target;}
-  for(auto* window:QGuiApplication::allWindows())if(window->winId()==target.window){error={"capture_target",putgd::strings::platform::x11_capture::put_gd_cant_capture_its(),{}};return target;}
+  for(auto* window:QGuiApplication::allWindows())if(window->winId()==target.window){error={"capture_target",putgd::strings::platform::failure::own_window(),{}};return target;}
   const auto pid=reply(xcb_get_property_reply(connection_,xcb_get_property(connection_,0,target.window,atom("_NET_WM_PID"),XCB_ATOM_CARDINAL,0,1),nullptr));
   uint32_t owner=0;if(pid&&pid->format==32&&xcb_get_property_value_length(pid.get())==4)memcpy(&owner,xcb_get_property_value(pid.get()),4);
-  if(owner&&((uiProcess_&&qint64(owner)==uiProcess_)||x11::startedByResident(owner))){error={"capture_target",putgd::strings::platform::x11_capture::put_gd_cant_capture_its(),{}};return target;}
+  if(owner&&((uiProcess_&&qint64(owner)==uiProcess_)||x11::startedByResident(owner))){error={"capture_target",putgd::strings::platform::failure::own_window(),{}};return target;}
   target.nativeWindowRect=windowRect(target.window,error);if(error)return target;
   target.logicalSelection={};
   for(const auto& f:std::as_const(target.layout)){const QRect intersection=f.nativeRect.intersected(target.nativeWindowRect);if(intersection.isEmpty())continue;
@@ -101,8 +101,8 @@ X11Target X11Capture::freeze(const QString& action,Error& error) {
 }
 bool X11Capture::unchanged(const X11Target& target,Error& error) {
  auto current=layout(error);if(error)return false;
- if(current.size()!=target.layout.size()){error={"display_changed",putgd::strings::platform::x11_capture::display_layout_changed_during_capture(),{}};return false;}
- for(int i=0;i<current.size();++i){const auto& a=current[i];const auto& b=target.layout[i];if(a.identity!=b.identity||a.nativeRect!=b.nativeRect||a.logicalRect!=b.logicalRect||a.density!=b.density||a.rotation!=b.rotation){error={"display_changed",putgd::strings::platform::x11_capture::display_layout_changed_during_capture(),{}};return false;}}
+ if(current.size()!=target.layout.size()){error={"display_changed",putgd::strings::platform::failure::layout_changed(),{}};return false;}
+ for(int i=0;i<current.size();++i){const auto& a=current[i];const auto& b=target.layout[i];if(a.identity!=b.identity||a.nativeRect!=b.nativeRect||a.logicalRect!=b.logicalRect||a.density!=b.density||a.rotation!=b.rotation){error={"display_changed",putgd::strings::platform::failure::layout_changed(),{}};return false;}}
  if(target.window&&windowRect(target.window,error)!=target.nativeWindowRect){if(!error)error=targetError();return false;}
  return !error;
 }

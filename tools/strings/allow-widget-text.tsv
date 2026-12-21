@@ -1,5 +1,5 @@
-# Widget words read in code that are identities, not put.gd prose (tests/ci/test_strings.py
-# test_code_does_not_read_its_own_widget_text): path<TAB>sha1 of the matched text<TAB>why.
+# Widget text reads that identify values or external text.
+# path<TAB>sha1 of the match<TAB>reason.
 src/storage/catbox/CatboxWorkerMain.cpp	159783eef812d3d567d846a51d63349b4758a701	Catbox's HTTP reply body, not a widget: the fixed English confirmation its API sends when a file is deleted
 src/ui/Dialog.cpp	6bb657de181f696c0a68b16ee683a218fefb7062	Qt's own QColorDialog button text (Qt's English, not put.gd's): found to rename it in sentence case
 src/ui/Dialog.cpp	89ac6dbc70ef721eae111d89b5bee74fb657b568	Qt's own QColorDialog button text (Qt's English, not put.gd's): found to rename it in sentence case

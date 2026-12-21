@@ -10,12 +10,13 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-from ..api import RecipeFailed, recipe
+from ..api import RecipeBlocked, RecipeFailed, recipe
 from ..browser import default_browser, open_and_verify, live_download_digest, live_link_unavailable
 from ..catalog import image_modules
 from ..fixtures.live_outcomes import (IMGUR_BROWSER, IMGUR_CHALLENGE, IMGUR_PAGE_CHANGED, R2_CUSTOM_DOMAIN,
                                      capture_name, imgur_check, imgur_failure, provider, verify_imgur,
                                      verify_presigned, verify_r2, verify_s3, reconcile_refused_s3)
+from ..probe import normalize_role
 from . import history, outcomes, selectors
 
 
@@ -144,32 +145,57 @@ def _finish_share_link(ctx, current):
     return final
 
 
+def _reveal_history_action(ctx, button):
+    """Stop as soon as the whole action fits, even in a short tiled inspector."""
+    for step in range(17):
+        box = ctx.geometry('history')
+        nodes = ctx.accessible(dict(button, owned=True, visible=True, pid=box.get('pid')))
+        if len(nodes) != 1:
+            if ctx.destination != 'proton':
+                return False  # The exact row's menu can still offer Delete.
+            raise RecipeBlocked(f"Expected one owned {button['name']} control, found {len(nodes)}")
+        node = nodes[0]
+        # Wayland supplies an unclipped desktop rectangle for a control beyond
+        # the window edge. Its ancestors are still window-relative in that case.
+        rect = node.get('rect') or node.get('unclipped_rect')
+        left, top = box['x'], box['y']
+        right, bottom = left + box['width'], top + box['height']
+        if node.get('rect'):
+            for ancestor in node.get('ancestors', ()):
+                bounds = ancestor.get('rect')
+                role = normalize_role(ancestor.get('role', ''))
+                if role in ('application', 'desktop frame') or not bounds or min(bounds[2:]) <= 0:
+                    continue
+                x, y, w, h = bounds
+                left, top = max(left, x), max(top, y)
+                right, bottom = min(right, x+w), min(bottom, y+h)
+        viewport = [left, top, right-left, bottom-top]
+        if not rect or min(rect[2:]) <= 0:
+            break
+        x, y, w, h = rect
+        if node.get('rect') and left <= x and x+w <= right and top <= y and y+h <= bottom:
+            return True  # ctx.click still rechecks visibility, ownership and clipping.
+        if step == 16 or (top <= y and y+h <= bottom):
+            break
+        # Wheel over the inspector, below the preview. Reread after each notch.
+        ctx.scroll(round(box['x']+.9*box['width']), round(box['y']+.85*box['height']),
+                   1 if y < top else -1, head=box.get('head', 0))
+    if ctx.destination != 'proton':
+        return False  # Delete can still use the exact row's menu.
+    raise RecipeBlocked(f"{button['name']} still clipped: control={rect}, viewport={viewport}")
+
+
 def _cleanup(ctx, detail):
     """Reuse #687's exact-row UI deletion; Proton uses its supported revoke UI."""
     outcomes._history(ctx, detail)
     ctx.focus('history', raise_window=ctx.profile.get('session') == 'x11')
-    box = ctx.geometry('history')
-    # The remote actions live below the preview in the inspector. Scroll its
-    # right side with guarded real input; older Qt does not export its ID. Below
-    # the preview: resting on it shows its tooltip over the point (Hyprland).
-    ctx.scroll(round(box['x']+.9*box['width']), round(box['y']+.85*box['height']), -16, head=box.get('head', 0))
-    button = ({'name': REVOKE_LINK, 'role': 'push button'} if ctx.destination == 'proton' else history.DELETE_BUTTON)
-    # On labwc the read below captures History to place it, which puts the pane back at the top:
-    # whatever it saw is gone by the click, so cleanup there always uses the row's own menu.
-    labwc = ctx.profile.get('compositor', {}).get('kind') == 'toplevel-pixels'
-    in_view = not labwc and ctx.accessible(dict(button, owned=True, visible=True, showing=True, pid=box.get('pid'),
-                                                within=[box[k] for k in ('x', 'y', 'width', 'height')]))
-    in_view = bool(in_view) and len(in_view) == 1 and bool(in_view[0].get('rect'))
-    ctx.frame('history-before-remote-cleanup', window='history')
+    current = ctx.call('history.detail', {'id': detail['id']})
     if ctx.destination == 'proton':
-        # Qt 6.4 does not publish objectName, and the pinned S3 catalog has
-        # no Proton button. Bind the real owned button by its exact caption.
-        current = ctx.call('history.detail', {'id': detail['id']})
         if current.get('linkFinishable') and not current.get('linkAvailable'):
-            # The publish ended unknown: Revoke link… is disabled until Finish share link makes the link.
+            _reveal_history_action(ctx, {'name': FINISH_SHARE_LINK, 'role': 'push button'})
             _finish_share_link(ctx, current)
-            # The Finish button is gone, so the pane's actions moved: bring Revoke link… back into view.
-            ctx.scroll(round(box['x']+.9*box['width']), round(box['y']+.85*box['height']), -16, head=box.get('head', 0))
+        _reveal_history_action(ctx, {'name': REVOKE_LINK, 'role': 'push button'})
+        ctx.frame('history-before-remote-cleanup', window='history')
         ctx.click('text:'+REVOKE_LINK, window='history')
         previous = ctx.profile.get('windows', {})
         # Ui::confirm is a QMessageBox (native role "alert"), whereas the
@@ -188,10 +214,13 @@ def _cleanup(ctx, detail):
         ctx.expect(final['shareStatus'] == 'revoked' and not final['linkAvailable'], 'History confirms link revoked')
         ctx.note('revocation_count=1')
     else:
-        current = ctx.call('history.detail', {'id': detail['id']})
         if current.get('deleteOperationId') and current.get('remoteStatus') in ('failed', 'unknown'):
             final = _retry_deletion(ctx, current)
         else:
+            # On labwc placing History by its pixels resets the scroll position.
+            labwc = ctx.profile.get('compositor', {}).get('kind') == 'toplevel-pixels'
+            in_view = not labwc and _reveal_history_action(ctx, history.DELETE_BUTTON)
+            ctx.frame('history-before-remote-cleanup', window='history')
             if in_view:
                 # Qt 6.4 does not expose this button's objectName. The exact caption
                 # still binds the unique visible owned inspector action.

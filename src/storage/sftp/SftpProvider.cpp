@@ -333,7 +333,7 @@ void SftpProvider::checkName(const Destination& destination, const QString& cand
 }
 void SftpProvider::upload(const UploadRequest& request, std::function<void(UploadResult)> reply) {
     if (request.condition != "absent") {
-        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::sftp::sftp_uploads_cant_replace_an(), {}}});
+        reply({"failed", {}, {"unsupported_capability", putgd::strings::storage::common::replace_unsupported(putgd::strings::storage::brand::sftp()), {}}});
         return;
     }
     if (auto e = sftp::validate(request.destination.settings, true)) { reply({"failed", {}, e}); return; }

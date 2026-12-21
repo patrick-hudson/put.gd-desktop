@@ -29,8 +29,8 @@
     <category>Graphics</category>
   </categories>
   <url type="homepage">https://app.put.gd/</url>
-  <url type="bugtracker">https://github.com/patrick-hudson/put.gd-desktop/issues</url>
-  <url type="vcs-browser">https://github.com/patrick-hudson/put.gd-desktop</url>
+  <url type="bugtracker">https://github.com/putgd/put.gd-desktop/issues</url>
+  <url type="vcs-browser">https://github.com/putgd/put.gd-desktop</url>
   <provides>
     <binary>putgd</binary>
     <binary>putgd-cli</binary>

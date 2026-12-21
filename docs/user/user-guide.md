@@ -4,13 +4,138 @@ Open put.gd to reach one window with **History**, **Destinations**, and **Settin
 
 put.gd opens in [Silver](#the-silver-layout). The main capture button shows your default action, initially **Capture region**. Its arrow lists the other actions. For example, if you set **Capture window** as the default, click that button to capture a window or open its arrow to choose **Capture region**.
 
-The tray menu keeps 16 rows when idle in four groups, with depth-1 submenus for secondary actions: **Capture region**, **Other captures ▸** (**Repeat last region**, **Capture window**, **Capture monitor**, **Capture desktop**, **Capture scrolling region**, and **Capture region (encrypted)** when your capture destination can make encrypted links), **Capture region & edit**, **Edit image ▸** (**Scroll capture & edit**, then **Edit clipboard image** and **Edit an image file…**), **Copy from region ▸** (**Copy text from region** and **Copy image from region**), and **Record screen** (replaced in place by **Show recording (<phase>)** while a recording is active); then **Upload clipboard** and **Files & albums ▸** (**Upload files…**, **Upload encrypted files…** where your file manager shows its encrypted entry, then **Make an album** — which reads **Continue album (4)** while you have items in an [unfinished album](#the-unfinished-album), or **Continue album** when you have typed only a title — and **Album from images…**; whenever you have an unfinished album with items or typed text, including after closing the album window, the submenu title reads **Album draft & files ▸**); then the **Capture delay** (`Capture delay: none` or `Capture delay: 5s`) and **Output** (`Output: Shared link`, `Output: Local only`, `Output: mixed`, and so on) submenus; then **Open put.gd**, **Settings**, **Update: X.Y.Z** (when you follow Stable and a newer version is available), and **Quit put.gd**. While something is happening or needs attention, rows at the top show the upload status and **Cancel upload** / **Cancel all uploads…**, or a failure to look at (**Failed uploads (N)**, **Capture failed**, **Local save failed**, **Destination error**, or **Action failed**). **About put.gd** is in the window's menu (☰). A capture you choose in the tray menu waits for the menu to close and fade away, so the menu stays out of the picture: about half a second on Plasma and a fifth of a second on GNOME (less there when the desktop's animations are off), and a few hundredths of a second on Cinnamon. Hotkeys skip this wait (a capture delay still applies to them if you have turned it on for hotkeys).
+The tray menu keeps 16 rows when idle in four groups, with depth-1 submenus for secondary actions: **Capture region**, **Other captures ▸** (**Repeat last region**, **Capture window**, **Capture monitor**, **Capture desktop**, **Capture scrolling region**, and **Capture region (encrypted)** when your capture destination can make encrypted links), **Capture region & edit**, **Edit image ▸** (**Scroll capture & edit**, then **Edit clipboard image** and **Edit an image file…**), **Copy from region ▸** (**Copy text from region** and **Copy image from region**), and **Record screen** (replaced in place by **Show recording (<phase>)** while a recording is active); then **Upload clipboard** and **Files & albums ▸** (**Upload files…**, **Upload encrypted files…** where your file manager shows its encrypted entry, **Shorten clipboard link**, then **Make an album** — which reads **Continue album (4)** while you have items in an [unfinished album](#the-unfinished-album), or **Continue album** when you have typed only a title — and **Album from images…**; whenever you have an unfinished album with items or typed text, including after closing the album window, the submenu title reads **Album draft & files ▸**); then the **Capture delay** (`Capture delay: none` or `Capture delay: 5s`) and **Output** (`Output: Shared link`, `Output: Local only`, `Output: mixed`, and so on) submenus; then **Open put.gd**, **Settings**, **Update: X.Y.Z** (when you follow Stable and a newer version is available), and **Quit put.gd**. While something is happening or needs attention, rows at the top show the upload status and **Cancel upload** / **Cancel all uploads…**, or a failure to look at (**Failed uploads (N)**, **Capture failed**, **Local save failed**, **Destination error**, or **Action failed**). **About put.gd** is in the window's menu (☰). A capture you choose in the tray menu waits for the menu to close and fade away, so the menu stays out of the picture: about half a second on Plasma and a fifth of a second on GNOME (less there when the desktop's animations are off), and a few hundredths of a second on Cinnamon. Hotkeys skip this wait (a capture delay still applies to them if you have turned it on for hotkeys).
 
 Each command starts after finished settings edits are saved. Screen captures close this window to keep it out of the capture. Clipboard imports keep it open. A save failure keeps the window open; retry saving and start the action again. Store or clear unfinished credential entry before a screen capture. Region capture supports Escape to cancel. Window capture targets the focused external app where supported; monitor capture takes the one monitor the pointer is on, at its full size; desktop capture includes enabled monitors and panels. See [One monitor, a delay, or the same region again](#one-monitor-a-delay-or-the-same-region-again). Clipboard import prefers copied local files, then an image, then plain text. Text URLs are imported as text. **Capture region & edit** selects a region and opens a small editor first; see [Edit before uploading](#edit-before-uploading). Each button's tooltip names its hotkey (when one is assigned) and its output (**Copy text** has no output line, because nothing is saved or uploaded), and **How capture actions work** in the window's menu lists every action, and opening the output summary from the main capture arrow shows each action's output. Results and recovery actions appear in **History**. Capture is also available through hotkeys and the CLI.
 
-## GNOME 50: log out once
+## Install on NixOS
 
-On GNOME 50, put.gd's capture and hotkeys need a Shell extension that put.gd sets
+On x86_64 NixOS, use the flake for a Nix-managed install. Choose the
+[AppImage](#appimage-on-nixos) if you want to update from inside put.gd.
+We tested both on NixOS 26.11 with Hyprland and Plasma 6 on Wayland.
+
+### Nix profile
+
+Enable flakes in your NixOS configuration. To download signed builds from
+the public `putgd` cache on Cachix, add the URL and key below. On a
+multi-user system, set both in the system configuration so the Nix daemon
+trusts the cache. Merge these options into your existing module and rebuild
+with `sudo nixos-rebuild switch`.
+
+```nix
+{
+  nix.settings = {
+    experimental-features = [ "nix-command" "flakes" ];
+    extra-substituters = [ "https://putgd.cachix.org" ];
+    extra-trusted-public-keys = [
+      "putgd.cachix.org-1:+oejJEmBvrMmbYFKuDmumlKjeWm3P3+AWiiFTr7Y0oI="
+    ];
+  };
+}
+```
+
+Check that your chosen revision includes `flake.nix`. Until the first stable
+release with the flake, choose a published nightly that includes it.
+The AppImage modules need the same flake input.
+
+- **Stable branch.** The command below follows `main`. A promotion advances
+  `main` before we finish testing and publish the release. Installing or
+  upgrading during that window can give you an unpublished draft.
+- **Published Stable only.** Replace `main` with the full stable tag
+  (`vYY.MDD.N`) from [Releases](https://github.com/putgd/put.gd-desktop/releases).
+  Choose a release without the **Pre-release** label.
+- **Nightly.** Replace `main` with a published tag ending in `-nightly`.
+  The `nightly` branch includes unpublished changes.
+
+```sh
+nix profile add github:putgd/put.gd-desktop/main#putgd
+putgd
+```
+
+To update, quit put.gd and run `nix profile list`. Use the name shown there
+in place of `NAME`. If you follow `main`, run `nix profile upgrade NAME`.
+If you pinned a stable or nightly tag, choose the new published tag, run
+`nix profile remove NAME` and repeat the install command with that tag.
+Start put.gd again. **About put.gd** shows the source revision.
+Use `putgd --version-json` for the full commit.
+
+### System flake
+
+To install for everyone, add this input to your system flake. Use the same
+channel choice as above.
+
+```nix
+inputs.putgd.url = "github:putgd/put.gd-desktop/main";
+```
+
+Include `putgd` in the arguments to `outputs`, then add this module to your
+host's `modules` list inside `nixpkgs.lib.nixosSystem`. Keep your existing host modules.
+
+```nix
+{ environment.systemPackages = [ putgd.packages.x86_64-linux.putgd ]; }
+```
+
+Run `sudo nixos-rebuild switch --flake .#HOST` in your configuration directory,
+replacing `HOST` with your host name. Open put.gd from the application menu or
+run `putgd`. To update a pinned stable or nightly release, first replace the
+tag in `inputs.putgd.url` with the new published tag. If you follow `main`,
+leave the URL unchanged. Run `nix flake update putgd`, rebuild and restart
+put.gd. With either install, Nix handles updates. put.gd never writes to
+the Nix store.
+
+### AppImage on NixOS
+
+Use the same `putgd` input in your system flake. In the host's `modules` list,
+choose **one** of these in place of the package module. For example, add
+`putgd.nixosModules.appimage` alongside `./configuration.nix`.
+
+| Module | Effect |
+| --- | --- |
+| `putgd.nixosModules.appimage` | Enable nix-ld with the libraries and keyboard data the AppImage needs. |
+| `putgd.nixosModules.appimage-run` | Enable appimage-run and register AppImages with binfmt so you can launch them by path, including at login. |
+
+Rebuild, then log out and back in. Install the AppImage for your user.
+
+```sh
+curl -fsSL https://app.put.gd/install | sh -s -- --appimage
+~/.local/bin/putgd.AppImage
+```
+
+For Nightly, append `--channel nightly` to the installer command. Keep the
+AppImage in your writable home directory. In **Settings → General → Updates**,
+choose **Download and install** to update it in place. put.gd uses zsync
+when available. To run the CLI without adding `~/.local/bin` to your path,
+use `~/.local/bin/putgd.AppImage --cli --version`.
+
+### Launch at login on Hyprland
+
+Choose **Settings → General → Launch at login**. Plasma and sessions that
+start XDG autostart entries need no extra step. For a plain Hyprland session with a Lua configuration,
+use the [system flake input](#system-flake) even if you installed put.gd
+in your profile. Add these entries to the host's module list. They let
+Hyprland start other XDG autostart applications too.
+
+```nix
+putgd.nixosModules.hyprland-autostart
+{ programs.putgd.hyprlandAutostart.enable = true; }
+```
+
+Add this to `~/.config/hypr/hyprland.lua`, rebuild and log in again.
+
+```lua
+hl.on("hyprland.start", function ()
+    hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP XDG_SESSION_TYPE && systemctl --user start hyprland-autostart.target")
+end)
+```
+
+Include `tray` in your Waybar configuration to see the put.gd icon.
+Hyprland hotkeys need the Lua configuration. For audio, enable PipeWire
+with PulseAudio compatibility. Unlock your desktop keyring before connecting
+a destination such as Proton Drive.
+
+## GNOME: log out once
+
+On GNOME 50 and 51, put.gd's capture and hotkeys need a Shell extension that put.gd sets
 up for you. After installing, whether by the one-line installer, a DEB or RPM, or an
 AppImage, start put.gd and log out and back in once when it asks, then start put.gd
 again unless you turned on Launch at login. There is nothing to run or download. If
@@ -19,7 +144,7 @@ something else is in the way, put.gd says what in plain words.
 After an update, keep using the capture actions your session supports. For
 example, with extension 25 loaded you can choose **Copy image from region**
 from the tray. Its hotkey needs version 26 and the **Capture scrolling region
-& edit** hotkey needs version 27. **Settings → Hotkeys** explains which keys
+& edit** hotkey needs version 27. **Shorten clipboard link** needs version 30 for its hotkey. **Settings → Hotkeys** explains which keys
 need the update. Your next login loads the updated extension.
 
 To remove the extension copy put.gd installed for an AppImage, quit put.gd and run
@@ -171,7 +296,7 @@ The bar sits beside your rectangle. When there is no room (the rectangle fills t
 
 The result is one PNG that goes to the output chosen for this action (the default output unless you give it its own under **Different output for some actions**): local copy, upload, History and link copy. To edit it before it goes anywhere, start with **Capture scrolling region & edit** instead. The same capture opens in the editor and uses **Capture region & edit**'s output. A capture over 24 megapixels shows the [Too large to edit](#edit-before-uploading) panel instead of the editor. Pressing one scrolling capture's hotkey while the other kind is capturing does nothing to it.
 
-**What the bar says.** **Following** while the page moves. **Lost the page** with **Scroll back a little** when the page moved somewhere put.gd cannot place it (you jumped further than a screen, or the page changed under you): scroll back to where you were and it finds its place again. **Auto-scrolling** while put.gd turns the page, **Paused (scrolled)** when you scrolled up during it, and **Nothing scrolled here** when its wheel moved nothing. **Auto-scroll lost the page** means auto-scroll went back five times and could not find its place, which happens when a page rearranges itself. Scroll back a little. When the bar says **Found the page again**, scroll on yourself or press **Auto-scroll** to carry on. The height so far is beside it.
+**What the bar says.** **Following** while the page moves. **Lost the page** with **Scroll back a little** when the page moved somewhere put.gd cannot place it (you jumped further than a screen, or the page changed under you): scroll back to a part you already captured. If put.gd finds its place, keep scrolling. If it doesn't, select **Done** to keep the image so far. **Auto-scrolling** while put.gd turns the page, **Paused (scrolled)** when you scrolled up during it, and **Nothing scrolled here** when its wheel moved nothing. **Auto-scroll lost the page** means auto-scroll went back five times and could not find its place, which happens when a page rearranges itself. The same advice applies. While auto-scroll is going back for the page, its button still pauses it. Otherwise you can't start **Auto-scroll** while the page is lost: the button is greyed out. When the bar says **Found the page again**, scroll on yourself or press **Auto-scroll** to carry on. The height so far is beside it.
 
 **Scroll to the top first.** With **Settings → Capture → Scrolling capture → Auto-scroll goes to the top first** on (it is off by default), auto-scroll takes the page to its top before it starts, when you start it before scrolling yourself, so the image begins at the top. If it cannot reach the top (the page keeps loading more above, never holds still, or takes longer than a minute and a half), the image starts where the page was, and a warning says "Could not reach the top of the page. The image starts partway down." History carries the same note.
 
@@ -195,6 +320,7 @@ Tips:
 - GNOME shows its screen-sharing indicator while a capture runs. Clicking it finishes the capture like Done. Scrolling capture needs extension 22 or later with a compatible recording protocol. If your loaded extension lacks support, follow the setup message to load the update.
 - On Wayland (Plasma, GNOME, Hyprland, Budgie) there is no Esc for a capture: bind a hotkey to **Capture scrolling region** if you want a key that finishes it.
 - On the Ubuntu 24.04 package for KDE Wayland there is no region selector, so the window's button says scrolling capture is unavailable (`region_unavailable`); use the AppImage. A script cannot capture there either: with no selector, scrolling capture is unavailable for every caller, including a rectangle named through `putgd-cli` or MCP.
+- At a fractional display scale (125%, 150%, 175%), put.gd loses the page more often than at 100%, and on a page of near-identical rows it can join two parts in the wrong place without a warning. Check the image before you share it. If it loses the page, scrolling back may not find it again. Select **Done** to keep what was captured so far.
 - A new capture can start as soon as the image is finished, while it is still waiting to upload.
 - If the size of the captured area changes during a capture, it ends with `display_changed` and keeps nothing.
 
@@ -446,6 +572,41 @@ With a shared Proton output, anyone with the link can view the file, but they al
 
 For a custom uploader, the **Secret** switch on a header keeps its value out of the configuration file, and it is on by default. With **Credential storage** set to **System keychain**, the value is saved in your keychain. With **This session only**, it never reaches the keychain and lasts until put.gd exits. **Other secret values** can be used in the request or deletion URL as `{secret:secrets/name}`. **Request timeout** is how long one upload can take, including the server's reply (default 600 seconds). The server names each upload, so put.gd can't check whether a file arrived when a reply is lost. In that case History says the file may already be on the server, and selecting **Retry upload** sends it again and may create a duplicate.
 
+## Shorten links
+
+1. In **Settings → Shorteners**, choose **Add shortener**. Select a service and give it a name you’ll recognize.
+2. Fill in the fields and choose **Test connection**. This checks the service without saving your changes or creating a link. Choose **Save** to keep the shortener.
+3. In **Destinations**, open the destination and pick the saved name under **Public links → Shorten links**. You can use the same shortener for several destinations. Choose **None** to turn it off for just one.
+
+The shortener receives the original public address and can record visits. Private uploads, encrypted links, links signed for temporary access and diagnostics uploads skip this step. Proton Drive keeps its original link because the address includes an access key.
+
+| Service | What you need |
+| --- | --- |
+| is.gd or v.gd | No account. Test connection checks whether the site responds. v.gd shows visitors a preview. |
+| Bitly | An access token. You can specify a domain and group GUID. |
+| TinyURL | An API token. A custom domain is optional. |
+| Short.io | An API key and your short domain. |
+| Shlink or YOURLS | Your server address and a Shlink API key or YOURLS signature. |
+| Kutt | An API key for kutt.to or your own server. |
+
+Keys stay in your system keychain. If a key isn’t loaded, select the shortener and choose **Load key from keychain**. Changing the server requires a key for the new server.
+
+When shortening works, put.gd copies the short link according to your **After uploading** setting. **History** keeps the original address and the shortener’s name. If the service refuses a link, reaches a limit or doesn’t answer, the upload still succeeds. put.gd uses the original address and explains what happened in History. A timed-out request may have created a link, so put.gd won’t repeat it.
+
+When you remove a shortener, put.gd switches each destination that used it to **None**. If you chose it for clipboard links, that setting also returns to **None**. Existing short links stay with the service. **Delete from destination** in History deletes the original file. The short link still points to its old address.
+
+### Shorten a link on the clipboard
+
+1. In **Settings → Shorteners**, choose a saved service for **Clipboard links**. The default is **None**. This choice is independent of your upload destinations.
+2. In **Settings → Hotkeys → Copy to clipboard**, assign a key combination to **Shorten clipboard link**. You can also use **Files & albums → Shorten clipboard link** in the tray.
+3. Copy one HTTP or HTTPS address and press the hotkey. Paste to use the short link.
+
+The service receives the full address, including any access code or signature. Only shorten addresses you want to share with that service.
+
+If you copy something else while waiting, put.gd leaves it on the clipboard. Find the short link in **History → Shortened links**. put.gd explains why it stopped if you copied several links, included other text or copied a link it recognizes from the same shortener. A refusal or timeout also leaves the clipboard unchanged.
+
+Search History by the original address, the short link or the shortener’s name. **Copy link** copies the short link. **Remove from History only** clears the local entry and leaves the link on the service. When available, **Delete from the shortener** removes the link at the service. History marks it as deleted and keeps the entry until you remove it. TinyURL requires a paid plan and a token with the **Delete TinyURL** permission. If the service doesn’t confirm deletion, check the link there before taking further action.
+
 ## Encrypted links
 
 An encrypted link is an upload that only people who have the link can open. put.gd encrypts the file on your computer and uploads it inside a small web page that decrypts itself in the recipient's browser. The key is the part of the link after `#`. Browsers never send that part to a server, so your bucket, its CDN and their logs only ever see encrypted data under a random name like `k3Xq9vTa2mPw.html`. There is no put.gd server and no account. The recipient opens the link, and the picture, video or file appears in their browser. A link to a file up to 64 MB works offline once the page has loaded. A larger file's page also downloads a `.bin` file beside it, so it works offline only after that download. Encrypted links work on phones through **Show QR code**. The design is in [encrypted links](../design/encrypted-links.md).
@@ -503,6 +664,11 @@ The album keeps its own copy of every item. It doesn't link to the items' earlie
 - **Album** in the header, or **Make an album** under **Files & albums** in the tray. With nothing in the album yet, the window offers **Add images…** and **Open History**.
 - **Make an album from images…** under the arrow beside **Album**, or **Album from images…** under **Files & albums** in the tray. See [From images on your computer](#from-images-on-your-computer).
 - In History, select items and choose **Make an album** in the selection's actions, the row's menu or the details' **⋯** menu. The items go in oldest first.
+
+If none of the files can be added after you select **Make an album**, History
+shows **Nothing to add** and explains why for up to three items. If an image's
+local copy moved, open **Album** and use **Add images…** to select it from
+its new location.
 
 When none of your destinations can show an album (you have only Catbox and Proton Drive, say), **Make an album** and **Album from images…** are turned off and their tooltip says why. An unfinished album still opens.
 
@@ -579,15 +745,16 @@ When you add a mix, put.gd adds what it can and names the rest: "2 left out: …
 
 ## Settings and autosave
 
-Settings has seven pages, listed down its left side:
+Settings has eight pages in the sidebar.
 
 - **General**: startup, notifications, appearance, the file-manager menu, command line tools (AppImage) and updates.
 - **Capture**: how a capture is taken. Region selection, Capture delay, Scrolling capture, Screen recording and Capture style.
 - **Save & share**: where the file goes and what it is called. Capture output (Destination, Sharing, After uploading, Link format and Different output for some actions), Local copies and File names.
+- **Shorteners** lets you [set up services for public uploads](#shorten-links) and [choose one for clipboard links](#shorten-a-link-on-the-clipboard).
 - **Text & redaction**: reading and hiding text. Text recognition languages, My redaction list and the sensitive-text check.
 - **Hotkeys**, **Advanced** and **Error log**.
 
-Settings save automatically: typed text once you stop typing for a moment or leave the field, and a toggle, a selection or a paste at once. Focusing and leaving an unchanged value does not save. The footer explains autosave without routine success banners.
+Use **Save** when adding or editing a shortener. Other settings save automatically. Text saves when you pause or leave the field. Toggles, selections and pastes save immediately. Opening a field and leaving it unchanged won’t save anything.
 
 A value that can't be saved, such as a Region that isn't a region code, shows why beside it and isn't sent. The saved value stays in use, and your other changes still save. Some fields only save together: Region with Endpoint, and on Cloudflare R2, Account ID, Jurisdiction and Bucket. The footer can name another destination whose settings weren't saved: "<name> wasn't saved: <reason>". If saving fails, for example because put.gd isn't answering, your changes stay and put.gd offers **Retry saving**; it doesn't try again by itself.
 
@@ -596,7 +763,7 @@ If the settings file changes elsewhere while you have unsaved changes, put.gd sa
 - **Retry saving** reads the file again and applies your changes to it. What changed elsewhere stays, except where you changed it too, and settings that save together are written together: if you changed Region, your Endpoint is written as well, even if Endpoint was changed elsewhere. The same goes for Cloudflare R2's three fields, for where captures go, and for unsaved changes Settings kept from before put.gd restarted.
 - **Reload from file** discards your unsaved changes and reads the file again.
 
-If a destination you changed was removed elsewhere, your changes to it are dropped and the footer says so; a destination you added whose ID was taken elsewhere is saved under a new ID. If the file was edited into one put.gd can't load, the last settings put.gd accepted stay in use and saving stays stopped until the file is fixed; the footer line "The configuration file wasn't loaded: …" says why.
+If a destination you changed was removed elsewhere, your changes to it are dropped and the footer says so; a destination you added whose ID was taken elsewhere is saved under a new ID. If the file was edited into one put.gd can't load, the last settings put.gd accepted stay in use and saving stays stopped until the file is fixed; the footer line "Couldn't load the configuration file: …" says why.
 
 **Settings → Advanced → Configuration file → Reload from file…** also discards unsaved changes and reads the file again. It asks first and names the unsaved edits it would discard. The config section shows the canonical path and accepted revision. See [configuration.md](../design/configuration.md) for fields, units, and cooperative locking.
 
@@ -604,17 +771,17 @@ If a destination you changed was removed elsewhere, your changes to it are dropp
 
 Retrying a failed upload keeps its original file name. **Custom template** also renames copied and uploaded files, while captures use their own templates unless **Random names** is chosen. Templates support `{name}` (the source file name without its extension), `{ext}` (the extension without a dot), `{yyyy}`, `{MM}`, `{dd}`, `{HH}`, `{mm}` and `{ss}` (the local time of the action) and `{uuid}` (unique for each item). Put a dot before `{ext}`. Folder paths and unknown tokens are rejected. Changing a template doesn't rename existing History items or uploads already accepted.
 
-**Settings → Hotkeys** groups global hotkeys into four named cards (**Screen capture**, **Copy to clipboard**, **Upload**, and **Albums**), covering 17 actions — including **Capture region (encrypted)**, **Copy text from region**, **Copy image from region**, **Capture scrolling region & edit**, **Upload files…**, **Upload encrypted files…**, **Make an album**, and **Make an album from images…** (none has a default key). Hotkeys start captures and uploads from anywhere, even while put.gd is in the background. Click a row's keycap (or press Enter on it) to record, press a key combination, then release all keys; click the keycap again or press Escape to cancel, or click × / press Backspace or Delete to clear the binding. On sessions using the XDG GlobalShortcuts portal, clicking a row whose keycap says **Not assigned** (registered without a key) asks your desktop's shortcut dialog to assign a key instead of opening put.gd's recorder. Moving focus or closing also cancels recording. Hotkeys are paused during recording so an existing chord cannot trigger a capture. Accepted changes save automatically. New bindings require Ctrl, Alt, or Meta for printable and editing keys (bare or Shift-only F1–F24, Print, Pause, ScrollLock, and media/launch keys remain allowed; legacy bare keys already saved in configuration keep working until changed). A chord with Shift on a digit or punctuation key is saved by its unshifted key: pressing Ctrl+Shift+4 on a US keyboard saves `Ctrl+Shift+4`, not `Ctrl+Shift+$`. The page shows which desktop service holds put.gd's hotkeys, a conditional status bar (**Check again** or **Ask again**) when a binding needs attention or a portal prompt was declined, and a whole-page banner on sessions that do not allow global hotkeys. Each row reports conflicts, unsupported keys, command-readiness warnings on set or recording rows, and desktop-side edits (with **Restore** to reclaim the saved key on KDE Plasma and Budgie). A healthy desktop-managed (portal) row displays the key the desktop actually assigned (which may differ from the key put.gd requested) without an extra note. While waiting for desktop confirmation, a row you just edited shows a waiting note immediately, while other pending rows stay quiet for 2 seconds before showing a waiting note; any row still unconfirmed after 15 seconds shows an unconfirmed warning. Configured text alone does not prove a binding. CLI callers use Qt PortableText such as `Ctrl+1`. Capture hotkeys also work while a menu is open, put.gd's tray menu or another app's. **Capture desktop** includes the open menu. **Capture window** includes only what lies over the active window, and on GNOME and Plasma a window's own menus are not part of it. **Capture region** on X11 starts once the menu closes: press Esc or click outside the menu within 3 seconds. Otherwise put.gd says why it could not start, and you press the hotkey again. On GNOME the region selector opens over the open menu, so you can select it. Plasma closes the menu when the selector opens. Capture hotkeys are refused while the screen is locked, as are delays that end while locked. On GNOME/X11, an immediate agent desktop request has no lock-state check and can save the pixels visible on the locked display; this does not imply access behind the locker. On Budgie 10.10/labwc, a blanked or powered-off display also refuses screenshots with `session_locked` even when unlocked; keep the display awake for unattended captures. Budgie checks visibility before and after acquisition; a complete lock-and-unlock between those checks cannot be detected.
+**Settings → Hotkeys** groups global hotkeys into four named cards (**Screen capture**, **Copy to clipboard**, **Upload**, and **Albums**), covering 18 actions — including **Capture region (encrypted)**, **Copy text from region**, **Copy image from region**, **Shorten clipboard link**, **Capture scrolling region & edit**, **Upload files…**, **Upload encrypted files…**, **Make an album**, and **Make an album from images…** (none has a default key). Hotkeys start captures and uploads from anywhere, even while put.gd is in the background. Click a row's keycap (or press Enter on it) to record, press a key combination, then release all keys; click the keycap again or press Escape to cancel, or click × / press Backspace or Delete to clear the binding. On sessions using the XDG GlobalShortcuts portal, clicking a row whose keycap says **Not assigned** (registered without a key) asks your desktop's shortcut dialog to assign a key instead of opening put.gd's recorder. Moving focus or closing also cancels recording. Hotkeys are paused during recording so an existing chord cannot trigger a capture. Accepted changes save automatically. New bindings require Ctrl, Alt, or Meta for printable and editing keys (bare or Shift-only F1–F24, Print, Pause, ScrollLock, and media/launch keys remain allowed; legacy bare keys already saved in configuration keep working until changed). A chord with Shift on a digit or punctuation key is saved by its unshifted key: pressing Ctrl+Shift+4 on a US keyboard saves `Ctrl+Shift+4`, not `Ctrl+Shift+$`. The page shows which desktop service holds put.gd's hotkeys, a conditional status bar (**Check again** or **Ask again**) when a binding needs attention or a portal prompt was declined, and a whole-page banner on sessions that do not allow global hotkeys. Each row reports conflicts, unsupported keys, command-readiness warnings on set or recording rows, and desktop-side edits (with **Restore** to reclaim the saved key on KDE Plasma and Budgie). A healthy desktop-managed (portal) row displays the key the desktop actually assigned (which may differ from the key put.gd requested) without an extra note. While waiting for desktop confirmation, a row you just edited shows a waiting note immediately, while other pending rows stay quiet for 2 seconds before showing a waiting note; any row still unconfirmed after 15 seconds shows an unconfirmed warning. Configured text alone does not prove a binding. CLI callers use Qt PortableText such as `Ctrl+1`. Capture hotkeys also work while a menu is open, put.gd's tray menu or another app's. **Capture desktop** includes the open menu. **Capture window** includes only what lies over the active window, and on GNOME and Plasma a window's own menus are not part of it. **Capture region** on X11 starts once the menu closes: press Esc or click outside the menu within 3 seconds. Otherwise put.gd says why it could not start, and you press the hotkey again. On GNOME the region selector opens over the open menu, so you can select it. Plasma closes the menu when the selector opens. Capture hotkeys are refused while the screen is locked, as are delays that end while locked. On GNOME/X11, an immediate agent desktop request has no lock-state check and can save the pixels visible on the locked display; this does not imply access behind the locker. On Budgie 10.10/labwc, a blanked or powered-off display also refuses screenshots with `session_locked` even when unlocked; keep the display awake for unattended captures. Budgie checks visibility before and after acquisition; a complete lock-and-unlock between those checks cannot be detected.
 
 General contains notifications, launch at login and Appearance (Match the desktop, Dark or Light, applied as soon as you pick it; see [appearance](../design/appearance.md)). Save & share holds Local copies. Advanced contains upload/image limits, queued-image memory, History preview storage and retention controls, **Performance** (**Unhinged mode**, off by default: when it's on, put.gd can use more of the processor to read text, encode recordings, make the still previews of saved videos and show History thumbnails, so that work can finish sooner while your other apps may slow down. put.gd still limits how much memory it uses. See [Unhinged mode](../design/text-recognition.md#unhinged-mode)), **Diagnostics** (debug logging, logs, Create diagnostics package…; see [diagnostics](../design/diagnostics.md)) directly above Configuration file, plus desktop support details. In the Create diagnostics package dialog, **Use default** resets the folder to `<archive root>/diagnostics`, where saving a package keeps at most the newest ten packages there, none older than 30 days. **Reset resource and history limits…** resets only the limits. Blank history retention means forever.
 
 **Command line** (AppImage installs only), in **Settings → General → Command line**, manages `putgd` and `putgd-cli` shims in `~/.local/bin` pointing at your running AppImage so you can run put.gd and `putgd-cli` from a terminal or script (including MCP). It is on by default and refreshes automatically on startup and after in-app updates (including Gear Lever and `/home` ↔ `/var/home` on immutable/Atomic Fedora); if you move or rename the AppImage, quit put.gd and launch the moved or renamed AppImage once to refresh the commands automatically. It backs off automatically if a native system package (`/usr/bin/putgd` or `/usr/bin/putgd-cli`) is installed. put.gd never overwrites or removes files you created or edited in `~/.local/bin` (including symlinks), and it never edits your shell profile; if `~/.local/bin` is not in your `PATH`, Settings shows an inline note explaining how to add it. Turning **Add putgd and putgd-cli to ~/.local/bin** off removes only the untouched shims put.gd created. You can also invoke `putgd-cli` directly from any AppImage with `putgd.AppImage --cli ...` without desktop entry setup.
 
-**Updates**, in **Settings → General → Updates**, checks `app.put.gd` once a day. The request is the same from every computer and sends no version, account, locale or ID. The comparison happens on your computer, and put.gd never installs anything on its own. **Check now** works even with the daily check turned off. While you follow Stable, put.gd shows a notification once for each new release, when notifications are on. It shows none when your system's updater follows put.gd's repository, because that updater already tells you. While you follow Nightly, new versions show only in Settings. **Channel** starts as the channel of the running build. A nightly build follows Nightly, and a release or release candidate follows Stable. Choosing the other channel installs nothing. On an AppImage it offers to switch to that channel's newest release, and you start the switch yourself. A DEB or RPM that updates from put.gd's apt or dnf repository follows that repository's channel, which only you can change, in a terminal. The status line shows the result of the last check and when the next one runs. **Download** opens the new package in your browser. For a repository install, **Open software updates** opens your system's updater instead.
+On a [Nix install](#install-on-nixos), update through your profile or system configuration. On other installs, **Settings → General → Updates** checks `app.put.gd` once a day. The request is the same from every computer and sends no version, account, locale or ID. The comparison happens on your computer, and put.gd never installs anything on its own. **Check now** works even with the daily check turned off. While you follow Stable, put.gd shows a notification once for each new release, when notifications are on. It shows none when your system's updater follows put.gd's repository, because that updater already tells you. While you follow Nightly, new versions show only in Settings. **Channel** starts as the channel of the running build. A nightly build follows Nightly, and a release or release candidate follows Stable. Choosing the other channel installs nothing. On an AppImage it offers to switch to that channel's newest release, and you start the switch yourself. A DEB or RPM that updates from put.gd's apt or dnf repository follows that repository's channel, which only you can change, in a terminal. The status line shows the result of the last check and when the next one runs. **Download** opens the new package in your browser. For a repository install, **Open software updates** opens your system's updater instead.
 
 **Version count**, also in **Settings → General → Updates**, sends `app.put.gd` an anonymous count once a day for the public page [app.put.gd/versions](https://app.put.gd/versions). It holds this put.gd version and five yes-or-no answers: first count this week, first this month, first ever, updated since the last count, and counted last month. It sends no ID of any kind, no settings, and nothing about your system, desktop or language, and app.put.gd keeps no request and no IP address. **What the count sends** in Settings shows the same list. It is on by default; turn it off there, or start put.gd with `PUTGD_VERSION_COUNT=0` in its environment. An administrator can turn it off for every user of a computer by creating the empty file `/etc/putgd/version-count-off`. Turning it off can't remove earlier counts, because nothing in them leads back to you. Development and source builds never send it.
 
-**Download and install** on an AppImage fetches only the parts that changed with `zsync` when it can, and the whole file otherwise. It checks the download against the release's `SHA256SUMS`, and against the other channel's signing key when you switch channels. It replaces the AppImage you run from, at the same path, so the login startup entry and menu entries keep working. The previous version stays beside it as a hidden backup until the new one has started. put.gd asks you to confirm before it installs an older version. On a repository install, the other channel's commands put the package's copy of that channel's repository file in place and then install its package. put.gd shows them and never runs them. Stable is usually older than a nightly, so the last command to switch to Stable is a downgrade. Leave it out to keep this version until a newer stable release is out, and your system updater then installs it. Nightly builds come from the newest code every day, so they are usually newer than Stable.
+**Download and install** on an AppImage fetches only the parts that changed with `zsync` when it can, and the whole file otherwise. It checks the download against the release's `SHA256SUMS`, and against the other channel's signing key when you switch channels. It replaces the AppImage you run from, at the same path, so the login startup entry and menu entries keep working. The previous version stays beside it as a hidden backup until the new one has started. put.gd asks you to confirm before it installs an older version, and copies your settings first in case that version can't load them ([how to get them back](../design/configuration.md#get-your-old-settings-back)). On a repository install, the other channel's commands put the package's copy of that channel's repository file in place and then install its package. put.gd shows them and never runs them. Stable is usually older than a nightly, so the last command to switch to Stable is a downgrade. put.gd can't copy your settings for that one, so [copy them yourself](../design/configuration.md#before-a-switch-to-an-older-version) first. Leave it out to keep this version until a newer stable release is out, and your system updater then installs it. Nightly builds come from the newest code every day, so they are usually newer than Stable.
 
 **History previews.** Choose **Image quality** under **Settings → Capture → History previews**. High can leave text readable on this device even when **Keep a local copy** is off. See [Preview storage and recovery](#preview-storage-and-recovery).
 
@@ -741,7 +908,7 @@ Offscreen tests prove widget/core behavior only. Native desktop acceptance uses 
 The install script recognizes Arch and Arch-based systems (including EndeavourOS,
 CachyOS and Omarchy), installs the pacman package from pkg.put.gd and configures
 signed pacman updates
-([#1275](https://github.com/patrick-hudson/put.gd-desktop/issues/1275)). The
+([#1275](https://github.com/putgd/put.gd-desktop/issues/1275)). The
 package is in nightly builds until the next stable release. Keep the system fully
 updated with `sudo pacman -Syu`, or on Omarchy with `omarchy update`, because Omarchy
 refuses a direct `pacman -Syu` unless told otherwise. Remove put.gd with `sudo pacman -R putgd`;

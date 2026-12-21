@@ -4,10 +4,11 @@ import io
 import re
 from pathlib import Path
 import sys
-import tomllib
+import subprocess
+import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import ANY, Mock, call, patch
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -71,6 +72,38 @@ class FileManagerUpload(unittest.TestCase):
         self.assertIsNone(ctx._popup)
 
 
+    def test_notice_is_the_tested_builds_catalog(self):
+        # #2685 reworded tray.copy.holds_last and a copied literal timed out on every desktop. The
+        # driver checkout runs ahead of the tag it tests, so the tag's wording counts, not HEAD's.
+        def catalog(holds_last):
+            return ('[tray.copy.links]\ntext = "%{count} links went."\n'
+                    '[tray.copy.holds_last]\ntext = "' + holds_last + '"\n')
+        with tempfile.TemporaryDirectory() as folder:
+            git = ['git', '-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
+            subprocess.run([*git, 'init', '-q'], check=True)
+            path = Path(folder, outcomes.TRAY_CATALOG)
+            path.parent.mkdir(parents=True)
+            path.write_text(catalog('The tag says this.'))
+            subprocess.run([*git, 'add', '-A'], check=True)
+            subprocess.run([*git, 'commit', '-qm', 'tag'], check=True)
+            tag = subprocess.run([*git, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+            path.write_text(catalog('Nightly reworded it.'))
+            subprocess.run([*git, 'commit', '-qam', 'later'], check=True)
+            ctx = SimpleNamespace(call=Mock(return_value=dict(build=dict(gitCommit=tag))))
+            with patch.object(outcomes, 'CHECKOUT', Path(folder)):
+                self.assertEqual(outcomes.file_manager_notice(ctx), '3 links went. The tag says this.')
+                ctx.call.return_value = dict(build=dict(gitCommit='0' * 40))
+                with self.assertRaisesRegex(RecipeBlocked, 'has no string catalog'):
+                    outcomes.file_manager_notice(ctx)
+                ctx.call.return_value = dict(build={})
+                with self.assertRaisesRegex(RecipeBlocked, 'no exact commit'):
+                    outcomes.file_manager_notice(ctx)
+
+    def test_upload_waits_for_the_tested_builds_notice(self):
+        with patch.object(outcomes, 'file_manager_notice', return_value='3 links went. The tag says this.'):
+            notice = self.upload_case()
+        notice.assert_called_once_with(ANY, 'Upload complete', '3 links went. The tag says this.')
+
     def upload_case(self, *, notices=1):
         ctx = self.context()
         ctx.profile.update(file_manager={'process': 'nemo'}, guest='cinnamon-x11')
@@ -85,7 +118,7 @@ class FileManagerUpload(unittest.TestCase):
              patch.object(outcomes, '_file_manager_window', return_value=('role', 'fm-1.txt', {}, 'window')), \
              patch.object(outcomes, '_right_click_file') as right_click, patch.object(outcomes, '_click_menu_entry'), \
              patch.object(outcomes.history, '_new_operation', return_value=dict(id='operation')), \
-             patch.object(outcomes.tray, '_notice', return_value=dict(summary='Upload complete')), \
+             patch.object(outcomes.tray, '_notice', return_value=dict(summary='Upload complete')) as notice, \
              patch.object(outcomes.tray, '_drawn_notice'), \
              patch.object(outcomes, '_complete_files', return_value=details), \
              patch.object(outcomes, '_auto_copy_batch'), patch.object(outcomes, '_history_rows') as history, \
@@ -98,6 +131,7 @@ class FileManagerUpload(unittest.TestCase):
         self.assertEqual(right_click.call_args_list[0].kwargs, dict(select_all=True, scope=scope))
         # Closed first, so the History frame shows the rows.
         self.assertEqual(order.mock_calls, [call.stop('window'), call.history(ctx, details)])
+        return notice
 
 
     def files_case(self, *, items=3, records=3, digests=None):
@@ -161,6 +195,117 @@ class ClipboardContext:
 
     def blocked(self, message):
         raise RecipeBlocked(message)
+
+
+class TrayOracle(unittest.TestCase):
+    """v26.1220.8981-nightly: #2793 added Shorten clipboard link to Files & albums and the lane oracle
+    kept the old list, so the tray cell went red on every row. tray_menu_contract renders ui/TrayMenu's
+    lane menu into tests/fixtures/tray/lane-menu.txt; this keeps the oracle on that same file."""
+
+    VALUES = {'Capture delay: none': 'Capture delay: *', 'Output': 'Output: *'}
+
+    def fixture(self):
+        """Top-level rows and each submenu's rows as NativeTray serves them: separators left out,
+        Info and Choice rows kept (they only sit in the two settings submenus today)."""
+        path = Path(__file__).resolve().parents[1]/'fixtures'/'tray'/'lane-menu.txt'
+        top, submenus, current = [], {}, None
+        for line in path.read_text(encoding='utf-8').splitlines():
+            row = re.fullmatch(r'(?P<indent>(?:    )*)(?P<body>\S.*?)    #\d+', line)
+            self.assertIsNotNone(row, 'unexpected fixture line: '+line)
+            depth, label = len(row['indent'])//4, row['body']
+            self.assertTrue(depth == 0 or (depth == 1 and current is not None), 'unexpected nesting: '+line)
+            if label == '────':
+                current = None if depth == 0 else current
+                continue
+            submenu = label.endswith('▸')
+            label = label.removesuffix('▸').strip()
+            if depth == 0:
+                top.append(self.VALUES.get(label, label))
+                current = label if submenu else None
+                if submenu:
+                    submenus[label] = []
+            else:
+                submenus[current].append(label)
+        return top, submenus
+
+    def test_top_level_rows_match_the_app(self):
+        top, _ = self.fixture()
+        self.assertEqual(list(outcomes.tray_layout(encrypted_upload=True)), top)
+
+    def test_every_action_submenu_matches_the_app(self):
+        _, submenus = self.fixture()
+        lane = outcomes._lane_tray_submenus()
+        for name, rows in lane.items():
+            self.assertEqual(list(rows), submenus.get(name), name)
+        # A new action submenu in the app needs its rows in the oracle too.
+        settings = {'Capture delay: none', 'Output'}
+        self.assertLessEqual(settings, set(submenus))
+        self.assertEqual(sorted(set(submenus)-settings), sorted(lane))
+
+
+def elf(needed, wide=True):
+    """A minimal little-endian ELF: a null section, .dynstr and .dynamic naming NEEDED."""
+    import struct
+    strings = b'\0'+b''.join(n.encode()+b'\0' for n in needed)
+    offsets = [1+sum(len(n)+1 for n in needed[:i]) for i in range(len(needed))]
+    entry = '<qQ' if wide else '<iI'
+    dynamic = b''.join(struct.pack(entry, 1, o) for o in offsets)+struct.pack(entry, 5, 0)+struct.pack(entry, 0, 0)
+    header = 64 if wide else 52
+    shentsize = 64 if wide else 40
+    strings_at, dynamic_at = header, header+len(strings)
+    shoff = dynamic_at+len(dynamic)
+    section = '<IIQQQQIIQQ' if wide else '<IIIIIIIIII'
+    sections = (struct.pack(section, *[0]*10)
+                + struct.pack(section, 0, 3, 0, 0, strings_at, len(strings), 0, 0, 1, 0)
+                + struct.pack(section, 0, 6, 0, 0, dynamic_at, len(dynamic), 1, 0, 8, struct.calcsize(entry)))
+    ident = b'\x7fELF'+bytes([2 if wide else 1, 1, 1])+b'\0'*9
+    if wide:
+        head = ident+struct.pack('<HHIQQQIHHHHHH', 3, 62, 1, 0, 0, shoff, 0, header, 0, 0, shentsize, 3, 1)
+    else:
+        head = ident+struct.pack('<HHIIIIIHHHHHH', 3, 3, 1, 0, 0, shoff, 0, header, 0, 0, shentsize, 3, 1)
+    return head+strings+dynamic+sections
+
+
+class IdleLibssl(unittest.TestCase):
+    """v26.1220.8981-nightly, NixOS flake: nixpkgs' libQt6Core.so.6 names libssl.so.3 in DT_NEEDED,
+    so libssl is mapped before main() in every Qt process there. Only that excuses it."""
+
+    ROLLUP = 'Rss: 12348 kB\nPss: 7713 kB\nPrivate_Clean: 100 kB\nPrivate_Dirty: 6580 kB\nSwap: 0 kB\n'
+
+    def reading(self, names, qtcore_needed=None):
+        value = dict(rollup=self.ROLLUP, names=names, load=0.1, cpus=2)
+        if qtcore_needed is not None:
+            value['qtcoreNeeded'] = qtcore_needed
+        return value
+
+    def test_elf_needed_reads_dt_needed(self):
+        for wide in (True, False):
+            self.assertEqual(outcomes.elf_needed(elf(['libz.so.1', 'libssl.so.3', 'libcrypto.so.3'], wide)),
+                             ['libz.so.1', 'libssl.so.3', 'libcrypto.so.3'])
+        self.assertEqual(outcomes.elf_needed(b'not an elf'), [])
+
+    def test_libssl_named_by_the_mapped_qtcore_is_recorded_not_red(self):
+        names = ['libQt6Core.so.6', 'libcrypto.so.3', 'libssl.so.3']
+        summary = outcomes.idle_summary(self.reading(names, outcomes.elf_needed(elf(['libssl.so.3', 'libcrypto.so.3']))), 0.1, 20)
+        self.assertEqual(summary['forbidden'], [])
+        self.assertEqual(summary['libssl'], 'qtcore-dt-needed')
+        self.assertEqual(summary['libcrypto'], ['libcrypto.so.3'])
+        outcomes.judge_idle(summary)
+
+    def test_libssl_without_qtcore_needing_it_is_red(self):
+        names = ['libQt6Core.so.6', 'libcrypto.so.3', 'libssl.so.3']
+        for needed in (None, outcomes.elf_needed(elf(['libcrypto.so.3']))):
+            summary = outcomes.idle_summary(self.reading(names, needed), 0.1, 20)
+            self.assertEqual(summary['forbidden'], ['libssl.so.3'])
+            self.assertNotIn('libssl', summary)
+            with self.assertRaisesRegex(RecipeFailed, 'libssl.so.3'):
+                outcomes.judge_idle(summary)
+
+    def test_network_and_tls_plugins_stay_red_when_qtcore_needs_libssl(self):
+        for extra in ('libQt6Network.so.6', 'libqopensslbackend.so', 'libqcertonlybackend.so', 'libqgnutlsbackend.so'):
+            names = ['libQt6Core.so.6', 'libssl.so.3', extra]
+            summary = outcomes.idle_summary(self.reading(names, ['libssl.so.3']), 0.1, 20)
+            self.assertEqual(summary['forbidden'], [extra])
 
 
 if __name__ == '__main__':

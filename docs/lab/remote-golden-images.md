@@ -228,7 +228,7 @@ The final GNOME preparation also relocated its unused legacy outside-root
 copy into `gnome-legacy-source-563730cc/` only after a hash, complete backing
 reference and open-file inventory. Its bytes and SHA-256 stayed unchanged;
 no referenced base or original named snapshot was moved or changed.
-[The campaign record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-30-boat-snapshots/README.md) retains the
+[The campaign record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-30-boat-snapshots/README.md) retains the
 inventory, failed attempts, fresh launch/reset/held-overlay-refusal/guarded-cleanup
 receipts and worker deletion proof. Follow the [recipe](boat-snapshots.md) to
 make another new version; never overwrite these images or snapshot names.
@@ -303,7 +303,7 @@ and `qemu-img check`.
 
 ### Aurora Fedora 45 cloud golden and Boat snapshot
 
-For [#665](https://github.com/patrick-hudson/put.gd-desktop/issues/665), Patrick
+For [#665](https://github.com/putgd/put.gd-desktop/issues/665), Patrick
 approved using the EC2-built `aurora-testing-45.20261022.1-ec2-20261029-a1`
 instead of uploading the older builder disk over the home uplink. Both use
 Aurora `testing-45.20261022.1` from the same pinned OCI payload,
@@ -336,7 +336,7 @@ The S3 prefix also holds the provisioning evidence and
 `sidecars/job-completion.json`. UEFI code, the blank VARS template and the
 provisioned VARS are under `sidecars/firmware/` as `OVMF_CODE_4M.fd`,
 `OVMF_VARS_4M.fd` and `provisioned-vars.fd`. Their SHA-256 values and server
-checksums are in the [verification receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-29-aurora-golden-s3-665/receipt.json).
+checksums are in the [verification receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-29-aurora-golden-s3-665/receipt.json).
 Future runs must use private writable copies of VARS, preserving the archived
 firmware and golden.
 
@@ -353,9 +353,9 @@ metadata and `qemu-img check` in 199.63 seconds. Its preparation CTest run had
 113 tests: `gui_tray` recovered on retry; `gui_settings` and `proton_transport`
 failed both attempts. Both match known flakes, not defects in this image:
 `gui_settings` at `test_settings.cpp:2250` is
-[#707](https://github.com/patrick-hudson/put.gd-desktop/issues/707), and
+[#707](https://github.com/putgd/put.gd-desktop/issues/707), and
 `proton_transport`'s cancellation reason mismatch is
-[#577](https://github.com/patrick-hudson/put.gd-desktop/issues/577). Run one at a
+[#577](https://github.com/putgd/put.gd-desktop/issues/577). Run one at a
 time on the snapshot's own build, with the guest stopped, `proton_transport` passed
 8 of 8 and `gui_settings` 2 of 2 (independent check, 2026-10-30). The failed
 attempts are kept in the template receipt.

@@ -363,7 +363,7 @@ Error parseMask(const QJsonValue& value, RecordingMask& mask, qint64 duration, c
     } else {
         fields << "strength";
         if (!rect(object["rect"], result.rect)) return invalid(a_mask_needs_rect_x(), "mask.rect");
-        if (object.contains("strength") && !integer(object["strength"], 2, 64)) return invalid(mask_strength_must_be_2(), "mask.strength");
+        if (object.contains("strength") && !integer(object["strength"], 2, 64)) return invalid(mask_strength_range(), "mask.strength");
         result.strength = object["strength"].toInt(16);
     }
     if (!knownKeys(object, fields)) return invalid(unknown_mask_field(), "mask");
@@ -513,7 +513,7 @@ Error applyEditCommands(RecordingEdit& edit, const QJsonArray& commands, qint64 
             start = down(start);
             end = end >= duration ? duration : up(end);
             mergeCut(next.cuts, {}, start, end);
-            if (next.cuts.size() > maximumCuts) return invalid(putgd::strings::core::recording_model::you_can_add_at_most_2(), "start");
+            if (next.cuts.size() > maximumCuts) return invalid(putgd::strings::core::recording_model::cut_count_limit(), "start");
             cutsOrTrimChanged = true;
         } else if (op == "updateCut" || op == "removeCut") {
             if (!knownKeys(command, op == "updateCut" ? QStringList{"op", "cutId", "start", "end"} : QStringList{"op", "cutId"}) || !command["cutId"].isString()) return invalid(putgd::strings::core::recording_model::cut_commands_need_a_cutid(), "cutId");
@@ -564,7 +564,7 @@ Error checkExportBudget(const RecordingConfig& config, const RecordingEdit& edit
     const auto size = outputSize(canvas, config.maxEdge);
     const int edge = std::max(size.width(), size.height());
     if (edge > limits.animationMaxEdge)
-        return {"recording_animation_too_large", putgd::strings::core::recording_model::to_upper_exports_are_limited_2(config.format.toUpper(), limits.animationMaxEdge), {{"edge", edge}, {"limitEdge", limits.animationMaxEdge}}};
+        return {"recording_animation_too_large", putgd::strings::core::recording_model::export_pixel_limit(config.format.toUpper(), limits.animationMaxEdge), {{"edge", edge}, {"limitEdge", limits.animationMaxEdge}}};
     return {};
 }
 bool clampAnimationSize(RecordingConfig& config, const QSize& canvas, const RecordingLimits& limits) {

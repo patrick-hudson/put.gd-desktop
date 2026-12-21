@@ -223,6 +223,11 @@ class Handler(BaseHTTPRequestHandler):
         self.php, self.cut = False, None  # one connection serves several requests
         parsed = urllib.parse.urlsplit(self.path)
         parts = parsed.path.strip('/').split('/')
+        if parsed.path == '/rest/v3/short-urls':
+            self.record('check-shortener')
+            if self.headers.get('X-Api-Key') != TOKEN:
+                return self.reply(401, {})
+            return self.reply(200, {'shortUrls': {}})
         if parsed.path == '/__state':
             with lock:
                 return self.reply(200, state)
@@ -271,6 +276,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {'deleted': True}, headers=headers) if valid else self.reply(404, {'error': 'no such file'}, headers=headers)
         self.reply(404, {'error': 'unknown path'})
 
+    def do_DELETE(self):
+        if self.path == '/api/v2/links/5d8f0097-c731-4eb6-8204-1afd033a46ab' and self.headers.get('X-Api-Key') == TOKEN:
+            self.record('delete-kutt')
+            rule = self.rule('delete-kutt')
+            return self.reply(rule.get('status', 200), rule.get('body', '<html>Sign in</html>'))
+        if self.path == '/rest/v3/short-urls/tiny' and self.headers.get('X-Api-Key') == TOKEN:
+            self.record('delete-short-link')
+            if self.rule('delete-short-link').get('drop'):
+                return self.drop()
+            self.send_response(204)
+            self.end_headers()
+            return
+        self.reply(404, {})
+
     def do_POST(self):
         self.php, self.cut = False, None
         if self.path == '/__reset':
@@ -290,6 +309,23 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 barriers.setdefault(name, threading.Event()).set()
             return self.reply(200, {})
+        if self.path == '/api/v2/links' and self.headers.get('X-Api-Key') == TOKEN:
+            value = json.loads(self.body())
+            if value.get('reuse') is not False:
+                return self.reply(400, {})
+            return self.reply(201, {'link': self.origin() + '/sample', 'id': '5d8f0097-c731-4eb6-8204-1afd033a46ab'})
+        if self.path == '/rest/v3/short-urls':
+            value = json.loads(self.body())
+            if self.headers.get('X-Api-Key') != TOKEN:
+                return self.reply(401, {})
+            self.record('shorten', {'target': value['longUrl']})
+            rule = self.rule('shorten')
+            if rule.get('barrier'):
+                with lock:
+                    barrier = barriers.setdefault(rule['barrier'], threading.Event())
+                barrier.wait(15)
+            self.cut = rule.get('cut')
+            return self.reply(rule.get('status', 201), {'shortUrl': self.origin() + '/' + rule.get('path', 'tiny'), 'shortCode': rule.get('path', 'tiny')})
         if self.path.startswith('/upload/'):
             early = self.early()
             if early:

@@ -100,7 +100,7 @@ The MCP equivalent is `patch_configuration` with
 is preserved and reported as `autostart_conflict`.
 
 This contract, including active-account and next-login cleanup, was approved in
-[#382](https://github.com/patrick-hudson/put.gd-desktop/issues/382#issuecomment-6379948629).
+[#382](https://github.com/putgd/put.gd-desktop/issues/382#issuecomment-6379948629).
 
 ## Settings document
 
@@ -109,27 +109,110 @@ verify live edits in an installed desktop session; headless checks alone do not
 establish that behavior.
 
 All required schema fields must be present and unknown fields are rejected. Declared optional fields, including `captureDefaults`, may be absent in older documents. Schema version 1
-has no predecessor to migrate. Unsupported versions stay untouched for explicit recovery.
+has no predecessor to migrate.
 Maximum configuration size is 1 MiB. Missing or invalid configuration on first startup
 means setup; it never selects the development destination. An invalid later edit preserves
 the last accepted in-memory settings and the bad file so it can be corrected.
 
+### A file put.gd can't load
+
+This covers broken JSON, an unsupported version, and a file that fails validation, such as
+one a newer put.gd wrote. put.gd runs on the last accepted settings, or on the defaults
+after a start. The file stays as it is until something saves (#2803). 26.1220.8990-nightly and
+earlier replace such a file without keeping a copy.
+
+Every save, from Settings, `putgd-cli`, the MCP helper or put.gd itself, first copies such a
+file byte for byte to `config.unreadable-<yyyyMMdd-HHmmss-zzz>.json` (UTC) in the same
+folder. If put.gd can't make the copy, the save fails with `config_copy_failed` and the file
+doesn't change.
+
+Settings says put.gd copies the file before a save. After the save it shows the copy's path,
+and `settings.get` reports the same path as `metadata.unreadableCopy`. Both stop when you move
+or delete the copy, or when put.gd quits.
+
+put.gd never replaces a file it can't open or one over 1 MiB, so it makes no copy of those.
+
+### Before a switch to an older version
+
+An older version may refuse the current file, run on the defaults and save them over it.
+So when you confirm **Switch to … (older)** on an AppImage, put.gd first copies `config.json` to
+`config.before-older-version-<yyyyMMdd-HHmmss-zzz>.json` (UTC) in the same folder. If it can't,
+the switch stops with `config_copy_failed`, or with `config_busy` when another program has the
+file locked, and the AppImage doesn't change. A setting you change between the copy and the
+restart isn't in the copy.
+
+Settings → General → Updates shows the path of the newest copy while that file exists,
+and `settings.get` reports it as `metadata.olderVersionCopy`.
+
+put.gd doesn't make this copy in two cases, so copy the file yourself first:
+
+- You're on 26.1220.8990-nightly or earlier.
+- You install the older version outside put.gd: with apt, dnf, pacman or Nix, or by replacing the
+  AppImage yourself.
+
+```sh
+cp ~/.config/putgd/config.json ~/.config/putgd/config.backup.json
+```
+
+### Get your old settings back
+
+1. Install the version you used when put.gd made the copy, or a newer one. On an AppImage you can
+   switch in Settings → General → Updates and restart.
+2. Quit put.gd from its tray menu.
+3. In `~/.config/putgd`, copy the file you want over `config.json`. This replaces any settings
+   you changed since. Don't rename the copy, so you still have it if something goes wrong:
+
+   ```sh
+   cd ~/.config/putgd
+   cp config.before-older-version-20261221-023000-000.json config.json   # your copy's name
+   ```
+
+4. Start put.gd and check that your destinations and hotkeys are back.
+
+If Settings still says it couldn't load the configuration file, the message names the problem.
+A `config.unreadable-…` copy can hold broken JSON or a wrong value from an edit by hand. Fix that
+in `config.json`, then choose **Reload from file…** in Settings → Advanced → Configuration file.
+
+The update channel comes back as **Stable** if you picked Stable to make the switch, because
+put.gd makes the copy after that. Choose **Nightly** again in Settings → General → Updates if you want it.
+
+Passwords and keys aren't in the copy. They stay in the system keychain, so the restored
+destinations find them again unless you removed those destinations in the meantime.
+
+Both kinds of copy are readable only by you. put.gd keeps the newest five of each kind and
+doesn't copy the same bytes twice. Logs can name a copy, but neither logs nor diagnostics
+packages hold its contents.
+
+### Settings an older version can load
+
+A save leaves out what you haven't set: an action that is only a hotkey, such as `record`, when
+that hotkey is empty now and by default; an empty `shorteners` list; and a `clipboardShortener`
+of `null`. An older version rejects an action or field it doesn't know, so leaving these out
+lets it load the file.
+`settings.get` still lists every action, and a file that has these entries still loads. Once
+you add a link shortener or give a new action a hotkey, versions without that feature can't
+load the file.
+
 | Field | Meaning and default |
 | --- | --- |
 | `schemaVersion` | `1` |
-| `actions` | Exactly `region`, `window`, `desktop`, `clipboard`, plus optional `edit` (Capture region & edit), `scroll` (Capture scrolling region), `record` (Record screen), `monitor` (Capture monitor), `repeat` (Repeat last region), `text` (Copy text from region), `copyimage` (Copy image from region), `scrolledit` (Capture scrolling region & edit), `regionencrypted` (Capture region (encrypted)), `uploadfiles` (Upload files…), `uploadencrypted` (Upload encrypted files…), `album` (Make an album) and `albumimages` (Make an album from images…). An absent `edit` inherits the region route with no hotkey and an absent `monitor` copies the desktop route with no hotkey; saved documents include both |
+| `actions` | Exactly `region`, `window`, `desktop`, `clipboard`, plus optional `edit` (Capture region & edit), `scroll` (Capture scrolling region), `record` (Record screen), `monitor` (Capture monitor), `repeat` (Repeat last region), `text` (Copy text from region), `copyimage` (Copy image from region), `scrolledit` (Capture scrolling region & edit), `regionencrypted` (Capture region (encrypted)), `uploadfiles` (Upload files…), `uploadencrypted` (Upload encrypted files…), `album` (Make an album), `albumimages` (Make an album from images…) and `shorten` (Shorten clipboard link). An absent `edit` inherits the region route with no hotkey and an absent `monitor` copies the desktop route with no hotkey; saved documents include both |
 | `actions.monitor` | Capture monitor (#1363): the monitor the pointer is on, at its native size. A full action like `desktop`, with its own `destination`, `profileId`, `shortcut` and optional `publicationMode`, so output routing and per-action exceptions treat it like the other captures |
 | `actions.text` | Copy text from region (#1428): a hotkey-only entry `{shortcut}`, with nothing else accepted. It copies the text and QR codes in a selected region and stores nothing, so it has no destination, archive, naming or place under per-action exceptions, and it is exempt from `output_required`. An absent entry is added with no key when the document is read. Its hotkey is unassigned by default. See [text recognition](text-recognition.md#operations-journal-and-clipboard) |
 | `actions.copyimage` | Copy image from region (#2178): a hotkey-only entry `{shortcut}`, with nothing else accepted. It copies a selected region's pixels to the clipboard as a PNG with no metadata and stores nothing: no file, upload, journal row or History entry, and no sensitive text check, because nothing is shared. It has no destination, archive, naming or place under per-action exceptions, and it is exempt from `output_required`. An absent entry is added with no key when the document is read. Its hotkey is unassigned by default |
 | `actions.scrolledit` | Capture scrolling region & edit (#2183): a hotkey-only entry `{shortcut}`, with nothing else accepted. It always follows the `edit` route, as `repeat` follows `region`. It starts a scrolling capture that opens in the editor (`edit` with source `scroll`). An absent entry is added with no key when the document is read. Its hotkey is unassigned by default |
 | `actions.repeat` | Repeat last region (#1363): a hotkey-only entry `{shortcut}`. It captures the rectangle of the last region capture again with the `region` action's output, and never has a route of its own. Absent entries read as no key |
 | `actions.regionencrypted`, `uploadfiles`, `uploadencrypted`, `album`, `albumimages` | Shortcut-only entries `{shortcut}`, with nothing else accepted and no independent output route (`regionencrypted` follows the encrypted region capture route; `uploadfiles` and `uploadencrypted` open the file-upload chooser on the file-upload route; `album` and `albumimages` open the album composer or its image picker). Absent entries read as unbound (`""`) and default to unbound |
+| `actions.shorten` | Shortcut-only entry `{shortcut}`, unbound by default. It uses `clipboardShortener` and has no upload route. |
 | Each action's `destination` | `upload` by default; `local` disables uploads; `default` inherits `captureDefaults` |
 | Each action's `profileId` | A configured profile ID, or `null` until destination setup |
 | Each action's `shortcut` | One Qt PortableText combination; empty means unbound; independent of output inheritance. Every new or modified binding outside the permitted bare/Shift-only key list (`F1`–`F24`, `Print`, `Pause`, `ScrollLock`, and media/browser/volume/launch keys) requires Ctrl, Alt, or Meta (`Tab`, `Backtab`, `Escape`, and bare modifiers are always rejected). Legacy keys without Ctrl, Alt, or Meta that are already saved in an accepted configuration are grandfathered on load and while unchanged |
 | Each action's `publicationMode` | Optional `default`, `share` or `private`; `default` uses the destination's sharing preference |
 | `captureDefaults` | Optional shared output: `destination` (`upload` or `local`), `profileId` (configured ID or `null`), and `publicationMode` (`default`, `share` or `private`) |
 | `profiles` | At most 32 provider destinations; empty on fresh startup. Array order is the display order of the Destinations tab and the Destination dropdowns only; everything else refers to profiles by `id`. Reorder with `settings.reorderProfiles` (see [cli.md](../automation/cli.md)) |
+| `shorteners` | Up to 32 [link shorteners](storage-providers.md#shorten-links-2788) with unique IDs and names. Each has `id`, `label`, `service` and `baseUrl`. Some services also take `domain` or `group`. Keys stay in the keychain. |
+| `clipboardShortener` | Optional saved shortener ID (up to 64 characters) for [clipboard links](storage-providers.md#shorten-a-clipboard-link-2792). Omit it or set it to `null` for **None**. |
+| Each profile's `shortener` | Optional ID of a saved shortener for public links. Omit it to keep the original link. |
 | Each profile's `id`, `label`, `provider` | Unique stable ID, display label, registered adapter ID |
 | Each profile's `settings` | Non-secret settings validated by its provider adapter |
 | Each profile's `credentials` | `keychain` plus a nonempty `reference`, or `session` plus `null` reference |
@@ -147,7 +230,7 @@ the last accepted in-memory settings and the bad file so it can be corrected.
 | `limits.pendingImageBytes` | Optional aggregate retained decoded-image budget, default 67,108,864 bytes (64 MiB); released after persistence/cancellation |
 | `naming.recordingTemplate` | Optional screen-recording pattern, default `Screen-Recording-{yyyy}-{MM}-{dd}-{HH}-{mm}-{ss}.{ext}` |
 | `limits.recordingAnimationSeconds` / `recordingAnimationEdge` | Optional animated GIF/WebP export budget: retained seconds (default 60) and output long edge (default 1280); see [recording](recording.md) |
-| `actions.record` | The screen-recording action. Saved documents carry it as a hotkey-only entry `{shortcut}` that keeps following the region route; a full entry (`destination`, `profileId`, `shortcut`, optional `publicationMode`) routes recordings separately. Absent entries read as hotkey-only with no key |
+| `actions.record` | The screen-recording action. With a hotkey set, saved documents carry it as a hotkey-only entry `{shortcut}` that keeps following the region route; a full entry (`destination`, `profileId`, `shortcut`, optional `publicationMode`) routes recordings separately. Absent entries read as hotkey-only with no key |
 | `actions.scroll` | Capture scrolling region (#1376): a full action like `monitor`, with its own `destination`, `profileId`, `shortcut` and optional `publicationMode`. Its hotkey is unbound by default. A document saved before it existed gets an entry that copies the `region` route with no key, so the first load changes nothing about where scrolling captures go. `editor.open {"source":"scroll"}` takes the `edit` action's route instead. See [scrolling capture](scroll-capture.md) |
 | `naming.collisionPolicy` | `rename` by default; `skip` or explicit `overwrite` |
 | `limits.maxFiles` | 100; maximum clipboard batch file count |
@@ -178,21 +261,21 @@ the last accepted in-memory settings and the bad file so it can be corrected.
 | `preferences.textRecognitionLanguages` | Optional array of 1 to 3 different Tesseract language identifiers, such as `eng`, `deu` or `chi_sim`, in order. Each matches `^[a-z]{3,4}(_[a-z0-9]+){0,2}$` and is not `osd` or `equ`. Absent means the desktop locale's language when its data is installed, then English, and lines in another script may be [read again in their language](text-recognition.md#pages-in-another-script); a saved list turns that off. When using PaddleOCR, `PP-OCRv6 Tiny` covers English (`eng`), Simplified Chinese (`chi_sim`), and the Latin-script languages listed in `paddle.pack.languages`, while automatic script detection is off; uncovered language selections or an uncovered desktop locale in Automatic mode (such as Cyrillic, Arabic, Hebrew, Japanese, Korean, Greek, Indic/SE Asian, or Traditional Chinese) are reported as skipped or `language_unavailable` rather than silently treated as covered. Validation checks only the pattern, the count and uniqueness. Whether the data is installed is checked when a recognition starts, and a saved language whose data is gone is skipped when another loads. Settings → Text & redaction → Text recognition, `settings.patch` and MCP `patch_configuration` set it. See [text recognition](text-recognition.md#languages-and-where-data-is-read-from) |
 | `preferences.quickRedactTerms` | Optional array of up to 200 strings, absent by default: words or phrases the editor's Quick redact **My redaction list** suggests covering, matched case-insensitively against recognized text. Each is 1 to 100 code points after Qt's trimming, on one line (no line feed, carriage return, U+2028 or U+2029), with at least one letter or digit; the schema keeps only the line-break rule and a minimum length of 1. Every save path (Settings, `settings.patch` and MCP `patch_configuration`) trims each one and drops exact repeats after trimming, in the order written, so case variants such as `projectalpha` and `ProjectAlpha` are both kept (matching ignores case; saving does not merge them); a no-break space inside a word is kept. A bad entry fails with `config_invalid` naming its position (`/preferences/quickRedactTerms/2`), "Word 3: An entry is longer than 100 characters." and so on, never the value. It is plain configuration, not a keychain item: it is the user's own words on their own machine. It is never uploaded or logged, and a diagnostics package keeps only `{"count": N}` ([diagnostics](diagnostics.md)). Settings → Text & redaction → My redaction list → Words and phrases (one entry per line; an empty box removes the key), `settings.patch` and MCP `patch_configuration` set it. The editor gets it in its bootstrap frame. See [text recognition](text-recognition.md#the-editor) |
 | `preferences.quickRedactPatterns` | Optional array of up to 50 strings, absent by default: regular expressions (PCRE2, case as written) that **My redaction list** matches against the OCR text as shown (no NFKC, digit or case folding): each visual line, and each pair of consecutive lines joined with a line break. Each is 1 to 500 code points as written (it is not trimmed when it runs; trimming, Qt's `QChar::isSpace`, only decides whether it is blank) on one line (no line feed, carriage return, U+2028 or U+2029), must not be blank, must compile as written and must not match empty text. The shape of a pattern is not judged. At run time PCRE2's `(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=10000)` is put in front of it and a child process the editor kills at its deadline supplies the time bound. Every save path drops exact repeats, as written; the schema enforces the 500 limit and the line-break rule. A bad one fails with `config_invalid` naming its position, such as "Pattern 2: This pattern does not compile: … at offset 5." or "Pattern 2: This pattern matches empty text.", never the pattern. Settings → Text & redaction → My redaction list → Regular expressions, one per line; Settings does not save until each pattern is fixed. Stored, sent and left out of diagnostics like `quickRedactTerms` |
-| `preferences.sensitiveTextCheck` | Optional object `{enabled, kinds}`, absent by default (off, with `card`, `key` and `list` on `warn` and the rest `off`). `enabled` is a boolean. `kinds` maps any of the Quick redact categories `email`, `phone`, `ip`, `card`, `key`, `name` and `list` to `off`, `warn` or `redact` ([#1820](https://github.com/patrick-hudson/put.gd-desktop/issues/1820)). With `enabled` true, an image capture going to a destination has its text recognized before it uploads. `redact` kinds are covered and uploaded without asking. put.gd asks only when it finds a `warn` kind or can't finish checking ([checking captures before uploading](text-recognition.md#checking-captures-before-uploading)). #1804's older form, `categories` (1 to 7 different category names), is still read: a kind `kinds` doesn't name is `warn` when `categories` lists it and `off` otherwise. Without `categories` the defaults apply, so a `settings.patch` of one kind keeps the others. The object needs `kinds` or `categories`; every kind `off` is allowed and checks nothing. Anything else fails with `config_invalid`. Settings writes all seven kinds and drops `categories`. Settings → Text & redaction → Sensitive text → Check captures for sensitive text before uploading, Apply to all kinds and one choice per kind. Holds no user text, so diagnostics keep it as it is |
+| `preferences.sensitiveTextCheck` | Optional object `{enabled, kinds}`, absent by default (off, with `card`, `key` and `list` on `warn` and the rest `off`). `enabled` is a boolean. `kinds` maps any of the Quick redact categories `email`, `phone`, `ip`, `card`, `key`, `name` and `list` to `off`, `warn` or `redact` ([#1820](https://github.com/putgd/put.gd-desktop/issues/1820)). With `enabled` true, an image capture going to a destination has its text recognized before it uploads. `redact` kinds are covered and uploaded without asking. put.gd asks only when it finds a `warn` kind or can't finish checking ([checking captures before uploading](text-recognition.md#checking-captures-before-uploading)). #1804's older form, `categories` (1 to 7 different category names), is still read: a kind `kinds` doesn't name is `warn` when `categories` lists it and `off` otherwise. Without `categories` the defaults apply, so a `settings.patch` of one kind keeps the others. The object needs `kinds` or `categories`; every kind `off` is allowed and checks nothing. Anything else fails with `config_invalid`. Settings writes all seven kinds and drops `categories`. Settings → Text & redaction → Sensitive text → Check captures for sensitive text before uploading, Apply to all kinds and one choice per kind. Holds no user text, so diagnostics keep it as it is |
 | `preferences.scrollCaptureMaxHeight` | Optional integer 2,000 to 60,000, default `30000` (also when absent): the tallest image a scrolling capture may make, in pixels. The smaller of it, `limits.imagePixels / width` and `limits.imageBytes / (4 × width)` applies, and for the editor route also the editor's 24 MP admission. Settings → Capture → Scrolling capture → Maximum height, `settings.patch` and MCP `patch_configuration` set it; `scroll.prepare` may pass a `maxHeight` of its own for one capture. A capture that reaches it ends `height_cap` with a warning ([scrolling capture](scroll-capture.md#output-and-limits)) |
 | `preferences.scrollCaptureFromTop` | Optional boolean, default `false` (also when absent): auto-scroll takes the page to its top first, when it begins before anything has moved, so the image starts at the top. It applies to auto-scroll only. Settings → Capture → Scrolling capture → Auto-scroll goes to the top first |
 | `preferences.scrollCaptureAutoScroll` | Optional boolean, default `false` (also when absent): a scrolling capture starts with auto-scroll on, put.gd turning the page; `false` waits for the user to scroll. The bar's **Auto-scroll** switches either way during a capture, and `scroll.prepare` may pass a `driver` of its own. Settings → Capture → Scrolling capture → Start with auto-scroll ([scrolling capture](scroll-capture.md#drivers)) |
 | `preferences.fileManagerFolders` | Optional, `zip` (default, also when absent) or `files`: how a folder chosen with Upload with put.gd in a file manager, or passed to `upload.files` (CLI, MCP `upload_files`), uploads, as one `<folder>.zip` or file by file (`limits.maxFiles` counts the expanded files). Settings → General → File manager → Folders. See [file-manager-upload.md](file-manager-upload.md#folders) |
 | `preferences.fileManagerMenu` | Optional boolean, default `true`: the AppImage's per-user Upload with put.gd entries; `false` removes the files it wrote. DEB/RPM entries are system files and always on. See [file-manager-upload.md](file-manager-upload.md#turning-it-on) |
-| `preferences.commandLineTools` | Optional boolean, default `true` ([#2530](https://github.com/patrick-hudson/put.gd-desktop/issues/2530)): whether an AppImage install manages `putgd` and `putgd-cli` shims in `~/.local/bin` pointing at the running AppImage (`putgd-cli` dispatches through `AppRun --cli` without desktop entry registration or supervisor overhead). Backs off when a native system install (`/usr/bin/putgd`, `/usr/bin/putgd-cli`, or another system install outside `~/.local/bin`) exists, refuses to overwrite or delete non-managed or user-edited files, skips isolated sessions (`XDG_CONFIG_HOME` / `XDG_DATA_HOME` outside `$HOME` defaults unless `PUTGD_CLI_PATH_ALLOW_ISOLATED=1`), canonicalizes `/home` ↔ `/var/home`, and reports live state under `diagnostics.commandLineTools` (`active`, `native_installed`, `conflict`, `disabled`, `skipped_isolated`, `error`, `not_appimage`, plus `inPath`). Settings → General → **Command line** (AppImage only), `settings.patch`, and MCP `patch_configuration` set it |
+| `preferences.commandLineTools` | Optional boolean, default `true` ([#2530](https://github.com/putgd/put.gd-desktop/issues/2530)): whether an AppImage install manages `putgd` and `putgd-cli` shims in `~/.local/bin` pointing at the running AppImage (`putgd-cli` dispatches through `AppRun --cli` without desktop entry registration or supervisor overhead). Backs off when a native system install (`/usr/bin/putgd`, `/usr/bin/putgd-cli`, or another system install outside `~/.local/bin`) exists, refuses to overwrite or delete non-managed or user-edited files, skips isolated sessions (`XDG_CONFIG_HOME` / `XDG_DATA_HOME` outside `$HOME` defaults unless `PUTGD_CLI_PATH_ALLOW_ISOLATED=1`), canonicalizes `/home` ↔ `/var/home`, and reports live state under `diagnostics.commandLineTools` (`active`, `native_installed`, `conflict`, `disabled`, `skipped_isolated`, `error`, `not_appimage`, plus `inPath`). Settings → General → **Command line** (AppImage only), `settings.patch`, and MCP `patch_configuration` set it |
 | `preferences.notifications`, `launchAtLogin` | `true`, `false` |
 | `preferences.updates` | Optional, default `{"check": true, "channel": "build"}`, both keys optional. `check`: look for a newer version once a day (one request to app.put.gd with nothing identifying). `channel`: `build` follows this installation's channel (Settings stores it when you pick the build's own), or `stable` or `nightly` to watch that one; an AppImage then offers to switch to it ([updates.md](updates.md#switching-channels)). Stable notifies once per new version, remembered per channel; nightly only shows it in Settings. Development and source builds never check. Checks disabled at build time report `disabled_at_build` ([updates.md](updates.md)) |
-| `preferences.unlockCredentialsAtStartup` | Optional, default `true`: read saved keychain destination credentials (and Encrypted links passphrases) once when put.gd starts. A locked keyring shows its own unlock prompt then; uploads and hotkeys never unlock |
+| `preferences.unlockCredentialsAtStartup` | Optional, default `true`: read saved keychain destination credentials, shortener keys and Encrypted links passphrases once when put.gd starts. A locked keyring shows its own unlock prompt then; uploads and hotkeys never unlock |
 | `preferences.mainCaptureAction` | Optional string, one of `region` (default), `edit`, `window`, `monitor`, `desktop` or `scroll`. Sets the [Silver](appearance.md#silver-layout) header button (**Settings → Capture → Main capture button**). |
 | `preferences.appearance` | Optional. `theme`: `system` (default, also when absent) follows the desktop's light or dark preference, `dark` or `light`. `accent` (null) and `overrides` (`{"dark": {}, "light": {}}`) are reserved for custom colours (#197) and must keep those values. See [appearance](appearance.md) |
-| `preferences.captureStyle` | Optional, absent by default (off): `{enabled, backdrop, padding, corners, shadow}` ([#1893](https://github.com/patrick-hudson/put.gd-desktop/issues/1893)). `enabled` (required) is a boolean; with it `false` or the key absent no capture is styled and every capture, upload and local copy is unchanged (an edit is styled only when the style is turned on in it, or when a file is opened with `captureStyle: true`; see [capture style](capture-style.md)). `backdrop` is `{kind, color, colorEnd, picture}`: `kind` is `color`, `gradient` (`color` to `colorEnd`, from the canvas's top-left corner to its bottom-right corner), `picture` (needs `picture`, an absolute path of at most 4,096 characters) or `none` (transparent). Colours are `#rrggbb` in either case; the effective style uses lowercase. `padding` is `small`, `medium` (default) or `large`, in proportion to the capture; `corners` and `shadow` are booleans, `true` by default. A missing `backdrop` is Graphite's gradient. With `enabled` true, region, window, monitor, desktop, Repeat last region and scrolling captures are styled before they upload or are saved, and Capture region & edit of a new capture opens with the style on. Settings → Capture → Capture style, `settings.patch` and MCP `patch_configuration` set it. See [capture style](capture-style.md) |
+| `preferences.captureStyle` | Optional, absent by default (off): `{enabled, backdrop, padding, corners, shadow}` ([#1893](https://github.com/putgd/put.gd-desktop/issues/1893)). `enabled` (required) is a boolean; with it `false` or the key absent no capture is styled and every capture, upload and local copy is unchanged (an edit is styled only when the style is turned on in it, or when a file is opened with `captureStyle: true`; see [capture style](capture-style.md)). `backdrop` is `{kind, color, colorEnd, picture}`: `kind` is `color`, `gradient` (`color` to `colorEnd`, from the canvas's top-left corner to its bottom-right corner), `picture` (needs `picture`, an absolute path of at most 4,096 characters) or `none` (transparent). Colours are `#rrggbb` in either case; the effective style uses lowercase. `padding` is `small`, `medium` (default) or `large`, in proportion to the capture; `corners` and `shadow` are booleans, `true` by default. A missing `backdrop` is Graphite's gradient. With `enabled` true, region, window, monitor, desktop, Repeat last region and scrolling captures are styled before they upload or are saved, and Capture region & edit of a new capture opens with the style on. Settings → Capture → Capture style, `settings.patch` and MCP `patch_configuration` set it. See [capture style](capture-style.md) |
 | `preferences.editorRecentColors` | Optional, written by put.gd: up to 6 lowercase `#rrggbb` custom editor colors, most recent first |
-| `preferences.unhingedMode` | Optional boolean, default `false` ([#1937](https://github.com/patrick-hudson/put.gd-desktop/issues/1937)): text recognition, live recording's software encode, History's video posters and History's thumbnails may use more CPU threads, each within its own limits; the poster child also drops its extra nice +10. Settings → Advanced → Performance → Unhinged mode. The limits are in [Unhinged mode](text-recognition.md#unhinged-mode) |
+| `preferences.unhingedMode` | Optional boolean, default `false` ([#1937](https://github.com/putgd/put.gd-desktop/issues/1937)): text recognition, live recording's software encode, History's video posters and History's thumbnails may use more CPU threads, each within its own limits; the poster child also drops its extra nice +10. Settings → Advanced → Performance → Unhinged mode. The limits are in [Unhinged mode](text-recognition.md#unhinged-mode) |
 | `preferences.diagnostics.debugLogging` | Optional, default `false`: keep debug records in the persistent log. put.gd sets it back to `false` 24 hours after it was turned on ([diagnostics.md](diagnostics.md#debug-logging)) |
 | `preferences.diagnostics.packageFolder` | Optional absolute folder, or `null`: where **Create diagnostics package** and **Save diagnostics for this upload** save packages. Settings writes it when you choose a folder; omitted or `null` means `<archive root>/diagnostics/` ([diagnostics.md](diagnostics.md#diagnostics-package)) |
 

@@ -15,7 +15,7 @@ The original `putgd-build-base`, `putgd-lab-cinnamon`,
 remain intact. The intermediate `putgd-build-base-v2`,
 `putgd-lab-cinnamon-v2` and `putgd-lab-ubuntu-gnome-v3` also remain intact;
 the three names above supersede their build/Cinnamon/GNOME roles. Aurora v2
-was deferred in [#769](https://github.com/patrick-hudson/put.gd-desktop/issues/769)
+was deferred in [#769](https://github.com/putgd/put.gd-desktop/issues/769)
 until its Toolbx tools can be proved visible to the host probes without an
 rpm-ostree change. These are Boat development caches, not physical-desktop,
 performance, memory or release acceptance.
@@ -33,7 +33,7 @@ python3 tools/lab/boat/candidate.py FULL_NIGHTLY_COMMIT \
 # Cinnamon/build-base use --artifact ubuntu24.04 instead.
 ```
 
-This is route (b) for [#770](https://github.com/patrick-hudson/put.gd-desktop/issues/770).
+This is route (b) for [#770](https://github.com/putgd/put.gd-desktop/issues/770).
 The manifests record `packageTarget`, `hostPackageTarget`, `packageBuild.method`,
 container digest, package SHA-256 and clean build identity. The saved audited
 DEB is under `/home/user/snapshot-packages/TARGET/`, alongside
@@ -98,7 +98,7 @@ Configure uses `PUTGD_TEST_TIMEOUT_SCALE=3`; execution uses
 `PUTGD_TEST_TIME_SCALE=3`. This is one plain full suite: no retry wrapper or
 repeat option. The runner writes a ledger with `retryEnabled: false` and refuses
 an incomplete, duplicated, failed or skipped test set. Retain disk-backed
-failures from [#792](https://github.com/patrick-hudson/put.gd-desktop/issues/792);
+failures from [#792](https://github.com/putgd/put.gd-desktop/issues/792);
 this workaround makes no claim about the underlying filesystem cause or a
 performance acceptance gate. Preserve failed evidence before any further run.
 
@@ -161,7 +161,7 @@ and never overwritten. It checks the source hash again and writes an adjacent
 manifest with source/new hashes and package target. No existing golden is changed.
 
 For an inherited original GNOME snapshot with an unused outside-root copy,
-quiesce all owned lab lifecycle work first. The [recorded relocation script](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-30-boat-snapshots/context/canonicalize-unused-copy.py)
+quiesce all owned lab lifecycle work first. The [recorded relocation script](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-30-boat-snapshots/context/canonicalize-unused-copy.py)
 checks the source hash, every discovered backing reference and a privileged
 read-only open-file/mapping inventory under the lifecycle lock before renaming
 the unreferenced directory into the canonical root. It verifies the same hash
@@ -227,4 +227,4 @@ Delete all preparation workers, stop only your tunnels and agent, remove only
 your wall tiles, and check every owned ID against `boat list --all`. Preserve
 unrelated workers and every named snapshot. Evidence, including failed attempts,
 JUnit, identities, screenshots and retirement receipts is linked from the
-[snapshot campaign record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-30-boat-snapshots/README.md).
+[snapshot campaign record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-30-boat-snapshots/README.md).

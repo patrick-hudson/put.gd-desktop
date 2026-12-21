@@ -9,7 +9,7 @@
 namespace putgd {
 namespace {
 Error unavailable(const QString& code="ui_unavailable") {
- if(code=="ui_incompatible")return {code,putgd::strings::resident::ui_process_controller::the_installed_ui_version_does_not(),{}};
+ if(code=="ui_incompatible")return {code,putgd::strings::resident::failure::ui_version_mismatch(),{}};
  return {code,putgd::strings::resident::ui_process_controller::the_window_could_not_be(),{}};
 }
 QJsonObject build(){return QJsonDocument::fromJson(buildManifestJson()).object();}
@@ -218,7 +218,7 @@ void UiProcessController::updateShortcutRecording(){
   if(guard->control_)guard->control_->send("shortcutRecordingChanged",{{"replyTo",request.sequence},{"active",!error&&request.active},{"error",error.toJson()}});
   if(guard)guard->updateShortcutRecording();
  };
- if(!shortcutRecordingHandler_){complete({"shortcut_recording_unavailable",putgd::strings::resident::ui_process_controller::hotkey_recording_is_unavailable_in(),{}});return;}
+ if(!shortcutRecordingHandler_){complete({"shortcut_recording_unavailable",putgd::strings::resident::failure::hotkeys_unavailable(),{}});return;}
  shortcutRecordingHandler_(request.active,[guard,generation,request,complete](Error error){
   if(!guard||guard->recordingGeneration_!=generation)return;
   if(error&&request.active){

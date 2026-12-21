@@ -188,21 +188,21 @@ void RecordingService::stoppedOnBudget(Session& s, const QJsonObject& observed) 
             details["reserveBytes"] = double(disk.reserveBytes + disk.reservedBytes);
             details["availableBytes"] = double(disk.available());
         }
-        details["hint"] = putgd::strings::resident::recording_service::free_up_space_in_put_2();
+        details["hint"] = putgd::strings::resident::recording_service::next_recording_space();
         details["message"] = disk.freeBytes >= 0
             ? putgd::strings::resident::recording_service::recording_stopped_at_at_because(at, ArtifactStore::sizeText(disk.freeBytes), ArtifactStore::sizeText(disk.reserveBytes + disk.reservedBytes), budget)
-            : putgd::strings::resident::recording_service::recording_stopped_at_at_because_2(at, budget);
+            : putgd::strings::resident::recording_service::recording_disk_full(at, budget);
         if (liveDiskStop) {
             // Keep the triggering sample, even if another writer releases space
             // while EOS drains. It is the reason we stopped, not the byte cap.
             for (const auto* key : {"freeBytes", "reserveBytes", "availableBytes", "requiredBytes", "finalizationReserveBytes", "clipBytes"})
                 if (observed.value(key).isDouble()) details[key] = observed.value(key);
-            details["hint"] = putgd::strings::resident::recording_service::free_up_space_in_put_3();
+            details["hint"] = putgd::strings::resident::recording_service::export_space();
             details["message"] = putgd::strings::resident::recording_service::stopped_disk_low(at, ArtifactStore::sizeText(details.value("freeBytes").toInteger()), ArtifactStore::sizeText(details.value("reserveBytes").toInteger()), ArtifactStore::sizeText(details.value("requiredBytes").toInteger()));
         }
     } else {
         details["hint"] = putgd::strings::resident::recording_service::raise_largest_file_in_settings();
-        details["message"] = putgd::strings::resident::recording_service::recording_stopped_at_at_because_4(at, ArtifactStore::sizeText(maxFile), budget);
+        details["message"] = putgd::strings::resident::recording_service::recording_file_limit(at, ArtifactStore::sizeText(maxFile), budget);
     }
     s.stopDetails = details;
     logging::warning(logRecording(), "Recording stopped on its budget", {{"operationId", s.op.id}, {"stop", details}});
@@ -542,7 +542,7 @@ void RecordingService::handleEvent(const QJsonObject& event) {
     }
 }
 void RecordingService::command(const QString& command, const QJsonObject& params, JsonReply reply) {
-    if (stopping_) { reply({"session_unavailable", putgd::strings::resident::recording_service::put_gd_is_shutting_down(), {}}, {}); return; }
+    if (stopping_) { reply({"session_unavailable", putgd::strings::resident::failure::shutting_down(), {}}, {}); return; }
     QPointer<RecordingService> self(this);
     if (command == "capabilities") {
         backend_->refreshCapabilities([self, reply] {
@@ -705,7 +705,7 @@ void RecordingService::unwatchClicks() {
     clicks_->unwatchClicks();
 }
 void RecordingService::prepareSession(const QJsonObject& params, JsonReply reply, bool remembered) {
-    if (session_) { reply({"recording_active", putgd::strings::resident::recording_service::a_recording_is_already_running(), {{"recordingId", session_->op.id}}}, {}); return; }
+    if (session_) { reply({"recording_active", putgd::strings::resident::failure::recording_active(), {{"recordingId", session_->op.id}}}, {}); return; }
     {
         Session s;
         if (auto error = recording::parseTarget(params["target"], s.target)) { reply(error, {}); return; }
@@ -719,7 +719,7 @@ void RecordingService::prepareSession(const QJsonObject& params, JsonReply reply
             const auto hint = caps["hint"].toString();
             QJsonObject details{{"reason", caps["reason"].toString()}};
             if (!hint.isEmpty()) details["hint"] = hint;
-            reply({"recording_unavailable", message.isEmpty() ? putgd::strings::resident::recording_service::screen_recording_is_not_available() : hint.isEmpty() ? message : message + ' ' + hint, details}, {});
+            reply({"recording_unavailable", message.isEmpty() ? putgd::strings::resident::failure::recording_unavailable() : hint.isEmpty() ? message : message + ' ' + hint, details}, {});
             return;
         }
         if (!caps["targets"].toArray().contains(s.target.kind)) { reply({"recording_unsupported", caps["targetReasons"].toObject()[s.target.kind].toString(putgd::strings::resident::recording_service::recording_source_isnt_supported_on()), {{"kind", s.target.kind}}}, {}); return; }
@@ -732,7 +732,7 @@ void RecordingService::prepareSession(const QJsonObject& params, JsonReply reply
             if (!here || !clicks["targets"].toArray().contains(s.target.kind)) {
                 if (!remembered) {
                     reply({"recording_unsupported", here ? clicks["targetReasons"].toObject()[s.target.kind].toString(putgd::strings::resident::recording_service::click_highlights_are_not_available(s.target.kind))
-                                                         : clicks["message"].toString(putgd::strings::resident::recording_service::click_highlights_are_not_available_2()),
+                                                         : clicks["message"].toString(putgd::strings::resident::recording_service::click_highlights_unavailable()),
                            {{"field", "clickHighlights"}, {"reason", here ? QStringLiteral("click_target_unsupported") : clicks["reason"].toString("click_route_missing")}}}, {});
                     return;
                 }
@@ -1100,7 +1100,7 @@ void RecordingService::retryExport(JsonReply reply, JsonReply done) {
         }
     } else params["revision"] = double(s.edit.revision);
     if (outputChoice(params["config"].toObject()) != outputChoice(s.config.toJson())) {
-        reply({"recording_config", s.lastExport["command"] == "upload" ? putgd::strings::resident::recording_service::format_audio_changed_since_the() : putgd::strings::resident::recording_service::format_audio_changed_since_the_2(), {}}, {});
+        reply({"recording_config", s.lastExport["command"] == "upload" ? putgd::strings::resident::recording_service::format_audio_changed_since_the() : putgd::strings::resident::recording_service::retry_export_settings_changed(), {}}, {});
         return;
     }
     exportTo(s.lastExport["command"].toString(), params, std::move(reply), std::move(done));

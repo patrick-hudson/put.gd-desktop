@@ -79,5 +79,5 @@ void KWinCapture::request(const QString& method,const QVariantList& args,const R
   guard->dbusDone=true;guard->reader.setBound(layout.bytes);if(guard&&!guard->finished)maybeDecode();
  });
 }
-void KWinCapture::cancel(){const auto requests=requests_;for(auto* request:requests)static_cast<Transfer*>(request)->finish({},{"cancelled",putgd::strings::platform::kwin_capture::kwin_capture_cancelled_2(),{}});}
+void KWinCapture::cancel(){const auto requests=requests_;for(auto* request:requests)static_cast<Transfer*>(request)->finish({},{"cancelled",putgd::strings::platform::kwin_capture::capture_cancelled(),{}});}
 }

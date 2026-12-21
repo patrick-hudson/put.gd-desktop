@@ -7,6 +7,15 @@ packages, and offers **Download and install** for an AppImage. See
 Each install format updates the way that format normally does. put.gd's part is a small,
 private check that tells you, and nothing is installed without you.
 
+## Nix-managed installs
+
+The flake sets `PUTGD_PACKAGE_TARGET=nix` and disables update checks. Settings
+reports `nix_managed` and points to the profile or NixOS configuration. The
+resident skips version comparisons and update notifications. For login startup
+it uses the profile launcher on PATH when that resolves to this build, so a
+profile upgrade can replace the store path. An AppImage in the user's home
+keeps its AppImage update policy on NixOS.
+
 ## The daily check
 
 Once a day the resident asks app.put.gd for the newest version on its channel:
@@ -35,15 +44,16 @@ Once a day the resident asks app.put.gd for the newest version on its channel:
 | DEB/RPM that updates from put.gd's repository | its repository's channel ([switching](../release/package-repositories.md#switching-channels)) | never: the system updater tells you | **Update: X.Y.Z** when the repository follows `stable` and has a newer version | yes, with **Open software updates** |
 | Nightly | nightly | never | no | yes |
 | Nightly AppImage watching Stable | stable | once per new stable version, so you hear about the first one; never for the first result after you change the channel | yes, while the stable version is newer | yes, with **Switch to stable X** ([switching](#switching-channels)) |
+| Nix flake | Nix profile or system input | no check | no | update through Nix |
 | Development or source build | none | no check | no | says why |
 
 A version you already saw after **Check now** isn't announced again. put.gd remembers this per
 channel, so changing the channel neither repeats an announcement nor hides one. The notification
 also follows **Show a notification when a link is ready**.
 
-![Settings → General → Updates and the main window rail on a nightly build, with a newer nightly available](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-updates-293/settings-update-available-annotated.png)
+![Settings → General → Updates and the main window rail on a nightly build, with a newer nightly available](https://raw.githubusercontent.com/putgd/put.gd-evidence/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-updates-293/settings-update-available-annotated.png)
 
-![The Updates section when up to date, after a failed check (next check a day later) and on a development build, which never checks](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-updates-293/update-states-annotated.png)
+![The Updates section when up to date, after a failed check (next check a day later) and on a development build, which never checks](https://raw.githubusercontent.com/putgd/put.gd-evidence/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-updates-293/update-states-annotated.png)
 
 These pictures come from a tagged `v0.1.1-nightly.783` and `.784` build
 (`PUTGD_PACKAGE_TARGET=fedora44`) on f44, and a development build on d69. Both ran in a
@@ -51,7 +61,7 @@ private Xvfb and profile against a local feed server set with `PUTGD_UPDATE_FEED
 The resident's TLS and Qt Network library mappings were the same before and after
 **Check now**.
 
-[Desktop acceptance](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-updates-acceptance-303/README.md) (#303) ran
+[Desktop acceptance](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-updates-acceptance-303/README.md) (#303) ran
 tagged builds on Cinnamon (m74), GNOME with AppIndicator (f44) and Plasma Wayland
 (d69), each against a local feed:
 
@@ -61,13 +71,13 @@ tagged builds on Cinnamon (m74), GNOME with AppIndicator (f44) and Plasma Waylan
 - **Nightly:** only Settings and the rail show the update.
 
 On Plasma and GNOME the tray's **Update available** entry used to appear only after a
-restart. [#311](https://github.com/patrick-hudson/put.gd-desktop/pull/311) fixed that
-([evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-tray-update-visible-304/README.md)).
+restart. [#311](https://github.com/putgd/put.gd-desktop/pull/311) fixed that
+([evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-tray-update-visible-304/README.md)).
 
 **Channel** offers *Stable* and *Nightly* and starts on the build's own channel
-([#344](https://github.com/patrick-hudson/put.gd-desktop/issues/344); it replaced *This build's
+([#344](https://github.com/putgd/put.gd-desktop/issues/344); it replaced *This build's
 channel*, which named the channel it resolved to since
-[#305](https://github.com/patrick-hudson/put.gd-desktop/issues/305)).
+[#305](https://github.com/putgd/put.gd-desktop/issues/305)).
 
 ## Settings
 
@@ -134,7 +144,7 @@ installs on its own: not on the daily check, not from a notification.
    (built into put.gd from `packaging/linux/repo/keys/`) and name that release. An unsigned,
    foreign-signed or changed `SHA256SUMS` stops the install.
 2. **zsync first:** put.gd downloads only the parts that changed, with its own zsync client
-   and its own TLS ([#1766](https://github.com/patrick-hudson/put.gd-desktop/issues/1766)). It
+   and its own TLS ([#1766](https://github.com/putgd/put.gd-desktop/issues/1766)). It
    reads the release's `.zsync` from `pkg.put.gd` and uses it only when its SHA-256 matches its
    line in the signed `SHA256SUMS`. Then it reads the running AppImage and copies the blocks of
    the new version it can match there, at any offset, into a new file in a hidden folder
@@ -224,20 +234,20 @@ button switches channels instead ([below](#switching-channels)). DEB and RPM ins
 Accepted on Fedora 44 GNOME, Linux Mint 22.3 Cinnamon, Kubuntu 26.04 Plasma, Debian 13 Plasma and
 Aurora (Fedora Atomic) through all three paths, with tampered files refused and the resident's idle
 memory unchanged within 0.2 MiB:
-[evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-updater-293/README.md).
+[evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-updater-293/README.md).
 That acceptance used appimageupdatetool for the zsync path. put.gd's own zsync client
-([#1766](https://github.com/patrick-hudson/put.gd-desktop/issues/1766)) was checked on Debian 13
+([#1766](https://github.com/putgd/put.gd-desktop/issues/1766)) was checked on Debian 13
 against real releases on `pkg.put.gd`. From 26.1120.5780 to 26.1120.5875 it reused 92.4% of
 the image and downloaded 12.3 MB (12,901,996 bytes with the `.zsync`), and from 26.1118.5367 it
 reused 86.3% and downloaded 22.0 MB (23,088,748 bytes, also with the `.zsync`). Debian's zsync 0.6.2 reports 92.4% and
 86.2% for the same seeds, so the two are close
-([evidence](https://github.com/patrick-hudson/put.gd-evidence/tree/8295b46fb6249859e6869d9be66127af6d1cce3a/records/2026-11-21-appimage-builtin-zsync-1766)).
+([evidence](https://github.com/putgd/put.gd-evidence/tree/8295b46fb6249859e6869d9be66127af6d1cce3a/records/2026-11-21-appimage-builtin-zsync-1766)).
 Its desktop acceptance through Settings waits for the first nightly that carries it.
 
 An AppImage integrated by Gear Lever 4.6.2 or AppImageLauncher 3.0.0-beta-3 updates the same way:
 after 26.1022.968 → 26.1022.983 on Linux Mint 22.3, each tool's menu entry and record still start the
 new version, neither shows a second entry or picks up the hidden backup, and each reports no further
-update ([evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-appimage-integrators-412/README.md)).
+update ([evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-appimage-integrators-412/README.md)).
 
 ### If the new version won't start
 
@@ -277,16 +287,16 @@ new version never starts, the backup stays too.
 Use `mv`, not `cp`: put.gd recognises its own backup back on the path, forgets the update and
 offers it again in Settings → Updates; nothing installs until you click. Moving also avoids leaving
 the hidden backup copy behind on disk. After `cp`, starting a rollback build from before
-[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334) leaves Settings saying the
+[#2334](https://github.com/putgd/put.gd-desktop/issues/2334) leaves Settings saying the
 update waits for a restart; when the started build includes #2334, put.gd clears the wait for a
 restart because the file's SHA-256 no longer matches the pending update, while leaving the hidden
 backup file untouched. Builds from before
-[#413](https://github.com/patrick-hudson/put.gd-desktop/pull/413) (26.1022.968-nightly and older)
+[#413](https://github.com/putgd/put.gd-desktop/pull/413) (26.1022.968-nightly and older)
 don't recognise the backup either way; for them, also delete
 `~/.local/state/putgd/update-install.json` (`$XDG_STATE_HOME/putgd/` if you set it) after the
 `mv`.
 
-Please [open an issue](https://github.com/patrick-hudson/put.gd-desktop/issues/new) with the
+Please [open an issue](https://github.com/putgd/put.gd-desktop/issues/new) with the
 version that didn't start, and a diagnostics bundle from the old version if you can
 (Settings → Advanced → Diagnostics → **Create diagnostics package…**).
 
@@ -298,7 +308,7 @@ rest of this section is about the AppImage.
 
 Settings → Updates → **Channel** picks which feed put.gd reads. For an AppImage that watches
 the other channel, **Download and install** becomes an explicit **Switch to CHANNEL VERSION**
-([#344](https://github.com/patrick-hudson/put.gd-desktop/issues/344)).
+([#344](https://github.com/putgd/put.gd-desktop/issues/344)).
 
 - **Nightly → stable:** choose **Stable**. Once the stable feed names a release, Settings says
   *"Stable 26.1101.960 is available. This is nightly 26.1105.951-nightly; switching replaces it with
@@ -313,7 +323,9 @@ the other channel, **Download and install** becomes an explicit **Switch to CHAN
 - **An older version:** when the other channel's release is older than this build (nightly
   → stable once nightlies have moved to the next patch, or stable → nightly before they
   have), the status says so, the button reads **Switch to … (older)**, and put.gd asks first:
-  an older version may not open settings or history saved by a newer one.
+  an older version may not open settings or history saved by a newer one. put.gd copies your
+  settings first and stops the switch if it can't
+  ([where the copy is](configuration.md#before-a-switch-to-an-older-version)).
 
 A switch runs the [Download and install](#download-and-install-from-putgd) steps, with the
 other channel's checks:
@@ -351,7 +363,7 @@ other channel's checks:
 Accepted on Fedora 44 GNOME and Linux Mint 22.3 Cinnamon with lab channels under `pkg.put.gd/lab`:
 both directions, the older-version confirmation, no stable release yet, tampered releases refused,
 start at login after a switch, and the resident's idle memory unchanged
-([evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-appimage-channel-344/README.md)).
+([evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-appimage-channel-344/README.md)).
 
 ### Other AppImage updaters
 
@@ -381,7 +393,7 @@ Tagged AppImages also update through the usual AppImage tools; untagged builds c
 **Mixing in-app and external updates.** Once an in-app update has settled, replacing the same
 AppImage path externally (upgrading or downgrading through Gear Lever or a manual copy) clears
 put.gd's previous in-app install record when the started build includes
-[#2334](https://github.com/patrick-hudson/put.gd-desktop/issues/2334). (Downgrading to a build
+[#2334](https://github.com/putgd/put.gd-desktop/issues/2334). (Downgrading to a build
 from before #2334 still runs the older settlement logic and leaves Settings asking for a restart
 until `~/.local/state/putgd/update-install.json` is deleted.) If an external updater replaces the
 image before put.gd restarts into a pending in-app update, starting a different version that
@@ -405,7 +417,7 @@ the image's TLS clients at Fedora's CA bundle ([details](diagnostics.md)).
 with that bundle ([above](#download-and-install-from-putgd)). The rest of this section is about
 running appimageupdatetool yourself. It looks for the certificate bundle at Ubuntu's path,
 `/etc/ssl/certs/ca-certificates.crt`, which Fedora doesn't have
-([#297](https://github.com/patrick-hudson/put.gd-desktop/issues/297), upstream
+([#297](https://github.com/putgd/put.gd-desktop/issues/297), upstream
 [zsync2#91](https://github.com/AppImageCommunity/zsync2/issues/91)). Without it, it prints
 `zsync2: Unknown error while checking whether file (null) exists: Bad address` about thirty
 times and crashes. Setting `SSL_CERT_FILE=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`
@@ -430,7 +442,7 @@ On Fedora `/etc/ssl/certs` is a link to `/etc/pki/tls/certs`, so the bundle appe
 `/etc/ssl/certs/ca-certificates.crt` for that one command. `APPIMAGE_EXTRACT_AND_RUN=1` is needed
 because FUSE mounts don't work inside `bwrap`. AppImageLauncher's updater uses the same library
 (zsync2) and is expected to behave the same; it wasn't tested on Fedora. Recorded on Fedora 44:
-[AppImage updates on Fedora](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-login-306-307/README.md#fedora-297).
+[AppImage updates on Fedora](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-21-appimage-login-306-307/README.md#fedora-297).
 
 ## CLI and MCP
 
@@ -442,7 +454,7 @@ because FUSE mounts don't work inside `bwrap`. AppImageLauncher's updater uses t
 | `putgd-cli --check-update nightly` | The resident's child mode: one feed request and one JSON line, whose `action` says how this install updates (it reads the repository file). No resident needed |
 | `putgd-cli --open-software-updates` | The child mode behind `update.openSoftwareUpdates`: reads the repository file again and starts the updater. No resident needed |
 | `putgd-cli update.openSoftwareUpdates` | Opens the system's software updater, as **Open software updates** does. `software_updates_unavailable` when this install doesn't update from put.gd's repository (the details name why) or no updater is installed (the details carry the command) |
-| `putgd-cli update.install '{"confirm":true}'` | AppImage only: starts **Download and install** and returns `update.status` at once. `method` is `auto` (tries zsync first and downloads the whole file only if zsync fails), or `zsync` or `download` to force one path. Follow `install` in `update.status`: `state` (`idle`, `running`, `installed`, `failed`), `phase` (`starting`, `checking`, `verifying`, `zsync`, `download`, `installing`, `done`), `method` (while it runs: the method asked for at `starting`; `null` at `checking` and the first `verifying`; `zsync` during zsync; the source, `mirror` or `release`, during a whole-file download; `zsync` or the source again while the new file is verified; the chosen method at `installing` and `done` (`none` at `done` when the new version was already in place). `result.method` is `zsync`, `download` or `none`), `bytes`, `total`, during zsync `step` (`reading`, then `fetching`) and, only while `fetching`, `reused` (Settings shows it only when it is more than 0), `error`, `result` (with `downloadedBytes`, `reusedBytes`, `zsync` and its `fallbackReason`, `backup` and the signature's trusted comment), `available`/`reason`, `kind` (`update` or `switch`), `switch` (`{from, to, version, tag, older}`), `restartRequired`, `installed` (with `channel` and `previousChannel`) and `backup`. A switch takes `"channel"` (the watched channel) and, when `switch.older`, `"allowOlder": true`. Refusals: `update_confirm_required`, `update_install_unavailable` (`not_appimage`, `not_running_from_appimage`, `not_checked`, `no_release`), `update_install_busy`, `update_restart_required`, `update_switch_confirm_required`, `update_switch_older`; the install's own errors (`update_not_available`, `update_no_release`, `update_image_not_writable`, `update_disk_full`, `update_sums_unavailable`, `update_signature_invalid`, `update_download_failed`, `update_verification_failed`, `update_zsync_failed`, `update_install_failed`) arrive in `install.error` |
+| `putgd-cli update.install '{"confirm":true}'` | AppImage only: starts **Download and install** and returns `update.status` at once. `method` is `auto` (tries zsync first and downloads the whole file only if zsync fails), or `zsync` or `download` to force one path. Follow `install` in `update.status`: `state` (`idle`, `running`, `installed`, `failed`), `phase` (`starting`, `checking`, `verifying`, `zsync`, `download`, `installing`, `done`), `method` (while it runs: the method asked for at `starting`; `null` at `checking` and the first `verifying`; `zsync` during zsync; the source, `mirror` or `release`, during a whole-file download; `zsync` or the source again while the new file is verified; the chosen method at `installing` and `done` (`none` at `done` when the new version was already in place). `result.method` is `zsync`, `download` or `none`), `bytes`, `total`, during zsync `step` (`reading`, then `fetching`) and, only while `fetching`, `reused` (Settings shows it only when it is more than 0), `error`, `result` (with `downloadedBytes`, `reusedBytes`, `zsync` and its `fallbackReason`, `backup` and the signature's trusted comment), `available`/`reason`, `kind` (`update` or `switch`), `switch` (`{from, to, version, tag, older}`), `restartRequired`, `installed` (with `channel` and `previousChannel`) and `backup`. A switch takes `"channel"` (the watched channel) and, when `switch.older`, `"allowOlder": true`. Refusals: `update_confirm_required`, `update_install_unavailable` (`not_appimage`, `not_running_from_appimage`, `not_checked`, `no_release`), `update_install_busy`, `update_restart_required`, `update_switch_confirm_required`, `update_switch_older`, and for an older version `config_copy_failed` or `config_busy` when put.gd couldn't [copy your settings](configuration.md#before-a-switch-to-an-older-version); the install's own errors (`update_not_available`, `update_no_release`, `update_image_not_writable`, `update_disk_full`, `update_sums_unavailable`, `update_signature_invalid`, `update_download_failed`, `update_verification_failed`, `update_zsync_failed`, `update_install_failed`) arrive in `install.error` |
 | `putgd-cli update.restart '{"confirm":true}'` | Once an installed update waits for its restart: starts the AppImage again from the host after this resident exits, and quits it. `update_restart_unavailable` otherwise |
 | `putgd-cli --install-update nightly [--method M] [--state DIR] [--switch [--allow-older]]` | The child mode behind `update.install`: progress lines, then one result line. No resident needed; it reads `$APPIMAGE`. Another channel than the build's needs `--switch`, and an older version `--allow-older` |
 | MCP `get_update_status`, `check_for_updates`, `open_software_updates`, `install_update`, `restart_after_update` | `update.status`, `update.check`, `update.openSoftwareUpdates`, `update.install` and `update.restart` |
@@ -472,7 +484,7 @@ told about a version apt or dnf can't fetch yet ([package-repositories.md](../re
     "tag": "v26.1022.942-nightly",
     "version": "26.1022.942-nightly",
     "publishedAt": "2026-10-22T05:55:50Z",
-    "notesUrl": "https://github.com/patrick-hudson/put.gd-desktop/releases/tag/v26.1022.942-nightly",
+    "notesUrl": "https://github.com/putgd/put.gd-desktop/releases/tag/v26.1022.942-nightly",
     "assets": {
       "debian13": {"name": "putgd-26.1022.942-nightly-debian13-x86_64.deb", "url": "https://github.com/…", "size": 52732030, "sha256": "…"}
     }
@@ -491,7 +503,7 @@ told about a version apt or dnf can't fetch yet ([package-repositories.md](../re
   an invalid version for its channel"), and it can't install the update in-app. apt, dnf
   and the zsync updaters (appimageupdatetool, Gear Lever, AppImageLauncher) still upgrade
   it, because they don't parse put.gd's versions; after that, in-app updates work again.
-  The lab acceptance shows both sides ([evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-calver-373/README.md)).
+  The lab acceptance shows both sides ([evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-22-calver-373/README.md)).
 - **Checks the client makes:** a stable feed may name only stable versions and a
   nightly feed only nightlies. The tag must be `v` + version. Any other `schema` is
   rejected, and so is a feed over 256 KiB.
@@ -553,7 +565,7 @@ for checks, even if its version maps to a channel.
 - **Signed repositories:** signed apt and dnf repositories at `pkg.put.gd`, which the DEB and
   RPM add when installed; see [package-repositories.md](../release/package-repositories.md).
   AppStream catalog data in the repositories, so software centres can find put.gd before
-  it's installed, is [#314](https://github.com/patrick-hudson/put.gd-desktop/issues/314).
+  it's installed, is [#314](https://github.com/putgd/put.gd-desktop/issues/314).
 - **AppImage installation:** the AppImage's own **Download and install**
   ([above](#download-and-install-from-putgd)), with the signer's AppImage mirror on
   `pkg.put.gd`.

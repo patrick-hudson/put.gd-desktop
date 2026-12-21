@@ -101,12 +101,15 @@ QString withoutGeneratedValues(Fixture& f,const QString& id,QJsonObject operatio
   {QMutexLocker lock(&f.provider->mutex);for(const auto& r:std::as_const(f.provider->objects))if(generatedUuid(known.publicationId)&&r.publicationId==known.publicationId)issued=r;}
   within(item,"artifact",[&](QJsonObject& a){
    // The journal is what inspect() reads too, so the artifact id must also be the v4 UUID ArtifactStore makes.
-   if(generatedUuid(known.artifact.id))mask(a,"id",known.artifact.id);
+   if(generatedUuid(known.artifact.id)){
+    mask(a,"id",known.artifact.id);
+    // Match exactly what ArtifactStore writes. Cleaning the inspected path could erase leaked text.
+    mask(a,"previewPath",f.dir.filePath("data/previews/"+known.artifact.id+".png"));
+   }
    if(!known.artifact.path.isEmpty()){
     QFile file(known.artifact.path);
     if(file.open(QIODevice::ReadOnly)){const auto bytes=file.readAll();mask(a,"bytes",double(bytes.size()));mask(a,"sha256",QString::fromLatin1(QCryptographicHash::hash(bytes,QCryptographicHash::Sha256).toHex()));}
    }
-   mask(a,"previewPath",f.dir.filePath("data/artifacts/../previews/")+known.artifact.id+".png");
   });
   mask(item,"publicationId",issued.publicationId);mask(item,"concurrencyToken",issued.concurrencyToken);mask(item,"link",issued.directUrl);
   within(item,"objectReference",[&](QJsonObject& r){mask(r,"fileId",OpaqueProvider::fileId(known.candidate));});
@@ -127,7 +130,7 @@ QString withoutGeneratedValues(Fixture& f,const QString& id,QJsonObject operatio
 // group of the card, alone or in any form, the line's word, or a piece of the example key. Empty when there is none.
 QString fixtureTextIn(Fixture& f,const QString& id,const QJsonObject& operation){
  const auto json=withoutGeneratedValues(f,id,operation);
- for(const auto* piece:{"4111","1111","Card","AKIA","IOSFODNN","EXAMPLE"})if(json.contains(QLatin1String(piece)))return QString::fromLatin1(piece)+QStringLiteral(" in ")+json;
+ for(const auto* piece:{"4111","1111","Card","AKIA","IOSFODNN","EXAMPLE"})if(json.contains(QLatin1String(piece)))return QString::fromLatin1(piece);
  return {};
 }
 // #1820: the check object with each kind set; kinds not named are off.
@@ -175,13 +178,12 @@ private slots:
   QVERIFY(applyResidentAllocatorPolicy());
   if(!QFileInfo(QCoreApplication::applicationDirPath()+"/putgd-ocr").isExecutable())QSKIP("putgd-ocr is not built here");
  }
- // #1889: an issued v4 UUID link containing "1111" or "4111" is masked out of fixtureTextIn(),
- // while an intentional leak in any field (or an unissued link) still fails the check.
+ // #1889: exercise the real preview writer and an issued link with fixed UUID collisions.
  void fixtureTextInMasksIssuedLinkButCatchesLeaks(){
   Fixture f(page({"clean"}),false);PUTGD_TRY_VERIFY(f.operations->ready());
   const QString opId=QStringLiteral("11114111-1111-4111-8111-111111114111");
   const QString pubId=QStringLiteral("8b681111-4111-447a-8462-87962b784620");
-  const QString artId=QStringLiteral("d34b3e21-1111-4740-8a07-5ca3a5cdf1ea");
+  const QString artId=QStringLiteral("28664a9a-ca33-4d02-b38f-609243541116");
   QVERIFY(generatedUuid(opId));QVERIFY(generatedUuid(pubId));QVERIFY(generatedUuid(artId));
   const QString candidate=QStringLiteral("previewed.png");
   const QString fileId=OpaqueProvider::fileId(candidate);
@@ -195,12 +197,28 @@ private slots:
   op.settings=f.settings->snapshot();op.settingsRevision=f.settings->revision();
   op.destination=issued.destination;
   OperationItem item;item.artifact.id=artId;item.artifact.name=candidate;item.candidate=candidate;
+  item.artifact.path=f.dir.filePath(candidate);item.artifact.category="images";
+  QVERIFY(f.source.payload.image.save(item.artifact.path));
+  ArtifactStore artifacts(f.dir.filePath("data/artifacts"));
+  item.artifact.previewPath=artifacts.preview(item.artifact,op.settings.previewCacheBytes,op.settings.limits.imagePixels);
+  QVERIFY(!item.artifact.previewPath.isEmpty());
   item.publicationId=pubId;item.uploadStatus=QStringLiteral("uploaded");item.receipt=issued;item.objectReference={{"format",1},{"fileId",fileId}};
   op.items.append(item);
   {HistoryStore journal(f.operations->databasePath());QVERIFY(!journal.saveOperation(op));}
   const auto clean=op.publicJson();
-  QCOMPARE(clean["items"].toArray()[0].toObject()["link"].toString(),directUrl);
+  const auto published=clean["items"].toArray()[0].toObject();
+  QCOMPARE(published["link"].toString(),directUrl);
+  QCOMPARE(published["artifact"].toObject()["previewPath"].toString(),item.artifact.previewPath);
   {const auto leak=fixtureTextIn(f,opId,clean);QVERIFY2(leak.isEmpty(),qPrintable(leak));}
+  // A different UUID and even text that cleaning the path would erase must remain visible.
+  const auto previewLeak=[&](const QString& path){
+   auto changed=op;changed.items[0].artifact.previewPath=path;
+   return fixtureTextIn(f,opId,changed.publicJson());
+  };
+  const auto previews=f.dir.filePath("data/previews/");
+  QCOMPARE(previewLeak(previews+pubId+".png"),QStringLiteral("4111"));
+  QCOMPARE(previewLeak(previews+"EXAMPLE.png"),QStringLiteral("EXAMPLE"));
+  QVERIFY(!previewLeak(previews+"Card/../"+artId+".png").isEmpty());
   auto leakedNote=clean;leakedNote["note"]=QStringLiteral("Card 4111 1111 1111 1111");
   QVERIFY(!fixtureTextIn(f,opId,leakedNote).isEmpty());
   auto leakedKey=clean;leakedKey["note"]=QStringLiteral("AKIAIOSFODNN7EXAMPLE");

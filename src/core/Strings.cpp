@@ -83,7 +83,10 @@ bool validUtf8(const unsigned char* s, std::size_t n) {
 }
 
 bool setPath(const std::string& path) {
-    if (path.size() >= sizeof catalog.path) return false;
+    if (path.size() >= sizeof catalog.path) {
+        catalog.state = "path_too_long";
+        return false;
+    }
     std::memcpy(catalog.path, path.c_str(), path.size() + 1);
     return true;
 }
@@ -99,7 +102,14 @@ bool regularFile(const std::string& path) {
 // $APPDIR/usr/bin, whose real path is inside its mount.
 void locate() {
     if (const char* directory = std::getenv("PUTGD_STRINGS_DIR"); directory && *directory) {
-        setPath(std::string(directory) + "/en.cat");
+        constexpr char suffix[] = "/en.cat";
+        constexpr auto maximum = sizeof catalog.path - sizeof suffix;
+        const auto length = ::strnlen(directory, maximum + 1);
+        if (length > maximum) {
+            catalog.state = "path_too_long";
+            return;
+        }
+        setPath(std::string(directory, length) + suffix);
         return;
     }
     char buffer[PATH_MAX];
@@ -125,7 +135,7 @@ void locate() {
 const char* check(const unsigned char* data, std::size_t size) {
     if (size < headerSize + 4 + checksumSize) return "truncated";
     if (std::memcmp(data, magic, sizeof magic) != 0) return "bad_magic";
-    if (little(data + 8) != formatVersion) return "bad_version";
+    if (little(data + 8) != formatVersion || little(data + 52) != 0) return "bad_version";
     const quint32 count = little(data + 12);
     if (count != detail::slotCount || std::memcmp(data + 16, detail::expectedFingerprint, 32) != 0) return "wrong_build";
     const quint32 blobSize = little(data + 48);
@@ -189,8 +199,8 @@ void load() {
     ::madvise(map, size, MADV_DONTNEED);
 }
 
-void warnFallback() {
-    qCWarning(logApp).noquote() << QStringLiteral("English string catalog not used (%1%2): using the built-in English")
+QString fallbackMessage() {
+    return QStringLiteral("English string catalog not used (%1%2): using the built-in English")
         .arg(QLatin1String(catalog.state), *catalog.path ? QStringLiteral(", ") + QString::fromLocal8Bit(catalog.path) : QString());
 }
 
@@ -198,10 +208,13 @@ void warnFallback() {
 void ready() {
     std::call_once(once, load);
     if (catalog.map || reported.exchange(true)) return;
-    // Before the resident opens its log (a static initializer's lookup runs before main), this
-    // goes to stderr only; logCatalogState writes it to the log once that is open.
-    if (logging::isOpen()) logged = true;
-    warnFallback();
+    // A lookup before main goes to stderr. When a writer exists, use it
+    // directly even if the Qt handler is still being installed.
+    if (logging::isOpen()) {
+        if (!logged.exchange(true)) logging::warning(logApp(), fallbackMessage());
+    } else {
+        qCWarning(logApp).noquote() << fallbackMessage();
+    }
 }
 
 QString english(detail::Text text) {
@@ -231,7 +244,7 @@ QString catalogPath() {
 void logCatalogState() {
     ready();
     if (catalog.map || !logging::isOpen() || logged.exchange(true)) return;
-    warnFallback();
+    logging::warning(logApp(), fallbackMessage());
 }
 
 namespace detail {

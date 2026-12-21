@@ -1,0 +1,50 @@
+{
+  "name": "nixos-hyprland",
+  "desktop": "Hyprland",
+  "session": "wayland",
+  "qt_platform": "wayland",
+  "session_process": ".waybar-wrapped",
+  "image": "nixos-hyprland",
+  "firmware": "uefi",
+  "install": "appimage",
+  "memory_mib": 8192,
+  "cpus": 2,
+  "video": "virtio-vga",
+  "display_heads": 1,
+  "guest_user": "lab",
+  "status": "nightly",
+  "fixture_hotkeys": {
+    "region": {
+      "shortcut": "Ctrl+Shift+F9",
+      "keys": [
+        "ctrl",
+        "shift",
+        "f9"
+      ]
+    },
+    "window": {
+      "shortcut": "Ctrl+Shift+F10",
+      "keys": [
+        "ctrl",
+        "shift",
+        "f10"
+      ]
+    },
+    "desktop": {
+      "shortcut": "Ctrl+Shift+F11",
+      "keys": [
+        "ctrl",
+        "shift",
+        "f11"
+      ]
+    },
+    "clipboard": {
+      "shortcut": "Ctrl+Shift+F12",
+      "keys": [
+        "ctrl",
+        "shift",
+        "f12"
+      ]
+    }
+  }
+}

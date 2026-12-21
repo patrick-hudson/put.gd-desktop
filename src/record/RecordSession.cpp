@@ -681,7 +681,7 @@ void RecordSession::prepareImageCopy(Reply reply) {
         for (QScreen* candidate : screens) if ((target_.identity.isEmpty() && candidate == QGuiApplication::primaryScreen()) || candidate->name() == target_.identity) screen = candidate;
         if (!screen) { reply({"recording_target", putgd::strings::record::record_session::no_monitor_has_name(), {{"identity", target_.identity}}}, {}); return; }
     } else if (target_.kind == "desktop") {
-        if (screens.size() != 1) { reply({"recording_unsupported", putgd::strings::record::record_session::recording_the_whole_desktop_only(), {{"outputs", int(screens.size())}}}, {}); return; }
+        if (screens.size() != 1) { reply({"recording_unsupported", putgd::strings::record::failure::single_monitor_only(), {{"outputs", int(screens.size())}}}, {}); return; }
         screen = screens.first();
     }
     if (screen) { source.identity = screen->name(); shared = screen->geometry(); }
@@ -1074,7 +1074,7 @@ void RecordSession::exportClip(const QJsonObject& params, Reply reply) {
         if (exportThread_ == thread) exportThread_ = nullptr;
         exportCancel_.reset();
         if (phase_ == HelperPhase::Exporting) enterPhase(HelperPhase::Recorded);
-        if (!*error && cancel->load()) *error = Error{"cancelled", putgd::strings::record::record_session::export_cancelled(), {}};
+        if (!*error && cancel->load()) *error = Error{"cancelled", putgd::strings::record::failure::export_cancelled(), {}};
         // A failure is an error in the review's status row, kept until dismissed; user cancellation returns cleanly.
         if (review_) review_->setExporting(false, {});
         if (review_ && *error && error->code != "cancelled") review_->showExportError(error->message);

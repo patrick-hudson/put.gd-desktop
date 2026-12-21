@@ -322,7 +322,7 @@ HELP
     esac
     if command -v gnome-shell >/dev/null 2>&1; then
         case "$(gnome-shell --version 2>/dev/null || true)" in
-            'GNOME Shell 50'*) note @'packaging.install.gnome_relogin'@ ;;
+            'GNOME Shell 50'*|'GNOME Shell 51'*) note @'packaging.install.gnome_relogin'@ ;;
         esac
     fi
 }

@@ -331,6 +331,8 @@ class ScrollTracker {
   // a step that ended without moving the page. The sum of hints starts again,
   // as after a frame proved still.
   void forgetHints();
+  // Would a wheel step of this size look exactly like standing still?
+  bool repeatsAt(int rows) const;
   // A rectangle of the frame that is not the application (put.gd's own bar
   // drawn inside the region). Its cells never vote, never count as evidence
   // or contradiction, are never composed and never drawn as a pinned part:
@@ -379,6 +381,9 @@ class ScrollTracker {
     int movingTiles = 0;
     std::vector<uint8_t> moving;  // per tile: 1 moves with d, 2 shows something else (it disagrees or stood still), 0 blank
     double bandsKept = 0, cellsKept = 0;  // agreement within the moving tiles (the acceptance)
+    // Share of kept moving band agreements not contradicted by a masked-out
+    // immediate vertical neighbour on a one-sided textured lane (#2704, #2705).
+    double edgeKept = 1.0;
     double coverage = 0;     // rows of tiles that moved, against rows that stood still, in its columns
     int informative = 0, rows = 0;
     bool accepted = false;
@@ -386,11 +391,14 @@ class ScrollTracker {
     // agreeing strongly whatever its row coverage: the page's last lines
     // above a blank tail (see decide).
     bool fewRows = false;
+    // Per row of tiles of the frame: 0 where no cell was compared, 1 where
+    // every compared cell agreed, 2 where one disagreed (see decide).
+    std::vector<uint8_t> rowVerdicts;
   };
   // Agreeing and informative lanes per tile (a voting band by kTileRows rows
   // of the incoming frame), for one candidate.
   struct Tally {
-    std::vector<uint16_t> agree, inf;
+    std::vector<uint16_t> agree, inf, edgeAgree;
     int bands = 0;
     unsigned agreeSum = 0, infSum = 0;
     int rows = 0, texturedRows = 0;
@@ -418,11 +426,14 @@ class ScrollTracker {
                      const std::vector<uint16_t>& incl) const;
   void searchPass(const Signature& cur, const Signature& ref, int expected, const std::vector<uint16_t>& incl,
                   std::vector<Candidate>& out, double floorOverride = -1.0) const;
-  std::vector<Candidate> searchNarrowOverlap(const Signature& cur, const Signature& ref, int expected) const;
+  std::vector<Candidate> searchNarrowOverlap(const Signature& cur, const Signature& ref, int expected,
+                                             bool hinted = false, double* repeatFloor = nullptr) const;
   double storeCoarseShare(const Signature& cur, long long pos, double abortBelow) const;
   std::vector<int> pickPeaks(const std::vector<float>& coarse, double floor, long long center) const;
   // redrawn: not still, yet the same picture drawn anew in place (see kRedrawTolerance).
-  bool stillFrame(const Signature& cur, const Signature& ref, double* share, bool* redrawn = nullptr) const;
+  int markShift(const Signature& cur, const Signature& ref) const;
+  bool stillFrame(const Signature& cur, const Signature& ref, long long refPos, double* share,
+                  bool* redrawn = nullptr) const;
   std::vector<Candidate> searchPair(const Signature& cur, const Signature& ref, int expected,
                                     double floorOverride = -1.0) const;
   std::vector<Candidate> searchStore(const Signature& cur, long long expectedPos, long long lo, long long hi,
@@ -432,16 +443,25 @@ class ScrollTracker {
   static constexpr long long kSweepRows = 4096;
   long long sweep_ = LLONG_MIN;
   int decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
-             bool* byExpectation, SkipReason* why, int* unexplainedPick = nullptr) const;
+             bool* byExpectation, SkipReason* why, int* unexplainedPick,
+             bool rejectEdgePhantom) const;
+  static std::vector<uint8_t> rowVerdicts(const Tally& cells);
+  static bool disagreesInMostRows(const std::vector<uint8_t>& rows);
   bool observeDynamic(const Signature& cur, const Signature& other, long long curPos, long long otherPos,
                       const std::vector<Candidate>* cands, int pick, bool verifyAgreement);
   void snapshotDynamic(const FrameView& frame, long long pos, const Signature& cur, const Signature& ref, int d);
   const Signature* prevSig() const;
   bool contradicted(const Signature& cur, long long pos, double keepShare) const;
   bool lookAlike(const Signature& cur, long long pos, const std::vector<long long>& known) const;
+  int diagramStep(const Signature& cur, const Signature& ref) const;
+  bool verifiedRedraw(const FrameView& frame, const Signature& cur, const Signature& ref, const Candidate& c) const;
   double wholeCells(const Signature& cur, const Signature& ref, int d) const;
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos) const;
   bool repeatingMatch(const Signature& cur, const Candidate& c) const;
+  // When peerOffsets is supplied (refusal-only pair checks in addFrame), also
+  // run the joint-frame check across strictly larger-overlap accepted peers.
+  bool overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut = nullptr,
+                      const std::vector<int>* peerOffsets = nullptr) const;
   // Frames skipped since the last placed frame (a frame that only stood
   // still while nothing was proved does not end the count).
   int skipsSincePlaced_ = 0;
@@ -452,6 +472,7 @@ class ScrollTracker {
     int rows = 0;
   };
   double storeCells(const Signature& cur, long long pos, int y0, int y1, StoreFit* fit) const;
+  bool recoveryConflict(const Signature& cur, long long at, const Signature* previous = nullptr, int step = 0) const;
   void learn(const Signature& cur, const Signature& ref, int d);
   void closeMask();
   void close(const std::vector<uint8_t>& src, std::vector<uint8_t>& out, bool lists = false) const;
@@ -500,8 +521,9 @@ class ScrollTracker {
   // anchored: per block of a pinned part, 1 where its rules draw it at the image's top, 2 at its end.
   // fromFrames: per row of the image and cell (words per row), the cells a
   // frame wrote or three frames voted a plain colour for in the page's area;
-  // empty when not needed.
-  void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames);
+  // empty when not needed. gaps: cells left for the plain fill after the overlays.
+  void drawStaticColumns(const std::vector<uint8_t>& anchored, const std::vector<uint64_t>& fromFrames,
+                         const std::vector<uint64_t>& gaps);
   std::vector<int> staticCols_;         // the cell columns still static, ascending
   std::vector<uint8_t> isStatic_;       // the same per cell column
   std::vector<int> watchCols_;          // columns still watched for pane/arrival (static or persistent non-page pane)
@@ -526,6 +548,32 @@ class ScrollTracker {
   std::vector<std::pair<int, int>> freshCells_;
   int staticPairs_ = 0;                 // placed pairs counted
   bool staticOff_ = false;              // the whole view moved once: nothing is taken as static
+  // Pixel-exact scrolling boundary right beside a static side pane: `pageCell`
+  // is the first whole scrolling cell outside the pane (horizontal dilation
+  // must not cross into it from the pane side), and when the pane's edge falls
+  // inside a cell, `sharedCell` holds the scrolling sub-pixels [xFrom, xTo).
+  struct PaneEdge {
+    int sharedCell = -1;
+    int xFrom = 0, xTo = 0;
+    int pageCell = -1;
+    int dir = 0;  // +1: right of a left pane, -1: left of a right pane
+    bool operator==(const PaneEdge&) const = default;
+  };
+  struct EdgeStrip {
+    int cell = -1;
+    long long origin = 0, count = 0;
+    std::vector<uint8_t> px;   // count * cellPx * 4 bytes (BGRx)
+    std::vector<uint8_t> lvl;  // 0 empty, 1 provisional, 2 verified
+    void ensure(long long lo, long long hi, int cellPx);
+  };
+  bool columnRepeats(int x) const;
+  std::vector<PaneEdge> computePaneEdges() const;
+  void paneNoCross(std::vector<uint8_t>& fromLeft, std::vector<uint8_t>& fromRight) const;
+  void recordEdgeStrips(const FrameView& frame, int d, long long pos);
+  EdgeStrip* edgeStripFor(int cell, bool create);
+  const uint8_t* edgePixelAt(int cell, long long p) const;
+  std::vector<PaneEdge> paneEdges_;
+  std::vector<EdgeStrip> edgeStrips_;
   void keepCopy(const FrameView& frame, const Signature& cur, FrameCopy& copy, long long pos, bool all, int fromRow);
   void placeFrame(const FrameView& frame, Signature& cur, const Signature* ref, int d, long long pos,
                   TrackResult& r);
@@ -618,6 +666,8 @@ class ScrollTracker {
   // prev_'s place is known (placed, standing still) or was found in the image,
   // not a pair's guess while lost (#1795).
   bool prevPlaceKnown_ = false;
+  // prev_ holds a tentative recovery, never evidence for dynamic content.
+  bool pendingRecovery_ = false;
   long long lastPos_ = 0;
   long long top_ = 0, bottom_ = 0;            // extent written
   // Expectation: the last movement per frame, and the hints since the last
@@ -699,6 +749,11 @@ class ScrollTracker {
   // Placed frames' rows with cells seen once, waiting (their pixels, their
   // bands and texture, and which cells): for the next pair, and while the
   // mask is young for it to learn what is pinned; and the rows the cap allows.
+  struct PendingEdge {
+    int cell = -1;
+    std::vector<int> rows;
+    std::vector<uint8_t> px;  // rows.size() * cellPx * 4 bytes, captured when excl_/ghost_ were clear
+  };
   struct Pending {
     long long pos = 0;
     std::vector<int> rows;
@@ -707,6 +762,7 @@ class ScrollTracker {
     std::vector<uint64_t> open;
     std::vector<uint64_t> plain;   // of those, the plain ones (a vote, not a write)
     std::vector<uint16_t> cells;   // the row's cell values (the signature's)
+    std::vector<PendingEdge> edges;  // shared-cell pixels captured directly at compose time
   };
   std::vector<Pending> pending_, spare_;  // spare_: flushed, their buffers kept for reuse
   void narrowPending(Pending& p, const std::vector<uint64_t>& blocked, const Signature& cur, long long pos) const;

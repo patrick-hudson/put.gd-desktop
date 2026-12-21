@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 #include "UiSession.h"
 #include <functional>
 #include "core/Settings.h"
@@ -217,6 +218,10 @@ private:
  // from changes another writer made.
  QJsonObject baseDocument_;
  // Sidebars as wide as their labels need, between the baseline and the cap.
+ class ShortenersPanel* shortenersPanel_=nullptr;
+ void saveShorteners(const QJsonArray&,const QString& removed,std::function<void(Result)> done,std::optional<QString> clipboard=std::nullopt);
+ QComboBox* shortener_=nullptr;
+ QWidget* shortenerSection_=nullptr;
  ErrorLogPage* errorLogPage_=nullptr;
  void fitRails();QWidget *settingsRail_=nullptr,*destinationRail_=nullptr;QListWidget* settingsNavigation_=nullptr;QPushButton* addDestination_=nullptr;
  QTimer* typingPause_=nullptr;QPointer<QWidget> destinationPage_;QTabWidget* tabs_=nullptr;QListWidget* destinationList_=nullptr;
@@ -224,7 +229,7 @@ private:
  QPushButton* credentialStoreButton_=nullptr;
  QLabel *credentialStoreReason_=nullptr,*passwordStoreReason_=nullptr,*credentialStorageNotice_=nullptr;
  QLabel* credentialHint_=nullptr;QFormLayout* credentialForm_=nullptr;
- QLabel *configPath_=nullptr,*endpointHint_=nullptr,*linkExample_=nullptr,*destinationStatus_=nullptr,*fileError_=nullptr,*destinationFileError_=nullptr;
+ QLabel *configPath_=nullptr,*endpointHint_=nullptr,*linkExample_=nullptr,*destinationStatus_=nullptr,*fileError_=nullptr,*destinationFileError_=nullptr,*olderVersionCopy_=nullptr;
  QToolButton* resourceLimitsToggle_=nullptr;QWidget* resourceLimits_=nullptr;QLabel* uploadReserveHint_=nullptr;void updateResourceLimits();void refreshEffectiveLimits();void updateLimitHints();QHash<QString,QLabel*> limitHints_;QJsonObject effectiveLimits_;
  void refreshUpdateStatus();void checkForUpdates(std::function<void(Error,QJsonObject)> done);
  // The Channel choice (#344): Stable or Nightly, showing this build's own
@@ -253,7 +258,7 @@ private:
  void setupFeedback(const QString&,bool success=false);
  void populate();QJsonObject profileEditorState()const;void applyProfileEditor(const QJsonObject&);QJsonObject editedProfile()const;
  void endAppearancePreview();
- void refresh(bool preserveDrafts=false);void refreshMetadata();void dirty();void addS3Profile(const QString& defaultLabel=putgd::strings::settings::settings_window::s3_destination_2(),const QString& name={},const QString& provider={});void resetDraft(bool reloadFile);QJsonObject candidate() const;bool selectedDestinationChanged()const;void loadProfile();void storeProfile();void rebuildProfiles(int selected,const QString& defaultProfile={},bool keepEditor=false);void status(const Error&);
+ void refresh(bool preserveDrafts=false);void refreshMetadata();void dirty();void addS3Profile(const QString& defaultLabel=putgd::strings::settings::settings_window::s3_type(),const QString& name={},const QString& provider={});void resetDraft(bool reloadFile);QJsonObject candidate() const;bool selectedDestinationChanged()const;void loadProfile();void storeProfile();void rebuildProfiles(int selected,const QString& defaultProfile={},bool keepEditor=false);void status(const Error&);
  void switchProvider();void importDevelopmentProfile();
  QStringList profileOrder()const;void applyProfileOrder(const QStringList&);Error moveDestination(int from,int to);void restoreReorderBaseline();void showFileOrder();
  bool reorderPending_=false; // a move not saved yet, which a conflict or refusal puts back

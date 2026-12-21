@@ -61,12 +61,12 @@ void CinnamonRegionCapture::finish(Error error){
  // can drain before QObject destruction; their results are discarded.
  if(workers_.isEmpty())deleteLater();
 }
-void CinnamonRegionCapture::cancel(){finish({"cancelled",putgd::strings::platform::cinnamon_region_capture::capture_cancelled(),{}});}
+void CinnamonRegionCapture::cancel(){finish({"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}});}
 void CinnamonRegionCapture::start(){
  qint64 pixels=0,bytes=0;
  for(const auto& frame:frames_){
   const auto count=qint64(frame.nativeRect.width())*frame.nativeRect.height();
-  if(count<=0||count>limits_.imagePixels-pixels||count>(limits_.imageBytes-bytes)/4){finish(failure("input_excessive",putgd::strings::platform::cinnamon_region_capture::captured_desktop_exceeds_the_image(),"frame_limits"));return;}
+  if(count<=0||count>limits_.imagePixels-pixels||count>(limits_.imageBytes-bytes)/4){finish(failure("input_excessive",putgd::strings::platform::failure::desktop_image_limit(),"frame_limits"));return;}
   pixels+=count;bytes+=count*4;
  }
  if(frames_.isEmpty()){finish(failure("capture_geometry",putgd::strings::platform::cinnamon_region_capture::no_enabled_monitor_is_available(),"no_monitors"));return;}
@@ -76,7 +76,7 @@ void CinnamonRegionCapture::start(){
  // without a watch, only a complete PNG does.
  for(int index=0;index<frames_.size();++index){
   QFile file(directory_.filePath(QString::number(index)+".png"));
-  if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)){finish(failure("capture_failed",putgd::strings::platform::cinnamon_region_capture::cannot_create_a_cinnamon_capture_2(),"private_file",{{"frame",index}}));return;}
+  if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)){finish(failure("capture_failed",putgd::strings::platform::cinnamon_region_capture::private_capture_file_failed(),"private_file",{{"frame",index}}));return;}
  }
  int watchError=watchErrorForTesting;
  if(!watchError){fd_=inotify_init1(IN_NONBLOCK|IN_CLOEXEC);if(fd_<0)watchError=errno;}

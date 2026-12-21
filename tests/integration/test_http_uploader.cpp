@@ -2,6 +2,8 @@
 // scripted loopback receiver, and the journal, retry and unknown-outcome behaviour through
 // the real operation and history services. Synthetic token and payloads only.
 #include "fixtures/U2Fixtures.h"
+#include "core/Shorteners.h"
+#include "app/ShortenerClient.h"
 #include "fixtures/HttpControl.h"
 #include "fixtures/ChildProcesses.h"
 #include "fixtures/Waits.h"
@@ -27,6 +29,15 @@ const QString token = "putgd-synthetic-uploader-token-not-real";
 QJsonArray rows(std::initializer_list<QJsonObject> list) { QJsonArray out; for (const auto& row : list) out.append(row); return out; }
 QJsonObject secretRow(const QString& name) { return {{"name", name}, {"secret", true}}; }
 QJsonObject plainRow(const QString& name, const QString& value) { return {{"name", name}, {"secret", false}, {"value", value}}; }
+class ShortenerKeys final : public CredentialStore {
+public:
+    void seed(const QJsonObject& definition) {
+        Credentials value;
+        value.values.insert("token", token);
+        rememberRead("shortener:test", shorteners::reference(definition), value);
+    }
+};
+
 class HttpFixture {
 public:
     QProcess process;
@@ -383,7 +394,7 @@ private slots:
         const auto result = f.remove(uploaded.receipt);
         QCOMPARE(result.status, QString("failed"));
         QCOMPARE(result.error.code, QString("http_delete_unconfirmed"));
-        QVERIFY2(result.error.message.contains("still serves the file"), qPrintable(result.error.message));
+        QVERIFY2(result.error.message.contains("the link still works"), qPrintable(result.error.message));
         QCOMPARE(f.fetch(uploaded.receipt.directUrl).first, 200);
         QCOMPARE(f.stored(), 1);
     }
@@ -1234,6 +1245,173 @@ private slots:
             QCOMPARE(item(operations)["status"].toString(), retried);
             QCOMPARE(f.stored(), retried == "removed" ? 0 : 1);
         }
+    }
+    void clipboardShorteningKeepsNewerTextAndBindsDeletionToTheOriginalServer() {
+        HttpFixture f;
+        f.reset();
+        ProviderRegistry registry;
+        SettingsService settings(f.directory.filePath("config.json"), [](auto, auto) { return Error{}; });
+        auto doc = Settings::defaults();
+        QJsonObject def{{"service", "shlink"}, {"baseUrl", f.base}, {"id", "test"}, {"label", "Test"}};
+        doc["shorteners"] = QJsonArray{def};
+        doc["clipboardShortener"] = "test";
+        QVERIFY(settings.save(doc, {}));
+        ShortenerKeys keys;
+        keys.seed(def);
+        Source source;
+        source.payload.kind = "text";
+        OperationService operations(f.directory.filePath("data"), settings, registry, source);
+        operations.setShortenerCredentials(&keys);
+        PUTGD_TRY_VERIFY(operations.ready());
+        bool done = false;
+        Error error;
+        QJsonObject result;
+        const auto received = [&](Error e, QJsonObject data) { done = true; error = e; result = data; };
+        source.payload.bytes = "https://private.example/a\nhttps://private.example/b";
+        operations.invoke("shorten", received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("clipboard_url"));
+        QVERIFY(f.events("shorten").isEmpty());
+        done = false;
+        // Another machine could have created this link. There is no local receipt.
+        source.payload.bytes = (f.base + "/existing").toUtf8();
+        operations.invoke("shorten", received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("already_shortened"));
+        QVERIFY(f.events("shorten").isEmpty());
+        done = false;
+        f.rules({{{"call", "shorten"}, {"barrier", "clipboard"}}});
+        source.payload.bytes = "  https://private.example/a?sig=test#part  ";
+        operations.invoke("shorten", received);
+        PUTGD_TRY_COMPARE(f.events("shorten").size(), 1);
+        ++source.revision;
+        QVERIFY(tryHttpControl(f.base, "/__release", {{"barrier", "clipboard"}}, true));
+        PUTGD_TRY_VERIFY(done);
+        QVERIFY2(!error, qPrintable(error.message));
+        QVERIFY(!result["copied"].toBool());
+        QCOMPARE(source.copies, 0);
+        const auto id = result["historyId"].toString();
+        HistoryStore store(operations.databasePath());
+        const auto record = store.detail(id);
+        QCOMPARE(record["originalUrl"].toString(), QString::fromUtf8(source.payload.bytes.trimmed()));
+        QCOMPARE(record["link"].toString(), f.base + "/tiny");
+        QVERIFY(!record.contains("operationId"));
+        HistoryQuery query;
+        query.category = "links";
+        query.search = "private.example";
+        QCOMPARE(store.list(query).total, 1);
+        done = false;
+        source.payload.bytes = record["link"].toString().toUtf8();
+        operations.invoke("shorten", received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("already_shortened"));
+        QCOMPARE(f.events("shorten").size(), 1);
+        auto moved = doc;
+        def["baseUrl"] = f.base + "/new";
+        moved["shorteners"] = QJsonArray{def};
+        QVERIFY(settings.save(moved, settings.revision()));
+        done = false;
+        operations.deleteShortLink(id, received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("shortener_changed"));
+        QVERIFY(settings.save(doc, settings.revision()));
+        done = false;
+        operations.deleteShortLink(id, received);
+        PUTGD_TRY_VERIFY(done);
+        QVERIFY2(!error, qPrintable(error.message));
+        QCOMPARE(f.events("delete-short-link").size(), 1);
+        QCOMPARE(store.detail(id)["remoteStatus"].toString(), QString("removed"));
+        QVERIFY(!store.detail(id)["linkAvailable"].toBool());
+
+        // Losing a DELETE reply must not let the next click delete a reassigned alias.
+        source.payload.bytes = "https://private.example/b";
+        done = false;
+        operations.invoke("shorten", received);
+        PUTGD_TRY_VERIFY(done);
+        QVERIFY2(!error, qPrintable(error.message));
+        const auto second = result["historyId"].toString();
+        f.rules({{{"call", "delete-short-link"}, {"drop", true}}});
+        done = false;
+        operations.deleteShortLink(second, received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("shortener_delete_unknown"));
+        QCOMPARE(store.detail(second)["remoteStatus"].toString(), QString("unknown"));
+        done = false;
+        operations.deleteShortLink(second, received);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("shortener_delete_unavailable"));
+        QCOMPARE(f.events("delete-short-link").size(), 2);
+    }
+    void kuttDeletionNeedsConfirmationEvenOnHttpSuccess() {
+        HttpFixture f;
+        f.reset();
+        QJsonObject def{{"service", "kutt"}, {"baseUrl", f.base}, {"id", "lab"}, {"label", "Lab"}};
+        const auto created = shorteners::request(def, token, "https://example.org/page", {}, true);
+        QVERIFY2(!created.error, qPrintable(created.error.message));
+        QVERIFY(!created.deletionId.isEmpty());
+        const auto remove = [&] { return shorteners::request(def, token, {}, {}, false, created.deletionId); };
+        f.rules({{{"call", "delete-kutt"}, {"status", 429}}});
+        QCOMPARE(remove().error.code, QString("shortener_limit"));
+        // A sign-in page from a proxy does not confirm deletion.
+        const auto ambiguous = remove();
+        QVERIFY(ambiguous.unknown);
+        QCOMPARE(ambiguous.error.code, QString("shortener_delete_unknown"));
+    }
+    void shorteningPreservesTheReceiptAndNeverCopiesAnEchoedKey() {
+        HttpFixture f;
+        f.reset();
+        ProviderRegistry registry;
+        registry.add("custom-http", std::make_shared<HttpUploaderProvider>(f.credentials));
+        SettingsService settings(f.directory.filePath("config.json"), [&](auto id, auto value) { return registry.validate(id, value); });
+        auto doc = configuration(f);
+        auto profile = doc["profiles"].toArray().first().toObject();
+        profile["shortener"] = "test";
+        const QJsonObject def{{"service", "shlink"}, {"baseUrl", f.base}, {"id", "test"}, {"label", "Test"}};
+        doc["profiles"] = QJsonArray{profile};
+        doc["shorteners"] = QJsonArray{def};
+        QVERIFY(settings.save(doc, {}));
+        ShortenerKeys keys;
+        keys.seed(def);
+        Source source;
+        source.payload.kind = "files";
+        source.payload.files = {fixture(f.directory.path(), "note.txt", "synthetic note")};
+        OperationService operations(f.directory.filePath("data"), settings, registry, source);
+        operations.setShortenerCredentials(&keys);
+        HistoryService history(operations);
+        PUTGD_TRY_VERIFY(operations.ready());
+        f.rules({{{"call", "shorten"}}, {{"call", "shorten"}, {"path", token}},
+                 {{"call", "shorten"}, {"cut", "empty"}}, {{"call", "shorten"}, {"status", 429}}});
+        QString first;
+        for (const auto& state : QStringList{"shortened", "unknown", "unknown", "failed"}) {
+            const auto copies = source.copies;
+            QString id;
+            operations.invoke("clipboard", [&](auto error, auto result) { QVERIFY(!error); id = result["operationId"].toString(); });
+            PUTGD_TRY_VERIFY(!id.isEmpty());
+            const auto op = waitOperation(operations, id);
+            QCOMPARE(op.stateName(), QString("completed"));
+            QCOMPARE(op.items.size(), 1);
+            const auto item = op.items.first();
+            QCOMPARE(item.uploadStatus, QString("uploaded"));
+            QCOMPARE(item.shortening["status"].toString(), state);
+            QVERIFY(item.receipt.directUrl.startsWith(f.base + "/f/"));
+            QCOMPARE(f.events("shorten").last().toObject()["target"].toString(), item.receipt.directUrl);
+            const auto expected = state == "shortened" ? f.base + "/tiny" : item.receipt.directUrl;
+            PUTGD_TRY_COMPARE(source.copies, copies + 1);
+            QCOMPARE(source.copied.text, expected);
+            const auto detail = HistoryStore(operations.databasePath()).detail(item.artifact.id);
+            QCOMPARE(detail["link"].toString(), expected);
+            QVERIFY(!QJsonDocument(detail).toJson().contains(token.toUtf8()));
+            if (first.isEmpty()) first = item.artifact.id;
+        }
+        QCOMPARE(f.events("shorten").size(), 4);
+        QJsonObject prepared;
+        history.prepareDelete({first}, [&](Error e, QJsonObject data) { QVERIFY(!e); prepared = data; });
+        PUTGD_TRY_VERIFY(!prepared.isEmpty());
+        QCOMPARE(prepared["targets"].toArray().size(), 1);
+        QVERIFY(prepared["targets"].toArray().first().toObject()["effect"].toString().contains("deletion URL"));
+        history.deleteConfirmed({first}, prepared["acknowledgement"].toString(), [](Error e, QJsonObject) { QVERIFY(!e); });
+        PUTGD_TRY_COMPARE_WITH_TIMEOUT(HistoryStore(operations.databasePath()).detail(first)["remoteStatus"].toString(), QString("removed"), 20000);
+        QCOMPARE(f.stored(), 3);
     }
     void sameNamesAreSeparateUploadsAndHistoryDeletesByReference() {
         HttpFixture f;

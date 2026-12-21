@@ -130,8 +130,10 @@ QString PackageRedactor::text(const QString& input) const {
   const auto match=it.next();auto value=match.captured();
   // Trailing punctuation belongs to the sentence, not the URL.
   while(!value.isEmpty()&&QStringLiteral(".,;:)]}").contains(value.back()))value.chop(1);
-  // put.gd's own release links identify a build, not a user.
-  const auto replacement=value.startsWith("https://github.com/patrick-hudson/")?value:token("url",value);
+  // put.gd's own release links identify a build, not a user. The project moved
+  // from patrick-hudson to the putgd organization (#2554); both owners are its own.
+  const bool own=value.startsWith("https://github.com/putgd/")||value.startsWith("https://github.com/patrick-hudson/");
+  const auto replacement=own?value:token("url",value);
   result+=text.mid(last,match.capturedStart()-last)+replacement;last=match.capturedStart()+value.size();
  }
  return result+text.mid(last);
@@ -145,7 +147,9 @@ QJsonValue PackageRedactor::json(const QJsonValue& value,const QString& key) con
   if(string.isEmpty())return value;
   if(!names_) {
    if(nameKeys().contains(key))return token("name",string);
-   if(urlKeys().contains(key))return token("url",string);
+   if(urlKeys().contains(key)||key=="baseUrl")return token("url",string);
+   if(key=="domain")return token("host",string);
+   if(key=="group")return token("id",string);
    if(objectKeys().contains(key))return token("key",string);
    if(idKeys().contains(key))return token("id",string);
    if(key=="bucket")return token("bucket",string);
@@ -255,7 +259,7 @@ void DiagnosticsBundles::destinationTested(const QString& profileId) {tested_.in
 void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error,QJsonObject)> done) {
  const auto snapshot=operations_.settingsSnapshot();const auto revision=operations_.settingsRevision();
  const auto profile=snapshot.profiles.value(profileId);
- if(profile.isEmpty()){done({"profile_not_found",putgd::strings::resident::diagnostics_bundle::no_destination_has_id(),{{"profileId",profileId}}},{});return;}
+ if(profile.isEmpty()){done({"profile_not_found",putgd::strings::resident::failure::unknown_destination(),{{"profileId",profileId}}},{});return;}
  const auto provider=profile["provider"].toString();const bool proton=provider=="proton-drive";const bool gdrive=provider=="google-drive";const bool dropbox=provider=="dropbox";const bool uguu=provider=="uguu";
  const auto settings=profile["settings"].toObject();const bool authorizedB2=(provider=="backblaze-b2"&&settings["linkMode"]=="authorized")||((provider=="s3"||provider=="cloudflare-r2")&&settings["linkMode"]=="presigned")||(provider=="gcs"&&settings["linkMode"]=="signed");
  QJsonObject target{{"profileId",profileId},{"label",profile["label"].toString()},{"provider",provider},{"publicLink",true},
@@ -264,7 +268,7 @@ void DiagnosticsBundles::check(const QString& profileId,std::function<void(Error
    :proton?putgd::strings::resident::diagnostics_bundle::proton_link_expires(OperationService::diagnosticsShareDays)
    :gdrive?putgd::strings::resident::diagnostics_bundle::anyone_with_the_google_drive()
    :dropbox?putgd::strings::resident::diagnostics_bundle::anyone_with_the_dropbox_link()
-   :uguu?putgd::strings::resident::diagnostics_bundle::anyone_with_the_link_can_2()
+   :uguu?putgd::strings::resident::diagnostics_bundle::uguu_link_access()
    :authorizedB2?putgd::strings::resident::diagnostics_bundle::link_expires_in(settings["linkValidityDays"].toInt(7))
    :putgd::strings::resident::diagnostics_bundle::on_a_read_bucket_anyone()}};
  if(proton)target["shareExpirationDays"]=OperationService::diagnosticsShareDays;
@@ -320,7 +324,7 @@ void DiagnosticsBundles::upload(QJsonObject result,const BundleRequest& request,
   if(error){result["uploadError"]=error.toJson();logging::warning(logApp(),"Diagnostics package not uploaded",{{"error",logging::errorFields(error)}});}
   reply({},result);
  };
- if(profileId.isEmpty()){settle(result,{"diagnostics_no_destination",putgd::strings::resident::diagnostics_bundle::no_upload_destination_is_set_2(),{}});return;}
+ if(profileId.isEmpty()){settle(result,{"diagnostics_no_destination",putgd::strings::resident::diagnostics_bundle::missing_upload_destination(),{}});return;}
  QPointer<DiagnosticsBundles> guarded(this);
  const auto path=result["path"].toString();const bool copyLink=request.copyLink;
  check(profileId,[guarded,result,settle,profileId,path,copyLink](Error error,QJsonObject target) mutable {
@@ -410,6 +414,13 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
  for(auto it=context.roots.begin();it!=context.roots.end();++it)redactor.root(it.key(),it.value());
  if(!context.home.isEmpty())redactor.root(context.home,"<home>");
  // Everything free text may name: destinations from settings, items from history.
+ for(const auto& value:context.settings["shorteners"].toArray()) {
+  const auto def=value.toObject();
+  redactor.literal("label",def["label"].toString());
+  redactor.literal("url",def["baseUrl"].toString());
+  redactor.literal("host",def["domain"].toString());
+  redactor.literal("id",def["group"].toString());
+ }
  for(const auto& value:context.settings["profiles"].toArray()) {
   const auto profile=value.toObject();const auto settings=profile["settings"].toObject();
   redactor.literal("label",profile["label"].toString());

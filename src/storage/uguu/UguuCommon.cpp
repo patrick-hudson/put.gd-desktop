@@ -87,8 +87,8 @@ Error validateSettings(const QJsonObject& s) {
         const auto value = s.value(QLatin1String(key));
         return value.isDouble() && value.toDouble() == double(value.toInteger()) && value.toInteger() >= low && value.toInteger() <= high;
     };
-    if (!ranged("connectTimeoutMs", 1000, 120000)) return invalid(putgd::strings::storage::common::connect_timeout_must_be_1(), QStringLiteral("connectTimeoutMs"));
-    if (!ranged("requestTimeoutMs", 1000, 3600000)) return invalid(putgd::strings::storage::common::request_timeout_must_be_1(), QStringLiteral("requestTimeoutMs"));
+    if (!ranged("connectTimeoutMs", 1000, 120000)) return invalid(putgd::strings::storage::common::connect_timeout_range(), QStringLiteral("connectTimeoutMs"));
+    if (!ranged("requestTimeoutMs", 1000, 3600000)) return invalid(putgd::strings::storage::common::request_timeout_range(), QStringLiteral("requestTimeoutMs"));
     return {};
 }
 

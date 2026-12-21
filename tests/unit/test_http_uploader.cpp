@@ -279,7 +279,7 @@ private slots:
         // No text of the file is quoted, a placeholder's name included.
         auto unknown = base;
         unknown["Headers"] = QJsonObject{{"X-Mode", "{" + key + "}"}};
-        QTest::newRow("unknown placeholder") << unknown << "value of header 1 uses a placeholder put.gd cannot send";
+        QTest::newRow("unknown placeholder") << unknown << "value of header 1 uses a placeholder put.gd can't send";
         auto shortName = base;
         shortName["Arguments"] = QJsonObject{{"token", "Bearer demo1234"}};
         shortName["Headers"] = QJsonObject{{"X-demo1234", "on"}};
@@ -585,7 +585,7 @@ private slots:
         auto base = zipline();
         const auto with = [&](std::initializer_list<QPair<QString, QJsonValue>> changes) { auto o = base; for (const auto& [k, v] : changes) { if (v.isUndefined()) o.remove(k); else o[k] = v; } return sxcu(o); };
         QTest::newRow("truncated") << sxcu(base).left(40) << "sxcu_invalid" << "JSON object";
-        QTest::newRow("select") << with({{"Arguments", QJsonObject{{"album", "{select:a|b}"}}}}) << "sxcu_unsupported" << "value of argument 1 uses a placeholder put.gd cannot send";
+        QTest::newRow("select") << with({{"Arguments", QJsonObject{{"album", "{select:a|b}"}}}}) << "sxcu_unsupported" << "value of argument 1 uses a placeholder put.gd can't send";
         QTest::newRow("managed header") << with({{"Headers", QJsonObject{{"Content-Length", "12"}, {"authorization", token}}}}) << "" << "Left out";
     }
     void importCases() {

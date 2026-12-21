@@ -209,7 +209,7 @@ the PR packages: no picker (ready in 0.23–0.70 s), motion through move,
 resize, cover and minimize, a clean end on close, the GNOME version gate before
 and after re-login, and unchanged monitor and region recordings. The numbers
 and frames are in the
-[receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/b14f4c69d381d05a0ebd57215a94bccce01b2322/records/2026-11-08-native-window-recording-1278/README.md).
+[receipt](https://github.com/putgd/put.gd-evidence/blob/b14f4c69d381d05a0ebd57215a94bccce01b2322/records/2026-11-08-native-window-recording-1278/README.md).
 
 ### Timestamps and A/V sync
 
@@ -239,13 +239,13 @@ against −12 to −18 ms on Kubuntu 26.04 X11, all with GStreamer's `playbin`
 as the player. `ffplay` reads 4–43 ms later on the same captures because
 it ignores the audio server's latency, and it doesn't play on GNOME Wayland.
 The raw numbers per path are in
-[the receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-wayland-av-sync.md).
+[the receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-wayland-av-sync.md).
 
 Across a pause the offset now holds: after a resume the working clip moves by
 at most 0.6 ms and the export by at most 1.7 ms relative to the working clip
 (f44 Mutter and d69 KWin, MP4 and WebM), where nightly `134a9be` stepped the
 capture by up to 17 ms and moved every export 10 ms earlier
-([receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-reliability.md); portal paths: [closeout](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-closeout.md#166-pauseresume-av-on-the-portal-paths)).
+([receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-reliability.md); portal paths: [closeout](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-closeout.md#166-pauseresume-av-on-the-portal-paths)).
 
 Lab A/B runs: `PUTGD_RECORD_PIPEWIRE_TIMESTAMPS=compositor` maps each frame's
 header time instead of stamping its arrival, and `=legacy` restores the
@@ -282,7 +282,7 @@ frames a second in `videorate`. `PUTGD_RECORD_PIPEWIRE_TIMESTAMPS=arrival`
 restores raw arrival stamps for lab A/B runs. On aurora-amd (Plasma 6.7.5)
 a 60 fps monitor recording holds 59.6–59.9 distinct frames per second.
 The #983 recheck on nightly `26.1031.3384` measured 59.72 / 59.81 distinct
-frames/s; PR #981 already contains that fix. See the [receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-recording-rate/README.md)
+frames/s; PR #981 already contains that fix. See the [receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-recording-rate/README.md)
 for exact hosts, workloads and limitations.
 
 ### Wayland selection, bounds and bar

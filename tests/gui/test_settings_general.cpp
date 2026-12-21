@@ -47,6 +47,63 @@ private slots:
   checkThemeRow();
   PUTGD_TRY_COMPARE(service.document()["preferences"].toObject()["appearance"].toObject()["theme"].toString(),QString("light"));
  }
+ // #2803: a change made while the file can't be loaded keeps that file, and Settings says where.
+ void aChangeKeepsAnUnreadableFileAndSaysWhere(){
+  QTemporaryDir dir;const auto path=dir.filePath("config.json");
+  auto old=Settings::defaults();auto actions=old["actions"].toObject();actions["fromanewerversion"]=QJsonObject{{"shortcut",""}};old["actions"]=actions;
+  const auto bytes=QJsonDocument(old).toJson();{QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));QCOMPARE(file.write(bytes),bytes.size());}
+  SettingsService service(path,[](auto,auto){return Error{};});CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* line=window.findChild<QLabel*>("configFileError");QVERIFY(line&&line->isVisible());
+  QVERIFY(line->text().startsWith("Couldn't load the configuration file")&&line->text().endsWith(strings::settings::settings_window::config_copied_before_saving()));
+  auto* notifications=window.findChild<QCheckBox*>("notifications");QVERIFY(notifications);notifications->click();
+  PUTGD_TRY_VERIFY(!service.snapshot().notifications&&window.settings()->flushAutosave());
+  const auto copies=QDir(dir.path()).entryInfoList({"config.unreadable-*.json"},QDir::Files);QCOMPARE(copies.size(),1);
+  QFile copy(copies.first().filePath());QVERIFY(copy.open(QIODevice::ReadOnly));QCOMPARE(copy.readAll(),bytes);
+  PUTGD_TRY_COMPARE(line->accessibleName(),strings::settings::settings_window::config_copy_kept(copies.first().filePath()));
+  QVERIFY(line->isVisible());QCOMPARE(line->property("visualRole").toString(),QString("secondary"));
+  // Once the user moves or removes the copy, nothing names it.
+  QVERIFY(QFile::remove(copies.first().filePath()));PUTGD_TRY_VERIFY(line->isHidden());QVERIFY(!service.metadata().contains("unreadableCopy"));
+ }
+ // #2803: back on this version after an older one saved its defaults, Updates still says where the
+ // settings from before the switch are, until that copy is gone.
+ void updatesNamesTheCopyFromBeforeAnOlderVersion(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  const auto old=[&]{QFile f(service.path());return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();}();
+  QVERIFY(!service.copyForOlderVersion());QVERIFY(service.save(Settings::defaults(),service.revision()));
+  SettingsService returned(service.path(),[](auto,auto){return Error{};});CredentialStore secrets;UiSessionFixture fixture(returned,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* line=window.findChild<QLabel*>("olderVersionCopy");QVERIFY(line);
+  const auto copies=QDir(dir.path()).entryInfoList({"config.before-older-version-*.json"},QDir::Files);QCOMPARE(copies.size(),1);const auto path=copies.first().filePath();
+  PUTGD_TRY_COMPARE(line->accessibleName(),strings::settings::settings_window::older_version_copy(path));QVERIFY(!line->isHidden());
+  {QFile copy(path);QVERIFY(copy.open(QIODevice::ReadOnly));QCOMPARE(copy.readAll(),old);}
+  QVERIFY(QFile::remove(path));PUTGD_TRY_VERIFY(line->isHidden());
+ }
+ // #2803: the switch shows that line while Settings is open. Its row is as tall as its text at the
+ // width it gets, like the rows around it.
+ void theCopyLineAppearsWithoutEmptySpace(){
+  QTemporaryDir dir;const auto folder=dir.filePath(QString("a-long-folder-name-").repeated(5));QVERIFY(QDir().mkpath(folder));
+  SettingsService service(folder+"/config.json",[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.resize(1440,880);window.navigate("settings");QVERIFY(window.settings()->showPage("General"));window.show();
+  auto* line=window.findChild<QLabel*>("olderVersionCopy");QVERIFY(line);QVERIFY(line->isHidden());QVERIFY(!service.copyForOlderVersion());PUTGD_TRY_VERIFY(line->isVisible());
+  // Two lines or more, so the width matters.
+  PUTGD_TRY_VERIFY(line->heightForWidth(line->width())>line->minimumHeight());
+  PUTGD_TRY_COMPARE(line->height(),line->heightForWidth(line->width()));
+ }
+ // #2803: 26.1220.8990 could save an empty shortener list. A save drops it, and the window must
+ // not take its own older draft for an unsaved change that conflicts with the next one.
+ void droppingAnEmptyShortenerListLeavesNothingUnsaved(){
+  QTemporaryDir dir;const auto path=dir.filePath("config.json");
+  auto old=Settings::defaults();old["shorteners"]=QJsonArray{};old["clipboardShortener"]=QJsonValue::Null;
+  {QFile file(path);QVERIFY(file.open(QIODevice::WriteOnly));QVERIFY(file.write(QJsonDocument(old).toJson())>0);}
+  SettingsService service(path,[](auto,auto){return Error{};});QVERIFY(!service.revision().isEmpty());CredentialStore secrets;UiSessionFixture fixture(service,secrets);
+  MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* notifications=window.findChild<QCheckBox*>("notifications");QVERIFY(notifications);notifications->click();
+  PUTGD_TRY_VERIFY(!service.snapshot().notifications&&window.settings()->flushAutosave());
+  QVERIFY(!window.settings()->saveViewState()["dirty"].toBool());
+  QVERIFY(service.patch({{"preferences",QJsonObject{{"notifications",true}}}},service.revision()));
+  PUTGD_TRY_VERIFY(notifications->isChecked());QVERIFY(!window.settings()->saveViewState()["conflict"].toBool());
+ }
  // Opening Settings on an existing configuration (mixed providers, an action
  // routed to a non-default destination) rewrites nothing: routes stay as saved.
  void openingExistingConfigurationPreservesExactFileAndRoutes(){

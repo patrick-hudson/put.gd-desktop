@@ -199,7 +199,7 @@ Once `cancel` answers, `capabilities.active` is null, but the previous
 `putgd-record` can take up to its stop deadline (2 s) to exit. A `prepare` in
 that window waits for the exit and then starts, instead of failing with
 `recording_active`. Only one prepare waits; cancelling it first means it never
-starts a helper ([#1296](https://github.com/patrick-hudson/put.gd-desktop/issues/1296)).
+starts a helper ([#1296](https://github.com/putgd/put.gd-desktop/issues/1296)).
 
 ## Settings
 
@@ -221,10 +221,10 @@ or 60 frames per second for new recordings. An untouched configuration keeps
 no key and uses 30; an existing explicit key is preserved when saved. CLI `settings.patch` and MCP `patch_configuration` set
 `preferences.recordingFrameRate`; an explicit `recording.prepare` `fps` overrides it.
 
-![Settings → Capture → Screen recording → Frame rate, with the new control annotated](https://github.com/patrick-hudson/put.gd-desktop/blob/fd139d3349b0dddb6a24bb889b2f0b1a55ceba78/docs/evidence/2026-10-31-recording-rate/settings-frame-rate-annotated.png?raw=true)
+![Settings → Capture → Screen recording → Frame rate, with the new control annotated](https://github.com/putgd/put.gd-desktop/blob/fd139d3349b0dddb6a24bb889b2f0b1a55ceba78/docs/evidence/2026-10-31-recording-rate/settings-frame-rate-annotated.png?raw=true)
 
 This is a synthetic UI catalog render, not desktop acceptance. Its provenance
-and the bounded physical measurements are in the [frame-rate receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-recording-rate/README.md).
+and the bounded physical measurements are in the [frame-rate receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-31-recording-rate/README.md).
 
 The adaptive rate is enabled by default. The helper samples one window per
 second, waits two warm-up windows, then lowers the rate after three bad windows
@@ -244,7 +244,7 @@ the cadence lock's period, retaining its configured-frame tolerance.
 `videorate` follows `videoconvert`, so repeated frames are not converted again.
 After a reduction its repeats (the buffers it flags `GAP`) stop before the
 encoder, which encodes only the kept frames with variable-rate timestamps
-([#1045](https://github.com/patrick-hudson/put.gd-desktop/issues/1045)). The caps
+([#1045](https://github.com/putgd/put.gd-desktop/issues/1045)). The caps
 keep the configured rate, because `matroskamux` refuses a mid-stream change and
 it would re-initialise the encoder. `x264enc`, `openh264enc` and `vaapih264enc`
 keep their input timestamps; `vah264lpenc` and `vah264enc` stamp their output
@@ -266,7 +266,7 @@ with a timeout bar lowers the cadence with either encoder while it is on screen,
 arrivals roughly double, the cadence lock drops the extra arrivals as early, and
 the recorded window's own frame clock slows too. With no recorder running, the
 same notifications cost the window nothing. See the
-[#1216 record](https://github.com/patrick-hudson/put.gd-evidence/blob/60f55f661388abea6f37f53cc2d816cb19d01b9c/records/2026-11-09-amd-cadence-1216/README.md).
+[#1216 record](https://github.com/putgd/put.gd-evidence/blob/60f55f661388abea6f37f53cc2d816cb19d01b9c/records/2026-11-09-amd-cadence-1216/README.md).
 
 `recording.inspect` (MCP `get_recording`) reports these under `progress`:
 

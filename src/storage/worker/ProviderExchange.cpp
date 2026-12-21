@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 #include "ProviderExchange.h"
 #include "HelperProcess.h"
 #include "core/BuildInfo.h"
@@ -192,7 +193,7 @@ QJsonObject exchange(const QString& program, const QString& method, QJsonObject 
         // Stuck work: no output for several request deadlines, or a cancellation the
         // worker did not finish within a grace period.
         if ((cancelSent && cancelClock.elapsed() > 30000) || silence.elapsed() > 3 * perRequest + 60000) {
-            error = {policy.unknownCode, policy.stalledMessage, {{"reason", cancelSent ? "cancelled" : "deadline"}}};
+            error = recoveryError(policy.unknownCode, policy.stalledMessage, policy.nextStep, {{"reason", cancelSent ? "cancelled" : "deadline"}});
             break;
         }
         if (process.state() == QProcess::NotRunning && !process.bytesAvailable()) break;
@@ -200,7 +201,7 @@ QJsonObject exchange(const QString& program, const QString& method, QJsonObject 
     process.closeWriteChannel();
     if (!process.waitForFinished(got ? 5000 : 100)) { process.kill(); process.waitForFinished(5000); }
     if (error) { if (policy.reclassifyOnError && uncertain && !got) *uncertain = policy.mutation; return {}; }
-    if (!got) { error = {policy.unknownCode, policy.missingMessage, {}}; return {}; }
+    if (!got) { error = recoveryError(policy.unknownCode, policy.missingMessage, policy.nextStep, {}); return {}; }
     return final;
 }
 
@@ -658,7 +659,7 @@ QJsonObject SessionPool::exchange(const QString& program, const QString& method,
                 if (saved) ack["error"] = QJsonObject{{"code", saved.code}, {"message", saved.message}};
                 const auto ackBytes = QJsonDocument(ack).toJson(QJsonDocument::Compact) + '\n';
                 if (worker->process.write(ackBytes, 5000) != ackBytes.size()) {
-                    error = {policy.unknownCode, policy.missingMessage, {{"reason", "checkpoint_ack_write"}}};
+                    error = recoveryError(policy.unknownCode, policy.missingMessage, policy.nextStep, {{"reason", "checkpoint_ack_write"}});
                     return false;
                 }
                 return true;
@@ -684,7 +685,7 @@ QJsonObject SessionPool::exchange(const QString& program, const QString& method,
                 {"nonce", worker->nonce},
                 {"seq", double(seq)}}).toJson(QJsonDocument::Compact) + '\n';
             if (worker->process.write(resultAck, 5000) != resultAck.size()) {
-                error = {policy.unknownCode, policy.missingMessage, {{"reason", "result_ack_write"}}};
+                error = recoveryError(policy.unknownCode, policy.missingMessage, policy.nextStep, {{"reason", "result_ack_write"}});
                 return false;
             }
             return true;
@@ -744,18 +745,18 @@ QJsonObject SessionPool::exchange(const QString& program, const QString& method,
             if (failed || idle) break;
 
             if (!activated && requestClock.elapsed() > activationLimit) {
-                error = {policy.unknownCode, policy.stalledMessage, {{"reason", "activation_timeout"}}};
+                error = recoveryError(policy.unknownCode, policy.stalledMessage, policy.nextStep, {{"reason", "activation_timeout"}});
                 failed = true;
                 break;
             }
             if ((cancelSent && cancelClock.elapsed() > cancelGraceLimit) ||
                 (!got && silence.elapsed() > silenceLimit)) {
-                error = {policy.unknownCode, policy.stalledMessage, {{"reason", cancelSent ? "cancelled" : "deadline"}}};
+                error = recoveryError(policy.unknownCode, policy.stalledMessage, policy.nextStep, {{"reason", cancelSent ? "cancelled" : "deadline"}});
                 failed = true;
                 break;
             }
             if (got && !idle && idleClock.elapsed() > idleConfirmLimit) {
-                error = {policy.unknownCode, policy.stalledMessage, {{"reason", "idle_timeout"}}};
+                error = recoveryError(policy.unknownCode, policy.stalledMessage, policy.nextStep, {{"reason", "idle_timeout"}});
                 failed = true;
                 break;
             }
@@ -788,8 +789,7 @@ QJsonObject SessionPool::exchange(const QString& program, const QString& method,
             if (canRetry) continue;
             params = {};
             if (!error) {
-                error = {policy.unknownCode, policy.missingMessage,
-                         got ? QJsonObject{{"reason", "no_idle"}} : QJsonObject{}};
+                error = recoveryError(policy.unknownCode, policy.missingMessage, policy.nextStep, got ? QJsonObject{{"reason", "no_idle"}} : QJsonObject{});
             }
             if (policy.reclassifyOnError && uncertain) *uncertain = policy.mutation;
             return {};
@@ -818,7 +818,7 @@ QJsonObject SessionPool::exchange(const QString& program, const QString& method,
     }
 
     params = {};
-    if (!error) error = {policy.unknownCode, policy.missingMessage, {}};
+    if (!error) error = recoveryError(policy.unknownCode, policy.missingMessage, policy.nextStep, {});
     if (policy.reclassifyOnError && uncertain) *uncertain = policy.mutation;
     return {};
 }

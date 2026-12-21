@@ -380,9 +380,9 @@ private slots:
   auto readOnly=options();readOnly.access.readOnly=[](const QString&){return true;};
   auto unwritable=options();unwritable.access.writable=[](const QString&){return false;};
   const QList<std::pair<InstallOptions,QString>> refusals{
-   {otherOwner,"The AppImage belongs to another user, so put.gd won't replace it"},
-   {readOnly,"The AppImage's folder is on a read-only file system"},
-   {unwritable,"put.gd can't write to the AppImage's folder"}};
+   {otherOwner,"The AppImage belongs to another user, so put.gd won't replace it."},
+   {readOnly,"The AppImage's folder is on a read-only file system."},
+   {unwritable,"put.gd can't write to the AppImage's folder."}};
   for(const auto& [refused,message]:refusals) {
    QList<QJsonObject> progress;Error error;
    installUpdate(build(),refused,[&](const QJsonObject& line){progress.append(line);},error);
@@ -398,7 +398,7 @@ private slots:
   QVERIFY(QFile::setPermissions(images,QFile::ReadOwner|QFile::ExeOwner));
   const auto restore=qScopeGuard([&]{QFile::setPermissions(images,QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);});
   Error error;installUpdate(build(),options(),{},error);
-  QCOMPARE(error.code,QString("update_image_not_writable"));QCOMPARE(error.message,QString("put.gd can't write to the AppImage's folder"));
+  QCOMPARE(error.code,QString("update_image_not_writable"));QCOMPARE(error.message,QString("put.gd can't write to the AppImage's folder."));
   QCOMPARE(read(image()),old_);QVERIFY(leftovers().isEmpty());
  }
  void aFeedThatDisagreesWithSha256SumsIsRefusedBeforeDownloading(){

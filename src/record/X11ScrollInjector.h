@@ -1,5 +1,6 @@
 #pragma once
 #include "ScrollInjector.h"
+#include "ScrollPointerHistory.h"
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -18,6 +19,7 @@ public:
     QString name() const override { return QStringLiteral("xtest"); }
     QString unavailableReason() const override { return reason_; }
     void setArea(const QRect& desktop, const QSize& frame) override;
+    void beginPointerRun() override { run_.resume(); }
     bool movePointer(QPoint streamPixel) override;
     bool scroll(int units) override;
     void restorePointer() override;
@@ -43,6 +45,7 @@ private:
     QString reason_;
     std::mutex mutex_;
     QRect area_;
+    ScrollPointerRun run_;
     bool saved_ = false, placed_ = false, taken_ = false;
     int savedX_ = 0, savedY_ = 0, placedX_ = 0, placedY_ = 0;
     // Under mutex_: the pointer is not where movePointer left it.

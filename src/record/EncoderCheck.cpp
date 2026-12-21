@@ -135,7 +135,7 @@ QStringList usableExportEncoders(const QStringList& names, QJsonObject& failures
 }
 bool h264DecoderUsable(QString& decoder, QString& failure) {
     const AVCodec* codec = avcodec_find_decoder(AV_CODEC_ID_H264);
-    if (!codec) { failure = putgd::strings::record::encoder_check::ffmpeg_has_no_h_264(); return false; }
+    if (!codec) { failure = putgd::strings::record::encoder_check::decoder_missing(); return false; }
     decoder = QString::fromUtf8(codec->name);
     AVCodecContext* c = avcodec_alloc_context3(codec);
     const int rc = avcodec_open2(c, codec, nullptr);
@@ -158,6 +158,6 @@ QString h264Hint(const QString& reason) {
             : putgd::strings::record::encoder_check::install_an_h_264_encoder();
     return reason == "h264_decoder_unusable"
         ? putgd::strings::record::encoder_check::install_an_ffmpeg_build_with()
-        : putgd::strings::record::encoder_check::install_a_gstreamer_h_264();
+        : putgd::strings::record::encoder_check::encoder_packages();
 }
 }

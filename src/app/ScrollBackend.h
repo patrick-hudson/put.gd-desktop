@@ -40,7 +40,7 @@ public:
     // Unsolicited events, each {"id", "event", ...}:
     //   selected  {rect: [x, y, w, h]}                    the user finished the drag
     //   progress  {state: "waiting"|"following"|"lost"|"scrollingToTop"|"autoScrolling"|"paused"|"resuming",
-    //              driver: "user"|"putgd", paused, pausedBy?: "pointer"|"scrolled"|"lost"|"no_movement",
+    //              driver: "user"|"putgd", paused, pausedBy?: "pointer"|"pointer_unavailable"|"scrolled"|"lost"|"no_movement",
     //              height, placed, skipped, steps, pixelsPerNotch}
     //             driver: who turns the page now (#1515); paused: auto-scroll
     //             handed the wheel back by itself, pausedBy why (#1514).

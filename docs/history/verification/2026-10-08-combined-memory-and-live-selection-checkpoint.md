@@ -17,7 +17,7 @@ The isolated fixed IPC source measured 46.020 MiB against a paired 52.012 MiB
 reference over five minutes. The committed combined
 source measured 46.188 MiB over another 300 seconds at 0.00666% of one core,
 without operations or owned window activation. Full identities are recorded
-in [the IPC evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-local-ipc.json). Keep the
+in [the IPC evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-local-ipc.json). Keep the
 40 MiB target, post-S3/populated-history memory and full desktop acceptance open.
 The temporary region trace still fails the unchanged 150 ms warm p95 gate at
 160.004 ms; it points to journal initialization overlapping a prior cancellation

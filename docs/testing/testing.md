@@ -97,7 +97,7 @@ python3 tests/performance/bench_idle.py \
 ```
 
 Retained comparisons are exported in
-[the structured memory record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-resident-memory.json), including
+[the structured memory record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-resident-memory.json), including
 failed candidates, workload parameters, binary/harness hashes and measured page
 attribution. Replay with a fresh output directory on the same physical session;
 do not substitute a shorter run or a hosted CI measurement. Raw local logs remain
@@ -183,8 +183,23 @@ preset alone runs only the core contracts the per-pull-request job runs. Both pr
 with its reason.
 Keep separate JUnit/logs per attempt; a prior failure remains evidence even when
 the final source passes. Native UI witnesses and the exact controlled inputs are
-recorded in [the settings-refinement evidence](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-settings-refinement.json); offscreen results establish no
+recorded in [the settings-refinement evidence](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-settings-refinement.json); offscreen results establish no
 compositor certification.
+
+### History details during refresh
+
+In `gui_history_view`, `copyLinkKeepsDetailsWhileRefreshing` (#2691) pauses
+the detail request after **Copy link**. It checks that the link, button and
+preview stay visible, then changes the stored URL and checks that the reply
+updates the same selection.
+
+For a desktop check, select an uploaded test image in History's list view.
+Wait for the preview, then click **Copy link** several times. Inspect the
+frames between the click and the reply. The link and actions should stay in
+place throughout. In a narrow window, open **Advanced file details**, scroll
+down and trigger a background update for the same file. Check that the
+preview size and scroll position stay steady when the content is unchanged.
+Switch to a different image and verify that its own preview and link appear.
 
 ### Settings GUI area suites
 
@@ -457,6 +472,20 @@ surface asks them:
   `43b-review-upload-limit-none` and `43c-review-upload-limit-none-light` (an exact export refused
   with nowhere else to go, Upload off).
 
+## Sensitive text in operation details
+
+`sensitive_check_integration` scans the operation returned by Inspect for fragments of
+the synthetic card number and key. A random preview filename can contain the same
+digits ([#1889](https://github.com/putgd/put.gd-desktop/issues/1889)).
+The check sets aside a preview path only when it exactly matches
+`data/previews/<id>.png` under the fixture directory and the journal gives that item
+a valid v4 UUID for its artifact ID.
+
+The regression uses the real preview writer with a fixed UUID containing `4111`.
+It also checks that another UUID containing those digits, a key fragment in the
+filename and text hidden behind a `..` path segment all trigger the scan. Compare
+the path as written. Cleaning it first can erase the very text the test looks for.
+
 ## Scrolling capture suites
 
 A wrong stitch looks like a valid image, and the feature sends input to a live desktop, so
@@ -466,7 +495,7 @@ design is in [scrolling capture](../design/scroll-capture.md).
 - `scroll_tracker_contract` (`tests/unit/test_scroll_tracker.cpp`, on scenes of
   `tests/fixtures/ScrollSynthetic.*`; no display): the matching engine. A frame placed at another
   offset than the page's own, a pinned part in the image more than once, a row lost or doubled at a
-  seam ([#1527](https://github.com/patrick-hudson/put.gd-desktop/pull/1527)); a page's last lines above
+  seam ([#1527](https://github.com/putgd/put.gd-desktop/pull/1527)); a page's last lines above
   a blank tail under a header and a footer placed where the page is, never unmatched.
 - `scroll_session_contract` (`tests/unit/test_scroll_session.cpp`, on the synthetic application in
   `tests/fixtures/ScrollSynthetic.*`, with the helper's spool file; no display): the session loop. A

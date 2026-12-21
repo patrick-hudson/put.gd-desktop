@@ -134,13 +134,13 @@ int runPageJob(const QJsonObject& request,const QString& passphrase) {
   inputs.append({entry.value("path").toString(),entry.value("sha256").toString(),item.name,item.size});sizes.append(item.size);
  }
  const qint64 total=pageBundleBytes(manifestBytes.size(),sizes);
- if(total>pageLimit)return refuse({"page_too_large",putgd::strings::encrypt::encrypt_job_main::page_holds_more_than_64(),{{"contentBytes",double(total)},{"limitBytes",double(pageLimit)}}});
+ if(total>pageLimit)return refuse({"page_too_large",putgd::strings::encrypt::encrypt_job_main::page_size_limit(),{{"contentBytes",double(total)},{"limitBytes",double(pageLimit)}}});
  QByteArray key;
  const auto wipeKey=qScopeGuard([&key]{if(!key.isEmpty())OPENSSL_cleanse(key.data(),size_t(key.size()));});
  if(encrypting){key=randomKey();if(key.isEmpty())return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::couldnt_make_a_key(),{}});}
  Output bundle,page;
  if(!create(bundle.file,request.value("bundle").toString()))return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::couldnt_open_the_file_the(),{}});
- if(!create(page.file,request.value("page").toString()))return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::couldnt_open_the_file_the_2(),{}});
+ if(!create(page.file,request.value("page").toString()))return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::page_open_failed(),{}});
  const Meta meta{pageMetaName(title),QString::fromLatin1(pageType),total};
  const auto form=encrypting?PageForm::Inline:PageForm::Plain;
  const auto prefix=pagePrefix(form),suffix=pageSuffix(),open=dataOpen(form);
@@ -199,12 +199,12 @@ int runEncryptJob() {
  auto key=randomKey();if(key.isEmpty())return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::couldnt_make_a_key(),{}});
  const auto wipeKey=qScopeGuard([&key]{OPENSSL_cleanse(key.data(),size_t(key.size()));});
  const Meta meta{request["name"].toString(),request["type"].toString(),bytes};
- Output page;if(!create(page.file,request["page"].toString()))return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::couldnt_open_the_file_the_3(),{}});
+ Output page;if(!create(page.file,request["page"].toString()))return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::encrypted_page_open_failed(),{}});
  const auto prefix=pagePrefix(split),suffix=pageSuffix(),open=dataOpen(split,request["bin"].toString());
  page.write(prefix.constData(),prefix.size());page.write(open.constData(),open.size());
  QJsonObject result{{"ok",true}};
  if(split) {
-  Output data;if(!create(data.file,request["data"].toString()))return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::couldnt_open_the_file_the_4(),{}});
+  Output data;if(!create(data.file,request["data"].toString()))return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::encrypted_data_open_failed(),{}});
   if(auto e=encrypt(source,meta,key,passphrase,[&data](const char* d,qint64 n){return data.write(d,n);}))return refuse(e);
   if(!data.ok||!data.file.flush()||::fsync(data.file.handle())!=0)return refuse({"encrypt_failed",putgd::strings::encrypt::encrypt_job_main::couldnt_write_the_encrypted_data(),{}});
   result["data"]=data.result();

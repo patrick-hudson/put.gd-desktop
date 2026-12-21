@@ -21,6 +21,7 @@ const char* toString(HandBack h) {
     switch (h) {
         case HandBack::None: return "";
         case HandBack::Pointer: return "pointer";
+        case HandBack::PointerUnavailable: return "pointer_unavailable";
         case HandBack::Scrolled: return "scrolled";
         case HandBack::Lost: return "lost";
         case HandBack::NoMovement: return "no_movement";
@@ -326,12 +327,9 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
             // Done on the way to the top: the image is the screen as it is now,
             // from a fresh frame as at every other end; the last one the
             // stream sent only if none comes (CodeRabbit on #1536).
+            takeScreenAtDone();
             if (phase_ == Phase::ToTop) {
-                if (opts_.freshAtDoneMs > 0 && !source_.lost())
-                    if (auto fresh = source_.freshFrame(opts_.freshAtDoneMs)) feed(*fresh);
                 endToTop(false, putgd::strings::record::scroll_session::the_capture_was_finished_on().toStdString());
-            } else {
-                takeScreenAtDone();
             }
             return done(SessionEnd::Finished);
         }
@@ -374,12 +372,19 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
 // missed those rows; a fresh frame (the stream linked again, or the next grab)
 // brings them.
 void ScrollSession::takeScreenAtDone() {
-    if (opts_.freshAtDoneMs <= 0 || source_.lost() || tracker_->totals().placed == 0) return;
+    const bool toTop = phase_ == Phase::ToTop;
+    if (opts_.freshAtDoneMs <= 0 || source_.lost() || (!toTop && tracker_->totals().placed == 0)) return;
+    // Done can interrupt the return with the pointer still over the page.
+    // Keep queued visit frames out. Only the new grab can bypass the blind
+    // interval, with the pointer confirmed outside on both sides of it.
+    const bool check = opts_.pointerOffPage && blindUntil_ >= clock_.nowMs();
+    if (check && !opts_.pointerOffPage()) return;
     const long long before = tracker_->height();
     auto fresh = source_.freshFrame(opts_.freshAtDoneMs);
-    if (!fresh) return;
+    if (!fresh || (check && !opts_.pointerOffPage())) return;
+    if (check) blindUntil_ = -1;
     feed(*fresh);
-    stats_.rowsAtDone = tracker_->height() - before;
+    if (!toTop) stats_.rowsAtDone = tracker_->height() - before;
 }
 
 void ScrollSession::finishTracker() {
@@ -417,7 +422,10 @@ void ScrollSession::feed(const RunFrame& frame) {
     if (firstFrameAt_ < 0) firstFrameAt_ = frame.timestampMs;
     stats_.readMs = frame.timestampMs - firstFrameAt_;
     // A visit's frames show the painted pointer over the page.
-    if (blindUntil_ >= 0 && frame.timestampMs <= blindUntil_ && tracker_->totals().placed > 0) return;
+    // On the way up the clean screen lives in lastPixels_ until the
+    // tracker starts, so there may be no placed rows yet.
+    if (blindUntil_ >= 0 && frame.timestampMs <= blindUntil_ &&
+        (tracker_->totals().placed > 0 || (phase_ == Phase::ToTop && !lastPixels_.empty()))) return;
     width_ = view.width;
     height_ = view.height;
     if (phase_ == Phase::ToTop) {
@@ -738,7 +746,7 @@ void ScrollSession::startAuto() {
 
 void ScrollSession::handBack(HandBack why) {
     if (!auto_) return;
-    if (phase_ == Phase::ToTop) endToTop(false, why == HandBack::Pointer ? putgd::strings::record::scroll_session::the_way_to_the_top().toStdString() : putgd::strings::record::scroll_session::the_way_to_the_top_2().toStdString());
+    if (phase_ == Phase::ToTop) endToTop(false, why == HandBack::Pointer ? putgd::strings::record::scroll_session::the_way_to_the_top().toStdString() : putgd::strings::record::scroll_session::top_interrupted().toStdString());
     auto_ = false;
     phase_ = Phase::Off;
     pausedBy_ = why;
@@ -759,6 +767,10 @@ int ScrollSession::planNotches() const {
     int n = int(std::floor(height_ * opts_.stepFraction / stats_.pxPerNotch));
     n = std::clamp(n, 1, opts_.maxNotches);
     if (stepCap_ > 0) n = std::min(n, stepCap_);
+    // A late paint can hide the whole step when it moves one period.
+    // Shorten only if the smaller step breaks that exact repeat (#1547).
+    if (n > 1 && tracker_->repeatsAt(int(std::lround(n * stats_.pxPerNotch))) &&
+        !tracker_->repeatsAt(int(std::lround(stats_.pxPerNotch)))) return 1;
     return n;
 }
 
@@ -770,6 +782,47 @@ bool ScrollSession::injected(bool sent) {
         stats_.lastError = putgd::strings::record::scroll_session::the_desktop_refused_the_scroll().toStdString();
     }
     return false;
+}
+
+// Motion inside the wheel opening goes to the page. Recheck at the last
+// completed placement before the next action. A sample says nothing about
+// motion after it was taken.
+bool ScrollSession::pointerStillHere(WheelStage stage) {
+    const auto interrupted = [&] {
+        return stopping() || !auto_ || (opts_.request && opts_.request().first != seenSerial_);
+    };
+    if (interrupted()) return false;
+    const auto reply = std::make_shared<std::atomic<PointerCheck>>(PointerCheck::Pending);
+    // The guest took up to 116 ms. Bound the wait even if the GUI or IPC stalls.
+    const auto began = clock_.nowMs();
+    const auto deadline = began + 250;
+    opts_.checkPointer(reply);
+    for (;;) {
+        // Observe the reply before the flags that may have caused it. A
+        // cancelled request is not evidence of motion or lost IPC.
+        const auto status = reply->load();
+        const auto left = deadline - clock_.nowMs();
+        const bool moved = pausedNow() || status == PointerCheck::Moved;
+        if (interrupted()) return false;
+        if (moved) { handBack(HandBack::Pointer); return false; }
+        // A clear reply on the last tick is usable, one after it is not.
+        if (status == PointerCheck::Unavailable || left < 0 ||
+            (left == 0 && status == PointerCheck::Pending)) {
+            const bool taken = pausedNow();
+            if (!interrupted()) handBack(taken ? HandBack::Pointer : HandBack::PointerUnavailable);
+            return false;
+        }
+        if (status == PointerCheck::Clear) {
+            if (stage == WheelStage::AfterSend) return !interrupted();
+            // The page has not received the wheel yet. Do not spend its
+            // response budget waiting for the compositor.
+            const auto waited = clock_.nowMs() - began;
+            if (stepSentAt_ >= 0) stepSentAt_ += waited;
+            if (toTopSent_ >= 0) toTopSent_ += waited;
+            return !interrupted();
+        }
+        if (!pump(int(std::min<int64_t>(left, 5)))) return false;
+    }
 }
 
 // One wheel step with the pointer's visit (#1514): in beside the wheel point,
@@ -796,27 +849,37 @@ RunPoint ScrollSession::besidePoint(RunPoint at, int width) {
 bool ScrollSession::visit(int notches) {
     const RunPoint at = wheelPoint();
     const RunPoint beside = besidePoint(at, frameW_);
+    std::optional<RunPoint> returnTo = away_;
+    if (opts_.pointer && opts_.restForVisit) {
+        if (const auto near = opts_.restForVisit(at)) returnTo = near;
+    }
     const auto leave = [&] {
-        if (opts_.pointer && away_ && !pausedNow()) injector_.movePointer(away_->x, away_->y);
-        if (opts_.blindVisits) blindUntil_ = clock_.nowMs() + 60;
+        if (opts_.pointer && returnTo && !pausedNow()) injector_.movePointer(returnTo->x, returnTo->y);
     };
     // Every way out of a visit ends the blind interval, also one that sends
     // nothing more (a pause by the mouse, a refused injection): frames after
     // it are the page's again (CodeRabbit on #1528).
-    const auto cutShort = [&] {
-        if (opts_.blindVisits) blindUntil_ = clock_.nowMs() + 60;
-        return false;
+    const auto finishVisit = [&](bool sent) {
+        if (opts_.blindVisits)
+            blindUntil_ = opts_.pointerOffPage && stopping() ? INT64_MAX : clock_.nowMs() + 60;
+        return sent;
     };
     if (opts_.blindVisits) blindUntil_ = INT64_MAX;
     if (opts_.pointer) {
-        if (!injected(injector_.movePointer(beside.x, beside.y))) return cutShort();
+        if (!injected(injector_.movePointer(beside.x, beside.y))) return finishVisit(false);
         pump(opts_.pointerSettleMs);
-        if (!auto_ || stopping()) { leave(); return false; }
-        if (pausedNow()) { handBack(HandBack::Pointer); return cutShort(); }
-        if (!injected(injector_.movePointer(at.x, at.y))) return cutShort();
+        if (opts_.checkPointer) {
+            if (!pointerStillHere(WheelStage::BeforeSend) || stopping()) return finishVisit(false);
+        } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
+        if (pausedNow()) { handBack(HandBack::Pointer); return finishVisit(false); }
+        if (!injected(injector_.movePointer(at.x, at.y))) return finishVisit(false);
     }
-    if (!auto_ || stopping()) { leave(); return false; }
-    if (!injected(injector_.scroll(notches))) return cutShort();
+    // The placement itself can take a compositor round trip. The earlier
+    // observation beside the point no longer authorizes a wheel event.
+    if (opts_.pointer && opts_.checkPointer) {
+        if (!pointerStillHere(WheelStage::BeforeSend) || stopping()) return finishVisit(false);
+    } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
+    if (!injected(injector_.scroll(notches))) return finishVisit(false);
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
     // at the distance measured then, less any notches already placed.
@@ -826,9 +889,14 @@ bool ScrollSession::visit(int notches) {
     ++stats_.steps;
     stats_.notches += std::abs(notches);
     if (opts_.onStep) opts_.onStep(notches, at);
-    if (opts_.pointer && away_) pump(opts_.leaveDelayMs);
-    leave();
-    return true;
+    if (opts_.pointer && returnTo) {
+        pump(opts_.leaveDelayMs);
+        // The page already owns this step. If the user moved during delivery,
+        // leave the pointer with them and keep the step in the accounting.
+        if (opts_.checkPointer && !pointerStillHere(WheelStage::AfterSend)) return finishVisit(true);
+        leave();
+    }
+    return finishVisit(true);
 }
 
 void ScrollSession::autoTick() {
@@ -1246,7 +1314,7 @@ void ScrollSession::toTopTick() {
         }
         // Twice still: the screen itself must agree, not only the stream.
         auto fresh = source_.freshFrame(2000);
-        if (!fresh) { endToTop(false, putgd::strings::record::scroll_session::the_frame_source_gave_no_2().toStdString()); return; }
+        if (!fresh) { endToTop(false, putgd::strings::record::scroll_session::top_frame_stale().toStdString()); return; }
         feed(*fresh);
         if (phase_ != Phase::ToTop) return;
         const bool freshMoved = differingRows(digest_, checkDigest_, &toTopAnim_) > samePictureRows ||

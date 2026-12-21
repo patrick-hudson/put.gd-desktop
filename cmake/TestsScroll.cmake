@@ -3,8 +3,18 @@ if(BUILD_TESTING)
   add_executable(test_scroll_tracker tests/unit/test_scroll_tracker.cpp src/core/ScrollTracker.cpp src/record/ScrollSession.cpp)
   target_include_directories(test_scroll_tracker PRIVATE src)
   target_link_libraries(test_scroll_tracker PRIVATE putgd_build_options putgd_strings)
-  add_test(NAME scroll_tracker_contract COMMAND test_scroll_tracker)
-  set_tests_properties(scroll_tracker_contract PROPERTIES TIMEOUT 60)
+  # Independent processes let CTest spread these CPU-bound cases across its workers.
+  foreach(group kwin redraw sidebars loss tables snapping stripes controls aliases)
+    set(tracker_test scroll_tracker_contract_${group})
+    add_test(NAME ${tracker_test} COMMAND test_scroll_tracker ${group})
+    set_tests_properties(${tracker_test} PROPERTIES TIMEOUT 360 RESOURCE_GROUPS "cpu:1")
+    list(APPEND PUTGD_SCROLL_TRACKER_TESTS ${tracker_test})
+  endforeach()
+  # #2708: scroll.inspect's Auto-scroll state from start to Stop, against a fake backend.
+  add_executable(test_scroll_capture_service tests/integration/test_scroll_capture_service.cpp)
+  target_include_directories(test_scroll_capture_service PRIVATE src tests)
+  target_link_libraries(test_scroll_capture_service PRIVATE putgd_app Qt6::Test)
+  add_test(NAME scroll_capture_service_integration COMMAND test_scroll_capture_service)
 endif()
 
 # The real helper session on a private Xvfb display against the fixture

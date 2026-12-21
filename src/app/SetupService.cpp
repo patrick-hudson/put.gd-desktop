@@ -1,4 +1,8 @@
 #include "SetupService.h"
+#include "ShortenerClient.h"
+#include "core/Shorteners.h"
+#include "putgd/strings/core.h"
+#include <QThreadPool>
 #include "core/DestinationCheck.h"
 #include "core/EncryptJob.h"
 #include <QJsonArray>
@@ -30,6 +34,14 @@ bool validInput(const QString& kind,const QJsonObject& input) {
  if(kind=="storeSharePassword")return input.size()==2&&input["password"].isString()&&input["password"].toString().size()<=4096&&input["reference"].isString()&&!input["reference"].toString().isEmpty()&&input["reference"].toString().size()<=256;
  // #2079: a destination's Encrypted links passphrase, one line of 1 to 1024 bytes.
  if(kind=="storeEncryptPassphrase")return input.size()==1&&input["passphrase"].isString()&&!input["passphrase"].toString().isEmpty()&&input["passphrase"].toString().normalized(QString::NormalizationForm_C).toUtf8().size()<=1024&&!input["passphrase"].toString().contains('\n')&&!input["passphrase"].toString().contains('\r');
+ if(kind=="testShortener"&&!input.isEmpty()) {
+  const auto def=input["definition"].toObject();
+  if(!shorteners::valid(def))return false;
+  if(!input.contains("token"))return input.size()==1;
+  return input.size()==2&&shorteners::service(def["service"].toString())->auth!=shorteners::Auth::None&&
+      validInput("storeShortenerKey",{{"token",input["token"]}});
+ }
+ if(kind=="storeShortenerKey")return input.size()==1&&shorteners::validKey(input["token"].toString());
  if(kind!="storeCredentials")return input.isEmpty();
  // Named values of a custom HTTP uploader: {"values":{key:value}}; the provider checks them.
  if(input.size()==1&&input.contains("values")) {
@@ -49,6 +61,7 @@ bool validInput(const QString& kind,const QJsonObject& input) {
 // (which binds a hand-stored Nextcloud app password first) use the same credential: one at a time
 // per destination (#1872).
 QString activeKey(const QString& profileId,const QString& kind) {
+ if(kind.endsWith("Shortener")||kind=="storeShortenerKey")return "shortener:"+profileId;
  // #2079: storing and unlocking one Encrypted links passphrase run one at a time, as for a keychain entry.
  if(kind=="storeEncryptPassphrase"||kind=="unlockEncryptPassphrase")return profileId+"/encryptPassphrase";
  return profileId+"/"+(QStringList{"connectAccount","signOut","storeCredentials","inspectAccount","testDestination"}.contains(kind)?QStringLiteral("account"):kind);
@@ -69,21 +82,49 @@ bool SetupService::usesCredentialStore(const QJsonObject& profile) const {
 SetupService::SetupService(SettingsService& settings,CredentialStore& credentials,DestinationTester tester,QObject* parent)
  :QObject(parent),settings_(settings),credentials_(credentials),tester_(std::move(tester)),completion_(std::make_shared<CompletionContext>()) {
  completion_->owner=this;
+ // When a server is removed or replaced, retire just its own key. Renames keep it.
+ connect(&settings_,&SettingsService::accepted,this,[this,previous=settings_.document()["shorteners"].toArray()]() mutable {
+  const auto current=settings_.document();
+  for(const auto& value:previous) {
+   const auto def=value.toObject();
+   const auto id=def["id"].toString();
+   const auto replacement=shorteners::find(current,id);
+   if(def!=replacement)shortenerStates_.remove(id);
+   const auto* service=shorteners::service(def["service"].toString());
+   if(service&&service->auth!=shorteners::Auth::None&&shorteners::reference(def)!=shorteners::reference(replacement))
+    credentials_.erase("shortener:"+id,shorteners::reference(def),[](Error){});
+  }
+  previous=current["shorteners"].toArray();
+ });
 }
 SetupService::~SetupService() {
  std::lock_guard lock(completion_->mutex);completion_->owner=nullptr;
 }
 void SetupService::start(const QString& kind,const QString& profileId,const QString& expectedRevision,const QJsonObject& input,JsonReply reply) {
- if(!QStringList{"storeCredentials","unlockCredentials","testDestination","connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey","storeEncryptPassphrase","unlockEncryptPassphrase"}.contains(kind)||!validInput(kind,input)) {reply(invalid(),{});return;}
+ if(kind=="testShortener"&&shorteners::retiredHost(input["definition"].toObject())){
+  reply({"invalid_request",strings::core::shorteners::retired_host(),{}},{});return;
+ }
+ if(!QStringList{"storeCredentials","unlockCredentials","testDestination","connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey","storeEncryptPassphrase","unlockEncryptPassphrase","storeShortenerKey","unlockShortener","testShortener"}.contains(kind)||!validInput(kind,input)) {reply(invalid(),{});return;}
  const auto metadata=settings_.metadata();
  if(expectedRevision!=settings_.revision()||expectedRevision!=metadata["observedRevision"].toString()) {
   reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_save_reload(),{}},{});return;
  }
- if(!metadata["validation"].toObject()["ok"].toBool()) {
+ // A first-run draft can be checked before Settings has created config.json.
+ const bool draft=kind=="testShortener"&&input.contains("definition");
+ const auto validation=metadata["validation"].toObject();
+ const bool firstDraft=draft&&validation["error"].toObject()["code"]=="config_missing";
+ if(!validation["ok"].toBool()&&!firstDraft) {
   reply({"config_invalid",putgd::strings::resident::setup_service::fix_the_settings_error_before(),{}},{});return;
  }
+ const bool shortening=kind=="storeShortenerKey"||kind=="unlockShortener"||kind=="testShortener";
+ const auto saved=shortening&&!firstDraft?shorteners::find(settings_.document(),profileId):QJsonObject{};
+ const auto definition=draft?input["definition"].toObject():saved;
+ if(draft&&definition["id"]!=profileId){reply(invalid(),{});return;}
+ if(shortening&&(definition.isEmpty()||(kind!="testShortener"&&shorteners::service(definition["service"].toString())->auth==shorteners::Auth::None))) {
+  reply(invalid(),{});return;
+ }
  const auto profiles=settings_.snapshot().profiles;
- if(!profiles.contains(profileId)) {reply({"profile_not_found",putgd::strings::resident::setup_service::save_the_destination_first(),{}},{});return;}
+ if(!shortening&&!profiles.contains(profileId)) {reply({"profile_not_found",putgd::strings::resident::setup_service::save_the_destination_first(),{}},{});return;}
  const auto profile=profiles[profileId];const auto reference=profile["credentials"].toObject();
  if(kind=="createFolder"&&profile["provider"]!="sftp"&&input["name"].toString().size()>255){reply(invalid(),{});return;}
  if(kind=="signOut"&&profile["provider"]!="google-drive"&&profile["provider"]!="dropbox"&&!input.isEmpty()){reply({"invalid_request",putgd::strings::resident::setup_service::only_google_drive_dropbox_destinations(),{}},{});return;}
@@ -103,6 +144,7 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  const bool storedBefore=kind=="storeCredentials"&&!entry.isEmpty()&&status_&&status_->keychainSaved(reference["reference"].toString());
  const auto id=QUuid::createUuid().toString(QUuid::WithoutBraces);
  jobs_.insert(id,{{"setupId",id},{"kind",kind},{"profileId",profileId},{"state","running"},{"error",Error{}.toJson()}});
+ if(draft)jobs_[id]["draft"]=true;
  active_.insert(key);
  if(!entry.isEmpty()){active_.insert(entry);entrySlots_.insert(id,entry);}
  if(kind=="testDestination"&&status_)testStarts_.insert(id,{destinationcheck::fingerprint(profile),status_->credentialRevision(profileId)});
@@ -122,6 +164,25 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  if(!guarded)return;
  emit changed(id);
  if(!guarded)return;
+ if(shortening) {
+  const auto ref=shorteners::reference(definition);
+  const auto name="shortener:"+profileId;
+  if(kind=="testShortener"&&!draft)shortenerTests_.insert(id,definition);
+  if(kind=="storeShortenerKey") {
+   Credentials value;value.values.insert("token",input["token"].toString());
+   credentials_.save(name,ref,std::move(value),complete);
+  } else if(kind=="unlockShortener") credentials_.unlock(name,ref,complete);
+  else {
+   // Only an unchanged service and server may reuse a saved key. A typed key
+   // lives just for this check, never on the job or in the credential cache.
+   const auto token=input.contains("token")?input["token"].toString():
+       !saved.isEmpty()&&shorteners::reference(saved)==ref?shorteners::key(saved,credentials_):QString{};
+   QThreadPool::globalInstance()->start([definition,token,complete,flag=cancellations_.value(id)] {
+    complete(shorteners::request(definition,token,{},flag).error);
+   });
+  }
+  return;
+ }
  if((kind=="testDestination"&&providerSetup_)||QStringList{"connectAccount","inspectAccount","createFolder","storeSharePassword","signOut","trustHostKey"}.contains(kind)) {
   if(!providerSetup_){complete({"setup_unsupported",putgd::strings::resident::setup_service::account_setup_is_unavailable(),{}});return;}
   const Destination destination{profile["provider"].toString(),profileId,expectedRevision,profile["settings"].toObject(),reference};
@@ -222,8 +283,8 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
       complete({"credential_incomplete",dropbox
        ?putgd::strings::resident::setup_service::select_unlock_saved_credentials_first()
        :oauthProvider
-       ?putgd::strings::resident::setup_service::select_unlock_saved_credentials_first_2()
-       :putgd::strings::resident::setup_service::select_unlock_saved_credentials_first_3(),
+       ?putgd::strings::resident::setup_service::unlock_oauth_client()
+       :putgd::strings::resident::setup_service::unlock_password(),
        {{"missing",QJsonArray::fromStringList(untyped)}}});
       return;
      }
@@ -245,12 +306,28 @@ void SetupService::start(const QString& kind,const QString& profileId,const QStr
  else if(tester_)tester_(profileId,profile,complete);
  else complete({"test_unsupported",putgd::strings::resident::setup_service::resident_has_no_destination_test(),{}});
 }
+QJsonObject SetupService::shortenerStatus() const {
+ QJsonObject states;
+ for(const auto& value:settings_.document()["shorteners"].toArray()){
+  const auto def=value.toObject();
+  const auto id=def["id"].toString();
+  const auto* service=shorteners::service(def["service"].toString());
+  const bool locked=service&&service->auth!=shorteners::Auth::None&&shorteners::key(def,credentials_).isEmpty();
+  states[id]=locked?QStringLiteral("locked"):shortenerStates_.value(id,"untested");
+ }
+ return states;
+}
 QStringList SetupService::unlockSavedCredentials() {
  QStringList started;
  if(std::exchange(startupUnlockDone_,true))return started;
  const auto snapshot=settings_.snapshot();
  if(!snapshot.unlockCredentialsAtStartup||!settings_.metadata()["validation"].toObject()["ok"].toBool())return started;
  startupUnlocking_=true;
+ for(const auto& value:snapshot.document["shorteners"].toArray()){
+  const auto def=value.toObject();
+  if(shorteners::service(def["service"].toString())->auth!=shorteners::Auth::None&&shorteners::key(def,credentials_).isEmpty())
+   start("unlockShortener",def["id"].toString(),settings_.revision(),{},[&](Error error,QJsonObject result){if(!error)started.append(result["setupId"].toString());});
+ }
  for(auto it=snapshot.profiles.cbegin();it!=snapshot.profiles.cend();++it){
   // #2079: a Encrypted links passphrase saved to the keychain is read once at startup too.
   const auto encrypt=it.value()["encrypt"].toObject();const auto encryptReference=encrypt["passphraseCredentials"].toObject();
@@ -296,14 +373,14 @@ void SetupService::revealCredentialSecret(const QString& profileId,const QString
   reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_reload_before(),{}},{});return;
  }
  if(!metadata["validation"].toObject()["ok"].toBool()){
-  reply({"config_invalid",putgd::strings::resident::setup_service::fix_the_settings_error_before_2(),{}},{});return;
+  reply({"config_invalid",putgd::strings::resident::setup_service::view_credentials_invalid_settings(),{}},{});return;
  }
  const auto profiles=settings_.snapshot().profiles;
  if(!profiles.contains(profileId)){reply({"profile_not_found",putgd::strings::resident::setup_service::save_the_destination_before_showing(),{}},{});return;}
  const auto profile=profiles[profileId];
  if(profile["provider"]!="s3"&&profile["provider"]!="backblaze-b2"&&profile["provider"]!="cloudflare-r2"){reply({"setup_unsupported",putgd::strings::resident::setup_service::destination_has_no_stored_secret(),{}},{});return;}
  const auto cached=credentials_.cached(profileId,profile["credentials"].toObject());
- if(!cached){reply({"credential_setup_required",putgd::strings::resident::setup_service::select_unlock_saved_credentials_first_4(),{}},{});return;}
+ if(!cached){reply({"credential_setup_required",putgd::strings::resident::setup_service::unlock_before_save(),{}},{});return;}
  reply({},{{"secretKey",cached->secretKey}});
 }
 void SetupService::inspect(const QString& id,JsonReply reply) {
@@ -352,6 +429,13 @@ void SetupService::finish(const QString& id,Error error,QJsonObject result) {
  }
  cancellations_.remove(id);
  auto& record=*found;record.remove("event");record["result"]=result;record["state"]=error?"failed":"completed";record["error"]=error.toJson();
+ const auto shortenerId=record["profileId"].toString();
+ if(record["kind"]=="testShortener"){
+  const auto definition=shortenerTests_.take(id);
+  if(!definition.isEmpty()&&definition==shorteners::find(settings_.document(),shortenerId))
+   shortenerStates_[shortenerId]=error?"failed":"passed";
+ }
+ if(record["kind"]=="storeShortenerKey"&&!error)shortenerStates_.remove(shortenerId);
  active_.remove(activeKey(record["profileId"].toString(),record["kind"].toString()));
  if(const auto entry=entrySlots_.take(id);!entry.isEmpty()) {
   active_.remove(entry);

@@ -58,7 +58,7 @@ void EncryptedLinksPanel::build(QFormLayout* form,const Setting& setting) {
  store_=new QPushButton(putgd::strings::settings::encrypted_links_panel::save_passphrase(),holder);store_->setObjectName("encryptedLinksStorePassphrase");
  unlock_=new QPushButton(putgd::strings::settings::encrypted_links_panel::unlock_passphrase(),holder);unlock_->setObjectName("encryptedLinksUnlockPassphrase");
  line->addWidget(passphrase_,1);line->addWidget(store_);line->addWidget(unlock_);
- passphraseRow_=setting(form,putgd::strings::settings::encrypted_links_panel::passphrase_2(),holder,passHint);
+ passphraseRow_=setting(form,putgd::strings::settings::encrypted_links_panel::passphrase_label(),holder,passHint);
  stored_=new QLabel(parent);stored_->setObjectName("encryptedLinksPassphraseState");Ui::role(stored_,"muted");passphraseRow_->layout()->addWidget(stored_);
  connect(mode_,&QComboBox::activated,this,[this]{refresh();emit edited();});
  connect(store_,&QPushButton::clicked,this,[this]{const auto text=passphrase_->text();if(text.isEmpty())return;emit storePassphrase(text);});
@@ -116,15 +116,15 @@ void EncryptedLinksPanel::refresh() {
  // #2179: the check proves put.gd's viewer pages, plain or encrypted, which encrypted links and albums both open in,
  // so the lines speak of both (council 2026-12-02).
  QString text;
- if(!reason.isEmpty()){text=reason;if(mode()!="off")text+=QLatin1Char(' ')+putgd::strings::settings::encrypted_links_panel::fails_until_then();}
+ if(!reason.isEmpty()){text=reason;if(mode()!="off")text=strings::settings::notice::followed_by(text,putgd::strings::settings::encrypted_links_panel::fails_until_then());}
  else if(passed)text=putgd::strings::settings::encrypted_links_panel::test_upload_link_showed_destination();
  else if(testing_)text=putgd::strings::settings::encrypted_links_panel::testing_upload_link_how_put();
  else {
-  if(checkState_=="failed"||checkState_=="unsupported")text=(checkReason_.isEmpty()?putgd::strings::settings::encrypted_links_panel::destination_didnt_pass_the_check():checkReason_)+QLatin1Char(' ')+putgd::strings::settings::encrypted_links_panel::fix_then_test();
+  if(checkState_=="failed"||checkState_=="unsupported")text=strings::settings::notice::followed_by(checkReason_.isEmpty()?putgd::strings::settings::encrypted_links_panel::destination_didnt_pass_the_check():checkReason_,strings::settings::encrypted_links_panel::fix_then_test());
   else if(checkState_=="changed")text=putgd::strings::settings::encrypted_links_panel::needs_test_upload_link_again();
   else if(connectionPassed_)text=putgd::strings::settings::encrypted_links_panel::needs_one_more_test_upload();
   else text=putgd::strings::settings::encrypted_links_panel::needs_one_passed_test_upload();
-  if(mode()!="off")text+=QLatin1Char(' ')+putgd::strings::settings::encrypted_links_panel::fails_until_passes();
+  if(mode()!="off")text=strings::settings::notice::followed_by(text,putgd::strings::settings::encrypted_links_panel::fails_until_passes());
  }
  state_->setText(text);
  test_->setVisible(testOffered());test_->setEnabled(!testing_&&testStartable_);
@@ -166,7 +166,7 @@ bool EncryptedLinksPanel::drive(const QJsonObject& command,QString* refusal) {
  if(action=="test"){
   if(!testOffered()){*refusal=available()?putgd::strings::settings::encrypted_links_panel::test_upload_link_already_passed():state_->text();return false;}
   if(testing_){*refusal=putgd::strings::settings::encrypted_links_panel::test_upload_link_is_already();return false;}
-  if(!testStartable_){*refusal=putgd::strings::settings::encrypted_links_panel::wait_destination_setup_to_finish();return false;}
+  if(!testStartable_){*refusal=putgd::strings::settings::destination::setup_pending();return false;}
   test_->click();return true;
  }
  *refusal=putgd::strings::settings::encrypted_links_panel::action_is_inspect_mode_unlock();return false;

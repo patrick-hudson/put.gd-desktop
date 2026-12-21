@@ -209,8 +209,8 @@ Error measureAvSync(const QString& clip, QJsonObject& result, const QList<double
 Error writeAvMarker(const QString& path, int seconds, int audioDelayMs, int audioGapAtMs, int audioGapMs, bool moving) {
     constexpr int fps = 30, rate = 48000, width = 1280, height = 720, chunk = 1024;
     if (seconds < 2 || seconds > 600) return failed("invalid_request", putgd::strings::record::av_sync::the_marker_lasts_2_to());
-    if (audioDelayMs < 0 || audioDelayMs >= 1000) return failed("invalid_request", putgd::strings::record::av_sync::the_audio_delay_is_0());
-    if (audioGapMs < 0 || audioGapMs >= 1000) return failed("invalid_request", putgd::strings::record::av_sync::the_audio_gap_is_0());
+    if (audioDelayMs < 0 || audioDelayMs >= 1000) return failed("invalid_request", putgd::strings::record::av_sync::audio_delay_range());
+    if (audioGapMs < 0 || audioGapMs >= 1000) return failed("invalid_request", putgd::strings::record::av_sync::audio_gap_range());
     AVFormatContext* out = nullptr;
     if (avformat_alloc_output_context2(&out, nullptr, "matroska", QFile::encodeName(path).constData()) < 0 || !out) return failed("av_marker_io", putgd::strings::record::av_sync::cannot_create_the_marker_file());
     struct Closer { AVFormatContext*& f; ~Closer() { if (f && !(f->oformat->flags & AVFMT_NOFILE)) avio_closep(&f->pb); avformat_free_context(f); } } closer{out};
@@ -276,7 +276,7 @@ Error writeAvMarker(const QString& path, int seconds, int audioDelayMs, int audi
             av_frame_unref(frame);
             frame->format = AV_SAMPLE_FMT_S16; frame->sample_rate = rate; frame->nb_samples = count;
             AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO; av_channel_layout_copy(&frame->ch_layout, &stereo);
-            if (av_frame_get_buffer(frame, 0) < 0) return failed("av_marker_encoder", putgd::strings::record::av_sync::cannot_allocate_audio());
+            if (av_frame_get_buffer(frame, 0) < 0) return failed("av_marker_encoder", putgd::strings::record::failure::audio_allocation());
             auto* pcm = reinterpret_cast<int16_t*>(frame->data[0]);
             for (int i = 0; i < count; ++i) {
                 const qint64 n = samples + i;

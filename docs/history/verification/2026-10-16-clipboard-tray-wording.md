@@ -4,7 +4,7 @@
 
 ## Clipboard tray wording — 2026-10-16
 
-The [issue 36 receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-issue36-tray-label.md) records the exact
+The [issue 36 receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-issue36-tray-label.md) records the exact
 **Upload Clipboard** label, two passing tray suites, and a real Cinnamon menu
 selection with synthetic local-save and independent paste verification. Memory
 testing was waived by explicit user instruction for this string change. This

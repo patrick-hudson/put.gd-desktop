@@ -115,6 +115,6 @@ Error StorageLocations::journalLockBusy(const QString& code,const QString& lockP
 Error StorageLocations::journalLockFailure(const QLockFile& lock,const QString& code,const QString& lockPath,const QJsonObject& details) {
  if(lock.error()==QLockFile::LockFailedError)return journalLockBusy(code,lockPath,details);
  auto fields=details;fields["lockPath"]=QDir::toNativeSeparators(lockPath);
- return {"storage_unavailable",putgd::strings::resident::storage_locations::cannot_create_the_journal_lock(),fields};
+ return {"storage_unavailable",putgd::strings::resident::failure::journal_lock(),fields};
 }
 }

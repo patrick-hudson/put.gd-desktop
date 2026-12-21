@@ -4,7 +4,7 @@
 
 ## Native acceptance driver hardening (#495) — 2026-10-24
 
-The [follow-up record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-native-acceptance-drivers-495/README.md)
+The [follow-up record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-24-native-acceptance-drivers-495/README.md)
 retires unsafe recipes and records accepted `72afd00b` live/growth proof for
 [code PR #554](https://github.com/patrick-hudson/put.gd-desktop/pull/554).
 The later `61439983` delta has 39 passing tests and clear focused round-4

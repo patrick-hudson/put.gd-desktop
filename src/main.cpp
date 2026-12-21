@@ -5,6 +5,7 @@
 #include "core/HostEnvironment.h"
 #include "core/Log.h"
 #include "core/RunMarker.h"
+#include "core/Update.h"
 #include "storage/s3/S3Provider.h"
 #include "storage/s3/R2Provider.h"
 #include "storage/s3/R2Settings.h"
@@ -155,7 +156,7 @@ int activateResident(const QString& view,bool background,QJsonObject& replaced) 
    code=known.contains(error["code"].toString())?error["code"].toString():QStringLiteral("ui_activation_failed");
   }
  }
- if(code=="ui_incompatible")launcherError(putgd::strings::resident::main::launcher_error(code,putgd::strings::resident::main::ui_incompatible()));
+ if(code=="ui_incompatible")launcherError(putgd::strings::resident::main::launcher_error(code,putgd::strings::resident::failure::ui_version_mismatch()));
  else launcherError(putgd::strings::resident::main::launcher_error(code,putgd::strings::resident::main::window_not_confirmed()));
  return 1;
 }
@@ -385,6 +386,7 @@ int main(int argc,char* argv[]) {
  if(kde)kde->setShortcutStatePath(dataRoot+"/shortcut-state.json");
 #endif
  putgd::OperationService operations(dataRoot,settings,providers,*source);
+ operations.setShortenerCredentials(&credentials);
  operations.setLocations(locations.report);
  // The recording helper is probed lazily; a missing binary reports recording_helper_missing.
  auto recordingBackend=std::make_unique<putgd::RecordingHelperBackend>();
@@ -454,7 +456,6 @@ int main(int argc,char* argv[]) {
  qputenv("QT_FORCE_STDERR_LOGGING","1");
  const auto stateRoot=putgd::logging::stateRoot();
  putgd::logging::open(stateRoot+"/logs",{settings.snapshot().logDays,settings.snapshot().logBytes},"putgd");
- putgd::strings::logCatalogState();
  putgd::RunMarker::begin(stateRoot,putgd::buildVersion());
  // The crash handler (#124) writes this resident's record to running.crash;
  // the next start turns it into a log record. Modules loaded after startup
@@ -739,7 +740,7 @@ int main(int argc,char* argv[]) {
     if(!error&&(cancellation&&cancellation->load()))
      error={"cancelled",putgd::strings::resident::main::the_destination_test_was_cancelled(),{}};
     if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||!resumableOk))
-     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not_2(),{}};
+     error={"destination_test_incomplete",putgd::strings::resident::main::drive_test_warning(),{}};
     reply(error,result);
    });
    return;
@@ -817,7 +818,7 @@ int main(int argc,char* argv[]) {
     if(!error&&(cancellation&&cancellation->load()))
      error={"cancelled",putgd::strings::resident::main::the_destination_test_was_cancelled(),{}};
     if(!error&&(!result["publicReachable"].toBool()||!QStringList{"removed","missing"}.contains(result["cleanupStatus"].toString())||result["shareCleanupStatus"].toString()==QLatin1String("unconfirmed")))
-     error={"destination_test_incomplete",putgd::strings::resident::main::the_test_file_may_not_3(),{}};
+     error={"destination_test_incomplete",putgd::strings::resident::main::dropbox_test_warning(),{}};
     reply(error,result);
    });
    return;
@@ -858,7 +859,7 @@ int main(int argc,char* argv[]) {
   // The revision the request carries, as every other request does: workers refuse one without it.
   const auto destination=putgd::encryptCheckDestination(profileId,profile,settings.revision());
   if(!provider||!provider->capabilities(destination).encryptUnavailable.isEmpty()){
-   const auto reason=provider?provider->capabilities(destination).encryptUnavailable:putgd::strings::resident::main::destination_is_unavailable();
+   const auto reason=provider?provider->capabilities(destination).encryptUnavailable:putgd::strings::resident::failure::destination_unavailable();
    destinationStatus.encryptChecked(profileId,putgd::destinationcheck::fingerprint(profile),false,reason);
    done({{"state","unsupported"},{"reason",reason}});return;
   }
@@ -946,7 +947,7 @@ int main(int argc,char* argv[]) {
 #ifdef PUTGD_NATIVE_HYPRLAND
   if(hyprland){hyprland->setShortcutRecording(active,std::move(reply));return;}
 #endif
-  reply(active?putgd::Error{"shortcut_recording_unavailable",putgd::strings::resident::main::hotkey_recording_is_unavailable_in(),{}}:putgd::Error{});
+  reply(active?putgd::Error{"shortcut_recording_unavailable",putgd::strings::resident::failure::hotkeys_unavailable(),{}}:putgd::Error{});
  });
  QObject::connect(&ui,&putgd::UiProcessController::helperPidChanged,&app,[&](qint64 pid){source->setUiProcess(pid);if(!pid)operations.requestHeapReclamation();});
  const auto refreshSettingsDiagnostics=[&]{ui.invalidate();};
@@ -1127,7 +1128,13 @@ int main(int argc,char* argv[]) {
   const auto ticket=++*loginGeneration;
   const auto configRoot=QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
   const auto launcher=QFileInfo(QCoreApplication::applicationFilePath()).dir().filePath("putgd-launcher");
-  const auto executable=QFileInfo::exists(launcher)?launcher:QCoreApplication::applicationFilePath();
+  auto executable=QFileInfo::exists(launcher)?launcher:QCoreApplication::applicationFilePath();
+  // Follow the profile across upgrades. Only persist a PATH entry when it
+  // resolves to this build, never an unrelated launcher with the same name.
+  if(putgd::update::packageTarget()=="nix") {
+   const auto profile=QStandardPaths::findExecutable("putgd-launcher");
+   if(!profile.isEmpty()&&QFileInfo(profile).canonicalFilePath()==QFileInfo(launcher).canonicalFilePath())executable=profile;
+  }
   const auto enabled=settings.snapshot().launchAtLogin;
   operations.background([configRoot,dataRoot,executable,enabled,loginMutex,loginGeneration,ticket](putgd::Error& error){std::lock_guard lock(*loginMutex);if(ticket!=loginGeneration->load())return QJsonObject{};
    const auto stopped=putgd::LoginStartup::prepareMonitor(configRoot,dataRoot,executable,enabled);
@@ -1184,7 +1191,8 @@ int main(int argc,char* argv[]) {
  const auto commandLineGeneration=std::make_shared<std::atomic_ullong>(0);
  const auto configureCommandLineTools=[&] {
   const auto installation=putgd::host::installationClass();
-  if(installation=="system"&&QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath()!=QStringLiteral("/usr/bin/putgd"))return;
+  if(installation=="system"&&putgd::update::packageTarget()!="nix"&&
+     QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath()!=QStringLiteral("/usr/bin/putgd"))return;
   const auto ticket=++*commandLineGeneration;
   putgd::CommandLineToolsContext context;
   context.home=QDir::homePath();

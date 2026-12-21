@@ -147,14 +147,14 @@ Error HyprlandIpc::requestBlocking(const QString& text,QByteArray* reply,int tim
  while(written<out.size()){
   if(pollWithin(fd,POLLOUT,deadline)<=0)return unavailable(putgd::strings::platform::hyprland_ipc::hyprland_did_not_take_the(),text);
   const auto sent=::send(fd,out.constData()+written,size_t(out.size()-written),MSG_NOSIGNAL);
-  if(sent<0){if(errno==EINTR||errno==EAGAIN)continue;return unavailable(putgd::strings::platform::hyprland_ipc::hyprlands_ipc_socket_refused_the_2(),text);}
+  if(sent<0){if(errno==EINTR||errno==EAGAIN)continue;return unavailable(putgd::strings::platform::hyprland_ipc::ipc_request_refused(),text);}
   written+=sent;
  }
  ::shutdown(fd,SHUT_WR);
  for(;;){
   if(pollWithin(fd,POLLIN,deadline)<=0)return unavailable(putgd::strings::platform::hyprland_ipc::hyprland_did_not_answer_its(),text);
   char buffer[16384];const auto count=::recv(fd,buffer,sizeof buffer,0);
-  if(count<0){if(errno==EINTR||errno==EAGAIN)continue;return unavailable(putgd::strings::platform::hyprland_ipc::hyprlands_ipc_reply_failed_2(),text);}
+  if(count<0){if(errno==EINTR||errno==EAGAIN)continue;return unavailable(putgd::strings::platform::hyprland_ipc::ipc_reply_failed(),text);}
   if(count==0)break;
   in.append(buffer,count);if(in.size()>maximumReply)return unavailable(putgd::strings::platform::hyprland_ipc::hyprlands_ipc_reply_exceeded_the(),text);
  }

@@ -11,6 +11,7 @@ struct OperationItem {
  QString remoteStatus="not_requested";
  QString shareStatus="not_requested";
  QString shareIntent; // pending explicit create; inspection must not erase it
+ QJsonObject shortening; // Optional delivery result, separate from the provider receipt.
  QJsonObject shareIntentOptions; // non-secret options of that original intent
  Error error;
  QString phase;std::optional<UploadProgress> uploadProgress;

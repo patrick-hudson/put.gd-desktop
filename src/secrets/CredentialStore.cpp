@@ -93,6 +93,7 @@ CredentialStore::CredentialStore(QObject* parent) : QObject(parent) {}
 QString CredentialStore::cacheKey(const QString& profile, const QJsonObject& reference) {
     const auto mode = reference["mode"].toString();
     const auto name = reference["reference"].toString();
+    if (name.startsWith("putgd/shorteners/") != profile.startsWith("shortener:")) return {};
     if (mode == "keychain" && !name.isEmpty() && name.size() <= 256)
         return "keychain:" + name;
     if (mode == "session" && reference["reference"].isNull())
@@ -221,7 +222,7 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
                 lock.unlock();
-                reply({"credential_setup_required", putgd::strings::core::credential_store::these_credentials_were_removed_put_2(),
+                reply({"credential_setup_required", putgd::strings::core::credential_store::removed_while_saving(),
                        {{"durableWriteCommitted", false}}});
                 done();
                 return;
@@ -241,7 +242,7 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
                       if (erased_.value(key) != erasedBefore) {
                           const bool eraseQueued = pendingErases_.value(key) > 0;
                           lock.unlock();
-                          reply({"credential_setup_required", putgd::strings::core::credential_store::these_credentials_were_removed_put_2(),
+                          reply({"credential_setup_required", putgd::strings::core::credential_store::removed_while_saving(),
                                  {{"durableWriteCommitted", true}, {"eraseQueued", eraseQueued}}});
                           done();
                           return;
@@ -358,7 +359,7 @@ void CredentialStore::write(const QString& name, const QByteArray& bytes, const 
             QMutexLocker lock(&mutex_);
             if (erased_.value(key) != erasedBefore) {
                 lock.unlock();
-                reply({"credential_setup_required", putgd::strings::core::credential_store::these_credentials_were_removed_put_2(),
+                reply({"credential_setup_required", putgd::strings::core::credential_store::removed_while_saving(),
                        {{"durableWriteCommitted", false}}});
                 return;
             }

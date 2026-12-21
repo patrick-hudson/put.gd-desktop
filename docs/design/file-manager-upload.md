@@ -27,7 +27,7 @@ destination's **Encrypted links** card instead of the chooser. The bar, the
 tray and the file managers can never disagree. Folders aren't offered there; the chooser picks files.
 
 The design, its council review and the decisions behind it are in
-[GitHub issue #1105](https://github.com/patrick-hudson/put.gd-desktop/issues/1105).
+[GitHub issue #1105](https://github.com/putgd/put.gd-desktop/issues/1105).
 
 ## Where the entry appears
 
@@ -52,7 +52,7 @@ there, it shows a notification (a dialog with no notification server) saying it
 needs Plasma 6 or the DEB, then exits.
 
 The entry reaches desktops the rest of the app doesn't list as supported. The
-[README](../../README.md) lists Cinnamon on X11, GNOME 50 on Wayland, KDE Plasma on
+[README](../../README.md) lists Cinnamon on X11, GNOME 50 and 51 on Wayland, KDE Plasma on
 Wayland or X11, and Aurora on the AppImage. On XFCE, MATE, LXQt, LXDE, Budgie,
 Pantheon, COSMIC and UKUI, only right-click upload, its banner and the link are
 covered. Pantheon's Secure Session is the exception: the upload and banner work,

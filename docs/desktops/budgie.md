@@ -10,7 +10,7 @@ On Budgie 10.10/labwc, screenshots are refused with `session_locked` while the d
 Budgie 10.9 is an X11 desktop and uses the existing X11 adapter. Budgie 11
 (Magpie on Mir) is unreleased; see [Budgie 11](#budgie-11).
 
-Tracking issue: [#1275](https://github.com/patrick-hudson/put.gd-desktop/issues/1275).
+Tracking issue: [#1275](https://github.com/putgd/put.gd-desktop/issues/1275).
 
 ## Versions
 
@@ -83,9 +83,9 @@ notification naming the missing protocol (no fallback to region selection),
 the Capture window button carries the alert badge and the protocol in its
 tooltip, and Settings → Advanced → Desktop support details shows a Window
 capture row with the same reason
-([#1295](https://github.com/patrick-hudson/put.gd-desktop/issues/1295)).
+([#1295](https://github.com/putgd/put.gd-desktop/issues/1295)).
 
-![Ubuntu Budgie 26.04 on labwc 0.9.3: the Capture window button with its alert badge, its tooltip naming the missing protocol, and the Window capture row in Desktop support details](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/9457580e1236faa8ff065950ab7145d13cc88b4a/records/2026-11-08-budgie-acceptance-round2-1275/images/budgie-window-unavailable-ui.png)
+![Ubuntu Budgie 26.04 on labwc 0.9.3: the Capture window button with its alert badge, its tooltip naming the missing protocol, and the Window capture row in Desktop support details](https://raw.githubusercontent.com/putgd/put.gd-evidence/9457580e1236faa8ff065950ab7145d13cc88b4a/records/2026-11-08-budgie-acceptance-round2-1275/images/budgie-window-unavailable-ui.png)
 
 `recording.windows` (MCP `list_recording_windows`) lists the capturable
 windows with their identity (the ext toplevel identifier), app ID, title and
@@ -159,7 +159,7 @@ clears the binding and command, drops the path from `custom-keybindings` and
 resets the keys; quitting put.gd removes all of its entries. `gsettings` runs
 with the host environment, never the AppImage's libraries.
 
-![Settings → Shortcuts (now Hotkeys) on Fedora 45 Budgie: Print reported as a conflict with Budgie's own screenshot binding](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/6f522d18635d7789dc271bf3be1b5cf6bf752e43/records/2026-11-08-budgie-adapter-1275/images/budgie-shortcut-conflict.png)
+![Settings → Shortcuts (now Hotkeys) on Fedora 45 Budgie: Print reported as a conflict with Budgie's own screenshot binding](https://raw.githubusercontent.com/putgd/put.gd-evidence/6f522d18635d7789dc271bf3be1b5cf6bf752e43/records/2026-11-08-budgie-adapter-1275/images/budgie-shortcut-conflict.png)
 
 ## Recording
 
@@ -272,7 +272,7 @@ Magpie 58a0d7a, modifier plus printable combos fire (`Ctrl+Alt+b`, `Ctrl+Shift+K
 but a binding has to name the shifted symbol (`Ctrl+Shift+!` for physical
 Ctrl+Shift+1), and Magpie's key translation can't match F keys, Return, Print or
 keys with no modifier
-([#1289](https://github.com/patrick-hudson/put.gd-desktop/issues/1289)).
+([#1289](https://github.com/putgd/put.gd-desktop/issues/1289)).
 
 Headless Magpie (Mir 2.29 `mir:virtual`) passes capture, window capture,
 clipboard, region (virtual pointer, exact pixels) and monitor and window
@@ -280,11 +280,11 @@ recording. Window recording failed 2 of 4 runs until #1296 (a prepare right afte
 a cancel) was fixed, then passed 5/5 fresh sessions. `mir:virtual` has no
 compositing, so only a capture consumes a window's buffers, and a capture session
 can get a single stale frame
-([#1305](https://github.com/patrick-hudson/put.gd-desktop/issues/1305)): judge
+([#1305](https://github.com/putgd/put.gd-desktop/issues/1305)): judge
 Magpie motion on a real output, where captures and recordings are steady.
 
 **No real Budgie 11 desktop has been tested.** Acceptance runs on the first
-Budgie 11 alpha ([#1290](https://github.com/patrick-hudson/put.gd-desktop/issues/1290)).
+Budgie 11 alpha ([#1290](https://github.com/putgd/put.gd-desktop/issues/1290)).
 
 ## Tests
 
@@ -315,10 +315,10 @@ Budgie 11 alpha ([#1290](https://github.com/patrick-hudson/put.gd-desktop/issues
 - The VM rows are in [the acceptance matrix](../testing/acceptance-matrix.md).
   The 2026-11-08 results (Fedora 44/45, Ubuntu Budgie 26.04/24.04, headless
   labwc and Magpie) are in the
-  [evidence record](https://github.com/patrick-hudson/put.gd-evidence/tree/6f522d18635d7789dc271bf3be1b5cf6bf752e43/records/2026-11-08-budgie-adapter-1275);
+  [evidence record](https://github.com/putgd/put.gd-evidence/tree/6f522d18635d7789dc271bf3be1b5cf6bf752e43/records/2026-11-08-budgie-adapter-1275);
   link opening in the real browser, A/V sync, fps against KDE, the tray, the
   window-capture gap and Magpie are in
-  [round 2](https://github.com/patrick-hudson/put.gd-evidence/tree/9457580e1236faa8ff065950ab7145d13cc88b4a/records/2026-11-08-budgie-acceptance-round2-1275).
+  [round 2](https://github.com/putgd/put.gd-evidence/tree/9457580e1236faa8ff065950ab7145d13cc88b4a/records/2026-11-08-budgie-acceptance-round2-1275).
 
 ## Tray
 
@@ -329,4 +329,4 @@ Budgie tray and Budgie 10.9's X11 tray draw the pixmap. Menu entries without a
 shortcut send no `shortcut` property: libdbusmenu rejects an empty one, which
 budgie-panel logged as "Unable to parse shortcut, too many keys".
 
-![Tray glyphs after the fix: Ubuntu Budgie 26.04 draws the named glyph, Fedora 44 and 45 the pixmap; before, the Ayatana applet drew a missing-icon symbol](https://raw.githubusercontent.com/patrick-hudson/put.gd-evidence/9457580e1236faa8ff065950ab7145d13cc88b4a/records/2026-11-08-budgie-acceptance-round2-1275/images/budgie-tray-named-icon.png)
+![Tray glyphs after the fix: Ubuntu Budgie 26.04 draws the named glyph, Fedora 44 and 45 the pixmap; before, the Ayatana applet drew a missing-icon symbol](https://raw.githubusercontent.com/putgd/put.gd-evidence/9457580e1236faa8ff065950ab7145d13cc88b4a/records/2026-11-08-budgie-acceptance-round2-1275/images/budgie-tray-named-icon.png)

@@ -59,7 +59,7 @@ ProviderCapabilities CatboxProvider::receiptCapabilities(const StorageReceipt& r
             const auto expires = QDateTime::fromString(reference.value("linkExpiresAt").toString(), Qt::ISODateWithMs);
             caps.removeUnavailable = expires.isValid()
                 ? putgd::strings::storage::catbox_provider::litterbox_expires_by(QLocale().toString(expires.toLocalTime(), QLocale::ShortFormat))
-                : putgd::strings::storage::catbox_provider::litterbox_files_cant_be_deleted_2();
+                : putgd::strings::storage::catbox_provider::litterbox_expiry();
         } else
             caps.removeUnavailable = putgd::strings::storage::catbox_provider::file_was_uploaded_to_catbox();
     }
@@ -80,7 +80,7 @@ Error CatboxProvider::readiness(const Destination& destination) const {
     if (!cached)
         return {"credential_setup_required", putgd::strings::storage::catbox_provider::catbox_destination_uploads_with_your(), {}};
     if (!catbox::validUserhash(cached->values.value(catbox::userhashKey())))
-        return {"credential_setup_required", putgd::strings::storage::catbox_provider::catbox_destination_uploads_with_your_2(), {}};
+        return {"credential_setup_required", putgd::strings::storage::catbox_provider::missing_userhash(), {}};
     return {};
 }
 

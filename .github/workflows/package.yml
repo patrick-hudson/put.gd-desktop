@@ -15,6 +15,10 @@ on:
         description: JSON object, CI image profile -> image reference (ci-images.yml)
         type: string
         required: true
+      defer_sources:
+        description: Collect unchanged AppImage component sources on the nightly push
+        type: boolean
+        default: false
       planned_nightly:
         description: Build under the nightly tag this commit will get; the tag exists only in each job's checkout
         type: boolean
@@ -485,7 +489,8 @@ jobs:
           retention-days: 30
 
   appimage-sources:
-    # Corresponding source is required, but independent of image smoke tests/SBOMs.
+    # Only ordinary PRs to nightly may defer collection. Every publishable run needs it.
+    if: github.event_name != 'pull_request' || github.base_ref != 'nightly' || !inputs.defer_sources || inputs.release_tag != '' || inputs.planned_nightly
     needs: appimage
     runs-on: ubuntu-24.04
     timeout-minutes: 45

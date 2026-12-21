@@ -42,7 +42,7 @@ Cinnamon guest. Native region/Qt paste (80×60) and clipboard-image/GTK4.14 X11
 paste (96×64) pass with matching pixel hashes and correct timestamped local names.
 The lab's original configuration was preserved and its resident restored.
 
-The [structured record](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-settings-refinement.json) retains source,
+The [structured record](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-settings-refinement.json) retains source,
 binary and package fingerprints, commands, parameters, failure/green log hashes,
 JUnit hashes, controlled GUI inputs, screenshots and separate review/fix receipts.
 Only synthetic local workflows were exercised here. Successful live S3, full

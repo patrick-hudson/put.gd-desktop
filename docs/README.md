@@ -18,7 +18,7 @@ Standing project rules are in [AGENTS.md](../AGENTS.md). README artwork and its
 sources are in [readme/sources.md](readme/sources.md).
 
 Evidence records live in
-[put.gd-evidence](https://github.com/patrick-hudson/put.gd-evidence), not in this
+[put.gd-evidence](https://github.com/putgd/put.gd-evidence), not in this
 tree; see [evidence retention](testing/evidence-retention.md). If you have an old
 path from an evidence record or an earlier commit, the
 [layout change](history/2026-11-docs-layout.md) maps it to the current one.

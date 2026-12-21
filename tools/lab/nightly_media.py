@@ -276,7 +276,7 @@ def destination(row, entry):
     return path
 
 
-def restore(path, entry, data, guard=lambda: None):
+def restore(path, entry, data):
     check(digest(data) == entry['sha256'])
     if os.path.lexists(path):
         check(load(path, 32 << 20) == data)
@@ -290,7 +290,6 @@ def restore(path, entry, data, guard=lambda: None):
         os.utime(temp.fileno(), ns=(modified, modified))
         os.fsync(temp.fileno())
         check(digest(Path(temp.name).read_bytes()) == entry['sha256'])
-        guard()
         os.link(temp.name, path)
     fd = os.open(path.parent, os.O_DIRECTORY)
     try:

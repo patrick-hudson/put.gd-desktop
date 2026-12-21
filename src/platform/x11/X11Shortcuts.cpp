@@ -123,7 +123,7 @@ void X11Shortcuts::setRecording(bool active,std::function<void(Error)> reply){
   if(available())events();
   recording_=false;bind(requested_);
   Error error;if(!available())error={"shortcut_unavailable",putgd::strings::platform::x11_shortcuts::hotkeys_could_not_be_restored(),{}};
-  else for(auto it=status_.begin();it!=status_.end();++it){const auto entry=it.value().toObject();if(!entry["requested"].toString().isEmpty()&&!entry["bound"].toBool()){error={"shortcut_restore_failed",putgd::strings::platform::x11_shortcuts::a_saved_hotkey_could_not(),{}};break;}}
+  else for(auto it=status_.begin();it!=status_.end();++it){const auto entry=it.value().toObject();if(!entry["requested"].toString().isEmpty()&&!entry["bound"].toBool()){error={"shortcut_restore_failed",putgd::strings::platform::failure::hotkey_restore_failed(),{}};break;}}
   reply(error);
  }
 }

@@ -214,7 +214,7 @@ std::optional<OAuthClient> parseOAuthClientJson(const QString& jsonText, bool al
         return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_is());
     const auto clientSecret = installed["client_secret"].toString().trimmed();
     if (clientSecret.isEmpty() || clientSecret.size() > 512 || hasControlChars(clientSecret) || clientSecret.contains(QLatin1Char(' ')))
-        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_is_2());
+        return fail(putgd::strings::storage::gdrive_common::missing_client_secret());
 
     const auto authUri = installed["auth_uri"].toString().trimmed().isEmpty()
                              ? defaultAuthUri
@@ -239,9 +239,9 @@ std::optional<OAuthClient> parseOAuthClientJson(const QString& jsonText, bool al
     if (!allowedGoogleEndpoint(authUri, officialAuthUris, allowLoopbackEndpoints))
         return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_has());
     if (!allowedGoogleEndpoint(tokenUri, officialTokenUris, allowLoopbackEndpoints))
-        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_has_2());
+        return fail(putgd::strings::storage::gdrive_common::unsupported_token_uri());
     if (!allowedGoogleEndpoint(revokeUri, officialRevokeUris, allowLoopbackEndpoints))
-        return fail(putgd::strings::storage::gdrive_common::the_oauth_client_json_has_3());
+        return fail(putgd::strings::storage::gdrive_common::unsupported_revoke_uri());
 
     // Upgrade legacy v1 auth_uri from Google Cloud Console JSON exports to v2 automatically.
     const QString normalizedAuth = authUri == QLatin1String("https://accounts.google.com/o/oauth2/auth")

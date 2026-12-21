@@ -33,7 +33,7 @@ public:
  // the backdrop; otherwise the layer surfaces are transparent over the live desktop.
  explicit LayerShellRegionOverlay(QList<CaptureFrame>,QObject* parent=nullptr,bool recording=false,QString outcome={},bool frozen=false);
  ~LayerShellRegionOverlay() override;
- void start();void cancel(Error={"cancelled",putgd::strings::platform::layer_shell_region_overlay::region_selection_cancelled(),{}});
+ void start();void cancel(Error={"cancelled",putgd::strings::platform::failure::selection_cancelled(),{}});
  // The first font metrics populate Qt's whole font database. This does it on a
  // worker; until it ends, surfaces map and draw the outline without the hint and
  // size pills, which follow. Call once after QApplication; join before it ends.

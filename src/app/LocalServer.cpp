@@ -29,7 +29,7 @@
 namespace putgd {
 namespace {
 constexpr qsizetype maximumRequest=1024*1024;
-Error invalid() {return {"invalid_request",putgd::strings::resident::local_server::invalid_request_fields_parameter_types(),{}};}
+Error invalid() {return {"invalid_request",putgd::strings::resident::failure::invalid_request(),{}};}
 bool fields(const QJsonObject& object,const QStringList& required,const QStringList& optional={}) {for(auto it=object.begin();it!=object.end();++it)if(!required.contains(it.key())&&!optional.contains(it.key()))return false;for(const auto& key:required)if(!object.contains(key))return false;return true;}
 bool string(const QJsonObject& object,const QString& key,int max=256) {return object[key].isString()&&!object[key].toString().isEmpty()&&object[key].toString().size()<=max;}
 // Protocol rejections are logged with the method name only, never parameters.
@@ -137,7 +137,7 @@ bool LocalServer::fromPerson(const QJsonObject& params) const {
 void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  reply=[guarded=QPointer<LocalServer>(this),reply=std::move(reply),method=request["method"].toString().left(64),params=request["params"].toObject()](Error error,QJsonObject result){if(error)logRejection(method,error);if(guarded)guarded->noteOutcome(method,params,error);reply(std::move(error),std::move(result));};
  if(!fields(request,{"schemaVersion","requestId","session","method","params"})||!string(request,"requestId",128)||!string(request,"method",64)||!request["params"].isObject()||!request["session"].isString()) {reply(invalid(),{});return;}
- if(!request["schemaVersion"].isDouble()||request["schemaVersion"].toDouble()!=1) {reply({"unsupported_version",putgd::strings::resident::local_server::request_schemaversion_must_be_1(),{}},{});return;}
+ if(!request["schemaVersion"].isDouble()||request["schemaVersion"].toDouble()!=1) {reply({"unsupported_version",putgd::strings::resident::local_server::request_schema_version(),{}},{});return;}
  if(request["session"].toString()!=socketPath()) {reply({"wrong_session",putgd::strings::resident::local_server::request_targets_a_different_resident(),{}},{});return;}
  const auto method=request["method"].toString();const auto p=request["params"].toObject();
  if(!operations_.ready()&&(method.startsWith("operation.")||method.startsWith("history.")||method.startsWith("delete.")||method=="cache.clear"||(method.startsWith("recording.")&&method!="recording.capabilities"&&method!="recording.windows"&&method!="recording.microphones"))) {reply(operations_.notReadyError(),{});return;}
@@ -157,7 +157,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   // otherUploads (profileId): that destination's "Other uploads go to", focused, as a refusal's Choose what happens opens it.
   if(!fields(p,{"view"},{"encrypt","profileId"})||!QStringList{"settings","updates","history","activity","destinations","about","editFile","errors","uploadFiles","albumImages","otherUploads"}.contains(p["view"].toString())
      ||(p.contains("encrypt")&&(p["view"]!="uploadFiles"||!p["encrypt"].isBool()))||(p["view"]=="otherUploads")!=p.contains("profileId")||(p.contains("profileId")&&!string(p,"profileId",64))){reply(invalid(),{});return;}
-  if(!uiActivation_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiActivation_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   if(p["view"]=="otherUploads"){
    const auto id=p["profileId"].toString();if(!settings_.snapshot().profiles.contains(id)){reply({"profile_not_found",putgd::strings::resident::local_server::no_destination_has_id(),{}},{});return;}
    uiActivation_("otherUploads:"+id,[reply=std::move(reply),id](Error error){reply(error,{{"shown","otherUploads"},{"profileId",id}});});return;
@@ -175,7 +175,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  // Drives the open Settings window the way a user does (Move up / Move down).
  if(method=="ui.moveDestination") {
   if(!fields(p,{"direction"},{"profileId"})||!QStringList{"up","down"}.contains(p["direction"].toString())||(p.contains("profileId")&&!string(p,"profileId",64))){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("moveDestination",p,std::move(reply));return;
  }
  // #1361: drives the Custom uploader form in the open Destinations page the way a
@@ -184,13 +184,13 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  if(method=="ui.customUploader") {
   static const QStringList actions{"inspect","import","openImport","closeImport","store","test"};const auto action=p["action"].toString();
   if(!fields(p,{"action"},{"path","profileId"})||!actions.contains(action)||(action=="import")!=p.contains("path")||(p.contains("path")&&(!string(p,"path",4096)||!QDir::isAbsolutePath(p["path"].toString())))||(p.contains("profileId")&&!string(p,"profileId",64))){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("customUploader",p,std::move(reply));return;
  }
  // #2149: the shown Proton destination and what its helper is loading now; inspect only.
  if(method=="ui.protonDestination") {
   if(!fields(p,{"action"},{})||p["action"]!="inspect"){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("protonDestination",p,std::move(reply));return;
  }
  // #1871: the SFTP form in the open Destinations page, edited, pasted into, tested, trusted and
@@ -210,7 +210,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="add")valid=string(p,"label",128);
   if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("sftpDestination",p,std::move(reply));return;
  }
  // #1678: the Cloudflare R2 form in the open Destinations page, edited, pasted into and moved to
@@ -229,7 +229,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="add")valid=string(p,"label",128);
   if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("r2Destination",p,std::move(reply));return;
  }
  // #2339: the Google Cloud Storage form in the open Destinations page, edited and tested as a
@@ -246,7 +246,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="add")valid=string(p,"label",128);
   if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("gcsDestination",p,std::move(reply));return;
  }
  // #2346: the Google Drive form in the open Destinations page, driven as a user drives it.
@@ -266,7 +266,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="customClient")valid=p["value"]=="show"||p["value"]=="hide";
   if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("gdriveDestination",p,std::move(reply));return;
  }
  // Uguu: its form in the open Destinations page, driven as a user drives it. Settings values
@@ -280,7 +280,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="add")valid=string(p,"label",128);
   if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("uguuDestination",p,std::move(reply));return;
  }
  // #2359: the Dropbox form in the open Destinations page, driven as a user drives it.
@@ -300,7 +300,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="customClient")valid=p["value"]=="show"||p["value"]=="hide";
   if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("dropboxDestination",p,std::move(reply));return;
  }
  // Catbox and Litterbox: their form in the open Destinations page, driven as a user drives it.
@@ -315,7 +315,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="add")valid=string(p,"label",128)&&(!p.contains("provider")||p["provider"]=="catbox"||p["provider"]=="litterbox");
   if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("catboxDestination",p,std::move(reply));return;
  }
  // Imgur: its form in the open Destinations page, driven as a user drives it, and the "Other uploads
@@ -334,7 +334,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="addOtherUploads")valid=string(p,"label",128)&&string(p,"provider",64);
   if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("imgurDestination",p,std::move(reply));return;
  }
  // #1872: the Nextcloud and WebDAV forms in the open Destinations page, edited and signed in as a
@@ -345,7 +345,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  if(method=="ui.encryptedLinks") {
   if(!fields(p,{"action"},{"profileId","mode"})||!QStringList{"inspect","mode","unlock","test","show"}.contains(p["action"].toString())||(p["action"]=="mode")!=p.contains("mode")||(p.contains("mode")&&!QStringList{"off","on","passphrase"}.contains(p["mode"].toString()))||(p.contains("profileId")&&!string(p,"profileId",64))||(p["action"]=="show"&&!p.contains("profileId"))){reply(invalid(),{});return;}
   if(p["action"]=="show"){
-   if(!uiActivation_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+   if(!uiActivation_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
    const auto id=p["profileId"].toString();if(!settings_.snapshot().profiles.contains(id)){reply({"profile_not_found",putgd::strings::resident::local_server::no_destination_has_id(),{}},{});return;}
    // #2145: a destination that can never encrypt has no card to open; nothing opens, and the answer says why.
    // One whose mode is still on keeps its card in Settings (so Off is reachable), and opens as usual.
@@ -353,7 +353,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
    if(const auto unavailable=operations_.encryptUnavailableFor(id);!unavailable.isEmpty()&&mode=="off"){reply({"encrypt_unavailable",unavailable,{{"profileId",id}}},{});return;}
    uiActivation_("encryptedLinks:"+id,[reply=std::move(reply),id](Error error){reply(error,{{"shown","encryptedLinks"},{"profileId",id}});});return;
   }
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("encryptedLinks",p,std::move(reply));return;
  }
  // Share as one page (#2179). Every field is checked here; unknown fields are refused.
@@ -428,12 +428,12 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="add"&&addPaths){const auto paths=p["paths"].toArray();valid=p["paths"].isArray()&&!paths.isEmpty()&&paths.size()<=PageService::maximumPaths;for(const auto& path:paths)valid=valid&&path.isString()&&path.toString().startsWith('/')&&path.toString().size()<=4096&&!path.toString().contains(QChar(0));}
   else if(valid&&action=="add"){const auto ids=p["historyIds"].toArray();valid=p["historyIds"].isArray()&&!ids.isEmpty()&&ids.size()<=PageService::maximumAdd;for(const auto& id:ids)valid=valid&&id.isString()&&!id.toString().isEmpty()&&id.toString().size()<=128;}
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_||!uiActivation_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_||!uiActivation_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   if(action=="open"||action=="editPage"){
    const auto view=action=="open"?QStringLiteral("page"):QStringLiteral("page:edit:")+p["id"].toString();
    QPointer<LocalServer> guarded(this);
    uiActivation_(view,[guarded,p,reply=std::move(reply)](Error error) mutable {
-    if(error||!guarded||!guarded->uiCommand_){reply(error?error:Error{"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+    if(error||!guarded||!guarded->uiCommand_){reply(error?error:Error{"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
     guarded->uiCommand_("page",p,std::move(reply));
    });
    return;
@@ -452,7 +452,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(valid&&action=="appPassword")valid=p["value"]=="show"||p["value"]=="hide";
   if(valid&&p.contains("profileId"))valid=string(p,"profileId",64);
   if(!valid){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("davDestination",p,std::move(reply));return;
  }
  if(method=="action.invoke") {
@@ -589,7 +589,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
      ||(save&&(!string(p,"path",4096)||!QDir::isAbsolutePath(p["path"].toString())))||(p.contains("overwrite")&&(!save||!p["overwrite"].isBool()))){reply(invalid(),{});return;}
   // show opens the code in the History window, which the user (or ui.show) opened.
   QPointer<LocalServer> guarded(this);
-  const auto show=[guarded](const QJsonObject& link,JsonReply done){if(!guarded||!guarded->uiCommand_){done({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}guarded->uiCommand_("historyQr",link,std::move(done));};
+  const auto show=[guarded](const QJsonObject& link,JsonReply done){if(!guarded||!guarded->uiCommand_){done({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}guarded->uiCommand_("historyQr",link,std::move(done));};
   history_.qr(p["id"].toString(),mode,p["path"].toString(),p["overwrite"].toBool(),reply,uiCommand_?HistoryService::QrShow(show):HistoryService::QrShow{});return;
  }
  // Screen recording: one session, backend-neutral; the service validates semantics.
@@ -713,6 +713,10 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   history_.copyLinks(ids,reply,p["format"].toString("link"));return;
  }
  // Remove from History only (#1759): local records, never a remote file.
+ if(method=="history.deleteShortLink"){
+  if(!fields(p,{"id"})||!string(p,"id")){reply(invalid(),{});return;}
+  operations_.deleteShortLink(p["id"].toString(),reply);return;
+ }
  if(method=="history.forget") {
   if(!fields(p,{"ids"})||!p["ids"].isArray()||p["ids"].toArray().isEmpty()||p["ids"].toArray().size()>1000){reply(invalid(),{});return;}
   QStringList ids;for(const auto& id:p["ids"].toArray()){if(!id.isString()||id.toString().isEmpty()||id.toString().size()>138){reply(invalid(),{});return;}ids<<id.toString();}
@@ -723,16 +727,16 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   QStringList ids;for(const auto& id:p["ids"].toArray()) {if(!id.isString()||id.toString().isEmpty()||id.toString().size()>128) {reply(invalid(),{});return;}ids.append(id.toString());}
   if(method=="delete.prepare")history_.prepareDelete(ids,reply);else history_.deleteConfirmed(ids,p["acknowledgement"].toString(),reply);return;
  }
- if(QStringList{"setup.connectAccount","setup.inspectAccount","setup.createFolder","setup.storeSharePassword","setup.signOut","setup.trustHostKey","setup.storeEncryptPassphrase","setup.unlockEncryptPassphrase"}.contains(method)) {
-  const bool hasInput=method=="setup.createFolder"||method=="setup.storeSharePassword"||method=="setup.trustHostKey"||method=="setup.storeEncryptPassphrase";
-  const bool optionalInput=method=="setup.signOut";
+ if(QStringList{"setup.connectAccount","setup.inspectAccount","setup.createFolder","setup.storeSharePassword","setup.signOut","setup.trustHostKey","setup.storeEncryptPassphrase","setup.unlockEncryptPassphrase","setup.storeShortenerKey","setup.unlockShortener","setup.testShortener"}.contains(method)) {
+  const bool hasInput=method=="setup.storeShortenerKey"||method=="setup.createFolder"||method=="setup.storeSharePassword"||method=="setup.trustHostKey"||method=="setup.storeEncryptPassphrase";
+  const bool optionalInput=method=="setup.signOut"||method=="setup.testShortener";
   const bool validFields=optionalInput
       ? fields(p,{"profileId","expectedRevision"},{"input"})
       : fields(p,hasInput?QStringList{"profileId","expectedRevision","input"}:QStringList{"profileId","expectedRevision"});
   bool validInput=true;
   if(p.contains("input")) {
    validInput=p["input"].isObject();
-   if(validInput&&optionalInput) {
+   if(validInput&&method=="setup.signOut") {
     const auto obj=p["input"].toObject();
     // Provider-specific sign-out options (localOnly, eraseAll) are further validated against
     // the saved profile's provider in SetupService::start before any sign-out job starts.
@@ -781,7 +785,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!openLink_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_cannot_open_links(),{}},{});return;}
   history_.detail(p["id"].toString(),[open=openLink_,reply](Error e,QJsonObject data){
    if(e){reply(e,{});return;}
-   if(!data["linkAvailable"].toBool()){reply({"link_unavailable",putgd::strings::resident::local_server::link_is_no_longer_available(),{}},{});return;}
+   if(!data["linkAvailable"].toBool()){reply({"link_unavailable",putgd::strings::resident::failure::link_unavailable(),{}},{});return;}
    open(QUrl(data["link"].toString()),[reply](const QJsonObject& result){
     if(result["opened"].toBool())reply({},result);else reply({"link_not_opened",putgd::strings::resident::local_server::couldnt_open_the_link_in(),result},{});
    });
@@ -800,7 +804,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   static const QStringList actions{"inspect","setDebugLogging","setDesktopDetails","copyDetails","showConfigFolder","refreshDesktopSupport","clearLogs","openPackage","setPackage","savePackage","showInFolder","closePackage"};
   if(!fields(p,{"action"},{"enabled","includeNames","folder","operation","upload"})||!actions.contains(p["action"].toString())||(p.contains("enabled")&&!p["enabled"].isBool())||(p.contains("includeNames")&&!p["includeNames"].isBool())||(p.contains("upload")&&!p["upload"].isBool())
      ||(p.contains("folder")&&(!string(p,"folder",4096)||!QDir::isAbsolutePath(p["folder"].toString())))||(p.contains("operation")&&!string(p,"operation",128))){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("diagnostics",p,std::move(reply));return;
  }
  // Drives the open History page: filters, selection and the compact details view.
@@ -815,10 +819,10 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
      ||(action=="goToPage")!=p.contains("page")||(p.contains("page")&&(!p["page"].isDouble()||std::floor(p["page"].toDouble())!=p["page"].toDouble()||p["page"].toDouble()<1||p["page"].toDouble()>INT_MAX))
      ||(action=="setFilter"||action=="removeFilter")!=p.contains("key")||(p.contains("key")&&!filterKeys.contains(p["key"].toString()))
      ||(action=="setFilter")!=p.contains("value")||(p.contains("value")&&(!p["value"].isString()||p["value"].toString().size()>256))
-     ||(action=="showCategory")!=p.contains("category")||(p.contains("category")&&!QStringList{"all","images","videos","text+other","failed"}.contains(p["category"].toString()))
+     ||(action=="showCategory")!=p.contains("category")||(p.contains("category")&&!QStringList{"all","images","videos","text+other","links","failed"}.contains(p["category"].toString()))
      ||(action=="setView")!=p.contains("view")||(p.contains("view")&&!QStringList{"list","gallery","filmstrip"}.contains(p["view"].toString()))){reply(invalid(),{});return;}
   for(const auto& id:p["ids"].toArray())if(!id.isString()||id.toString().isEmpty()||id.toString().size()>138){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("history",p,std::move(reply));return;
  }
  // The error log (#1753): read, act on and clear its entries, and drive Settings → Error log.
@@ -867,7 +871,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   entry.operationId=p["operationId"].toString();entry.profileId=p["profileId"].toString();entry.itemName=p["itemName"].toString();
   entry.subject=entry.kind+":"+entry.code+":"+(entry.historyId.isEmpty()?entry.operationId:entry.historyId);
   const auto id=errorLog_->record(entry);
-  if(id.isEmpty()){reply({"error_log_full",putgd::strings::resident::local_server::the_error_log_queue_is(),{}},{});return;}
+  if(id.isEmpty()){reply({"error_log_full",putgd::strings::resident::failure::log_queue_full(),{}},{});return;}
   reply({},{{"id",id}});return;
  }
  // Drives the open Settings → Error log page the way a user does.
@@ -882,15 +886,15 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
      ||(p.contains("kind")&&(!p["kind"].isString()||(!p["kind"].toString().isEmpty()&&!ErrorLog::kinds().contains(p["kind"].toString()))))
      ||(p.contains("search")&&(!p["search"].isString()||p["search"].toString().size()>256))||(p.contains("showResolved")&&!p["showResolved"].isBool())
      ||(p.contains("resolvedOnly")&&(action!="clear"||!p["resolvedOnly"].isBool()))){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("errorLog",p,std::move(reply));return;
  }
  // #2151: show a Settings page by key, or read one's cards and visible rows.
  if(method=="ui.settingsPage") {
-  static const QStringList pages{"General","Capture","Output","Text","Shortcuts","Advanced","Errors"};
+  static const QStringList pages{"General","Capture","Output","Shorteners","Text","Shortcuts","Advanced","Errors"};
   if(!fields(p,{"action"},{"page"})||!p["action"].isString()||!QStringList{"inspect","show"}.contains(p["action"].toString())
      ||(p["action"]=="show"&&!p.contains("page"))||(p.contains("page")&&(!p["page"].isString()||!pages.contains(p["page"].toString())))){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("settingsPage",p,std::move(reply));return;
  }
  // Settings → Hotkeys: inspect rows and page state, or set, clear, restore or check hotkeys through the page's path.
@@ -904,7 +908,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
      ||(!needsHotkey&&p.contains("hotkeyAction"))
      ||(action=="set"&&(!p.contains("shortcut")||!p["shortcut"].isString()||p["shortcut"].toString().isEmpty()||p["shortcut"].toString().size()>128))
      ||(action!="set"&&p.contains("shortcut"))){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("hotkeys",p,std::move(reply));return;
  }
  if(method=="shortcuts.check") {
@@ -920,7 +924,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  if(method=="ui.historySaveDiagnostics") {
   if(!fields(p,{"id"})||!string(p,"id",128)){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   uiCommand_("historySaveDiagnostics",p,std::move(reply));return;
  }
  // #259: open, inspect or cancel a file chooser in the open put.gd window, as its
@@ -933,7 +937,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!fields(p,{"dialog","action"},{"field","id"})||!string(p,"dialog",32)||!dialogs.contains(dialog)||!string(p,"action",16)||!actions.contains(p["action"].toString())
      ||(p.contains("field")&&(dialog!="outputFolder"||!string(p,"field",16)||!folderFields.contains(p["field"].toString())))
      ||(p.contains("id")&&(dialog!="historySaveAs"||!string(p,"id",128)))){reply(invalid(),{});return;}
-  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_graphical_interface(),{}},{});return;}
+  if(!uiCommand_){reply({"ui_unavailable",putgd::strings::resident::failure::headless(),{}},{});return;}
   // Upload files… opens only where its route can take the files, as ui.show uploadFiles; the encrypted picker opens
   // through ui.show uploadFiles encrypt, which runs the destination's check first.
   if(dialog=="uploadFiles"&&p["action"]=="open"){Error refusal;if(operations_.uploadFilesView(false,refusal).isEmpty()){reply(refusal,{});return;}}
@@ -981,6 +985,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   if(!operations_.ready())snapshot["operationsError"]=operations_.notReadyError().toJson();
   // A changed generation tells an open window that a credential read or store ended (#600).
   if(setup_)snapshot["credentials"]=QJsonObject{{"generation",double(setup_->credentialGeneration())}};
+  if(setup_)snapshot["shortenerStatus"]=setup_->shortenerStatus();
   if(destinationStatus_)snapshot["destinationStatus"]=destinationStatus_->publicJson();
   // The error log's counts and revision (#1753): an open Error log page reloads when it changes.
   if(errorLog_)snapshot["errorLog"]=errorLog_->summary();
@@ -990,7 +995,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  else if(method=="ui.viewState"){if(uiViewState_)reply({},uiViewState_());else reply({"ui_unavailable",putgd::strings::resident::local_server::resident_has_no_interface_view(),{}},{});}
  // effectiveLimits: the resolved byte limits (null for none) and the disk that bounds imports.
- else if(method=="settings.get"){auto limits=settings_.snapshot().effectiveArtifactLimits();limits["disk"]=operations_.artifactDisk();QJsonObject result{{"document",settings_.document()},{"metadata",settings_.metadata()},{"effectiveLimits",limits}};if(destinationStatus_)result["destinationStatus"]=destinationStatus_->publicJson();reply({},result);}
+ else if(method=="settings.get"){auto limits=settings_.snapshot().effectiveArtifactLimits();limits["disk"]=operations_.artifactDisk();QJsonObject result{{"document",settings_.document()},{"metadata",settings_.metadata()},{"effectiveLimits",limits}};if(setup_)result["shortenerStatus"]=setup_->shortenerStatus();if(destinationStatus_)result["destinationStatus"]=destinationStatus_->publicJson();reply({},result);}
  else if(method=="settings.developmentTemplate")reply({},{{"document",Settings::developmentTemplate()},{"explicitImportRequired",true}});
  else if(method=="settings.reload") {QPointer<LocalServer> guarded(this);settings_.reloadAsync([guarded,reply](Result result) {if(guarded)reply(result.error,guarded->settings_.metadata());});}
  else if(method=="capabilities")reply({},operations_.capabilities());
@@ -1046,7 +1051,7 @@ void LocalServer::noteOutcome(const QString& method,const QJsonObject& p,Error& 
   {"operation.retry","upload"},{"page.share","upload"},{"operation.retryLocalSave","local_save"},{"operation.cancel","upload"},{"operation.encrypt","upload"},{"upload.files","upload"},
   {"recording.start","recording"},{"recording.stop","recording"},{"recording.upload","recording"},{"recording.saveCopy","recording"},
   {"diagnostics.bundle","diagnostics"},{"operation.reportFalseAlarm","diagnostics"},{"settings.save","settings_save"},{"settings.patch","settings_save"},{"settings.reorderProfiles","settings_save"},{"settings.importUploader","settings_save"},
-  {"history.clear","history"},{"history.forget","history"},{"cache.clear","history"},{"action.invoke",""}};
+  {"history.deleteShortLink","history"},{"history.clear","history"},{"history.forget","history"},{"cache.clear","history"},{"action.invoke",""}};
  if(!kinds.contains(method))return;
  // A diagnostics preview writes nothing; its refusal is the dialog's own message.
  if(method=="diagnostics.bundle"&&p["preview"].toBool())return;
@@ -1094,10 +1099,10 @@ void LocalServer::actOnError(const QJsonObject& entry,const QString& action,Json
    const auto target=preview["targets"].toArray().first().toObject();
    if(!target["destinationRemoved"].toBool()){answer({"destination_not_removed",putgd::strings::resident::local_server::files_destination_is_back_in(),{{"historyId",historyId}}},{});return;}
    const auto retainedBy=target["retainedBy"].toString();
-   if(!target["forgettable"].toBool()){answer({"history_record_retained",retainedBy=="sharing"?putgd::strings::resident::local_server::couldnt_remove_file_from_history():putgd::strings::resident::local_server::couldnt_remove_file_from_history_2(),{{"historyId",historyId},{"retainedBy",retainedBy}}},{});return;}
+   if(!target["forgettable"].toBool()){answer({"history_record_retained",retainedBy=="sharing"?putgd::strings::resident::local_server::couldnt_remove_file_from_history():putgd::strings::resident::local_server::pending_delete_progress(),{{"historyId",historyId},{"retainedBy",retainedBy}}},{});return;}
    if(!guarded){answer({"error_log_unavailable",putgd::strings::resident::local_server::resident_keeps_no_error_log(),{}},{});return;}
    guarded->dispatch(request("history.forget",{{"ids",ids}}),[historyId,answer](Error error,QJsonObject result){
-    if(!error&&result["removed"].toInt()<1)error={"history_record_retained",putgd::strings::resident::local_server::couldnt_remove_file_from_history_3(),{{"historyId",historyId}}};
+    if(!error&&result["removed"].toInt()<1)error={"history_record_retained",putgd::strings::resident::local_server::deletion_in_progress(),{{"historyId",historyId}}};
     answer(error,result);
    });
   });

@@ -40,8 +40,8 @@ STATE = Path.home()/'.local/state/putgd-wall-registrar/state.json'
 INSTALL_DIR = Path.home()/'.local/lib/putgd-wall-registrar'
 UNIT_FILE = Path.home()/'.config/systemd/user/putgd-wall-registrar.service'
 HOSTS = {'aurora-amd': '192.168.68.71', 'f44': '192.168.68.70', 'd69': '192.168.68.69',
-         'k72': '192.168.68.72', 'm74': '192.168.68.74'}
-PHYSICAL_PORTS = frozenset({5970, 5972, 5974, 5976, 5979})
+         'k72': '192.168.68.72', 'm74': '192.168.68.74', 'nixos66': '192.168.68.66'}
+PHYSICAL_PORTS = frozenset({5966, 5970, 5972, 5974, 5976, 5979})
 PORTS = range(5980, 6060)
 POLL_SECONDS = 30
 MISSES_TO_RETIRE = 2
@@ -54,7 +54,7 @@ DESKTOPS = {
     'cinnamon-x11-dual': 'Cinnamon', 'fedora44-budgie': 'Budgie', 'fedora45-budgie': 'Budgie',
     'fedora-gnome-wayland': 'Fedora GNOME', 'gnome-wayland': 'Ubuntu GNOME',
     'gnome-wayland-appimage': 'Ubuntu GNOME', 'kde-wayland': 'Kubuntu KDE', 'neon-kde-wayland': 'KDE neon',
-    'omarchy-hyprland': 'Omarchy', 'ubuntu-budgie-2404': 'Budgie', 'ubuntu-budgie-2604': 'Budgie',
+    'nixos-hyprland': 'NixOS Hyprland', 'omarchy-hyprland': 'Omarchy', 'ubuntu-budgie-2404': 'Budgie', 'ubuntu-budgie-2604': 'Budgie',
 }
 
 # Runs on the builder: list live QEMU guests with their run directory, profile and VNC heads.
@@ -65,7 +65,7 @@ for pid in os.listdir('/proc'):
     if not pid.isdigit():
         continue
     try:
-        if not open('/proc/%s/comm' % pid).read().startswith('qemu-system'):
+        if not open('/proc/%s/comm' % pid).read().lstrip('.').startswith('qemu-system'):
             continue
         args = open('/proc/%s/cmdline' % pid, 'rb').read().decode('utf-8', 'replace').split('\0')
     except OSError:

@@ -105,19 +105,19 @@ struct Input {
     }
     Error open(const QString& path, bool wantAudio) {
         int rc = avformat_open_input(&format, QFile::encodeName(path).constData(), nullptr, nullptr);
-        if (rc < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_open_the_working_clip(), rc, "unreadable");
+        if (rc < 0) return fail("recording_export_failed", putgd::strings::record::failure::clip_open(), rc, "unreadable");
         if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_read_the_working_clip(), rc, "unreadable");
         const AVCodec* decoder = nullptr;
         videoIndex = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
-        if (videoIndex < 0 || !decoder) return fail("recording_export_failed", putgd::strings::record::clip_exporter::the_working_clip_has_no(), 0, "no_video");
+        if (videoIndex < 0 || !decoder) return fail("recording_export_failed", putgd::strings::record::failure::no_video(), 0, "no_video");
         video = avcodec_alloc_context3(decoder);
-        if (!video || avcodec_parameters_to_context(video, format->streams[videoIndex]->codecpar) < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_decode_the_working_clip());
+        if (!video || avcodec_parameters_to_context(video, format->streams[videoIndex]->codecpar) < 0) return fail("recording_export_failed", putgd::strings::record::failure::clip_decode());
         debugLog(QStringLiteral("decoder: %1 (%2) threads auto").arg(decoder->name, decoder->long_name));
         // libavcodec decodes on one thread unless told otherwise; a 3 MP H.264
         // clip then feeds even a GPU encoder at well under real time.
         video->thread_count = 0;
         video->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
-        if (avcodec_open2(video, decoder, nullptr) < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_decode_the_working_clip());
+        if (avcodec_open2(video, decoder, nullptr) < 0) return fail("recording_export_failed", putgd::strings::record::failure::clip_decode());
         if (wantAudio) {
             const AVCodec* audioDecoder = nullptr;
             audioIndex = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, &audioDecoder, 0);
@@ -588,7 +588,7 @@ struct PaletteStats {
             if (rc >= 0) early = std::move(out);
             if (rc == AVERROR(EAGAIN) || rc >= 0) rc = 0;
         }
-        return rc < 0 ? fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_build_the_gif_palette_2(), rc) : Error{};
+        return rc < 0 ? fail("recording_export_failed", putgd::strings::record::clip_exporter::palette_build_failed(), rc) : Error{};
     }
     Error finish(FramePtr& palette) {
         if (!last) return {"recording_export_failed", putgd::strings::record::clip_exporter::the_trimmed_clip_produced_no(), {}};
@@ -606,7 +606,7 @@ struct PaletteStats {
         if (rc >= 0) rc = flushSource(source);
         if (rc >= 0) { palette.reset(av_frame_alloc()); rc = av_buffersink_get_frame(sink, palette.get()); }
         if (rc == AVERROR_EOF && early) { palette = std::move(early); rc = 0; }
-        if (rc < 0) { palette.reset(); return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_build_the_gif_palette_2(), rc); }
+        if (rc < 0) { palette.reset(); return fail("recording_export_failed", putgd::strings::record::clip_exporter::palette_build_failed(), rc); }
         return {};
     }
 };
@@ -625,7 +625,7 @@ Error snapToFrames(const QString& path, const recording::KeptSpans& kept, const 
     const qint64 tickUs = av_rescale_q(1, timeBase, microseconds);
     const qint64 slack = tickUs <= 1000 ? tickUs / 2 : 0;
     grid.slackUs = slack;
-    const Error canceled{"cancelled", putgd::strings::record::clip_exporter::cancelled(), {}};
+    const Error canceled{"cancelled", putgd::strings::record::failure::export_cancelled(), {}};
     std::set<qint64> frames, keys;
     PacketPtr packet(av_packet_alloc());
     bool positioned = false, ended = false;
@@ -649,7 +649,7 @@ Error snapToFrames(const QString& path, const recording::KeptSpans& kept, const 
             if (cancelled.load()) return canceled;
             const int rc = input.read(packet.get());
             if (rc == AVERROR_EOF) { ended = true; break; }
-            if (rc < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::reading_the_working_clip_failed(), rc);
+            if (rc < 0) return fail("recording_export_failed", putgd::strings::record::failure::clip_read(), rc);
             if (packet->stream_index == input.videoIndex && packet->pts != AV_NOPTS_VALUE) {
                 const auto us = av_rescale_q(packet->pts - origin, timeBase, microseconds);
                 if (frames.insert(us).second && us >= boundary - slack) ++seen;
@@ -717,7 +717,7 @@ Error snapToFrames(const QString& path, const recording::KeptSpans& kept, const 
             if (cancelled.load()) return canceled;
             const int rc = input.read(packet.get());
             if (rc == AVERROR_EOF) break;
-            if (rc < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::reading_the_working_clip_failed(), rc);
+            if (rc < 0) return fail("recording_export_failed", putgd::strings::record::failure::clip_read(), rc);
             if (packet->stream_index == input.videoIndex && packet->pts != AV_NOPTS_VALUE) {
                 const auto us = av_rescale_q(packet->pts - origin, timeBase, microseconds);
                 frames.insert(us);
@@ -801,10 +801,10 @@ Error driveVideo(const QString& path, Graph& graph, const FrameGrid& grid, const
         return e;
     };
     while (!inputDone) {
-        if (cancelled.load()) return {"cancelled", putgd::strings::record::clip_exporter::cancelled(), {}};
+        if (cancelled.load()) return {"cancelled", putgd::strings::record::failure::export_cancelled(), {}};
         int rc = input.read(packet.get());
         if (rc == AVERROR_EOF) { avcodec_send_packet(input.video, nullptr); inputDone = true; }
-        else if (rc < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::reading_the_working_clip_failed(), rc);
+        else if (rc < 0) return fail("recording_export_failed", putgd::strings::record::failure::clip_read(), rc);
         else if (packet->stream_index != input.videoIndex) { av_packet_unref(packet.get()); continue; }
         else {
             rc = avcodec_send_packet(input.video, packet.get());
@@ -1167,7 +1167,7 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
                 out->format = audio.context->sample_fmt;
                 out->sample_rate = audio.context->sample_rate;
                 out->nb_samples = std::min(frameSize, av_audio_fifo_size(keptAudio.fifo));
-                if (av_channel_layout_copy(&out->ch_layout, &audio.context->ch_layout) < 0 || av_frame_get_buffer(out.get(), 0) < 0) return {"recording_export_failed", putgd::strings::record::clip_exporter::cannot_allocate_audio(), {}};
+                if (av_channel_layout_copy(&out->ch_layout, &audio.context->ch_layout) < 0 || av_frame_get_buffer(out.get(), 0) < 0) return {"recording_export_failed", putgd::strings::record::failure::audio_allocation(), {}};
                 if (av_audio_fifo_read(keptAudio.fifo, reinterpret_cast<void**>(out->extended_data), out->nb_samples) < out->nb_samples) return {"recording_export_failed", putgd::strings::record::clip_exporter::cannot_read_the_audio_queue(), {}};
                 out->pts = samples;
                 samples += out->nb_samples;
@@ -1189,7 +1189,7 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
         bool done = false;
         const auto untilPts = end + av_rescale_q(2000000, microseconds, audioTimeBase);
         while (!done) {
-            if (cancelled.load()) return {"cancelled", putgd::strings::record::clip_exporter::cancelled(), {}};
+            if (cancelled.load()) return {"cancelled", putgd::strings::record::failure::export_cancelled(), {}};
             int r = input.read(packet.get());
             if (r == AVERROR_EOF) { avcodec_send_packet(input.audio, nullptr); done = true; }
             else if (r < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::reading_the_clip_audio_failed(), r);
@@ -1209,7 +1209,7 @@ Error exportClip(const ExportRequest& request, ExportResult& result, const std::
             }
         }
         while (!keptAudio.finished()) {
-            if (cancelled.load()) return {"cancelled", putgd::strings::record::clip_exporter::cancelled(), {}};
+            if (cancelled.load()) return {"cancelled", putgd::strings::record::failure::export_cancelled(), {}};
             if (auto e = keptAudio.finish(frameSize)) return e;
             if (auto e = encodeQueued(false)) return e;
         }
@@ -1242,7 +1242,7 @@ Error frameToImage(const AVFrame* chosen, QImage& image) {
     rgb->height = height;
     if (av_frame_get_buffer(rgb.get(), 64) < 0) return {"recording_export_failed", putgd::strings::record::clip_exporter::cannot_allocate_the_frame(), {}};
     SwsContext* scaler = sws_getContext(width, height, AVPixelFormat(chosen->format), width, height, AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
-    if (!scaler) return {"recording_export_failed", putgd::strings::record::clip_exporter::cannot_convert_the_frame(), {}};
+    if (!scaler) return {"recording_export_failed", putgd::strings::record::failure::frame_conversion(), {}};
     sws_scale(scaler, chosen->data, chosen->linesize, 0, height, rgb->data, rgb->linesize);
     sws_freeContext(scaler);
     image = QImage(width, height, QImage::Format_RGB32);
@@ -1322,7 +1322,7 @@ Error previewFrame(const QString& path, const RecordingEdit& edit, const Recordi
     while (!done) {
         int rc = input.read(packet.get());
         if (rc == AVERROR_EOF) { avcodec_send_packet(input.video, nullptr); done = true; }
-        else if (rc < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::reading_the_working_clip_failed(), rc, "unreadable");
+        else if (rc < 0) return fail("recording_export_failed", putgd::strings::record::failure::clip_read(), rc, "unreadable");
         else if (packet->stream_index != input.videoIndex) { av_packet_unref(packet.get()); continue; }
         else { rc = avcodec_send_packet(input.video, packet.get()); av_packet_unref(packet.get()); if (rc < 0 && rc != AVERROR(EAGAIN)) return fail("recording_export_failed", putgd::strings::record::clip_exporter::decoding_failed_name_code_rc(QString::fromUtf8(input.video->codec->name), rc), rc); }
         for (;;) {
@@ -1336,7 +1336,7 @@ Error previewFrame(const QString& path, const RecordingEdit& edit, const Recordi
             if (pts >= target) { done = true; break; }
         }
     }
-    if (!chosen) return {"recording_export_failed", putgd::strings::record::clip_exporter::no_frame_could_be_decoded(), {{"reason", "no_frame"}}};
+    if (!chosen) return {"recording_export_failed", putgd::strings::record::failure::frame_decode(), {{"reason", "no_frame"}}};
     const auto frameUs = av_rescale_q(chosen->best_effort_timestamp - origin, timeBase, microseconds);
     if (actualTimeUs) *actualTimeUs = frameUs;
     Q_UNUSED(config);
@@ -1378,11 +1378,11 @@ struct FrameSequence::Private {
         if (format) avformat_close_input(&format);
         videoIndex = -1;
         int rc = avformat_open_input(&format, QFile::encodeName(clip).constData(), nullptr, nullptr);
-        if (rc < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_open_the_working_clip(), rc, "unreadable");
+        if (rc < 0) return fail("recording_export_failed", putgd::strings::record::failure::clip_open(), rc, "unreadable");
         if ((rc = avformat_find_stream_info(format, nullptr)) < 0) return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_read_the_working_clip(), rc, "unreadable");
         const AVCodec* found = nullptr;
         videoIndex = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, &found, 0);
-        if (videoIndex < 0 || !found) return fail("recording_export_failed", putgd::strings::record::clip_exporter::the_working_clip_has_no(), 0, "no_video");
+        if (videoIndex < 0 || !found) return fail("recording_export_failed", putgd::strings::record::failure::no_video(), 0, "no_video");
         const auto* stream = format->streams[videoIndex];
         timeBase = stream->time_base;
         origin = streamOrigin(stream);
@@ -1439,7 +1439,7 @@ Error FrameSequence::open(const QString& path, qint64 startUs) {
     d_->path = path;
     if (auto e = d_->openFormat(path)) return e;
     if (const QString error = d_->decoder.open(d_->format->streams[d_->videoIndex], d_->hooks); !error.isEmpty())
-        return fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_decode_the_working_clip());
+        return fail("recording_export_failed", putgd::strings::record::failure::clip_decode());
     debugLog(QStringLiteral("playback decoder: %1").arg(d_->decoder.label()));
     d_->startTarget = d_->origin + av_rescale_q(startUs, microseconds, d_->timeBase);
     if (!d_->seekToPts(d_->startTarget))
@@ -1519,7 +1519,7 @@ bool FrameSequence::next(const FrameOverlays& edit, int maxEdge, const QSize& ca
             if (d.flushed) { d.ended = true; break; }
             rc = d.readPacket(d.packet.get());
             if (rc == AVERROR_EOF) { avcodec_send_packet(d.decoder.context(), nullptr); d.flushed = true; continue; }
-            if (rc < 0) return report(fail("recording_export_failed", putgd::strings::record::clip_exporter::reading_the_working_clip_failed(), rc));
+            if (rc < 0) return report(fail("recording_export_failed", putgd::strings::record::failure::clip_read(), rc));
             if (d.packet->stream_index != d.videoIndex) { av_packet_unref(d.packet.get()); continue; }
             rc = avcodec_send_packet(d.decoder.context(), d.packet.get());
             av_packet_unref(d.packet.get());
@@ -1548,7 +1548,7 @@ bool FrameSequence::next(const FrameOverlays& edit, int maxEdge, const QSize& ca
         const QSize target = recording::outputSize(full, maxEdge);
         if (target.isEmpty()) {
             av_frame_unref(d.frame.get());
-            return report(fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_convert_the_frame()));
+            return report(fail("recording_export_failed", putgd::strings::record::failure::frame_conversion()));
         }
         rc = d.decoder.transferToSoftware(d.frame.get(), target, true);
         if (rc < 0) {
@@ -1560,7 +1560,7 @@ bool FrameSequence::next(const FrameOverlays& edit, int maxEdge, const QSize& ca
         d.scaler = sws_getCachedContext(d.scaler, d.frame->width, d.frame->height, AVPixelFormat(d.frame->format), target.width(), target.height(), AV_PIX_FMT_BGRA, sameSize ? SWS_POINT : SWS_AREA, nullptr, nullptr, nullptr);
         if (!d.scaler) {
             av_frame_unref(d.frame.get());
-            return report(fail("recording_export_failed", putgd::strings::record::clip_exporter::cannot_convert_the_frame()));
+            return report(fail("recording_export_failed", putgd::strings::record::failure::frame_conversion()));
         }
         if (!d.scaled || d.scaled->width != target.width() || d.scaled->height != target.height()) {
             d.scaled.reset(av_frame_alloc());

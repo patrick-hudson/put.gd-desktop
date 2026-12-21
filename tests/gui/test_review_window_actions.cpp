@@ -8,6 +8,7 @@
 #include "record/FilmstripTimeline.h"
 #include "record/Overlays.h"
 #include "record/ReviewWindow.h"
+#include "record/ScrollBar.h"
 #include "ui/Fonts.h"
 #include "ui/Theme.h"
 #include "fixtures/Waits.h"
@@ -1278,6 +1279,50 @@ private slots:
         window.resize(1280, 560);
         QCoreApplication::processEvents();
         QVERIFY2(view->height() >= 180, qPrintable(QStringLiteral("stage height %1 < 180").arg(view->height())));
+    }
+    // #2708: lost with auto-scroll off, the scrolling capture's bar says to
+    // scroll back and its Auto-scroll button is off (the session refuses it
+    // there); scroll.inspect reads the same rule. The bar keeps its one size.
+    void scrollBarTurnsAutoScrollOffWhileLost() {
+        ScrollBar bar;
+        bar.setFinishKey(QStringLiteral("Esc"));
+        bar.setHeight(12340);
+        bar.setPicture(true);
+        bar.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&bar));
+        const QSize size = bar.size();
+        auto* state = bar.findChild<QLabel*>(QStringLiteral("state"));
+        auto* hint = bar.findChild<QLabel*>(QStringLiteral("hint"));
+        auto* autoScroll = bar.findChild<QPushButton*>(QStringLiteral("autoScroll"));
+        auto* done = bar.findChild<QPushButton*>(QStringLiteral("done"));
+        QVERIFY(state && hint && autoScroll && done);
+        bar.setState(QStringLiteral("following"));
+        QVERIFY(autoScroll->isEnabled());
+        bar.setState(QStringLiteral("lost"));
+        QCOMPARE(state->text(), QStringLiteral("Lost the page"));
+        QCOMPARE(hint->text(), QStringLiteral("Scroll back a little"));
+        QVERIFY(!autoScroll->isEnabled());
+        QCOMPARE(autoScroll->toolTip(), QStringLiteral("Not available while the page is lost"));
+        QVERIFY(done->isEnabled());
+        // Auto-scroll on and going back for the page: the button pauses it.
+        bar.setAutoScroll(true);
+        QVERIFY(autoScroll->isEnabled());
+        bar.setAutoScroll(false);
+        QVERIFY(!ScrollBar::autoScrollAvailable(QStringLiteral("lost"), false));
+        QVERIFY(ScrollBar::autoScrollAvailable(QStringLiteral("lost"), true));
+        QVERIFY(ScrollBar::autoScrollAvailable(QStringLiteral("following"), false));
+        QCOMPARE(bar.size(), size);
+        // Auto-scroll gave up: the same advice under its own label.
+        bar.setState(QStringLiteral("lost"), QStringLiteral("lost"));
+        QCOMPARE(hint->text(), QStringLiteral("Scroll back a little"));
+        QVERIFY(!autoScroll->isEnabled());
+        QCOMPARE(bar.size(), size);
+        // Found again: the button comes back.
+        bar.setState(QStringLiteral("following"));
+        QVERIFY(autoScroll->isEnabled());
+        QCOMPARE(autoScroll->toolTip(), QStringLiteral("Scroll automatically. Move the mouse to pause."));
+        QCOMPARE(bar.size(), size);
+        QCOMPARE(hint->text(), ScrollBar::words(QStringLiteral("following"), QString(), QStringLiteral("Esc"))[1]);
     }
 };
 

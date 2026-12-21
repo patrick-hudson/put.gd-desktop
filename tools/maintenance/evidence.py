@@ -27,7 +27,7 @@ fetch NAME [--dest DIR]
 
 Environment:
   PUTGD_EVIDENCE_DIR     cache clone, default ${XDG_CACHE_HOME:-~/.cache}/putgd/evidence
-  PUTGD_EVIDENCE_REMOTE  remote, default https://github.com/patrick-hudson/put.gd-evidence.git
+  PUTGD_EVIDENCE_REMOTE  remote, default https://github.com/putgd/put.gd-evidence.git
   GH_TOKEN, GITHUB_TOKEN authenticate https remotes; otherwise git's configured
                          credential helper applies
   GITLEAKS_BIN           gitleaks executable, default gitleaks on PATH
@@ -53,8 +53,11 @@ import sys
 import time
 import urllib.parse
 
-DEFAULT_REMOTE = 'https://github.com/patrick-hudson/put.gd-evidence.git'
-DEFAULT_SLUG = 'patrick-hudson/put.gd-evidence'
+DEFAULT_REMOTE = 'https://github.com/putgd/put.gd-evidence.git'
+DEFAULT_SLUG = 'putgd/put.gd-evidence'
+# Earlier addresses of the same repository (moved to the putgd organization, #2554). A cache clone
+# still pointing at one is switched to its new address instead of being refused.
+MOVED_REMOTES = {'https://github.com/patrick-hudson/put.gd-evidence.git': DEFAULT_REMOTE}
 NAME_RULE = re.compile(r'^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9.-]*$')
 DATE_PREFIX = re.compile(r'^\d{4}-\d{2}-\d{2}-')
 # The imported tree predates NAME_RULE; link and fetch still have to reach it.
@@ -216,6 +219,9 @@ class Clone:
         current = self.run('config', '--local', '--get', 'remote.origin.url')
         if current.returncode:
             self.git('remote', 'add', 'origin', self.remote)
+        elif MOVED_REMOTES.get(current.stdout.strip()) == self.remote:
+            note(f'The evidence repository moved; pointing the cache clone at {self.remote}')
+            self.git('remote', 'set-url', 'origin', self.remote)
         elif current.stdout.strip() != self.remote:
             raise EvidenceError(f'The clone at {self.path} uses {current.stdout.strip()}, not {self.remote}. '
                                 'Set PUTGD_EVIDENCE_DIR to another directory, or if it is the same repository run '

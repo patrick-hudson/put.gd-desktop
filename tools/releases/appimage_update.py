@@ -25,8 +25,9 @@ import re
 import struct
 
 from release_identity import parse_tag
+import repository_names
 
-REPOSITORY = 'patrick-hudson/put.gd-desktop'
+REPOSITORY = repository_names.CURRENT
 PERMALINK = 'https://app.put.gd/dl/{}/appimage.zsync'
 MIRROR = 'https://pkg.put.gd/'
 SECTION = '.upd_info'

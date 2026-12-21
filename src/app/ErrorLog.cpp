@@ -1,4 +1,5 @@
 #include "ErrorLog.h"
+#include "core/Shorteners.h"
 #include "core/Log.h"
 #include <QCryptographicHash>
 #include <QJsonDocument>
@@ -81,6 +82,7 @@ const QStringList& ErrorLog::kinds() {
 }
 QString ErrorLog::kindForAction(const QString& action) {
  if(action==Settings::recordingActionName())return "recording";
+ if(action==Settings::shortenActionName())return "copy";
  if(action==Settings::textActionName())return "text_recognition";
  if(action==OperationService::fileManagerAction)return "upload";
  if(action==OperationService::diagnosticsAction)return "diagnostics";
@@ -91,7 +93,7 @@ bool ErrorLog::userFacing(const Error& error) {
  const auto& code=error.code;
  if(code.isEmpty()||protocol.contains(code)||code.endsWith("_busy")||code.startsWith("ui_")||code=="cancelled"||code=="copy_suppressed")return false;
  // A refused request (a file manager's ZIP to an image-only destination, a hotkey's capture) isn't a failure (#2466).
- if(isRuleRefusal(error))return false;
+ if(isRuleRefusal(error)||code=="shortener_unset"||code=="clipboard_url"||code=="already_shortened")return false;
  return true;
 }
 // A subject is matched by its digest: stable across restarts, distinct for distinct subjects,
@@ -136,7 +138,7 @@ void completeEntry(QJsonObject& entry,const QJsonObject& item,const QHash<QStrin
 }
 }
 QJsonObject ErrorLog::entryJson(const Entry& e,const QString& id,const QDateTime& now,int occurrences,const QString& first) const {
- const auto message=logging::redact(e.message.isEmpty()?QStringLiteral("Couldn't complete this action."):e.message).left(4096);
+ const auto message=logging::redact(e.message.isEmpty()?strings::resident::error_log::action_failed():e.message).left(4096);
  auto details=logging::redact(QJsonValue(e.details)).toObject();
  if(QJsonDocument(details).toJson(QJsonDocument::Compact).size()>maximumDetailBytes)details=QJsonObject{{"truncated",true}};
  auto provider=e.provider;
@@ -267,6 +269,20 @@ void ErrorLog::sharingFinished(const QJsonObject& doc) {
 }
 void ErrorLog::setupFinished(const QJsonObject& job) {
  const auto kind=job["kind"].toString(),profileId=job["profileId"].toString(),state=job["state"].toString();
+ // Shorteners do not name destinations, even if their IDs happen to match.
+ // A form test has no saved setup to fix. Report it only to its caller.
+ if(kind=="testShortener"||kind=="storeShortenerKey"||kind=="unlockShortener"){
+  if(job["draft"].toBool())return;
+  const bool test=kind=="testShortener";
+  const auto subject=(test?QStringLiteral("shortener-test:"):QStringLiteral("shortener-key:"))+profileId;
+  if(state=="completed"){resolve(subject,test?strings::resident::error_log::test_connection_passed():strings::resident::error_log::credentials_loaded());return;}
+  const auto error=errorFrom(job["error"].toObject());
+  if(state!="failed"||!userFacing(error))return;
+  Entry context;context.setupId=job["setupId"].toString();context.action=kind;context.subject=subject;
+  context.itemName=shorteners::find(operations_.settingsSnapshot().document,profileId)["label"].toString();
+  record(test?"other":"credentials",error,context);
+  return;
+ }
  const bool credential=QStringList{"storeCredentials","unlockCredentials","storeSharePassword"}.contains(kind);
  const auto subject=(kind=="testDestination"?QStringLiteral("test:"):credential?QStringLiteral("credentials:"):QStringLiteral("setup:"))+profileId;
  if(state=="completed"){resolve(subject,kind=="testDestination"?putgd::strings::resident::error_log::test_connection_passed():credential?putgd::strings::resident::error_log::credentials_loaded():putgd::strings::resident::error_log::finished());return;}
@@ -300,7 +316,7 @@ void ErrorLog::load() {
 bool ErrorLog::enqueue(Work work,JsonReply done,bool write) {
  // Reads answer at once while the journal recovers; writes wait, up to a bound (#1753).
  if(!write&&!operations_.ready()){if(done)done(operations_.notReadyError(),{});return false;}
- if(write&&queue_.size()>=maximumQueue){++dropped_;logging::warning(logHistory(),"Error log write dropped",{{"queued",qint64(queue_.size())},{"dropped",qint64(dropped_)}});if(done)done({"error_log_full",putgd::strings::resident::error_log::the_error_log_queue_is(),{}},{});return false;}
+ if(write&&queue_.size()>=maximumQueue){++dropped_;logging::warning(logHistory(),"Error log write dropped",{{"queued",qint64(queue_.size())},{"dropped",qint64(dropped_)}});if(done)done({"error_log_full",putgd::strings::resident::failure::log_queue_full(),{}},{});return false;}
  queue_.push_back({std::move(work),std::move(done),write});pump();
  return true;
 }

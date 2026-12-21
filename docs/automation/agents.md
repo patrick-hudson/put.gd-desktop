@@ -36,7 +36,7 @@ from passing tests.
 | Optional stdio MCP | `tools/mcp/` | `tests/integration/test_mcp.py`, [MCP](mcp.md) |
 | Screen recording, helper supervisor and private review | `src/core/RecordingModel.*`, `src/app/RecordingService.*`, `src/app/RecordingBackend.h`, `src/app/RecordingHelperBackend.*`, `src/record/` | `tests/unit/test_recording_model.cpp`, `tests/integration/test_recording_service.cpp`, `tests/integration/test_recording_helper.cpp`, `tests/integration/test_recording_pipeline.cpp`, [recording](../design/recording.md) |
 | Scrolling capture, its helper session, tracker and recovery note | `src/core/ScrollTracker.*`, `src/record/Scroll*`, `src/record/FrameTap.*`, `src/record/X11ScrollInjector.*`, `src/record/KdeFakeInput.*`, `src/platform/wayland/VirtualPointer.*`, `src/app/ScrollBackend.h`, `src/app/ScrollCaptureService.*`, `src/app/ScrollHelperBackend.*` | `tests/unit/test_scroll_tracker.cpp`, `tests/unit/test_scroll_session.cpp`, `tests/integration/test_scroll_service.cpp`, `tests/integration/test_scroll_capture_x11.cpp`, [scrolling capture](../design/scroll-capture.md), [its suites](../testing/testing.md#scrolling-capture-suites) |
-| Interface strings: the English catalog, its generator, `en.cat` lookup, list helper and migration tools | `src/strings/en/`, `src/core/Strings.*`, `src/core/StringsList.*`, `cmake/Strings.cmake`, `tools/strings/`, `packaging/install.sh.in` | `tests/ci/test_strings.py`, `tests/unit/test_strings.cpp`, [interface strings](../design/strings.md) |
+| Interface strings: the English catalog, its generator, `en.cat` lookup, list helper and migration tools | `src/strings/en/`, `src/core/Strings.*`, `src/core/StringsList.*`, `cmake/Strings.cmake`, `tools/strings/`, `packaging/install.sh.in` | `tests/ci/test_message_composition.py`, `tests/integration/test_pages.cpp`, [interface strings](../design/strings.md) |
 | Edit & upload editor and agent editing | `src/editor/`, `src/ui/EditorWindow.*`, `src/ui/ImageEditor.*`, `src/core/EditorJob.*`, `src/core/SanitizedPng.*` | `tests/unit/test_editor.cpp`, `tests/gui/test_editor_window.cpp`, `tests/integration/test_editor_job.cpp`, [image editor](../design/image-editor.md) |
 | File-manager “Upload with put.gd” | `src/app/FileManagerIntegration.*`, `src/app/file-manager-script.sh`, `src/app/file-manager-launcher.sh`, `src/filemanager/` | `tests/unit/test_file_manager_integration.cpp`, `tests/unit/test_file_manager_launcher.py`, [file-manager upload](../design/file-manager-upload.md) |
 | Core listener/native tray and ephemeral capture | `src/platform/NativeSession.h`, `src/ui/NativeTray.*`, `src/platform/x11/`, `src/capture/` | `tests/integration/`, [architecture](../design/architecture.md), [desktop gates](../testing/acceptance-matrix.md) |
@@ -57,7 +57,7 @@ receipts. Archive/VM builds must carry the exact exported commit/tree/count as
 documented in docs/release/versioning.md; unknown provenance must remain labeled unknown.
 Provision the pinned official AWS SDK following build.md; preserve dynamic distro Qt
 linking and the Qt 6.4.2 API floor. Passwordless `sudo -n` setup is authorized
-on the five builders; ask the user when administrator authentication is required.
+on the six builders; ask the user when administrator authentication is required.
 Run the MCP contract suite separately as documented in mcp.md. Never interpret a fixture,
 offscreen Qt test, or successful capability query as proof of a real desktop workflow.
 
@@ -120,11 +120,12 @@ Fedora and Debian; Cinnamon, GNOME and KDE; native X11 and Wayland coverage.
 Choose physical hosts and VMs per gate, prefer builders, provision missing
 profiles, and keep physical-hardware release gates on physical machines.
 
-Prefer the [Fedora, Debian, Kubuntu, Mint and Aurora physical servers](../lab/remote-builders.md)
-for builds, VMs and native graphical acceptance on their GNOME/Plasma/Cinnamon
+Prefer the [Fedora, Debian, Kubuntu, Mint, Aurora and NixOS physical servers](../lab/remote-builders.md)
+for builds, VMs and native graphical acceptance on their GNOME/Plasma/Cinnamon/Hyprland
 desktops; use local VMs only when the required remote host/profile
 is unavailable or unsuitable, and record why. Passwordless `sudo -n` setup is
-authorized on all five servers. Preserve other sessions' projects and desktop work there;
+authorized on all six servers. Use nixos66 for NixOS acceptance on
+Hyprland or Plasma 6. Preserve other sessions' projects and desktop work there;
 keep the workstation SSH key local. Check KVM, capacity and ports on the actual
 VM host before launch. A physical host's OS/desktop is not a substitute for a
 different version in the declared acceptance matrix. Take and heartbeat the desktop
@@ -137,8 +138,10 @@ restart, session switch or package change on a builder needs his approval. Befor
 one, check that no other session holds work on that host. The lab's package rules
 still apply: read every transaction first, and never change a compositor or desktop
 package.
-The automatic nightly desktop check runs from a d69 timer across the five builders
-and reports to pinned issue #1003; release lab leases before 12:15 UTC. See
+
+The d69 timer runs the nightly desktop check on the configured builders and
+reports to pinned issue #1003. The operator enables the [two nixos66 rows](../lab/remote-builders.md#nixos-nightly-rows)
+only after a published nightly includes `flake.nix`. Release lab leases before 12:15 UTC. See
 [Sharing the lab between concurrent sessions](../lab/remote-builders.md#sharing-the-lab-between-concurrent-sessions).
 
 Every graphical run must stay visible at the workstation's display wall and

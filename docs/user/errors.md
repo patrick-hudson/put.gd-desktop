@@ -23,6 +23,7 @@ filenames, history URLs, authorization values or credential references.
 | `operation_settling` | "Previous attempt is still finishing. Wait a moment and try again." The attempt has finished but is still recording its result (its link copy, for example), and nothing was queued. Try again once `operation.inspect` for the same operation ID no longer shows `settling: true` (`operation.recent` is a bounded list, and a newer operation can push this one out of it while it still settles); History hides **Retry upload**, **Retry local save** and **Finish share link** until then. The new retry faces the usual checks |
 | `retry_would_upload` | Finish share link (a retry with `scope` `sharing`) only makes links, and a file of this upload still needs its upload (`details.itemId`). Select **Retry upload**, which finishes the links too |
 | `provider_unavailable` | Restore the adapter/credential access for the recorded destination |
+| `keychain_unavailable` (Proton Drive, `details.locked: true`) | "Your system keychain is locked, so put.gd can't read the saved Proton session. Unlock the keychain and try again. If Proton still asks you to sign in, reconnect the account." The keychain's default collection is locked. Your saved session is still in it. Unlock the keychain, then select **Retry upload** or check again. Reconnect only if Proton still asks you to sign in |
 | `unsupported_capability` | Choose a provider/policy that supports the required safeguards |
 | `existence_unknown`, `collision_exhausted`, `precondition_changed` | Inspect the saved candidate and retry deliberately |
 | `history_io` | put.gd could not read or write its History database (a full disk, an I/O error). Free disk space and try again. If History couldn't save an upload's result, put.gd says once "Couldn't save recent items to History. Restart put.gd to finish saving them." (when notifications are on). Until the restart, that upload's row may be out of date (a later successful save can still update it), and retrying it answers `history_io` either way. After it, History shows what put.gd could establish. The **Upload** line in the file's details may read "Upload status unknown", and **Retry upload** checks with the destination as usual. If a local save made its file but couldn't record it, the copy may already be in your folder: check there before saving again |
@@ -40,6 +41,7 @@ filenames, history URLs, authorization values or credential references.
 | remote `unknown` / `hidden_version_retained` | Explicitly retry the recorded deletion/progress |
 | `history_migration`, `history_version` | Preserve the database and restore a supported version; no partial migration is committed |
 | `config_invalid`, `config_missing`, `config_too_large` | Fix the original file; accepted settings remain available |
+| `config_copy_failed` | put.gd couldn't copy the configuration file, so it didn't save over a file it can't load, or didn't switch to an older version. Free some disk space, or fix the permissions of the folder or `config.json`, then try again. Before a switch it also means `config.json` is over 1 MiB ([how copies work](../design/configuration.md#a-file-putgd-cant-load)) |
 | `config_busy`, `config_conflict`, `config_unwritable` | Reload settings and save again, or fix folder permissions. Your earlier settings were kept |
 | `invalid_json`, `invalid_request`, `unsupported_version`, `wrong_session`, `request_too_large` | Correct the versioned session request; no operation was accepted |
 | `session_unavailable` | Start the resident app in the same user session |
@@ -59,7 +61,7 @@ filenames, history URLs, authorization values or credential references.
 | `http_server_error` | The server answered 5xx before the request was complete; nothing of it was accepted. put.gd's HTTP client reads no reply while it is still sending, so such a server usually shows as `http_upload_interrupted`. A 5xx after the whole request is `http_outcome_unknown` |
 | `http_redirect_refused` | The server redirected to another host, to plain HTTP, or too often; put.gd did not follow. Set the address it named as the request URL if that is right |
 | `http_outcome_unknown`, `http_response_unreadable` | The upload was sent and may be on the server; put.gd cannot check. This includes a 5xx that arrived after the whole request was sent and a reply that ended before it was complete (shorter than its `Content-Length`, or a chunked reply without its last chunk). Look on the server, or **Retry upload**, which sends the file again and may leave a second copy. For an unreadable reply, fix the URL value under Response first |
-| `http_link_holds_secret` | The server accepted the upload but put a credential of the destination into the link it returned; put.gd neither records nor copies that link, and **Retry upload** would send the file again with the same result. If the named value is not a credential, clear **Secret** on its row (for a value under **Other secret values**, write it back into the address); otherwise the server's reply is at fault ([what counts as a credential](custom-uploader.md#what-counts-as-a-credential)) |
+| `http_link_holds_secret` | The server accepted the upload. The file may already be there. The returned link includes a value marked as secret, so put.gd didn't save or copy the link. **Retry upload** sends the file again and will fail the same way until you [fix the returned link](custom-uploader.md#what-counts-as-a-credential). |
 | `http_delete_unsupported` | The upload has no deletion URL put.gd may use: none came back, or the one that did is on another host and would need a stored value, uses plain HTTP the destination does not allow, or points at this computer. History says which; delete it on the server |
 | `public_url_unreachable` (custom uploader) | **Test upload and link** uploaded the file but couldn't open the returned link. When the link is plain HTTP and **Allow plain HTTP for this destination** is off, put.gd does not open it and says so |
 | `http_delete_refused`, `http_delete_unconfirmed` | The server refused the deletion, or answered while the link still serves the file (also when a check of the link was cut short and its bytes match as far as they came); nothing is recorded as deleted. Select **Retry deletion** later, or delete it on the server |
@@ -126,8 +128,10 @@ whole as far as the page was scrolled, unless the note in History says otherwise
 lost the page and found it again (`foundAgain`), rows may be missing there, so check the image. `height_cap`, `lost_track` (finished while put.gd
 had lost the page: the image ends where it last found it) and `top_not_reached` (the way
 to the top could not reach the top, so the image starts partway down) are marked
-`truncated`, with a warning and a note in History. Losing the page no longer ends a
-capture: scroll back a little and it finds its place again.
+`truncated`, with a warning and a note in History. Losing the page doesn't end a
+capture. Try scrolling back a little to a part you already captured. At 125%, 150% or 175%
+display scale that may not work. If put.gd doesn't find its place, select **Done** to keep the
+image so far.
 
 | Code | `details` | User action |
 |---|---|---|
@@ -200,7 +204,7 @@ is final. `image_unavailable` means History's Copy text has no retained local co
 for a source of text recognition means it holds no PNG, JPEG or clipboard image, and
 `source_unavailable` that a file could not be read.
 
-## GNOME 50 setup states
+## GNOME setup states
 
 For first-time GNOME setup, follow the login prompt. Each
 state below has its own step. These states report what's missing
@@ -213,7 +217,7 @@ helper). An older connected extension can still provide compatible actions. An a
 | `user_extensions_disabled` | `gnome_user_extensions_off` | Turn on **Extensions** in the Extensions app; put.gd's extension starts with them |
 | `disabled_by_user` | `gnome_extension_disabled` | Turn the put.gd extension on again in the Extensions app |
 | `foreign_user_copy` | `gnome_foreign_extension` | A copy put.gd didn't install is in your user extensions folder (by default `~/.local/share/gnome-shell/extensions/putgd@put.gd`). Remove it, start put.gd again, then log out and back in once, or turn that copy on yourself in the Extensions app |
-| `unsupported_shell` | `gnome_shell_unsupported` | This GNOME Shell isn't 50; use a supported session |
+| `unsupported_shell` | `gnome_shell_unsupported` | The extension supports GNOME 50 and 51, not this Shell. Check for a put.gd update, or use a supported session |
 | `settings_locked` | `gnome_settings_locked` | Your administrator has locked GNOME's extension list |
 | `settings_unavailable` | `gnome_settings_unavailable` | `gsettings` is missing or failed, or put.gd couldn't check which settings database GNOME uses (it reads that from the running `dconf-service`), so it changed nothing. The message gives the reason. Start put.gd from your GNOME session |
 | `install_failed` | `gnome_extension_install_failed` | A directory or file under `~/.local/share/gnome-shell/` isn't writable or can't be removed (`putgd --remove-gnome-extension` can also return this code). The message names it. Logging out won't help until that's fixed; then start put.gd again |

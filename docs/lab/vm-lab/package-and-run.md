@@ -71,7 +71,7 @@ and `XDG_DATA_HOME=~/putgd-lab/data`. For AppImage profiles,
 directory (its `XDG_DATA_HOME`, else `~/.local/share`). AppRun writes the KWin
 permission entries and the window-icon entries there, and the compositor reads
 only the session's directory
-([#523](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-appimage-icon-523/README.md)). put.gd's own data
+([#523](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-23-appimage-icon-523/README.md)). put.gd's own data
 stays private. An `applications/` directory that already holds files is left
 as it is.
 

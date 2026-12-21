@@ -4,8 +4,8 @@
 Some shell scripts are published or written out on their own, so they can't source the
 generated strings.sh at run time: packaging/install.sh, which put.gd-site serves as
 https://app.put.gd/install straight from this repository. Each is generated from a
-template beside it (packaging/install.sh.in) and committed; tests/ci/test_strings.py
-checks the committed script is what its template and the catalog make now. Edit the
+template beside it (packaging/install.sh.in) and committed. Use --check to verify
+the committed script matches its template and the catalog. Edit the
 template, then run:
 
   python3 tools/strings/substitute.py --catalog src/strings/en packaging/install.sh.in packaging/install.sh

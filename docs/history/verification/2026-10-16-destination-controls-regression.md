@@ -6,5 +6,5 @@
 
 The 2026-10-16 combined S3/Proton controls campaign passed the current-source
 Cinnamon-first three-desktop functional matrix and user-requested 30-second
-post-use memory observations; see [the native receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-destination-controls-native.md).
+post-use memory observations; see [the native receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-16-destination-controls-native.md).
 Its synthetic S3 and minimal Proton scope does not establish broader agent or live-cloud gates.

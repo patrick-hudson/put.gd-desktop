@@ -1,3 +1,4 @@
+#include "core/Recovery.h"
 // putgd-http-worker: one custom HTTP uploader request per process (#1361).
 //
 // The resident writes one request line on stdin: {schemaVersion:1, method, destination,
@@ -10,6 +11,8 @@
 // {"ok":false,"error":{...},"uncertain":bool}. All HTTP happens here (Qt Network); the
 // resident links none of it.
 #include "HttpCommon.h"
+#include "RequestBody.h"
+#include "ShortenerRequest.h"
 #include "HttpTemplate.h"
 #include "core/BuildInfo.h"
 #include "storage/worker/WorkerStdio.h"
@@ -50,63 +53,6 @@ worker::Stdio stdio{maximumLine, "http"};
 auto& cancelled = stdio.cancelled;
 Error checkpoint(const QJsonObject& journal) { return stdio.checkpoint(journal); }
 Error stoppedError() { return {"cancelled", putgd::strings::storage::common::upload_cancelled(), {}}; }
-
-// The request body: bytes before the file, the file, bytes after it; or nothing at all,
-// for a request that has no body. It can be read exactly once. Qt Network silently sends
-// a request again when the server closes the connection before replying; a body it
-// cannot rewind turns that into an error, so no upload is ever repeated behind put.gd's
-// back. That is why a request without a body is sent with an empty one.
-class Body final : public QIODevice {
-public:
-    Body(QByteArray before, const QString& path, qint64 fileBytes, QByteArray after)
-        : before_(std::move(before)), after_(std::move(after)), file_(path), fileBytes_(path.isEmpty() ? 0 : fileBytes) {}
-    bool open(OpenMode mode) override {
-        if (fileBytes_ > 0 && !file_.open(QIODevice::ReadOnly)) return false;
-        return QIODevice::open(mode);
-    }
-    void close() override { file_.close(); QIODevice::close(); }
-    bool isSequential() const override { return true; }
-    qint64 total() const { return before_.size() + fileBytes_ + after_.size(); }
-    qint64 bytesAvailable() const override { return (total() - read_) + QIODevice::bytesAvailable(); }
-    bool atEnd() const override { return read_ >= total() && QIODevice::bytesAvailable() == 0; }
-    bool reset() override { return false; }
-    // Never zero. Newer Qt drops an upload device of size zero from a request whose
-    // method expects no body, and with it the one thing that keeps the request from
-    // being sent again. What is sent is the Content-Length set on the request: for an
-    // empty body that is 0, and Qt then reads nothing from here.
-    qint64 size() const override { return qMax<qint64>(total(), 1); }
-    // Every byte has been handed to the transport: the server may have the whole request.
-    bool consumed() const { return read_ >= total(); }
-    qint64 fileBytes() const { return fileBytes_; }
-protected:
-    qint64 readData(char* data, qint64 maximum) override {
-        qint64 done = 0;
-        while (done < maximum && read_ < total()) {
-            qint64 n = 0;
-            if (read_ < before_.size()) {
-                n = qMin(maximum - done, before_.size() - read_);
-                std::memcpy(data + done, before_.constData() + read_, size_t(n));
-            } else if (read_ < before_.size() + fileBytes_) {
-                n = file_.read(data + done, qMin(maximum - done, before_.size() + fileBytes_ - read_));
-                if (n <= 0) { failed_ = true; return done > 0 ? done : -1; }
-            } else {
-                const auto offset = read_ - before_.size() - fileBytes_;
-                n = qMin(maximum - done, after_.size() - offset);
-                std::memcpy(data + done, after_.constData() + offset, size_t(n));
-            }
-            read_ += n;
-            done += n;
-        }
-        if (done == 0) return read_ >= total() ? -1 : 0;
-        return done;
-    }
-    qint64 writeData(const char*, qint64) override { return -1; }
-private:
-    QByteArray before_, after_;
-    QFile file_;
-    qint64 fileBytes_ = 0, read_ = 0;
-    bool failed_ = false;
-};
 
 using Headers = QList<QPair<QByteArray, QByteArray>>;
 struct Exchange {
@@ -334,7 +280,7 @@ public:
                 out.detail = shortfall;
             } else if (failure != QNetworkReply::NoError && !ofStatus) {
                 out.cut = true;
-                out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::the_connection_closed_before_the_2() : transportReason(failure);
+                out.detail = failure == QNetworkReply::ContentReSendError ? putgd::strings::storage::transport::incomplete_reply() : transportReason(failure);
             }
         }
         reply->deleteLater();
@@ -567,7 +513,7 @@ private:
         const auto rendered = renderRequest(s["requestUrl"].toString(), address, &problem);
         QUrl url(rendered, QUrl::TolerantMode);
         if (!problem.isEmpty() || !url.isValid() || url.host().isEmpty() || !transportAllowed(url, allowInsecure())) {
-            error = {"http_settings_invalid", problem.isEmpty() ? putgd::strings::storage::http_worker_main::cant_use_request_url_2() : putgd::strings::storage::http_worker_main::request_url_problem(problem), {}};
+            error = {"http_settings_invalid", problem.isEmpty() ? putgd::strings::storage::http_worker_main::request_url_unusable() : putgd::strings::storage::http_worker_main::request_url_problem(problem), {}};
             return false;
         }
         QByteArray query;
@@ -578,7 +524,7 @@ private:
             query.append(QUrl::toPercentEncoding(value.toObject()["name"].toString()) + '=' + QUrl::toPercentEncoding(text));
         }
         if (!query.isEmpty()) url = QUrl::fromEncoded(url.toEncoded(QUrl::RemoveQuery | QUrl::RemoveFragment) + '?' + query, QUrl::StrictMode);
-        if (!url.isValid()) { error = {"http_settings_invalid", putgd::strings::storage::http_worker_main::cant_use_request_url_2(), {}}; return false; }
+        if (!url.isValid()) { error = {"http_settings_invalid", putgd::strings::storage::http_worker_main::request_url_unusable(), {}}; return false; }
         out.url = url;
         bool contentType = false;
         for (const auto& value : s["headers"].toArray()) {
@@ -754,13 +700,14 @@ private:
             if (!r.reached && !answered) {
                 // The whole request never left: nothing can be stored.
                 if (r.stopped) { error = stoppedError(); return {{"status", "failed"}}; }
-                error = {r.connected ? "http_upload_interrupted" : "http_connect_failed",
-                         r.connected ? putgd::strings::storage::http_worker_main::upload_interrupted(r.detail)
-                                     : putgd::strings::storage::http_worker_main::upload_unreachable(r.detail), details};
+                error = r.connected
+                    ? recoveryError("http_upload_interrupted", strings::storage::http_worker_main::upload_interrupted(r.detail),
+                                    strings::storage::recovery::retry_when_reachable(), details)
+                    : Error{"http_connect_failed", putgd::strings::storage::http_worker_main::upload_unreachable(r.detail), details};
                 return {{"status", "failed"}};
             }
             uncertain = true;
-            error = {"http_outcome_unknown", resend(putgd::strings::storage::http_worker_main::no_reply(r.detail)), details};
+            error = {"http_outcome_unknown", resend(putgd::strings::storage::common::upload_no_reply(r.detail)), details};
             return {{"status", "unknown"}};
         }
         if (r.status < 200 || r.status >= 300) {
@@ -817,7 +764,7 @@ private:
             // arrived whole and cannot be read, which is said as what it is.
             const auto coding = compressed(r.headers);
             if (!coding.isEmpty() && why.isEmpty())
-                error = {"http_response_unreadable", putgd::strings::storage::http_worker_main::the_server_accepted_the_upload(r.status, shown(coding, 32)),
+                error = {"http_response_unreadable", putgd::strings::storage::http_worker_main::compressed_reply(r.status, shown(coding, 32)),
                          {{"requestStage", "response"}, {"httpStatus", r.status}, {"replyBytes", double(r.body.size())}, {"contentEncoding", shown(coding, 32)}}};
             else
                 error = {"http_response_unreadable", why.isEmpty()
@@ -1025,7 +972,7 @@ private:
             if (gone(after) && alreadyGone) return finish(phase == "delete_intent" ? "removed" : "missing");
             if (before.status == 200 && after.status == 200 && whole(before) && whole(after) && !before.body.isEmpty() && after.body == before.body) {
                 // The whole file, byte for byte, is still there: the deletion did not work.
-                error = {"http_delete_unconfirmed", putgd::strings::storage::http_worker_main::the_server_answered_the_deletion_2(r.status), details};
+                error = {"http_delete_unconfirmed", putgd::strings::storage::http_worker_main::deletion_reply_error(r.status), details};
                 return {{"status", "failed"}, {"progress", progress}};
             }
             uncertain = true;
@@ -1112,7 +1059,7 @@ private:
         else if (fetched.cut && fetched.status >= 200 && fetched.status < 300)
             error = {"public_url_unreachable", putgd::strings::storage::http_worker_main::the_upload_worked_but_the(fetched.status, fetched.detail), {{"httpStatus", fetched.status}}};
         else if (!out["publicReachable"].toBool())
-            error = {"public_url_unreachable", fetched.status ? putgd::strings::storage::http_worker_main::the_upload_worked_but_the_2(fetched.status)
+            error = {"public_url_unreachable", fetched.status ? putgd::strings::storage::http_worker_main::test_link_failed(fetched.status)
                                                               : putgd::strings::storage::http_worker_main::link_failed(refused.isEmpty() ? fetched.detail : refused),
                      {{"httpStatus", fetched.status}}};
         return out;
@@ -1124,6 +1071,14 @@ private:
 int main(int argc, char** argv) {
     return putgd::http::stdio.run(argc, argv, "putgd-http-worker", putgd::buildManifestJson(), putgd::useHostCaBundle,
         [](QJsonObject& request, putgd::Error& error, bool& uncertain) {
+            if (request["method"] == "shorten") {
+                const auto result = putgd::shorteners::runRequest(request["definition"].toObject(),
+                    request.take("token").toString(), request["target"].toString(), putgd::http::cancelled, request["clipboard"].toBool(), request["deletionId"].toString());
+                error = result.error;
+                uncertain = result.unknown;
+                return QJsonObject{{"url", result.url}, {"deletionId", result.deletionId},
+                                   {"removed", !request["deletionId"].toString().isEmpty() && !error}};
+            }
             putgd::http::Worker worker(request);
             request = {};
             return worker.run(error, uncertain);

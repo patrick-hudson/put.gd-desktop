@@ -19,7 +19,7 @@ void AsyncFdReader::drain(){
  if(fd_<0)return;
  char buffer[65536];
  // Yield after a bounded chunk so a fast large transfer cannot monopolize Qt.
- for(int i=0;i<16;++i){const auto n=read(fd_,buffer,sizeof buffer);if(n>0){if(n>bound_-bytes_.size()){finish({"input_excessive",putgd::strings::platform::async_fd_reader::transfer_from_the_desktop_exceeded_2(),{}});return;}bytes_.append(buffer,n);}
+ for(int i=0;i<16;++i){const auto n=read(fd_,buffer,sizeof buffer);if(n>0){if(n>bound_-bytes_.size()){finish({"input_excessive",putgd::strings::platform::async_fd_reader::desktop_transfer_limit(),{}});return;}bytes_.append(buffer,n);}
  else if(n==0){finish();return;}else if(errno==EINTR){--i;continue;}else if(errno==EAGAIN||errno==EWOULDBLOCK)return;else{finish({"transfer_fd",putgd::strings::platform::async_fd_reader::native_transfer_descriptor_failed(),{}});return;}}
 }
 void AsyncFdReader::finish(Error error){

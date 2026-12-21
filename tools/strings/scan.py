@@ -13,9 +13,8 @@ Every literal gets a category:
   name     a product or brand name on its own
   dev      test and diagnostic helpers
 
-user, message, cli, agent and review are prose: tests/ci/test_strings.py fails on prose
-outside the catalog unless tools/strings/allow.tsv names it. Log calls are exempt by
-the function they go through, never by their text.
+user, message, cli, agent and review are candidates for human review. Log calls
+are classified by the function they go through, never by their text.
 
   python3 tools/strings/scan.py              counts by category and area
   python3 tools/strings/scan.py --prose      every prose literal, file:line<TAB>category<TAB>text
@@ -70,7 +69,11 @@ HTTP_WORDS = frozenset("""Authorization Bearer Accept Range Location Host Basic 
 Parameters Data Escape Tab Return Insert Delete Home End Down Left Right Ctrl Alt Shift Meta Print Menu Deepin
 Enlightenment Unity Pantheon Titlebar Bytes Blocksize Filename Length""".split())
 
-CPP_LOG = re.compile(r"\b(?:q(?:C)?(?:Info|Warning|Debug|Critical|Fatal)|logLine|appendLog|writeLog|logging::\w+|debugLog|regionDebugLog|g_message|g_warning|g_debug|g_printerr|g_critical)\b")
+QT_LOG = r"qC?(?:Info|Warning|Debug|Critical|Fatal)"
+CPP_LOG = re.compile(r"\b(?:" + QT_LOG + r"|(?:\w+::)*(?:logLine|appendLog|writeLog|debugLog|regionDebugLog)"
+                     r"|(?:putgd::)?logging::(?:debug|info|warning|error|write)|g_message|g_warning|g_debug|g_printerr|g_critical)\b")
+QT_STREAM = re.compile(r"(?:\s*\.\w+\(\))*\s*<<")
+UNIT_FORMAT = re.compile(r"(?:%L?(?:\d+|n)|%\{\w+\}|%[diuf]|\d+(?:\.\d+)?)\s*[A-Za-z]")
 CPP_CLI = re.compile(r"\b(?:std::cout|std::cerr|fprintf\s*\(\s*stderr|fputs|printf|QTextStream|out\(\)|err\(\)|printLine|writeOut|writeErr|usage)\b")
 ERROR_VALUE = re.compile(r"\b(?:Error\s*[{(]|error\s*=\s*\{|problem\s*=\s*\{|return\s*\{\s*(?:QStringLiteral\()?\"[a-z][a-z0-9_]+\")|\b(?:message|reason|detail|why|problem|failure|error|hint|status|summary|text|label|title|body|note)\b\s*[=:]")
 JS_LOG = re.compile(r"\b(?:console\.\w+|log|logError|debug)\s*\($")
@@ -153,8 +156,9 @@ def catalog_area(path):
 def lex_cpp(src):
     """(offset, line, text, raw, end, call, logged) for each literal, adjacent literals joined. call
     is the function whose argument it is, past any wrapper, or '' inside a brace list or at
-    statement level; logged is true anywhere inside a log call's parentheses."""
+    statement level. logged covers log call arguments and Qt logging streams."""
     stack, out = [], []
+    stream_depth = None
     i, n, line = 0, len(src), 1
     while i < n:
         c = src[i]
@@ -174,7 +178,11 @@ def lex_cpp(src):
             while j < n and src[j] != "'":
                 j += 2 if src[j] == "\\" else 1
             i = j + 1
-        elif c in "(){};":
+        elif c in "(){};,":
+            # A Qt stream extends to the next separator at its own depth.
+            # Commas inside arguments, quoted text and comments do not end it.
+            if stream_depth is not None and len(stack) <= stream_depth and c in ",;)}":
+                stream_depth = None
             if c in "({":
                 k = i
                 while k and src[k - 1] in " \t\n":
@@ -185,7 +193,9 @@ def lex_cpp(src):
                 while stack and stack[-1][0] != ("(" if c == ")" else "{"):
                     stack.pop()
                 if stack:
-                    stack.pop()
+                    _, name, _ = stack.pop()
+                    if c == ")" and re.fullmatch(QT_LOG, name) and QT_STREAM.match(src, i + 1):
+                        stream_depth = len(stack)
             i += 1
         else:
             raw = re.match(r'(?:u8|u|U|L)?R"([^()\\ ]{0,16})\(', src[i:i + 24]) if c in 'uULR' else None
@@ -194,7 +204,7 @@ def lex_cpp(src):
                 start = i + raw.end()
                 j = src.find(delimiter, start)
                 j = n if j < 0 else j
-                out.append([i, line, src[start:j], True, j + len(delimiter), _call(stack), _logged(stack)])
+                out.append([i, line, src[start:j], True, j + len(delimiter), _call(stack), stream_depth is not None or _logged(stack)])
                 line += src.count("\n", i, j)
                 i = j + len(delimiter)
             elif c == '"':
@@ -211,7 +221,7 @@ def lex_cpp(src):
                     out[-1][2] += text
                     out[-1][4] = j + 1
                 else:
-                    out.append([i, line, text, False, j + 1, _call(stack), _logged(stack)])
+                    out.append([i, line, text, False, j + 1, _call(stack), stream_depth is not None or _logged(stack)])
                 i = j + 1
             else:
                 i += 1
@@ -243,7 +253,7 @@ def classify_cpp(path, src, off, text, end, call, logged=False):
     statement = before + src[off:(len(src) if after_end < 0 else min(after_end, end + 600))]
     words = WORD.findall(text)
     stripped = text.strip()
-    if logged or CPP_LOG.search(before):
+    if logged:
         return "log", "log call"
     if re.search(r"#define\s+\w*(?:LABEL|TIP|TITLE|TEXT)\w*\s*$", src[max(0, off - 80):off]):
         return "user", "label macro"
@@ -261,6 +271,12 @@ def classify_cpp(path, src, off, text, end, call, logged=False):
             return "ident", why
     if call in UI_SINKS and re.search(r"<[a-z][^>]*>[^<]*[A-Za-z]{2,}", text):
         return "user", "markup with words in UI sink " + call
+    if call == "setSuffix" and re.fullmatch(r"[A-Za-z]", stripped):
+        return "user", "unit suffix"
+    suffix = re.fullmatch(r"\s+[A-Za-z]", text) and re.search(
+        r"\+\s*(?:(?:QStringLiteral|QLatin1String|QLatin1StringView|QString)\s*\(\s*)?$", before)
+    if suffix or (UNIT_FORMAT.fullmatch(stripped) and not re.fullmatch(r"0x|%[0-9a-fA-F]{2}", stripped)):
+        return ("user" if call in UI_SINKS else "review"), "number with single-letter unit"
     if _single_token(text):
         prose_kind = "user" if area in ("ui", "editor", "record", "platform", "capture") else "message"
         # A manual plural: the suffix a count picks, as in n == 1 ? "" : "s".
@@ -277,7 +293,7 @@ def classify_cpp(path, src, off, text, end, call, logged=False):
             return ("user" if call in UI_SINKS else "review"), "capitalised word" + (" in " + call if call else "")
         if call in UI_SINKS and re.search(r"[A-Za-z]{2,}", text) and not re.search(r"[_/=<>{}]|^[a-z]+[A-Z]", text):
             return "user", "word in UI sink " + call
-        if re.fullmatch(r"[A-Z][a-z]{2,}[.…:]? ?", text) and call not in IDENT_SINKS and not before.rstrip().endswith(("[", "{")) and text not in HTTP_WORDS:
+        if re.fullmatch(r"[A-Z][a-z]+[.…:]? ?", text) and call not in IDENT_SINKS and text not in HTTP_WORDS:
             return "review", "capitalised word outside UI files"
         return "ident", "no whitespace"
     if len(words) < 2 and not re.search(r"[A-Za-z]{2,}", text):

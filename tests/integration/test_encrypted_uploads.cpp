@@ -776,7 +776,7 @@ private slots:
   // A safe link's key is kept (for its link and Forget key): the scan below finds keys where they are.
   if(given){QVERIFY(item.link().startsWith(base));QVERIFY(f.source.copiedTexts.contains(item.link()));QCOMPARE(record["link"].toString(),item.link());QVERIFY(keyOnDisk());return;}
   QVERIFY(item.link().isEmpty());QCOMPARE(item.error.code,QString("page_link_insecure"));
-  QVERIFY2(item.error.message.contains("plain http")&&item.error.message.contains("Its key was forgotten"),qPrintable(item.error.message));
+  QVERIFY2(item.error.message.contains("plain HTTP")&&item.error.message.contains("forgot its key"),qPrintable(item.error.message));
   // The key is gone everywhere: the operation, an agent's view of it, History's record; nothing was copied.
   QVERIFY(item.encrypt["key"].toString().isEmpty());QVERIFY(item.encrypt["keyForgotten"].toBool());
   const auto shown=QJsonDocument(op.publicJson()).toJson(QJsonDocument::Compact)+QJsonDocument(record).toJson(QJsonDocument::Compact);

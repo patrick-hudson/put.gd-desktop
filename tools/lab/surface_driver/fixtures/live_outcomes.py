@@ -181,7 +181,7 @@ def admit(ctx):
     allowed = {'mint-cinnamon-x11': ('d69', 'f44', 'm74'), 'ubuntu-gnome-wayland': ('d69', 'f44'),
                'kubuntu-kde-wayland': ('f44', 'k72'), 'aurora-kde-wayland': ('f44', 'd69', 'aurora-amd'),
                'fedora-gnome-wayland': ('f44',), 'fedora-budgie-wayland': ('d69', 'f44'),
-               'omarchy-hyprland-wayland': ('m74',)}
+               'omarchy-hyprland-wayland': ('m74',), 'nixos-hyprland-wayland': ('nixos66',)}
     if ctx.host not in allowed.get(ctx.desktop, ()):
         raise RecipeBlocked('Tier 1 live desktop is not on an authorized builder')
     # Additional AppImage coverage is confined to the two declared builder guests.
@@ -194,7 +194,16 @@ def admit(ctx):
         appimage_guest = lab.state(ctx.target.run)['profile'] == appimage_profile
     expected = {'aurora-kde-wayland': 'appimage', 'fedora-gnome-wayland': 'rpm', 'fedora-budgie-wayland': 'rpm',
                 'omarchy-hyprland-wayland': 'appimage'}.get(ctx.desktop, 'deb')
-    if not appimage_guest and ctx.package != expected:
+    if ctx.desktop == 'nixos-hyprland-wayland':
+        from tools.lab import lab, overlay_cleanup
+        state = lab.state(ctx.target.run)
+        disk = Path(state['golden']).resolve()
+        image = (Path.home()/'putgd-lab/nixos-hyprland-image').resolve()
+        if (ctx.destination != 'proton' or ctx.package not in ('nix', 'appimage')
+                or ctx.profile.get('guest') != 'nixos-hyprland' or state['profile'] != 'nixos-hyprland'
+                or disk.parent != image or not overlay_cleanup.nix_image(disk)):
+            raise RecipeBlocked('NixOS Live Proton requires the current builder image and its own Hyprland guest')
+    elif not appimage_guest and ctx.package != expected:
         raise RecipeBlocked('Tier 1 live requires an approved guest package/profile combination')
     # The VM-only desktops are bound to their one lab golden: its profile and its exact image.
     golden = {'fedora-budgie-wayland': ('fedora45-budgie', 'work/put.gd/work/lab-images/fedora45-budgie/image.qcow2'),
@@ -576,6 +585,7 @@ def verify_presigned(ctx, fixture, detail, data, *, host, refused=(403,)):
     The link must be on exactly HOST, the destination's S3 API endpoint, and name this run's bucket and
     key (path style, or the bucket as HOST's first label), before any request is sent.
     """
+    import datetime as dt
     import hashlib
     from urllib.parse import parse_qs, unquote, urlsplit, urlunsplit
     receipt = detail['receipt']
@@ -593,10 +603,30 @@ def verify_presigned(ctx, fixture, detail, data, *, host, refused=(403,)):
                'valid for at most the chosen day')
     ctx.expect(bool(receipt.get('linkExpiresAt') or detail.get('linkExpiresAt')), 'the receipt records when the link expires')
     digest = hashlib.sha256(data).hexdigest()
+    before = dt.datetime.now(dt.timezone.utc)
     signed = _public_get(receipt['directUrl'])
-    ctx.expect(signed['status'] == 200 and signed.get('sha256') == digest, 'presigned GET 200 SHA-256 equals saved file')
+    # What the signed GET saw, and the link's X-Amz-Date (the guest's signing time) against this
+    # builder's clock just before the GET: clock skew plus the link's age, so a refused signature
+    # names its likely cause in the note, not only in the expectation (#1003). Comma-separated only:
+    # failed_recipe_note splits on ';'. The stamp's own value is never printed.
+    seen = 'status='+str(signed['status'])+('' if signed['status'] != 200 else
+                                             ', sha256 '+('matches' if signed.get('sha256') == digest else 'differs'))
+    stamp = query.get('X-Amz-Date', [''])[0]
+    if not stamp:
+        seen += ', no X-Amz-Date'
+    else:
+        try:
+            signed_at = dt.datetime.strptime(stamp, '%Y%m%dT%H%M%SZ').replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            seen += ', malformed X-Amz-Date'
+        else:
+            seen += ', X-Amz-Date %+ds vs builder clock before GET (includes link age)' % round(
+                (signed_at-before).total_seconds())
+    ctx.note('presigned_signed_get: '+seen)
+    ctx.expect(signed['status'] == 200 and signed.get('sha256') == digest,
+               'presigned GET 200 SHA-256 equals saved file (saw '+seen+')')
     unsigned = _public_get(urlunsplit((link.scheme, link.netloc, link.path, '', '')))
-    ctx.note('presigned_status=200; unsigned_status='+str(unsigned['status']))
+    ctx.note('presigned_status='+str(signed['status'])+'; unsigned_status='+str(unsigned['status']))
     ctx.expect(unsigned['status'] in refused, 'the same object without the signature is refused ('
                + '/'.join(map(str, refused)) + ')')
 

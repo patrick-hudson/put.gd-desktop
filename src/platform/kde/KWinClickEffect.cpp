@@ -41,7 +41,7 @@ QJsonObject KWinClickEffect::clickCapability() const {
     QJsonObject capability{{"available", services}, {"route", "kwin-mouseclick-effect"}, {"drawnBy", "compositor"},
                            {"targets", services ? QJsonArray{"monitor", "desktop", "region"} : QJsonArray{}},
                            {"targetReasons", QJsonObject{{"window", putgd::strings::platform::kwin_click_effect::kwin_draws_click_rings_on()}}},
-                           {"note", putgd::strings::platform::kwin_click_effect::kwin_draws_click_rings_on_2()}};
+                           {"note", putgd::strings::platform::kwin_click_effect::click_effect_scope()}};
     if (!services) { capability["reason"] = "kwin_unavailable"; capability["message"] = putgd::strings::platform::kwin_click_effect::kwin_kglobalaccel_isnt_on_the(); }
     return capability;
 }

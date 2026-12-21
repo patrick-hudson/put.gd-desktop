@@ -4,7 +4,7 @@
 
 ## Wayland recording A/V sync — 2026-10-19
 
-The [A/V sync receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-wayland-av-sync.md) records #86 on
+The [A/V sync receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-wayland-av-sync.md) records #86 on
 `claude/wayland-av-sync`, final build `0500748` (scratch builds on each desktop's
 builder), measured with the `--av-marker`/`--av-sync` check through the built-in
 speakers with a GStreamer player on every desktop.

@@ -11,7 +11,6 @@
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QLabel>
-#include <QLocale>
 #include <QPainter>
 #include <QPushButton>
 #include <QScreen>
@@ -20,7 +19,7 @@
 namespace putgd::record {
 namespace {
 const QStringList allStates{"ready", "waiting", "following", "lost", "scrollingToTop", "autoScrolling", "paused", "resuming", "finishing"};
-const QStringList allPauses{"pointer", "scrolled", "no_movement", "lost"};
+const QStringList allPauses{"pointer", "pointer_unavailable", "scrolled", "no_movement", "lost"};
 }
 ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::X11BypassWindowManagerHint | Qt::WindowDoesNotAcceptFocus) {
     setObjectName("putgd-scroll-bar");
@@ -84,7 +83,11 @@ ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::Frameless
     fitSize();
     refresh();
 }
-QString ScrollBar::heightText(int rows) { return putgd::strings::record::scroll_bar::height_px(QLocale(QLocale::English, QLocale::UnitedStates).toString(std::max(0, rows))); }
+QString ScrollBar::heightText(int rows) { return putgd::strings::record::scroll_bar::height_px(std::max(0, rows)); }
+bool ScrollBar::autoScrollAvailable(const QString& state, bool autoOn) {
+    if (state == "finishing" || state == "ready" || state == "resuming") return false;
+    return state != "lost" || autoOn;
+}
 QStringList ScrollBar::words(const QString& state, const QString& pausedBy, const QString& finishKey) {
     // finishKey: the keys that finish the capture, one per line (X11: Esc,
     // then the bound `scroll` hotkey where there is one).
@@ -101,6 +104,7 @@ QStringList ScrollBar::words(const QString& state, const QString& pausedBy, cons
     if (state == "scrollingToTop") return {putgd::strings::record::scroll_bar::scrolling_to_the_top(), putgd::strings::record::scroll_bar::move_the_mouse_to_pause()};
     if (state == "autoScrolling") return {putgd::strings::record::scroll_bar::scrolling(), putgd::strings::record::scroll_bar::move_the_mouse_to_pause()};
     if (state == "paused") {
+        if (pausedBy == "pointer_unavailable") return {putgd::strings::record::scroll_bar::cannot_check_pointer(), putgd::strings::record::scroll_bar::scroll_the_page_yourself()};
         if (pausedBy == "no_movement") return {putgd::strings::record::scroll_bar::nothing_scrolled_here(), putgd::strings::record::scroll_bar::scroll_the_page_yourself()};
         if (pausedBy == "lost") return {putgd::strings::record::scroll_bar::found_the_page_again(), putgd::strings::record::scroll_bar::scroll_select_scroll()};
         if (pausedBy == "scrolled") return {putgd::strings::record::scroll_bar::paused_scrolled(), putgd::strings::record::scroll_bar::scroll_select_scroll()};
@@ -178,8 +182,11 @@ void ScrollBar::refresh() {
     const bool on = auto_ || state_ == "resuming";
     autoScroll_->setChecked(on);
     autoScroll_->setIcon(Ui::icon(on ? "pause" : "scroll"));
-    autoScroll_->setToolTip(on ? putgd::strings::record::scroll_bar::pause_scroll() : putgd::strings::record::scroll_bar::scroll_automatically_move_the_mouse());
-    autoScroll_->setEnabled(!finishing && !ready && state_ != "resuming");
+    const bool available = autoScrollAvailable(state_, auto_);
+    autoScroll_->setToolTip(on                                ? putgd::strings::record::scroll_bar::pause_scroll()
+                            : state_ == "lost" && !available ? putgd::strings::record::scroll_bar::not_available_while_the_page_is_lost()
+                                                              : putgd::strings::record::scroll_bar::scroll_automatically_move_the_mouse());
+    autoScroll_->setEnabled(available);
     done_->setEnabled(picture_ && !finishing && !ready);
     cancel_->setEnabled(!finishing);
 }

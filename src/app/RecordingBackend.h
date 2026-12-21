@@ -102,7 +102,7 @@ public:
     void exportClip(const QString&, const RecordingEdit&, const RecordingConfig&, const QString&, Reply reply) override { reply(unavailable(), {}); }
     void discard(const QString&) override {}
 private:
-    Error unavailable() const { return {"recording_unavailable", putgd::strings::resident::recording_backend::screen_recording_is_not_available(), {{"reason", reason_}}}; }
+    Error unavailable() const { return {"recording_unavailable", putgd::strings::resident::failure::recording_unavailable(), {{"reason", reason_}}}; }
     QString reason_;
 };
 }

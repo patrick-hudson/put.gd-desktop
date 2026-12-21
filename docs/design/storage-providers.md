@@ -1196,3 +1196,99 @@ the test's result and error to a journal file under `destination-tests/` in its 
 never in argv or the environment, and the worker overwrites it before it exits. A destination with
 `useUserhash` on never uploads anonymously: while the userhash is locked or missing, the name
 check and the upload fail with `credential_setup_required`. Litterbox keeps no credentials.
+
+## Shorten links (#2788)
+
+**Shorteners** sits between **Save & share** and **Text & redaction** in the
+Settings sidebar. The list shows each name, service and connection status. Add a
+shortener below the list, or select one to edit, load its key or remove it.
+Test works before Save. A draft test uses the form values and a typed key
+without saving either. Closing the form clears a typed key.
+
+In **Destinations**, **Public links → Shorten links** defaults to **None**.
+Hide it for Proton Drive, for signed, presigned or authorized links, and for
+SFTP or WebDAV destinations without a public link address.
+When the list is empty, point to Shorteners. Removing a service clears its
+selections together. A service sees the original address and can track visits.
+
+The optional `shorteners` array holds shared definitions (`id`, `label`,
+`service`, `baseUrl`). A profile's optional `shortener` names one ID. A
+service defines its own authentication and request format. Keychain entries
+under `putgd/shorteners/` bind the ID to the service and server. A new server
+needs its own key. Settings masks the key. The CLI reads a private file
+with `--key-file` and passes the key over the local socket. Startup can load
+saved keys. **Load key from keychain** does this on demand. Uploads never prompt.
+
+Use the final routed destination's selection at upload time. After committing
+the receipt or public share, before announcing a link to the clipboard, send
+one bounded request over HTTPS (HTTP allowed on loopback). Skip private,
+signed, encrypted and diagnostics links. Never send a fragment or follow an
+API redirect. Keep the receipt, original address and deletion identity intact.
+History and operation items add `shortening` with the service ID, label, type,
+status and, on success, short URL. Copy uses the short URL only while its
+original is current and usable. On refusal or an unavailable key, report
+failure. On timeout, disconnect, server error or an unreadable success, the
+outcome is unknown. Don't repeat a create. Both cases leave the upload
+successful and use the original link. History and the completion notice say so.
+
+Shlink takes JSON `longUrl` at `rest/v3/short-urls` with `X-Api-Key` and
+returns `shortUrl`. YOURLS takes a form POST to `yourls-api.php` with
+`signature`, `action=shorturl`, `format=json` and `url`. Its `shorturl` also
+works for an existing mapping (409). Kutt takes JSON `target` at
+`api/v2/links` with `X-API-KEY` and returns `link`. Test uses a read-only
+authenticated request and discards the response content.
+
+is.gd and v.gd need no account. GET `create.php` with `format=json` and
+the encoded `url`, then read `shorturl`. Test checks reachability only.
+Limit concurrent requests to five and treat error 3 as a rate limit.
+Bitly (`v4/shorten`, `long_url` → `link`) and TinyURL (`create`, `url` →
+`data.tiny_url`) take a bearer token. Short.io (`links`, `originalURL` → `secureShortURL`) takes a raw
+Authorization key and requires a domain. TinyURL and Bitly allow an optional
+domain and Bitly allows a group GUID. For Kutt, Settings fills in
+`https://kutt.to` and lets you change it. JSON always requires `baseUrl`.
+Reject the former domain and its subdomains before any request because
+[Kutt no longer owns that address](https://github.com/thedevs-network/kutt#readme).
+A quota refusal keeps the original link and tells the user the service limit was reached.
+
+Session clients, the CLI and MCP change definitions and selections through
+revision-checked settings. [Setup jobs](../automation/cli.md#link-shorteners)
+store or load keys and test saved services or unsaved drafts. Setup,
+operation and History replies never include a key.
+
+### Shorten a clipboard link (#2792)
+
+**Clipboard links** in Settings → Shorteners selects a saved service or **None**
+(the default). Removing the service also clears this choice. It has no effect
+on upload destinations. Explain here that the service receives the full URL,
+including any private or signed parts. With no service selected, point back
+to this setting.
+
+**Shorten clipboard link** starts unbound in Hotkeys → Copy to clipboard.
+The **Files & albums** tray submenu, session, CLI and MCP invoke the same
+action. Agents can select the service, bind the shortcut and read the
+result. Reuse Upload clipboard's native Wayland and X11 access. Read only on
+request. Trim the text and accept a single complete HTTP or HTTPS URL with
+a host and no embedded whitespace. Reject prose, lists and links already
+shortened by that service. Check known short domains and saved results
+without visiting the address.
+
+Send one bounded request. On success, copy the short address and show the
+usual feedback unless the clipboard changed while waiting. Never overwrite
+newer text. Explain invalid input, refusal or an uncertain outcome without
+quoting the input, changing the clipboard or retrying automatically.
+
+Keep each confirmed result in local History, even if the clipboard changed.
+The searchable **Shortened link** kind shows the time, service, short link
+and original. **Copy link** copies the short link. There is no upload,
+file or destination. Exclude the original from logs and diagnostics even
+when names are included.
+
+**Remove from History only** clears the local entry. Offer **Delete
+from the shortener** when the API supports deletion and the response identifies
+a newly created mapping. Bind its deletion identity to the original service,
+server and keychain reference. Refuse a changed binding or a duplicate
+mapping. Shlink uses the code and domain, Kutt and Short.io use link IDs,
+TinyURL requires [a paid plan](https://tinyurl.com/blog/how-delete-tinyurl-link/)
+and [Delete TinyURL permission](https://tinyurl.com/blog/what-permission-tinyurl-api-tokens/).
+Bitly restricts which links can be deleted. Archiving leaves the link active. Explain unavailable deletion for
+YOURLS, is.gd and v.gd, and report any refusal or uncertain result.

@@ -15,7 +15,7 @@ namespace putgd::record {
 X11ScrollInjector::X11ScrollInjector() {
     int screen = 0;
     connection_ = xcb_connect(nullptr, &screen);
-    if (!connection_ || xcb_connection_has_error(connection_)) { reason_ = putgd::strings::record::x11_scroll_injector::cannot_connect_to_the_x11(); return; }
+    if (!connection_ || xcb_connection_has_error(connection_)) { reason_ = putgd::strings::record::failure::x_display(); return; }
     auto roots = xcb_setup_roots_iterator(xcb_get_setup(connection_));
     for (int i = 0; i < screen && roots.rem; ++i) xcb_screen_next(&roots);
     if (!roots.data) { reason_ = putgd::strings::record::x11_scroll_injector::the_x11_display_has_no(); return; }
@@ -97,12 +97,9 @@ bool X11ScrollInjector::movePointer(QPoint streamPixel) {
         if (!query(&savedX_, &savedY_, nullptr)) return false;
         saved_ = true;
     }
-    // Before the capture places the pointer (auto-scroll just turned on, or
-    // back after the hand): what the hand did until now, the click on
-    // Auto-scroll included, is not about this motion. The Gate does not ask
-    // before it (skipCheck), so the queue is emptied here, or the next check
-    // took the click for the hand and paused at once (Cinnamon, #1548).
-    if (!placed_) handMoved(true);
+    // Discard the Resume click and manual input even if placed_ is still
+    // true after a keyboard pause. Later moves must preserve raw hand events.
+    if (run_.firstPlacement()) handMoved(true);
     const QPoint root = area_.topLeft() + streamPixel;
     // detail 0: absolute root coordinates.
     xcb_test_fake_input(connection_, XCB_MOTION_NOTIFY, 0, XCB_CURRENT_TIME, root_, int16_t(root.x()), int16_t(root.y()), 0);
@@ -122,6 +119,7 @@ bool X11ScrollInjector::movedByUser() {
 bool X11ScrollInjector::userHasPointer() {
     if (!reason_.isEmpty()) return false;
     std::lock_guard lock(mutex_);
+    if (run_.pending()) return false;
     const bool moved = movedByUser();
     // The next motion is the capture's again (after Resume): measured from there.
     if (moved) { placed_ = false; taken_ = true; }

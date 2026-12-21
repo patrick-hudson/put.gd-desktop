@@ -662,7 +662,7 @@ bool verifyFolder(DriveClient& dc, const QString& folderId, QString* liveFolderN
     }
     if (r.json["trashed"].toBool() || r.json["mimeType"].toString() != folderMimeType) {
         error = {QStringLiteral("gdrive_folder_unavailable"),
-                 putgd::strings::storage::gdrive_worker_main::the_selected_google_drive_folder_2(),
+                 putgd::strings::storage::gdrive_worker_main::folder_trashed(),
                  {{"folderId", folderId}}};
         return false;
     }
@@ -914,8 +914,8 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
             if (!sock) continue;
             if (++requestCount > maxLoopbackRequests) {
                 sendHttpHtml(sock.get(), 429, "Too Many Requests",
-                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::too_many_requests_2(),
-                                             putgd::strings::storage::common::please_restart_sign_in_in()));
+                             minimalHtmlPage(QStringLiteral("put.gd"), putgd::strings::storage::common::rate_limited(),
+                                             putgd::strings::storage::common::restart_sign_in()));
                 server.close();
                 error = {QStringLiteral("gdrive_signin_failed"),
                          putgd::strings::storage::gdrive_worker_main::too_many_unexpected_callback_requests(), {}};
@@ -1034,7 +1034,7 @@ QJsonObject handleSignIn(const QJsonObject& request, Error& error, bool& uncerta
     if (!oauthError.isEmpty()) {
         if (oauthError == QLatin1String("access_denied")) {
             error = {QStringLiteral("gdrive_signin_denied"),
-                     putgd::strings::storage::gdrive_worker_main::google_sign_in_was_cancelled_2(), {}};
+                     putgd::strings::storage::gdrive_worker_main::sign_in_denied(), {}};
         } else {
             error = {QStringLiteral("gdrive_signin_failed"),
                      putgd::strings::storage::gdrive_worker_main::google_sign_in_didnt_complete(), {{"reason", oauthError}}};
@@ -1471,7 +1471,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             &metaBytes, qMax(20000, dc.connectTimeoutMs));
         if (!init.ok() || !validUploadUri(init.location, dc.settings)) {
             error = init.ok()
-                        ? Error{QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_invalid_2(), {}}
+                        ? Error{QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::invalid_resume_address(), {}}
                         : mapApiError(init, QStringLiteral("gdrive_upload_failed"), putgd::strings::storage::gdrive_worker_main::couldnt_start_the_resumable_google());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
         }
@@ -1552,7 +1552,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             const auto confirmed = parseRangeConfirmedBytes(r.range, hashes.bytes);
             if (!confirmed) {
                 uncertain = true;
-                error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_invalid_3(), {}};
+                error = {QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::invalid_resume_offset(), {}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
             }
             if (*confirmed <= offset) {
@@ -1576,7 +1576,7 @@ QJsonObject uploadResumable(DriveClient& dc, const Destination& destination, con
             dc.authExpired = true;
             uncertain = true;
             error = mapApiError(r, QStringLiteral("gdrive_auth_failed"),
-                                putgd::strings::storage::gdrive_worker_main::google_drive_rejected_the_access_2());
+                                putgd::strings::storage::gdrive_worker_main::upload_token_rejected());
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
         }
 
@@ -1662,7 +1662,7 @@ QJsonObject handleUpload(DriveClient& dc, const Destination& destination, const 
             const QString ptype = v.toObject()["type"].toString();
             if (ptype == QLatin1String("anyone") || ptype == QLatin1String("domain")) {
                 error = {QStringLiteral("gdrive_folder_shared"),
-                         putgd::strings::storage::gdrive_worker_main::the_selected_google_drive_folder_3(),
+                         putgd::strings::storage::gdrive_worker_main::folder_shared(),
                          {{"folderId", folderId}, {"permissionType", ptype}}};
                 return attachUpdatedSession(dc, {{"status", QStringLiteral("failed")}});
             }
@@ -1796,7 +1796,7 @@ QJsonObject handleReconcile(DriveClient& dc, const Destination& destination, con
     }
     if (!complete) {
         error = {QStringLiteral("gdrive_reconcile_failed"),
-                 putgd::strings::storage::gdrive_worker_main::google_drive_returned_too_many_2(), {}};
+                 putgd::strings::storage::gdrive_worker_main::folder_page_limit(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}});
     }
     if (matchedFiles.isEmpty()) {
@@ -1835,7 +1835,7 @@ bool listFilePermissions(DriveClient& dc, const QString& fileId, QJsonArray& per
         if (pageToken.isEmpty()) return true;
     }
     error = {QStringLiteral("gdrive_share_failed"),
-             putgd::strings::storage::gdrive_worker_main::google_drive_returned_too_many_3(), {}};
+             putgd::strings::storage::gdrive_worker_main::permission_page_limit(), {}};
     return false;
 }
 
@@ -1940,7 +1940,7 @@ QJsonObject handleShare(DriveClient& dc, const QJsonObject& request, Error& erro
                            {}, nullptr, 15000);
             }
             error = {QStringLiteral("gdrive_protocol"),
-                     putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_unexpected_2(), {}};
+                     putgd::strings::storage::gdrive_worker_main::unexpected_permission(), {}};
             return attachUpdatedSession(dc, {{"status", QStringLiteral("unknown")}, {"receipt", receipt.toJson()}, {"progress", progress}});
         }
 
@@ -2137,13 +2137,13 @@ QJsonObject handleRemove(DriveClient& dc, const QJsonObject& request, Error& err
     if (!live.ok()) {
         uncertain = live.transport || live.aborted;
         error = mapApiError(live, QStringLiteral("gdrive_delete_failed"),
-                            putgd::strings::storage::gdrive_worker_main::couldnt_verify_the_file_in_2());
+                            putgd::strings::storage::gdrive_worker_main::delete_verification_failed());
         return attachUpdatedSession(dc, {{"status", uncertain ? QStringLiteral("unknown") : QStringLiteral("failed")},
                                          {"progress", progress}});
     }
     if (!liveFileMatchesReceipt(live.json, receipt)) {
         error = {QStringLiteral("remote_changed"),
-                 putgd::strings::storage::gdrive_worker_main::the_file_in_google_drive_2(), {}};
+                 putgd::strings::storage::gdrive_worker_main::changed_before_delete(), {}};
         return attachUpdatedSession(dc, {{"status", QStringLiteral("changed")}, {"progress", progress}});
     }
 
@@ -2195,14 +2195,14 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
         if (!listFilePermissions(dc, folderId, folderPerms, permErr)) {
             error = permErr ? permErr
                             : Error{QStringLiteral("gdrive_folder_sharing_unknown"),
-                                    putgd::strings::storage::gdrive_worker_main::couldnt_verify_that_the_selected_2(), {}};
+                                    putgd::strings::storage::gdrive_worker_main::folder_privacy_unknown(), {}};
             return attachUpdatedSession(dc, {});
         }
         for (const auto& v : folderPerms) {
             const QString ptype = v.toObject()["type"].toString();
             if (ptype == QLatin1String("anyone") || ptype == QLatin1String("domain")) {
                 error = {QStringLiteral("gdrive_folder_shared"),
-                         putgd::strings::storage::gdrive_worker_main::the_selected_google_drive_folder_3(),
+                         putgd::strings::storage::gdrive_worker_main::folder_shared(),
                          {{"folderId", folderId}, {"permissionType", ptype}}};
                 return attachUpdatedSession(dc, {});
             }
@@ -2281,9 +2281,9 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
             permResp.json["type"].toString() != QLatin1String("anyone") ||
             permResp.json["role"].toString() != QLatin1String("reader")) {
             shareErr = permResp.ok()
-                           ? Error{QStringLiteral("gdrive_share_failed"), putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_unexpected_2(), {}}
+                           ? Error{QStringLiteral("gdrive_share_failed"), putgd::strings::storage::gdrive_worker_main::unexpected_permission(), {}}
                            : mapApiError(permResp, QStringLiteral("gdrive_share_failed"),
-                                         putgd::strings::storage::gdrive_worker_main::google_drive_refused_to_create_2());
+                                         putgd::strings::storage::gdrive_worker_main::test_share_refused());
         } else {
             createdPermId = permResp.json["id"].toString();
             QJsonArray perms;
@@ -2358,7 +2358,7 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
                 if (del.ok()) cleanupStatus = QStringLiteral("removed");
                 else if (del.status == 404) {
                     cleanupErr = {QStringLiteral("gdrive_cleanup_unconfirmed"),
-                                  putgd::strings::storage::gdrive_worker_main::google_drive_returned_404_deleting_2(),
+                                  putgd::strings::storage::gdrive_worker_main::test_delete_not_found(),
                                   {{"httpStatus", 404}}};
                 } else {
                     cleanupErr = mapApiError(del, QStringLiteral("gdrive_cleanup_failed"),
@@ -2438,7 +2438,7 @@ QJsonObject handleTestDestination(DriveClient& dc, const Destination& destinatio
                 }
             } else {
                 resumableErr = init.ok()
-                                   ? Error{QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::google_drive_returned_an_invalid_4(), {}}
+                                   ? Error{QStringLiteral("gdrive_protocol"), putgd::strings::storage::gdrive_worker_main::invalid_resume_uri(), {}}
                                    : mapApiError(init, QStringLiteral("gdrive_resumable_failed"),
                                                  putgd::strings::storage::gdrive_worker_main::couldnt_start_a_resumable_upload());
                 resumableResult = {{"start", QStringLiteral("failed")}};

@@ -124,7 +124,7 @@ void ImgurPanel::build(const RowBuilder& row) {
     accountForm_->parentWidget()->setObjectName(QStringLiteral("imgurAccountSection"));
     anonymous_ = new ChoiceRadio(putgd::strings::settings::imgur_panel::anonymous(), this);
     anonymous_->setObjectName(QStringLiteral("imgurAnonymous"));
-    signedIn_ = new ChoiceRadio(putgd::strings::settings::imgur_panel::in(), this);
+    signedIn_ = new ChoiceRadio(putgd::strings::settings::imgur_panel::signed_in(), this);
     signedIn_->setObjectName(QStringLiteral("imgurSignedIn"));
     accountForm_->addRow(PreferenceRows::radio(anonymous_, putgd::strings::settings::imgur_panel::no_imgur_account_put_gd(), {}));
     accountForm_->addRow(PreferenceRows::radio(signedIn_, putgd::strings::settings::imgur_panel::uploads_go_to_your_imgur(), {}));
@@ -438,7 +438,7 @@ QString ImgurPanel::humanCheckNote() const {
 }
 QString ImgurPanel::apiNoteTitle() const { return putgd::strings::settings::imgur_panel::imgur_may_stop_working_without(); }
 QString ImgurPanel::apiNote() const {
-    return putgd::strings::settings::imgur_panel::imgur_doesnt_give_apps_like();
+    return putgd::strings::settings::imgur_panel::browser_upload_note();
 }
 QString ImgurPanel::signInNote() const {
     return putgd::strings::settings::imgur_panel::sign_in_opens_a_browser();
@@ -450,7 +450,7 @@ QString ImgurPanel::signInText() const {
     case Busy::Checking: return putgd::strings::settings::imgur_panel::checking();
     case Busy::None: break;
     }
-    return signIn_ == SignIn::SignedIn ? putgd::strings::settings::imgur_panel::in()
+    return signIn_ == SignIn::SignedIn ? putgd::strings::settings::imgur_panel::signed_in()
          : signIn_ == SignIn::SignedOut ? putgd::strings::settings::imgur_panel::not_in()
          : putgd::strings::settings::imgur_panel::not_checked_yet_select_check();
 }

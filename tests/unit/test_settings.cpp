@@ -1,4 +1,5 @@
 #include "core/SettingsService.h"
+#include "core/Shorteners.h"
 #include "core/CommandText.h"
 #include "core/TextJobProtocol.h"
 #include "core/CpuShare.h"
@@ -13,6 +14,10 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include "fixtures/Waits.h"
+#ifdef Q_OS_UNIX
+#include <csignal>
+#include <sys/resource.h>
+#endif
 
 class SettingsContract final : public QObject {
     Q_OBJECT
@@ -28,7 +33,77 @@ class SettingsContract final : public QObject {
         if (!file.open(QIODevice::ReadOnly)) return {};
         return file.readAll();
     }
+#ifdef Q_OS_UNIX
+    // While it lives, no file this process writes can grow past the limit.
+    struct FileSizeLimit {
+        explicit FileSizeLimit(rlim_t bytes) : handler(std::signal(SIGXFSZ, SIG_IGN)) {
+            rlimit small{};
+            if (getrlimit(RLIMIT_FSIZE, &before)) return;
+            small = before;
+            small.rlim_cur = bytes;
+            set = !setrlimit(RLIMIT_FSIZE, &small);
+        }
+        ~FileSizeLimit() {
+            if (set) setrlimit(RLIMIT_FSIZE, &before);
+            std::signal(SIGXFSZ, handler);
+        }
+        rlimit before{};
+        void (*handler)(int);
+        bool set = false;
+    };
+#endif
+    static QStringList unreadableCopies(const QString& folder) {
+        return QDir(folder).entryList({"config.unreadable-*"}, QDir::Files | QDir::Hidden, QDir::Name);
+    }
 private slots:
+    void shortenerCannotReceiveAccessLinksOrReuseAKeyOnAnotherServer() {
+        using namespace putgd;
+        const auto validator = [](auto, auto) { return Error{}; };
+        auto doc = Settings::developmentTemplate();
+        auto profile = doc["profiles"].toArray().first().toObject();
+        profile["shortener"] = "team";
+        QJsonObject def{{"id", "team"}, {"label", "Team"}, {"service", "shlink"}, {"baseUrl", "https://short.example"}};
+        doc["profiles"] = QJsonArray{profile};
+        doc["shorteners"] = QJsonArray{def};
+        QVERIFY(!Settings::validate(doc, validator));
+        QCOMPARE(shorteners::service("kutt")->base, QString("https://kutt.to"));
+        auto clipboard = doc;
+        clipboard["clipboardShortener"] = "team";
+        QVERIFY(!Settings::validate(clipboard, validator));
+        for (const auto value : QJsonArray{"missing", true}) {
+            clipboard["clipboardShortener"] = value;
+            QCOMPARE(Settings::validate(clipboard, validator).details["path"].toString(), QString("/clipboardShortener"));
+        }
+        clipboard["clipboardShortener"] = QJsonValue::Null;
+        QVERIFY(!Settings::validate(clipboard, validator));
+        auto actions = clipboard["actions"].toObject();
+        actions["shorten"] = QJsonObject{{"shortcut", ""}, {"destination", "upload"}};
+        clipboard["actions"] = actions;
+        QVERIFY(Settings::validate(clipboard, validator));
+        auto retired = def;
+        retired["service"] = "kutt";
+        for (const auto host : {"https://kutt.it", "https://API.KUTT.IT.:443/root"}) {
+            retired["baseUrl"] = host;
+            doc["shorteners"] = QJsonArray{retired};
+            QVERIFY(Settings::validate(doc, validator).message.contains("https://kutt.to"));
+            QVERIFY(!shorteners::valid(retired));
+        }
+        doc["shorteners"] = QJsonArray{def};
+        auto settings = profile["settings"].toObject();
+        for (const auto mode : {"presigned", "authorized", "signed"}) {
+            settings["linkMode"] = mode;
+            profile["settings"] = settings;
+            doc["profiles"] = QJsonArray{profile};
+            QCOMPARE(Settings::validate(doc, validator).details["path"].toString(), QString("/profiles/shortener"));
+        }
+        const auto ref = shorteners::reference(def);
+        def["label"] = "New label";
+        QCOMPARE(shorteners::reference(def), ref);
+        def["baseUrl"] = "https://other.example";
+        QVERIFY(shorteners::reference(def) != ref);
+        def["token"] = "synthetic";
+        QVERIFY(!shorteners::valid(def));
+    }
     void independentAnnotationDefaults() {
         QTemporaryDir dir;
         const auto path = dir.filePath("config.json");
@@ -209,7 +284,7 @@ private slots:
             auto saved=preferences;
             saved["captureDelaySeconds"]=5;
             expected["preferences"]=saved;
-            QCOMPARE(QJsonDocument::fromJson(read(path)).object(),expected);
+            QCOMPARE(QJsonDocument::fromJson(read(path)).object(),putgd::Settings::withoutUnsetKeys(expected));
             QCOMPARE(putgd::SettingsService(path).document(),expected);
         }
         for(const auto& bad:{QJsonValue(1),QJsonValue("true"),QJsonValue(QJsonValue::Null)}){
@@ -567,6 +642,152 @@ private slots:
         QCOMPARE(service.document(), accepted);
         QCOMPARE(read(path), invalid);
         QVERIFY(!service.metadata()[QStringLiteral("validation")].toObject()[QStringLiteral("ok")].toBool());
+    }
+    // #2803: a save that replaces a file put.gd can't load keeps that file's exact bytes first.
+    void anUnreadableFileIsKeptBeforeASaveReplacesIt_data() {
+        QTest::addColumn<QByteArray>("bytes");
+        QTest::newRow("broken JSON") << QByteArray("{\"profiles\": [\"mine\"");
+        auto newer = putgd::SettingsService::defaults();
+        auto actions = newer["actions"].toObject();
+        actions["fromanewerversion"] = QJsonObject{{"shortcut", ""}};
+        newer["actions"] = actions;
+        QTest::newRow("newer version") << QJsonDocument(newer).toJson();
+        auto invalid = putgd::SettingsService::defaults();
+        auto retention = invalid["retention"].toObject();
+        retention["recentActivityLimit"] = "many";
+        invalid["retention"] = retention;
+        QTest::newRow("failed validation") << QJsonDocument(invalid).toJson();
+    }
+    void anUnreadableFileIsKeptBeforeASaveReplacesIt() {
+        QFETCH(QByteArray, bytes);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("config.json");
+        replace(path, bytes);
+        QVERIFY(QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther));
+        putgd::SettingsService service(path);
+        const auto observed = [&] { return service.metadata()["observedRevision"].toString(); };
+        const QJsonObject change{{"preferences", QJsonObject{{"notifications", false}}}};
+        // A refused save copies nothing.
+        QCOMPARE(service.patch(change, "stale").error.code, QString("config_conflict"));
+        QVERIFY(unreadableCopies(dir.path()).isEmpty());
+        QVERIFY(service.patch(change, observed()));
+        QVERIFY(!service.snapshot().notifications);
+        QVERIFY(service.metadata()["validation"].toObject()["ok"].toBool());
+        const auto copies = unreadableCopies(dir.path());
+        QCOMPARE(copies.size(), 1);
+        const auto copy = dir.filePath(copies.first());
+        QCOMPARE(read(copy), bytes);
+        QVERIFY(!(QFile::permissions(copy) & (QFile::ReadGroup | QFile::WriteGroup | QFile::ReadOther | QFile::WriteOther)));
+        QCOMPARE(service.metadata()["unreadableCopy"].toString(), copy);
+        // A readable file is replaced without a copy, and the same unreadable one isn't copied twice.
+        QVERIFY(service.patch({{"preferences", QJsonObject{{"notifications", true}}}}, service.revision()));
+        replace(path, bytes);
+        QVERIFY(!service.reload());
+        QVERIFY(service.patch(change, observed()));
+        QCOMPARE(unreadableCopies(dir.path()), copies);
+    }
+    void onlyTheNewestUnreadableCopiesStay() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("config.json");
+        // Names of the user's own are never counted or removed.
+        const QStringList own{"config.unreadable-2026-12-20.json", "config.unreadable-20261220-120000-000-keep.json"};
+        for (const auto& name : own) replace(dir.filePath(name), "mine");
+        putgd::SettingsService service(path);
+        const auto saveOver = [&](int i) {
+            replace(path, "{broken " + QByteArray::number(i));
+            service.reload();
+            return service.save(putgd::SettingsService::defaults(), service.metadata()["observedRevision"].toString()).error;
+        };
+        const auto kept = [&] {
+            QList<QByteArray> result;
+            for (const auto& name : unreadableCopies(dir.path())) if (!own.contains(name)) result.append(read(dir.filePath(name)));
+            return result;
+        };
+        for (int i = 0; i < 7; ++i) QVERIFY(!saveOver(i));
+        QCOMPARE(kept(), (QList<QByteArray>{"{broken 2", "{broken 3", "{broken 4", "{broken 5", "{broken 6"}));
+        // A copy used again is the newest one, so the next save removes another; also when the
+        // clock went back since the others were made.
+        const auto later = QDateTime::currentDateTimeUtc().addDays(1);
+        for (const auto& name : unreadableCopies(dir.path())) {
+            QFile copy(dir.filePath(name));
+            QVERIFY(copy.open(QIODevice::ReadOnly) && copy.setFileTime(later, QFileDevice::FileModificationTime));
+        }
+        QVERIFY(!saveOver(2));
+        QVERIFY(!saveOver(7));
+        QCOMPARE(kept(), (QList<QByteArray>{"{broken 2", "{broken 4", "{broken 5", "{broken 6", "{broken 7"}));
+#ifdef Q_OS_UNIX
+        // A save that fails after the copy removes none: the copy fits under the limit, the settings don't.
+        {
+            FileSizeLimit limit(1024);
+            QVERIFY(limit.set);
+            QCOMPARE(saveOver(8).code, QString("config_unwritable"));
+        }
+        QCOMPARE(read(path), QByteArray("{broken 8"));
+        QCOMPARE(kept().size(), 6);
+#endif
+        for (const auto& name : own) QCOMPARE(read(dir.filePath(name)), QByteArray("mine"));
+    }
+#ifdef Q_OS_UNIX
+    // Qt 6.4 buffers a small write and forgets when it fails on commit; a large one skips the buffer.
+    void aFailedCopyLeavesTheUnreadableFile_data() {
+        QTest::addColumn<int>("size");
+        QTest::newRow("buffered") << 8 * 1024;
+        QTest::newRow("unbuffered") << 512 * 1024;
+    }
+    void aFailedCopyLeavesTheUnreadableFile() {
+        QFETCH(int, size);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("config.json");
+        const auto bytes = "{broken" + QByteArray(size, ' ');
+        replace(path, bytes);
+        putgd::SettingsService service(path);
+        {
+            FileSizeLimit limit(size / 2);
+            QVERIFY(limit.set);
+            QCOMPARE(service.save(putgd::SettingsService::defaults(), service.metadata()["observedRevision"].toString()).error.code, QString("config_copy_failed"));
+        }
+        QCOMPARE(read(path), bytes);
+        QVERIFY(unreadableCopies(dir.path()).isEmpty());
+        QVERIFY(!service.metadata().contains("unreadableCopy"));
+    }
+#endif
+    // #2803: 26.1216.8716 refuses a file with a key it doesn't know. These are the names it knows;
+    // never add to them. Someone who never set a link shortener keeps a file it can load.
+    void aFileWithoutShortenersLoadsIn8716() {
+        const QStringList root{"actions", "archive", "captureDefaults", "limits", "naming", "preferences", "profiles", "retention", "schemaVersion"};
+        const QStringList actions{"album", "albumimages", "clipboard", "copyimage", "desktop", "edit", "monitor", "record", "region",
+            "regionencrypted", "repeat", "scroll", "scrolledit", "text", "uploadencrypted", "uploadfiles", "window"};
+        QTemporaryDir dir;
+        putgd::SettingsService service(dir.filePath("config.json"));
+        auto doc = putgd::SettingsService::defaults();
+        QVERIFY(doc["actions"].toObject().contains("shorten"));
+        doc["shorteners"] = QJsonArray{};
+        doc["clipboardShortener"] = QJsonValue::Null;
+        // A file 26.1220.8990 already wrote with them still loads.
+        replace(service.path(), QJsonDocument(doc).toJson());
+        QVERIFY(service.reload());
+        const auto accepted = service.document();
+        QVERIFY(service.patch({{"preferences", QJsonObject{{"updates", QJsonObject{{"channel", "stable"}}}}}}, service.revision()));
+        const auto saved = QJsonDocument::fromJson(read(service.path())).object();
+        for (const auto& key : saved.keys()) QVERIFY2(root.contains(key), qPrintable(key));
+        for (const auto& key : saved["actions"].toObject().keys()) QVERIFY2(actions.contains(key), qPrintable(key));
+        // Nothing the user sees changed: every action is still there, unassigned.
+        QCOMPARE(service.document()["actions"], accepted["actions"]);
+        for (const auto& name : putgd::Settings::shortcutOrder()) QVERIFY2(service.snapshot().actions.contains(name), qPrintable(name));
+        // Every cleared hotkey stays cleared, also for an action whose default has one.
+        QJsonObject cleared;
+        for (const auto& name : putgd::Settings::shortcutOrder()) cleared[name] = QJsonObject{{"shortcut", ""}};
+        QVERIFY(service.patch({{"actions", cleared}}, service.revision()));
+        const auto reopened = putgd::SettingsService(service.path()).snapshot().actions;
+        for (const auto& name : putgd::Settings::shortcutOrder()) QVERIFY2(reopened[name].shortcut.isEmpty(), qPrintable(name));
+        // A hotkey the user sets is written, and clearing it removes the action again.
+        const auto shorten = [&](const char* key) { return service.patch({{"actions", QJsonObject{{"shorten", QJsonObject{{"shortcut", key}}}}}}, service.revision()); };
+        const auto written = [&] { return QJsonDocument::fromJson(read(service.path())).object()["actions"].toObject().contains("shorten"); };
+        QVERIFY(shorten("Ctrl+Alt+S"));
+        QVERIFY(written());
+        QCOMPARE(service.snapshot().actions["shorten"].shortcut, QString("Ctrl+Alt+S"));
+        QVERIFY(shorten(""));
+        QVERIFY(!written());
     }
     void repeatedExternalReplacementsAreAccepted() {
         QTemporaryDir dir;
@@ -1045,7 +1266,7 @@ private slots:
         QCOMPARE(summary.band, QString("Captures save locally"));
     }
     void extraHotkeyActionsAndBareKeyRules() {
-        QCOMPARE(putgd::Settings::shortcutOrder().size(), 17);
+        QCOMPARE(putgd::Settings::shortcutOrder().size(), 18);
         QCOMPARE(putgd::Settings::hotkeyGroups().size(), 4);
         auto doc = putgd::Settings::defaults();
         for (const auto& extra : putgd::Settings::extraShortcutActionNames()) {

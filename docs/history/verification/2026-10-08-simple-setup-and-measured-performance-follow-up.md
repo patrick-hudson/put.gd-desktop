@@ -57,7 +57,7 @@ The bounded batch ended after three experiments: two retained and one degenerate
 The remaining one-hour budget could not fit another full measurement. The 40 MiB
 target remains open, and neither empty-history results nor native mapping checks
 establish upload/populated-history memory or complete visual acceptance. The
-[structured comparison](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-resident-memory.json) retains parameters,
+[structured comparison](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-resident-memory.json) retains parameters,
 hashes, time series, page attribution summaries and the failed candidate.
 These savings describe a background resident before views or S3 are first used.
 Views remain cached to preserve drafts and selections; AWS stays initialized after
@@ -71,7 +71,7 @@ race freedom. No new suppression was introduced.
 The focused Compound Engineering review combined a local correctness read with
 an independent Anthropic Claude Opus 5.5 pass and returned no findings for the
 six-file optimization slice at 016edb8. Its
-[receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-memory-review.json) records exact scope and limitations;
+[receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-memory-review.json) records exact scope and limitations;
 it does not certify whole-product readiness or the later permanent-test diff.
 
 
@@ -90,7 +90,7 @@ configuration revision rejection, invalid reload recovery and visible settings
 refresh passed. The stdio client needed the explicit resident socket because its
 minimal child environment omitted XDG_RUNTIME_DIR; the documented endpoint option
 worked without launching another resident. The
-[structured receipt](https://github.com/patrick-hudson/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-fresh-cinnamon.json) retains run parameters,
+[structured receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-08-fresh-cinnamon.json) retains run parameters,
 package/binary hashes, operation IDs, failures and exact limitations. This local
 single-head subset does not complete full lab and agent acceptance, remote publication/deletion, the
 compositor matrix or release lifecycle acceptance.
