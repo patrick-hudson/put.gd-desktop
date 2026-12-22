@@ -68,12 +68,17 @@ BUDGET = 40     # MiB, docs/design/memory-strategy.md
 
 
 def full(g):
-    """The resident carries a browser engine it does not need, as a wrongly linked build would."""
-    found = g.ssh("ls /usr/lib*/libwebkit*gtk-*.so.? /usr/lib/*/libwebkit*gtk-*.so.? /usr/lib*/libLLVM*.so.* /usr/lib/*/libLLVM*.so.* "
-                  "/usr/lib*/libQt6WebEngineCore.so.6 2>/dev/null || true").split()
+    """The resident carries libraries it does not need, as a wrongly linked build would: a browser engine, or in an AppImage,
+    which does not start with the system's, everything the AppImage brings for its other programs."""
+    if g.package == 'appimage':
+        found = g.ssh("cd '%s/usr/lib' && find . -maxdepth 1 -name '*.so*' -printf '%%f\\n'" % g.ask('mounts')[0]).split()
+    else:
+        found = g.ssh("ls /usr/lib*/libwebkit*gtk-*.so.? /usr/lib/*/libwebkit*gtk-*.so.? /usr/lib*/libLLVM*.so.* /usr/lib/*/libLLVM*.so.* "
+                      "/usr/lib*/libQt6WebEngineCore.so.6 2>/dev/null || true").split()
     g.expect_lab(found, 'this guest has no large library to load')
     g.ask('quit')
     start(g, environment={'LD_PRELOAD': ':'.join(found), 'LD_BIND_NOW': '1'})
+    g.ask('close_window', title='put.gd', appears=40)       # without a destination it opens Settings again
 
 
 def idle(g, settle, seconds):
