@@ -145,13 +145,16 @@ s=p.lstat()
 ok=stat.S_ISREG(s.st_mode) and s.st_uid==os.getuid() and not s.st_mode & 0o077
 raw=p.read_text()
 doc=json.loads(raw)
+# put.gd leaves an action the user never set out of the file (#2803); settings.get lists it as an empty hotkey.
+for name in UNSET: doc['actions'].setdefault(name,{'shortcut':''})
 forbidden={'accessKey','secretKey','sessionToken','password'}
 def clean(x):
     if isinstance(x,dict): return not forbidden.intersection(x) and all(clean(v) for v in x.values())
     if isinstance(x,list): return all(clean(v) for v in x)
     return True
 print(json.dumps({'matches':ok and hashlib.sha256(json.dumps(doc,sort_keys=True,separators=(',', ':'),ensure_ascii=True).encode()).hexdigest()==EXPECTED,'referencesOnly':clean(doc)}))
-""".replace('PATH', repr(path)).replace('EXPECTED', repr(expected))
+""".replace('PATH', repr(path)).replace('EXPECTED', repr(expected)).replace(
+        'UNSET', repr([name for name, action in accepted['document']['actions'].items() if action == {'shortcut': ''}]))
     disk = ctx.shell('python3 - <<\'PY\'\n' + script + '\nPY\n')
     ctx.expect(disk['returncode'] == 0, 'private config inspected without printing contents')
     flags = json.loads(disk['stdout'])
