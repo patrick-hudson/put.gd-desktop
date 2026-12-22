@@ -116,6 +116,7 @@ class Machines(unittest.TestCase):
         self.assertIn('No route to host', round_['machines']['k72']['reason'])
 
     def test_ssh_uses_only_the_given_key_and_pin_and_keeps_their_paths_out_of_the_log(self):
+        self.round.here = None   # on a builder the test would otherwise ask for this machine, which needs no ssh
         self.round.args.ssh_key, self.round.args.known_hosts = '/private/key', '/private/MACHINE-pins'
         command = ' '.join(self.round.command('k72', 'true'))
         for option in ('-i /private/key ', 'BatchMode=yes', 'IdentitiesOnly=yes', 'StrictHostKeyChecking=yes', 'UpdateHostKeys=no',
