@@ -106,7 +106,10 @@ def _shlink(ctx, bus_name):
         _setup(ctx, 'setup.storeShortenerKey', '--key-file', scope.root + '/key')
         _setup(ctx, 'setup.testShortener')
         ctx.expect(server.sent() == [], 'testing the shortener shortens nothing')
-        yield scope, server
+        try:
+            yield scope, server
+        finally:   # evidence: what the server was asked to shorten
+            (ctx.out / 'server-was-sent.json').write_text(json.dumps(server.sent(), indent=1))
     finally:
         scope.patch({'actions': {'shorten': {'shortcut': ''}, 'desktop': {'shortcut': '', 'destination': 'local', 'profileId': None}},
                      'profiles': [], 'clipboardShortener': None, 'shorteners': []})
@@ -121,7 +124,7 @@ def _refuse(ctx):
     ctx.server.ask('/__rules', {'rules': [{'call': 'shorten', 'status': 403, 'remaining': 99}]})
 
 
-@recipe('shortcut.clipboard', needs=('loopback-s3',), destinations=('local',), checks=('release.link-shortener',), red=_refuse, desktop_drawn=True, timeout=300)
+@recipe('shortcut.clipboard', needs=('loopback-s3',), destinations=('local',), checks=('release.link-shortener',), named_only=True, red=_refuse, desktop_drawn=True, timeout=300)
 def shlink(ctx):
     """A clipboard link by hotkey and by an agent, a public upload, a refusal, and a signed link that stays private."""
     bucket = ctx.fixture('loopback-s3')

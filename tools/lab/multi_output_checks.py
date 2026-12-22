@@ -199,7 +199,7 @@ def collect(args, runs):
                     continue
             elif kept and kept['at'] > row['at']:
                 continue
-            found[name, red] = dict(recipe=name, interactions=list(known[name].interactions), checks=list(known[name].checks),
+            found[name, red] = dict(recipe=name, interactions=list(known[name].proves), checks=list(known[name].checks),
                                     result=result, reason=reason, at=row['at'])
             if name in issues and not red and result == api.FAILED:
                 found[name, red]['issue'] = int(issues[name])

@@ -271,7 +271,7 @@ def recipes():
         # A `blocked_` recipe only says why its interaction cannot be driven yet.
         if recipe.name.split('.')[-1].startswith('blocked_'):
             continue
-        for iid in recipe.interactions:
+        for iid in getattr(recipe, 'proves', recipe.interactions):
             interactions.setdefault(iid, []).append(recipe.name)
         for key in getattr(recipe, 'checks', ()):
             checks.setdefault(key, []).append(recipe.name)

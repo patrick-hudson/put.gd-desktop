@@ -809,7 +809,7 @@ def plan_run(args):
         raise CouldntRun('nothing to run')
     return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='guest' if guest else 'physical', host=guard.machine(),
                 package=kind, asset=name, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
-                parked=args.parked, started=utc(), recipes=[dict(name=r.name, interactions=r.interactions, checks=r.checks,
+                parked=args.parked, started=utc(), recipes=[dict(name=r.name, interactions=r.proves, checks=r.checks,
                                              timeout=r.timeout) for r in recipes])
 
 

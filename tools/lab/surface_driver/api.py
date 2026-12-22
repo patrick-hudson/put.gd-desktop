@@ -85,11 +85,17 @@ class Recipe:
     desktop_drawn: bool = False            # notifications, portals, tray menus, browser pages: no catalog reference
     timeout: float = 120.0
     checks: tuple[str, ...] = ()           # stable check names this recipe proves in full where it ran
+    named_only: bool = False               # only touches its interactions: the map lists its checks alone
     red: Optional[Callable[['Context'], None]] = None   # breaks the real thing for a --red run, never the assertion
 
     @property
     def name(self) -> str:
         return self.function.__module__.rsplit('.', 1)[-1] + '.' + self.function.__name__
+
+    @property
+    def proves(self) -> tuple[str, ...]:
+        """The interactions that a pass turns green on the map. A refusal or a cancel proves none."""
+        return () if self.named_only else self.interactions
 
 
 REGISTRY: list[Recipe] = []
@@ -97,11 +103,11 @@ REGISTRY: list[Recipe] = []
 
 def recipe(*interactions: str, needs: Iterable[str] = (), destinations: Iterable[str] = ('local',),
            desktop_drawn: bool = False, timeout: float = 120.0, checks: Iterable[str] = (),
-           red: Optional[Callable[['Context'], None]] = None):
+           red: Optional[Callable[['Context'], None]] = None, named_only: bool = False):
     """Register a recipe for one or more interaction ids it proves."""
     def wrap(function):
         REGISTRY.append(Recipe(tuple(interactions), function, tuple(needs), tuple(destinations),
-                               desktop_drawn, timeout, tuple(checks), red))
+                               desktop_drawn, timeout, tuple(checks), named_only, red))
         return function
     return wrap
 
