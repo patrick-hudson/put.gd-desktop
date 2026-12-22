@@ -18,8 +18,8 @@ namespace {
 QList<RecognizedWord> words(const QString& page) {
  QList<RecognizedWord> out;int line=0,x=0;bool gap=false;
  for(const auto& token:QStringView(page).split(' ',Qt::SkipEmptyParts)){
-  if(token=="|"){++line;x=0;continue;}
-  if(token=="~~~~"){gap=true;continue;}
+  if(token==QLatin1String("|")){++line;x=0;continue;}
+  if(token==QLatin1String("~~~~")){gap=true;continue;}
   // What follows a column gap ends at one right edge in every row.
   if(gap){gap=false;const auto rest=page.mid(token.begin()-page.begin()).section(QStringLiteral(" | "),0,0);x=800-int(rest.size())*8;}
   out.append({token.toString(),QRect(x,line*30,int(token.size())*8,20),90,line});x+=int(token.size())*8+8;
