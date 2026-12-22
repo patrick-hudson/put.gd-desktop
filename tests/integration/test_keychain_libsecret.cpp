@@ -56,6 +56,8 @@ public:
     bool emptyWhenLocked = false;
     // What KWallet says itself, beside the Secret Service's "locked".
     bool walletOpen = false;
+    // KWallet switched off: its process stays, but it names no wallet.
+    bool walletOff = false;
     QString brokenSession;
     QStringList sessions;
     int lookupsOnBroken = 0, storesOnBroken = 0, searches = 0;
@@ -73,6 +75,7 @@ public:
         const auto refuse = [&](const QString& name, const QString& text) { connection.send(message.createErrorReply(name, text)); return true; };
         if (call == "org.freedesktop.DBus.Properties.GetAll") return reply({QVariant::fromValue(QVariantMap())});
         if (call == "org.freedesktop.DBus.Properties.Get" && args.value(1).toString() == "Locked") return reply({QVariant::fromValue(QDBusVariant(locked))});
+        if (call == "org.kde.KWallet.networkWallet" && walletOff) return refuse("org.freedesktop.DBus.Error.Failed", "switched off");
         if (call == "org.kde.KWallet.networkWallet") return reply({"fixture"});
         if (call == "org.kde.KWallet.isOpen") return reply({walletOpen && args.value(0).toString() == "fixture"});
         if (call == "org.freedesktop.Secret.Service.OpenSession") {
@@ -119,7 +122,12 @@ public:
             items[path] = {attributes, secret.value};
             return reply({QVariant::fromValue(QDBusObjectPath(path)), QVariant::fromValue(QDBusObjectPath("/"))});
         }
-        // A clear deletes each item it finds.
+        // A clear deletes each item it finds. KDE's wallet forgets how a login is stored when it is locked and its
+        // password question is cancelled.
+        if (call == "org.freedesktop.Secret.Item.Delete" && locked && items.contains(message.path())) {
+            items[message.path()].attributes = {{"user", "synthetic-reference"}, {"server", "putgd"}, {"type", "plaintext"}};
+            return refuse("org.freedesktop.Secret.Error.IsLocked", "locked");
+        }
         if (call == "org.freedesktop.Secret.Item.Delete" && items.remove(message.path())) return reply({QVariant::fromValue(QDBusObjectPath("/"))});
         return false;
     }
@@ -213,16 +221,26 @@ private slots:
         QCOMPARE(store.notLoaded("profile", reference), locked);
         QCOMPARE(store.notLoaded("profile", QJsonObject{{"mode", "session"}, {"reference", QJsonValue::Null}}), QJsonObject());
         service.locked = true;
+        const int before = service.searches;
         unlock(false);
+        // One read, so one password question (#3081): QtKeychain looks an entry up twice per read.
+        QCOMPARE(service.searches, before + 2);
         QCOMPARE(store.notLoaded("profile", reference), locked);
         service.emptyWhenLocked = true;
         unlock(false);
         QCOMPARE(error.code, QString("credential_access_denied"));
         QCOMPARE(store.notLoaded("profile", reference), locked);
         service.emptyWhenLocked = false;
-        // A sign-out that the locked keyring didn't carry out: the entry is still there.
+        // A sign-out that the locked keyring didn't carry out: the entry is still there, and it says so (#3080).
         erase();
         QCOMPARE(service.items.size(), 1);
+        QCOMPARE(error.code, QString("credential_access_denied"));
+        // The same on KDE, whose wallet shows the entry and loses its labels if a deletion is cancelled.
+        service.emptyWhenLocked = true;
+        erase();
+        service.emptyWhenLocked = false;
+        QCOMPARE(service.items.size(), 1);
+        QCOMPARE(error.code, QString("credential_access_denied"));
         QCOMPARE(store.notLoaded("profile", reference), locked);
         service.locked = false;
         unlock(true);
@@ -230,8 +248,14 @@ private slots:
         store.forget("profile", reference);
         QCOMPARE(store.notLoaded("profile", reference), locked);
         erase();
+        QVERIFY(!error);
         QVERIFY(service.items.isEmpty());
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        // Already gone, so there is nothing a locked keyring could keep.
+        service.locked = true;
+        erase();
+        QVERIFY(!error);
+        service.locked = false;
         // Entered again, it is there again.
         done = false;
         store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, ended);
@@ -247,18 +271,32 @@ private slots:
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
     }
     // Debian 13's KWallet serves the Secret Service itself and calls an open wallet locked there, so the wallet is
-    // asked too. A newer KWallet is another process, and may call a locked wallet open: it doesn't count.
+    // asked too. A newer KWallet is another process, and may call a locked wallet open: it doesn't count. On KDE
+    // that process answers for KWallet under its own name while another keyring, a locked one, has the common name.
+    // An older KWallet beside such a keyring answers itself, unless it is switched off.
     void openWalletWithoutTheLoginIsNotLocked_data() {
         QTest::addColumn<bool>("sameProcess");
         QTest::addColumn<bool>("walletOpen");
+        QTest::addColumn<bool>("kde");
+        QTest::addColumn<bool>("ownName");
+        QTest::addColumn<bool>("off");
+        QTest::addColumn<bool>("commonLocked");
         QTest::addColumn<bool>("locked");
-        QTest::newRow("one process, open") << true << true << false;
-        QTest::newRow("one process, closed") << true << false << true;
-        QTest::newRow("two processes") << false << true << true;
+        QTest::newRow("one process, open") << true << true << false << false << false << true << false;
+        QTest::newRow("one process, closed") << true << false << false << false << false << true << true;
+        QTest::newRow("two processes") << false << true << false << false << false << true << true;
+        QTest::newRow("beside another keyring") << false << true << true << true << false << true << false;
+        QTest::newRow("older, open beside a locked keyring") << false << true << true << false << false << true << false;
+        QTest::newRow("older, closed beside an open keyring") << false << false << true << false << false << false << true;
+        QTest::newRow("switched off beside an open keyring") << false << false << true << false << true << false << false;
     }
     void openWalletWithoutTheLoginIsNotLocked() {
         QFETCH(bool, sameProcess);
         QFETCH(bool, walletOpen);
+        QFETCH(bool, kde);
+        QFETCH(bool, ownName);
+        QFETCH(bool, off);
+        QFETCH(bool, commonLocked);
         QFETCH(bool, locked);
         reset("healthy");
         // The other process is another connection, whose wallet answers on a thread of its own.
@@ -266,6 +304,8 @@ private slots:
         QThread thread;
         auto wallet = sameProcess ? QDBusConnection::sessionBus() : QDBusConnection::connectToBus(QDBusConnection::SessionBus, "wallet");
         const auto restore = qScopeGuard([&] {
+            qputenv("XDG_CURRENT_DESKTOP", "GNOME");
+            wallet.unregisterService("org.kde.secretservicecompat");
             wallet.unregisterService("org.kde.kwalletd6");
             wallet.unregisterObject("/modules/kwalletd6");
             QDBusConnection::disconnectFromBus("wallet");
@@ -279,8 +319,14 @@ private slots:
         }
         QVERIFY(wallet.registerVirtualObject("/modules/kwalletd6", sameProcess ? &service : &other));
         QVERIFY(wallet.registerService("org.kde.kwalletd6"));
-        service.locked = true;
+        if (kde) qputenv("XDG_CURRENT_DESKTOP", "KDE");
+        if (ownName) {
+            QVERIFY(wallet.registerVirtualObject("/org/freedesktop/secrets", &other, QDBusConnection::SubPath));
+            QVERIFY(wallet.registerService("org.kde.secretservicecompat"));
+        }
+        service.locked = commonLocked;
         service.walletOpen = other.walletOpen = walletOpen;
+        other.walletOff = off;
         CredentialStore store;
         bool done = false;
         store.unlock("profile", reference, [&](auto) { done = true; });

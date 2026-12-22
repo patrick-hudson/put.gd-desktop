@@ -155,7 +155,11 @@ bool SettingsWindow::davSetupFinished(const QJsonObject& job, const QJsonObject&
         return true;
     }
     if (kind == "signOut") {
-        if (error) { status(error); return true; }
+        if (error) {
+            refreshCredentialHint();     // the login isn't loaded any more, so Unlock has to show
+            status(error);
+            return true;
+        }
         applyAccount({});
         refreshCredentialHint();
         const auto revokeError = result["revokeError"].toObject();
