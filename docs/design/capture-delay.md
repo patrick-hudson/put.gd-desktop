@@ -86,7 +86,8 @@ which is what the delay is for: open a menu, hover a button, hold a key.
 
 ### The countdown
 
-One pill at the top centre of the pointer's monitor: "Capturing in 3 · Click to cancel". It takes
+One pill at the top centre of the pointer's monitor, or after a region selection of the
+region's monitor: "Capturing in 3 · Click to cancel". It takes
 no keyboard focus and covers only itself, so the rest of the screen stays usable
 while it counts. A click on it cancels, and so does `operation.cancel`. A cancelled
 countdown captures nothing and the operation ends as `cancelled`.
