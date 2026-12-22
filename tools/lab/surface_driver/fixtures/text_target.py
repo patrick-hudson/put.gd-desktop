@@ -73,7 +73,9 @@ def recognize(job):
     for item in job['items']:
         row = {}
         try:
-            params = {'source': 'file', 'path': item['path'], 'copy': bool(item.get('copy'))}
+            params = {'source': item.get('source', 'file'), 'copy': bool(item.get('copy'))}
+            if params['source'] == 'file':
+                params['path'] = item['path']
             if item.get('languages'):
                 params['languages'] = item['languages']
             result = finished(call('text.recognize', params)['operationId'])

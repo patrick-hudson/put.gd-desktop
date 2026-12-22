@@ -11,8 +11,11 @@ from contextlib import contextmanager
 import hashlib
 import io
 import json
+import os
 import random
+import re
 import shlex
+import time
 from types import SimpleNamespace
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
@@ -213,7 +216,7 @@ def click_page(ctx, page, rect):
 
 WATCH = r"""import json,os,sys,time
 # comm and the parent are readable even for a helper that locked itself away from everyone else.
-seen={}
+seen={};peak=0
 def helpers():
  found=set()
  for pid in filter(str.isdigit,os.listdir('/proc')):
@@ -224,8 +227,11 @@ def helpers():
  return found
 while True:
  now=helpers()
- for pid in now:seen[pid]=1
- with open(sys.argv[2]+'.new','w') as f:json.dump({'seen':len(seen),'now':len(now)},f)
+ for pid in now:
+  seen[pid]=1
+  try:peak=max([peak]+[int(l.split()[1]) for l in open('/proc/%d/status'%pid) if l.startswith('VmHWM:')])
+  except OSError:pass
+ with open(sys.argv[2]+'.new','w') as f:json.dump({'seen':len(seen),'now':len(now),'peakKb':peak},f)
  os.replace(sys.argv[2]+'.new',sys.argv[2])
  time.sleep(.02)
 """
@@ -235,8 +241,9 @@ def watch_helper(ctx, scope):
     """Watch for the resident's text helper from now on. The returned check wants to have seen it at work, then gone."""
     resident = scope.json('import json,socket,struct\ns=socket.socket(socket.AF_UNIX)\ns.connect(' + repr(ctx.target.socket)
                           + ")\nprint(json.dumps(struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[0]))\n")
-    out = scope.root + '/helpers.json'
-    scope.launch(['python3', '-c', WATCH, str(resident), out], name='helper-watch')
+    ctx.text.watches = getattr(ctx.text, 'watches', 0) + 1
+    out = scope.root + '/helpers-%d.json' % ctx.text.watches
+    scope.launch(['python3', '-c', WATCH, str(resident), out], name='helper-watch-%d' % ctx.text.watches)
     state = lambda: json.loads(read_file(ctx, out))
     ctx.wait(lambda: ctx.shell('test -s ' + shlex.quote(out))['returncode'] == 0, 'the helper watch running', timeout=10)
 
@@ -245,6 +252,7 @@ def watch_helper(ctx, scope):
         if not state()['seen']:
             ctx.blocked('the text helper was never seen at work, so its exit proves nothing')
         ctx.note('the text helper was seen at work and has exited')
+    exited.state = state
     return exited
 
 
@@ -1051,3 +1059,125 @@ def failures(ctx):
             ctx.note('%s: %s in %.1f s' % (name, row.get('error') or ended, row['seconds']))
         ctx.expect(rows['afterwards']['text'] == 'PLAIN WORDS 1234', 'the next job reads its picture')
         evidence_frame(ctx, scope)
+
+
+# ------------------------------------------------------------------ memory and speed
+
+def _preload(ctx):
+    """Red: the resident itself loads the text library that only its helper may load."""
+    ctx.text.preload = 'export LD_PRELOAD=libtesseract.so.5\n'
+
+
+def resident_memory(ctx, scope, who):
+    from tools.lab.surface_driver.recipes import outcomes
+    host = os.getloadavg()[0], os.cpu_count()
+    summary = outcomes.idle_summary(scope.json(outcomes.IDLE_READ.replace('IDENTITY', repr(who))), *host)
+    return summary
+
+
+HELPER_BUDGET_KB = {'english': 320 * 1024, 'three languages': 384 * 1024}
+TEXT_LIBRARIES = re.compile(r'lib(?:tesseract|lept(?:onica)?|ZXing|onnxruntime|curl|archive)(?:\.|-)')
+
+
+@recipe(checks=('text.memory',), desktop_drawn=True, timeout=1500, red=_preload)
+def memory(ctx):
+    """After 20 whole-screen jobs, 5 regions and 3 minutes nothing of text recognition is left in put.gd's own process."""
+    from tools.lab.surface_driver.fixtures.resident import identity
+    from tools.lab.surface_driver.recipes import outcomes
+    with lane(ctx) as scope:
+        path = public_files(ctx, scope, [truth.SYNTHETIC + 'limit-24mp.png'])
+        large = path(truth.SYNTHETIC + 'limit-24mp.png')
+        original, ctx.text.preload = ctx.target.app_executable, ''
+        ctx.break_here()
+        # The driver keeps Qt's accessibility bridge on for its probes; a person's put.gd runs without it.
+        wrapper = scope.root + '/plain-resident'
+        scope.write(wrapper, ('#!/bin/sh\nunset QT_LINUX_ACCESSIBILITY_ALWAYS_ON\n' + ctx.text.preload + 'exec '
+                              + shlex.quote(original) + ' "$@"\n').encode())
+        scope.python('import os\nos.chmod(' + repr(wrapper) + ',0o700)')
+
+        def restore():
+            ctx.target.app_executable = original
+            scope.restart({})
+        scope.defer('original resident', restore, priority=500)
+        ctx.target.app_executable = wrapper
+        scope.restart({})
+        bind(ctx, scope, 'text', CHORD)
+
+        # The helper's peak, one engine at a time, with the largest picture it accepts.
+        for engine, languages in (('tesseract', 'three languages'), ('tesseract', 'english'), ('paddle', 'english')):
+            state = use_engine(ctx, scope, engine)
+            exited = watch_helper(ctx, scope)
+            item = {'id': 'large', 'path': large}
+            if languages != 'english':
+                if len(state.get('languages', [])) < 3:
+                    ctx.blocked('this machine has data for fewer than three languages')
+                item['languages'] = ['eng', 'deu', 'fra']
+            row = on_target(ctx, scope, 'recognize', items=[item])['large']
+            ctx.expect(row['state'] == 'completed', 'the 24-megapixel page is read')
+            exited()
+            peak = exited.state()['peakKb']
+            if not peak:
+                ctx.blocked("the helper's memory could not be read")
+            ctx.note('%s, %s: helper peak %.0f MiB' % (engine, languages, peak / 1024))
+            ctx.expect(peak <= HELPER_BUDGET_KB[languages], 'the helper stays within its %d MiB (%s, %s)' % (HELPER_BUDGET_KB[languages] // 1024, engine, languages))
+
+        page = ctx.fixture('proof-page')
+        page.up()
+        lines = fresh_lines()
+        rect = page.show(lines=lines, font='Sans 24')
+        read = on_target(ctx, scope, 'recognize', items=[{'id': str(n), 'source': 'monitor'} for n in range(20)])
+        ctx.expect(all(r['state'] == 'completed' and lines[0] in (r['text'] or '') for r in read.values()), 'all 20 whole-screen jobs read the page')
+        for _ in range(5):
+            click_page(ctx, page, rect)
+            before = sentinel(scope)
+            ctx.keys(CHORD)
+            select(ctx, rect)
+            ctx.wait(lambda: clipboard(scope) != before, 'the text of the region', timeout=30, interval=.3)
+        ctx.frame('last-of-25-jobs')
+        page.quit()
+        who = identity(scope)
+        rest = lambda seconds: (lambda until: ctx.wait(lambda: time.monotonic() >= until, '%d quiet seconds' % seconds,
+                                                       timeout=seconds + 30, interval=1))(time.monotonic() + seconds)
+        rest(180)
+        idle = resident_memory(ctx, scope, who)
+        idle['forbidden'] += [n for n in scope.json(outcomes.IDLE_READ.replace('IDENTITY', repr(who)))['names'] if TEXT_LIBRARIES.match(n)]
+        ctx.note('idle_memory=' + json.dumps(idle, sort_keys=True))
+        outcomes.judge_idle(idle)
+
+        longest = on_target(ctx, scope, 'recognize', items=[{'id': 'large', 'path': large}])['large']
+        rest(60)
+        kept = resident_memory(ctx, scope, who)
+        rest(75)
+        after = resident_memory(ctx, scope, who)
+        grown = [round((r['rssKb'] - idle['rssKb']) / 1024, 1) for r in (kept, after)]
+        ctx.note('a result of %d characters: resident %+.1f MiB after 60 s, %+.1f MiB after 135 s' % (len(longest['text'] or ''), *grown))
+        ctx.expect(grown[0] < 8, 'a kept result costs under 8 MiB')
+        ctx.expect(grown[1] < 2, 'and is gone after two minutes')
+
+
+@recipe(checks=('text.speed',), desktop_drawn=True, timeout=1200, red=_change_page)
+def speed(ctx):
+    """30 times from the hotkey to the text on the clipboard, with put.gd's own time for each step. Recorded, not judged."""
+    with lane(ctx) as scope:
+        text_available(ctx)
+        bind(ctx, scope, 'text', CHORD)
+        page = ctx.fixture('proof-page')
+        page.up()
+        ctx.text.page, ctx.text.lines = page, fresh_lines()
+        ctx.text.rect = page.show(lines=ctx.text.lines, font='Sans 24')
+        ctx.break_here()
+        wanted, steps = '\n'.join(ctx.text.lines).encode(), []
+        for run in range(30):
+            click_page(ctx, page, ctx.text.rect)
+            before = sentinel(scope)
+            ctx.keys(CHORD)
+            select(ctx, ctx.text.rect)
+            got = ctx.wait(lambda: (c if (c := clipboard(scope)) != before else None), 'put.gd copied something', timeout=30, interval=.2)
+            ctx.expect(got == wanted, 'run %d copies exactly the text on screen' % (run + 1))
+            operation = history._recent(ctx)[0]
+            times = ctx.wait(lambda: ctx.call('text.inspect', {'id': operation['id']}).get('timings'), 'the times of this copy', timeout=10)
+            steps.append(times)
+        for name in ('spawnMs', 'engineStartMs', 'recognizeMs', 'copyMs', 'totalMs'):
+            values = sorted(t[name] for t in steps)
+            ctx.note('%s: median %d, slowest but one %d, slowest %d' % (name, values[len(values) // 2], values[-2], values[-1]))
+        ctx.frame('last-of-30')
