@@ -738,7 +738,7 @@ public:
  }
  // Each opening starts with names hashed and without uploading, the privacy defaults.
  // So do the keyboard focus, which stayed on the button that closed the window, and the height (#2970).
- void setScope(const QString& operation,const QString& folder){if(!isVisible()){if(auto* last=focusWidget())last->clearFocus();resize(width(),minimumHeight());}operation_=operation;custom_=QFileInfo(folder).isDir()?folder:QString{};{const QSignalBlocker block(includeNames_);includeNames_->setChecked(false);}{const QSignalBlocker block(upload_);upload_->setChecked(false);}chooserFailure_->hide();saved_={};error_={};result_->hide();show_->hide();close_->setText(putgd::strings::settings::settings_window::cancel());checkUploadTarget();save_->setText(saveLabel());refreshPreview();}
+ void setScope(const QString& operation,const QString& folder){if(!isVisible()){if(auto* last=focusWidget())last->clearFocus();}operation_=operation;custom_=QFileInfo(folder).isDir()?folder:QString{};{const QSignalBlocker block(includeNames_);includeNames_->setChecked(false);}{const QSignalBlocker block(upload_);upload_->setChecked(false);}chooserFailure_->hide();saved_={};error_={};result_->hide();show_->hide();close_->setText(putgd::strings::settings::settings_window::cancel());checkUploadTarget();save_->setText(saveLabel());refreshPreview();if(!isVisible()&&windowHandle())fit(true);}
  void setIncludeNames(bool include){if(includeNames_->isChecked()!=include)includeNames_->setChecked(include);}
  Error setFolder(const QString& folder,bool remember){
   if(!folder.isEmpty()&&!QFileInfo(folder).isDir())return {"diagnostics_output_unavailable",putgd::strings::settings::settings_window::choose_an_existing_folder(),{{"path",folder}}};
@@ -825,7 +825,8 @@ public:
   session_.request("diagnostics.reveal",{{"path",saved_["path"]}},this,[this,reply](Error error,QJsonObject result){if(error){Ui::feedback(result_,error.message,true);result_->show();}if(reply)reply(error,result);});
  }
  // Grow with the wrapped body up to the screen's height; past that the body scrolls.
- void fit(){
+ // shrink: drop height the body no longer needs, before the desktop places the window again.
+ void fit(bool shrink=false){
   auto* body=scroll_->widget();body->layout()->activate();const int bodyWidth=scroll_->viewport()->width()>0?scroll_->viewport()->width():width();
   const int bodyHeight=body->layout()->hasHeightForWidth()?body->layout()->totalHeightForWidth(bodyWidth):body->layout()->totalSizeHint().height();
   body->setMinimumHeight(bodyHeight);const int footer=footer_->totalSizeHint().height()+1;
@@ -833,7 +834,7 @@ public:
   // Room for the desktop's title bar and panels around the dialog.
   const int cap=screen?qMax(1,screen->availableGeometry().height()-Ui::scaled(64)):QWIDGETSIZE_MAX;
   const int wanted=qMin(cap,bodyHeight+footer);setMaximumHeight(cap);setMinimumHeight(qMin(wanted,Ui::scaled(320)));
-  if(height()<wanted||height()>cap)resize(width(),wanted);
+  if(height()<wanted||height()>cap||(shrink&&height()>wanted))resize(width(),wanted);
   rule_->setVisible(bodyHeight+footer>height());
  }
  QJsonObject state()const{
