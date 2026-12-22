@@ -5874,6 +5874,11 @@ void testHalfDrawnFrames() {
     shown = {{0, at(1000)}, {500, at(740, 300)}, {525, at(740, 200)}, {550, at(740, 200)}, {575, at(740)}};
     o = capture(shown, 1000, 740, 1000, 1000);
     check("nor are three in a row", o.exact && o.held == 3);
+    // The same place again, and only something else in the view has changed.
+    shown = {{0, at(1000)}, {500, at(740, 300)}, {525, at(740, 300)}, {550, at(740)}};
+    fillRect(shown[2].frame, 300, 450, 340, 470, 200, 30, 30);
+    o = capture(shown, 1000, 740, 1000, 1000);
+    check("nor two that differ elsewhere", o.exact && o.held == 2);
     // Below a header that stays, 72 rows high: its own rows are not blank ones.
     shown.clear();
     for (int y = 1000, n = 0; n < 10; y += 40, ++n) shown.push_back({n * 16, at(y)});
@@ -5932,10 +5937,23 @@ void testHalfDrawnFrames() {
     for (int n = 1; n < 28; ++n) back.push_back({500 + n * 33, at(740)});
     back.push_back({1400, at(1000)});
     check("the same with every frame sent", capture(back, 1000, 740, 1000, 2000).exact);
+    // Below a header the next view may have nothing else in it.
+    const Buf gap = page;
+    fillRect(page, 0, 300, page.w, 1000, 255, 255, 255);
+    std::vector<Shown> under{{0, at(1000)}, {500, at(860)}, {516, at(380)}};
+    page = gap;
+    for (Shown& s : under) {
+      fillRect(s.frame, 0, 0, s.frame.w, 72, 41, 64, 99);
+      fillNoise(s.frame, 40, 20, 400, 50, 1);
+    }
+    check("a header alone drops nothing", capture(under, 1000, 860, 1000, 1000).rows == 740);
     // The second jump has only the first one's rows in common with the page before it.
     const std::vector<Shown> fast{{0, at(1200)}, {500, at(850)}, {516, at(560)}};
     const Outcome o = capture(fast, 1200, 560, 1200, 2000);
     check("a blank part passed quickly loses no rows", o.exact && o.held == 1);
+    // The page turns round at once: the next frame shows only where the blank part begins.
+    const Outcome turned = capture({{0, at(1000)}, {500, at(850)}, {516, at(970)}, {533, at(1100)}}, 1000, 850, 1100, 2000);
+    check("nor does one left again at once", turned.exact && turned.held == 1);
   }
   {
     // The person rests there, then drags on: that a blank part was real says nothing about the next.
@@ -6008,6 +6026,19 @@ void testHalfDrawnFrames() {
         capture({{0, at(1270)}, {16, at(1180)}, {32, at(1090)}, {48, at(1000, 100)}, {64, at(910)}}, 1270, 1090, 1270, 3000).exact);
   fillRect(page, 0, 700, page.w, 1000, 255, 255, 255);
   same("at a steady pace over equal rows", {1270, 1180, 1090, 1000, 910}, 16);
+  // Every frame sent, also when nothing changed: the page rests, or goes on.
+  same("and rests there", {1270, 1180, 1090, 1000, 910, 910, 910, 910, 910, 910, 910, 910}, 16);
+  std::vector<Shown> twice;
+  for (const int y : {1270, 1180, 1090, 1000, 910, 910, 820, 730, 640, 550, 460, 370}) twice.push_back({int64_t(twice.size()) * 16, at(y)});
+  check("the same view twice drops nothing", capture(twice, 1270, 370, 1270, 3000).exact);
+  // White rows elsewhere say nothing about a blank part beside a very light grey.
+  page = plain;
+  fillRect(page, 0, 600, page.w, 720, 255, 255, 255);
+  fillRect(page, 0, 1000, page.w, 1060, 246, 248, 250);
+  check("a light grey is not blank",
+        capture({{0, at(550)}, {500, at(800, 200)}, {530, at(800)}}, 550, 550, 800, 1000).exact);
+  check("nor is it for the next frame",
+        capture({{0, at(1000)}, {500, at(800, 200)}, {530, at(580)}}, 1000, 580, 1000, 1000).exact);
 }
 
 void testLoss() {

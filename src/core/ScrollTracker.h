@@ -746,6 +746,7 @@ class ScrollTracker {
     uint32_t sample = 0;
   };
   bool blankRow(const Signature&, int y, const Blank&) const;
+  bool rowStays(const Signature&, const Signature&, int y) const;  // side margins aside
   Blank blankAt(const Signature& cur, const Signature& ref, bool bottom) const;
   // Another view's rows that look like those next to a frame's blank part: how
   // many blank rows they have beside them there (the most, where they repeat).

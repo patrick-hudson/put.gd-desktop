@@ -6107,15 +6107,16 @@ bool ScrollTracker::blankRow(const Signature& s, int y, const Blank& b) const {
          std::all_of(s.sampleRow(y) + cellLo_, s.sampleRow(y) + cellHi_, [&](uint32_t v) { return v == b.sample; });
 }
 
+bool ScrollTracker::rowStays(const Signature& a, const Signature& b, int y) const {
+  return std::equal(a.cellRow(y) + cellLo_, a.cellRow(y) + cellHi_, b.cellRow(y) + cellLo_) &&
+         std::equal(a.sampleRow(y) + cellLo_, a.sampleRow(y) + cellHi_, b.sampleRow(y) + cellLo_);
+}
+
 ScrollTracker::Blank ScrollTracker::blankAt(const Signature& cur, const Signature& ref, bool bottom) const {
   const auto row = [&](int i) { return bottom ? height_ - 1 - i : i; };
-  const auto stays = [&](int y) {
-    return std::equal(cur.cellRow(y) + cellLo_, cur.cellRow(y) + cellHi_, ref.cellRow(y) + cellLo_) &&
-           std::equal(cur.sampleRow(y) + cellLo_, cur.sampleRow(y) + cellHi_, ref.sampleRow(y) + cellLo_);
-  };
   // What stays may be a header or a footer. Rows of the blank's own colour in it are the blank's.
   int from = 0;
-  while (from < height_ && stays(row(from))) ++from;
+  while (from < height_ && rowStays(cur, ref, row(from))) ++from;
   if (from == height_) return {};
   Blank b;
   b.cell = cur.cellRow(row(from))[cellLo_];
@@ -6132,16 +6133,20 @@ ScrollTracker::Blank ScrollTracker::blankAt(const Signature& cur, const Signatur
 
 ScrollTracker::BlankSeen ScrollTracker::blankSeen(const Signature& view, const Signature& of, const Blank& b, bool bottom) const {
   const int away = bottom ? -1 : 1;
+  // A very light tint is within the tolerance of white, but it isn't blank.
+  const auto blank = [&](const Signature& s, int y, int x) { return s.cellRow(y)[x] == b.cell && s.sampleRow(y)[x] == b.sample; };
   int drawn = 0;
   for (int k = 0; k < kBlankEdgeRows; ++k)
-    drawn += int(cellHi_ - cellLo_ - std::count(of.cellRow(b.edge + away * k) + cellLo_, of.cellRow(b.edge + away * k) + cellHi_, b.cell));
+    for (int x = cellLo_; x < cellHi_; ++x) drawn += !blank(of, b.edge + away * k, x);
   const int allowed = drawn / 20;
   BlankSeen seen;
   for (int e = bottom ? kBlankEdgeRows - 1 : 0; bottom ? e < height_ : e + kBlankEdgeRows <= height_; ++e) {
     int differ = 0;
     for (int k = 0; k < kBlankEdgeRows && differ <= allowed; ++k) {
-      const uint16_t *a = view.cellRow(e + away * k), *c = of.cellRow(b.edge + away * k);
-      for (int x = cellLo_; x < cellHi_; ++x) differ += absDiff(a[x], c[x]) > unsigned(opts_.cellTolerance);
+      const int y = e + away * k, z = b.edge + away * k;
+      const uint16_t *a = view.cellRow(y), *c = of.cellRow(z);
+      for (int x = cellLo_; x < cellHi_; ++x)
+        differ += absDiff(a[x], c[x]) > unsigned(opts_.cellTolerance) || blank(view, y, x) != blank(of, z, x);
     }
     if (differ > allowed) continue;
     seen.sameRow |= e == b.edge;
@@ -6166,7 +6171,7 @@ bool ScrollTracker::looksHalfDrawn(const Signature& cur) {
     Blank& b = waitingBlank_[bottom] = blankAt(cur, *last_, bottom);
     if (b.rows >= opts_.halfDrawnRows) {
       int known = blankSeen(*last_, cur, b, bottom).rows;
-      if (waitingOffered_) known = std::max(known, blankSeen(*waitingSig_, cur, b, bottom).rows);
+      if (waitingOffered_ && known < opts_.halfDrawnRows) known = std::max(known, blankSeen(*waitingSig_, cur, b, bottom).rows);
       if (known < opts_.halfDrawnRows && b.rows - known >= opts_.halfDrawnRows) {
         looks = true;
         continue;
@@ -6178,14 +6183,15 @@ bool ScrollTracker::looksHalfDrawn(const Signature& cur) {
 }
 
 // Whether a frame shows the blank part of the one that waits beside the same
-// rows elsewhere: it moves with the page, so it is the page's.
+// rows elsewhere, as far as the view reaches: it moves with the page, so it is
+// the page's.
 bool ScrollTracker::showsWaitingBlank(const Signature& cur) const {
   bool shows = false;
   for (const bool bottom : {false, true}) {
     if (!waitingBlank_[bottom].rows) continue;
     const BlankSeen seen = blankSeen(cur, *waitingSig_, waitingBlank_[bottom], bottom);
     if (seen.sameRow || (seen.rows < opts_.halfDrawnRows && !seen.cut)) return false;
-    shows |= seen.rows >= opts_.halfDrawnRows;
+    shows = true;
   }
   return shows;
 }
@@ -6196,10 +6202,11 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (!waiting_.empty() && frame.data && frame.width == width_ && frame.height == height_) {
     Signature cur;
     computeSignature(frame, opts_.cellPx, bandLo_, opts_.cellTexture, opts_.bandTexture, cur);
-    // A view without anything drawn says nothing about the one that waits.
+    // The same view again says nothing about the one that waits. Neither does
+    // one without anything drawn, but for a header that stays.
     const Blank& b = waitingBlank_[waitingBlank_[1].rows > 0];
     int y = 0;
-    while (y < height_ && blankRow(cur, y, b)) ++y;
+    while (y < height_ && (blankRow(cur, y, b) || rowStays(cur, *waitingSig_, y))) ++y;
     if (y == height_) {
       TrackResult r;
       r.reason = SkipReason::HalfDrawn;
