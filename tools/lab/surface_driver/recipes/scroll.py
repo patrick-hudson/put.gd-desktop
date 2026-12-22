@@ -34,6 +34,12 @@ def cut_paragraph(ctx):
     s.page("cut", x=s.spec["left"] + s.spec["width"] // 2)
 
 
+def notice_over_it(ctx):
+    """A card like a notification lies over the page's corner while it is captured."""
+    s = ctx.fixture("scroll")
+    s.page("cover", rect=[s.spec["left"] + s.spec["width"] - 380, s.spec["top"] + 10, 370, 110])
+
+
 def freeze(ctx):
     """The page stops scrolling."""
     ctx.fixture("scroll").page("freeze")
@@ -61,7 +67,7 @@ def by_hand(ctx):
     s.hand(["to", 700, 480], ["scroll", 800, BURSTS])
     s.picture("while the person scrolls")
     s.hand(["arrows", 1400])
-    s.drag_scrollbar(1900)
+    s.drag_scrollbar(1900, fastest=5)
     s.hand(["to", 700, 480], ["touchpad", 2500], ["scroll", "end", BURSTS])
     s.finish("done")
     s.expect_end(state="done", endReason="done", truncated=False, scrolledBy="user")
@@ -130,11 +136,10 @@ def handoff(ctx):
     s.says(STATES["resuming"])
     time.sleep(1.5)
     s.expect(s.state()["y"] == y and not s.injected(), "Auto-scroll waits while the mouse still moves", f"the page went from {y} to {s.state()['y']} px")
-    s.halt()   # the hand lets go of the mouse
-    s.until(lambda v: v.get("activity") == "autoScrolling", 10, "Auto-scroll on the bar takes over")
-    s.moves_past(y + 500)
-    s.hand(["click"])
+    # put.gd takes the pointer to turn the wheel, so this is the only time a hand can click the button again.
+    s.press("autoScroll")
     s.until(lambda v: v.get("activity") == "following", 5, "Auto-scroll clicked again hands the page back")
+    s.halt()   # the hand lets go of the mouse
     stands(s, "after Auto-scroll was turned off")
     s.press("autoScroll")
     s.moves_past(s.state()["y"] + 500)
@@ -503,7 +508,7 @@ def rearranging_page(ctx):
     s.expect(result.ok, "the saved picture is right: " + str(result))
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.no-notices",), red=drop_rows, timeout=240)
+@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.no-notices",), red=notice_over_it, timeout=240)
 def no_notices(ctx):
     s = ctx.fixture("scroll")
     # An ordinary window: many desktops hold notifications back over a full-screen one.

@@ -390,12 +390,12 @@ t.write_text(TEXT);t.replace(p)
         self.ctx.wait(lambda: self.state()["y"] > y or self.look()["state"] in ENDED, f"auto-scroll moves the page past {y} px",
                       timeout=seconds, interval=.1)
 
-    def drag_scrollbar(self, to):
+    def drag_scrollbar(self, to, fastest=400):
         now = self.state()
         width, height = now["size"]
         thumb = height * height / (now["max"] + height)
         at = now["y"] / now["max"] * (height - thumb) + thumb / 2
-        self.hand(["drag", [width - 5, round(at)], to], lost_is_fine=True)
+        self.hand(["drag", [width - 5, round(at)], to, fastest], lost_is_fine=True)
 
     def memory(self):
         """KiB that this run's put.gd and its capture processes use together."""
@@ -490,6 +490,12 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         self._sweep((x, y), (x + w, y + h))
         self.until(lambda v: v["state"] == "capturing", 15, "the capture starts after the drag")
         self.expect(self.view.get("rect") == self.rect, "the capture has the dragged region", str(self.view.get("rect")))
+        time.sleep(1.2)   # nothing is scrolled yet, so nothing can be lost
+        log = self.poll()["log"]
+        first = next((m[1] for line in reversed(log) if (m := re.search(r"scroll track: t=(\d+) placed offset 0 position 0 ", line))), None)
+        empty = any(re.search(rf"tap buffer: t={first} sum=0$", line) for line in log)
+        self.expect(self.look().get("activity") != "lost", "the capture has the page before anything is scrolled",
+                    "the bar says it lost the page" + ("; its first frame is empty" if empty else ""), known=2922 if empty else None)
 
     def _sweep(self, start, end):
         """A real drag over the selector, which covers the whole screen while the capture is selecting."""
