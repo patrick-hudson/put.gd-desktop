@@ -1,0 +1,493 @@
+"""put.gd on Hyprland, beside Omarchy's own hotkeys, themes, clipboard history and capture permissions.
+
+The same numbered picture as the two-monitor checks covers every monitor, so each saved picture and clip
+is compared pixel for pixel with what the screen must show. Hyprland itself is asked about hotkeys,
+animations and monitors; grim, another program, is asked what a rotated monitor looks like.
+"""
+from __future__ import annotations
+
+import io
+import json
+import shlex
+import time
+from contextlib import contextmanager
+
+from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.catalog import image_modules
+from tools.lab.surface_driver.fixtures import clipboard
+from tools.lab.surface_driver.fixtures.base import Scope
+from tools.lab.surface_driver.target import qcodes
+
+from . import monitors as m, outcomes, selectors, tray
+
+KEYS = {'region': 'Ctrl+Shift+F6', 'desktop': 'Ctrl+Shift+F7', 'window': 'Ctrl+Shift+F8'}
+RECT = [360, 20, 560, 420]   # the top centre, where put.gd's hint and countdown are, and the middle
+
+
+def _ask(ctx, request):
+    """What Hyprland answers, as JSON."""
+    reply = ctx.shell('hyprctl -i 0 -j ' + request)
+    ctx.expect(reply['returncode'] == 0, 'Hyprland answers ' + request)
+    return json.loads(reply['stdout'])
+
+
+def _tell(ctx, lua):
+    """Change the running Hyprland; ``hyprctl reload`` goes back to its configuration."""
+    reply = ctx.shell('hyprctl -i 0 eval ' + shlex.quote(lua))
+    if reply['stdout'].strip() != 'ok':
+        ctx.blocked('Hyprland did not take: ' + lua + ': ' + reply['stdout'].strip())
+
+
+@contextmanager
+def _changed(ctx):
+    """Whatever the body tells Hyprland ends with it."""
+    try:
+        yield
+    finally:
+        ctx.shell('hyprctl -i 0 reload', cleanup=True)
+        time.sleep(1.5)
+
+
+def _omarchy(ctx, command):
+    """Run one of Omarchy's own commands as its session does."""
+    return ctx.shell('export OMARCHY_PATH=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p"); '
+                     # Its shell names its socket after the display's short name.
+                     'export WAYLAND_DISPLAY=${WAYLAND_DISPLAY##*/}; [ -n "$OMARCHY_PATH" ] && ' + command, timeout=60)
+
+
+def _needs_omarchy(ctx):
+    if 'omarchy' not in ctx.environment['desktop']:
+        ctx.blocked('this check is about Omarchy')
+
+
+def _repaint(ctx):
+    """The screen shows something else than what is expected of the picture."""
+    m._wall(ctx).set(repaint=True)
+
+
+def _region(ctx, wall, rect, action='region'):
+    operation = m._press(ctx, wall, action)
+    m._selecting(ctx, wall, operation)
+    m._drag(ctx, wall, operation, rect, 0)
+    return operation
+
+
+@recipe('region.live-mode', 'region.screenshot-first', 'shortcut.window', 'shortcut.desktop', needs=('every-monitor',),
+        checks=('hypr.pixel-exact',), red=m._shift, desktop_drawn=True, timeout=240)
+def pixel_exact(ctx):
+    """A region live and screenshot first, the desktop, and a window with another app's notification on top of it."""
+    for mode in ('live', 'screenshot_first'):
+        with m._keys(ctx, KEYS, regionSelectionMode=mode) as wall:
+            ctx.break_here()
+            wall.move(*m.AWAY)
+            m._same(ctx, m._picture(ctx, _region(ctx, wall, RECT), 'saved-' + mode.replace('_', '-')), wall.expected(RECT),
+                    'the region, ' + mode.replace('_', ' '), RECT)
+            if mode != 'live':
+                continue
+            wall.move(*m.AWAY)
+            whole = m._desktop(wall)
+            m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-desktop'), wall.expected(whole), 'the desktop', whole)
+            ctx.click_drawn(*m.AWAY[1:], 0, lambda image: wall.drawn(image, 0))   # the active window
+            # Omarchy holds ordinary notifications back while a window is fullscreen.
+            ctx.shell('notify-send -u critical "Another app" "This is not part of the window"')
+            try:
+                covered = lambda image: .002 < wall.difference(image, 0)[1] < .3
+                ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
+                m._show(ctx, 'covered-window')
+                operation = m._started(ctx, lambda: ctx.key_drawn(KEYS['window'], 0, covered))
+                rect = m._rect(wall.monitors[0])
+                m._same(ctx, m._picture(ctx, operation, 'saved-window'), wall.expected(rect), 'the window under a notification', rect)
+            finally:
+                _omarchy(ctx, 'omarchy-notification-dismiss "Another app"')
+            wall.settle()
+
+
+@recipe('shortcut.region', 'region.drag', needs=('every-monitor',), checks=('hypr.drag-after-hotkey',), red=m._shift,
+        desktop_drawn=True, timeout=180)
+def drag_after_hotkey(ctx):
+    """A drag that starts right after the hotkey selects exactly what was dragged over, three times in a row."""
+    with m._keys(ctx, KEYS, regionSelectionMode='live') as wall:
+        ctx.break_here()
+        for n, (x, y, w, h) in enumerate(([200, 180, 413, 307], [620, 90, 380, 512], [150, 420, 700, 260])):
+            wall.settle()
+            off = wall.get('off', 0)
+            operation = m._started(ctx, lambda: ctx.drag_drawn(
+                (x + off, y), (x + w + off, y + h), 0, lambda image: wall.drawn(image, 0), after_key=KEYS['region']))
+            wall['pointer'] = (wall.monitors[0]['x'] + x + w, wall.monitors[0]['y'] + y + h)
+            rect = [wall.monitors[0]['x'] + x, wall.monitors[0]['y'] + y, w, h]
+            m._same(ctx, m._picture(ctx, operation, 'saved-%d' % (n + 1)), wall.expected(rect), 'drag %d' % (n + 1), rect)
+
+
+def _others(ctx):
+    """Every bind that isn't put.gd's, as Hyprland lists them."""
+    return sorted((b['modmask'], b['key'], b['keycode'], b['submap'], b['description'])
+                  for b in _ask(ctx, 'binds') if not b['description'].startswith('put.gd: '))
+
+
+def _mine(ctx):
+    return [b for b in _ask(ctx, 'binds') if b['description'].startswith('put.gd: ')]
+
+
+def _unbind(ctx):
+    """One of Omarchy's keys stops working while put.gd's are bound."""
+    _tell(ctx, 'hl.unbind("SUPER + code:11")')
+
+
+@recipe('shortcut.desktop', 'shortcut.region', needs=('every-monitor',), checks=('hypr.hotkeys',), red=_unbind,
+        desktop_drawn=True, timeout=240)
+def hotkeys(ctx):
+    """put.gd's keys and Omarchy's all work, a key Omarchy uses is refused by name, and a theme change keeps put.gd's keys."""
+    _needs_omarchy(ctx)
+    before = _others(ctx)
+    ctx.expect(len(before) > 50, 'Omarchy has its hotkeys')
+    with _changed(ctx), m._keys(ctx, KEYS) as wall:
+        ctx.break_here()
+        whole = m._desktop(wall)
+        ctx.expect(len(_mine(ctx)) == len(KEYS), 'Hyprland lists put.gd\'s %d keys' % len(KEYS))
+        ctx.expect(_others(ctx) == before, 'every key Omarchy had is still bound as it was')
+
+        wall.move(*m.AWAY)
+        def workspace(number):
+            ctx.target.key(qcodes('Super+%d' % number))
+            ctx.wait(lambda: _ask(ctx, 'activeworkspace')['id'] == number, 'Omarchy\'s Super+%d shows workspace %d' % (number, number), timeout=5)
+        workspace(2)
+        workspace(1)
+        wall.settle()
+        wall.move(*m.AWAY)
+        m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved'), wall.expected(whole), 'the desktop by hotkey', whole)
+
+        scope = Scope(ctx)
+        scope.patch({'actions': {'window': {'shortcut': 'Print'}}})
+        def refused():
+            found = ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings']['window']
+            return found if found.get('requested') == 'Print' and found.get('state') != 'pending' else None
+        answer = ctx.wait(refused, 'put.gd answers about the Print key', timeout=15, interval=.5)
+        ctx.expect(not answer.get('bound') and 'Screenshot' in json.dumps(answer), 'put.gd names Omarchy\'s use of Print; it says ' + json.dumps(answer))
+        ctx.expect(_others(ctx) == before, 'Omarchy keeps its Print key')
+        scope.patch({'actions': {'window': {'shortcut': KEYS['window']}}})
+
+        theme = _omarchy(ctx, 'omarchy-theme-current')['stdout'].strip()
+        ctx.expect(_omarchy(ctx, 'omarchy-theme-set ' + shlex.quote(theme.lower().replace(' ', '-')))['returncode'] == 0, 'Omarchy applied a theme')
+        ctx.wait(lambda: len(_mine(ctx)) == len(KEYS), 'put.gd\'s keys are bound again after a theme change', timeout=15, interval=.5)
+        ctx.expect(_others(ctx) == before, 'and so are Omarchy\'s')
+        wall.settle()
+        m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-after-theme'), wall.expected(whole),
+                'the desktop by hotkey after a theme change', whole)
+
+
+@recipe('region.hint-pill', 'region.live-mode', needs=('every-monitor',), checks=('hypr.selector-not-in-picture',), red=m._plate,
+        desktop_drawn=True, timeout=240)
+def selector_not_in_picture(ctx):
+    """With layers that take three seconds to fade, neither the selector nor the countdown is in the picture."""
+    with _changed(ctx), m._keys(ctx, KEYS, regionSelectionMode='live', captureDelaySeconds=0, captureDelayShortcuts=True) as wall:
+        _tell(ctx, 'hl.config({ animations = { enabled = true } })')
+        for leaf in ('layers', 'layersIn', 'layersOut', 'fadeLayers', 'fadeLayersIn', 'fadeLayersOut'):
+            _tell(ctx, 'hl.animation({ leaf = "%s", enabled = true, speed = 30, bezier = "default" })' % leaf)
+        slow = {a['name']: a for a in _ask(ctx, 'animations')[0]}
+        ctx.expect(_ask(ctx, 'getoption animations:enabled').get('bool', _ask(ctx, 'getoption animations:enabled').get('int')) in (True, 1)
+                   and slow['fadeLayersOut']['speed'] == 30 and slow['layersOut']['speed'] == 30, 'Hyprland fades layers for three seconds')
+        ctx.break_here()
+        wall.move(*m.AWAY)
+        m._same(ctx, m._picture(ctx, _region(ctx, wall, RECT), 'saved-region'), wall.expected(RECT), 'the region', RECT)
+        time.sleep(4)
+        Scope(ctx).patch({'preferences': {'captureDelaySeconds': 3}})
+        wall.move(*m.AWAY)
+        operation, whole = m._press(ctx, wall, 'desktop'), m._desktop(wall)
+        ctx.wait(lambda: wall.pill(ctx.target.capture_image(0), 0), 'the countdown shows', interval=.2)
+        m._show(ctx, 'countdown')
+        m._same(ctx, m._picture(ctx, operation, 'saved-desktop'), wall.expected(whole), 'the desktop after a countdown', whole)
+
+
+@recipe('shortcut.desktop', needs=('every-monitor',), checks=('hypr.rotated-monitor',), red=_repaint, desktop_drawn=True, timeout=240)
+def rotated_monitor(ctx):
+    """A monitor turned to portrait is captured upright, as grim sees it; turned back, the picture is exact again."""
+    if len(m._wall(ctx).monitors) != 1:
+        ctx.blocked('needs a desktop with one monitor')
+    with _changed(ctx), m._keys(ctx, KEYS) as wall:
+        ctx.break_here()
+        wall.move(*m.AWAY)
+        resident = ctx.call('ui.snapshot').get('pid') or ctx.shell('pidof putgd')['stdout'].strip()
+        one = _ask(ctx, 'monitors')[0]
+        mode = 'hl.monitor({ output = "%s", mode = "%dx%d", position = "0x0", scale = 1, transform = %%d })' % (one['name'], one['width'], one['height'])
+        Image, _, _ = image_modules()
+
+        def grim():
+            path = ctx.target.root + '/files/grim.png'
+            reply = ctx.shell('mkdir -p ' + shlex.quote(ctx.target.root + '/files') + ' && grim -o ' + one['name'] + ' ' + shlex.quote(path)
+                              + ' && sha256sum ' + shlex.quote(path) + ' && base64 -w0 ' + shlex.quote(path))
+            if reply['returncode']:
+                ctx.blocked('grim could not read the monitor')
+            import base64
+            return Image.open(io.BytesIO(base64.b64decode(reply['stdout'].split()[-1]))).convert('RGBA')
+        try:
+            _tell(ctx, mode % 1)
+            ctx.wait(lambda: _ask(ctx, 'monitors')[0]['transform'] == 1, 'Hyprland turned the monitor')
+            time.sleep(2)
+            seen = [grim()]
+            ctx.wait(lambda: seen.append(grim()) or seen[-1].tobytes() == seen[-2].tobytes(), 'the turned monitor shows a still picture', interval=.5)
+            ctx.expect(seen[-1].size == (one['height'], one['width']), 'the monitor is portrait now')
+            ctx.expect(len(seen[-1].convert('RGB').resize((64, 64)).getcolors(4096)) > 3, 'the turned monitor shows the picture, not a blank screen')
+            operation = m._started(ctx, lambda: ctx.target.key(qcodes(KEYS['desktop'])))
+            m._same(ctx, m._picture(ctx, operation, 'saved-portrait'), seen[-1], 'the turned monitor')
+        finally:
+            _tell(ctx, mode % 0)
+        ctx.wait(lambda: _ask(ctx, 'monitors')[0]['transform'] == 0, 'Hyprland turned the monitor back')
+        wall.settle()
+        wall.move(*m.AWAY)
+        whole = m._desktop(wall)
+        m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-back'), wall.expected(whole), 'the monitor turned back', whole)
+        ctx.expect((ctx.call('ui.snapshot').get('pid') or ctx.shell('pidof putgd')['stdout'].strip()) == resident, 'put.gd is the same process as before')
+
+
+HISTORY = '~/.local/state/omarchy/clipboard-history.json'
+
+
+@recipe('shell.region-menu-copy-image', 'shell.command-upload-clipboard', needs=('every-monitor',), checks=('hypr.clipboard-history',),
+        red=m._shift, desktop_drawn=True, timeout=240)
+def clipboard_history(ctx):
+    """put.gd takes a picture another app copied, another app gets the region put.gd copied, and Omarchy's list only grows."""
+    _needs_omarchy(ctx)
+    Image, _, _ = image_modules()
+
+    def listed():
+        return json.loads(ctx.shell('cat ' + HISTORY)['stdout'] or '[]')
+    with m._keys(ctx, {**KEYS, 'copyimage': 'Ctrl+Shift+F9', 'clipboard': 'Ctrl+Shift+F10'}, regionSelectionMode='live',
+                 uploadClipboardBehavior='each_link') as wall:
+        scope = Scope(ctx)
+        scope.initialize()
+        off = 'omarchy.clipboard' in json.dumps(json.loads(ctx.shell('cat ~/.config/omarchy/shell.json')['stdout']).get('disabledPlugins') or [])
+        try:
+            if off:   # The lab turns Omarchy's list off in its guests; a person's Omarchy has it on.
+                ctx.expect(_omarchy(ctx, 'omarchy-plugin-enable omarchy.clipboard')['returncode'] == 0, 'Omarchy\'s clipboard list is on')
+                time.sleep(3)
+            earlier = listed()
+            words = 'Copied in another app ' + scope.token[:8]
+            scope.write(scope.root + '/words.txt', words.encode())
+            first = clipboard.owner(scope, scope.root + '/words.txt', 'text/plain;charset=utf-8', name='other-app-text')
+            ctx.wait(lambda: words in json.dumps(listed()), 'Omarchy listed the text', timeout=10, interval=.5)
+            ctx.shell('printf %s "Selected in another app" | wl-copy --primary')
+            picture = wall.expected([40, 60, 333, 222])
+            stream = io.BytesIO()
+            picture.convert('RGB').save(stream, 'PNG')
+            scope.write(scope.root + '/picture.png', stream.getvalue())
+            clipboard.owner(scope, scope.root + '/picture.png', 'image/png', name='other-app-picture')
+            scope.stop(first)
+            time.sleep(1.5)
+            before = listed()
+            ctx.expect(before[-len(earlier):] == earlier if earlier else True, 'copying in other apps only adds to Omarchy\'s list')
+            m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'clipboard'), 'saved-from-clipboard'), picture, 'the picture another app copied')
+            ctx.expect(listed() == before, 'taking the clipboard left Omarchy\'s list alone')
+
+            ctx.break_here()
+            wall.move(*m.AWAY)
+            seen = {o['id'] for o in tray._recent(ctx)}
+            ctx.key_drawn('Ctrl+Shift+F9', 0, lambda image: wall.drawn(image, 0))
+            ctx.wait(lambda: wall.pill(ctx.target.capture_image(0), 0), 'the region selector opened', interval=.2)
+            shift = wall.get('off', 0)
+            ctx.drag_drawn((RECT[0] + shift, RECT[1]), (RECT[0] + RECT[2] + shift, RECT[1] + RECT[3]), 0, lambda image: True)
+            wall['pointer'] = (RECT[0] + RECT[2], RECT[1] + RECT[3])
+            def pasted():
+                data = outcomes._clipboard_bytes(scope, 'image/png')
+                return data if data and data != stream.getvalue() else None
+            data = ctx.wait(pasted, 'another app can paste the region put.gd copied', timeout=10, interval=.4)
+            image = Image.open(io.BytesIO(data)).convert('RGBA')
+            m._save(ctx, 'pasted', image)
+            m._same(ctx, image, wall.expected(RECT), 'the region pasted by another app', RECT)
+            ctx.expect({o['id'] for o in tray._recent(ctx)} == seen, "copying a region starts no capture that History would list")
+            time.sleep(1.5)
+            after = listed()
+            ctx.expect(after[len(after) - len(before):] == before, 'everything in Omarchy\'s list is still there, in the same order')
+            ctx.expect(len(after) - len(before) <= 1, 'put.gd added at most the picture it copied')
+            ctx.expect(ctx.shell('wl-paste --primary --no-newline')['stdout'] == 'Selected in another app', 'the selection of another app is unchanged')
+        finally:
+            if off:
+                _omarchy(ctx, 'omarchy-plugin-disable omarchy.clipboard')
+            ctx.expect(not scope.close(), 'the other apps\' clipboards were given up')
+
+
+def _recorded(ctx, wall, rid, rect, what):
+    """Record while the picture changes; the clip's first and last pictures are the two scenes, and nothing else."""
+    selectors._start(ctx, rid)
+    ctx.break_here()
+    time.sleep(2)
+    m._show(ctx, 'recording-' + what)
+    red = wall['scene']['plate']
+    wall.set(settled=False, repaint=True, plate=red)
+    time.sleep(2)
+    frames = m._stopped(ctx, rid)
+    for name, image in frames.items():
+        m._save(ctx, 'clip-%s-%s' % (what, name), image)
+        ctx.expect(image.size == (rect[2], rect[3]), 'the clip of the %s is %dx%d, not %dx%d' % (what, rect[2], rect[3], *image.size))
+        stray = wall.solid(image, 0, 9, 60, wall.expected(rect, repaint=name == 'last'))
+        ctx.expect(stray is None, 'the %s frame of the %s is what the screen showed; it differs around %s' % (name, what, stray))
+    ctx.note('the clip of the %s: first and last picture compared' % what)
+    wall.set(settled=False, repaint=False, plate=False)
+
+
+@recipe('cli.recording', 'recsel.bounds', needs=('every-monitor',), checks=('hypr.record',), red=m._clip_over, desktop_drawn=True, timeout=300)
+def record(ctx):
+    """A region and a window are recorded without a picker, and each clip shows what was on the screen."""
+    wall = m._wall(ctx)
+
+    def picker():
+        windows = [w['class'] + ' ' + w['title'] for w in _ask(ctx, 'clients')]
+        return [w for w in windows if 'share' in w.lower() or 'portal' in w.lower()]
+    title = [w for w in _ask(ctx, 'clients') if w['fullscreen'] and w['size'] == [wall.monitors[0]['width'], wall.monitors[0]['height']]]
+    ctx.expect(len(title) == 1, 'one window covers the monitor')
+    rect = [RECT[0], RECT[1], 560, 420]
+    rid = selectors._open_record(ctx, rect=rect)
+    try:
+        ctx.expect(not picker(), 'no picker opened for the region')
+        _recorded(ctx, wall, rid, rect, 'region')
+    finally:
+        selectors._cancel_record(ctx, rid)
+    time.sleep(1)
+    if not wall.drawn(ctx.target.capture_image(0), 0):
+        # The review window took the picture out of full screen: Omarchy's own key brings it back.
+        wall.move(*m.AWAY)
+        ctx.target.key(qcodes('Super+F'))
+    wall.settle()
+    listed = [w for w in ctx.call('recording.windows')['windows'] if w['title'] == title[0]['title'] and w['appId'] == title[0]['class']]
+    ctx.expect(len(listed) == 1, 'put.gd lists the window once')
+    opened = ctx.view('recording.prepare', {'target': {'kind': 'window', 'identity': listed[0]['identity']}, 'format': 'mp4', 'codec': 'h264',
+                                            'fps': 15, 'audio': {'system': False}})
+    rid = opened['recordingId']
+    try:
+        selectors._state(ctx, rid, 'ready')
+        ctx.expect(not picker(), 'no picker opened for the window')
+        _recorded(ctx, wall, rid, m._rect(wall.monitors[0]), 'window')
+    finally:
+        selectors._cancel_record(ctx, rid)
+
+
+THEMES = {'tokyo-night': False, 'catppuccin-latte': True}
+
+
+def _theme(ctx, slug):
+    ctx.expect(_omarchy(ctx, 'omarchy-theme-set ' + slug)['returncode'] == 0, 'Omarchy applied the theme ' + slug)
+    ctx.wait(lambda: _omarchy(ctx, 'omarchy-theme-current')['stdout'].strip().lower().replace(' ', '-') == slug, 'the theme is ' + slug)
+    time.sleep(3)
+
+
+def _dark_again(ctx):
+    _theme(ctx, 'tokyo-night')
+
+
+@recipe('tray.context-menu', 'event.panel-theme-changed', 'settings.theme', 'notification.saved-locally', needs=('app-profile',),
+        checks=('hypr.menus-and-themes',), red=_dark_again, desktop_drawn=True, timeout=420)
+def menus_and_themes(ctx):
+    """In a dark and in a light theme: the window follows, and the tray menu, a notification and the file manager's menu are readable."""
+    _needs_omarchy(ctx)
+    manager = ctx.profile['file_manager']
+    was = _omarchy(ctx, 'omarchy-theme-current')['stdout'].strip().lower().replace(' ', '-')
+    scope = Scope(ctx)
+    scope.initialize()
+    before = ctx.call('settings.get')['document']
+    try:
+        scope.patch({'actions': {'desktop': {'destination': 'local', 'profileId': None, 'shortcut': KEYS['desktop']}},
+                     'preferences': {'notifications': True, 'captureDelaySeconds': 0}})
+        for slug, light in THEMES.items():
+            _theme(ctx, slug)
+            if light:
+                ctx.break_here()
+            ctx.view('ui.show', {'view': 'history'})
+            def follows():
+                image = ctx.target.capture_image(0).convert('L')
+                middle = image.crop((image.width // 4, image.height // 4, image.width * 3 // 4, image.height * 3 // 4))
+                pixels = middle.histogram()
+                bright = sum(pixels[160:]) / sum(pixels)
+                return image if (bright > .6 if light else bright < .2) else None
+            ctx.wait(follows, 'put.gd\'s window is ' + ('light' if light else 'dark'), timeout=10, interval=.5)
+            m._save(ctx, 'window-' + slug, ctx.target.capture_image(0))
+            with m._tray(ctx) as menu:
+                for label in ('Capture region', 'Other captures', 'Settings'):
+                    menu.find(label)
+                m._save(ctx, 'tray-' + slug, ctx.target.capture_image(0))
+                ctx.target.key(['esc'])
+            time.sleep(1)
+            known = {n['id'] for n in ctx.notifications() if isinstance(n.get('id'), int)}
+            operation = m._started(ctx, lambda: ctx.target.key(qcodes(KEYS['desktop'])))
+            m._picture(ctx, operation, 'saved-' + slug)
+            notice = tray._notice(ctx, 'Saved locally', exclude=known)
+            tray._drawn_notice(ctx, notice)
+            m._save(ctx, 'notification-' + slug, ctx.target.capture_image(0))
+            role, name, _, window = outcomes._file_manager_window(ctx, scope, manager)
+            clicked = outcomes._right_click_file(ctx, role, name, manager, scope=scope)
+            outcomes._drawn_entry(ctx, scope, clicked[0], near=clicked[1])
+            m._save(ctx, 'file-menu-' + slug, ctx.target.capture_image(0))
+            ctx.target.key(['esc'])
+            scope.stop(window)
+    finally:
+        _theme(ctx, was)
+        scope.patch({'actions': {'desktop': {'shortcut': before['actions']['desktop'].get('shortcut', '')}},
+                     'preferences': {'notifications': before['preferences'].get('notifications', True)}})
+        ctx.expect(not scope.close(), 'the file manager is closed')
+
+
+def _no_server(ctx):
+    """The server the uploads go to stops answering."""
+    ctx.fixture('loopback-s3').stop()
+
+
+@recipe('event.file-manager-upload', 'shortcut.desktop', checks=('hypr.upload',), red=_no_server, desktop_drawn=True, timeout=420)
+def upload(ctx):
+    """A capture by hotkey and files from the file manager arrive on the server byte for byte."""
+    with outcomes._lane(ctx) as (scope, service):
+        ctx.break_here()
+        outcomes._capture(ctx, scope, service, 'desktop')
+    outcomes.file_manager_upload(ctx)
+
+
+def _permission(ctx):
+    """What Hyprland was told about put.gd at its start: 'deny', 'allow', or '' when it doesn't enforce anything."""
+    enforced = _ask(ctx, 'getoption ecosystem:enforce_permissions')
+    if enforced.get('bool', enforced.get('int')) not in (True, 1):
+        return ''
+    rules = ctx.shell('sed -n "s/.*putgd-lab-permission: \\([a-z]*\\).*/\\1/p" ~/.config/hypr/hyprland.lua')['stdout'].split()
+    return rules[0] if len(rules) == 1 else ''
+
+
+def _other_permission(ctx):
+    """Nothing to change: the red run goes to a guest prepared the other way round."""
+
+
+@recipe('region.live-mode', needs=('every-monitor',), checks=('hypr.permission',), red=_other_permission, desktop_drawn=True, timeout=180)
+def permission(ctx):
+    """Where Hyprland denies put.gd the screen, a capture saves nothing and says which rule allows it."""
+    if _permission(ctx) != ('allow' if ctx.red else 'deny'):
+        ctx.blocked('prepare the guest first: tools/lab/hyprland_permission.py RUN ' + ('allow' if ctx.red else 'deny'))
+    ctx.break_here()
+    with m._keys(ctx, KEYS) as wall:
+        files = m._saved(ctx)[0]
+        Scope(ctx).patch({'preferences': {'notifications': True}})
+        operation = m._press(ctx, wall, 'desktop')
+        done = tray._settled(ctx, operation)
+        m._show(ctx, 'message')
+        ctx.expect(done['state'] == 'failed' and done['error']['code'] == 'capture_permission',
+                   'the capture failed for want of the permission; it ended ' + done['state'])
+        ctx.expect(m._saved(ctx)[0] == files, 'no file was saved')
+        text = done['error']['message']
+        for part in ('Hyprland denied screen capture to put.gd', 'Allow it in your Hyprland configuration', 'hl.permission(', 'screencopy', 'mode = "allow"'):
+            ctx.expect(part in text, 'the message has "%s"; it is: %s' % (part, text))
+    # The window says it too, where a person can copy it.
+    ctx.view('ui.show', {'view': 'history'})
+    time.sleep(1.5)
+    window = m.Menu(ctx, layout=11)
+    window.before = None
+    read = ' '.join(line['text'] for line in window._lines()[1])
+    m._save(ctx, 'window', ctx.target.capture_image(0))
+    ctx.expect('denied screen capture' in read or 'hl.permission' in read, 'the window shows the message; it reads: ' + read[:400])
+
+
+@recipe('region.live-mode', 'shortcut.desktop', needs=('every-monitor',), checks=('package.companion',), red=_other_permission,
+        desktop_drawn=True, timeout=240)
+def permission_allowed(ctx):
+    """With the rule put.gd names, and Hyprland enforcing permissions, captures are exact."""
+    if _permission(ctx) != ('deny' if ctx.red else 'allow'):
+        ctx.blocked('prepare the guest first: tools/lab/hyprland_permission.py RUN ' + ('deny' if ctx.red else 'allow'))
+    ctx.break_here()
+    with m._keys(ctx, KEYS, regionSelectionMode='live') as wall:
+        whole = m._desktop(wall)
+        wall.move(*m.AWAY)
+        m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-desktop'), wall.expected(whole), 'the desktop', whole)
+        m._same(ctx, m._picture(ctx, _region(ctx, wall, RECT), 'saved-region'), wall.expected(RECT), 'the region', RECT)
