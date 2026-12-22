@@ -132,6 +132,10 @@ private:
     void markWindows(bool closed, bool begun, bool taking);
     // ximagesrc's streaming thread, after each grab.
     static GstPadProbeReturn grabbed(GstPad*, GstPadProbeInfo*, gpointer self);
+    // pipewiresrc's: drops a buffer the compositor marked as having no picture
+    // (SPA_CHUNK_FLAG_CORRUPTED). KWin sends them between good frames while
+    // windows fade; they are black or still hold an older frame (#2922).
+    static GstPadProbeReturn skipEmpty(GstPad*, GstPadProbeInfo*, gpointer);
     GstElement* pipeline_ = nullptr;
     GstElement* sink_ = nullptr;
     ImageCopySource* imageCopy_ = nullptr;
