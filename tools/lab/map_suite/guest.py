@@ -18,7 +18,10 @@ import datetime as dt
 import fnmatch
 import functools
 import importlib
+import inspect
+import io
 import json
+import os
 from pathlib import Path
 import pkgutil
 import re
@@ -36,7 +39,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import lab, nightly_desktops as nightly  # noqa: E402
 from tools.lab.map_suite import guard, login, results  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc, version  # noqa: E402
 from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
 DISK_GIB, MEMORY_MIB = 18, 4096    # what one guest may still use on the builder, which is not ours alone
@@ -60,8 +63,10 @@ class Failed(Exception):
     """An outcome that was seen and is wrong."""
 
 
-def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title=''):
+def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title='', interactions=()):
     """Register a check. It gets `g`, and its return value is the sentence of a pass.
+
+    `interactions` are the app actions (ids of the map's model.json) that a pass shows as well. The map adds none by itself.
 
     red(g) breaks the real thing where the check calls g.break_here(); it touches neither what the check
     looks at nor what it expects. needs(tag) says why this build can not be checked, or None.
@@ -70,7 +75,7 @@ def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=N
         if name in CHECKS:
             raise ValueError('two checks are named ' + name)
         CHECKS[name] = argparse.Namespace(name=name, run=function, packages=packages, desktops=desktops, timeout=timeout,
-                                          red=red, needs=needs)
+                                          red=red, needs=needs, interactions=list(interactions), code=version(inspect.getsourcefile(function)))
         return function
     return register
 
@@ -167,6 +172,19 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         lab.command(lab.scp_connection(self.run)[0] + [str(path), lab.scp_connection(self.run)[1] + 'map-check/' + name], timeout=300)
         return '$HOME/map-check/' + name
 
+    def click(self, title, name, **more):
+        """A real mouse click on a control of put.gd's window TITLE."""
+        place = self.ask('spot', title=title, name=name, **more)
+        self.click_at(place['x'], place['y'], place['width'], place['height'])
+
+    def click_at(self, *place):
+        for down in (None, True, False):
+            lab.pointer(self.run, *place, down=down)
+            time.sleep(.15)
+
+    def key(self, *names):
+        lab.key(self.run, list(names))
+
     def frame(self, name):
         """A picture of the whole desktop, kept as evidence."""
         from PIL import Image
@@ -174,6 +192,20 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         with Image.open(shot) as image:
             image.save(self.check_out / (name + '.png'))
         shot.unlink()
+
+    def read(self, name):
+        """The words on the whole desktop, read from its picture NAME: some of put.gd's texts reach no accessibility service (#2862)."""
+        from PIL import Image
+        self.frame(name)
+        stream = io.BytesIO()
+        with Image.open(self.check_out / (name + '.png')) as image:
+            image.convert('L').resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
+        try:        # on a busy machine tesseract's own threads wait for each other: 46 s with four, 2 s with one
+            done = subprocess.run(['nice', 'tesseract', '-', '-', '--psm', '11'], input=stream.getvalue(), capture_output=True, timeout=60,
+                                  check=True, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+        except (OSError, subprocess.SubprocessError):
+            raise CouldntRun('this machine can not read the words of a picture') from None
+        return done.stdout.decode()
 
     def keep(self, name, value):
         """Keep something that was observed, as evidence."""
@@ -335,6 +367,9 @@ def clean(g):
         g.ssh('rm -rf -- "$HOME/.local/share/gnome-shell/extensions/putgd@put.gd"')
     elif g.package_manager == 'dnf':
         g.ssh('! rpm -q putgd || sudo -n dnf remove -y putgd', 300)
+    if 'gnome' in g.desktop:    # from its next login the shell says where windows are, for real mouse clicks
+        from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
+        stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
     if g.row['package'] in ('deb', 'rpm'):
@@ -416,7 +451,7 @@ def attempt(g, check, red):
         g.frame('end')
     except (lab.LabError, OSError, ValueError):
         pass
-    return dict(recipe=check.name, interactions=[], checks=[check.name], result=result, reason=results.sentence(reason), at=utc(),
+    return dict(recipe=check.name, interactions=check.interactions, checks=[check.name], code=check.code, result=result, reason=results.sentence(reason), at=utc(),
                 seconds=round(time.monotonic() - started), evidence=g.check_out.name)
 
 
