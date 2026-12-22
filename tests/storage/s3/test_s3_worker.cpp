@@ -67,7 +67,7 @@ private slots:
     void faultyChildren_data() {
         QTest::addColumn<QString>("mode");
         for (const auto* mode : {"normal", "wrong_build", "duplicate_ready", "wrong_nonce", "normal_missing_terminal",
-                                 "terminal_then_crash", "oversized", "truncated", "ready_then_crash", "activated_wrong_nonce", "ready_ignores_activate", "activated_silent", "cancel_ignores_alive", "invalid_upload", "invalid_remove", "prepared_cleanup"})
+                                 "terminal_then_crash", "oversized", "truncated", "ready_then_crash", "activated_wrong_nonce", "ready_ignores_activate", "activated_silent", "cancel_ignores_alive", "invalid_upload", "invalid_remove", "prepared_cleanup", "many_requests", "flooded_request"})
             QTest::newRow(mode) << QString::fromLatin1(mode);
     }
     void faultyChildren() {
@@ -102,6 +102,7 @@ private slots:
         if (mode == "prepared_cleanup") testCase = "isolatedPreparedCleanup";
         else if (mode == "cancel_ignores_alive") testCase = "isolatedCancelledWorker";
         else if (mode.startsWith("invalid_")) testCase = "isolatedInvalidRequest";
+        else if (mode == "many_requests" || mode == "flooded_request") testCase = "isolatedKeptWorker";
         child.start(executable, {testCase});
         QVERIFY(child.waitForStarted(5000));
         if (!child.waitForFinished(25000)) {
@@ -416,6 +417,36 @@ private slots:
         QVERIFY(snapshot["shutdown"].toBool());
         QVERIFY(snapshot["activated"].toBool());
         QVERIFY(!processExists(snapshot["pid"].toString().toLongLong()));
+    }
+    // #3078: many small files to a fast server. The limit on what a helper may say in a second counts for
+    // each request, so a kept helper isn't stopped for answering quickly, but it still is for a flood.
+    void isolatedKeptWorker() {
+        if (qEnvironmentVariable("PUTGD_S3_FAULT_CHILD") != "1") QSKIP("Runs only in the relocated isolated child");
+        Error error;
+        auto driver = std::unique_ptr<S3Driver>(createS3ProcessDriver("/missing-test-module", [](auto, auto) -> std::optional<Credentials> { return {}; },
+            [](auto) { return Error{}; }, error));
+        QVERIFY(driver && !error);
+        driver->keepWorker(true);
+        const auto check = [&](const QString& name) {
+            NameCheck result;
+            driver->checkName(destination(), name, [&](NameCheck value) { result = std::move(value); });
+            return result;
+        };
+        const auto worker = state()["pid"].toString();
+        if (qEnvironmentVariable("PUTGD_S3_FAULT") == "many_requests") {
+            for (int i = 1; i <= 60; ++i) {
+                const auto result = check(QString("file-%1.txt").arg(i));
+                QVERIFY2(result.status == "absent" && !result.error, qPrintable(QString("request %1: %2").arg(i).arg(result.error.code)));
+            }
+            QCOMPARE(state()["requests"].toInt(), 60);
+        } else {
+            QCOMPARE(check("first.txt").status, QString("absent"));
+            QCOMPARE(check("flood.txt").error.code, QString("s3_transport_unknown"));
+            QVERIFY(!processExists(worker.toLongLong()));
+        }
+        QVERIFY(!worker.isEmpty());
+        QCOMPARE(state()["pid"].toString(), worker);
+        driver.reset();
     }
     void isolatedPreparedCleanup() {
         if (qEnvironmentVariable("PUTGD_S3_FAULT_CHILD") != "1") QSKIP("Runs only in the relocated isolated child");

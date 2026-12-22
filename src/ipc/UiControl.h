@@ -13,6 +13,11 @@ public:
  explicit UiControl(QIODevice&,QObject* parent=nullptr);
  QString send(const QString& type,const QJsonObject& payload={});
  void stop();
+ // For a helper that is kept for many requests: what the other side may send in a second is counted
+ // for each request. Only put.gd's own next request starts the count again, never a helper's message.
+ void startRequest(){rate_.restart();receivedBytes_=0;receivedFrames_=0;}
+ // How many messages came in the second being counted.
+ int recentFrames()const{return receivedFrames_;}
 signals:
  void frame(const QString& type,const QString& sequence,const QJsonObject& payload);
  void failed(putgd::Error error);
