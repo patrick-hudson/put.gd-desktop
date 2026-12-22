@@ -3,7 +3,7 @@
     "colorPicker": "^(Backdrop|Gradient end|Custom) color \u2014 put\\.gd$",
     "settings": "^put.gd$",
     "about": "^About put.gd$",
-    "diagnostics": "^Create diagnostics package \u2014 put\\.gd$",
+    "diagnostics": "^Create diagnostics package( \u2014 put\\.gd)?$",
     "settingsConfirm": "^(Reset limits to defaults|Reload settings from file|Clear logs|Clear error log) \u2014 put\\.gd$"
   },
   "windows": {

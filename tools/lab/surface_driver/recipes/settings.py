@@ -1166,8 +1166,6 @@ BLOCKED = {
     'shortcuts-page.chord': 'Input-events fixture exists; current recording status text must be accessible before proving overlapping-key, AltGr and shifted-digit outcomes (#862).',
     'shortcuts-page.focus-loss': 'External focus fixture exists; current recording outcome text is not accessible on Qt 6.4 (#862), and Wayland hide still needs native minimize support.',
     'shortcuts-page.unsupported-desktop': 'Required desktop profiles have a shortcut channel; needs an explicitly unsupported Wayland profile.',
-    'advanced.config-file': 'Needs host editor/file-manager observation and failed-editor Copy path fixture; Copy path is normally hidden.',
-    'diagnostics.show-in-folder': 'Needs file-manager observation for exact saved path plus absent/removed-package refusal fixture.',
     'about.website': 'Needs host browser/portal observation, including failed-open feedback; UI state exposes neither.',
     'confirm.in-app-notices': 'Needs runner-owned slow-checkpoint, invalid-draft, slow-close and unfinished-credential fixtures.',
 }

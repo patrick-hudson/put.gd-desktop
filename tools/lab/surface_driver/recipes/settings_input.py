@@ -170,6 +170,8 @@ def native_viewport(ctx, control, geometry, attempt):
             roles = {'QPushButton': 'push button', 'QLineEdit': 'text',
                      'QSpinBox': 'spin button', 'QComboBox': 'combo box',
                      'QToolButton': 'check box'}
+            if classes == {'QToolButton'} and not any(c.get('checkable') for c in candidates):
+                roles = {}   # an ordinary tool button is no check box
             if len(classes) == 1 and next(iter(classes)) in roles:
                 query['role'] = roles[next(iter(classes))]
     rows = ctx.accessible(query)

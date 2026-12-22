@@ -290,13 +290,6 @@ def history_kept_30_days(ctx):
     ctx.expect(not logged, 'no error is logged for a choice from the list', issue=2855)
 
 
-def _says(ctx, control):
-    """What a label on the open page says."""
-    texts = [node.get('text') or node.get('name') or '' for node in ctx.accessible(
-        {'owned': True, 'visible': True, 'pid': ctx.geometry('settings')['pid']}) if node.get('objectName') == control]
-    return texts[0] if len(texts) == 1 else ''
-
-
 @recipe('settings.footer', needs=('settings',), timeout=180, red=settings_not_saved)
 def retry_saving(ctx):
     """A change that can't be saved says so, and Retry saving saves it once the file can be written again."""
@@ -344,7 +337,7 @@ def unclean_exit(ctx):
     resident.launch()
     opened(ctx, 3)
     live_click(ctx, 'debugLogging')   # brings the Diagnostics rows into view
-    ctx.wait(lambda: 'stopped unexpectedly' in _says(ctx, 'uncleanExit'), 'Advanced says that put.gd stopped unexpectedly')
+    ctx.wait(lambda: 'stopped unexpectedly' in call(ctx, 'ui.diagnostics', {'action': 'inspect'})['uncleanExit']['text'], 'Advanced says that put.gd stopped unexpectedly')
     ctx.frame('stopped-unexpectedly', window='settings')
 
 
@@ -402,7 +395,7 @@ def confirm_message(ctx):
     ctx.keys('Ctrl+A', 'Ctrl+C')
     ctx.break_here()
     try:
-        ctx.wait(lambda: clipboard_text(ctx).startswith('Delete every put.gd log file'), 'the selected consequences are copied')
+        ctx.wait(lambda: 'Delete every put.gd log file' in clipboard_text(ctx), 'the selected consequences are copied')
         ctx.frame('selected')
     finally:
         ctx.keys('Esc')

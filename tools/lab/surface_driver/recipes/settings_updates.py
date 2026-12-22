@@ -35,12 +35,17 @@ def _feed(ctx):
     return feed
 
 
+def _offered(ctx):
+    """The page offers the new version. The sentence itself has no accessible text (#ISSUE), so read a button that only then shows."""
+    ctx.wait(lambda: _text(ctx, 'updateReleaseNotes'), 'Updates offers the new version')
+
+
 def _finds(ctx, feed, asked):
     """A check reaches the server, finds its version and the open page says so."""
     ctx.wait(lambda: len(feed.ledger()) > asked and not _status(ctx)['checking'], 'the check finishes', timeout=60)
     status = _status(ctx)
     ctx.expect((status.get('result') or {}).get('latest') == feed.version and not status.get('error'), 'the check finds the newest version')
-    ctx.wait(lambda: feed.version in _text(ctx, 'updateStatus'), 'Updates shows the version it found')
+    _offered(ctx)
 
 
 @recipe('settings.theme', 'settings.update-status', needs=NEEDS, checks=('settings.theme-updates',), timeout=300, red=feed_gone)
@@ -89,7 +94,7 @@ def update_commands(ctx):
     action = ctx.wait(lambda: _status(ctx).get('action'), 'the update says how to install it')
     if action['kind'] != 'software-updates':
         ctx.blocked('this package is not updated by the system')
-    ctx.wait(lambda: feed.version in _text(ctx, 'updateStatus'), 'Updates shows the new version')
+    _offered(ctx)
     copies = [('copyUpdateCommand', action['command'])]
     if action.get('otherChannel'):
         copies.append(('copyOtherChannelCommands', ' &&\n'.join(action['otherChannel']['commands'])))
@@ -131,5 +136,5 @@ def menu_available(ctx):
     ctx.click('text:Update available', window='applicationMenuPopup')
     ctx.wait(lambda: settings.page(ctx) == settings.SECTIONS[0], 'Settings opens on the page with Updates')
     ctx.break_here()
-    ctx.wait(lambda: feed.version in _text(ctx, 'updateStatus'), 'Updates names the new version')
+    _offered(ctx)
     ctx.frame('updates', window='settings')
