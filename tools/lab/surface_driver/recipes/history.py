@@ -867,7 +867,12 @@ def header_context_menu(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('shell.header-drag', needs=('history-row',), timeout=180)
+def _dragged_back(ctx):
+    """Red run: the window is dragged back to where it was."""
+    ctx.drag(ctx.dragged[1], ctx.dragged[0])
+
+
+@recipe('shell.header-drag', needs=('history-row',), timeout=180, red=_dragged_back)
 def header_drag(ctx):
     _row(ctx)
     box = ctx.geometry('history')
@@ -875,19 +880,20 @@ def header_drag(ctx):
     start = _header_point(ctx, box)
     ctx.expect(box['x'] <= start[0] < box['x'] + box['width']
                and box['y'] <= start[1] < box['y'] + box['height'], 'header hit point is inside shell')
-    ctx.drag(start, (start[0] + 64, start[1] + 48))
+    ctx.dragged = start, (start[0] + 64, start[1] + 48)
+    ctx.drag(*ctx.dragged)
+    ctx.break_here()
     moved = ctx.wait(lambda: (g if ((g := ctx.geometry('history'))['x'], g['y']) != (box['x'], box['y']) else None), 'real header drag moves window')
     ctx.expect((moved['width'], moved['height']) == (box['width'], box['height']), 'drag preserves size')
     ctx.call('ui.viewState')
     _frame(ctx, 'after')
     ctx.drag((start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']), start)
     ctx.wait(lambda: ((g := ctx.geometry('history')) and all(g[key] == box[key] for key in ('x', 'y', 'width', 'height'))), 'header drag restores original rectangle')
-    ctx.blocked('Header movement and restoration are verified; the composite also requires double-click maximize/restore at this blank span, but Context has no atomic point double-click.', issue=904)
-
-
-def _dragged_back(ctx):
-    """Red run: the window is dragged back to where it was."""
-    ctx.drag(ctx.dragged[1], ctx.dragged[0])
+    ctx.double_click_at(*_header_point(ctx, ctx.geometry('history')))
+    ctx.wait(lambda: ctx.geometry('history')['width'] > box['width'], 'a double click on the header maximizes the window')
+    _frame(ctx, 'maximized')
+    ctx.double_click_at(*_header_point(ctx, ctx.geometry('history')))
+    ctx.wait(lambda: ctx.geometry('history') == box, 'another double click restores it')
 
 
 def _resize_point(ctx, box):
@@ -1190,12 +1196,19 @@ def _command_control(action):
     return {'name': 'Capture region*edit' if action == 'edit' else COMMAND_LABELS[action]}
 
 
-@recipe('shell.command-tooltips', needs=('app-profile',), timeout=600)
+def _output_again(ctx):
+    """Red run: captures have an output again, so nothing is unavailable."""
+    from .settings import patch
+    patch(ctx, {'archive': {'keepUploads': True}})
+
+
+@recipe('shell.command-tooltips', needs=('app-profile',), timeout=600, red=_output_again)
 def command_tooltips(ctx):
     labels = COMMAND_LABELS
     for unavailable in (False, True):
         if unavailable:
             ctx.fixture('settings-no-output')
+            ctx.break_here()
         _open(ctx)
         _window_buttons_ready(ctx)
         if not unavailable:
@@ -1512,7 +1525,24 @@ def _settle(ctx, identity):
                     'owned operation settles', timeout=45)
 
 
-def _exercise_command(ctx, action, dispatch, *, external_focus=True):
+def _spoiled(ctx):
+    """Red run: what the command made is gone: the saved file, the open editor or the open selector."""
+    if ctx.made:
+        ctx.expect(ctx.shell('printf broken > ' + shlex.quote(ctx.made))['returncode'] == 0, 'the saved file is replaced')
+    else:
+        ctx.call('operation.cancel', {'id': ctx.operation})
+
+
+def _is_picture(ctx, path):
+    code = ("import struct,sys\ndata=open(sys.argv[1],'rb').read()\n"
+            "assert data[:8]==b'\\x89PNG\\r\\n\\x1a\\n' and data[-8:-4]==b'IEND'\n"
+            "print(*struct.unpack('!II',data[16:24]))")
+    reply = ctx.shell('python3 -c ' + shlex.quote(code) + ' ' + shlex.quote(path))
+    ctx.expect(reply['returncode'] == 0, 'the saved file is a whole picture')
+    return tuple(map(int, reply['stdout'].split()))
+
+
+def _exercise_command(ctx, action, dispatch, *, external_focus=True, take=False):
     if action == 'clipboard':
         source = ctx.fixture('events.clipboard')
         ctx.wait(lambda: ctx.clipboard_text() == source.text, 'synthetic text clipboard acquired')
@@ -1523,9 +1553,28 @@ def _exercise_command(ctx, action, dispatch, *, external_focus=True):
     previous = {v['id'] for v in _recent(ctx)}
     dispatch(action)
     operation = _new_operation(ctx, previous, action)
-    identity = operation['id']
+    identity = ctx.operation = operation['id']
+    ctx.made = None
     try:
-        if action in ('region', 'edit', 'record'):
+        if take and action in ('region', 'edit'):
+            _wait_window(ctx, 'region')
+            ctx.focus('region', raise_window=False)
+            ctx.keys('Return')
+            if action == 'edit':
+                ctx.wait(lambda: _result(ctx.call('operation.inspect', {'id': identity}))['state'] == 'editing',
+                         'the captured picture opens in the editor')
+                ctx.frame('editor')
+                ctx.break_here()
+                ctx.expect(_result(ctx.call('operation.inspect', {'id': identity}))['state'] == 'editing', 'the editor stays open')
+            else:
+                state = _settle(ctx, identity)
+                ctx.expect(state['state'] == 'completed' and len(state.get('items', [])) == 1, 'one picture is saved')
+                ctx.made = state['items'][0]['local']['path']
+                ctx.break_here()
+                _is_picture(ctx, ctx.made)
+        elif action in ('region', 'edit', 'record'):
+            if take:
+                ctx.break_here()
             window = 'recsel' if action == 'record' else 'region'
             _wait_window(ctx, window)
             ctx.expect(operation['state'] not in ('failed', 'interrupted'), 'command reached its real selector')
@@ -1538,6 +1587,11 @@ def _exercise_command(ctx, action, dispatch, *, external_focus=True):
             ctx.expect(state['state'] == 'completed' and bool(state.get('items')), 'local command completed')
             ctx.expect(all(i['uploadStatus'] == 'local_only' and i['local']['status'] == 'saved' for i in state['items']),
                        'every artifact saved locally without publication')
+            ctx.made = state['items'][0]['local']['path']
+            if take:
+                ctx.break_here()
+                if action != 'clipboard':
+                    _is_picture(ctx, ctx.made)
             if action == 'clipboard':
                 # Read only these operation-owned local paths. No existing
                 # clipboard payload or arbitrary user file is inspected.
@@ -1578,14 +1632,15 @@ def _shell_command_recipe(interaction, action):
         _open(ctx)
         _window_buttons_ready(ctx)
         _frame(ctx, 'before')
-        _exercise_command(ctx, action, lambda _: _click_history_node(ctx, _show_command(ctx, action)), external_focus=False)
+        _exercise_command(ctx, action, lambda _: _click_history_node(ctx, _show_command(ctx, action)),
+                          external_focus=False, take=True)
         # The initial query is already known. Reopen only for the saved result
         # frame; resetting every browsing control adds unrelated native input.
         ctx.view('ui.show', {'view': 'history'})
         _frame(ctx, 'after')
     command.__name__ = 'command_' + action
     recipe(interaction, needs=('app-profile', 'events.clipboard') if action == 'clipboard'
-           else ('app-profile', 'selector-desktop'), timeout=360)(command)
+           else ('app-profile', 'selector-desktop'), timeout=360, red=_spoiled)(command)
     return command
 
 
@@ -1669,7 +1724,6 @@ BLOCKED = {
     'history.retry-deletion': 'Needs tray_progress-style moto failed-delete fixture with stable deletion ID plus queued Cancel deletion variant.',
     'history.empty-states': 'Private empty history is available, but the composite empty/load-error/retry surface still needs deterministic production load-failure setup.',
     'shell.button-layout': 'Needs isolated left/right GNOME button-layout fixture and current-build control rectangles; never mutate a shared desktop setting.',
-    'shell.edit-source-menu': 'Needs clipboard image and native edit-file chooser fixtures plus current menu inventory.',
     'shell.drop-image': 'Context has pointer drag but no file-manager drag source fixture; shelling a synthetic drop event is not real input.',
     'shell.narrow-labels': 'Needs a command-band row projection at several widths; ui.viewState has no oracle for which row a button is on.',
     'shell.action-recovery-banner': 'settings-no-output covers Change output; no controlled rejected-action fixtures yet supply Keep local copies and Review destination variants for the complete banner matrix.',

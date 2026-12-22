@@ -643,6 +643,13 @@ class DriverContext(Context):
         finally:
             self._click_count = 1
 
+    def double_click_at(self,x,y,head=None):
+        self._click_count = 2
+        try:
+            self.click_at(x,y,head=head)
+        finally:
+            self._click_count = 1
+
     def hover(self,x,y,head=None):
         head = self._input_head if head is None else head
         w,h = self._dimensions(head)

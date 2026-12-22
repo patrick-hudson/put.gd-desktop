@@ -5,6 +5,8 @@ import shlex
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
 
 
+SEARCH = -12    # wheel notches between two looks for a control: well under one screenful of the page
+
 # SD_SETTINGS_CONTROLS: inspect only the verified helper. The generic desktop
 # query also traverses every Cinnamon menu and unrelated application.
 OWNED_CONTROLS = r'''import fnmatch, json, os, pathlib, sys
@@ -173,7 +175,7 @@ def native_viewport(ctx, control, geometry, attempt):
     if len(rows) > 1:
         ctx.blocked('Native Settings viewport target is ambiguous: ' + control, issue=856)
     if not rows or not rows[0].get('rect'):
-        return 40 if attempt == 0 else -3
+        return 60 if attempt == 0 else SEARCH
     row = rows[0]
     if row.get('enabled') is False:
         ctx.blocked('Native Settings control is disabled; input withheld: ' + control, issue=681)
@@ -211,7 +213,7 @@ def click(ctx, control, *, after_window=None):
         # Qt omits fully clipped controls and the native guard refuses partly
         # clipped rectangles. Scroll the page, then resolve the control again;
         # never reuse a refused rectangle or relax compositor ownership.
-        for attempt in range(12):
+        for attempt in range(20):
             try:
                 if ctx.profile.get('session') == 'wayland' and not control.startswith('settingsSection'):
                     geometry = live_geometry(ctx)
@@ -229,7 +231,7 @@ def click(ctx, control, *, after_window=None):
                     raise
                 geometry = live_geometry(ctx)
                 ctx.note('Searching the native Settings page for ' + control)
-                native_wheel(ctx, geometry, 40 if attempt == 0 else -3)
+                native_wheel(ctx, geometry, 60 if attempt == 0 else SEARCH)
         ctx.blocked('Settings control remains clipped or absent after bounded wheel search: ' + control, issue=856)
     query = options.get('live_controls', {}).get(control)
     if not query:
