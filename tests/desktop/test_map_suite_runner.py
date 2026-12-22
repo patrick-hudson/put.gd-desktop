@@ -3,10 +3,13 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import time
+import tomllib
 import types
 import unittest
 from unittest import mock
@@ -17,7 +20,7 @@ from tools.lab.map_suite import results, suite  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED  # noqa: E402
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
-from tools.lab.surface_driver.run import failure_cause  # noqa: E402
+from tools.lab.surface_driver.run import failure_cause, result_sentence  # noqa: E402
 
 COMMIT = 'b1a45d2eb0b22da9b4b5c2067f5098c54309cdd2'
 
@@ -165,7 +168,7 @@ class Batch(unittest.TestCase):
         with mock.patch.object(suite, 'BASE', self.base):
             self.run_ = suite.Run.create(plan)
 
-    def execute(self, answers, parked=(), guarded=False):
+    def execute(self, answers, parked=(), guarded=False, most=None):
         """Run the batch with these recipe results; returns (exit code, recipes started)."""
         started = []
 
@@ -189,7 +192,7 @@ class Batch(unittest.TestCase):
             if not guarded:
                 stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext(mock.Mock())))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
-            return suite.execute(suite.Run(self.run_.folder)), started
+            return suite.execute(suite.Run(self.run_.folder), most=most), started
 
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')
@@ -203,6 +206,12 @@ class Batch(unittest.TestCase):
         self.assertEqual((code, started), (75, ['a.one', 'a.two', 'a.three']))
         code, started = self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))
         self.assertEqual((code, started), (0, ['a.two', 'a.three', 'a.four']))
+
+    def test_a_run_can_give_others_a_turn(self):
+        good = (PASSED, 'x')
+        self.assertEqual(self.execute({'a.one': good}, most=1), (75, ['a.one']))
+        self.assertEqual(self.execute({'a.two': good, 'a.three': good}, most=2), (75, ['a.two', 'a.three']))
+        self.assertEqual(self.execute({'a.four': good}, most=1), (0, ['a.four']))
 
     def test_a_stopped_run_carries_on_with_the_recipe_it_was_in(self):
         good = (PASSED, 'seen')
@@ -228,6 +237,17 @@ class Package(unittest.TestCase):
                 suite.published('v1', 'x86_64.AppImage')
 
 
+class McpLibraries(unittest.TestCase):
+    def test_the_lock_file_has_a_wheel_of_everything_for_each_desktops_python(self):
+        packages = tomllib.loads((ROOT / 'tools/mcp/uv.lock').read_text())['package']
+        names = {p['name']: p for p in packages}
+        for version in (312, 313, 314, 315):
+            for name, package in names.items():
+                if name not in ('putgd-mcp', 'pywin32'):
+                    self.assertIsNotNone(suite.wheel_for(package, version), (name, version))
+            self.assertIn('-cp%d-cp%d-manylinux' % (version, version), suite.wheel_for(names['pydantic-core'], version)['url'])
+
+
 class Sweep(unittest.TestCase):
     def test_only_this_runs_private_folder_is_removed(self):
         with tempfile.TemporaryDirectory() as base:
@@ -245,6 +265,26 @@ class Sweep(unittest.TestCase):
                 suite.sweep(mine, before)
             self.assertTrue(other.exists())
             self.assertFalse(mine.exists())
+
+
+    def test_podmans_shared_processes_are_never_stopped(self):
+        """Other people's containers live in them, even when a check happened to start them."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            running = {}
+            for name in ('catatonit', 'conmon', 'podman', 'putgd'):
+                shutil.copy(shutil.which('sleep'), root / name)
+                running[name] = subprocess.Popen([root / name, '60'], env={'XDG_RUNTIME_DIR': '%s/runtime' % root})
+                self.addCleanup(running[name].wait)
+                self.addCleanup(running[name].kill)
+            deadline = time.monotonic() + 5
+            while any(Path('/proc/%d/comm' % p.pid).read_text().strip() != n for n, p in running.items()):
+                self.assertLess(time.monotonic(), deadline)
+            self.assertEqual(suite.session_processes(root), [running['putgd'].pid])
+            table = suite.guard.processes()
+            everyone = [(p.pid, table[p.pid][0]) for p in running.values()]
+            self.assertEqual(suite.guard.stop(lambda: [row for row in everyone if suite.guard.alive(*row)]), [])
+            self.assertEqual({n for n, p in running.items() if p.poll() is None}, {'catatonit', 'conmon', 'podman'})
 
 
 class DesktopEntries(unittest.TestCase):
@@ -306,6 +346,36 @@ class Driver(unittest.TestCase):
             context.expect(False, 'the window closes', issue=2844)
         self.assertEqual((failure_cause(caught.exception), caught.exception.issue), ('outcome', 2844))
         self.assertEqual(context.proved, ['the window opens'])
+        self.assertEqual(result_sentence(str(caught.exception), caught.exception), 'Expected: the window closes')
+
+    def test_a_failure_that_says_what_went_wrong_keeps_its_words(self):
+        context = self.context(False, None)
+        context._deadline, context._check_time = float('inf'), lambda: None
+        with self.assertRaises(RecipeFailed) as caught:
+            context.wait(lambda: False, 'the file is saved', timeout=0)
+        self.assertEqual(result_sentence(str(caught.exception), caught.exception), 'Expected: the file is saved')
+        self.assertEqual(result_sentence('the picture is empty', RecipeFailed('the picture is empty')), 'the picture is empty')
+        self.assertIsNone(result_sentence(None, None))
+
+    def test_a_control_below_the_visible_part_of_its_panel_is_wheeled_into_view(self):
+        def find(*rects):
+            answers, wheel = iter(rects), []
+            def live(*_):
+                rect = next(answers)
+                if not (100 <= rect[1] and rect[1] + rect[3] <= 500 and rect[0] >= 0):
+                    raise RecipeBlocked("control: RuntimeError: owned live control is clipped by ancestor 'split pane' "
+                                        'at [0, 100, 900, 400], itself at %s' % rect)
+                return rect
+            context = self.context(False, None)
+            context._live_control = live
+            context._map_geometry = lambda geometry: dict(geometry, head=0, scale=2)
+            context.scroll = lambda x, y, clicks, head: wheel.append((x, y, clicks))
+            with mock.patch('tools.lab.surface_driver.context.time.sleep'):
+                return context._scrolled_control('applyCrop', 'editor', {}, []), wheel
+        self.assertEqual(find([600, 550, 200, 30], [600, 450, 200, 30]), ([600, 450, 200, 30], [(1624, 600, -1)]))
+        self.assertEqual(find([600, 50, 200, 30], [600, 120, 200, 30])[1], [(1624, 600, 1)])
+        with self.assertRaises(RecipeBlocked):   # cut off sideways: no wheel helps
+            find([-20, 200, 200, 30])
 
     def test_a_local_command_can_be_told_to_stop(self):
         """The driver blocks SIGTERM in critical steps; the app it starts must not inherit that."""

@@ -499,6 +499,11 @@ def failure_cause(error):
     return 'outcome' if seen else 'driver'
 
 
+def result_sentence(failure, error):
+    """A failed expectation reads "Expected: the file is saved"; the bare words would say the opposite."""
+    return 'Expected: '+failure.removeprefix('timeout: ') if failure and getattr(error,'expected',False) else failure
+
+
 def _run_recipes(context, recipes, environment, out, campaign, coverage, termination):
     export_coverage = Path(coverage)
     coverage = Path(out)/'coverage.json'
@@ -524,7 +529,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         context.begin(recipe)
         for note in getattr(getattr(context, 'target', None), 'clipboard_report', {}).get('reviews', []):
             context.review(note)
-        functional, issue, failure, cause, proved = 'passed',None,None,None,None
+        functional, issue, failure, cause, proved, seen = 'passed',None,None,None,None,None
         interrupted = False
         def deadline(_signum,_frame):
             raise DriverFailed('recipe deadline exceeded: '+recipe.name)
@@ -545,7 +550,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         except RecipeBlocked as error:
             functional,issue,failure,cause='blocked',error.issue,context.evidence.redactor.exception(error),'blocked'
         except BaseException as error:
-            functional,issue,cause='failed',getattr(error,'issue',None),failure_cause(error)
+            functional,issue,cause,seen='failed',getattr(error,'issue',None),failure_cause(error),error
             # Driver exceptions may contain command payloads. Only declared
             # RecipeFailed messages are safe to put in coverage by default.
             failure=context.evidence.redactor.exception(error)
@@ -616,7 +621,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
             rows.append(ReceiptRow(identity,environment['desktop'],environment['package'],functional,visual,
                 receipt_name,issue,'; '.join(context.notes) or None,environment['host'],environment['placement'],
                 environment.get('guest'),environment['destination'],bool(context.reviews),'; '.join(context.reviews) or None,
-                frames,recipe.name,environment['build'],stamp(),cause,failure,
+                frames,recipe.name,environment['build'],stamp(),cause,result_sentence(failure,seen if cause=='outcome' else None),
                 proved if functional=='passed' and proved else None))
         write_receipts(out,environment,rows,campaign,coverage,evidence=context.evidence)
         print(json.dumps({'recipe':recipe.name,'functional':functional,'visual':visual,'review':bool(context.reviews)}),flush=True)
@@ -796,6 +801,8 @@ def main(argv=None):
     evidence=Evidence(args.out)
     try:
         profile=load_profile(args.desktop,args.profiles)
+        if args.bin_dir and (Path(args.bin_dir)/'putgd-mcp-python').exists():   # the map suite brings its own
+            profile.update(mcp_python='putgd-mcp-python',mcp_helper='putgd-mcp')
         recipes=discover(args.recipes);validate_recipes(recipes)
         if args.red and (unbreakable := [r.name for r in recipes if not r.red]):
             raise RecipeBlocked('no red= function, so a red run proves nothing: '+', '.join(unbreakable))
