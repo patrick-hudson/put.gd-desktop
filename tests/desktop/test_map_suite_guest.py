@@ -1,6 +1,7 @@
 """The guest checks of the map: what counts as passed, failed and couldn't run, and what they are called."""
 import argparse
 import json
+import subprocess
 
 import pytest
 
@@ -26,7 +27,7 @@ class FakeGuest(guest.Guest):
 
 
 def attempt(tmp_path, run, red=None, broken=False, needs=None):
-    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5)
+    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], code='x@1')
     return guest.attempt(FakeGuest(tmp_path), check, broken)
 
 
@@ -79,6 +80,17 @@ def test_every_check_is_one_of_the_map_and_can_be_broken():
     keys = {row['key'] for row in json.loads((guest.ROOT / 'tools/lab/surface_map/release/checks.json').read_text())['checks']}
     assert found and all(c.red for c in found)
     assert {c.name for c in found} <= keys
+    model = json.loads((guest.ROOT / 'tools/lab/surface_map/model.json').read_text())
+    assert {i for c in found for i in c.interactions} <= {i['id'] for i in model['interactions']}
+
+
+def test_a_result_names_the_version_of_its_check_and_the_actions_it_shows(tmp_path):
+    source = guest.ROOT / 'tools/lab/map_suite/checks/packages.py'
+    blob = subprocess.run(['git', 'hash-object', str(source)], capture_output=True, text=True, check=True).stdout.strip()
+    guest.choose('*', 'ubuntu-gnome-wayland', 'deb')
+    assert guest.CHECKS['package.identity'].code == 'tools/lab/map_suite/checks/packages.py@' + blob
+    done = attempt(tmp_path, looked)
+    assert (done['code'], done['interactions'], done['checks']) == ('x@1', ['cli.version'], ['some.check'])
 
 
 def test_a_result_of_the_update_servers_names_no_desktop(tmp_path):

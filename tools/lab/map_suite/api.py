@@ -2,11 +2,22 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+from pathlib import Path
 
 from tools.lab.map_suite.guard import CouldntRun  # noqa: F401 - what a check raises when the lab stops it
 
 PASSED, FAILED, COULDNT_RUN = 'passed', 'failed', 'couldnt-run'
 RESULTS = (PASSED, FAILED, COULDNT_RUN)
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def version(source):
+    """The file a check is in and its git blob: `git log --find-object=BLOB` names the commits that have it. A copy
+    of the code without git says the same, and changes nobody committed have a blob no commit knows."""
+    source = Path(source).resolve()
+    data = source.read_bytes()
+    return '%s@%s' % (source.relative_to(ROOT), hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest())
 
 
 def utc(seconds=None):

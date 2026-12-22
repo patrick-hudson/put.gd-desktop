@@ -225,6 +225,13 @@ class Batch(unittest.TestCase):
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             return suite.execute(suite.Run(self.run_.folder), most=most), started
 
+    def test_a_result_names_the_version_of_its_recipe(self):
+        place = mock.Mock()
+        place.session.side_effect = suite.CouldntRun('no room')
+        done = suite.attempt(self.run_, dict(name='editor.undo', interactions=['editor.undo'], checks=[], timeout=1), place, None)
+        self.assertEqual((done['result'], done['reason']), (COULDNT_RUN, 'no room'))
+        self.assertRegex(done['code'], r'^tools/lab/surface_driver/recipes/editor\.py@[0-9a-f]{40}$')
+
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')
         code, started = self.execute({'a.one': bad, 'a.two': good, 'a.three': (FAILED, 'x'), 'a.four': good}, parked=('a.two',))

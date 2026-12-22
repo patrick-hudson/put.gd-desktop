@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab.map_suite import results  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc, version  # noqa: E402
 from tools.lab.map_suite.guest import Failed, channel  # noqa: E402
 from tools.lab.map_suite.suite import BASE, published  # noqa: E402
 
@@ -199,7 +199,7 @@ def main(argv=None):
     folder = BASE / 'runs' / ('%s-feeds-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), uuid.uuid4().hex[:4]))
     (folder / 'feeds').mkdir(parents=True, mode=0o700)
     (folder / 'run.json').write_text(json.dumps(dict(tag=args.tag, commit=commit, mode='physical', red=args.red, started=utc())))
-    started = time.monotonic()
+    started, code = time.monotonic(), version(__file__)
     servers = Servers(args.tag, '/ubuntu26.04/dists/%s/main/binary-amd64/Packages' % channel(args.tag) if args.red else None)
     found = {}
     try:
@@ -211,7 +211,7 @@ def main(argv=None):
         result, reason = COULDNT_RUN, str(error)
     (folder / 'feeds/servers.json').write_text(json.dumps(dict(found=found, asked=servers.asked), indent=1))
     done = dict(recipe='update.feeds-agree', interactions=[], checks=['update.feeds-agree'], result=result, reason=results.sentence(reason),
-                at=utc(), seconds=round(time.monotonic() - started), evidence='feeds')
+                at=utc(), seconds=round(time.monotonic() - started), evidence='feeds', code=code)
     (folder / 'results.json').write_text(json.dumps(dict(results=[done]), indent=1))
     print('%s %s: %s\n%s' % (result, done['recipe'], done['reason'], folder))
     return 0 if result == (FAILED if args.red else PASSED) else 1
