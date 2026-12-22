@@ -82,13 +82,21 @@ def automated_runs(data, places):
     """
     known = automated.read('release/checks.json')
     titles = {r['key']: r['title'] for r in known['checks']}
-    areas = {r['key']: known['areas'].get(r['profile'], [r['profile']])[0] for r in known['checks']}
+    # Some checks are done with a native package and with the AppImage, and are listed once for each.
+    areas = {(r['key'], r['profile'] == 'AppImage'): known['areas'].get(r['profile'], [r['profile']])[0] for r in known['checks']}
     parts = {recipe: key for key, entry in automated.read('automation.json')['checks'].items() for recipe in entry.get('recipes', ())}
     desktops = {d['id']: d['label'] for d in data['desktops']}
     actions = {i['id']: i for i in data['interactions']}
 
     def subject(row, action=None):
         return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), 'key' in row)
+
+    def rank(row):  # a real result counts more than a later try that couldn't run
+        return row['result'] != 'couldnt-run', row['at']
+
+    def area(row):
+        appimage = row.get('package') == 'appimage'
+        return areas.get((row['key'], appimage)) or areas[row['key'], not appimage]
     found = {subject(r): (r, []) for r in data['automation']['results']}
     for action in data['interactions']:
         for cell in action['desktops'].values():
@@ -96,9 +104,9 @@ def automated_runs(data, places):
                 name = subject(row, action['id'])
                 if 'key' not in row and (parts.get(row.get('recipe')), *name[1:4], True) in found:
                     continue
-                if name not in found or 'key' not in row and row['at'] > found[name][0]['at']:
+                if name not in found or 'key' not in row and rank(row) > rank(found[name][0]):
                     found[name] = (row, [])
-                if row['at'] == found[name][0]['at']:
+                if rank(row) == rank(found[name][0]):
                     found[name][1].append(action['id'])
     out = []
     for name, (row, used) in found.items():
@@ -106,7 +114,7 @@ def automated_runs(data, places):
         run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'build', 'at', 'placement', 'issue') if k in row}
         run.update(id=hashlib.sha256(json.dumps(name).encode()).hexdigest()[:10], key=name[0], isCheck=bool(key), interactions=used,
                    title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
-                   area=areas[key] if key else places[actions[used[0]]['surface']][0],
+                   area=area(row) if key else places[actions[used[0]]['surface']][0],
                    on_desktop=desktops.get(row.get('desktop'), 'No single desktop') + (' at %d%%' % row['scale'] if 'scale' in row else ''),
                    saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if s and not PRIVATE.search(s)])
         if 'lastTry' in row:
@@ -172,7 +180,7 @@ def verify(data, output, text, catalog):
     wrong += ['unknown app action %s' % i for row in checks + report['runs'] for i in row.get('interactions', ()) if i not in known]
     files = set(re.findall(r'captures/[\w.-]+', text)) | set(catalog['photos'])
     wrong += ['%s is missing' % f for f in sorted(files) if not (output / f).is_file()]
-    private = {m.group(0) for m in PRIVATE.finditer(text + encode(catalog))} - {'credential'}
+    private = {m.group(0) for m in PRIVATE.finditer(text + encode(catalog))}
     wrong += ['private text %r' % p for p in sorted(private) if p.lower() not in HARMLESS]
     if wrong:
         raise PageError('; '.join(wrong[:5]))

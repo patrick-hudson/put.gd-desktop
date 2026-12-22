@@ -221,7 +221,7 @@ const options = (pairs, selected) => pairs.map(([value, name]) => `<option value
 
 function checkList(area, desktop, result) {
   area = areas().includes(area) ? area : '';
-  const results = [['', 'All results'], ...RESULTS.filter(r => count(checks, r)).map(r => [r, LABELS[r]]), ...(checks.some(c => c.early) ? [['earlier', 'From an earlier build']] : [])];
+  const results = [['', 'All results'], ...RESULTS.filter(r => count(checks, r)).map(r => [r, LABELS[r]]), ...(checks.some(c => kind(c) === 'earlier') ? [['earlier', LABELS.earlier]] : [])];
   const title = (desktop, result) => area || column(desktop)?.label || LABELS[result] || (autoView ? 'All automated results' : 'All release checks');
   show(title(desktop, result),
     `<div class="tools">${finder('Find a check…')}<select id="onDesktop" aria-label="Desktop">${options([['', 'All desktops'], ...columns.map(d => [d.id, d.label])], desktop)}</select>
@@ -231,7 +231,7 @@ function checkList(area, desktop, result) {
   function draw() {
     const term = input.value.trim().toLowerCase();
     $('#matches').innerHTML = grouped(checks.filter(c => (!area || c.area === area) && (!where.value || columnOf(c) === where.value) &&
-      (!what.value || (what.value === 'earlier' ? c.early : c.result === what.value)) && matches(c, term)), true);
+      (!what.value || (what.value === 'earlier' ? kind(c) === 'earlier' : c.result === what.value)) && matches(c, term)), true);
   }
   input.value = history.state?.term || '';
   input.oninput = () => { keepTerm(input.value); draw(); };
@@ -401,7 +401,12 @@ function closeSheet() {
   history.replaceState(null, '', '#' + current);
   modal.close();
   turn++;
-  autoView = current === 'automation';  // a list of the other kind may have been open
+  pageChecks();
+}
+
+// After a list, which may have been of the other kind, the search is about the page's own checks again.
+function pageChecks() {
+  autoView = current === 'automation';
   checks = autoView ? automatic : released;
 }
 
@@ -416,7 +421,7 @@ function loadCatalog() {
 }
 
 const missing = (text = 'It isn’t on this map.') => show('Result not found', `<p>${esc(text)}</p>`, 'Test map');
-const PAGES = {release, actions, automation}, DETAILS = ['checks', 'runs', 'check', 'run', 'action'];
+const PAGES = {__proto__: null, release, actions, automation}, DETAILS = ['checks', 'runs', 'check', 'run', 'action'];
 
 async function route() {
   const mine = ++turn;
@@ -439,6 +444,7 @@ async function route() {
     document.querySelectorAll('nav a').forEach(a => a.hash === '#' + base ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     window.scrollTo(0, 0);
   }
+  if (PAGES[name]) pageChecks();
   if (name === 'checks' || name === 'runs') {
     autoView = name === 'runs';
     checks = autoView ? automatic : released;

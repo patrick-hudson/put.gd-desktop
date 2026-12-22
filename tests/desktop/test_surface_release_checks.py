@@ -325,13 +325,19 @@ def test_the_front_page_shows_each_automated_result_once_and_no_run_that_was_bro
     recipe = {'interactions': [SCROLL], 'recipe': 'x.y'}
     rows = [auto('failed', **recipe, at='2026-12-21T10:00:00Z'), auto('passed', recipe='x.y', interactions=[SCROLL, THEME]),
             auto('failed', **recipe, red=True, at='2026-12-23T00:00:00Z'), auto('failed', key=STICKY, interactions=[SCROLL]),
-            auto('couldnt-run', **recipe, desktop=FEDORA, package='rpm', sentence='The window opened; it was read on m74')]
+            auto('couldnt-run', **recipe, desktop=FEDORA, package='rpm', sentence='The window opened; it was read on m74'),
+            # One recipe, two actions: a try that couldn't run doesn't hide the result of the other action.
+            auto('passed', recipe='y.z', interactions=[SCROLL], package='rpm'),
+            auto('couldnt-run', recipe='y.z', interactions=[THEME], package='rpm', at='2026-12-23T00:00:00Z'),
+            *(auto('passed', key='package.identity', interactions=[SCROLL], package=p) for p in ('deb', 'appimage'))]
     data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable((STICKY, 'passed'))], rows=rows)
     runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
     assert sorted((r['isCheck'], r['desktop'], r['result'], len(r['interactions'])) for r in runs) == [
-        (False, FEDORA, 'couldnt-run', 1), (False, MINT, 'passed', 2), (True, MINT, 'failed', 1)]
+        (False, FEDORA, 'couldnt-run', 1), (False, MINT, 'passed', 1), (False, MINT, 'passed', 2),
+        (True, MINT, 'failed', 1), (True, MINT, 'passed', 1), (True, MINT, 'passed', 1)]
+    assert {r['package']: r['area'] for r in runs if r['key'] == 'package.identity'} == {'deb': 'Native packages', 'appimage': 'AppImage'}
     assert [r['saw'] for r in runs if r['desktop'] == FEDORA] == [['The window opened']]
-    assert len({r['id'] for r in runs}) == 3
+    assert len({r['id'] for r in runs}) == len(runs)
 
 
 @pytest.mark.parametrize('path', RECORDS, ids=lambda p: p.stem)
@@ -493,6 +499,11 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
       return [$('#sheetTitle').textContent, location.hash]""") == ['Passed', '#checks///passed']
     chrome.press('Escape', 27)
     assert chrome.run("return [modal.open, document.activeElement === document.querySelector('.tower')]") == [False, True]
+    # Back from a list of release checks, the automated page searches its own results again.
+    chrome.open(address + '#automation')
+    assert chrome.run("""
+      history.pushState(null, '', '#checks///'); await route(); const list = checks === released;
+      history.back(); await new Promise(r => setTimeout(r, 200)); return [list, modal.open, checks === automatic]""") == [True, False, True]
     # An address from before this page goes on to the detailed map, and nothing left the folder or failed.
     chrome.send('Page.navigate', url='about:blank')
     chrome.send('Page.navigate', url=address + '#something')
