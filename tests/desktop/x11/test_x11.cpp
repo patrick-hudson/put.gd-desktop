@@ -70,7 +70,7 @@ private slots:
   Error error;const auto target=screen.freeze("desktop",error);QVERIFY(!error);
   const QColor green(0,255,0);
   QCOMPARE(screen.frames(target,error).first().pixels.pixelColor(40,40),green);
-  X11SourceAdapter source;std::optional<PayloadResult> captured;
+  std::optional<PayloadResult> captured;X11SourceAdapter source;
   source.acquireFrozen(target,{},[&](PayloadResult result){captured=std::move(result);});
   PUTGD_TRY_VERIFY(captured);
   QVERIFY2(!captured->error,qPrintable(captured->error.message));
