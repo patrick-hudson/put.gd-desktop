@@ -313,7 +313,7 @@ private slots:
   QTest::newRow("a wrapped card after a row number")<<"18 4111 1111 | 1111 1111 xx | xxxxxxxxxxxx"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
   QTest::newRow("status and size in a web server's log are no phone")<<"10.0.0.7 - - [21/Dec/2026:23:14:05 +0000] \"GET /login HTTP/1.1\" 200 39653 \"-\" | \"GET /a HTTP/2\" 304 1163765 | GET /b HTTP/1.0\u201d 404 12345678"<<QStringList{"phone"}<<QStringList{};
   // Neon on #2961: a phone in the next pane, a labelled one, and one after a protocol's name in a sentence.
-  QTest::newRow("status and size read as one, or with the next row's status")<<"\"GET /report HTTP/1.1\" 40469525 | \"GET /index HTTP/1.1\" 200 55639 | 200"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("status and size read as one")<<"\"GET /report HTTP/1.1\" 40469525"<<QStringList{"phone"}<<QStringList{};
   QTest::newRow("a phone beside a request is a phone")<<"\"GET /a HTTP/1.1\" Tel:415 5550199 | \"GET /b HTTP/1.1\" (415 5550199) | Use HTTP/2 415 5550199"<<QStringList{"phone"}<<QStringList{"phone: Tel:415 5550199","phone: (415 5550199)","phone: HTTP/2 415 5550199"};
   QTest::newRow("a phone after a request is a phone")<<"\"GET /call HTTP/1.1\" 202 555 0143"<<QStringList{"phone"}<<QStringList{"phone: 202 555 0143"};
   QTest::newRow("a number like a status and a size elsewhere is a phone")<<"Call 200 3965312"<<QStringList{"phone"}<<QStringList{"phone: 200 3965312"};
@@ -1679,6 +1679,12 @@ private slots:
   if(secret)QVERIFY2(result.first().contains("hK7mQ2xR9v"),qPrintable(result.first()));
  }
  // Neon on #2961: a request in one pane, a phone number on the same row of the next.
+ // #2955: the reader can put a status of the row below on the size's line (from a Mint desktop picture).
+ void aStatusAndSizeWithTheStatusBelow() {
+  const auto page=[](int top){return QList<RecognizedWord>{{"\"GET",QRect(1265,252,22,16),100,0},{"/index",QRect(1294,252,36,16),100,0},{"HTTP/1.1\"",QRect(1337,252,54,16),99,0},{"202",QRect(1396,252,19,16),99,0},{"555",QRect(1420,252,20,16),100,0},{"200",QRect(1446,top,17,16),99,0}};};
+  QCOMPARE(found(page(265),QStringList{"phone"}).size(),0);
+  QCOMPARE(found(page(253),QStringList{"phone"}).size(),1);
+ }
  void aPhoneInThePaneBesideARequest() {
   const auto page=[](int gap){return QList<RecognizedWord>{{"\"GET",QRect(0,0,32,20),90,0},{"/a",QRect(40,0,16,20),90,0},{"HTTP/1.1\"",QRect(64,0,72,20),90,0},{"202",QRect(136+gap,0,24,20),90,0},{"5550143",QRect(168+gap,0,56,20),90,0}};};
   QCOMPARE(found(page(8),QStringList{"phone"}),QStringList{});
@@ -1692,7 +1698,7 @@ private slots:
   QTest::newRow("a first and last name before a network")<<"noor.hollis@brightmailnet noor@brightmailnet"<<QStringList{"email: noor.hollis@brightmailnet"};
   QTest::newRow("in a list of addresses")<<"ada@fernpost.de Room | kai@fernpostde Lunch | liv@quillmail.io Minutes | noor@quillmailio Keys | web@canary here | web@studios here"<<QStringList{"email: ada@fernpost.de","email: kai@fernpostde","email: liv@quillmail.io","email: noor@quillmailio"};
   QTest::newRow("in a list beside one address")<<"ada@fernpost.de | kai@fernpostde"<<QStringList{"email: ada@fernpost.de"};
-  QTest::newRow("prompts")<<"mei@telecom:~$ ls | [mei@telecom ~]$ ls | mei@telecom ~ % ls | mei@telecom /srv $ ls | mei@telecom > ls | mei@telecom :~$ ls"<<QStringList{};
+  QTest::newRow("prompts")<<"mei@telecom:~$ ls | [mei@telecom ~]$ ls | mei@telecom ~ % ls | mei@telecom /srv $ ls | mei@telecom > ls | mei@telecom :~$ ls | mei@prodorg ~ % ls | mei@prodorg /srv $ ls | mei@prodorg :~$ ls | mei@prodorg ❯ ls"<<QStringList{};
   QTest::newRow("packages, units and hosts")<<"react@canary vite@latest @types/node@24.1.0 @scope/com wg-quick@home getty@tty1.service git@github.com:ada/site.git root@web01 ada@laptop web@sha256:0f3a"<<QStringList{};
   QTest::newRow("a list of packages after two addresses")<<"ada@mail.example | liv@mail.example | react@canary | vite@latest | root@web01 | ada@laptop | admin@telecom | user@1000.service | getty@tty1.service | wg-quick@homenet"<<QStringList{"email: ada@mail.example","email: liv@mail.example"};
   QTest::newRow("an at sign read with a bracket")<<"elsa(@kelpmail.eu nadia_holl(@maple-post.com, silas(@northmail.example"<<QStringList{"email: elsa(@kelpmail.eu","email: nadia_holl(@maple-post.com,","email: silas(@northmail.example"};
