@@ -1541,13 +1541,15 @@ lab desktop needs the same treatment.
 
 [Rounds](../testing/map-rounds.md) of the checks behind map.put.gd use the six physical desktops through
 their desktop locks. The units `tools/lab/putgd-map-round.service` and `.timer` are written for d69 and are
-**not installed**. Install them only when the coordinator says so. Once they are, on d69:
+**not installed**. Install them only when the coordinator says so. The service runs from a clone of its own,
+`~/work/map-suite/schedule/hub`, and brings it up to `nightly` before each round, so Tier 1's checkout is
+never touched. Make that clone once, before the first start. Once the units are installed, on d69:
 
 | | |
 | --- | --- |
 | Switch it off | `systemctl --user disable --now putgd-map-round.timer putgd-map-round.service` |
 | Its log | `journalctl --user -u putgd-map-round.service` |
-| Pause without removing it | `python3 ~/nd/tools/lab/map_suite/round.py pause "why"`, then `unpause` |
+| Pause without removing it | `python3 ~/work/map-suite/schedule/hub/tools/lab/map_suite/round.py pause "why"`, then `unpause` |
 | Summaries | `~/work/map-suite/schedule/state/summaries/` |
 | A check's pictures and log, on the machine that ran it | `~/work/map-suite/schedule/runs/RUN/recipes/` |
 
