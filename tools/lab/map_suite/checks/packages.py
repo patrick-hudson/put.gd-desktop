@@ -1,10 +1,14 @@
 """Installing, upgrading and removing put.gd the way a user does, on a clean desktop."""
 import shlex
+import subprocess
 import time
 
+from PIL import Image
+
 from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, checksums, image, install_file, installed, left_behind, manager,
-                                     package_files, packaged, program, ready_to_use, refresh, start, verify, with_companion)
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, check_now, checksums, image, install_file, installed, left_behind,
+                                     manager, package_files, packaged, program, ready_to_use, refresh, region_upload, same_as_screen, start, verify,
+                                     with_companion)
 from tools.lab.map_suite.guest import ROOT, guest_check
 from tools.lab.map_suite.suite import BASE
 
@@ -92,12 +96,15 @@ def repo_install(g):
         g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == before, 'installing changed the repository file')
     with_companion(g)
     start(g, arguments=[])
-    time.sleep(4)
+    first = g.ask('window', title='put.gd', seconds=30)
+    g.leave_overview()
     g.frame('first-start')
-    used = g.ask('seed', timeout=180)
-    g.expect(used['total'] == 2 and all(row['preview'] for row in used['history']), 'the first capture is not in History')
-    g.keep('repo-install', dict(offered=offered, installed=installed(g), programs=hashes, transaction=output.splitlines()[-40:], used=used))
-    return 'It installed %s from the signed repository; a first upload and a first capture worked.' % g.version
+    g.expect(any('New captures have no output' in text for text in first), 'the first start does not ask where captures should go')
+    g.ask('seed', timeout=180, capture=False)
+    region = region_upload(g)
+    g.keep('repo-install', dict(offered=offered, installed=installed(g), programs=hashes, transaction=output.splitlines()[-40:], first=first, region=region))
+    return ('It installed %s from the signed repository; the first start asked for a destination, and a region drawn with the mouse was uploaded '
+            'and its link copied.' % g.version)
 
 
 # --- P. removal
@@ -317,31 +324,28 @@ systemctl daemon-reload; systemctl enable map-remove.service''' % command)
 
 # --- J, K. what the package manager says, and Quit
 
-def newer_offer(g):
-    """The repository file asks for the other channel, where another version is current."""
-    other = 'nightly' if g.channel == 'stable' else 'stable'
-    ending = {'deb': 'sources', 'rpm': 'repo'}[g.package]
-    g.root('install -m 644 /usr/share/putgd/repo/putgd-%s.%s %s' % (other, ending, REPOSITORY[g.package]))
+def older_offer(g):
+    """The package manager holds back the newest version, so it offers an older one than Settings knows."""
+    if g.package == 'deb':
+        g.root("older=$(apt-cache madison putgd | cut -d'|' -f2 | tr -d ' ' | grep -vx '%s' | head -1); [ -n \"$older\" ] && "
+               "printf 'Package: putgd\nPin: version %%s\nPin-Priority: 1001\n' \"$older\" > /etc/apt/preferences.d/map-check" % packaged(g.tag))
+    else:
+        g.root("printf 'excludepkgs=putgd-%s*\n' >> %s" % (packaged(g.tag), REPOSITORY['rpm']))
 
 
-@guest_check('update.package-manager-view', packages=NATIVE, red=newer_offer)
+@guest_check('update.package-manager-view', packages=NATIVE, red=older_offer)
 def package_manager_view(g):
     install_file(g)
     g.break_here()
     offered = refresh(g)
     if not g.broken and offered != packaged(g.tag):
         g.blocked('the repository offers %s, not the build under test' % (offered or 'nothing'))
-    g.expect(offered == installed(g), 'the repository offers %s and %s is installed' % (offered, installed(g)))
+    with_companion(g)
     start(g)
-    status = g.ask('call', method='update.check')
-    g.expect(status['channel'] == g.channel, 'Settings follows %s' % status['channel'])
-    found = status.get('result') or {}
-    g.expect(found.get('tag') == g.tag and found['updateAvailable'] is False, 'Settings does not say that put.gd is up to date')
-    g.ask('call', method='ui.show', params={'view': 'updates'})
-    time.sleep(3)
-    g.frame('updates')
-    g.keep('versions', dict(offered=offered, installed=installed(g), status=status))
-    return 'The repository, the package manager and Settings all have %s.' % g.version
+    said = check_now(g, 'Up to date: %s is the newest %s version.' % (g.version, g.channel))
+    g.keep('versions', dict(offered=offered, installed=installed(g), said=said))
+    g.expect(offered == installed(g), 'Settings calls %s the newest, and the package manager offers %s' % (g.version, offered or 'nothing'))
+    return 'The repository and the package manager have %s, and Settings says it is the newest.' % g.version
 
 
 # --- M1. from October 2026
@@ -420,12 +424,14 @@ def broken_companion(g):
     elif 'kde' in g.desktop:
         g.root("sed -i '/^X-KDE-DBUS-Restricted-Interfaces/d' /usr/share/applications/putgd.desktop /usr/share/applications/putgd-record.desktop")
         g.ssh('kbuildsycoca6 >/dev/null 2>&1; true')
+    else:
+        g.root('f=$(ls /usr/lib/*/xapps/xapp-sn-watcher /usr/libexec/xapps/xapp-sn-watcher 2>/dev/null | head -1); mv "$f" "$f.gone"')
 
 
-@guest_check('package.companion', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland'),
-             timeout=1500, red=broken_companion)
+@guest_check('package.companion', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland',
+                                                              'mint-cinnamon-x11'), timeout=1500, red=broken_companion)
 def companion(g):
-    return (gnome_extension if 'gnome' in g.desktop else kwin_permission)(g)
+    return (gnome_extension if 'gnome' in g.desktop else kwin_permission if 'kde' in g.desktop else cinnamon_tray)(g)
 
 
 UUID = 'putgd@put.gd'
@@ -437,7 +443,39 @@ def region(g):
 
 def save_captures(g):
     g.ask('patch', change={'archive': {'keepUploads': True, 'root': g.home + '/map-check/archive'},
-                           'actions': {'desktop': {'destination': 'local', 'profileId': None}}})
+                           'actions': {'desktop': {'destination': 'local', 'profileId': None}},
+                           'preferences': {'notifications': False}})
+    g.ask('close_window', title='put.gd')
+
+
+def true_capture(g, name):
+    """Take a picture of the desktop: how it ended, and whether it is what the display showed."""
+    g.ask('close_window', title='put.gd')
+    time.sleep(2)
+    screen = g.screen()
+    taken = g.ask('try_capture')
+    g.expect(taken['state'] == 'completed', 'a capture failed: %s' % taken['code'])
+    taken['differs'] = same_as_screen(g, g.ask('saved_picture'), (0, 0, *screen.size), screen, name, 'the saved picture')
+    return taken
+
+
+def true_recording(g, name, box=(200, 150, 840, 630)):
+    """Record a region: a picture out of the recording is what the display showed there."""
+    screen = g.screen()
+    done = g.ask('record', timeout=150, save='recording.mp4', kind='region',
+                 rect=[box[0], box[1], box[2] - box[0], box[3] - box[1]])
+    g.expect(done['state'] == 'reviewing', 'a recording ended %s: %s' % (done['state'], (done['error'] or {}).get('code')))
+    clip = g.fetch(g.home + '/map-check/recording.mp4', name + '.mp4')
+    first = clip.with_suffix('.png')
+    try:
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-ss', '1', '-i', str(clip), '-frames:v', '1', str(first)], check=True, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        raise CouldntRun('no FFmpeg on this machine can read the recording') from None
+    part = screen.crop(box)
+    part.save(g.check_out / (name + '-screen.png'))
+    with Image.open(first) as picture:
+        done['differs'] = g.expect_same(picture, part, 'the recording', .02)
+    return done
 
 
 def gnome_extension(g):
@@ -458,9 +496,9 @@ def gnome_extension(g):
     g.reboot()
     start(g)
     seen['ready'] = region(g)
-    seen['capture'] = g.ask('try_capture')
-    g.expect(seen['capture']['state'] == 'completed', 'after a new login a capture failed: %s' % seen['capture']['code'])
+    seen['capture'] = true_capture(g, 'capture')
     g.expect(seen['ready'].get('available') is True, 'after a new login the extension is not ready: %s' % (seen['ready'].get('error') or {}).get('code'))
+    seen['recording'] = true_recording(g, 'recording')
     g.frame('ready')
     g.ssh('gnome-extensions disable ' + UUID)
     time.sleep(3)
@@ -469,14 +507,14 @@ def gnome_extension(g):
              'with the extension switched off put.gd does not say what is missing')
     g.ssh('gnome-extensions enable ' + UUID)
     time.sleep(5)
-    seen['on'] = g.ask('try_capture')
-    g.expect(seen['on']['state'] == 'completed', 'after switching the extension on again a capture failed: %s' % seen['on']['code'])
+    seen['on'] = true_capture(g, 'capture-again')
     g.ask('quit')
     remove(g)
     g.reboot()
     g.expect(UUID not in g.ssh('gnome-extensions list').split(), 'the extension is still there after a removal and a new login')
     g.keep('extension', seen)
-    return 'The extension loaded at the next login, captures work, switching it off is explained, and a removal takes it away.'
+    return ('The extension loaded at the next login; a capture and a recorded region show what was on the screen, switching it off is explained, '
+            'and a removal takes it away.')
 
 
 def kwin_permission(g):
@@ -485,11 +523,7 @@ def kwin_permission(g):
     g.reboot()
     start(g)
     save_captures(g)
-    seen = dict(capture=g.ask('try_capture'))
-    g.expect(seen['capture']['state'] == 'completed', 'a capture failed: %s' % seen['capture']['code'])
-    seen['recording'] = g.ask('record', timeout=120)
-    g.expect(seen['recording']['state'] == 'reviewing', 'a recording ended %s: %s' % (
-        seen['recording']['state'], (seen['recording']['error'] or {}).get('code')))
+    seen = dict(capture=true_capture(g, 'capture'), recording=true_recording(g, 'recording'))
     g.frame('ready')
     g.ask('quit')
     remove(g)
@@ -498,3 +532,24 @@ def kwin_permission(g):
     g.expect(not listed, "put.gd's menu entries are still there after a removal")
     g.keep('permission', seen)
     return 'Captures and a recording worked with no question, and a removal took the permission away.'
+
+
+def cinnamon_tray(g):
+    """Cinnamon needs nothing of put.gd's own: the package brings no applet, and the desktop's tray shows its icon."""
+    install_file(g)
+    applets = [f for f in package_files(g) if '/cinnamon/' in f]
+    g.expect(not applets, 'the package brings an applet: ' + ', '.join(f.rpartition('/')[2] for f in applets[:3]))
+    g.break_here()
+    g.reboot()
+    start(g)
+    save_captures(g)
+    try:
+        entries = g.ask('tray')
+    except CouldntRun as error:
+        g.expect('the tray icon' not in str(error), 'the tray shows no icon of put.gd')
+        raise
+    seen = dict(tray=entries, capture=true_capture(g, 'capture'))
+    g.expect('Quit put.gd' in entries, 'the tray menu has no Quit')
+    g.frame('ready')
+    g.keep('tray', seen)
+    return 'The package brings no applet; after a new login the tray shows put.gd and its menu, and a capture works.'

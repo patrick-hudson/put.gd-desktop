@@ -4,7 +4,8 @@ import re
 import time
 
 from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.app import NATIVE, REPOSITORY, binaries, install_file, installed, manager, packaged, ready_to_use, refresh, start
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, check_now, install_file, installed, manager, packaged, ready_to_use, refresh, start,
+                                     with_companion)
 from tools.lab.map_suite.checks.packages import lost_row, repository_upgrade
 from tools.lab.map_suite.guest import guest_check
 
@@ -87,7 +88,7 @@ def repo_settings(g):
     g.expect(status['notifies'] is False, 'put.gd would also announce what the system updater announces')
     reply = g.ask('refusal')
     g.expect(reply and reply['code'] == 'update_install_unavailable', 'a package offers to replace itself')
-    g.ask('call', method='ui.show', params={'view': 'updates'})
+    said = check_now(g, "put.gd %s is available from put.gd's %s repository. This is %s." % (g.version, g.channel, old[1:]))
     shown, opened = g.ask('buttons', title='put.gd'), []
     g.frame('updates')
     g.expect('Download and install' not in shown, 'Settings offers a package to download itself')
@@ -95,7 +96,8 @@ def repo_settings(g):
         g.expect('Open software updates' in shown, "Settings does not lead to the system's updater")
         updater = status['action']['updater']['program'].rpartition('/')[2]
         g.expect_lab(not g.ask('shown', program=updater), "the system's updater was open already")
-        g.ask('press', title='put.gd', button='Open software updates')
+        g.scroll_to('put.gd', 'Open software updates')
+        g.click('put.gd', 'Open software updates')
         end = time.monotonic() + 40
         while not (opened := g.ask('shown', program=updater)) and time.monotonic() < end:
             time.sleep(2)
@@ -109,10 +111,9 @@ def repo_settings(g):
     manager(g, 'sudo -n ' + ('apt-get install -y --only-upgrade putgd' if g.package == 'deb' else
                              'dnf --color=never upgrade -y --refresh putgd'), 'upgrading from the repository', 900)
     start(g)
-    after = offered(g)
-    g.expect(after['result']['updateAvailable'] is False, 'Settings still offers the installed version')
-    g.keep('settings', dict(old=old, before=status, buttons=shown, opened=opened, refusal=reply, after=after))
-    return "Settings follows put.gd's repository, %s, and says it is up to date after the upgrade." % (
+    after = check_now(g, 'Up to date: %s is the newest %s version.' % (g.version, g.channel))
+    g.keep('settings', dict(old=old, before=status, said=said, buttons=shown, opened=opened, refusal=reply, after=after))
+    return "Check now says what put.gd's repository has, before and after the upgrade, and Settings %s." % (
         "opens the system's updater" if opened else 'gives the update command')
 
 
@@ -123,6 +124,23 @@ def spoiled_channel_file(g):
     other = 'nightly' if g.channel == 'stable' else 'stable'
     ending = {'deb': 'sources', 'rpm': 'repo'}[g.package]
     g.root('cp /usr/share/putgd/repo/putgd-%s.%s /usr/share/putgd/repo/putgd-%s.%s' % (g.channel, ending, other, ending))
+
+
+def copied_commands(g, picture):
+    """The commands for the other channel, as Settings shows them and its Copy button gives them."""
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    g.ask('clipboard', text='nothing yet')
+    button = 'Copy the commands that move to the other channel'
+    g.scroll_to('put.gd', button)
+    g.frame(picture)
+    shown = g.ask('window', title='put.gd')
+    g.click('put.gd', button)
+    time.sleep(1)
+    copied = g.ask('clipboard')
+    g.keep(picture, dict(shown=shown, copied=copied))
+    g.expect(copied != 'nothing yet', 'Copy put nothing on the clipboard')
+    g.expect(copied in shown, 'Copy gives other commands than Settings shows')
+    return copied.splitlines()
 
 
 def follow(g, commands):
@@ -142,33 +160,30 @@ def follow(g, commands):
 def repo_channel(g):
     other = 'nightly' if g.channel == 'stable' else 'stable'
     install_file(g)
+    with_companion(g)
     before = g.ssh('sha256sum < ' + REPOSITORY[g.package])
     start(g)
     status = g.ask('call', method='update.check')
     way = status['action']['otherChannel']
     g.expect(way['channel'] == other, 'Settings shows the way to %s' % way['channel'])
-    g.ask('call', method='ui.show', params={'view': 'updates'})
-    time.sleep(3)
-    g.frame('commands')
+    commands = copied_commands(g, 'commands')
     g.ask('quit')
     g.break_here()
-    there = follow(g, way['commands'])
+    there = follow(g, commands)
     g.expect('conffile' not in there.lower(), 'the switch asked about a changed configuration file')
     started = start(g)
     g.expect(started['build']['channel'] == other, 'after the switch to %s, %s is installed' % (other, started['build']['version']))
     now = g.ask('call', method='update.check')
     g.expect(now['channel'] == other and now['channelSource'] == 'repository', 'Settings follows %s after the switch' % now['channel'])
     g.expect(now['result']['updateAvailable'] is False, 'the switch did not install the newest %s build' % other)
-    g.ask('call', method='ui.show', params={'view': 'updates'})
-    time.sleep(3)
-    g.frame('switched')
+    commands = copied_commands(g, 'commands-back')
     g.ask('quit')
-    back = follow(g, now['action']['otherChannel']['commands'])
+    back = follow(g, commands)
     g.expect('conffile' not in back.lower(), 'the way back asked about a changed configuration file')
     g.expect(installed(g) == packaged(g.tag), 'after the way back the package manager has %s' % installed(g))
     g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == before, 'the way back left another repository file')
     g.keep('channels', dict(there=there.splitlines()[-25:], back=back.splitlines()[-25:], other=now))
-    return "Settings' own commands moved the package to %s %s and back, without a question." % (other, started['build']['version'])
+    return "The commands copied from Settings moved the package to %s %s and back, without a question." % (other, started['build']['version'])
 
 
 # --- the desktop's own programs

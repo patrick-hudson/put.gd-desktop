@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import socket
 import sqlite3
 import struct
@@ -448,8 +449,8 @@ def try_capture(action='desktop'):
         return dict(state='refused', code=error.code, message=error.message)
 
 
-def record(seconds=3, **target):
-    """A short recording; how it ended and how long it is."""
+def record(seconds=3, save=None, **target):
+    """A short recording, also saved as the file SAVE; how it ended and how long it is."""
     try:
         identity = call('recording.prepare', dict(target=target or dict(kind='desktop'), format='mp4', fps=30, audio=dict(system=False)))['recordingId']
         look = lambda *states: wait(lambda: (s := call('recording.inspect', dict(id=identity)))['state'] in states + ('failed', 'cancelled', 'interrupted') and s,
@@ -461,6 +462,10 @@ def record(seconds=3, **target):
             time.sleep(seconds)
             call('recording.stop', dict(id=identity))
             found = look('reviewing')
+            if save and found['state'] == 'reviewing':
+                call('recording.saveCopy', dict(id=identity, path=str(WORK / save), overwrite=True))
+                wait(lambda: (call('recording.inspect', dict(id=identity)).get('lastExport') or {}).get('status') in ('saved', 'failed'),
+                     'saving the recording', 60)
         if found['state'] not in ('failed', 'cancelled', 'interrupted'):
             call('recording.cancel', dict(id=identity))
         return dict(state=found['state'], error=found.get('error'), found={k: v for k, v in found.items() if isinstance(v, (str, int, float, bool))})
@@ -795,6 +800,93 @@ def packagekit(action):
     return [dict(name=p.get_name(), version=p.get_version(), source=p.get_data()) for p in found]
 
 
+def clipboard(text=None):
+    """The words on the clipboard, as another program reads them; with TEXT, put that there first."""
+    wayland = bool(os.environ.get('WAYLAND_DISPLAY')) or any(RUNTIME.glob('wayland-*'))
+    if wayland:
+        os.environ.setdefault('WAYLAND_DISPLAY', next(p.name for p in sorted(RUNTIME.glob('wayland-*')) if not p.name.endswith('.lock')))
+    else:
+        os.environ.setdefault('DISPLAY', ':0')
+    if text is not None:
+        subprocess.run(['wl-copy'] if wayland else ['xclip', '-selection', 'clipboard', '-in'], input=text, text=True, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+    reply = subprocess.run(['wl-paste', '--no-newline', '--type', 'text/plain'] if wayland else ['xclip', '-selection', 'clipboard', '-out'],
+                           capture_output=True, text=True, check=False, timeout=20)
+    return reply.stdout
+
+
+def remains():
+    """Everything of put.gd that still runs for this user, an AppImage's own process and its mount included: [name, number]."""
+    found = [[mount, 0] for mount in mounts()]
+    for entry in Path('/proc').glob('[0-9]*'):
+        try:
+            if entry.stat().st_uid == os.getuid():
+                program = os.readlink(entry / 'exe')
+                if re.search(r'putgd|put\.gd', program.replace(str(WORK), ''), re.I) or any(program.startswith(m[0] + '/') for m in found):
+                    found.append([program.rpartition('/')[2], int(entry.name)])
+        except OSError:
+            continue        # it ended meanwhile
+    return found
+
+
+def freeze_helpers():
+    """Stop put.gd's helpers in their tracks, as a helper that hangs would be."""
+    helpers = [p for p in processes() if os.path.basename(p['program']) != 'putgd']
+    for helper in helpers:
+        os.kill(helper['pid'], signal.SIGSTOP)
+    return len(helpers)
+
+
+def selecting():
+    """Whether GNOME's shell shows put.gd's own region selector and it has the mouse."""
+    return bool(lab_witness('Selector', 's', '{}'))
+
+
+def newest_upload(before, seconds=60):
+    """The History entry that came after the BEFORE that were there, once its upload is through; its file at the link too."""
+    def look():
+        listed = call('history.list', dict(limit=5))
+        return listed['total'] > before and listed['records'][0].get('uploadStatus') == 'uploaded' and listed['records'][0]
+    row = wait(look, 'the upload', seconds)
+    link = row.get('link') or row.get('directUrl')
+    link = link or next((r['link'] for r in state_of_user()['history'] if r['id'] == row['id']), None)
+    with urllib.request.urlopen(link, timeout=10) as reply:
+        (WORK / 'received.png').write_bytes(reply.read())
+    return dict(link=link, id=row['id'])
+
+
+def saved_picture():
+    """The newest capture in the folder for captures."""
+    files = sorted((p for p in (WORK / 'archive').rglob('*.png')), key=lambda p: p.stat().st_mtime)
+    if not files:
+        raise CannotLook('no capture was saved')
+    return str(files[-1])
+
+
+def panel_spots():
+    """What GNOME's shell itself says is in its top bar, from right to left: {words, x, y, width, height}."""
+    seen = lab_witness('Windows')
+    screen, found = seen['monitors'][0]['rect'], {}
+    for x in range(screen[2] - 4, 0, -6):
+        for node in lab_witness('Pick', 'ii', str(x), '12').get('shell_nodes', []):
+            words = node['text'] or node['accessible']
+            if words and node['rect'][2] < 300:
+                found.setdefault(words, dict(words=words, x=node['rect'][0] + node['rect'][2] // 2, y=12, width=screen[2], height=screen[3]))
+    return list(found.values())
+
+
+def menu_spot(words, x):
+    """The row of the shell menu under X that says WORDS: {x, y, width, height}."""
+    screen = lab_witness('Windows')['monitors'][0]['rect']
+    for y in range(30, screen[3], 8):
+        for left in (x, x - 60, x + 60):
+            if 0 < left < screen[2]:
+                nodes = lab_witness('Pick', 'ii', str(left), str(y)).get('shell_nodes', [])
+                if any(words in (node['text'], node['accessible']) for node in nodes):
+                    return dict(x=left, y=y + 4, width=screen[2], height=screen[3])
+    raise CannotLook('no open menu shows %r' % words)
+
+
 def shell_spot(words, top, bottom):
     """Where in GNOME's own notification with WORDS to click, in the middle of the screen from TOP to BOTTOM: {x, y, width, height}."""
     screen = lab_witness('Windows')['monitors'][0]['rect']
@@ -816,7 +908,8 @@ def close_window(title, appears=0):
     return {}
 
 
-COMMANDS = dict(spot=spot, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
+COMMANDS = dict(clipboard=clipboard, remains=remains, freeze_helpers=freeze_helpers, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
+                menu_spot=menu_spot, spot=spot, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,
