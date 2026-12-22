@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from tools.lab.surface_driver.api import recipe
-from .breaks import other_clipboard, server_stops
+from .breaks import other_clipboard, server_stops, write_clipboard
 from .history import (_click_history_node, _copied_row_details, _distinct_text, _focus_items, _open, _result, _row,
                       _search, _searched_row_node, _state, _undone, _wait_menu)
 
@@ -148,3 +148,25 @@ def row_primary(ctx):
     detail = lambda: _result(ctx.call('history.detail', {'id': row['id']}))
     ctx.wait(lambda: detail()['uploadStatus'] == 'uploaded', 'the file is uploaded after Retry upload', timeout=30)
     ctx.frame('uploaded', window='history')
+
+
+@recipe('history.copy-link', 'history.link-field', needs=('upload',), timeout=240, red=other_clipboard)
+def copy_link(ctx):
+    """Copy link, and the link field itself, give the link that downloads this file."""
+    import shlex
+    upload = ctx.fixture('upload')
+    _open(ctx)
+    _search(ctx, _distinct_text(ctx, upload))
+    ctx.view('ui.history', {'action': 'select', 'ids': [upload.id]})
+    for control, keys in (('copyHistoryLink', ()), ('historyLink', ('Ctrl+A', 'Ctrl+C'))):
+        write_clipboard(ctx, 'text from before')
+        ctx.click(control, window='history')
+        ctx.keys(*keys)
+        ctx.wait(lambda: ctx.clipboard_text() == upload.link, control + ' puts the exact link on the clipboard')
+        ctx.break_here()
+        ctx.expect(ctx.clipboard_text() == upload.link, 'the link stays on the clipboard')
+        ctx.frame('copied-' + control)
+    code = ('import hashlib,sys,urllib.request\n'
+            'print(hashlib.sha256(urllib.request.urlopen(sys.argv[1],timeout=10).read()).hexdigest()==hashlib.sha256(open(sys.argv[2],"rb").read()).hexdigest())')
+    reply = ctx.shell('python3 -c ' + shlex.quote(code) + ' "$(timeout 5 wl-paste --no-newline)" ' + shlex.quote(upload.path))
+    ctx.expect(reply['stdout'].strip() == 'True', 'the copied link downloads the same file')

@@ -6,8 +6,9 @@ import shlex
 import time
 
 from tools.lab.surface_driver.api import recipe
-from .breaks import settings_not_saved
-from .settings import (call, choose, exercise_disclosure, frame, get, opened, page, patch,
+from .breaks import other_clipboard, settings_not_saved, write_clipboard
+from .settings import (call, choose, clipboard_text, exercise_disclosure, frame, get, open_package, opened,
+                       package, package_click, page, patch,
                        persisted, replace, saved, scroll_click, visible)
 from .settings_input import click as live_click
 
@@ -128,6 +129,30 @@ def capture_style_custom(ctx):
         ctx.frame('backdrop-' + kind, window='settings')
 
 
+@recipe('confirm.custom-color', timeout=240, red=settings_not_saved)
+def custom_color(ctx):
+    _style(ctx)
+    choose(ctx, 'captureStyleLook', 4)
+    choose(ctx, 'captureStyleBackdrop', 0)
+    saved(ctx, 'preferences.captureStyle.backdrop.kind', 'color', 1)
+    before = _now(ctx)['backdrop']
+    ctx.break_here()
+    for button, color in (('Cancel', '#aa1122'), ('Use color', '#22aa55')):
+        live_click(ctx, 'captureStyleColor')
+        ctx.wait(lambda: visible(ctx, '^Backdrop color — put.gd$'), 'the color picker opens')
+        ctx.click('class:QLineEdit', window='colorPicker')
+        ctx.keys('Ctrl+A')
+        ctx.type_text(color)
+        ctx.frame('picker-' + button)
+        ctx.click('text:' + button, window='colorPicker')
+        ctx.wait(lambda: not visible(ctx, '^Backdrop color — put.gd$'), button + ' closes the picker')
+        if button == 'Cancel':
+            time.sleep(1)
+            ctx.expect(_now(ctx)['backdrop'] == before, 'Cancel changes nothing')
+    ctx.wait(lambda: _now(ctx)['backdrop'].get('color') == '#22aa55', 'the picked color is saved')
+    ctx.frame('picked', window='settings')
+
+
 # --- Error log
 
 ENTRIES = (('upload', 'surface_upload', 'The synthetic upload was refused'),
@@ -205,7 +230,7 @@ def errors_clear(ctx):
     codes = {row[1] for row in ENTRIES}
     for answer in ('Esc', None):
         _menu(ctx, 'errorLogClear', 'Clear all entries…')
-        ctx.wait(lambda: visible(ctx, '^Clear the error log — put.gd$') or ctx.windows({'role': 'alert'}), 'clearing asks first')
+        ctx.wait(lambda: visible(ctx, '^Clear error log — put.gd$') or ctx.windows({'role': 'alert'}), 'clearing asks first')
         ctx.frame('confirm-' + str(answer))
         if answer:
             ctx.keys(answer)
@@ -284,6 +309,45 @@ def clear_logs(ctx):
     ctx.break_here()
     ctx.wait(lambda: not _logs(ctx), 'the line is gone from every log file')
     ctx.frame('cleared', window='settings')
+
+
+@recipe('confirm.message', timeout=180, red=other_clipboard)
+def confirm_message(ctx):
+    """A person can read the question, and select its text to pass it on."""
+    opened(ctx, 3)
+    write_clipboard(ctx, 'text from before')
+    scroll_click(ctx, 'clearLogs', after_window='settingsConfirm')
+    ctx.wait(lambda: visible(ctx, '^Clear logs — put.gd$'), 'the question opens')
+    ctx.focus('settingsConfirm')
+    ctx.click('text-glob:Delete every put.gd log file*', window='settingsConfirm')
+    ctx.keys('Ctrl+A', 'Ctrl+C')
+    ctx.break_here()
+    try:
+        ctx.wait(lambda: clipboard_text(ctx).startswith('Delete every put.gd log file'), 'the selected consequences are copied')
+        ctx.frame('selected')
+    finally:
+        ctx.keys('Esc')
+
+
+@recipe('diagnostics.folder', needs=('file-dialog-fallback',), timeout=240, red=settings_not_saved)
+def package_folder(ctx):
+    from . import dialogs
+    dialogs._backend(ctx, 'fallback')
+    files = dialogs._files(ctx)
+    open_package(ctx)
+    inspect = lambda: call(ctx, 'ui.fileDialog', {'dialog': 'diagnosticsFolder', 'action': 'inspect'})
+    ctx.break_here()
+    ctx.click('text:Choose folder…', window='diagnostics')
+    dialogs._ready(ctx, inspect, 'fallback', 'folder')
+    dialogs._input(ctx, 'fallback', files['folder'], 'folder', inspect)
+    if inspect()['open']:
+        ctx.click('text:Choose', window='putgdFileDialog')
+    ctx.wait(lambda: package(ctx)['folder'].rstrip('/') == files['folder'], 'the chosen folder is where packages go')
+    ctx.wait(lambda: files['folder'] in json.dumps(persisted(ctx)), 'the choice is remembered')
+    ctx.frame('chosen')
+    ctx.click('text:Use default', window='diagnostics')
+    ctx.wait(lambda: package(ctx)['folder'].rstrip('/') != files['folder'], 'Use default goes back')
+    package_click(ctx, 'closePackage')
 
 
 # --- Save & share
