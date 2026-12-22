@@ -1,13 +1,15 @@
 """The guest checks of the map: what counts as passed, failed and couldn't run, and what they are called."""
 import argparse
 import json
+from pathlib import Path
+import subprocess
 
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
-from tools.lab import lab
+from tools.lab import lab, multi_output_checks
 from tools.lab.map_suite import feeds, guest, login, results
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, version
 
 TAG = 'v26.1221.9027'
 
@@ -26,7 +28,7 @@ class FakeGuest(guest.Guest):
 
 
 def attempt(tmp_path, run, red=None, broken=False, needs=None):
-    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5)
+    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], code='x@1')
     return guest.attempt(FakeGuest(tmp_path), check, broken)
 
 
@@ -79,6 +81,20 @@ def test_every_check_is_one_of_the_map_and_can_be_broken():
     keys = {row['key'] for row in json.loads((guest.ROOT / 'tools/lab/surface_map/release/checks.json').read_text())['checks']}
     assert found and all(c.red for c in found)
     assert {c.name for c in found} <= keys
+    model = json.loads((guest.ROOT / 'tools/lab/surface_map/model.json').read_text())
+    assert {i for c in found for i in c.interactions} <= {i['id'] for i in model['interactions']}
+
+
+def test_a_result_names_the_version_of_its_check_and_the_actions_it_shows(tmp_path, monkeypatch):
+    source = guest.ROOT / 'tools/lab/map_suite/checks/packages.py'
+    blob = subprocess.run(['git', 'hash-object', str(source)], capture_output=True, text=True, check=True).stdout.strip()
+    guest.choose('*', 'ubuntu-gnome-wayland', 'deb')
+    assert guest.CHECKS['package.identity'].code == 'tools/lab/map_suite/checks/packages.py@' + blob
+    monkeypatch.setattr(guest, 'CHECKS', {})
+    guest.guest_check('some.check', packages=['deb'], interactions=('cli.version',))(looked)
+    assert guest.CHECKS['some.check'].interactions == ['cli.version']
+    done = attempt(tmp_path, looked)
+    assert (done['code'], done['interactions'], done['checks']) == ('x@1', ['cli.version'], ['some.check'])
 
 
 def test_a_key_typed_on_the_nixos_console_arrives_as_it_is(monkeypatch, tmp_path):
@@ -123,3 +139,32 @@ def test_the_update_servers_check_leaves_no_folder_without_its_release(tmp_path,
     monkeypatch.setattr(feeds, 'published', unreachable)
     monkeypatch.setattr(feeds, 'BASE', tmp_path)
     assert feeds.main([TAG]) == 75 and not list(tmp_path.iterdir())
+
+
+def test_the_update_servers_check_names_its_version(tmp_path, monkeypatch, capsys):
+    for name, value in dict(BASE=tmp_path, published=lambda *_: (None, '0dddb5d091ae'), check=lambda servers: {}).items():
+        monkeypatch.setattr(feeds, name, value)
+    assert feeds.main([TAG]) == 0
+    done, = json.loads(next(tmp_path.glob('runs/*/results.json')).read_text())['results']
+    assert (done['result'], done['code']) == (PASSED, version(feeds.__file__))
+
+
+def test_a_result_of_a_two_monitor_guest_has_the_version_that_ran(tmp_path, monkeypatch, capsys):
+    (tmp_path / 'guest.json').write_text(json.dumps(dict(desktop='kubuntu-kde-wayland', profile='kubuntu', package='deb')))
+
+    def driver(command, **_):
+        folder = Path(command[command.index('--out') + 1])
+        folder.mkdir()
+        row = dict(recipe='monitors.menus', functional='passed', at='2026-12-22T00:00:00Z')
+        (folder / 'receipt.json').write_text(json.dumps(dict(interactions=[row])))
+        (folder / 'coverage.json').write_text(json.dumps(dict(entries=[row])))
+    monkeypatch.setattr(multi_output_checks.subprocess, 'run', driver)
+    monkeypatch.setattr(multi_output_checks.results, 'verdict', lambda *_: (PASSED, 'Fine.'))
+    monkeypatch.setattr(multi_output_checks.results, 'write', lambda *_: [])
+    args = argparse.Namespace(recipes='monitors.menus', red=False, catalog='c', build='b')
+    assert multi_output_checks.check(args, 'run', tmp_path) == 0
+    ran = recipe_version('monitors.menus')
+    monkeypatch.setattr(multi_output_checks.api, 'recipe_version', lambda name: 'a newer one')
+    multi_output_checks.collect(argparse.Namespace(recipes='monitors', issue=[], build='b', tag=TAG, output='x'), [tmp_path])
+    done, = json.loads((tmp_path / 'results/results.json').read_text())['results']
+    assert done['code'] == ran

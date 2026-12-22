@@ -53,7 +53,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
 from tools.lab.map_suite import guard, results  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, utc  # noqa: E402
 
 REPOSITORY = 'putgd/put.gd-desktop'
 HOME = Path.home().resolve()
@@ -583,7 +583,8 @@ def desktop_environment():
 # ------------------------------------------------------------------ one run
 
 class Run:
-    """RUN/run.json says what was asked; RUN/results.json holds one entry per finished recipe."""
+    """RUN/run.json says what was asked; RUN/results.json holds one entry per finished recipe. Its `code` names the
+    version of the recipe that gave it, which --resume may find changed."""
 
     def __init__(self, folder):
         self.folder = Path(folder)
@@ -714,8 +715,9 @@ def attempt(run, recipe, place, job):
     out.parent.mkdir(exist_ok=True)
     if out.exists():   # a run killed in the middle of this recipe
         out.rename(out.with_name(out.name + '.' + uuid.uuid4().hex[:6]))
-    started = time.time()
+    started, code = time.time(), {}
     try:
+        code = {'code': recipe_version(name)}   # now, not when the result is written: the file may change meanwhile
         with place.session(run) as (where, environment):
             command = ['python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
                        '--host', plan['host'], *where, '--scroll-into-view', '--package', plan['package'],
@@ -731,7 +733,7 @@ def attempt(run, recipe, place, job):
     except (OSError, subprocess.SubprocessError) as error:
         result, reason = COULDNT_RUN, 'the runner failed: ' + type(error).__name__
     issue = None if result == PASSED else results.known_issue(out, name)
-    return finished(recipe, result, reason, seconds=round(time.time() - started), evidence=out.name,
+    return finished(recipe, result, reason, seconds=round(time.time() - started), evidence=out.name, **code,
                     **({'issue': issue} if issue else {}))
 
 
