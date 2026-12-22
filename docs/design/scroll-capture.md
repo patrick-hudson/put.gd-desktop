@@ -415,10 +415,14 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     the same direction. A glow only makes edges fainter; something new (a tooltip, a link's
     address, a highlight) brings its own, in those rows or above them. This is judged per
     block of 8 by 8 pixels, with room for one new faint line across it.
+  - The edges must also be at least as strong in the fresh frame, all rows together. If they
+    are weaker, the glow is in the fresh frame and not in the placed one, and nothing is
+    taken. No earlier frame is asked: after auto-scroll has asked for more than was left of
+    the page, the tracker may not have one.
   - The first and last eight rows of the screen are not judged, because the glow is solid
     there and hides the page. Something that lies only in those rows can get into the image.
   - The rows show what the screen shows at the end: a last line that disappears leaves
-    blank space.
+    blank space, and at Done during the fade the lines have what is left of the glow.
   - Something new in a side margin is a scroll bar. Only its own columns are left alone.
   - A glow that starts a moment after the last movement (GTK on X11) comes and goes over
     rows that were clean, which looks like an animation, and rows with an animation are not
