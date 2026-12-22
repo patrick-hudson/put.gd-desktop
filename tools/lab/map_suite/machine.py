@@ -109,7 +109,8 @@ class Machine:
                     raise CouldntRun('put.gd could not be installed in the virtual machine')
         self.profiles = nightly_desktop_guest.prepare(run, dict(row, package=kind), out)
         self.guest = guest.Guest(run, dict(row, package=kind), self.plan['tag'], out, self.held)
-        self.guest.ssh('sudo -n ' + READERS[self.guest.package_manager], timeout=600)
+        # Without them those checks say so themselves.
+        self.guest.ssh('sudo -n ' + READERS.get(self.guest.package_manager, 'true'), timeout=600, check=False)
         self.guest.root('modprobe uinput; chmod 666 /dev/uinput')   # some checks have a mouse and a keyboard of their own
         folder = lab.ssh(run, 'mkdir -p "$HOME/putgd-lab/mcp"; cd "$HOME/putgd-lab/mcp"; pwd').strip()
         version = int(lab.ssh(run, 'python3 -c "import sys; print(\'%d%d\' % sys.version_info[:2])"'))
