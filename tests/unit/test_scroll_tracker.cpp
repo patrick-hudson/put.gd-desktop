@@ -2698,19 +2698,24 @@ void testBoxedSnap() {
   }
 }
 
-// #3036: a loaded desktop drew 80 px of the 166 the wheel had asked for. The
-// frame was taken as still and became the reference two rows from where it
-// was placed, so the picture lost those rows.
-void testLateStep() {
-  // The columns are where the ruler page has them: closer together, fewer of
-  // them change, and the step looks boxed.
-  Buf page = numberedRows(28, 1200);
+// The columns are where the ruler page has them: closer together, fewer of
+// them change, and a step looks boxed.
+Buf rulerRows(int height) {
+  Buf page = numberedRows(28, height);
   for (int y = 0; y < page.h; ++y) {
     auto* row = page.px.data() + y * page.w * 4;
     std::memmove(row + 324 * 4, row + 360 * 4, 560 * 4);
     std::memmove(row + 884 * 4, row + 965 * 4, 304 * 4);
     for (int x = 1188; x < page.w; ++x) std::memcpy(row + x * 4, row, 4);
   }
+  return page;
+}
+
+// #3036: a loaded desktop drew 80 px of the 166 the wheel had asked for. The
+// frame was taken as still and became the reference two rows from where it
+// was placed, so the picture lost those rows.
+void testLateStep() {
+  const Buf page = rulerRows(1200);
   for (TrackerHint hint : {TrackerHint{true, 166, 62}, TrackerHint{true, 240, 90}}) {
     MemoryCanvas canvas(page.w);
     ScrollTracker tracker(canvas);
@@ -2763,6 +2768,87 @@ void testLateStep() {
     check("step that could be another is not placed",
           tracker.addFrame(cropFrame(same, 160, 800).view(), hint).status != TrackStatus::Placed);
   }
+}
+
+// #3071: the frames of a loaded desktop came so far apart that the wheel step
+// was called over. The page still moved, the hint said 0, and the frame was
+// taken as still: the picture lost those rows.
+void testStepAfterTheWheel() {
+  const Buf page = rulerRows(2400);
+  const TrackerHint over{true, 0, 4};
+  // Where the page starts, how far it has come, and what is still to come. In
+  // the last three a shorter wrong step is accepted as well; it agrees in only
+  // a part of the picture.
+  const int steps[][3] = {{0, 49, 80}, {161, 140, 80}, {46, 49, 240}, {690, 49, 240}, {897, 140, 240}, {943, 140, 240}};
+  for (const auto& [start, moved, rest] : steps) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, start, 800).view());
+    check("page is on its way", tracker.addFrame(cropFrame(page, start + moved, 800).view(), {true, moved, 20}).position == moved);
+    check("step after the wheel placed",
+          tracker.addFrame(cropFrame(page, start + moved + rest, 800).view(), over).position == moved + rest);
+    check("page at rest adds nothing",
+          tracker.addFrame(cropFrame(page, start + moved + rest, 800).view(), over).status == TrackStatus::NoMovement);
+    const auto totals = tracker.finish();
+    check("step after the wheel keeps every row",
+          canvas.image(totals.top, totals.bottom) == cropFrame(page, start, 800 + moved + rest).px);
+  }
+
+  // Not once the page has been seen at rest, and not further than a wheel
+  // step of auto-scroll goes (40% of the frame).
+  for (bool rested : {true, false}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, 0, 800).view());
+    tracker.addFrame(cropFrame(page, 49, 800).view(), {true, 49, 20});
+    if (rested) tracker.addFrame(cropFrame(page, 49, 800).view(), over);
+    const int jump = rested ? 80 : 400;
+    check(rested ? "no step from rest without the wheel" : "no jump past a wheel step",
+          tracker.addFrame(cropFrame(page, 49 + jump, 800).view(), over).position == 49);
+  }
+
+  // A box in the page scrolls on by itself right after the page moved, with
+  // the page above it, below it, or on both sides of it.
+  struct Box { int left, right, top, bottom; };
+  for (const Box& box : {Box{40, 1240, 340, 2400}, Box{40, 1240, 0, 700}, Box{320, 960, 0, 2400}}) {
+    const auto shown = [&](int y, int scrolled) {
+      Buf frame = cropFrame(page, y, 800);
+      for (int r = std::max(0, box.top - y); r < std::min(800, box.bottom - y); ++r)
+        std::memcpy(frame.px.data() + 4 * (r * frame.w + box.left),
+                    page.px.data() + 4 * ((r + y + 600 + scrolled) * page.w + box.left), size_t(box.right - box.left) * 4);
+      return frame;
+    };
+    for (int scrolled : {80, 160, 240}) {
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(shown(0, 0).view());
+      check("page moves with its box", tracker.addFrame(shown(140, 0).view(), {true, 140, 50}).position == 140);
+      check("box that scrolls on is not the page", tracker.addFrame(shown(140, scrolled).view(), over).position == 140);
+    }
+  }
+
+  // Rows that are the same again every 160 px, and a short step while something
+  // changes in place. The longer step that fits by the repeat is never taken:
+  // the short one disagrees in one place, not all over the picture.
+  Buf same = page;
+  for (int y = 160; y < same.h; ++y)
+    std::memcpy(same.px.data() + y * same.w * 4, same.px.data() + (y - 160) * same.w * 4, same.w * 4);
+  const int places[][4] = {{600, 410, 2, 20}, {900, 700, 60, 24}, {40, 760, 48, 40}, {324, 0, 560, 40}, {700, 600, 300, 160}};
+  for (const auto& [x, y, width, height] : places)
+    for (int rest : {40, 80, 120}) {
+      const auto shown = [&](int at, int value) {
+        Buf frame = cropFrame(same, at, 800);
+        for (int r = y; r < y + height; ++r) std::memset(frame.px.data() + 4 * (r * frame.w + x), value, size_t(width) * 4);
+        return frame;
+      };
+      MemoryCanvas canvas(same.w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(shown(0, 20).view());
+      const long long before = tracker.addFrame(shown(49, 120).view(), {true, 49, 20}).position;
+      const auto r = tracker.addFrame(shown(49 + rest, 230).view(), over);
+      check("a change in place does not free a longer step",
+            before == 49 && (r.position == 49 || r.position == 49 + rest));
+    }
 }
 
 // #2652: a repeating inner pane won at +426 or +393. Even a +400
@@ -5657,6 +5743,7 @@ void testSnapping() {
   testSplitSnap();
   testBoxedSnap();
   testLateStep();
+  testStepAfterTheWheel();
   testPaneMargins();
   testPanelOverlap();
   testPaneGutters();
