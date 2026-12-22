@@ -116,15 +116,18 @@ class Scroll:
     def unlike(self, picture, shown):
         """Where a capture of the whole page differs from what the desktop showed of it, a band at a time.
 
-        Only the middle of each screen is compared: what is pinned to the top or the bottom is there once.
+        Only the middle of each screen is compared, and the ends of the page: what is pinned to the top or the bottom is there once.
         """
         from PIL import ImageChops
         scale, height = self.state()["dpr"], self.spec["height"]
         whole, wrong = round((max(shown) + height) * scale), []
         if picture.height != whole:
             wrong.append(f"it is {picture.height} px tall instead of {whole}")
+        if picture.width != shown[max(shown)].width:
+            wrong.append(f"it is {picture.width} px wide instead of {shown[max(shown)].width}")
         for y, screen in sorted(shown.items()):
-            for top in range(round(screen.height * .32), round(screen.height * .68), 24):
+            for top in range(0 if y == min(shown) else round(screen.height * .32),
+                             screen.height - 23 if y == max(shown) else round(screen.height * .68), 24):
                 at = (0, round(y * scale) + top, screen.width, round(y * scale) + top + 24)
                 far = ImageChops.difference(picture.crop(at), screen.crop((0, top, screen.width, top + 24))).convert("L")
                 off = sum(far.histogram()[64:])
@@ -202,7 +205,7 @@ if command:
  if app=='firefox':(folder/'user.js').write_text(PREFS)
 print(json.dumps({'app':app,'command':command,'folder':str(folder)}))
 '''.replace("ANY", repr(app == "any")).replace("APP", repr(app)).replace("ROOT", repr(self.scope.root))
-            .replace("TOKEN", repr(self.scope.token[:8])).replace("PREFS", repr(FIREFOX)))
+            .replace("TOKEN", repr(f"{self.scope.token[:8]}-{self.shown}")).replace("PREFS", repr(FIREFOX)))
         if not folder["command"]:
             raise RecipeBlocked(app + " is not installed on this desktop" if app != "any" else "there is no browser on this desktop")
         self.app = app = folder["app"]

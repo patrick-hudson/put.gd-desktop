@@ -211,8 +211,10 @@ def score(image, layout, *, height, start=0, slack=0, pixels=True, ignore=None):
     if box := difference.getbbox():
         result.problems.append(f"something else is painted at {box[0]},{box[1]} to {box[2]},{box[3]} px")
     grey, blank = image.convert("L"), []
-    for row in range(result.first + 1, result.last):
+    for row in range(result.first, result.last + 1):
         y = header + row * layout.row - start
+        if y < header or y + layout.row > image.height - footer:   # cut off at the end of the picture
+            continue
         label = grey.crop((round(layout.row * .4), round(y), round(layout.code_x), round(y + layout.row)))
         if label.getextrema()[0] > 130:
             blank.append(row)
