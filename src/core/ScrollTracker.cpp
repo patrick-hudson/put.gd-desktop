@@ -1591,6 +1591,7 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   //    layer that holds the most columns; ties go to the larger area.
   std::vector<int> held(size_t(layers), 0);
   std::vector<double> area(static_cast<size_t>(layers), 0.0), extent(static_cast<size_t>(layers));
+  std::vector<uint8_t> spans(size_t(layers) * size_t(B), 0);  // per layer and column: over a quarter of its height
   for (int i : ok) area[size_t(layerOf[size_t(i)])] = std::max(area[size_t(layerOf[size_t(i)])], cands[size_t(i)].area);
   for (int k = 0; k < B; ++k) {
     std::fill(extent.begin(), extent.end(), 0.0);
@@ -1621,6 +1622,7 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       double& e = extent[size_t(layerOf[size_t(i)])];
       e = std::max(e, share >= 0.25 ? share : 0.0);
     }
+    for (int l = 0; l < layers; ++l) spans[size_t(l) * size_t(B) + size_t(k)] = extent[size_t(l)] > 0;
     const double most = *std::max_element(extent.begin(), extent.end());
     if (most > 0)
       for (int l = 0; l < layers; ++l) held[size_t(l)] += extent[size_t(l)] >= most;
@@ -1650,6 +1652,47 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       ++count;
     }
     if (count == 1 && !columnsNear) page = consistent;
+  }
+  // Something that sticks stops short of the page's step in the frame in which
+  // it reaches its place. So a layer that moved further the same way is the
+  // page, where it is the wider one and the layer taken does not span most of
+  // its columns too (a header is in them, but only a little of their height;
+  // a page around or beside an inner box spans them). A header and side bars
+  // run the whole height, so they can hold more columns than an article with
+  // a blank stretch, and their step may lie nearer to the last one (MDN: 11
+  // columns against 10, #2819).
+  if (layers > 1) {
+    const auto top = [&](int l) {
+      int t = -1;
+      for (int i : ok)
+        if (layerOf[size_t(i)] == l && (t < 0 || cands[size_t(i)].cells > cands[size_t(t)].cells)) t = i;
+      return t;
+    };
+    const auto movedTiles = [&](const Candidate& c, int k) {
+      int n = 0;
+      for (size_t t = size_t(k); t < c.moving.size(); t += size_t(B)) n += c.moving[t] == 1;
+      return n;
+    };
+    const Candidate& taken = cands[size_t(top(page))];
+    int further = -1;
+    for (int l = 0; l < layers; ++l) {
+      // Content that repeats fits at several offsets: all must be further.
+      if (l == page || taken.d == 0 || std::any_of(ok.begin(), ok.end(), [&](int i) {
+            const int d = cands[size_t(i)].d;
+            return layerOf[size_t(i)] == l && ((d > 0) != (taken.d > 0) || std::abs(d) <= std::abs(taken.d));
+          }))
+        continue;
+      const Candidate& c = cands[size_t(top(l))];
+      int wider = 0, columns = 0, shared = 0;
+      for (int k = 0; k < B; ++k) {
+        const int moved = movedTiles(c, k), takenMoved = movedTiles(taken, k);
+        wider += (moved > takenMoved) - (takenMoved > moved);
+        columns += moved > 1;
+        shared += moved > 1 && spans[size_t(page) * size_t(B) + size_t(k)];
+      }
+      if (wider > 0 && 2 * shared < columns && (further < 0 || area[size_t(l)] > area[size_t(further)])) further = l;
+    }
+    if (further >= 0) page = further;
   }
   // The page's layer must explain the frame: tiles that neither move with
   // any layer found nor stood still (a page further away than the frame is

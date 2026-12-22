@@ -3406,6 +3406,84 @@ void drawSparseText(uint8_t* dst, int w, int ry, int yTop, int xStart, int xEnd,
   }
 }
 
+// Lines of sparse text over [x0, x1), one every `pitch` rows, none in rows blank0 to blank1.
+void drawLines(Buf& page, int x0, int x1, int y0, int y1, int pitch, int blank0, int blank1, uint32_t seed) {
+  for (int y = y0; y < y1; ++y) {
+    const int line = (y - y0) / pitch, ly = (y - y0) % pitch;
+    if (ly >= 14 || (y >= blank0 && y < blank1)) continue;
+    drawSparseText(&page.px[size_t(y) * size_t(page.w) * 4], page.w, ly / 2, 0, x0, x1,
+                   seed ^ (uint32_t(line + 1) * 2654435761u), 40, 30, 20);
+  }
+}
+
+// An article between two side bars, all of them under a header (#2819, MDN):
+// above row 90 everything moves with the page, then the header and the bars
+// have reached their place and only the article goes on. In the frame between
+// they move by less than the article, over more of the height, because the
+// article shows little below its first lines.
+void testBarsReachTheirPlace() {
+  constexpr int w = 1500, h = 860, stick = 90, left = 338, right = 1140;
+  Buf page{w, 2400, std::vector<uint8_t>(size_t(w) * 2400 * 4, 255)};
+  drawLines(page, 60, 460, 40, 80, 26, 0, 0, 7u);             // a line above the header
+  drawLines(page, 60, 1130, 98, 124, 26, 0, 0, 5u);           // the header
+  drawLines(page, 60, 220, 135, 2400, 40, 0, 0, 11u);         // left bar
+  drawLines(page, 1190, 1310, 135, 520, 32, 0, 0, 13u);       // right bar
+  drawLines(page, 370, 820, 140, 2400, 26, 480, 890, 17u);    // the article's left part
+  drawLines(page, 820, 1130, 270, 2400, 26, 410, 1000, 19u);  // and its right part
+  const auto frame = [&](int y) {
+    Buf f = cropFrame(page, y, h);
+    if (y <= stick) return f;
+    for (int r = 0; r < h; ++r) {
+      uint8_t* dst = &f.px[size_t(r) * w * 4];
+      const uint8_t* fixed = &page.px[size_t(stick + r) * w * 4];
+      std::memcpy(dst, fixed, size_t(r < 40 ? w : left) * 4);
+      std::memcpy(dst + right * 4, fixed + right * 4, size_t(w - right) * 4);
+    }
+    return f;
+  };
+  // Where the page stood in frames of real captures: after a fast step, after
+  // a slow one whose pace the bars' shorter step happens to keep, and in one
+  // where the bars stop almost at once.
+  const std::vector<std::vector<int>> captures = {
+      {0, 28, 75, 102, 111, 124, 135, 138, 151, 174, 201, 230, 268},
+      {0, 13, 45, 60, 72, 96, 113, 129, 137, 139, 145, 153, 180, 214},
+      {0, 14, 40, 70, 98, 138, 159, 192, 217, 243, 274},
+      {0, 19, 76, 102, 120, 134, 146, 171, 195, 224, 250}};
+  for (const std::vector<int>& at : captures) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    int followed = 0;
+    for (size_t i = 0; i < at.size(); ++i)
+      followed += tracker.addFrame(frame(at[i]).view(), {}, long(i) * 27).position == at[i];
+    check("the page is followed while its header and side bars reach their place", followed == int(at.size()));
+    check("nothing is missing from it", tracker.finish().bottom == at.back() + h);
+  }
+}
+
+// A box as wide as the article scrolls on by itself while the page moves the
+// same way: the page shows above it, and below it where it ends inside the
+// frame, so the page is followed.
+void testBoxScrollsOnInAMovingPage(int top) {
+  constexpr int w = 1200, h = 720, boxH = 420, left = 100, right = 1100;
+  Buf page{w, 2000, std::vector<uint8_t>(size_t(w) * 2000 * 4, 255)};
+  drawLines(page, left, right, 20, 2000, 26, 0, 0, 23u);
+  Buf inside{w, 2400, std::vector<uint8_t>(size_t(w) * 2400 * 4, 244)};
+  drawLines(inside, left + 8, right - 8, 0, 2400, 26, 0, 0, 29u);
+  MemoryCanvas canvas(w);
+  ScrollTracker tracker(canvas);
+  int y = 0, scrolled = 0, followed = 0, frames = 0;
+  for (int i = 0; i < 5; ++i) {
+    if (i) y += 20, scrolled += i >= 4 ? 14 : 0;
+    Buf f = cropFrame(page, y, h);
+    for (int r = 0; r < std::min(boxH, h - top + y); ++r)
+      std::memcpy(&f.px[(size_t(top - y + r) * w + left) * 4], &inside.px[(size_t(scrolled + r) * w + left) * 4],
+                  size_t(right - left) * 4);
+    followed += tracker.addFrame(f.view(), {}, long(i) * 27).position == y;
+    ++frames;
+  }
+  check("a box that scrolls on inside a moving page is not taken for the page", followed == frames);
+}
+
 // Wide alternating-stripe pages (#2705 Qt ruler 992x590, #2704 Chromium dark
 // log 1224x771): >50% of the width is empty horizontal bands whose vertical
 // contrast exceeds bandTexture and cellTexture. At an out-of-phase shift, the
@@ -5467,6 +5545,9 @@ void testPointerAndRedraw() {
 }
 
 void testSidebars() {
+  testBarsReachTheirPlace();
+  testBoxScrollsOnInAMovingPage(150);
+  testBoxScrollsOnInAMovingPage(380);
   testChatHighlight(true);
   testChatHighlight(false);
   testSidebarMarkerAndBarcodeBoundary();
