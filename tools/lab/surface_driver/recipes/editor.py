@@ -454,6 +454,7 @@ def redact(ctx):
         _marks_in_picture(ctx, op, 'redaction')
         ctx.keys('Ctrl+Z')
         _draw(ctx, op, key='X')
+        _marks_in_picture(ctx, op, 'redaction with the key X')
 
 
 def _select_instead(ctx):
