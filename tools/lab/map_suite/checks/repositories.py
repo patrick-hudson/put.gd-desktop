@@ -1,10 +1,11 @@
 """put.gd's own repository, as apt, dnf, Settings and the desktop's updater use it."""
+import difflib
 import json
 import re
 import time
 
 from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, check_now, install_file, installed, manager, packaged, ready_to_use, refresh, start,
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, check_now, install_file, installed, letters, manager, packaged, ready_to_use, refresh, start,
                                      with_companion)
 from tools.lab.map_suite.checks.packages import lost_row, repository_upgrade
 from tools.lab.map_suite.guest import guest_check
@@ -132,14 +133,16 @@ def copied_commands(g, picture):
     g.ask('clipboard', text='nothing yet')
     button = 'Copy the commands that move to the other channel'
     g.scroll_to('put.gd', button)
-    g.frame(picture)
-    shown = g.ask('window', title='put.gd')
+    place = g.ask('spot', title='put.gd', name=button)
+    below = g.ask('spot', title='put.gd', name='How switching channels works')
+    shown = g.read(picture, (place['x'] - 640, place['y'] - 18, place['x'] - 38, below['y'] - 14))
     g.click('put.gd', button)
     time.sleep(1)
     copied = g.ask('clipboard')
     g.keep(picture, dict(shown=shown, copied=copied))
     g.expect(copied != 'nothing yet', 'Copy put nothing on the clipboard')
-    g.expect(copied in shown, 'Copy gives other commands than Settings shows')
+    # A letter misread from the picture is allowed; "nightly" for "stable" is far more than that.
+    g.expect(difflib.SequenceMatcher(None, letters(copied), letters(shown)).ratio() > .97, 'Copy gives other commands than Settings shows')
     return copied.splitlines()
 
 

@@ -190,11 +190,15 @@ def check_now(g, sentence):
         g.expect(time.monotonic() < end, 'Check now did not check')
         time.sleep(1)
     time.sleep(1)
-    words = g.ask('window', title='put.gd')
-    line = next((text for text in words if sentence in text), None)
-    g.frame('checked')
-    g.expect(line, 'Settings does not say "%s"' % sentence)
+    button = g.ask('spot', title='put.gd', name='Check now')
+    line = g.read('checked', (button['x'] - 622, button['y'] - 15, button['x'] - 60, button['y'] + 28))
+    g.expect(letters(sentence) in letters(line), 'Settings says "%s", not "%s"' % (' '.join(line.split()), sentence))
     return dict(status=status, line=line)
+
+
+def letters(text):
+    """TEXT as far as a picture of it can be read for sure: no spaces, line ends or punctuation."""
+    return re.sub(r'\W', '', text).lower()
 
 
 def same_as_screen(g, path, box, screen, name, what):
