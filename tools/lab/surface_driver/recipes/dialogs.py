@@ -172,7 +172,10 @@ def _input(ctx, backend, path, mode, inspect):
         ctx.click('class:QLineEdit', window='putgdFileDialog')
         ctx.keys('Ctrl+A')
     else:
-        ctx.keys(*settings['location_keys'])
+        # KDE's chooser opens with the cursor in its Name field, which takes a whole path. Its location
+        # bar only goes to the file's folder on Return.
+        if mode not in settings.get('name_field_modes', ()):
+            ctx.keys(*settings['location_keys'])
         # SaveFile selects only the old basename; replace the extension too.
         ctx.keys('Ctrl+A')
         if mode == 'save' and settings.get('save_name_button'):
