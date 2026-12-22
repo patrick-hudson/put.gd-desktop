@@ -4463,7 +4463,11 @@ void SettingsWindow::drainSaves(){
   auto op=saveQueue_.takeAt(i);i=0;
   if(!meetsPreconditions(op))continue;
   const auto doc=applyOperation(acceptedDocument(),op);
-  if(doc==acceptedDocument()){clearDavProblems(op);operationSettled(op);continue;}
+  if(doc==acceptedDocument()){
+   // A whole destination may have left a refused field out, whose message stays.
+   if(!op.values.contains(QString())&&!op.values.contains("settings"))clearDavProblems(op);
+   operationSettled(op);continue;
+  }
   saving_=true;sending_=op;emit viewStateChanged();
   // A restored checkpoint's base with this operation as it is sent now; it replaces the base once
   // the save is accepted (#1735).
@@ -4487,10 +4491,10 @@ void SettingsWindow::settleSaveWaiters(const Error& error){
  for(auto& waiter:waiters)if(waiter)waiter(error);
 }
 // #1872: a Nextcloud or WebDAV field saved now, or back at its saved value, loses its earlier refusal; the plain
-// HTTP switch clears the addresses it was saved with. A field left out of the save because it was refused keeps its own.
+// HTTP switch clears the addresses it was saved with.
 void SettingsWindow::clearDavProblems(const SaveOperation& op){
  if(!dav_||op.id!=profileId_->text())return;
- for(auto it=op.values.cbegin();it!=op.values.cend();++it)if(it.key().isEmpty()||it.key()=="settings"){if(op.stripped.isEmpty())dav_->showProblem({},{});}else if(it.key().startsWith("settings/")){const auto field=it.key().mid(9);dav_->showProblem(field,{});if(field=="allowInsecureHttp")for(const auto* other:{"server","address","linkBase"})dav_->showProblem(other,{});}
+ for(auto it=op.values.cbegin();it!=op.values.cend();++it)if(it.key().isEmpty()||it.key()=="settings")dav_->showProblem({},{});else if(it.key().startsWith("settings/")){const auto field=it.key().mid(9);dav_->showProblem(field,{});if(field=="allowInsecureHttp")for(const auto* other:{"server","address","linkBase"})dav_->showProblem(other,{});}
 }
 // What an operation's end, accepted or with nothing to send, settles beyond the accepted document.
 void SettingsWindow::operationSettled(const SaveOperation& op){
