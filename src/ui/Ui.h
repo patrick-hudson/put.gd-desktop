@@ -512,6 +512,8 @@ void alignFormValue(QLabel* caption,QLabel* value);
 void role(QWidget*,const char*);
 QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions = {});
 void feedback(QLabel*,const QString&,bool error=false);
+// Has a screen reader say text now. Linux ignores QAccessible::Alert, and Qt before 6.8 has nothing else (#2956).
+void announce(QWidget* source,const QString& text);
 void success(QLabel*,const QString&);
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent);
 // The same help dialog without a button (a menu entry opens it).

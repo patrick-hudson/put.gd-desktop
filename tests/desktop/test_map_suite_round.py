@@ -350,22 +350,31 @@ class Machines(unittest.TestCase):
 class Stopping(unittest.TestCase):
     def worker(self, folder, **job):
         read, write = os.pipe()
-        self.addCleanup(lambda: os.close(write) if not self.closed else None)
-        self.closed, self.write = False, write
+        lines, self.write, others = os.fdopen(read), os.fdopen(write, 'wb', buffering=0), set(threading.enumerate())
         with mock.patch.object(suite, 'BASE', Path(folder)), mock.patch.object(rounds.guard, 'machine', return_value='k72'):
-            return rounds.Worker(dict(round='r', seconds=3600, hours=3, wait=1, **job), os.fdopen(read))
+            worker = rounds.Worker(dict(round='r', seconds=3600, hours=3, wait=1, **job), lines)
+        self.addCleanup(self.end, worker, lines, self.write, set(threading.enumerate()) - others)
+        return worker
+
+    def end(self, worker, lines, write, threads):
+        """No thread outlives its test: one that does can take a signal that a later test sends to itself."""
+        write.close()
+        worker.stopped.set()
+        for thread in threads:
+            thread.join(5)
+        self.assertFalse([thread for thread in threads if thread.is_alive()])
+        lines.close()
 
     def test_a_worker_stops_when_told_and_when_the_round_is_gone(self):
         with tempfile.TemporaryDirectory() as folder:
             worker = self.worker(folder)
-            os.write(self.write, b'\n')
+            self.write.write(b'\n')
             self.assertFalse(worker.stopped.wait(.3))
-            os.write(self.write, b'Tier 1 is running\n')
+            self.write.write(b'Tier 1 is running\n')
             self.assertTrue(worker.stopped.wait(5))
             self.assertEqual(worker.why, 'Tier 1 is running')
             worker = self.worker(folder)
-            os.close(self.write)
-            self.closed = True
+            self.write.close()
             self.assertTrue(worker.stopped.wait(5))
 
     def test_a_check_without_a_failure_of_its_version_is_marked_for_one(self):

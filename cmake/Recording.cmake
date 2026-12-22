@@ -87,6 +87,11 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       target_link_libraries(test_recording_storage PRIVATE putgd_record_session Qt6::Test)
       add_test(NAME recording_storage_integration COMMAND test_recording_storage)
       set_tests_properties(recording_storage_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 90)
+      # #2922: a screen-cast buffer marked as empty never becomes a scrolling capture's frame.
+      add_executable(test_frame_tap tests/unit/test_frame_tap.cpp)
+      target_link_libraries(test_frame_tap PRIVATE putgd_record_session Qt6::Test)
+      add_test(NAME frame_tap_contract COMMAND test_frame_tap)
+      set_tests_properties(frame_tap_contract PROPERTIES TIMEOUT 60)
       # #86, #1635: exported masks and cut-audio exclusion privacy checks.
       add_executable(test_export_av_sync tests/unit/test_export_av_sync.cpp)
       target_link_libraries(test_export_av_sync PRIVATE putgd_record_export Qt6::Test)

@@ -82,6 +82,20 @@ def test_what_the_next_stable_leaves_out_keeps_the_last_stables_result_marked_ol
     assert (cell['older']['builds'][0][0], cell['visualBuilds']) == (TAG, [('v26.1030.2516-nightly', '2026-10-30')])
 
 
+def test_a_pass_from_before_the_title_named_more_is_only_a_part():
+    model = {**MODEL, 'interactions': [{**i, 'titleSince': '2026-12-22'} if i['id'] == THEME else i for i in MODEL['interactions']]}
+    entries = [october(iid, desktop, result) for iid in (THEME, OTHER) for desktop, result in ((MINT, 'passed'), (FEDORA, 'blocked'))]
+    summary = surface_map.summarise(model, entries, [release((THEME, MINT, 'passed'))])
+    assert (summary[THEME]['desktops'][MINT]['functional'], summary[THEME]['desktops'][MINT]['older']['functional']) == ('partial', 'partial')
+    assert summary[THEME]['desktops'][FEDORA]['functional'] == 'blocked' and summary[OTHER]['desktops'][MINT]['functional'] == 'passed'
+    # Something passed here, so it isn't blocked as a whole.
+    assert surface_map.summarise(model, entries)[THEME]['functional'] == 'partial'
+    # A failure stays one, and a pass since then counts in full.
+    assert surface_map.summarise(model, entries, [release((THEME, MINT, 'failed'))])[THEME]['desktops'][MINT]['functional'] == 'failed'
+    later = surface_map.summarise(model, entries, [release((THEME, MINT, 'passed'), at='2026-12-22T09:00:00Z')])
+    assert later[THEME]['desktops'][MINT]['functional'] == 'passed'
+
+
 def test_an_old_result_names_every_build_behind_it():
     entries = [october(THEME, MINT, 'passed'), surface_map.make_entry(
         THEME, MINT, 'deb', 'failed', at='2026-10-29T00:00:00Z', build='b5613bfc3a6c', host='boat', placement='boat')]

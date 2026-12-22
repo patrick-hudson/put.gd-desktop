@@ -1296,7 +1296,11 @@ other tool active it does not. The user's side is in the
       PASS, PASSPHRASE, CREDENTIAL(S), DSN or APIKEY, or API, ACCESS, SECRET, PRIVATE, SIGNING,
       ENCRYPTION, MASTER, ACCOUNT or APP before KEY, CLIENT or APP before SECRET, or AUTH before
       TOKEN, or AUTHORIZATION, unless its last part names a setting about the secret (TTL, LENGTH,
-      MIN, MAX, TIMEOUT, FILE, PATH, URL and the like) or a part is PUBLIC or PUBLISHABLE. In one
+      MIN, MAX, TIMEOUT, FILE, PATH, URL and the like) or a part is PUBLIC or PUBLISHABLE. Small type
+      can read a letter of the name as a capital (`wifi_pasSword`, #2957), so parts that spell token,
+      secret, password, passwd, passphrase or credential together are that word, and so are the parts
+      between two separators that spell a short one (`api_kEy`). In those long words `0`, `1` and `5`
+      stand for `o`, `l` and `s` (`API_T0KEN`). In one
       word (`DB_PASSWORD=…`, JSON, CSV or a query string) the word is covered; with the value in
       the next word (`password:` `…`, or a lone `=`) only the value, and only when it ends the
       segment. Authorization's scheme word (Bearer, Basic) stays visible. A value is no secret when
@@ -1967,6 +1971,28 @@ other tool active it does not. The user's side is in the
     matches either holds a comma or a semicolon (a literal check, with no CSV parsing; for any kind
     but email) or, for a card or phone, belongs to a key match. Both apply together, so a phone
     between a glued address and a key keeps its middle.
+  - In small type an address can lose its last dot inside the word (`petra@mailexample`), or have its
+    `@` read as `(@` (#2954): 28 and 23 of 3,300 made-up addresses in inbox lists, 10 to 15 px.
+    `name@word` counts as an address when the word ends in `com` (but not `telecom` or `intercom`),
+    `org`, `edu`, `gov`, `couk`, `example` or `invalid` after at least three characters, or in `net`
+    when the name has a dot. A
+    shorter ending (`net`, `de`, `io`, `eu` and others) counts only with two whole addresses in the
+    same column, at most seven line heights away; systemd units and image files are no addresses here.
+    A shell prompt never counts: the word after it starts with `~`, `:` or `/`, or one of the next
+    three words close by is `%`, `$`, `#`, `>`, `❯` or `➜`. Neither do `git@…`, `react@canary` or
+    `root@web01`. A host whose name ends that way (`root@intranet`) can be covered in a list beside
+    addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` leaves calls such as
+    `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
+    repairs. An address broken into several words can still be missed in part (#2921).
+  - The rows of a mail list all end at the same right edge, like wrapped text (#2964). A time at the
+    end of a line (`14:56`, `2:56 PM`, `2:56 p.m.`) is never the start of an address that goes on in the
+    next line. After a date, an English weekday or a number of up to four digits in a column of its own,
+    the shared right edge doesn't join the lines. An address that wraps at one of its own marks
+    (`jan` / `@example.com`) still joins there.
+  - In a web server's log line, the status and size right after the request
+    (`"GET / HTTP/1.1" 200 39653`) are not a phone number (#2955). They have to be two bare numbers
+    on one line, close to the request, and the request has to show its method or its closing quote. The two read as
+    one number (`20039653`), or together with the status of a nearby row, are no phone number either.
   - Known limits of these rules (#1939):
     - A card number whose matched text has spaces (a wrap can join two words without one) with more
       than one short group, a one-digit group, or a
@@ -2092,11 +2118,36 @@ other tool active it does not. The user's side is in the
       includes the joining newline; a hit inside one line is found in that line, once. A use of
       the break that is not part of the match, such as `foo(?=\nbar)`, matches the pair but adds no
       mark. So `quick\sredact` matches across a
-      wrapped line, a literal space does not, and nothing spans three lines. Each subject is
+      wrapped line, a literal space does not, and nothing spans three lines. A line in which
+      recognition split a dotted name is one more subject, described in the next item. Each subject is
       searched once, from its start, as global matching does. Examples: `\bJIRA-\d+\b` and
       `(?i)\b[a-z0-9-]+\.corp\.example\b`. A hit marks every word box it touches. An empty hit
       marks nothing. A pattern that matches everything (`.+`) is allowed, and the result says
       how many marks it added.
+    - **A name split at a dot (#2941).** PaddleOCR can read `node17.corp.invalid` as
+      `node17.corp. invalid`, most often in a monospaced font: 44 of 1,452 made-up hostnames in 11
+      fonts from 11 to 24 px. Each line with such a gap is also a subject with its gaps closed. A gap
+      counts when it is at most 0.32 line heights wide (the widest false one measured was 0.29) and a
+      small letter or a digit follows the dot, so "Done. Next" is never joined. A real space in a
+      proportional font can be as narrow, so width alone doesn't decide. A hit in a closed line counts
+      only if it crosses a closed gap. At each gap it crosses, one of these has to hold:
+      - the text before the gap is a longer name already (`node17.corp.`), and not only a version
+        number;
+      - the text after it is one (`.wayne.example`, `lab.example.org`);
+      - the name is split again at its next dot (`node17. corp .invalid`);
+      - the pattern itself contains the whole word on one side (`printer\.lan`). Letters of its
+        syntax, such as a group's name or `[[:lower:]]`, don't count, and neither do words it must not
+        match.
+
+      So a pattern for any dotted name doesn't cover "ok. thanks". Hits that reach no closed gap are
+      left out in the pattern child, so they don't count toward its limit of 200,000 a pattern. Closed lines
+      come first, so a name found whole is one mark. With a pattern for each name, 1,298 of the 1,452
+      names were covered whole before and 1,342 after. The rest were misread or had lost the space
+      beside the name. A pattern that contains an ordinary word can still join a sentence end in
+      narrow type: `\.service` covers "validation. service". List words and the account's name already
+      allow a space and a dot between their parts. A shell prompt with a split host or login
+      (`user@node17.corp. invalid:~$`) is joined the same way before the login is looked for. Copy
+      text still copies the space.
     - **Limits and the save-time check.** Up to 200 words and up to 50 patterns. A word is 1 to
       100 code points after trimming. A pattern is up to 500 code points as written: it is not
       trimmed when it runs, so its spaces can matter, and trimming only decides whether it is
@@ -2115,7 +2166,8 @@ other tool active it does not. The user's side is in the
       and the editor kills it at the deadline (2 s by default, counted from the start of the
       matching worker, which includes the account lookup's wait). The editor is already
       `putgd-ui`, so no new binary or package change is needed. The child gets the subject
-      texts, the line-break offsets of the pair subjects and the patterns as JSON on stdin and
+      texts, the offsets of the line breaks in the pair subjects and of the closed gaps in the
+      closed lines, and the patterns as JSON on stdin and
       writes one line per pattern as each ends: the pattern's index, whether it finished, and
       (subject, start, length) ranges. Word ownership and the one-match-per-word rule stay in
       the editor. Patterns that finished, the saved words and every other category still land. A
@@ -2276,10 +2328,11 @@ other tool active it does not. The user's side is in the
     Recall wins over that precision. One invocation is one undo step. The result says "Added 3
     suggested redactions" or "No matches found. Check the image manually.", with a line for each
     skipped pattern. When recognition or matching stopped at its limit, it says "No matches found in
-    the part that was checked." in place of the second, and always adds "This picture is large, so
-    Quick redact stopped before checking every line. Check the whole picture by hand." (#2880). Wide
-    lines are read first, so the lines left out can be anywhere. There is no "safe" verdict
-    and no upload confirmation.
+    the part that was checked." in place of the second, and always adds "Quick redact stopped before
+    checking every line. Check the whole picture by hand." (#2880). It doesn't give a reason: a large
+    picture full of small text can run out of time, and so can an ordinary one on a slow or busy
+    computer. Wide lines are read first, so the lines left out can be anywhere. There is no "safe"
+    verdict and no upload confirmation.
   - **Each mark remembers why it was added.** A mark Quick redact adds carries its category
     (`name`, `list`, `email`, and so on), never the recognized text, and the box it was suggested
     at. Moving or resizing it keeps both. A selected suggested mark shows "Suggested: My username

@@ -1513,7 +1513,6 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     time_->setObjectName("time");
     Ui::role(time_, "secondary");
     Ui::setMono(time_, Ui::Type::technical);
-    time_->setAccessibleName(putgd::strings::record::review_window::clip_time());
     clipTime_ = new QLabel(putgd::strings::record::review_window::clip_time_label(), transport_);
     clipTime_->setObjectName("clipTimeCaption");
     Ui::role(clipTime_, "meta");
@@ -3339,7 +3338,6 @@ void ReviewWindow::refreshTransport() {
         clipTime_->setText(differs ? putgd::strings::record::review_window::clip_rec_playhead(durationText(playhead_)) : putgd::strings::record::review_window::clip_time_label());
     }
     time_->setToolTip(putgd::strings::record::review_window::edited_clip_time_length_original(durationText(playhead_), durationText(options_.durationUs)));
-    time_->setAccessibleDescription(time_->text() + (excluded ? putgd::strings::record::review_window::excluded_from_output() : QString()));
     play_->setIcon(Ui::icon(playing_ ? "pause" : "play"));
     play_->setAccessibleName(playing_ ? putgd::strings::record::review_window::pause() : putgd::strings::record::review_window::play());
     play_->setToolTip(playing_ ? putgd::strings::record::review_window::pause_preview_space() : putgd::strings::record::review_window::play_silent_preview_space());

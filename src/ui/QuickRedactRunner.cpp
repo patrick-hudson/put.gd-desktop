@@ -133,7 +133,7 @@ editor::quickRedact::PatternOutcome outcomeFrom(const QJsonObject& line,const QS
  outcome.finished=true;
  return outcome;
 }
-QList<editor::quickRedact::PatternOutcome> matchInChild(const QStringList& subjects,const QList<qsizetype>& lineBreaks,const QStringList& patterns,QDeadlineTimer deadline,const std::atomic_bool& cancel) {
+QList<editor::quickRedact::PatternOutcome> matchInChild(const QStringList& subjects,const editor::quickRedact::Breaks& breaks,const QStringList& patterns,QDeadlineTimer deadline,const std::atomic_bool& cancel) {
  QList<editor::quickRedact::PatternOutcome> out;
  if(deadline.hasExpired()||cancel.load())return out;
  QProcess process;
@@ -152,8 +152,8 @@ QList<editor::quickRedact::PatternOutcome> matchInChild(const QStringList& subje
  process.start(program(),{QStringLiteral("--match-patterns")});
  if(!process.waitForStarted(int(qBound(qint64(1),deadline.remainingTime(),qint64(2000))))){process.kill();process.waitForFinished(1000);return out;}
  ++starts;
- QJsonArray breaks;for(const auto offset:lineBreaks)breaks.append(qint64(offset));
- QJsonObject request{{"subjects",QJsonArray::fromStringList(subjects)},{"lineBreaks",breaks},{"patterns",QJsonArray::fromStringList(patterns)}};
+ QJsonArray offsets;for(const auto& subject:breaks){QJsonArray own;for(const auto offset:subject)own.append(qint64(offset));offsets.append(own);}
+ QJsonObject request{{"subjects",QJsonArray::fromStringList(subjects)},{"breaks",offsets},{"patterns",QJsonArray::fromStringList(patterns)}};
  process.write(QJsonDocument(request).toJson(QJsonDocument::Compact));process.closeWriteChannel();
  // Each pattern counts once: a second outcome for it makes it not finished, and
  // a line cut short by the kill is no outcome at all.
@@ -236,7 +236,7 @@ void runQuickRedact(QObject* context,QList<editor::RecognizedWord> candidates,QS
   }
   // The editor may have closed meanwhile.
   if(stopped())return;
-  const editor::quickRedact::PatternMatcher matcher=[&](const QStringList& subjects,const QList<qsizetype>& lineBreaks,const QStringList& patterns){return matchInChild(subjects,lineBreaks,patterns,deadline,progress->cancel);};
+  const editor::quickRedact::PatternMatcher matcher=[&](const QStringList& subjects,const editor::quickRedact::Breaks& breaks,const QStringList& patterns){return matchInChild(subjects,breaks,patterns,deadline,progress->cancel);};
   auto result=editor::quickRedact::find(candidates,categories,sources,budgetMs,[&progress,nameUnchecked](const editor::quickRedact::Result& partial){
    QMutexLocker lock(&progress->mutex);progress->result=partial;progress->result->nameUnchecked=nameUnchecked;
   },&progress->cancel,matcher);
@@ -279,20 +279,20 @@ int runQuickRedactMatcher() {
   input.append(buffer,count);if(input.size()>64*1024*1024)return 2;
  }
  const auto request=QJsonDocument::fromJson(input).object();
- QStringList subjects,patterns;QList<qsizetype> lineBreaks;
+ QStringList subjects,patterns;editor::quickRedact::Breaks breaks;
  for(const auto& value:request["subjects"].toArray())subjects.append(value.toString());
- for(const auto& value:request["lineBreaks"].toArray())lineBreaks.append(qsizetype(value.toInteger(-1)));
+ for(const auto& value:request["breaks"].toArray()){auto& own=breaks.emplace_back();for(const auto& offset:value.toArray())own.append(qsizetype(offset.toInteger()));}
  for(const auto& value:request["patterns"].toArray())patterns.append(value.toString());
  // One line a pattern, written as it ends. A pattern with more hits than
  // could ever be words is reported unfinished rather than flooding the pipe;
- // a pair's hits that do not cross its break are left out first (lineBreaks).
+ // hits that reach no break of a pair or a closed line are left out first.
  constexpr qsizetype maximumHits=200000;
  editor::quickRedact::matchPatterns(subjects,patterns,[](editor::quickRedact::PatternOutcome outcome){
   if(outcome.hits.size()>maximumHits){outcome.finished=false;outcome.hits.clear();}
   QJsonArray hits;for(const auto& hit:outcome.hits)hits.append(QJsonArray{hit.subject,qint64(hit.start),qint64(hit.length)});
   const auto line=QJsonDocument(QJsonObject{{"p",outcome.pattern},{"f",outcome.finished},{"h",hits}}).toJson(QJsonDocument::Compact)+'\n';
   std::fwrite(line.constData(),1,size_t(line.size()),stdout);std::fflush(stdout);
- },lineBreaks);
+ },breaks);
  std::fflush(stdout);
  ::_exit(0);
 }

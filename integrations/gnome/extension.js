@@ -1773,21 +1773,25 @@ export default class PutgdExtension extends Extension {
             }
             if (!bar.live)
                 return none;
-            const frame = window.get_frame_rect();
             const areas = Main.layoutManager.monitors.map((_monitor, index) => rectangle(Main.layoutManager.getWorkAreaForMonitor(index)));
             // A later state of the same frame keeps the first decision, so a bar
             // that had to sit inside stays in the corner as its handle.
             const earlier = followed?.rect.every((v, i) => v === rect[i]) ? followed : null;
-            const target = barPlacement(rect, [frame.width, frame.height], areas, earlier ? earlier.outside : true);
+            // The helper can resize its bar during the waits below, so its place follows from its size now (#2965).
+            const place = () => {
+                const frame = window.get_frame_rect();
+                return barPlacement(rect, [frame.width, frame.height], areas, earlier ? earlier.outside : true);
+            };
+            let target = place(), actual = null;
             if (!window.is_above())
                 window.make_above();
-            let actual = null;
             for (let attempt = 0; attempt < 5; attempt++) {
                 window.move_frame(true, target.rect[0], target.rect[1]);
                 await pause(100);
                 current();
                 if (!bar.live)
                     return none;
+                target = place();
                 actual = rectangle(window.get_frame_rect());
                 if (actual[0] === target.rect[0] && actual[1] === target.rect[1])
                     break;

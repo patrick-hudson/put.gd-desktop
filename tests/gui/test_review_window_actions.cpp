@@ -12,6 +12,7 @@
 #include "ui/Fonts.h"
 #include "ui/Theme.h"
 #include "fixtures/Waits.h"
+#include <QAccessible>
 #include <QAction>
 #include <QApplication>
 #include <QFileDialog>
@@ -688,6 +689,12 @@ private slots:
         }
         if (auto* menu = window.findChild<QToolButton*>("uploadDestinationMenu")->menu()) menu->close();
         QToolTip::hideText();
+    }
+    void theTimeIsReadAloud() {
+        ReviewWindow window(options(), config());
+        auto* time = window.findChild<QLabel*>("time");
+        QVERIFY(time && time->text().contains(" / "));
+        QCOMPARE(QAccessible::queryAccessibleInterface(time)->text(QAccessible::Name), time->text());
     }
     // U46: dismissing the status leaves the cancel notice; it stays until Upload is pressed again.
     // U44 on a real clip: the decoded frame's own time decides, so the cover set

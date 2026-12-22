@@ -737,7 +737,8 @@ public:
   connect(show_,&QPushButton::clicked,this,[this]{reveal({});});
  }
  // Each opening starts with names hashed and without uploading, the privacy defaults.
- void setScope(const QString& operation,const QString& folder){operation_=operation;custom_=QFileInfo(folder).isDir()?folder:QString{};{const QSignalBlocker block(includeNames_);includeNames_->setChecked(false);}{const QSignalBlocker block(upload_);upload_->setChecked(false);}chooserFailure_->hide();saved_={};error_={};result_->hide();show_->hide();close_->setText(putgd::strings::settings::settings_window::cancel());checkUploadTarget();save_->setText(saveLabel());refreshPreview();}
+ // So do the keyboard focus, which stayed on the button that closed the window, and the height (#2970).
+ void setScope(const QString& operation,const QString& folder){if(!isVisible()){if(auto* last=focusWidget())last->clearFocus();}operation_=operation;custom_=QFileInfo(folder).isDir()?folder:QString{};{const QSignalBlocker block(includeNames_);includeNames_->setChecked(false);}{const QSignalBlocker block(upload_);upload_->setChecked(false);}chooserFailure_->hide();saved_={};error_={};result_->hide();show_->hide();close_->setText(putgd::strings::settings::settings_window::cancel());checkUploadTarget();save_->setText(saveLabel());refreshPreview();if(!isVisible()&&windowHandle())fit(true);}
  void setIncludeNames(bool include){if(includeNames_->isChecked()!=include)includeNames_->setChecked(include);}
  Error setFolder(const QString& folder,bool remember){
   if(!folder.isEmpty()&&!QFileInfo(folder).isDir())return {"diagnostics_output_unavailable",putgd::strings::settings::settings_window::choose_an_existing_folder(),{{"path",folder}}};
@@ -824,7 +825,8 @@ public:
   session_.request("diagnostics.reveal",{{"path",saved_["path"]}},this,[this,reply](Error error,QJsonObject result){if(error){Ui::feedback(result_,error.message,true);result_->show();}if(reply)reply(error,result);});
  }
  // Grow with the wrapped body up to the screen's height; past that the body scrolls.
- void fit(){
+ // shrink: drop height the body no longer needs, before the desktop places the window again.
+ void fit(bool shrink=false){
   auto* body=scroll_->widget();body->layout()->activate();const int bodyWidth=scroll_->viewport()->width()>0?scroll_->viewport()->width():width();
   const int bodyHeight=body->layout()->hasHeightForWidth()?body->layout()->totalHeightForWidth(bodyWidth):body->layout()->totalSizeHint().height();
   body->setMinimumHeight(bodyHeight);const int footer=footer_->totalSizeHint().height()+1;
@@ -832,7 +834,7 @@ public:
   // Room for the desktop's title bar and panels around the dialog.
   const int cap=screen?qMax(1,screen->availableGeometry().height()-Ui::scaled(64)):QWIDGETSIZE_MAX;
   const int wanted=qMin(cap,bodyHeight+footer);setMaximumHeight(cap);setMinimumHeight(qMin(wanted,Ui::scaled(320)));
-  if(height()<wanted||height()>cap)resize(width(),wanted);
+  if(height()<wanted||height()>cap||(shrink&&height()>wanted))resize(width(),wanted);
   rule_->setVisible(bodyHeight+footer>height());
  }
  QJsonObject state()const{
@@ -2278,7 +2280,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
   settingsReceipt_=Ui::floatingFeedback(this);
   destinationReceipt_=Ui::floatingFeedback(destinationContent);
  }
- status_=new QLabel;status_->setObjectName("settingsStatus");status_->setAccessibleName(putgd::strings::settings::settings_window::settings_status());status_->setWordWrap(true);Ui::role(status_,"meta");destinationStatus_=new QLabel;destinationStatus_->setObjectName("destinationStatus");destinationStatus_->setWordWrap(true);destinationStatus_->setAccessibleName(putgd::strings::settings::settings_window::destination_status());Ui::role(destinationStatus_,"muted");
+ status_=new QLabel;status_->setObjectName("settingsStatus");status_->setWordWrap(true);Ui::role(status_,"meta");destinationStatus_=new QLabel;destinationStatus_->setObjectName("destinationStatus");destinationStatus_->setWordWrap(true);Ui::role(destinationStatus_,"muted");
  // Settings' status is a footer under the scrolling page, set off by a hairline.
  QList<SettingsStatusRow*> feedbackRows;QList<QHBoxLayout*> statusRows;for(int i=0;i<2;++i){auto* message=new QWidget;auto* text=new QVBoxLayout(message);text->setContentsMargins(0,0,0,0);text->setSpacing(space(Space::xs));auto* holder=new QWidget;auto* held=new QVBoxLayout(holder);held->setContentsMargins(0,0,0,0);held->addWidget(i?destinationStatus_:status_);text->addWidget(holder);text->addWidget(i?destinationFileError_:fileError_);auto* row=new SettingsStatusRow(message,i==1);row->setObjectName(i?"destinationStatusRow":"settingsStatusRow");feedbackRows.append(row);statusRows.append(row->actions());if(i){destinationContentLayout->addWidget(row);}else layout->addWidget(row);}
  // Council 22: a conflict is a warning, not a failure: a banner with Reload from file…, not red text.
@@ -3287,7 +3289,8 @@ void SettingsWindow::refreshUpdateStatus(){
  const bool development=settings_.build()["version"].toString().contains("-dev");for(auto* row:std::as_const(updateRows_))updatesForm_->setRowVisible(row,supported||(update.isEmpty()&&!development));
  // The status keeps the row's width beside Check now, so it never folds into a narrow column.
  if(auto* row=qobject_cast<QHBoxLayout*>(updateStatus_->parentWidget()->layout())){row->setStretch(0,1);row->setStretch(2,0);}
- checkNow_->setVisible(supported);checkNow_->setEnabled(supported&&!update["checking"].toBool());
+ // Check now stays on during a check: a disabled button gives the keyboard focus away (#2956).
+ checkNow_->setVisible(supported);checkNow_->setEnabled(supported);
  const bool available=supported&&result["updateAvailable"].toBool();
  const auto action=update["action"].toObject();const bool managed=action["kind"]=="software-updates";
  // An AppImage watching the other channel switches to its release (#344).
@@ -3404,10 +3407,17 @@ void SettingsWindow::refreshInstallStatus(const QJsonObject& update,bool availab
  Ui::feedback(installStatus_,putgd::strings::settings::settings_window::update_not_installed(error["message"].toString()),true);
 }
 void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done){
- checkNow_->setEnabled(false);Ui::feedback(updateStatus_,putgd::strings::settings::settings_window::checking());
- settings_.request("update.check",{},this,[g=QPointer<SettingsWindow>(this),done](Error error,QJsonObject result){
+ Ui::feedback(updateStatus_,putgd::strings::settings::settings_window::checking());
+ settings_.request("update.check",{},this,[g=QPointer<SettingsWindow>(this),done,check=++updateCheck_](Error error,QJsonObject result){
   if(!g)return;
-  g->settings_.refreshSnapshot([g,done,error,result](Error){if(!g)return;g->refreshUpdateStatus();if(done)done(error,result);});
+  // A snapshot already on its way can still say "Checking…".
+  g->settings_.refreshSnapshotAfter([g,done,check,error,result](Error snapshotError){
+   if(!g)return;
+   g->refreshUpdateStatus();
+   // Every click gets an answer, but only the last one is read out.
+   if(!snapshotError&&check==g->updateCheck_&&g->updateStatus_->isVisible())Ui::announce(g->updateStatus_,g->updateStatus_->text());
+   if(done)done(error,result);
+  });
  });
 }
 void SettingsWindow::refreshLoggingStatus(){
