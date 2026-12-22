@@ -712,8 +712,9 @@ def resize_by_keys(ctx):
         ctx.keys('Shift+Right', 'Ctrl+Shift+Up')
         ctx.expect(_inspect(ctx, op)['shapes'][-1]['fontPixels'] == pixels-9, 'text resize keys change font by 1 and 10 pixels')
         _tool(ctx, op, 'arrow', 'A')
-        _place(ctx, op, 'arrow')
+        ctx.keys('Insert')   # after its Place button the keys stay with that button
         arrow = _inspect(ctx, op)['shapes'][-1]
+        ctx.expect(arrow['kind'] == 'arrow', 'Insert places an arrow')
         ctx.keys('Shift+Right', 'Ctrl+Shift+Down')
         changed = _inspect(ctx, op)['shapes'][-1]
         ctx.expect(changed['from'] == arrow['from'] and changed['to'] == [arrow['to'][0]+1, arrow['to'][1]+10], 'resize keys move only the arrow head')
@@ -1195,7 +1196,7 @@ def style_controls(ctx):
         ctx.click('textSize',window='editor'); ctx.keys('Ctrl+A'); ctx.type_text('32'); ctx.keys('Return')
         ctx.expect(_shape(ctx, op, label)['fontPixels']==32,'font size control changes label')
         font = _shape(ctx, op, label)['font']
-        ctx.click('textFont',window='editor'); ctx.keys('End','Return')   # the first one is the label's own font
+        ctx.click('textFont',window='editor'); ctx.keys('Down')   # the next font; a click here only puts a cursor in the name
         ctx.expect(_shape(ctx, op, label)['font'] not in ('', font),'font family choice changes label')
         _frame(ctx,'after','26e-editor-text-stepper-1060')
         _marks_in_picture(ctx, op, 'styled marks')
