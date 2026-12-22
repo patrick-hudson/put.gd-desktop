@@ -357,9 +357,9 @@ def lock_during_countdown(ctx):
                     ctx.wait(lambda: _locked(ctx), 'the screen locked', timeout=5)
                 except RecipeFailed:
                     ctx.blocked('this desktop did not lock with ' + chord)
-                # The session says so a moment before the lock screen has slid over the monitors.
+                # The session says so a moment before the lock screen is up, or the monitors are off.
                 ctx.wait(lambda: not any(wall.drawn(ctx.target.capture_image(head), head) for head in (0, 1)),
-                         'the lock screen covers both monitors', timeout=8, interval=.3)
+                         'neither monitor shows the desktop any more', timeout=8, interval=.3)
                 _show(ctx, 'locked')
             _leaves_nothing(ctx, before, operation, 'session_locked')
             started = {o['id'] for o in tray._recent(ctx)}
