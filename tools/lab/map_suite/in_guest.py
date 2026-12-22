@@ -193,9 +193,10 @@ def mirror(folder, mode):
     """The loopback mirror's address, serving FOLDER in MODE."""
     folder = WORK / folder
     (folder / 'mode').write_text(mode)
-    if 'active' not in user_units('is-active', 'map-mirror.service').split():
+    unit = 'map-mirror-%s.service' % folder.name
+    if 'active' not in user_units('is-active', unit).split():
         (folder / 'port').unlink(missing_ok=True)
-        subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-mirror', 'python3', str(WORK / 'mirror.py'),
+        subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=' + unit, 'python3', str(WORK / 'mirror.py'),
                         str(folder)], check=True, capture_output=True)
     wait(lambda: (folder / 'port').exists() and (folder / 'port').read_text(), 'the test mirror starting', 15)
     return 'http://127.0.0.1:' + (folder / 'port').read_text()
@@ -488,6 +489,18 @@ def checked(seconds):
     return wait(lambda: (s := call('update.status')) and not s['checking'] and s['attemptedAt'] != before and s, "put.gd's own check", seconds)
 
 
+def day_passes():
+    """put.gd's last look at the update server was a day and a half ago. It must not run."""
+    path = STATE / 'update-check.json'
+    if path.exists():
+        found = json.loads(path.read_text())
+        for key in ('attemptedAt', 'checkedAt'):
+            if found.get(key):
+                found[key] = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() - 36 * 3600))
+        path.write_text(json.dumps(found))
+    return {}
+
+
 def listen():
     """Write down every notification the desktop is asked to show, from now on."""
     subprocess.run(['systemctl', '--user', 'stop', 'map-notify.service'], check=False, capture_output=True)
@@ -764,6 +777,17 @@ def packagekit(action):
     return [dict(name=p.get_name(), version=p.get_version(), source=p.get_data()) for p in found]
 
 
+def shell_spot(words, top, bottom):
+    """Where in GNOME's own notification with WORDS to click, in the middle of the screen from TOP to BOTTOM: {x, y, width, height}."""
+    screen = lab_witness('Windows')['monitors'][0]['rect']
+    for x in (screen[2] // 2, screen[2] // 2 - 150):
+        for y in range(top, bottom, 12):
+            nodes = lab_witness('Pick', 'ii', str(x), str(y)).get('shell_nodes', [])
+            if any(words in node['text'] or words in node['accessible'] for node in nodes):
+                return dict(x=x, y=y, width=screen[2], height=screen[3])
+    raise CannotLook('no notification with %r is on the screen' % words)
+
+
 def close_window(title):
     if title in our_windows():
         press(title, 'Close window')
@@ -771,7 +795,7 @@ def close_window(title):
     return {}
 
 
-COMMANDS = dict(spot=spot, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
+COMMANDS = dict(spot=spot, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,

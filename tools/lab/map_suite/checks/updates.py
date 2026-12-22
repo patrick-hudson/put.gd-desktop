@@ -1,36 +1,85 @@
 """From the last published build to this one, by every way a user has."""
+import difflib
+import json
+from pathlib import Path
 import re
 import shlex
 import time
 import urllib.request
 
 from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.app import (NATIVE, add_repository, binaries, checksums, image, install_file, installed, manager, packaged, program,
+from tools.lab.map_suite.app import (IMAGE, NATIVE, add_repository, binaries, checksums, image, install_file, installed, manager, packaged, program,
                                      ready_to_use, refresh, start)
 from tools.lab.map_suite.checks.lifecycle import full, idle
 from tools.lab.map_suite.checks.packages import remove, same_state
 from tools.lab.map_suite.checks.repositories import CENTRES, no_repository, offered, packagekit, seen_in
-from tools.lab.map_suite.guest import guest_check
-from tools.lab.map_suite.suite import BASE
+from tools.lab.map_suite.guest import ASSETS, guest_check
+from tools.lab.map_suite.suite import BASE, published
 
 APPIMAGE = ('appimage',)
 
 
 # --- the AppImage's own update
 
-def older(g, use=True):
-    """The build before this one, installed, running and used a little."""
+SETTINGS = 'put.gd'     # the window with Settings has the program's name
+WORD = re.compile(r'[a-z0-9]+(?:\.[0-9]+)*')
+
+
+def reads(words, text):
+    """TEXT, read from a picture, has WORDS: most of them in their order, and every one with a digit in it exactly."""
+    wanted, seen = WORD.findall(words.lower()), WORD.findall(text.lower())
+    if any(word not in seen for word in wanted if '.' in word):
+        return False
+    same = difflib.SequenceMatcher(None, wanted, seen, autojunk=False).get_matching_blocks()
+    return sum(block.size for block in same) >= .85 * len(wanted)
+
+
+def shows(g, words, name, seconds=15):
+    """The screen has WORDS on it, in the picture NAME. They are read from the picture: no accessibility service gets them (#2862)."""
+    end = time.monotonic() + seconds
+    while not reads(words, text := g.read(name)):
+        g.expect(time.monotonic() < end, 'the screen does not say: ' + words)
+        time.sleep(1)
+    return text
+
+
+def click(g, name, window=SETTINGS):
+    """Press a button: with the mouse where the desktop tells where its windows are, else as a screen reader does."""
+    if 'gnome' in g.desktop:
+        g.click(window, name)
+    else:
+        g.ask('press', title=window, button=name)
+
+
+def updates_page(g):
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    time.sleep(1.5)
+
+
+def older(g, use=True, login=False):
+    """The build before this one, installed, running and used a little, with LOGIN also set to start at login; and what must survive."""
     old = g.earlier(g.channel)
     ready_to_use(g, old)
     started = start(g)
     g.expect_lab(started['build']['version'] == old[1:], 'the older put.gd did not start')
-    return old, g.ask('seed', timeout=180, capture=False) if use else None
+    if use:
+        g.ask('seed', timeout=180, capture=False)
+    if login:
+        g.ask('launch_at_login')
+    return old, g.ask('state', timeout=120)
 
 
-def replaced(g, before):
+def log_in_again(g):
+    """Shut the computer down in order, start it and log in: put.gd begins as it does every morning."""
+    before = g.boot()
+    g.root('systemd-run --quiet --on-active=2 systemctl reboot')
+    g.wait_for_desktop(before)
+
+
+def replaced(g, before, tag=None):
     """The AppImage at its own path is this release's, with the mode and owner it had."""
     now = image(g)
-    g.expect(now[0] == checksums(g)[g.artifact().name], 'the file is not the published AppImage')
+    g.expect(now[0] == checksums(g, tag)[g.artifact(tag).name], 'the file is not the published AppImage')
     g.expect(now[1:] == before[1:], 'the file had mode and owner %s and has %s' % (' '.join(before[1:]), ' '.join(now[1:])))
 
 
@@ -39,50 +88,69 @@ def backups(g):
 
 
 def spoiled(g):
-    """One byte of the file the update put in place is another."""
-    g.ssh('printf x >> "%s"' % program(g))
+    """The last byte of the file the update put in place is lost, as when a disk loses a write."""
+    g.ssh('truncate -s -1 "%s"' % program(g))
 
 
-def pressed(g):
-    """Download and install, by its own button in Settings."""
-    g.ask('call', method='ui.show', params={'view': 'updates'})
-    g.ask('press', title='put.gd', button='Download and install')
-    end = time.monotonic() + 900
-    while (install := g.ask('call', method='update.status')['install'])['running'] or install['state'] == 'idle':
-        g.expect_lab(time.monotonic() < end, 'the update did not end in 15 minutes')
-        time.sleep(2)
+def pressed(g, button='Download and install', seconds=900):
+    """Press BUTTON in Settings and follow what it starts; put.gd's own account of it at the end."""
+    before = g.ask('call', method='update.status')['install']
+    click(g, button)
+    return followed(g, before, seconds)
+
+
+def followed(g, before, seconds=900):
+    """The install put.gd begins now, after its account of the one BEFORE, at its end."""
+    look = lambda: g.ask('call', method='update.status')['install']
+    began, end = time.monotonic(), time.monotonic() + seconds
+    while (install := look())['running'] or (install == before and time.monotonic() < began + 5):
+        g.expect_lab(time.monotonic() < end, 'the update did not end in %d minutes' % (seconds // 60))
+        time.sleep(1)
     return install
+
+
+def failure(install):
+    return 'the update failed: %s' % (install.get('error') or {}).get('code', install['state'])
+
+
+def restart(g, version=None):
+    """Restart put.gd by its button; one put.gd runs then, from the same file, and no mount of the old one is left."""
+    version, before = version or g.version, g.ask('processes')
+    mounted = g.ask('mounts')
+    click(g, 'Restart put.gd')
+    started = g.ask('restarted', old=[p['pid'] for p in before])
+    g.expect(started['build']['version'] == version, 'after the restart put.gd says it is %s' % started['build']['version'])
+    after, now = g.ask('processes'), g.ask('mounts')
+    g.expect({p['appimage'] for p in after} == {program(g)}, 'another file than the updated one runs')
+    g.expect(len(now) == 1 and not set(now) & set(mounted), '%d mounts of the AppImage are there, not one new one' % len(now))
+    left = [name for name in backups(g) if name != 'put.gd.AppImage']
+    g.expect(not left, 'the first start left files beside it: ' + ', '.join(left))
+    return dict(before=before, after=after, mounts=[mounted, now])
 
 
 @guest_check('update.appimage-in-app', packages=APPIMAGE, timeout=2400, red=spoiled)
 def in_app(g):
-    old, data = older(g)
+    old, data = older(g, login=True)
+    log_in_again(g)
+    g.expect_lab(g.ask('processes', wait=30) and g.ask('ready')['build']['version'] == old[1:], 'the older put.gd did not start at login')
+    before = image(g)
     status = offered(g)
     g.expect(status['result']['updateAvailable'] and status['install']['available'], 'put.gd does not offer the update')
-    before, first = image(g), g.ask('processes')
-    mounted = g.ask('mounts')
+    updates_page(g)
+    shows(g, 'put.gd %s is available. This is %s.' % (g.version, old[1:]), 'offered')
     done = pressed(g)
-    g.frame('installed')
     g.break_here()
-    g.expect(done['state'] == 'installed', 'the update failed: %s' % (done.get('error') or {}).get('code'))
+    g.expect(done['state'] == 'installed', failure(done))
     replaced(g, before)
-    result = done['result']
+    result, size = done['result'], g.artifact().stat().st_size
     g.expect(result['method'] == 'zsync' and result['zsync']['used'], 'it downloaded the whole file instead of what changed')
-    size = g.artifact().stat().st_size
     g.expect(result['downloadedBytes'] < size / 2, 'it downloaded %d of %d MB' % (result['downloadedBytes'] >> 20, size >> 20))
-    g.expect(done['restartRequired'], 'Settings does not ask for the restart')
-    started = g.ask('restart_update')
-    g.expect(started['build']['version'] == g.version, 'after the restart put.gd says it is %s' % started['build']['version'])
-    after = g.ask('processes')
-    g.expect({p['appimage'] for p in after} == {program(g)}, 'another file than the updated one runs')
-    now = g.ask('mounts')
-    g.expect(len(now) == 1 and not set(now) & set(mounted), '%d mounts of the AppImage are left, not one' % len(now))
-    g.expect(backups(g) == ['put.gd.AppImage'], 'the first start left files beside it: ' + ', '.join(backups(g)))
+    said = [shows(g, 'Installed %s with a zsync update that downloaded' % g.version, 'installed')]
+    part, ran = result['downloadedBytes'], restart(g)
     same_state(g, data, g.ask('state', timeout=120))
-    g.ask('call', method='ui.show', params={'view': 'updates'})
-    shown = g.ask('window', title='put.gd')
-    g.frame('updated')
-    g.keep('zsync', dict(old=old, install=done, before=first, after=after, mounts=[mounted, now], shown=shown))
+    updates_page(g)
+    said.append(shows(g, 'Updated from %s to %s with a zsync update that downloaded' % (old[1:], g.version), 'updated'))
+    g.keep('zsync', dict(old=old, install=done, screen=said, **ran))
     # The same again from a server that can not send parts: the whole file is the way out.
     g.ask('quit')
     install_file(g, old)
@@ -90,40 +158,40 @@ def in_app(g):
     address = mirror(g, 'whole')
     start(g, environment={'PUTGD_UPDATE_MIRROR_URL': address})
     offered(g)
-    done = g.ask('install_update', timeout=1000)
-    asked = g.ask('requests', folder='release')
+    updates_page(g)
+    done = pressed(g)
+    asked = g.ask('requests', folder=g.tag)
     g.keep('whole-file', dict(install=done, requests=asked))
-    g.expect(done['state'] == 'installed', 'the whole-file update failed: %s' % (done.get('error') or {}).get('code'))
+    g.expect(done['state'] == 'installed', 'with a server that sends only whole files ' + failure(done))
     replaced(g, before)
     result = done['result']
     g.expect(result['method'] == 'download' and result['zsync']['fallbackReason'] == 'range_refused',
              'it did not fall back to the whole file as it should')
     g.expect(any(r['part'] for r in asked) and any(not r['part'] and r['file'].endswith('.AppImage') for r in asked),
              'the server never saw the request for parts and then the whole file')
-    started = g.ask('restart_update')
-    g.expect(started['build']['version'] == g.version, 'after the restart put.gd says it is %s' % started['build']['version'])
-    return 'Settings updated %s to %s by downloading only what changed, and again as a whole file; one program ran after each restart.' % (
-        old[1:], g.version)
+    restart(g)
+    return 'Download and install, then Restart put.gd took %s to the published %s with %.1f MB, and again as a whole file; settings and History stayed.' % (
+        old[1:], g.version, part / 1e6)
 
 
-def mirror(g, mode):
-    """This release's own files on a loopback server in the guest."""
-    from pathlib import Path
-    package = g.artifact()
-    if g.ssh('[ -e "$HOME/map-check/release" ] && echo there || true').strip() != 'there':
-        g.ssh('mkdir "$HOME/map-check/release"')
+def mirror(g, mode, tag=None):
+    """A release's own files on a loopback server in the guest."""
+    tag = tag or g.tag
+    package = g.artifact(tag)
+    if g.ssh('[ -e "$HOME/map-check/%s" ] && echo there || true' % tag).strip() != 'there':
+        g.ssh('mkdir "$HOME/map-check/%s"' % tag)
         g.put(Path(__file__).parents[1] / 'mirror.py')
-        g.put(package, 'release/' + package.name)
+        g.put(package, tag + '/' + package.name)
         kept = package.parent
         for name in ('SHA256SUMS', 'SHA256SUMS.minisig', package.name + '.zsync'):
             if not (kept / name).exists():
                 try:
-                    with urllib.request.urlopen('https://pkg.put.gd/releases/%s/%s' % (g.tag, name), timeout=60) as reply:
+                    with urllib.request.urlopen('https://pkg.put.gd/releases/%s/%s' % (tag, name), timeout=60) as reply:
                         (kept / name).write_bytes(reply.read())
                 except OSError:
                     raise CouldntRun('the release files could not be downloaded') from None
-            g.put(kept / name, 'release/' + name)
-    return g.ask('mirror', folder='release', mode=mode)
+            g.put(kept / name, tag + '/' + name)
+    return g.ask('mirror', folder=tag, mode=mode)
 
 
 # --- starting at login after an update
@@ -135,75 +203,118 @@ def old_file_back(g):
 
 @guest_check('update.login', packages=APPIMAGE, timeout=1800, red=old_file_back)
 def login_after_update(g):
-    old, _ = older(g, use=False)
-    g.ask('launch_at_login')
+    old, data = older(g, login=True)
     offered(g)
-    done = g.ask('install_update', timeout=1000)
-    g.expect(done['state'] == 'installed' and done['restartRequired'], 'the update failed: %s' % (done.get('error') or {}).get('code'))
+    updates_page(g)
+    done = pressed(g)
+    g.expect(done['state'] == 'installed' and done['restartRequired'], failure(done))
     running = g.ask('call', method='update.status')['build']['version']
     g.expect(running == old[1:], 'put.gd restarted by itself')
     g.break_here()
-    g.reboot()
+    log_in_again(g)
     found = g.ask('processes', wait=30)
     g.keep('login', dict(install=done, processes=found))
     g.expect(found, 'put.gd did not start at login after the update')
     said = g.ask('ready')['build']['version']
     g.expect(said == g.version, 'the login after the update started %s' % said)
     g.expect({p['appimage'] for p in found} == {program(g)}, 'another file than the updated one runs')
-    g.frame('after-login')
+    g.expect(backups(g) == ['put.gd.AppImage'], 'the first start left files beside it: ' + ', '.join(backups(g)))
+    same_state(g, data, g.ask('state', timeout=120))
+    updates_page(g)
+    shows(g, 'Updated from %s to %s' % (old[1:], g.version), 'after-login')
     return 'Updated from %s and never restarted by hand, the next login started %s from the same file.' % (old[1:], g.version)
 
 
 # --- every refusal
 
-def folder_writable(g):
-    """The folder can be written to after all, so nothing stands in the way of the update."""
-    g.ssh('chmod 755 "$HOME/Applications"')
-
-
-def refused(g, code, what, show=True, **parameters):
-    """put.gd says no with CODE and shows why, and the file is as it was."""
+def refused(g, code, what, name, **parameters):
+    """The button does nothing but say why, in the picture NAME; the reason has CODE, and the file is as it was."""
     before = image(g)
-    reply = g.ask('refusal', timeout=1000, show=show, **parameters)
+    updates_page(g)
+    done = pressed(g)
+    g.expect(not done['restartRequired'], 'the update was installed although ' + what)
+    g.expect(image(g) == before, 'the refused update changed the file')
+    text = g.read(name)
+    reply = g.ask('refusal', timeout=1000, **parameters)
     g.expect(reply is not None, 'the update was installed although ' + what)
     g.expect(reply['code'] == code, 'it was refused as %s, not %s, although %s' % (reply['code'], code, what))
-    if show:
-        g.expect(any(reply['message'] in text for text in reply['shown']), 'Settings does not show why, although ' + what)
+    g.expect(reads(reply['message'], text), 'Settings does not say %r, although %s' % (reply['message'], what))
     g.expect(image(g) == before, 'the refused update changed the file')
+    left = [f for f in backups(g) if f != 'put.gd.AppImage']
+    g.expect(not left, 'the refused update left files behind: ' + ', '.join(left))
     return reply
 
 
-@guest_check('update.refusals', packages=APPIMAGE, timeout=2400, red=folder_writable)
+def only_its_packages(g):
+    """A DEB or RPM: a package is updated by the system: Settings has no button for it, and an agent asking is told so."""
+    old = g.earlier(g.channel)
+    ready_to_use(g, old)
+    start(g)
+    status = g.ask('call', method='update.check')
+    g.expect(status['result']['updateAvailable'], 'put.gd does not know of the update')
+    before = installed(g)
+    g.break_here()
+    updates_page(g)
+    there = g.ask('buttons', title=SETTINGS)
+    g.frame('no-button')
+    reply = g.ask('refusal')
+    g.keep('refusal', dict(reply=reply, buttons=there))
+    g.expect('Download and install' not in there, 'Settings offers to install the update by itself')
+    g.expect(reply and reply['code'] == 'update_install_unavailable', 'it did not refuse to install by itself')
+    g.expect(installed(g) == before, 'the refusal changed the package')
+    return 'As a package it offers no Download and install and refuses it: "%s"' % reply['message']
+
+
+def something_to_refuse(g):
+    """Nothing stands in the way of the update any more: the folder can be written to, or an AppImage runs instead of the package."""
+    if g.package == 'appimage':
+        return g.ssh('chmod 755 "$HOME/Applications"')
+    old = g.earlier(g.channel)
+    file = published(old, ASSETS[g.desktop]['appimage'])[0]
+    g.ask('quit')
+    g.ssh('mkdir -p "$HOME/Applications"')
+    g.ssh('chmod 755 ' + g.put(file, 'other.AppImage') + ' && mv "$HOME/map-check/other.AppImage" "$HOME%s"' % IMAGE)
+    g.ask('start', program=g.home + IMAGE)
+    g.ask('call', method='update.check')
+
+
+@guest_check('update.refusals', packages=('deb', 'rpm', 'appimage'), timeout=2400, red=something_to_refuse)
 def refusals(g):
+    if g.package != 'appimage':
+        return only_its_packages(g)
     old, _ = older(g)
     offered(g)
     found, path = {}, program(g)
     g.ssh('chmod 555 "$HOME/Applications"')
     g.break_here()
-    found['folder'] = refused(g, 'update_image_not_writable', 'its folder can not be written to')
-    g.frame('folder')
+    found['folder'] = refused(g, 'update_image_not_writable', 'its folder can not be written to', 'folder')
     g.ssh('chmod 755 "$HOME/Applications"')
     g.root('chown root:root ' + path)
-    found['owner'] = refused(g, 'update_image_not_writable', 'the file belongs to another user')
+    found['owner'] = refused(g, 'update_image_not_writable', 'the file belongs to another user', 'owner')
     g.root('chown "$(stat -c %%U:%%G %s)" %s' % (g.home, path))
     g.ask('slow_upload', seconds=60)
-    found['busy'] = refused(g, 'update_install_busy', 'an upload was running', show=False)
+    found['busy'] = refused(g, 'update_install_busy', 'an upload was running', 'busy')
     g.ask('slow_upload', seconds=0)
     g.ask('quit')
     # A changed release, served by a server that has all of its genuine files.
     address = mirror(g, 'image')
     start(g, environment={'PUTGD_UPDATE_MIRROR_URL': address, 'PUTGD_UPDATE_RELEASE_URL': address})
     offered(g)
-    found['image'] = refused(g, 'update_verification_failed', 'the downloaded file was changed', method='download')
+    found['image'] = refused(g, 'update_verification_failed', 'the downloaded file was changed', 'image')
     mirror(g, 'unsigned')
-    found['unsigned'] = refused(g, 'update_signature_invalid', 'the list of checksums had no signature')
+    found['unsigned'] = refused(g, 'update_signature_invalid', 'the list of checksums had no signature', 'unsigned')
     mirror(g, 'sums')
-    found['sums'] = refused(g, 'update_signature_invalid', 'the list of checksums was rewritten')
-    g.frame('sums')
+    found['sums'] = refused(g, 'update_signature_invalid', 'the list of checksums was rewritten', 'sums')
     mirror(g, 'whole')
-    done = g.ask('install_update', timeout=1000)
-    g.expect(done['state'] == 'installed', 'the genuine release was refused as well: %s' % (done.get('error') or {}).get('code'))
-    found['waiting'] = refused(g, 'update_restart_required', 'an update was waiting for the restart', show=False)
+    updates_page(g)
+    done = pressed(g)
+    g.expect(done['state'] == 'installed', 'the genuine release was refused as well: ' + failure(done))
+    shows(g, 'Installed %s from a full download. Restart put.gd to use it.' % g.version, 'waiting')
+    before, found['waiting'] = image(g), g.ask('refusal')
+    g.expect((found['waiting'] or {}).get('code') == 'update_restart_required', 'it installs again while an update waits for the restart')
+    there = g.ask('buttons', title=SETTINGS)
+    g.expect('Download and install' not in there and 'Restart put.gd' in there, 'Settings still offers the update that waits for the restart')
+    g.expect(image(g) == before, 'the refused update changed the file')
     g.ask('quit')
     # A folder with room for one copy only.
     size = g.artifact().stat().st_size
@@ -212,10 +323,9 @@ def refusals(g):
     g.ssh('mv "$HOME/.local/state/putgd" "$HOME/map-check/state-of-the-first"')
     start(g)
     offered(g)
-    found['room'] = refused(g, 'update_disk_full', 'there was no room for a second copy')
-    g.frame('room')
+    found['room'] = refused(g, 'update_disk_full', 'there was no room for a second copy', 'room')
     g.keep('refusals', found)
-    return 'All %d reasons were given and left the file as it was: %s.' % (
+    return 'The button said why for all %d reasons and left the file as it was: %s.' % (
         len(found), 'folder, owner, running upload, changed file, missing and wrong signature, waiting restart, no room')
 
 
@@ -287,8 +397,7 @@ def wrong_update(g):
 
 @guest_check('update.appimageupdatetool', packages=APPIMAGE, timeout=1800, red=wrong_update)
 def update_tool(g):
-    old, data = older(g)
-    g.ask('launch_at_login')
+    old, data = older(g, login=True)
     offered(g)
     before, digest = image(g), updater(g)
     g.expect(says(g, program(g)), 'appimageupdatetool finds no update for ' + old[1:])
@@ -303,14 +412,15 @@ def update_tool(g):
     path = program(g).rpartition('/')[0] + '/' + new
     g.expect(image(g, path)[0] == checksums(g)[new], 'the updated file is not the published AppImage')
     g.expect(image(g) == before, 'the old file was changed')
-    g.reboot()
+    log_in_again(g)
     found = g.ask('processes', wait=30)
     g.keep('tool', dict(tool=digest, words=words.splitlines()[-12:], files=there, processes=found))
     g.expect(found, 'put.gd did not start at login after the update')
     said = g.ask('ready')['build']['version']
     g.expect(said == g.version and {p['appimage'] for p in found} == {path}, 'the login after the update started ' + said)
     same_state(g, data, g.ask('state', timeout=120))
-    g.frame('after-login')
+    updates_page(g)
+    shows(g, 'Up to date: %s is the newest' % g.version, 'after-login')
     return 'appimageupdatetool wrote the published %s beside %s, and the next login started it.' % (g.version, old[1:])
 
 
@@ -354,42 +464,102 @@ def idle_after_update(g):
 
 # --- who is told
 
+NEXT, AFTER = '99.101.1', '99.102.2'        # releases that only the test's own feed names
+
+
+def feed(g, version):
+    """The update server's own answer, naming VERSION as the newest release, on a loopback server in the guest."""
+    try:
+        with urllib.request.urlopen('https://app.put.gd/update/v1/%s.json' % g.channel, timeout=60) as reply:
+            found = json.load(reply)
+    except (OSError, ValueError):
+        raise CouldntRun('the update server could not be reached') from None
+    version += '-nightly' if g.channel == 'nightly' else ''
+    text = json.dumps(found).replace(found['release']['version'], version)
+    g.ssh('mkdir -p "$HOME/map-check/feed"')
+    g.put(Path(__file__).parents[1] / 'mirror.py')
+    g.ssh("cat > \"$HOME/map-check/feed/%s.json\" <<'MAP_FEED'\n%s\nMAP_FEED" % (g.channel, text))
+    return version, g.ask('mirror', folder='feed', mode='whole')
+
+
+def next_day(g, version):
+    """put.gd is started again a day later, when the server names VERSION; what its own check finds, 5 to 15 minutes after."""
+    if g.ask('processes'):
+        g.ask('quit')
+    g.ask('day_passes')
+    version, address = feed(g, version)
+    start(g, environment={'PUTGD_UPDATE_FEED_URL': address})
+    due = g.ask('checked', timeout=1100, seconds=1000)
+    g.expect_lab((due.get('result') or {}).get('latest') == version, "put.gd did not read the test's feed")
+    time.sleep(3)
+    return due
+
+
 def forgetful(g):
-    """An AppImage forgets which version it already told the user about; a package has lost its repository, whose updater would tell."""
+    """put.gd forgets which version it already told the user about."""
     g.ask('quit')
-    if g.package != 'appimage':
-        no_repository(g)
-    g.ssh('rm -f -- "$HOME"/.local/state/putgd/update*.json')
-    start(g)
+    g.ssh('rm -- "$HOME/.local/state/putgd/update-check.json"')
 
 
-@guest_check('update.notifications', packages=('deb', 'rpm', 'appimage'), timeout=2700, red=forgetful)
+def about(g, version):
+    return [words for words in g.ask('notifications') if any(version in word for word in words)]
+
+
+def notification_opens(g, version):
+    """A mouse click on the notification opens the notes of that release in the browser."""
+    try:
+        place = g.ask('shell_spot', words=version, top=40, bottom=220)
+    except CouldntRun:      # its banner is gone: the desktop keeps it in the list under the clock
+        g.key('meta_l', 'v')
+        time.sleep(1)
+        place = g.ask('shell_spot', words=version, top=40, bottom=700)
+    g.frame('notification')
+    g.click_at(place['x'], place['y'], place['width'], place['height'])
+    shows(g, 'releases/tag/v' + version, 'release-notes', 90)
+
+
+def only_once(g):
+    """A stable AppImage tells about a new version once, whatever else happens, and then about the one after it."""
+    due = next_day(g, NEXT)
+    g.expect(len(about(g, NEXT)) == 1, 'its own check found %s and notified %d times, not once' % (NEXT, len(about(g, NEXT))))
+    if 'gnome' in g.desktop:
+        notification_opens(g, NEXT)
+    g.expect('Update: ' + NEXT in g.ask('tray'), 'the tray menu does not name the update')
+    g.break_here()
+    next_day(g, NEXT)
+    g.expect(len(about(g, NEXT)) == 1, 'the day after it notified again about the same version')
+    g.ask('call', method='update.check')
+    time.sleep(5)
+    g.expect(len(about(g, NEXT)) == 1, 'Check now notified about the version already told')
+    next_day(g, AFTER)
+    g.expect(len(about(g, AFTER)) == 1, 'it notified %d times about the next version, not once' % len(about(g, AFTER)))
+    g.keep('notifications', dict(first=due, notifications=g.ask('notifications')))
+    return 'Its own check told once about a new version%s, not again the day after or with Check now, and once about the one after it.' % (
+        ', a click on it opened the release notes' if 'gnome' in g.desktop else '')
+
+
+@guest_check('update.notifications', packages=('deb', 'rpm', 'appimage'), timeout=4200, red=forgetful)
 def notifications(g):
-    ready_to_use(g, old := g.earlier(g.channel))
+    ready_to_use(g)
     g.ask('listen')
-    start(g)
-    first = g.ask('call', method='update.status')
+    first = start(g) and g.ask('call', method='update.status')
     told = g.package == 'appimage' and g.channel == 'stable'
     g.expect(first['notifies'] is told, 'put.gd says it %s notify' % ('will not' if told else 'will'))
-    due = g.ask('checked', timeout=1100, seconds=1000)       # its own check, 5 to 15 minutes after the start
-    if (due.get('result') or {}).get('tag') != g.tag:
-        g.blocked('the update server offers %s, not the build under test' % ((due.get('result') or {}).get('latest') or 'nothing'))
-    time.sleep(5)
-    g.frame('after-the-check')
-    about = lambda: [words for words in g.ask('notifications') if any(g.version in word for word in words)]
-    g.expect(len(about()) == int(told), 'it notified %d times about %s, not %d' % (len(about()), g.version, told))
-    g.break_here()
-    if not g.broken:
-        g.ask('quit')
-        start(g)
+    if told:
+        return only_once(g)
+    g.blocked('a build that never notifies can not be made to: there is nothing to break') if g.red else None
+    due = next_day(g, NEXT)
     g.ask('call', method='update.check')
-    if g.broken:
-        g.ask('checked', timeout=1100, seconds=1000)
     time.sleep(20)
-    g.keep('notifications', dict(old=old, status=due, notifications=g.ask('notifications')))
-    g.expect(len(about()) == int(told), 'after a restart it notified %d times about %s, not %d' % (len(about()), g.version, told))
-    return ('It told once about %s, and not again after a restart and Check now.' if told else
-            'Neither its own check nor Check now sent a notification about %s; Settings has it.') % g.version
+    seen, tray = g.ask('notifications'), g.ask('tray')
+    g.keep('notifications', dict(status=due, notifications=seen, tray=tray))
+    g.expect(not about(g, NEXT), 'it notified about %s although the user is told in Settings only' % NEXT)
+    in_tray = g.package != 'appimage' and g.channel == 'stable'
+    g.expect(any(entry.startswith('Update: ') for entry in tray) is in_tray, 'the tray menu %s the update' % ('hides' if in_tray else 'names'))
+    updates_page(g)
+    shows(g, NEXT + ('-nightly' if g.channel == 'nightly' else ''), 'settings')
+    return 'Neither its own check nor Check now sent a notification about a newer version; Settings%s it.' % (
+        ' and the tray menu name' if in_tray else ' names')
 
 
 # --- nothing left behind
@@ -430,52 +600,109 @@ def cleanup(g):
 
 # --- the AppImage's own way to the other channel
 
-def switch(g, other, tag):
-    """Ask for OTHER, whose newest build is TAG, and restart into it; what put.gd said."""
-    g.ask('patch', change={'preferences': {'updates': {'channel': other}}})
-    status = g.ask('call', method='update.check')
-    found = status['result']
+DIALOG = 'Switch to an older version — put.gd'
+
+
+def choose_channel(g, other):
+    """The other channel in Settings, and Check now; put.gd's status after it."""
+    updates_page(g)
+    if 'gnome' in g.desktop:
+        g.click(SETTINGS, 'Nightly' if other == 'stable' else 'Stable', roles=['combo box'])
+        time.sleep(.5)
+        g.key('up' if other == 'stable' else 'down')
+        g.key('ret')
+        time.sleep(1)
+    else:
+        g.ask('patch', change={'preferences': {'updates': {'channel': other}}})
+    status = g.ask('call', method='update.status')
     g.expect(status['channel'] == other, 'Settings still follows %s' % status['channel'])
+    click(g, 'Check now')
+    end = time.monotonic() + 60
+    while (status := g.ask('call', method='update.status'))['checking'] or (status.get('result') or {}).get('channel') != other:
+        g.expect_lab(time.monotonic() < end and not status.get('error'), 'the update server did not answer')
+        time.sleep(1)
+    return status
+
+
+def settings_copies(g):
+    return g.ssh('cd "$HOME/.config/putgd" && for f in config.before-older-version-*.json; do [ ! -e "$f" ] || sha256sum < "$f"; done').split()[::2]
+
+
+def install_other(g, other, found, older):
+    """Press the button that names the other channel's release; an older one is asked about first, and Cancel means no."""
+    label, before = 'Switch to %s %s' % (other, found['latest']), image(g)
+    if not older:
+        return pressed(g, label)
+    button = label + ' (older)'
+    copies, settings = settings_copies(g), g.ask('state')['settings']
+    install = g.ask('call', method='update.status')['install']
+    click(g, button)
+    shows(g, '%s (older than %s)? An older version may not open settings or history saved by a newer one' % (label, g.ask('ready')['build']['version']),
+          'asked')
+    click(g, 'Cancel', DIALOG)
+    time.sleep(2)
+    now = g.ask('call', method='update.status')['install']
+    g.expect(now == install and image(g) == before and settings_copies(g) == copies, 'Cancel did not stop the switch')
+    click(g, button)
+    click(g, label, DIALOG)
+    done = followed(g, install)
+    g.expect(sorted(settings_copies(g)) == sorted(copies + [settings]), 'no copy of the settings was made before the older version')
+    return done
+
+
+def switch(g, other, tag=None):
+    """From Settings to the newest build of OTHER, which has to be TAG, restarted into it; what put.gd said."""
+    status = choose_channel(g, other)
+    found, before = status['result'], image(g)
     if tag and found['tag'] != tag:
         g.blocked('the update server offers %s, not the build under test' % found['latest'])
     older = bool((status['install'].get('switch') or {}).get('older'))
-    before = image(g)
     said = {'status': status, 'older': older}
     if older:
-        reply = g.ask('refusal', channel=other)
+        said['refused'] = reply = g.ask('refusal', channel=other)
         g.expect(reply and reply['code'] == 'update_switch_older', 'the switch went to an older build without asking')
         g.expect(image(g) == before, 'the refused switch changed the file')
-        said['refused'] = reply
-    done = said['install'] = g.ask('install_update', timeout=1000, channel=other, **({'allowOlder': True} if older else {}))
+    done = said['install'] = install_other(g, other, found, older)
     if not g.broken:
         g.break_here()
-    g.expect(done['state'] == 'installed', 'the switch failed: %s' % (done.get('error') or {}).get('code'))
-    now = image(g)
-    g.expect(now[0] == found['asset']['sha256'], 'the file is not the published AppImage of ' + other)
-    g.expect(now[1:] == before[1:], 'the switch changed the mode or owner of the file')
-    started = g.ask('restart_update')
-    g.expect(started['build']['version'] == found['latest'], 'after the switch put.gd says it is %s' % started['build']['version'])
+    g.expect(done['state'] == 'installed', failure(done))
+    replaced(g, before, found['tag'])
+    said['ran'] = restart(g, found['latest'])
     after = g.ask('call', method='update.status')
     g.expect(after['channel'] == other, 'after the switch Settings follows ' + after['channel'])
+    updates_page(g)
+    said['screen'] = shows(g, 'to %s %s with' % (other, found['latest']), 'switched-to-' + other)
     return said
 
 
-@guest_check('update.appimage-channel', packages=APPIMAGE, timeout=2400, red=old_file_back)
+@guest_check('update.appimage-channel', packages=APPIMAGE, timeout=3000, red=old_file_back)
 def appimage_channel(g):
     other = 'nightly' if g.channel == 'stable' else 'stable'
     ready_to_use(g)
     start(g)
-    data = g.ask('seed', timeout=180, capture=False)
-    there = switch(g, other, None)
-    g.ask('call', method='ui.show', params={'view': 'updates'})
-    time.sleep(3)
-    g.frame('switched')
+    g.ask('seed', timeout=180, capture=False)
+    # A changed release of the other channel, from a server that has all of its genuine files.
+    status, before = choose_channel(g, other), image(g)
+    found, older = status['result'], bool((status['install'].get('switch') or {}).get('older'))
+    g.ask('quit')
+    address = mirror(g, 'image', found['tag'])
+    start(g, environment={'PUTGD_UPDATE_MIRROR_URL': address, 'PUTGD_UPDATE_RELEASE_URL': address})
+    updates_page(g)
+    changed = install_other(g, other, found, older)
+    g.expect(changed['state'] == 'failed' and changed['error']['code'] == 'update_verification_failed', 'a changed %s release was not refused' % other)
+    g.expect(image(g) == before, 'the refused switch changed the file')
+    shows(g, changed['error']['message'], 'changed-release')
+    g.ask('quit')
+    start(g)
+    g.ask('patch', change={'preferences': {'updates': {'channel': g.channel}}})
+    data = g.ask('state', timeout=120)
+    there = switch(g, other)
     back = switch(g, g.channel, g.tag)
     now = g.ask('state', timeout=120)
     g.expect(now['total'] == data['total'] and now['history'] == data['history'], 'the switches changed History')
-    g.keep('switches', dict(there=there, back=back))
-    return 'It went from %s to %s %s and back, asked before an older build, and kept History.' % (
-        g.version, other, there['status']['result']['latest'])
+    g.keep('switches', dict(changed=changed, there=there, back=back))
+    return 'It went from %s to %s %s and back, asked before an older build and copied the settings, refused a changed release, and kept History.' % (
+        g.version, other, found['latest'])
 
 
 # --- programs that put AppImages into the menu
