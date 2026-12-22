@@ -508,9 +508,10 @@ def attempt(g, check, red):
     """Run one check from the clean state; always returns a result."""
     g.check_out = g.out / (check.name + ('-red' if red else ''))
     g.check_out.mkdir()
-    g.red, g.broken, started, made_by = check.red if red else None, False, time.monotonic(), source.now()
+    g.red, g.broken, started, made_by = check.red if red else None, False, time.monotonic(), {}
     g.end = started + check.timeout
     try:
+        made_by = source.now()
         if check.needs and (why := check.needs(g.tag)):
             raise CouldntRun(why)
         g.go_back('clean')

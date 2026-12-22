@@ -202,8 +202,9 @@ def main(argv=None):
     (folder / 'run.json').write_text(json.dumps(dict(tag=args.tag, commit=commit, mode='physical', red=args.red, started=utc())))
     started = time.monotonic()
     servers = Servers(args.tag, '/ubuntu26.04/dists/%s/main/binary-amd64/Packages' % channel(args.tag) if args.red else None)
-    found, made_by = {}, source.now()
+    found, made_by = {}, {}
     try:
+        made_by = source.now()
         found = check(servers)
         result, reason = PASSED, 'Both feeds, every download link, the AppImage mirror and the apt and dnf repositories have %s, correctly signed.' % args.tag[1:]
     except Failed as error:

@@ -159,7 +159,7 @@ class Published(unittest.TestCase):
         row, copy = self.write({'recipe': 'a.one', 'source': made_by}, {'recipe': 'a.two', 'source': dict(files='b' * 64)})
         self.assertEqual((row['source'], 'source' in copy), (dict(made_by, changed=True), False))
         self.assertEqual(automated.malformed(row), [])
-        for wrong in (dict(commit='a' * 40), dict(made_by, changed=['x']), dict(made_by, changed=True, commit='a' * 9)):
+        for wrong in (dict(commit='a' * 40), dict(made_by, changed=['x']), dict(made_by, changed=True, commit='a' * 9), dict(made_by, changed=True, commit=10 ** 39)):
             self.assertTrue(automated.malformed(dict(row, source=wrong)))
         self.assertNotIn('source', automated.load([], automated.read('model.json'), [row])[0])
 

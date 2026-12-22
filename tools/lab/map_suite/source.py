@@ -8,8 +8,9 @@ and the hash of every file in it. So for a copy in ~/work/copy on HOST, after co
 
   python3 -m tools.lab.map_suite.source | ssh HOST 'cat > work/copy/tools/lab/map_suite/source.json'
 
-`source` has the `commit`, `changed` with the files that differ from it or that it doesn't have, and `files`, one checksum
-of everything in FOLDERS as it was when the check started. A copy without a NOTE has only the checksum, and its results are not accepted.
+`source` has the `commit`, `changed` with every file that is new, different or gone, and `files`, one checksum of everything
+in FOLDERS as it was when the check started. So a copy needs all of FOLDERS. Without a NOTE it has only the checksum, and
+nobody can say which commit made its results.
 """
 import hashlib
 import json
@@ -20,7 +21,7 @@ import sys
 
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from tools.lab.map_suite.api import ROOT, blob  # noqa: E402
+from tools.lab.map_suite.api import CouldntRun, ROOT, blob  # noqa: E402
 
 FOLDERS = 'tools', 'tests', 'packaging'     # whatever a check runs, sends or compares with is in one of them
 NOTE = 'tools/lab/map_suite/source.json'
@@ -29,41 +30,68 @@ MOST = 50       # names of changed files in one receipt
 
 def git(root, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    env['GIT_CEILING_DIRECTORIES'] = str(root.resolve().parent)     # a copy inside another checkout is not that checkout
     return subprocess.run(['git', '-C', str(root), *args], env=env, check=True, capture_output=True, text=True).stdout
 
 
 def head(root):
     """The commit of this checkout, or None in a copy: one without git, or with a .git that has no commit."""
     try:
-        return git(root, 'rev-parse', '--verify', 'HEAD').strip() if (root / '.git').exists() else None
+        return git(root, 'rev-parse', '--verify', 'HEAD').strip()
     except (OSError, subprocess.SubprocessError):
         return None
 
 
-def note(root):
-    """What the commit of this checkout has: {"commit", "files": path -> git blob}."""
-    lines = [line.split('\t') for line in git(root, 'ls-tree', '-r', '-z', 'HEAD', '--', *FOLDERS).split('\0') if line]
-    return dict(commit=head(root), files={path: meta.split()[2] for meta, path in lines})
+def note(root, commit):
+    """What this commit has: {"commit", "files": path -> its mode and git blob}."""
+    lines = [line.split('\t') for line in git(root, 'ls-tree', '-r', '-z', commit, '--', *FOLDERS).split('\0') if line]
+    return dict(commit=commit, files={path: '%s %s' % (meta.split()[0], meta.split()[2]) for meta, path in lines})
+
+
+def entry(path):
+    """The mode and blob that git would give this file, or None without one. A link is where it points, not what is there."""
+    if path.is_symlink():
+        return '120000 ' + blob(os.fsencode(os.readlink(path)))
+    if path.is_file():
+        return '%s %s' % ('100755' if path.stat().st_mode & 0o100 else '100644', blob(path.read_bytes()))
+
+
+def walk(root):
+    """Every file in FOLDERS of a copy without git, without what Python and uv leave there."""
+    for top in FOLDERS:
+        for folder, folders, files in os.walk(root / top):
+            links = [name for name in folders if os.path.islink(os.path.join(folder, name))]
+            folders[:] = set(folders) - {'__pycache__', '.venv'}
+            yield from (str((Path(folder) / name).relative_to(root)) for name in files + links if not name.endswith('.pyc'))
 
 
 def now(root=ROOT):
-    if head(root):
-        made_from, names = note(root), git(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *FOLDERS).split('\0')
+    try:
+        return read(root)
+    except (OSError, subprocess.SubprocessError, ValueError, LookupError) as error:
+        raise CouldntRun('which version of the checks this is could not be read: %s' % type(error).__name__) from error
+
+
+def read(root):
+    commit = head(root)
+    if commit:
+        made_from, names = note(root, commit), git(root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *FOLDERS).split('\0')
     else:
         made_from = json.loads((root / NOTE).read_text(encoding='utf-8')) if (root / NOTE).exists() else None
-        names = [str((Path(folder) / name).relative_to(root)) for top in FOLDERS for folder, _, found in os.walk(root / top)
-                 for name in found if not folder.endswith('__pycache__')]
-    here = {name: blob((root / name).read_bytes()) for name in sorted(set(names) - {'', NOTE}) if (root / name).is_file()}
+        names = walk(root)
+    here = {name: made for name in sorted(set(names) - {'', NOTE}) if (made := entry(root / name))}
     found = dict(files=hashlib.sha256(''.join('%s %s\n' % pair for pair in here.items()).encode()).hexdigest())
     if made_from:
-        found.update(commit=made_from['commit'], changed=[name for name in here if here[name] != made_from['files'].get(name)][:MOST])
+        there = made_from['files']
+        found.update(commit=made_from['commit'], changed=[n for n in sorted({*here, *there}) if here.get(n) != there.get(n)][:MOST])
     return found
 
 
 def main():
-    if not head(ROOT):
+    commit = head(ROOT)
+    if not commit:
         raise SystemExit('this is a copy without git: write the note in the checkout it was made from')
-    print(json.dumps(note(ROOT)))
+    print(json.dumps(note(ROOT, commit)))
 
 
 if __name__ == '__main__':

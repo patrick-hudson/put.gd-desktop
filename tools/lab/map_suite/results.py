@@ -96,7 +96,7 @@ def rows(folder):
         if plan.get('scale', 100) != 100:
             row['scale'] = plan['scale']
         row.update({k: done[k] for k in ('issue', 'code') if done.get(k)})
-        if 'commit' in done.get('source', {}):      # the names of changed files stay in the receipt
+        if done.get('source', {}).get('commit'):      # the names of changed files stay in the receipt
             row['source'] = dict(done['source'], changed=bool(done['source']['changed']))
         # One row for each check it proves; the interactions go with the first. A check of none says so in every row.
         for number, key in enumerate(done['checks'] or [None]):

@@ -120,7 +120,7 @@ def malformed(row):
         found.append('code must be the file of the check and its git blob')
     source = row.get('source', dict(commit='0' * 40, changed=False, files='0' * 64))
     if (set(source) != {'commit', 'changed', 'files'} or type(source['changed']) is not bool
-            or not re.fullmatch(r'[0-9a-f]{40} [0-9a-f]{64}', '%s %s' % (source['commit'], source['files']))):
+            or not re.fullmatch(r"'[0-9a-f]{40}' '[0-9a-f]{64}'", '%r %r' % (source['commit'], source['files']))):
         found.append('source must be a commit, whether something was changed, and a checksum')
     private = sorted({m.group(0) for m in PRIVATE.finditer(row.get('sentence', ''))})
     if private:
