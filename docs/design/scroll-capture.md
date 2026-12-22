@@ -593,6 +593,23 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   against the way the page was scrolling is carried on to the next placed frames that move
   the same way, up to 8 after each frame it finds, while fewer than half of the pinned
   parts it can follow are found back in place (the bar's opening eases out).
+- A frame whose top may still be drawn waits for the next one (`half_drawn`, #3037). After a
+  fast drag of the scrollbar, Firefox shows the page at its new place with the upper part
+  still in the page's background colour, and draws the rest 25 to 80 ms later. The part that
+  is drawn can be too small to be found at the right place, and at the right place the
+  blank would be painted. So a frame that is to be placed without a wheel hint waits when
+  at least 64 rows (`halfDrawnRows`) at its top, or below a header that stays, are one colour
+  from side to side and the last placed frame doesn't show them blank there. The tracker keeps
+  its pixels and writes nothing. What comes next decides:
+  - The next frame is placed without it: the waiting frame is dropped.
+  - The next frame shows the blank part with something drawn above it: the page is blank
+    there. The waiting frame is placed first, because the next one may match nothing else.
+  - The next frame has a blank top too, at another place, and it ends at the same row of the
+    page: the page is blank there as well, and the next frame doesn't wait.
+  - No other frame comes for 100 ms (`halfDrawnMs`), or the capture ends: it is placed as it is.
+
+  Nothing waits longer than 100 ms in a row, and not again until a frame begins without a
+  blank part. Frames without a time and frames with a wheel hint never wait.
 - A frame it cannot place is skipped and nothing of it is written. After at least two in a
   row, and 60 ms since the last frame it placed or took as still, it is lost (the bar says
   **Scroll back a little**): the second skipped frame at 30 frames a second, the fourth at 60,
