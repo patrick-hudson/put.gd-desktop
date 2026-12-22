@@ -231,7 +231,7 @@ bool columnGap(const QList<QString>& words,const QList<RecognizedWord>& candidat
 }
 // #2964: whether word i ends its line as a time (14:56, 2:56 PM), or as a date, a weekday or a short number in a column of
 // its own (Dec 21, Mon, 12/21/26, 42). In a mail list such a line reaches the right edge like wrapped text, but none of
-// these is the start of an address that goes on in the next row.
+// these is the start of an address that goes on in the next row. A wrap at a mark of the address (jan / @example.com) still is.
 bool endsWithDate(const QList<QString>& words,const QList<RecognizedWord>& candidates,int i) {
  static const QRegularExpression time(QStringLiteral("^\\d{1,2}:\\d{2}(?::\\d{2})?(?:[ap]\\.?m\\.?)?$"),QRegularExpression::CaseInsensitiveOption),half(QStringLiteral("^[ap]\\.?m\\.?$"),QRegularExpression::CaseInsensitiveOption),
   date(QStringLiteral("^(?:\\d{1,4}[,.]?|\\d{1,4}(?:[/.-]\\d{1,4}){1,2}|today|yesterday|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?[,.]?|(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[,.]?|january|february|march|april|august|september|october|november|december)$"),QRegularExpression::CaseInsensitiveOption);
@@ -246,7 +246,7 @@ Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,
  const auto local=category=="email"?localJoins(words,candidates):QList<bool>(words.size()+1,false);
  for(int i=0;i<words.size();++i){
   const bool boundary=i>0&&candidates.at(i).line!=candidates.at(i-1).line;
-  const bool evidence=boundary&&wrapEvidence(words.at(i-1),words.at(i),category,full.contains(candidates.at(i-1).line))&&!(category=="email"&&endsWithDate(words,candidates,i-1));
+  const bool evidence=boundary&&wrapEvidence(words.at(i-1),words.at(i),category,full.contains(candidates.at(i-1).line)&&!(category=="email"&&endsWithDate(words,candidates,i-1)));
   const bool wrap=wrapped&&evidence;
   // An IPv6 address read as two words split at a colon is one address.
   static const QRegularExpression fragment(QStringLiteral("^[0-9A-Fa-f:]+$")),ending(QStringLiteral("^[0-9A-Fa-f:]+[,;.)]?$"));
