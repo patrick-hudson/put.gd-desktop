@@ -249,6 +249,9 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
         const auto bytes = encode(value);
         write(name, bytes, key, erasedBefore, std::nullopt, true,
               [this, key, value = std::move(value), erasedBefore, reply = std::move(reply), done = std::move(done)](Error error) mutable {
+                  // KWallet answers that it stored the login although it stayed locked and kept nothing (#3123).
+                  if (!error && loginKeyringLocked())
+                      error = {"credential_access_denied", putgd::strings::core::credential_store::couldnt_access_the_system_keychain(), {{"locked", true}}};
                   if (error) {
                       reply(error);
                       done();

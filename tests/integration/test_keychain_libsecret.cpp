@@ -111,6 +111,8 @@ public:
                 return refuse("org.freedesktop.DBus.Error.Failed", "synthetic decryption failure");
             }
             if (duringStore) std::exchange(duringStore, {})();
+            // KDE's wallet says so too when its password question was cancelled, and keeps nothing.
+            if (locked) return reply({QVariant::fromValue(QDBusObjectPath("/org/freedesktop/secrets/collection/fixture/none")), QVariant::fromValue(QDBusObjectPath("/"))});
             const auto attributes = argument<StringMap>(argument<QVariantMap>(args.value(0)).value("org.freedesktop.Secret.Item.Attributes"));
             QString path;
             for (auto it = items.cbegin(); it != items.cend() && path.isEmpty(); ++it)
@@ -252,6 +254,14 @@ private slots:
         service.locked = true;
         erase();
         QVERIFY(!error);
+        service.locked = false;
+        // Entered again while it is locked: the keyring didn't keep it, and put.gd says so (#3123).
+        service.locked = true;
+        done = false;
+        store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, ended);
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("credential_access_denied"));
+        QVERIFY(!store.cached("profile", reference));
         service.locked = false;
         // Entered again, it is there again.
         done = false;
