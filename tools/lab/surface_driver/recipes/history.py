@@ -649,24 +649,17 @@ def inspector_more(ctx):
     _frame(ctx, 'after')
 
 
-def _folder_gone(ctx):
-    """The folder with the saved copy is not there any more, so nothing can show it."""
-    folder = _state(ctx)['savedPath'].rsplit('/', 1)[0]
-    ctx.expect(folder.startswith(ctx.target.root + '/'), 'the folder belongs to this run')
-    here, away = shlex.quote(folder), shlex.quote(folder + '.away')
-    ctx.expect(ctx.shell('mv -T ' + here + ' ' + away)['returncode'] == 0, 'the folder is moved away')
-    ctx._fixture_manager.scope.defer('the folder is back', lambda: ctx.shell('test -e ' + here + ' || mv -T ' + away + ' ' + here, cleanup=True), priority=600)
-
-
-@recipe('history.saved-copy-strip', needs=('history_saved_copy',), red=_folder_gone)
+# Red: the strip goes away by itself, and with it all three of its buttons.
+@recipe('history.saved-copy-strip', needs=('history_saved_copy',), red=lambda ctx: ctx.click('dismissHistorySavedCopy', window='history'))
 def saved_copy_strip(ctx):
     data = _row(ctx, 'history_saved_copy')
+    ctx.break_here()
+    time.sleep(1)
     state = _state(ctx)
     ctx.expect(state['savedCopyVisible'] and state['savedPath'] == data['path'], 'known completed saved copy')
     _frame(ctx, 'before', '69-history-saved-copy')
     ctx.click('copyHistorySavedPath', window='history')
     ctx.wait(lambda: ctx.clipboard_text() == data['path'], 'Copy path copies exact local path')
-    ctx.break_here()
     opens_window = ctx.profile.get('compositor', {}).get('kind') == 'kwin-script'
     if opens_window:
         from .settings_folders import Folder

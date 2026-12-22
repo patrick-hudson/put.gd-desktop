@@ -793,3 +793,64 @@ def package_upload(ctx):
     ctx.expect(disk[done['path']] and disk[done['path']] == served[done['link']], 'the link gives back the ZIP that was saved')
     settings.package_frame(ctx, 'after')
     settings.package_click(ctx, 'closePackage')
+
+
+# --- The look of the window
+
+# KDE keeps the choice in one file, which gets its own bytes back at the end.
+SCHEME = """import os, shutil, subprocess, sys
+from pathlib import Path
+what, spare = sys.argv[1], Path(sys.argv[2])
+home = dict(os.environ)
+home.pop('XDG_CONFIG_HOME', None)
+file = Path.home() / '.config' / 'kdeglobals'
+def scheme(name):
+    subprocess.run(['plasma-apply-colorscheme', name], env=home, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+if what == 'now':
+    print(next(l.split()[1] for l in subprocess.run(['plasma-apply-colorscheme', '--list-schemes'], env=home, capture_output=True, text=True, timeout=20).stdout.splitlines() if '(current' in l))
+elif what == 'keep':
+    shutil.copy2(file, spare)
+elif what == 'back':
+    scheme(sys.argv[3])
+    shutil.copy2(spare, file)
+else:
+    scheme(what)
+"""
+
+
+@recipe('settings.theme', timeout=300, red=no_effect)
+def appearance(ctx):
+    """Light and Dark colour the open window, and Match the desktop follows the desktop when that changes."""
+    if ctx.profile.get('compositor', {}).get('kind') != 'kwin-script':
+        ctx.blocked('this check changes the colours of a KDE desktop')
+    opened(ctx, 0)
+    scope = ctx._fixture_manager.scope
+    scope.initialize()
+    spare = scope.root + '/kdeglobals'
+    desktop = lambda *what: _script(ctx, SCHEME, what[0], spare, *what[1:]).strip()
+
+    def colour():
+        """How bright the drawn window is, from black (0) to white (255)."""
+        box = ctx.geometry('settings')
+        scale = box.get('scale', 1)
+        left, top = ((box[k] - box.get('screen_' + k, 0)) * scale for k in ('x', 'y'))
+        image = ctx.target.capture_image(box.get('head', 0)).convert('L')
+        points = [image.getpixel((round(left + box['width'] * scale * (c + .5) / 20), round(top + box['height'] * scale * (r + .5) / 20))) for r in range(20) for c in range(20)]
+        return sorted(points)[200]
+    is_drawn = {'light': lambda: colour() > 200, 'dark': lambda: colour() < 70}
+    for theme, other in (('light', 'dark'), ('dark', 'light')):
+        live_click(ctx, 'schemeCard_' + theme)
+        saved(ctx, 'preferences.appearance.theme', theme, 0)
+        _changed(ctx, {'preferences': {'appearance': {'theme': other}}})
+        time.sleep(1)
+        ctx.wait(is_drawn[theme], 'the window is drawn ' + theme)
+        ctx.frame(theme, window='settings')
+    before = desktop('now')
+    desktop('keep')
+    scope.defer("the desktop's own colours", lambda: desktop('back', before), priority=700)
+    live_click(ctx, 'schemeCard_system')
+    saved(ctx, 'preferences.appearance.theme', 'system', 0)
+    for scheme, theme in (('BreezeDark', 'dark'), ('BreezeLight', 'light')):
+        desktop(scheme)
+        ctx.wait(is_drawn[theme], 'the desktop turns ' + theme + ', and so does the window')
+        ctx.frame('desktop-' + theme)

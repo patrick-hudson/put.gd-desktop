@@ -301,30 +301,6 @@ def navigation(ctx):
     persisted(ctx)
 
 
-@recipe('settings.theme', red=settings_not_saved)
-def appearance(ctx):
-    opened(ctx, 0)
-    original = get(ctx)['document']['preferences'].get('appearance', {}).get('theme', 'system')
-    frame(ctx, 'before', 0)
-    ctx.break_here()
-    try:
-        for theme in ('light', 'dark', 'system'):
-            live_click(ctx, 'schemeCard_' + theme)
-            saved(ctx, 'preferences.appearance.theme', theme, 0)
-            ctx.wait(lambda: state(ctx)['appearance']['theme'] == theme, 'appearance preference is live')
-            actual = state(ctx)['appearance']
-            if theme != 'system':
-                ctx.expect(actual['scheme'] == theme, 'explicit scheme applied')
-            elif actual.get('desktop'):
-                ctx.expect(actual['scheme'] == actual['desktop'], 'system follows observed desktop')
-            reference = ctx.profile.get('settings', {}).get('theme_references', {}).get(actual['scheme'])
-            if not reference:
-                ctx.blocked('No general-page catalog for observed scheme ' + actual['scheme'])
-            ctx.frame('after-' + theme, window='settings', reference=reference)
-    finally:
-        patch(ctx, {'preferences': {'appearance': {'theme': original}}})
-
-
 def shortcut_status(ctx):
     diagnostics = call(ctx, 'ui.snapshot')['diagnostics']
     return diagnostics.get('shortcuts', diagnostics.get('capabilities', {}).get('source', {}).get('shortcuts', {}))
