@@ -129,6 +129,7 @@ signals:
     void microphoneGone(QString reason);
 private:
     friend class RecordingStorageContract;
+    friend class RecordingImageCopyStart;
     friend class RecordingPipelineThroughput;
     // In-process storage fault seam; never exposed through helper commands or environment.
     std::function<RecordingStorage()> storageProbe_;
