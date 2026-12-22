@@ -178,24 +178,25 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
         }
         readEntry(this, name, [this, reply = std::move(reply), key, erasedBefore, done = std::move(done)](QKeychain::ReadPasswordJob* read) mutable {
             // Unlocking it again doesn't help: it has to be entered again. A sign-out meanwhile knows better.
+            // A locked keychain says nothing about its entries: GNOME answers "not found", KDE an empty value.
             const auto gone = [this, &key, erasedBefore] {
+                if (defaultKeyringLocked()) return false;
                 QMutexLocker lock(&mutex_);
                 if (erased_.value(key) == erasedBefore) missing_.insert(key);
+                return true;
             };
             auto finish = [&reply, &done](Error e) {
                 reply(std::move(e));
                 done();
             };
             if (auto error = storeError(read)) {
-                // A locked keychain can answer "not found" for an entry it has.
-                if (error.details["missing"].toBool() && !defaultKeyringLocked()) gone();
+                if (error.details["missing"].toBool()) gone();
                 finish(error);
                 return;
             }
             auto value = decode(read->binaryData());
             if (auto error = validCredentials(value)) {
-                gone();
-                finish(error);
+                finish(gone() ? error : Error{"credential_access_denied", putgd::strings::core::credential_store::couldnt_access_the_system_keychain(), {}});
                 return;
             }
             {

@@ -51,6 +51,8 @@ public:
     QString storeMode = "refused";
     // A locked keyring that hides its entries: a search finds none, and the collection says it is locked.
     bool locked = false;
+    // The locked keyring gives an empty value instead, as KDE's wallet does after its password question was cancelled.
+    bool emptyWhenLocked = false;
     QString brokenSession;
     QStringList sessions;
     int lookupsOnBroken = 0, storesOnBroken = 0, searches = 0;
@@ -84,7 +86,7 @@ public:
                 for (auto a = attributes.cbegin(); a != attributes.cend(); ++a) match = match && it->attributes.value(a.key()) == a.value();
                 if (match) found.append(QDBusObjectPath(it.key()));
             }
-            if (locked) found.clear();
+            if (locked && !emptyWhenLocked) found.clear();
             return reply({QVariant::fromValue(found), QVariant::fromValue(QList<QDBusObjectPath>())});
         }
         if (call == "org.freedesktop.Secret.Service.GetSecrets") {
@@ -94,7 +96,7 @@ public:
             if (broken(session)) ++lookupsOnBroken;
             else
                 for (const auto& path : argument<QList<QDBusObjectPath>>(args.value(0)))
-                    if (items.contains(path.path())) secrets.insert(path, {session, {}, items[path.path()].value, "text/plain"});
+                    if (items.contains(path.path())) secrets.insert(path, {session, {}, locked ? QByteArray() : items[path.path()].value, "text/plain"});
             return reply({QVariant::fromValue(secrets)});
         }
         if (call == "org.freedesktop.Secret.Collection.CreateItem") {
@@ -186,7 +188,7 @@ private slots:
     void lockedCredentialsAreNotMissing() {
         reset("healthy");
         storedElsewhere(R"({"accessKey":"synthetic-key","secretKey":"synthetic-secret","sessionToken":""})");
-        const auto restore = qScopeGuard([this] { service.locked = false; });
+        const auto restore = qScopeGuard([this] { service.locked = service.emptyWhenLocked = false; });
         const QJsonObject locked{{"reason", "unlock_required"}};
         CredentialStore store;
         bool done = false;
@@ -208,6 +210,11 @@ private slots:
         service.locked = true;
         unlock(false);
         QCOMPARE(store.notLoaded("profile", reference), locked);
+        service.emptyWhenLocked = true;
+        unlock(false);
+        QCOMPARE(error.code, QString("credential_access_denied"));
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        service.emptyWhenLocked = false;
         // A sign-out that the locked keyring didn't carry out: the entry is still there.
         erase();
         QCOMPARE(service.items.size(), 1);
