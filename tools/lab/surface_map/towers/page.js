@@ -127,7 +127,7 @@ function tower(d) {
   const tip = [`<b>${esc(d.label)}</b>`, d.required === false && 'Optional for a release',
     ...RESULTS.filter(r => count(rows, r)).map(r => count(rows, r) + ' ' + LABELS[r].toLowerCase()), early && early + ' from an earlier build'];
   return `<a class="tower ${d.live ? '' : 'extra'}" href="${listLink('', d.id)}" aria-label="${esc(d.label + ': ' + (summary(rows) || 'nothing yet'))}">
-    <strong>${rows.length}</strong><span class="stack">${rows.map(c => mark(kind(c))).join('')}</span>
+    <strong>${rows.length}</strong><span class="stack" style="--wide:${Math.min(5, rows.length || 1)}">${rows.map(c => mark(kind(c))).join('')}</span>
     <span class="phoneName">${esc(d.first + ' ' + d.rest)}</span>
     <span class="phoneCount">${rows.length ? `${count(rows, 'passed')} of ${rows.length} passed` : 'No results yet'}${failed ? ` · <span class="bad">${failed} failed</span>` : ''}</span>
     ${bar(rows)}<span class="tip">${tip.filter(Boolean).map(t => `<span>${t}</span>`).join('')}</span></a>`;

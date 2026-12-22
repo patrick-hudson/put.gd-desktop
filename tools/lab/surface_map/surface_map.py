@@ -693,8 +693,8 @@ def automation(model, entries, releases, rows):
     results = automated.newest([r for r in rows if 'key' in r], lambda r: (r['key'], r.get('desktop'), r.get('package'), r.get('scale')))
     last = {}
     for row in rows:
-        if not row.get('red'):
-            last[row.get('desktop')] = {k: row[k] for k in ('at', 'build', 'placement')}
+        if not row.get('red') and 'desktop' in row:  # a check of the update servers has none
+            last[row['desktop']] = {k: row[k] for k in ('at', 'build', 'placement')}
     return {'interactions': interactions, 'checks': checks, 'lastRuns': last,
             'results': [{k: v for k, v in r.items() if k not in ('interactions', 'commit')} for r in results.values()]}
 

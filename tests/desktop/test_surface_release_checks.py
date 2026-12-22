@@ -288,12 +288,15 @@ def draw_catalog(folder):
 
 @pytest.fixture(scope='module')
 def site(tmp_path_factory):
-    """The web root as a nightly draws it, from every committed result and two more runs: (folder, newest record, data)."""
+    """The web root as a nightly draws it, from every committed result and a few more runs: (folder, newest record, data)."""
     folder = tmp_path_factory.mktemp('map')
     draw_catalog(folder / 'catalog')
     later = {'at': '2099-12-22T10:20:30Z', 'interactions': [SCROLL, THEME]}
+    proof = {'red': True, 'sentence': 'Broken on purpose.', 'at': '2099-12-23T00:00:00Z'}
     (folder / 'runs.json').write_text(json.dumps({'schemaVersion': 2, 'checks': [
-        auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY)]}), encoding='utf-8')
+        auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY),
+        auto('failed', **{**later, **proof}, recipe='x.y'), auto('failed', **{**later, **proof}, key=STICKY), auto('failed', **{**later, **proof}, recipe='x.z'),
+        {k: v for k, v in auto('passed', key='update.feeds-agree', at=later['at']).items() if k not in ('desktop', 'package')}]}), encoding='utf-8')
     files = [*sorted((surface_map.HERE / 'coverage').glob('[0-9]*.json')), folder / 'runs.json']
     assert surface_map.main(['build', '--catalog', str(folder / 'catalog'), '--coverage', *map(str, files),
                              '--output', str(folder / 'site'), '--index', '--label', 'v26.1221.9025-nightly']) == 0
@@ -301,7 +304,7 @@ def site(tmp_path_factory):
     return folder / 'site', record, json.loads((folder / 'site/map.json').read_text(encoding='utf-8'))
 
 
-def test_the_front_page_names_only_files_that_exist_and_nothing_private(site):
+def test_the_front_page_names_only_files_that_exist_nothing_private_and_no_deliberate_failure(site):
     folder, _, _ = site
     page = (folder / 'index.html').read_text(encoding='utf-8')
     assert '<title>put.gd test map</title>' in page and 'href="details.html"' in page and '__' not in page.split('<script>')[0]
@@ -311,6 +314,9 @@ def test_the_front_page_names_only_files_that_exist_and_nothing_private(site):
     everything = page + (folder / catalog).read_text(encoding='utf-8')
     files = set(re.findall(r'captures/[\w.-]+', everything))
     assert len(files) > 50 and all((folder / f).is_file() for f in files)
+    # A run with the feature broken on purpose has to fail. It is proof, never a failure of the app.
+    failures = {r['id'] for r in json.JSONDecoder().raw_decode(page, page.index('const report = ') + 15)[0]['runs'] if r['at'] > '2099' and r['result'] == 'failed'}
+    assert len(failures) == 1 and 'Broken on purpose.' not in everything and 'x.z' not in everything
     private = {m.group(0) for m in release_checks.PRIVATE.finditer(everything)}
     assert private <= {'credential', 'Credential', '~/'}  # names of controls and of a settings file
 
