@@ -303,6 +303,146 @@ void testForwardAndStaticAndScrollBack() {
   check("canvas image byte size", img.size() == size_t(w) * size_t(totals.bottom - totals.top) * 4);
 }
 
+// GTK's glow over the last rows of a page that is asked to go further: a tint,
+// strongest at the edge's middle.
+void drawGlow(Buf& frame, double left) {
+  const int rows = int(48 * left);
+  for (int y = frame.h - rows; y < frame.h; ++y)
+    for (int x = 0; x < frame.w; ++x) {
+      const double off = 2. * x / frame.w - 1, up = double(frame.h - y) / rows;
+      if (off * off + up * up > 1) continue;
+      const int glow[3] = {0xd0, 0x8a, 0x5a};
+      uint8_t* px = &frame.px[size_t(y * frame.w + x) * 4];
+      for (int c = 0; c < 3; ++c) px[c] = uint8_t(std::lround(px[c] * (1 - .3 * left) + glow[c] * .3 * left));
+    }
+}
+
+// Text on plain white, as on most pages.
+Buf whitePage(int w, int rows) {
+  Buf page = makePage(w, rows);
+  for (uint8_t& v : page.px)
+    if (v >= 230) v = 255;
+  return page;
+}
+
+// #3047: the glow comes with the frame that brings a page's last rows, and is
+// gone once the page stands. The image has to be the page, whether auto-scroll
+// finds the end or a person scrolls there and presses Done.
+void testGlowAtPageEnd() {
+  using namespace putgd::record;
+  for (const bool automatic : {true, false}) {
+    struct Sim : RunFrames, RunClock, RunInjector, SessionCanvas {
+      Buf page = whitePage(320, 1400), shown;
+      MemoryCanvas canvas{320};
+      int offset = 0;
+      int64_t time = 0, pushedAt = -1000;
+      bool person = false;
+      std::atomic<bool> stop{false};
+      int64_t nowMs() override { return time; }
+      void sleepMs(int ms) override { time += ms; }
+      bool movePointer(int, int) override { return true; }
+      bool scroll(int notches) override {
+        if (offset + notches * 120 > page.h - 480) pushedAt = time;
+        offset = std::clamp(offset + notches * 120, 0, page.h - 480);
+        return true;
+      }
+      std::optional<RunFrame> nextFrame(int ms) override {
+        time += ms;
+        if (person && time > 200 && offset < page.h - 480) scroll(1);
+        else if (person && time > 200 && time - pushedAt > 1000) stop = true;
+        return freshFrame(0);
+      }
+      std::optional<RunFrame> freshFrame(int) override {
+        shown = cropFrame(page, offset, 480);
+        if (time - pushedAt < 400) drawGlow(shown, 1 - double(time - pushedAt) / 400);
+        return RunFrame{shown.view(), time};
+      }
+      void clear() override { canvas = MemoryCanvas(320); }
+      long long top() const override { return canvas.top(); }
+      long long bottom() const override { return canvas.bottom(); }
+      bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+      void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+    } sim;
+    sim.person = !automatic;
+    SessionOptions opts;
+    opts.autoScroll = automatic;
+    std::atomic<bool> discard{false};
+    ScrollSession session(sim, sim, sim, sim, opts);
+    const auto end = session.run(sim.stop, discard);
+    check("glow: the capture ends with the page", end == (automatic ? SessionEnd::PageEnd : SessionEnd::Finished) && session.tracker().height() == sim.page.h);
+    check(automatic ? "glow: auto-scroll saves the page" : "glow: Done saves the page", sim.canvas.image(session.tracker().top(), session.tracker().bottom()) == sim.page.px);
+  }
+}
+
+// What else may be on the screen at the end. A page's last rows are taken from
+// it only if it shows the same page there and nothing new.
+void testScreenAtPageEnd() {
+  constexpr int w = 320, h = 480, step = 160;
+  enum class Over { Nothing, Label, Bar, Highlight, ScrollBar };
+  const Buf page = whitePage(w, 6 * step + h);
+  const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    Buf f;
+    long long ms = 0;
+    const auto show = [&] { tracker.addFrame(f.view(), {}, ms += 17); };
+    for (int at = 0; at <= 4 * step; at += step) {
+      f = cropFrame(page, at, h);
+      show();
+      show();
+    }
+    for (int left = 12; left >= 0; --left) {
+      f = cropFrame(page, 4 * step + tail, h);
+      drawGlow(f, left / 12.);
+      show();
+    }
+    const auto fill = [&](int x0, int x1, int y0, int y1, uint8_t v) {
+      for (int y = y0; y < y1; ++y) std::fill(&f.px[size_t(y * w + x0) * 4], &f.px[size_t(y * w + x1 - 1) * 4] + 3, v);
+    };
+    if (over == Over::Label) {  // a link's address
+      fill(0, 150, h - 24, h, 210);
+      for (int x = 8; x < 140; x += 6) fill(x, x + 2, h - 17, h - 7, 40);
+    }
+    if (over == Over::Bar) fill(0, w, h - 30, h, 210);
+    if (over == Over::Highlight) fill(20, 300, h - 24, h - 20, 170);
+    if (over == Over::ScrollBar) fill(w - 7, w - 2, h - 90, h, 120);
+    for (int i = 0; i < 30; ++i) {
+      if (moves) fill(100, 140, h - 20, h - 12, uint8_t(i * 8));
+      show();
+    }
+    const FrameView screen = f.view();
+    const TrackTotals totals = tracker.finish(withScreen ? &screen : nullptr);
+    check("screen at the end: extent", totals.top == 0 && totals.bottom == 4 * step + tail + h);
+    return canvas.image(totals.top, totals.bottom);
+  };
+  {  // a capture of one frame
+    const Buf f = cropFrame(page, 0, h);
+    const FrameView screen = f.view();
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(screen, {}, 0);
+    const TrackTotals totals = tracker.finish(&screen);
+    check("screen at the end: the only one", canvas.image(totals.top, totals.bottom) == f.px);
+  }
+  for (const int tail : {5, 40, 2 * step}) {
+    const std::vector<uint8_t> want(page.px.begin(), page.px.begin() + (4 * step + tail + h) * w * 4);
+    check("the glow is in the rows as they were placed", capture(Over::Nothing, tail, false) != want);
+    check("the screen at the end takes it out", capture(Over::Nothing, tail, true) == want);
+    check("a label over them: left as they were", capture(Over::Label, tail, true) == capture(Over::Label, tail, false));
+    check("a bar over them: left as they were", capture(Over::Bar, tail, true) == capture(Over::Bar, tail, false));
+    check("a highlight in them: left as they were", capture(Over::Highlight, tail, true) == capture(Over::Highlight, tail, false));
+    check("an animation in them: left as they were", capture(Over::Nothing, tail, true, true) == capture(Over::Nothing, tail, false, true));
+    // A scroll bar that comes up at the side is not taken in, and keeps nothing else back.
+    const auto image = capture(Over::ScrollBar, tail, true), before = capture(Over::ScrollBar, tail, false);
+    bool clean = true, bar = false;
+    for (size_t i = 0; i < want.size(); ++i) {
+      if (i / 4 % w < w - 8) clean = clean && image[i] == want[i];
+      else bar |= image[i] != before[i] && image[i] != want[i];
+    }
+    check("a scroll bar beside them", clean && !bar);
+  }
+}
+
 void testExcludedBarAndStickyHeader() {
   const int w = 307, h = 240;  // odd non-cell-multiple width exercises tail handling
   const Buf page = makePage(w, 900);
@@ -5149,6 +5289,8 @@ void testPointerAndRedraw() {
   testMovingDiagramRedraw();
   testImageOnlyRedraw();
   testForwardAndStaticAndScrollBack();
+  testGlowAtPageEnd();
+  testScreenAtPageEnd();
   testExcludedBarAndStickyHeader();
 }
 

@@ -4982,6 +4982,7 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
   //    spot learned to be pinned or standing still. A plain cell is left to
   //    the vote.
   const bool youngMask = learnedSteps_ <= 2 * opts_.pinAfterSteps;
+  gave_.assign(size_t(H) * size_t(words), 0);
   // A frame in which the whole view moved (an information bar opened above
   // the page) shows nothing the last one did not: the page did not scroll,
   // and what stays on the screen moved with it. Nothing is written from it.
@@ -5133,7 +5134,10 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
       }
       // `proved` from here: the cells that showed the page here (moved with
       // it, or textured and agreeing outside what is learned to stay put).
-      if (any) writeCells(p, f.row(y), cur.bandRow(y), cur.bandTexRow(y), mask.data(), 2, blk);
+      if (any) {
+        writeCells(p, f.row(y), cur.bandRow(y), cur.bandTexRow(y), mask.data(), 2, blk);
+        std::copy(mask.begin(), mask.end(), &gave_[size_t(y) * size_t(words)]);
+      }
       for (int w = 0; w < words; ++w)
         for (uint64_t bits = proved[size_t(w)]; bits; bits &= bits - 1) {
           const int c = w * 64 + std::countr_zero(bits);
@@ -8439,7 +8443,104 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
 // ------------------------------------------------------------------ finish
 
 
-TrackTotals ScrollTracker::finish() {
+// The rows the last movement brought are in one placed frame only, and GTK
+// draws a glow over a page's last lines there that is gone once the page
+// stands (#3047). `f`, the screen at the end, shows them without it, and takes
+// their place where it is the same drawing, only clearer: of the steps between
+// neighbouring pixels that `f` draws and that differ in the two, at least half
+// were there before, only fainter. So in every block, except along the
+// screen's edges, where the glow is solid and hides the page. A page that does
+// not stand, or that has something new over it (a pixel that was its bare
+// background is something else now), is left alone. In the side margins that
+// is a scroll bar, and only its own columns are left alone.
+void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area) {
+  // work_ is the frame before the last one: a capture of one frame has none.
+  if (!prevIsLast_ || capped_ || gave_.empty() || f.width != width_ || f.height != height_ || work_->h != height_) return;
+  const size_t W = size_t(store_->words), C = size_t(cells_), cell = size_t(opts_.cellPx) * 4, stride = size_t(width_) * 4;
+  const int line = opts_.cellTexture / 64, across = 3 * opts_.cellPx * line;  // a step the page draws, in one channel; one across a block
+  const auto has = [](const uint64_t* row, size_t c) { return (row[c >> 6] >> (c & 63) & 1ull) != 0; };
+  const auto blockRow = [&](int y) { return size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * W; };
+  Pending* pend = !pending_.empty() && pending_.back().pos == lastPos_ ? &pending_.back() : nullptr;
+  std::vector<int> slot(size_t(height_), -1);  // the rows of that frame that still wait
+  for (size_t i = 0; pend && i < pend->rows.size(); ++i) slot[size_t(pend->rows[i])] = int(i);
+  std::vector<uint64_t> cells(size_t(height_) * W);  // what the last placed frame gave
+  std::vector<uint8_t> placed(stride), above(stride), covered(C, 0), aside(C, 0);
+  std::vector<int> drawn(C, 0), kept(C, 0);  // per block, as `covered`
+  long long drawnAll = 0, keptAll = 0;
+  bool differs = false, background = true;
+  for (int y = 0; y < height_; ++y) {
+    const long long p = lastPos_ + y;
+    const size_t s = size_t(std::max(0, slot[size_t(y)]));
+    const uint64_t* open = slot[size_t(y)] < 0 ? nullptr : &pend->open[s * W];
+    uint64_t* mine = &cells[size_t(y) * W];
+    uint64_t some = 0;
+    for (size_t w = 0; w < W; ++w) some |= mine[w] = ((open ? open[w] : 0) | gave_[size_t(y) * W + w]) & ~blocked[blockRow(y) + w];
+    if (some && !last_->sameRow(y, *work_, y)) return;
+    std::swap(placed, above);
+    if (!store_->has(p) || p < allowLo_ || p >= allowHi_ || !canvas_.readRow(p, placed.data())) std::fill(placed.begin(), placed.end(), uint8_t(0));
+    const uint8_t* now = f.row(y);
+    for (size_t c = 0; some && c < C; ++c) {
+      if (!has(mine, c)) continue;
+      const size_t from = c * cell, to = std::min(stride, from + cell);
+      if (open && has(open, c)) std::memcpy(&placed[from], &pend->pixels[s * stride + from], to - from);
+      const auto step = [&](int is, int was) {
+        if (std::abs(is - was) < line) return;
+        drawn[c] += std::abs(is);
+        if (is > 0 ? was > 0 && was < is : was < 0 && was > is) kept[c] += std::abs(is);
+      };
+      const bool left = c > 0 && has(mine, c - 1), up = y > 0 && has(mine - W, c);
+      for (size_t x = from; x < to; x += 4) {
+        bool far = false;
+        for (size_t k = x; k < x + 3; ++k) {
+          far |= std::abs(now[k] - placed[k]) >= line;
+          if (left || x > from) step(now[k] - now[k - 4], placed[k] - placed[k - 4]);
+          if (up) step(now[k] - f.row(y - 1)[k], placed[k] - above[k]);
+        }
+        if (px(now + x) == px(&placed[x])) continue;
+        differs = true;
+        background = background && pageBackgroundColour(px(now + x));
+        if (far && !covered[c]) covered[c] = pageBackgroundColour(px(&placed[x]));
+      }
+    }
+    if ((y + 1) % opts_.blockRows && y + 1 < height_) continue;
+    for (size_t c = 0; c < C; ++c) {
+      const bool other = covered[c] || (y >= opts_.blockRows && y + 1 < height_ && drawn[c] - kept[c] > std::max(kept[c], across));
+      if (other && int(c) >= cellLo_ && int(c) < cellHi_) return;
+      aside[c] |= other;
+      drawnAll += drawn[c];
+      keptAll += kept[c];
+      drawn[c] = kept[c] = covered[c] = 0;
+    }
+  }
+  if (!differs || (drawnAll ? 2 * keptAll < drawnAll : !background)) return;
+  for (int y = 0; y < height_; ++y) {
+    const long long p = lastPos_ + y;
+    const bool fresh = p < extentLo0_ || p >= extentHi0_;
+    const size_t s = size_t(std::max(0, slot[size_t(y)]));
+    uint64_t* mine = &cells[size_t(y) * W];
+    uint64_t some = 0;
+    for (size_t c = 0; c < C; ++c) {
+      const uint64_t bit = 1ull << (c & 63);
+      if (aside[c]) mine[c >> 6] &= ~bit;
+      if (!has(mine, c)) continue;
+      const size_t from = c * cell, bytes = std::min(cell, stride - from);
+      for (FrameCopy* copy : {&topCopy_, &bottomCopy_})  // columns that never change are drawn from these
+        if (copy->pos == lastPos_ && copy->syncedAt == frameSerial_ && !copy->px.empty())
+          std::memcpy(&copy->px[size_t(y) * stride + from], f.row(y) + from, bytes);
+      if (slot[size_t(y)] >= 0 && has(&pend->open[s * W], c)) {
+        std::memcpy(&pend->pixels[s * stride + from], f.row(y) + from, bytes);
+        pend->cells[s * C + c] = last_->cellRow(y)[c];
+        uint64_t& plain = pend->plain[s * W + (c >> 6)];
+        plain = last_->cellTexRow(y)[c] ? plain & ~bit : plain | bit;
+        if (!fresh && !has(&area[blockRow(y)], c)) mine[c >> 6] &= ~bit;  // left to flushPending()
+      }
+      some |= mine[c >> 6] & bit;
+    }
+    if (some) writeCells(p, f.row(y), last_->bandRow(y), last_->bandTexRow(y), mine, 1, &blocked[blockRow(y)]);
+  }
+}
+
+TrackTotals ScrollTracker::finish(const FrameView* screen) {
   if (finished_) return totals_;
   finished_ = true;
   totals_.top = top_;
@@ -8456,6 +8557,7 @@ TrackTotals ScrollTracker::finish() {
     std::vector<uint64_t> area;
     std::vector<uint64_t> near;
     pageArea(area, &near);
+    if (screen) clearVeil(*screen, blocked, area);
     flushPending(blocked, area, near, true);
   }
   // The cells a frame wrote, or that three frames or more voted one plain

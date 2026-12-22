@@ -325,6 +325,7 @@ private:
     SessionCanvas& canvas_;
     SessionOptions opts_;
     std::unique_ptr<scroll::ScrollTracker> tracker_;
+    std::optional<scroll::FrameView> screen_;  // the frame given last, taken fresh; no other is asked for after it
     SessionStats stats_;
     const std::atomic<bool>* stop_ = nullptr;
     const std::atomic<bool>* discard_ = nullptr;

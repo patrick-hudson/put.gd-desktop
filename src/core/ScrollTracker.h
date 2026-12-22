@@ -355,8 +355,9 @@ class ScrollTracker {
   TrackerRect excluded() const { return excludedRect_; }
   // Writes what is pinned once (at the top as the first screen showed it, at
   // the bottom as the last), fills what no frame showed clear, and returns
-  // the extent. No frame is taken after it.
-  TrackTotals finish();
+  // the extent. No frame is taken after it. `screen` is the frame given last,
+  // where the caller still has it: see clearVeil().
+  TrackTotals finish(const FrameView* screen = nullptr);
 
   TrackState state() const { return state_; }
   const TrackTotals& totals() const { return totals_; }
@@ -770,6 +771,8 @@ class ScrollTracker {
   std::vector<Pending> pending_, spare_;  // spare_: flushed, their buffers kept for reuse
   void narrowPending(Pending& p, const std::vector<uint64_t>& blocked, const Signature& cur, long long pos) const;
   long long allowLo_ = 0, allowHi_ = 0;
+  std::vector<uint64_t> gave_;  // per row of the last placed frame, as words: the cells it wrote as proved
+  void clearVeil(const FrameView& f, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area);
   uint32_t frameSerial_ = 0;  // placed frames, counted from 1
   std::unique_ptr<Store> store_;
 };

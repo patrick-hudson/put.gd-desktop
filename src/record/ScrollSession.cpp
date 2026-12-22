@@ -383,15 +383,18 @@ void ScrollSession::takeScreenAtDone() {
     auto fresh = source_.freshFrame(opts_.freshAtDoneMs);
     if (!fresh || (check && !opts_.pointerOffPage())) return;
     if (check) blindUntil_ = -1;
+    const auto given = tracker_->totals().frames;
     feed(*fresh);
-    if (!toTop) stats_.rowsAtDone = tracker_->height() - before;
+    if (toTop) return;
+    stats_.rowsAtDone = tracker_->height() - before;
+    if (tracker_->totals().frames != given) screen_ = fresh->view;
 }
 
 void ScrollSession::finishTracker() {
     // No frame comes after this one: skipped frames still pending are Lost.
     tracker_->expire(LLONG_MAX);
     stats_.endedLost = tracker_->state() == TrackState::Lost;
-    const auto totals = tracker_->finish();
+    const auto totals = tracker_->finish(screen_ ? &*screen_ : nullptr);
     stats_.frames = totals.frames;
     stats_.placed = totals.placed;
     stats_.noMovement = totals.noMovement;
@@ -1147,6 +1150,7 @@ void ScrollSession::stillStep(int64_t now) {
         if (lastFrameBlank_) stats_.endBlank = true;
         else stats_.reachedEnd = true;
         pageEnd_ = true;
+        screen_ = fresh->view;
         phase_ = Phase::Off;
         return;
     }
