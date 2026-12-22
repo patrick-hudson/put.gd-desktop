@@ -124,7 +124,7 @@ def recording_status(ctx):
     tray._node(ctx, 'Show recording (live)', 'menu item')
     ctx.expect(not tray._nodes(ctx, 'Record screen', 'menu item'), 'Record screen is not in the menu')
     tray._menu_frame(ctx, 'live')
-    ctx.keys('Esc')
+    tray._dismiss_menu(ctx)
     active.pause()
     ctx.wait(lambda: active.inspect().get('state') == 'paused', 'the recording is paused')
     ctx.break_here()
