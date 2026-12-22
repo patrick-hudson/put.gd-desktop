@@ -62,7 +62,7 @@ def test_a_red_run_fails_only_after_the_thing_was_broken(tmp_path):
         assert attempt(tmp_path / str(number), run, spoil, broken=True)['result'] == COULDNT_RUN
 
 
-@pytest.mark.parametrize('error', [CouldntRun('no network'), lab.LabError('ssh failed'), OSError('gone')])
+@pytest.mark.parametrize('error', [CouldntRun('no network'), lab.LabError('ssh failed'), OSError('gone'), KeyError('Exec')])
 def test_trouble_in_the_lab_is_never_a_failure_of_the_app(tmp_path, error):
     def run(g):
         raise error

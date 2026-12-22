@@ -26,6 +26,7 @@ import shlex
 import subprocess
 import sys
 import time
+import traceback
 import urllib.request
 import uuid
 
@@ -154,6 +155,8 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
             reply = json.loads(output.strip().splitlines()[-1])
         except (IndexError, ValueError):
             raise CouldntRun('looking inside the guest gave no answer') from None
+        if reply.get('by') == self.version:     # this build itself ended its work badly; an older one is only the way there
+            raise Failed(reply['error'])
         if 'error' in reply:
             raise CouldntRun(reply['error'])
         return reply['result']
@@ -385,9 +388,9 @@ def attempt(g, check, red):
             result, reason = COULDNT_RUN, 'it failed before it was broken: ' + reason
     except (CouldntRun, guard.CouldntRun) as error:
         result, reason = COULDNT_RUN, str(error)
-    except (lab.LabError, OSError, subprocess.SubprocessError, RuntimeError) as error:
+    except Exception as error:      # a mistake in one check must not end the others
         result, reason = COULDNT_RUN, 'the runner failed: %s' % type(error).__name__
-        (g.check_out / 'error.txt').write_text(repr(error))
+        (g.check_out / 'error.txt').write_text(traceback.format_exc())
     g.end = None
     try:
         g.frame('end')
