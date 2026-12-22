@@ -304,6 +304,8 @@ The result is one PNG that goes to the output chosen for this action (the defaul
 
 When put.gd loses the page while you scroll and finds it again, the capture says so in a notice and History; check the image there because rows may be missing.
 
+**An image that may not match the page.** While you scroll back, and once more when the capture finishes, put.gd compares the screen with the image so far. If they differ nearly everywhere, the image is still kept and shared as usual, and a warning says "Parts of this image may be missing or repeated, so check it against the page." History carries the same note. A page that changes its content while you capture it can cause this warning too, for example a large video that you paused.
+
 **Lost at the end.** If you press Done while put.gd has lost the page, the image ends where it last found it, and a warning says "Finished while put.gd had lost its place. The image ends where it last found the page."
 
 **Left alone.** A capture with nothing to follow and no button pressed for 10 minutes finishes by itself. If the page was scrolled during the capture, it keeps the image, and History notes "Finished by itself after 10 minutes without scrolling." If nothing was ever scrolled, it ends as if you had pressed Cancel: no picture is saved, copied or uploaded, and no History row is added. The capture's view says "Nothing was scrolled for 10 minutes, so the capture ended without an image." The way to the top does not count as scrolling.
