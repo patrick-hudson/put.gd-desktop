@@ -11,7 +11,7 @@ pull requests merged since the previous stable release, curated in its
 published, `promote.py --finalize vYY.MDD.N` names the section after it; the
 date is the day it was published.
 
-## [26.1221.9027] - 2026-12-22
+## [26.1221.9027] - 2026-12-21
 
 ### Added
 
