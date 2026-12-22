@@ -269,6 +269,24 @@ def resource_limits(ctx):
         patch(ctx, {'limits': original})
 
 
+@recipe('advanced.history-retention', timeout=180, red=settings_not_saved)
+def history_kept_30_days(ctx):
+    """Picking 30 days from the list is simply accepted: no error is logged and the field isn't marked wrong."""
+    opened(ctx, 3)
+    call(ctx, 'errors.clear')
+    ctx.break_here()
+    choose(ctx, 'historyRetentionChoice', 1)
+    saved(ctx, 'retention.historyRetentionDays', 30, 3)
+    time.sleep(3)
+    field = [node for node in ctx.accessible({'owned': True, 'visible': True, 'pid': ctx.geometry('settings')['pid']})
+             if node.get('objectName') == 'historyRetentionChoice']
+    ctx.note('description: ' + str([node.get('description') for node in field]))
+    ctx.frame('30-days', window='settings')
+    logged = [row['message'] for row in call(ctx, 'errors.list')['entries']]
+    ctx.note('logged: ' + json.dumps(logged))
+    ctx.expect(not logged, 'no error is logged for a choice from the list')
+
+
 LOGS = """import json, os, pathlib, sys
 root = pathlib.Path(os.environ['XDG_STATE_HOME'])
 assert root.is_absolute() and root.resolve() != (pathlib.Path.home()/'.local/state').resolve()
