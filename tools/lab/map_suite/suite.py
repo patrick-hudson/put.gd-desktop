@@ -20,6 +20,7 @@ recipes in a row can't run for the same reason the batch stops, and --resume sta
 Nothing here gates a release.
 """
 import argparse
+import contextlib
 import ast
 from contextlib import contextmanager
 import datetime as dt
@@ -54,6 +55,7 @@ BASE = HOME / 'work/map-suite'
 VNC_PORTS = {'f44': 5901}                    # docs/lab/remote-builders.md; 5900 everywhere else
 APPIMAGE = 'x86_64.AppImage'
 NEEDS = dict(need_disk_gib=1, need_ram_gib=2, max_output_gib=1)   # of one recipe; guard.py keeps the rest free
+LOAD_WAIT = 1200         # how long a recipe waits for a busy machine to calm down
 SETUP_SECONDS = 180                          # a recipe's own limit covers neither its session's start nor its end
 PARKED = Path(__file__).with_name('parked.json')
 PYTHON = shutil.which('python3')              # before the suite puts its own first; NixOS has none in /usr/bin
@@ -511,6 +513,20 @@ def finished(recipe, result, reason, **more):
                 reason=reason, at=utc(), **more)
 
 
+def enter_job(stack, run, recipe, lock):
+    """Start the recipe's job. A busy machine is waited out, partly it is our own last recipe; every other
+    refusal ends the run, and the guard checks all its limits again each time."""
+    until = time.monotonic() + LOAD_WAIT
+    while True:
+        try:
+            return stack.enter_context(guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS,
+                                                 output=run.folder, **NEEDS))
+        except CouldntRun as error:
+            if 'the load is' not in str(error) or lock.lost or time.monotonic() >= until:
+                raise
+        time.sleep(15)
+
+
 def attempt(run, recipe, tools, lock, job):
     """Run one recipe in its own process and private session; always returns a result."""
     plan, name = run.plan, recipe['name']
@@ -565,7 +581,8 @@ def execute(run, wait=0):
                 result, problem = None, lock.lost
                 try:
                     if not problem:
-                        with guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS, output=run.folder, **NEEDS) as job:
+                        with contextlib.ExitStack() as stack:
+                            job = enter_job(stack, run, recipe, lock)
                             job.at_end([sys.executable, Path(__file__).resolve(), 'clear', run.folder])
                             result = attempt(run, recipe, tools, lock, job)
                 except CouldntRun as error:
