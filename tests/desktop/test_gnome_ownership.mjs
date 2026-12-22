@@ -51,7 +51,7 @@ class Widget {
     destroy() {this._s.clear();}
 }
 const context = {
-    Clutter: {EVENT_PROPAGATE: 0, AnimationMode: {EASE_OUT_QUAD: 2}, EventType: {BUTTON_PRESS: 1}, ModifierType: {BUTTON1_MASK: 256, BUTTON2_MASK: 512, BUTTON3_MASK: 1024}},
+    Clutter: {EVENT_PROPAGATE: 0, AnimationMode: {EASE_OUT_QUAD: 2}, BUTTON_PRIMARY: 1, EventType: {BUTTON_PRESS: 1, BUTTON_RELEASE: 2}, ModifierType: {BUTTON1_MASK: 256, BUTTON2_MASK: 512, BUTTON3_MASK: 1024}},
     Gio: {_promisify() {}, Cancellable: class {cancel() {}}, DBusCallFlags: {NONE: 0},
         DBus: {session: {call_sync(_service, _path, _iface, method) {
             return {deep_unpack: () => [method === 'GetNameOwner' ? resident : residentPid]};
@@ -182,4 +182,16 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     await closed.done;
     assert.equal(timers.size, before);
     print('PASS region hint holds without animations and its timer ends with the selector');
+}
+
+// 4. A slip of the hand is no area to record, but a still image can be one pixel (#2878).
+{
+    for (const [recording, size, accepted] of [[true, 3, false], [true, 4, true], [false, 1, true]]) {
+        let settled;
+        const selector = Object.assign(Object.create(globalThis.RegionSelector.prototype),
+            {_recording: recording, _start: [100, 100], _settle(rect) {settled = rect;}});
+        selector._input({type: () => Clutter.EventType.BUTTON_RELEASE, get_button: () => Clutter.BUTTON_PRIMARY, get_coords: () => [100 + size, 100 + size]});
+        assert.deepEqual(settled, accepted ? {x: 100, y: 100, width: size, height: size} : null);
+    }
+    print('PASS a slip cancels a recording area');
 }
