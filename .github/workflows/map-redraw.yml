@@ -1,9 +1,14 @@
 name: Redraw the map
 # Draw map.put.gd again with the results of automated runs recorded since the newest
-# nightly. tools/lab/surface_map/evidence_results.py starts it once for a batch of runs.
+# nightly. It looks for new ones once a day, and draws nothing when the page has them all.
+# tools/lab/surface_map/evidence_results.py can also start it after a batch of runs.
 # It draws exactly that nightly, from its tag and its own UI catalog, so it never puts an
 # older page back, and it does nothing while a nightly is running. Information only.
 on:
+  schedule:
+    # After the day's round of checks on the lab's desktops, which follows Tier 1 (12:30 UTC), and
+    # half a day away from the nightly (10:23 UTC).
+    - cron: '37 22 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -37,7 +42,9 @@ jobs:
           persist-credentials: false
       - name: Find the newest published nightly
         id: plan
-        run: python3 tools/lab/surface_map/redraw.py plan --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 tools/lab/surface_map/redraw.py plan $ONLY_NEW --output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          ONLY_NEW: ${{ github.event_name == 'schedule' && '--if-new-results' || '' }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.plan.outputs.tag != ''
         with:
