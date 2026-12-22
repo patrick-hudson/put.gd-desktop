@@ -849,7 +849,7 @@ def spot_in(program, name, seconds=60):
 def updater_rows():
     """What Ubuntu's Software Updater lists: every row's name, whether it is ticked, and its height on the screen.
 
-    WHOLE says that the list is unfolded and no row is above or below what the window shows of it."""
+    SHOWN says that the window shows all of the row now: the list is unfolded and scrolled to it."""
     opened = windows_of('update-manager')       # turns accessibility on
     from gi.repository import Atspi
     seen = lab_witness('Windows')
@@ -875,8 +875,10 @@ def updater_rows():
         waiting[:0] = children
     if not rows or view is None:
         raise CannotLook('Software Updater shows no list')
+    for row in rows:        # one that is scrolled away has no place; it says a number far below zero
+        row['shown'] = showing and max(0, view.y) <= row['top'] < row['bottom'] <= view.y + view.height
     screen = seen['monitors'][0]['rect']
-    return dict(rows=rows, whole=showing and view.y <= rows[0]['top'] and rows[-1]['bottom'] <= view.y + view.height,
+    return dict(rows=rows, middle=placed[0]['frame'][1] + view.y + view.height // 2,
                 left=placed[0]['frame'][0] + view.x,
                 width=screen[2], height=screen[3])
 

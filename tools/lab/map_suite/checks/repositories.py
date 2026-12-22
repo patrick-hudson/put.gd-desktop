@@ -5,6 +5,7 @@ import re
 import shlex
 import time
 
+from tools.lab import lab
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, check_now, in_repository, install_file, installed, letters, manager, packaged,
                                      ready_to_use, refresh, start, with_companion)
@@ -259,16 +260,32 @@ def show_packages(g, names):
 
 
 def updater_list(g, picture):
-    """Software Updater's list, all of it on the screen: the rows, and a picture of them."""
-    g.frame(picture)
+    """Software Updater's list from its first row to its last: the rows, and pictures that together show each of them."""
     seen = g.ask('updater_rows')
+
+    def turn(way, times):
+        for _ in range(times):
+            for down in (True, False):
+                lab.pointer(g.run, seen['left'] + 400, seen['middle'], seen['width'], seen['height'], down=down, button=way)
+                time.sleep(.03)
+    turn('wheel-up', 60)
+    shown = set()
+    for page in range(1, 13):
+        time.sleep(1.5)
+        g.frame(picture + ('-%d' % page if page > 1 else ''))
+        seen = g.ask('updater_rows')
+        shown |= {number for number, row in enumerate(seen['rows']) if row['shown']}
+        if len(shown) == len(seen['rows']):
+            break
+        turn('wheel-down', 4)
     g.keep(picture, seen)
-    g.expect_lab(seen['whole'], 'the list of updates is longer than the window')
+    g.expect_lab(len(shown) == len(seen['rows']), 'the pictures do not show the whole list of updates')
     return seen
 
 
 def untick(g, seen, row):
     """Click the box of a ticked row, where the picture shows it, and return the list once the tick is gone."""
+    g.expect_lab(row['shown'], 'the list is not scrolled to ' + row['name'])
     line = g.screen().crop((seen['left'], row['y'], seen['left'] + 120, row['y'] + 1))
     box = [x for x in range(line.width) if line.getpixel((x, 0))[0] > 200 and line.getpixel((x, 0))[2] < 70]    # Ubuntu's orange
     box = [x for x in box if x - box[0] < 16]       # the row's own icon may have the colour too
@@ -288,6 +305,12 @@ def with_update_manager(g):
     password then. It does ask when old kernels are to be removed too. No password is typed here: a prompt is cancelled."""
     g.root("apt-mark hold $(apt list --upgradable 2>/dev/null | sed -n 's,/.*,,p' | grep -vx putgd) >/dev/null")
     g.ask('open', line='update-manager --no-update')
+    end = time.monotonic() + 150
+    while not re.search('Details of updates|is up to date', shown := ' '.join(g.ask('shown', program='update-manager'))) and time.monotonic() < end:
+        time.sleep(2)
+    if 'is up to date' in shown:        # it lists nothing at all then
+        g.frame('miss')
+        g.expect(False, 'Software Updater says that the software on this computer is up to date, and does not list put.gd')
     g.ask('press_in', timeout=150, program='update-manager', name='Details of updates')
     time.sleep(4)
     g.key('meta_l', 'up')       # as large as the screen, so that the whole list is there
@@ -312,6 +335,8 @@ def with_update_manager(g):
             g.key('esc')
             g.expect(False, 'Software Updater asks for a password before it updates put.gd')
     time.sleep(6)
+    while 'Installing updates' in ' '.join(g.ask('shown', program='update-manager')) and time.monotonic() < end:     # it goes on with snaps
+        time.sleep(3)
     g.frame('installed')
     return 'Software Updater, with only put.gd ticked and without a password,'
 
