@@ -257,7 +257,45 @@ def pixelate(ctx):
         ctx.click('blurStyleBlur', window='editor')
 
 
-@recipe('editor.copy-image', needs=IMAGE)
+def _sanitized(ctx, shapes, source):
+    """Decode the PNG that SOURCE (a quoted path, or - and what is piped in) really holds. Same independent
+    pixel oracle as edit_acceptance.py; no preview pixels or source bytes enter receipts."""
+    pipe, path = source if isinstance(source, tuple) else ('', source)
+    masks = json.dumps([s['rect'] for s in shapes if s['kind'] == 'redact'])
+    mask_check = inspect.getsource(redactions_black)
+    result = ctx.shell(f'''set -eu
+oracle=$(cat <<'ORACLE'
+import io, sys
+from PIL import Image
+{mask_check}
+data = sys.stdin.buffer.read() if sys.argv[1] == '-' else open(sys.argv[1], 'rb').read()
+image = Image.open(io.BytesIO(data)).convert('RGB')
+w, h = image.size
+pixels = image.tobytes()
+assert (w, h) == (640, 320)
+assert redactions_black(w, pixels, {masks})
+for x, y, rgb in [(100, 60, [220, 30, 40]), (230, 170, [35, 70, 220]), (330, 290, [235, 190, 20])]:
+    i = (y * w + x) * 3
+    assert pixels[i:i + 3] == bytes(rgb)
+ORACLE
+)
+{pipe}python3 -c "$oracle" {path}''')
+    ctx.expect(result['returncode'] == 0, 'every mask pixel is black and untouched fixture pixels match')
+
+
+def _paste_tool(ctx):
+    return ('wl-paste --type image/png | ' if ctx.profile['session'] == 'wayland'
+            else 'xclip -selection clipboard -t image/png -o | ')
+
+
+def _copy_something_else(ctx):
+    """Red run: another program takes the clipboard after put.gd said it had copied."""
+    tool = 'wl-copy' if ctx.profile['session'] == 'wayland' else 'xclip -selection clipboard'
+    taken = ctx.shell('printf other | ' + tool + ' >/dev/null 2>&1')
+    ctx.expect(taken['returncode'] == 0, 'another program took the clipboard')
+
+
+@recipe('editor.copy-image', needs=IMAGE, red=_copy_something_else)
 def copy_image(ctx):
     """#1362: Ctrl+Shift+C copies the sanitized PNG; the edit stays open and unsaved."""
     with _session(ctx) as op:
@@ -267,6 +305,8 @@ def copy_image(ctx):
         _frame(ctx, 'copied', '30h-editor-image-copied')
         state = _inspect(ctx, op)
         ctx.expect(state['phase'] == 'editing' and len(state['shapes']) == 1, 'copying keeps the edit open')
+        ctx.break_here()
+        _sanitized(ctx, state['shapes'], (_paste_tool(ctx), '-'))
 
 
 @recipe('editor.tool-blur', 'editor.blur-warning', needs=IMAGE)
@@ -556,7 +596,22 @@ def discard(ctx):
         ctx.expect(not operation['items'], 'discard stores no artifact')
 
 
-@recipe('editor.upload', needs=IMAGE, destinations=('local',))
+def _unredact_saved(ctx):
+    """Red run: one mask pixel of the saved picture shows what it should cover."""
+    item = ctx.call('history.list', {'limit': 1})
+    path = _result(item)['records'][0]['local']['path']
+    broken = ctx.shell(f'''python3 - {shlex.quote(path)} <<'BREAK'
+import sys
+from PIL import Image
+image = Image.open(sys.argv[1]).convert('RGB')
+black = next((x, y) for y in range(image.height) for x in range(image.width) if image.getpixel((x, y)) == (0, 0, 0))
+image.putpixel(black, (220, 30, 40))
+image.save(sys.argv[1], 'PNG')
+BREAK''')
+    ctx.expect(broken['returncode'] == 0, 'a mask pixel was uncovered')
+
+
+@recipe('editor.upload', needs=IMAGE, destinations=('local',), red=_unredact_saved)
 def upload(ctx):
     with _session(ctx) as op:
         _draw(ctx, op)
@@ -567,29 +622,8 @@ def upload(ctx):
         ctx.expect(operation['state']=='completed' and len(operation['items'])==1, 'explicit Upload completes one item')
         item = operation['items'][0]
         ctx.expect(item['local']['status']=='saved' and item['artifact']['mime']=='image/png', 'output is a saved sanitized PNG')
-        # Same independent pixel oracle as edit_acceptance.py; no preview pixels
-        # or source bytes enter receipts. Decode the actual saved PNG independently.
-        path = shlex.quote(item['local']['path'])
-        masks = json.dumps([s['rect'] for s in final['shapes'] if s['kind']=='redact'])
-        # Reuse the acceptance driver's full-mask oracle on independent PNG bytes.
-        mask_check = inspect.getsource(redactions_black)
-        script = f'''set -eu
-python3 - {path} <<'ORACLE'
-import sys
-from PIL import Image
-{mask_check}
-with Image.open(sys.argv[1]) as saved:
- image=saved.convert("RGB")
- w,h=image.size
- pixels=image.tobytes()
-assert (w,h)==(640,320)
-assert redactions_black(w,pixels,{masks})
-for x,y,rgb in [(100,60,[220,30,40]),(230,170,[35,70,220]),(330,290,[235,190,20])]:
- i=(y*w+x)*3
- assert pixels[i:i+3]==bytes(rgb)
-ORACLE'''
-        result = ctx.shell(script)
-        ctx.expect(result['returncode']==0, 'every mask pixel is black and untouched fixture pixels match')
+        ctx.break_here()
+        _sanitized(ctx, final['shapes'], shlex.quote(item['local']['path']))
 
 
 @recipe('cli.editor', needs=IMAGE)
