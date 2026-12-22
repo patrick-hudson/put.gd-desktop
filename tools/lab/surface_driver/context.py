@@ -1345,8 +1345,8 @@ SD_CLIPBOARD
                 self.review(str(error)+'; actual='+str(path.resolve())+' reference='+str((self.catalog.directory/(reference+'.png')).resolve()))
         return frame
 
-    def expect(self, condition, what):
-        super().expect(condition, what)
+    def expect(self, condition, what, issue=None):
+        super().expect(condition, what, issue=issue)
         self._prove(what)
 
     def break_here(self):

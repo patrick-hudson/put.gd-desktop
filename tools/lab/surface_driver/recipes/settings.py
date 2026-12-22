@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import time
 
 from tools.lab.surface_driver.api import recipe, RecipeBlocked, RecipeFailed
 from .settings_input import (click as live_click, observe as input_witness,
@@ -249,6 +250,32 @@ checkbox('settings.unlock-at-startup', 'unlockCredentialsAtStartup',
 checkbox('settings.notifications', 'notifications', 'preferences.notifications', 0, True)
 checkbox('capture.keep-copies', 'keepUploadCopies', 'archive.keepUploads', 4, True)
 checkbox('advanced.debug-logging', 'debugLogging', 'preferences.diagnostics.debugLogging', 3, False)
+
+
+@recipe('settings.update-toggle')
+def version_count_off(ctx):
+    """Someone who turns the version count off can still close put.gd. Real clicks for both."""
+    opened(ctx, 0)
+    live_click(ctx, 'sendVersionCount')
+    saved(ctx, 'preferences.updates.versionCount', False, 0)
+    ctx.frame('count-off', window='settings')
+    ctx.click('windowClose', window='settings')
+    def closed():
+        return not ctx.windows({'name': 'put.gd', 'role': 'frame'})
+    for _ in range(25):
+        if closed():
+            break
+        time.sleep(.2)
+    ctx.frame('closed')
+    try:
+        ctx.expect(closed(), 'the window closes after the anonymous version count was turned off', issue=2844)
+        ctx.expect(value_is(persisted(ctx), 'preferences.updates.versionCount', False), 'the count is still off')
+    finally:
+        # The window can only close again with the setting back at its default.
+        document = get(ctx)
+        document['document']['preferences']['updates'].pop('versionCount', None)
+        call(ctx, 'settings.save', {'document': document['document'],
+                                    'expectedRevision': document['metadata']['observedRevision']})
 
 
 @recipe('settings.nav')

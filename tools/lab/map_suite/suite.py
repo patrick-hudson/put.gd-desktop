@@ -20,6 +20,7 @@ recipes in a row can't run for the same reason the batch stops, and --resume sta
 Nothing here gates a release.
 """
 import argparse
+import contextlib
 import ast
 from contextlib import contextmanager
 import datetime as dt
@@ -54,6 +55,7 @@ BASE = HOME / 'work/map-suite'
 VNC_PORTS = {'f44': 5901}                    # docs/lab/remote-builders.md; 5900 everywhere else
 APPIMAGE = 'x86_64.AppImage'
 NEEDS = dict(need_disk_gib=1, need_ram_gib=2, max_output_gib=1)   # of one recipe; guard.py keeps the rest free
+LOAD_WAIT = 1200                             # how long a recipe waits for a busy machine to calm down
 SETUP_SECONDS = 180                          # a recipe's own limit covers neither its session's start nor its end
 PARKED = Path(__file__).with_name('parked.json')
 PYTHON = shutil.which('python3')              # before the suite puts its own first; NixOS has none in /usr/bin
@@ -269,6 +271,12 @@ def same_reason(one, two):
 
 # ------------------------------------------------------------------ the desktop
 
+def others_processes():
+    """The PIDs that the guard's records give to other sessions' jobs on this machine, as text."""
+    return {str(pid) for job in guard.records() if job['owner'][0] != os.getpid()
+            for pid, _ in guard.job_processes(job['id'])}
+
+
 class Lock:
     """This machine's desktop lock, renewed while the suite runs."""
 
@@ -304,7 +312,17 @@ class Lock:
 
     def __exit__(self, *_):
         self.done.set()
-        reply = self.ask('release', verified_clean=True)
+        self.release()
+
+    def release(self):
+        others = set()
+        for wait in (3, 5, 10, 0):   # a process we just ended may take a moment to be gone
+            reply = self.ask('release', verified_clean=True, not_mine=sorted(others))
+            left = reply.get('check', {}).get('left')
+            if reply['ok'] or not left:
+                break
+            others |= others_processes() & {item['id'] for item in left if item['kind'] == 'process'}
+            time.sleep(wait)
         if not reply['ok']:
             left = [i['kind'] + ' ' + i['id'] for i in reply.get('check', {}).get('left', [])]
             print('desktop lock kept: %s %s' % (reply['message'], left), file=sys.stderr)
@@ -511,6 +529,20 @@ def finished(recipe, result, reason, **more):
                 reason=reason, at=utc(), **more)
 
 
+def enter_job(stack, run, recipe, lock):
+    """Start the recipe's job. Load and memory come and go with others' work, and with our own last recipe, so
+    they are waited out; every other refusal ends the run. The guard checks all its limits again each time."""
+    until = time.monotonic() + LOAD_WAIT
+    while True:
+        try:
+            return stack.enter_context(guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS,
+                                                 output=run.folder, **NEEDS))
+        except CouldntRun as error:
+            if not str(error).startswith(('the load is', 'too little memory')) or lock.lost or time.monotonic() >= until:
+                raise
+        time.sleep(15)
+
+
 def attempt(run, recipe, tools, lock, job):
     """Run one recipe in its own process and private session; always returns a result."""
     plan, name = run.plan, recipe['name']
@@ -565,7 +597,8 @@ def execute(run, wait=0):
                 result, problem = None, lock.lost
                 try:
                     if not problem:
-                        with guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS, output=run.folder, **NEEDS) as job:
+                        with contextlib.ExitStack() as stack:
+                            job = enter_job(stack, run, recipe, lock)
                             job.at_end([sys.executable, Path(__file__).resolve(), 'clear', run.folder])
                             result = attempt(run, recipe, tools, lock, job)
                 except CouldntRun as error:
@@ -632,12 +665,14 @@ def main(argv=None):
         run = Run(args.run)
         if (run.folder / 'current.json').exists():   # its owner is gone, or it would have done this itself
             run.clear()
-            Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').ask('release', verified_clean=True)
+            Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
         return 0
     if bool(args.resume) == bool(args.tag and args.desktop):
         parser.error('give a TAG and --desktop, or --resume RUN')
     if args.list:
         for recipe in choose(args.recipes, args.desktop, args.missing_since):
+            if args.red and not recipe.red:
+                continue
             print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'physical')]), sep=': ')
         return 0
 

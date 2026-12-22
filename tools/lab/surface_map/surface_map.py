@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Surface map: every surface and interaction of put.gd, coloured by acceptance coverage.
 
-  surface_map.py build --catalog DIR --coverage FILE... --output DIR [--label TEXT] [--index] [--open] [--watch]
+  surface_map.py build --catalog DIR --coverage FILE... --output DIR [--results DIR] [--label TEXT] [--index] [--open] [--watch]
   surface_map.py mark INTERACTION --coverage FILE --desktop ID --package deb|rpm|appimage|arch|nix|source
                  [--functional passed|failed|blocked] [--visual frames|reviewed-ok|reviewed-wrong]
                  [--receipt PATH] [--issue N] [--note TEXT]
@@ -42,7 +42,7 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.lab.surface_map import automated  # noqa: E402
+from tools.lab.surface_map import automated, evidence_results  # noqa: E402
 from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
 
 MODEL_PATH = HERE / 'model.json'
@@ -217,9 +217,9 @@ def load_releases(paths, model):
     return sorted(releases, key=lambda r: r['at'])
 
 
-def load_runs(paths, model):
+def load_runs(paths, model, recorded=()):
     """Rows of the automated runs among the coverage files; like the other loaders it skips a missing file."""
-    return automated.load([p for p in paths if Path(p).exists()], model)
+    return automated.load([p for p in paths if Path(p).exists()], model, recorded)
 
 
 def write_coverage(path, campaign, entries):
@@ -699,7 +699,7 @@ def automation(model, entries, releases, rows):
             'results': [{k: v for k, v in r.items() if k not in ('interactions', 'commit')} for r in results.values()]}
 
 
-def build_page_data(model, entries, catalog, output, embed=False, label='', releases=(), rows=()):
+def build_page_data(model, entries, catalog, output, embed=False, label='', releases=(), rows=(), recorded_at=None):
     summary = summarise(model, entries, releases, rows)
     runs = automation(model, entries, releases, rows)
     by_surface = {}
@@ -759,7 +759,7 @@ def build_page_data(model, entries, catalog, output, embed=False, label='', rele
         'label': label,
         'release': releases[-1] if releases else None,
         'desktops': [{k: d[k] for k in ('id', 'label', 'required')} for d in model['desktops']],
-        'automation': {k: runs[k] for k in ('checks', 'lastRuns', 'results')},
+        'automation': {**{k: runs[k] for k in ('checks', 'lastRuns', 'results')}, 'source': recorded_at},
         'reviews': [public_review(model, e) for e in latest_run_entries(entries) if e.get('review') is True],
         'surfaces': surfaces,
         'interactions': interactions,
@@ -769,7 +769,8 @@ def build_page_data(model, entries, catalog, output, embed=False, label='', rele
 
 def render(data, template_path=TEMPLATE_PATH):
     template = Path(template_path).read_text(encoding='utf-8')
-    payload = json.dumps(data, separators=(',', ':')).replace('</', '<\\/')
+    # No "<" at all: "</script" and "<!--<script" in a text would both change where the data ends.
+    payload = json.dumps(data, separators=(',', ':')).replace('<', '\\u003c')
     return template.replace('/*__DATA__*/null', payload).replace('__GENERATED__', html.escape(data['generated'])) \
         .replace('__LABEL__', html.escape(data.get('label') or ''))
 
@@ -779,8 +780,9 @@ def build(args):
     entries = load_coverage(args.coverage, model)
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
+    recorded, source = evidence_results.load(args.results, model) if getattr(args, 'results', None) else ((), None)
     data = build_page_data(model, entries, args.catalog, output, embed=args.embed, label=getattr(args, 'label', '') or '',
-                           releases=load_releases(args.coverage, model), rows=load_runs(args.coverage, model))
+                           releases=load_releases(args.coverage, model), rows=load_runs(args.coverage, model, recorded), recorded_at=source)
     page = output / ('index.html' if getattr(args, 'index', False) else 'map.html')
     page.write_text(render(data), encoding='utf-8')
     (output / 'map.json').write_text(json.dumps(data, indent=1, sort_keys=True), encoding='utf-8')
@@ -1082,6 +1084,7 @@ def main(argv=None):
     p = sub.add_parser('build', help='write map.html and map.json')
     p.add_argument('--catalog', help='putgd-ui-catalog output directory')
     p.add_argument('--coverage', nargs='*', default=[], help='campaign coverage files')
+    p.add_argument('--results', help='results of automated runs that evidence_results.py fetched; bad ones are skipped with a warning')
     p.add_argument('--output', required=True)
     p.add_argument('--embed', action='store_true', help='inline the pictures (one portable file)')
     p.add_argument('--open', action='store_true', help='open the page in the browser after building')
