@@ -476,18 +476,18 @@ NEXT, AFTER = '99.101.1', '99.102.2'        # releases that only the test's own 
 
 
 def feed(g, version):
-    """The update server's own answer, naming VERSION as the newest release, on a loopback server in the guest."""
-    try:
-        with urllib.request.urlopen('https://app.put.gd/update/v1/%s.json' % g.channel, timeout=60) as reply:
-            found = json.load(reply)
-    except (OSError, ValueError):
-        raise CouldntRun('the update server could not be reached') from None
-    version += '-nightly' if g.channel == 'nightly' else ''
-    text = json.dumps(found).replace(found['release']['version'], version)
+    """The update server's own answers, naming VERSION as the newest release, on a loopback server in the guest."""
     g.ssh('mkdir -p "$HOME/map-check/feed"')
     g.put(Path(__file__).parents[1] / 'mirror.py')
-    g.ssh("cat > \"$HOME/map-check/feed/%s.json\" <<'MAP_FEED'\n%s\nMAP_FEED" % (g.channel, text))
-    return version, g.ask('mirror', folder='feed', mode='whole')
+    for channel in ('stable', 'nightly'):
+        try:
+            with urllib.request.urlopen('https://app.put.gd/update/v1/%s.json' % channel, timeout=60) as reply:
+                found = json.load(reply)
+        except (OSError, ValueError):
+            raise CouldntRun('the update server could not be reached') from None
+        text = json.dumps(found).replace(found['release']['version'], version + ('-nightly' if channel == 'nightly' else ''))
+        g.ssh("cat > \"$HOME/map-check/feed/%s.json\" <<'MAP_FEED'\n%s\nMAP_FEED" % (channel, text))
+    return g.ask('mirror', folder='feed', mode='whole')
 
 
 def next_day(g, version):
@@ -495,18 +495,23 @@ def next_day(g, version):
     if g.ask('processes'):
         g.ask('quit')
     g.ask('day_passes')
-    version, address = feed(g, version)
-    start(g, environment={'PUTGD_UPDATE_FEED_URL': address})
+    address = feed(g, version)
+    g.ask('start', program=g.instead or program(g), environment={'PUTGD_UPDATE_FEED_URL': address})
     due = g.ask('checked', timeout=1100, seconds=1000)
-    g.expect_lab((due.get('result') or {}).get('latest') == version, "put.gd did not read the test's feed")
+    latest = str((due.get('result') or {}).get('latest'))
+    g.expect_lab(latest in (version, version + '-nightly'), "put.gd did not read the test's feed")
     time.sleep(3)
     return due
 
 
-def forgetful(g):
-    """put.gd forgets which version it already told the user about."""
+def loose_tongue(g):
+    """A build that notifies forgets what it already told; in place of one that never does, the stable AppImage runs, which does."""
     g.ask('quit')
-    g.ssh('rm -- "$HOME/.local/state/putgd/update-check.json"')
+    if g.package == 'appimage' and g.channel == 'stable':
+        return g.ssh('rm -- "$HOME/.local/state/putgd/update-check.json"')
+    file = published(g.earlier('stable'), ASSETS[g.desktop]['appimage'])[0]
+    g.instead = g.home + '/map-check/other.AppImage'
+    g.ssh('chmod 755 ' + g.put(file, 'other.AppImage'))
 
 
 def about(g, version):
@@ -546,8 +551,9 @@ def only_once(g):
         ', a click on it opened the release notes' if 'gnome' in g.desktop else '')
 
 
-@guest_check('update.notifications', packages=('deb', 'rpm', 'appimage'), timeout=4200, red=forgetful)
+@guest_check('update.notifications', packages=('deb', 'rpm', 'appimage'), timeout=4200, red=loose_tongue)
 def notifications(g):
+    g.instead = None
     ready_to_use(g)
     g.ask('listen')
     first = start(g) and g.ask('call', method='update.status')
@@ -555,11 +561,16 @@ def notifications(g):
     g.expect(first['notifies'] is told, 'put.gd says it %s notify' % ('will not' if told else 'will'))
     if told:
         return only_once(g)
-    g.blocked('a build that never notifies can not be made to: there is nothing to break') if g.red else None
+    g.break_here()
     due = next_day(g, NEXT)
     g.ask('call', method='update.check')
     time.sleep(20)
+    # Something else notifies: silence proves nothing unless the listener hears.
+    g.ssh("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications "
+          "--method org.freedesktop.Notifications.Notify 'map check' 0 '' 'heard by the listener' '' '[]' '{}' 3000 >/dev/null")
+    time.sleep(1)
     seen, tray = g.ask('notifications'), g.ask('tray')
+    g.expect_lab(about(g, 'heard by the listener'), 'the listener does not hear notifications')
     g.keep('notifications', dict(status=due, notifications=seen, tray=tray))
     g.expect(not about(g, NEXT), 'it notified about %s although the user is told in Settings only' % NEXT)
     in_tray = g.package != 'appimage' and g.channel == 'stable'
