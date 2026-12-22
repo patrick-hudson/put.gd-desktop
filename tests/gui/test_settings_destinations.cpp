@@ -116,6 +116,15 @@ private slots:
  void removingDestinationBeforeDebounceNeverAppliesItsEditToNextDestination(){
   QTemporaryDir dir;CredentialStore secrets;S3Provider provider(secrets);SettingsService service(dir.filePath("config.json"),[&](auto,auto value){return provider.validateSettings(value);});auto doc=Settings::developmentTemplate();auto profiles=doc["profiles"].toArray();auto second=profiles[0].toObject();second["id"]="second-destination";second["label"]="Second destination";auto fields=second["settings"].toObject();fields["bucket"]="second-bucket";second["settings"]=fields;profiles.append(second);doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();window.findChild<QLineEdit*>("s3Bucket")->setText("edited-first-bucket");QMetaObject::invokeMethod(window.findChild<QLineEdit*>("s3Bucket"),"editingFinished");QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QMessageBox*>(widget))dialog->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();PUTGD_TRY_COMPARE(service.document()["profiles"].toArray().size(),1);QCOMPARE(service.document()["profiles"].toArray()[0].toObject(),second);
  }
+ // #3040: a refused value's message goes when the saved value is typed back, though nothing is sent then.
+ void refusalGoesWhenTheSavedValueIsTypedBack(){
+  QTemporaryDir dir;CredentialStore secrets;S3Provider provider(secrets);SettingsService service(dir.filePath("config.json"),[&](auto,auto value){return provider.validateSettings(value);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* link=window.findChild<QLineEdit*>("s3PublicUrlBase");auto* status=window.findChild<QLabel*>("destinationStatus");const auto saved=link->text();QVERIFY(!saved.isEmpty());
+  const auto type=[&](const QString& text){link->setFocus();link->setText(text);emit link->editingFinished();};
+  type("http://cdn.example.com");PUTGD_TRY_COMPARE(status->property("errorCode").toString(),QString("s3_settings_invalid"));
+  type(saved);PUTGD_TRY_COMPARE(status->text(),QString());QCOMPARE(status->property("errorCode").toString(),QString());
+ }
  // #1704: random label, bucket and refused-bucket edits, adds, removes, moves, route changes and a
  // toggle, with each save the resident sees released at a random point, transport failures and
  // conflicts answered with Retry saving, and edits made elsewhere before the Retry: a destination
