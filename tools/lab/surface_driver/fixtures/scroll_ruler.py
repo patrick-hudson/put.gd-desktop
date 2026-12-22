@@ -1,0 +1,210 @@
+"""A page of numbered rows, and the reader that proves a saved capture holds it.
+
+Every row carries its own number as black and white bars that fill the whole
+row height, so each line of pixels in a saved image names the row it came from.
+Reading a capture back needs no text recognition and no copy of the page.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from itertools import groupby
+
+from PIL import Image, ImageChops, ImageDraw
+
+BITS = 13
+HEADER, FOOTER = 8001, 8002  # rows stop well below these
+BACKGROUND = ((0xc2, 0xd4, 0xf7), (0xeb, 0xd4, 0xf7))
+BAR_COLOUR = {HEADER: (41, 64, 99), FOOTER: (43, 99, 64)}
+
+
+def code(row):
+    """Gray code: neighbours differ in one bar, and no row is all white."""
+    value = row + 1
+    return value ^ (value >> 1)
+
+
+def uncode(value):
+    number = 0
+    while value:
+        number ^= value
+        value >>= 1
+    return number - 1
+
+
+def cell(row, column):
+    value = ((row * 571 + column * 941 + row * column * 47) % 997) / 997
+    return round(value * 255), round((1 - value) * 255), 79
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Where a row keeps its bars, in image pixels."""
+    width: int
+    row: float = 40
+    code_x: float = 208
+    pitch: float = 24
+    cells_x: float = 528
+    cell: float = 16
+    header: float = 0
+    footer: float = 0
+
+    def scaled(self, factor):
+        return replace(self, **{name: getattr(self, name) * factor for name in self.__dataclass_fields__})
+
+
+def paint(layout, rows):
+    """The page itself, without the row labels: ``rows`` are the ids top to bottom."""
+    height = {HEADER: layout.header, FOOTER: layout.footer}
+    tops, total = [], 0
+    for row in rows:
+        tops.append(total)
+        total += height.get(row, layout.row)
+    image = Image.new("RGB", (round(layout.width), round(total)), "white")
+    draw = ImageDraw.Draw(image)
+    for row, top in zip(rows, tops):
+        bottom = top + height.get(row, layout.row)
+        box = lambda left, right: (round(left), round(top), round(right) - 1, round(bottom) - 1)
+        draw.rectangle(box(0, layout.width), BAR_COLOUR.get(row, BACKGROUND[row % 2]))
+        for bit in range(BITS):
+            left = layout.code_x + bit * layout.pitch
+            draw.rectangle(box(left, left + layout.pitch), "black" if code(row) >> bit & 1 else "white")
+        column, left = 0, layout.cells_x
+        while row not in BAR_COLOUR and left < layout.width:
+            draw.rectangle(box(left, min(left + layout.cell, layout.width)), cell(row, column))
+            column, left = column + 1, left + layout.cell
+    return image
+
+
+def read(image, layout):
+    """The row each line of pixels came from; None where the bars are covered."""
+    grey = image.convert("L")
+    columns = []
+    for bit in range(BITS):
+        x = int(layout.code_x + (bit + .5) * layout.pitch)
+        columns.append(grey.crop((x, 0, x + 1, grey.height)).tobytes())
+    lines = []
+    for levels in zip(*columns):
+        if any(70 < level < 185 for level in levels):
+            lines.append(None)
+            continue
+        value = uncode(sum(1 << bit for bit, level in enumerate(levels) if level <= 70))
+        lines.append(value if value >= 0 else None)
+    return lines
+
+
+def _span(rows):
+    rows = sorted(set(rows))
+    parts, start = [], None
+    for index, row in enumerate(rows):
+        if start is None:
+            start = row
+        if index + 1 == len(rows) or rows[index + 1] != row + 1:
+            parts.append(str(start) if start == row else f"{start}-{row}")
+            start = None
+    return ("row " if len(rows) == 1 else "rows ") + ", ".join(parts)
+
+
+@dataclass
+class Score:
+    problems: list
+    first: int | None = None
+    last: int | None = None
+    height: int = 0
+
+    @property
+    def ok(self):
+        return not self.problems
+
+    def __str__(self):
+        if self.problems:
+            return "; ".join(self.problems)
+        return f"rows {self.first}-{self.last} are there once, in order, in an image {self.height} px tall"
+
+
+def score_lines(lines, layout, *, first=0, last=None, cut=False, slack=0):
+    """Judge the row under every line of pixels.
+
+    ``first`` and ``last`` are the rows the capture must begin and end with.
+    ``last=None`` accepts any later end (Done halfway). ``cut`` allows the last
+    row to be cut off (a height limit). ``slack`` is for rows whose real height
+    is not a whole number of pixels.
+    """
+    problems = []
+    runs, y = [], 0
+    for row, group in groupby(lines):
+        size = len(list(group))
+        runs.append((row, y, size))
+        y += size
+    hidden = [(top, size) for row, top, size in runs if row is None]
+    if hidden:
+        problems.append(f"{sum(size for _, size in hidden)} px cannot be read, first at {hidden[0][0]} px")
+    for bar, height, name, place in ((HEADER, layout.header, "header", 0), (FOOTER, layout.footer, "footer", -1)):
+        seen = [run for run in runs if run[0] == bar]
+        if not height and not seen:
+            continue
+        if len(seen) != 1:
+            problems.append(f"the {name} is there {len(seen)} times")
+        elif runs[place] != seen[0]:
+            problems.append(f"the {name} is in the middle of the picture, at {seen[0][1]} px")
+        elif abs(seen[0][2] - height) > slack:
+            problems.append(f"the {name} is {seen[0][2]} px tall instead of {round(height)}")
+    body = [run for run in runs if run[0] not in (None, HEADER, FOOTER)]
+    if not body:
+        return Score(problems + ["no row can be read"], height=len(lines))
+    ids = [row for row, _, _ in body]
+    top, bottom = ids[0], max(ids)
+    if top != first:
+        problems.append(f"it starts at row {top} instead of row {first}")
+    if last is not None and ids[-1] != last:
+        problems.append(f"it ends at row {ids[-1]} instead of row {last}")
+    missing = set(range(first, (bottom if last is None else last) + 1)) - set(ids)
+    if missing:
+        problems.append(_span(missing) + " missing")
+    # A row split by a covered band is one row, not a repeat.
+    joined = [run for index, run in enumerate(body) if not index or body[index - 1][0] != run[0]
+              or not any(body[index - 1][1] < gap < run[1] for gap, _ in hidden)]
+    twice = {row for row in ids if sum(run[0] == row for run in joined) > 1}
+    if twice:
+        problems.append(_span(twice) + " there more than once")
+    if any(b < a for a, b in zip(ids, ids[1:])):
+        problems.append("rows are out of order")
+    if not hidden:
+        wrong = [row for index, (row, _, size) in enumerate(body)
+                 if abs(size - layout.row) > slack
+                 and not (cut and index == len(body) - 1 and size < layout.row)]
+        if wrong:
+            problems.append(_span(wrong) + " not the height of a row")
+    return Score(problems, top, ids[-1], len(lines))
+
+
+def score(image, layout, *, pixels=True, slack=0, **expected):
+    """Read a saved capture back row by row, then compare it with the page."""
+    if image.width != round(layout.width):
+        return Score([f"it is {image.width} px wide instead of {round(layout.width)}"], height=image.height)
+    result = score_lines(read(image, layout), layout, slack=slack, **expected)
+    if not pixels or not result.ok:
+        return result
+    rows = [HEADER] * bool(layout.header) + list(range(result.first, result.last + 1)) + [FOOTER] * bool(layout.footer)
+    wanted = paint(layout, rows)
+    if expected.get("cut"):
+        # The limit cuts the page, never the footer that is laid over its end.
+        keep = image.height - round(layout.footer)
+        foot = wanted.crop((0, wanted.height - round(layout.footer), wanted.width, wanted.height))
+        wanted = wanted.crop((0, 0, wanted.width, image.height))
+        if layout.footer:
+            wanted.paste(foot, (0, keep))
+    difference = ImageChops.difference(image.convert("RGB"), wanted).convert("L").point(lambda v: 255 * (v > 16))
+    # The label's font is the machine's, so only its presence is checked.
+    grey = image.convert("L")
+    difference.paste(0, (0, 0, round(layout.code_x), image.height))
+    box = difference.getbbox()
+    if box:
+        result.problems.append(f"something else is painted at {box[0]},{box[1]} to {box[2]},{box[3]} px")
+    blank, y = [], round(layout.header)
+    for row in range(result.first, result.last):
+        if grey.crop((round(layout.row * .4), y, round(layout.code_x), round(y + layout.row))).getextrema()[0] > 130:
+            blank.append(row)
+        y += round(layout.row)
+    if blank:
+        result.problems.append("the text is gone from " + _span(blank))
+    return result
