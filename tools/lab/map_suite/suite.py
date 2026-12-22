@@ -213,13 +213,24 @@ def found(code):
     return subprocess.run([PYTHON, '-c', code], capture_output=True).returncode == 0
 
 
-def asset_name(package):
-    """The release file that holds this kind of package for this machine's distribution."""
+def asset_name(package, release=Path('/etc/os-release'), ostree=Path('/run/ostree-booted')):
+    """The release file of this kind that put.gd's installer picks here; the same rules as packaging/install.sh.in."""
     if package == 'appimage':
         return APPIMAGE
-    system = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)
-    name, version = system['ID'].strip('"'), system.get('VERSION_ID', '').strip('"')
-    return 'archlinux-x86_64.pkg.tar.zst' if package == 'arch' else '%s%s-x86_64.%s' % (name, version, package)
+    system = {key: value.strip('"\'') for key, _, value in
+              (line.partition('=') for line in release.read_text().splitlines()) if value}
+    name, version = system['ID'], system.get('VERSION_ID', '')
+    if name == 'arch' or 'arch' in system.get('ID_LIKE', '').split():
+        kind, asset = 'arch', 'archlinux-x86_64.pkg.tar.zst'
+    elif 'ubuntu' in [name] + system.get('ID_LIKE', '').split() and system.get('UBUNTU_CODENAME') == 'noble':
+        kind, asset = 'deb', 'ubuntu24.04-x86_64.deb'   # also Linux Mint 22
+    else:
+        name, version = {'kubuntu': 'ubuntu'}.get(name, name), version.split('.')[0] if name == 'debian' else version
+        kind = {'debian': 'deb', 'ubuntu': 'deb', 'fedora': 'rpm'}.get(name)
+        asset = '%s%s-x86_64.%s' % (name, version, kind)
+    if kind != package or ostree.exists():
+        raise CouldntRun('put.gd has no %s package for this system; use another --package' % package)
+    return asset
 
 
 def check_installed(package):
