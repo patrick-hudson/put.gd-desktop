@@ -619,7 +619,7 @@ void ScrollCapture::selected(const QRect& rect) {
     start([guard, reply](Error error, QJsonObject result) {
         if (reply) reply(error, result);
         // Nobody asked: the failure is the session's to report.
-        else if (error && guard) guard->fail(error);
+        else if (error && guard && guard->state_ != State::Cancelled && !guard->cancelRequested_) guard->fail(error);
     });
 }
 
