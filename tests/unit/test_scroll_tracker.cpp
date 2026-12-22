@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -3190,6 +3191,98 @@ void testSnapScroll(bool uncertainEnd, bool clamped = false, Split split = Split
   }
 }
 
+// #3110: a busy desktop says late where the pointer is. That is no reason to
+// stop, and the page's own times must not suffer from it.
+void testLatePointerAnswers() {
+  using namespace putgd::record;
+  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+    Buf page;
+    MemoryCanvas canvas{560};
+    int64_t time = 0, wheeled = 0, answerAt = -1;
+    int from = 0, to = 0, respondMs = 0, animateMs = 0;
+    std::atomic<bool> stop{false};
+    std::shared_ptr<std::atomic<PointerCheck>> reply;
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool movePointer(int, int) override { return true; }
+    int offset() const {
+      const double share = std::clamp((time - wheeled - respondMs) / double(animateMs), 0.0, 1.0);
+      return from + int(std::lround((to - from) * share));
+    }
+    bool scroll(int n) override {
+      from = offset();
+      to = std::clamp(to + 100 * n, 0, page.h - 800);
+      wheeled = time;
+      return true;
+    }
+    RunFrame frame() { return {{page.px.data() + offset() * page.w * 4, page.w, 800, page.w * 4}, time}; }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      // A frame every 40 ms, and the answer when it is due.
+      const int64_t end = time + ms, paint = (time / 40 + 1) * 40;
+      time = std::min(end, paint);
+      if (reply && time >= answerAt) std::exchange(reply, nullptr)->store(PointerCheck::Clear);
+      if (time < paint) return {};
+      return frame();
+    }
+    std::optional<RunFrame> freshFrame(int) override { time += 20; return frame(); }
+    void clear() override { canvas = MemoryCanvas(page.w); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  // answer: how long each check waits. Every third check is the one after the wheel.
+  const auto run = [](const Buf& rows, int respondMs, int animateMs, const std::function<int(int)>& answer) {
+    Page page;
+    page.page = rows;
+    page.respondMs = respondMs;
+    page.animateMs = animateMs;
+    std::atomic<bool> discard{false};
+    SessionOptions opts;
+    opts.autoScroll = opts.pointer = opts.blindVisits = true;
+    opts.away = RunPoint{16, -34};
+    HandBack reason = HandBack::None;
+    opts.onProgress = [&](const SessionProgress& p) {
+      if (p.pausedBy != HandBack::None) reason = p.pausedBy;
+      if (p.pausedBy != HandBack::None || page.time > 120000) page.stop = true;
+    };
+    int checks = 0;
+    opts.checkPointer = [&](std::shared_ptr<std::atomic<PointerCheck>> reply) {
+      page.answerAt = page.time + answer(checks++);
+      page.reply = std::move(reply);
+    };
+    ScrollSession session(page, page, page, page, opts);
+    const auto end = session.run(page.stop, discard);
+    check("a late answer does not stop auto-scroll", end == SessionEnd::PageEnd && session.stats().reachedEnd && reason == HandBack::None);
+    check("a late answer loses no row", page.bottom() - page.top() == rows.h && page.canvas.image(page.top(), page.bottom()) == rows.px);
+    return session.stats();
+  };
+  // The middle of the page comes again every `period` rows.
+  const auto pageOf = [wide = rulerRows(2000)](int period) {
+    Buf rows{560, wide.h, {}};
+    for (int y = 0; y < rows.h; ++y) {
+      const int from = period && y >= 400 && y < 1600 ? 400 + (y - 400) % period : y;
+      const auto* row = wide.px.data() + from * wide.w * 4;
+      rows.px.insert(rows.px.end(), row, row + rows.w * 4);
+    }
+    return rows;
+  };
+  check("an answer within 250 ms counts as the page's time, as before",
+        run(pageOf(0), 0, 160, [](int) { return 250; }).maxResponseMs >= 250);
+  const auto quick = run(pageOf(0), 400, 600, [](int) { return 250; });
+  std::minstd_rand random(3110);
+  for (int ms : {1900, 0}) {
+    const auto late = run(pageOf(0), 400, 600, [&](int) { return ms ? ms : 100 + int(random() % 801); });
+    check("a late answer takes no wheel step more", late.steps == quick.steps);
+    check("a late answer is not the page's slowness", late.maxResponseMs <= quick.maxResponseMs + 40);
+  }
+  // Where rows repeat, the wheel's timing decides which step it was.
+  run(pageOf(120), 0, 600, [](int n) { return n % 3 == 2 ? 400 : 0; });
+  // Late after the first step only: that step has not shown how long one takes.
+  for (int period : {120, 320})
+    run(pageOf(period), 0, 600, [](int n) { return n == 2 ? 1900 : n % 3 == 2 ? 20 : 0; });
+}
+
 // #1554: a fresh cursor reply is required between approach and placement.
 // The frame source advances a virtual clock while the request is outstanding.
 void testWheelPointerCheck() {
@@ -3228,7 +3321,7 @@ void testWheelPointerCheck() {
       std::optional<RunFrame> nextFrame(int ms) override {
         time += ms;
         if (tick) tick();
-        if (time > 3000) stop = true;
+        if (time > 6000) stop = true;
         // During the upward visit, use distinct pixels for every queued
         // frame, including the one that arrives after Stop.
         const int row = paintVisit && moves >= 2 ? 40 : 0;
@@ -3253,6 +3346,8 @@ void testWheelPointerCheck() {
       if (p.pausedBy != HandBack::None) { reason = p.pausedBy; page.stop = true; }
     };
     int checks = 0;
+    // The answer, Done, Cancel or the hand comes late in the wait (#3110).
+    constexpr int at = 1500;
     const bool doneAtReturn = page.paintVisit || trial == Trial::StopAtReturn || trial == Trial::StopOnPage || trial == Trial::Reenter;
     int samples = 0;
     if (doneAtReturn) opts.pointerOffPage = [&] {
@@ -3277,12 +3372,12 @@ void testWheelPointerCheck() {
         // only one that sees the nudge. A previous Clear must not carry over.
         page.tick = [&, reply, since = page.time] {
           const auto elapsed = page.time - since;
-          if (elapsed < (doneAtReturn ? 100 : 15)) return;
+          if (elapsed < at) return;
           if (doneAtReturn) page.stop = true;
           if (trial == Trial::CancelAtReturn) page.discard = true;
           if (trial == Trial::RestartAtReturn) {
             page.serial = 2;
-            if (elapsed > 15) page.stop = true;
+            if (elapsed > at) page.stop = true;
           }
           if (trial == Trial::LostAtReturn) reply->store(PointerCheck::Unavailable);
           else if (trial == Trial::BeforeWheel || trial == Trial::AfterWheel) reply->store(PointerCheck::Moved);
@@ -3301,21 +3396,21 @@ void testWheelPointerCheck() {
         // budget. Waiting for a reply must not consume any of the rest.
         if (page.wheeled >= 0 && page.time - page.wheeled >= 500) page.stop = true;
         const auto delay = page.time - page.asked;
-        if (delay < 15) return;
+        if (delay < at) return;
         if (trial == Trial::Cancel) page.discard = true;
         if (trial == Trial::Stop) page.stop = true;
         if (trial == Trial::Takeover) page.paused = true;
         if (trial == Trial::Disconnect || trial == Trial::Takeover || trial == Trial::Stop || trial == Trial::Cancel)
           reply->store(PointerCheck::Unavailable);
-        if (delay == 250 && trial == Trial::LastClear) reply->store(PointerCheck::Clear);
-        if (delay == 250 && trial == Trial::LastNudge) reply->store(PointerCheck::Moved);
+        if (delay == opts.pointerAnswerMs && trial == Trial::LastClear) reply->store(PointerCheck::Clear);
+        if (delay == opts.pointerAnswerMs && trial == Trial::LastNudge) reply->store(PointerCheck::Moved);
         if (trial == Trial::Restart) {
           page.serial = 2;
           reply->store(PointerCheck::Clear);
-          if (delay > 15) page.stop = true;
+          if (delay > at) page.stop = true;
         }
-        if (delay >= 115 && trial == Trial::Nudge) reply->store(PointerCheck::Moved);
-        if (delay >= 115 && trial == Trial::Clear) reply->store(PointerCheck::Clear);
+        if (trial == Trial::Nudge) reply->store(PointerCheck::Moved);
+        if (trial == Trial::Clear) reply->store(PointerCheck::Clear);
       };
     };
     ScrollSession session(page, page, page, page, opts);
@@ -3345,20 +3440,22 @@ void testWheelPointerCheck() {
       continue;
     }
     if (trial == Trial::Clear || trial == Trial::LastClear) {
-      check("wait for delayed clear", page.wheeled - page.asked == (trial == Trial::Clear ? 115 : 250));
+      check("wait for delayed clear", page.wheeled - page.asked == (trial == Trial::Clear ? at : 2000));
       check("rest, approach, placement, return and no early retry", checks == 3 && page.moves == 4 && page.time - page.wheeled >= 500);
     } else {
       check("no placement, wheel or return on uncertainty", page.moves == 2 && page.wheeled < 0);
     }
     if (trial == Trial::Nudge || trial == Trial::LastNudge || trial == Trial::Takeover) check("hand wins", reason == HandBack::Pointer);
     if (trial == Trial::Disconnect || trial == Trial::Timeout)
-      check("no invented motion", reason == HandBack::PointerUnavailable && page.time - page.asked < 400);
+      check("no invented motion", reason == HandBack::PointerUnavailable &&
+            page.time - page.asked >= (trial == Trial::Disconnect ? at : 2000) &&
+            page.time - page.asked < (trial == Trial::Disconnect ? at : 2000) + 100);
     if (trial == Trial::Stop) check("Done still requests the final screen on the way up", page.fresh == 1);
     if (trial == Trial::Cancel || trial == Trial::Stop || trial == Trial::Restart)
       check("interruption is not a handback", session.stats().handBacks == 0);
     if (trial == Trial::Cancel || trial == Trial::Stop)
       check("interrupt pending check", end == (trial == Trial::Cancel ? SessionEnd::Discarded : SessionEnd::Finished)
-            && page.time - page.asked < 100);
+            && page.time - page.asked < at + 100);
   }
 }
 
@@ -5704,6 +5801,7 @@ void testJumpToLookAlikeRows() {
 }
 
 void testPointerAndRedraw() {
+  testLatePointerAnswers();
   testWheelPointerCheck();
   {
     using putgd::record::PointerCorrection;
