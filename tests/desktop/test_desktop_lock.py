@@ -1215,9 +1215,13 @@ class GnomeTrayHost(LockTest):
 
         def run(command, input, **kwargs):
             sent.append(input)
-            return lock.subprocess.run([sys.executable, '-'], input=input, **kwargs)
+            # An empty home and no processes: put.gd may be running on the machine that runs this test.
+            return lock.subprocess.run([sys.executable, '-'], input=input, **dict(kwargs, env=dict(
+                os.environ, HOME=empty, PATH=empty + os.pathsep + os.environ['PATH'])))
 
-        with tempfile.TemporaryDirectory() as pins:
+        with tempfile.TemporaryDirectory() as pins, tempfile.TemporaryDirectory() as empty:
+            (Path(empty) / 'pgrep').write_text('#!/bin/sh\nexit 1\n')
+            (Path(empty) / 'pgrep').chmod(0o755)
             (Path(pins) / 'f44').mkdir()
             (Path(pins) / 'f44' / 'known_hosts').write_text('')
             with mock.patch.object(lock, 'tray_host_module', lambda: stale), \
