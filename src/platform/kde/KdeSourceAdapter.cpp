@@ -145,7 +145,11 @@ void KdeSourceAdapter::lockGate(int delay,std::function<void(Error)> next){
 }
 void KdeSourceAdapter::countdown(int seconds,std::function<void(Error)> reply){
  if(overlay_||region_.busy()){reply({"busy_selecting",putgd::strings::platform::failure::selection_active(),{}});return;}
- countdown_.start(seconds,captureAppearance_,std::move(reply));
+ CountdownProcess::Locate locate;
+ if(const auto outputs=layout();outputs.size()>1)locate=[this,outputs](std::function<void(const QString&)> answer){
+  windows_.pointer([outputs,answer=std::move(answer)](Error error,QPointF position){const auto* output=error?nullptr:outputAt(outputs,position);answer(output?output->identity:QString{});});
+ };
+ countdown_.start(seconds,captureAppearance_,std::move(reply),locate);
 }
 void KdeSourceAdapter::sessionLocked(std::function<void(bool)> reply){querySessionLocked(this,std::move(reply));}
 void KdeSourceAdapter::shortcutActivated(const QString& action){

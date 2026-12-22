@@ -51,6 +51,16 @@ private slots:
   overlay.takeKeyboard(Qt::Key_Return,0);
   QCOMPARE(overlay.selection_,QRectF(screens[1]->geometry()));
  }
+ // A slip of the hand is no area to record, but a still image can be one pixel (#2891).
+ void aSlipCancelsARecordingArea(){
+  for(const auto& [recording,size,accepted]:{std::tuple(true,3,false),std::tuple(true,4,true),std::tuple(false,1,true)}){
+   LayerShellRegionOverlay overlay(layout(),nullptr,recording);overlay.start();int cancelled=0;
+   connect(&overlay,&LayerShellRegionOverlay::cancelled,&overlay,[&]{++cancelled;});
+   overlay.press({100,100});overlay.release({100.0+size,100.0+size});
+   QCOMPARE(cancelled,accepted?0:1);
+   if(accepted)QCOMPARE(overlay.selection_,QRectF(100,100,size,size));
+  }
+ }
  // The first monitor may have drawn the hint before the pointer was known.
  void theHintLeavesTheMonitorItMovesFrom(){
   const auto screens=QGuiApplication::screens();
