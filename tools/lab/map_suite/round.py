@@ -62,6 +62,7 @@ LEAST = 600         # with less than this left before that, a round doesn't star
 BEAT, SILENCE = 30, 180
 TURN, GAP = 8, 90   # minutes of checks, then seconds in which the desktop is free
 IN_A_ROW = 5        # checks that can't run for one reason: the machine is at fault
+INDEXERS = 'localsearch', 'tracker', 'baloo'     # the desktops' file search comes and goes by itself
 KEEP_DAYS = 14      # of evidence on a builder
 
 
@@ -138,7 +139,7 @@ def desktop_state(home=None):
         if names & {b'WAYLAND_DISPLAY', b'DISPLAY'} and b'SSH_CONNECTION' not in names:   # those are other sessions' work
             with contextlib.suppress(OSError):
                 programs[Path('/proc/%d/comm' % pid).read_text().strip()] += 1
-    return {**state, **{'program:' + name: str(count) for name, count in programs.items()}}
+    return {**state, **{'program:' + name: str(count) for name, count in programs.items() if not name.startswith(INDEXERS)}}
 
 
 def differences(before, after):
