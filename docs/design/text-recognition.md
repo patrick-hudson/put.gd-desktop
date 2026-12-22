@@ -639,7 +639,8 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     tile edge cut either of them. A box is dropped as a duplicate only when at least 65% of it lies
     inside a larger one, so the longer piece of a line always stays. Each box is then widened by two
     box heights on both sides (`detWiden = 2.0`, less where another box or the picture's edge is
-    nearer), because a tight box cuts the first and last characters of small text.
+    nearer), because a tight box cuts the first and last characters of small text. The wider box is
+    only for reading: words are put together into lines and blocks from the boxes as detected.
     Decoded QR/code areas are masked with background colour during preprocessing.
   - **Concurrent LPT `SHARED_SESSION` recognition and SIMD-friendly CTC decoding.** Each box
     is cropped and aspect-preserving resized to height 48 (`bs = 1`, `recMinWidth = 32`,
@@ -793,6 +794,21 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     without a question (9 of 40 before, none after). When reading is cut at its budget, the
     check asks with `reason: "truncated"`, and Quick redact keeps the marks it found
     ([evidence](https://github.com/putgd/put.gd-evidence/tree/df5cda7bb626451820529fb460f186e3edc9bc6b/records/2026-12-22-issue-2851-full-size-reading)).
+
+    The wait in the whole app on the same computer, middle of three runs. "Held" is how much longer
+    an upload takes with the check on; the check is off on a new install.
+
+    | Capture | Upload held, before | Upload held, after | Quick redact, before | Quick redact, after |
+    | --- | ---: | ---: | ---: | ---: |
+    | 800×600, a web page | 0.7 s | 0.8 s | 0.6 s | 0.6 s |
+    | 1920×1080, a web page | 1.0 s | 1.7 s | 0.8 s | 1.3 s |
+    | 1920×1080, a page of links | 0.8 s | 1.6 s | 0.6 s | 1.3 s |
+    | 2560×1440, a web page | 1.1 s | 2.2 s | 0.8 s | 1.7 s |
+    | 2560×1440, full of 14 px text | 1.3 s | 3.5 s | 1.2 s | 3.1 s |
+
+    On a Ryzen 5 PRO 8500GE the 1920×1080 web page holds an upload for 0.6 s and the 800×600 one for
+    0.3 s.
+
     The 24 MP figures above were measured with the old tiles.
 
 ### What the copy keeps
@@ -1691,7 +1707,6 @@ other tool active it does not. The user's side is in the
     - `::` read as `:` (`2001:db8:42`), only in an address that opens as a public, private or
       link-local one, has three groups or more and holds a letter after the first, so a time or a
       ratio is not one.
-    - An email address split inside the first part of its domain (`jane@m` `ail.example.net`).
     - In an AWS key ID, small letters that look like their capitals (`w` for `W`, `l` for `I`).
     - A Slack token's first `x` read as `X` or twice (`xXOxb-…`).
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
