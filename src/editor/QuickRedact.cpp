@@ -2399,8 +2399,8 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
    // (e2qz-swey), or a long key (five groups or more).
    if(count<3)return std::all_of(rows.cbegin(),rows.cend(),[&](const QList<int>& row){return std::all_of(row.cbegin(),row.cend(),[&](int w){
     const auto parts=plain.at(w).split('-');return isLongKey(plain.at(w))||(parts.size()>=2&&std::any_of(parts.cbegin(),parts.cend(),[](const QString& part){return hasDigit(part)&&std::any_of(part.cbegin(),part.cend(),[](QChar c){return c.isLetter();});}));});});
-   if(2*std::max_element(shapes.cbegin(),shapes.cend()).value()<=count)return false;
-   return pairs||4*likely>=3*count;};
+   if(pairs)return true;
+   return 2*std::max_element(shapes.cbegin(),shapes.cend()).value()>count&&4*likely>=3*count;};
   for(int k=0;k<keys.size();++k){
    QRect title;int left=0; // the left edge of the words the heading stands in ("Your backup codes")
    {const auto& row=lines[keys.at(k)];
@@ -2409,7 +2409,7 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
     const auto m=heading.match(text);if(!m.hasMatch())continue;
     int head=-1;for(int i=0;i<row.size();++i)if(starts.at(i)<=m.capturedEnd()&&starts.at(i)+plain.at(row.at(i)).size()>=m.capturedStart()){if(head<0)head=i;title=title.united(candidates.at(row.at(i)).rect);}
     // Up to three words, not what stands before a path's separator ("Settings / Security / Recovery codes").
-    static const QRegularExpression word(QStringLiteral("^[\\p{L}\\p{M}'\\x{2019}-]+$"));
+    static const QRegularExpression word(QStringLiteral("^(?=.*\\p{L})[\\p{L}\\p{M}'\\x{2019}-]+$"));
     left=title.left();for(int i=head;i>0&&i>head-3&&gapOf(row.at(i-1),row.at(i))<=2&&word.match(plain.at(row.at(i-1))).hasMatch();--i)left=qMin(left,candidates.at(row.at(i-1)).rect.left());
     // Codes on the heading's own row after it ("Recovery codes: MTAX-CKAP GHRQ-PLKD"; Sol on #1952).
     // ...up to the first other word ("Recovery codes: MTAX-CKAP Phone: 212 555 0100" stops at "Phone:").
@@ -2422,14 +2422,16 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
    // #2987: most sites explain the codes between the heading and the codes ("Each code works once. Keep them in a safe
    // place."). Up to six rows of sentences are passed over, within twelve heights of the heading. What follows them
    // has to look like a list of codes by itself (alike()), since ordinary numbers can stand there as well.
-   // A sentence's row ends in a mark, has five words or more, three words or more that go on in lowercase, or goes on
-   // in lowercase from the row above. A button or a table's head is none ("Enable", "Part Number").
+   // A sentence's row ends in a mark, has five words or more, three or four that go on in lowercase or with a number (one
+   // capital is allowed among four), or goes on from the row above, in lowercase or to its full stop ("SMS."). A button or a
+   // table's head is none ("Enable", "Part Number", "Order number Date Total").
    bool open=false; // the last sentence goes on in the next row
    const auto sentence=[&](const QStringList& row){
     static const QRegularExpression end(QStringLiteral("[A-Za-z\\x{00c0}-\\x{024f}0-9)][.!?:][)\"'\\x{201d}]?$"));
-    const auto small=[](const QString& t){return !t.isEmpty()&&t.front().isLetter()&&!t.front().isUpper();};
+    static const QSet<QString> polite{"Sie","Ihr","Ihre","Ihren","Ihrer","I"};
+    const auto small=[](const QString& t){return !t.isEmpty()&&(t.front().isDigit()||(t.front().isLetter()&&!t.front().isUpper())||polite.contains(t));};
     const auto count=std::count_if(row.cbegin()+1,row.cend(),small);
-    const bool ends=end.match(row.last()).hasMatch(),is=(open&&small(row.first()))||(row.size()>=5&&count>=2)||(row.size()>=3&&count==row.size()-1)||(row.size()>=2&&ends);
+    const bool ends=end.match(row.last()).hasMatch(),is=(open&&(small(row.first())||(ends&&!row.last().contains(':'))))||(row.size()>=3&&count>=qMax<qsizetype>(2,qMin<qsizetype>(row.size(),4)-2))||(row.size()>=2&&ends);
     open=!ends;return is;};
    int rowsAbove=0,passed=0;QList<QList<int>> found;
    for(int b=k+1;b<keys.size()&&b<=k+24;++b){
@@ -2440,7 +2442,8 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
     // "two-factor authentication." has the shape of a code and a word, but goes on with a sentence.
     if(words||(other>0&&std::none_of(codes.cbegin(),codes.cend(),[&](int w){return coded(plain.at(w));}))){
      if(found.isEmpty()&&sentence(row)){if(++passed>6)break;rowsAbove=0;continue;}
-     if(words)break;}
+     // Any other such row after a sentence is a heading ("Two-step verification").
+     if(words||(passed>0&&found.isEmpty()))break;}
     if(passed>0&&found.isEmpty()&&box.top()-title.bottom()>12*title.height())break;
     rowsAbove=0;found.append(codes);
    }
