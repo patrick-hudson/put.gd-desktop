@@ -1273,7 +1273,19 @@ def cli_editor(ctx):
         ctx.expect(not dialog['open'], 'CLI file-dialog inspection reports closed')
         command('editor.fileDialog', action='open')
         ctx.wait(lambda: command('editor.fileDialog', action='inspect')['open'], 'the command opens the save dialog')
-        _mapped_window(ctx, 'putgdFileDialog', 'the save dialog is on the screen')
+        # By the title it says it has: the desktop's own dialog (the portal's) belongs to another program.
+        def shown():
+            dialog = command('editor.fileDialog', action='inspect')
+            if not dialog.get('title'):
+                return None
+            ctx.profile.setdefault('windows', {})['commandSaveDialog'] = {
+                'title': '^' + re.escape(dialog['title']) + '$', 'owned': dialog.get('backend') != 'portal'}
+            try:
+                return ctx.geometry('commandSaveDialog')
+            except RecipeBlocked:
+                return None
+        ctx.wait(shown, 'the save dialog is on the screen')
+        ctx.frame('save-dialog', window='commandSaveDialog')
         command('editor.fileDialog', action='cancel')
         ctx.wait(lambda: not command('editor.fileDialog', action='inspect')['open'], 'the command closes it again')
         _copy_something_else(ctx)
