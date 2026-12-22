@@ -603,10 +603,17 @@ def cleanup(g):
     g.reboot()
     g.expect(not g.ask('processes'), 'put.gd still runs after the next login')
     left = sorted(set(g.ask('left', own=own)) - set(before))
-    g.keep('left', dict(old=old, made=made, left=left, files=mine, after=g.ask('files')))
+    # The two terminal commands stay by design: they say that the AppImage is gone, and the next put.gd takes them away.
+    commands = [f for f in left if own and f in [g.home + '/.local/bin/putgd', g.home + '/.local/bin/putgd-cli']]
+    said = {f: g.ssh('"%s" --version' % f, check=False) for f in commands}
+    g.keep('left', dict(old=old, made=made, left=left, files=mine, after=g.ask('files'), commands=said))
+    for code, words in said.values():
+        g.expect(code == 127 and 'AppImage not found at ' + program(g) in words, 'a command left behind does not say that the AppImage is gone')
+    left = [f for f in left if f not in commands]
     g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:4]))
     g.expect(g.ask('files') == mine, 'the removal changed the settings or History')
-    return 'After the update from %s and a removal, nothing of put.gd is left but the settings and History.' % old[1:]
+    return 'After the update from %s and a removal, nothing of put.gd is left but the settings and History%s.' % (
+        old[1:], ', and two commands that say the AppImage is gone' if commands else '')
 
 
 # --- the AppImage's own way to the other channel
