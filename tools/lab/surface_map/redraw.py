@@ -2,18 +2,23 @@
 """What the map-redraw workflow may draw, and whether it may publish now.
 
   redraw.py plan --output FILE        write tag, run_id and artifact_id of the newest published nightly
+       [--if-new-results]             or an empty tag when the published page already shows every recorded result
   redraw.py clear TAG --output FILE   write clear=true when TAG is still the newest and no nightly is running
 
 A redraw shows the newest published nightly with the results recorded since. It never publishes
 beside a running nightly, which draws the page itself, and it has nothing to draw when that
-nightly's UI catalog is gone. An error of the API stops the job, so nothing is published then either.
+nightly's UI catalog is gone. The published page's own map.json names the commit of put.gd-evidence it
+was drawn from; the records of map results there are compared with those on main. An error of the API stops the job, so nothing is published then either.
 """
 import argparse
 import json
 import re
 import subprocess
 import sys
+import urllib.request
 
+PAGE = 'https://map.put.gd/map.json'
+EVIDENCE = 'repos/putgd/put.gd-evidence/git/trees/'
 REPOSITORY = 'repos/putgd/put.gd-desktop'
 NIGHTLY = REPOSITORY + '/actions/workflows/nightly.yml/runs'
 # In the order a run goes through them, so one that moves on between two questions is still seen.
@@ -50,6 +55,33 @@ def plan(get=api):
     return None, '%s has no UI catalog any more, so there is nothing to draw it from. The next nightly draws the map.' % tag
 
 
+def shown():
+    """The commit of put.gd-evidence that the published page says it was drawn from."""
+    with urllib.request.urlopen(PAGE, timeout=30) as reply:
+        commit = json.load(reply)['automation']['source']['commit']
+    if not re.fullmatch('[0-9a-f]{40}', commit):
+        raise ValueError
+    return commit
+
+
+def recorded(commit, get=api):
+    """The records of map results at a commit: their names and content ids."""
+    listing = get(EVIDENCE + commit + ':records')
+    if listing['truncated']:
+        raise ValueError
+    return {(entry['path'], entry['sha']) for entry in listing['tree'] if '-map-results-' in entry['path']}
+
+
+def new_results(get=api, page=shown):
+    """(whether put.gd-evidence has results the page doesn't show, why)"""
+    try:
+        commit = page()
+    except (OSError, ValueError, KeyError, TypeError):
+        return False, '::warning title=Map results::The published map does not say which results it shows, so nothing is drawn. The next nightly draws it.'
+    count = len(recorded('main', get) - recorded(commit, get))
+    return count > 0, 'The page shows the results up to %s; records it does not have: %d.' % (commit[:12], count)
+
+
 def clear(tag, get=api):
     """Whether a page of TAG may still be published."""
     return not running(get) and newest(get) == tag
@@ -58,13 +90,18 @@ def clear(tag, get=api):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('plan').add_argument('--output', required=True)
+    command = commands.add_parser('plan')
+    command.add_argument('--output', required=True)
+    command.add_argument('--if-new-results', action='store_true')
     command = commands.add_parser('clear')
     command.add_argument('tag')
     command.add_argument('--output', required=True)
     args = parser.parse_args(argv)
     if args.command == 'plan':
-        values, why = plan()
+        wanted, why = new_results() if args.if_new_results else (True, None)
+        if why:
+            print(why)
+        values, why = plan() if wanted else (None, 'Nothing to draw.')
         values = values or {'tag': ''}
     else:
         free = clear(args.tag)
