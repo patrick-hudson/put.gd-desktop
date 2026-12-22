@@ -316,7 +316,7 @@ class Lock:
 
     def release(self):
         others = set()
-        for wait in (3, 5, 10, 0):   # a process we just ended may take a moment to be gone
+        for wait in (3, 5, 10, 20, 30, 45, 0):   # a process may take a moment to be gone, and a kept lock blocks everyone
             reply = self.ask('release', verified_clean=True, not_mine=sorted(others))
             left = reply.get('check', {}).get('left')
             if reply['ok'] or not left:
