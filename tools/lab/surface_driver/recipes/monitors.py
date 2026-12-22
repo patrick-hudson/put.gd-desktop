@@ -555,7 +555,18 @@ class Menu:
         """Click the row that reads LABEL."""
         ctx = self.ctx
         _, ImageChops, _ = image_modules()
-        image, line = self.find(label)
+        # GNOME scrolls an opened submenu when the menu is taller than the monitor, and remembers how far.
+        wheels = ['wheel-down', 'wheel-up'] if self.row is not None and 'gnome' in ctx.environment['desktop'] else []
+        while True:
+            try:
+                image, line = self.find(label)
+                break
+            except RecipeFailed:
+                if not wheels:
+                    raise
+            wheel, size = wheels.pop(0), ctx.target.capture_image(self.head).size
+            for down in (True, False) * 4:
+                ctx.target.pointer(self.column, self.row + 30, *size, down=down, button=wheel, head=self.head)
         if self.row is not None:
             # Along the row into its submenu, then down: the straight way crosses other rows, which close it.
             x, _, w, _ = line['rect']
@@ -565,7 +576,7 @@ class Menu:
             _save(ctx, evidence, image)
         x, y, w, h = line['rect']
         box = (x, y, x + w, y + h)
-        self.row, self.before = y + h // 2, image
+        self.row, self.column, self.before = y + h // 2, x + w // 2, image
         ctx.click_drawn(x + w // 2, y + h // 2, self.head, lambda now: ImageChops.difference(
             now.convert('RGB').crop(box), image.convert('RGB').crop(box)).getbbox() is None)
         # Rest beside the words, where the pointer can't cover the row that is read next.
