@@ -867,11 +867,26 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   frame of overlap and perfect cell and band scores. The leftmost and rightmost
   moving tiles must be at least three quarters of the voting area apart. The same
   wheel, competing match and repeat checks apply as for a weak winner above, with
-  one difference: the step may also be shorter than the wheel asked for. A busy
-  desktop draws the page late. An 80 px step at a time when the wheel had asked for
-  166 px was taken for standing still, and the image lost two rows
-  ([#3036](https://github.com/putgd/put.gd-desktop/issues/3036)). Weak matches and
-  ties still refuse a step that comes late.
+  three differences:
+
+  - The step may be shorter than the wheel asked for. A busy desktop draws the page
+    late. An 80 px step at a time when the wheel had asked for 166 px was taken for
+    standing still, and the image lost two rows
+    ([#3036](https://github.com/putgd/put.gd-desktop/issues/3036)).
+  - It may also go past the wheel's estimate, by at most 40% of the frame, which is one
+    wheel step of auto-scroll (`kWheelStepShare`), and only if the page moved in the
+    very last frame and the wheel hasn't turned back. Auto-scroll calls a step over
+    after 100 ms without a frame. On a slow desktop the page can still be moving then,
+    and an image lost two rows that way
+    ([#3071](https://github.com/putgd/put.gd-desktop/issues/3071)).
+  - A shorter accepted match rules the step out only if it differs from the reference in
+    less than 80% of its rows (`kLookAlikeRows`). Rows that look alike let wrong shorter
+    steps be accepted too, but those differ in nearly every row. This is a second guard,
+    and no test or recording needs it: where the shorter step is the right one, a longer
+    one that matches everything repeats the page, and the check for repeats refuses it.
+    Any other step that agrees in at least 90% of the overlap still rules it out.
+
+  Weak matches and ties still refuse a step that comes late or goes past the estimate.
   Cell means and sampled colours must also match in the side margins.
   A fixed detail there can rule out the jump, but the margins cannot break
   a tie. A narrow pane between blank or repeating margins fails the width
