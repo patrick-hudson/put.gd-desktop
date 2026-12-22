@@ -3857,6 +3857,10 @@ void SettingsWindow::queueDestinationEdit(QWidget* control,const QString& edited
  // An edit that sends the whole destination is a new value for its own field too: an earlier refusal
  // no longer holds that field back (#3105).
  if(path!=edited){const auto own=fieldGroup(edited,profile["provider"].toString()).join('+');notSaved_.remove(id+"|"+own);op.stripped.removeAll(own);}
+ // A service that saves its settings together sends a new value for each of them, also for one refused
+ // by its name (#3105).
+ for(const auto& refused:notSaved_.keys())if(const auto held=refused.section('|',1);!edited.isEmpty()&&refused.startsWith(id+"|")&&held.startsWith(edited+"/")){
+  const auto fields=held.split('+');if(std::all_of(fields.cbegin(),fields.cend(),[&](const QString& field){return within(field,edited);})){notSaved_.remove(refused);op.stripped.removeAll(held);}}
  // A group this edit contains that can't be saved as typed keeps its accepted value: it is never
  // sent, it never blocks another destination, and it is named until it is fixed (#1701).
  bool blocked=false;
@@ -3877,14 +3881,15 @@ void SettingsWindow::queueDestinationEdit(QWidget* control,const QString& edited
  dirty();drainSaves();refreshDestinationList();
  if(updateProviderVisibility_)updateProviderVisibility_();
 }
-void SettingsWindow::queueWholeDestination(const QString& id,QWidget* control){
+// SAVED: the file had this destination when the draft was made, so one removed since stays removed.
+void SettingsWindow::queueWholeDestination(const QString& id,QWidget* control,bool saved){
  QJsonObject profile;const auto profiles=draft_["profiles"].toArray();
  for(int i=0;i<profiles.size();++i)if(profiles[i].toObject()["id"]==id)profile=i==profileIndex_?editedProfile():profiles[i].toObject();
  if(profile.isEmpty())return;
  const QString key="destination:"+id;
  // A removal of the same ID not sent yet is replaced by this; one in flight lands first, so this adds.
  saveQueue_.erase(std::remove_if(saveQueue_.begin(),saveQueue_.end(),[&](const SaveOperation& op){return op.kind==SaveOperation::Kind::Remove&&op.id==id;}),saveQueue_.end());
- SaveOperation op;op.kind=SaveOperation::Kind::Fields;op.key=key;op.id=id;op.adding=!acceptedHas(id)||removalInFlight(id);
+ SaveOperation op;op.kind=SaveOperation::Kind::Fields;op.key=key;op.id=id;op.adding=!saved&&(!acceptedHas(id)||removalInFlight(id));
  for(const auto& queuedOp:std::as_const(saveQueue_))if(queuedOp.key==key)op=queuedOp;
  op.profile=profile;op.values.clear();op.controls.clear();op.probing.clear();op.values[QString()]=profile;op.controls[QString()]=control;
  notSaved_.remove(id+"|*");
@@ -4353,7 +4358,7 @@ void SettingsWindow::queueDraftDifferences(const QJsonObject& base,bool withOrde
    QStringList changed;leaves(profile,saved.value(id),QString(),changed);if(changed.isEmpty())continue;
    // A switch to another service goes whole, as it does in the window it was made in: field by field, a
    // refused bucket name would leave the old service's in the new one's settings (#3105).
-   if(changed.contains("/provider")){serviceSwitched_[id]=profile["provider"].toString();queueWholeDestination(id,nullptr);continue;}
+   if(changed.contains("/provider")){serviceSwitched_[id]=profile["provider"].toString();queueWholeDestination(id,nullptr,true);continue;}
    SaveOperation op;op.kind=SaveOperation::Kind::Fields;op.key="destination:"+id;op.id=id;
    for(const auto& queuedOp:std::as_const(saveQueue_))if(queuedOp.key==op.key)op=queuedOp;
    SaveOperation edit;edit.kind=op.kind;edit.profile=profile;
