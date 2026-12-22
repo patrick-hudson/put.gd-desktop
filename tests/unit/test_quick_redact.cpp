@@ -313,6 +313,7 @@ private slots:
   QTest::newRow("a wrapped card after a row number")<<"18 4111 1111 | 1111 1111 xx | xxxxxxxxxxxx"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
   QTest::newRow("status and size in a web server's log are no phone")<<"10.0.0.7 - - [21/Dec/2026:23:14:05 +0000] \"GET /login HTTP/1.1\" 200 39653 \"-\" | \"GET /a HTTP/2\" 304 1163765 | GET /b HTTP/1.0\u201d 404 12345678"<<QStringList{"phone"}<<QStringList{};
   // Neon on #2961: a phone in the next pane, a labelled one, and one after a protocol's name in a sentence.
+  QTest::newRow("status and size read as one, or with the next row's status")<<"\"GET /report HTTP/1.1\" 40469525 | \"GET /index HTTP/1.1\" 200 55639 | 200"<<QStringList{"phone"}<<QStringList{};
   QTest::newRow("a phone beside a request is a phone")<<"\"GET /a HTTP/1.1\" Tel:415 5550199 | \"GET /b HTTP/1.1\" (415 5550199) | Use HTTP/2 415 5550199"<<QStringList{"phone"}<<QStringList{"phone: Tel:415 5550199","phone: (415 5550199)","phone: HTTP/2 415 5550199"};
   QTest::newRow("a phone after a request is a phone")<<"\"GET /call HTTP/1.1\" 202 555 0143"<<QStringList{"phone"}<<QStringList{"phone: 202 555 0143"};
   QTest::newRow("a number like a status and a size elsewhere is a phone")<<"Call 200 3965312"<<QStringList{"phone"}<<QStringList{"phone: 200 3965312"};
