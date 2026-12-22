@@ -681,8 +681,14 @@ def region_hint(ctx):
                 ctx.keys(key)
                 ctx.shell("sleep .3")
                 look = seen.screen(ctx)
-                # Above and below the selection.
-                read = " ".join(line["text"] for top in (y - 60, y + h + 4) for line in _ocr(ctx, look.crop((x, top, x + w, top + 56)), 11))
+                # What is new above or below the selection; small text needs to be enlarged to be read.
+                read = ""
+                for top in (y - 60, y + h + 4):
+                    strip = (x, top, x + w, top + 56)
+                    label = look.crop(strip)
+                    if box := ImageChops.difference(without.crop(strip), label).getbbox():
+                        label = label.crop((box[0] + 4, box[1] + 3, box[2] - 4, box[3] - 3))
+                        read += " ".join(line["text"] for line in _ocr(ctx, label.resize((label.width * 2, label.height * 2)), 6))
                 ctx.note("beside the selection: " + read)
                 ctx.expect(re.search(r"\b%d\W*[x×X]?\W*%d\b" % size, read), "the size beside the selection is its size: %d × %d" % size)
                 _frame(ctx, "size-" + str(number), reference=REGION)
