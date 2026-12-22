@@ -391,6 +391,19 @@ class GateTests(unittest.TestCase):
             self.assertEqual(shown(*run(at='2026-12-20T04:00:00Z')), [('failed', True)], 'that pass came before it')
         self.assertEqual([r['result'] for r in self.page([failed], LOOK)], ['no-proof'], 'no fault of put.gd after all')
 
+    def test_a_confirmed_failure_of_a_check_without_a_version_stays_red_and_says_so_and_a_pass_does_not_go_out(self):
+        bare = {k: v for k, v in run()[0].items() if k not in ('proof', 'depends', 'code')}
+        failed = dict(bare, result='failed', issue=7)
+
+        def shown(row, *agreements):
+            return [(r['result'], r.get('unrecorded')) for r in self.page([row], *agreements)]
+        self.assertEqual(shown(failed, FAULT), [('failed', True)])
+        self.assertEqual(shown(dict(failed, depends=VERSION['depends']), FAULT), [('failed', None)])
+        self.assertEqual(shown(failed), [('no-proof', None)], 'nobody confirmed it')
+        self.assertEqual(shown({k: v for k, v in failed.items() if k != 'issue'}, FAULT), [('no-proof', None)], 'it names no issue')
+        self.assertEqual(shown(bare, LOOK, FAULT), [('no-proof', None)])
+        self.assertEqual(self.lacks([bare, failed], LOOK, FAULT), ['it has no proof'], 'only the pass is held back')
+
     def test_the_issue_of_one_action_leaves_the_check_and_its_other_actions_open(self):
         rule = next(r for r in automated.read('release/checks.json')['checks'] if len(r.get('on', ())) > 1)
         first, *rest = rule['on']

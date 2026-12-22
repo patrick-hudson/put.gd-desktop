@@ -125,7 +125,7 @@ def automated_runs(data, places):
     out = []
     for name, (row, used) in found.items():
         key, labels = row.get('key'), [re.sub(r'\s*\([^()]*\)', '', actions[i]['label']) for i in used]
-        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'was', 'fixed', 'olderCheck', 'build', 'at', 'placement', 'issue') if k in row}
+        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'was', 'fixed', 'olderCheck', 'unrecorded', 'build', 'at', 'placement', 'issue') if k in row}
         run.update(id=hashlib.sha256(json.dumps(name).encode()).hexdigest()[:10], key=name[0], isCheck=bool(key), interactions=used,
                    title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
                    area=area(row) if key else places[actions[used[0]]['surface']][0],

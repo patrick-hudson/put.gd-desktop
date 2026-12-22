@@ -595,6 +595,7 @@ def test_a_result_without_a_kept_proof_says_so_and_is_in_no_number_with_the_prov
     chrome.run("actionDetail(action(%s))" % json.dumps(SCROLL))
     assert 'A newer run failed, not looked into yet: v99.1222.2-nightly' in chrome.run("return sheet.textContent")
     failed = next(text for key, _, state, text in shown if key == STICKY and state.startswith('Failed'))
+    assert 'The version of the check that found this wasn’t recorded.' in failed and 'wasn’t recorded' not in ''.join(t for *_, s, t in shown if not s.startswith('Failed'))
     assert 'Fixed since, in a later build. See the fix, #88' in failed and chrome.run("return $('main .proven').textContent.includes('1 failed1 fixed since')")
     # October's pass keeps its own label and date under whatever is newer; the release's pass is never green here.
     chrome.run("""const c = released.find(c => c.id === report.checks.find(c => c.result === 'passed').id);

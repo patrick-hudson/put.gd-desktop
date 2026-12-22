@@ -26,6 +26,7 @@ A run writes one coverage file, coverage/DATE-NAME.json:
 - `proof` says how each name was shown: [{"name", "shown_by", "sha256"}], with the words of the test and the hash of
   the file that shows it. On a red row it has the tests that missed. `depends` names the version of the check with
   everything of ours that it uses. `proven.py` asks for both before a pass is published; the page doesn't show them.
+  A confirmed failure without `depends` stays red, and the page says that the version wasn't recorded.
 - `recipe`, `issue` and, on a red row, `sentence` are optional. `desktop` and `package` may be
   left out only by a check that has none, such as the one on the update servers.
 
@@ -198,7 +199,14 @@ def load(paths, model, recorded=(), keep=list):
     rows = [{**row, 'interactions': required[row['key']]}
             if 'interactions' not in row and row.get('key') in required and {'desktop', 'package'} <= set(row) else row
             for row in join(rows, together)]
-    return sorted(({k: v for k, v in row.items() if k not in NOT_SHOWN} for row in rows), key=lambda r: r['at'])
+    return sorted(({**{k: v for k, v in row.items() if k not in NOT_SHOWN}, **({'unrecorded': True} if unrecorded(row) else {})} for row in rows),
+                  key=lambda r: r['at'])
+
+
+def unrecorded(row):
+    """Whether this is a fault of put.gd found by a check whose version nobody wrote down. It stays red all the same, and the
+    page says so. A pass like that never gets here as one: proven.py asks for its version."""
+    return row['result'] == 'failed' and not (row.get('red') or row.get('olderCheck') or row.get('depends') or row.get('source'))
 
 
 def join(rows, together):

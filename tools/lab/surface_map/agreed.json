@@ -45,6 +45,14 @@
   "by": "the author of the check and a second agent, 2026-12-22"
  },
  {
+  "recipe": "scroll.done_halfway",
+  "fault": 2829,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "names": [
+   "scroll.done"
+  ]
+ },
+ {
   "recipe": "hyprland.window_theme",
   "fault": 2816,
   "by": "the author of the check and a second agent, 2026-12-22",
@@ -144,6 +152,42 @@
   "fixed": 2926,
   "builds": [
    "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "selectors.recording_drag",
+  "fault": 2891,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2926,
+  "builds": [
+   "v26.1222.9186-nightly"
+  ]
+ },
+ {
+  "recipe": "editor.style_image",
+  "fault": 2887,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2925,
+  "builds": [
+   "v26.1222.9395-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_hidden",
+  "fault": 2896,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2929,
+  "builds": [
+   "v26.1222.9395-nightly"
+  ]
+ },
+ {
+  "recipe": "recording.controls_shown_again",
+  "fault": 2896,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2929,
+  "builds": [
+   "v26.1222.9395-nightly"
   ]
  }
 ]
