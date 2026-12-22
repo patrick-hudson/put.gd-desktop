@@ -9,9 +9,11 @@ Run it on a builder. It starts one disposable virtual machine from an image that
 under guard.py, remembers its clean state, and goes back to that state before each check, so no check
 sees what another one did. The machine is retired at the end. Where the images and their keys are is
 private to the builder: the nightly run's own configuration, and ~/work/map-suite/guests.json for the
-desktops it does not name (same fields). RUN/run.json and RUN/results.json are what results.py reads.
+desktops it does not name (same fields; without a bootstrapKey the run makes a key of its own, see
+login.py). RUN/run.json and RUN/results.json are what results.py reads.
 """
 import argparse
+import contextlib
 import datetime as dt
 import fnmatch
 import functools
@@ -32,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import lab, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard, results  # noqa: E402
+from tools.lab.map_suite import guard, login, results  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
 from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
@@ -95,6 +97,8 @@ class Guest:
             timeout = min(timeout, max(1, self.end - time.monotonic()))
         head = ('export XDG_RUNTIME_DIR=/run/user/$(id -u)\nexport DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus\n'
                 'export LC_ALL=C.UTF-8\n')
+        if self.password:
+            head += 'sudo() { [ "$1" != -n ] || shift; printf "%%s\\n" %s | command sudo -S -p "" "$@"; }\n' % LAB_PASSWORD
         try:
             done = lab.command(lab.ssh_args(self.run) + ['sh', '-s'], timeout=timeout, input=head + script + '\n', check=False)
         except subprocess.TimeoutExpired:
@@ -109,6 +113,11 @@ class Guest:
         return done.stdout
 
     @functools.cached_property
+    def password(self):
+        """The account becomes root with its password, as on an ordinary computer. Some images allow it apt-get alone, without one."""
+        return 'yes' in lab.ssh(self.run, "printf '%s\n' | sudo -S -k -p '' true 2>/dev/null && echo yes; true" % LAB_PASSWORD, timeout=30)
+
+    @functools.cached_property
     def home(self):
         return self.ssh('printf %s "$HOME"')
 
@@ -121,7 +130,7 @@ class Guest:
 
     def root(self, script, timeout=300, check=True):
         """The same as root, with the account's password as its owner would type it, or through apt's own hook."""
-        if self.package_manager == 'apt':
+        if not self.password and self.package_manager == 'apt':
             # These images let the account run only apt-get as root; it runs our file before an update of nothing.
             code, output = self.ssh('''f=$(mktemp -d)
 cat > "$f/do" <<'MAP_ROOT'
@@ -285,10 +294,12 @@ def launch(row, run, out, job):
     known.write_text('[127.0.0.1]:%d %s\n' % (SSH_PORT, key))
     job.track(run.parent)
     job.at_end([sys.executable, str(Path(__file__).resolve()), 'retire', str(run), str(out)])
-    with (out / 'launch.log').open('wb') as log:
+    own = None if row.get('bootstrapKey') else login.new_key(out)
+    with (out / 'launch.log').open('wb') as log, login.typed_in(run, row['desktop'], own) if own else contextlib.nullcontext():
         done = job.run([sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
-                        '--run', str(run), '--bootstrap-key', row['bootstrapKey'], '--known-hosts', str(known), '--ssh-port',
-                        str(SSH_PORT), '--vnc-display', str(VNC_DISPLAY), '--memory-mib', str(MEMORY_MIB), '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
+                        '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), '--known-hosts', str(known), '--ssh-port',
+                        str(SSH_PORT), '--vnc-display', str(VNC_DISPLAY), '--memory-mib', str(MEMORY_MIB),
+                        '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')
     job.register(lab.state(run)['pid'])
@@ -320,6 +331,7 @@ def clean(g):
         g.ssh('sudo -n apt-get update && sudo -n apt-get install -y --download-only "$HOME/map-check/%s"' % package.name
               if g.package_manager == 'apt' else
               'sudo -n dnf --color=never install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
+    g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
 
 
@@ -396,13 +408,16 @@ def attempt(g, check, red):
 
 
 def retire(run, out):
-    """Stop the guest and remove its disk; safe to repeat. A machine that is still saving a snapshot answers only after it."""
+    """Stop the guest and remove its disk and keys; safe to repeat. A machine still saving a snapshot answers only after it."""
+    login.forget(out)
     end = time.monotonic() + 120
     while (run / 'state.json').exists():
         try:
             if (run / 'disk.qcow2').exists():
                 nightly.retire(run, out, {})
-            return lab.reset(run)
+            done = lab.reset(run)
+            (run / 'identity').unlink(missing_ok=True)
+            return done
         except (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError):
             if time.monotonic() > end:
                 raise
