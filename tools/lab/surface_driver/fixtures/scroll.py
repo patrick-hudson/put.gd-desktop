@@ -42,6 +42,7 @@ class Scroll:
         self.plans = self.commands = self.shown = 0
         self.windows, self.spec, self.origin = [], {}, (0, 0)
         self.started = 0.0
+        self.scaled = False
 
     # --- setup: anything wrong here is the lab's fault, so it blocks at once ---
 
@@ -130,6 +131,40 @@ class Scroll:
                 if off > screen.width * 24 * .01:
                     wrong.append(f"a different band at {at[1]} px")
         return wrong[:3] + ([f"{len(wrong) - 3} more"] if len(wrong) > 3 else [])
+
+    def scale(self, wanted):
+        """Set the display's scale. The one it had comes back at the end, or by itself after 15 minutes if this run dies."""
+        output = self._display()
+        if not self.scaled:
+            if output["scale"] != 1:
+                raise RecipeBlocked("this desktop is not at 100% to begin with")
+            back = f"kscreen-doctor output.{output['name']}.scale.1"
+            unit = "putgd-scroll-scale-" + self.scope.token[:8]
+            self.scope.python("import subprocess\nsubprocess.run(['systemd-run','--user','--quiet','--collect','--on-active=900',"
+                              f"'--unit={unit}',*{back.split()!r}],check=True)")
+
+            def restore():
+                self.ctx.shell(back, cleanup=True)
+                deadline = time.monotonic() + 10
+                while self._display(cleanup=True)["scale"] != 1:
+                    if time.monotonic() > deadline:
+                        raise RuntimeError("the display's scale did not go back to 100%")
+                    time.sleep(.3)
+                self.ctx.shell(f"systemctl --user stop {unit}.timer", cleanup=True)
+            self.scope.defer("display scale", restore, priority=-950)
+            self.scaled = True
+        self.ctx.shell(f"kscreen-doctor output.{output['name']}.scale.{wanted}")
+        self.ctx.wait(lambda: self._display()["scale"] == wanted, f"the display is at {wanted * 100:g}%", timeout=10)
+        time.sleep(2)   # the panel and the windows settle
+
+    def _display(self, cleanup=False):
+        reply = self.ctx.shell("command -v kscreen-doctor >/dev/null && kscreen-doctor -j", cleanup=cleanup)
+        if reply["returncode"]:
+            raise RecipeBlocked("this check can set the display's scale on Plasma only")
+        shown = [o for o in json.loads(reply["stdout"])["outputs"] if o["connected"] and o["enabled"]]
+        if len(shown) != 1:
+            raise RecipeBlocked("this check needs exactly one display")
+        return shown[0]
 
     def screen(self):
         """The first screen in the desktop's own units."""

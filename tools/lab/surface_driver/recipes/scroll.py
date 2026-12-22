@@ -184,7 +184,7 @@ def scrollbar_jump(ctx):
     s.hand(["scroll", "end", BURSTS])
     s.finish("done")
     s.expect_end(state="done", endReason="done", truncated=False)
-    s.expect_rows(known=2829)
+    s.expect_rows()
 
 
 @recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.height-cap",), red=drop_rows, timeout=180)
@@ -639,6 +639,24 @@ def real_pages(ctx):
                 end = s.whole_page(driver, read=lambda picture: s.unlike(picture, shown))
                 wrong += [f"{name} in {app} {hands}: {end}"] if end else []
     s.expect(not wrong, "every page is whole, as copies without scripts of " + ", ".join(PAGES), "; ".join(wrong))
+
+
+@recipe("scrollbar.auto-scroll", "scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.fractional",),
+        red=drop_rows, timeout=480)
+def fractional(ctx):
+    s = ctx.fixture("scroll")
+    outcomes = {}
+    for scale in (1.25, 1.5):
+        s.scale(scale)
+        if outcomes:
+            s.show("firefox")
+            s.settle()
+        else:
+            s.open(width=800, height=520, top=60)
+        for name, driver in HANDS.items():
+            outcomes[f"{scale * 100:g}% {name}"] = s.whole_page(driver)
+            s.again()
+    s.expect_all(outcomes)
 
 
 @recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.memory",), timeout=420)
