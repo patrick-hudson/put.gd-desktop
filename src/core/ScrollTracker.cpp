@@ -8651,7 +8651,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
   std::vector<uint8_t> placed(stride), above(stride), covered(C, 0), aside(C, 0);  // aside: 1 left alone, 2 changed in a side margin
   std::vector<int> drawn(C, 0), kept(C, 0);  // per block, as `covered`
   long long drawnAll = 0, keptAll = 0;
-  bool differs = false, background = true;
+  bool differs = false, background = true, unlike = false, tinted = false;  // `unlike`: in this row of blocks, `tinted`: in the one above
   for (int y = 0; y < height_; ++y) {
     const long long p = lastPos_ + y;
     const size_t s = size_t(std::max(0, slot[size_t(y)]));
@@ -8682,9 +8682,9 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
           if (up) step(now[k] - f.row(y - 1)[k], placed[k] - above[k]);
         }
         if (px(now + x) == px(&placed[x])) continue;
-        if (voting(c)) differs = true, background = background && pageBackgroundColour(px(now + x));
+        if (voting(c)) differs = unlike = true, background = background && pageBackgroundColour(px(now + x));
         else aside[c] |= 2;
-        covered[c] |= (far > 128 && !edge) || (far >= line && pageBackgroundColour(px(&placed[x])));
+        covered[c] |= (far > 128 && !edge) || (far >= line && !(edge && tinted) && pageBackgroundColour(px(&placed[x])));
       }
     }
     if ((y + 1) % opts_.blockRows && y + 1 < height_) continue;
@@ -8695,6 +8695,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
       if (voting(c)) drawnAll += drawn[c], keptAll += kept[c];
       drawn[c] = kept[c] = covered[c] = 0;
     }
+    tinted = std::exchange(unlike, false);
   }
   if (drawnAll ? 2 * keptAll < drawnAll : !background) return;
   for (int y = 0; y < height_; ++y) {

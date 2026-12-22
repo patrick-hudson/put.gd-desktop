@@ -304,17 +304,22 @@ void testForwardAndStaticAndScrollBack() {
 }
 
 // GTK's glow over the last rows of a page that is asked to go further: a tint
-// under an arc, solid under a flat one in the last rows.
-void drawGlow(Buf& frame, double left) {
+// under an arc, solid under a flat one in the last rows. In a dark theme the
+// tint is light and the solid part is nearly black and has a soft edge.
+void drawGlow(Buf& frame, double left, bool dark = false) {
   const int rows = int(48 * left);
   for (int y = frame.h - rows; y < frame.h; ++y)
     for (int x = 0; x < frame.w; ++x) {
       const double off = 2. * x / frame.w - 1, up = double(frame.h - y) / rows;
       if (off * off + up * up > 1) continue;
-      const int glow[3] = {0xd0, 0x8a, 0x5a};
-      const double tint = (off * off + std::pow((frame.h - y) / 8., 2) > 1 ? .3 : 1) * left;
+      const double flat = off * off + std::pow((frame.h - y) / 8., 2);
+      const int light[3] = {0xd0, 0x8a, 0x5a};
       uint8_t* px = &frame.px[size_t(y * frame.w + x) * 4];
-      for (int c = 0; c < 3; ++c) px[c] = uint8_t(std::lround(px[c] * (1 - tint) + glow[c] * tint));
+      for (int c = 0; c < 3; ++c) {
+        const double colour = !dark ? light[c] : flat > 1 ? 255 : 2;
+        const double tint = flat > 1 ? (dark ? .07 : .3 * left) : dark ? std::min(1., 3 * (1 - flat)) : left;
+        px[c] = uint8_t(std::lround(px[c] * (1 - tint) + colour * tint));
+      }
     }
 }
 
@@ -326,19 +331,30 @@ Buf whitePage(int w, int rows) {
   return page;
 }
 
+// Light text on dark grey, with white boxes in it.
+Buf darkPage(int w, int rows) {
+  Buf page = whitePage(w, rows);
+  for (size_t i = 0; i < page.px.size(); ++i) {
+    const size_t x = i / 4 % size_t(w), y = i / 4 / size_t(w);
+    if (i % 4 != 3) page.px[i] = x >= 160 && (x / 40 + y / 100) % 2 ? 255 : uint8_t(255 - page.px[i] * 210 / 255);
+  }
+  return page;
+}
+
 // #3047: the glow comes with the frame that brings a page's last rows or, on
 // X11, a moment after it, and is gone once the page stands. The image has to be
 // the page, whether auto-scroll finds the end or a person scrolls there and
 // presses Done.
 void testGlowAtPageEnd() {
   using namespace putgd::record;
-  for (const auto [automatic, late] : {std::pair{true, 0}, {false, 0}, {true, 60}, {false, 60}}) {
+  for (const auto [automatic, late] : {std::pair{true, 0}, {false, 0}, {true, 60}, {false, 60}})
+  for (const bool dark : {false, true}) {
     struct Sim : RunFrames, RunClock, RunInjector, SessionCanvas {
       Buf page = whitePage(320, 1400), shown;
       MemoryCanvas canvas{320};
       int offset = 0, late = 0;
       int64_t time = 0, pushedAt = -1000;
-      bool person = false;
+      bool person = false, dark = false;
       std::atomic<bool> stop{false};
       int64_t nowMs() override { return time; }
       void sleepMs(int ms) override { time += ms; }
@@ -357,7 +373,7 @@ void testGlowAtPageEnd() {
       std::optional<RunFrame> freshFrame(int) override {
         shown = cropFrame(page, offset, 480);
         const int64_t since = time - pushedAt - late;
-        if (since >= 0 && since < 400) drawGlow(shown, 1 - double(since) / 400);
+        if (since >= 0 && since < 400) drawGlow(shown, 1 - double(since) / 400, dark);
         return RunFrame{shown.view(), time};
       }
       void clear() override { canvas = MemoryCanvas(320); }
@@ -368,6 +384,8 @@ void testGlowAtPageEnd() {
     } sim;
     sim.person = !automatic;
     sim.late = late;
+    sim.dark = dark;
+    if (dark) sim.page = darkPage(320, 1400);
     SessionOptions opts;
     opts.autoScroll = automatic;
     std::atomic<bool> discard{false};
