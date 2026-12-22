@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
 from tools.lab.surface_driver.fixtures.scroll import BURSTS
@@ -14,6 +15,7 @@ def drop_rows(ctx):
     s = ctx.fixture("scroll")
     first = round((s.state()["high"] + s.spec["height"]) / s.state().get("row", 40)) + 5
     s.page("drop", rows=[first, first + 1, first + 2])
+    time.sleep(2)   # a browser that also serves the desktop's accessibility redraws late after a change
 
 
 def repeat_rows(ctx):
