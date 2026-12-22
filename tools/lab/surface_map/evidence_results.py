@@ -49,7 +49,8 @@ def warn(text):
 # ---------------------------------------------------------------- the format
 
 def parse(data):
-    """The rows of one results file, or ResultError. Names of checks and controls are not looked up."""
+    """The rows of one results file, or ResultError. Names of checks and controls
+    are looked up only to tell our own from private text."""
     if len(data) > MAX_BYTES:
         raise automated.ResultError('is larger than %d KB' % (MAX_BYTES // 1024))
     try:
@@ -70,7 +71,7 @@ def parse(data):
             wrong = ['at is in the future']  # it would stay the newest result
         if wrong:
             raise automated.ResultError('result %d: %s' % (number, '; '.join(wrong)))
-    if PRIVATE.search(json.dumps(document, ensure_ascii=False)):
+    if PRIVATE.search(document['campaign']) or any(map(automated.private_text, rows)):
         raise automated.ResultError('holds private text')
     return rows
 

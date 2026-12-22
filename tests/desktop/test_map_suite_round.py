@@ -1,0 +1,296 @@
+"""Rounds of the map suite: what runs first, when nothing may run, and what a break or a busy machine costs."""
+import argparse
+import datetime as dt
+import io
+import json
+from pathlib import Path
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import types
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.map_suite import round as rounds, suite  # noqa: E402
+from tools.lab.surface_map import automated, evidence_results  # noqa: E402
+
+TAG = 'v26.1222.9030-nightly'
+
+
+def row(recipe, result, at, build='v26.1220.8990-nightly', **more):
+    return dict(recipe=recipe, result=result, at=at, build=build, desktop='kubuntu-kde-wayland', package='appimage', **more)
+
+
+class Order(unittest.TestCase):
+    def test_news_first_and_nothing_twice_on_one_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            rows = [row('old', 'passed', '2026-12-01T00:00:00Z'), row('older', 'passed', '2026-11-01T00:00:00Z'),
+                    row('fresh', 'passed', '2026-12-21T00:00:00Z'), row('red', 'passed', '2026-12-21T00:00:00Z'),
+                    row('blocked', 'couldnt-run', '2026-12-21T00:00:00Z'), row('broken', 'passed', '2026-12-01T00:00:00Z'),
+                    row('broken', 'failed', '2026-12-21T00:00:00Z'), row('here', 'failed', '2026-12-22T00:00:00Z', TAG),
+                    row('new', 'failed', '2026-12-21T00:00:00Z', red=True), row('new', 'passed', '2026-12-21T00:00:00Z', scale=125),
+                    dict(row('new', 'passed', '2026-12-21T00:00:00Z'), desktop='debian-kde-wayland')]
+            Path(folder, '2026-12-21-x.json').write_text(json.dumps({'checks': rows}))
+            found = rounds.newest_rows([folder], 'kubuntu-kde-wayland')
+        names = ['fresh', 'old', 'here', 'new', 'older', 'blocked', 'broken']
+        self.assertEqual(rounds.wanted(names, found, TAG, '2026-12-15T00:00:00Z'),
+                         [('broken', False), ('blocked', True), ('new', False), ('older', False), ('old', False)])
+
+
+class Tier1(unittest.TestCase):
+    def ask(self, at, active='inactive', ended=None, loaded='loaded'):
+        args = argparse.Namespace(state=Path('/nowhere'), at=dt.datetime.fromisoformat(at), ssh_key=None, known_hosts=None)
+        round_ = rounds.Round(args)
+        stamp = '@%d' % dt.datetime.fromisoformat(ended).timestamp() if ended else ''
+        shown = 'LoadState=%s\nActiveState=%s\nExecMainExitTimestamp=%s\n' % (loaded, active, stamp)
+        with mock.patch.object(round_, 'ask', return_value=shown.encode()):
+            return round_.tier1(), round_.seconds_left()
+
+    def test_only_its_real_end_frees_the_desktops(self):
+        yesterday = '2026-12-21T14:00:00+00:00'
+        self.assertIsNone(self.ask('2026-12-22T11:00:00+00:00', ended=yesterday)[0])
+        for at in ('2026-12-22T11:50:00+00:00', '2026-12-22T12:29:00+00:00', '2026-12-22T17:00:00+00:00', '2026-12-22T23:00:00+00:00'):
+            self.assertIn('until Tier 1 has ended', self.ask(at, ended=yesterday)[0])
+        # A run started by hand in the morning is not the day's run.
+        self.assertIn('until Tier 1', self.ask('2026-12-22T11:50:00+00:00', ended='2026-12-22T06:33:00+00:00')[0])
+        for state in ('inactive', 'failed'):
+            self.assertIsNone(self.ask('2026-12-22T12:31:00+00:00', state, '2026-12-22T12:30:03+00:00')[0])
+        for state in ('activating', 'active', 'deactivating'):
+            self.assertEqual(self.ask('2026-12-22T05:00:00+00:00', state, yesterday)[0], 'Tier 1 is running')
+        self.assertIn("can't be seen", self.ask('2026-12-22T05:00:00+00:00', loaded='not-found')[0])
+
+    def test_a_round_ends_before_the_window(self):
+        self.assertAlmostEqual(self.ask('2026-12-22T11:00:00+00:00')[1], 45 * 60 - rounds.STOPPING, delta=2)
+        self.assertAlmostEqual(self.ask('2026-12-22T12:45:00+00:00')[1], 23 * 3600 - rounds.STOPPING, delta=2)
+
+
+class Machines(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.state = Path(folder.name)
+        self.round = rounds.Round(argparse.Namespace(state=self.state, at=None, ssh_key='/x/key', known_hosts='/x/MACHINE', machines=['k72', 'd69'],
+                                                     now=False, days=7, hours=3, wait=30, recipes='*'))
+
+    def finish(self, **outcomes):
+        round_ = dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', tag=TAG, closed=False, machines=outcomes)
+        self.round.close(round_)
+        return rounds.summary(round_)
+
+    def test_the_second_round_without_a_result_switches_a_machine_off_once(self):
+        busy, ran = dict(outcome='skipped', reason='in use'), dict(outcome='time', reason=None, left_behind=[],
+                                                                    results=[dict(recipe='a', result='failed', reason='x', seconds=3)])
+        self.assertNotIn('switched off', self.finish(k72=dict(busy), d69=dict(busy)))
+        self.assertNotIn('switched off', self.finish(k72=dict(outcome='interrupted', reason='Tier 1'), d69=ran))
+        text = self.finish(k72=dict(busy), d69=dict(busy))
+        self.assertEqual(text.count('switched off'), 1)
+        with mock.patch.object(rounds.subprocess, 'run', return_value=types.SimpleNamespace(stdout='c\n')):
+            self.assertEqual(list(self.round.current('v26.1223.1-nightly')['machines']), ['d69'])
+
+    def test_a_machine_that_is_off_costs_only_itself(self):
+        round_ = dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', tag=TAG, driver='c', closed=False, machines={})
+        gone = subprocess.CalledProcessError(255, 'ssh', stderr=b'ssh: No route to host\n')
+        with mock.patch.object(self.round, 'prepare', side_effect=gone), mock.patch.object(rounds, 'say'):
+            self.round.machine('k72', round_, None, {})
+        self.assertEqual(round_['machines']['k72']['outcome'], 'skipped')
+        self.assertIn('No route to host', round_['machines']['k72']['reason'])
+
+    def test_ssh_uses_only_the_given_key_and_pin_and_keeps_their_paths_out_of_the_log(self):
+        self.round.args.ssh_key, self.round.args.known_hosts = '/private/key', '/private/MACHINE-pins'
+        command = ' '.join(self.round.command('k72', 'true'))
+        for option in ('-i /private/key ', 'BatchMode=yes', 'IdentitiesOnly=yes', 'StrictHostKeyChecking=yes', 'UpdateHostKeys=no',
+                       'ForwardAgent=no', 'AddKeysToAgent=no', 'UserKnownHostsFile=/private/k72-pins'):
+            self.assertIn(option, command)
+        said = self.round.plain('k72', 'Offending key in /private/k72-pins:3; /private/key refused')
+        self.assertNotIn('/private', said)
+
+    def test_no_ssh_can_ever_ask_for_a_password(self):
+        with mock.patch.dict(os.environ, SSH_ASKPASS='/usr/bin/ask', SSH_ASKPASS_REQUIRE='force'), mock.patch('sys.stdout'):
+            rounds.main(['--state', str(self.state), 'status'])
+            self.assertEqual((os.environ['SSH_ASKPASS_REQUIRE'], os.environ.get('SSH_ASKPASS')), ('never', None))
+        (self.state / 'evidence_deploy_key').touch()
+        self.round.here = None   # as from the workstation; a builder reaches itself without ssh
+        self.round.args.ssh_key, self.round.args.known_hosts = '/private/key', '/private/MACHINE-pins'
+        with mock.patch.object(rounds, 'DEPLOY', self.state):
+            calls = [rounds.deploy_environment(self.state)['GIT_SSH_COMMAND'], *(' '.join(self.round.command(m, 'true')) for m in rounds.MACHINES)]
+        for call in calls:
+            for option in ('-F /dev/null', '-i /', 'IdentitiesOnly=yes', 'BatchMode=yes', 'StrictHostKeyChecking=yes', 'UserKnownHostsFile=/',
+                           'ConnectTimeout='):
+                self.assertIn(option, call)
+        # Nothing else in the round builds an ssh call, or copies in another way.
+        source = Path(rounds.__file__).read_text(encoding='utf-8')
+        self.assertEqual(len(re.findall(r"\['ssh'", source)), 2)
+        self.assertNotRegex(source, r"'(scp|sftp|rsync)'")
+
+    def test_a_broken_round_goes_on_until_a_newer_nightly_unless_results_are_still_out(self):
+        kept = dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', tag=TAG, closed=False,
+                    machines={'k72': dict(outcome='interrupted', reason='x', results=[], left_behind=[])})
+        def current(tag):
+            (self.state / 'round.json').write_text(json.dumps(kept))
+            with mock.patch('sys.stdout', io.StringIO()):
+                return self.round.current(tag)['tag']
+        self.assertEqual(current(TAG), TAG)
+        self.assertEqual(current('v26.1223.1-nightly'), 'v26.1223.1-nightly')
+        kept['machines']['k72'] = None
+        self.assertEqual(current('v26.1223.1-nightly'), TAG)
+
+    def test_an_older_round_is_carried_on_with_its_own_catalog_or_ends(self):
+        newer = 'v26.1223.1-nightly'
+        for own, ran, used in ((Path('/old'), TAG, Path('/old')), (None, newer, Path('/new'))):
+            (self.state / 'round.json').write_text(json.dumps(dict(
+                id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', tag=TAG, driver='c', closed=False, machines={'k72': None})))
+            there = {TAG: own, newer: Path('/new')}
+            with mock.patch.multiple(self.round, newest=lambda: (newer, Path('/new')), tier1=lambda: None, known_results=lambda: None,
+                                     catalog=there.get, seconds_left=lambda: 9999), \
+                    mock.patch.object(self.round, 'machine', side_effect=lambda host, round_, catalog, _: (
+                        seen.append((round_['tag'], catalog)), round_['machines'].update({host: dict(outcome='finished', reason=None)}))), \
+                    mock.patch('sys.stdout', io.StringIO()) as said:
+                seen = []
+                self.round.args.machines, self.round.args.now, self.round.args.tag = ['k72'], False, None
+                self.round.run()
+            self.assertEqual(seen, [(ran, used)])
+            self.assertEqual('no longer here' in said.getvalue(), own is None)
+
+    def results(self, **files):
+        (self.state / 'results').mkdir(exist_ok=True)
+        good = dict(row('review.trim', 'failed', '2026-12-21T04:00:00Z', TAG), placement='physical', commit='0a1b2c3d4e5f', sentence='x')
+        good['interactions'] = [json.loads((ROOT / 'tools/lab/surface_map/model.json').read_text())['interactions'][0]['id']]
+        for name, change in files.items():
+            (self.state / 'results' / ('2026-12-22-round-%s-x.json' % name)).write_text(
+                json.dumps(dict(schemaVersion=2, campaign='x', checks=[dict(good, **change)])))
+
+    def publish(self, really, code=0, scan=0):
+        """What evidence.py is asked to do with files that went through the real checks, and the answer."""
+        gitleaks = self.state / 'gitleaks'
+        gitleaks.write_text('#!/bin/sh\nexit %d\n' % scan)
+        gitleaks.chmod(0o755)
+        real, asked = subprocess.run, []
+        def run(command, *args, **kwargs):
+            if str(command[0]) == str(gitleaks):
+                return real(command, *args, **kwargs)
+            self.assertIn('publish', command)   # nothing else may start, least of all a real redraw of the map
+            asked.append((sorted(p.name for p in Path(command[3]).glob('2*.json')), '--dry-run' in command))
+            return types.SimpleNamespace(returncode=code)
+        with mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
+                mock.patch.object(rounds, 'scanner', return_value=gitleaks), mock.patch.dict(os.environ), \
+                mock.patch('sys.stdout'):
+            return (*rounds.publish(self.state, really), asked)
+
+    def test_a_batch_is_published_once_and_kept_when_the_network_fails(self):
+        self.results(**{'010000': {}, '040000': {}})
+        (self.state / 'round.json').write_text(json.dumps(dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', closed=False)))
+        first = ['2026-12-22-round-010000-x.json']   # the round of 04:00 goes on
+        self.assertEqual(self.publish(False)[2], [(first, True)])
+        self.assertEqual(self.publish(True, code=1)[0], 1)
+        self.assertEqual(self.publish(True)[2], [(first, False)])
+        self.assertEqual(self.publish(True), (0, 'Nothing new to publish.', []))
+
+    def test_one_private_name_stops_the_batch_and_all_later_ones(self):
+        self.results(**{'010000': {}, '020000': dict(sentence='the file is on lab-host-7 at 192.0.2.17')})
+        code, text, asked = self.publish(True)
+        self.assertEqual((code, asked), (rounds.REFUSED, []))
+        self.assertIn('PUBLISHING IS NOW SWITCHED OFF', text)
+        (self.state / 'results/2026-12-22-round-020000-x.json').unlink()
+        self.assertEqual(self.publish(True)[0], rounds.REFUSED)
+        (self.state / 'publishing-off').unlink()
+        self.assertEqual(self.publish(True)[0], 0)
+
+    def test_a_possible_secret_stops_it_and_a_scan_that_fails_only_waits(self):
+        self.results(**{'010000': {}})
+        self.assertEqual(self.publish(True, scan=1)[::2], (1, []))
+        self.assertFalse((self.state / 'publishing-off').exists())
+        self.assertEqual(self.publish(True, scan=rounds.FOUND)[::2], (rounds.REFUSED, []))
+        self.assertTrue((self.state / 'publishing-off').exists())
+
+    def test_a_result_with_an_unknown_name_is_left_out_and_counted(self):
+        self.results(**{'010000': {}, '020000': dict(key='no-such-check')})
+        code, text, asked = self.publish(True)
+        self.assertEqual((code, asked), (0, [(['2026-12-22-round-010000-x.json'], False)]))
+        self.assertIn("1 results are left out, because the map has no such name: unknown check 'no-such-check'", text)
+        self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
+
+
+class Stopping(unittest.TestCase):
+    def worker(self, folder, **job):
+        read, write = os.pipe()
+        self.addCleanup(lambda: os.close(write) if not self.closed else None)
+        self.closed, self.write = False, write
+        with mock.patch.object(suite, 'BASE', Path(folder)), mock.patch.object(rounds.guard, 'machine', return_value='k72'):
+            return rounds.Worker(dict(round='r', seconds=3600, hours=3, wait=1, **job), os.fdopen(read))
+
+    def test_a_worker_stops_when_told_and_when_the_round_is_gone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            worker = self.worker(folder)
+            os.write(self.write, b'\n')
+            self.assertFalse(worker.stopped.wait(.3))
+            os.write(self.write, b'Tier 1 is running\n')
+            self.assertTrue(worker.stopped.wait(5))
+            self.assertEqual(worker.why, 'Tier 1 is running')
+            worker = self.worker(folder)
+            os.close(self.write)
+            self.closed = True
+            self.assertTrue(worker.stopped.wait(5))
+
+    def test_what_differs_on_a_desktop_stays_in_the_local_summary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run, difference = Path(folder, 'run'), 'new file:/home/someone/.config/kwinrc'
+            run.mkdir()
+            (run / 'run.json').write_text(json.dumps(dict(
+                desktop='kubuntu-kde-wayland', package='appimage', mode='physical', tag=TAG, commit='0a1b2c3d4e5f', red=False,
+                recipes=[dict(name='history.search')])))
+            (run / 'results.json').write_text(json.dumps({'results': [dict(
+                recipe='history.search', interactions=['history.search'], checks=[], result='passed', reason='seen', seconds=1,
+                at='2026-12-21T04:00:00Z')]}))
+            worker = self.worker(folder, file='2026-12-22-round-010000-%s.json')
+            worker.kept.update(run=str(run), left_behind=[difference])
+            report = worker.report('finished', None)
+            self.assertEqual(report['left_behind'], [difference])
+            self.assertIn('history.search', report['document'])
+            self.assertNotIn('someone', report['document'])
+            # And if a path ever got into a result, its row would be refused.
+            for change in (dict(sentence=difference), dict(left_behind=[difference])):
+                document = json.loads(report['document'])
+                document['checks'][0].update(change)
+                with self.assertRaises(automated.ResultError):
+                    evidence_results.parse(json.dumps(document).encode())
+
+    def test_it_makes_way_for_a_holder_and_for_tier_1_at_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            worker = self.worker(folder)
+            worker.job['wait'] = 0
+            with mock.patch.object(rounds.guard, 'desktop_holder', return_value='someone'):
+                self.assertIn('in use by someone', worker.wait())
+            self.assertFalse(worker.stopped.is_set())
+            with mock.patch.object(rounds.guard, 'desktop_holder', return_value='nightly-desktops'):
+                worker.wait()
+            self.assertEqual(worker.why, 'Tier 1 has the desktop')
+
+
+class Turns(unittest.TestCase):
+    """suite.py's part: a run with nobody watching gives up on a broken machine, not on known gaps."""
+
+    def test_only_new_trouble_in_a_row_counts(self):
+        def result(name, reason=None):
+            return dict(recipe=name, result='couldnt-run' if reason else 'passed', reason=reason or '')
+        run = types.SimpleNamespace(plan={'recipes': [dict(name='k', again=True)]}, results=[])
+        for name, reason, expected in (('a', 'no session', 1), ('k', 'no tool', 1), ('b', 'no session', 2), ('c', None, 0), ('d', 'no session', 1)):
+            run.results.append(result(name, reason))
+            self.assertEqual(suite.streak(run), expected, name)
+        # One that couldn't run last time and now does shows that the machine works.
+        run.results = [result('a', 'no session'), result('k'), result('b', 'no session')]
+        self.assertEqual(suite.streak(run), 1)
+
+    def test_one_result_is_no_row(self):
+        with mock.patch('sys.stderr', io.StringIO()) as said, self.assertRaises(SystemExit):
+            suite.main(['run', 'v26.1222.1-nightly', '--in-a-row', '1'])
+        self.assertIn('use 2 or more', said.getvalue())
+
+
+if __name__ == '__main__':
+    unittest.main()

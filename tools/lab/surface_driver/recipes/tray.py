@@ -571,15 +571,18 @@ def _same_but_row(first, second, box, row, pad=10):
     return difference.getbbox() is None
 
 
-def _ocr(ctx, image):
-    """Text lines in IMAGE, read by tesseract in the guest, as for Omarchy's banners (_ocr_notice)."""
+def _ocr(ctx, image, layout=4):
+    """Text lines in IMAGE, read by tesseract in the guest, as for Omarchy's banners (_ocr_notice).
+
+    LAYOUT is tesseract's page mode: 4 reads the rows of a menu, 11 words scattered over a window.
+    """
     import base64
     import io
     from tools.lab.surface_driver import tray_pixels
     stream = io.BytesIO()
     image.convert('RGB').resize((image.width * 2, image.height * 2)).save(stream, format='PNG')
     read = ctx.shell('printf %s ' + shlex.quote(base64.b64encode(stream.getvalue()).decode())
-                     + ' | base64 -d | tesseract stdin - --psm 4 tsv 2>/dev/null')
+                     + ' | base64 -d | tesseract stdin - --psm ' + str(int(layout)) + ' tsv 2>/dev/null')
     if read.get('returncode'):
         ctx.blocked('tesseract could not read the tray menu', 670)
     lines = tray_pixels.ocr_lines(read['stdout'])
