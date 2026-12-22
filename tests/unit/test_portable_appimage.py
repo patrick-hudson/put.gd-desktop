@@ -182,16 +182,25 @@ while :; do sleep 0.05; done
         def start(mount, picture):
             self.app = self.app.rename(self.root / mount)
             (self.app / portable.WINDOW_ICON).write_text(picture)
-            subprocess.run([str(APP_RUN)], env=dict(self.env, APPDIR=str(self.app)), check=True, timeout=10)
+            done = subprocess.run([str(APP_RUN)], env=dict(self.env, APPDIR=str(self.app)), check=True, timeout=10,
+                                  capture_output=True, text=True)
+            self.assertEqual(done.stderr, "")
             return Path(self.receipt.read_text().rstrip("\n"))
 
         first = start("mount 1", "<svg/>\n")
         self.assertEqual(start("mount 2", "<svg>new</svg>\n"), first)
         self.assertEqual(first.read_text(), "<svg>new</svg>\n")
         self.assertEqual([path.name for path in first.parent.iterdir()], [first.name])
-        # Without a place to keep it, the mounted file still gives this start its icon.
-        self.env["XDG_CACHE_HOME"] = str(self.receipt)
+        # Without a place to keep it, the mounted file still gives this start its icon, and put.gd starts.
+        first.unlink()
+        first.mkdir()
         self.assertEqual(start("mount 3", "<svg/>\n"), self.app / portable.WINDOW_ICON)
+        self.assertEqual(list(first.iterdir()), [])
+        self.env["XDG_CACHE_HOME"] = str(self.receipt)
+        self.assertEqual(start("mount 4", "<svg/>\n"), self.app / portable.WINDOW_ICON)
+        self.env["XDG_CACHE_HOME"] = "relative"
+        self.env.pop("HOME")
+        self.assertEqual(start("mount 5", "<svg/>\n"), self.app / portable.WINDOW_ICON)
 
     def test_wayland_keeps_host_and_foreign_entries_and_skips_supervisor(self):
         self.mount_windowed_helpers()

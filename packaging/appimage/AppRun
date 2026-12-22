@@ -174,20 +174,29 @@ host_has_entry() {
 #
 # GNOME Shell can keep the icon path of an earlier start, and the mount has a
 # new name at every start (#2909). So the entry names a copy that stays in place.
+# Whatever goes wrong with the copy, the mounted file still serves this start.
 window_icon() {
     mounted=$appdir/usr/share/icons/hicolor/scalable/apps/putgd.svg
     [ -f "$mounted" ] || return 0
-    cache=${XDG_CACHE_HOME:-"$HOME/.cache"}/putgd
-    if ! cmp -s -- "$mounted" "$cache/putgd.svg" 2>/dev/null; then
+    case ${XDG_CACHE_HOME:-} in
+        /*) kept=$XDG_CACHE_HOME/putgd/putgd.svg ;;
+        *) kept=${HOME:-}/.cache/putgd/putgd.svg ;;
+    esac
+    if (
+        case $kept in /*) ;; *) exit 1 ;; esac
+        [ -f "$kept" ] && cmp -s -- "$mounted" "$kept" && exit 0
+        [ -d "$kept" ] && exit 1
+        mkdir -p -- "${kept%/*}" || exit 1
         # Renamed into place, so another launch never reads half a file.
-        copy=$( (mkdir -p -- "$cache" && mktemp "$cache/.putgd-icon-XXXXXXXX") 2>/dev/null) &&
-            cat -- "$mounted" >"$copy" && mv -f -- "$copy" "$cache/putgd.svg" || {
-            rm -f -- ${copy:+"$copy"}
-            printf '%s' "$mounted"
-            return 0
-        }
+        copy=$(mktemp "${kept%/*}/.putgd-icon-XXXXXXXX") || exit 1
+        cat -- "$mounted" >"$copy" && mv -f -- "$copy" "$kept" && exit 0
+        rm -f -- "$copy"
+        exit 1
+    ) 2>/dev/null; then
+        printf '%s' "$kept"
+    else
+        printf '%s' "$mounted"
     fi
-    printf '%s' "$cache/putgd.svg"
 }
 icon_entry() {
     [ -x "$appdir/usr/bin/$1" ] || return 0
