@@ -184,6 +184,26 @@ class LoginStartTest(unittest.TestCase):
         self.assertTrue(original.exists())
 
 
+    def test_appimage_deleted_while_running_keeps_its_startup_until_the_next_login(self):
+        # #2969: someone updating by hand deletes the old file, then downloads the next one.
+        configured = self.images / "putgd-26.1203.8061-nightly-x86_64.AppImage"
+        self.render(configured)
+        self.run_script("--cleanup-if-missing")
+        self.assertTrue(self.entry.exists() and self.script.exists())
+        unfinished = self.image("putgd-26.1204.8200-nightly-x86_64.AppImage", "26.1204.8200-nightly", mode=0o644)
+        self.image("putgd-26.1204.8100-nightly-x86_64.AppImage", "26.1204.8100-nightly")
+        newest = self.image("putgd-26.1204.8150-nightly-x86_64.AppImage", "26.1204.8150-nightly")
+        self.assertEqual(self.run_script("--background")[1], [str(newest) + " --background"])
+        self.assertTrue(self.entry.exists() and self.script.exists())
+        # With only an unfinished download there at login, nothing starts and nothing is shown.
+        for image in self.images.glob("putgd-*.AppImage"):
+            if image != unfinished:
+                image.unlink()
+        self.receipt.unlink()
+        completed, started = self.run_script("--background")
+        self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
+        self.assertFalse(self.entry.exists() or self.script.exists())
+
     def test_newer_image_of_another_channel_is_not_started(self):
         configured = self.image("putgd-0.1.1-nightly.800-x86_64.AppImage", "0.1.1-nightly.800")
         self.image("putgd-0.1.2-x86_64.AppImage", "0.1.2", info=STABLE)
@@ -256,7 +276,7 @@ class LoginStartTest(unittest.TestCase):
         obsidian = self.image("obsidian.AppImage", "1.7.0")
         other = self.image("other.appimage", "26.1203.8061-nightly")
         self.render(configured)
-        completed, started = self.run_script("--cleanup-if-missing")
+        completed, started = self.run_script("--background")
         self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
         self.assertFalse(self.entry.exists())
         self.assertFalse(self.script.exists())
@@ -279,7 +299,7 @@ class LoginStartTest(unittest.TestCase):
         self.image("put.gd_2.appimage", "26.1203.8061-nightly", mode=0o644)
         self.image("put.gd_3.appimage", "26.1203.8061-nightly", magic=False)
         self.render(configured)
-        completed, started = self.run_script("--cleanup-if-missing")
+        completed, started = self.run_script("--background")
         self.assertEqual((completed.returncode, completed.stdout, completed.stderr, started), (0, "", "", []))
         self.assertFalse(self.entry.exists())
         self.assertFalse(self.script.exists())

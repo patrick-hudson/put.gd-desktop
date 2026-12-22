@@ -1,3 +1,4 @@
+#include "app/CommandLineTools.h"
 #include "app/FileManagerIntegration.h"
 #include "app/FileManagerWatch.h"
 #include "filemanager/encrypted-entry.h"
@@ -337,6 +338,9 @@ private slots:
   write(launcher,changed,programMode);
   auto system=c;system.installation="system";QVERIFY(!FileManagerIntegration::apply(system).error);
   QCOMPARE(readAll(launcher),changed);
+  // The exact one of the AppImage before this version is brought up to date (#2939).
+  const auto earlier=FileManagerIntegration::earlierLauncherForTesting(c);write(launcher,earlier,programMode);
+  QVERIFY(!FileManagerIntegration::apply(system).error);QVERIFY(readAll(launcher)!=earlier);
  }
  // #2132 R2-2: even when the AppImage's record still names the package's DING script (its update
  // failed), the AppImage's removal and passes never delete what the package wrote.
@@ -420,6 +424,54 @@ private slots:
   QVERIFY(!QFileInfo::exists(FileManagerIntegration::launcherPath(c)));
   QVERIFY(!QFileInfo::exists(QDir(c.dataRoot).filePath("file-manager/appimage.owned")));
   QCOMPARE(readAll(f.cosmic()),unrelated);QVERIFY(QFileInfo::exists(f.menu("kio/servicemenus/other.desktop")));
+ }
+ // #2939: with the image go the commands in ~/.local/bin, the icon copy and put.gd's own notes, by the same watch.
+ void deletedAppImageTakesItsCommandsAndNotes_data() {
+  QTest::addColumn<QString>("change");QTest::addColumn<QStringList>("stay");
+  const QString commands="home/.local/bin/putgd",cli="home/.local/bin/putgd-cli",icon="cache/putgd/putgd.svg";
+  const QString own="put.gd's data/putgd/file-manager/",stamp=own+"appimage.stamp",encrypted=own+"encrypted-entry-hidden",images=own+"upload-images-only",record="put.gd's data/putgd/cli-path/appimage.owned";
+  const QStringList all{commands,cli,icon,stamp,encrypted,images,record};
+  QTest::newRow("deleted")<<QString()<<QStringList{};
+  QTest::newRow("an edited command stays")<<"edited"<<QStringList{commands};
+  QTest::newRow("a link of the user's stays")<<"link"<<QStringList{commands};
+  QTest::newRow("a pipe of the user's stays")<<"pipe"<<QStringList{commands};
+  QTest::newRow("commands of another image stay")<<"other image"<<QStringList{commands,cli,record};
+  QTest::newRow("in the default cache folder")<<"default cache"<<QStringList{};
+  QTest::newRow("another file as icon stays")<<"icon"<<QStringList{icon};
+  QTest::newRow("a package reads the markers too")<<"package"<<QStringList{encrypted,images};
+  QTest::newRow("updated in place")<<"updated"<<all;
+  QTest::newRow("on a drive that isn't mounted")<<"folder"<<all;
+ }
+ void deletedAppImageTakesItsCommandsAndNotes() {
+  QFETCH(QString,change);QFETCH(QStringList,stay);
+  Fixture f;auto& c=f.context;c.installation="appimage";const SearchPath tools(c.searchPath);
+  write(f.path("bin/sleep"),"#!/bin/sh\n",programMode);  // the grace for updates
+  // An image reached through a link, as /home is on some systems, and with a quote in its name.
+  const auto folder=f.path("Applications"),image=folder+"/put.gd's.AppImage";
+  QVERIFY(QFile::rename(c.appImage,image));QVERIFY(QFile::link(folder,f.path("linked")));c.appImage=f.path("linked/put.gd's.AppImage");
+  const auto commands=[&](const QString& appImage) {
+   CommandLineToolsContext cli;cli.home=c.home;cli.dataHome=c.dataHome;cli.configHome=c.configHome;cli.dataRoot=c.dataRoot;cli.installation="appimage";
+   cli.appImage=appImage;cli.pathEnvSet=true;cli.systemBinDirs={f.path("system bin")};return CommandLineTools::apply(cli).state;
+  };
+  QVERIFY(!FileManagerIntegration::apply(c).error);QCOMPARE(commands(c.appImage),QString("active"));
+  QVERIFY(!FileManagerIntegration::setEncryptedEntryHidden(c.dataRoot,true,"catbox"));QVERIFY(!FileManagerIntegration::setImagesOnly(c.dataRoot,{"png"}));
+  const QString cache=change=="default cache"?"home/.cache":"cache";const auto icon=f.path(cache+"/putgd/putgd.svg");write(icon,readAll(c.iconSource));
+  const QStringList users{f.path("xdg config/putgd/config.json"),f.path("put.gd's data/putgd/history.sqlite3"),f.path("put.gd's data/putgd/captures/a.png"),f.path("cache/putgd/other")};
+  for(const auto& path:users)write(path,"mine\n");
+  const auto command=f.path("home/.local/bin/putgd");
+  if(change=="edited")write(command,readAll(command)+"# mine\n",programMode);
+  if(change=="link"){QVERIFY(QFile::rename(command,f.path("tool")));QVERIFY(QFile::link(f.path("tool"),command));}
+  if(change=="pipe"){QVERIFY(QFile::remove(command));QCOMPARE(::mkfifo(QFile::encodeName(command).constData(),0600),0);}
+  if(change=="other image"){write(f.path("elsewhere/putgd.AppImage"),elfImage(updateInformation),programMode);QCOMPARE(commands(f.path("elsewhere/putgd.AppImage")),QString("active"));}
+  if(change=="icon")write(icon,"<svg>mine</svg>\n");
+  if(change=="package")write(f.path("put.gd's data/putgd/file-manager/system.stamp"),"26.1031.1\n");
+  if(change!="updated")QVERIFY(QFile::remove(image));if(change=="folder")QVERIFY(QDir(folder).removeRecursively());
+  QCOMPARE(f.run(FileManagerIntegration::launcherPath(c),{"--cleanup-if-missing"},{},{{"HOME",c.home},{"XDG_CACHE_HOME",change=="default cache"?QString():f.path(cache)}}),0);
+  QStringList left;
+  for(const QString relative:{QString("home/.local/bin/putgd"),QString("home/.local/bin/putgd-cli"),cache+"/putgd/putgd.svg",QString("put.gd's data/putgd/file-manager/appimage.stamp"),
+      QString("put.gd's data/putgd/file-manager/encrypted-entry-hidden"),QString("put.gd's data/putgd/file-manager/upload-images-only"),QString("put.gd's data/putgd/cli-path/appimage.owned")})if(QFileInfo::exists(f.path(relative)))left<<relative;
+  QCOMPARE(left,stay);
+  for(const auto& path:users)QCOMPARE(readAll(path),QByteArray("mine\n"));
  }
  // #2337: Gear Lever's Reload metadata trashes a custom-named AppImage and installs put.gd.appimage
  // (or a numbered/versioned put.gd*.appimage). Cleanup preserves menu entries only for matching put.gd names.

@@ -81,13 +81,13 @@ Error FrameTap::start(const Source& source) {
         fallback_.clear();
     }
     if (sink_) g_signal_connect(sink_, "new-sample", G_CALLBACK(&FrameTap::arrived), this);
-    if (source.x11Rect.isValid() && !source.imageCopy && !source.pipewireNode)
-        if (GstElement* grab = gst_bin_get_by_name(GST_BIN(pipeline), "src")) {
-            if (GstPad* pad = gst_element_get_static_pad(grab, "src")) {
-                gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, &FrameTap::grabbed, this, nullptr);
+    if (!source.imageCopy && (source.pipewireNode || source.x11Rect.isValid()))
+        if (GstElement* element = gst_bin_get_by_name(GST_BIN(pipeline), "src")) {
+            if (GstPad* pad = gst_element_get_static_pad(element, "src")) {
+                gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, source.pipewireNode ? &FrameTap::skipEmpty : &FrameTap::grabbed, this, nullptr);
                 gst_object_unref(pad);
             }
-            gst_object_unref(grab);
+            gst_object_unref(element);
         }
     { std::lock_guard lock(mutex_); reason_.clear(); }
     if (source.imageCopy) {
@@ -412,6 +412,13 @@ GstPadProbeReturn FrameTap::grabbed(GstPad*, GstPadProbeInfo*, gpointer self) {
     auto* tap = static_cast<FrameTap*>(self);
     tap->noteThread(tap->grab_);
     return GST_PAD_PROBE_OK;
+}
+
+// Before the queue, where such a buffer could push out a real frame (#2922).
+GstPadProbeReturn FrameTap::skipEmpty(GstPad*, GstPadProbeInfo* info, gpointer) {
+    if (!GST_BUFFER_FLAG_IS_SET(GST_PAD_PROBE_INFO_BUFFER(info), GST_BUFFER_FLAG_CORRUPTED)) return GST_PAD_PROBE_OK;
+    debugLog(QStringLiteral("scroll tap: skipped a buffer marked as having no picture"));
+    return GST_PAD_PROBE_DROP;
 }
 
 FrameTap::Rate FrameTap::rate() const {
