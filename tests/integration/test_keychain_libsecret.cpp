@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QThread>
 #include "fixtures/Waits.h"
 #include <dlfcn.h>
 using namespace putgd;
@@ -260,17 +261,26 @@ private slots:
         QFETCH(bool, walletOpen);
         QFETCH(bool, locked);
         reset("healthy");
+        // The other process is another connection, whose wallet answers on a thread of its own.
+        SecretServiceFixture other;
+        QThread thread;
         auto wallet = sameProcess ? QDBusConnection::sessionBus() : QDBusConnection::connectToBus(QDBusConnection::SessionBus, "wallet");
-        QVERIFY(wallet.registerVirtualObject("/modules/kwalletd6", &service));
-        QVERIFY(wallet.registerService("org.kde.kwalletd6"));
         const auto restore = qScopeGuard([&] {
             wallet.unregisterService("org.kde.kwalletd6");
             wallet.unregisterObject("/modules/kwalletd6");
             QDBusConnection::disconnectFromBus("wallet");
+            thread.quit();
+            thread.wait();
             service.locked = service.walletOpen = false;
         });
+        if (!sameProcess) {
+            other.moveToThread(&thread);
+            thread.start();
+        }
+        QVERIFY(wallet.registerVirtualObject("/modules/kwalletd6", sameProcess ? &service : &other));
+        QVERIFY(wallet.registerService("org.kde.kwalletd6"));
         service.locked = true;
-        service.walletOpen = walletOpen;
+        service.walletOpen = other.walletOpen = walletOpen;
         CredentialStore store;
         bool done = false;
         store.unlock("profile", reference, [&](auto) { done = true; });
