@@ -20,14 +20,20 @@ def _done(ctx, script):
 
 
 def settings_not_saved(ctx):
-    """Nothing can be written to put.gd's settings folder, so no change is saved."""
+    """Nothing can be written to put.gd's settings folder, so no change is saved. It ends with the recipe."""
+    ctx.fixture('launcher')   # costs nothing, and makes sure that there is a cleanup to join
+    ctx._fixture_manager.scope.defer('settings folder writable again', lambda: _writable(ctx), priority=600)
     _done(ctx, PRIVATE + 'chmod 500 ' + FOLDER + ' && ! touch ' + FOLDER + '/probe 2>/dev/null')
+
+
+def _writable(ctx):
+    _done(ctx, PRIVATE + 'chmod 700 ' + FOLDER)
 
 
 def mend_settings(ctx):
     """Let a recipe put its settings back after settings_not_saved."""
     if getattr(ctx, 'broken', False):
-        _done(ctx, PRIVATE + 'chmod 700 ' + FOLDER)
+        _writable(ctx)
 
 
 def other_clipboard(ctx):
