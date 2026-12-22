@@ -412,6 +412,48 @@ def run_recipes(context, recipes, environment, out, campaign, coverage):
             signal.signal(sig,handler)
 
 
+# Exit 0 only when put.gd can't send its version count whatever its settings say: the machine-wide switch
+# exists, or every put.gd process of this private session was started with PUTGD_VERSION_COUNT=0.
+COUNT_IS_OFF = r"""python3 - <<'SD_COUNT'
+import os, sys
+from pathlib import Path
+if Path('/etc/putgd/version-count-off').exists():
+    sys.exit(0)
+session, switches = b'XDG_RUNTIME_DIR='+os.environb[b'XDG_RUNTIME_DIR'], []
+for process in Path('/proc').glob('[0-9]*'):
+    try:
+        if (process/'comm').read_text().startswith('putgd'):
+            environment = (process/'environ').read_bytes().split(b'\0')
+            if session in environment:
+                switches.append(b'PUTGD_VERSION_COUNT=0' in environment)
+    except OSError:
+        continue
+sys.exit(not switches or not all(switches))
+SD_COUNT
+"""
+
+
+def keep_window_state(context):
+    """Drop the seeded versionCount=false, once the count is proven off another way.
+
+    With that setting put.gd refuses its own window state (#2844): ui.viewState stays empty and no
+    window closes. settings.version_count_off keeps reporting the bug. Delete this with #2844.
+    """
+    def save(change):
+        current=context.call('settings.get')
+        document=current['document']
+        change(document['preferences'].setdefault('updates',{}))
+        context.call('settings.save',{'expectedRevision':current['metadata']['observedRevision'],'document':document})
+    if context.call('settings.get')['document']['preferences'].get('updates',{}).get('versionCount') is not False:
+        return
+    if context.shell(COUNT_IS_OFF)['returncode']:
+        raise RecipeBlocked('nothing but its setting keeps this session out of the public version count',issue=2844)
+    save(lambda updates:updates.pop('versionCount'))
+    if context.call('update.status').get('versionCount',{}).get('enabled') is not False:
+        save(lambda updates:updates.update(versionCount=False))
+        raise RecipeBlocked('put.gd would count this lab session as an install',issue=2844)
+
+
 def shell_check(context):
     """Why the desktop shell can no longer be trusted, or None (#814).
 
@@ -503,7 +545,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         except RecipeBlocked as error:
             functional,issue,failure,cause='blocked',error.issue,context.evidence.redactor.exception(error),'blocked'
         except BaseException as error:
-            functional,cause='failed',failure_cause(error)
+            functional,issue,cause='failed',getattr(error,'issue',None),failure_cause(error)
             # Driver exceptions may contain command payloads. Only declared
             # RecipeFailed messages are safe to put in coverage by default.
             failure=context.evidence.redactor.exception(error)
@@ -800,6 +842,8 @@ def main(argv=None):
             patch['actions']={action:{'destination':'local','profileId':None}
                               for action in ('region','window','desktop','clipboard','edit')}
         context.call('settings.patch',{'expectedRevision':settings['metadata']['observedRevision'],'patch':patch})
+        if args.destination=='local' and not all(r.name.startswith('outcomes') for r in recipes):   # not Tier 1's flows
+            keep_window_state(context)
         context.start_notifications()
         shell=context.shell_baseline()
         if shell:

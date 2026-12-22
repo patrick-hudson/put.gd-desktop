@@ -1,0 +1,159 @@
+"""Results kept in put.gd-evidence: a bad file never stops the map, and a redraw never disturbs a nightly."""
+import json
+import os
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from tools.lab.surface_map import evidence_results, redraw, surface_map
+
+ROOT = Path(__file__).resolve().parents[2]
+MODEL = surface_map.load_model()
+ROW = {'key': 'scroll.sticky', 'interactions': ['scrollbar.auto-scroll'], 'desktop': 'mint-cinnamon-x11', 'package': 'deb',
+       'placement': 'guest', 'result': 'passed', 'build': 'v26.1221.9025-nightly', 'commit': '0a1b2c3',
+       'at': '2026-12-21T20:00:00Z', 'sentence': 'It works.'}
+GOOD, OTHER = '2026-12-21-map-results-good', '2026-12-21-map-results-other'
+
+
+def results(*rows, **more):
+    return json.dumps({'schemaVersion': 2, 'campaign': 'test', 'checks': rows or [ROW], **more})
+
+
+@pytest.fixture
+def evidence(tmp_path):
+    """Commit files to a repository like put.gd-evidence, and return its address."""
+    def commit(files):
+        repository = tmp_path / 'evidence'
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith('GIT_')}, 'GIT_CONFIG_GLOBAL': os.devnull}
+        for path, text in files.items():
+            (repository / path).parent.mkdir(parents=True, exist_ok=True)
+            if text is None:
+                (repository / path).symlink_to('/etc/hostname')
+            else:
+                (repository / path).write_text(text, encoding='utf-8')
+        for command in (['init', '-q', '-b', 'main'], ['config', 'uploadpack.allowFilter', 'true'], ['add', '-A'],
+                        ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '-m', 'Test']):
+            subprocess.run(['git', *command], cwd=repository, env=env, check=True)
+        return 'file://%s' % repository
+    return commit
+
+
+def build(output, *more):
+    # With a picture, as the nightly draws it.
+    capture = next(filter(None, (c for s in MODEL['surfaces'] for c in surface_map.surface_captures(s, []))))
+    catalog = output.parent / 'catalog'
+    catalog.mkdir(exist_ok=True)
+    (catalog / (capture + '.png')).write_bytes(b'picture')
+    assert surface_map.main(['build', '--catalog', str(catalog), '--output', str(output), '--index', *more]) == 0
+    return json.loads((output / 'map.json').read_text(encoding='utf-8'))
+
+
+def test_bad_files_are_skipped_and_the_good_ones_still_reach_the_map(evidence, tmp_path, capsys):
+    remote = evidence({
+        'records/README.md': '# Index',
+        'records/%s/README.md' % GOOD: '# Good',
+        'records/%s/mint.json' % GOOD: results({**ROW, 'sentence': 'It really works.'}, {**ROW, 'key': 'scroll.renamed'}),
+        'records/%s/broken.json' % OTHER: '{"schemaVersion": 2, "checks": [',
+        'records/%s/deep.json' % OTHER: '[' * 200000,
+        'records/%s/large.json' % OTHER: results() + ' ' * evidence_results.MAX_BYTES,
+        'records/%s/link.json' % OTHER: None,
+        'records/%s/private.json' % OTHER: results({**ROW, 'recipe': 'k72'}),
+        'records/%s/release.json' % OTHER: results(release={'tag': 'v99.1.1', 'at': '2026-12-21T00:00:00Z'}),
+        'records/2026-12-21-something-else/mint.json': results({**ROW, 'result': 'failed'})})
+    commit, names = evidence_results.fetch(tmp_path / 'fetched', remote)
+    data = build(tmp_path / 'map', '--results', str(tmp_path / 'fetched'))
+    assert [r['sentence'] for r in data['automation']['results']] == ['It really works.']
+    source = data['automation']['source']
+    assert source['commit'] == commit and len(commit) == 40 and source['files'] == 1
+    assert source['skipped'] == ['%s_%s.json' % (OTHER, n) for n in ('release', 'private', 'deep', 'broken')]
+    warnings = ''.join(capsys.readouterr())  # on GitHub they are annotations, on stdout
+    assert 'large.json is larger' in warnings and "unknown check 'scroll.renamed'" in warnings and 'link.json' not in str(names)
+
+
+def test_without_the_evidence_repository_the_map_is_drawn_from_this_one(tmp_path, capsys):
+    with pytest.raises(subprocess.CalledProcessError):
+        evidence_results.fetch(tmp_path / 'fetched', 'file://%s/missing' % tmp_path)
+    alone, without = build(tmp_path / 'a'), build(tmp_path / 'b', '--results', str(tmp_path / 'fetched'))
+    assert {**alone, 'generated': None} == {**without, 'generated': None}
+    assert 'could not be fetched' in ''.join(capsys.readouterr())
+
+
+@pytest.mark.parametrize('change', [
+    {'at': '2999-01-01T00:00:00Z'}, {'at': '2026-1-1T00:00:00Z'}, {'sentence': ['a']}, {'sentence': 'two\nlines'}, {'interactions': 'scroll'},
+    {'interactions': [{}]}, {'desktop': []}, {'issue': True}, {'issue': '1'}, {'recipe': '<b>'}, {'build': None}, {'extra': 1}])
+def test_a_results_file_with_one_bad_row_is_refused(change):
+    assert evidence_results.parse(results().encode())
+    with pytest.raises(evidence_results.automated.ResultError):
+        evidence_results.parse(results(ROW, {**ROW, **change}).encode())
+
+
+def test_text_of_a_result_cannot_end_the_data_or_start_a_script(tmp_path):
+    folder = tmp_path / 'fetched'
+    folder.mkdir()
+    text = '<!--<script></script><img src=x onerror=alert(1)>'
+    (folder / 'a.json').write_text(results({**ROW, 'sentence': text}), encoding='utf-8')
+    (folder / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json']}), encoding='utf-8')
+    assert build(tmp_path / 'map', '--results', str(folder))['automation']['results'][0]['sentence'] == text
+    page = (tmp_path / 'map/index.html').read_text(encoding='utf-8')
+    assert 'onerror=alert' in page and '<img src=x' not in page and '<!--<script' not in page
+
+
+def test_a_batch_is_published_once_under_a_lasting_name_and_redrawn_once(tmp_path, monkeypatch):
+    commands = []
+    monkeypatch.setattr(evidence_results.subprocess, 'run', lambda c, **_: commands.append(c) or subprocess.CompletedProcess(c, 0))
+    files = [tmp_path / 'one.json', tmp_path / 'two.json']
+    for path in files:
+        path.write_text(results(), encoding='utf-8')
+    assert [evidence_results.publish(f) for f in (files, files[::-1])] == [0, 0]
+    names = [c[c.index('--name') + 1] for c in commands if '--name' in c]
+    assert len(names) == 2 and names[0] == names[1] and names[0].startswith('2026-12-21-map-results-')
+    assert sum('map-redraw.yml' in c for c in commands) == 2
+    commands.clear()
+    files[0].write_text(results({**ROW, 'key': 'scroll.unknown'}), encoding='utf-8')
+    with pytest.raises(evidence_results.automated.ResultError):
+        evidence_results.publish(files)
+    assert not commands
+
+
+class GitHub:
+    """The few answers of GitHub's API that a redraw asks for."""
+    def __init__(self, status=None, expired=False):
+        self.status, self.expired = status, expired
+        self.releases = [{'tag_name': t, 'published_at': at, 'prerelease': pre, 'draft': False} for t, at, pre in (
+            ('v26.1222.9040', '2026-12-22T12:00:00Z', False), ('v26.1222.9030-nightly', '2026-12-22T11:00:00Z', True),
+            ('sources-v26.1222.9040-files', '2026-12-22T13:00:00Z', True), ('v26.1221.9025-nightly', '2026-12-21T19:00:00Z', True))]
+
+    def __call__(self, path):
+        if '/releases' in path:
+            return self.releases
+        if '?status=' in path:
+            return {'total_count': int('?status=%s&' % self.status in path)}
+        if '/commits/' in path:
+            return {'sha': 'c' * 40 if path.endswith('v26.1222.9030-nightly') else 'd' * 40}
+        if '/artifacts' in path:
+            return {'artifacts': [{'id': 7, 'expired': self.expired, 'created_at': '2026-12-22T10:50:00Z'}] if '/runs/2/' in path else []}
+        assert 'head_sha=' + 'c' * 40 in path
+        return {'workflow_runs': [{'id': n, 'head_sha': 'c' * 40, 'event': 'schedule'} for n in (3, 2)]}
+
+
+def test_a_redraw_draws_only_the_newest_nightly_and_never_beside_a_running_one():
+    assert redraw.plan(GitHub())[0] == {'tag': 'v26.1222.9030-nightly', 'run_id': 2, 'artifact_id': 7}
+    assert redraw.plan(GitHub(expired=True))[0] is None
+    for status in redraw.UNFINISHED:
+        assert redraw.plan(GitHub(status))[0] is None and not redraw.clear('v26.1222.9030-nightly', GitHub(status))
+    # A run that leaves one state for the next between two questions.
+    moving = GitHub('requested')
+    states = iter(['requested'])
+    assert redraw.running(lambda path: (setattr(moving, 'status', next(states, 'queued')), moving(path))[1])
+    assert redraw.clear('v26.1222.9030-nightly', GitHub()) and not redraw.clear('v26.1221.9025-nightly', GitHub())
+
+
+def test_the_redraw_workflow_shares_nothing_with_the_nightly_and_uploads_as_it_does():
+    workflow, nightly = ((ROOT / '.github/workflows' / name).read_text(encoding='utf-8') for name in ('map-redraw.yml', 'nightly.yml'))
+    assert 'group: nightly-publication' in nightly and 'group: map-redraw\n  cancel-in-progress: false' in workflow
+    assert 'secrets.' not in workflow and 'write' not in workflow.replace('id-token: write', '') and 'schedule:' not in workflow
+    # A failed step in front of `tee` must stop the job, or a page without the results would be published.
+    assert 'shell: bash' in workflow
+    uploads = [line.strip() for line in workflow.split('- name: Publish to map.put.gd', 1)[1].splitlines() if '--cache-control' in line or 'aws cloudfront' in line]
+    assert len(uploads) == 4 and all(line in nightly for line in uploads)
