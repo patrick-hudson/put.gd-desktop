@@ -4045,7 +4045,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     // The pass across columns takes only a number grouped as a card is printed whose gaps are even, or
     // no wider than four characters (a box a little off). A looser grouping across columns is a table.
     if(spaced){
-     if(!cardShaped(joined.text.mid(start,length))||words.size()<2)continue;
+     if((!cardShaped(joined.text.mid(start,length))&&!cardWithADigitTwice(joined.text.mid(start,length)))||words.size()<2)continue;
      int widest=0,narrowest=INT_MAX;double glyph=0;
      for(const int w:std::as_const(words))glyph=qMax(glyph,double(candidates.at(w).rect.width())/qMax<qsizetype>(1,numbers.at(w).size()));
      for(qsizetype i=1;i<words.size();++i){const auto& a=candidates.at(words.at(i-1)).rect;const auto& b=candidates.at(words.at(i)).rect;const int gap=qMax(0,b.left()-a.right());widest=qMax(widest,gap);narrowest=qMin(narrowest,gap);}

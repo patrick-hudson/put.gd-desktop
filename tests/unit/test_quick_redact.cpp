@@ -1420,6 +1420,10 @@ private slots:
   QCOMPARE(found(row({{"12",60},{"4111",8},{"1111",8},{"1111",8},{"1111",8}}),QStringList{"card"}),QStringList{"card: 4111 1111 1111 1111"});
   // A card with one wider gap (a box a little off) is still a card (Sol on #1957).
   QCOMPARE(found(row({{"4111",8},{"1111",24},{"1111",8},{"1111",8}}),QStringList{"card"}),QStringList{"card: 4111 1111 1111 1111"});
+  // #3028: so is one with a digit read twice, but not the cells of a table.
+  QCOMPARE(found(row({{"6011",40},{"00009",40},{"9013",40},{"9424",8}}),QStringList{"card"}),QStringList{"card: 6011 00009 9013 9424"});
+  QCOMPARE(found(row({{"6011",8},{"00009",24},{"9013",8},{"9424",8}}),QStringList{"card"}),QStringList{"card: 6011 00009 9013 9424"});
+  QCOMPARE(found(row({{"6011",8},{"00009",120},{"9013",8},{"9424",8}}),QStringList{"card"}),QStringList{});
   // The values of a free row sit in columns under free's header, each an unbroken count; the same row
   // without the header is a pane beside a phone column (Sol on #1957), and its numbers stay phones.
   {auto mem=row({{"Mem:",40},{"16303428",40},{"8123456",40},{"1234567",8}});
