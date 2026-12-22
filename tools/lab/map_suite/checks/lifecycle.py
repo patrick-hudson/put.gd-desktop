@@ -21,7 +21,8 @@ def login(g):
     g.expect(entry.get('X-putgd-Managed') == script.get('X-putgd-Managed') == 'true', 'the start-up files are not marked as managed')
     names = [k for k in entry if k.startswith('X-putgd-') and k != 'X-putgd-Managed' and k in script]
     g.expect(names and all(entry[k] == script[k] for k in names), 'the start-up entry and its script do not belong together')
-    g.expect('--background' in entry['Exec'] and '/bin/sh' in entry['Exec'], 'the start-up entry does not start put.gd in the background')
+    command = entry.get('Exec', '')
+    g.expect('--background' in command and '/bin/sh' in command, 'the start-up entry does not start put.gd in the background')
     g.break_here()
     g.reboot()
     running = g.ask('processes', wait=30)
@@ -73,13 +74,14 @@ def full(g):
     g.expect_lab(found, 'this guest has no large library to load')
     g.ask('quit')
     start(g, environment={'LD_PRELOAD': ':'.join(found), 'LD_BIND_NOW': '1'})
+    g.ask('close_window', title='put.gd', appears=40)       # without a destination it opens Settings again
 
 
 def idle(g, settle, seconds):
-    g.ask('close_window', title='put.gd')       # the first start opens Settings
     if g.broken:        # far over the budget at once
         settle, seconds = 20, 20
     used = g.keep('memory', g.ask('memory', timeout=settle + seconds + 60, settle=settle, seconds=seconds))
+    g.frame('idle')
     g.expect(used['rss'] < BUDGET and used['pss'] < BUDGET, 'idle, it holds %.1f MiB, more than %d' % (used['rss'], BUDGET))
     return used
 
@@ -88,6 +90,7 @@ def idle(g, settle, seconds):
 def idle_memory(g):
     ready_to_use(g)
     start(g)
+    g.ask('close_window', title='put.gd', appears=40)       # put.gd opens Settings by itself at its first start
     g.break_here()
     used = idle(g, 180, 60)
     return 'Idle for 180 s, it held %.1f MiB (its own share %.1f), under %d MiB.' % (used['rss'], used['pss'], BUDGET)
