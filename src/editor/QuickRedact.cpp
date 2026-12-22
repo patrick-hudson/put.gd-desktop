@@ -190,9 +190,6 @@ bool splitAddress(const QString& left,const QString& right,const QRect& a,const 
   complete(QStringLiteral("@[A-Za-z0-9.-]*\\.[A-Za-z]{2,}$")),country(QStringLiteral("^\\.[A-Za-z]{2}[,;:)>\\]]?$"));
  if(right.front()=='@')return !left.contains('@')&&local.match(left).hasMatch()&&domain.match(right.mid(1)).hasMatch();
  if(left.back()=='@')return left.count('@')==1&&local.match(left.chopped(1)).hasMatch()&&domain.match(right).hasMatch();
- // #2851: inside its first label ("jane@m" "ail.example.net"), while no dot has come yet.
- static const QRegularExpression opened(QStringLiteral("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+$"));
- if(left.count('@')==1&&opened.match(left).hasMatch()&&domain.match(right).hasMatch())return true;
  // Before a domain dot only while the domain is still unfinished ("kenji@gmail" ".com"): a whole
  // address is not extended into a name after it ("alice@example.com" ".env").
  // A country code may still follow a whole domain ("alice@example.co" ".uk", Sol on #1956).

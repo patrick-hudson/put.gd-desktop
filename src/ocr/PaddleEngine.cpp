@@ -2525,6 +2525,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
                               : std::move(rawBoxes);
  capBoxesByScore(boxes, maxBoxes);
  paddle::sortReadingOrder(boxes);
+ // Lines are put together from the boxes as detected: widened ones would close the gap between two columns.
+ const QList<PaddleBox> detected = boxes;
  paddle::widenBoxes(boxes, image.width, options_.detWiden);
 
  // 5. Phase 2: Join preloaded recSession (or create synchronously).
@@ -2677,6 +2679,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  };
  struct BoxSlot {
   QRect cropRect;
+  QRect lineRect;
   size_t firstTask = 0;
   size_t taskCount = 0;
  };
@@ -2692,6 +2695,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
 
   BoxSlot slot;
   slot.cropRect = cropRect;
+  slot.lineRect = detected[bi].rect.intersected(cropRect);
   slot.firstTask = tasks.size();
 
   const int targetW = std::max(1, int(std::ceil(double(cropRect.width()) * double(recH) / double(cropRect.height()))));
@@ -3008,13 +3012,13 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   }
   if (!anyChunkDone) continue;
 
-  const QRect& cropRect = slot.cropRect;
+  const QRect& lineRect = slot.lineRect;
   bool sameVisualLine = false;
   if (currentLineIdx >= 0) {
-   const int overlapY = std::min(currentLineRect.bottom(), cropRect.bottom()) - std::max(currentLineRect.top(), cropRect.top()) + 1;
-   const int minH = std::max(1, std::min(currentLineRect.height(), cropRect.height()));
-   const int horizGap = cropRect.left() - (currentLineRect.right() + 1);
-   const int maxSameLineGap = 3 * std::max(currentLineRect.height(), cropRect.height());
+   const int overlapY = std::min(currentLineRect.bottom(), lineRect.bottom()) - std::max(currentLineRect.top(), lineRect.top()) + 1;
+   const int minH = std::max(1, std::min(currentLineRect.height(), lineRect.height()));
+   const int horizGap = lineRect.left() - (currentLineRect.right() + 1);
+   const int maxSameLineGap = 3 * std::max(currentLineRect.height(), lineRect.height());
    if (overlapY * 2 >= minH && horizGap >= -minH / 2 && horizGap <= maxSameLineGap) {
     sameVisualLine = true;
    }
@@ -3024,22 +3028,22 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   // Retain every non-empty recognized word (minConfidence = 0.0f) so unfiltered
   // Quick redact candidates receive low-confidence words; copied text filters
   // them separately via out.minCopyConfidence.
-  QList<Word> lineWords = paddle::sliceSpanWords(lineSpans, cropRect, imageSize, tentativeLineIdx, 0.0f);
+  QList<Word> lineWords = paddle::sliceSpanWords(lineSpans, slot.cropRect, imageSize, tentativeLineIdx, 0.0f);
   if (lineWords.isEmpty()) continue;
 
   if (!sameVisualLine) {
    if (currentLineIdx >= 0) {
-    const int vertGap = cropRect.top() - (currentLineRect.bottom() + 1);
-    const int refH = std::max(1, std::max(currentLineRect.height(), cropRect.height()));
+    const int vertGap = lineRect.top() - (currentLineRect.bottom() + 1);
+    const int refH = std::max(1, std::max(currentLineRect.height(), lineRect.height()));
     if (vertGap > (refH * 6) / 5) {
      ++currentBlock;
     }
    }
    currentLineIdx = int(out.recognition.lines.size());
-   currentLineRect = cropRect;
-   out.recognition.lines.append(Line{cropRect, currentBlock, 0, false});
+   currentLineRect = lineRect;
+   out.recognition.lines.append(Line{lineRect, currentBlock, 0, false});
   } else {
-   currentLineRect = currentLineRect.united(cropRect);
+   currentLineRect = currentLineRect.united(lineRect);
    out.recognition.lines[currentLineIdx].rect = currentLineRect;
   }
 
