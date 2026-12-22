@@ -603,10 +603,25 @@ def start_up_left(g):
           'rm -- "$HOME/.local/share/putgd/login/start.sh"')
 
 
+# What may stay in put.gd's own folders after a removal: what is the user's, and three small files that do nothing alone (#2939).
+STAYS = {'the settings': r'\.config/putgd/config\.json|\.local/share/putgd/destination-status\.json',
+         'History': r'\.local/share/putgd/(history\.sqlite|artifacts/|\.preview-layout-v2$).*',
+         'the log': r'\.local/state/putgd/.+'}
+SMALL = ('file-manager/appimage.stamp', 'file-manager/encrypted-entry-hidden', 'cli-path/appimage.owned')
+
+
+def traces(g):
+    """Every file in the four folders put.gd keeps for itself, and anything else in the home folder that is named after it."""
+    return set(g.ssh(r'''cd; own=".config/putgd .local/share/putgd .local/state/putgd .cache/putgd"
+for d in $own; do [ ! -d "$d" ] || find "$d" ! -type d; done
+find . \( -path ./map-check -o -path ./.config/putgd -o -path ./.local/share/putgd -o -path ./.local/state/putgd -o -path ./.cache/putgd \) -prune \
+ -o \( -iname "*putgd*" -o -iname "*put.gd*" \) -print | sed "s,^\./,,"''').splitlines())
+
+
 @guest_check('update.cleanup', packages=('deb', 'rpm', 'appimage'), timeout=2100, red=start_up_left)
 def cleanup(g):
     own = g.package == 'appimage'
-    before = g.ask('left', own=own)
+    before, at_first = g.ask('left', own=own), traces(g) if own else set()
     old = updated(g)
     g.ask('launch_at_login')
     made = sorted(set(g.ask('left', own=own)) - set(before))
@@ -632,13 +647,20 @@ def cleanup(g):
     g.keep('left', dict(old=old, made=made, left=left, files=mine, after=g.ask('files'), commands=said))
     for code, words in said.values():
         g.expect(code == 127 and 'AppImage not found at ' + program(g) in words, 'a command left behind does not say that the AppImage is gone')
-    # Two small notes stay in put.gd's own data folder. They do nothing without put.gd, and the pass names them.
-    notes = [f for f in left if own and f.rpartition('/file-manager/')[2] in ('appimage.stamp', 'encrypted-entry-hidden')]
-    left = [f for f in left if f not in commands + notes]
+    small, stay = [], []
+    if own:
+        rest = g.keep('traces', sorted(traces(g) - at_first))
+        small = [n for n in SMALL if '.local/share/putgd/' + n in rest]
+        stay = [name for name, those in STAYS.items() if any(re.fullmatch(those, f) for f in rest)]
+        left += ['%s/%s' % (g.home, f) for f in rest if '%s/%s' % (g.home, f) not in left and not re.fullmatch('|'.join(STAYS.values()), f)]
+    left = [f for f in left if f not in commands and f.rpartition('/.local/share/putgd/')[2] not in small]
     g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:4]))
     g.expect(g.ask('files') == mine, 'the removal changed the settings or History')
-    stay = ['the settings', 'History'] + (['%d commands that say the AppImage is gone' % len(commands)] if commands else []) + [
-        'the note file-manager/' + f.rpartition('/')[2] for f in notes]
+    stay = stay or ['the settings', 'History']
+    if commands:
+        stay.append('%d commands that say the AppImage is gone' % len(commands))
+    if small:
+        stay.append('%d small files (%s)' % (len(small), ', '.join(n.rpartition('/')[2] for n in small)))
     return 'After the update from %s and a removal, only this of put.gd is left: %s.' % (old[1:], ', '.join(stay))
 
 
