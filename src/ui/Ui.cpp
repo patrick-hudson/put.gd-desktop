@@ -2743,14 +2743,16 @@ void disclosure(QToolButton* button) {
     };
     sync();
     QObject::connect(button, &QToolButton::toggled, button, sync);
-    // Before 6.8 Qt can't announce it either, but it does pass on a new description. A button that has one of its
-    // own keeps it.
-    if (QLibraryInfo::version() < QVersionNumber(6, 8))
+#if QT_VERSION < QT_VERSION_CHECK(6, 8, 0)
+    // Built with Qt before 6.8, put.gd can't announce it either. Qt does pass on a new description. A button that has
+    // one of its own keeps it.
+    if (QLibraryInfo::version() < QVersionNumber(6, 12))
         QObject::connect(button, &QToolButton::toggled, button, [button](bool open) {
             const auto expanded = putgd::strings::ui::ui::expanded(), collapsed = putgd::strings::ui::ui::collapsed();
             if (const auto said = button->accessibleDescription(); said.isEmpty() || said == expanded || said == collapsed)
                 button->setAccessibleDescription(open ? expanded : collapsed);
         });
+#endif
 }
 
 Segmented::Segmented(QWidget* parent) : QTabBar(parent) {

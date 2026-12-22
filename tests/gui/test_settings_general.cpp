@@ -478,7 +478,7 @@ private slots:
   }
   // A row with an explanation of its own keeps it when it opens. Qt before 6.12 keeps the change of state to itself, so the word is announced.
   auto* pattern=window.findChild<QToolButton*>("customFileNamePatternToggle");QVERIFY(pattern);const auto explanation=pattern->accessibleDescription();QVERIFY(!explanation.isEmpty());
-  window.activateWindow();pattern->setFocus();PUTGD_TRY_VERIFY(pattern->hasFocus());
+  QVERIFY(window.settings()->showPage("Output"));window.activateWindow();pattern->setFocus();PUTGD_TRY_VERIFY(pattern->hasFocus());
   static QStringList announced;announced.clear();const auto before=QAccessible::installUpdateHandler([](QAccessibleEvent* event){
 #if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
    if(event->type()==QAccessible::Announcement)announced.append(static_cast<QAccessibleAnnouncementEvent*>(event)->message());
@@ -487,7 +487,7 @@ private slots:
 #endif
   });
   pattern->toggle();pattern->toggle();QAccessible::installUpdateHandler(before);QCOMPARE(pattern->accessibleDescription(),explanation);
-  const auto qt=QLibraryInfo::version();QCOMPARE(announced,qt>=QVersionNumber(6,8)&&qt<QVersionNumber(6,12)?QStringList({"Expanded","Collapsed"}):QStringList());
+  const bool spoken=QT_VERSION>=QT_VERSION_CHECK(6,8,0)&&QLibraryInfo::version()<QVersionNumber(6,12);QCOMPARE(announced,spoken?QStringList({"Expanded","Collapsed"}):QStringList());
  }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){
