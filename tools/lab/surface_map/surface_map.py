@@ -42,7 +42,7 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.lab.surface_map import automated, evidence_results  # noqa: E402
+from tools.lab.surface_map import automated, evidence_results, link_keys  # noqa: E402
 from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
 
 MODEL_PATH = HERE / 'model.json'
@@ -395,9 +395,10 @@ def only_in_part(item, cell):
 
 
 def apply_results(model, entries, releases, rows, summary):
-    """Lay each stable's results, and the automated runs since, over what was recorded before.
+    """Lay each stable's results over what was recorded before, and then every automated run that counts today.
 
-    A cell with a verdict from the newest stable or from a later automated run shows that
+    How long an automated result counts is for evidence_results.current to say; a stable ends none.
+    A cell with a verdict from the newest stable or from an automated run shows that
     verdict and keeps the one it replaced under `older`. Any other cell keeps its earlier
     verdict, marked `old`. A check that was not run, or a run that couldn't, replaces nothing.
     Pictures come only from the entries, so they keep their own builds and dates.
@@ -414,14 +415,11 @@ def apply_results(model, entries, releases, rows, summary):
             for side, field in (('functional', 'builds'), ('visual', 'visualBuilds')):
                 cell[field] = list(dict.fromkeys(recorded.get((iid, desktop, side), {}).values()))
             cell['old'] = True
-    times = [''] + [release['at'] for release in releases] + ['~']
-    apply_automated([], rows, times[0], times[1], summary)
-    for index, release in enumerate(releases, 1):
+    for release in releases:
         for item in summary.values():
             for cell in item['desktops'].values():
                 cell['old'] = True
                 cell.pop('checks', None)
-                cell.pop('automated', None)
         used = {}
         for check in release['checks']:
             for iid in check.get('interactions', []):
@@ -444,7 +442,7 @@ def apply_results(model, entries, releases, rows, summary):
                 'checks': [c['id'] for c in checks]}
             if before.get('functional'):
                 cells[desktop]['older'] = {k: before[k] for k in OLDER}
-        apply_automated(release['checks'], rows, times[index], times[index + 1], summary)
+    apply_automated(releases[-1] if releases else {'at': '', 'checks': []}, rows, summary)
     for item in model['interactions']:
         for cell in summary[item['id']]['desktops'].values():
             only_in_part(item, cell)
@@ -472,16 +470,16 @@ def check_scale(check):
     return int(found.group(1)) if found else 100
 
 
-def apply_automated(checks, rows, since, until, summary):
-    """Add the automated runs between two stables to what the first one's `checks` said.
+def apply_automated(release, rows, summary):
+    """Add the automated runs to what the checks of the newest stable said.
 
-    A row takes the place of a release check only for the same check, desktop and package.
-    Every other release check on that desktop still counts, so a pass cannot hide a failure
-    it did not look at.
+    A row takes the place of a release check only for the same check, desktop and package, and
+    of one that failed only if it ran later. Every other release check on that desktop still
+    counts, so a pass cannot hide a failure it did not look at.
     """
-    by_id = {c['id']: c for c in checks}
+    by_id = {c['id']: c for c in release['checks']}
     facts = automated.newest(
-        [{**row, 'interaction': iid} for row in rows if since <= row['at'] < until for iid in row.get('interactions', [])],
+        [{**row, 'interaction': iid} for row in rows for iid in row.get('interactions', [])],
         lambda r: (r['interaction'], r['desktop'], r['package'], r.get('key') or r.get('recipe'), r.get('scale'), r.get('placement')))
     cells = {}
     for (iid, desktop, *_), fact in facts.items():
@@ -496,8 +494,8 @@ def apply_automated(checks, rows, since, until, summary):
         if not real or bare == real and cell['functional'] not in (None, 'blocked'):
             continue
         real = [f for f in real if f not in bare] or bare
-        replaced = {(f['key'], f['package'], f.get('scale', 100)) for f in real if 'key' in f}
-        kept = [c for c in map(by_id.get, cell.get('checks', [])) if (c.get('key'), c.get('package'), check_scale(c)) not in replaced]
+        replaced = {(f['key'], f['package'], f.get('scale', 100), failed) for f in real if 'key' in f for failed in (False, f['at'] >= release['at'])}
+        kept = [c for c in map(by_id.get, cell.get('checks', [])) if (c.get('key'), c.get('package'), check_scale(c), c['result'] == 'failed') not in replaced]
         if cell['old'] and cell['functional']:
             cell['older'] = {k: cell[k] for k in OLDER}
         ran = [c for c in kept if c['result'] != 'not-run']
@@ -656,12 +654,12 @@ def unmodelled(controls, interactions):
 def public_text(text):
     """A result's free text as the page may show it, or None when it looks private."""
     text = re.sub(r'\(distance=([\d.]+), tolerance=[\d.]+\): actual=\S+ reference=\S+', '', text or '').strip()
-    return text if text and not PRIVATE.search(text) else None
+    return text if text and not PRIVATE.search(text) and not link_keys.find(text) else None
 
 
 def public_link(path):
     """Evidence a reader can open: a web address or a file of this repository."""
-    return path if re.match(r'https://|(docs|tools|tests)/', path or '') else None
+    return path if re.match(r'https://|(docs|tools|tests)/', path or '') and public_text(path) else None
 
 
 def public_cell(cell):
@@ -826,6 +824,13 @@ def front_page(data, output):
         return None
 
 
+def refuse_link_keys(texts):
+    """Better no new map than one with a link that gives access by itself."""
+    for name, text in texts.items():
+        if found := link_keys.find(text):
+            raise automated.ResultError('%s would hold %s, so nothing was written' % (name, ', '.join(found)))
+
+
 def build(args):
     model = load_model(args.model)
     entries = load_coverage(args.coverage, model)
@@ -835,11 +840,14 @@ def build(args):
     data = build_page_data(model, entries, args.catalog, output, embed=args.embed, label=getattr(args, 'label', '') or '',
                            releases=load_releases(args.coverage, model), rows=load_runs(args.coverage, model, recorded), recorded_at=source)
     detailed, index = render(data), getattr(args, 'index', False)
-    page = output / ('index.html' if index else 'map.html')
+    texts = {'map.json': json.dumps(data, indent=1, sort_keys=True), 'details.html' if index else 'map.html': detailed}
+    refuse_link_keys(texts)     # before the front page is drawn: when that fails, the detailed map takes its place
     if index:
-        (output / 'details.html').write_text(detailed, encoding='utf-8')
-    page.write_text((index and front_page(data, output)) or detailed, encoding='utf-8')
-    (output / 'map.json').write_text(json.dumps(data, indent=1, sort_keys=True), encoding='utf-8')
+        texts['index.html'] = front_page(data, output) or detailed
+        refuse_link_keys(texts)
+    for name, text in texts.items():
+        (output / name).write_text(text, encoding='utf-8')
+    page = output / ('index.html' if index else 'map.html')
     if getattr(args, 'open', False) and not getattr(args, '_opened', False):
         open_in_browser(page)
         args._opened = True

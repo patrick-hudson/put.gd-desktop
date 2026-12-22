@@ -17,11 +17,12 @@ from pathlib import Path
 import re
 from struct import unpack
 
-from tools.lab.surface_map import automated, link_keys
+from tools.lab.surface_map import automated, link_keys, proven
 from tools.lab.surface_map.release_checks import PRIVATE
 
 HERE = Path(__file__).resolve().parent
-# What a check notes for its own sake: how it cleaned up, and lists with nothing in them.
+# What a check notes for its own sake: how it got ready and cleaned up, and lists with nothing in them. A line that a second agent
+# signed as a test of that check says what put.gd did, and is always shown.
 INTERNAL = re.compile(r"""\bcleanup\ (?:cancelled|succeeded|registered|unavailable)\b | :\ *(?:\[\]|\{\})$
     | ^(?:no\ put\.gd\ window\ is\ left\ open | no\ scrolling\ capture\ is\ still\ open | the\ check\ put\ back\ what\ it\ changed
         | the\ desktop\ took\ the\ window\ command | retained\ functional\ artifact\ hash\ matches | fixture\ row\ is\ selected\ with\ real\ input
@@ -94,6 +95,7 @@ def automated_runs(data, places):
     # Some checks are done with a native package and with the AppImage, and are listed once for each.
     areas = {(r['key'], r['profile'] == 'AppImage'): known['areas'].get(r['profile'], [r['profile']])[0] for r in known['checks']}
     parts = {recipe: key for key, entry in automated.read('automation.json')['checks'].items() for recipe in entry.get('recipes', ())}
+    signed = {(a['recipe'], words) for a in proven.agreed() for tests in a.get('tests', {}).values() for words in tests}
     desktops = {d['id']: d['label'] for d in data['desktops']}
     actions = {i['id']: i for i in data['interactions']}
 
@@ -103,6 +105,13 @@ def automated_runs(data, places):
 
     def fault(row):
         return row['result'], row.get('issue')
+
+    def says(row, line):
+        """Whether this line of a result tells a reader something, and may be told."""
+        if not line or PRIVATE.search(line) or link_keys.find(line):
+            return False
+        own = [row['recipe']] if 'recipe' in row else [recipe for recipe, key in parts.items() if key == row.get('key')]
+        return row['result'] != 'passed' or not INTERNAL.search(line) or any((recipe, line) in signed for recipe in own)
 
     def area(row):
         appimage = row.get('package') == 'appimage'
@@ -137,7 +146,7 @@ def automated_runs(data, places):
                    title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
                    area=area(row) if key else places[actions[used[0]]['surface']][0],
                    on_desktop=desktops.get(row.get('desktop'), 'No single desktop') + (' at %d%%' % row['scale'] if 'scale' in row else ''),
-                   saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if s and not PRIVATE.search(s) and not (row['result'] == 'passed' and INTERNAL.search(s))])
+                   saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if says(row, s)])
         if 'lastTry' in row:
             run['lastTry'] = {k: row['lastTry'][k] for k in ('at', 'build')}
         if 'newerFailure' in row:

@@ -209,7 +209,7 @@ function receiptLink(r){ const href = safeHref(r), text = esc(String(r).split('/
 const PKG = {appimage:'AppImage', arch:'Arch package', nix:'Nix'};
 function pkg(p){ return PKG[p] || p; }
 function lastTry(c){ return c.lastTry ? '<div class="late">' + mark('couldnt-run') + "The last try, " + esc(longDate(c.lastTry.at) + ' on ' + c.lastTry.build) + ", couldn't run: " + esc(c.lastTry.sentence) + '</div>' : ''; }
-function newerFailure(c){ return c.newerFailure ? '<div class="late">' + mark('no-proof') + (c.newerFailure.at > c.at ? 'A newer' : 'Another') + ' run failed, being looked into: ' + esc(c.newerFailure.build + ', ' + longDate(c.newerFailure.at)) + '</div>' : ''; }
+function newerFailure(c){ return c.newerFailure ? '<div class="late">' + mark('no-proof') + (c.newerFailure.at > c.at ? 'A newer' : 'Another') + ' run failed, not explained yet: ' + esc(c.newerFailure.build + ', ' + longDate(c.newerFailure.at)) + '</div>' : ''; }
 function mark(result){ return result==='couldnt-run' ? '<span class="d cannot" style="cursor:default"></span> ' : swatch(F[result]); }
 // An automated run's result: always with its own build, date and kind of machine, never merged into the release's.
 // What stands instead of the result where a proven pass isn't counted now.

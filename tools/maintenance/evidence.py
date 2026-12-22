@@ -447,7 +447,7 @@ def checkout_first():
 
 
 def check_links(source, wanted):
-    """Refuse a text file with a link that gives access by itself. gitleaks doesn't know most of them."""
+    """Refuse a file with a link that gives access by itself, whatever kind it is. gitleaks doesn't know most of them."""
     checkout_first()
     try:
         from tools.lab.surface_map import link_keys
@@ -456,9 +456,9 @@ def check_links(source, wanted):
     found = []
     for relative in wanted:
         data = (source / relative).read_bytes()
-        if b'\0' not in data or data[:2] in (b'\xff\xfe', b'\xfe\xff'):
-            text = data.decode('utf-16' if data[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8', errors='replace')
-            found += [f'{relative}: {kind}' for kind in link_keys.find(text)]
+        if b'\0' in data:   # UTF-16 without its NUL bytes reads like any other text as far as such a link goes; of a video only what is readable
+            data = b'\n'.join(re.findall(rb'[\t\n\r -~]{8,}', data.replace(b'\0', b'')))
+        found += [f'{relative}: {kind}' for kind in link_keys.find(data.decode('utf-8', errors='replace'))]
     if found:
         raise EvidenceError('These files hold links that give access by themselves:\n' + listed(sorted(found))
                             + '\nNothing was committed. Take them out, make the links useless, and run again.')

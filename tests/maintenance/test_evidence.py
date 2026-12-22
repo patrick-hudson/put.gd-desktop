@@ -209,9 +209,10 @@ class SecretScanTests(EvidenceBase):
         before, value = self.main_head(), 'made' + 'up0' * 7       # put together here, so that no secret scan takes it for one
         files = {'README.md': '# T\n', 'fine.md': 'A signed link has X-Amz-Signature=<signature> and "deletehash": "[redacted]".\n',
                  'logs/s3.log': 'GET /a.png?X-Amz-Signature%3D' + value, 'page.html': '<a href="https://drive.proton.me/urls/' + value + '&#35;' + value + '">',
-                 'reply.json': json.dumps({'data': json.dumps({'delete' + 'hash': value})})}
+                 'reply.json': json.dumps({'data': json.dumps({'delete' + 'hash': value})}), 'cut.log': 'a\0b https://imgur.com/delete/' + value,
+                 'wide.txt': ('see https://imgur.com/delete/' + value).encode('utf-16'), 'film.webm': b'\x1a\x45\0\xff' + ('https://imgur.com/delete/' + value).encode() + b'\0\xfe'}
         result = self.tool('publish', str(self.source(files=files)), expect=1)
-        for said in ('logs/s3.log: the signature of an S3 link', 'page.html: a Proton link with its key', 'reply.json: an Imgur delete key'):
+        for said in ('logs/s3.log: the signature of an S3 link', 'page.html: a Proton link with its key', 'reply.json: an Imgur delete key', *(name + ': an Imgur delete link' for name in ('cut.log', 'wide.txt', 'film.webm'))):
             self.assertIn(said, result.stderr)
         self.assertNotIn(value, result.stderr + result.stdout)
         self.assertNotIn('fine.md', result.stderr)

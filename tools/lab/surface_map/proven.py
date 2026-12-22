@@ -392,15 +392,14 @@ def main(argv=None):
         parser.error('--shows is kept only with the actions signed by hand: name each with --test')
     rows = read(args.files)
     if args.command == 'check':
-        out, held = sift(rows)
+        from tools.lab.surface_map import evidence_results      # which imports this module
+        out, held = sift([evidence_results.about_its_issue(row, agreed()) for row in rows])
         for row, why in held:
             print('%-11s %s, %s: %s' % ('on purpose' if row.get('red') else row['result'], row.get('recipe'), row.get('desktop'), why))
         print('%d of %d results may go out' % (len(out), len(rows)))
         return 0
     if not args.tried.startswith('nothing found:'):
         parser.error('--tried begins with "nothing found:"; a check in which something was found gets no agreement')
-    if private := automated.private_text(dict(by=args.by, tried=args.tried)):
-        parser.error('this file is public, so leave out: ' + ', '.join(private))
     always = required()
     mine = [r for r in rows if r['result'] == 'passed' and (r.get('recipe'), r.get('desktop')) == (args.recipe, args.desktop)
             and r.get('proof') and args.package in (None, r.get('package')) and args.placement in (None, r['placement'])
@@ -412,6 +411,8 @@ def main(argv=None):
     if bare := sorted(name for name, words in tests.items() if not words):
         parser.error('no test of its own for ' + ', '.join(bare))
     entry = dict(subject, tests=tests, by=args.by, at=utc(), tried=args.tried, **({'pictures': False} if args.no_pictures else {}))
+    if private := automated.private_text(dict(entry, tests=[*tests.values()])):
+        parser.error('this file is public, so leave out: ' + ', '.join(private))
     # A look at other tests stays: passes that were published with it still stand on it.
     document = [a for a in agreed() if a.get('tests') != tests or not _same(a, entry, SUBJECT)] + [entry]
     AGREED.write_text(json.dumps(document, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')

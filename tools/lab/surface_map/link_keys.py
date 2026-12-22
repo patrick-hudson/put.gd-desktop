@@ -7,7 +7,7 @@ import html
 import re
 import urllib.parse
 
-_ESCAPED = re.compile(r'\\u00([0-7][0-9a-f])', re.I)
+_ESCAPED = re.compile(r'\\(?:u00|x)([0-7][0-9a-f])', re.I)
 _SET = r'''["'\\\s]*[=:]["'\\\s]*'''                                  # NAME=value, "NAME": "value", and that inside a string
 _VALUE = r'(?!redacted|example|placeholder)[a-z0-9%/+_-][a-z0-9%/+_.~=-]{7,}'
 _OLD_KEY, _OLD_SIGNATURE = r'awsaccesskeyid' + _SET + _VALUE, r'(?<![a-z0-9-])signature' + _SET + _VALUE
@@ -18,7 +18,7 @@ FORMS = {name: re.compile(pattern, re.I | re.S) for name, pattern in {
     'a signed S3 link of the older kind': r'%s.{0,2000}?%s|%s.{0,2000}?%s' % (_OLD_KEY, _OLD_SIGNATURE, _OLD_SIGNATURE, _OLD_KEY),
     'a Proton link with its key': r'proton\.me/urls/[a-z0-9_-]+[^\s"\'<>#]*#(?!redacted)[a-z0-9_-]{4,}',
     'an Imgur delete link': r'imgur\.com/delete/(?!redacted)[a-z0-9]{5,}',
-    'an Imgur delete key': r'delete_?hash' + _SET + r'(?!redacted|string)[a-z0-9]{5,}'}.items()}
+    'an Imgur delete key': r'delete[-_]?hash' + _SET + r'(?!redacted|string|(?:false|true|null|none)\b)[a-z0-9]{5,}'}.items()}
 
 
 def readings(text):

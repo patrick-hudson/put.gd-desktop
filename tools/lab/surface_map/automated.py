@@ -144,7 +144,8 @@ def malformed(row):
     if (set(source) != {'commit', 'changed', 'files'} or type(source['changed']) is not bool
             or not re.fullmatch(r"'[0-9a-f]{40}' '[0-9a-f]{64}'", '%r %r' % (source['commit'], source['files']))):
         found.append('source must be a commit, whether something was changed, and a checksum')
-    private = sorted({m.group(0) for m in PRIVATE.finditer(row.get('sentence', '') + '\n' + row.get('shows', ''))})
+    text = row.get('sentence', '') + '\n' + row.get('shows', '')
+    private = sorted({m.group(0) for m in PRIVATE.finditer(text)}) + link_keys.find(text)
     if private:
         found.append('private text: ' + ', '.join(private))
     return found

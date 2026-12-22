@@ -286,7 +286,9 @@ class ByHandTests(unittest.TestCase):
             with self.runs() as folder:
                 said = self.agree(folder, '--shows', 'Only ' + form)
                 self.assertTrue('this file is public' in said and value not in said.lower(), kind)
-        for harmless in (name % 'Signature', name % 'Signature' + '=[redacted]', name % 'Signature' + '=<value>', '"delete' + 'hash": "[redacted]"',
+        for hidden in ('delete' + '-hash: ' + value, 'delete' + r'hash\x3d' + value, name % 'Signature' + r'\x3D' + value):
+            self.assertTrue(link_keys.find(hidden), hidden)
+        for harmless in (*('{"delete' + 'hash": %s}' % word for word in ('false', 'null')), name % 'Signature', name % 'Signature' + '=[redacted]', name % 'Signature' + '=<value>', '"delete' + 'hash": "[redacted]"',
                          'https://drive.proton.me/urls/' + value, 'https://imgur.com/a/' + value, 'the signature = checked; the key is gone'):
             self.assertEqual(link_keys.find(harmless), [], harmless)
         self.assertEqual(link_keys.find((ROOT / 'tools/lab/surface_map/agreed.json').read_text(encoding='utf-8')), [])
@@ -940,10 +942,23 @@ class GateTests(unittest.TestCase):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as said:
                 proven.main([*words, 'nothing found: anything', '--shows', 'Only the first.'])
             self.assertIn('--shows is kept only with the actions signed by hand', said.getvalue(), 'nothing is dropped in silence')
+            # The words of the tests go into that public file too.
+            (folder / 'b.json').write_text(document(*[dict(r, proof=[dict(p, shown_by='it runs on k72') if p['name'] == ACTION else p for p in r['proof']]) for r in run()]))
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as said:
+                proven.main(['agree', str(folder / 'b.json'), *words[2:], 'nothing found: anything'])
+            self.assertIn('this file is public, so leave out: k72', said.getvalue())
+            self.assertEqual(proven.agreed(), [LOOK])
             for _ in range(2):      # the second time replaces the first
                 proven.main([*words, 'nothing found: a frozen screen'])
             self.assertEqual([a['tests'] for a in proven.agreed()], [{ACTION: [WORDS]}, {ACTION: ['new words']}])
             self.assertEqual(proven.sift([*run(), *(dict(r, at='2026-12-22T05:00:00Z', build='v26.1223.1-nightly') for r in other)])[1], [], 'both passes stand')
+
+    def test_the_check_command_narrows_a_partly_confirmed_failure_as_publishing_does(self):
+        failed = dict(run()[0], result='failed', interactions=[ACTION, OTHER], issue=7)
+        with lab(dict(FAULT, names=[ACTION])) as folder, contextlib.redirect_stdout(io.StringIO()) as said:
+            (folder / 'a.json').write_text(document(failed))
+            self.assertEqual(proven.main(['check', str(folder / 'a.json')]), 0)
+        self.assertEqual(said.getvalue(), '1 of 1 results may go out\n')
 
     def test_a_failure_that_nobody_has_explained_is_published_only_as_a_fact(self):
         sent, failed = [], dict(run()[0], result='failed', run='20261222T040000Z-x', sentence='It stood still.')

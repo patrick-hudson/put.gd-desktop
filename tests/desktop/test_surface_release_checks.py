@@ -14,7 +14,7 @@ import zlib
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
-from tools.lab.surface_map import automated, release_checks, surface_map
+from tools.lab.surface_map import automated, proven, release_checks, surface_map
 from tools.lab.surface_map.towers import build as towers
 
 MODEL = surface_map.load_model()
@@ -226,10 +226,28 @@ def test_a_run_that_could_not_start_never_replaces_a_result():
     assert surface_map.summarise(MODEL, [], [], rows[1:])[SCROLL]['functional'] == 'couldnt-run'
 
 
-def test_the_next_stable_makes_an_automated_result_an_earlier_one():
-    rows, following = [auto('passed', interactions=[SCROLL], recipe='x.y')], {**stable((STICKY, 'failed')), 'at': '2027-01-31T00:00:00Z'}
-    found = cell([stable(), following], rows)
-    assert (found['functional'], found['older']['builds'][0][0]) == ('failed', 'v26.1222.1-nightly')
+def test_a_stable_release_ends_no_automated_result():
+    rows = [auto('failed', recipe='x.y', interactions=[SCROLL], issue=7), auto('passed', recipe='x.z', interactions=[THEME]),
+            auto('passed', key=STICKY, recipe='a.b', interactions=[OTHER])]
+
+    def page(hour):
+        following = {**stable((STICKY, 'passed')), 'tag': 'v2', 'at': '2026-12-22T%s:00:00Z' % hour}
+        following['checks'][0]['interactions'] = [SCROLL, THEME, OTHER]
+        data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable((STICKY, 'passed')), following], rows=[{**r, 'at': '2026-12-22T10:00:00Z'} for r in rows])
+        cells = {i['id']: i['desktops'][MINT] for i in data['interactions'] if i['id'] in (SCROLL, THEME, OTHER)}
+        runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+        return data['counts'], runs, {i: (c['functional'], c['old'], c['issues'], [r['result'] for r in c['automated']]) for i, c in cells.items()}
+    before, after = page('09'), page('12')
+    assert after == before
+    assert sorted((r['result'], r['interactions']) for r in after[1]) == [('failed', [SCROLL]), ('passed', [THEME]), ('passed', [OTHER])]
+    # One action alone was proven beside the release's bare pass; the check that ran by itself takes that pass's place.
+    assert after[2] == {SCROLL: ('failed', False, [7], ['failed']), THEME: ('partial', False, [], ['passed']), OTHER: ('passed', False, [], ['passed'])}
+
+
+def test_a_pass_from_before_a_release_does_not_hide_what_failed_in_it():
+    failed = {**stable((STICKY, 'failed')), 'at': '2026-12-22T12:00:00Z'}
+    for at, wanted in (('2026-12-22T10:00:00Z', 'failed'), ('2026-12-22T14:00:00Z', 'passed')):
+        assert cell([stable(), failed], [auto('passed', key=STICKY, interactions=[SCROLL], at=at)])['functional'] == wanted
 
 
 def test_a_check_counts_as_automated_only_where_it_ran_and_only_once_it_was_seen_to_fail():
@@ -517,7 +535,7 @@ def test_the_front_page_shows_each_automated_result_once_and_no_run_that_was_bro
     assert len({r['id'] for r in runs}) == len(runs)
 
 
-def test_what_the_test_reported_leaves_out_what_a_check_notes_for_its_own_sake():
+def test_what_the_test_reported_leaves_out_what_a_check_notes_for_its_own_sake(monkeypatch):
     kept = ['the saved picture is the cropped part', 'cache cleanup preserves history records', 'desktop control is enabled: Capture monitor',
             "selector consent monitor cleanup: ['it is still running']"]
     kept += ["the capture's bar and frame are off the screen", 'no work files are left', 'after Discard no put.gd window is left open']
@@ -525,12 +543,46 @@ def test_what_the_test_reported_leaves_out_what_a_check_notes_for_its_own_sake()
              'no scrolling capture is still open', 'the check put back what it changed', 'retained functional artifact hash matches',
              'owned Settings window has live geometry', 'live history window settles', 'chooser accepted', 'History helper ready']
 
-    def shown(result):
-        data = surface_map.build_page_data(MODEL, [], None, '.', rows=[auto(result, recipe='x.y', interactions=[SCROLL], sentence='; '.join([*notes, *kept]))])
+    def shown(result, **more):
+        row = auto(result, interactions=[SCROLL], sentence='; '.join([*notes, *kept]), **(more or {'recipe': 'x.y'}))
+        data = surface_map.build_page_data(MODEL, [], None, '.', rows=[row])
         run, = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
         return run['saw']
     assert shown('passed') == kept
     assert shown('failed') == notes + kept, 'a failure keeps every line'
+    # What a second agent signed as the test of this very check says what put.gd did; also where the check has several parts.
+    recipe, key = next((e['recipes'][0], k) for k, e in automated.read('automation.json')['checks'].items() if 'recipes' in e)
+    line = 'no put.gd window is left open'
+    for signed, row, wanted in (('x.y', {}, [line, *kept]), ('x.z', {}, kept), (recipe, {'key': key}, [line, *kept])):
+        monkeypatch.setattr(proven, 'agreed', lambda: [{'recipe': signed, 'tests': {SCROLL: [line]}}, {'recipe': signed, 'ours': 'the lab'}])
+        assert shown('passed', **row) == wanted
+
+
+def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
+    value = 'made' + 'up0' * 7     # put together here, so that no secret scan takes it for one
+    signed, proton = 'https://s3.example/a.png?X-Amz-' + 'Signature=' + value, 'https://drive.proton.me/urls/' + value + '#' + value
+    coverage, output = tmp_path / 'coverage.json', tmp_path / 'map'
+    build = ['build', '--coverage', str(max(RECORDS)), str(coverage), '--output', str(output), '--index']
+    for field in ('sentence', 'shows'):
+        coverage.write_text(json.dumps({'schemaVersion': 2, 'checks': [auto('passed', key=STICKY, **{field: 'It opened ' + signed})]}), encoding='utf-8')
+        assert surface_map.main(build) != 0 and not list(output.glob('*.*'))
+    said = ''.join(capsys.readouterr())
+    assert 'the signature of an S3 link' in said and value not in said
+    coverage.unlink()
+    surface_map.write_coverage(coverage, 'x', [surface_map.make_entry(SCROLL, MINT, 'deb', 'failed', receipt=proton, note='It opened ' + proton, at='2099-01-01T00:00:00Z')])
+    assert surface_map.main(build) == 0
+    pages = {p.name: p.read_text(encoding='utf-8') for p in output.glob('*.*')}
+    assert set(pages) == {'index.html', 'details.html', 'map.json'} and not any(value in text for text in pages.values())
+    assert surface_map.public_link('docs/lab/README.md') and not surface_map.public_link('https://example.invalid/home/someone/run')
+    data = {**json.loads(pages['map.json'])}
+    data['automation']['results'] = [auto('passed', key=STICKY, sentence='It works; it opened ' + signed)]
+    assert towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})[0]['saw'] == ['It works']
+    # Should one get through all the same, there is no new page at all, and not the detailed one in place of the front page.
+    for path in output.glob('*.*'):
+        path.unlink()
+    monkeypatch.setattr(surface_map, 'public_text', lambda text: text)
+    assert surface_map.main(build) != 0 and not list(output.glob('*.*'))
+    assert 'a Proton link with its key, so nothing was written' in ''.join(capsys.readouterr())
 
 
 @pytest.mark.parametrize('path', RECORDS, ids=lambda p: p.stem)
@@ -639,9 +691,9 @@ def test_a_result_without_a_kept_proof_says_so_and_is_in_no_number_with_the_prov
         chrome.run("actionDetail({id: 'x', name: 'x', place: %s, result: '%s', old: false, cells: []})" % (json.dumps(MODEL['surfaces'][0]['id']), result))
         assert chrome.run("return $('.outcome').textContent") == {'passed': 'Passed', 'failed': 'Failed', 'no-proof': 'No proof kept'}[result]
     newer, = [text for key, _, state, text in shown if key == 'x.y']
-    assert 'Failed on 22 Dec 2099, 11:00 UTC, being looked into, v99.1222.2-nightly' in newer
+    assert 'Failed on 22 Dec 2099, 11:00 UTC, not explained yet, v99.1222.2-nightly' in newer
     chrome.run("actionDetail(action(%s))" % json.dumps(SCROLL))
-    assert 'A run failed, being looked into: v99.1222.2-nightly' in chrome.run("return sheet.textContent")
+    assert 'A run failed, not explained yet: v99.1222.2-nightly' in chrome.run("return sheet.textContent")
     failed = next(text for key, _, state, text in shown if key == STICKY and state.startswith('Failed'))
     assert 'The version of the check that found this wasn’t recorded.' in failed and 'wasn’t recorded' not in ''.join(t for *_, s, t in shown if not s.startswith('Failed'))
     assert 'Fixed since, in a later build. See the fix, #88' in failed and chrome.run("return $('main .proven').textContent.includes('1 failed1 fixed since')")
