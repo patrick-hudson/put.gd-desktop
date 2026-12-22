@@ -12,9 +12,14 @@ With a delay, call ``mark.change()`` during the countdown: the picture must have
 "Screenshot first" keep ``frozen = mark.value`` from the moment the screen was frozen, change it again with
 ``mark.change(on_screen=False)`` while the selector shows the frozen picture, and use ``mark.check(picture, frozen)``.
 
+Two things to mind. ``change()`` waits until the screen shows the number, about half a second in a guest, and otherwise
+says that the lab is at fault: where the check is about what the screen shows, such as a selector that must stay live,
+use ``on_screen=False`` and compare the screen yourself. And test your own behaviour before ``check()``: a picture of the
+wrong place has no marker either, so the check would stop there and never try your test.
+
 The deliberate failure needs nothing in the check: suite.py runs every check that uses a marker once more with
-PUTGD_MAP_OLDER set. The page then changes again after the capture, so the check holds a picture that is older than the page, and must
-stop with IS_NEW. ``marker.older(ctx)`` does the same inside a red run that breaks several things in turn.
+PUTGD_MAP_OLDER set. The page then changes again after the capture, so the check holds a picture that is older than the
+page, and must stop with IS_NEW. ``marker.older(ctx)`` does the same inside a red run that breaks several things in turn.
 
 The pattern is the lab's own and read by its blocks, not by text recognition. A stamp is 9 by 9 blocks: a white edge,
 a black frame and 25 bits, 12 for the number and 13 to check it. Only a whole stamp counts. Blocks of 3 to 30 pixels
