@@ -6,6 +6,7 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusVirtualObject>
+#include <QJsonObject>
 #include <QTest>
 using namespace putgd;
 // The desktop's notification server and its portal, on the test's own bus.
@@ -25,7 +26,11 @@ public:
         if (message.member() == "OpenURI") {
             opened = args.value(1).toString();
             options = qdbus_cast<QVariantMap>(args.value(2).value<QDBusArgument>());
-            return connection.send(message.createReply(QVariantList{QVariant::fromValue(QDBusObjectPath("/org/freedesktop/portal/desktop/request/fixture"))}));
+            const auto handle = "/org/freedesktop/portal/desktop/request/" + message.service().mid(1).replace('.', '_') + '/' + options.value("handle_token").toString();
+            connection.send(message.createReply(QVariantList{QVariant::fromValue(QDBusObjectPath(handle))}));
+            auto response = QDBusMessage::createSignal(handle, "org.freedesktop.portal.Request", "Response");
+            response << 0u << QVariantMap();
+            return connection.send(response);
         }
         return false;
     }
@@ -42,7 +47,10 @@ private slots:
         QVERIFY(bus.registerVirtualObject("/org/freedesktop/portal/desktop", &desktop));
         QVERIFY(bus.registerService("org.freedesktop.Notifications") && bus.registerService("org.freedesktop.portal.Desktop"));
         NativeTray tray(QDBusConnection::sessionBus());
-        connect(&tray, &NativeTray::notificationActivated, this, [](const QUrl& link, const QString& token) { host::openLink(link, {}, token); });
+        QJsonObject answer;
+        connect(&tray, &NativeTray::notificationActivated, this, [&answer](const QUrl& link, const QString& token) {
+            host::openLink(link, [&answer](const QJsonObject& result) { answer = result; }, token);
+        });
         tray.notify("Upload complete", "Click to open in browser.", false, QUrl("https://example.com/a.png"));
         PUTGD_TRY_VERIFY(desktop.actions.contains("default"));
         const auto signal = [&](const char* name, const QString& value) {
@@ -51,7 +59,10 @@ private slots:
             return bus.send(message);
         };
         QVERIFY(signal("ActivationToken", "synthetic-token") && signal("ActionInvoked", "default"));
-        PUTGD_TRY_COMPARE(desktop.opened, QString("https://example.com/a.png"));
+        PUTGD_TRY_VERIFY(answer["opened"].toBool());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QCOMPARE(answer["route"].toString(), QString("portal"));
+        QCOMPARE(desktop.opened, QString("https://example.com/a.png"));
         QCOMPARE(desktop.options.value("activation_token").toString(), QString("synthetic-token"));
         bus.unregisterObject("/org/freedesktop/Notifications");
         bus.unregisterObject("/org/freedesktop/portal/desktop");

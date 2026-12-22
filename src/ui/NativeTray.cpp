@@ -549,6 +549,7 @@ int NativeTrayPrivate::closeNotifications(std::function<void()> gone) {
  QStringList summaries;
  for(auto it=open.cbegin();it!=open.cend();++it){
   const uint id=it.key();
+  notificationTokens_.remove(id);
   notificationLinks_.remove(id);notificationActions_.remove(id);residentNotifications_.remove(id);
   closing_.insert(id);sendClose(id);
   if(!summaries.contains(it.value()))summaries.append(it.value());
