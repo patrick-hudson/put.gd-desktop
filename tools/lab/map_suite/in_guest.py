@@ -605,6 +605,7 @@ class Item:
     """Something a program shows, asked for by plain D-Bus calls to that program alone. libatspi asks every program on
     the desktop for all it has, and Cinnamon can crash on that (#814, #2999)."""
     ENABLED, SENSITIVE, SHOWING = 8, 24, 25     # AtspiStateType
+    PUSH_BUTTON = 43     # AtspiRole
 
     def __init__(self, bus, owner, path='/org/a11y/atspi/accessible/root'):
         self.bus, self.owner, self.path = bus, owner, path
@@ -651,6 +652,10 @@ class Item:
 
     def name(self):
         return self.property('Name')
+
+    def role(self):
+        """What it is. put.gd's own name for a button with a menu is another one than libatspi's, so buttons go by their number."""
+        return 'push button' if self.ask('GetRole') == self.PUSH_BUTTON else self.ask('GetRoleName')
 
     def words(self):
         from gi.repository import GLib
@@ -700,7 +705,7 @@ def parts(window):
     while waiting and len(found) < 3000:
         item = waiting.pop(0)
         if item.has(Item.SHOWING):
-            found.append((item, item.ask('GetRoleName'), item.words()))
+            found.append((item, item.role(), item.words()))
             waiting += item.items()
     return found
 
