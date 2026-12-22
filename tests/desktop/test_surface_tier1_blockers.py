@@ -106,6 +106,16 @@ class SelectorMapping(unittest.TestCase):
             with patch.object(probe,'owned',return_value=False):
                 with self.assertRaisesRegex(RuntimeError,'0 matches'):probe.geometry(query)
 
+    def test_the_recording_selector_is_found_only_when_asked_for(self):
+        selector=dict(request_id='request-1',client_pid=7,name='Recording region',rect=[0,0,1280,800],pointer=True,keyboard=True)
+        query=lambda name:dict(selector=True,accessible={'name':name},compositor={'kind':'gnome-lab-witness'})
+        with patch.object(probe,'gnome_witness',side_effect=lambda *args:json.dumps(selector)),patch.object(probe,'owned',return_value=True):
+            self.assertEqual(probe.geometry(query('Recording region'))['name'],'Recording region')
+            with patch.object(probe,'accessible',return_value=[]):
+                for asked,shown in (('Capture region','Recording region'),('Recording region','Capture region'),('Recording region','Something else')):
+                    selector['name']=shown
+                    with self.assertRaises(RuntimeError):probe.geometry(query(asked))
+
     def test_native_cover_survives_selection_and_output_union(self):
         cover = dict(x=0, y=0, width=1280, height=800, pid=7, override_redirect=True)
         query = dict(title='.*', accessible={'name':'Capture region'}, selector_screens=[[0,0,1280,800]])
