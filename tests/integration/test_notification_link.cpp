@@ -1,0 +1,58 @@
+#include "ui/NativeTray.h"
+#include "platform/HostOpen.h"
+#include "fixtures/Waits.h"
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusObjectPath>
+#include <QDBusVirtualObject>
+#include <QTest>
+using namespace putgd;
+// The desktop's notification server and its portal, on the test's own bus.
+class DesktopFixture : public QDBusVirtualObject {
+public:
+    QStringList actions;
+    QString opened;
+    QVariantMap options;
+    QString introspect(const QString&) const override { return {}; }
+    bool handleMessage(const QDBusMessage& message, const QDBusConnection& connection) override {
+        const auto args = message.arguments();
+        if (message.member() == "GetServerInformation") return connection.send(message.createReply(QVariantList{"fixture", "", "", ""}));
+        if (message.member() == "Notify") {
+            actions = args.value(5).toStringList();
+            return connection.send(message.createReply(QVariantList{7u}));
+        }
+        if (message.member() == "OpenURI") {
+            opened = args.value(1).toString();
+            options = qdbus_cast<QVariantMap>(args.value(2).value<QDBusArgument>());
+            return connection.send(message.createReply(QVariantList{QVariant::fromValue(QDBusObjectPath("/org/freedesktop/portal/desktop/request/fixture"))}));
+        }
+        return false;
+    }
+};
+class NotificationLinkTest : public QObject {
+    Q_OBJECT
+private slots:
+    // #3109: a click on a notification with a link hands the desktop's permission on, so a hidden browser comes forward.
+    void clickBringsTheBrowserForward() {
+        auto bus = QDBusConnection::sessionBus();
+        DesktopFixture desktop;
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/Notifications", &desktop));
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/portal/desktop", &desktop));
+        QVERIFY(bus.registerService("org.freedesktop.Notifications") && bus.registerService("org.freedesktop.portal.Desktop"));
+        NativeTray tray(bus);
+        connect(&tray, &NativeTray::notificationActivated, this, [](const QUrl& link, const QString& token) { host::openLink(link, {}, token); });
+        tray.notify("Upload complete", "Click to open in browser.", false, QUrl("https://example.com/a.png"));
+        PUTGD_TRY_VERIFY(desktop.actions.contains("default"));
+        const auto signal = [&](const char* name, const QString& value) {
+            auto message = QDBusMessage::createSignal("/org/freedesktop/Notifications", "org.freedesktop.Notifications", name);
+            message << 7u << value;
+            return bus.send(message);
+        };
+        QVERIFY(signal("ActivationToken", "synthetic-token") && signal("ActionInvoked", "default"));
+        PUTGD_TRY_COMPARE(desktop.opened, QString("https://example.com/a.png"));
+        QCOMPARE(desktop.options.value("activation_token").toString(), QString("synthetic-token"));
+    }
+};
+QTEST_MAIN(NotificationLinkTest)
+#include "test_notification_link.moc"

@@ -230,7 +230,7 @@ private slots:
  void notificationActivated(uint id, const QString& action);
  // The notification server's xdg-activation token for a click, sent just before ActionInvoked (#1804).
  // Kept only for put.gd's own notifications with buttons; the server broadcasts every application's tokens.
- void notificationToken(uint id, const QString& token) {if(notificationActions_.contains(id))notificationTokens_.insert(id, token);}
+ void notificationToken(uint id, const QString& token) {if(notificationActions_.contains(id)||notificationLinks_.contains(id))notificationTokens_.insert(id, token);}
  void notificationClosed(uint id, uint reason);
 private:
  void setOwner(const QString& owner);
@@ -622,8 +622,8 @@ void NativeTrayPrivate::notificationActivated(uint id,const QString& action) {
  }
  if(action!="default"||!notificationLinks_.contains(id))return;
  const auto link=notificationLinks_.take(id);notificationActions_.remove(id);
- QTimer::singleShot(0,q_,[guard=QPointer<NativeTray>(q_),link] {
-  if(guard)emit guard->notificationActivated(link);
+ QTimer::singleShot(0,q_,[guard=QPointer<NativeTray>(q_),link,token] {
+  if(guard)emit guard->notificationActivated(link,token);
  });
 }
 void NativeTrayPrivate::notificationClosed(uint id,uint) {
