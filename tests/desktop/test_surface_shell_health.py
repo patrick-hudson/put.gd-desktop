@@ -42,7 +42,7 @@ class FakeTarget:
     def key(self,codes):pass
 
 ROOT_PATH=probe.ROOT_PATH
-STATES=SimpleNamespace(STATE_VISIBLE=30,STATE_SHOWING=25,STATE_ENABLED=8,STATE_FOCUSED=12,DESKTOP_COORDS=0)
+STATES=SimpleNamespace(STATE_VISIBLE=30,STATE_SHOWING=25,STATE_ENABLED=8,STATE_FOCUSED=12,STATE_CHECKED=4,DESKTOP_COORDS=0)
 SHOWN=[(1<<8)|(1<<25)|(1<<30),0]
 
 
@@ -113,6 +113,16 @@ class RawAccessibility(unittest.TestCase):
         self.assertEqual([(r['name'],r['window'],r['rect']) for r in rows],[('Upload','put.gd',[10,20,80,30])])
         self.assertFalse([c for c in self.bus.calls if c[0]==':1.9'])
         self.assertFalse([c for c in self.bus.calls if c[2]=='org.a11y.atspi.Cache'])
+
+    @REQUIRES_DBUS
+    def test_settings_controls_come_from_put_gd_alone(self):
+        rows = probe.live_controls({'pid': 7, 'query': {'name': 'Upl*', 'role': 'button'}})
+        self.assertEqual([(r['name'], r['rect'], r['enabled'], r['checked']) for r in rows], [('Upload', [10, 20, 80, 30], True, False)])
+        # The bus is asked who the shell is; the shell itself is asked nothing (#2999).
+        self.assertFalse([c for c in self.bus.calls if c[0] == ':1.9'])
+        self.assertFalse([c for c in self.bus.calls if c[2] == 'org.a11y.atspi.Cache'])
+        with self.assertRaisesRegex(RuntimeError, 'private session'):
+            probe.live_controls({'pid': 40, 'query': {'name': '*', 'role': '*'}})
 
     @REQUIRES_DBUS
     def test_matching_shell_observation_failure_still_refuses(self):

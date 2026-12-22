@@ -3581,6 +3581,63 @@ LONG_RUNNING = ('notification_monitor', 'popup_watch', 'portal_monitor')
 
 
 
+def live_controls(query):
+    """The Settings controls that a profile names by what a screen reader hears, in the one window of process PID.
+
+    The bus says which program a process is, so no other program is contacted. Hidden pages are left out: they hold
+    thousands of controls and can't take input. What is scrolled out of view stays, so that the page can be scrolled to it.
+    """
+    import pyatspi
+    pid, wanted = query['pid'], query['query']
+    if not owned(pid):
+        raise RuntimeError('this process does not belong to the private session')
+    stack = [(node, 0, None) for node in desktop_root() if node is not None and _runs_in(node, pid)]
+    rows, anchors, visited = [], [], 0
+    while stack:
+        node, depth, viewport = stack.pop()
+        visited += 1
+        if visited > 6000:
+            raise RuntimeError('private accessibility tree exceeded the bounded scan')
+        try:
+            states = node.getState()
+            if depth and not states.contains(pyatspi.STATE_VISIBLE):
+                continue
+            name, role = node.name, node.getRoleName()
+            if role == 'scroll pane':
+                bounds = list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS))
+                if viewport:
+                    x, y = max(viewport[0], bounds[0]), max(viewport[1], bounds[1])
+                    right = min(viewport[0] + viewport[2], bounds[0] + bounds[2])
+                    bottom = min(viewport[1] + viewport[3], bounds[1] + bounds[3])
+                    bounds = [x, y, max(0, right - x), max(0, bottom - y)]
+                viewport = bounds
+            if wanted.get('label') == name and role == 'label':
+                anchors.append(list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)))
+            if fnmatch.fnmatchcase(name, wanted['name']) and fnmatch.fnmatchcase(normalize_role(role), normalize_role(wanted['role'])):
+                rows.append({'pid': pid, 'name': name, 'role': role, 'rect': list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)),
+                             'viewport': viewport, 'enabled': states.contains(pyatspi.STATE_ENABLED),
+                             'checked': states.contains(pyatspi.STATE_CHECKED), 'focused': states.contains(pyatspi.STATE_FOCUSED)})
+            if depth < 30:
+                stack.extend((child, depth + 1, viewport) for child in node if child is not None)
+        except NotImplementedError as error:
+            if unanswered(error):
+                raise
+    if wanted.get('label'):
+        if len(anchors) > 1:
+            raise RuntimeError('ambiguous Settings row label')
+        rows = [row for row in rows if any(row['rect'][0] >= x + width and row['rect'][1] <= y + height / 2 < row['rect'][1] + row['rect'][3]
+                                           for x, y, width, height in anchors)]
+    return rows
+
+
+def _runs_in(node, pid):
+    """The program behind NODE is process PID, as the bus knows it. A program that has just ended is not."""
+    try:
+        return node.get_process_id() == pid
+    except NotImplementedError:
+        return False
+
+
 def main():
     global PROCESS_STARTED
     request = json.loads(sys.argv[1])
@@ -3596,7 +3653,7 @@ def main():
                     'notification_monitor': notification_monitor, 'notification_read': notification_read,
                     'popup_watch': popup_watch, 'portal_monitor': portal_monitor, 'server_pid': server_pid,
                     'shell_state': shell_state, 'compositor_windows': compositor_windows_probe,
-                    'clear_screen': clear_screen}[request['probe']]
+                    'clear_screen': clear_screen, 'live_controls': live_controls}[request['probe']]
         print(json.dumps({'ok': True, 'result': function(request['query'])}))
     except Exception as error:
         print(json.dumps({'ok': False, 'error': type(error).__name__ + ': ' + str(error)}))
