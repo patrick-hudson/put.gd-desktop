@@ -169,6 +169,31 @@ class Cleanup(unittest.TestCase):
                     path.unlink()
                 self.assertIsNone(self.bystander.poll())
 
+    def test_a_command_that_starts_while_the_job_is_being_stopped_is_stopped_too(self):
+        said = self.script('''
+            job, append = guard.Job('t', 1, 1, 60, output, 1), guard.append
+            def stopped_meanwhile(*row):
+                job.reason = 'too late'  # the watcher has looked for processes already and won't again
+                append(*row)
+            guard.append = stopped_meanwhile
+            try:
+                with job:
+                    job.run(['sleep', '8'])
+            except guard.CouldntRun as error:
+                print(error, time.monotonic() - job._deadline + 60 < 5)
+        ''').communicate(timeout=30)[0]
+        self.assertEqual(said.strip(), 'too late True')
+
+    def test_a_cleanup_command_that_cannot_start_does_not_block_the_rest(self):
+        said = self.script('''
+            with guard.job('t', 1, 1, 60, output, 1) as job:
+                job.at_end(['touch', sys.argv[1] + '/cleaned'])
+                job.at_end(['/no/such/command'])
+            print(guard.records())
+        ''').communicate(timeout=30)[0]
+        self.assertEqual(said.strip(), '[]')
+        self.assertTrue((self.state / 'cleaned').exists())
+
     def test_a_reused_pid_is_not_the_job(self):
         with mock.patch.object(guard, 'STATE', self.state):
             guard.append('x', 'pids', [self.bystander.pid, '1'])
