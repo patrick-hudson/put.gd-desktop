@@ -846,6 +846,41 @@ def spot_in(program, name, seconds=60):
     return dict(x=x, y=y, width=seen['monitors'][0]['rect'][2], height=seen['monitors'][0]['rect'][3])
 
 
+def updater_rows():
+    """What Ubuntu's Software Updater lists: every row's name, whether it is ticked, and its height on the screen.
+
+    WHOLE says that the list is unfolded and no row is above or below what the window shows of it."""
+    opened = windows_of('update-manager')       # turns accessibility on
+    from gi.repository import Atspi
+    seen = lab_witness('Windows')
+    placed = [w for w in seen['windows'] if w['title'] == 'Software Updater' and not w['minimized']]
+    if len(opened) != 1 or len(placed) != 1:
+        raise CannotLook('Software Updater has %d windows' % len(placed))
+    place = lambda item: item.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+    waiting, rows, view, showing = [opened[0]], [], None, False
+    while waiting:
+        item = waiting.pop(0)
+        if item is None:
+            continue
+        children = [item.get_child_at_index(i) for i in range(item.get_child_count())]
+        if item.get_role_name() == 'table cell':
+            if len(children) == 3 and all(child is not None for child in children):
+                box, area = children[0], place(children[0])
+                rows.append(dict(name=children[2].get_name(), ticked=box.get_state_set().contains(Atspi.StateType.CHECKED),
+                                 y=placed[0]['frame'][1] + area.y + area.height // 2,
+                                 top=area.y, bottom=area.y + area.height))
+            continue
+        if item.get_role_name() in ('table', 'tree table') and view is None:
+            view, showing = place(item.get_parent()), item.get_state_set().contains(Atspi.StateType.SHOWING)     # not when folded away
+        waiting[:0] = children
+    if not rows or view is None:
+        raise CannotLook('Software Updater shows no list')
+    screen = seen['monitors'][0]['rect']
+    return dict(rows=rows, whole=showing and view.y <= rows[0]['top'] and rows[-1]['bottom'] <= view.y + view.height,
+                left=placed[0]['frame'][0] + view.x,
+                width=screen[2], height=screen[3])
+
+
 def packagekit(action):
     """PackageKit, the back end of the desktops' software programs: refresh, updates, update or install (putgd alone)."""
     import gi
@@ -998,7 +1033,7 @@ def close_window(title, appears=0):
 
 
 COMMANDS = dict(upload=upload, newest=newest, clipboard=clipboard, remains=remains, freeze=freeze, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
-                menu_spot=menu_spot, spot=spot, spot_in=spot_in, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
+                menu_spot=menu_spot, spot=spot, spot_in=spot_in, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, updater_rows=updater_rows, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,

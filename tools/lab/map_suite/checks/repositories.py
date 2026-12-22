@@ -8,7 +8,7 @@ from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, check_now, in_repository, install_file, installed, letters, manager, packaged,
                                      ready_to_use, refresh, start, with_companion)
 from tools.lab.map_suite.checks.packages import lost_choice, lost_row, remove, repository_upgrade
-from tools.lab.map_suite.guest import LAB_PASSWORD, guest_check
+from tools.lab.map_suite.guest import guest_check
 
 
 def offered(g):
@@ -223,28 +223,80 @@ def packagekit(g, action):
     return said['result']
 
 
+def packages_there(g):
+    """package -> version, of everything the package manager has. The keys dnf counts as packages are left out."""
+    query = "dpkg-query -W -f='${binary:Package} ${Version} ${db:Status-Status}\\n'" if g.package == 'deb' else \
+            "rpm -qa --qf '%{NAME}.%{ARCH} %{VERSION}-%{RELEASE}\\n' | grep -v '^gpg-pubkey'"
+    return dict(line.split(' ', 1) for line in g.ssh(query).splitlines())
+
+
+def not_installed(g):
+    """As if the updater had installed nothing: the older put.gd is back."""
+    file = g.home + '/map-check/' + g.artifact(g.earlier(g.channel)).name
+    g.root(('dpkg -i "%s"' if g.package == 'deb' else 'rpm -U --oldpackage "%s"') % file)
+
+
+def another_changed(g):
+    """As if the updater had taken another package away as well."""
+    g.root('dpkg --remove --force-depends less' if g.package == 'deb' else 'rpm -e --nodeps less')
+
+
+def updater_list(g, picture):
+    """Software Updater's list, all of it on the screen: the rows, and a picture of them."""
+    g.frame(picture)
+    seen = g.ask('updater_rows')
+    g.keep(picture, seen)
+    g.expect_lab(seen['whole'], 'the list of updates is longer than the window')
+    return seen
+
+
+def untick(g, seen, row):
+    """Click the box of a ticked row, where the picture shows it, and return the list once the tick is gone."""
+    line = g.screen().crop((seen['left'], row['y'], seen['left'] + 120, row['y'] + 1))
+    box = [x for x in range(line.width) if line.getpixel((x, 0))[0] > 200 and line.getpixel((x, 0))[2] < 70]    # Ubuntu's orange
+    box = [x for x in box if x - box[0] < 16]       # the row's own icon may have the colour too
+    g.expect_lab(len(box) > 5, 'the picture shows no tick at ' + row['name'])
+    g.click_at(seen['left'] + (box[0] + box[-1]) // 2, row['y'], seen['width'], seen['height'])
+    end = time.monotonic() + 90         # it first fetches the list of changes of the row, and shows nothing new until then
+    while time.monotonic() < end:
+        time.sleep(3)
+        now = g.ask('updater_rows')
+        if not any(other['ticked'] for other in now['rows'] if other['y'] == row['y']):
+            break
+    return now
+
+
 def with_update_manager(g):
-    """Ubuntu's Software Updater, used by hand: it selects put.gd alone because every other update is held back."""
+    """Ubuntu's Software Updater, used by hand. put.gd is the only package ticked when Install Now is clicked, and Ubuntu asks for no
+    password then. It does ask when old kernels are to be removed too. No password is typed here: a prompt is cancelled."""
     g.root("apt-mark hold $(apt list --upgradable 2>/dev/null | sed -n 's,/.*,,p' | grep -vx putgd) >/dev/null")
     g.ask('open', line='update-manager --no-update')
     g.ask('press_in', timeout=150, program='update-manager', name='Details of updates')
     time.sleep(4)
-    shown = g.ask('shown', program='update-manager')
-    g.frame('updater')
-    g.keep('shown', shown)
-    g.expect('put.gd' in shown, "the desktop's updater does not list put.gd")
-    g.ask('press_in', program='update-manager', name='Install Now')
-    time.sleep(8)
-    if installed(g) != packaged(g.tag) and 'Authentication' in g.read('password'):
-        for letter in LAB_PASSWORD:
-            g.key({'-': 'minus'}.get(letter, letter))
-        g.key('ret')
+    g.key('meta_l', 'up')       # as large as the screen, so that the whole list is there
+    time.sleep(3)
+    seen = updater_list(g, 'updater')
+    g.expect('put.gd' in [row['name'] for row in seen['rows']], "the desktop's updater does not list put.gd")
+    for _ in seen['rows']:      # it also ticks old kernels that it would remove; a click on the group's box clears all of them
+        more = [row for row in seen['rows'] if row['ticked'] and row['name'] not in ('Other updates', 'put.gd')]
+        if not more:
+            break
+        seen = untick(g, seen, more[0])
+    seen = updater_list(g, 'only-put-gd')
+    ticked = [row['name'] for row in seen['rows'] if row['ticked']]
+    # the group is marked because one of its rows is
+    g.expect_lab(ticked == ['Other updates', 'put.gd'], 'Software Updater has more than put.gd ticked: ' + ', '.join(ticked))
+    place = g.ask('spot_in', program='update-manager', name='Install Now')
+    g.click_at(place['x'], place['y'], place['width'], place['height'])
     end = time.monotonic() + 300
     while installed(g) != packaged(g.tag) and time.monotonic() < end:
-        time.sleep(3)
+        time.sleep(5)
+        if time.monotonic() > end - 280 and 'Authentication' in g.read('waiting'):
+            g.key('esc')
+            g.expect(False, 'Software Updater asks for a password before it updates put.gd')
     time.sleep(6)
     g.frame('installed')
-    return 'Software Updater'
+    return 'Software Updater, with only put.gd ticked and without a password,'
 
 
 def with_gnome_software(g):
@@ -301,21 +353,29 @@ def with_packagekit(g):
     return CENTRES[g.desktop][0].split()[0] + ', through its back end PackageKit,'
 
 
-@guest_check('update.desktop-updater', packages=NATIVE, desktops=tuple(CENTRES), timeout=1800, red=no_repository)
+@guest_check('update.desktop-updater', packages=NATIVE, desktops=tuple(CENTRES), timeout=1800,
+             red=(no_repository, not_installed, another_changed))
 def desktop_updater(g):
     old = g.earlier(g.channel)
     install_file(g, old)
     offer = refresh(g)
     if offer != packaged(g.tag):
         g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
-    g.break_here()
+    g.break_here(no_repository)
     if g.broken:
         g.ssh('sudo -n apt-get update' if g.package == 'deb' else 'sudo -n dnf --refresh makecache', 300, check=False)
+    before = packages_there(g)
     updater = (with_update_manager if CENTRES[g.desktop][0] == 'update-manager' else
                with_gnome_software if g.desktop == 'fedora-gnome-wayland' else with_packagekit)(g)
+    g.break_here(not_installed, another_changed)
+    after = packages_there(g)
+    changed = {name: [before.get(name), after.get(name)] for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)}
+    g.keep('packages', dict(changed=changed, before=len(before), after=len(after)))
     g.expect(installed(g) == packaged(g.tag), 'after the update the package manager has %s' % installed(g))
+    others = [name for name in changed if name.partition('.')[0] != 'putgd']
+    g.expect(not others, 'the update changed other packages as well: ' + ', '.join(others))
     binaries(g, g.artifact())
     started = start(g)
     g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
     g.keep('update', dict(old=old, updater=updater))
-    return '%s updated put.gd, which it lists, from %s to %s.' % (updater, old[1:], g.version)
+    return '%s updated put.gd, which it lists, from %s to %s, and changed no other package.' % (updater, old[1:], g.version)
