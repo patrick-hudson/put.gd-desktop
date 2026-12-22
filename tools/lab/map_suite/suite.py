@@ -55,7 +55,7 @@ BASE = HOME / 'work/map-suite'
 VNC_PORTS = {'f44': 5901}                    # docs/lab/remote-builders.md; 5900 everywhere else
 APPIMAGE = 'x86_64.AppImage'
 NEEDS = dict(need_disk_gib=1, need_ram_gib=2, max_output_gib=1)   # of one recipe; guard.py keeps the rest free
-LOAD_WAIT = 1200         # how long a recipe waits for a busy machine to calm down
+LOAD_WAIT = 1200                             # how long a recipe waits for a busy machine to calm down
 SETUP_SECONDS = 180                          # a recipe's own limit covers neither its session's start nor its end
 PARKED = Path(__file__).with_name('parked.json')
 PYTHON = shutil.which('python3')              # before the suite puts its own first; NixOS has none in /usr/bin
@@ -306,7 +306,14 @@ class Lock:
 
     def __exit__(self, *_):
         self.done.set()
-        reply = self.ask('release', verified_clean=True)
+        self.release()
+
+    def release(self):
+        for wait in (3, 5, 10, 0):   # a process we just ended may take a moment to be gone
+            reply = self.ask('release', verified_clean=True)
+            if reply['ok'] or not reply.get('check', {}).get('left'):
+                break
+            time.sleep(wait)
         if not reply['ok']:
             left = [i['kind'] + ' ' + i['id'] for i in reply.get('check', {}).get('left', [])]
             print('desktop lock kept: %s %s' % (reply['message'], left), file=sys.stderr)
@@ -649,7 +656,7 @@ def main(argv=None):
         run = Run(args.run)
         if (run.folder / 'current.json').exists():   # its owner is gone, or it would have done this itself
             run.clear()
-            Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').ask('release', verified_clean=True)
+            Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
         return 0
     if bool(args.resume) == bool(args.tag and args.desktop):
         parser.error('give a TAG and --desktop, or --resume RUN')
