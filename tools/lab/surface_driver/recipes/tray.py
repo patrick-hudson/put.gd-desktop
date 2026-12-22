@@ -716,9 +716,8 @@ def _recent_state(ctx, identity):
     return ctx.call('operation.inspect', {'id': identity})['state']
 
 
-def _shows_window(ctx, saved, action):
+def _shows_window(ctx, saved, action, role='settings'):
     """The saved picture is what the screen shows: of a window, all of it; of a whole screen, that same window's part."""
-    role = 'trayFixture' if action == 'window' else 'settings'
     box = ctx.geometry(role)
     rect = [box[k] for k in ('x', 'y', 'width', 'height')]
     shown = seen.screen(ctx)
@@ -931,7 +930,8 @@ def edit_file(ctx):
         ctx.wait(chooser, 'real tray input opened the image chooser')
         ctx.break_here()
         ctx.expect(chooser(), 'the image chooser stays open')
-        _focus(ctx, 'fileDialog')
+        # A desktop whose chooser window has a title to find it by names that window in its profile.
+        _focus(ctx, 'trayEditChooser' if 'trayEditChooser' in ctx.profile.get('windows', {}) else 'fileDialog')
         focused = True
         _frame(ctx, 'after')
     finally:
@@ -959,6 +959,9 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
             checks=() if menu_open or not shortcut else ('hypr.hotkeys', 'capture.all-then-edit')
             if action in ('window', 'desktop') else ('hypr.hotkeys',))
     def action_recipe(ctx):
+        # The moving test picture covers a bar that has the tray, so the menu captures put.gd's own window.
+        role = 'trayFixture' if action == 'window' and (
+            shortcut or _profile(ctx).get('pixels', {}).get('edge') != 'top') else 'settings'
         with _local(ctx, desktop_menu=not shortcut):
             if shortcut:
                 diagnostics = ctx.call('ui.snapshot')['diagnostics']
@@ -978,8 +981,9 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                                     ') and omits binding: ' + action, 670)
                 ctx.expect(binding.get('bound'), 'test shortcut bound: ' + action)
             if action == 'window':
-                ctx.fixture('selector-desktop').command('freeze')
-                _focus(ctx, 'trayFixture')
+                if role == 'trayFixture':
+                    ctx.fixture('selector-desktop').command('freeze')
+                _focus(ctx, role)
             if action == 'clipboard':
                 _clipboard(ctx)
             previous = {o['id'] for o in _recent(ctx)}
@@ -1001,10 +1005,15 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                 ctx._tray = operation['id'], [], False
                 ctx.break_here()
                 name = 'Recording region' if action == 'record' else 'Capture region'
-                ctx.wait(lambda: _recent_state(ctx, operation['id']) not in TERMINAL
-                         and any((n.get('rect') or [0, 0, 0, 0])[2] > 0 for n in ctx.accessible(
-                             {'owned': True, 'name': name, 'visible': True, 'showing': True})),
-                         'the selector is on the screen', timeout=8)
+                try:
+                    ctx.wait(lambda: _recent_state(ctx, operation['id']) not in TERMINAL
+                             and any((n.get('rect') or [0, 0, 0, 0])[2] > 0 for n in ctx.accessible(
+                                 {'owned': True, 'name': name, 'visible': True, 'showing': True})),
+                             'the selector is on the screen', timeout=8)
+                except RecipeFailed:
+                    ctx.note('selector: ' + _recent_state(ctx, operation['id']) + ' ' + json.dumps(
+                        [{k: n.get(k) for k in ('role', 'visible', 'showing', 'rect', 'pid')} for n in ctx.accessible({'name': name})]))
+                    raise
                 # If targeting is refused, fixture teardown owns selector
                 # cleanup; never retry keyboard input through a failed guard.
                 _focus(ctx, 'recsel' if action == 'record' else 'region')
@@ -1028,7 +1037,7 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                     ctx.expect(_shell(ctx, 'cat -- ' + shlex.quote(paths[0])) == ctx.fixture('events.clipboard').text,
                                'the saved file holds the text that was copied')
                 else:
-                    _shows_window(ctx, seen.picture(ctx, paths[0]), action)
+                    _shows_window(ctx, seen.picture(ctx, paths[0]), action, role)
     action_recipe.__name__ = interaction.replace('.', '_').replace('-', '_')
     return action_recipe
 

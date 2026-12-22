@@ -1,7 +1,7 @@
 {
   "windows": {
     "editorColour": {
-      "title": "^Custom color \u2014 put\\.gd$"
+      "title": "^Custom color — put\\.gd$"
     },
     "editorSavedMenu": {
       "title": ".*",
@@ -9,7 +9,10 @@
       "popup": true
     },
     "editorDiscard": {
-      "title": "^Discard edits \u2014 put\\.gd$"
+      "title": "^Discard edits — put\\.gd$"
+    },
+    "trayEditChooser": {
+      "title": "^Edit an image file"
     }
   },
   "control_names": {
