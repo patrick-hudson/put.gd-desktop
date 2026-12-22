@@ -688,7 +688,7 @@ class DriverContext(Context):
         self._guard(point=self._global_point(x,y,head))
         self.target.pointer(x,y,w,h,head=head)
 
-    def drag(self,start,end,button='left',steps=12,head=None,*,require_resize=False):
+    def drag(self,start,end,button='left',steps=12,head=None,*,require_resize=False,cancel=None):
         if steps < 1:
             raise ValueError('drag steps must be positive')
         head = self._input_head if head is None else head
@@ -711,9 +711,24 @@ class DriverContext(Context):
                 self._press(*start,w,h,button,head)
                 self._drag_motion(start,end,w,h,button,head,steps,unmanaged,require_resize,
                                   resize_before,resize_target,last)
+                if cancel:
+                    self._cancel_drag(end,w,h,head,cancel)
             finally:
                 if self._press_open or not self.target.physical:
                     self._release_pointer(last[0],w,h,button,head)
+
+    def _cancel_drag(self,point,w,h,head,how):
+        """While the button is still down: the key HOW, or the right button."""
+        time.sleep(.2)
+        self._guard(holding=True)
+        with input_release(self.review, label='what cancels a drag'):
+            if how == 'right':
+                self.target.pointer(*point,w,h,True,'right',head)
+                time.sleep(.05)
+                self.target.pointer(*point,w,h,False,'right',head)
+            else:
+                self.target.key(qcodes(how))
+        time.sleep(.2)
 
     def _drag_motion(self,start,end,w,h,button,head,steps,unmanaged,require_resize,resize_before,resize_target,last):
         """The motion while the button is down, in a frame of its own.

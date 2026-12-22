@@ -243,6 +243,25 @@ class Hygiene(unittest.TestCase):
                     target.probe('geometry',{},'def geometry(query):return {}')
                 process.assert_not_called()
 
+    def test_what_cancels_a_drag_is_pressed_at_its_end_while_the_button_is_down(self):
+        for how, wanted in (('right', [((90, 90), True, 'right'), ((90, 90), False, 'right')]), ('Esc', ['esc'])):
+            with self.subTest(how), tempfile.TemporaryDirectory() as td:
+                class Input:
+                    physical = None
+                    def pointer(self, x, y, w, h, down=None, button='left', head=0):
+                        if down is not None:
+                            events.append(((x, y), down, button))
+                    def key(self, codes):
+                        events.extend(codes)
+                events = []
+                ctx = DriverContext(Input(), dict(desktop='test', host='boat', placement='boat', package='deb', destination='local'),
+                                    {}, td, td)
+                ctx._dimensions = lambda head: (100, 100)
+                ctx._guard = lambda **query: {'backend': 'x11'}
+                ctx.frame = lambda *args: None
+                ctx.drag((10, 10), (90, 90), steps=4, cancel=how)
+                self.assertEqual(events, [((10, 10), True, 'left'), *wanted, ((90, 90), False, 'left')])
+
     def test_mid_drag_failure_releases_at_last_reached_position(self):
         with tempfile.TemporaryDirectory() as td:
             class Input:
