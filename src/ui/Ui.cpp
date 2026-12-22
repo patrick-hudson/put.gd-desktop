@@ -2708,10 +2708,10 @@ void makeExpander(QToolButton* button) {
     Q_UNUSED(factory);
     button->setCheckable(true);
     button->setProperty("uiExpander", true);
-    // A name set earlier can have made Qt keep its own interface for this button.
-    if (QAccessible::isActive())
-        if (auto* kept = QAccessible::queryAccessibleInterface(button); kept && !dynamic_cast<AccessibleExpander*>(kept))
-            QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(kept));
+    // A name set earlier can have made Qt keep its own interface for this button; Qt 6.4 does so even while no
+    // screen reader is running.
+    if (auto* kept = QAccessible::queryAccessibleInterface(button); kept && !dynamic_cast<AccessibleExpander*>(kept))
+        QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(kept));
     QObject::connect(button, &QToolButton::toggled, button, [button] {
         QAccessible::State changed;
         changed.expanded = true;
