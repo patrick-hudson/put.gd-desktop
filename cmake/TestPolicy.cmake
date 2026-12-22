@@ -76,3 +76,8 @@ endforeach()
 if(TEST export_av_sync_contract)
   set_tests_properties(export_av_sync_contract PROPERTIES RESOURCE_GROUPS "cpu:2")
 endif()
+# Alone it keeps 3.1 cores busy on four (2026-12-22), and the helper gets 16 s to read its 4K page. With the whole
+# pool it no longer shares the runner with the other CPU-bound tests, which made the helper stop early (#1718).
+if(TEST ocr_confinement_integration)
+  set_tests_properties(ocr_confinement_integration PROPERTIES RESOURCE_GROUPS "cpu:3")
+endif()
