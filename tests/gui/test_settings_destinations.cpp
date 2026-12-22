@@ -4,6 +4,7 @@
 #include "app/DestinationStatus.h"
 #include "core/DestinationCheck.h"
 #include "storage/sftp/SftpProvider.h"
+#include "storage/dav/DavCommon.h"
 #include "storage/gcs/GcsProvider.h"
 #include "storage/gdrive/GDriveProvider.h"
 #include "storage/dropbox/DropboxProvider.h"
@@ -128,6 +129,18 @@ private slots:
   auto* kind=window.findChild<QComboBox*>("storageProvider");auto* footer=window.findChild<QLabel*>("settingsStatus");const int before=kind->currentIndex();
   const int b2=kind->findData("backblaze-b2");QVERIFY(b2>=0);kind->setCurrentIndex(b2);PUTGD_TRY_VERIFY(!footer->property("errorCode").toString().isEmpty());
   kind->setCurrentIndex(before);PUTGD_TRY_COMPARE(footer->text(),QString());QCOMPARE(footer->property("errorCode").toString(),QString());
+ }
+ // The same for the message beside a WebDAV field.
+ void refusalBesideAWebdavFieldGoesWithTheSavedValue(){
+  QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);SettingsService service(dir.filePath("config.json"),[&](auto provider,auto value){return provider==dav::webdavId?dav::validateSettings(provider,value):s3.validateSettings(value);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* kind=window.findChild<QComboBox*>("storageProvider");kind->setCurrentIndex(kind->findData(dav::webdavId));
+  auto* address=window.findChild<QLineEdit*>("webdavAddress");auto* problem=window.findChild<QLabel*>("davProblem_address");QVERIFY(address&&problem);
+  const auto type=[&](const QString& text){address->setFocus();address->setText(text);emit address->editingFinished();};
+  const QString good="https://dav.example.com/uploads/";
+  type(good);PUTGD_TRY_COMPARE(service.document()["profiles"].toArray()[0].toObject()["settings"].toObject()["address"].toString(),good);
+  type("http://dav.example.com/uploads/");PUTGD_TRY_VERIFY(!problem->text().isEmpty());
+  type(good);PUTGD_TRY_COMPARE(problem->text(),QString());
  }
  // #1704: random label, bucket and refused-bucket edits, adds, removes, moves, route changes and a
  // toggle, with each save the resident sees released at a random point, transport failures and

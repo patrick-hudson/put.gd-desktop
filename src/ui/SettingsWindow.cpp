@@ -4463,7 +4463,7 @@ void SettingsWindow::drainSaves(){
   auto op=saveQueue_.takeAt(i);i=0;
   if(!meetsPreconditions(op))continue;
   const auto doc=applyOperation(acceptedDocument(),op);
-  if(doc==acceptedDocument()){operationSettled(op);continue;}
+  if(doc==acceptedDocument()){clearDavProblems(op);operationSettled(op);continue;}
   saving_=true;sending_=op;emit viewStateChanged();
   // A restored checkpoint's base with this operation as it is sent now; it replaces the base once
   // the save is accepted (#1735).
@@ -4485,6 +4485,12 @@ void SettingsWindow::settleSaveWaiters(const Error& error){
  if(saveWaiters_.isEmpty())return;
  auto waiters=std::exchange(saveWaiters_,{});
  for(auto& waiter:waiters)if(waiter)waiter(error);
+}
+// #1872: a Nextcloud or WebDAV field saved now, or back at its saved value, loses its earlier refusal; the plain
+// HTTP switch clears the addresses it was saved with. A field left out of the save because it was refused keeps its own.
+void SettingsWindow::clearDavProblems(const SaveOperation& op){
+ if(!dav_||op.id!=profileId_->text())return;
+ for(auto it=op.values.cbegin();it!=op.values.cend();++it)if(it.key().isEmpty()||it.key()=="settings"){if(op.stripped.isEmpty())dav_->showProblem({},{});}else if(it.key().startsWith("settings/")){const auto field=it.key().mid(9);dav_->showProblem(field,{});if(field=="allowInsecureHttp")for(const auto* other:{"server","address","linkBase"})dav_->showProblem(other,{});}
 }
 // What an operation's end, accepted or with nothing to send, settles beyond the accepted document.
 void SettingsWindow::operationSettled(const SaveOperation& op){
@@ -4528,9 +4534,7 @@ void SettingsWindow::saveAnswered(SaveOperation op,const Result& result,const QJ
  if(!settings_.document()["profiles"].toArray().isEmpty())initialProfile_=false;
  if(op.kind==SaveOperation::Kind::Fields){
   notSaved_.remove(op.id+"|*");
-  // #1872: a Nextcloud or WebDAV field saved now loses its earlier refusal; the plain HTTP switch
-  // saved clears the addresses it was saved with.
-  if(dav_&&op.id==profileId_->text())for(auto it=op.values.cbegin();it!=op.values.cend();++it)if(it.key().isEmpty()||it.key()=="settings")dav_->showProblem({},{});else if(it.key().startsWith("settings/")){const auto field=it.key().mid(9);dav_->showProblem(field,{});if(field=="allowInsecureHttp")for(const auto* other:{"server","address","linkBase"})dav_->showProblem(other,{});}
+  clearDavProblems(op);
   // Saved: what comes next for it is an edit, and a removal waiting on this add may go.
   for(auto& queuedOp:saveQueue_)if(queuedOp.key==op.key||(queuedOp.kind==SaveOperation::Kind::Remove&&queuedOp.id==op.id))queuedOp.adding=false;
   // Routes to it that the form holds and that waited for nothing go now.
