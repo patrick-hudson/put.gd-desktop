@@ -12,7 +12,7 @@ def hidden_entry(g):
     g.ssh('printf "Hidden=true\\n" >> "$HOME/.config/autostart/putgd.desktop"')
 
 
-@guest_check('lifecycle.login', packages=EVERY, red=hidden_entry)
+@guest_check('lifecycle.login', packages=EVERY, red=hidden_entry, interactions=('event.autostart-login',))
 def login(g):
     ready_to_use(g)
     start(g)
@@ -21,9 +21,12 @@ def login(g):
     g.expect(entry.get('X-putgd-Managed') == script.get('X-putgd-Managed') == 'true', 'the start-up files are not marked as managed')
     names = [k for k in entry if k.startswith('X-putgd-') and k != 'X-putgd-Managed' and k in script]
     g.expect(names and all(entry[k] == script[k] for k in names), 'the start-up entry and its script do not belong together')
-    g.expect('--background' in entry['Exec'] and '/bin/sh' in entry['Exec'], 'the start-up entry does not start put.gd in the background')
+    command = entry.get('Exec', '')
+    g.expect('--background' in command and '/bin/sh' in command, 'the start-up entry does not start put.gd in the background')
+    g.ask('quit')
     g.break_here()
-    g.reboot()
+    left = g.sign_in_again()
+    g.expect_lab(not left, 'put.gd ran between the two sessions')
     running = g.ask('processes', wait=30)
     g.keep('login', dict(startup=made, processes=running))
     g.expect(running, 'put.gd did not start at login')
@@ -34,52 +37,70 @@ def login(g):
     g.expect('--background' in main['arguments'], 'put.gd did not start in the background')
     g.expect(said['build']['version'] == g.version, 'put.gd says it is %s' % said['build']['version'])
     g.frame('after-login')
-    return 'After a real restart and login the installed put.gd %s was running in the background.' % g.version
+    return 'After logging out and in again the installed put.gd %s was running in the background.' % g.version
 
 
-def comes_back(g):
-    """Something in the session starts put.gd again whenever it ends."""
-    g.ssh("systemd-run --user --quiet --collect --unit=map-again sh -c 'while [ -S \"$XDG_RUNTIME_DIR/putgd/session.sock\" ]; do sleep .2; done; "
-          "exec \"%s\" --background'" % program(g))
+def hangs(g):
+    """put.gd hangs, so a click on Quit does nothing."""
+    g.expect_lab(g.ask('freeze'), 'put.gd was not running')
 
 
-@guest_check('lifecycle.quit', packages=EVERY, red=comes_back)
+def choose_in_tray(g, words):
+    """Open put.gd's menu in the desktop's bar and choose an entry, both with the mouse."""
+    if 'gnome' not in g.desktop:
+        g.blocked('no way yet to find the tray icon on this desktop')
+    icon = next((spot for spot in g.ask('panel_spots') if spot['words'].startswith('put.gd')), None)
+    g.expect(icon, 'there is no icon of put.gd in the top bar')
+    g.click_at(icon['x'], icon['y'], icon['width'], icon['height'])
+    time.sleep(1.5)
+    g.frame('menu')
+    row = g.ask('menu_spot', words=words, x=icon['x'])
+    g.click_at(row['x'], row['y'], row['width'], row['height'])
+
+
+@guest_check('lifecycle.quit', packages=EVERY, red=hangs, interactions=('tray.menu-quit',))
 def quit_from_the_tray(g):
     ready_to_use(g)
     start(g)
     g.ask('seed', timeout=180)
     g.ask('call', method='ui.show', params={'view': 'history'})
-    before = g.ask('processes')
-    g.expect_lab(len(before) >= 2, 'only one process of put.gd was running')
-    g.frame('before')
+    before = g.ask('remains')
+    g.expect_lab(len(g.ask('processes')) >= 2, 'only one process of put.gd was running')
     g.break_here()
-    g.ask('tray', label='Quit put.gd')
-    after = g.ask('processes', gone=20)
+    choose_in_tray(g, 'Quit put.gd')
+    end = time.monotonic() + 20
+    while (after := g.ask('remains')) and time.monotonic() < end:
+        time.sleep(1)
     if not after:
         time.sleep(4)
-        after = g.ask('processes')
+        after = g.ask('remains')
     g.keep('quit', dict(before=before, after=after))
-    g.expect(not after, 'after Quit this still runs: ' + ', '.join(sorted({p['program'].rpartition('/')[2] for p in after})))
-    return 'Quit in the tray menu ended put.gd and its %d helpers.' % (len(before) - 1)
+    g.expect(not after, 'after Quit this still runs: ' + ', '.join(sorted({name.rpartition('/')[2] for name, _ in after})))
+    return 'Quit put.gd, clicked in the menu in the top bar, ended all %d processes of put.gd.' % len([1 for _, number in before if number])
 
 
 BUDGET = 40     # MiB, docs/design/memory-strategy.md
 
 
 def full(g):
-    """The resident carries a browser engine it does not need, as a wrongly linked build would."""
-    found = g.ssh("ls /usr/lib*/libwebkit*gtk-*.so.? /usr/lib/*/libwebkit*gtk-*.so.? /usr/lib*/libLLVM*.so.* /usr/lib/*/libLLVM*.so.* "
-                  "/usr/lib*/libQt6WebEngineCore.so.6 2>/dev/null || true").split()
+    """The resident carries libraries it does not need, as a wrongly linked build would: a browser engine, or in an AppImage,
+    which does not start with the system's, everything the AppImage brings for its other programs."""
+    if g.package == 'appimage':
+        found = g.ssh("cd '%s/usr/lib' && find . -maxdepth 1 -name '*.so*' -printf '%%f\\n'" % g.ask('mounts')[0]).split()
+    else:
+        found = g.ssh("ls /usr/lib*/libwebkit*gtk-*.so.? /usr/lib/*/libwebkit*gtk-*.so.? /usr/lib*/libLLVM*.so.* /usr/lib/*/libLLVM*.so.* "
+                      "/usr/lib*/libQt6WebEngineCore.so.6 2>/dev/null || true").split()
     g.expect_lab(found, 'this guest has no large library to load')
     g.ask('quit')
     start(g, environment={'LD_PRELOAD': ':'.join(found), 'LD_BIND_NOW': '1'})
+    g.ask('close_window', title='put.gd', appears=40)       # without a destination it opens Settings again
 
 
 def idle(g, settle, seconds):
-    g.ask('close_window', title='put.gd')       # the first start opens Settings
     if g.broken:        # far over the budget at once
         settle, seconds = 20, 20
     used = g.keep('memory', g.ask('memory', timeout=settle + seconds + 60, settle=settle, seconds=seconds))
+    g.frame('idle')
     g.expect(used['rss'] < BUDGET and used['pss'] < BUDGET, 'idle, it holds %.1f MiB, more than %d' % (used['rss'], BUDGET))
     return used
 
@@ -88,6 +109,7 @@ def idle(g, settle, seconds):
 def idle_memory(g):
     ready_to_use(g)
     start(g)
+    g.ask('close_window', title='put.gd', appears=40)       # put.gd opens Settings by itself at its first start
     g.break_here()
     used = idle(g, 180, 60)
     return 'Idle for 180 s, it held %.1f MiB (its own share %.1f), under %d MiB.' % (used['rss'], used['pss'], BUDGET)

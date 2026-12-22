@@ -227,6 +227,23 @@ def test_a_result_with_only_a_check_name_reaches_the_map(tmp_path):
     assert (state('failed'), state('passed')) == ('failed', 'passed')
 
 
+def test_a_result_can_prove_its_check_and_no_app_action(tmp_path):
+    path, places = tmp_path / 'run.json', {s['id']: [s['label'], []] for s in MODEL['surfaces']}
+
+    def load(*rows):
+        path.write_text(json.dumps({'schemaVersion': 2, 'checks': rows}), encoding='utf-8')
+        found = automated.load([path], MODEL)
+        run, = towers.automated_runs(surface_map.build_page_data(MODEL, [], None, '.', releases=[stable(('start.tray', 'passed'))], rows=found), places)
+        assert (run['key'], run['result']) == ('start.tray', 'passed')
+        return found[0]['interactions'], sorted(run['interactions'])
+    required = ['tray.icon-idle', 'tray.context-menu']
+    assert load(auto('passed', key='start.tray')) == (required, sorted(required))
+    assert load(auto('passed', key='start.tray', interactions=[])) == ([], [])
+    # A check of several recipes proves no action either when one of them says so.
+    parts = [auto('passed', key=STICKY, recipe=r, interactions=[]) for r in ('a.one', 'a.two')]
+    assert [r['interactions'] for r in automated.join(parts, {STICKY: ['a.one', 'a.two']})] == [[]]
+
+
 @pytest.mark.parametrize('change', [
     {'key': 'scroll.unknown'}, {'interactions': ['no.such']}, {'desktop': 'neon-kde-wayland'}, {'result': 'blocked'},
     {'build': '0a1b2c3'}, {'at': 'today'}, {'sentence': 'It failed on m74.'}, {'host': 'x'}, {'red': True}, {'scale': 100}])
@@ -432,6 +449,16 @@ return {total: document.querySelector('h1 span').textContent,
   towers: [...document.querySelectorAll('.tower')].map(t => ({passed: count(t, ['passed', 'earlier']), failed: count(t, ['failed']),
     'not-run': count(t, ['not-run']), 'couldnt-run': count(t, ['couldnt-run'])})),
   table: Object.fromEntries([...document.querySelectorAll('.feature')].map(f => [f.querySelector('strong').textContent, [...f.querySelectorAll('.cell')].map(c => c.textContent)]))}"""
+
+
+def test_a_pass_that_was_never_seen_to_fail_says_so(site, chrome):
+    chrome.open((site[0] / 'index.html').as_uri() + '#automation')
+    shown = chrome.run("""await loadCatalog();
+      return report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.key, sheet.textContent.includes('nobody has yet shown')]))""")
+    assert ['x.y', False] in shown and ['update.feeds-agree', True] in shown  # only x.y has a run with the feature broken
+    assert [STICKY, False] in shown  # it failed, so there is no pass to doubt
+    said = chrome.run("return document.querySelector('.why').textContent")
+    assert ' %d of them passed, but nobody has yet shown' % sum(doubted for _, doubted in shown) in said
 
 
 def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything_by_keyboard(site, chrome):

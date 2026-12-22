@@ -90,7 +90,7 @@
   "hypr.drag-after-hotkey": {"group": "Capture", "state": "script"},
   "hypr.menus-and-themes": {"group": "Capture", "state": "script"},
   "hypr.pixel-exact": {"group": "Capture", "state": "script"},
-  "hypr.record": {"group": "Capture", "state": "script"},
+  "hypr.record": {"group": "Capture", "state": "script", "recipes": ["hyprland.record_region", "hyprland.record_window"]},
   "hypr.rotated-monitor": {"group": "Capture", "state": "script"},
   "hypr.selector-not-in-picture": {"group": "Capture", "state": "script"},
   "recording.engine-appimage": {"group": "Recording", "state": "script"},
@@ -108,7 +108,7 @@
   "settings.theme-updates": {"group": "Settings", "state": "recipe"},
   "hypr.hotkeys": {"group": "Hotkeys", "state": "recipe"},
   "hypr.permission": {"group": "Hotkeys", "state": "recipe"},
-  "hypr.upload": {"group": "Destinations", "state": "recipe"},
+  "hypr.upload": {"group": "Destinations", "state": "recipe", "recipes": ["hyprland.upload_capture", "hyprland.upload_files"]},
   "release.link-shortener": {"group": "Destinations", "state": "recipe"},
   "release.locked-keyring": {"group": "Destinations", "state": "script"}
  },

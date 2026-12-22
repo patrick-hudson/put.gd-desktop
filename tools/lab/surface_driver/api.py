@@ -98,7 +98,7 @@ REGISTRY: list[Recipe] = []
 def recipe(*interactions: str, needs: Iterable[str] = (), destinations: Iterable[str] = ('local',),
            desktop_drawn: bool = False, timeout: float = 120.0, checks: Iterable[str] = (),
            red: Optional[Callable[['Context'], None]] = None):
-    """Register a recipe for one or more interaction ids it proves."""
+    """Register a recipe for the interaction ids it proves. With none, `checks` names what it proves instead."""
     def wrap(function):
         REGISTRY.append(Recipe(tuple(interactions), function, tuple(needs), tuple(destinations),
                                desktop_drawn, timeout, tuple(checks), red))
@@ -490,7 +490,7 @@ class Context:
 @dataclass
 class ReceiptRow:
     """One coverage entry. surface_map.py import accepts these under {"interactions": [...]}."""
-    interaction: str
+    interaction: Optional[str]            # None for a recipe that proves only its named check
     desktop: str
     package: str
     functional: str                       # FUNCTIONAL

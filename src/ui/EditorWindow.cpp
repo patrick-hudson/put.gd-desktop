@@ -514,6 +514,10 @@ void EditorWindow::syncCaptureStyle(){
  syncingStyle_=true;
  styleEnabled_->setChecked(style.enabled);
  auto id=style.presetId();if(id=="custom"&&style.sameLook(savedStyle_))id="saved";
+ // Padding has its own buttons here, so another size keeps the look's name (#2887).
+ const auto matches=[&style](CaptureStyle look){look.padding=style.padding;return look.sameLook(style);};
+ for(const auto& preset:CaptureStyle::presets())if(id=="custom"&&matches(preset.style))id=preset.id;
+ if(id=="custom"&&matches(savedStyle_))id="saved";
  // A look that is neither a preset nor the saved one (an agent's own) shows no choice.
  styleLook_->setCurrentIndex(styleLook_->findData(id));
  const int padding=CaptureStyle::paddingNames().indexOf(style.padding);
@@ -1596,13 +1600,17 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
      if(categories.contains(QLatin1String("key")))for(const auto& code:codes)run.codes.append({code.kind,code.quad.boundingRect()});
      g->lastQuickRedact_=std::move(run);}
     const auto added=created.size();
-    QStringList lines{added?putgd::strings::editor::editor_window::added_suggested_redactions(added):putgd::strings::editor::editor_window::no_matches_found_check_the()};
+    // #2880: reading or matching that stopped at its limit is said, whatever was found. Wide lines are read first, so
+    // the lines left out can be anywhere in the picture, not only at its end.
+    const bool truncated=g->text_->truncated(),partial=truncated||found.unfinished;
+    QStringList lines{added?putgd::strings::editor::editor_window::added_suggested_redactions(added):partial?putgd::strings::editor::editor_window::no_matches_in_checked_part():putgd::strings::editor::editor_window::no_matches_found_check_the()};
+    if(partial)lines<<putgd::strings::editor::editor_window::quick_redact_stopped_early();
     QJsonArray skipped;for(const int index:found.skippedPatterns){skipped.append(index);lines<<putgd::strings::editor::editor_window::pattern_skipped(index+1);}
     // The account lookup did not answer in time: the other categories ran without it (#1618).
     if(found.nameUnchecked)lines<<putgd::strings::editor::editor_window::skipped_my_username_lookup_timed_out();
     g->quickRedactResult_->setText(lines.join('\n'));Ui::role(g->quickRedactResult_,"body");
     g->documentEdited();
-    QJsonObject result{{"created",created},{"counts",counts}};if(!codeKinds.isEmpty())result["codes"]=codeKinds;if(!skipped.isEmpty())result["skippedPatterns"]=skipped;if(found.nameUnchecked)result["nameUnchecked"]=true;if(found.unfinished)result["unfinished"]=true;
+    QJsonObject result{{"created",created},{"counts",counts}};if(!codeKinds.isEmpty())result["codes"]=codeKinds;if(!skipped.isEmpty())result["skippedPatterns"]=skipped;if(found.nameUnchecked)result["nameUnchecked"]=true;if(found.unfinished)result["unfinished"]=true;if(truncated)result["truncated"]=true;
     if(done)done({},result);
    };
    (*apply)();
@@ -1612,7 +1620,7 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
   // no kind drops another's overlapping match. A later match whose words `first` took entirely is covered
   // already and is not added; one it took only part of stays, overlap and all.
   QStringList head,rest;for(const auto& category:categories)(first.contains(category)?head:rest).append(category);
-  if(head.isEmpty()||rest.isEmpty()){ui::runQuickRedact(g,candidates,categories,sources,applyFound);return;}
+  if(head.isEmpty()||rest.isEmpty()){ui::runQuickRedact(g,candidates,categories,sources,applyFound,g->quickRedactBudgetMs_);return;}
   ui::runQuickRedact(g,candidates,head,sources,[g=QPointer<EditorWindow>(g),candidates,rest,sources,applyFound](editor::quickRedact::Result before){
    if(!g)return;
    QSet<int> taken;for(const auto& match:std::as_const(before.matches))for(const int word:match.words)taken.insert(word);

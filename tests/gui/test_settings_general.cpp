@@ -9,6 +9,7 @@
 #include "ui/ViewState.h"
 #include <limits>
 #include "putgd/strings/settings.h"
+#include <QAccessible>
 #include <QDialog>
 #include <QKeyEvent>
 #include <QRadioButton>
@@ -471,6 +472,31 @@ private slots:
   edit->setText("90");QVERIFY(!edit->property("forever").toBool());
   // An emptied field is Forever again, as the choice shows it.
   edit->setText({});QVERIFY(edit->property("forever").toBool());QCOMPARE(combo->currentIndex(),0);
+ }
+ // #2855: picking a choice from an editable number list saves it at once. Qt puts the choice's words in the
+ // field first; saving those was refused, logged and left the field marked. "No limit" goes the same way.
+ void pickingAListedNumberIsNeverRefused(){
+  QTemporaryDir dir;ProviderRegistry providers;auto provider=std::make_shared<test::OpaqueProvider>();providers.add("opaque",provider);
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){return providers.validate(id,value);});QVERIFY(service.save(test::configuration(dir.path()),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  const auto pick=[&](const char* list,const char* field,int index,const QJsonValue& stored){
+   auto* combo=window.findChild<QComboBox*>(list);auto* edit=window.findChild<QLineEdit*>(field);QVERIFY(combo&&edit);
+   auto* error=window.findChild<QLabel*>(QString(list)+"Error");QVERIFY(error);
+   combo->setCurrentIndex(index);emit combo->activated(index);PUTGD_TRY_VERIFY(window.settings()->flushAutosave());
+   const auto document=service.document();const auto group=document["retention"].toObject().contains(field)?document["retention"].toObject():document["limits"].toObject();
+   QCOMPARE(group.value(field),stored);QVERIFY(!edit->property("invalid").toBool());QVERIFY2(error->text().isEmpty(),qPrintable(error->text()));
+  };
+  for(const int days:{30,90,365}){pick("historyRetentionChoice","historyRetentionDays",window.findChild<QComboBox*>("historyRetentionChoice")->findData(QString::number(days)),days);if(QTest::currentTestFailed())return;}
+  pick("maxFileBytesChoice","maxFileBytes",1,QJsonValue::Null);
+ }
+ // #2862: a text label with a name of its own is read as that name, never as its text.
+ void statusLinesAreReadAloudAsTheirText(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  for(const auto* name:{"updateStatus","updateInstallStatus","uncleanExit","logSummary"}){
+   auto* label=window.findChild<QLabel*>(name);QVERIFY2(label,name);label->setText("What the line says");
+   auto* spoken=QAccessible::queryAccessibleInterface(label);QVERIFY2(spoken,name);QCOMPARE(spoken->text(QAccessible::Name),QString("What the line says"));
+  }
  }
  // #158: a diagnostics package (logs and history) is uploaded only when Upload is
  // ticked for that save; the box never starts ticked, so a plain Save stays local.

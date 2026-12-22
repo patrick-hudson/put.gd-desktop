@@ -32,14 +32,34 @@ logs of each check stay on the machine, under `~/work/map-suite/schedule/runs/`,
   service runs at any other hour. A running round looks every 30 seconds and makes way.
 - The other builders can't see when Tier 1 has ended, so from 12:00 to 18:00 UTC only d69 runs checks.
 - A worker holds the desktop lock for turns of about 8 minutes, or longer when one check takes longer.
-  Then the desktop is free for 90 seconds, and whoever takes it is waited for, up to 30 minutes
-  (`--wait`). After that the machine is skipped.
+  Then the desktop is free for 90 seconds. If somebody takes it, that machine waits for as long as the
+  round's hours last and then goes on where it stopped. The other machines don't wait for it.
+  `--wait MINUTES` sets a shorter limit, after which the machine is skipped.
 - On Fedora's GNOME desktop only checks that don't need a window's place can run, because GNOME doesn't tell
   programs where a window is. `tools/lab/map_suite/parked.json` lists them. The others need a virtual
   machine, which a round doesn't start.
 - A round that breaks off is carried on by the next `run`, without repeating finished checks.
 - After two rounds in a row without one real result, a machine is switched off, and the summary says so
-  once. `round.py on MACHINE` uses it again.
+  once. `round.py on MACHINE` uses it again. A round in which somebody else had the desktop doesn't count.
+
+## Checks in a virtual machine
+
+No lab machine has Ubuntu's GNOME or Budgie as its desktop. `--guest` runs the same checks in a virtual
+machine of that desktop, on any builder with its image. A round doesn't do this; start it by hand on the
+builder:
+
+```sh
+python3 tools/lab/map_suite/suite.py run TAG --desktop ubuntu-gnome-wayland --guest --recipes 'text.*'
+```
+
+- The builder lists its images in `~/work/map-suite/guests.json`: `desktop`, `profile`, `golden` (the image)
+  and `knownHosts` (its public host key). Each run makes its own login key and removes it at the end.
+- The desktop's own package is installed: deb on Ubuntu, rpm on Fedora.
+- One virtual machine serves all checks of a run and takes about five minutes to prepare. It needs 4 GB of
+  memory and 2 CPUs, and one runs per builder.
+- After a check that didn't pass, the virtual machine goes back to its state after setup. If it dies, only
+  the check it was running is lost.
+- The run prints the VNC display of its screen. `suite.py`'s `--resume` carries on a run that stopped.
 
 ## Pause and stop
 
@@ -70,6 +90,8 @@ python3 tools/lab/map_suite/round.py publish --really    # one record for everyt
   run `round.py publishing-on`.
 - A result that names a check or control the map doesn't have is left out. The command and the round's
   summary say how many were.
+- The map is drawn with the newest published nightly's code. A result that this nightly would refuse waits on
+  the publishing machine, the command says how many do, and it goes out once a newer nightly accepts it.
 - After a network error the batch is kept, and the next `publish` sends it.
 - `run --publish` does the same after a round.
 

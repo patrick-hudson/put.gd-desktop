@@ -18,7 +18,10 @@ import datetime as dt
 import fnmatch
 import functools
 import importlib
+import inspect
+import io
 import json
+import os
 from pathlib import Path
 import pkgutil
 import re
@@ -27,6 +30,7 @@ import socket
 import subprocess
 import sys
 import time
+import traceback
 import urllib.request
 import uuid
 
@@ -35,7 +39,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import lab, nightly_desktops as nightly  # noqa: E402
 from tools.lab.map_suite import guard, login, results  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc, version  # noqa: E402
 from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
 DISK_GIB, MEMORY_MIB = 18, 4096    # what one guest may still use on the builder, which is not ours alone
@@ -50,6 +54,8 @@ ASSETS = {
     'fedora-gnome-wayland': {'rpm': 'fedora44-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
     'fedora-budgie-wayland': {'rpm': 'fedora45-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
     'aurora-kde-wayland': {'appimage': 'x86_64.AppImage'},
+    # The flake has no file of its own: the AppImage's release names the commit.
+    'nixos-hyprland-wayland': {'appimage': 'x86_64.AppImage', 'nix': 'x86_64.AppImage'},
     'omarchy-hyprland-wayland': {'arch': 'archlinux-x86_64.pkg.tar.zst', 'appimage': 'x86_64.AppImage'},
 }
 CHECKS = {}
@@ -59,8 +65,10 @@ class Failed(Exception):
     """An outcome that was seen and is wrong."""
 
 
-def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title=''):
+def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title='', interactions=()):
     """Register a check. It gets `g`, and its return value is the sentence of a pass.
+
+    `interactions` are the app actions (ids of the map's model.json) that a pass shows as well. The map adds none by itself.
 
     red(g) breaks the real thing where the check calls g.break_here(); it touches neither what the check
     looks at nor what it expects. needs(tag) says why this build can not be checked, or None.
@@ -69,7 +77,7 @@ def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=N
         if name in CHECKS:
             raise ValueError('two checks are named ' + name)
         CHECKS[name] = argparse.Namespace(name=name, run=function, packages=packages, desktops=desktops, timeout=timeout,
-                                          red=red, needs=needs)
+                                          red=red, needs=needs, interactions=list(interactions), code=version(inspect.getsourcefile(function)))
         return function
     return register
 
@@ -155,6 +163,8 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
             reply = json.loads(output.strip().splitlines()[-1])
         except (IndexError, ValueError):
             raise CouldntRun('looking inside the guest gave no answer') from None
+        if reply.get('by') == self.version:     # this build itself ended its work badly; an older one is only the way there
+            raise Failed(reply['error'])
         if 'error' in reply:
             raise CouldntRun(reply['error'])
         return reply['result']
@@ -164,13 +174,89 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         lab.command(lab.scp_connection(self.run)[0] + [str(path), lab.scp_connection(self.run)[1] + 'map-check/' + name], timeout=300)
         return '$HOME/map-check/' + name
 
-    def frame(self, name):
-        """A picture of the whole desktop, kept as evidence."""
+    def click(self, title, name, **more):
+        """A real mouse click on a control of put.gd's window TITLE."""
+        place = self.ask('spot', title=title, name=name, **more)
+        self.click_at(place['x'], place['y'], place['width'], place['height'])
+
+    def click_at(self, *place):
+        for down in (None, True, False):
+            lab.pointer(self.run, *place, down=down)
+            time.sleep(.15)
+
+    def key(self, *names):
+        lab.key(self.run, list(names))
+
+    def scroll_to(self, title, name, **more):
+        """Turn the mouse wheel over put.gd's window until this control is in sight."""
+        for _ in range(25):
+            try:
+                return self.ask('spot', title=title, name=name, seconds=2, **more)
+            except CouldntRun:
+                place = self.screen().size
+                lab.pointer(self.run, place[0] * 6 // 10, place[1] // 2, *place)
+                for down in (True, False) * 2:
+                    lab.pointer(self.run, place[0] * 6 // 10, place[1] // 2, *place, down=down, button='wheel-down')
+                time.sleep(.4)
+        raise CouldntRun('%r did not come into sight' % name)
+
+    def drag(self, box):
+        """Draw a rectangle (left, top, right, bottom) with the mouse button held."""
+        size = self.screen().size
+        lab.pointer(self.run, *box[:2], *size)
+        time.sleep(.2)
+        lab.pointer(self.run, *box[:2], *size, down=True)
+        for step in range(1, 9):
+            lab.pointer(self.run, *(a + (b - a) * step // 8 for a, b in zip(box[:2], box[2:])), *size)
+            time.sleep(.05)
+        lab.pointer(self.run, *box[2:], *size, down=False)
+
+    def screen(self):
+        """The picture on the display now, as the machine's own graphics card has it."""
         from PIL import Image
         shot = Path(lab.screenshot(self.run, 'map-' + uuid.uuid4().hex[:8])['path'])
         with Image.open(shot) as image:
-            image.save(self.check_out / (name + '.png'))
+            image = image.convert('RGB')
         shot.unlink()
+        return image
+
+    def fetch(self, path, name):
+        """Copy a file of the guest into the evidence."""
+        kept = self.check_out / name
+        source = lab.scp_connection(self.run)
+        lab.command(source[0] + [source[1] + str(path), str(kept)], timeout=300)
+        return kept
+
+    def expect_same(self, picture, screen, what, allowed=.005):
+        """PICTURE is what SCREEN showed, but for a clock and the mouse pointer. An empty screen would prove nothing."""
+        from PIL import ImageChops
+        picture = picture.convert('RGB')
+        colours = screen.resize((160, 100)).getcolors(20000)
+        self.expect_lab(colours is None or len(colours) > 40, 'the screen shows too little to compare a picture with')
+        self.expect(picture.size == screen.size, '%s is %dx%d, not %dx%d' % (what, *picture.size, *screen.size))
+        changed = ImageChops.difference(picture, screen).convert('L').point(lambda v: 255 if v > 24 else 0)
+        share = changed.histogram()[255] / (screen.width * screen.height)
+        self.expect(share <= allowed, '%s is not what the screen showed: %.1f%% of it differs' % (what, 100 * share))
+        return round(share, 5)
+
+    def frame(self, name):
+        """A picture of the whole desktop, kept as evidence."""
+        self.screen().save(self.check_out / (name + '.png'))
+
+    def read(self, name, box=None):
+        """The words on the whole desktop or in BOX, read from its picture NAME: some of put.gd's texts reach no accessibility service (#2862)."""
+        from PIL import Image
+        self.frame(name)
+        stream = io.BytesIO()
+        with Image.open(self.check_out / (name + '.png')) as image:
+            image = image.convert('L').crop(box or (0, 0, *image.size))
+            image.resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
+        try:        # on a busy machine tesseract's own threads wait for each other: 46 s with four, 2 s with one
+            done = subprocess.run(['nice', 'tesseract', '-', '-', '--psm', '6' if box else '11'], input=stream.getvalue(), capture_output=True, timeout=60,
+                                  check=True, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+        except (OSError, subprocess.SubprocessError):
+            raise CouldntRun('this machine can not read the words of a picture') from None
+        return done.stdout.decode()
 
     def keep(self, name, value):
         """Keep something that was observed, as evidence."""
@@ -186,7 +272,7 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
     @property
     def package_manager(self):
         profile = lab.state(self.run)['profile']
-        return {'fedora': 'dnf', 'aurora': 'dnf', 'omarchy': 'pacman'}.get(profile.split('-')[0].rstrip('0123456789'), 'apt')
+        return {'fedora': 'dnf', 'aurora': 'dnf', 'omarchy': 'pacman', 'nixos': 'nix'}.get(profile.split('-')[0].rstrip('0123456789'), 'apt')
 
     def artifact(self, tag=None):
         """The published package of TAG (this build when left out) for this desktop, checked against its release."""
@@ -215,6 +301,24 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
             qmp.execute('system_reset')
         self.wait_for_desktop(before)
 
+    def sign_in_again(self):
+        """Log out of the desktop and let it sign in again by itself, as it does on this image; the system stays up."""
+        if 'gnome' not in self.desktop:
+            raise CouldntRun('no way yet to log out of this desktop')
+        running = 'pgrep -u "$(id -u)" -x gnome-shell; true'
+        self.expect_lab(self.ssh(running).strip(), 'nobody is signed in')
+        self.ssh('gnome-session-quit --logout --no-prompt --force')
+        end = time.monotonic() + 60
+        while self.ssh(running).strip():
+            self.expect_lab(time.monotonic() < end, 'the desktop did not end its session')
+            time.sleep(1)
+        time.sleep(3)
+        left = self.ask('processes')
+        self.frame('signed-out')
+        self.root('systemctl restart gdm.service 2>/dev/null || systemctl restart gdm3.service')
+        self.wait_for_desktop()
+        return left
+
     def boot(self):
         return self.ssh('cat /proc/sys/kernel/random/boot_id').strip()
 
@@ -231,8 +335,15 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
                 continue
             if boot != before and running.strip():
                 time.sleep(8)   # start-up programs begin after the shell
+                self.leave_overview()
                 return
         raise CouldntRun('the desktop did not come back after the restart')
+
+    def leave_overview(self):
+        """Most GNOME desktops start in the overview, where no window has the keyboard: a user's first click ends it."""
+        if 'gnome' in self.desktop:
+            self.ssh('busctl --user set-property org.gnome.Shell /org/gnome/Shell org.gnome.Shell OverviewActive b false', check=False)
+            time.sleep(1)
 
     def machine(self, command):
         with lab.QMP(self.run / 'qmp.sock', timeout=240) as qmp:
@@ -274,7 +385,11 @@ def rows():
     """desktop -> where its image and key are on this builder."""
     place = BASE / 'guests.json'
     listed = json.loads(place.read_text()) if place.exists() else []
-    return {row['desktop']: row for row in listed if row.get('golden') and Path(row['golden']).exists()}
+    found = {row['desktop']: row for row in listed if row.get('golden') and Path(row['golden']).exists()}
+    # nixos66 keeps its NixOS guest's disk in the Nix store; it holds no key, and tells its own over a private port.
+    for disk in (Path.home() / 'putgd-lab/nixos-hyprland-image').glob('*.qcow2'):
+        found.setdefault('nixos-hyprland-wayland', dict(desktop='nixos-hyprland-wayland', profile='nixos-hyprland', golden=str(disk.resolve())))
+    return found
 
 
 def free_display():
@@ -290,17 +405,20 @@ def free_display():
 def launch(row, run, out, job):
     """Boot a fresh overlay of the desktop's image and leave it clean: no put.gd, no package updater."""
     from tools.lab.nightly_desktop_guest import hold_package_updates, switch_off_version_count
-    key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
-    known, number = out / 'known_hosts', free_display()
-    known.write_text('[127.0.0.1]:%d %s\n' % (22400 + number, key))
+    pinned, number = [], free_display()
+    if row.get('knownHosts'):
+        key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
+        known = out / 'known_hosts'
+        known.write_text('[127.0.0.1]:%d %s\n' % (22400 + number, key))
+        pinned = ['--known-hosts', str(known)]
     print('its screen is VNC display %d' % number, flush=True)
     job.track(run.parent)
     job.at_end([sys.executable, str(Path(__file__).resolve()), 'retire', str(run), str(out)])
     own = None if row.get('bootstrapKey') else login.new_key(out)
     with (out / 'launch.log').open('wb') as log, login.typed_in(run, row['desktop'], own) if own else contextlib.nullcontext():
         done = job.run([sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
-                        '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), '--known-hosts', str(known), '--ssh-port',
-                        str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB),
+                        '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), *pinned, '--ssh-port',
+                        str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB), '--snapshots',
                         '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')
@@ -325,6 +443,9 @@ def clean(g):
         g.ssh('rm -rf -- "$HOME/.local/share/gnome-shell/extensions/putgd@put.gd"')
     elif g.package_manager == 'dnf':
         g.ssh('! rpm -q putgd || sudo -n dnf remove -y putgd', 300)
+    if 'gnome' in g.desktop:    # from its next login, below, the shell says where windows are, for real mouse clicks
+        from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
+        stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
     if g.row['package'] in ('deb', 'rpm'):
@@ -332,9 +453,17 @@ def clean(g):
         g.put(package)
         g.ssh('sudo -n apt-get update && sudo -n apt-get install -y --download-only "$HOME/map-check/%s"' % package.name
               if g.package_manager == 'apt' else
-              'sudo -n dnf --color=never install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
+              'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
+    if g.package_manager == 'nix':
+        # Its image takes a typed key only until it starts again.
+        from tools.lab.map_suite.nixos import other_system
+        other_system(g, 'nix-ld')
+        g.reboot()
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
+    if 'gnome' in g.desktop:
+        g.sign_in_again()
+    g.leave_overview()
 
 
 def execute(plan, chosen, folder, keep=0):
@@ -397,15 +526,15 @@ def attempt(g, check, red):
             result, reason = COULDNT_RUN, 'it failed before it was broken: ' + reason
     except (CouldntRun, guard.CouldntRun) as error:
         result, reason = COULDNT_RUN, str(error)
-    except (lab.LabError, OSError, subprocess.SubprocessError, RuntimeError) as error:
+    except Exception as error:      # a mistake in one check must not end the others
         result, reason = COULDNT_RUN, 'the runner failed: %s' % type(error).__name__
-        (g.check_out / 'error.txt').write_text(repr(error))
+        (g.check_out / 'error.txt').write_text(traceback.format_exc())
     g.end = None
     try:
         g.frame('end')
     except (lab.LabError, OSError, ValueError):
         pass
-    return dict(recipe=check.name, interactions=[], checks=[check.name], result=result, reason=results.sentence(reason), at=utc(),
+    return dict(recipe=check.name, interactions=check.interactions, checks=[check.name], code=check.code, result=result, reason=results.sentence(reason), at=utc(),
                 seconds=round(time.monotonic() - started), evidence=g.check_out.name)
 
 
@@ -419,6 +548,8 @@ def retire(run, out):
                 nightly.retire(run, out, {})
             done = lab.reset(run)
             (run / 'identity').unlink(missing_ok=True)
+            # QEMU keeps the memory of every snapshot in the first writable disk it has: gigabytes of the guest's own state.
+            (run / 'vars.qcow2').unlink(missing_ok=True)
             return done
         except (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError):
             if time.monotonic() > end:
@@ -440,7 +571,7 @@ def main(argv=None):
     running = actions.add_parser('run')
     running.add_argument('tag')
     running.add_argument('--desktop', required=True, choices=sorted(ASSETS))
-    running.add_argument('--package', required=True, choices=('deb', 'rpm', 'arch', 'appimage'))
+    running.add_argument('--package', required=True, choices=('deb', 'rpm', 'arch', 'appimage', 'nix'))
     running.add_argument('--checks', default='*')
     running.add_argument('--red', action='store_true')
     running.add_argument('--keep', type=int, default=0, metavar='MINUTES', help='leave the guest up afterwards, to look around by hand')

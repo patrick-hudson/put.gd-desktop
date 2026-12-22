@@ -3,7 +3,7 @@ import re
 import shlex
 import time
 
-from tools.lab import lab
+from tools.lab import lab, nightly_nix
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.guest import Failed
 
@@ -31,7 +31,7 @@ def manager(g, script, what, timeout=600):
 
 def program(g):
     """What the menu entry of an installed put.gd runs; an AppImage is started by its own file."""
-    return g.home + IMAGE if g.package == 'appimage' else '/usr/bin/putgd'
+    return {'appimage': g.home + IMAGE, 'nix': g.home + '/.nix-profile/bin/putgd'}.get(g.package, '/usr/bin/putgd')
 
 
 def checksums(g, tag=None):
@@ -52,6 +52,9 @@ def start(g, **more):
 
 def install_file(g, tag=None):
     """Install a release's own file, as the README says."""
+    if g.package == 'nix':
+        output = nightly_nix.published_path(tag or g.tag, time.monotonic() + 600, stable=True)
+        return output[1], nightly_nix.install(g.run, output, g.commit(tag))
     package = g.artifact(tag)
     g.put(package, package.name)
     if g.package == 'appimage':
@@ -74,7 +77,7 @@ def installed(g):
     """The version the package manager has, or None."""
     if g.package == 'arch':
         code, output = g.ssh('pacman -Q putgd', check=False)
-        return None if code else output.split()[1].rpartition('-')[0]
+        return None if code else re.sub(r'(?<=\d)nightly', '~nightly', output.split()[1].rpartition('-')[0])   # tools/releases/arch.py takes the ~ out
     query = "dpkg-query -W -f '${db:Status-Status} ${Version}' putgd" if g.package == 'deb' else \
             "rpm -q --qf 'installed %{VERSION}' putgd"
     code, output = g.ssh(query, check=False)
@@ -120,6 +123,16 @@ def verify(g):
     return g.ssh('dpkg --verify putgd' if g.package == 'deb' else 'rpm -V putgd', check=False)[1].strip()
 
 
+def left_behind(g, before):
+    """What a removal leaves that was not there BEFORE. On Fedora, PackageKit keeps its copy of the software catalogue of every
+    repository that is gone, and no program shows it any more: that is kept as evidence and is not put.gd's."""
+    left = sorted(set(g.ask('left')) - set(before))
+    ours = [f for f in left if g.package != 'rpm' or not f.startswith('/var/cache/swcatalog/')]
+    if left != ours:
+        g.keep('catalogue-kept-by-packagekit', sorted(set(left) - set(ours)))
+    return ours
+
+
 def add_repository(g):
     """Only the repository file and key the package would install, taken out of it without installing it."""
     package = g.artifact()
@@ -153,7 +166,8 @@ def about(g):
     g.ask('close_window', title='put.gd')
     time.sleep(1)
     g.frame('about')
-    g.expect(any(g.version.partition('-')[0] in text for text in shown), 'About does not show version ' + g.version)
+    wanted = 'Nix build · ' + g.commit()[:12] if g.package == 'nix' else g.version.partition('-')[0]
+    g.expect(any(wanted in text for text in shown), 'About does not show ' + wanted)
     return shown
 
 
@@ -167,3 +181,62 @@ def ready_to_use(g, tag=None):
     install_file(g, tag)
     with_companion(g)
     g.remember(name)
+
+
+def check_now(g, sentence):
+    """Press Check now in Settings with the mouse and read the line it then shows, which must have SENTENCE in it."""
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    g.scroll_to('put.gd', 'Check now')
+    before = g.ask('call', method='update.status')['attemptedAt']
+    g.click('put.gd', 'Check now')
+    end = time.monotonic() + 40
+    while (status := g.ask('call', method='update.status'))['attemptedAt'] == before or status['checking']:
+        g.expect(time.monotonic() < end, 'Check now did not check')
+        time.sleep(1)
+    time.sleep(1)
+    button = g.ask('spot', title='put.gd', name='Check now')
+    line = g.read('checked', (button['x'] - 622, button['y'] - 15, button['x'] - 60, button['y'] + 28))
+    g.expect(letters(sentence) in letters(line), 'Settings says "%s", not "%s"' % (' '.join(line.split()), sentence))
+    return dict(status=status, line=line)
+
+
+def letters(text):
+    """TEXT as far as a picture of it can be read for sure: no spaces, line ends or punctuation."""
+    return re.sub(r'\W', '', text).lower()
+
+
+def same_as_screen(g, path, box, screen, name, what):
+    """The picture at PATH in the guest is what the display showed in BOX; both are kept."""
+    from PIL import Image
+    part = screen.crop(box)
+    part.save(g.check_out / (name + '-screen.png'))
+    with Image.open(g.fetch(path, name + '.png')) as picture:
+        return g.expect_same(picture, part, what)
+
+
+def region_upload(g, box=(300, 200, 900, 600)):
+    """Draw a region with the mouse after the hotkey, let it upload: the file at the copied link is what the screen showed."""
+    g.ask('patch', change={'actions': {'region': {'destination': 'upload', 'profileId': 'map-suite', 'shortcut': 'Ctrl+Shift+9'}},
+                           'preferences': {'notifications': False, 'regionSelectionMode': 'live'}})
+    g.ask('close_window', title='put.gd')
+    g.leave_overview()
+    g.ask('clipboard', text='nothing yet')
+    time.sleep(3)
+    before = g.ask('call', method='history.list', params={'limit': 1})['total']
+    lab.pointer(g.run, 20, 700, *g.screen().size)
+    time.sleep(1)
+    screen = g.screen()
+    g.key('ctrl', 'shift', '9')
+    end = time.monotonic() + 15
+    while not g.ask('selecting'):
+        g.expect(time.monotonic() < end, 'the hotkey did not open the region selector')
+        time.sleep(.5)
+    g.frame('selecting')
+    g.drag(box)
+    found = g.ask('newest_upload', before=before)
+    time.sleep(1)
+    found['clipboard'] = g.ask('clipboard')
+    found['differs'] = same_as_screen(g, g.home + '/map-check/received.png', box, screen, 'received', 'the uploaded region')
+    g.keep('region', found)
+    g.expect(found['clipboard'] == found['link'], 'the link of the upload is not on the clipboard')
+    return found
