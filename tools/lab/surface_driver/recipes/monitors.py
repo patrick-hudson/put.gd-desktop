@@ -21,7 +21,7 @@ from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures.base import Scope
 from tools.lab.surface_driver.target import qcodes
 
-from . import outcomes, selectors, tray
+from . import history, outcomes, selectors, tray
 
 KEYS = {'region': 'Ctrl+Shift+F6', 'desktop': 'Ctrl+Shift+F7', 'monitor': 'Ctrl+Shift+F8', 'repeat': 'Ctrl+Shift+F9'}
 AWAY = (0, 600, 560)   # head, x, y: a place for the pointer that no picture mark or test region uses
@@ -215,11 +215,22 @@ def _shift(ctx):
     _wall(ctx)['off'] = 1
 
 
+def _no_delay(ctx):
+    """Turn the delay off again behind the recipe's back: the capture then waits for nothing."""
+    Scope(ctx).patch({'preferences': {'captureDelaySeconds': 0}})
+
+
+def _other_mode(ctx):
+    """Select regions the other way: on frozen pictures instead of the live desktop, or the reverse."""
+    mode = ctx.call('settings.get')['document']['preferences']['regionSelectionMode']
+    Scope(ctx).patch({'preferences': {'regionSelectionMode': 'live' if mode == 'screenshot_first' else 'screenshot_first'}})
+
+
 def _miss(ctx):
     _wall(ctx)['miss'] = True
 
 
-@recipe('shortcut.desktop', needs=('two-monitors',), checks=('two.capture-monitor',), red=_swap,
+@recipe(needs=('two-monitors',), checks=('two.capture-monitor',), red=_swap,
         desktop_drawn=True, timeout=180)
 def capture_monitor(ctx):
     """The monitor under the pointer alone at its own size, then the whole desktop."""
@@ -235,7 +246,7 @@ def capture_monitor(ctx):
         _same(ctx, picture, wall.expected(_desktop(wall)), 'the picture of both monitors', _desktop(wall))
 
 
-@recipe('shell.capture-delay', needs=('two-monitors',), checks=('two.delay-desktop',), red=_plate, desktop_drawn=True, timeout=180)
+@recipe(needs=('two-monitors',), checks=('two.delay-desktop',), red=_plate, desktop_drawn=True, timeout=180)
 def delay_desktop(ctx):
     """The countdown shows on the pointer's monitor, leaves the pointed-at app alone and is not in the picture."""
     with _keys(ctx, captureDelaySeconds=3, captureDelayShortcuts=True) as wall:
@@ -248,8 +259,8 @@ def delay_desktop(ctx):
                   'the delayed picture of both monitors', _desktop(wall))
 
 
-@recipe('region.live-mode', 'region.screenshot-first', needs=('two-monitors',), checks=('two.delay-region',), red=_shift,
-        desktop_drawn=True, timeout=240)
+@recipe(needs=('two-monitors',), checks=('two.delay-region',),
+        red=_no_delay, desktop_drawn=True, timeout=240)
 def delay_region(ctx):
     """Live: select, count down, then capture. Screenshot first: count down, freeze, then select."""
     m = _wall(ctx).monitors[1]
@@ -277,7 +288,44 @@ def delay_region(ctx):
         wall.settle()   # and the repaint did happen
 
 
-@recipe('tray.menu-capture-delay', needs=('two-monitors',), checks=('two.delay-cancel',), red=_miss, desktop_drawn=True, timeout=180)
+def _changed_while_selecting(ctx, wall, rect, live):
+    """Change both monitors while the selector is open, look at them, then select RECT; returns the picture."""
+    wall.move(1, 600, 560)
+    operation = _press(ctx, wall, 'region', 1)
+    _selecting(ctx, wall, operation)
+    time.sleep(2.5)   # the hint is gone
+    wall.set(settled=False, repaint=True)
+    time.sleep(1.5)
+    images = _show(ctx, 'changed-under-the-selector')
+    ctx.expect(_op(ctx, operation)['state'] == 'acquiring', 'the selector was open all the time')
+    for head, image in enumerate(images):
+        ctx.expect(wall.drawn(image, head) == live, 'monitor %d %s the change under the selector' % (head + 1, 'shows' if live else 'does not show'))
+    _drag(ctx, wall, operation, rect, 1)
+    return _picture(ctx, operation, 'saved')
+
+
+@recipe('region.live-mode', needs=('two-monitors',), red=_other_mode, desktop_drawn=True, timeout=180)
+def live_selector(ctx):
+    """While a region is selected live, both monitors keep showing the desktop as it is, undimmed, and so does the picture."""
+    m = _wall(ctx).monitors[1]
+    rect = [m['x'] + 200, m['y'] + 180, 413, 307]
+    with _keys(ctx, regionSelectionMode='live') as wall:
+        ctx.break_here()
+        _same(ctx, _changed_while_selecting(ctx, wall, rect, True), wall.expected(rect, repaint=True), 'the region selected live', rect)
+
+
+@recipe('region.screenshot-first', needs=('two-monitors',), red=_other_mode, desktop_drawn=True, timeout=180)
+def frozen_selector(ctx):
+    """With Screenshot first both monitors stand still while a region is selected, and the picture shows the frozen moment."""
+    m = _wall(ctx).monitors[1]
+    rect = [m['x'] + 200, m['y'] + 180, 413, 307]
+    with _keys(ctx, regionSelectionMode='screenshot_first') as wall:
+        ctx.break_here()
+        _same(ctx, _changed_while_selecting(ctx, wall, rect, False), wall.expected(rect), 'the region selected on the frozen picture', rect)
+        wall.settle()   # and the change did happen
+
+
+@recipe(needs=('two-monitors',), checks=('two.delay-cancel',), red=_miss, desktop_drawn=True, timeout=180)
 def delay_cancel(ctx):
     """A click on the countdown cancels the capture, and so does an agent's cancel: no file, no History row."""
     with _keys(ctx, captureDelaySeconds=5, captureDelayShortcuts=True) as wall:
@@ -340,7 +388,7 @@ def _stay_unlocked(ctx):
     _wall(ctx)['unlocked'] = True
 
 
-@recipe('shortcut.locked-session', needs=('two-monitors',), checks=('two.lock',), red=_stay_unlocked, desktop_drawn=True, timeout=180)
+@recipe(needs=('two-monitors',), checks=('two.lock',), red=_stay_unlocked, desktop_drawn=True, timeout=180)
 def lock_during_countdown(ctx):
     """Locking the screen while a capture counts down ends it: no picture, no file, no History row."""
     chord = next((keys for name, keys in LOCK.items() if name in ctx.environment['desktop']), None)
@@ -388,7 +436,7 @@ def _region(ctx, wall, rect, head):
     return _picture(ctx, operation, 'saved-region')
 
 
-@recipe('region.drag', needs=('two-monitors',), checks=('two.repeat-region',), red=_another, desktop_drawn=True, timeout=240)
+@recipe(needs=('two-monitors',), checks=('two.repeat-region',), red=_another, desktop_drawn=True, timeout=240)
 def repeat_region(ctx):
     """Repeat last region takes the same area again, wherever the pointer is, and shows the screen as it is now.
 
@@ -482,7 +530,7 @@ def display_changed(ctx):
 
 @recipe('region.key-enter', needs=('two-monitors',), red=_swap, desktop_drawn=True, timeout=180)
 def enter_whole_monitor(ctx):
-    """Enter without a selection takes the whole monitor the pointer is on."""
+    """Enter takes the selection, or without one the whole monitor the pointer is on."""
     with _keys(ctx, regionSelectionMode='live') as wall:
         ctx.break_here()
         for head in (0, 1):
@@ -494,6 +542,15 @@ def enter_whole_monitor(ctx):
             rect = _rect(wall.monitors[head])
             _same(ctx, _picture(ctx, operation, 'saved-monitor-%d' % (head + 1)), wall.expected(rect),
                   'the whole of monitor %d, where the pointer is' % (head + 1), rect)
+        m = wall.monitors[0]
+        wall.move(0, 600, 560)
+        operation = _press(ctx, wall, 'region')
+        _selecting(ctx, wall, operation)
+        for key in ('Right', 'Return'):   # an arrow key starts with the middle of the monitor
+            ctx.key_drawn(key, 0, lambda image: _op(ctx, operation)['state'] == 'acquiring')
+            time.sleep(.3)
+        rect = [m['x'] + m['width'] // 4, m['y'] + m['height'] // 4, m['width'] // 2, m['height'] // 2]
+        _same(ctx, _picture(ctx, operation, 'saved-selection'), wall.expected(rect), 'the selection taken with Enter', rect)
 
 
 class Menu:
@@ -528,7 +585,7 @@ class Menu:
         # Only what differs from its surroundings: tesseract skips the rows of a submenu on a darker ground.
         page = page.crop(box).convert('L')
         page = ImageChops.difference(page, page.filter(ImageFilter.MedianFilter(21))).point(lambda v: max(0, 255 - 2 * v))
-        lines = tray._ocr(ctx, page, self.layout)
+        lines = tray._ocr(ctx, page, self.layout, 24)   # a submenu's row and the menu's row beside it are two
         for line in lines:
             line['rect'][0] += box[0]
             line['rect'][1] += box[1]
@@ -555,7 +612,18 @@ class Menu:
         """Click the row that reads LABEL."""
         ctx = self.ctx
         _, ImageChops, _ = image_modules()
-        image, line = self.find(label)
+        # GNOME scrolls an opened submenu when the menu is taller than the monitor, and remembers how far.
+        wheels = ['wheel-down', 'wheel-up'] if self.row is not None and 'gnome' in ctx.environment['desktop'] else []
+        while True:
+            try:
+                image, line = self.find(label)
+                break
+            except RecipeFailed:
+                if not wheels:
+                    raise
+            wheel, size = wheels.pop(0), ctx.target.capture_image(self.head).size
+            for down in (True, False) * 4:
+                ctx.target.pointer(self.column, self.row + 30, *size, down=down, button=wheel, head=self.head)
         if self.row is not None:
             # Along the row into its submenu, then down: the straight way crosses other rows, which close it.
             x, _, w, _ = line['rect']
@@ -565,9 +633,16 @@ class Menu:
             _save(ctx, evidence, image)
         x, y, w, h = line['rect']
         box = (x, y, x + w, y + h)
-        self.row, self.before = y + h // 2, image
+        self.row, self.column, self.before = y + h // 2, x + w // 2, image
+        # A hand glides onto the row. Qt may ignore a click right after a jump into a submenu that just opened.
+        for step in (18, 12, 6, 0):
+            ctx.target.pointer(min(image.width - 1, self.column + step), self.row, image.width, image.height, head=self.head)
+            time.sleep(.08)
+        time.sleep(.3)
+        image = ctx.target.capture_image(self.head)   # with the row lit
         ctx.click_drawn(x + w // 2, y + h // 2, self.head, lambda now: ImageChops.difference(
             now.convert('RGB').crop(box), image.convert('RGB').crop(box)).getbbox() is None)
+        time.sleep(.3)   # Plasma may take a click that moves on at once for one on the row it moves to
         # Rest beside the words, where the pointer can't cover the row that is read next.
         ctx.target.pointer(max(1, x - 24), y + h // 2, image.width, image.height, head=self.head)
 
@@ -601,20 +676,42 @@ def _tray(ctx):
             raise
 
 
+def _capture_button(ctx):
+    """The window's Capture region button, on monitor 1: (its accessible node, x and y of its arrow)."""
+    _, node, (x, y) = history._window_node(ctx, 'history', {'name': 'Capture region'})
+    return node, x + node['rect'][2] / 2 - 9, y
+
+
 @contextmanager
-def _window_menu(ctx):
-    """The menu of the window's Capture region button, opened with a real right-click on it."""
-    # The desktop opens a window on the monitor in use.
-    _wall(ctx).move(0, 600, 560)
-    time.sleep(.5)
+def _window_menu(ctx, how='right-click'):
+    """The menu of the window's Capture region button, opened by a person: right-click, its arrow or Alt+Down."""
+    _use_monitor_1(ctx)
     window = Menu(ctx, layout=11)
     window.before = None
     ctx.view('ui.show', {'view': 'history'})
     time.sleep(1)
     image, line = window.find('Capture region')
-    menu = Menu(ctx)
     x, y, w, h = line['rect']
-    ctx.click_drawn(x + w // 2, y + h // 2, 0, lambda now: True, button='right')
+    if how == 'right-click':
+        menu = Menu(ctx)
+        ctx.click_drawn(x + w // 2, y + h // 2, 0, lambda now: True, button='right')
+    elif how == 'arrow':
+        _, x, y = _capture_button(ctx)
+        menu = Menu(ctx)
+        ctx.click_drawn(x, y, 0, lambda now: True)
+    else:
+        window.press('History')   # the tab of the page that is shown: the window has the keyboard now
+        query = {'owned': True, 'visible': True, 'showing': True, 'name': 'Capture region', 'states': {'focused': True},
+                 'pid': ctx.geometry('history')['pid']}
+        for _ in range(25):
+            if ctx.accessible(query):
+                break
+            ctx.key_drawn('Tab', 0, lambda now: True)
+            time.sleep(.2)
+        else:
+            ctx.expect(False, 'Tab reaches the Capture region button')
+        menu = Menu(ctx)
+        ctx.key_drawn('Alt+Down', 0, lambda now: True)
     yield menu
 
 
@@ -630,10 +727,20 @@ def _shown_monitor(ctx, picture, head, what):
     ctx.expect(share < .005, '%s is what monitor %d shows; %.1f%% of it differs' % (what, head + 1, 100 * share))
 
 
+def _use_monitor_1(ctx):
+    """Point at monitor 1, where the desktop then opens the next window."""
+    wall = _wall(ctx)
+    wall.move(0, 600, 560)
+    time.sleep(.5)
+    if 'kde' in ctx.environment['desktop']:
+        # Plasma opens it beside the active window instead, so click the empty desktop there.
+        ctx.click_drawn(600, 560, 0, lambda image: True)
+        time.sleep(.5)
+
+
 def _hotkey_rows(ctx):
     """Settings lists both captures under Hotkeys, without a key until the user sets one."""
-    _wall(ctx).move(0, 600, 560)
-    time.sleep(.5)
+    _use_monitor_1(ctx)
     ctx.view('ui.show', {'view': 'settings'})
     time.sleep(1)
     window = Menu(ctx, layout=11)
@@ -658,49 +765,121 @@ def _waited(ctx, operation):
     return written - datetime.fromisoformat(done['created'].replace('Z', '+00:00')).timestamp()
 
 
-def _menus(ctx, opened, seconds):
-    m = _wall(ctx).monitors[1]
+def _from(ctx, opened, label, evidence=None, **how):
+    """Start the capture called LABEL from the tray's or the window's menu."""
+    with opened(ctx, **how) as menu:
+        if opened is _tray:
+            menu.press('Other captures')
+        return _started(ctx, lambda: menu.press(label, evidence))
+
+
+def _repeat_from(ctx, wall, opened, ways=({},)):
+    """Repeat last region from the menu, opened in each of WAYS, after a region on monitor 2."""
+    m = wall.monitors[1]
     rect = [m['x'] + 200, m['y'] + 180, 413, 307]
-    with _keys(ctx, regionSelectionMode='live') as wall:
-        _same(ctx, _region(ctx, wall, rect, 1), wall.expected(rect), 'the region on monitor 2', rect)
-        ctx.break_here()
-        with opened(ctx) as menu:
-            menu.press('Capture delay', 'menu')
-            menu.press('%d seconds' % seconds, 'delay-menu')
-            ctx.wait(lambda: ctx.call('settings.get')['document']['preferences'].get('captureDelaySeconds') == seconds,
-                     'Capture delay is %d seconds' % seconds)
-        wall.move(1, 600, 560)
-        operation = _press(ctx, wall, 'monitor', 1)
-        _same(ctx, _picture(ctx, operation, 'saved-by-hotkey'), wall.expected(_rect(m)), 'the picture taken with the hotkey', _rect(m))
-        waited = _waited(ctx, operation)
-        ctx.expect(waited < seconds, 'the hotkey did not wait for the %d seconds; it took %.1f' % (seconds, waited))
-        with opened(ctx) as menu:
-            if opened is _tray:
-                menu.press('Other captures')
-            operation = _started(ctx, lambda: menu.press('Capture monitor', 'capture-menu'))
+    _same(ctx, _region(ctx, wall, rect, 1), wall.expected(rect), 'the region on monitor 2', rect)
+    ctx.break_here()
+    for how in ways:
+        _same(ctx, _picture(ctx, _from(ctx, opened, 'Repeat last region', 'menu', **how), 'repeated'), wall.expected(rect),
+              'the region repeated from the menu' + ''.join(', opened with ' + v for v in how.values()), rect)
+
+
+def _monitor_from(ctx, wall, opened, seconds=0):
+    """Capture monitor from the menu on monitor 1, SECONDS after the click."""
+    operation = _from(ctx, opened, wall.get('row', 'Capture monitor'), 'capture-menu')
+    if seconds:
         time.sleep(1.5)
         _save(ctx, 'countdown', ctx.target.capture_image(0))
-        _shown_monitor(ctx, _picture(ctx, operation, 'saved-monitor'), 0, 'the picture of the monitor with the menu')
-        waited = _waited(ctx, operation)
-        ctx.expect(waited >= seconds, 'Capture monitor waited for the %d seconds; it took %.1f' % (seconds, waited))
+    _shown_monitor(ctx, _picture(ctx, operation, 'saved-monitor'), 0, 'the picture of the monitor with the menu')
+    waited = _waited(ctx, operation)
+    ctx.expect(seconds <= waited < seconds + 2, 'Capture monitor waited for %d seconds; it took %.1f' % (seconds, waited))
+
+
+def _delay_from(ctx, wall, opened, delays):
+    """Choose each of DELAYS in the menu and take a picture with it. A hotkey takes its own at once."""
+    now = 0
+    for number, seconds in enumerate(delays):
         with opened(ctx) as menu:
-            if opened is _tray:
-                menu.press('Other captures')
-            operation = _started(ctx, lambda: menu.press('Repeat last region'))
-        _same(ctx, _picture(ctx, operation, 'repeated'), wall.expected(rect), 'the region repeated from the menu', rect)
+            menu.press('Capture delay', 'menu')
+            if now:
+                menu.find('Hotkeys capture at once')
+            menu.press('%d seconds' % seconds if seconds else 'None', 'delay-menu')
+            ctx.wait(lambda: ctx.call('settings.get')['document']['preferences'].get('captureDelaySeconds') == seconds,
+                     'Capture delay is %d seconds' % seconds)
+        now = seconds
+        if not number:
+            ctx.break_here()
+            m = wall.monitors[1]
+            wall.move(1, 600, 560)
+            operation = _press(ctx, wall, 'monitor', 1)
+            _same(ctx, _picture(ctx, operation, 'saved-by-hotkey'), wall.expected(_rect(m)), 'the picture taken with the hotkey', _rect(m))
+            waited = _waited(ctx, operation)
+            ctx.expect(waited < 2, 'the hotkey did not wait for the %d seconds; it took %.1f' % (seconds, waited))
+        _monitor_from(ctx, wall, opened, seconds)
 
 
-@recipe('tray.menu-capture-monitor', 'tray.menu-repeat', 'tray.menu-capture-delay', 'shell.command-capture-monitor',
-        'shell.region-menu', 'shell.capture-delay', needs=('second-monitor',), checks=('two.menus',), red=_another,
-        desktop_drawn=True, timeout=480)
+@recipe(needs=('second-monitor',), checks=('two.menus',),
+        red=_another, desktop_drawn=True, timeout=600)
 def menus(ctx):
     """Capture delay, Capture monitor and Repeat last region do what they say in the tray menu and in the window's menu.
 
     Both captures have a row without a key under Hotkeys, and a hotkey takes its picture at once whatever the delay.
     """
     _hotkey_rows(ctx)
-    _menus(ctx, _tray, 10)
-    _menus(ctx, _window_menu, 3)
+    with _keys(ctx, regionSelectionMode='live') as wall:
+        _repeat_from(ctx, wall, _tray)
+        _delay_from(ctx, wall, _tray, (10, 0))
+        _repeat_from(ctx, wall, _window_menu)
+        _delay_from(ctx, wall, _window_menu, (3, 0))
+
+
+def _row_beside(ctx):
+    """Press the row below or above it, Capture desktop: what the menu would do if the row took the wrong thing."""
+    _wall(ctx)['row'] = 'Capture desktop'
+
+
+@recipe('tray.menu-capture-monitor', needs=('second-monitor',), red=_row_beside, desktop_drawn=True, timeout=180)
+def tray_monitor(ctx):
+    """Capture monitor in the tray menu takes the monitor with the menu, and no other."""
+    with _keys(ctx) as wall:
+        ctx.break_here()
+        _monitor_from(ctx, wall, _tray)
+
+
+@recipe('tray.menu-repeat', needs=('second-monitor',), red=_another, desktop_drawn=True, timeout=180)
+def tray_repeat(ctx):
+    """Repeat last region in the tray menu takes the same area again."""
+    with _keys(ctx, regionSelectionMode='live') as wall:
+        _repeat_from(ctx, wall, _tray)
+
+
+@recipe('tray.menu-capture-delay', needs=('second-monitor',), red=_no_delay, desktop_drawn=True, timeout=300)
+def tray_delay(ctx):
+    """Each Capture delay in the tray menu delays the next capture from it by that much. Hotkeys skip it, and the menu says so."""
+    with _keys(ctx) as wall:
+        _delay_from(ctx, wall, _tray, (3, 5, 10, 0))
+
+
+@recipe('shell.command-capture-monitor', needs=('second-monitor',), red=_row_beside, desktop_drawn=True, timeout=180)
+def window_monitor(ctx):
+    """Capture monitor in the window's Capture region menu takes the monitor with the window, and no other."""
+    with _keys(ctx) as wall:
+        ctx.break_here()
+        _monitor_from(ctx, wall, _window_menu)
+
+
+@recipe('shell.region-menu', needs=('second-monitor',), red=_another, desktop_drawn=True, timeout=240)
+def window_repeat(ctx):
+    """The Capture region menu opens with a right-click, its arrow and Alt+Down, and Repeat last region takes the area again."""
+    with _keys(ctx, regionSelectionMode='live') as wall:
+        _repeat_from(ctx, wall, _window_menu, [{'how': way} for way in ('right-click', 'arrow', 'Alt+Down')])
+
+
+@recipe('shell.capture-delay', needs=('second-monitor',), red=_no_delay, desktop_drawn=True, timeout=300)
+def window_delay(ctx):
+    """Each Capture delay in the Capture region menu delays the next capture from it by that much."""
+    with _keys(ctx) as wall:
+        _delay_from(ctx, wall, _window_menu, (3, 5, 10, 0))
 
 
 def _current_extension(ctx):
@@ -739,7 +918,7 @@ def _says(ctx, text):
     _save(ctx, 'message', read[1])
 
 
-@recipe('shell.command-capture-monitor', needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
+@recipe(needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
         desktop_drawn=True, timeout=300)
 def gnome_outdated(ctx):
     """With an extension from before these captures, one monitor, a repeat and a delay are refused and put.gd says why.
@@ -795,8 +974,8 @@ def _clipboard_picture(ctx):
         return None
 
 
-@recipe('shell.command-capture-region', 'tray.menu-capture-region', 'tray.menu-copy-image', 'region.key-esc', needs=('second-monitor',),
-        checks=('two.gnome-outdated',), red=_shift, desktop_drawn=True, timeout=480)
+@recipe(needs=('second-monitor',),
+        checks=('two.gnome-outdated',), red=_current_extension, desktop_drawn=True, timeout=480)
 def gnome_update_waiting(ctx):
     """After an update and before the next login, with the oldest extension that still selects a region.
 
@@ -898,13 +1077,13 @@ def _other_login(ctx):
     """Nothing to change: the red run goes to a guest on the other side of the login."""
 
 
-@recipe('shortcut.desktop', needs=('second-monitor',), checks=('release.gnome-relogin',), red=_other_login, desktop_drawn=True, timeout=300)
+@recipe(needs=('second-monitor',), checks=('release.gnome-relogin',), red=_other_login, desktop_drawn=True, timeout=300)
 def before_login(ctx):
     """After an update, until the next login: put.gd says so, and hotkeys, tray, capture and recording keep working."""
     _login(ctx, True)
 
 
-@recipe('shortcut.desktop', needs=('second-monitor',), checks=('release.gnome-relogin',), red=_other_login, desktop_drawn=True, timeout=300)
+@recipe(needs=('second-monitor',), checks=('release.gnome-relogin',), red=_other_login, desktop_drawn=True, timeout=300)
 def after_login(ctx):
     """After the login the new extension is loaded, with its new hotkey, and everything works."""
     _login(ctx, False)

@@ -75,6 +75,7 @@
   "release.files": {"group": "Install, upgrade and remove", "state": "script"},
   "two.capture-monitor": {"group": "Two monitors", "state": "script"},
   "two.delay-cancel": {"group": "Two monitors", "state": "script"},
+  "two.countdown-monitor": {"group": "Two monitors", "state": "script"},
   "two.delay-desktop": {"group": "Two monitors", "state": "script"},
   "two.delay-region": {"group": "Two monitors", "state": "script"},
   "two.gnome-outdated": {"group": "Two monitors", "state": "script", "recipes": ["monitors.gnome_outdated", "monitors.gnome_update_waiting"]},
