@@ -616,7 +616,7 @@ DECODERS = r"""import json,re,subprocess,sys
 path,out=sys.argv[1],{}
 z=subprocess.run(['zbarimg','--quiet','--raw','-Sdisable','-Sqrcode.enable',path],capture_output=True,timeout=30)
 out['zbar']=[l for l in z.stdout.decode('utf-8','replace').splitlines() if l]
-x=subprocess.run(['ZXingReader',path],capture_output=True,timeout=30)
+x=subprocess.run(['ZXingReader','-format','QRCode',path],capture_output=True,timeout=30)
 out['zxing']=re.findall(r'^\s*Text:\s+"(.*)"\s*$',x.stdout.decode('utf-8','replace'),re.M)
 print(json.dumps(out))
 """
