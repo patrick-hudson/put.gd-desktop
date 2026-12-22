@@ -49,24 +49,28 @@ def _save(ctx, label, image):
     ctx.frames.append(Frame(label, str(path.relative_to(ctx.out))))
 
 
+HOTKEY_ONLY = ('repeat', 'copyimage')   # these actions follow another one's output
+
+
 @contextmanager
-def _keys(ctx, **preferences):
-    """The two monitors with put.gd's capture keys bound, notifications off and captures saved locally."""
-    wall = _wall(ctx)
+def _keys(ctx, keys=None, **preferences):
+    """The monitors with put.gd's KEYS (action: chord) bound, notifications off and captures saved locally."""
+    wall, keys = _wall(ctx), keys or KEYS
     scope = Scope(ctx)
     before = ctx.call('settings.get')['document']
+    wall['keys'] = keys
     try:
-        scope.patch({'actions': {action: {**({} if action == 'repeat' else {'destination': 'local', 'profileId': None}),
-                                          'shortcut': chord} for action, chord in KEYS.items()},
+        scope.patch({'actions': {action: {**({} if action in HOTKEY_ONLY else {'destination': 'local', 'profileId': None}),
+                                          'shortcut': chord} for action, chord in keys.items()},
                      'preferences': {'notifications': False, 'captureDelaySeconds': 0, **preferences}})
         def bound():
             bindings = ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings']
-            return all(bindings.get(action, {}).get('bound') for action in KEYS)
-        ctx.wait(bound, 'the desktop bound all four capture keys', timeout=15, interval=.5)
+            return all(bindings.get(action, {}).get('bound') for action in keys)
+        ctx.wait(bound, 'the desktop bound all %d capture keys' % len(keys), timeout=15, interval=.5)
         yield wall
     finally:
         # A key left bound would start captures in the next recipe.
-        scope.patch({'actions': {action: {'shortcut': before['actions'].get(action, {}).get('shortcut', '')} for action in KEYS},
+        scope.patch({'actions': {action: {'shortcut': before['actions'].get(action, {}).get('shortcut', '')} for action in keys},
                      'preferences': {'captureDelaySeconds': 0, 'notifications': before['preferences'].get('notifications', True)}})
 
 
@@ -80,7 +84,7 @@ def _started(ctx, trigger):
 
 
 def _press(ctx, wall, action, head=0):
-    return _started(ctx, lambda: ctx.key_drawn(KEYS[action], head, lambda image: wall.drawn(image, head)))
+    return _started(ctx, lambda: ctx.key_drawn(wall['keys'][action], head, lambda image: wall.drawn(image, head)))
 
 
 def _picture(ctx, operation, label):
@@ -292,8 +296,11 @@ LOCK = {'hyprland': 'Super+Ctrl+L', 'gnome': 'Super+L', 'kde': 'Super+L', 'budgi
 
 
 def _locked(ctx):
-    """The desktop's own word on whether it is locked: Hyprland's, or logind's (Omarchy's lock never tells logind)."""
-    return ctx.shell('hyprctl -i 0 locked 2>/dev/null || for s in $(loginctl list-sessions --no-legend | awk \'$4=="seat0"{print $1}\'); '
+    """The desktop's own word on whether it is locked: Hyprland's, Budgie's running lock screen, or logind's.
+
+    Neither Omarchy's lock screen nor Budgie's tells logind.
+    """
+    return ctx.shell('hyprctl -i 0 locked 2>/dev/null || { pidof -q gtklock && echo yes; } || for s in $(loginctl list-sessions --no-legend | awk \'$4=="seat0"{print $1}\'); '
                      'do loginctl show-session "$s" -p LockedHint --value; done')['stdout'].strip() in ('yes', 'true')
 
 
@@ -303,7 +310,8 @@ def _unlock(ctx):
     try:
         ctx.wait(lambda: not _locked(ctx), 'the guest unlocked', timeout=5)
     except RecipeFailed:
-        ctx.target.key(['ret'])
+        # Shift only wakes it. Return would try an empty password, after which Budgie's takes no more keys.
+        ctx.target.key(['shift'])
         time.sleep(1)
         for letter in 'putgd-lab':
             ctx.target.key(['minus' if letter == '-' else letter])
@@ -458,21 +466,31 @@ class Menu:
 
     def __init__(self, ctx, head=0, layout=4):
         self.ctx, self.head, self.layout, self.before = ctx, head, layout, ctx.target.capture_image(head)
+        self.row = None   # the height of the row pressed last
 
     def _lines(self):
         """The popup's text, read once it has stopped changing. Everything that changed since BEFORE is the popup;
         without a BEFORE it is all the monitor shows."""
-        ctx, (_, ImageChops, _) = self.ctx, image_modules()
+        ctx, (Image, ImageChops, _) = self.ctx, image_modules()
+        from PIL import ImageFilter
         def settled():
             one = ctx.target.capture_image(self.head)
             time.sleep(.3)
             two = ctx.target.capture_image(self.head)
-            box = (0, 0, *two.size) if self.before is None else ImageChops.difference(
-                two.convert('RGB'), self.before.convert('RGB')).convert('L').point(lambda v: 255 if v > 12 else 0).getbbox()
+            changed = None if self.before is None else ImageChops.difference(
+                two.convert('RGB'), self.before.convert('RGB')).convert('L').point(lambda v: 255 if v > 12 else 0)
+            box = (0, 0, *two.size) if changed is None else changed.getbbox()
             same = ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getbbox() is None
-            return (two, box) if same and box and box[3] - box[1] > 30 else None
-        image, box = ctx.wait(settled, 'the menu is drawn', timeout=8)
-        lines = tray._ocr(ctx, image.crop(box), self.layout)
+            return (two, changed, box) if same and box and box[3] - box[1] > 30 else None
+        image, changed, box = ctx.wait(settled, 'the menu is drawn', timeout=8)
+        page = image.convert('RGB')
+        if changed is not None:
+            # A row of the menu that was there before, at the same height, would be read as one line with the new row.
+            near = changed.reduce(8).point(lambda v: 255 if v else 0).filter(ImageFilter.MaxFilter(5))
+            near = near.resize((near.width * 8, near.height * 8), Image.NEAREST).crop((0, 0, *image.size))
+            colours = page.crop(box).getcolors(1 << 24)
+            page = Image.composite(page, Image.new('RGB', image.size, max(colours)[1]), near)
+        lines = tray._ocr(ctx, page.crop(box), self.layout)
         for line in lines:
             line['rect'][0] += box[0]
             line['rect'][1] += box[1]
@@ -498,10 +516,16 @@ class Menu:
         ctx = self.ctx
         _, ImageChops, _ = image_modules()
         image, line = self.find(label)
+        if self.row is not None:
+            # Along the row into its submenu, then down: the straight way crosses other rows, which close it.
+            x, _, w, _ = line['rect']
+            ctx.target.pointer(min(image.width - 1, x + w + 6), self.row, image.width, image.height, head=self.head)
+            image, line = self.find(label)   # the row may be lit now
         if evidence:
             _save(ctx, evidence, image)
         x, y, w, h = line['rect']
         box = (x, y, x + w, y + h)
+        self.row, self.before = y + h // 2, image
         ctx.click_drawn(x + w // 2, y + h // 2, self.head, lambda now: ImageChops.difference(
             now.convert('RGB').crop(box), image.convert('RGB').crop(box)).getbbox() is None)
         # Rest beside the words, where the pointer can't cover the row that is read next.
@@ -529,7 +553,12 @@ def _tray(ctx):
         x, y, w, h = found['rect']
         menu = Menu(ctx)
         ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: tray._same_icon(image, panel, glyphs, found['rect']), button='right')
-        yield menu
+        try:
+            yield menu
+        except BaseException:
+            for _ in range(2):   # an open menu would cover the icon for the next recipe
+                ctx.target.key(['esc'])
+            raise
 
 
 @contextmanager
