@@ -1,4 +1,6 @@
 [
  {"recipe": "events.*", "modes": ["physical"], "reason": "the check changes the system it runs on, so it only starts in a virtual machine"},
- {"recipe": "links.*", "modes": ["physical"], "reason": "the check opens a real browser, so it only starts in a virtual machine"}
+ {"recipe": "links.*", "modes": ["physical"], "reason": "the check opens a real browser, so it only starts in a virtual machine"},
+ {"recipe": "editor.held_modifiers", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},
+ {"recipe": "editor.ctrl_cursor", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"}
 ]
