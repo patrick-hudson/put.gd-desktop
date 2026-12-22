@@ -177,8 +177,14 @@ def slow_upload(seconds):
 
 def restart_update():
     """Restart put.gd after an update: the new program answers and the old one is gone."""
-    old = {p['pid'] for p in processes()}
+    old = [p['pid'] for p in processes()]
     call('update.restart', dict(confirm=True))
+    return restarted(old)
+
+
+def restarted(old):
+    """Wait until none of the processes OLD is left and a new put.gd answers."""
+    old = set(old)
     wait(lambda: (now := {p['pid'] for p in processes()}) and not now & old, 'the old put.gd ending', 40)
     return ready()
 
@@ -765,7 +771,7 @@ def close_window(title):
     return {}
 
 
-COMMANDS = dict(spot=spot, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
+COMMANDS = dict(spot=spot, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,

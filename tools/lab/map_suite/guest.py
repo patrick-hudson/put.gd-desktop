@@ -18,6 +18,7 @@ import datetime as dt
 import fnmatch
 import functools
 import importlib
+import io
 import json
 from pathlib import Path
 import pkgutil
@@ -186,6 +187,19 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         with Image.open(shot) as image:
             image.save(self.check_out / (name + '.png'))
         shot.unlink()
+
+    def read(self, name):
+        """The words on the whole desktop, read from its picture NAME: some of put.gd's texts reach no accessibility service (#2862)."""
+        from PIL import Image
+        self.frame(name)
+        stream = io.BytesIO()
+        with Image.open(self.check_out / (name + '.png')) as image:
+            image.convert('L').resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
+        try:
+            done = subprocess.run(['tesseract', '-', '-', '--psm', '11'], input=stream.getvalue(), capture_output=True, timeout=60, check=True)
+        except (OSError, subprocess.SubprocessError):
+            raise CouldntRun('this machine can not read the words of a picture') from None
+        return done.stdout.decode()
 
     def keep(self, name, value):
         """Keep something that was observed, as evidence."""
