@@ -1,13 +1,12 @@
 """The guest checks of the map: what counts as passed, failed and couldn't run, and what they are called."""
 import argparse
 import json
-import re
 
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab import lab
-from tools.lab.map_suite import feeds, guest, results
+from tools.lab.map_suite import guest, results
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED
 
 TAG = 'v26.1221.9027'
