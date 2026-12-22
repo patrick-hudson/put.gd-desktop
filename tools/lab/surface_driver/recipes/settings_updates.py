@@ -1,6 +1,7 @@
 """Settings > General > Updates and the menu entries that lead there, against an update server on this computer."""
 from __future__ import annotations
 
+import json
 import shlex
 
 from tools.lab.surface_driver.api import recipe
@@ -65,6 +66,43 @@ def theme_and_updates(ctx):
     settings.live_click(ctx, 'checkForUpdatesNow')
     _finds(ctx, feed, asked)
     ctx.frame('checked', window='settings')
+
+
+def _heard(ctx, name):
+    """All that a screen reader can say for one label of the page."""
+    nodes = [node for node in ctx.accessible({'owned': True, 'visible': True, 'pid': ctx.geometry('settings')['pid']})
+             if node.get('objectName') == name]
+    ctx.expect(len(nodes) == 1, 'the page has the label ' + name)
+    return ' '.join(' '.join(str(nodes[0].get(key) or '') for key in ('name', 'text')).replace('\u2011', '-').split())
+
+
+@recipe('settings.update-status', 'advanced.unclean-exit', 'advanced.clear-logs', needs=NEEDS, timeout=240, red=feed_gone)
+def read_aloud(ctx):
+    """A screen reader gets the sentences on screen: the update result, the last unclean exit and the summary of the logs."""
+    settings.opened(ctx, 0, fixture='settings-update-feed')
+    feed = _feed(ctx)
+    asked = len(feed.ledger())
+    ctx.break_here()
+    settings.live_click(ctx, 'checkForUpdatesNow')
+    _finds(ctx, feed, asked)
+    ctx.frame('update-result', window='settings')
+    heard = {'the update result': (_heard(ctx, 'updateStatus'), 'put.gd ' + feed.version + ' is available')}
+    settings.live_click(ctx, 'settingsSection3')
+    ctx.wait(lambda: settings.page(ctx) == settings.SECTIONS[3], 'Advanced opens')
+    settings.live_click(ctx, 'debugLogging')   # brings the Diagnostics rows into view
+    ctx.frame('diagnostics', window='settings')
+    # put.gd reports here the text that these two labels draw.
+    for label, name, key in (('Last unclean exit', 'uncleanExit', 'uncleanExit'), ('the summary of the logs', 'logSummary', 'logs')):
+        drawn = lambda: ' '.join(settings.call(ctx, 'ui.diagnostics', {'action': 'inspect'})[key]['text'].replace('\u2011', '-').split())
+        said = _heard(ctx, name)
+        now = drawn()
+        if now not in said:   # a new log line can change the size between the two looks
+            said, now = _heard(ctx, name), drawn()
+        ctx.expect(bool(now), label + ' says something on screen')
+        heard[label] = (said, now)
+    ctx.note('heard: ' + json.dumps({label: said for label, (said, _) in heard.items()}))
+    silent = [label for label, (said, drawn) in heard.items() if drawn not in said]
+    ctx.expect(not silent, 'a screen reader can read ' + (', '.join(silent) or 'all three'), issue=2862)
 
 
 @recipe('settings.update-privacy', needs=NEEDS, red=lambda ctx: settings.live_click(ctx, 'updatePrivacyDetails'))

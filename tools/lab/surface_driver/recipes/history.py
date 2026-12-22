@@ -57,6 +57,8 @@ def _undone(**command):
     def broken(ctx):
         time.sleep(1)
         ctx.view('ui.history', command)
+        time.sleep(1)   # the list follows a moment later, and the check must see the changed one
+        _settled(ctx, 'History shows the other state')
     return broken
 
 

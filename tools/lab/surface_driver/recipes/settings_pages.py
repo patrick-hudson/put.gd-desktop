@@ -279,15 +279,18 @@ def history_kept_30_days(ctx):
     choose(ctx, 'historyRetentionChoice', 1)
     saved(ctx, 'retention.historyRetentionDays', 30, 3)
     time.sleep(3)
-    field = [node for node in ctx.accessible({'owned': True, 'visible': True, 'pid': ctx.geometry('settings')['pid']})
-             if node.get('objectName') == 'historyRetentionChoice']
-    ctx.note('description: ' + str([node.get('description') for node in field]))
+    field = _nodes(ctx, objectName='historyRetentionChoice')
+    ctx.expect(len(field) == 1, 'the field shows on the page')
+    # A field with the red border has the error as a second line in its description.
+    wrong = field[0].get('description', '').split('\n')[1:]
+    ctx.note('marked wrong: ' + json.dumps(wrong))
     ctx.frame('30-days', window='settings')
     logged = [row['message'] for row in call(ctx, 'errors.list')['entries']]
     ctx.note('logged: ' + json.dumps(logged))
     ctx.fixture('resident-lifecycle').restart()
     ctx.expect(get(ctx)['document']['retention']['historyRetentionDays'] == 30, '30 days is still set after put.gd starts again')
     ctx.expect(not logged, 'no error is logged for a choice from the list', issue=2855)
+    ctx.expect(not wrong, "the field isn't marked wrong", issue=2855)
 
 
 @recipe('settings.footer', needs=('settings',), timeout=180, red=settings_not_saved)
