@@ -1,6 +1,8 @@
 [
  {"recipe": "events.*", "modes": ["physical"], "reason": "the check changes the system it runs on, so it only starts in a virtual machine"},
  {"recipe": "links.*", "modes": ["physical"], "reason": "the check opens a real browser, so it only starts in a virtual machine"},
+ {"recipe": "editor.held_modifiers", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},
+ {"recipe": "editor.ctrl_cursor", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},
  {"recipe": "*", "except": ["review.cli_recording", "review.mcp_recording", "review.mcp_recording_review"],
   "desktops": ["fedora-gnome-wayland"], "modes": ["physical"],
   "reason": "GNOME doesn't tell a program where a window is, so only checks that need no window's place start on the real desktop; the others start in a virtual machine"}

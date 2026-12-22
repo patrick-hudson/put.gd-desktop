@@ -308,7 +308,8 @@ class Worker:
         self.kept['seconds'] = round(self.used())
         self.save()
         return dict(outcome=outcome, reason=reason, document=document, seconds=self.kept['seconds'], turns=self.kept['turns'],
-                    left=len(run.left()) if self.kept['run'] else None, left_behind=self.kept['left_behind'], stop_seconds=self.stop_seconds, refused=refused,
+                    left=len(run.left()) if self.kept['run'] else None, left_behind=self.kept['left_behind'], stop_seconds=self.stop_seconds, refused=refused, commit=subprocess.run(
+                        ['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip(),
                     results=[{k: r.get(k) for k in ('recipe', 'result', 'reason', 'seconds')} for r in found])
 
 
@@ -611,6 +612,8 @@ def summary(round_):
             report.get('turns', 0), {'finished': 'nothing left', 'time': 'time over', 'gave-up': 'gave up', 'skipped': 'could not go on',
                                      'interrupted': 'stopped'}[report['outcome']]
             + (', %d left' % report['left'] if report.get('left') else '') + (' (%s)' % report['reason'] if report['reason'] else '')))
+        if report.get('commit'):
+            lines.append('  code of the checks: ' + report['commit'][:12])
         for row in rows:
             if row['result'] == 'failed':
                 lines.append('  failed: %s: %s' % (row['recipe'], row['reason']))
