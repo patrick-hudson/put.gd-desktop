@@ -7,7 +7,7 @@ import shlex
 import sys
 import time
 from tools.lab import lab
-from .api import Context, Frame, RecipeBlocked, RecipeFailed
+from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed
 from .catalog import Catalog, compare, image_modules
 from .critical import armed, critical, entry
 from .target import input_release, qcodes
@@ -58,12 +58,13 @@ class DriverContext(Context):
 
         self.evidence = Evidence(self.out)
         self._shell = None
+        self.red = self.broken = False
         self.begin(None)
 
     def begin(self, recipe):
         if self._press_open or self._held_codes:
             self._input_poisoned = True  # An earlier recipe's release never completed.
-        self.recipe = recipe
+        self.recipe, self.broken, self.proved = recipe, False, []
         self._current_window, self._popup, self._input_head = None, None, 0
         self._recording_bar_before = None
         self._history_display_pid = None
@@ -74,7 +75,7 @@ class DriverContext(Context):
 
     def _check_time(self):
         if time.monotonic() > self._deadline:
-            raise RecipeFailed('recipe deadline exceeded')
+            raise DriverFailed('recipe deadline exceeded')
 
     def call(self, method, params=None, *, cleanup=False):
         if cleanup:
@@ -118,7 +119,7 @@ class DriverContext(Context):
             if observational and code in ('editor_starting','initializing') and time.monotonic()<deadline:
                 time.sleep(.2)
                 continue
-            raise RecipeFailed('resident '+method+': '+code)
+            raise DriverFailed('resident '+method+': '+code)
 
     def view(self, method, params=None):
         params = dict(params or {})
@@ -142,6 +143,11 @@ class DriverContext(Context):
             self._ids[role] = params['id']
         return result
 
+    def _prove(self, what):
+        text = self.evidence.redactor.text(what)
+        if text not in self.proved:
+            self.proved.append(text)
+
     def wait(self, predicate, what, timeout=10.0, interval=.2):
         if timeout < 0 or interval <= 0:
             raise ValueError('wait needs a nonnegative timeout and positive interval')
@@ -150,6 +156,7 @@ class DriverContext(Context):
             self._check_time()
             value = predicate()
             if value:
+                self._prove(what)
                 return value
             if time.monotonic() >= deadline:
                 raise RecipeFailed('timeout: '+what)
@@ -211,7 +218,7 @@ class DriverContext(Context):
         if persistent:
             remaining = self._deadline-time.monotonic()
             if remaining <= 0:
-                raise RecipeFailed('recipe deadline exceeded before '+name+' probe; no request sent')
+                raise DriverFailed('recipe deadline exceeded before '+name+' probe; no request sent')
             try:
                 result = persistent(name, query, source, timeout=min(15,remaining))
             except RecipeBlocked as error:
@@ -469,7 +476,7 @@ class DriverContext(Context):
         if not witness.get('ok') and witness.get('unverified'):
             raise RecipeBlocked('input target '+repr(role)+' could not be verified on screen: '+str(witness.get('obscuring_window')))
         if not witness.get('ok'):
-            raise RecipeFailed('input target '+repr(role)+' is obscured by '+repr(witness.get('obscuring_window', 'unknown window'))+
+            raise DriverFailed('input target '+repr(role)+' is obscured by '+repr(witness.get('obscuring_window', 'unknown window'))+
                                ' (window '+str(witness.get('obscuring_window_id') or witness.get('active'))+')')
         return witness
 
@@ -996,7 +1003,7 @@ asyncio.run(main())
             time.sleep(.5)
             witness = probe()
         if not witness.get('ok'):
-            raise RecipeFailed('desktop input is obscured by '+repr(witness.get('obscuring_window','unknown window')))
+            raise DriverFailed('desktop input is obscured by '+repr(witness.get('obscuring_window','unknown window')))
 
     def _accessible_pointer(self, query, button, node=None, *, wheel=None):
         """Real pointer input to one visible desktop node, with a fresh hit-test.
@@ -1253,7 +1260,14 @@ SD_CLIPBOARD
     def fixture(self, name, **options):
         if not hasattr(self, '_fixture_manager'):
             self._fixture_manager = FixtureManager(self)
-        return self._fixture_manager.get(name, **options)
+        proved = list(self.proved)  # A fixture's own waits prove nothing about the app.
+        try:
+            return self._fixture_manager.get(name, **options)
+        except RecipeFailed as error:
+            error.in_setup = True  # The app was never asked to do what the recipe checks.
+            raise
+        finally:
+            self.proved = proved
 
     def _cleanup_fixtures(self):
         from . import browser
@@ -1329,6 +1343,21 @@ SD_CLIPBOARD
             except RecipeBlocked as error:
                 self.review(str(error)+'; actual='+str(path.resolve())+' reference='+str((self.catalog.directory/(reference+'.png')).resolve()))
         return frame
+
+    def expect(self, condition, what):
+        super().expect(condition, what)
+        self._prove(what)
+
+    def break_here(self):
+        if not self.red or self.broken:
+            return
+        try:
+            self.recipe.red(self)
+        except Exception as error:
+            raise RecipeBlocked('the red run could not break the real thing: '
+                                +self.evidence.redactor.exception(error)) from error
+        self.broken = True
+        self.note('red run: broke the real thing here')
 
     def note(self,text):
         self.notes.append(self.evidence.redactor.text(text))
