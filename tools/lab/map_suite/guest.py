@@ -433,6 +433,8 @@ def retire(run, out):
                 nightly.retire(run, out, {})
             done = lab.reset(run)
             (run / 'identity').unlink(missing_ok=True)
+            # QEMU keeps the memory of every snapshot in the first writable disk it has: gigabytes of the guest's own state.
+            (run / 'vars.qcow2').unlink(missing_ok=True)
             return done
         except (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError):
             if time.monotonic() > end:
