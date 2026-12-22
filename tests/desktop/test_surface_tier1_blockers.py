@@ -66,6 +66,13 @@ class SelectorMapping(unittest.TestCase):
             self.assertFalse(probe.native_capture_process(7))
             self.assertFalse(probe.selector_process(7))
 
+    def test_the_recording_helper_draws_a_picker_but_takes_no_capture(self):
+        data=b'synthetic recording helper';digests={'putgd-record':hashlib.sha256(data).hexdigest()}
+        with patch.object(probe,'VERIFIED_HELPER_SHA256',digests),patch.object(probe,'owned',return_value=True):
+            for check,expected in ((probe.selector_process,True),(probe.native_capture_process,False)):
+                with patch('builtins.open',return_value=io.BytesIO(data)):
+                    self.assertEqual(check(7),expected)
+
     def test_appimage_helper_needs_the_verified_extracted_binary_bytes(self):
         """The controller-provided inventory distinguishes installed bytes from a lookalike."""
         trusted=b'synthetic trusted binary';digests={'putgd-region':hashlib.sha256(trusted).hexdigest()}
