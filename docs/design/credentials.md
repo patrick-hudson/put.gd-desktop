@@ -20,6 +20,17 @@ when it succeeds, for the destination and for every destination that names the s
 keychain entry, so a passed test made with the earlier keys no longer counts
 ([destination checks](configuration.md#destination-checks)); Unlock does not.
 
+**Remove destination** deletes the destination's keychain entry before it removes the profile (#3090).
+Settings runs `setup.forgetCredentials`; Nextcloud, Google Drive and Dropbox go through
+`setup.signOut` instead, except a Nextcloud destination whose entry another destination names. The entry stays
+when another profile names it, and when put.gd didn't write it: `DestinationStatus` keeps the
+names of the entries put.gd wrote (`keychainWritten`, also called for an imported custom
+uploader) and reports the answer as `savedLogin`. `CredentialStore::eraseEntry` deletes only the
+stored entry. The cached values stay until the resident exits, so accepted uploads finish. A
+locked keychain keeps the destination. After any other failure the profile goes, and Settings
+says the login may still be there. The encrypted links passphrase has an entry of its own and
+always stays, because links made with it may still need it.
+
 A destination's [encrypted links](encrypted-links.md) passphrase (#2079) is a secret of its own,
 beside the destination's keys. Its reference is the profile's `encrypt.passphraseCredentials`
 ([configuration](configuration.md#encrypted-links-setting)), and the store caches it under
