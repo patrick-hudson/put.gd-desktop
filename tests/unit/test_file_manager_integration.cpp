@@ -1,5 +1,6 @@
 #include "app/CommandLineTools.h"
 #include "app/FileManagerIntegration.h"
+#include "app/AppImageWatch.h"
 #include "app/FileManagerWatch.h"
 #include "filemanager/encrypted-entry.h"
 #include "fixtures/ElfImage.h"
@@ -472,6 +473,36 @@ private slots:
       QString("put.gd's data/putgd/file-manager/encrypted-entry-hidden"),QString("put.gd's data/putgd/file-manager/upload-images-only"),QString("put.gd's data/putgd/cli-path/appimage.owned")})if(QFileInfo::exists(f.path(relative)))left<<relative;
   QCOMPARE(left,stay);
   for(const auto& path:users)QCOMPARE(readAll(path),QByteArray("mine\n"));
+ }
+ // #3014: deleted and put back while put.gd runs: the removal watch has taken everything, and the resident writes it again.
+ void appImagePutBackGetsItsCommandsAndEntriesAgain() {
+  Fixture f;auto& c=f.context;c.installation="appimage";const SearchPath tools(c.searchPath);
+  write(f.path("bin/sleep"),"#!/bin/sh\n",programMode);
+  const auto put=[&] {
+   CommandLineToolsContext cli;cli.home=c.home;cli.dataHome=c.dataHome;cli.configHome=c.configHome;cli.dataRoot=c.dataRoot;cli.installation="appimage";
+   cli.appImage=c.appImage;cli.pathEnvSet=true;cli.systemBinDirs={f.path("system bin")};
+   return !FileManagerIntegration::apply(c).error&&CommandLineTools::apply(cli).state=="active";
+  };
+  QVERIFY(put());
+  const auto command=f.path("home/.local/bin/putgd"),entry=f.menu("nemo/actions/putgd-upload.nemo_action"),launcher=FileManagerIntegration::launcherPath(c);
+  QVERIFY(QFileInfo::exists(command)&&QFileInfo::exists(entry));
+  const auto image=readAll(c.appImage);int returned=0;
+  AppImageWatch watch(c.appImage,200);
+  connect(&watch,&AppImageWatch::returned,this,[&]{++returned;QVERIFY(put());});
+  // Another download in the same folder.
+  write(QFileInfo(c.appImage).dir().filePath("other.AppImage"),"other",programMode);
+  PUTGD_COMPARE_STEADY(returned,0,700);
+  // Downloaded again: nothing happens until it is made executable.
+  QVERIFY(QFile::remove(c.appImage));QCOMPARE(f.run(launcher,{"--cleanup-if-missing"}),0);
+  QVERIFY(!QFileInfo::exists(command)&&!QFileInfo::exists(entry));
+  write(c.appImage,image);
+  PUTGD_COMPARE_STEADY(returned,0,700);
+  QVERIFY(QFile::setPermissions(c.appImage,programMode));
+  PUTGD_TRY_COMPARE(returned,1);QVERIFY(QFileInfo::exists(command)&&QFileInfo::exists(entry));
+  // Moved away and back, as from the trash: the same file with the same dates.
+  QVERIFY(QFile::rename(c.appImage,f.path("trash")));QCOMPARE(f.run(launcher,{"--cleanup-if-missing"}),0);QVERIFY(!QFileInfo::exists(command));
+  QVERIFY(QFile::rename(f.path("trash"),c.appImage));
+  PUTGD_COMPARE_STEADY(returned,2,700);QVERIFY(QFileInfo::exists(command)&&QFileInfo::exists(entry));
  }
  // #2337: Gear Lever's Reload metadata trashes a custom-named AppImage and installs put.gd.appimage
  // (or a numbered/versioned put.gd*.appimage). Cleanup preserves menu entries only for matching put.gd names.
