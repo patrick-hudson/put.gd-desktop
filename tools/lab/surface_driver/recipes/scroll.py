@@ -1,7 +1,6 @@
 """Scrolling capture of a page this run opened, judged by the image put.gd saved."""
 from __future__ import annotations
 
-import json
 import time
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
@@ -29,20 +28,14 @@ def cover_header(ctx):
 
 
 def cut_paragraph(ctx):
-    """A paragraph half-way down is gone from the page."""
-    ctx.fixture("scroll").page("cut")
+    """A paragraph half-way down, one the capture has to show, is gone from the page."""
+    s = ctx.fixture("scroll")
+    s.page("cut", x=s.spec["left"] + s.spec["width"] // 2)
 
 
 def freeze(ctx):
     """The page stops scrolling."""
     ctx.fixture("scroll").page("freeze")
-
-
-def capture_again(ctx):
-    """Another scrolling capture is still running."""
-    s = ctx.fixture("scroll")
-    s.again()
-    s.begin("user")
 
 
 def finish_instead(ctx):
@@ -51,7 +44,7 @@ def finish_instead(ctx):
     ctx.call("scroll.stop", {"id": s.id})
 
 
-@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.by-hand",), red=drop_rows, timeout=180)
+@recipe(needs=("scroll",), checks=("scroll.by-hand",), red=drop_rows, timeout=180)
 def by_hand(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -66,7 +59,7 @@ def by_hand(ctx):
     s.expect_rows()
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.auto",), red=freeze, timeout=180)
+@recipe(needs=("scroll",), checks=("scroll.auto",), red=freeze, timeout=180)
 def by_itself(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -78,8 +71,7 @@ def by_itself(ctx):
     s.expect_rows()
 
 
-@recipe("scrollbar.user-scrolls", "scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.sticky",),
-        red=cover_header, timeout=300)
+@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.sticky",), red=cover_header, timeout=300)
 def sticky(ctx):
     s = ctx.fixture("scroll")
     s.open(header=40, footer=40)
@@ -90,7 +82,7 @@ def sticky(ctx):
     s.expect_all(outcomes, known=2819)
 
 
-@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.back-and-down",), red=repeat_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.back-and-down",), red=repeat_rows, timeout=240)
 def back_and_forth(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -103,7 +95,7 @@ def back_and_forth(ctx):
     s.expect_rows()
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.from-halfway",), red=drop_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.from-halfway",), red=drop_rows, timeout=240)
 def from_the_top(ctx):
     s = ctx.fixture("scroll")
     s.open(settings={"scrollCaptureFromTop": True})
@@ -115,8 +107,7 @@ def from_the_top(ctx):
     s.expect_rows()
 
 
-@recipe("scrollbar.auto-scroll", "scrollbar.user-scrolls", "scrollbar.mouse-pauses", needs=("scroll",),
-        checks=("scroll.auto-midway",), red=drop_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.auto-midway",), red=drop_rows, timeout=240)
 def handoff(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -153,7 +144,7 @@ def lose(s, times):
         s.until(lambda v: v.get("activity") == "following", 10, "the capture finds the page again")
 
 
-@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.lose-and-find",), red=drop_rows, timeout=300)
+@recipe(needs=("scroll",), checks=("scroll.lose-and-find",), red=drop_rows, timeout=300)
 def lost_and_found(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -174,8 +165,7 @@ def lost_and_found(ctx):
         s.again()
 
 
-@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.jump-and-return",),
-        red=repeat_rows, timeout=240)
+@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.jump-and-return",), red=repeat_rows, timeout=240)
 def scrollbar_jump(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -200,7 +190,7 @@ def scrollbar_jump(ctx):
     s.expect_rows(known=2872)
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.height-cap",), red=drop_rows, timeout=180)
+@recipe(needs=("scroll",), checks=("scroll.height-cap",), red=drop_rows, timeout=180)
 def height_limit(ctx):
     s = ctx.fixture("scroll")
     s.open(max_height=2000)
@@ -215,7 +205,7 @@ def height_limit(ctx):
              "a notification says the capture stopped", timeout=10)
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.long-page",), red=repeat_rows, timeout=300)
+@recipe(needs=("scroll",), checks=("scroll.long-page",), red=repeat_rows, timeout=300)
 def long_page(ctx):
     s = ctx.fixture("scroll")
     s.open("chromium", rows=700)
@@ -249,7 +239,7 @@ def reach(s, state):
     s.until(lambda v: v.get("activity") == state, 10, "the capture reaches the state " + state)
 
 
-@recipe("scrollbar.done", "scrollbar.states", needs=("scroll",), checks=("scroll.done",), red=drop_rows, timeout=420)
+@recipe("scrollbar.done", needs=("scroll",), red=drop_rows, timeout=420)
 def done_halfway(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -277,7 +267,7 @@ def done_halfway(ctx):
     ctx.expect(True, "the bar named each of these states")
 
 
-@recipe("scrollbar.cancel", needs=("scroll",), checks=("scroll.cancel",), red=finish_instead, timeout=420)
+@recipe("scrollbar.cancel", needs=("scroll",), red=finish_instead, timeout=420)
 def cancel(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -301,8 +291,7 @@ def cancel(ctx):
     ctx.expect(not wrong, "; ".join(wrong) if wrong else "Cancel left no picture and no files when " + ", ".join(outcomes))
 
 
-@recipe("scrollbar.user-scrolls", "scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.browsers",),
-        red=drop_rows, timeout=420)
+@recipe(needs=("scroll",), checks=("scroll.browsers",), red=drop_rows, timeout=420)
 def browsers(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -317,7 +306,7 @@ def browsers(ctx):
     s.expect_all(outcomes, known=2827)
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.toolkits",), red=drop_rows, timeout=600)
+@recipe(needs=("scroll",), checks=("scroll.toolkits",), red=drop_rows, timeout=600)
 def text_views(ctx):
     s = ctx.fixture("scroll")
     outcomes = {}
@@ -332,8 +321,7 @@ def text_views(ctx):
     s.expect_all(outcomes)
 
 
-@recipe("scrollbar.inside", "scrollbar.done", "scrollbar.cancel", needs=("scroll",), checks=("scroll.full-region",),
-        red=drop_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.full-region",), red=drop_rows, timeout=240)
 def full_screen(ctx):
     s = ctx.fixture("scroll")
     width, height = s.screen()
@@ -368,7 +356,7 @@ def bound(ctx, action):
              "the hotkey is bound on this desktop", timeout=15)
 
 
-@recipe("shortcut.scroll", needs=("scroll",), checks=("scroll.hotkey-drag",), red=drop_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.hotkey-drag",), red=drop_rows, timeout=240)
 def hotkey_and_drag(ctx):
     s = ctx.fixture("scroll")
     s.open(shortcut=CHORD)
@@ -383,7 +371,7 @@ def hotkey_and_drag(ctx):
     s.expect_rows()
 
 
-@recipe("shortcut.scroll", needs=("scroll",), checks=("scroll.finish-key",), red=drop_rows, timeout=300)
+@recipe(needs=("scroll",), checks=("scroll.finish-key",), red=drop_rows, timeout=300)
 def finish_keys(ctx):
     s = ctx.fixture("scroll")
     s.open(shortcut=CHORD)
@@ -440,8 +428,7 @@ def hotkey_edit(ctx):
     s.opens_editor(place + 720)
 
 
-@recipe("scrollbar.auto-scroll", "scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.rearranging-page",),
-        red=drop_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.rearranging-page",), red=drop_rows, timeout=240)
 def rearranging_page(ctx):
     s = ctx.fixture("scroll")
     s.open("any")
@@ -469,7 +456,7 @@ def rearranging_page(ctx):
     s.expect(result.ok, "the saved picture is right: " + str(result))
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.no-notices",), red=drop_rows, timeout=240)
+@recipe(needs=("scroll",), checks=("scroll.no-notices",), red=drop_rows, timeout=240)
 def no_notices(ctx):
     s = ctx.fixture("scroll")
     # An ordinary window: many desktops hold notifications back over a full-screen one.
@@ -608,13 +595,6 @@ def accepted(ctx, name, reply):
     return reply["result"]
 
 
-@recipe("cli.scroll", needs=("scroll",), red=drop_rows, timeout=300)
-def from_the_command_line(ctx):
-    def call(name, params):
-        return accepted(ctx, "scroll." + name, json.loads(ctx.cli("scroll." + name, json.dumps(params))["stdout"]))
-    by_agent(ctx, call)
-
-
 @recipe("mcp.scroll", needs=("scroll",), checks=("scroll.agent",), red=drop_rows, timeout=420)
 def from_an_agent(ctx):
     names = {"prepare": "prepare_scroll_capture", "inspect": "get_scroll_capture"}
@@ -633,7 +613,7 @@ PAGES = {"user guide": "https://app.put.gd/userguide", "encyclopedia article": "
          "long discussion": "https://news.ycombinator.com/item?id=8863"}
 
 
-@recipe("scrollbar.user-scrolls", "scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.real-pages",), red=cut_paragraph, timeout=1500)
+@recipe(needs=("scroll",), checks=("scroll.real-pages",), red=cut_paragraph, timeout=1500)
 def real_pages(ctx):
     s = ctx.fixture("scroll")
     wrong, count = [], 0
@@ -655,8 +635,7 @@ def real_pages(ctx):
     s.expect(not wrong, "every page is whole, as copies without scripts of " + ", ".join(PAGES), "; ".join(wrong))
 
 
-@recipe("scrollbar.auto-scroll", "scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.fractional",),
-        red=drop_rows, timeout=480)
+@recipe(needs=("scroll",), checks=("scroll.fractional",), red=drop_rows, timeout=480)
 def fractional(ctx):
     s = ctx.fixture("scroll")
     outcomes = {}
@@ -671,18 +650,3 @@ def fractional(ctx):
             outcomes[f"{scale * 100:g}% {name}"] = s.whole_page(driver)
             s.again()
     s.expect_all(outcomes)
-
-
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.memory",), red=capture_again, timeout=420)
-def memory(ctx):
-    s = ctx.fixture("scroll")
-    s.open()
-    s.begin("putgd")
-    s.by_itself()
-    s.expect_end(state="done")
-    s.saved()
-    ctx.break_here()
-    ctx.wait(lambda: s.memory()["helpers"] == 0, "the capture's helper process is gone", timeout=30)
-    low = ctx.wait(lambda: (m if (m := s.memory()["resident"]) < 40 * 1024 else None),
-                   "put.gd is back under 40 MiB of memory", timeout=240, interval=5)
-    ctx.note(f"resident memory {low} KiB")

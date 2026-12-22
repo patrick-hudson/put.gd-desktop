@@ -37,7 +37,7 @@ def get(path):
 # What every page tells the test about itself, and how it takes commands.
 SPY = """const home=location.origin,acts={
  top(c){scrollTo({top:c.y,behavior:'instant'});top_=scrollY},
- cut(){const all=[...document.querySelectorAll('p,li,tr')].filter(e=>e.offsetHeight>16);all[all.length>>1].remove()}};
+ cut(c){const all=[...document.querySelectorAll('p,li,tr')].filter(e=>{const r=e.getBoundingClientRect();return r.height>16&&r.left<c.x&&c.x<r.right});all[all.length>>1].remove()}};
 let wheels=0,keys=0,point=null,seen=0,last='',due=0,top_=0;
 function tell(){const y=scrollY;top_=Math.max(top_,y);const s={y,high:top_,max:document.documentElement.scrollHeight-innerHeight,focus:document.hasFocus(),point,wheels,keys,
   size:[innerWidth,innerHeight],dpr:devicePixelRatio,seen,ready:document.readyState==='complete'};

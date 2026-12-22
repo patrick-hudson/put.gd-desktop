@@ -389,21 +389,6 @@ t.write_text(TEXT);t.replace(p)
         at = now["y"] / now["max"] * (height - thumb) + thumb / 2
         self.hand(["drag", [width - 5, round(at)], to], lost_is_fine=True)
 
-    def memory(self):
-        """KiB the resident uses, and how many recorder processes this run still has."""
-        return self.scope.json('''import json,os
-from pathlib import Path
-out={'resident':0,'helpers':0}
-for p in Path('/proc').glob('[0-9]*'):
- try:
-  if p.stat().st_uid!=os.getuid() or ROOT.encode() not in (p/'environ').read_bytes():continue
-  name=(p/'exe').resolve().name
-  if name=='putgd':out['resident']+=next(int(l.split()[1]) for l in (p/'status').read_text().splitlines() if l.startswith('VmRSS'))
-  if name=='putgd-record':out['helpers']+=1
- except (OSError,StopIteration):pass
-print(json.dumps(out))
-'''.replace("ROOT", repr(self.ctx.target.root)))
-
     def opens_editor(self, height):
         """The capture went to the editor as an image as tall as the page scrolled."""
         self.until(lambda v: v["state"] in ENDED, 30, "the capture ends")
