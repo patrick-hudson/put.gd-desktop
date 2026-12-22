@@ -2,12 +2,15 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
+from tests.desktop.test_surface_release_checks import draw_catalog
 from tools.lab.surface_map import automated, evidence_results, redraw, surface_map
+from tools.lab.surface_map.towers import build as towers
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = surface_map.load_model()
@@ -78,6 +81,41 @@ def test_without_the_evidence_repository_the_map_is_drawn_from_this_one(tmp_path
     alone, without = build(tmp_path / 'a'), build(tmp_path / 'b', '--results', str(tmp_path / 'fetched'))
     assert {**alone, 'generated': None} == {**without, 'generated': None}
     assert 'could not be fetched' in ''.join(capsys.readouterr())
+
+
+
+@pytest.mark.parametrize('broken', ['a wrong total', 'a bad picture', 'a missing file', 'private text', 'its code'])
+def test_when_the_front_page_cannot_be_drawn_the_detailed_map_takes_its_place(broken, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    record = json.loads(max((surface_map.HERE / 'coverage').glob('*-v[0-9]*.json')).read_text(encoding='utf-8'))
+    catalog = tmp_path / 'catalog'
+    draw_catalog(catalog)
+
+    def drawn(output):
+        path = tmp_path / 'record.json'
+        path.write_text(json.dumps(record), encoding='utf-8')
+        assert surface_map.main(['build', '--catalog', str(catalog), '--coverage', str(path), '--output', str(output), '--index']) == 0
+        front, detailed = ((output / name).read_text(encoding='utf-8') for name in ('index.html', 'details.html'))
+        assert detailed.startswith('<!DOCTYPE html>') and '<title>put.gd surface map</title>' in detailed
+        return front == detailed, capsys.readouterr().out
+    fell_back, said = drawn(tmp_path / 'good')
+    assert not fell_back and '::warning' not in said
+    if broken == 'a wrong total':
+        record['release']['counts']['passed'] += 1
+    elif broken == 'a bad picture':
+        next(iter(sorted(catalog.glob('*.png')))).write_bytes(b'not a picture')
+    elif broken == 'private text':
+        record['checks'][0]['on_desktop'] = 'Mint on m74'
+    else:
+        copy = tmp_path / 'towers'
+        shutil.copytree(towers.HERE, copy)
+        monkeypatch.setattr(towers, 'HERE', copy)
+        if broken == 'a missing file':
+            (copy / 'page.js').unlink()
+        else:
+            monkeypatch.delattr(towers, 'page')
+    fell_back, said = drawn(tmp_path / 'bad')
+    assert fell_back and said.count('::warning') == 1 and 'the detailed map takes its place' in said
 
 
 @pytest.mark.parametrize('change', [

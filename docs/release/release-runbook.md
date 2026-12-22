@@ -242,6 +242,10 @@ two files in `tools/lab/surface_map/release/`, then run the command again:
   notice these, and would mark an untested control as passed. Under `builds`, list checks
   that ran on another build. `v26.1221.9027.json` shows the format.
 
+When a failed check of the newest stable release is fixed on `nightly`, add its issue and the
+pull request that fixed it to `fixedSince` in that release's file, such as `"2816": 2817`. The
+check stays failed on the page and says that the fix comes with the next release.
+
 Land the files through a pull request into `nightly`. The next nightly updates the page.
 
 ## 6. Sign the stable repositories
