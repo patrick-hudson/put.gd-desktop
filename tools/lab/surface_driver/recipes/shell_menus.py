@@ -1,11 +1,12 @@
 """The menus beside the capture buttons: every entry does what it says."""
 from __future__ import annotations
 
+import json
 import time
 
 from tools.lab.surface_driver.api import recipe
 from .breaks import other_clipboard, settings_not_saved, write_clipboard
-from .history import (_capture_settings, _click_history_node, _command_control, _history_shown, _is_picture, _new_operation, _nodes, _open, _recent, _result, _settle,
+from .history import (_capture_settings, _dragged_back, _resize_point, _click_history_node, _command_control, _history_shown, _is_picture, _new_operation, _nodes, _open, _recent, _result, _settle,
                       _wait_menu, _wait_window, _window_buttons_ready, _window_node)
 from . import settings
 from .settings import persisted, value_is
@@ -217,3 +218,30 @@ def recovery_banner(ctx):
     ctx.break_here()
     _capture_settings(ctx)
     ctx.frame('setting', window='settings')
+
+
+def _commands(ctx):
+    """The command buttons in the header: name -> [x, y, width, height]."""
+    return {node['name']: node['rect'] for node in _nodes(ctx, objectName='captureActionButton') if node.get('rect')}
+
+
+@recipe('shell.narrow-labels', needs=('app-profile',), timeout=180, red=_dragged_back)
+def narrow_labels(ctx):
+    """In a narrow window the later commands shrink to icons and every command stays on one row."""
+    ctx.fixture('app-profile')
+    _open(ctx)
+    wide = _commands(ctx)
+    ctx.expect(len(wide) >= 4, 'the header has its commands')
+    ctx.frame('wide', window='history')
+    edge = _resize_point(ctx, ctx.geometry('history'))
+    ctx.dragged = edge, (edge[0] - 370, edge[1])
+    ctx.drag(*ctx.dragged)
+    ctx.break_here()
+    narrow = ctx.wait(lambda: (now if set(now := _commands(ctx)) == set(wide) and any(now[n][2] < wide[n][2] - 20 for n in now) else None),
+                      'the narrow window shows shorter command buttons')
+    ctx.note('command widths: ' + json.dumps({n: [wide[n][2], narrow[n][2]] for n in wide}))
+    left, right = min(narrow, key=lambda n: narrow[n][0]), max(narrow, key=lambda n: narrow[n][0])
+    ctx.expect(narrow[left][2] >= wide[left][2] - 2 and narrow[right][2] < wide[right][2] - 20, 'the main command keeps its words, the last one gives them up')
+    middles = [r[1] + r[3] / 2 for r in narrow.values()]
+    ctx.expect(max(middles) - min(middles) <= 4, 'every command is still on one row')
+    ctx.frame('narrow', window='history')
