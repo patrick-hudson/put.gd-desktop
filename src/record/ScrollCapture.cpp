@@ -410,6 +410,7 @@ void ScrollCapture::removeFiles() {
     QFile::remove(staging_ + "/scroll.png");
 }
 void ScrollCapture::release() {
+    if (auto* wait = std::exchange(cinnamonWait_, {}).data()) wait->cancel();     // answers the start that waits for it
     hyprlandPointer_.reset();
     heartbeat_.stop();
     escape_.stop();
@@ -438,10 +439,10 @@ void ScrollCapture::closeSelector() {
 #endif
 }
 void ScrollCapture::fail(const Error& error) {
+    state_ = State::Failed;     // before release(), so a start that is still waiting doesn't go on
     closeSelector();
     release();
     removeFiles();
-    state_ = State::Failed;
     debugLog("scroll: failed " + error.code + " " + error.message);
     emit event({{"event", "failed"}, {"error", error.toJson()}});
 }
@@ -717,6 +718,7 @@ void ScrollCapture::start(Reply reply) {
         // The root shows what the compositor last drew, and a busy Cinnamon keeps the selector's
         // outline there after it closed (#3097). Other captures wait the same way (X11SourceAdapter).
         const bool wait = std::exchange(outlineClosed_, false) && X11Capture().cinnamonCompositor();
+        if (wait) QGuiApplication::sync();     // the server takes the outline down before Cinnamon is asked
         afterCinnamonDraws(wait ? 2 : 0, QDeadlineTimer(1000), [guard, source, reply] { if (guard) guard->begin(source, reply); });
         return;
     }
@@ -768,14 +770,20 @@ void ScrollCapture::start(Reply reply) {
 }
 
 void ScrollCapture::afterCinnamonDraws(int drawings, QDeadlineTimer deadline, std::function<void()> next) {
-    if (drawings <= 0) { next(); return; }
+    if (drawings <= 0 || state_ != State::Starting || cancelRequested_) { next(); return; }
+    if (deadline.hasExpired()) {
+        debugLog(QStringLiteral("scroll: Cinnamon did not draw in time; capturing without waiting"));
+        next();
+        return;
+    }
     // Cinnamon writes a picture while it draws and shows that drawing afterwards, so once the second
     // picture is written the first drawing is on the screen. One pixel is enough.
     CaptureFrame pixel;
     pixel.nativeRect = QRect(rect_.topLeft(), QSize(1, 1));
     auto* request = new CinnamonRegionCapture({pixel}, ResourceLimits{}, this);
+    cinnamonWait_ = request;
     connect(request, &CinnamonRegionCapture::acquired, this, [this, drawings, deadline, next](QList<CaptureFrame>, const Error& error) {
-        if (error) debugLog("scroll: Cinnamon did not draw on request (" + error.code + "); capturing without waiting");
+        if (error && state_ == State::Starting && !cancelRequested_) debugLog("scroll: Cinnamon did not draw on request (" + error.code + "); capturing without waiting");
         afterCinnamonDraws(error ? 0 : drawings - 1, deadline, next);
     });
     QTimer::singleShot(int(deadline.remainingTime()), request, &CinnamonRegionCapture::cancel);
@@ -785,7 +793,7 @@ void ScrollCapture::afterCinnamonDraws(int drawings, QDeadlineTimer deadline, st
 void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
     auto refused = [this, reply](const Error& error) { release(); state_ = State::Failed; reply(error, {}); };
     // A cancel that arrived while the source was opening starts nothing.
-    if (state_ != State::Starting) { release(); reply({"cancelled", putgd::strings::record::scroll_capture::scrolling_capture_cancelled_before_it(), {}}, {}); return; }
+    if (state_ != State::Starting || cancelRequested_) { release(); reply({"cancelled", putgd::strings::record::scroll_capture::scrolling_capture_cancelled_before_it(), {}}, {}); return; }
     if (!injector_ || !injector_->unavailableReason().isEmpty()) { refused(unavailable(QStringLiteral("injection_unavailable"), injector_ ? injector_->unavailableReason() : putgd::strings::record::scroll_capture::desktop_doesnt_allow_put_gd())); return; }
     removeFiles();
     if (auto e = tap_.start(source)) { refused(e); return; }

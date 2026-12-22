@@ -24,7 +24,7 @@
 #include <optional>
 #include <thread>
 
-namespace putgd { class HyprlandIpc; class LayerShellRegionOverlay; }
+namespace putgd { class CinnamonRegionCapture; class HyprlandIpc; class LayerShellRegionOverlay; }
 namespace putgd::record {
 // The helper's scroll-capture session (#1376, rebuilt on the tracker for
 // #1515), the second session kind of putgd-record. It reuses the recording
@@ -148,6 +148,7 @@ private:
     QJsonObject finished_;
     SelectionOverlay* selection_ = nullptr;
     bool outlineClosed_ = false;     // the X11 selector's outline closed and nothing was read since
+    QPointer<CinnamonRegionCapture> cinnamonWait_;     // the drawing a start waits for
     LayerShellRegionOverlay* layerSelection_ = nullptr;
     BoundsOverlay bounds_;
     // KWin: damage on the region's output every heartbeatMs while frames are read (BoundsOverlay::showHeartbeat).
