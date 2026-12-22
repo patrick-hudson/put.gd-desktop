@@ -190,6 +190,9 @@ bool splitAddress(const QString& left,const QString& right,const QRect& a,const 
   complete(QStringLiteral("@[A-Za-z0-9.-]*\\.[A-Za-z]{2,}$")),country(QStringLiteral("^\\.[A-Za-z]{2}[,;:)>\\]]?$"));
  if(right.front()=='@')return !left.contains('@')&&local.match(left).hasMatch()&&domain.match(right.mid(1)).hasMatch();
  if(left.back()=='@')return left.count('@')==1&&local.match(left.chopped(1)).hasMatch()&&domain.match(right).hasMatch();
+ // #2851: inside its first label ("jane@m" "ail.example.net"), while no dot has come yet.
+ static const QRegularExpression opened(QStringLiteral("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+$"));
+ if(left.count('@')==1&&opened.match(left).hasMatch()&&domain.match(right).hasMatch())return true;
  // Before a domain dot only while the domain is still unfinished ("kenji@gmail" ".com"): a whole
  // address is not extended into a name after it ("alice@example.com" ".env").
  // A country code may still follow a whole domain ("alice@example.co" ".uk", Sol on #1956).
@@ -236,8 +239,8 @@ Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,
   const bool evidence=boundary&&wrapEvidence(words.at(i-1),words.at(i),category,full.contains(candidates.at(i-1).line));
   const bool wrap=wrapped&&evidence;
   // An IPv6 address read as two words split at a colon is one address.
-  static const QRegularExpression fragment(QStringLiteral("^[0-9A-Fa-f:]+$"));
-  bool colon=i>0&&!boundary&&category=="ip"&&(words.at(i-1).endsWith(':')||words.at(i).startsWith(':'))&&fragment.match(words.at(i-1)).hasMatch()&&fragment.match(words.at(i)).hasMatch();
+  static const QRegularExpression fragment(QStringLiteral("^[0-9A-Fa-f:]+$")),ending(QStringLiteral("^[0-9A-Fa-f:]+[,;.)]?$"));
+  bool colon=i>0&&!boundary&&category=="ip"&&(words.at(i-1).endsWith(':')||words.at(i).startsWith(':'))&&fragment.match(words.at(i-1)).hasMatch()&&ending.match(words.at(i)).hasMatch();
   // #1939: so is an IPv4 address recognition split at a dot (148 .98.250.123:443), when the two boxes
   // are no further apart than a word space and together they make one whole address.
   {static const QRegularExpression piece(QStringLiteral("^[0-9.]+(?:[:/][0-9]{1,5})?$"));
@@ -274,6 +277,10 @@ bool validIpv4(const QString& text) {
 }
 bool validIpv6(const QString& text) {
  if(text.count("::")>1||text.contains(":::"))return false;
+ // #2851: small text's "::" is often read as ":". Three groups or more that open as a public, private or link-local
+ // address and hold a letter after that are one with a colon lost (2001:db8:42), not a time or a ratio.
+ static const QRegularExpression lost(QStringLiteral("^(?:[23][0-9A-Fa-f]{3}|[Ff][CcDd][0-9A-Fa-f]{2}|[Ff][Ee]80)(?=[0-9:]*:[0-9]{0,3}[A-Fa-f])(?::[0-9A-Fa-f]{1,4}){2,6}$"));
+ if(lost.match(text).hasMatch())return true;
  const bool compressed=text.contains("::");
  QStringList groups;for(const auto& part:text.split(':'))if(!part.isEmpty())groups.append(part);
  static const QRegularExpression hex("^[0-9A-Fa-f]{1,4}$");
@@ -475,12 +482,14 @@ bool masked(const QString& text) {
 struct Prefix {QRegularExpression pattern;int length;bool boundary;bool dotted=false;bool exact=false;bool hex=false;};
 const QList<Prefix>& prefixes() {
  static const QList<Prefix> list{
-  {QRegularExpression(R"((A[KA4][Il1|]A|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9]{12,}))"),20,false,false,true},
+  // #2851: capitals that look like their small letters are read as those in small text (w for W, l for I).
+  {QRegularExpression(R"((A[KA4][Il1|]A|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9cijklmopsuvwxyz]{12,}))"),20,false,false,true},
   {QRegularExpression(R"(([gaq]h[pousr])([_,.\-]?)([A-Za-z0-9]{24,}))"),40,true,false,true},
   {QRegularExpression(R"((github[_,.]?pat)([_,.]?)([A-Za-z0-9_]{20,}))"),93,true,false,true},
   // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor).
   {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent))([-_.,]?)([A-Za-z0-9_-]{15,}))"),26,true},
-  {QRegularExpression(R"((x[o0O][xX]{1,2}[abposr])([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
+  // #2851: its first x read as X too.
+  {QRegularExpression(R"(([xX][o0O][xX]{1,2}[abposr])([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
   {QRegularExpression(R"((xapp)([-_.,]?)(\d[-_.,]?[A-Za-z0-9-]{10,}))"),100,true},
   // #1894: a publishable key (pk_live_, pk_test_) is public by design and stays visible.
   {QRegularExpression(R"(((?:sk|rk)[_,.]?(?:live|test))([_,.]?)([A-Za-z0-9]{10,}))"),40,true},
@@ -2853,12 +2862,15 @@ const QList<Rule>& rules() {
   // release (8.17.4.28-3.fc45, 2.11.7.54-1ubuntu2). A range (10.0.0.1-10.0.0.255) stays. Each
   // lookbehind has a fixed length: Qt 6.4's PCRE2 rejects variable-length ones.
   {"ip",QRegularExpression(R"((?<![\d.vV])(?<!(?<![\w:.])\d:)(?<!(?<![\w:.])\d\d:)(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:/\d{1,2}|:\d{1,5})?(?!\d|\.\d|-\d+[.~+]?[A-Za-z]))"),validIpv4,1},
-  {"ip",QRegularExpression(R"((?<![\w:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:]))"),validIpv6,2},
+  // #2851: a label may be read into the address after it (Contact:2001:db8::42).
+  {"ip",QRegularExpression(R"((?:(?<![\w:])|(?<=[G-Zg-z]:)(?=[23][0-9A-Fa-f]{3}:|[Ff][CcDd][0-9A-Fa-f]{2}:|[Ff][Ee]80:))(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![\w:]))"),validIpv6,2},
   // #1939: nor after a currency sign (an order number after "#" is left out in findOrdered). An area
   // code may end at a slash, as in German (+49 30 / 813854, 030 / 813854).
   // #1975: nor a number of digits right after "~" (about, or a Wikipedia temporary account,
   // ~2026-61798-25); a "+" dialling form after it stays one (Sol S10 on #1976).
-  {"phone",QRegularExpression(R"((?<![\w+.$€£¥₹-])(?!(?<=~)\d)(?<!(?<![A-Za-z0-9])\d\d:)(?:\+\d{1,3}[ .-]?(?:\d{1,5} ?/ ?)?|0\d{2,4} ?/ ?)?(?:\(\d{1,4}\)[ .-]?)?\d{1,4}(?:[ .-]?\d{2,4}){1,5}(?![\w-]|\.\d|:\d\d))"),[](const QString& m){
+  // #2851: a list's bullet read into the number (-020 7946 0958) starts it only before a "+", a trunk 0
+  // or a whole 3-3-4 number.
+  {"phone",QRegularExpression(R"((?<![\w+.$€£¥₹])(?:(?<!-)|(?<=(?<![^\s])-)(?=\+\d|0\d|\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?!\d)))(?!(?<=~)\d)(?<!(?<![A-Za-z0-9])\d\d:)(?:\+\d{1,3}[ .-]?(?:\d{1,5} ?/ ?)?|0\d{2,4} ?/ ?)?(?:\(\d{1,4}\)[ .-]?)?\d{1,4}(?:[ .-]?\d{2,4}){1,5}(?![\w-]|\.\d|:\d\d))"),[](const QString& m){
     // At least 7 digits and at most 15 (E.164); a date or an IPv4 address is not a number to call.
     static const QRegularExpression date(R"(^(?:\d{4}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./]\d{2,4})$)"),dotted(R"(^\d{1,3}(?:\.\d{1,3}){3}$)");
     // Separated by dots alone, a number is a phone in the 3-3-4 grouping or in

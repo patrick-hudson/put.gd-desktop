@@ -460,7 +460,20 @@ private slots:
   const auto awsMisread=QString("AA")+"IA"+"ZEHSNS2XQPNJJIBK";
   QTest::newRow("AWS key ID, K read as A")<<"id "+awsMisread<<all<<QStringList{"key: "+awsMisread};
   const auto slackDoubled=QString("xO")+"Xxb-24096 7033545-243386374822-yl4Zv4tiJ8kaVNCEEOaAduls";
+  const auto awsSmall=QString("AK")+"IA"+"wONYjZL6"+"MlIOVO4I";
+  QTest::newRow("AWS key ID, capitals read as their small letters")<<awsSmall<<all<<QStringList{"key: "+awsSmall};
   QTest::newRow("Slack token, a letter doubled and split")<<slackDoubled<<all<<QStringList{"key: "+slackDoubled};
+  // #2851: small light text on a dark page.
+  const auto slackUpper=QString("XO")+"xb-"+"1234567890-"+"abcdefghij";
+  QTest::newRow("Slack token, its first letter read as a capital")<<slackUpper<<all<<QStringList{"key: "+slackUpper};
+  // #2851: how recognition reads small text on large pictures.
+  QTest::newRow("a phone after a bullet read into it")<<"-020 7946 0958"<<all<<QStringList{"phone: -020 7946 0958"};
+  QTest::newRow("a phone after a bullet, its last space lost")<<"-020 79460958"<<all<<QStringList{"phone: -020 79460958"};
+  QTest::newRow("a negative amount is no phone after a bullet")<<"-1234567 -1 912 615 -12345678.90"<<all<<QStringList{};
+  QTest::newRow("a label read into an IPv6 address")<<"Contact:2001:db8::42"<<all<<QStringList{"ip: Contact:2001:db8::42"};
+  QTest::newRow("a double colon read as one")<<"to 2001:db8:42, now"<<all<<QStringList{"ip: 2001:db8:42,"};
+  QTest::newRow("times and ratios are no address with a colon lost")<<"2026:12:30 16:10:5 2001:42 a::b"<<all<<QStringList{};
+  QTest::newRow("IPv6 split at the double colon before a comma")<<"Peer 2001:db8: :42, up"<<all<<QStringList{"ip: 2001:db8: :42,"};
   QTest::newRow("IPv6 split at the double colon")<<"Peer 2001:db8: :42 up"<<all<<QStringList{"ip: 2001:db8: :42"};
   QTest::newRow("IPv6 with a dash read beside the double colon")<<"Route 2001:db8::-4? up"<<all<<QStringList{"ip: 2001:db8::-4?"};
   QTest::newRow("email with its last dot lost")<<"Write corpus@example invalid"<<all<<QStringList{"email: corpus@example invalid"};
