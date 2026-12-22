@@ -11,7 +11,7 @@ pull requests merged since the previous stable release, curated in its
 published, `promote.py --finalize vYY.MDD.N` names the section after it; the
 date is the day it was published.
 
-## [Unreleased]
+## [26.1221.9027] - 2026-12-21
 
 ### Added
 
@@ -254,7 +254,7 @@ For anyone moving from the nightly builds:
 - **GNOME 50:** needs the put.gd Shell extension. After installing a DEB or RPM, log out and back in, then enable it. The AppImage needs the matching extension installed separately; see the [GNOME desktop notes](docs/desktops/gnome.md).
 - **Fedora recording:** needs extra encoder packages. See the [recording guide](docs/design/recording.md).
 
-[Unreleased]: https://github.com/putgd/put.gd-desktop/compare/v26.1216.8716...nightly
+[26.1221.9027]: https://github.com/putgd/put.gd-desktop/compare/v26.1216.8716...v26.1221.9027
 [26.1216.8716]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1201.7501...v26.1216.8716
 [26.1201.7501]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1124.6926...v26.1201.7501
 [26.1124.6926]: https://github.com/patrick-hudson/put.gd-desktop/compare/v26.1105.3906...v26.1124.6926

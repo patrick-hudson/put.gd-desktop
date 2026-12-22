@@ -1,0 +1,229 @@
+"""The map suite's runner: what counts as failed, what a stopped run keeps, and what may be published."""
+import contextlib
+import io
+import json
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tools.lab.map_suite import results, suite  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED  # noqa: E402
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.context import DriverContext  # noqa: E402
+from tools.lab.surface_driver.run import failure_cause  # noqa: E402
+
+COMMIT = 'b1a45d2eb0b22da9b4b5c2067f5098c54309cdd2'
+
+
+class Verdict(unittest.TestCase):
+    """`failed` says the app is wrong, so only an outcome the recipe saw may say it."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.out = Path(temporary.name)
+        (self.out / 'frame.png').touch()
+
+    def judge(self, functional='passed', environment=None, finished=True, **row):
+        environment = {'observed_build': {'gitCommit': COMMIT}, **(environment or {})}
+        row = {'recipe': 'a.one', 'functional': functional, 'frames': [{'path': 'frame.png'}], **row}
+        (self.out / 'receipt.json').write_text(json.dumps({'environment': environment, 'interactions': [row]}))
+        with mock.patch('tools.lab.surface_driver.collect.require_terminal', side_effect=None if finished else RuntimeError):
+            return results.verdict(self.out, 'a.one', COMMIT)
+
+    def test_only_a_seen_outcome_fails(self):
+        self.assertEqual(self.judge('failed', cause='outcome', reason='the file is empty'), (FAILED, 'the file is empty'))
+        for cause in ('driver', 'blocked', 'shell', 'cleanup', None):
+            self.assertEqual(self.judge('failed', cause=cause)[0], COULDNT_RUN, cause)
+
+    def test_a_pass_needs_the_published_build_a_picture_and_a_finished_audit(self):
+        self.assertEqual(self.judge(proved='the link opens'), (PASSED, 'the link opens'))
+        self.assertEqual(self.judge(environment={'observed_build': {'gitCommit': 'f' * 40}})[0], COULDNT_RUN)
+        self.assertEqual(self.judge(environment={'cleanup_errors': ['x']})[0], COULDNT_RUN)
+        self.assertEqual(self.judge(environment={'blocked': 'x'})[0], COULDNT_RUN)
+        self.assertEqual(self.judge(finished=False)[0], COULDNT_RUN)
+        self.assertEqual(self.judge(frames=[])[0], COULDNT_RUN)
+        (self.out / 'receipt.json').unlink()
+        self.assertEqual(results.verdict(self.out, 'a.one', COMMIT)[0], COULDNT_RUN)
+
+    def test_the_drivers_own_faults_are_not_outcomes(self):
+        fixture = RecipeFailed('the server never started')
+        fixture.in_setup = True
+        for error in (DriverFailed('recipe deadline exceeded'), fixture, KeyError('x'), OSError(), KeyboardInterrupt()):
+            self.assertEqual(failure_cause(error), 'driver', repr(error))
+        self.assertEqual(failure_cause(RecipeFailed('the clipboard holds another link')), 'outcome')
+
+
+class Published(unittest.TestCase):
+    def write(self, *done, **plan):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            plan = dict(dict(desktop='aurora-kde-wayland', package='appimage', mode='physical', tag='v26.1221.9025-nightly',
+                             commit=COMMIT, red=False), **plan)
+            (folder / 'run.json').write_text(json.dumps(plan))
+            (folder / 'results.json').write_text(json.dumps({'results': [
+                dict(dict(recipe='a.one', interactions=['editor.crop'], checks=[], result=PASSED, reason='seen',
+                          at='2026-12-22T00:00:00Z'), **row) for row in done]}))
+            output = folder / '2026-12-22-aurora.json'
+            results.write([folder], output)
+            return json.loads(output.read_text())['checks']
+
+    def test_each_check_gets_a_row_and_the_interactions_are_counted_once(self):
+        first, second = self.write({'checks': ['editor.crop', 'editor.save']})
+        self.assertEqual((first['key'], second['key']), ('editor.crop', 'editor.save'))
+        self.assertIn('interactions', first)
+        self.assertNotIn('interactions', second)
+
+    def test_a_red_run_keeps_only_what_failed(self):
+        rows = self.write({}, {'recipe': 'a.two', 'result': FAILED}, {'recipe': 'a.three', 'result': COULDNT_RUN}, red=True)
+        self.assertEqual([(r['recipe'], r['red']) for r in rows], [('a.two', True)])
+
+    def test_the_display_scale_is_part_of_the_result(self):
+        self.assertEqual(self.write({}, scale=125)[0]['scale'], 125)
+        self.assertNotIn('scale', self.write({}, scale=100)[0])
+
+    def test_sentences_name_no_folder_or_address(self):
+        text = results.sentence('wrote /home/someone/work/x.png from 192.168.68.71\n twice')
+        self.assertNotRegex(text, r'someone|192\.168|\n')
+        with self.assertRaises(ValueError):
+            self.write({'reason': 'read /home/someone/x'})
+
+
+class Batch(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.base = Path(temporary.name).resolve()
+        recipes = [dict(name=name, interactions=[], checks=[], timeout=1) for name in ('a.one', 'a.two', 'a.three', 'a.four')]
+        plan = dict(tag='v1', commit=COMMIT, desktop='aurora-kde-wayland', mode='physical', host='aurora', package='appimage',
+                    asset='x', red=False, parked=False, recipes=recipes)
+        with mock.patch.object(suite, 'BASE', self.base):
+            self.run_ = suite.Run.create(plan)
+
+    def execute(self, answers, parked=(), run=None):
+        """Run the batch with these recipe results; returns (exit code, recipes started)."""
+        started = []
+
+        def attempt(run, recipe, *_):
+            started.append(recipe['name'])
+            answer = answers[recipe['name']]
+            if isinstance(answer, BaseException):
+                raise answer
+            return suite.finished(recipe, *answer, seconds=1)
+
+        class Desktop:
+            lost, session = None, 's'
+            def __init__(self, *_): pass
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+
+        with contextlib.ExitStack() as stack:
+            for name, value in dict(attempt=attempt, Lock=Desktop, published=lambda *_: (None, COMMIT), programs=lambda *_: (None, {}),
+                                    tidy_desktop=lambda *_: None, parked=lambda name, *_: name in parked).items():
+                stack.enter_context(mock.patch.object(suite, name, value))
+            stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext()))
+            stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+            return suite.execute(run or suite.Run(self.run_.folder)), started
+
+    def test_one_broken_recipe_does_not_stop_the_others(self):
+        good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')
+        code, started = self.execute({'a.one': bad, 'a.two': good, 'a.three': (FAILED, 'x'), 'a.four': good}, parked=('a.two',))
+        self.assertEqual((code, started), (0, ['a.one', 'a.three', 'a.four']))
+
+    def test_two_in_a_row_with_one_cause_stop_the_batch_and_run_again(self):
+        same = {name: (COULDNT_RUN, "control '%s' is missing" % name) for name in ('a.two', 'a.three')}
+        good = (PASSED, 'seen')
+        code, started = self.execute({'a.one': good, **same})
+        self.assertEqual((code, started), (75, ['a.one', 'a.two', 'a.three']))
+        code, started = self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))
+        self.assertEqual((code, started), (0, ['a.two', 'a.three', 'a.four']))
+
+    def test_a_stopped_run_carries_on_with_the_recipe_it_was_in(self):
+        good = (PASSED, 'seen')
+        with self.assertRaises(KeyboardInterrupt):
+            self.execute({'a.one': good, 'a.two': KeyboardInterrupt()})
+        self.assertEqual(self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))[1], ['a.two', 'a.three', 'a.four'])
+
+    def test_a_machine_without_room_is_no_result(self):
+        with mock.patch.object(suite.guard, 'job', side_effect=CouldntRun('too little disk')) as job:
+            code, started = self.execute({}) if job is None else (None, None)
+        self.assertIsNone(code)
+        self.assertEqual(suite.Run(self.run_.folder).results, [])
+
+
+class Package(unittest.TestCase):
+    def test_a_package_that_is_not_the_released_one_is_refused(self):
+        with tempfile.TemporaryDirectory() as base, mock.patch.object(suite, 'BASE', Path(base)):
+            kept = Path(base) / 'builds/v1/x86_64.AppImage'
+            kept.mkdir(parents=True)
+            (kept / 'putgd-1-x86_64.AppImage').write_bytes(b'other bytes')
+            (kept / 'SHA256SUMS').write_text('0' * 64 + '  putgd-1-x86_64.AppImage\n')
+            (kept / 'release-builds.json').write_text('{}')
+            with self.assertRaises(CouldntRun):
+                suite.published('v1', 'x86_64.AppImage')
+
+
+class Sweep(unittest.TestCase):
+    def test_only_this_runs_private_folder_is_removed(self):
+        with tempfile.TemporaryDirectory() as base:
+            base = Path(base).resolve()
+            mine, other = base / 's/1234', base / 'keep'
+            for folder in (mine, other):
+                folder.mkdir(parents=True)
+            with mock.patch.multiple(suite, BASE=base, clear_clipboard=lambda: None, app_entries=set, path_units=set):
+                before = {'entries': [], 'units': []}
+                with self.assertRaises(CouldntRun):
+                    suite.sweep(other, before)
+                (base / 's/link').symlink_to(other)
+                with self.assertRaises(CouldntRun):
+                    suite.sweep(base / 's/link', before)
+                suite.sweep(mine, before)
+            self.assertTrue(other.exists())
+            self.assertFalse(mine.exists())
+
+
+class Driver(unittest.TestCase):
+    def context(self, red, action):
+        context = object.__new__(DriverContext)
+        context.red, context.broken = red, False
+        context.recipe = types.SimpleNamespace(name='a.one', red=action)
+        context.notes = []
+        context.note = context.notes.append
+        return context
+
+    def test_the_real_thing_is_broken_once_and_only_when_asked(self):
+        broken = []
+        context = self.context(True, lambda ctx: broken.append(1))
+        context.break_here()
+        context.break_here()
+        self.context(False, lambda ctx: broken.append(2)).break_here()
+        self.assertEqual(broken, [1])
+
+    def test_a_break_that_did_not_work_is_no_red_run(self):
+        def action(ctx):
+            raise RecipeFailed('nothing to break')
+        with self.assertRaises(RecipeBlocked):
+            self.context(True, action).break_here()
+
+    def test_a_local_command_can_be_told_to_stop(self):
+        """The driver blocks SIGTERM in critical steps; the app it starts must not inherit that."""
+        from tools.lab.physical_host import PhysicalHost
+        host = PhysicalHost({'transport': 'local', 'host': '127.0.0.1', 'user': 'x', 'run': '/nonexistent'})
+        previous = signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+        try:
+            shown = subprocess.run(host.ssh_arguments + [host.endpoint, 'grep SigBlk /proc/self/status'],
+                                   capture_output=True, text=True, check=True).stdout
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+        self.assertEqual(int(shown.split()[1], 16), 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
