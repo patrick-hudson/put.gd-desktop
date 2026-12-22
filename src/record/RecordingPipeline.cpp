@@ -650,6 +650,8 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
             const bool daemonGone = ::poll(&hangup, 1, 0) > 0 && (hangup.revents & (POLLHUP | POLLRDHUP | POLLERR));
             emit sourceFailedAtStart(failure, daemonGone);
         }
+        // Its thread pushes into this pipeline; the next encoder's attempt attaches it again.
+        if (options.imageCopy) options.imageCopy->stop();
         gst_element_set_state(pipeline, GST_STATE_NULL);
         gst_object_unref(pipeline);
         if (sourceGone) emit sourceFailedAtStart(QString(), false);
@@ -670,6 +672,17 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         gst_object_unref(errors);
         abandon();
         return false;
+    }
+    // The clip's time runs from here, and the pipeline reports PLAYING only once a frame has passed
+    // through it: the frames start now, or the wait below lasts to its end and the first frame,
+    // taken after it, stands still for all of it (#3100).
+    if (options.imageCopy) {
+        GstElement* source = gst_bin_get_by_name(GST_BIN(pipeline), "src");
+        QPointer<RecordingPipeline> guard(this);
+        options.imageCopy->attach(source, [guard](Error error) {
+            QMetaObject::invokeMethod(guard, [guard, error] { if (guard) emit guard->imageCopyLost(error); }, Qt::QueuedConnection);
+        });
+        if (source) gst_object_unref(source);
     }
     // Live sources report ASYNC/NO_PREROLL; watch the bus briefly for a
     // negotiation or device error before accepting this encoder. A PipeWire
@@ -708,14 +721,6 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     }
     if (GstClock* clock = gst_pipeline_get_clock(GST_PIPELINE(pipeline))) { clockName_ = QString::fromUtf8(G_OBJECT_TYPE_NAME(clock)); gst_object_unref(clock); }
     debugLog("started with " + encoder + (audioEncoder.isEmpty() ? QString() : " + " + audioEncoder + (mixed ? QStringLiteral(" (system audio and microphone mixed)") : options.microphone ? QStringLiteral(" (microphone)") : QStringLiteral(" (system audio)"))) + " on " + clockName_ + (options.pipewireNode ? (unthrottled ? QStringLiteral(", max_framerate unthrottled") : QStringLiteral(", max_framerate throttled")) : QString()));
-    if (options.imageCopy) {
-        GstElement* source = gst_bin_get_by_name(GST_BIN(pipeline), "src");
-        QPointer<RecordingPipeline> guard(this);
-        options.imageCopy->attach(source, [guard](Error error) {
-            QMetaObject::invokeMethod(guard, [guard, error] { if (guard) emit guard->imageCopyLost(error); }, Qt::QueuedConnection);
-        });
-        if (source) gst_object_unref(source);
-    }
     pipeline_ = pipeline;
     options_ = options;
     unthrottled_ = options.pipewireNode && unthrottled;
