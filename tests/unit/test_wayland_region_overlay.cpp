@@ -13,11 +13,15 @@ class WaylandRegionOverlayTest:public QObject {
   return nullptr;
  }
  static void enter(QScreen* screen){const QPointF at(20,20);QEnterEvent event(at,at,at+screen->geometry().topLeft());QCoreApplication::sendEvent(surfaceOn(screen),&event);}
+ static QList<CaptureFrame> layout(){
+  QList<CaptureFrame> frames;for(auto* screen:QGuiApplication::screens()){CaptureFrame frame;frame.logicalRect=screen->geometry();frame.identity=screen->name();frames.append(frame);}
+  return frames;
+ }
+ struct Paints:QObject {int count=0;bool eventFilter(QObject*,QEvent* event)override{count+=event->type()==QEvent::Paint;return false;}};
 private slots:
  // #2860: a compositor says where the pointer is only once the surfaces are up.
  void enterSavesTheMonitorUnderThePointer(){
-  const auto screens=QGuiApplication::screens();QCOMPARE(screens.size(),2);
-  QList<CaptureFrame> frames;for(auto* screen:screens){CaptureFrame frame;frame.logicalRect=screen->geometry();frame.identity=screen->name();frames.append(frame);}
+  const auto screens=QGuiApplication::screens();QCOMPARE(screens.size(),2);const auto frames=layout();
   {
    LayerShellRegionOverlay overlay(frames);overlay.start();
    QVERIFY(surfaceOn(screens[0])&&surfaceOn(screens[1]));
@@ -34,6 +38,23 @@ private slots:
   const int chosen=overlay.keyboardScreen_;
   enter(screens[1-chosen]);
   QCOMPARE(overlay.keyboardScreen_,chosen);
+ }
+ // Hyprland: the press catcher keeps the pointer and the keyboard until the pointer moves, and relays both.
+ void aRelayedPointerAndKeySaveTheMonitorUnderThePointer(){
+  const auto screens=QGuiApplication::screens();
+  LayerShellRegionOverlay overlay(layout());overlay.setDeferKeyboard(true);overlay.start();
+  overlay.relayPointer("enter",screens[1]->geometry().center());
+  overlay.takeKeyboard(Qt::Key_Return,0);
+  QCOMPARE(overlay.selection_,QRectF(screens[1]->geometry()));
+ }
+ // The first monitor may have drawn the hint before the pointer was known.
+ void theHintLeavesTheMonitorItMovesFrom(){
+  const auto screens=QGuiApplication::screens();
+  LayerShellRegionOverlay overlay(layout());overlay.start();
+  auto* first=surfaceOn(screens[0]);QVERIFY(QTest::qWaitForWindowExposed(first));QCoreApplication::processEvents();
+  Paints paints;first->installEventFilter(&paints);
+  enter(screens[1]);
+  QTRY_VERIFY_WITH_TIMEOUT(paints.count>0,500);
  }
 };
 }

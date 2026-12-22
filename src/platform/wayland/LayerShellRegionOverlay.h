@@ -41,7 +41,7 @@ public:
  [[nodiscard]] static std::thread preloadFonts(std::thread fontconfig={});
  // Completes the selection with a logical rectangle, as a drag would (agent control).
  void select(const QRectF& logical);
- // A drag seen before these surfaces took input (kind: press, move or release; layout coordinates).
+ // The pointer seen before these surfaces took input (kind: enter, press, move or release; layout coordinates).
  void relayPointer(const QString& kind,QPointF logical);
  // Before start(): map without the keyboard, then accept it on demand once drawn
  // (Hyprland releases every held button when a surface takes it while mapping).

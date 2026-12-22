@@ -78,12 +78,20 @@ protected:
   if(!clipped.isEmpty())paintSelectionOutline(p,clipped.translated(-logicalRect_.topLeft()));
   QList<QRectF> displays;for(const auto& frame:std::as_const(owner_.frames_))displays.append(frame.logicalRect);
   if(!pillsReady()){if(!fontWaiters.contains(&owner_))fontWaiters.append(&owner_);}
-  else paintRegionChrome(p,rect(),owner_.selection_.translated(-logicalRect_.topLeft()),regionSizeLabel(owner_.selection_,owner_.frames_),own==owner_.hintScreen_,owner_.hint_.opacity(),regionLabelDisplay(displays,owner_.selection_)==own);
+  else{
+   // The hint may move to another monitor before the next update, which then has to erase it here.
+   if(painted_.isEmpty())painted_=chromeArea();
+   paintRegionChrome(p,rect(),owner_.selection_.translated(-logicalRect_.topLeft()),regionSizeLabel(owner_.selection_,owner_.frames_),own==owner_.hintScreen_,owner_.hint_.opacity(),regionLabelDisplay(displays,owner_.selection_)==own);
+  }
   owner_.stats_.painted(work.nsecsElapsed()/1e6);
   owner_.surfacePainted(this);
  }
  int ownScreen() const {for(int i=0;i<owner_.frames_.size();++i)if(owner_.frames_[i].identity==identity_)return i;return 0;}
- void enterEvent(QEnterEvent*) override{owner_.pointerEntered(ownScreen());}
+ void enterEvent(QEnterEvent* e) override{
+  // Hyprland can enter another output's surface as they map, with a position
+  // outside it (#1487); the pointer isn't there.
+  if(QRectF(rect()).contains(e->position()))owner_.pointerEntered(ownScreen());
+ }
  void mousePressEvent(QMouseEvent* e) override{if(e->button()==Qt::RightButton)owner_.cancel();else if(e->button()==Qt::LeftButton)owner_.press(logicalRect_.topLeft()+e->position());}
  void mouseMoveEvent(QMouseEvent* e) override{owner_.move(logicalRect_.topLeft()+e->position());}
  void mouseReleaseEvent(QMouseEvent* e) override{if(e->button()==Qt::LeftButton)owner_.release(logicalRect_.topLeft()+e->position());}
@@ -172,6 +180,7 @@ void LayerShellRegionOverlay::takeKeyboard(int qtKey,int qtModifiers){
 void LayerShellRegionOverlay::relayPointer(const QString& kind,QPointF logical){
  // A relayed press off every output (#1487) starts no drag; the selector stays open.
  if(kind=="press"&&std::none_of(frames_.begin(),frames_.end(),[&](const CaptureFrame& frame){return frame.logicalRect.contains(logical);}))return;
+ if(kind=="enter"){for(int i=0;i<frames_.size();++i)if(frames_[i].logicalRect.contains(logical)){pointerEntered(i);break;}return;}
  if(kind=="press")press(logical);else if(kind=="move")move(logical);else if(kind=="release")release(logical);}
 void LayerShellRegionOverlay::select(const QRectF& logical){if(finished_||logical.isEmpty())return;press(logical.topLeft());release(logical.bottomRight());}
 void LayerShellRegionOverlay::pointerEntered(int screen){

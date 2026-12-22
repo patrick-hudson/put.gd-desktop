@@ -25,7 +25,10 @@ namespace putgd {
 class PressCatcher final:public QObject {
  Q_OBJECT
 public:
- enum Kind {Press,Move,Release,Cancel};
+ // Enter: where the pointer is, once per catch, as soon as the compositor says.
+ enum Kind {Enter,Press,Move,Release,Cancel};
+ // The name the selector's relayPointer() knows it by.
+ static QString relayName(int kind);
  struct Area {QString output;QRectF logical;};
  // Hyprland's catcher, above, takes the defaults. KDE's shows the selector's
  // crosshair at the press, which is otherwise ~60 ms away, and steps aside as
