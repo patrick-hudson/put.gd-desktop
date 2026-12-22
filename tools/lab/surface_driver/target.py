@@ -125,12 +125,20 @@ functions = {'accessible':'accessible', 'geometry':'geometry', 'control':'contro
              'notification_read':'notification_read', 'server_pid':'server_pid', 'resize':'resize_witness',
              'shell_state':'shell_state', 'compositor_windows':'compositor_windows_probe',
              'clear_screen':'clear_screen'}
+def spare():
+    # Importing gi takes most of a probe's time. The next fresh child does that while nothing waits for it;
+    # it opens no connection and sees no window before its request arrives on stdin.
+    return subprocess.Popen([sys.executable, '-c', 'import sys\ntry:\n import dbus, dbus.service, dbus.mainloop.glib, gi\n'
+                             'except ImportError:\n pass\nexec(compile(sys.stdin.read(), "<stdin>", "exec"))'],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+waiting = None
 while True:
     line = sys.stdin.buffer.readline(1024 * 1024 + 1)
     if not line:
         break
     if len(line) > 1024 * 1024 or not line.endswith(b'\n'):
         break
+    fresh = False
     try:
         request = json.loads(line)
         # AT-SPI keeps client-side caches and a busy recording need not leave
@@ -158,14 +166,15 @@ while True:
                                 "except Exception as _error:\n"
                                 "    _reply = {'ok': False, 'error': type(_error).__name__ + ': ' + str(_error)}\n"
                                 "print(_json.dumps(_reply))\n")
-                child = subprocess.run([sys.executable,'-'],
-                                       input=child_source, capture_output=True,
-                                       text=True, timeout=12)
+                child, waiting = waiting or spare(), None
+                child_stdout, child_stderr = child.communicate(child_source, timeout=12)
             except subprocess.TimeoutExpired as expired:
+                child.kill()
+                child.communicate()
                 raise RuntimeError('fresh accessibility probe timed out' + stalled(expired.stderr)) from None
             if child.returncode:
                 raise RuntimeError('fresh accessibility probe exited unsuccessfully')
-            response = json.loads(child.stdout)
+            response = json.loads(child_stdout)
         else:
             result = namespace[functions[name]](query)
             response = {'ok':True, 'result':result}
@@ -173,6 +182,7 @@ while True:
         response = {'ok':False, 'error':type(error).__name__ + ': ' + str(error)}
     sys.stdout.write(json.dumps(response) + '\n')
     sys.stdout.flush()
+    waiting = waiting or (spare() if fresh else None)
 '''
 
 
