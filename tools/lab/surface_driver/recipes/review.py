@@ -892,9 +892,7 @@ def _reply(ctx, result):
         ctx.expect(result['returncode'] == 0, 'production CLI command succeeds')
         result = json.loads(result['stdout'])
     ctx.expect(not result.get('isError'), 'MCP tool succeeds')
-    if result.get('structuredContent'):
-        result = result['structuredContent']
-    elif 'content' in result:
+    if 'content' in result:
         texts = [c['text'] for c in result['content'] if c.get('type') == 'text']
         ctx.expect(bool(texts), 'MCP JSON tool returns text or structured content')
         result = json.loads(texts[0])

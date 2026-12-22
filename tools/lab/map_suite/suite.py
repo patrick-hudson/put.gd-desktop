@@ -127,7 +127,7 @@ def borrowed(name, packages):
         fresh = root.with_name(name + '.' + uuid.uuid4().hex[:8])
         fresh.mkdir(parents=True)
         try:
-            subprocess.run(['dnf', 'download', '-q', '--arch', 'x86_64', *packages],
+            subprocess.run(['dnf', 'download', '-q', '--repo=fedora,updates', '--arch', 'x86_64', *packages],
                            cwd=fresh, check=True, capture_output=True, timeout=300)
             for package in fresh.glob('*.rpm'):
                 subprocess.run(['rpm', '-K', package.name], cwd=fresh, check=True, capture_output=True)
