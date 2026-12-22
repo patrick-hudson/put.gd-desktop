@@ -832,15 +832,15 @@ def gnome_update_waiting(ctx):
         with _tray(ctx) as menu:
             menu.press('Copy from region')
             menu.press('Copy image')
-        ctx.wait(lambda: wall.pill(ctx.target.capture_image(1), 1), 'the region selector opened', interval=.1)
+        time.sleep(1.5)   # the selector shows no sign of itself on a guest without a GPU; if it isn't there, nothing gets copied
         x, y, w, h = rect[0] - m['x'], rect[1] - m['y'], *rect[2:]
         ctx.drag_drawn((x, y), (x + w, y + h), 1, lambda image: True)
         copied = ctx.wait(lambda: _clipboard_picture(ctx), 'the picture is on the clipboard')
         _save(ctx, 'copied', copied)
         _same(ctx, copied, wall.expected(rect), 'the copied region', rect)
         binding = ctx.wait(lambda: ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings'].get('copyimage'), 'put.gd reports the Copy image hotkey')
-        ctx.expect(not binding.get('bound') and 'helper_outdated' in json.dumps(binding),
-                   'the Copy image hotkey is refused as helper_outdated, not ' + json.dumps(binding))
+        refused = not binding.get('bound') and 'helper_outdated' in json.dumps(binding)
+        ctx.expect(refused, 'the Copy image hotkey is refused as helper_outdated' + ('' if refused else ', not ' + json.dumps(binding)))
         ctx.shell('wl-copy --clear')
         wall.settle()
         ctx.key_drawn(COPY, 1, lambda image: wall.drawn(image, 1))
@@ -860,8 +860,8 @@ def _login(ctx, waiting):
     ctx.note('extension %s is loaded, %s is installed' % (loaded, installed))
     if waiting:
         ctx.expect(helper.get('outdated') and loaded < installed, 'put.gd knows that the loaded extension %s is older than %s' % (loaded, installed))
-        ctx.expect(helper['setup'].get('state') == 'login_required' and 'Log out and back in' in helper['setup'].get('message', ''),
-                   'put.gd says to log out and back in, not ' + json.dumps(helper['setup']))
+        right = helper['setup'].get('state') == 'login_required' and 'Log out and back in' in helper['setup'].get('message', '')
+        ctx.expect(right, 'put.gd says to log out and back in' + ('' if right else ', not ' + json.dumps(helper['setup'])))
     else:
         ctx.expect(not helper.get('outdated') and loaded == installed and helper['setup'].get('state') == 'ready',
                    'the installed extension %s is the loaded one after the login%s' % (installed, '' if installed == loaded else ', not %s' % loaded))
