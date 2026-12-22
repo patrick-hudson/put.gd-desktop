@@ -819,6 +819,11 @@ def crop(ctx):
         dragged = draft = _draft_crop(ctx, op)
         fields = _crop_fields(ctx)
         _frame(ctx, 'draft', '23-editor-crop')
+        ctx.click('text:X position in image pixels', window='editor')
+        ctx.keys('Ctrl+A'); ctx.type_text(str(dragged[0] + 10)); ctx.keys('Return')
+        state = ctx.wait(lambda: (s if (s := _inspect(ctx, op))['view']['geometry'][0] == dragged[0] + 10 else None), 'the typed X moves the crop')
+        draft, typed = state['view']['geometry'], _crop_fields(ctx)
+        ctx.frame('typed-x', window='editor')
         ctx.click('applyCrop', window='editor')
         ctx.expect(_inspect(ctx, op)['crop'] == draft, 'Apply crop commits draft geometry')
         ctx.keys('Ctrl+Z')
@@ -833,6 +838,7 @@ def crop(ctx):
         ctx.expect(all(image.getpixel((a, b)) == _fixture_colour(x + a, y + b)
                        for a in range(0, w, 7) for b in range(0, h, 7)), 'the saved picture is the cropped part')
         ctx.expect(fields == dragged, 'the four Crop fields show the dragged area', issue=2857)
+        ctx.expect(draft == typed == [dragged[0] + 10] + dragged[1:], 'a new X leaves Y, width and height as dragged', issue=2857)
 
 
 def _cropped_anyway(ctx):
