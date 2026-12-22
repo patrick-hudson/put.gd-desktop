@@ -5,7 +5,7 @@ import time
 from ..api import RecipeBlocked
 from ..critical import armed, critical, entry
 from .base import Fixture, Scope
-from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, monitors, multipart, notifications, profile, recordings, resident, settings, tray, updates, uploads
+from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, monitors, multipart, notifications, profile, proof, recordings, resident, settings, tray, updates, uploads
 from .geometry import history_window
 
 
@@ -98,6 +98,8 @@ FACTORIES={
     'events.recording-source':lifecycle.source,
     'selector-desktop':recordings.pattern,
     'text-desktop':lambda scope,lines:recordings.pattern(scope,text=lines),
+    'proof-page':proof.page,
+    'paste-target':proof.paste_target,
     'events.record-storage':events.storage,
     'events.import-storage':events.storage,
     'events.incomplete-multipart':events.incomplete,
