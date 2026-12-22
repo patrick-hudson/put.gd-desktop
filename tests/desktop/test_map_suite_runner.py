@@ -228,6 +228,34 @@ class Batch(unittest.TestCase):
 
 
 class Package(unittest.TestCase):
+    def test_each_builder_takes_the_package_that_the_installer_picks(self):
+        """The lab machines' own /etc/os-release, against the files of the release v26.1221.9027."""
+        released = {'debian13-x86_64.deb', 'ubuntu24.04-x86_64.deb', 'ubuntu26.04-x86_64.deb', 'fedora44-x86_64.rpm',
+                    'fedora45-x86_64.rpm', 'archlinux-x86_64.pkg.tar.zst', 'x86_64.AppImage'}
+        with tempfile.TemporaryDirectory() as base:
+            release, ostree = Path(base) / 'os-release', Path(base) / 'ostree-booted'
+            def pick(package, *lines):
+                release.write_text('\n'.join(lines) + '\n')
+                return suite.asset_name(package, release, ostree)
+            mint = ('ID=linuxmint', 'ID_LIKE="ubuntu debian"', 'VERSION_ID="22.3"', 'UBUNTU_CODENAME=noble')
+            found = [pick('deb', *mint),
+                     pick('deb', 'VERSION_ID="13"', 'ID=debian'),
+                     pick('deb', 'VERSION_ID="26.04"', 'ID=ubuntu', 'ID_LIKE=debian', 'UBUNTU_CODENAME=resolute'),
+                     pick('rpm', 'ID=fedora', 'VERSION_ID=45', 'VARIANT_ID=workstation'),
+                     pick('arch', 'ID=omarchy', 'ID_LIKE=arch')]
+            self.assertEqual(found, ['ubuntu24.04-x86_64.deb', 'debian13-x86_64.deb', 'ubuntu26.04-x86_64.deb',
+                                     'fedora45-x86_64.rpm', 'archlinux-x86_64.pkg.tar.zst'])
+            self.assertLessEqual(set(found), released)
+            with self.assertRaisesRegex(CouldntRun, 'no rpm package'):
+                pick('rpm', *mint)
+            aurora = ('ID=aurora', 'ID_LIKE="fedora"', 'VERSION_ID=45')
+            with self.assertRaisesRegex(CouldntRun, 'no rpm package'):
+                pick('rpm', *aurora)
+            self.assertEqual(pick('appimage', *aurora), 'x86_64.AppImage')
+            ostree.touch()   # an image-based Fedora takes the AppImage, as the installer decides
+            with self.assertRaisesRegex(CouldntRun, 'no rpm package'):
+                pick('rpm', 'ID=fedora', 'VERSION_ID=45')
+
     def test_a_package_that_is_not_the_released_one_is_refused(self):
         with tempfile.TemporaryDirectory() as base, mock.patch.object(suite, 'BASE', Path(base)):
             kept = Path(base) / 'builds/v1/x86_64.AppImage'
