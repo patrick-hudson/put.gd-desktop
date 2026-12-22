@@ -1062,6 +1062,7 @@ class GateTests(unittest.TestCase):
             self.assertTrue('fault' in entry or 'ours' in entry and {'desktop', 'build', 'at'} <= set(entry)
                             or {*proven.SUBJECT, 'tests', 'at'} - {'scale'} <= set(entry) and entry['tried'].startswith('nothing found:'), entry)
             self.assertTrue('files' not in entry or {'code', 'run', 'sha256', 'missedBy'} <= set(entry), 'proven.py agree writes it')
+            self.assertFalse(entry.get('pictures') is False and 'marker' in entry.get('tests', {}), 'the check does test that its picture is new')
             self.assertTrue(entry['recipe'] and entry['by'])
             self.assertEqual(automated.private_text({k: v for k, v in entry.items() if k != 'names'}), [], entry)
         for entry in json.loads(proven.VOIDED.read_text()):
