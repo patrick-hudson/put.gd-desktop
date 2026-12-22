@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Plasma on Wayland draws put.gd's own windows alike everywhere: Kubuntu's selectors for them serve the others too.
+PLASMA_WAYLAND = ('aurora-kde-wayland', 'debian-kde-wayland')
+PLASMA_FRAGMENTS = ('editor.json', 'history.json', 'settings.json')
 
 
 def merge(base, fragment):
@@ -25,8 +28,14 @@ def load_profile(desktop, directory=None):
         for key in ('notifications', 'file_manager', 'tray'):
             base.pop(key, None)
         value = merge(base, value)
-    for fragment in sorted((directory / (desktop + '.d')).glob('*.json')):
-        value = merge(value, json.loads(fragment.read_text()))
+    fragments = {path.name: path for path in (directory / (desktop + '.d')).glob('*.json')}
+    if desktop in PLASMA_WAYLAND:
+        for name in PLASMA_FRAGMENTS:
+            shared = directory / 'kubuntu-kde-wayland.d' / name
+            if shared.exists():
+                fragments.setdefault(name, shared)
+    for name in sorted(fragments):
+        value = merge(value, json.loads(fragments[name].read_text()))
     if value.get('desktop') != desktop:
         raise ValueError('profile desktop does not match requested desktop')
     tolerance = value.get('catalog_tolerance')
