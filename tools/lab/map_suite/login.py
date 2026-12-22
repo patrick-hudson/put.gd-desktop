@@ -6,7 +6,7 @@ import time
 
 from tools.lab import lab
 
-SHIFTED = {'_': 'minus', '+': 'equal', '>': 'dot', '"': 'apostrophe', '~': 'grave_accent'}
+SHIFTED = {'_': 'minus', '+': 'equal', '>': 'dot', '"': 'apostrophe', '~': 'grave_accent', '|': 'backslash'}
 PLAIN = {' ': 'spc', '-': 'minus', '=': 'equal', '/': 'slash', '.': 'dot', ';': 'semicolon', "'": 'apostrophe', '\\': 'backslash', '\n': 'ret'}
 # How a desktop opens a place to type a command in: its keys, and the seconds that takes. {} is the command.
 TERMINAL, DIALOG = (('ctrl', 'alt', 't'), 5, '{}; exit\n'), (('alt', 'f2'), 3, 'sh -c "{}"\n')
@@ -45,6 +45,25 @@ def write(run, desktop, command):
                 tap(qmp, PLAIN.get(letter, letter))
 
 
+def on_console(run, public):
+    """The NixOS guest's Hyprland binds no key to a terminal, so sign in on a text console with the image's published login.
+
+    NixOS reads no keys from the home folder, and writes its own file again when it starts: guest.py then gives
+    the guest a system that has the key."""
+    command = "printf '\\n%s\\n' | sudo tee -a /etc/ssh/authorized_keys.d/lab; exit" % public
+    with lab.QMP(run / 'qmp.sock', timeout=60) as qmp:
+        tap(qmp, 'ctrl', 'alt', 'f4')
+        time.sleep(3)
+        for line, wait in (('lab', 2), ('putgd-lab', 3), (command, 1)):
+            for letter in line + '\n':
+                if letter in SHIFTED or letter.isupper():
+                    tap(qmp, 'shift', SHIFTED.get(letter, letter.lower()))
+                else:
+                    tap(qmp, PLAIN.get(letter, letter))
+            time.sleep(wait)
+        tap(qmp, 'ctrl', 'alt', 'f1')
+
+
 @contextlib.contextmanager
 def typed_in(run, desktop, key):
     """While the machine starts, type KEY's public half into its desktop, again every half minute until this ends."""
@@ -59,7 +78,10 @@ def typed_in(run, desktop, key):
         pause = 40
         while not ended.wait(pause):
             with contextlib.suppress(OSError, lab.LabError, ValueError):
-                write(run, desktop, command)
+                if desktop.startswith('nixos'):
+                    on_console(run, public)
+                else:
+                    write(run, desktop, command)
             pause = 30
     thread = threading.Thread(target=work, daemon=True)
     thread.start()

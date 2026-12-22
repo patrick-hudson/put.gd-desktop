@@ -1,0 +1,79 @@
+{
+  "windows": {
+    "editorColour": {
+      "title": "^Custom color — put\\.gd$"
+    },
+    "editorSavedMenu": {
+      "title": ".*",
+      "owner": "editor",
+      "popup": true
+    },
+    "editorDiscard": {
+      "title": "^Discard edits — put\\.gd$"
+    },
+    "trayEditChooser": {
+      "title": "^Edit an image file"
+    }
+  },
+  "control_names": {
+    "lineWidth": [
+      "Line width"
+    ],
+    "textFont": [
+      "Font"
+    ],
+    "colorSwatchRed": [
+      "Color Red"
+    ],
+    "colorSwatchOrange": [
+      "Color Orange"
+    ],
+    "colorSwatchYellow": [
+      "Color Yellow"
+    ],
+    "colorSwatchGreen": [
+      "Color Green"
+    ],
+    "colorSwatchBlue": [
+      "Color Blue"
+    ],
+    "colorSwatchWhite": [
+      "Color White"
+    ],
+    "colorSwatchBlack": [
+      "Color Black"
+    ],
+    "windowMaximize": [
+      "Maximize",
+      "Restore"
+    ],
+    "placeMark": [
+      "Place redaction",
+      "Place blur",
+      "Place arrow",
+      "Place rectangle",
+      "Place highlight",
+      "Place text label"
+    ],
+    "editorStyleEnabled": [
+      "Style this image"
+    ],
+    "editorStyleLook": [
+      "Style look"
+    ],
+    "editorStylePaddingSmall": [
+      "Padding: small"
+    ],
+    "editorStylePaddingMedium": [
+      "Padding: medium"
+    ],
+    "editorStylePaddingLarge": [
+      "Padding: large"
+    ]
+  },
+  "catalog_windows": {
+    "editorDiscard": [
+      "19-editor-discard-confirm"
+    ]
+  }
+}
