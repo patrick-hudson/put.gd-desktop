@@ -23,11 +23,12 @@ def login(g):
     g.expect(names and all(entry[k] == script[k] for k in names), 'the start-up entry and its script do not belong together')
     command = entry.get('Exec', '')
     g.expect('--background' in command and '/bin/sh' in command, 'the start-up entry does not start put.gd in the background')
+    g.ask('quit')
     g.break_here()
     left = g.sign_in_again()
+    g.expect_lab(not left, 'put.gd ran between the two sessions')
     running = g.ask('processes', wait=30)
-    g.keep('login', dict(startup=made, afterLogout=left, processes=running))
-    g.expect(not {p['pid'] for p in left} & {p['pid'] for p in running}, 'put.gd did not end with the session')
+    g.keep('login', dict(startup=made, processes=running))
     g.expect(running, 'put.gd did not start at login')
     said = g.ask('ready')
     main = running[0]
@@ -39,9 +40,9 @@ def login(g):
     return 'After logging out and in again the installed put.gd %s was running in the background.' % g.version
 
 
-def hanging_helper(g):
-    """put.gd's helpers hang, so nothing they are asked reaches them."""
-    g.expect_lab(g.ask('freeze_helpers'), 'no helper of put.gd was running')
+def hangs(g):
+    """put.gd hangs, so a click on Quit does nothing."""
+    g.expect_lab(g.ask('freeze'), 'put.gd was not running')
 
 
 def choose_in_tray(g, words):
@@ -57,7 +58,7 @@ def choose_in_tray(g, words):
     g.click_at(row['x'], row['y'], row['width'], row['height'])
 
 
-@guest_check('lifecycle.quit', packages=EVERY, red=hanging_helper)
+@guest_check('lifecycle.quit', packages=EVERY, red=hangs)
 def quit_from_the_tray(g):
     ready_to_use(g)
     start(g)

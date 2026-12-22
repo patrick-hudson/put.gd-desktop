@@ -461,6 +461,8 @@ def true_capture(g, name):
 
 def true_recording(g, name, box=(200, 150, 840, 630)):
     """Record a region: a picture out of the recording is what the display showed there."""
+    if g.package_manager == 'dnf' and not g.broken:      # Fedora ships a placeholder; this is what put.gd tells its user to do
+        g.root('rpm -q openh264 >/dev/null || dnf install -y openh264 gstreamer1-plugin-openh264')
     screen = g.screen()
     done = g.ask('record', timeout=150, save='recording.mp4', kind='region',
                  rect=[box[0], box[1], box[2] - box[0], box[3] - box[1]])

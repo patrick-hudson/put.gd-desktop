@@ -810,7 +810,7 @@ def clipboard(text=None):
     if text is not None:
         subprocess.run(['wl-copy'] if wayland else ['xclip', '-selection', 'clipboard', '-in'], input=text, text=True, check=False,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
-    reply = subprocess.run(['wl-paste', '--no-newline', '--type', 'text/plain'] if wayland else ['xclip', '-selection', 'clipboard', '-out'],
+    reply = subprocess.run(['wl-paste', '--no-newline', '--type', 'text'] if wayland else ['xclip', '-selection', 'clipboard', '-out'],
                            capture_output=True, text=True, check=False, timeout=20)
     return reply.stdout
 
@@ -829,12 +829,12 @@ def remains():
     return found
 
 
-def freeze_helpers():
-    """Stop put.gd's helpers in their tracks, as a helper that hangs would be."""
-    helpers = [p for p in processes() if os.path.basename(p['program']) != 'putgd']
-    for helper in helpers:
-        os.kill(helper['pid'], signal.SIGSTOP)
-    return len(helpers)
+def freeze():
+    """Stop put.gd itself in its tracks, as a program that hangs would be; its helpers and its menu stay."""
+    ours = [p for p in processes() if os.path.basename(p['program']) == 'putgd']
+    for process in ours:
+        os.kill(process['pid'], signal.SIGSTOP)
+    return len(ours)
 
 
 def selecting():
@@ -908,7 +908,7 @@ def close_window(title, appears=0):
     return {}
 
 
-COMMANDS = dict(clipboard=clipboard, remains=remains, freeze_helpers=freeze_helpers, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
+COMMANDS = dict(clipboard=clipboard, remains=remains, freeze=freeze, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
                 menu_spot=menu_spot, spot=spot, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
