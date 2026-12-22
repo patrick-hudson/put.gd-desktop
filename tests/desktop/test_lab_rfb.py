@@ -53,6 +53,21 @@ class Frame(unittest.TestCase):
         self.assertEqual(client.frame(), (WIDTH, HEIGHT, bytes([9]) * (WIDTH * HEIGHT * 4)))
         self.assertEqual(len(asked), 2)
 
+    def test_an_answer_in_two_parts_is_not_asked_for_again(self):
+        def halves(colour):
+            return update((0, 0, WIDTH, 2, colour)) + update((0, 2, WIDTH, 2, colour))
+        client, asked = self.client([halves(9), halves(7)])
+        self.assertEqual(client.frame()[2], bytes([9]) * (WIDTH * HEIGHT * 4))
+        self.assertEqual(len(asked), 1)
+        # Nothing of the first answer is left: the next picture starts with the second one.
+        self.assertEqual(client.frame()[2][:WIDTH * 4], bytes([7]) * (WIDTH * 4))
+
+    def test_another_message_after_a_part_does_not_stop_the_next_request(self):
+        bell = b'\2'
+        client, asked = self.client([update((0, 0, 1, 1, 7)) + bell, update((0, 0, WIDTH, HEIGHT, 9))])
+        self.assertEqual(client.frame()[2], bytes([9]) * (WIDTH * HEIGHT * 4))
+        self.assertEqual(len(asked), 2)
+
     def test_later_pictures_take_one_answer_and_keep_the_rest(self):
         client, asked = self.client([update((0, 0, WIDTH, HEIGHT, 9)), update((0, 0, 1, 1, 7))])
         client.frame()

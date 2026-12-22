@@ -1,7 +1,7 @@
 """Minimal RFB 3.8 client for physical-desktop acceptance over loopback tunnels.
 Security type None only (the wall's tunnels are loopback-only, unauthenticated).
 Provides real key/pointer input and raw framebuffer screenshots saved as PNG."""
-import socket, struct, time, zlib
+import select, socket, struct, time, zlib
 
 KEYSYMS = {'ctrl': 0xffe3, 'shift': 0xffe1, 'alt': 0xffe9, 'super': 0xffeb, 'ret': 0xff0d, 'esc': 0xff1b,
            'tab': 0xff09, 'home': 0xff50, 'end': 0xff57, 'pageup': 0xff55, 'pagedown': 0xff56, 'insert': 0xff63, 'menu': 0xff67, 'backspace': 0xff08, 'delete': 0xffff, 'left': 0xff51, 'up': 0xff52, 'right': 0xff53, 'down': 0xff54,
@@ -96,9 +96,14 @@ class RFB:
         # Framebuffer updates may contain only damaged rectangles, including
         # updates already queued before this nonincremental request. Retain the
         # pixels outside those rectangles just as a normal VNC viewer does.
-        # A new connection has none to keep: ask again until every pixel came once.
-        pixels, asked = self.pixels, 1
+        # A new connection has none to keep: read on until every pixel came once.
+        # A server may split one answer, so ask again only when no more of it is
+        # arriving: the answer to a needless request would wait for the next call.
+        pixels, updates, partial = self.pixels, 0, False
         while True:
+            if partial and not select.select([self.sock], [], [], .05)[0]:
+                self.sock.sendall(struct.pack('>BBHHHH', 3, 0, 0, 0, self.width, self.height))
+                partial = False
             kind = self._read(1)[0]
             if kind == 0:
                 self._read(1); rects = struct.unpack('>H', self._read(2))[0]
@@ -117,9 +122,9 @@ class RFB:
                         pixels[start:start + w * 4] = data[row * w * 4:(row + 1) * w * 4]
                         if self.unseen:
                             self.unseen[start // 4:start // 4 + w] = bytes(w)
-                if self.unseen and 1 in self.unseen and asked < 10:
-                    asked += 1
-                    self.sock.sendall(struct.pack('>BBHHHH', 3, 0, 0, 0, self.width, self.height))
+                updates += 1
+                partial = bool(self.unseen) and 1 in self.unseen and updates < 10
+                if partial:
                     continue
                 self.unseen = None
                 return self.width, self.height, bytes(pixels)
