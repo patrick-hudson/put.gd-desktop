@@ -10,6 +10,10 @@
         "location_keys": [
           "Ctrl+L"
         ],
+        "name_field_modes": [
+          "open",
+          "save"
+        ],
         "folder_accept_keys": [
           "Alt+O"
         ]
