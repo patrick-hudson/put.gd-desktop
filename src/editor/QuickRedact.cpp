@@ -227,9 +227,11 @@ QList<bool> localJoins(const QList<QString>& words,const QList<RecognizedWord>& 
  QList<bool> local(words.size()+1,false);
  for(int i=int(words.size())-1;i>0;--i){
   const auto& before=candidates.at(i-1);const auto& after=candidates.at(i);
-  // #2988: or when an underscore ends or starts one of them ("agnes" "_moreau@…"), at a split's distance.
-  const bool underscore=words.at(i-1).endsWith('_')||words.at(i).startsWith('_');
-  if(after.line!=before.line||after.rect.left()>before.rect.right()+(underscore?0.45*qMax(before.rect.height(),after.rect.height()):0)||!part.match(words.at(i-1)).hasMatch())continue;
+  // #2988: or when an underscore ends or starts one of them ("agnes" "_moreau@…"), at a split's distance (0.12 of the
+  // line's height measured, 0.3 and more for a space). A blank to fill in ("Email ___") is no part of an address.
+  const auto blank=[](const QString& t){return std::none_of(t.cbegin(),t.cend(),[](QChar c){return c.isLetterOrNumber();});};
+  const bool underscore=(words.at(i-1).endsWith('_')||words.at(i).startsWith('_'))&&!blank(words.at(i-1))&&!blank(words.at(i));
+  if(after.line!=before.line||after.rect.left()>before.rect.right()+(underscore?0.2*qMax(before.rect.height(),after.rect.height()):0)||!part.match(words.at(i-1)).hasMatch())continue;
   // The last label of a domain whose dot was restored ("alice@example." "com") starts no address.
   static const QRegularExpression restored(QStringLiteral("^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+\\.$"));
   if(i>1&&candidates.at(i-2).line==before.line&&restored.match(words.at(i-2)).hasMatch())continue;
@@ -4401,32 +4403,45 @@ bool underscored(const QImage& image,const QRect& left,const QRect& right) {
  for(int y=0;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){if(qAlpha(line[x])!=255)return false;if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}}
  const auto off=[&](QRgb c){return std::array<int,3>{qRed(c)-qRed(paper),qGreen(c)-qGreen(paper),qBlue(c)-qBlue(paper)};};
  const auto size=[](const std::array<int,3>& v){return qMax(std::abs(v[0]),qMax(std::abs(v[1]),std::abs(v[2])));};
- // The text's color: the strongest ink above the letters' foot.
- std::array<int,3> text{};
- for(int y=0;y<h/2;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x)if(const auto v=off(line[x]);size(v)>size(text))text=v;}
- const int contrast=size(text);if(contrast<40)return false;
+ // The text's color is the address's own, at the gap's right: a word before a link has another color. It is the mean of
+ // the strong ink, since single pixels of thin letters can be tinted.
+ const int from=qBound(0,right.left()-area.left(),w-1);
+ int contrast=0;std::array<double,3> text{};
+ const auto letters=[&](auto&& visit){for(int y=0;y<h/2;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=from;x<w;++x)visit(off(line[x]));}};
+ letters([&](const std::array<int,3>& v){contrast=qMax(contrast,size(v));});
+ if(contrast<40)return false;
+ letters([&](const std::array<int,3>& v){if(size(v)*2>contrast)for(int c=0;c<3;++c)text[c]+=v[c];});
  const auto ink=[&](int x,int y){return size(off(reinterpret_cast<const QRgb*>(band.constScanLine(y))[x]));};
  // Ink in the text's color: a spelling line crosses an underscore's own rows in another.
- const double length2=double(text[0])*text[0]+double(text[1])*text[1]+double(text[2])*text[2];
+ const double length2=text[0]*text[0]+text[1]*text[1]+text[2]*text[2];
  QList<bool> own(w*h,false);
  for(int y=h/2;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){
   const auto v=off(line[x]);if(size(v)*5<contrast*2)continue;
-  const double dot=double(v[0])*text[0]+double(v[1])*text[1]+double(v[2])*text[2],square=double(v[0])*v[0]+double(v[1])*v[1]+double(v[2])*v[2];
+  const double dot=v[0]*text[0]+v[1]*text[1]+v[2]*text[2],square=double(v[0])*v[0]+double(v[1])*v[1]+double(v[2])*v[2];
   own[y*w+x]=dot>0.92*std::sqrt(square*length2);}}
- // An underscore stands below the letters' feet, where only tails (g, p, y) reach.
- QList<int> filled(h,0);int feet=0;
- for(int y=h/2;y<h;++y){for(int x=0;x<w;++x)filled[y]+=own.at(y*w+x);feet=qMax(feet,filled.at(y));}
- for(int y=h/2;y<h;++y){
-  const auto solid=[&](int x){return x>=0&&x<w&&own.at(y*w+x);};
+ // An underscore stands just below the letters' feet, where only tails (g, p, y) reach. The feet are the lowest row of the
+ // words that is nearly as full as the fullest (an underline or a border there leaves nothing below to find).
+ const int bottom=qMin(h-1,qMax(left.bottom(),right.bottom())-area.top());
+ if(bottom<h/2)return false;
+ QList<int> filled(h,0);for(int y=h/2;y<h;++y)for(int x=0;x<w;++x)filled[y]+=own.at(y*w+x);
+ const int fullest=*std::max_element(filled.cbegin()+h/2,filled.cbegin()+bottom+1);
+ int foot=bottom;while(foot>h/2&&filled.at(foot)*10<fullest*7)--foot;
+ for(int y=foot+1;y<h&&y<=foot+qMax(2,3*height/10);++y){
+  const auto solidAt=[&](int x,int row){return x>=0&&x<w&&own.at(row*w+x);};
+  const auto solid=[&](int x){return solidAt(x,y);};
   // The stroke that crosses the gap's middle, or stands within a third of the line's height of it.
   int at=-1;for(int d=0;d<=height/3&&at<0;++d){if(solid(centre+d))at=centre+d;else if(solid(centre-d))at=centre-d;}
   if(at<0)continue;
   int a=at,b=at;while(solid(a-1))--a;while(solid(b+1))++b;
   const int length=b-a+1;
-  if(length*100<22*height||length*100>75*height||a==0||b==w-1||(filled.at(y)-length)*3>feet)continue;
+  if(length*100<22*height||length*100>75*height||a==0||b==w-1||(filled.at(y)-length)*3>fullest*2)continue;
   // Nothing above its middle half, from the top of the small letters down.
   bool clear=true;const int quarter=length/4;
   for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=h/4;clear&&q<y-1;++q)clear=ink(x,q)*4<contrast;
+  // Nor below it: a letter of the next line has its stem there ("T").
+  const auto level=[&](int row){for(int x=a+quarter;x<=b-quarter;++x)if(!solidAt(x,row))return false;return true;};
+  int under=y;while(under<h&&level(under))++under;
+  for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=under;clear&&q<h&&q<=under+qMax(1,height/8);++q)clear=!own.at(q*w+x);
   if(clear)return true;
  }
  return false;
@@ -4529,7 +4544,7 @@ QList<MarkBox> markBoxes(const QList<RecognizedWord>& candidates,const Match& ma
     // Only an address's first part holds an underscore, so only to its left.
     static const QRegularExpression name(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*$"));
     static const QRegularExpression rest(QStringLiteral("^[\\p{L}\\p{M}\\p{N}._%+-]+(?:@|$)"));
-    const bool underscore=nearest>=0&&rest.match(candidates.at(edgeWord).text).hasMatch()&&dir<0&&match.category==QLatin1String("email")&&name.match(candidates.at(nearest).text).hasMatch()&&underscored(image,candidates.at(nearest).rect,candidates.at(edgeWord).rect);
+    const bool underscore=nearest>=0&&dir<0&&match.category==QLatin1String("email")&&rest.match(candidates.at(edgeWord).text).hasMatch()&&name.match(candidates.at(nearest).text).hasMatch()&&underscored(image,candidates.at(nearest).rect,candidates.at(edgeWord).rect);
     if(nearest>=0&&(underscore||joined(image,scanned,candidates.at(nearest).rect,dir,g,pad))){
      grown=grown.united(candidates.at(nearest).rect);rowBox=rowBox.united(candidates.at(nearest).rect);taken.insert(nearest);edgeWord=nearest;continue;
     }

@@ -1976,20 +1976,26 @@ private slots:
  // #2988: small type can be read with a space for an underscore. The ink between the words decides.
  void anUnderscoreReadAsASpace_data() {
   QTest::addColumn<QString>("ink");QTest::addColumn<bool>("dark");QTest::addColumn<bool>("covered");
-  for(const bool dark:{false,true})for(const auto& [ink,covered]:{std::pair{"underscore",true},{"underscore over a spelling line",true},{"nothing",false},{"spelling line",false},{"link's underline",false},
-   {"underline broken at a tail",false},{"border",false},{"letters' feet",false},{"stroke below a letter",false},{"red stroke",false}})
+  for(const bool dark:{false,true})for(const auto& [ink,covered]:{std::pair{"underscore",true},{"underscore above a spelling line",true},{"underscore in a link after a picture",true},{"underscore between tails",true},{"nothing",false},{"spelling line",false},{"link's underline",false},
+   {"underline broken at a tail",false},{"border",false},{"letters' feet",false},{"stroke below a letter",false},{"red stroke",false},{"hyphen",false},{"dashed border",false},{"next line",false}})
    QTest::newRow(qPrintable(QString(ink)+(dark?" on dark":"")))<<QString(ink)<<dark<<covered;
  }
  void anUnderscoreReadAsASpace() {
   QFETCH(QString,ink);QFETCH(bool,dark);QFETCH(bool,covered);
   QImage image(320,90,QImage::Format_RGB32);image.fill(dark?qRgb(30,30,34):qRgb(255,255,255));
-  const auto text=dark?QColor(222,222,222):QColor(30,30,30),red=QColor(230,40,40);
+  const auto text=ink=="underscore in a link after a picture"?(dark?QColor(88,166,255):QColor(26,115,232)):dark?QColor(222,222,222):QColor(30,30,30),red=QColor(230,40,40);
   QPainter p(&image);
   // Letters of six pixels, two strokes each, whose feet stand on row 45.
   for(const auto& [from,to]:{std::pair{20,59},{72,240}})for(int x=from;x+5<=to;x+=8){p.fillRect(x,36,2,10,text);p.fillRect(x+4,36,2,10,text);p.fillRect(x,44,6,2,text);}
-  // An editor draws its line below each word, so it runs through an underscore and not through a space.
-  if(ink.contains("spelling"))for(int x=20;x<240;++x)if(covered||x<60||x>=72)p.fillRect(x,46+std::abs(x%4-2),1,1,red);
+  // An editor's dotted line, also through the gap.
+  if(ink.contains("spelling"))for(int x=20;x<240;x+=4)p.fillRect(x,49,1,2,red);
   if(ink.startsWith("underscore"))p.fillRect(61,47,9,1,text);
+  if(ink=="underscore between tails")for(const int x:{30,46,76,92,108})p.fillRect(x,46,5,3,text);
+  if(ink=="underscore in a link after a picture")p.fillRect(0,25,19,21,red);
+  if(ink=="hyphen")p.fillRect(62,42,7,1,text);
+  if(ink=="dashed border")for(int x=5;x<320;x+=14)p.fillRect(x,48,9,1,text);
+  // The next line's "T", under the gap.
+  if(ink=="next line"){p.fillRect(62,51,8,1,text);p.fillRect(65,51,2,10,text);}
   if(ink=="link's underline")p.fillRect(20,47,221,1,text);
   if(ink=="underline broken at a tail"){p.fillRect(20,47,36,1,text);p.fillRect(61,47,9,1,text);p.fillRect(74,47,166,1,text);}
   if(ink=="border")p.fillRect(0,48,320,1,text);
@@ -2000,10 +2006,13 @@ private slots:
   const QList<RecognizedWord> row{{"ansel",QRect(20,30,40,20),90,0},{"thistledown@mail.example",QRect(72,30,169,20),90,0}};
   const auto left=quickRedact::markBoxes(row,{"email",{1}},image.rect(),image).first().mark.left();
   QCOMPARE(left<=20,covered);
+  // Words that a picture's top edge cuts off have no feet to look below.
+  auto cut=row;for(auto& word:cut)word.rect.translate(0,-48);
+  QVERIFY(!quickRedact::markBoxes(cut,{"email",{1}},image.rect(),image).isEmpty());
   // Only an address holds one, and only a word that can be its first part joins.
-  if(ink!="underscore over a spelling line")QVERIFY(quickRedact::markBoxes(row,{"key",{1}},image.rect(),image).first().mark.left()>55);
+  QVERIFY(quickRedact::markBoxes(row,{"key",{1}},image.rect(),image).first().mark.left()>55);
   auto label=row;label.first().text="email:";
-  if(ink!="underscore over a spelling line")QVERIFY(quickRedact::markBoxes(label,{"email",{1}},image.rect(),image).first().mark.left()>55);
+  QVERIFY(quickRedact::markBoxes(label,{"email",{1}},image.rect(),image).first().mark.left()>55);
  }
  void anUnderscoreAtTheSplit() {
   const QList<RecognizedWord> row{{"to",QRect(0,0,16,20),90,0},{"agnes",QRect(24,0,40,20),90,0},{"_moreau@harborpost.example",QRect(67,0,208,20),90,0}};
@@ -2011,8 +2020,11 @@ private slots:
   const QList<RecognizedWord> ends{{"agnes_",QRect(24,0,48,20),90,0},{"moreau@harborpost.example",QRect(75,0,200,20),90,0}};
   QCOMPARE(found(ends,QStringList{"email"}),QStringList{"email: agnes_ moreau@harborpost.example"});
   // A word space away it is a word of its own.
-  auto apart=row;apart.last().rect.translate(10,0);
+  auto apart=row;apart.last().rect.translate(5,0);
   QVERIFY(!found(apart,QStringList{"email"}).join(' ').contains("agnes"));
+  // A blank to fill in before an address.
+  const QList<RecognizedWord> form{{"Email",QRect(0,0,40,20),90,0},{"___",QRect(43,0,24,20),90,0},{"agnes@harborpost.example",QRect(70,0,192,20),90,0}};
+  QCOMPARE(found(form,QStringList{"email"}),QStringList{"email: agnes@harborpost.example"});
  }
  // #1854, as putgd-ocr read "write to jane.doe@example.com before" in Red Hat
  // Display at 10 px on a dark panel: the dot was dropped and "jane" and
