@@ -16,10 +16,13 @@
 using namespace putgd::editor;
 namespace {
 QList<RecognizedWord> words(const QString& page) {
- QList<RecognizedWord> out;int line=0,x=0;
- for(const auto& token:page.split(' ',Qt::SkipEmptyParts)){
+ QList<RecognizedWord> out;int line=0,x=0;bool gap=false;
+ for(const auto& token:QStringView(page).split(' ',Qt::SkipEmptyParts)){
   if(token=="|"){++line;x=0;continue;}
-  out.append({token,QRect(x,line*30,int(token.size())*8,20),90,line});x+=int(token.size())*8+8;
+  if(token=="~~~~"){gap=true;continue;}
+  // What follows a column gap ends at one right edge in every row.
+  if(gap){gap=false;const auto rest=page.mid(token.begin()-page.begin()).section(QStringLiteral(" | "),0,0);x=800-int(rest.size())*8;}
+  out.append({token.toString(),QRect(x,line*30,int(token.size())*8,20),90,line});x+=int(token.size())*8+8;
  }
  return out;
 }
@@ -156,6 +159,10 @@ private slots:
   QTest::newRow("email after unrelated numeric line")<<"ALPHA BRAVO CHARLIE | SYNTHETIC TEXT 1428 | hello@example.test"<<QStringList{"email"}<<QStringList{"email: hello@example.test"};
   QTest::newRow("email after prose line")<<"Please email | john@example.com"<<QStringList{"email"}<<QStringList{"email: john@example.com"};
   QTest::newRow("email hard wrapped at terminal column")<<"ABCDEFGHIJKLMNO | PQRSTUVWXYZABCD | Contact john.sm | ith@example.com"<<QStringList{"email"}<<QStringList{"email: john.sm ith@example.com"};
+  // #2964: every row of a mail list ends at the same right edge. "~~~~" stands for a column gap.
+  for(const auto* end:{"14:56","2:56 PM","9:05pm","Dec 21","21 Dec","Mon","Yesterday","12/21/26","2026-12-21","42"})
+   QTest::newRow(qPrintable(QStringLiteral("mail list rows that end in %1").arg(QLatin1String(end))))<<QStringLiteral("Emil Your parcel is on its way ~~~~ %1 | freya53@northmail.example Invoice ~~~~ %1 | lena_wexley@northmail.example ~~~~ %1 | Agnes Meeting notes from Monday ~~~~ %1").arg(QLatin1String(end))<<QStringList{"email"}<<QStringList{"email: freya53@northmail.example","email: lena_wexley@northmail.example"};
+  QTest::newRow("an address wrapped after a number")<<"ABCDEFGHIJKLMNO | PQRSTUVWXYZABCD | Contact jane.42 | ith@example.com"<<QStringList{"email"}<<QStringList{"email: jane.42 ith@example.com"};
   QTest::newRow("email")<<"Write to jane.doe+invoices@example.co.uk today"<<all<<QStringList{"email: jane.doe+invoices@example.co.uk"};
   // #1840: a word ended by a dot with a word space after it is not part of the address.
   QTest::newRow("a sentence before an address stays out")<<"Contact us. bob@example.com today"<<QStringList{"email"}<<QStringList{"email: bob@example.com"};
