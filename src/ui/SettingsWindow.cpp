@@ -3854,6 +3854,9 @@ void SettingsWindow::queueDestinationEdit(QWidget* control,const QString& edited
  if(op.profile["provider"]!=profile["provider"]){op.stripped.clear();op.probing.clear();}
  op.profile=profile;
  const auto group=fieldGroup(path,profile["provider"].toString());
+ // An edit that sends the whole destination is a new value for its own field too: an earlier refusal
+ // no longer holds that field back (#3105).
+ if(path!=edited){const auto own=fieldGroup(edited,profile["provider"].toString()).join('+');notSaved_.remove(id+"|"+own);op.stripped.removeAll(own);}
  // A group this edit contains that can't be saved as typed keeps its accepted value: it is never
  // sent, it never blocks another destination, and it is named until it is fixed (#1701).
  bool blocked=false;
@@ -4348,6 +4351,9 @@ void SettingsWindow::queueDraftDifferences(const QJsonObject& base,bool withOrde
    const auto profile=value.toObject();const auto id=profile["id"].toString();drafted.append(id);
    if(!saved.contains(id)){queueWholeDestination(id,nullptr);for(auto& op:saveQueue_)if(op.key=="destination:"+id)op.adding=true;continue;}
    QStringList changed;leaves(profile,saved.value(id),QString(),changed);if(changed.isEmpty())continue;
+   // A switch to another service goes whole, as it does in the window it was made in: field by field, a
+   // refused bucket name would leave the old service's in the new one's settings (#3105).
+   if(changed.contains("/provider")){serviceSwitched_[id]=profile["provider"].toString();queueWholeDestination(id,nullptr);continue;}
    SaveOperation op;op.kind=SaveOperation::Kind::Fields;op.key="destination:"+id;op.id=id;
    for(const auto& queuedOp:std::as_const(saveQueue_))if(queuedOp.key==op.key)op=queuedOp;
    SaveOperation edit;edit.kind=op.kind;edit.profile=profile;
@@ -5034,7 +5040,11 @@ bool SettingsWindow::restoreViewState(const QJsonObject& state){
  // so it isn't kept as unsaved.
  if(restoredDraft_){showFileOrder();
   if(candidate()==settings_.document()&&saveQueue_.isEmpty()&&notSaved_.isEmpty()){restoredDraft_=false;dirty_=false;autosaveBlocked_=false;conflict_=false;for(auto* button:std::as_const(retryAutosave_))button->hide();}}
- configurationChanged();stateSignals.unblock();emit viewStateChanged();return true;
+ configurationChanged();stateSignals.unblock();emit viewStateChanged();
+ // What the closed window held back was refused, not stopped: it is asked about again, so its message
+ // is back beside the value that isn't saved (#3105).
+ if(restoredDraft_&&!conflict_&&!autosaveBlocked_&&!restoredBase_.isEmpty()&&replayRestoredDraft())drainSaves();
+ return true;
 }
 
 void SettingsWindow::switchProvider(){

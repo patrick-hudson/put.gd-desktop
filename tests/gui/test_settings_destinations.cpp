@@ -152,6 +152,27 @@ private slots:
   PUTGD_TRY_COMPARE(saved()["settings"].toObject()["bucket"].toString(),QString("synthetic-shots"));QCOMPARE(saved()["provider"].toString(),provider);
   PUTGD_TRY_COMPARE(status->text(),QString());QVERIFY(window.findChild<QPushButton*>("retryDestinationAutosave")->isHidden());
  }
+ // #3105: Settings closed with a refused value and opened again says why it isn't saved, and the saved destination
+ // stays in use until the rest is typed. The destination was just switched to another service.
+ void aHeldBackValueIsNamedAfterReopening(){
+  QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);std::atomic<bool> tried=false;
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){if(value["bucket"].toString()=="sy")tried=true;return id==gcs::providerId?gcs::validateSettings(value):s3.validateSettings(value);});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  const auto saved=[&]{return service.document()["profiles"].toArray()[0].toObject();};const auto before=saved();
+  UiSessionFixture fixture(service,secrets);QJsonObject closed;QString message;
+  const auto type=[](MainWindow& window,const QString& text){auto* bucket=window.findChild<QLineEdit*>("s3Bucket");bucket->setFocus();bucket->setText(text);emit bucket->textEdited(text);};
+  {MainWindow window(fixture.session);window.navigate("destinations");window.show();
+   auto* kind=window.findChild<QComboBox*>("storageProvider");kind->setCurrentIndex(kind->findData(gcs::providerId));type(window,"sy");
+   PUTGD_TRY_VERIFY(tried&&window.settings()->flushAutosave());message=window.findChild<QLabel*>("destinationStatus")->text();QVERIFY(!message.isEmpty());
+   closed=window.settings()->saveViewState();QVERIFY2(!closed.contains("stateError"),qPrintable(closed.value("stateError").toString()));}
+  QCOMPARE(saved(),before);
+  MainWindow window(fixture.session);QVERIFY(window.settings()->restoreViewState(closed));window.navigate("destinations");window.show();
+  auto* status=window.findChild<QLabel*>("destinationStatus");QCOMPARE(window.findChild<QLineEdit*>("s3Bucket")->text(),QString("sy"));
+  PUTGD_TRY_COMPARE(status->text(),message);QCOMPARE(saved(),before);
+  type(window,"synthetic-shots");
+  PUTGD_TRY_COMPARE(saved()["settings"].toObject()["bucket"].toString(),QString("synthetic-shots"));QCOMPARE(saved()["provider"].toString(),gcs::providerId);
+  PUTGD_TRY_COMPARE(status->text(),QString());
+ }
  // The same for the message beside a WebDAV field.
  void refusalBesideAWebdavFieldGoesWithTheSavedValue(){
   QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);SettingsService service(dir.filePath("config.json"),[&](auto provider,auto value){return provider==dav::webdavId?dav::validateSettings(provider,value):s3.validateSettings(value);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
