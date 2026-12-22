@@ -41,7 +41,9 @@ foreach(template IN ITEMS FileManagerScript=src/app/file-manager-script.sh FileM
     # The launcher before its cleanup took the commands and put.gd's notes along (#2939).
     FileManagerLauncher02f31f5=src/app/file-manager-legacy/file-manager-launcher-02f31f5.sh
     # The AppImage discovery block before Gear Lever's canonical put.gd.appimage rename support (#2337).
-    LoginDiscoveryB15f47d=src/app/file-manager-legacy/login-discovery-b15f47d.sh)
+    LoginDiscoveryB15f47d=src/app/file-manager-legacy/login-discovery-b15f47d.sh
+    # The same block before it knew a browser's numbered copy (#3015).
+    LoginDiscovery7a26494=src/app/file-manager-legacy/login-discovery-7a26494.sh)
   string(REPLACE "=" ";" template "${template}")
   list(GET template 0 template_name)
   list(GET template 1 template_path)
