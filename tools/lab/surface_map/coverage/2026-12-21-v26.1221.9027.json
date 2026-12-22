@@ -641,7 +641,7 @@
   {"id": 627, "area": "Checks for this release only", "check": "Scrolling capture at 125% beside the last stable", "on_desktop": "GNOME and Plasma", "result": "passed"},
   {"id": 628, "area": "Checks for this release only", "check": "Link shortener", "on_desktop": "Cinnamon, GNOME and Plasma", "result": "passed"},
   {"id": 629, "area": "Checks for this release only", "check": "A locked keyring gives a clear message for a Proton Drive upload", "on_desktop": "GNOME and Plasma", "result": "passed"},
-  {"id": 630, "area": "Checks for this release only", "check": "KDE neon", "on_desktop": "KDE neon", "result": "not-run"},
+  {"id": 630, "area": "Checks for this release only", "check": "KDE neon", "on_desktop": "KDE neon", "result": "not-run", "desktop": "neon-kde-wayland"},
   {"id": 631, "area": "Checks for this release only", "check": "The nightly desktop check on the release files", "on_desktop": "The nightly test machines", "result": "passed"},
   {"id": 632, "area": "Checks for this release only", "check": "The release files match their source, licences and policies", "on_desktop": "Every installer", "result": "passed"}
  ]

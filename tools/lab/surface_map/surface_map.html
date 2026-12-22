@@ -284,7 +284,7 @@ function renderHeader(){
  document.querySelectorAll('#views button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.onclick = () => { view = b.dataset.v; render(); }; });
  const c = {passed:0, partial:0, failed:0, blocked:0, 'not-run':0, untested:0, earlier:0, frames:0, wrong:0, none:0};
  DATA.interactions.forEach(i => { const s = status(i); c[s.fo ? 'earlier' : s.f]++; if(s.v==='frames') c.frames++; if(s.v==='reviewed-wrong') c.wrong++; if(s.v==='none' && i.visualApplies) c.none++; });
- document.getElementById('counts').innerHTML = '<span><b>' + DATA.interactions.length + '</b> interactions</span><span><b>' + c.passed + '</b> passed' + (REL && !desktop ? ' on every desktop' : '') + '</span><span><b>' + c.partial + '</b> ' + (REL ? 'passed in part' : 'partial') + '</span><span><b>' + c.failed + '</b> failed</span>' + (REL ? '<span><b>' + c['not-run'] + '</b> not run</span><span><b>' + c.earlier + '</b> only tested on an earlier build</span>' : '<span><b>' + c.blocked + '</b> blocked</span>') + '<span><b>' + c.untested + '</b> untested</span><span>visual: <b>' + c.frames + '</b> unreviewed · <b>' + c.wrong + '</b> wrong · <b>' + c.none + '</b> no frames</span>';
+ document.getElementById('counts').innerHTML = '<span><b>' + DATA.interactions.length + '</b> interactions</span><span><b>' + c.passed + '</b> passed' + (REL && !desktop ? ' on all ' + DATA.desktops.filter(d => d.required).length + ' required desktops' : '') + '</span><span><b>' + c.partial + '</b> ' + (REL ? 'passed in part' : 'partial') + '</span><span><b>' + c.failed + '</b> failed</span>' + (REL ? '<span><b>' + c['not-run'] + '</b> not run</span><span><b>' + c.earlier + '</b> only tested on an earlier build</span>' : '<span><b>' + c.blocked + '</b> blocked</span>') + '<span><b>' + c.untested + '</b> untested</span><span>visual: <b>' + c.frames + '</b> unreviewed · <b>' + c.wrong + '</b> wrong · <b>' + c.none + '</b> no frames</span>';
  document.getElementById('legend').innerHTML = '<span>each dot: <b>left half</b> functional, <b>right half</b> visual</span>' +
   Object.keys(F).filter(k => FL[k]).map(k => '<span><span class="d" style="background:' + F[k] + '"></span>' + esc(FL[k]) + '</span>').join('') +
   ['frames','reviewed-wrong','n/a'].map(k => '<span><span class="d" style="background:' + V[k] + '"></span>' + esc(VL[k]) + '</span>').join('') +
@@ -296,11 +296,12 @@ function renderHeader(){
 function renderAbout(){
  const about = document.getElementById('about'); if(!REL){ about.hidden = true; return; }
  document.getElementById('label').hidden = true; // Said in words below.
- const n = REL.counts, total = REL.checks.length, builds = {};
+ const n = REL.counts, total = REL.checks.length, dropped = REL.checks.filter(c => c.dropped), builds = {};
  REL.checks.forEach(c => { if(c.build) builds[c.build] = (builds[c.build]||0) + 1; });
  about.innerHTML = '<p>The pictures show ' + (DATA.label ? '<b>' + esc(DATA.label) + '</b>' : 'the newest nightly') + '. The test results are for stable <b>' + esc(REL.tag) + '</b>, recorded on ' + esc(longDate(REL.at)) + ': of ' + total + ' checks, <b>' + n.passed + ' passed</b>, <b>' + n.failed + ' failed</b> and <b>' + n['not-run'] + ' were not run or not finished</b>.</p>' +
   '<p>' + Object.keys(builds).map(b => builds[b] + ' of the checks ran on ' + esc(b) + ' instead of the stable release itself. ').join('') +
   (REL.pendingReleaseDay ? REL.pendingReleaseDay + ' more had to wait until the release was public and are not counted here. ' : '') +
+  (dropped.length ? dropped.length + ' of the checks ran or were planned on desktops that are no longer tested (' + esc([...new Set(dropped.map(c => c.on_desktop))].join(', ')) + '). They count towards the release, not towards the map. ' : '') +
   'Every check is listed under Checks. Hollow dots and dashed boxes are results from earlier builds; click one for its build and date.</p>';
 }
 
@@ -496,7 +497,7 @@ function renderChecks(main){
  wrap.innerHTML = '<h3>Checks of ' + esc(REL.tag) + '</h3><table class="totals"><tr><th></th><th>On the map</th><th>Only listed here</th><th>Total</th></tr>' +
   ORDER.map(r => '<tr><td>' + swatch(F[r]) + words[r] + '</td>' + cells(c => c.result===r) + '</tr>').join('') + '<tr><td>All checks</td>' + cells(() => true) + '</tr></table>' +
   '<div class="chips">' + filters.map(([k,t]) => '<button type="button" class="chip' + (only===k ? ' on' : '') + '" data-only="' + k + '" aria-pressed="' + (only===k) + '">' + t + '</button>').join('') + '</div>' +
-  '<p>' + shown.length + (shown.length===1 ? ' check' : ' checks') + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '. A check is only listed here when it covers something the map has no control for, or when its record does not show which control was used.</p>';
+  '<p>' + shown.length + (shown.length===1 ? ' check' : ' checks') + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '. A check is only listed here when it covers something the map has no control for, when its record does not show which control was used, or when its desktop is no longer tested.</p>';
  const areas = new Map();
  shown.forEach(c => { if(!areas.has(c.area)) areas.set(c.area, new Map()); const g = areas.get(c.area); if(!g.has(c.check)) g.set(c.check, []); g.get(c.check).push(c); });
  areas.forEach((group, area) => {
@@ -504,7 +505,7 @@ function renderChecks(main){
   group.forEach((cs, title) => {
    const on = [...new Set(cs.flatMap(c => c.interactions||[]))];
    h += '<tr><td>' + esc(title) + (on.length ? '<div class="on-map">On the map: ' + on.map(n => '<a href="#" role="button" data-i="' + esc(n) + '" title="' + esc(byId[n].label) + '">' + esc(byId[n].label.split(' (')[0]) + '</a>').join(', ') + '</div>' : '') + '</td><td>' +
-    cs.slice().sort((a,b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result)).map(c => '<span class="res">' + swatch(F[c.result]) + esc([c.on_desktop, pkg(c.package)].filter(Boolean).join(' · ')) + ' <small>' + esc(word(c.result) + (c.build ? ' on ' + c.build : '')) + '</small>' + (c.issue ? ' ' + issueLink(c.issue) : '') + '</span>').join('') + '</td></tr>';
+    cs.slice().sort((a,b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result)).map(c => '<span class="res">' + swatch(F[c.result]) + esc([c.on_desktop, pkg(c.package)].filter(Boolean).join(' · ')) + ' <small>' + esc(word(c.result) + (c.build ? ' on ' + c.build : '') + (c.dropped ? ', desktop no longer tested' : '')) + '</small>' + (c.issue ? ' ' + issueLink(c.issue) : '') + '</span>').join('') + '</td></tr>';
   });
   wrap.insertAdjacentHTML('beforeend', h + '</table>');
  });
