@@ -35,12 +35,13 @@ class NotificationLinkTest : public QObject {
 private slots:
     // #3109: a click on a notification with a link hands the desktop's permission on, so a hidden browser comes forward.
     void clickBringsTheBrowserForward() {
-        auto bus = QDBusConnection::sessionBus();
+        // A connection of its own, as on a real desktop: its answer to a notification then always arrives before the click.
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "desktop");
         DesktopFixture desktop;
         QVERIFY(bus.registerVirtualObject("/org/freedesktop/Notifications", &desktop));
         QVERIFY(bus.registerVirtualObject("/org/freedesktop/portal/desktop", &desktop));
         QVERIFY(bus.registerService("org.freedesktop.Notifications") && bus.registerService("org.freedesktop.portal.Desktop"));
-        NativeTray tray(bus);
+        NativeTray tray(QDBusConnection::sessionBus());
         connect(&tray, &NativeTray::notificationActivated, this, [](const QUrl& link, const QString& token) { host::openLink(link, {}, token); });
         tray.notify("Upload complete", "Click to open in browser.", false, QUrl("https://example.com/a.png"));
         PUTGD_TRY_VERIFY(desktop.actions.contains("default"));
@@ -52,6 +53,9 @@ private slots:
         QVERIFY(signal("ActivationToken", "synthetic-token") && signal("ActionInvoked", "default"));
         PUTGD_TRY_COMPARE(desktop.opened, QString("https://example.com/a.png"));
         QCOMPARE(desktop.options.value("activation_token").toString(), QString("synthetic-token"));
+        bus.unregisterObject("/org/freedesktop/Notifications");
+        bus.unregisterObject("/org/freedesktop/portal/desktop");
+        QDBusConnection::disconnectFromBus("desktop");
     }
 };
 QTEST_MAIN(NotificationLinkTest)
