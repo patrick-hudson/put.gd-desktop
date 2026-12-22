@@ -649,8 +649,24 @@ def press(title, button):
     return {}
 
 
+def kwin_witness(method, *arguments):
+    """The same answers from KWin's own list of windows: what a panel's own rows say it can not tell."""
+    sys.path.insert(0, str(WORK))
+    import probe
+    found = probe.kwin_windows()['windows']
+    screen = next(w['frame'] for w in found if w['desktop'])
+    if method == 'Windows':
+        return dict(windows=[w for w in found if not w['desktop']], monitors=[dict(rect=screen)])
+    if method == 'Pick':
+        return dict(probe.kwin_pick((int(arguments[1]), int(arguments[2]))), shell_nodes=[])
+    ours = {p['pid'] for p in processes()}      # the selector: put.gd's own surface over the whole screen, without a title
+    return next((w for w in found if w['pid'] in ours and not w['normal'] and not w['minimized'] and w['frame'] == screen), None)
+
+
 def lab_witness(method, *arguments):
-    """What the lab's extension in GNOME's shell knows: no Wayland window knows where it is on the screen."""
+    """What the lab's extension in GNOME's shell knows, or KWin: no Wayland window knows where it is on the screen."""
+    if subprocess.run(['pgrep', '-u', str(os.getuid()), '-x', 'kwin_wayland'], capture_output=True, check=False).returncode == 0:
+        return kwin_witness(method, *arguments)
     reply = subprocess.run(['busctl', '--user', '--json=short', '--timeout=5', 'call', 'org.gnome.Shell', '/org/putgd/LabWitness',
                             'org.putgd.LabWitness', method, *arguments], capture_output=True, text=True, check=False)
     if reply.returncode:
@@ -857,7 +873,7 @@ def freeze():
 
 
 def selecting():
-    """Whether GNOME's shell shows put.gd's own region selector and it has the mouse."""
+    """Whether the desktop shows put.gd's own region selector."""
     return bool(lab_witness('Selector', 's', '{}'))
 
 

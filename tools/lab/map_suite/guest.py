@@ -84,6 +84,14 @@ def channel(tag):
     return 'nightly' if tag.endswith('-nightly') else 'stable'
 
 
+LOG_OUT = {     # what runs while somebody is signed in, the desktop's own log-out, and the login screen's service
+    'gnome': ('gnome-shell', 'gnome-session-quit --logout --no-prompt --force',
+              'systemctl restart gdm.service 2>/dev/null || systemctl restart gdm3.service'),
+    'kde': ('kwin_wayland', 'busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout', 'systemctl restart sddm.service'),
+    'cinnamon': ('cinnamon', 'cinnamon-session-quit --logout --no-prompt --force', 'systemctl restart lightdm.service'),
+}
+
+
 class Guest:
     """What a check may use of the running guest."""
 
@@ -301,11 +309,13 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
 
     def sign_in_again(self):
         """Log out of the desktop and let it sign in again by itself, as it does on this image; the system stays up."""
-        if 'gnome' not in self.desktop:
+        kind = next((k for k in LOG_OUT if k in self.desktop), None)
+        if kind is None:
             raise CouldntRun('no way yet to log out of this desktop')
-        running = 'pgrep -u "$(id -u)" -x gnome-shell; true'
+        shell, leave, manager = LOG_OUT[kind]
+        running = 'pgrep -u "$(id -u)" -x %s; true' % shell
         self.expect_lab(self.ssh(running).strip(), 'nobody is signed in')
-        self.ssh('gnome-session-quit --logout --no-prompt --force')
+        self.ssh(leave)
         end = time.monotonic() + 60
         while self.ssh(running).strip():
             self.expect_lab(time.monotonic() < end, 'the desktop did not end its session')
@@ -313,7 +323,7 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         time.sleep(3)
         left = self.ask('processes')
         self.frame('signed-out')
-        self.root('systemctl restart gdm.service 2>/dev/null || systemctl restart gdm3.service')
+        self.root(manager)
         self.wait_for_desktop()
         return left
 
@@ -437,6 +447,8 @@ def clean(g):
     if 'gnome' in g.desktop:    # from its next login, below, the shell says where windows are, for real mouse clicks
         from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
         stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
+    if 'kde' in g.desktop:      # KWin's own list of windows
+        g.put(here.parent / 'surface_driver/probe.py')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
     if g.row['package'] in ('deb', 'rpm'):
