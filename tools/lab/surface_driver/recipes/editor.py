@@ -266,9 +266,9 @@ def _resize(ctx, width, height):
 
 
 @contextmanager
-def _session(ctx, opener=None, recent_colours=None):
+def _session(ctx, opener=None, recent_colours=None, path=None):
     image = ctx.fixture('image')
-    path = image['path'] if isinstance(image, dict) else image
+    path = path or (image['path'] if isinstance(image, dict) else image)
     if recent_colours:
         current = ctx.call('settings.get')
         ctx.call('settings.patch', {'expectedRevision':current['metadata']['observedRevision'],
@@ -1340,19 +1340,54 @@ def discard(ctx):
     _tell(ctx)
 
 
-@recipe('editor.upload', needs=IMAGE, destinations=('local',), red=_forget_marks)
-def upload(ctx):
-    """The button, and Ctrl+Return, send one picture; what the server has carries the redaction."""
+HIDDEN = 'private words 4711'
+
+
+def _hiding_image(ctx):
+    """The test picture with a comment, EXIF with a place, and a colour profile that names someone. Returns its path."""
+    from PIL import ImageCms, PngImagePlugin
     from tools.lab.surface_driver.catalog import image_modules
+    Image = image_modules()[0]
+    read = ctx.shell('base64 -w0 -- ' + shlex.quote(ctx.fixture('image')['path']))
+    picture = Image.open(io.BytesIO(base64.b64decode(read['stdout'])))
+    words, exif, data = PngImagePlugin.PngInfo(), Image.Exif(), io.BytesIO()
+    words.add_text('Comment', HIDDEN)
+    exif[0x010e], exif[0x8825] = HIDDEN, {1: 'N', 2: (12.0, 34.0, 56.0), 3: 'E', 4: (12.0, 34.0, 56.0)}
+    picture.save(data, 'PNG', pnginfo=words, exif=exif, icc_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes())
+    path = _copy_path(ctx)
+    wrote = ctx.shell('base64 -d > ' + shlex.quote(path) + ' <<< ' + base64.b64encode(data.getvalue()).decode())
+    ctx.expect(wrote['returncode'] == 0, 'the picture with hidden words is there')
+    return path
+
+
+def _nothing_hidden(ctx, path):
+    """The PNG at PATH has only what draws it: no text, EXIF, colour profile or time."""
+    read = ctx.shell('base64 -w0 -- ' + shlex.quote(path))
+    ctx.expect(read['returncode'] == 0, 'the picture can be read')
+    data, at, blocks = base64.b64decode(read['stdout']), 8, []
+    while at + 8 <= len(data):
+        blocks.append(data[at + 4:at + 8].decode('latin-1'))
+        at += 12 + int.from_bytes(data[at:at + 4], 'big')
+    _words(ctx, 'blocks-in-the-file', blocks)
+    ctx.expect(blocks[-1:] == ['IEND'] and at == len(data) and HIDDEN.encode() not in data
+               and set(blocks) <= {'IHDR', 'PLTE', 'tRNS', 'sRGB', 'gAMA', 'cHRM', 'pHYs', 'sBIT', 'IDAT', 'IEND'},
+               'the picture has no comment, EXIF or colour profile in it')
+
+
+@recipe('editor.upload', needs=IMAGE, destinations=('local',), timeout=300, red=_in_turn)
+def upload(ctx):
+    """The button, and Ctrl+Return, send one picture; what the server has carries the redaction and none of the original's hidden words."""
     server = ctx.fixture('loopback-s3')
     current = ctx.call('settings.get')
     ctx.call('settings.patch', {'expectedRevision': current['metadata']['acceptedRevision'],
                                 'patch': {'actions': {'edit': {'destination': 'upload', 'profileId': server['profile_id']}}}})
+    ctx.break_here()
+    original = _hiding_image(ctx)
     for way in ('editorUpload', 'Ctrl+Return'):
-        with _session(ctx) as op:
+        with _session(ctx, path=original) as op:
             _draw(ctx, op)
             _frame(ctx, 'marked')
-            sent = _written(ctx, server)
+            marks, sent, got = _inspect(ctx, op)['shapes'], _written(ctx, server), []
             def send():
                 ctx.click(way, window='editor') if way.startswith('editor') else ctx.keys(way)
                 item = _completed(ctx, op)['items'][0]
@@ -1360,14 +1395,20 @@ def upload(ctx):
                 row = next(r for r in _result(ctx.call('history.list', {'limit': 5}))['records'] if r.get('operationId') == op)
                 link = _result(ctx.call('history.detail', {'id': row['id']}))['link']
                 path = _copy_path(ctx)
-                got = ctx.shell('python3 -c ' + shlex.quote('import sys,urllib.request;open(sys.argv[2],"wb").write(urllib.request.urlopen(sys.argv[1],timeout=10).read())')
-                                + ' ' + shlex.quote(link) + ' ' + shlex.quote(path))
-                ctx.expect(got['returncode'] == 0, 'the link gives the picture the server has')
+                read = ctx.shell('python3 -c ' + shlex.quote('import sys,urllib.request;open(sys.argv[2],"wb").write(urllib.request.urlopen(sys.argv[1],timeout=10).read())')
+                                 + ' ' + shlex.quote(link) + ' ' + shlex.quote(path))
+                ctx.expect(read['returncode'] == 0, 'the link gives the picture the server has')
+                got.append(path)
                 return path
-            _marks_in_picture(ctx, op, 'the picture on the server', send)
-            ctx.expect(_written(ctx, server) == sent + 1, 'one file was sent, nothing else')
+            one = lambda: ctx.expect(_written(ctx, server) == sent + 1, 'one file was sent, nothing else')
+            _without(ctx, one, 'the upload')
+            _broken(ctx, _forget_marks, lambda: _marks_in_picture(ctx, op, 'the picture on the server', send, marks))
+            one()
+            # Red: the server's picture is the original, as if put.gd had passed it on.
+            _broken(ctx, lambda ctx: got.append(original), lambda: _nothing_hidden(ctx, got[-1]))
             ctx.wait(lambda: _closed(ctx), 'the editor window is gone')
             ctx.frame('after')
+    _tell(ctx)
 
 
 def _written(ctx, server):
@@ -1833,34 +1874,39 @@ def mcp_editor(ctx):
     _asked_edit(ctx, lambda params: _mcp_open(ctx, params), ask, preview, 'MCP')
 
 
-@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), red=_forget_marks)
+@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), timeout=420, desktop_drawn=True, red=_in_turn)
 def save_copy(ctx):
+    """Save a copy, by button and by Ctrl+S, with put.gd's own file dialog and with the desktop's. Esc saves nothing."""
     from tools.lab.surface_driver.recipes.dialogs import _backend, _ready, _input
-    _backend(ctx, 'fallback')
-    with _session(ctx) as op:
-        inspect_dialog = lambda: _result(ctx.call('editor.fileDialog', {'id':op,'action':'inspect'}))
-        _draw(ctx, op)
-        for way in ('editorSaveCopy', 'Ctrl+S'):
-            def save():
-                ctx.focus('editor', raise_window=False)
-                ctx.click(way, window='editor') if way.startswith('editor') else ctx.keys(way)
-                _ready(ctx, inspect_dialog, 'fallback', 'save')
-                path = _copy_path(ctx)
-                _input(ctx, 'fallback', path, 'save', inspect_dialog)
-                ctx.wait(lambda: (last if (last := _inspect(ctx,op)['view']['lastSave']) and
-                                 last.get('status') == 'saved' and last.get('path') == path else None),
-                         'chooser saves exactly the private selected copy')
-                return path
-            _marks_in_picture(ctx, op, 'the file chosen in the dialog', save)
-        ctx.focus('editor', raise_window=False)
-        ctx.keys('Ctrl+S')
-        _ready(ctx, inspect_dialog, 'fallback', 'save')
-        ctx.keys('Esc')
-        ctx.wait(lambda: not inspect_dialog()['open'], 'shortcut chooser cancels')
-        ctx.focus('editor', raise_window=False)
-        ctx.expect(_inspect(ctx,op)['phase']=='editing', 'save and chooser cancel keep the private editor open')
-        ctx.expect(not _result(ctx.call('operation.inspect',{'id':op}))['items'], 'saving a copy never submits')
-        _frame(ctx,'after','27-editor-saved')
+    ctx.break_here()
+    for backend in ('fallback', 'portal'):
+        _backend(ctx, backend)
+        with _session(ctx) as op:
+            inspect_dialog = lambda: _result(ctx.call('editor.fileDialog', {'id':op,'action':'inspect'}))
+            last_save = lambda: _inspect(ctx, op)['view']['lastSave'] or {}
+            _draw(ctx, op)
+            for way in ('editorSaveCopy', 'Ctrl+S'):
+                def save():
+                    ctx.focus('editor', raise_window=False)
+                    ctx.click(way, window='editor') if way.startswith('editor') else ctx.keys(way)
+                    _ready(ctx, inspect_dialog, backend, 'save')
+                    path = _copy_path(ctx)
+                    _input(ctx, backend, path, 'save', inspect_dialog)
+                    ctx.wait(lambda: last_save().get('status') == 'saved' and last_save().get('path') == path,
+                             'chooser saves exactly the private selected copy')
+                    return path
+                _picture_keeps(ctx, op, 'the file chosen in the dialog', save)
+            saved = last_save()
+            ctx.focus('editor', raise_window=False)
+            ctx.keys('Ctrl+S')
+            _ready(ctx, inspect_dialog, backend, 'save')
+            ctx.keys('Esc')
+            ctx.wait(lambda: not inspect_dialog()['open'], 'shortcut chooser cancels')
+            ctx.focus('editor', raise_window=False)
+            ctx.expect(_inspect(ctx,op)['phase']=='editing' and last_save().get('path') == saved.get('path'), 'Esc saves nothing and keeps the editor open')
+            ctx.expect(not _result(ctx.call('operation.inspect',{'id':op}))['items'], 'saving a copy never submits')
+            _frame(ctx,'after','27-editor-saved')
+    _tell(ctx)
 
 
 def _all_windows(ctx):
