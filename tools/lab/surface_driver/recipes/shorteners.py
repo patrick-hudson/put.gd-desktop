@@ -99,7 +99,7 @@ def _shlink(ctx):
         if was:
             keyring.lock(ctx, scope)
         errors = scope.close()
-        ctx.expect(not errors, 'the test server and its files are gone: ' + str(errors))
+        ctx.expect(not errors, 'the test server and its files are gone' + (': ' + str(errors) if errors else ''))
 
 
 def _refuse(ctx):

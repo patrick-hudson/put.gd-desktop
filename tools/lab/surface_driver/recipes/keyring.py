@@ -99,4 +99,4 @@ def locked_keyring(ctx):
         scope.patch({'actions': {'desktop': {'shortcut': '', 'destination': 'local', 'profileId': None}}, 'profiles': []})
         (lock if was else unlock)(ctx, scope)
         errors = scope.close()
-        ctx.expect(not errors, 'nothing of the setup is left: ' + str(errors))
+        ctx.expect(not errors, 'nothing of the setup is left' + (': ' + str(errors) if errors else ''))

@@ -310,30 +310,15 @@ def nightly_running():
 
 
 def nightly_ended(host, now):
-    """True once today's Tier 1 run is known to be over here: d69's service has exited since 12:30Z, or a
-    nightly's worker that began after that finished every desktop this builder is configured for."""
-    began = now.replace(hour=12, minute=30, second=0, microsecond=0)
-    if host == 'd69':
-        shown = subprocess.run(['systemctl', '--user', 'show', NIGHTLY_UNIT, '--timestamp=unix', '-p', 'ActiveState,ExecMainExitTimestamp'],
-                               capture_output=True, text=True, timeout=10).stdout
-        ended = re.search(r'ExecMainExitTimestamp=@(\d+)', shown)
-        return 'ActiveState=inactive' in shown and bool(ended) and int(ended[1]) >= began.timestamp()
-    try:
-        config = json.loads((Path.home() / '.config/putgd-nightly/config.json').read_text())
-        wanted = {row['name'] for row in config['builders'][host]['rows']}
-    except (OSError, ValueError, KeyError):
+    """True once today's Tier 1 run is known to be over here: d69's service has exited since 12:30Z. No other
+    builder can tell, so they stay Tier 1's until 18:00Z."""
+    if host != 'd69':
         return False
-    for path in (Path.home() / 'ne').glob('*/results.json'):
-        with contextlib.suppress(OSError, ValueError, KeyError):
-            if path.stat().st_mtime >= began.timestamp() and finished_since(json.loads(path.read_text()), wanted, began):
-                return True
-    return False
-
-
-def finished_since(rows, wanted, began):
-    return bool(wanted) and wanted <= {
-        row['desktop'] for row in rows if row['release'].endswith('-nightly') and row.get('finishedAt')
-        and dt.datetime.fromisoformat(row['finishedAt']) - dt.timedelta(seconds=row['seconds']) >= began}
+    began = now.replace(hour=12, minute=30, second=0, microsecond=0)
+    shown = subprocess.run(['systemctl', '--user', 'show', NIGHTLY_UNIT, '--timestamp=unix', '-p', 'ActiveState,ExecMainExitTimestamp'],
+                           capture_output=True, text=True, timeout=10).stdout
+    ended = re.search(r'ExecMainExitTimestamp=@(\d+)', shown)
+    return 'ActiveState=inactive' in shown and bool(ended) and int(ended[1]) >= began.timestamp()
 
 
 def nightly_refusal(now, timeout, running, ended):

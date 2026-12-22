@@ -732,7 +732,7 @@ def _says(ctx, text):
         seen = words(read[0])
         return sum(word in seen for word in wanted) >= .9 * len(wanted)
     try:
-        ctx.wait(said, 'put.gd says what is unavailable', timeout=15, interval=1)
+        ctx.wait(said, 'the screen shows "%s"' % text, timeout=15, interval=1)
     except RecipeFailed:
         _save(ctx, 'message', read[1])
         raise RecipeFailed('put.gd says "%s"; the screen reads: %s' % (text, read[0][:400]))
