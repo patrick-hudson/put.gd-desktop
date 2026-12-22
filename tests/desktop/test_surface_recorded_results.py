@@ -1,4 +1,5 @@
 """Results kept in put.gd-evidence: a bad file never stops the map, and a redraw never disturbs a nightly."""
+import datetime as dt
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,9 @@ ROW = {'key': 'scroll.sticky', 'interactions': ['scrollbar.auto-scroll'], 'deskt
        'placement': 'guest', 'result': 'passed', 'build': 'v26.1221.9025-nightly', 'commit': '0a1b2c3',
        'at': '2026-12-21T20:00:00Z', 'sentence': 'It works.'}
 GOOD, OTHER = '2026-12-21-map-results-good', '2026-12-21-map-results-other'
+
+
+COULDNT = {**ROW, 'result': 'couldnt-run'}      # which needs no proof
 
 
 def results(*rows, **more):
@@ -57,7 +61,8 @@ def test_bad_files_are_skipped_and_the_good_ones_still_reach_the_map(evidence, t
     remote = evidence({
         'records/README.md': '# Index',
         'records/%s/README.md' % GOOD: '# Good',
-        'records/%s/mint.json' % GOOD: results({**ROW, 'sentence': 'It really works.'}, {**ROW, 'key': 'scroll.renamed'}),
+        'records/%s/mint.json' % GOOD: results({**COULDNT, 'sentence': 'No window opened.'}, {**ROW, 'sentence': 'Nobody saw it.'},
+                                                    {**COULDNT, 'key': 'scroll.renamed'}),
         'records/%s/broken.json' % OTHER: '{"schemaVersion": 2, "checks": [',
         'records/%s/deep.json' % OTHER: '[' * 200000,
         'records/%s/large.json' % OTHER: results() + ' ' * evidence_results.MAX_BYTES,
@@ -67,11 +72,12 @@ def test_bad_files_are_skipped_and_the_good_ones_still_reach_the_map(evidence, t
         'records/2026-12-21-something-else/mint.json': results({**ROW, 'result': 'failed'})})
     commit, names = evidence_results.fetch(tmp_path / 'fetched', remote)
     data = build(tmp_path / 'map', '--results', str(tmp_path / 'fetched'))
-    assert [r['sentence'] for r in data['automation']['results']] == ['It really works.']
+    assert [(r['sentence'], r['result'], r.get('was')) for r in data['automation']['results']] == [('Nobody saw it.', 'no-proof', 'passed')]
     source = data['automation']['source']
     assert source['commit'] == commit and len(commit) == 40 and source['files'] == 1
     assert source['skipped'] == ['%s_%s.json' % (OTHER, n) for n in ('release', 'private', 'deep', 'broken')]
     warnings = ''.join(capsys.readouterr())  # on GitHub they are annotations, on stdout
+    assert '1 results have no kept proof, such as None: it has no proof' in warnings
     assert 'large.json is larger' in warnings and "unknown check 'scroll.renamed'" in warnings and 'link.json' not in str(names)
 
 
@@ -142,19 +148,17 @@ def test_the_page_gets_the_sum_of_the_results_that_are_being_run_again(number, s
     assert '"rerunning":%d,' % (shown or 0) in (tmp_path / 'map/index.html').read_text(encoding='utf-8')
 
 
-def test_a_changed_check_takes_its_results_off_and_they_count_as_being_run_again(tmp_path):
-    folder = tmp_path / 'fetched'
-    folder.mkdir()
-    now = automated.version(ROOT / 'tools/lab/surface_driver/recipes/editor.py')
-    old, gone = now[:-3] + 'abc', now.replace('editor.py', 'no_such_file.py')
-    rows = [dict(ROW, recipe='editor.a', code=now), dict(ROW, recipe='editor.a', code=old, at='2026-12-20T20:00:00Z'),   # it ran again already
-            dict(ROW, recipe='editor.b', code=old), dict(ROW, recipe='editor.b', code=old, at='2026-12-20T20:00:00Z'),
-            dict(ROW, recipe='editor.b', code=old, result='failed', red=True), dict(ROW, recipe='editor.c', code=old, result='couldnt-run'),
-            dict(ROW, recipe='editor.d', code=gone, result='failed'), dict(ROW, recipe='editor.e')]
-    (folder / 'a.json').write_text(results(*rows, rerunning=3), encoding='utf-8')
-    (folder / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json']}), encoding='utf-8')
-    shown, source = evidence_results.load(folder, MODEL)
-    assert [r['recipe'] for r in shown] == ['editor.a', 'editor.e'] and source['rerunning'] == 3 + 2
+def test_what_nobody_explained_reaches_the_page_beside_the_pass(tmp_path, monkeypatch):
+    monkeypatch.setattr(evidence_results.proven, 'sift', lambda rows, *_: (rows, []))     # as if all of them were proven
+    at = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime(automated.TIME)
+    later = {'at': at[:-3] + '59Z', 'build': 'v99.1.1-nightly'}
+    fact = {'recipe': 'editor.a', **{k: ROW[k] for k in ('desktop', 'package', 'placement')}, **later}
+    (tmp_path / 'a.json').write_text(results({**ROW, 'recipe': 'editor.a', 'at': at[:-3] + '00Z'}), encoding='utf-8')
+    document = json.loads(results(unexplained=[fact]))
+    (tmp_path / 'b.json').write_text(json.dumps({**document, 'checks': []}), encoding='utf-8')
+    (tmp_path / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json', 'b.json']}), encoding='utf-8')
+    row, = evidence_results.load(tmp_path, MODEL)[0]
+    assert (row['result'], row['was'], row['newerFailure']) == ('no-proof', 'passed', later)
 
 
 @pytest.mark.parametrize('number', [-1, True, '41', 1.5, None, evidence_results.MAX_ROWS + 1])
@@ -167,7 +171,7 @@ def test_text_of_a_result_cannot_end_the_data_or_start_a_script(tmp_path):
     folder = tmp_path / 'fetched'
     folder.mkdir()
     text = '<!--<script></script><img src=x onerror=alert(1)>'
-    (folder / 'a.json').write_text(results({**ROW, 'sentence': text}), encoding='utf-8')
+    (folder / 'a.json').write_text(results({**COULDNT, 'sentence': text}), encoding='utf-8')
     (folder / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json']}), encoding='utf-8')
     assert build(tmp_path / 'map', '--results', str(folder))['automation']['results'][0]['sentence'] == text
     page = (tmp_path / 'map/index.html').read_text(encoding='utf-8')
@@ -178,8 +182,9 @@ def test_a_batch_is_published_once_under_a_lasting_name_and_redrawn_once(tmp_pat
     commands = []
     monkeypatch.setattr(evidence_results.subprocess, 'run', lambda c, **_: commands.append(c) or subprocess.CompletedProcess(c, 0))
     files = [tmp_path / 'one.json', tmp_path / 'two.json']
+    monkeypatch.setenv('PUTGD_MAP_KEPT', str(tmp_path / 'kept'))
     for path in files:
-        path.write_text(results(), encoding='utf-8')
+        path.write_text(results(COULDNT), encoding='utf-8')
     assert [evidence_results.publish(f) for f in (files, files[::-1])] == [0, 0]
     names = [c[c.index('--name') + 1] for c in commands if '--name' in c]
     assert len(names) == 2 and names[0] == names[1] and names[0].startswith('2026-12-21-map-results-')

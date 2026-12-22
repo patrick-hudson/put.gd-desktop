@@ -1,5 +1,6 @@
 """The guest checks of the map: what counts as passed, failed and couldn't run, and what they are called."""
 import argparse
+import contextlib
 import json
 from pathlib import Path
 import subprocess
@@ -8,8 +9,9 @@ import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab import lab, multi_output_checks
-from tools.lab.map_suite import feeds, guest, login, results
+from tools.lab.map_suite import feeds, guest, login, proof, results
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, version
+from tools.lab.map_suite.checks import updates
 
 TAG = 'v26.1221.9027'
 
@@ -28,8 +30,9 @@ class FakeGuest(guest.Guest):
 
 
 def attempt(tmp_path, run, red=None, broken=False, needs=None):
-    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], code='x@1')
-    return guest.attempt(FakeGuest(tmp_path), check, broken)
+    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], checks=['some.check'], code='x@1')
+    g = FakeGuest(tmp_path)
+    return guest.every_break(g, check) if broken else guest.attempt(g, check)
 
 
 def looked(g):
@@ -50,6 +53,24 @@ def test_a_pass_needs_evidence(tmp_path):
     assert (done['result'], done['reason']) == (COULDNT_RUN, 'it left no evidence')
 
 
+def test_every_deliberate_failure_must_be_noticed(tmp_path):
+    def two_things(g):
+        g.keep('seen', {})
+        g.wrong = g.other = False
+        g.break_here(spoil)
+        g.expect(not g.wrong, 'the version is wrong')
+        g.break_here(other)
+        return 'It has the version.'
+
+    def other(g):
+        g.other = True
+    done = attempt(tmp_path, two_things, (spoil, other), broken=True)
+    assert done['result'] == PASSED and [b['result'] for b in done['breaks']] == [FAILED, PASSED]
+    (tmp_path / 'again').mkdir()
+    done = attempt(tmp_path / 'again', two_things, (spoil, spoil), broken=True)
+    assert (done['result'], done['reason']) == (FAILED, 'the version is wrong; the version is wrong')
+
+
 def test_a_red_run_fails_only_after_the_thing_was_broken(tmp_path):
     assert attempt(tmp_path, looked, spoil, broken=True)['result'] == FAILED
 
@@ -62,6 +83,22 @@ def test_a_red_run_fails_only_after_the_thing_was_broken(tmp_path):
     for number, run in enumerate((never_there, early)):
         (tmp_path / str(number)).mkdir()
         assert attempt(tmp_path / str(number), run, spoil, broken=True)['result'] == COULDNT_RUN
+
+
+def test_only_the_test_of_a_promise_notices_a_break(tmp_path, monkeypatch):
+    def run(g):
+        g.keep('seen', {})
+        g.break_here()
+        if g.gives:
+            with contextlib.suppress(guest.Failed), proof.proves(g, 'some.check', 'the first thing works'):
+                g.expect(False, 'the first thing is broken')
+        g.expect(not g.trouble, 'something else did not come in time')
+        g.all_noticed('the second break was noticed too')
+    for number, (gives, trouble, result) in enumerate(((True, True, COULDNT_RUN), (True, False, FAILED), (False, True, FAILED))):
+        monkeypatch.setattr(FakeGuest, 'gives', gives, raising=False)
+        (tmp_path / str(number)).mkdir()
+        monkeypatch.setattr(FakeGuest, 'trouble', trouble, raising=False)
+        assert attempt(tmp_path / str(number), run, spoil, broken=True)['result'] == result
 
 
 @pytest.mark.parametrize('error', [CouldntRun('no network'), lab.LabError('ssh failed'), OSError('gone'), KeyError('Exec')])
@@ -80,7 +117,7 @@ def test_every_check_is_one_of_the_map_and_can_be_broken():
     found = [c for d in guest.ASSETS for p in guest.ASSETS[d] for c in guest.choose('*', d, p)]
     keys = {row['key'] for row in json.loads((guest.ROOT / 'tools/lab/surface_map/release/checks.json').read_text())['checks']}
     assert found and all(c.red for c in found)
-    assert {c.name for c in found} <= keys
+    assert {k for c in found for k in c.checks} <= keys and all(c.checks or c.interactions for c in found)
     model = json.loads((guest.ROOT / 'tools/lab/surface_map/model.json').read_text())
     assert {i for c in found for i in c.interactions} <= {i['id'] for i in model['interactions']}
 
@@ -152,21 +189,44 @@ def test_the_update_servers_check_names_its_version(tmp_path, monkeypatch, capsy
 def test_a_result_of_a_two_monitor_guest_has_the_version_that_ran(tmp_path, monkeypatch, capsys):
     (tmp_path / 'guest.json').write_text(json.dumps(dict(desktop='kubuntu-kde-wayland', profile='kubuntu', package='deb')))
 
-    def driver(command, **_):
+    def driver(command, env=None, **_):
+        assert bool(env.get(multi_output_checks.proof.OLDER)) == args.older and env['PUTGD_PROBE_WALK_SECONDS'] == '25'
         folder = Path(command[command.index('--out') + 1])
         folder.mkdir()
         row = dict(recipe='monitors.menus', functional='passed', at='2026-12-22T00:00:00Z')
         (folder / 'receipt.json').write_text(json.dumps(dict(interactions=[row])))
         (folder / 'coverage.json').write_text(json.dumps(dict(entries=[row])))
+        (folder / 'menu.png').write_bytes(b'x')
+        Path(str(folder) + '-proof.json').write_text(json.dumps(dict(shown=[dict(name='two.menus', shown_by='the menu is there', file='menu.png')], missed=[])))
     made_by = dict(commit='a' * 40, changed=[], files='b' * 64)
     monkeypatch.setattr(multi_output_checks.subprocess, 'run', driver)
     monkeypatch.setattr(multi_output_checks.source, 'now', lambda: made_by)
     monkeypatch.setattr(multi_output_checks.results, 'verdict', lambda *_: (PASSED, 'Fine.'))
     monkeypatch.setattr(multi_output_checks.results, 'write', lambda *_: [])
-    args = argparse.Namespace(recipes='monitors.menus', red=False, catalog='c', build='b')
+    args = argparse.Namespace(recipes='monitors.menus', red=False, older=False, catalog='c', build='b')
     assert multi_output_checks.check(args, 'run', tmp_path) == 0
+    args.older = True
+    assert multi_output_checks.check(args, 'run', tmp_path) == 1, 'an older picture must be refused'
     ran = recipe_version('monitors.menus')
     monkeypatch.setattr(multi_output_checks.api, 'recipe_version', lambda name: 'a newer one')
     multi_output_checks.collect(argparse.Namespace(recipes='monitors', issue=[], build='b', tag=TAG, output='x'), [tmp_path])
     done, = json.loads((tmp_path / 'results/results.json').read_text())['results']
     assert (done['code'], done['source']) == (ran, made_by)
+    monkeypatch.setenv('PUTGD_MAP_KEPT', str(tmp_path / 'kept'))
+    row = next(results.rows(tmp_path / 'results'))
+    assert [(p['name'], len(p['sha256'])) for p in row['proof']] == [('two.menus', 64)]
+    assert len(json.loads((tmp_path / 'results-red/results.json').read_text())['results']) == 1
+
+
+def test_a_two_monitor_guest_keeps_the_failure_before_a_pass(tmp_path, monkeypatch, capsys):
+    (tmp_path / 'guest.json').write_text(json.dumps(dict(desktop='kubuntu-kde-wayland', package='deb')))
+    for number in range(3):
+        folder = tmp_path / ('monitors.menus-%d' % number)
+        folder.mkdir()
+        (folder / 'receipt.json').write_text(json.dumps(dict(interactions=[dict(recipe='monitors.menus', at='2026-12-22T0%d:00:00Z' % number)])))
+    monkeypatch.setattr(multi_output_checks.results, 'verdict', lambda out, *_: (FAILED, 'Gone.') if out.name.endswith('0') else (PASSED, 'Fine.'))
+    args = argparse.Namespace(recipes='monitors', issue=[], build='0a1b2c3d4e5f', tag=TAG, output=tmp_path / '2026-12-22-x.json')
+    multi_output_checks.collect(args, [tmp_path])
+    rows = {(r['result'], r['at'], tuple(r.get('failedAt', ()))) for r in json.loads(args.output.read_text())['checks']}
+    first = '2026-12-22T00:00:00Z'
+    assert rows == {('failed', first, ()), ('passed', '2026-12-22T02:00:00Z', (first,))}

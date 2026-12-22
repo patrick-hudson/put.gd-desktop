@@ -42,7 +42,7 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
-from tools.lab.surface_map import automated, evidence_results  # noqa: E402
+from tools.lab.surface_map import automated, evidence_results, link_keys  # noqa: E402
 from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
 
 MODEL_PATH = HERE / 'model.json'
@@ -221,7 +221,8 @@ def load_releases(paths, model):
 
 def load_runs(paths, model, recorded=()):
     """Rows of the automated runs among the coverage files; like the other loaders it skips a missing file."""
-    return automated.load([p for p in paths if Path(p).exists()], model, recorded)
+    return automated.load([p for p in paths if Path(p).exists()], model, recorded,
+                          lambda rows: evidence_results.current(evidence_results.set_apart(rows)))
 
 
 def write_coverage(path, campaign, entries):
@@ -341,6 +342,11 @@ def aggregate_functional(states):
         return 'untested'
     if 'failed' in states:
         return 'failed'
+    # A pass without a kept proof adds nothing to the others, and shows only where nothing else has run.
+    if 'no-proof' in states:
+        states = [s for s in states if s != 'no-proof']
+        if not {'passed', 'partial'} & set(states):
+            return 'no-proof'
     if all(s == 'passed' for s in states):
         return 'passed'
     if 'blocked' in states and not {'passed', 'partial'} & set(states):
@@ -374,8 +380,8 @@ def check_state(results):
     if 'failed' in results:
         return 'failed'
     if 'passed' not in results:
-        return 'not-run'
-    return 'partial' if 'not-run' in results else 'passed'
+        return 'no-proof' if 'no-proof' in results else 'not-run'
+    return 'partial' if {'not-run', 'no-proof'} & set(results) else 'passed'
 
 
 OLDER = ('functional', 'builds', 'packages', 'receipts', 'issues', 'notes')
@@ -389,9 +395,10 @@ def only_in_part(item, cell):
 
 
 def apply_results(model, entries, releases, rows, summary):
-    """Lay each stable's results, and the automated runs since, over what was recorded before.
+    """Lay each stable's results over what was recorded before, and then every automated run that counts today.
 
-    A cell with a verdict from the newest stable or from a later automated run shows that
+    How long an automated result counts is for evidence_results.current to say; a stable ends none.
+    A cell with a verdict from the newest stable or from an automated run shows that
     verdict and keeps the one it replaced under `older`. Any other cell keeps its earlier
     verdict, marked `old`. A check that was not run, or a run that couldn't, replaces nothing.
     Pictures come only from the entries, so they keep their own builds and dates.
@@ -408,14 +415,12 @@ def apply_results(model, entries, releases, rows, summary):
             for side, field in (('functional', 'builds'), ('visual', 'visualBuilds')):
                 cell[field] = list(dict.fromkeys(recorded.get((iid, desktop, side), {}).values()))
             cell['old'] = True
-    times = [''] + [release['at'] for release in releases] + ['~']
-    apply_automated([], rows, times[0], times[1], summary)
-    for index, release in enumerate(releases, 1):
+    failed = {}     # (action, desktop) -> (check, package, scale) -> the check that failed in a stable and in no later one passed
+    for release in releases:
         for item in summary.values():
             for cell in item['desktops'].values():
                 cell['old'] = True
                 cell.pop('checks', None)
-                cell.pop('automated', None)
         used = {}
         for check in release['checks']:
             for iid in check.get('interactions', []):
@@ -424,6 +429,12 @@ def apply_results(model, entries, releases, rows, summary):
             cells = summary[iid]['desktops']
             before = cells.get(desktop) or {}
             pictures = {k: before.get(k) for k in ('visual', 'visualBuilds')}
+            still = failed.setdefault((iid, desktop), {})
+            for check in sorted(checks, key=lambda c: c['result'] == 'failed'):
+                if check['result'] == 'passed':
+                    still.pop(same_check(check), None)
+                elif check['result'] == 'failed':
+                    still[same_check(check)] = {**check, 'tag': release['tag'], 'at': release['at']}
             state = check_state([c['result'] for c in checks])
             if state == 'not-run':
                 cells.setdefault(desktop, {'functional': None, **pictures, 'packages': [], 'receipts': [],
@@ -431,32 +442,40 @@ def apply_results(model, entries, releases, rows, summary):
                 cells[desktop]['checks'] = [c['id'] for c in checks]
                 continue
             cells[desktop] = {
-                'functional': state, **pictures, 'old': False,
-                'builds': [(release['tag'], release['at'][:10])],
-                'packages': sorted({c['package'] for c in checks if c['result'] != 'not-run'}), 'receipts': [], 'notes': [],
-                'issues': sorted({c['issue'] for c in checks if 'issue' in c}),
+                'functional': 'failed' if still else state, **pictures, 'old': False,
+                'builds': list(dict.fromkeys((c['tag'], c['at'][:10]) for c in (release, *still.values()))),
+                'packages': sorted({c['package'] for c in (*checks, *still.values()) if c['result'] != 'not-run'}), 'receipts': [], 'notes': [],
+                'issues': sorted({c['issue'] for c in (*checks, *still.values()) if 'issue' in c}),
                 'checks': [c['id'] for c in checks]}
             if before.get('functional'):
                 cells[desktop]['older'] = {k: before[k] for k in OLDER}
-        apply_automated(release['checks'], rows, times[index], times[index + 1], summary)
+    apply_automated(releases[-1] if releases else {'checks': []}, rows, summary, failed)
     for item in model['interactions']:
         for cell in summary[item['id']]['desktops'].values():
             only_in_part(item, cell)
     required = [d['id'] for d in model['desktops'] if d.get('required', True)]
-    for item in summary.values():
+    for iid, item in summary.items():
         cells = item['desktops']
         current = {d: c['functional'] for d, c in cells.items() if not c['old']}
         verdicts = current or {d: c['functional'] for d, c in cells.items() if c['functional']}
         item['old'] = bool(verdicts) and not current
+        # What failed in a stable and wasn't looked at since still counts beside newer results of other desktops.
+        verdicts |= {d: 'failed' for d, c in cells.items() if c['functional'] == 'failed' and failed.get((iid, d))}
         if verdicts:
             # Optional desktops count too: a stable's failure there must not disappear.
             state = aggregate_functional(verdicts.values())
-            item['functional'] = 'partial' if state == 'passed' and not all(d in verdicts for d in required) else state
+            item['functional'] = 'partial' if state == 'passed' and not all(
+                verdicts.get(d, 'no-proof') != 'no-proof' for d in required) else state
         elif any(c.get('checks') for c in cells.values()):
             item['functional'] = 'not-run'
         elif any(c.get('automated') for c in cells.values()):
             item['functional'] = 'couldnt-run'
     return summary
+
+
+def same_check(check):
+    """What two results of one check have in common, whichever stable or run they come from."""
+    return check.get('key'), check.get('package'), check.get('scale') or check_scale(check)
 
 
 def check_scale(check):
@@ -465,17 +484,18 @@ def check_scale(check):
     return int(found.group(1)) if found else 100
 
 
-def apply_automated(checks, rows, since, until, summary):
-    """Add the automated runs between two stables to what the first one's `checks` said.
+def apply_automated(release, rows, summary, failed):
+    """Add the automated runs to what the checks of the newest stable said.
 
-    A row takes the place of a release check only for the same check, desktop and package.
-    Every other release check on that desktop still counts, so a pass cannot hide a failure
-    it did not look at.
+    A row takes the place of a release check only for the same check, desktop and package. What
+    failed in a stable (`failed`) stays until a run later than that stable gave a result, however many
+    stables follow. Every other release check on that desktop still counts, so a pass cannot
+    hide a failure it did not look at.
     """
-    by_id = {c['id']: c for c in checks}
+    by_id = {c['id']: c for c in release['checks']}
     facts = automated.newest(
-        [{**row, 'interaction': iid} for row in rows if since <= row['at'] < until for iid in row.get('interactions', [])],
-        lambda r: (r['interaction'], r['desktop'], r['package'], r.get('key') or r.get('recipe'), r.get('scale')))
+        [{**row, 'interaction': iid} for row in rows for iid in row.get('interactions', [])],
+        lambda r: (r['interaction'], r['desktop'], r['package'], r.get('key') or r.get('recipe'), r.get('scale'), r.get('placement')))
     cells = {}
     for (iid, desktop, *_), fact in facts.items():
         cells.setdefault((iid, desktop), []).append(fact)
@@ -485,16 +505,20 @@ def apply_automated(checks, rows, since, until, summary):
             'issues': [], 'notes': [], 'old': True})
         cell['automated'] = [{k: v for k, v in f.items() if k not in ('interactions', 'interaction', 'commit')} for f in found]
         real = [f for f in found if f['result'] != 'couldnt-run']
-        if not real:
+        bare = [f for f in real if f['result'] == 'no-proof']
+        if not real or bare == real and cell['functional'] not in (None, 'blocked'):
             continue
-        replaced = {(f['key'], f['package'], f.get('scale', 100)) for f in real if 'key' in f}
-        kept = [c for c in map(by_id.get, cell.get('checks', [])) if (c.get('key'), c.get('package'), check_scale(c)) not in replaced]
+        real = [f for f in real if f not in bare] or bare
+        replaced = {same_check(f): f['at'] for f in sorted(real, key=lambda f: f['at']) if 'key' in f}
+        kept = [c for c in map(by_id.get, cell.get('checks', [])) if c['result'] != 'failed' and same_check(c) not in replaced]
+        kept += [c for what, c in failed.get((iid, desktop), {}).items() if real is bare or replaced.get(what, '') < c['at']]
         if cell['old'] and cell['functional']:
             cell['older'] = {k: cell[k] for k in OLDER}
         ran = [c for c in kept if c['result'] != 'not-run']
         cell.update(
             functional=check_state([c['result'] for c in kept + real]), old=False, receipts=[], notes=[],
-            builds=list(dict.fromkeys((cell['builds'] if ran and not cell['old'] else []) + [(f['build'], f['at'][:10]) for f in real])),
+            builds=list(dict.fromkeys((cell['builds'] if ran and not cell['old'] else []) + [(c['tag'], c['at'][:10]) for c in ran if 'tag' in c]
+                                      + [(f['build'], f['at'][:10]) for f in real])),
             packages=sorted({c['package'] for c in ran + real}), issues=sorted({c['issue'] for c in ran + real if 'issue' in c}))
 
 
@@ -524,7 +548,7 @@ def summarise(model, entries, releases=(), rows=()):
         # dimension, even when it has an entry for the other one.
         functional_states = [per_desktop.get(d, {}).get('functional') for d in required]
         functional = aggregate_functional(functional_states)
-        if functional == 'passed' and not all(functional_states):
+        if functional == 'passed' and not all(s not in (None, 'no-proof') for s in functional_states):
             functional = 'partial'
         visual_states = [per_desktop.get(d, {}).get('visual') for d in required]
         visual = aggregate_visual(visual_states, applies)
@@ -647,12 +671,12 @@ def unmodelled(controls, interactions):
 def public_text(text):
     """A result's free text as the page may show it, or None when it looks private."""
     text = re.sub(r'\(distance=([\d.]+), tolerance=[\d.]+\): actual=\S+ reference=\S+', '', text or '').strip()
-    return text if text and not PRIVATE.search(text) else None
+    return text if text and not PRIVATE.search(text) and not link_keys.find(text) else None
 
 
 def public_link(path):
     """Evidence a reader can open: a web address or a file of this repository."""
-    return path if re.match(r'https://|(docs|tools|tests)/', path or '') else None
+    return path if re.match(r'https://|(docs|tools|tests)/', path or '') and not PRIVATE.search(path) and not link_keys.find(path) else None
 
 
 def public_cell(cell):
@@ -674,11 +698,11 @@ def automation(model, entries, releases, rows):
     """How each interaction, and each line of the newest stable's list of checks, is run."""
     rules = automated.read('release/checks.json')['checks']
     plan, (by_interaction, by_check) = automated.plan(model, rules), automated.recipes()
-    real = [r for r in rows if r['result'] != 'couldnt-run' and not r.get('red')]
+    real = [r for r in rows if r['result'] in ('passed', 'failed') and not r.get('red')]
     red = automated.seen_to_fail(rows)
-    ran = {i for r in real for i in r.get('interactions', [])} | {
+    ran = {i for r in rows if r['result'] != 'couldnt-run' and not r.get('red') for i in r.get('interactions', [])} | {
         e['interaction'] for e in entries if e.get('recipe') and e.get('functional') in ('passed', 'failed')}
-    latest = automated.newest(real, lambda r: tuple(r.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))).values()
+    latest = automated.newest(real, lambda r: tuple(r.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale', 'placement'))).values()
     shown = {i for r in latest for i in r.get('interactions', []) if automated.can_fail(r, i, red)}
 
     def answer(state, why):
@@ -696,14 +720,15 @@ def automation(model, entries, releases, rows):
         if line in seen:
             continue
         seen.add(line)
-        entry, mine = plan['checks'][key], [r for r in real if r.get('key') == key]
+        entry, mine = plan['checks'][key], [r for r in rows if r.get('key') == key and r['result'] != 'couldnt-run' and not r.get('red')]
         here = [r for r in mine if all(r.get(k) == check[k] for k in ('desktop', 'package') if k in check)
                 and r.get('scale', 100) == check_scale(check)]
-        state, why = automated.how(entry, by_check.get(key), bool(here), bool(here) and automated.can_fail(here[-1], key, red))
+        counted = [r for r in here if r in real]
+        state, why = automated.how(entry, by_check.get(key), bool(here), bool(counted) and automated.can_fail(counted[-1], key, red))
         if mine and not here:
             state, why = 'script', 'It runs by itself on another desktop, package or display scale, not yet here.'
         checks[check['id']] = {**answer(state, why), 'group': entry['group']}
-    results = automated.newest([r for r in rows if 'key' in r], lambda r: (r['key'], r.get('desktop'), r.get('package'), r.get('scale')))
+    results = automated.newest([r for r in rows if 'key' in r], lambda r: (r['key'], r.get('desktop'), r.get('package'), r.get('scale'), r.get('placement')))
     last = {}
     for row in rows:
         if not row.get('red') and 'desktop' in row:  # a check of the update servers has none
@@ -712,8 +737,26 @@ def automation(model, entries, releases, rows):
             'results': [{k: v for k, v in r.items() if k not in ('interactions', 'commit')} for r in results.values()]}
 
 
+def without_proof(entries, releases):
+    """These results as the map counts them. Neither format has room for a proof, so a pass in them is not a proven one."""
+    def bare(rows, field):
+        return [{**row, field: 'no-proof'} if row.get(field) == 'passed' else row for row in rows]
+    return bare(entries, 'functional'), [{**release, 'checks': bare(release['checks'], 'result')} for release in releases]
+
+
+def add_earlier_passes(entries, summary):
+    """Note the newest pass of each action and desktop from before the stable releases, so that it stays beside a newer result."""
+    for entry in sorted(entries, key=lambda e: e.get('at', '')):
+        cell = summary.get(entry['interaction'], {'desktops': {}})['desktops'].get(entry['desktop'])    # None: no longer on the map
+        if cell and entry.get('functional'):
+            cell.pop('passedBefore', None)
+            if entry['functional'] == 'passed':
+                cell['passedBefore'] = {'at': entry.get('at', '')[:10], 'package': entry['package']}
+
+
 def build_page_data(model, entries, catalog, output, embed=False, label='', releases=(), rows=(), recorded_at=None):
-    summary = summarise(model, entries, releases, rows)
+    summary = summarise(model, *without_proof(entries, releases), rows)
+    add_earlier_passes(entries, summary)
     runs = automation(model, entries, releases, rows)
     by_surface = {}
     for item in model['interactions']:
@@ -763,7 +806,7 @@ def build_page_data(model, entries, catalog, output, embed=False, label='', rele
         interactions.append({**item, 'how': runs['interactions'][item['id']], 'visualApplies': interaction_visual(item),
                              **result, 'desktops': {d: public_cell(c) for d, c in result['desktops'].items()}})
     counts = {'total': len(interactions)}
-    for state in ('passed', 'partial', 'failed', 'blocked', 'not-run', 'couldnt-run', 'untested'):
+    for state in ('passed', 'partial', 'failed', 'blocked', 'not-run', 'couldnt-run', 'no-proof', 'untested'):
         counts[state] = sum(1 for i in interactions if i['functional'] == state)
     for state in ('frames', 'reviewed-ok', 'reviewed-wrong', 'none'):
         counts['visual-' + state] = sum(1 for i in interactions if i['visual'] == state)
@@ -773,7 +816,6 @@ def build_page_data(model, entries, catalog, output, embed=False, label='', rele
         'release': releases[-1] if releases else None,
         'desktops': [{k: d[k] for k in ('id', 'label', 'required')} for d in model['desktops']],
         'automation': {**{k: runs[k] for k in ('checks', 'lastRuns', 'results')}, 'source': recorded_at},
-        'seenToFail': automated.seen_to_fail(rows),
         'reviews': [public_review(model, e) for e in latest_run_entries(entries) if e.get('review') is True],
         'surfaces': surfaces,
         'interactions': interactions,
@@ -799,6 +841,13 @@ def front_page(data, output):
         return None
 
 
+def refuse_link_keys(texts):
+    """Better no new map than one with a link that gives access by itself."""
+    for name, text in texts.items():
+        if found := link_keys.find(text):
+            raise automated.ResultError('%s would hold %s, so nothing was written' % (name, ', '.join(found)))
+
+
 def build(args):
     model = load_model(args.model)
     entries = load_coverage(args.coverage, model)
@@ -808,11 +857,14 @@ def build(args):
     data = build_page_data(model, entries, args.catalog, output, embed=args.embed, label=getattr(args, 'label', '') or '',
                            releases=load_releases(args.coverage, model), rows=load_runs(args.coverage, model, recorded), recorded_at=source)
     detailed, index = render(data), getattr(args, 'index', False)
-    page = output / ('index.html' if index else 'map.html')
+    texts = {'map.json': json.dumps(data, indent=1, sort_keys=True), 'details.html' if index else 'map.html': detailed}
+    refuse_link_keys(texts)     # before the front page is drawn: when that fails, the detailed map takes its place
     if index:
-        (output / 'details.html').write_text(detailed, encoding='utf-8')
-    page.write_text((index and front_page(data, output)) or detailed, encoding='utf-8')
-    (output / 'map.json').write_text(json.dumps(data, indent=1, sort_keys=True), encoding='utf-8')
+        texts['index.html'] = front_page(data, output) or detailed
+        refuse_link_keys(texts)
+    for name, text in texts.items():
+        (output / name).write_text(text, encoding='utf-8')
+    page = output / ('index.html' if index else 'map.html')
     if getattr(args, 'open', False) and not getattr(args, '_opened', False):
         open_in_browser(page)
         args._opened = True
@@ -1000,7 +1052,7 @@ def do_mark(args):
 def checklist(args):
     model = load_model(args.model)
     entries = load_coverage(args.coverage, model)
-    summary = summarise(model, entries, load_releases(args.coverage, model), load_runs(args.coverage, model))
+    summary = summarise(model, *without_proof(entries, load_releases(args.coverage, model)), load_runs(args.coverage, model))
     required = [d for d in model['desktops'] if d.get('required', True)]
     if args.desktop:
         required = [d for d in required if d['id'] == args.desktop]
@@ -1160,9 +1212,9 @@ def main(argv=None):
                 return 0
             data = build(args)
             counts = data['counts']
-            print('%s/%s: %d interactions, %d passed, %d partial, %d failed, %d blocked, %d untested' % (
+            print('%s/%s: %d interactions, %d passed, %d partial, %d failed, %d blocked, %d without a kept proof, %d untested' % (
                 args.output, 'index.html' if args.index else 'map.html', counts['total'], counts['passed'], counts['partial'], counts['failed'],
-                counts['blocked'], counts['untested'] + counts['not-run'] + counts['couldnt-run']))
+                counts['blocked'], counts['no-proof'], counts['untested'] + counts['not-run'] + counts['couldnt-run']))
             return 0
         if args.command == 'mark':
             return do_mark(args)

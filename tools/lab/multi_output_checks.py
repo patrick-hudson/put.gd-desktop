@@ -3,14 +3,15 @@
 
   hold NAME --profile gnome-wayland --golden IMAGE.qcow2 --known-hosts FILE --desktop ubuntu-gnome-wayland
             --package deb --artifact FILE.deb [--heads 2 --layout 1280x800+0+0,1024x768+1280+0]
-  run NAME 'monitors.capture_monitor monitors.menus' [--red] --catalog DIR --build COMMIT
+  run NAME 'monitors.capture_monitor monitors.menus' [--red | --older] --catalog DIR --build COMMIT
   results 'NAME NAME' --recipes monitors --tag v26.1221.9027 --build COMMIT --output FILE.json [--issue monitors.menus=1234]
 
 `hold` starts the guest under the map suite's guard, types a key of this run's own into a terminal of the
 golden (which accepts no key that a builder may hold), installs the published build and prepares the desktop.
 The guest stays until `out/NAME/STOP` appears or its hours are over. `run` adds one result folder for every
-recipe; exit 75 means the machine has no room now. `results` writes the newest green and red run of every
-recipe in the map's format. All work under --root (default ~/work/map-suite/multi-output).
+recipe; exit 75 means the machine has no room now. --older gives a check that asks for the marker a picture from
+before the page changed: the marker's own deliberate failure, for a check whose --red can't show it. `results` writes the
+newest green and red run of every recipe in the map's format. All work under --root (default ~/work/map-suite/multi-output).
 """
 import argparse
 import importlib
@@ -27,7 +28,7 @@ import uuid
 REPOSITORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY))
 from tools.lab import lab, nightly_desktop_guest  # noqa: E402
-from tools.lab.map_suite import api, guard, results, source  # noqa: E402
+from tools.lab.map_suite import api, guard, proof, results, source  # noqa: E402
 from tools.lab.surface_driver.api import REGISTRY  # noqa: E402
 
 GUEST_PASSWORD = 'putgd-lab'  # the disposable guests' published login
@@ -120,7 +121,7 @@ def prepare(run, args, out):
 
 def hold(args, run, out):
     with guard.job('monitors-' + args.name, 25, args.memory_mib / 1024 + .5, args.hours * 3600, out, 6, guest=True) as job:
-        job.track(run.parent)
+        job.track(run)
         lab.write_json(out / 'guest.json', {k: getattr(args, k) for k in ('desktop', 'profile', 'package')})
         key = out / 'boot'
         if not key.exists():
@@ -157,26 +158,29 @@ def hold(args, run, out):
 
 def check(args, run, out):
     guest = json.loads((out / 'guest.json').read_text())
-    failed = 0
+    failed, kind = 0, '-red' if args.red else '-older' if args.older else ''
+    environment = {**os.environ, **api.DRIVER, **({proof.OLDER: '1'} if args.older else {})}
     for recipe in args.recipes.split():
-        folder = out / ('%s-%s%s' % (time.strftime('%H%M%S', time.gmtime()), recipe, '-red' if args.red else ''))
+        folder = out / ('%s-%s%s' % (time.strftime('%H%M%S', time.gmtime()), recipe, kind))
         command = [sys.executable, '-m', 'tools.lab.surface_driver.run', '--desktop', guest['desktop'], '--host', os.uname().nodename,
                    '--placement', 'guest', '--guest', guest['profile'], '--run', run, '--package', guest['package'], '--destination', 'local',
                    '--recipes', recipe, '--catalog', args.catalog, '--build', args.build, '--profiles', out / 'profiles',
                    '--session-root', '/dev/shm/m' + uuid.uuid4().hex[:8], '--out', folder, '--campaign', 'map-suite',
                    '--coverage', str(folder) + '-coverage.json', *(['--red'] if args.red else [])]
-        Path(str(folder) + '.code').write_text(api.recipe_version(recipe))
+        code = api.recipe_version(recipe)
+        Path(str(folder) + '.code').write_text(code)
+        proof.forget(folder)
         lab.write_json(Path(str(folder) + '.source'), source.now())
         with Path(str(folder) + '.log').open('w') as log:
-            subprocess.run(['nice', '-n', '5', *map(str, command)], cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT)
+            subprocess.run(['nice', '-n', '5', *map(str, command)], cwd=REPOSITORY, env=environment, stdout=log, stderr=subprocess.STDOUT)
         result, reason = results.verdict(folder, recipe, args.build)   # the receipt: coverage.json leaves out a check that claims no action
         say(' | '.join((result.upper(), recipe, reason[:400])))
-        failed += result != (api.FAILED if args.red else api.PASSED)
+        failed += result != (api.FAILED if kind else api.PASSED)
     return 1 if failed else 0
 
 
 def collect(args, runs):
-    """The newest green and red run of each recipe of the modules, one folder in the map suite's own form for each guest."""
+    """The newest green and red run of each recipe of the modules, and every failure of the green ones, one folder in the map suite's own form for each guest."""
     modules = args.recipes.split()
     for module in modules:
         importlib.import_module('tools.lab.surface_driver.recipes.' + module)
@@ -185,35 +189,37 @@ def collect(args, runs):
         guest, found = json.loads((out / 'guest.json').read_text()), {}
         for receipt in sorted(out.glob('*/receipt.json')):
             row = next(iter(json.loads(receipt.read_text())['interactions']), {})
-            name, red = row.get('recipe', ''), receipt.parent.name.endswith('-red')
+            name, red = row.get('recipe', ''), next((kind for kind in ('-red', '-older') if receipt.parent.name.endswith(kind)), '')
             if name.partition('.')[0] not in modules or name not in known:
                 continue
             result, reason = results.verdict(receipt.parent, name, args.build)
             if result == api.PASSED and known[name].function.__doc__:   # what a pass means, not its last assertion
                 reason = ' '.join(known[name].function.__doc__.split('\n\n')[0].split())
-            kept = found.get((name, red))
+            # Every failure stays: a check that failed once and then passed has done both.
+            place = name, red, row['at'] if result == api.FAILED and not red else None
+            kept = found.get(place)
             # A run that saw something real is not replaced by one that couldn't.
             if kept and (result == api.COULDNT_RUN) != (kept['result'] == api.COULDNT_RUN):
                 if result == api.COULDNT_RUN:
                     continue
             elif kept and kept['at'] > row['at']:
                 continue
-            found[name, red] = dict(recipe=name, interactions=list(known[name].interactions), checks=list(known[name].checks),
-                                    result=result, reason=reason, at=row['at'])
+            found[place] = dict(recipe=name, interactions=list(known[name].interactions), checks=list(known[name].checks),
+                                    result=result, reason=reason, at=row['at'], evidence='../' + receipt.parent.name)   # where its proof is
             code = Path(str(receipt.parent) + '.code')
             if code.exists():
-                found[name, red]['code'] = code.read_text()
+                found[place]['code'] = code.read_text()
             made_by = code.with_suffix('.source')
             if made_by.exists():
-                found[name, red]['source'] = json.loads(made_by.read_text())
+                found[place]['source'] = json.loads(made_by.read_text())
             if name in issues and not red and result == api.FAILED:
-                found[name, red]['issue'] = int(issues[name])
+                found[place]['issue'] = int(issues[name])
         for red in (False, True):
             folder = out / ('results-red' if red else 'results')
             folder.mkdir(exist_ok=True)
             lab.write_json(folder / 'run.json', dict(red=red, desktop=guest['desktop'], package=guest['package'], mode='guest',
                                                      tag=args.tag, commit=args.build))
-            lab.write_json(folder / 'results.json', dict(results=[row for key, row in found.items() if key[1] == red]))
+            lab.write_json(folder / 'results.json', dict(results=[row for key, row in found.items() if bool(key[1]) == red]))
             folders.append(folder)
     for row in results.write(folders, args.output):
         say(' | '.join((row['desktop'], row['recipe'], 'red' if row.get('red') else row['result'], row['sentence'][-160:])))
@@ -242,7 +248,9 @@ def main():
     run = commands.add_parser('run')
     run.add_argument('name')
     run.add_argument('recipes')
-    run.add_argument('--red', action='store_true')
+    broken = run.add_mutually_exclusive_group()
+    broken.add_argument('--red', action='store_true')
+    broken.add_argument('--older', action='store_true')
     run.add_argument('--catalog', type=Path, required=True)
     run.add_argument('--build', required=True)
     file = commands.add_parser('results')
