@@ -495,10 +495,11 @@ private slots:
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
   QStringList untitled;
   for(auto* choice:window.settings()->findChildren<QComboBox*>()){
+   if(QStringList{"appearanceTheme","destinationProfile"}.contains(choice->objectName()))continue; // Never shown.
    auto* spoken=QAccessible::queryAccessibleInterface(choice);
    if(spoken->relations(QAccessible::Label).isEmpty()&&!spoken->text(QAccessible::Description).contains(choice->accessibleName()))untitled<<choice->objectName();
   }
-  QCOMPARE(untitled,QStringList{});
+  QVERIFY2(untitled.isEmpty(),qPrintable(untitled.join(", ")));
  }
  // #2862: a text label with a name of its own is read as that name, never as its text.
  void statusLinesAreReadAloudAsTheirText(){

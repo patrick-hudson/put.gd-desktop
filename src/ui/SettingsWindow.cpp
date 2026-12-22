@@ -4077,6 +4077,8 @@ void SettingsWindow::updateCaptureInheritance(){
   const auto inherited=[inherit,name](const QString& label,QComboBox* combo){return !inherit?label:name=="record"?putgd::strings::settings::settings_window::inherited_from_region(label,combo->currentText()):putgd::strings::settings::settings_window::inherited_from_default(label,combo->currentText());};
   profile->setProperty("settingName",putgd::strings::settings::settings_window::action_destination(actionLabel(name)));sharing->setProperty("settingName",putgd::strings::settings::settings_window::action_sharing(actionLabel(name)));
   profile->setAccessibleName(inherited(putgd::strings::settings::settings_window::action_destination(actionLabel(name)),profile));sharing->setAccessibleName(inherited(putgd::strings::settings::settings_window::action_sharing(actionLabel(name)),sharing));
+  // The description says the title too (#2962). While an error shows, it keeps the error; inlineError puts settingDescription back.
+  for(auto* control:{profile,sharing}){control->setProperty("settingDescription",control->accessibleName());if(!control->property("invalid").toBool())control->setAccessibleDescription(control->accessibleName());}
   // The status line feeds view state and agents; the row's summary shows it.
   describe(captureStatus_[name],actionUpload);captureStatus_[name]->hide();
   // Inherited rows defer to the default; errors belong to real overrides.
