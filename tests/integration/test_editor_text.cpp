@@ -456,6 +456,22 @@ private slots:
   QVERIFY2(text.contains("Pattern 1 didn't finish and was skipped."),qPrintable(text));
   QVERIFY(!text.contains("took too long"));
  }
+ // #3025: Copy all text gives what Copy text from region gives for the same picture: its order, its blank lines and
+ // its joins. Selecting follows the same order, and a crop moves the lines a code is placed by.
+ void copyAllTextIsTheCopiedText() {
+  editor::EditDocument doc(capture());EditorTextRecognition text(doc);TextResult result;
+  result.text="left one\nleft two\U0001F44B\n\nright one\nright two";result.lineTops={10,40,10,10,40};
+  result.words={{"left",QRect(10,10,40,20),95},{"one",QRect(60,10,40,20),95},{"left",QRect(10,40,40,20),95},{"two",QRect(60,40,40,20),95},{"\U0001F44B",QRect(101,40,20,20),95},
+   {"right",QRect(200,10,40,20),95},{"one",QRect(250,10,40,20),95},{"right",QRect(200,40,40,20),95},{"two",QRect(250,40,40,20),95}};
+  TextCode code;code.format="QRCode";code.text="https://example.com/menu";code.length=code.text.size();code.quad={QPoint(10,100),QPoint(50,100),QPoint(50,130),QPoint(10,130)};result.codes={code};
+  text.setRunner([&result](const QImage&,const textjob::Options&,Error&,TextJob::Cancel){return result;});
+  text.start();PUTGD_TRY_VERIFY(done(text));
+  QCOMPARE(text.allText(),textjob::copyText(result));
+  text.layer().select(1,3);QCOMPARE(text.layer().selectedText(),QString("one\nleft two"));
+  // A mark over one word: it is gone, and the rest keeps the order.
+  doc.add(redaction(QRect(55,5,50,28)));text.documentChanged();text.start();PUTGD_TRY_VERIFY(done(text));
+  QCOMPARE(text.allText(),QString("left\nleft two \U0001F44B\nright one\nright two\nhttps://example.com/menu"));
+ }
  void wordUnderRedactMarkIsNeverReturned_data() {
   QTest::addColumn<QString>("change");
   QTest::newRow("mark added after recognition")<<"added";

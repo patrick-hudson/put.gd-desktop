@@ -1416,8 +1416,8 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
    if (!w.emoji && w.confidence < backendOut.minCopyConfidence) w.kept = false;
   }
  }
- // #2852: PaddleOCR reads a screen in rows across its columns. Only the copied text is put in panel order,
- // from a copy: the candidates, and with them Quick redact and the check before uploading, keep the engine's order.
+ // #2852: PaddleOCR reads a screen in rows across its columns. Only the copied text and its words are put in
+ // panel order, from a copy: the candidates, and with them Quick redact and the check before uploading, keep the engine's order.
  QList<QRect> columns;
  if (options.panels && activeBackend->name() == QLatin1String("paddle") && result.recognition.panels == 1 &&
      !result.recognition.lines.isEmpty() && qint64(image.width) * image.height >= options.limits.largeInputPixels) {
@@ -1426,7 +1426,13 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
   std::nth_element(heights.begin(), heights.begin() + heights.size() / 2, heights.end());
   columns = panels(image, areas, heights[heights.size() / 2]);
  }
- result.text = copiedText(columns.size() > 1 ? inPanelOrder(result.recognition, columns) : result.recognition, &result.lineTops);
+ if (columns.size() > 1) {
+  auto ordered = inPanelOrder(result.recognition, columns);
+  result.text = copiedText(ordered, &result.lineTops);
+  result.ordered = std::move(ordered.words);
+ } else {
+  result.text = copiedText(result.recognition, &result.lineTops);
+ }
 
  // Quick-redact-only rereads join after copiedText() so they never enter the
  // copied text (kept=false, reread=true).
@@ -1482,9 +1488,13 @@ TextResult toTextResult(const JobResult& job, const JobOptions& options) {
  // follow the first read's words, and truncated means the first pass (#1929).
  QList<TextWord> rereads;
  for (const auto& w : job.recognition.words) {
-  if (options.words && w.kept) out.words.append(word(w));
   if (options.candidates && !w.reread) out.candidates.append(word(w));
   if (options.candidates && w.reread && w.text.toUtf8().size() <= textjob::maximumWordBytes) rereads.append(word(w));
+ }
+ if (options.words) {
+  for (const auto& w : job.ordered.isEmpty() ? job.recognition.words : job.ordered) {
+   if (w.kept) out.words.append(word(w));
+  }
  }
  for (const auto& c : job.recognition.codes) {
   TextCode code;
