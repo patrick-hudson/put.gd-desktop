@@ -403,9 +403,9 @@ void testGlowAtPageEnd() {
 void testScreenAtPageEnd() {
   constexpr int w = 320, step = 160;
   int h = 480;
-  enum class Over { Nothing, Label, Bar, Highlight, ScrollBar, Gone, Button };
+  enum class Over { Nothing, Label, Bar, Highlight, ScrollBar, Gone, Button, Glow };
   Buf page = whitePage(w, 6 * step + h);
-  const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false, bool glow = true, bool asked = false) {
+  const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false, bool glow = true, int asked = 0) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     Buf f;
@@ -421,7 +421,7 @@ void testScreenAtPageEnd() {
       f = cropFrame(page, 4 * step + tail, h);
       if (glow) drawGlow(f, left / 12.);
       show();
-      if (asked) hint.known = true, hint.offset = 3 * h / 4;  // auto-scroll asks for more, and there is no more
+      if (asked) hint.known = true, hint.offset = 3 * h / 4;  // auto-scroll asks for more than there is
     }
     const auto fill = [&](int x0, int x1, int y0, int y1, uint8_t v) {
       for (int y = y0; y < y1; ++y) std::fill(&f.px[size_t(y * w + x0) * 4], &f.px[size_t(y * w + x1 - 1) * 4] + 3, v);
@@ -435,8 +435,14 @@ void testScreenAtPageEnd() {
     if (over == Over::ScrollBar) fill(w - 7, w - 2, h - 90, h, 120);
     if (over == Over::Gone) fill(0, w, h - 24, h, 255);
     if (over == Over::Button) fill(w - 7, w - 2, h - 7, h - 1, 160);
+    if (over == Over::Glow) drawGlow(f, 1, true);
     for (int i = 0; i < 30; ++i) {
       if (moves) fill(100, 140, h - 20, h - 12, uint8_t(i * 8));
+      show();
+    }
+    if (asked == 2) {  // and drops what it asked for before it looks at the screen
+      tracker.forgetHints();
+      hint.offset = 0;
       show();
     }
     const FrameView screen = f.view();
@@ -459,7 +465,7 @@ void testScreenAtPageEnd() {
     const std::vector<uint8_t> want(page.px.begin(), page.px.begin() + (4 * step + tail + h) * w * 4);
     check("the glow is in the rows as they were placed", capture(Over::Nothing, tail, false) != want);
     check("the screen at the end takes it out", capture(Over::Nothing, tail, true) == want);
-    check("also after auto-scroll asked for more", capture(Over::Nothing, tail, true, false, true, true) == want);
+    for (const int asked : {1, 2}) check("also after auto-scroll asked for more", capture(Over::Nothing, tail, true, false, true, asked) == want);
     check("a label over them: left as they were", capture(Over::Label, tail, true) == capture(Over::Label, tail, false));
     check("a bar over them: left as they were", capture(Over::Bar, tail, true) == capture(Over::Bar, tail, false));
     check("a highlight in them: left as they were", capture(Over::Highlight, tail, true) == capture(Over::Highlight, tail, false));
@@ -467,6 +473,8 @@ void testScreenAtPageEnd() {
     std::fill(less.end() - 24 * w * 4, less.end(), uint8_t(255));
     const auto gone = capture(Over::Gone, tail, true);
     check("the last lines go: as the screen shows them, or as they were", gone == less || gone == capture(Over::Gone, tail, false));
+    // Over blank rows there is no edge to tell it by.
+    if (tail != 60) check("a glow that is still there: left as they were", capture(Over::Glow, tail, true, false, false) == capture(Over::Glow, tail, false, false, false));
     check("an animation in them: left as they were", capture(Over::Nothing, tail, true, true) == capture(Over::Nothing, tail, false, true));
     // A scroll bar that comes up at the side is not taken in, and keeps nothing else back.
     const auto image = capture(Over::ScrollBar, tail, true), before = capture(Over::ScrollBar, tail, false);

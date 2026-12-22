@@ -8627,16 +8627,15 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
 
 // The rows the last movement brought are in one placed frame only, and GTK
 // draws a glow over a page's last lines there that is gone once the page
-// stands (#3047). `f`, the screen at the end, takes their place if the page is
-// still where it was placed and nothing new is over it: the eight rows next to
-// them are as in the image, and every edge `f` shows in them was there before.
-// A glow only makes edges fainter, but it hides the page in the screen's last
-// eight rows, so nothing is asked of those. What is new in a side margin is a
-// scroll bar, and only its own columns are left alone. A glow that starts after
-// that frame leaves its rows as `f` has them, but flushPending() takes them for
-// an animation.
+// stands (#3047). `f`, the screen at the end, takes their place if nothing new
+// is over them: the eight rows next to them are as in the image, and every edge
+// `f` shows in them was there before. A glow only makes edges fainter, so they
+// have to be stronger in `f` on the whole, or it is `f` that has the glow. It
+// hides the page in the screen's last eight rows, so those are not asked. What
+// is new in a side margin is a scroll bar: its own columns are left alone. Rows
+// a later glow came over are as `f` has them, but look animated to flushPending().
 void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area) {
-  if (!newest_ || capped_ || work_->h != height_ || f.width != width_ || f.height != height_) return;
+  if (!newest_ || capped_ || f.width != width_ || f.height != height_) return;
   const size_t W = size_t(store_->words), C = size_t(cells_), cell = size_t(opts_.cellPx) * 4, stride = size_t(width_) * 4;
   const int BR = opts_.blockRows, line = opts_.cellTexture / 64;  // an edge the page draws, in one channel
   const auto has = [](const uint64_t* row, size_t c) { return (row[c >> 6] >> (c & 63) & 1ull) != 0; };
@@ -8651,13 +8650,12 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
     uint64_t some = 0;
     for (size_t w = 0, i = size_t(y) * W; w < W; ++w, ++i)
       some |= cells[i] = ((slot[size_t(y)] < 0 ? 0 : pend->open[size_t(slot[size_t(y)]) * W + w]) | gave_[i]) & ~blocked[blockRow(y) + w];
-    if (!some) continue;
-    if (newest_ == prevSig() && !newest_->sameRow(y, *work_, y)) return;  // work_: the frame before it, where that is still known
-    std::fill(&asked[size_t(std::max(0, y - BR))], &asked[size_t(std::min(height_ - 1, y + BR))] + 1, uint8_t(1));
+    if (some) std::fill(&asked[size_t(std::max(0, y - BR))], &asked[size_t(std::min(height_ - 1, y + BR))] + 1, uint8_t(1));
   }
   std::vector<uint8_t> placed(stride), above(stride), aside(C, 0);  // aside: 1 left alone, 2 changed in a side margin
   std::vector<int> fresh(C, 0);  // per block, what only `f` has
   bool differs = false;
+  long long gain = 0;  // how much stronger the edges are in `f`
   for (int y = 0; y < height_; ++y) {
     const long long p = lastPos_ + y;
     std::swap(placed, above);
@@ -8675,7 +8673,9 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
       }
       if (slot[size_t(y)] >= 0 && has(&pend->open[s * W], c)) std::memcpy(&placed[from], &pend->pixels[s * stride + from], to - from);
       const auto edge = [&](int is, int was) {
-        if (!hidden && std::abs(is) >= line && is * was <= 0) fresh[c] += std::abs(is);
+        if (hidden || std::abs(is) < line) return;
+        if (!margin(c)) gain += std::abs(is) - std::abs(was);
+        if (is * was <= 0) fresh[c] += std::abs(is);
       };
       const bool left = c > 0 && has(mine, c - 1), up = y > 0 && has(mine - W, c);
       for (size_t k = from; k < to; ++k) {
@@ -8696,6 +8696,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
       fresh[c] = 0;
     }
   }
+  if (gain < 0) return;
   for (int y = 0; y < height_; ++y) {
     if (!asked[size_t(y)]) continue;
     const long long p = lastPos_ + y;
