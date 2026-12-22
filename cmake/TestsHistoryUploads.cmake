@@ -10,6 +10,7 @@ if(BUILD_TESTING)
   endforeach()
   # Only the tests that instantiate a provider need its worker dependencies.
   target_link_libraries(test_gui_settings_general PRIVATE putgd_b2 putgd_proton)
+  target_compile_definitions(test_gui_settings_general PRIVATE "PUTGD_SOURCE_DIR=\"${PROJECT_SOURCE_DIR}\"")
   target_link_libraries(test_gui_settings_credentials PRIVATE putgd_s3)
   target_link_libraries(test_gui_settings_destination_drafts PRIVATE putgd_s3 putgd_http)
   target_link_libraries(test_gui_settings_destinations PRIVATE putgd_s3 putgd_sftp putgd_gcs
