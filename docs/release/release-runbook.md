@@ -234,7 +234,8 @@ two files in `tools/lab/surface_map/release/`, then run the command again:
 - `checks.json`: add any check title or desktop the command says is missing. Give a new
   title its own `key`, a short lasting name such as `scroll.sticky`, and add that key to
   `tools/lab/surface_map/automation.json`. Never change or reuse a key: results of
-  automated runs are stored under it. `surface_map.py check` says what is missing.
+  automated runs are stored under it. `python3 tools/lab/surface_map/surface_map.py check`
+  says which keys `automation.json` still lacks.
 - `$tag.json`: record what this release's tests really did. Under `failures`, name the
   controls each issue broke. Under `exercised`, list checks that used other controls than
   `checks.json` assumes, such as the command line instead of a button; the command can't
