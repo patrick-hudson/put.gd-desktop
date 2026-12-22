@@ -401,7 +401,7 @@ protected:
   const int thick=std::max(2,Ui::scaled(2));line_->setGeometry(space(Space::m),std::max(0,at-thick/2),width()-2*space(Space::m),thick);
   line_->show();line_->raise();
   // Near the visible edges the list scrolls while the drag waits there.
-  const auto inView=composer_->scroll_->viewport()->mapFrom(this,QPoint(0,y));const int edge=Ui::scaled(32),h=composer_->scroll_->viewport()->height();
+  const auto inView=mapTo(composer_->scroll_->viewport(),QPoint(0,y));const int edge=Ui::scaled(32),h=composer_->scroll_->viewport()->height();
   step_=inView.y()<edge?-Ui::scaled(12):inView.y()>h-edge?Ui::scaled(12):0;if(step_)scroll_.start();else scroll_.stop();
  }
  void dragLeaveEvent(QDragLeaveEvent*)override{line_->hide();scroll_.stop();}

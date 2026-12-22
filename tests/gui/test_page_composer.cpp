@@ -374,6 +374,21 @@ private slots:
   PUTGD_TRY_VERIFY(h.composer.state().value("shareReason").toString().startsWith("The destination this album was going to is gone."));
   QCOMPARE(h.composer.state().value("destination").toObject().value("profileId").toString(),QString("team"));QVERIFY(h.resident.shared.isEmpty());
  }
+ // #2931: dragging a row by its handle crashed the window. The row moves where it is dropped, and the list scrolls only
+ // while the drag waits near an edge of what is visible.
+ void aRowDragMovesTheRowAndScrollsOnlyAtTheEdges(){
+  QStringList names;for(int i=0;i<30;++i)names<<QString("%1.png").arg(i);Harness h(names);QVERIFY(h.open());h.composer.resize(h.composer.width(),500);
+  auto* list=h.composer.findChild<QWidget*>("pageRows");auto* area=h.composer.findChild<QScrollArea*>("pageItemsScroll");QVERIFY(list&&area);
+  auto* bar=area->verticalScrollBar();PUTGD_TRY_VERIFY(bar->maximum()>1000);bar->setValue(500);
+  QMimeData mime;mime.setData("application/x-putgd-page-row","0");
+  const auto drag=[&](int y){QDragMoveEvent move(list->mapFrom(area->viewport(),QPoint(40,y)),Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(list,&move);};
+  const int middle=area->viewport()->height()/2;QDragEnterEvent enter(list->mapFrom(area->viewport(),QPoint(40,middle)),Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(list,&enter);QVERIFY(enter.isAccepted());
+  drag(middle);PUTGD_COMPARE_STEADY(bar->value(),500,150);
+  drag(area->viewport()->height()-2);PUTGD_TRY_VERIFY(bar->value()>500);
+  drag(2);const int lowest=bar->value();PUTGD_TRY_VERIFY(bar->value()<lowest);
+  drag(middle);QDropEvent drop(list->mapFrom(area->viewport(),QPoint(40,middle)),Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(list,&drop);
+  PUTGD_TRY_VERIFY(h.order().indexOf("0.png")>0);
+ }
  // ui.page: every action the window offers, as an agent drives it; questions are answered, then acted on with confirm.
  // #2288: on a 1080p screen the window opens as tall as its rows need (six show whole, one isn't a big empty window),
  // twenty take 85% of the height and scroll, rows added while it's open make it taller, and a size the person gave it
