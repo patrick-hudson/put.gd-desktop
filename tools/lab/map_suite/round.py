@@ -433,7 +433,8 @@ class Round:
                 return found.parent
         if self.here is None:
             from tools.lab.map_suite import suite
-            return suite.fetch_catalog(tag)
+            with contextlib.suppress(RuntimeError):   # GitHub no longer has it; a failed connection is another error
+                return suite.fetch_catalog(tag)
         return None
 
     def newest(self):
@@ -536,6 +537,11 @@ class Round:
             return 0
         tag, catalog = self.newest()
         round_ = self.current(tag)
+        if round_ and round_['tag'] != tag and not (catalog := self.catalog(round_['tag'])):
+            say('the UI catalog of %s is no longer here, so the broken round on it ends here' % round_['tag'])
+            self.close(round_)
+            print(summary(round_))
+            catalog, round_ = self.catalog(tag), self.current(tag)
         if round_ is None:
             say('nothing to do: %s had its round, and the next is a day after it or with the next nightly' % tag)
             return 0
@@ -587,7 +593,7 @@ class Round:
 
 
 def file_name(round_):
-    return '%s-round-%s-%%s.json' % (round_['started'][:10], round_['id'][9:13])
+    return '%s-round-%s-%%s.json' % (round_['started'][:10], round_['id'][9:15])
 
 
 def summary(round_):

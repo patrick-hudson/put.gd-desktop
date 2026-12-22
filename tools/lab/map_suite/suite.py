@@ -643,10 +643,10 @@ def attempt(run, recipe, tools, lock, job):
 
 
 def streak(run):
-    """How many of the newest results could not run for one cause. A check the plan marks `again` could not run
-    last time either, so it says nothing new about the machine."""
+    """How many of the newest results could not run for one cause. A check the plan marks `again` could not run last
+    time either, so when it can't again, that says nothing new about the machine."""
     again = {r['name'] for r in run.plan['recipes'] if r.get('again')}
-    newest = [r for r in reversed(run.results) if r['recipe'] not in again]
+    newest = [r for r in reversed(run.results) if r['recipe'] not in again or r['result'] != COULDNT_RUN]
     return next((n for n, r in enumerate(newest) if not same_reason(newest[0], r)), len(newest))
 
 
@@ -726,6 +726,12 @@ def plan_run(args):
                                              timeout=r.timeout) for r in recipes])
 
 
+def at_least_two(text):
+    if int(text) < 2:
+        raise argparse.ArgumentTypeError('one result alone is no row: use 2 or more')
+    return int(text)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     actions = parser.add_subparsers(dest='action', required=True)
@@ -743,7 +749,7 @@ def main(argv=None):
                          help='how long to wait while another session holds the desktop')
     running.add_argument('--minutes', type=float, metavar='M',
                          help='start nothing more after M minutes, so others get the desktop; --resume carries on')
-    running.add_argument('--in-a-row', type=int, default=2, metavar='N',
+    running.add_argument('--in-a-row', type=at_least_two, default=2, metavar='N',
                          help='with nobody watching: keep results that could not run, and stop only when N in a row '
                               'have the same reason')
     running.add_argument('--most', type=int, metavar='N',

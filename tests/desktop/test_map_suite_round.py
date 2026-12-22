@@ -139,6 +139,23 @@ class Machines(unittest.TestCase):
         kept['machines']['k72'] = None
         self.assertEqual(current('v26.1223.1-nightly'), TAG)
 
+    def test_an_older_round_is_carried_on_with_its_own_catalog_or_ends(self):
+        newer = 'v26.1223.1-nightly'
+        for own, ran, used in ((Path('/old'), TAG, Path('/old')), (None, newer, Path('/new'))):
+            (self.state / 'round.json').write_text(json.dumps(dict(
+                id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', tag=TAG, driver='c', closed=False, machines={'k72': None})))
+            there = {TAG: own, newer: Path('/new')}
+            with mock.patch.multiple(self.round, newest=lambda: (newer, Path('/new')), tier1=lambda: None, known_results=lambda: None,
+                                     catalog=there.get, seconds_left=lambda: 9999), \
+                    mock.patch.object(self.round, 'machine', side_effect=lambda host, round_, catalog, _: (
+                        seen.append((round_['tag'], catalog)), round_['machines'].update({host: dict(outcome='finished', reason=None)}))), \
+                    mock.patch('sys.stdout', io.StringIO()) as said:
+                seen = []
+                self.round.args.machines, self.round.args.now, self.round.args.tag = ['k72'], False, None
+                self.round.run()
+            self.assertEqual(seen, [(ran, used)])
+            self.assertEqual('no longer here' in said.getvalue(), own is None)
+
     def results(self, **files):
         (self.state / 'results').mkdir(exist_ok=True)
         good = dict(row('review.trim', 'failed', '2026-12-21T04:00:00Z', TAG), placement='physical', commit='0a1b2c3d4e5f', sentence='x')
@@ -165,35 +182,35 @@ class Machines(unittest.TestCase):
             return (*rounds.publish(self.state, really), asked)
 
     def test_a_batch_is_published_once_and_kept_when_the_network_fails(self):
-        self.results(**{'0100': {}, '0400': {}})
+        self.results(**{'010000': {}, '040000': {}})
         (self.state / 'round.json').write_text(json.dumps(dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', closed=False)))
-        first = ['2026-12-22-round-0100-x.json']   # the round of 04:00 goes on
+        first = ['2026-12-22-round-010000-x.json']   # the round of 04:00 goes on
         self.assertEqual(self.publish(False)[2], [(first, True)])
         self.assertEqual(self.publish(True, code=1)[0], 1)
         self.assertEqual(self.publish(True)[2], [(first, False)])
         self.assertEqual(self.publish(True), (0, 'Nothing new to publish.', []))
 
     def test_one_private_name_stops_the_batch_and_all_later_ones(self):
-        self.results(**{'0100': {}, '0200': dict(sentence='the file is on lab-host-7 at 192.0.2.17')})
+        self.results(**{'010000': {}, '020000': dict(sentence='the file is on lab-host-7 at 192.0.2.17')})
         code, text, asked = self.publish(True)
         self.assertEqual((code, asked), (rounds.REFUSED, []))
         self.assertIn('PUBLISHING IS NOW SWITCHED OFF', text)
-        (self.state / 'results/2026-12-22-round-0200-x.json').unlink()
+        (self.state / 'results/2026-12-22-round-020000-x.json').unlink()
         self.assertEqual(self.publish(True)[0], rounds.REFUSED)
         (self.state / 'publishing-off').unlink()
         self.assertEqual(self.publish(True)[0], 0)
 
     def test_a_possible_secret_stops_it_and_a_scan_that_fails_only_waits(self):
-        self.results(**{'0100': {}})
+        self.results(**{'010000': {}})
         self.assertEqual(self.publish(True, scan=1)[::2], (1, []))
         self.assertFalse((self.state / 'publishing-off').exists())
         self.assertEqual(self.publish(True, scan=rounds.FOUND)[::2], (rounds.REFUSED, []))
         self.assertTrue((self.state / 'publishing-off').exists())
 
     def test_a_result_with_an_unknown_name_is_left_out_and_counted(self):
-        self.results(**{'0100': {}, '0200': dict(key='no-such-check')})
+        self.results(**{'010000': {}, '020000': dict(key='no-such-check')})
         code, text, asked = self.publish(True)
-        self.assertEqual((code, asked), (0, [(['2026-12-22-round-0100-x.json'], False)]))
+        self.assertEqual((code, asked), (0, [(['2026-12-22-round-010000-x.json'], False)]))
         self.assertIn("1 results are left out, because the map has no such name: unknown check 'no-such-check'", text)
         self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
 
@@ -229,7 +246,7 @@ class Stopping(unittest.TestCase):
             (run / 'results.json').write_text(json.dumps({'results': [dict(
                 recipe='history.search', interactions=['history.search'], checks=[], result='passed', reason='seen', seconds=1,
                 at='2026-12-21T04:00:00Z')]}))
-            worker = self.worker(folder, file='2026-12-22-round-0100-%s.json')
+            worker = self.worker(folder, file='2026-12-22-round-010000-%s.json')
             worker.kept.update(run=str(run), left_behind=[difference])
             report = worker.report('finished', None)
             self.assertEqual(report['left_behind'], [difference])
@@ -264,6 +281,14 @@ class Turns(unittest.TestCase):
         for name, reason, expected in (('a', 'no session', 1), ('k', 'no tool', 1), ('b', 'no session', 2), ('c', None, 0), ('d', 'no session', 1)):
             run.results.append(result(name, reason))
             self.assertEqual(suite.streak(run), expected, name)
+        # One that couldn't run last time and now does shows that the machine works.
+        run.results = [result('a', 'no session'), result('k'), result('b', 'no session')]
+        self.assertEqual(suite.streak(run), 1)
+
+    def test_one_result_is_no_row(self):
+        with mock.patch('sys.stderr', io.StringIO()) as said, self.assertRaises(SystemExit):
+            suite.main(['run', 'v26.1222.1-nightly', '--in-a-row', '1'])
+        self.assertIn('use 2 or more', said.getvalue())
 
 
 if __name__ == '__main__':
