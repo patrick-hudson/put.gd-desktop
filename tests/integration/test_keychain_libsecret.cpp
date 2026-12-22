@@ -332,17 +332,16 @@ private slots:
             thread.wait();
             service.locked = service.walletOpen = false;
         });
+        // Before the move: Qt makes a helper for a registered object, and an object in another thread can't own it.
+        QVERIFY(wallet.registerVirtualObject("/modules/kwalletd6", sameProcess ? &service : &other));
+        if (ownName) QVERIFY(wallet.registerVirtualObject("/org/freedesktop/secrets", &other, QDBusConnection::SubPath));
         if (!sameProcess) {
             other.moveToThread(&thread);
             thread.start();
         }
-        QVERIFY(wallet.registerVirtualObject("/modules/kwalletd6", sameProcess ? &service : &other));
         QVERIFY(wallet.registerService("org.kde.kwalletd6"));
+        if (ownName) QVERIFY(wallet.registerService("org.kde.secretservicecompat"));
         if (kde) qputenv("XDG_CURRENT_DESKTOP", "KDE");
-        if (ownName) {
-            QVERIFY(wallet.registerVirtualObject("/org/freedesktop/secrets", &other, QDBusConnection::SubPath));
-            QVERIFY(wallet.registerService("org.kde.secretservicecompat"));
-        }
         service.locked = commonLocked;
         service.walletOpen = other.walletOpen = walletOpen;
         other.walletOff = off;
