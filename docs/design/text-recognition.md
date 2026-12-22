@@ -1715,13 +1715,14 @@ other tool active it does not. The user's side is in the
     - A Slack token's first `x` read as `X` or twice (`xXOxb-…`), and a GitLab token's `l` read as
       `|` (`g|pat-…`).
     - A capitalized word read into the token after it (`Refxoxb-…`), only when the prefix's own
-      separator was read and the rest changes between capitals, small letters and digits six times or
-      more, so `Frisk_test_Case12345` is no key.
+      separator was read and the rest of that word changes between capitals, small letters and digits
+      six times or more, so `Frisk_test_Case12345` is no key.
     - A label read into a base64 secret's word (`private:3wTb…`). A digest's label (`SHA256:…`, an SSH
       key's fingerprint) rules the run out, and a label that is a word of its own stays visible.
     - A space after a phone number's first group read as `~` (`020~7946 0958`), and a capitalized word
       read into that group (`Ref020 7946 0958`, `Ref+1 202 555 0142`). The group starts with a 0 or a
-      `+`, and the groups after it on the line have to make a whole number.
+      `+`, and the groups after it on the line, up to one that ends in punctuation, have to make a whole
+      number. Two groups of one length around the `~` are a range (`0900~1800`).
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
     `I` for `1`, `S` for `5` and `B` for `8` inside numbers, and a misread character or two inside
     a token (lowercase `i` reads as `1` too). The digit view applies only to a word that holds a digit
