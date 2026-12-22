@@ -12,7 +12,8 @@ SOURCE = Path(pattern.__file__)
 
 
 def two_monitors(scope):
-    """monitors, settle(), scene(**changes), drawn(image, head), expected(rect, hover), move(x, y), place(spec).
+    """monitors, settle(), set(**scene), drawn(image, head), pill(image, head), expected(rect, **scene),
+    move(head, x, y), place(spec).
 
     Guests only: the second monitor belongs to the VM, and place() moves it.
     """
@@ -76,10 +77,22 @@ def two_monitors(scope):
         # The display also shows the pointer, and may show a small notice; neither hides the picture.
         return difference(image, head)[1] < .02
 
-    def scene(**changes):
+    def pill(image, head):
+        """Box of what is drawn over the top centre of this monitor, where put.gd shows its pill, or None."""
+        _, ImageChops, _ = image_modules()
+        x = image.width // 4
+        strip = (x, 0, image.width - x, 96)
+        shown, expected = image.convert('RGB').crop(strip), picture(head).convert('RGB').crop(strip)
+        box = ImageChops.difference(shown, expected).convert('L').point(lambda v: 255 if v > 8 else 0).getbbox()
+        return box and (box[0] + x, box[1], box[2] + x, box[3])
+
+    def scene(settled=True, **changes):
+        """Change the pictures, both monitors at once. SETTLED=False returns once the change is asked for."""
         wall['scene'] = {**wall['scene'], **changes}
         scope.python('from pathlib import Path\nimport os\np=Path(%r)\nt=p.with_suffix(".new")\nt.write_text(%r)\nos.replace(t,p)\n'
                      % (output + '/scene.json', json.dumps(wall['scene'])))
+        if not settled:
+            return
         ctx.wait(lambda: read('scene-drawn.json') == wall['scene'], 'the monitors changed their picture', interval=.2)
         settle()
 
@@ -91,16 +104,29 @@ def two_monitors(scope):
         """Real pointer movement to a point on one monitor; HOVER follows it."""
         m = wall.monitors[head]
         target.pointer(x, y, m['width'], m['height'], head=head)
+        wall['pointer'] = (m['x'] + x, m['y'] + y)
         hx, hy, hw, hh = pattern.HOVER
         wall['hover'] = (head,) if hx <= x < hx + hw and hy <= y < hy + hh else ()
+
+    def drawn_pointer(rect):
+        """Where in a picture of RECT this guest's own compositor may have drawn the pointer, or None.
+
+        Hyprland draws the pointer into the screen where there is no hardware one, as in a VM, and then
+        gives it to every capture tool (grim too). Only there, only this box may differ from the screen.
+        """
+        if 'hyprland' not in target.info['profile'] or not wall.get('pointer'):
+            return None
+        x, y = wall['pointer'][0] - rect[0], wall['pointer'][1] - rect[1]
+        return (x - 3, y - 3, x + 17, y + 26)
 
     def moved(spec):
         wall['moved'] = True
         place(spec)
 
-    def expected(rect):
-        return pattern.expected_picture(wall.monitors, rect, wall.hover)
+    def expected(rect, **changes):
+        """The picture of RECT, a rectangle of the whole desktop, with this scene instead of the usual one."""
+        return pattern.expected_picture(wall.monitors, rect, wall.hover, {**pattern.SCENE, **changes})
 
-    wall.update(settle=settle, set=scene, drawn=drawn, difference=difference, expected=expected, move=move, place=moved)
+    wall.update(settle=settle, set=scene, drawn=drawn, pill=pill, difference=difference, expected=expected, move=move, drawn_pointer=drawn_pointer, place=moved)
     settle()
     return wall
