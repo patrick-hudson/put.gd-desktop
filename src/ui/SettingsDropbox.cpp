@@ -72,15 +72,15 @@ void SettingsWindow::cancelDropboxSignIn() {
 
 void SettingsWindow::revokeDropboxBeforeRemoving(const QString& profileId) {
     const auto proceed = [guard = QPointer<SettingsWindow>(this), profileId, keychain = selectedLoginInKeychain()](bool confirmed, bool sharedPreserved, const QJsonObject& job) {
-        if (!guard || guard->removalWaitsForKeychain(job)) return;
+        if (!guard) return;
         const int index = guard->profile_->findData(profileId);
         if (index < 0) return;
         if (guard->profile_->currentIndex() != index) guard->profile_->setCurrentIndex(index);
-        if (guard->profileId_->text() != profileId) return;
+        if (guard->profileId_->text() != profileId || guard->removalWaitsForKeychain(job)) return;
         guard->dropboxRemoving_ = profileId;
         if (auto* remove = guard->findControl<QPushButton*>("removeDestination")) remove->click();
         if (!confirmed && !sharedPreserved) {
-            guard->setupFeedback(withLoginLeft(putgd::strings::settings::settings_dropbox::removed_locally_but_couldnt_confirm(), keychain, job));
+            guard->sayOnceRemoved(profileId, withLoginLeft(putgd::strings::settings::settings_dropbox::removed_locally_but_couldnt_confirm(), keychain, job));
         }
     };
     setupFeedback(putgd::strings::settings::settings_dropbox::signing_out_of_dropbox());

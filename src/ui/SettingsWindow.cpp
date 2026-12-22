@@ -5280,6 +5280,10 @@ QString SettingsWindow::withLoginLeft(const QString& message,bool inKeychain,con
  if(!inKeychain||job["state"]=="completed")return message;
  return putgd::strings::storage::common::two_sentences(message,putgd::strings::settings::settings_window::login_may_be_in_keychain());
 }
+void SettingsWindow::sayOnceRemoved(const QString& profileId,const QString& message){
+ const auto say=[this,profileId,message](const Error& error){if(!error&&!acceptedHas(profileId))setupFeedback(message);};
+ if(savePending())saveWaiters_.append(say);else say({});
+}
 void SettingsWindow::setupFeedback(const QString& message,bool success){
  for(auto* label:{status_,destinationStatus_}){
   plain(label);

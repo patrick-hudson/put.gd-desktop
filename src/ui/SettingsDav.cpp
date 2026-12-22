@@ -43,14 +43,14 @@ void SettingsWindow::revokeBeforeRemoving(const QString& profileId) {
     // The removal goes on whatever the answer, unless a locked keychain kept the login, for the
     // destination confirmed in the dialog; a revocation the server didn't confirm is said.
     const auto proceed = [guard = QPointer<SettingsWindow>(this), profileId, keychain = selectedLoginInKeychain()](bool confirmed, const QJsonObject& job) {
-        if (!guard || guard->removalWaitsForKeychain(job)) return;
+        if (!guard) return;
         const int index = guard->profile_->findData(profileId);
         if (index < 0) return;
         if (guard->profile_->currentIndex() != index) guard->profile_->setCurrentIndex(index);
-        if (guard->profileId_->text() != profileId) return;
+        if (guard->profileId_->text() != profileId || guard->removalWaitsForKeychain(job)) return;
         guard->davRemoving_ = profileId;
         if (auto* remove = guard->findControl<QPushButton*>("removeDestination")) remove->click();
-        if (!confirmed) guard->setupFeedback(withLoginLeft(putgd::strings::settings::settings_dav::couldnt_confirm_that_nextcloud_revoked(), keychain, job));
+        if (!confirmed) guard->sayOnceRemoved(profileId, withLoginLeft(putgd::strings::settings::settings_dav::couldnt_confirm_that_nextcloud_revoked(), keychain, job));
     };
     setupFeedback(putgd::strings::settings::settings_dav::signing_out_of_nextcloud());
     settings_.request("setup.signOut", {{"profileId", profileId}, {"expectedRevision", settings_.revision()}}, this, [this, proceed](Error e, QJsonObject data) {

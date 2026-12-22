@@ -106,14 +106,20 @@ private slots:
   QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
   auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();auto profile=profiles[1].toObject();profile["provider"]=provider;
   profile["settings"]=provider=="nextcloud"?dav::defaults(provider):provider=="dropbox"?dropbox::defaults():gdrive::defaults();profiles[1]=profile;doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
-  UiSessionFixture fixture(service,secrets);int signOuts=0;
-  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,auto reply,auto){if(kind=="signOut")++signOuts;reply(locked?Error{"credential_access_denied","Synthetic lock",{{"locked",true}}}:Error{"credential_store_unavailable","Synthetic failure",{}},{});});
-  MainWindow window(fixture.session);window.navigate("destinations");window.show();window.findChild<QListWidget*>("destinationList")->setCurrentRow(1);
+  UiSessionFixture fixture(service,secrets);int signOuts=0;QListWidget* list=nullptr;
+  // Another destination is selected while it signs out.
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,auto reply,auto){if(kind=="signOut"){++signOuts;list->setCurrentRow(0);}reply(locked?Error{"credential_access_denied","Synthetic lock",{{"locked",true}}}:Error{"credential_store_unavailable","Synthetic failure",{}},{});});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();list=window.findChild<QListWidget*>("destinationList");list->setCurrentRow(1);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
   auto* status=window.findChild<QLabel*>("destinationStatus");
   PUTGD_TRY_VERIFY(status->text().contains(locked?"wasn't removed":"may still be in the system keychain"));
   QCOMPARE(signOuts,1);
-  if(!locked){PUTGD_TRY_VERIFY(!profileIds(service.document()).contains("synthetic-alternate"));return;}
+  if(!locked){
+   PUTGD_TRY_VERIFY(!profileIds(service.document()).contains("synthetic-alternate"));
+   PUTGD_VERIFY_STEADY(status->text().contains("may still be in the system keychain"),500);
+   return;
+  }
+  QCOMPARE(list->currentRow(),1);
   PUTGD_VERIFY_STEADY(profileIds(service.document()).contains("synthetic-alternate"),500);
  }
  // #1704: removing the destination the default route uses falls back only the routes the file still

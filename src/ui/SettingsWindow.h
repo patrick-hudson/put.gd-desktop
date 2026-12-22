@@ -284,6 +284,8 @@ private:
  bool removalWaitsForKeychain(const QJsonObject& job);
  // `message`, and that the login may still be in the keychain when the sign-out didn't finish.
  static QString withLoginLeft(const QString& message,bool inKeychain,const QJsonObject& job);
+ // Said when the removal is saved: an accepted save clears what the feedback lines said before.
+ void sayOnceRemoved(const QString& profileId,const QString& message);
  void davSignInEvent(const QString& setupId,const QUrl& url);void openDavBrowser();void cancelDavSignIn();
  // A finished setup job of a Nextcloud or WebDAV destination; true when it was handled whole.
  bool davSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);
