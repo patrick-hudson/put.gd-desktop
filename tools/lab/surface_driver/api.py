@@ -50,7 +50,8 @@ HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'nixos66', 'boat')
 
 
 class RecipeFailed(AssertionError):
-    """An expectation did not hold: functional=failed."""
+    """An expectation did not hold: functional=failed. ``issue`` is the open issue of a known app bug."""
+    issue: Optional[int] = None
 
 
 class RecipeBlocked(RuntimeError):
@@ -454,9 +455,12 @@ class Context:
         """
         raise NotImplementedError
 
-    def expect(self, condition: Any, what: str) -> None:
+    def expect(self, condition: Any, what: str, issue: Optional[int] = None) -> None:
+        """``issue`` names the open issue when this is a known app bug. The check still fails."""
         if not condition:
-            raise RecipeFailed(what)
+            error = RecipeFailed(what)
+            error.issue = issue
+            raise error
 
     def note(self, text: str) -> None:
         raise NotImplementedError
