@@ -447,6 +447,8 @@ def clean(g):
               'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
+    if g.package_manager == 'dnf':      # GNOME Software asks about other repositories once, and closes itself after the answer
+        g.root('! command -v fedora-third-party >/dev/null || fedora-third-party disable')
     if 'gnome' in g.desktop:
         g.sign_in_again()
     g.leave_overview()
