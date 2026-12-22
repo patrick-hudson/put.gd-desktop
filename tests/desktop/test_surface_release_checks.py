@@ -400,10 +400,41 @@ def test_the_front_page_names_only_files_that_exist_nothing_private_and_no_delib
     assert private <= {'credential', 'Credential', '~/'}  # names of controls and of a settings file
 
 
+def front(rows):
+    data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable()], rows=rows)
+    return towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+
+
+def test_a_confirmed_failure_stays_on_the_front_page_beside_whatever_covers_only_a_part_of_it():
+    later, both = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}, [SCROLL, THEME]
+    runs = front([auto('failed', recipe='x.y', interactions=both, issue=7), auto('passed', recipe='x.y', interactions=[THEME], **later)])
+    assert sorted((r['result'], r['interactions']) for r in runs) == [('failed', [SCROLL]), ('passed', [THEME])]
+    # One part of a check, of which only an action is red: the check itself is open, or red for something else.
+    recipe, key = next((e['recipes'][0], k) for k, e in automated.read('automation.json')['checks'].items() if 'recipes' in e)
+    for whole, red in ((auto('no-proof', was='failed', key=key), [7]), (auto('failed', key=key, issue=8), [7, 8]), (auto('failed', key=key, issue=7), [7])):
+        runs = front([whole, auto('failed', recipe=recipe, interactions=[SCROLL], issue=7)])
+        assert sorted(r['issue'] for r in runs if r['result'] == 'failed') == red
+    # The note of one action belongs to the run, whichever of its actions comes first.
+    for action in both:
+        run, = front([auto('passed', recipe='x.y', interactions=both), auto('no-proof', was='failed', recipe='x.y', interactions=[action], **later)])
+        assert run['result'] == 'passed' and run['newerFailure'] == later
+
+
+def test_a_newer_failure_of_one_part_is_said_beside_the_check_although_its_other_part_did_not_run():
+    at, build = '2026-12-23T03:00:00Z', 'v26.1223.1-nightly'
+    rows = [auto('passed', key='k', recipe='a'), auto('passed', key='k', recipe='b'), auto('passed', key='k', recipe='a', at='2026-12-23T02:00:00Z', build=build),
+            auto('no-proof', was='failed', key='k', recipe='a', at=at, build=build)]
+    for other in ([], [auto('couldnt-run', key='k', recipe='b', at='2026-12-23T02:00:00Z', build=build)],
+                  [auto('no-proof', was='passed', key='k', recipe='b', at='2026-12-23T02:00:00Z', build=build)]):
+        shown, = automated.newest(automated.join(rows + other, {'k': ['a', 'b']}), lambda r: r['key']).values()
+        assert (shown['result'], shown['build'], shown['newerFailure']) == ('passed', AUTO['build'], {'at': at, 'build': build}), other
+    failed = [auto('failed', key='k', recipe='a', issue=7, olderCheck=True), auto('failed', key='k', recipe='b', issue=8)]
+    assert [(r['issue'], r.get('olderCheck')) for r in automated.join(failed, {'k': ['a', 'b']})] == [(8, None)]
+
+
 def test_one_run_can_be_red_for_one_action_and_open_for_another():
     rows = [auto('failed', recipe='x.y', interactions=[SCROLL], issue=7), auto('no-proof', was='failed', recipe='x.y', interactions=[THEME])]
-    data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable()], rows=rows)
-    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    runs = front(rows)
     assert sorted((r['result'], r['interactions'], r.get('issue')) for r in runs) == [('failed', [SCROLL], 7), ('no-proof', [THEME], None)]
     assert len({r['id'] for r in runs}) == 2
 

@@ -175,11 +175,12 @@ def set_apart(rows):
     agreements, required, parts = proven.agreed(), proven.required(), []
     for row in rows:
         confirmed = proven.fault(row, agreements) if row['result'] == 'failed' and not row.get('red') else {}
-        names = (confirmed or {}).get('names')
-        about = only(row, lambda n: n in names, required) if names else row
-        if confirmed and about:
-            parts.append({**about, 'fixed': confirmed['fixed']} if 'fixed' in confirmed else about)
-            row = only({k: v for k, v in row.items() if k != 'issue'}, lambda n: n not in names, required) if names else None
+        if confirmed:
+            names = confirmed.get('names', proven.names_of(row, required))
+            about = only(row, lambda n: n in names, required)
+            if about:
+                parts.append({**about, 'fixed': confirmed['fixed']} if 'fixed' in confirmed else about)
+            row = only({k: v for k, v in row.items() if k != 'issue'}, lambda n: n not in names, required)
         if row:
             parts.append(row)
     out, held = proven.sift(parts, proven.ELSEWHERE, agreements)

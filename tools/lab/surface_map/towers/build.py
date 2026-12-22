@@ -90,7 +90,7 @@ def automated_runs(data, places):
 
     def subject(row, action=None):
         return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), 'key' in row,
-                *(['no-proof'] if row['result'] == 'no-proof' and 'key' not in row else []))    # one run can have both for different actions
+                *([row['result']] if row['result'] in ('failed', 'no-proof') and 'key' not in row else []))    # each for other actions
 
     def rank(row):
         return row['result'] != 'couldnt-run', row['at']
@@ -103,12 +103,14 @@ def automated_runs(data, places):
         for cell in action['desktops'].values():
             for row in cell.get('automated', ()):
                 name = subject(row, action['id'])
-                if 'key' not in row and (parts.get(row.get('recipe')), *name[1:4], True) in found:
+                whole = found.get((parts.get(row.get('recipe')), *name[1:4], True))
+                if 'key' not in row and whole and (row['result'] != 'failed' or (whole[0]['result'], whole[0].get('issue')) == ('failed', row.get('issue'))):
                     continue
                 if name not in found or 'key' not in row and rank(row) > rank(found[name][0]):
                     found[name] = (row, [])
                 if rank(row) == rank(found[name][0]):
-                    found[name][1].append(action['id'])
+                    first, used = found[name]
+                    found[name] = {**first, **{k: row[k] for k in ('lastTry', 'newerFailure') if k in row}}, used + [action['id']]
     out = []
     for name, (row, used) in found.items():
         key, labels = row.get('key'), [re.sub(r'\s*\([^()]*\)', '', actions[i]['label']) for i in used]
@@ -182,6 +184,9 @@ def verify(data, output, text, catalog):
          {k: v for k, v in data['counts'].items() if k != 'total' and not k.startswith('visual-')})
     same('automated results of checks', Counter(r['result'] for r in report['runs'] if r['isCheck']),
          Counter(r['result'] for r in data['automation']['results']))
+    failed = {(r.get('desktop'), r.get('issue')) for r in report['runs'] if r['result'] == 'failed'}
+    wrong += ['the failure of issue %s on %s is not shown' % (r.get('issue'), r['desktop']) for i in data['interactions'] for c in i['desktops'].values()
+              for r in c.get('automated', ()) if r['result'] == 'failed' and (r['desktop'], r.get('issue')) not in failed]
     known = {i['id'] for i in catalog['items']}
     wrong += ['unknown app action %s' % i for row in checks + report['runs'] for i in row.get('interactions', ()) if i not in known]
     files = set(re.findall(r'captures/[\w.-]+', text)) | set(catalog['photos'])

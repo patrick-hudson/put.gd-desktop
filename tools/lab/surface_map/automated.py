@@ -220,7 +220,7 @@ def join(rows, together):
         missing = [r for r in together[key] if r not in parts]
         # A failed part decides an ordinary run, but a red run proves the check only with every part.
         worst = next((r for state in (('failed', None), ('no-proof', 'failed'), ('couldnt-run', None), ('no-proof', 'passed'))
-                      for r in parts.values() if (r['result'], r.get('was')) == state), None)
+                      for r in sorted(parts.values(), key=lambda r: 'olderCheck' in r) if (r['result'], r.get('was')) == state), None)
         if last.get('red'):
             if missing:
                 continue
@@ -327,10 +327,12 @@ def keep_real(out, key, row):
     before = out.get(key)
     if not before or weight(row) >= weight(before):
         out[key] = row
-    elif row['result'] == 'couldnt-run':
-        out[key] = {**before, 'lastTry': {k: row[k] for k in ('at', 'build', 'sentence')}}
-    elif row.get('was') == 'failed' and row['at'] > before['at']:
-        out[key] = {**before, 'newerFailure': {k: row[k] for k in ('at', 'build')}}
+        return
+    if row['result'] == 'couldnt-run':
+        out[key] = before = {**before, 'lastTry': {k: row[k] for k in ('at', 'build', 'sentence')}}
+    failure = {k: row[k] for k in ('at', 'build')} if row.get('was') == 'failed' else row.get('newerFailure')    # of one part of it
+    if failure and failure['at'] > before['at']:
+        out[key] = {**before, 'newerFailure': failure}
 
 
 def newest(rows, subject):
