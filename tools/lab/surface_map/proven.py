@@ -336,7 +336,7 @@ def sign(args, refuse):
                  by=args.by, at=utc(), tried=args.tried, **({'shows': args.shows} if args.shows else {}), **({'new': args.new[0]} if args.new else {}),
                  **({'refusedBy': elsewhere} if elsewhere else {}),
                  **({'pictures': False} if args.no_pictures else {}))
-    if private := automated.private_text(dict(entry, tests=[*tests.values()])):
+    if private := automated.private_text(entry):
         refuse('this file is public, so leave out: ' + ', '.join(private))
     before = AGREED.read_text(encoding='utf-8')
     # One that stands on another check's failure counts for one commit, so that of another commit stays beside it.
@@ -356,7 +356,7 @@ def sign(args, refuse):
         entry['sha256'] = {words: shas[words] for words in entry['files']}
         entry['missedBy'] = {words: next(([r['run'], r['at']] for r in beside if r.get('red') and _made_by(r) == _made_by(mine[0])
                                          and words in {p['shown_by'] for p in r.get('proof', ())}), [elsewhere.get('run'), elsewhere.get('at')]) for _, words in signed_now}
-        if private := automated.private_text(dict(entry, tests=[*tests.values()])):      # also in what was filled in just now
+        if private := automated.private_text(entry):      # also in what was filled in just now
             raise ValueError('this file is public, so leave out: ' + ', '.join(private))
         write()
     except BaseException as error:
@@ -411,7 +411,7 @@ def main(argv=None):
     if bare := sorted(name for name, words in tests.items() if not words):
         parser.error('no test of its own for ' + ', '.join(bare))
     entry = dict(subject, tests=tests, by=args.by, at=utc(), tried=args.tried, **({'pictures': False} if args.no_pictures else {}))
-    if private := automated.private_text(dict(entry, tests=[*tests.values()])):
+    if private := automated.private_text(entry):
         parser.error('this file is public, so leave out: ' + ', '.join(private))
     # A look at other tests stays: passes that were published with it still stand on it.
     document = [a for a in agreed() if a.get('tests') != tests or not _same(a, entry, SUBJECT)] + [entry]

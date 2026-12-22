@@ -250,6 +250,23 @@ def test_a_pass_from_before_a_release_does_not_hide_what_failed_in_it():
         assert cell([stable(), failed], [auto('passed', key=STICKY, interactions=[SCROLL], at=at)])['functional'] == wanted
 
 
+def test_what_failed_in_a_release_stays_until_it_passes_later_however_many_releases_follow():
+    first = {**stable((STICKY, 'failed')), 'at': '2026-12-22T12:00:00Z'}
+    first['checks'][0]['issue'] = 99
+    passed = lambda at, key=STICKY: auto('passed', key=key, interactions=[SCROLL], at=at)
+    before, after = passed('2026-12-22T10:00:00Z'), passed('2026-12-22T14:00:00Z')
+    for checks in ([(STICKY, 'not-run')], [], [('scroll.auto', 'passed')], [(STICKY, 'not-run'), ('scroll.auto', 'passed')]):
+        releases = [first, *({**stable(*checks), 'tag': 'v' + day, 'at': '2026-12-%sT00:00:00Z' % day} for day in ('23', '24'))]
+        for rows in ([], [before], [before, passed('2026-12-25T00:00:00Z', 'scroll.auto')]):
+            found = cell(releases, rows)
+            assert (found['functional'], found['issues']) == ('failed', [99]) and (TAG, '2026-12-22') in found['builds'], (checks, rows)
+        assert (cell(releases, [after])['functional'], cell(releases, [after])['issues']) == ('passed', [])
+    # A later release in which it passed ends it too, and what an unproven run says does not.
+    again = {**stable((STICKY, 'passed')), 'tag': 'v23', 'at': '2026-12-23T00:00:00Z'}
+    assert cell([first, again], [before])['functional'] == 'passed'
+    assert cell([first, {**stable(), 'at': '2026-12-23T00:00:00Z'}], [{**after, 'result': 'no-proof', 'was': 'x'}])['functional'] == 'failed'
+
+
 def test_a_check_counts_as_automated_only_where_it_ran_and_only_once_it_was_seen_to_fail():
     release_ = stable((STICKY, 'passed'))
     release_['checks'].append({**release_['checks'][0], 'id': 1, 'desktop': FEDORA, 'package': 'rpm', 'on_desktop': 'Fedora at 125%'})
@@ -427,7 +444,7 @@ def test_the_front_page_names_only_files_that_exist_nothing_private_and_no_delib
     everything = page + (folder / catalog).read_text(encoding='utf-8')
     files = set(re.findall(r'captures/[\w.-]+', everything))
     assert len(files) > 50 and all((folder / f).is_file() for f in files)
-    # A run with the feature broken on purpose has to fail. It is proof, never a failure of the app.
+    # A run that we made go wrong on purpose has to fail. It is proof, never a failure of the app.
     failures = {r['id'] for r in json.JSONDecoder().raw_decode(page, page.index('const report = ') + 15)[0]['runs'] if r['at'] > '2099' and r['result'] == 'failed'}
     assert len(failures) == 1 and 'Broken on purpose.' not in everything and 'x.z' not in everything
     private = {m.group(0) for m in release_checks.PRIVATE.finditer(everything)}
@@ -568,12 +585,16 @@ def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
         assert surface_map.main(build) != 0 and not list(output.glob('*.*'))
     said = ''.join(capsys.readouterr())
     assert 'the signature of an S3 link' in said and value not in said
+    # The same for every other field, such as the recipe, which stands in for a missing key.
+    coverage.write_text(json.dumps({'schemaVersion': 2, 'checks': [auto('passed', interactions=[SCROLL], recipe='k72.leak')]}), encoding='utf-8')
+    assert surface_map.main(build) != 0 and not list(output.glob('*.*')) and 'private text: k72' in ''.join(capsys.readouterr())
     coverage.unlink()
     surface_map.write_coverage(coverage, 'x', [surface_map.make_entry(SCROLL, MINT, 'deb', 'failed', receipt=proton, note='It opened ' + proton, at='2099-01-01T00:00:00Z')])
     assert surface_map.main(build) == 0
     pages = {p.name: p.read_text(encoding='utf-8') for p in output.glob('*.*')}
     assert set(pages) == {'index.html', 'details.html', 'map.json'} and not any(value in text for text in pages.values())
     assert surface_map.public_link('docs/lab/README.md') and not surface_map.public_link('https://example.invalid/home/someone/run')
+    assert not surface_map.public_link('https://example.invalid/(distance=1.0, tolerance=2.0): actual=/home/someone/run reference=x')
     data = {**json.loads(pages['map.json'])}
     data['automation']['results'] = [auto('passed', key=STICKY, sentence='It works; it opened ' + signed)]
     assert towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})[0]['saw'] == ['It works']
@@ -583,6 +604,14 @@ def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(surface_map, 'public_text', lambda text: text)
     assert surface_map.main(build) != 0 and not list(output.glob('*.*'))
     assert 'a Proton link with its key, so nothing was written' in ''.join(capsys.readouterr())
+
+
+def test_a_front_page_that_does_not_add_up_leaves_no_script_behind(tmp_path, monkeypatch):
+    def wrong(*_):
+        raise towers.PageError('it does not add up')
+    monkeypatch.setattr(towers, 'verify', wrong)
+    assert surface_map.main(['build', '--coverage', str(max(RECORDS)), '--output', str(tmp_path), '--index']) == 0
+    assert (tmp_path / 'index.html').is_file() and not list(tmp_path.glob('captures/towers-actions*'))
 
 
 @pytest.mark.parametrize('path', RECORDS, ids=lambda p: p.stem)

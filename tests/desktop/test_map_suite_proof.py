@@ -947,6 +947,14 @@ class GateTests(unittest.TestCase):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as said:
                 proven.main(['agree', str(folder / 'b.json'), *words[2:], 'nothing found: anything'])
             self.assertIn('this file is public, so leave out: k72', said.getvalue())
+            # And so do the names of what was tested, which a file written by hand can give freely.
+            link = 'https://drive.proton.me/urls/' + 'made' + 'up0' * 7 + '#' + 'made' + 'up0' * 7
+            for name, private in ((link, 'a Proton link with its key'), ('k72-action', 'k72')):
+                (folder / 'c.json').write_text(document(*[dict(r, interactions=[name], proof=[dict(p, name=name) if p['name'] == ACTION else p for p in r['proof']]) for r in run()]))
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as said:
+                    proven.main(['agree', str(folder / 'c.json'), *words[2:], 'nothing found: anything'])
+                self.assertIn('this file is public, so leave out: ' + private, said.getvalue())
+            self.assertEqual([automated.private_text(dict(LOOK, tests={'destinations.add-credentials': [words]})) for words in ('it is there', 'a credential')], [[], ['credential']])
             self.assertEqual(proven.agreed(), [LOOK])
             for _ in range(2):      # the second time replaces the first
                 proven.main([*words, 'nothing found: a frozen screen'])

@@ -19,7 +19,7 @@ A run writes one coverage file, coverage/DATE-NAME.json:
   the app's fault, and never replaces an older real result. While the page is drawn there is a fourth, no-proof
   (evidence_results.set_apart), with what the run said in `was`.
 - `placement` is physical (a machine's own desktop) or guest (a virtual machine).
-- `"red": true` marks a run in which the thing under test was broken on purpose. Its result
+- `"red": true` marks a run in which we made the test go wrong on purpose. Its result
   must be failed. It proves that the check can fail and is not shown as a result.
 - `scale` is the display scale in percent, given when it is not 100: a check at 125% is another
   result than the same check at 100%.
@@ -144,9 +144,7 @@ def malformed(row):
     if (set(source) != {'commit', 'changed', 'files'} or type(source['changed']) is not bool
             or not re.fullmatch(r"'[0-9a-f]{40}' '[0-9a-f]{64}'", '%r %r' % (source['commit'], source['files']))):
         found.append('source must be a commit, whether something was changed, and a checksum')
-    text = row.get('sentence', '') + '\n' + row.get('shows', '')
-    private = sorted({m.group(0) for m in PRIVATE.finditer(text)}) + link_keys.find(text)
-    if private:
+    if private := private_text(row):
         found.append('private text: ' + ', '.join(private))
     return found
 
@@ -161,7 +159,7 @@ def public_names():
 
 
 def private_text(row):
-    """What looks private in a row. Only a field's whole value that is one of our own names, such as
+    """What looks private in a row, or in an entry of agreed.json. Only a field's whole value that is one of our own names, such as
     destinations.add_credentials, may hold the word `credential`; everything else in it is still looked for."""
     names, rest, ours = public_names(), dict(row), []
     for field in ('key', 'recipe'):
@@ -174,6 +172,8 @@ def private_text(row):
     if type(rest.get('proof')) is list:
         rest['proof'] = [{k: v for k, v in p.items() if k != 'name' or type(v) is not str or v not in names['key'] | names['interactions']}
                          if type(p) is dict else p for p in rest['proof']]
+    if type(rest.get('tests')) is dict:          # an entry of agreed.json: name -> the words of its tests
+        rest['tests'] = [[name * (name not in names['key'] | names['interactions']), words] for name, words in rest['tests'].items()]
     text = json.dumps(rest, ensure_ascii=False)
     found = PRIVATE.findall(text) + link_keys.find(text) + [word for name in ours for word in ALWAYS_PRIVATE.findall(name)]
     return sorted(set(found))
@@ -298,13 +298,13 @@ def plan(model, rules):
 def how(entry, names, ran, red):
     """How one check or interaction is run, as (state, why).
 
-    `ran`: an automated run gave it a real result. `red`: a run with the thing broken on
-    purpose failed. Only both together count as automated.
+    `ran`: an automated run gave it a real result. `red`: a run failed when we made it
+    go wrong on purpose. Only both together count as automated.
     """
     if ran and red:
         return 'automated', None
     if ran:
-        return 'script', 'It runs by itself, but nobody has yet shown that it fails when the feature is broken.'
+        return 'script', 'It runs by itself, but nobody has yet seen it fail when we made it go wrong on purpose.'
     if names:
         return entry.get('state') if entry.get('state') in ('script', 'lab', 'manual') else 'recipe', \
             entry.get('why') or 'A recipe is written, but it has not given a result yet.'
@@ -326,7 +326,7 @@ def outdated(row):
 
 
 def seen_to_fail(rows):
-    """check or interaction -> the runs that failed with the thing broken on purpose, each as [code, build]."""
+    """check or interaction -> the runs that failed when we made them go wrong on purpose, each as [code, build]."""
     found = {}
     for row in rows:
         if row.get('red'):

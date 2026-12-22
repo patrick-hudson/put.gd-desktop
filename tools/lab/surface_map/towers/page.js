@@ -102,13 +102,13 @@ function footer() {
   const old = released.filter(c => c.early), none = released.filter(c => columnOf(c) === 'other'), gone = released.filter(c => c.dropped);
   const builds = unique(old.map(c => c.build)).map(b => `<code>${esc(b)}</code>`).join(', ');
   const lines = [
-    '“No proof kept” means that a run or a record said it went well, but the file that shows it wasn’t kept, or nobody saw the same test fail when the feature was broken. These are never counted as passed.',
+    '“No proof kept” means that a run or a record said it went well, but the file that shows it wasn’t kept, or nobody saw the same test fail when we made it go wrong on purpose. These are never counted as passed.',
     old.length && `${old.length} of the ${released.length} release checks ran on ${builds} instead of <code>${esc(tag)}</code>.`,
     none.length && `${none.length} release checks belong to no single desktop, such as one on the update servers or one that covers several packages.`,
     gone.length && `${gone.length} release checks belong to desktops we no longer test. They stay in the release total.`,
     report.waiting && `${report.waiting} more checks could only start once the release was public. They aren’t counted.`,
     '“Not run or not finished” is not a pass. A dot in the table means that no such check is recorded.',
-    `${report.automated} of ${report.planned} release checks${report.planned < released.length ? ` (the ${released.length} without the desktops we no longer test, and with a desktop tested on two machines counted once)` : ''} and ${report.actionsAuto} of ${report.actionCount} app actions count as automated. One counts once it has run by itself and has also been seen to fail with the feature broken on purpose.`,
+    `${report.automated} of ${report.planned} release checks${report.planned < released.length ? ` (the ${released.length} without the desktops we no longer test, and with a desktop tested on two machines counted once)` : ''} and ${report.actionsAuto} of ${report.actionCount} app actions count as automated. One counts once it has run by itself and has also been seen to fail when we made it go wrong on purpose.`,
     `The pictures show put.gd ${esc(report.pictures)} with example content. They show what is checked. They don’t show a test run.`
   ];
   return `<footer><h2>What the numbers leave out</h2><ul>${lines.filter(Boolean).map(l => `<li>${l}</li>`).join('')}</ul><a class="link" href="${esc(report.detailed)}">Open the detailed map ↗</a></footer>`;
@@ -153,7 +153,7 @@ function proven() {
   const passed = automatic.filter(c => c.result === 'passed'), n = passed.length, covered = unique(passed.flatMap(c => c.interactions)).length;
   const bare = apart(automatic).length, actions = report.actionsNoProof, repaired = automatic.filter(isFixed).length;
   const again = report.rerunning ? ` ${report.rerunning} earlier ${report.rerunning === 1 ? 'result is' : 'results are'} being run again after a change to ${report.rerunning === 1 ? 'its check' : 'their checks'}.` : '';
-  return `<div class="lead proven"><h1><span>${n}</span> proven ${n === 1 ? 'pass' : 'passes'}</h1><p class="why">${n ? `<b>${n === 1 ? 'It covers' : 'They cover'} ${covered} of ${report.actionCount} app actions.</b>` : ''}Each comes from a test that ran by itself. We kept the file that shows it, the same test failed with the feature broken on purpose, and a second agent checked it.${again}</p>${
+  return `<div class="lead proven"><h1><span>${n}</span> proven ${n === 1 ? 'pass' : 'passes'}</h1><p class="why">${n ? `<b>${n === 1 ? 'It covers' : 'They cover'} ${covered} of ${report.actionCount} app actions.</b>` : ''}Each comes from a test that ran by itself. We kept the file that shows it, the same test failed when we made it go wrong on purpose, and a second agent checked it.${again}</p>${
     ['failed', 'couldnt-run'].filter(r => count(automatic, r)).map(r => stat(automatic, r, 'runs', r === 'failed' && repaired ? repaired + ' fixed since' : '')).join('')}${
     bare || actions ? `<div class="apart"><b>Not counted</b>${bare ? `<a href="#runs///no-proof">${mark('no-proof')}${plural(bare, 'automated result')}</a>` : ''}${
       actions ? `<a href="#actions">${mark('no-proof')}${plural(actions, 'app action')}, most of them checked in October or for the release</a>` : ''}</div>` : ''}</div>`;

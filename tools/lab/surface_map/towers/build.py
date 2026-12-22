@@ -46,10 +46,15 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
 
 
+def stored(name, data):
+    """Where store() puts `data`: captures/ and a name with its content hash."""
+    stem, _, suffix = name.rpartition('.')
+    return 'captures/%s.%s.%s' % (stem, hashlib.sha256(data).hexdigest()[:12], suffix)
+
+
 def store(output, name, data):
     """Write `data` into captures/ under a name with its content hash, and return that path."""
-    stem, _, suffix = name.rpartition('.')
-    path = 'captures/%s.%s.%s' % (stem, hashlib.sha256(data).hexdigest()[:12], suffix)
+    path = stored(name, data)
     (output / 'captures').mkdir(parents=True, exist_ok=True)
     (output / path).write_bytes(data)
     return path
@@ -217,7 +222,7 @@ def verify(data, output, text, catalog):
               for r in c.get('automated', ()) if r['result'] == 'failed' and tuple(map(r.get, where)) not in failed]
     known = {i['id'] for i in catalog['items']}
     wrong += ['unknown app action %s' % i for row in checks + report['runs'] for i in row.get('interactions', ()) if i not in known]
-    files = set(re.findall(r'captures/[\w.-]+', text)) | set(catalog['photos'])
+    files = (set(re.findall(r'captures/[\w.-]+', text)) | set(catalog['photos'])) - {report['catalog']}     # page() writes that one last
     wrong += ['%s is missing' % f for f in sorted(files) if not (output / f).is_file()]
     private = {m.group(0) for m in PRIVATE.finditer(text + encode(catalog))}
     wrong += ['private text %r' % p for p in sorted(private) if p.lower() not in HARMLESS] + link_keys.find(text + encode(catalog))
@@ -232,7 +237,8 @@ def page(data, output, detailed='details.html'):
     def asset(name):
         return store(output, 'towers-' + name.rpartition('/')[2], (HERE / name).read_bytes())
     report, catalog = compile_page(data, output)
-    report.update(detailed=detailed, catalog=store(output, 'towers-actions.js', ('window.catalog=%s;\n' % encode(catalog)).encode('utf-8')))
+    script = 'towers-actions.js', ('window.catalog=%s;\n' % encode(catalog)).encode('utf-8')
+    report.update(detailed=detailed, catalog=stored(*script))
     style = re.sub(r'url\((fonts/[\w.-]+)\)', lambda m: 'url(%s)' % asset(m.group(1)), (HERE / 'page.css').read_text(encoding='utf-8'))
     icon = 'data:image/svg+xml;base64,' + base64.b64encode(ICON.read_bytes()).decode('ascii')
     text = (HERE / 'page.html').read_text(encoding='utf-8')
@@ -243,4 +249,5 @@ def page(data, output, detailed='details.html'):
             raise PageError('page.html has no ' + mark)
         text = text.replace(mark, value)
     verify(data, output, text, catalog)
+    store(output, *script)
     return text

@@ -415,6 +415,7 @@ def apply_results(model, entries, releases, rows, summary):
             for side, field in (('functional', 'builds'), ('visual', 'visualBuilds')):
                 cell[field] = list(dict.fromkeys(recorded.get((iid, desktop, side), {}).values()))
             cell['old'] = True
+    failed = {}     # (action, desktop) -> (check, package, scale) -> the check that failed in a stable and in no later one passed
     for release in releases:
         for item in summary.values():
             for cell in item['desktops'].values():
@@ -428,6 +429,12 @@ def apply_results(model, entries, releases, rows, summary):
             cells = summary[iid]['desktops']
             before = cells.get(desktop) or {}
             pictures = {k: before.get(k) for k in ('visual', 'visualBuilds')}
+            still = failed.setdefault((iid, desktop), {})
+            for check in sorted(checks, key=lambda c: c['result'] == 'failed'):
+                if check['result'] == 'passed':
+                    still.pop(same_check(check), None)
+                elif check['result'] == 'failed':
+                    still[same_check(check)] = {**check, 'tag': release['tag'], 'at': release['at']}
             state = check_state([c['result'] for c in checks])
             if state == 'not-run':
                 cells.setdefault(desktop, {'functional': None, **pictures, 'packages': [], 'receipts': [],
@@ -435,14 +442,14 @@ def apply_results(model, entries, releases, rows, summary):
                 cells[desktop]['checks'] = [c['id'] for c in checks]
                 continue
             cells[desktop] = {
-                'functional': state, **pictures, 'old': False,
-                'builds': [(release['tag'], release['at'][:10])],
-                'packages': sorted({c['package'] for c in checks if c['result'] != 'not-run'}), 'receipts': [], 'notes': [],
-                'issues': sorted({c['issue'] for c in checks if 'issue' in c}),
+                'functional': 'failed' if still else state, **pictures, 'old': False,
+                'builds': list(dict.fromkeys((c['tag'], c['at'][:10]) for c in (release, *still.values()))),
+                'packages': sorted({c['package'] for c in (*checks, *still.values()) if c['result'] != 'not-run'}), 'receipts': [], 'notes': [],
+                'issues': sorted({c['issue'] for c in (*checks, *still.values()) if 'issue' in c}),
                 'checks': [c['id'] for c in checks]}
             if before.get('functional'):
                 cells[desktop]['older'] = {k: before[k] for k in OLDER}
-    apply_automated(releases[-1] if releases else {'at': '', 'checks': []}, rows, summary)
+    apply_automated(releases[-1] if releases else {'checks': []}, rows, summary, failed)
     for item in model['interactions']:
         for cell in summary[item['id']]['desktops'].values():
             only_in_part(item, cell)
@@ -464,18 +471,24 @@ def apply_results(model, entries, releases, rows, summary):
     return summary
 
 
+def same_check(check):
+    """What two results of one check have in common, whichever stable or run they come from."""
+    return check.get('key'), check.get('package'), check.get('scale') or check_scale(check)
+
+
 def check_scale(check):
     """The display scale in percent that a release check names, else 100."""
     found = re.search(r' at (\d+)%', check.get('on_desktop', ''))
     return int(found.group(1)) if found else 100
 
 
-def apply_automated(release, rows, summary):
+def apply_automated(release, rows, summary, failed):
     """Add the automated runs to what the checks of the newest stable said.
 
-    A row takes the place of a release check only for the same check, desktop and package, and
-    of one that failed only if it ran later. Every other release check on that desktop still
-    counts, so a pass cannot hide a failure it did not look at.
+    A row takes the place of a release check only for the same check, desktop and package. What
+    failed in a stable (`failed`) stays until a run later than that stable gave a result, however many
+    stables follow. Every other release check on that desktop still counts, so a pass cannot
+    hide a failure it did not look at.
     """
     by_id = {c['id']: c for c in release['checks']}
     facts = automated.newest(
@@ -494,14 +507,16 @@ def apply_automated(release, rows, summary):
         if not real or bare == real and cell['functional'] not in (None, 'blocked'):
             continue
         real = [f for f in real if f not in bare] or bare
-        replaced = {(f['key'], f['package'], f.get('scale', 100), failed) for f in real if 'key' in f for failed in (False, f['at'] >= release['at'])}
-        kept = [c for c in map(by_id.get, cell.get('checks', [])) if (c.get('key'), c.get('package'), check_scale(c), c['result'] == 'failed') not in replaced]
+        replaced = {same_check(f): f['at'] for f in sorted(real, key=lambda f: f['at']) if 'key' in f}
+        kept = [c for c in map(by_id.get, cell.get('checks', [])) if c['result'] != 'failed' and same_check(c) not in replaced]
+        kept += [c for what, c in failed.get((iid, desktop), {}).items() if real is bare or replaced.get(what, '') < c['at']]
         if cell['old'] and cell['functional']:
             cell['older'] = {k: cell[k] for k in OLDER}
         ran = [c for c in kept if c['result'] != 'not-run']
         cell.update(
             functional=check_state([c['result'] for c in kept + real]), old=False, receipts=[], notes=[],
-            builds=list(dict.fromkeys((cell['builds'] if ran and not cell['old'] else []) + [(f['build'], f['at'][:10]) for f in real])),
+            builds=list(dict.fromkeys((cell['builds'] if ran and not cell['old'] else []) + [(c['tag'], c['at'][:10]) for c in ran if 'tag' in c]
+                                      + [(f['build'], f['at'][:10]) for f in real])),
             packages=sorted({c['package'] for c in ran + real}), issues=sorted({c['issue'] for c in ran + real if 'issue' in c}))
 
 
@@ -659,7 +674,7 @@ def public_text(text):
 
 def public_link(path):
     """Evidence a reader can open: a web address or a file of this repository."""
-    return path if re.match(r'https://|(docs|tools|tests)/', path or '') and public_text(path) else None
+    return path if re.match(r'https://|(docs|tools|tests)/', path or '') and not PRIVATE.search(path) and not link_keys.find(path) else None
 
 
 def public_cell(cell):
