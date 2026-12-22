@@ -15,6 +15,7 @@
 #include <atomic>
 #include <QSemaphore>
 #include <QScopeGuard>
+#include <QScrollArea>
 using namespace putgd;
 namespace {
 using editor::Shape;
@@ -433,10 +434,16 @@ private slots:
    window.setQuickRedactBudgetMs(-ui::quickRedactGraceMs);
   }
   const auto result=run(window,{kind});
-  const auto text=window.findChild<QLabel*>("quickRedactResult")->text();
-  const auto warning=QStringLiteral("This picture is large, so Quick redact stopped before checking every line. Check the whole picture by hand.");
+  auto* label=window.findChild<QLabel*>("quickRedactResult");const auto text=label->text();
+  const auto warning=QStringLiteral("Quick redact stopped before checking every line. Check the whole picture by hand.");
   QCOMPARE(text,cut.isEmpty()?first:first+"\n"+warning);
   QCOMPARE(result["truncated"].toBool(),cut=="truncated");QCOMPARE(result["unfinished"].toBool(),cut=="unfinished");
+  // The lines wrap inside the options panel, also in the smallest window.
+  window.selectTool(editor::Tool::Redact);window.resize(window.minimumSizeHint());window.show();
+  PUTGD_TRY_VERIFY(label->isVisible()&&label->width()>0&&label->height()>=label->heightForWidth(label->width()));
+  const auto* view=window.findChild<QScrollArea*>("editorPropertiesScroll")->viewport();
+  const int left=label->mapTo(view,QPoint(0,0)).x();
+  QVERIFY2(left>=0&&left+label->width()<=view->width(),qPrintable(QStringLiteral("%1+%2 in %3").arg(left).arg(label->width()).arg(view->width())));
  }
  // CodeRabbit 4613753607: a pattern the matcher could not run is not reported as having taken too long.
  void aPatternThatDidNotFinishIsReportedNeutrally() {
