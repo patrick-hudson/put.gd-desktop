@@ -32,6 +32,9 @@ logs of each check stay on the machine, under `~/work/map-suite/schedule/runs/`,
 - A worker holds the desktop lock for turns of about 8 minutes, or longer when one check takes longer.
   Then the desktop is free for 90 seconds, and whoever takes it is waited for, up to 30 minutes
   (`--wait`). After that the machine is skipped.
+- On Fedora's GNOME desktop only checks that don't need a window's place can run, because GNOME doesn't tell
+  programs where a window is. `tools/lab/map_suite/parked.json` lists them. The others need a virtual
+  machine, which a round doesn't start.
 - A round that breaks off is carried on by the next `run`, without repeating finished checks.
 - After two rounds in a row without one real result, a machine is switched off, and the summary says so
   once. `round.py on MACHINE` uses it again.
@@ -57,13 +60,17 @@ python3 tools/lab/map_suite/round.py publish --really    # one record for everyt
 ```
 
 - Only rounds that have ended are published, failed checks like the others, and each file once.
-- If the checks refuse one file, for example for a machine's name in it, nothing of that batch is published
+- Every file is scanned with gitleaks first, at the version CI uses. The command fetches it into its own
+  state folder and checks its SHA-256. Without a scan nothing is published, and the batch is kept.
+- If a file is refused, for a machine's name or a possible secret in it, nothing of that batch is published
   and publishing is switched off. The command then exits with 3 until somebody has looked at the file and
   run `round.py publishing-on`.
+- A result that names a check or control the map doesn't have is left out. The command and the round's
+  summary say how many were.
 - After a network error the batch is kept, and the next `publish` sends it.
 - `run --publish` does the same after a round.
 
-The key can't start a workflow. [map-redraw.yml](../../.github/workflows/map-redraw.yml) looks once a day
+Publishing doesn't redraw the map. [map-redraw.yml](../../.github/workflows/map-redraw.yml) looks once a day
 for records the published page doesn't have, and draws it again.
 
 The switch for the timer and the place of its logs are in
