@@ -177,7 +177,7 @@ def test_a_pass_without_a_kept_proof_is_never_counted_with_the_proven_ones():
     # A proven pass counts, also beside others that aren't; one desktop alone never makes an action pass.
     data, items = page([auto('passed', recipe='x.y', interactions=[SCROLL]), auto('no-proof', recipe='x.z', interactions=[SCROLL])], (STICKY, 'passed'))
     cell = items[SCROLL]['desktops'][MINT]
-    assert (cell['functional'], cell['old'], cell['passedBefore'], items[SCROLL]['functional']) == ('passed', False, before, 'partial')
+    assert (cell['functional'], cell['old'], cell['passedBefore'], items[SCROLL]['functional']) == ('partial', False, before, 'partial')
     # No such pass hides a failure, and it makes neither a check nor an action count as automated.
     data, items = page([auto('no-proof', was='passed', key=STICKY, interactions=[SCROLL])], (STICKY, 'failed'))
     assert items[SCROLL]['functional'] == 'failed' and items[SCROLL]['how']['state'] == 'script'
@@ -185,7 +185,12 @@ def test_a_pass_without_a_kept_proof_is_never_counted_with_the_proven_ones():
     # A check of two recipes needs a proof for each of them.
     parts = [auto('passed', key='k', recipe='a'), auto('no-proof', was='passed', key='k', recipe='b', at='2026-12-22T00:00:00Z')]
     assert [r['result'] for r in automated.join(parts, {'k': ['a', 'b']}) if r.get('key') == 'k'] == ['no-proof']
-    assert [r['result'] for r in automated.join(parts[1:], {'k': ['a', 'b']}) if r.get('key') == 'k'] == ['no-proof'], 'it did run'
+    assert [r['result'] for r in automated.join(parts[1:], {'k': ['a', 'b']}) if r.get('key') == 'k'] == ['couldnt-run'], 'one part is missing'
+    parts[1]['was'] = 'failed'
+    assert [r['result'] for r in automated.join(parts[1:], {'k': ['a', 'b']}) if r.get('key') == 'k'] == ['no-proof'], 'one failure is enough'
+    later = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}
+    noted = automated.join([{**parts[0], 'newerFailure': later}, auto('passed', key='k', recipe='b')], {'k': ['a', 'b']})
+    assert [(r['result'], r['newerFailure']) for r in noted if r.get('key') == 'k'] == [('passed', later)]
 
 
 def test_an_automated_pass_replaces_only_the_same_check_and_keeps_the_release_record():
@@ -363,6 +368,7 @@ def site(tmp_path_factory):
     proof = {'red': True, 'sentence': 'Broken on purpose.', 'at': '2099-12-23T00:00:00Z'}
     (folder / 'runs.json').write_text(json.dumps({'schemaVersion': 2, 'checks': [
         auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY, sentence=REPAIRED),
+        auto('failed', **{**later, 'at': '2099-12-22T11:00:00Z', 'build': 'v99.1222.2-nightly'}, recipe='x.y', sentence=BARE),
         auto('failed', **{**later, **proof}, recipe='x.y'), auto('failed', **{**later, **proof}, key=STICKY), auto('failed', **{**later, **proof}, recipe='x.z'),
         auto('passed', **later, recipe='y.z', sentence=BARE), auto('failed', **{**later, 'desktop': FEDORA, 'package': 'rpm'}, recipe='y.z', sentence=BARE),
         {k: v for k, v in auto('passed', key='update.feeds-agree', at=later['at']).items() if k not in ('desktop', 'package')}]}), encoding='utf-8')
@@ -392,6 +398,14 @@ def test_the_front_page_names_only_files_that_exist_nothing_private_and_no_delib
     assert len(failures) == 1 and 'Broken on purpose.' not in everything and 'x.z' not in everything
     private = {m.group(0) for m in release_checks.PRIVATE.finditer(everything)}
     assert private <= {'credential', 'Credential', '~/'}  # names of controls and of a settings file
+
+
+def test_one_run_can_be_red_for_one_action_and_open_for_another():
+    rows = [auto('failed', recipe='x.y', interactions=[SCROLL], issue=7), auto('no-proof', was='failed', recipe='x.y', interactions=[THEME])]
+    data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable()], rows=rows)
+    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    assert sorted((r['result'], r['interactions'], r.get('issue')) for r in runs) == [('failed', [SCROLL], 7), ('no-proof', [THEME], None)]
+    assert len({r['id'] for r in runs}) == 2
 
 
 def test_the_front_page_shows_each_automated_result_once_and_no_run_that_was_broken_on_purpose():
@@ -518,6 +532,10 @@ def test_a_result_without_a_kept_proof_says_so_and_is_in_no_number_with_the_prov
     for result in ('passed', 'failed', 'no-proof'):     # an action's row for each desktop, in the words of its own kind
         chrome.run("actionDetail({id: 'x', name: 'x', place: %s, result: '%s', old: false, cells: []})" % (json.dumps(MODEL['surfaces'][0]['id']), result))
         assert chrome.run("return $('.outcome').textContent") == {'passed': 'Passed', 'failed': 'Failed', 'no-proof': 'No proof kept'}[result]
+    newer, = [text for key, _, state, text in shown if key == 'x.y']
+    assert 'Failed on 22 Dec 2099, 11:00 UTC, not looked into yet, v99.1222.2-nightly' in newer
+    chrome.run("actionDetail(action(%s))" % json.dumps(SCROLL))
+    assert 'A newer run failed, not looked into yet: v99.1222.2-nightly' in chrome.run("return sheet.textContent")
     failed = next(text for key, _, state, text in shown if key == STICKY and state.startswith('Failed'))
     assert 'Fixed since, in a later build. See the fix, #88' in failed and chrome.run("return $('main .proven').textContent.includes('1 failed1 fixed since')")
     # October's pass keeps its own label and date under whatever is newer; the release's pass is never green here.

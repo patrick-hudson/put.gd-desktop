@@ -220,7 +220,7 @@ def load_releases(paths, model):
 def load_runs(paths, model, recorded=()):
     """Rows of the automated runs among the coverage files; like the other loaders it skips a missing file."""
     return automated.load([p for p in paths if Path(p).exists()], model, recorded,
-                          lambda rows: [row for row in evidence_results.set_apart(rows) if not evidence_results.outdated(row)])
+                          lambda rows: evidence_results.current(evidence_results.set_apart(rows)))
 
 
 def write_coverage(path, campaign, entries):
@@ -379,7 +379,7 @@ def check_state(results):
         return 'failed'
     if 'passed' not in results:
         return 'no-proof' if 'no-proof' in results else 'not-run'
-    return 'partial' if 'not-run' in results else 'passed'
+    return 'partial' if {'not-run', 'no-proof'} & set(results) else 'passed'
 
 
 OLDER = ('functional', 'builds', 'packages', 'receipts', 'issues', 'notes')
@@ -696,7 +696,8 @@ def automation(model, entries, releases, rows):
         entry, mine = plan['checks'][key], [r for r in rows if r.get('key') == key and r['result'] != 'couldnt-run' and not r.get('red')]
         here = [r for r in mine if all(r.get(k) == check[k] for k in ('desktop', 'package') if k in check)
                 and r.get('scale', 100) == check_scale(check)]
-        state, why = automated.how(entry, by_check.get(key), bool(here), bool(here) and here[-1] in real and automated.can_fail(here[-1], key, red))
+        counted = [r for r in here if r in real]
+        state, why = automated.how(entry, by_check.get(key), bool(here), bool(counted) and automated.can_fail(counted[-1], key, red))
         if mine and not here:
             state, why = 'script', 'It runs by itself on another desktop, package or display scale, not yet here.'
         checks[check['id']] = {**answer(state, why), 'group': entry['group']}
@@ -720,8 +721,10 @@ def add_earlier_passes(entries, summary):
     """Note the newest pass of each action and desktop from before the stable releases, so that it stays beside a newer result."""
     for entry in sorted(entries, key=lambda e: e.get('at', '')):
         cell = summary.get(entry['interaction'], {'desktops': {}})['desktops'].get(entry['desktop'])    # None: no longer on the map
-        if entry.get('functional') == 'passed' and cell:
-            cell['passedBefore'] = {'at': entry.get('at', '')[:10], 'package': entry['package']}
+        if cell and entry.get('functional'):
+            cell.pop('passedBefore', None)
+            if entry['functional'] == 'passed':
+                cell['passedBefore'] = {'at': entry.get('at', '')[:10], 'package': entry['package']}
 
 
 def build_page_data(model, entries, catalog, output, embed=False, label='', releases=(), rows=(), recorded_at=None):
@@ -1012,7 +1015,7 @@ def do_mark(args):
 def checklist(args):
     model = load_model(args.model)
     entries = load_coverage(args.coverage, model)
-    summary = summarise(model, entries, load_releases(args.coverage, model), load_runs(args.coverage, model))
+    summary = summarise(model, *without_proof(entries, load_releases(args.coverage, model)), load_runs(args.coverage, model))
     required = [d for d in model['desktops'] if d.get('required', True)]
     if args.desktop:
         required = [d for d in required if d['id'] == args.desktop]

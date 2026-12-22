@@ -162,7 +162,8 @@ def test_a_changed_check_takes_its_results_off_and_they_count_as_being_run_again
     (folder / 'a.json').write_text(results(*rows, rerunning=3), encoding='utf-8')
     (folder / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json']}), encoding='utf-8')
     shown, source = evidence_results.load(folder, MODEL)
-    assert [r['recipe'] for r in shown] == ['editor.a', 'editor.e', 'editor.undo'] and source['rerunning'] == 3 + 3
+    assert [(r['recipe'], r.get('olderCheck')) for r in shown] == [('editor.a', None), ('editor.d', True), ('editor.e', None), ('editor.undo', None)]
+    assert source['rerunning'] == 3 + 2     # a confirmed failure is still shown
 
 
 @pytest.mark.parametrize('number', [-1, True, '41', 1.5, None, evidence_results.MAX_ROWS + 1])

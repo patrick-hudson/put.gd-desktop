@@ -330,11 +330,11 @@ class GateTests(unittest.TestCase):
             apart = [dict(old, result='no-proof', was='passed'), dict(unseen, desktop='mint-cinnamon-x11', result='no-proof', was='failed')]
             (folder / 'source.json').write_text(json.dumps(dict(commit='a' * 40, files=['a.json'])))
             shown, _ = evidence_results.load(folder, model)
-            self.assertEqual(shown, [*proven_, real, *apart])
-            self.assertEqual(len(surface_map.load_runs([folder / 'a.json'], model)), 6)
+            self.assertEqual(shown, [*proven_, real, apart[0], dict(newer, result='no-proof', was='passed'), apart[1]])
+            self.assertEqual(len(surface_map.load_runs([folder / 'a.json'], model)), 7)
             with mock.patch.object(automated, 'depends_now', return_value='e' * 40):
                 left = surface_map.load_runs([folder / 'a.json'], model)
-            self.assertEqual([r['result'] for r in left], ['failed', 'no-proof', 'no-proof'], 'only the proven pass is of a check that changed')
+            self.assertEqual([r['result'] for r in left], ['failed', 'no-proof', 'no-proof', 'no-proof'], 'only the proven pass is of a check that changed')
         self.assertEqual(said.getvalue().count('4 results have no kept proof, such as review.play'), 3)
 
     def test_a_confirmed_failure_stays_red_only_on_the_builds_and_for_the_actions_of_its_issue(self):
@@ -353,6 +353,55 @@ class GateTests(unittest.TestCase):
         self.assertEqual(page(dict(repaired, names=[ACTION]), both), [('failed', None, 8, [ACTION]), ('no-proof', 'failed', None, [other])])
         for entry, row, goes in ((repaired, failed, True), (repaired, dict(failed, build='v26.1230.1-nightly'), False), (dict(repaired, names=[ACTION]), both, False)):
             self.assertEqual(len(proven.sift([row], proven.ELSEWHERE, [entry])[0]), goes)
+
+    def page(self, rows, *agreements):
+        with lab(*agreements), contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+            return automated.load([], automated.read('model.json'), evidence_results.current(evidence_results.set_apart(rows)))
+
+    def test_a_newer_failure_without_a_look_stands_beside_the_proven_pass_until_a_newer_one(self):
+        build, at = 'v26.1223.9031-nightly', '2026-12-23T04:00:00Z'
+        bare = {k: v for k, v in run()[0].items() if k != 'proof'} | dict(build=build, at=at)
+        failed, passed = dict(bare, result='failed'), dict(bare, at='2026-12-23T05:00:00Z')
+
+        def shown(*rows, agreements=(LOOK,)):
+            row, = automated.newest(self.page([*run(), *rows], *agreements), lambda r: r['recipe']).values()
+            return row['result'], row['build'], row.get('newerFailure')
+        first = run()[0]['build']
+        self.assertEqual(shown(), ('passed', first, None))
+        self.assertEqual(shown(failed), ('passed', first, dict(at=at, build=build)))
+        self.assertEqual(shown(failed, passed), ('passed', first, dict(at=at, build=build)), 'a pass without a proof takes nothing back')
+        self.assertEqual(shown(passed), ('passed', first, None), 'and needs no word')
+        self.assertEqual(shown(dict(failed, at='2026-12-21T04:00:00Z')), ('passed', first, None), 'it is older')
+        self.assertEqual(shown(dict(failed, issue=7), agreements=(LOOK, FAULT)), ('failed', build, None), 'somebody confirmed it')
+        self.assertEqual(shown(failed, *run(build='v26.1224.1-nightly', at='2026-12-24T04:00:00Z')), ('passed', 'v26.1224.1-nightly', None))
+        repaired = dict(bare, build=first, at='2026-12-22T03:00:00Z', result='failed', issue=7), dict(failed, issue=7)
+        with_fix = automated.newest(self.page(repaired, dict(FAULT, fixed=8, builds=[first])), lambda r: r['recipe'])['review.trim']
+        self.assertEqual((with_fix['result'], with_fix['fixed'], with_fix['newerFailure']['build']), ('failed', 8, build), 'the repair did not hold')
+
+    def test_a_confirmed_failure_outlives_a_change_of_its_check_but_no_newer_proven_pass(self):
+        failed = {k: v for k, v in run()[0].items() if k != 'proof'} | dict(result='failed', issue=7, at='2026-12-21T04:00:00Z')
+
+        def shown(*rows):
+            return [(r['result'], r.get('olderCheck')) for r in self.page([failed, *rows], LOOK, FAULT) if not r.get('red')]
+        self.assertEqual(shown(), [('failed', None)])
+        self.assertEqual(shown(*run()), [('passed', None)])
+        with mock.patch.object(automated, 'depends_now', return_value='e' * 40):
+            self.assertEqual(shown(), [('failed', True)])
+            self.assertEqual(shown(*run()), [], 'it was repaired, although that pass is of an older check too')
+            self.assertEqual(shown(*run(at='2026-12-20T04:00:00Z')), [('failed', True)], 'that pass came before it')
+        self.assertEqual([r['result'] for r in self.page([failed], LOOK)], ['no-proof'], 'no fault of put.gd after all')
+
+    def test_the_issue_of_one_action_leaves_the_check_and_its_other_actions_open(self):
+        rule = next(r for r in automated.read('release/checks.json')['checks'] if len(r.get('on', ())) > 1)
+        first, *rest = rule['on']
+        row = {k: v for k, v in run()[0].items() if k not in ('proof', 'depends', 'interactions')} | dict(result='failed', issue=7, key=rule['key'])
+        with mock.patch.object(automated, 'join', lambda rows, _: rows):
+            for names, red, bare in (([first], (None, [first]), (rule['key'], rest)), ([rule['key'], *rule['on']], (rule['key'], rule['on']), None),
+                                     ([rule['key'], first], (rule['key'], [first]), (None, rest)), (['another'], None, (rule['key'], rule['on']))):
+                found = {r['result']: r for r in self.page([row], dict(FAULT, names=names))}
+                for state, wanted in (('failed', red), ('no-proof', bare)):
+                    self.assertEqual(state in found and (found[state].get('key'), found[state]['interactions']), wanted or False, (names, state))
+                self.assertFalse(red and bare and 'issue' in found['no-proof'], names)
 
     def test_every_result_kept_in_this_repository_is_proven(self):
         """The page would show the others apart, as results without a kept proof."""

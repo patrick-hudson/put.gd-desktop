@@ -158,38 +158,55 @@ def fetch(output, remote=REMOTE):
     return commit, names
 
 
-def subject(row):
-    return tuple(row.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))
+def only(row, wanted, required):
+    """This row for those of its names that WANTED(name) lets through, or None when that is none of them."""
+    used = row.get('interactions', required.get(row.get('key'), []) if {'desktop', 'package'} <= set(row) else [])
+    left = {**row, 'interactions': [i for i in used if wanted(i)]}
+    if 'key' in row and not wanted(row['key']):
+        del left['key']
+    return left if left.get('key') or left['interactions'] else None
 
 
 def set_apart(rows):
     """What the page may show of ROWS, wherever they were read. A result that proven.py would hold back gets the result
-    `no-proof`, and what the run said moves to `was`. A proven result of the same check and actions takes its place, whichever is newer.
-    A confirmed failure whose issue is about only some of its actions is split. One that was repaired later gets `fixed`, the
+    `no-proof`, and what the run said moves to `was`; automated.keep_real lets it replace no proven pass and no confirmed failure.
+    A confirmed failure whose issue is about only some of its names is split. One that was repaired later gets `fixed`, the
     pull request. An unproven failure made on purpose shows nothing and is left out. This never stops a nightly."""
-    agreements, parts = proven.agreed(), []
+    agreements, required, parts = proven.agreed(), proven.required(), []
     for row in rows:
-        confirmed = proven.fault(row, agreements) if row['result'] == 'failed' and not row.get('red') else None
-        if confirmed and 'fixed' in confirmed:
-            row = {**row, 'fixed': confirmed['fixed']}
-        used = row.get('interactions', [])
-        about = [i for i in used if i in confirmed.get('names', used)] if confirmed else used
-        rest = [i for i in used if i not in about]
-        parts += [{**row, 'interactions': about}, {**{k: v for k, v in row.items() if k != 'key'}, 'interactions': rest}] if rest else [row]
+        confirmed = proven.fault(row, agreements) if row['result'] == 'failed' and not row.get('red') else {}
+        names = (confirmed or {}).get('names')
+        about = only(row, lambda n: n in names, required) if names else row
+        if confirmed and about:
+            parts.append({**about, 'fixed': confirmed['fixed']} if 'fixed' in confirmed else about)
+            row = only({k: v for k, v in row.items() if k != 'issue'}, lambda n: n not in names, required) if names else None
+        if row:
+            parts.append(row)
     out, held = proven.sift(parts, proven.ELSEWHERE, agreements)
     if held:
         warn('%d results have no kept proof, such as %s: %s' % (len(held), held[0][0].get('recipe'), held[0][1]))
-    known = {}
-    for row in out:
-        if not row.get('red') and row['result'] != 'couldnt-run':
-            known.setdefault(subject(row), set()).update([row.get('key'), *row.get('interactions', [])])
-    return out + [{**{k: v for k, v in row.items() if k != 'fixed'}, 'result': 'no-proof', 'was': row['result']}
-                  for row, _ in held if not row.get('red') and not {row.get('key'), *row.get('interactions', [])} <= known.get(subject(row), set())]
+    return out + [{**row, 'result': 'no-proof', 'was': row['result']} for row, _ in held if not row.get('red')]
 
 
-def outdated(row):
-    """Whether the check of this proven result has changed since. A result without a proof says nothing about today's check anyway."""
-    return row['result'] != 'no-proof' and automated.outdated(row)
+def current(rows):
+    """These rows, as set_apart returns them, without the results of a check that has changed since: they say nothing about
+    today's check. A fault of put.gd that somebody confirmed is one whatever happens to the check. It stays, with `olderCheck`,
+    until a newer run of the same check proves the action, or until its entry is taken out of agreed.json because put.gd
+    isn't at fault after all. A result without a proof stays too, and counts for nothing."""
+    out, required = [], proven.required()
+    passes = [r for r in rows if r['result'] == 'passed']
+    for row in rows:
+        if row['result'] == 'failed' and not row.get('red'):
+            again = {name for p in passes if p['at'] > row['at'] and all(p.get(f) == row.get(f) for f in ('recipe', 'desktop', 'package', 'scale'))
+                     for name in proven.names_of(p, required)}
+            row = only(row, lambda name: name not in again, required) if again else row
+            if row and automated.outdated(row):
+                row = {**row, 'olderCheck': True}
+        elif row['result'] != 'no-proof' and automated.outdated(row):
+            continue
+        if row:
+            out.append(row)
+    return out
 
 
 def load(folder, model):
@@ -216,9 +233,11 @@ def load(folder, model):
             warn('%s: %d of %d results are left out: %s' % (
                 name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
     rows = set_apart(rows)
-    real = [row for row in rows if not row.get('red') and row['result'] not in ('couldnt-run', 'no-proof')]
-    old, rows = {subject(row) for row in real if outdated(row)}, [row for row in rows if not outdated(row)]
-    rerunning += len(old - {subject(row) for row in real if not outdated(row)})
+
+    def subject(row):
+        return tuple(row.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))
+    passed, rows = {subject(row) for row in rows if row['result'] == 'passed'}, current(rows)
+    rerunning += len(passed - {subject(row) for row in rows if row['result'] in ('passed', 'failed') and not row.get('red')})
     return rows, {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped,
                   **({'rerunning': rerunning} if rerunning else {})}
 

@@ -54,6 +54,11 @@ def is_kept(digest, kept):
     return kept is ELSEWHERE or any(hashlib.sha256(path.read_bytes()).hexdigest() == digest for path in Path(kept).glob(digest + '*'))
 
 
+def required():
+    """check -> the actions it uses every time."""
+    return {r['key']: r['on'] for r in automated.read('release/checks.json')['checks'] if r.get('on')}
+
+
 def names_of(row, required):
     """Everything this row turns green, also what the page adds by itself where `interactions` is missing."""
     return [n for n in [row.get('key'), *row.get('interactions', required.get(row.get('key'), []))] if n]
@@ -116,12 +121,12 @@ def lacks(row, rows, kept, agreements, required):
 def sift(rows, kept=None, agreements=None):
     """(may go out, [(row, why not)]) of the results ROWS, which would go out together. KEPT: a folder, or ELSEWHERE."""
     kept, agreements = kept or kept_folder(), agreed() if agreements is None else agreements
-    required = {r['key']: r['on'] for r in automated.read('release/checks.json')['checks'] if r.get('on')}
+    always = required()
     out, held, together = [], [], {}
     for row in rows:
         together.setdefault(tuple(row.get(f) for f in SAME), []).append(row)
     for row in rows:
-        why = lacks(row, together[tuple(row.get(f) for f in SAME)], kept, agreements, required)
+        why = lacks(row, together[tuple(row.get(f) for f in SAME)], kept, agreements, always)
         out.append(row) if why is None else held.append((row, why))
     return out, held
 

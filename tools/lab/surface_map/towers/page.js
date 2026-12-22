@@ -152,7 +152,7 @@ function proven() {
   return `<div class="lead proven"><h1><span>${n}</span> proven ${n === 1 ? 'pass' : 'passes'}</h1><p class="why">Each comes from a test that ran by itself. We kept the file that shows it, the same test failed with the feature broken on purpose, and a second agent checked it.${again}</p>${
     ['failed', 'couldnt-run'].filter(r => count(automatic, r)).map(r => stat(automatic, r, 'runs', r === 'failed' && repaired ? repaired + ' fixed since' : '')).join('')}${
     bare || actions ? `<div class="apart"><b>No proof kept, not counted</b>${bare ? `<a href="#runs///no-proof">${mark('no-proof')}${plural(bare, 'automated result')}</a>` : ''}${
-      actions ? `<a href="#actions">${mark('no-proof')}${plural(actions, 'app action')} checked in October or for the release</a>` : ''}</div>` : ''}</div>`;
+      actions ? `<a href="#actions">${mark('no-proof')}${plural(actions, 'app action')}, most of them checked in October or for the release</a>` : ''}</div>` : ''}</div>`;
 }
 
 function lead() {
@@ -213,7 +213,8 @@ function matches(c, term) {
 }
 
 function checkRow(c) {
-  const facts = [c.on_desktop, packageName(c.package), c.auto && `${c.build}, ${day(c.at)}`, c.issue && 'Issue #' + c.issue, isFixed(c) && 'Fixed since'];
+  const facts = [c.on_desktop, packageName(c.package), c.auto && `${c.build}, ${day(c.at)}`, c.issue && 'Issue #' + c.issue, isFixed(c) && 'Fixed since',
+    c.newerFailure && 'A newer run failed, not looked into yet: ' + c.newerFailure.build];
   return `<a class="item" href="${c.link}"><span><strong>${esc(c.title)}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small></span>${status(c.result, labelOf(c))}<span aria-hidden="true">›</span></a>`;
 }
 
@@ -303,9 +304,11 @@ function check(c) {
   const facts = [['Where', where], ['Package', esc(packageName(c.package))], ['Build', `<code>${esc(c.build || tag)}</code>${c.early ? ' · Earlier build' : ''}`],
     c.auto ? ['Ran', time(c.at)] : ['For release', `<code>${esc(tag)}</code> · ${day(report.at)}`],
     c.auto && ['Machine', c.placement === 'physical' ? 'A physical computer' : 'A virtual machine'],
-    c.lastTry && ['Later try', `Couldn’t run on ${time(c.lastTry.at)}, <code>${esc(c.lastTry.build)}</code>`]];
+    c.lastTry && ['Later try', `Couldn’t run on ${time(c.lastTry.at)}, <code>${esc(c.lastTry.build)}</code>`],
+    c.newerFailure && ['Newer run', `Failed on ${time(c.newerFailure.at)}, not looked into yet, <code>${esc(c.newerFailure.build)}</code>`]];
   const more = [
     isFixed(c) && `<p class="fixed"><b>Fixed since, ${c.auto ? 'in a later build' : 'in the next release'}.</b> <a class="link" href="${REPOSITORY}pull/${Number(isFixed(c))}" target="_blank" rel="noopener">See the fix, #${Number(isFixed(c))} ↗</a></p>`,
+    c.olderCheck && '<p class="quiet">Found with an older version of this check. No newer run has proven that it works.</p>',
     aside(c) && `<p class="quiet">The run reported a ${c.was === 'failed' ? 'failure' : 'pass'} on ${day(c.at)}, but no proof of it was kept. It isn’t counted with the proven results.</p>`,
     c.saw?.length && `<h3>What the test reported</h3><ul class="saw">${c.saw.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`,
     !c.auto && `<p class="quiet">${c.result === 'not-run' ? 'This check has no result for the release.' : c.result === 'no-proof' ? 'The release record says it passed. It holds no proof of it, and gives no separate time.' : 'The release record gives no separate time for this check.'}</p>`];
@@ -380,8 +383,8 @@ function desktopRow(label, cell) {
   const october = before && `Checked in ${month(before.at)}, no proof kept`;
   const facts = [wasOld && builds.length && 'Earlier build', ...builds.map(b => b.join(', ')), packages.map(packageName).join(', '), ...issues.map(n => 'Issue #' + n)];
   const line = `<span><strong>${name}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small></span>${state ? status(state, state === 'no-proof' && wasOld ? october : undefined) : '<small>No result</small>'}`;
-  const rows = runs.map(([at, build, result, format, id]) => {
-    const text = `<span>${esc(build)} · ${esc(packageName(format))}<small>Automated run · ${time(at)}</small></span>${status(result)}`;
+  const rows = runs.map(([at, build, result, format, id, newer]) => {
+    const text = `<span>${esc(build)} · ${esc(packageName(format))}<small>Automated run · ${time(at)}</small>${newer ? `<small>A newer run failed, not looked into yet: ${esc(newer)}</small>` : ''}</span>${status(result)}`;
     return automatic.some(c => c.id === id) ? `<a class="item" href="#run/${id}">${text}<span aria-hidden="true">›</span></a>` : `<div class="item">${text}</div>`;
   }).concat(ids.map(id => released.find(c => c.id === id)).filter(Boolean).map(checkRow));
   if (before) rows.push(`<div class="item"><span>${esc(packageName(before.package))}<small>${day(before.at)}</small></span>${status('no-proof', october)}</div>`);

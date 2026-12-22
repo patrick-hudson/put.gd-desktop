@@ -219,14 +219,15 @@ def join(rows, together):
         last = max(parts.values(), key=lambda r: r['at'])
         missing = [r for r in together[key] if r not in parts]
         # A failed part decides an ordinary run, but a red run proves the check only with every part.
-        worst = next((r for state in ('failed', 'couldnt-run', 'no-proof') for r in parts.values() if r['result'] == state), None)
+        worst = next((r for state in (('failed', None), ('no-proof', 'failed'), ('couldnt-run', None), ('no-proof', 'passed'))
+                      for r in parts.values() if (r['result'], r.get('was')) == state), None)
         if last.get('red'):
             if missing:
                 continue
-        elif missing and not (worst and worst['result'] in ('failed', 'no-proof')):
+        elif missing and not (worst and 'failed' in (worst['result'], worst.get('was'))):
             worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
                 len(together[key]) - len(missing), len(together[key]))}
-        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'code')}
+        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'newerFailure', 'code')}
         if all('code' in r for r in parts.values()):
             whole['code'] = ' '.join(sorted({r['code'] for r in parts.values()}))
         if any(r.get('interactions') == [] for r in parts.values()):   # a part that proves no interaction
@@ -234,6 +235,9 @@ def join(rows, together):
         tries = [r['lastTry'] for r in parts.values() if 'lastTry' in r and r['lastTry']['at'] > whole['at']]
         if tries and whole['result'] != 'couldnt-run':
             whole['lastTry'] = max(tries, key=lambda t: t['at'])
+        failures = [r['newerFailure'] for r in parts.values() if 'newerFailure' in r]
+        if failures:
+            whole['newerFailure'] = max(failures, key=lambda f: f['at'])
         out.append(whole)
     return out
 
@@ -316,15 +320,22 @@ def can_fail(row, name, failures):
 
 
 def keep_real(out, key, row):
-    """Put a newer `row` in `out`, but only note a try that couldn't run beside a real result."""
-    if row['result'] == 'couldnt-run' and key in out and out[key]['result'] != 'couldnt-run':
-        out[key] = {**out[key], 'lastTry': {k: row[k] for k in ('at', 'build', 'sentence')}}
-    else:
+    """Put a newer `row` in `out`. A result without a proof never takes the place of a proven pass or a confirmed failure, and a try
+    that couldn't run takes no other's: the try is noted there, and so is a failure that nobody has looked into yet."""
+    def weight(r):
+        return {'couldnt-run': 0, 'no-proof': 1}.get(r['result'], 2)
+    before = out.get(key)
+    if not before or weight(row) >= weight(before):
         out[key] = row
+    elif row['result'] == 'couldnt-run':
+        out[key] = {**before, 'lastTry': {k: row[k] for k in ('at', 'build', 'sentence')}}
+    elif row.get('was') == 'failed' and row['at'] > before['at']:
+        out[key] = {**before, 'newerFailure': {k: row[k] for k in ('at', 'build')}}
 
 
 def newest(rows, subject):
-    """The newest real result for each `subject(row)`, with `lastTry` when a later try couldn't run."""
+    """The newest real result for each `subject(row)`, with `lastTry` when a later try couldn't run
+    and `newerFailure` when a later run failed and nobody has confirmed it."""
     out = {}
     for row in rows:
         if not row.get('red'):

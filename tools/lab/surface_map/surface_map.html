@@ -209,11 +209,12 @@ function receiptLink(r){ const href = safeHref(r), text = esc(String(r).split('/
 const PKG = {appimage:'AppImage', arch:'Arch package', nix:'Nix'};
 function pkg(p){ return PKG[p] || p; }
 function lastTry(c){ return c.lastTry ? '<div class="late">' + mark('couldnt-run') + "The last try, " + esc(longDate(c.lastTry.at) + ' on ' + c.lastTry.build) + ", couldn't run: " + esc(c.lastTry.sentence) + '</div>' : ''; }
+function newerFailure(c){ return c.newerFailure ? '<div class="late">' + mark('no-proof') + 'A newer run failed, not looked into yet: ' + esc(c.newerFailure.build + ', ' + longDate(c.newerFailure.at)) + '</div>' : ''; }
 function mark(result){ return result==='couldnt-run' ? '<span class="d cannot" style="cursor:default"></span> ' : swatch(F[result]); }
 // An automated run's result: always with its own build, date and kind of machine, never merged into the release's.
 function runLine(c, place){
- return mark(c.result) + (place ? esc(place) + ' ' : '') + '<b>' + esc(word(c.result)) + '</b>: ' + esc(c.sentence) + (c.issue ? ' ' + issueLink(c.issue) + (c.fixed ? ', fixed since' : '') : '') +
-  ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + '</small>' + lastTry(c);
+ return mark(c.result) + (place ? esc(place) + ' ' : '') + '<b>' + esc(word(c.result)) + '</b>: ' + esc(c.sentence) + (c.issue ? ' ' + issueLink(c.issue) + (c.fixed ? ', fixed since' : '') + (c.olderCheck ? ', found with an older version of this check' : '') : '') +
+  ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + '</small>' + lastTry(c) + newerFailure(c);
 }
 const checkById = {}; if(REL) REL.checks.forEach(c => checkById[c.id] = c);
 function checkLine(c){
@@ -226,7 +227,7 @@ function earlierLines(cell, visual){
  const lines = [];
  if(c.functional) lines.push(swatch(F[c.functional], true) + esc(word(c.functional)) + (picture && together ? ' · ' + picture : '') + from(c.builds, (c.packages||[]).map(pkg).join(', ')) + (c.issues||[]).map(issueLink).join(' '));
  if(picture && !together) lines.push(picture + from(cell.visualBuilds));
- if(cell.passedBefore && !(cell.old && c.functional==='no-proof')) lines.push(swatch(F['no-proof'], true) + 'no proof kept<br><small>' + esc(longDate(cell.passedBefore.at) + ' · ' + pkg(cell.passedBefore.package)) + '</small>');
+ if(cell.passedBefore && !(c.functional==='no-proof' && c.builds.some(b => b[1]===cell.passedBefore.at))) lines.push(swatch(F['no-proof'], true) + 'no proof kept<br><small>' + esc(longDate(cell.passedBefore.at) + ' · ' + pkg(cell.passedBefore.package)) + '</small>');
  return lines.map(l => '<div class="earlier">Earlier build: ' + l + '</div>').join('') +
   (more.length ? '<details><summary>Receipts and notes</summary>' + more.join('<br>') + '</details>' : '');
 }
