@@ -141,19 +141,49 @@ def found(code):
     return subprocess.run(['/usr/bin/python3', '-c', code], capture_output=True).returncode == 0
 
 
+def asset_name(package):
+    """The release file that holds this kind of package for this machine's distribution."""
+    if package == 'appimage':
+        return APPIMAGE
+    system = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)
+    name, version = system['ID'].strip('"'), system.get('VERSION_ID', '').strip('"')
+    return 'archlinux-x86_64.pkg.tar.zst' if package == 'arch' else '%s%s-x86_64.%s' % (name, version, package)
+
+
+def check_installed(package):
+    """The desktop runs the installed package, so its programs must be the published ones, byte for byte.
+    Returns the unpacked copy."""
+    unpacked = package.with_name('files')
+    if not unpacked.exists():
+        fresh = package.with_name('files.' + uuid.uuid4().hex[:8])
+        fresh.mkdir()
+        unpack = {'.deb': 'dpkg-deb -x "$1" .', '.rpm': 'rpm2cpio "$1" | cpio -idm --quiet'}.get(package.suffix, 'bsdtar -xf "$1"')
+        subprocess.run(['sh', '-c', unpack, 'sh', str(package)], cwd=fresh, check=True)
+        fresh.rename(unpacked)
+    for path in unpacked.glob('usr/bin/putgd*'):
+        installed = Path('/usr/bin') / path.name
+        if not installed.is_file() or nightly.digest(installed) != nightly.digest(path):
+            raise CouldntRun('install %s first: the put.gd on this machine is not that build' % package.name)
+    return unpacked
+
+
 def programs(tag, asset, package):
-    """A PATH folder with this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
+    """(PATH folder, program hashes): this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
     folder = BASE / 'builds' / tag / (asset + '.bin')
     folder.mkdir(exist_ok=True)
-    image = folder / 'image/squashfs-root'
-    if not image.exists():
-        image.parent.mkdir(exist_ok=True)
-        package.chmod(0o755)
-        subprocess.run([str(package), '--appimage-extract'], cwd=image.parent, check=True,
-                       stdout=subprocess.DEVNULL, timeout=300)
-    shims = {name: body.format(name=package.name)
-             .replace('$HOME/putgd-lab/appimage/squashfs-root', str(image))
-             .replace('$HOME/' + package.name, str(package)) for name, body in lab.APPIMAGE_SHIMS.items()}
+    shims = {}
+    if asset != APPIMAGE:
+        image = check_installed(package)
+    else:
+        image = folder / 'image/squashfs-root'
+        if not image.exists():
+            image.parent.mkdir(exist_ok=True)
+            package.chmod(0o755)
+            subprocess.run([str(package), '--appimage-extract'], cwd=image.parent, check=True,
+                           stdout=subprocess.DEVNULL, timeout=300)
+        shims = {name: body.format(name=package.name)
+                 .replace('$HOME/putgd-lab/appimage/squashfs-root', str(image))
+                 .replace('$HOME/' + package.name, str(package)) for name, body in lab.APPIMAGE_SHIMS.items()}
     lent = {}
     if not found('import PyQt6.QtGui'):                   # the clipboard keeper
         lent['PYTHONPATH'] = next(borrowed('pyqt6', ['python3-pyqt6-base', 'python3-pyqt6-sip']).glob('usr/lib64/python3*/site-packages'))
@@ -161,7 +191,7 @@ def programs(tag, asset, package):
                  "raise SystemExit(not Gst.ElementFactory.find('gtksink'))"):   # the moving picture that is recorded
         lent['GST_PLUGIN_PATH'] = borrowed('gtksink', ['gstreamer1-plugins-good-gtk']) / 'usr/lib64/gstreamer-1.0'
     if lent:   # the app itself never sees these
-        for name in lab.APPIMAGE_SHIMS:
+        for name in list(shims):
             shims[name] = shims[name].replace('#!/bin/sh\n', '#!/bin/sh\nunset %s\n' % ' '.join(lent), 1)
         shims['python3'] = '#!/bin/bash\n%sexec -a python3 /usr/bin/python3 "$@"\n' % ''.join(
             'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items())
@@ -172,7 +202,7 @@ def programs(tag, asset, package):
     for name, body in shims.items():
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)
-    return folder
+    return folder, {'/usr/bin/' + path.name: nightly.digest(path) for path in sorted(image.glob('usr/bin/putgd*'))}
 
 
 # ------------------------------------------------------------------ which recipes
@@ -318,6 +348,59 @@ def clear_clipboard():
         subprocess.run(['wl-copy', '--clear'], env=environment, capture_output=True, timeout=10)
 
 
+TIDY = """
+import sys
+import gi
+gi.require_version('Gtk', '3.0')
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, Gio, GLib, Gtk
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+for number in range(1, 2000):   # what earlier sessions left on the screen
+    bus.call('org.freedesktop.Notifications', '/org/freedesktop/Notifications', 'org.freedesktop.Notifications',
+             'CloseNotification', GLib.Variant('(u)', (number,)), None, Gio.DBusCallFlags.NO_AUTO_START, 1000, None, None)
+bus.flush_sync()
+window = Gtk.Window(title='keyboard check')
+def look():
+    if window.is_active():
+        print('caps' if Gdk.Keymap.get_for_display(window.get_display()).get_caps_lock_state() else 'plain', flush=True)
+        Gtk.main_quit()
+    return True
+GLib.timeout_add(300, look)
+GLib.timeout_add(6000, Gtk.main_quit)
+window.show_all()
+window.present()
+Gtk.main()
+"""
+
+CAPS_LOCK = '''
+import os, sys, time
+sys.path.insert(0, sys.argv[1])
+from tools.lab.gui_fuzz import uinput
+keyboard = uinput._create('putgd-lab-caps-lock', [58], [])
+time.sleep(1)   # until the desktop has seen it
+for down in (1, 0):
+    uinput._event(keyboard, uinput.EV_KEY, 58, down)
+    uinput._event(keyboard, uinput.EV_SYN, 0, 0)
+    time.sleep(.1)
+'''
+
+
+def tidy_desktop():
+    """Close old notifications and turn Caps Lock off: with it on, every letter the driver types is a capital."""
+    environment, _ = desktop_environment()
+    def look():
+        return subprocess.run(['/usr/bin/python3', '-c', TIDY], env=environment, capture_output=True, text=True,
+                              timeout=20).stdout.strip()
+    state = look()
+    if not state:
+        print('could not see whether Caps Lock is on', flush=True)
+    if state == 'caps':
+        # A key of its own from the kernel: the desktop's VNC server drops lock keys when it can't see the lights.
+        subprocess.run(['sudo', '-n', '/usr/bin/python3', '-c', CAPS_LOCK, str(ROOT)], capture_output=True, timeout=20)
+        if look() == 'caps':
+            raise CouldntRun('Caps Lock is on and could not be turned off')
+
+
 def desktop_environment():
     from tools.lab.record_run import RunError, session_environment
     try:
@@ -417,15 +500,17 @@ def execute(run):
     package, commit = published(plan['tag'], plan['asset'])
     if commit != plan['commit']:
         raise CouldntRun('the release now names another commit')
-    tools = programs(plan['tag'], plan['asset'], package)
+    tools, binaries = programs(plan['tag'], plan['asset'], package)
     # Its own folder: the driver treats this path as private, and refuses evidence stored under it.
     (run.folder / 'host').mkdir(exist_ok=True)
+    nightly.save(run.folder / 'host/package.json', {'installedBinarySha256': binaries})   # whose windows are put.gd's
     nightly.save(run.folder / 'host.json', {
         'name': plan['host'], 'run': str(run.folder / 'host'), 'transport': 'local', 'user': desktop_lock.USER,
         'host': desktop_lock.HOSTS[plan['host']][0], 'vnc_port': VNC_PORTS.get(plan['host'], 5900),
         'profile': {'name': plan['desktop']}})
     with Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag']) as lock:
         try:
+            tidy_desktop()
             left, previous = run.left(), None
             if not plan['parked']:
                 left = [r for r in left if not parked(r['name'], plan['desktop'], plan['mode'])]
@@ -458,14 +543,14 @@ def execute(run):
 
 
 def plan_run(args):
-    package, commit = published(args.tag, APPIMAGE)
+    package, commit = published(args.tag, asset_name(args.package))
     recipes = choose(args.recipes, args.desktop, args.missing_since)
     if args.red:
         recipes = [r for r in recipes if r.red]
     if not recipes:
         raise CouldntRun('nothing to run')
-    return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='physical', host=guard.machine(), package='appimage',
-                asset=APPIMAGE, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
+    return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='physical', host=guard.machine(), package=args.package,
+                asset=asset_name(args.package), sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
                 parked=args.parked, started=utc(), recipes=[dict(name=r.name, interactions=r.interactions, checks=r.checks,
                                              timeout=r.timeout) for r in recipes])
 
@@ -477,6 +562,8 @@ def main(argv=None):
     running.add_argument('tag', nargs='?', help='a published release, for example v26.1221.9025-nightly')
     running.add_argument('--desktop', help="the map's id of this machine's desktop")
     running.add_argument('--recipes', default='*', help='comma-separated names, globs, interactions or lanes')
+    running.add_argument('--package', default='appimage', choices=('appimage', 'deb', 'rpm', 'arch'),
+                         help='anything but the AppImage must already be installed on the machine')
     running.add_argument('--missing-since', type=float, metavar='DAYS')
     running.add_argument('--resume', type=Path, metavar='RUN')
     running.add_argument('--red', action='store_true')
