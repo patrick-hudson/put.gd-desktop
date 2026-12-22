@@ -8,7 +8,7 @@
 `hold` starts the guest under the map suite's guard, types a key of this run's own into a terminal of the
 golden (which accepts no key that a builder may hold), installs the published build and prepares the desktop.
 The guest stays until `out/NAME/STOP` appears or its hours are over. `run` adds one result folder for every
-recipe, which map_suite/results.py reads. Both work under --root (default ~/work/map-suite/multi-output).
+recipe, which map_suite/results.py reads. Exit 75 means the machine has no room now. Both work under --root (default ~/work/map-suite/multi-output).
 """
 import argparse
 import json
@@ -174,7 +174,11 @@ def main():
     out, folder = args.root.absolute() / 'out' / args.name, REPOSITORY / 'work/lab-runs' / args.name
     out.mkdir(parents=True, exist_ok=True, mode=0o700)
     folder.parent.mkdir(parents=True, exist_ok=True)
-    return hold(args, folder, out) if args.command == 'hold' else check(args, folder, out)
+    try:
+        return hold(args, folder, out) if args.command == 'hold' else check(args, folder, out)
+    except guard.CouldntRun as reason:
+        say("couldn't run: %s" % reason)
+        return guard.COULDNT_RUN
 
 
 if __name__ == '__main__':
