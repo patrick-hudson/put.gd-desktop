@@ -4781,6 +4781,313 @@ std::vector<TrackResult> trackRepeat(const std::vector<RepeatStep>& steps, bool 
 // recorded stretch of a live capture (true page rows, hints and times), its
 // frames composed from the recorded rows. Page rows 80 pixels apart differ
 // only in their numbers, most of which lie in the side margin.
+// The warning at the end (#2828, #2819): how often a frame did not show what
+// the image holds at the place the tracker gave it (TrackTotals::mismatched).
+// The pictures themselves stay as they were.
+
+// The numbered GTK page of #2828 and #2819: rows of 40 pixels on two
+// backgrounds in turn, a label, the number as ten bars and nineteen blocks of
+// colour, all as in the recorded frames. A step of 80 pixels leaves more than
+// half of the screen looking the same.
+Buf makeStripedRows(int w, int rows) {
+  constexpr int rowH = 40;
+  Buf page{w, rows * rowH, std::vector<uint8_t>(size_t(w) * size_t(rows * rowH) * 4, 255)};
+  for (int n = 0; n < rows; ++n) {
+    char label[32];
+    std::snprintf(label, sizeof label, "Synthetic row %03d", n);
+    const int letters = int(std::strlen(label));
+    for (int y = 0; y < rowH; ++y)
+      for (int x = 0; x < w; ++x) {
+        int r = n % 2 ? 235 : 194, g = 212, b = 248;
+        const int letter = (x - 24) / 11, lx = (x - 24) % 11, ly = y - 12;
+        const int bit = (x - 360) / 56, column = (x - 965) / 16;
+        if (x >= 965 && column < 19) {
+          const int v = (n * 571 + column * 941 + n * column * 47) % 997;
+          r = v * 255 / 996;
+          g = 255 - r;
+          b = 79;
+        } else if (x >= 360 && bit < 10 && (x - 360) % 56 < 52 && y >= 3 && y < 37) {
+          r = g = b = n >> bit & 1 ? 20 : 248;
+        } else if (x >= 24 && letter < letters && label[letter] != ' ' && lx < 9 && ly >= 0 && ly < 16) {
+          uint32_t dots = (uint32_t(uint8_t(label[letter])) * 16 + uint32_t(ly / 4)) * 2654435761u;
+          dots = (dots ^ (dots >> 15)) * 2246822519u;
+          if ((dots >> (20 + lx / 3)) & 1u) r = 10, g = 15, b = 28;
+        }
+        uint8_t* px = &page.px[(size_t(n * rowH + y) * size_t(w) + size_t(x)) * 4];
+        px[0] = uint8_t(b);
+        px[1] = uint8_t(g);
+        px[2] = uint8_t(r);
+      }
+  }
+  return page;
+}
+
+// Prose: lines of 22 pixels, every ninth one empty.
+Buf makeProse(int w, int h) {
+  Buf page{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)};
+  for (int n = 0; n * 22 < h; ++n) {
+    if (n % 9 == 8) continue;
+    const int top = n * 22 + 5;
+    for (int y = top; y < std::min(h, top + 12); ++y)
+      for (int x = 32; x < w - 32; ++x) {
+        const uint32_t which = (uint32_t(n) * 2654435761u ^ uint32_t(x / 9) * 2246822519u) * 3266489917u;
+        if (x % 9 >= 7 || (which >> 28) < 3) continue;  // between letters and words
+        const uint32_t dots = ((which >> 5) % 26 * 2654435761u) ^ (uint32_t((y - top) / 2) * 2246822519u);
+        if (((dots * 3266489917u) >> (12 + x % 9 / 2)) & 1u)
+          for (int c = 0; c < 3; ++c) page.px[(size_t(y) * size_t(w) + size_t(x)) * 4 + size_t(c)] = 40;
+      }
+  }
+  return page;
+}
+
+void fillRect(Buf& f, int x0, int y0, int x1, int y1, int r, int g, int b) {
+  for (int y = std::max(0, y0); y < std::min(f.h, y1); ++y)
+    for (int x = std::max(0, x0); x < std::min(f.w, x1); ++x) {
+      uint8_t* px = &f.px[(size_t(y) * size_t(f.w) + size_t(x)) * 4];
+      px[0] = uint8_t(b);
+      px[1] = uint8_t(g);
+      px[2] = uint8_t(r);
+    }
+}
+
+// Pixels of its own at every spot, another picture for each number.
+void fillNoise(Buf& f, int x0, int y0, int x1, int y1, uint32_t picture) {
+  for (int y = std::max(0, y0); y < std::min(f.h, y1); ++y)
+    for (int x = std::max(0, x0); x < std::min(f.w, x1); ++x) {
+      uint32_t v = (uint32_t(x / 8) * 2654435761u) ^ (uint32_t(y / 3) * 2246822519u) ^ (picture * 3266489917u);
+      v = (v ^ (v >> 15)) * 2654435761u;
+      uint8_t* px = &f.px[(size_t(y) * size_t(f.w) + size_t(x)) * 4];
+      px[0] = uint8_t(v >> 8);
+      px[1] = uint8_t(v >> 16);
+      px[2] = uint8_t(v >> 24);
+    }
+}
+
+// One picture of a film: shapes that drift a little from picture to picture.
+void fillFilm(Buf& f, int x0, int y0, int x1, int y1, int picture) {
+  for (int y = std::max(0, y0); y < std::min(f.h, y1); ++y)
+    for (int x = std::max(0, x0); x < std::min(f.w, x1); ++x) {
+      uint8_t* px = &f.px[(size_t(y) * size_t(f.w) + size_t(x)) * 4];
+      const int u = x - x0 + 9 * picture, v = y - y0 - 5 * picture;
+      const uint32_t part = (uint32_t(u / 48) * 2654435761u ^ uint32_t(v / 36 + 64) * 2246822519u) * 3266489917u;
+      const int shade = int((part >> 24) & 127) + 40 + ((u / 6 + v / 5 + 64) % 2) * int((part >> 16) & 63);
+      px[0] = uint8_t(shade);
+      px[1] = uint8_t(shade * 3 / 4 + 20);
+      px[2] = uint8_t(255 - shade);
+    }
+}
+
+struct Captured {
+  TrackTotals totals;
+  std::vector<TrackResult> results;
+};
+
+Captured captureAll(const std::vector<Buf>& frames, const std::vector<TrackerHint>& hints = {}, TrackerRect excluded = {}, bool atRest = true) {
+  MemoryCanvas canvas(frames.front().w);
+  ScrollTracker tracker(canvas);
+  tracker.setExcluded(excluded);
+  Captured c;
+  long long at = 0;
+  for (size_t i = 0; i < frames.size(); ++i)
+    c.results.push_back(tracker.addFrame(frames[i].view(), i < hints.size() ? hints[i] : TrackerHint{}, at += 100));
+  // Done takes the screen once more, a second later.
+  if (atRest) c.results.push_back(tracker.addFrame(frames.back().view(), {}, at + 1000));
+  c.totals = tracker.finish();
+  return c;
+}
+
+void checkNoMismatch(const char* name, const Captured& c, int placedAtLeast) {
+  check(name, c.totals.mismatched == 0);
+  if (c.totals.mismatched) std::fprintf(stderr, "  mismatched %d\n", c.totals.mismatched);
+  // The control says nothing when the frames were not followed.
+  const auto last = c.results.back().status;
+  check((std::string(name) + ": followed").c_str(),
+        c.totals.placed >= placedAtLeast && (last == TrackStatus::Placed || last == TrackStatus::NoMovement));
+}
+
+void testImageMismatch() {
+  {
+    // #2828: a notification card over the page's corner, steps of 80 pixels.
+    // Every frame looks half still, so none is placed, and the image keeps
+    // the first screen only.
+    const Buf page = makeStripedRows(1280, 40);
+    std::vector<Buf> frames;
+    for (int y = 0; y <= 800; y += 80) {
+      frames.push_back(cropFrame(page, y, 800));
+      fillRect(frames.back(), 975, 0, 1280, 92, 24, 24, 37);
+      fillNoise(frames.back(), 990, 20, 1270, 60, 7);
+    }
+    const Captured c = captureAll(frames);
+    check("#2828 the image kept its first screen", c.totals.bottom - c.totals.top == 800);
+    check("#2828 the last screen is not in the image", c.totals.mismatched >= 1);
+  }
+  {
+    // #2819: the same rows between a header and a footer that stay.
+    const Buf page = makeStripedRows(1280, 40);
+    std::vector<Buf> frames;
+    for (int y : {0, 80, 160, 240, 320, 240, 160, 240, 320, 400, 480, 560, 640, 720, 800, 880}) {
+      Buf f = cropFrame(page, y, 720);
+      const Buf body = cropFrame(page, y, 640);
+      std::memcpy(&f.px[size_t(40) * size_t(f.w) * 4], body.px.data(), body.px.size());
+      fillRect(f, 0, 0, f.w, 40, 41, 64, 99);
+      fillRect(f, 0, 680, f.w, 720, 43, 99, 64);
+      fillNoise(f, 24, 10, 180, 30, 1);
+      fillNoise(f, 24, 690, 180, 710, 2);
+      frames.push_back(std::move(f));
+    }
+    const Captured c = captureAll(frames);
+    check("#2819 the image is short", c.totals.bottom - c.totals.top < 1600);
+    check("#2819 the last screen is not in the image", c.totals.mismatched >= 1);
+  }
+
+  constexpr int W = 800, H = 600;
+  const Buf prose = makeProse(W, 4400);
+  const auto at = [&](double y) { return cropFrameFractional(prose, y, H); };
+  using Hints = std::vector<TrackerHint>;
+  {
+    // Rows 2700 to 3300 look like rows 1200 to 1800. The page jumps from the
+    // first to the second while the wheel told of 120 pixels, and everything
+    // on the screen agrees; only on the way back up do other rows come. The
+    // last frame shows rows the image has not, so Done finds nothing.
+    Buf page = prose;
+    std::memcpy(&page.px[size_t(2700) * W * 4], &page.px[size_t(1200) * W * 4], size_t(600) * W * 4);
+    std::vector<Buf> frames;
+    Hints hints;
+    int y = 0;
+    const auto go = [&](int step, int told) {
+      y += step;
+      frames.push_back(cropFrame(page, y, H));
+      hints.push_back({true, told, 4});
+    };
+    go(0, 0);
+    for (int i = 0; i < 10; ++i) go(120, 120);
+    go(1620, 120);
+    for (int i = 0; i < 8; ++i) go(-120, -120);
+    const Captured c = captureAll(frames, hints);
+    check("a jump to rows that look alike is joined 1,500 pixels short", c.results[11].position == 1320);
+    check("a wrong join shows on the way back", c.totals.mismatched >= 1);
+  }
+
+  // Good captures say nothing.
+  {
+    std::vector<Buf> f;
+    for (int y = 0; y <= 1200; y += 120) f.push_back(at(y));
+    for (int y = 1080; y >= 240; y -= 120) f.push_back(at(y));
+    for (int y = 360; y <= 1560; y += 120) f.push_back(at(y));
+    checkNoMismatch("text scrolled down, up and down again", captureAll(f), 30);
+  }
+  for (const bool fractional : {false, true}) {
+    // The second time over, the text is drawn with other smoothing (#1764);
+    // GTK at 125% scrolls by parts of a pixel too.
+    std::vector<Buf> f;
+    for (int i = 0; i <= 8; ++i) f.push_back(at(fractional ? 66.4963534661658 * i : 80 * i));
+    for (int i = 8; i >= 2; --i) f.push_back(rerasterizeGtkFractional(at(fractional ? 66.4963534661658 * i : 80 * i)));
+    checkNoMismatch(fractional ? "text at 125%, drawn with other smoothing" : "text drawn with other smoothing", captureAll(f),
+                    fractional ? 7 : 14);
+  }
+  {
+    std::vector<Buf> f(3, at(0));
+    checkNoMismatch("one screen, nothing moved", captureAll(f), 1);
+    for (size_t i = 0; i < f.size(); ++i) fillRect(f[i], 400, 300, 402, 320, i % 2 ? 0 : 255, i % 2 ? 0 : 255, i % 2 ? 0 : 255);
+    checkNoMismatch("a caret that blinks", captureAll(f), 1);
+  }
+  // A film that plays on while the page rests (#1537): over 60 % of the
+  // screen, and over four fifths of its height (short films, #2510).
+  for (const bool tall : {false, true}) {
+    std::vector<Buf> f;
+    Hints told;
+    const auto shot = [&](int y, int step) {
+      told.push_back({true, step, 4});
+      f.push_back(at(y));
+      fillFilm(f.back(), tall ? 200 : 60, 40 - y, tall ? 600 : 740, (tall ? 525 : 460) - y, int(f.size()));
+    };
+    for (int i = 0; i < 10; ++i) shot(0, 0);
+    checkNoMismatch(tall ? "a tall film, one screen" : "a film, one screen", captureAll(f, told, {}, false), 1);
+    if (tall) continue;  // scrolled, it is lost: nothing to compare
+    for (int y = 40; y <= 200; y += 40) shot(y, 40);
+    for (int i = 0; i < 10; ++i) shot(200, 0);
+    checkNoMismatch("a film, several screens", captureAll(f, told, {}, false), 2);
+  }
+  // Copies `h` rows of the page from y1 on over the frame at (x, y0).
+  const auto paste = [&](Buf& f, int x, int y0, int w, int h, int y1) {
+    for (int r = 0; r < h; ++r)
+      std::memcpy(&f.px[(size_t(y0 + r) * W + size_t(x)) * 4], &prose.px[(size_t(y1 + r) * W + size_t(x)) * 4], size_t(w) * 4);
+  };
+  {
+    std::vector<Buf> f;
+    for (int i = 0; i < 6; ++i) {
+      f.push_back(at(0));
+      paste(f.back(), 120, 100, 460, 400, 2000 + 30 * i);
+    }
+    checkNoMismatch("an area that scrolls inside the page", captureAll(f), 1);
+  }
+  {
+    // A side bar half as fast as the page, and one that stays while the page
+    // has moved only once.
+    std::vector<Buf> f;
+    Hints told;
+    for (int i = 0; i <= 16; ++i) {
+      const int y = 80 * (i <= 8 ? i : 16 - i);
+      f.push_back(at(y));
+      paste(f.back(), 0, 0, 120, H, 2000 + y / 2);
+      told.push_back({true, i == 0 ? 0 : i <= 8 ? 80 : -80, 4});
+    }
+    checkNoMismatch("a side bar at its own pace", captureAll(f, told), 9);
+    f.assign({at(0), at(120), at(120)});
+    for (Buf& b : f) paste(b, 0, 0, 120, H, 2000);
+    checkNoMismatch("a side bar that stays, after one step", captureAll(f, {{true, 0, 4}, {true, 120, 4}, {true, 0, 4}}), 2);
+    // One that jumps to another place after the page has come to rest.
+    f.clear();
+    told.clear();
+    for (int i = 0; i <= 8; ++i) {
+      f.push_back(at(120 * std::min(i, 6)));
+      paste(f.back(), 0, 0, 240, H, i <= 7 ? 2000 + 40 * i : 2900);
+      told.push_back({true, i == 0 || i > 6 ? 0 : 120, 4});
+    }
+    checkNoMismatch("a side bar that jumps on alone", captureAll(f, told), 6);
+  }
+  {
+    // A picture that loads after its rows were passed.
+    std::vector<Buf> f;
+    const auto shot = [&](int y, bool loaded) {
+      f.push_back(at(y));
+      if (loaded) fillNoise(f.back(), 100, 700 - y, 500, 880 - y, 3);
+      else fillRect(f.back(), 100, 700 - y, 500, 880 - y, 235, 235, 235);
+    };
+    for (int y = 0; y <= 1080; y += 120) shot(y, false);
+    for (int y = 960; y >= 240; y -= 120) shot(y, true);
+    checkNoMismatch("a picture that loads late", captureAll(f), 16);
+  }
+  {
+    // A header that shrinks once the page has moved.
+    std::vector<Buf> f;
+    for (int i = 0; i <= 14; ++i) {
+      const int y = 80 * (i <= 9 ? i : 18 - i), h = i <= 9 ? std::max(48, 128 - y) : 48;
+      f.push_back(at(y));
+      fillRect(f.back(), 0, 0, W, h, 30, 40, 60);
+      fillNoise(f.back(), 40, h - 36, 400, h - 12, 5);
+    }
+    checkNoMismatch("a header that shrinks", captureAll(f), 13);
+  }
+  {
+    // The page's end shows nothing.
+    Buf page = prose;
+    fillRect(page, 0, 1100, W, page.h, 255, 255, 255);
+    std::vector<Buf> f;
+    for (int y = 0; y <= 1000; y += 100) f.push_back(cropFrame(page, y, H));
+    checkNoMismatch("a blank end", captureAll(f), 10);
+  }
+  {
+    // put.gd's own bar inside the region, its counter running.
+    std::vector<Buf> f;
+    for (const int y : {0, 120, 240, 360, 480, 360, 240, 360, 360}) {
+      f.push_back(at(y));
+      fillNoise(f.back(), 480, 0, W, H, uint32_t(f.size()));
+    }
+    checkNoMismatch("the bar inside the region", captureAll(f, {}, {480, 0, W - 480, H}), 7);
+  }
+}
+
 void testRepeatPageAliases() {
   const auto isAt = [](const TrackResult& r, int offset) {
     return r.status == TrackStatus::Skipped || (r.status == TrackStatus::Placed && r.offset == offset);
@@ -5188,6 +5495,7 @@ void testSnapping() {
 void testAliases() {
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
+  testImageMismatch();
 }
 
 struct Group {

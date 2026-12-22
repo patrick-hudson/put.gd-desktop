@@ -310,6 +310,16 @@ struct TrackTotals {
   // Also every cell of a row that no placed frame covered at all (none should
   // be: a placement on the hint alone must overlap the image).
   long long hiddenCells = 0, hiddenRows = 0;
+  // Frames that do not show what the image holds where the tracker put them:
+  // of those that scrolled back over rows the image had, and the newest one,
+  // looked at once more in finish(). Above 0 the image has rows missing or
+  // repeated though every frame matched the one before it: a jump to a place
+  // that looks alike, or movement taken for standing still (#2828, #2819).
+  // Nothing is refused or drawn differently for it.
+  int mismatched = 0;
+  // Cells of the image that no frame gave: finish() filled them with a
+  // neighbour's colour or the plain one. For the log only.
+  long long filledCells = 0;
 };
 
 class ScrollTracker {
@@ -476,6 +486,29 @@ class ScrollTracker {
   };
   double storeCells(const Signature& cur, long long pos, int y0, int y1, StoreFit* fit) const;
   bool recoveryConflict(const Signature& cur, long long at, const Signature* previous = nullptr, int step = 0) const;
+  // How a frame agrees with the image's own pixels at pos: the cells that
+  // show something, the rows of tiles and the bands that hold them, and of
+  // both those off by a tenth of their cells or more.
+  struct ImageFit {
+    int cells = 0, agree = 0;
+    int tileRows = 0;  // all of the frame's
+    int rows = 0, rowsOff = 0;
+    int bands = 0, bandsOff = 0;
+  };
+  ImageFit imageFit(const Signature& cur, long long pos, const Signature* before, int step) const;
+  static bool mismatches(const ImageFit& fit);
+  void noteSteady(const Signature& cur);
+  // The newest frame, while the tracker says where it is (placed, or not
+  // moved; a skipped one has no place). It points into last_ or work_ and
+  // holds until the next frame's signatures are computed.
+  const Signature* newest_ = nullptr;
+  // height * cells: what each cell of the screen showed when it last changed,
+  // and when that was. steadyNow_ is the newest frame's time, movedAt_ that of
+  // the newest one the tracker placed further on.
+  std::vector<uint16_t> steady_;
+  std::vector<uint32_t> steadyAt_;
+  uint32_t steadyNow_ = 0, movedAt_ = 0;
+  long long comparedAt_ = -1;  // when a placed frame was last compared with the image
   void learn(const Signature& cur, const Signature& ref, int d);
   void closeMask();
   void close(const std::vector<uint8_t>& src, std::vector<uint8_t>& out, bool lists = false) const;
