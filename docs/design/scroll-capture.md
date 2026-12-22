@@ -1341,8 +1341,9 @@ other warning and notifications are on, the notice `scroll_mismatch`, titled **S
 may have gaps**. A positive `foundAgain` already asks for the same check, so then only its
 sentence is used.
 
-The comparison misses a wrong join when the page only goes on downwards after it (the last screen
-matches the image there), and damaged columns whose rows are all in place. It can warn about a
+The comparison misses wrong rows that never come back on the screen: a wrong join after which the
+page only goes on downwards (the last screen matches the image there), or a single frame joined above
+the start. It also misses damaged columns whose rows are all in place. It can warn about a
 good image when most of the screen changes at rest: a paused film, or a page that swaps its content.
 
 ## Known limits
