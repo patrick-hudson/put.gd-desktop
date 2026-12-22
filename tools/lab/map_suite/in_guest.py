@@ -267,16 +267,35 @@ def seed(capture=True):
 OLD_CONFIG, OLD_DATA = CONFIG / 'putgd', DATA / 'putgd'     # where put.gd kept its files until October 2026
 
 
-def october(program):
-    """Use put.gd of October 2026: its own settings, two uploads, one of them deleted, one that failed, and one cleared."""
-    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-old-%d' % time.time(), program], check=True, capture_output=True)
+def october(program, rows):
+    """Use put.gd of October 2026: its own settings, an upload cleared from History, one that failed, two kept; ROWS entries; one deleted."""
+    def begin():
+        subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-old-%d' % time.time(), program], check=True, capture_output=True)
 
-    def answers():
-        try:
-            return SOCKET.exists() and call('settings.get')
-        except (OSError, ValueError, CannotLook):
-            return None
-    settings = wait(answers, 'the old put.gd answering', 40)
+        def answers():
+            try:
+                return SOCKET.exists() and call('settings.get')
+            except (OSError, ValueError, CannotLook):
+                return None
+        return wait(answers, 'the old put.gd answering', 60)
+
+    def credentials():
+        setup = call('setup.storeCredentials', dict(profileId=PROFILE, expectedRevision=call('settings.get')['metadata']['acceptedRevision'],
+                                                    credentials=dict(accessKey=ACCESS, secretKey=SECRET)))['setupId']
+        wait(lambda: call('setup.inspect', dict(id=setup))['state'] == 'completed', 'saving the test key', 30)
+
+    def end():
+        call('ui.quit')
+        wait(lambda: not SOCKET.exists() and program not in {p['appimage'] for p in processes()}, 'the old put.gd ending', 25)
+
+    def upload(action, expected=('completed',)):
+        operation = call('action.invoke', dict(action=action))['operationId']
+        found = wait(lambda: (s := call('operation.inspect', dict(id=operation)))['state'] in ('completed', 'failed', 'partial', 'cancelled') and s,
+                     'the old upload ending', 40)
+        if found['state'] not in expected:
+            raise CannotLook('the old upload ended %s: %s' % (found['state'], (found.get('error') or {}).get('code')))
+
+    settings = begin()
     endpoint, actions = s3(), settings['document']['actions']
     for action in actions.values():
         action.update(destination='upload', profileId=PROFILE)
@@ -288,31 +307,32 @@ def october(program):
     call('settings.patch', dict(expectedRevision=settings['metadata']['acceptedRevision'], patch=dict(
         profiles=[destination], actions=actions, archive=dict(keepUploads=True, root=str(WORK / 'archive')),
         preferences=dict(notifications=False))))
-    setup = call('setup.storeCredentials', dict(profileId=PROFILE, expectedRevision=call('settings.get')['metadata']['acceptedRevision'],
-                                                credentials=dict(accessKey=ACCESS, secretKey=SECRET)))['setupId']
-    wait(lambda: call('setup.inspect', dict(id=setup))['state'] == 'completed', 'saving the test key', 30)
-
-    def upload(expected='completed'):
-        operation = call('action.invoke', dict(action='clipboard'))['operationId']
-        found = wait(lambda: (s := call('operation.inspect', dict(id=operation)))['state'] in ('completed', 'failed', 'partial') and s,
-                     'the old upload ending', 40)
-        if found['state'] not in expected:
-            raise CannotLook('the old upload ended %s: %s' % (found['state'], (found.get('error') or {}).get('code')))
-    image_on_clipboard()
-    upload()
+    credentials()
+    try:
+        source = 'desktop'
+        upload(source)
+    except CannotLook:              # a desktop where October's AppImage has no way to take a picture
+        source = 'clipboard'
+        image_on_clipboard()
+        upload(source)
     call('history.clear')
-    upload()
-    upload()
+    upload(source)
+    upload(source)
     (WORK / 's3/control.json').write_text(json.dumps(dict(failWrites=True)))
-    upload(('failed', 'partial'))
+    upload(source, ('failed', 'partial'))
     (WORK / 's3/control.json').write_text('{}')
-    row = next(r['id'] for r in call('history.list', dict(limit=25))['records'] if r['uploadStatus'] == 'uploaded')
+    end()
+    sys.path.insert(0, str(WORK))
+    import native_acceptance
+    native_acceptance.grow_database(OLD_DATA / 'history.sqlite', rows)
+    begin()
+    credentials()
+    row = next(r['id'] for r in call('history.list', dict(limit=100))['records'] if r['uploadStatus'] == 'uploaded')
     prepared = call('delete.prepare', dict(ids=[row]))
     call('delete.confirm', dict(ids=[row], acknowledgement=prepared['acknowledgement']))
     time.sleep(4)
-    call('ui.quit')
-    wait(lambda: not SOCKET.exists(), 'the old put.gd ending', 25)
-    return {}
+    end()
+    return dict(source=source, deleted=row)
 
 
 def image_on_clipboard():
@@ -323,13 +343,6 @@ def image_on_clipboard():
         done = subprocess.run(tool, stdin=stream, check=False, capture_output=True)
     if done.returncode:
         raise CannotLook('no picture could be put on the clipboard')
-
-
-def grow(rows):
-    """History as large as an old one gets: ROWS entries, copied from the real ones with identities of their own."""
-    sys.path.insert(0, str(WORK))
-    import native_acceptance
-    return native_acceptance.grow_database(OLD_DATA / 'history.sqlite', rows)
 
 
 def counted(old=False):
@@ -400,6 +413,37 @@ def delete(id):
     wait(lambda: all(r['id'] != id or r.get('remoteStatus') == 'deleted' or r['uploadStatus'] == 'deleted'
                      for r in call('history.list', dict(limit=100))['records']), 'the deletion ending', 40)
     return {}
+
+
+def try_capture(action='desktop'):
+    """Take a picture of the desktop; how it ended, whatever that is."""
+    try:
+        operation = call('action.invoke', dict(action=action))['operationId']
+        found = wait(lambda: (s := call('operation.inspect', dict(id=operation)))['state'] in ('completed', 'failed', 'cancelled') and s,
+                     'the capture ending', 40)
+        return dict(state=found['state'], **{k: (found.get('error') or {}).get(k) for k in ('code', 'message')})
+    except Refused as error:
+        return dict(state='refused', code=error.code, message=error.message)
+
+
+def record(seconds=3, **target):
+    """A short recording; how it ended and how long it is."""
+    try:
+        identity = call('recording.prepare', dict(target=target or dict(kind='desktop'), format='mp4', fps=30, audio=dict(system=False)))['recordingId']
+        look = lambda *states: wait(lambda: (s := call('recording.inspect', dict(id=identity)))['state'] in states + ('failed', 'cancelled') and s,
+                                    'the recording reaching ' + states[0], 40)
+        found = look('ready')
+        if found['state'] == 'ready':
+            call('recording.start', dict(id=identity))
+            look('recording')
+            time.sleep(seconds)
+            call('recording.stop', dict(id=identity))
+            found = look('reviewing')
+        if found['state'] not in ('failed', 'cancelled'):
+            call('recording.cancel', dict(id=identity))
+        return dict(state=found['state'], error=found.get('error'), found={k: v for k, v in found.items() if isinstance(v, (str, int, float, bool))})
+    except Refused as error:
+        return dict(state='refused', error=dict(code=error.code, message=error.message))
 
 
 def memory(settle=30, seconds=180):
@@ -588,6 +632,53 @@ def tray(label=None):
     return sorted(entries)
 
 
+def open_program(command):
+    """Start another program in the desktop session, as its menu entry would."""
+    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-open-%d' % time.time(), *command.split()],
+                   check=True, capture_output=True)
+    return {}
+
+
+def shown_by(program):
+    """The words every window of another program shows."""
+    our_windows()       # turns accessibility on
+    from gi.repository import Atspi
+    desktop, found = Atspi.get_desktop(0), []
+    for number in range(desktop.get_child_count()):
+        application = desktop.get_child_at_index(number)
+        if application is None:
+            continue
+        try:
+            name = Path('/proc/%d/cmdline' % application.get_process_id()).read_bytes().replace(b'\0', b' ').decode()
+        except OSError:
+            continue
+        if program in name:
+            for index in range(application.get_child_count()):
+                found += [words for _, _, words in parts(application.get_child_at_index(index)) if words.strip()]
+    return found
+
+
+def packagekit(action):
+    """PackageKit, the back end of the desktops' software programs: refresh, updates, update or install (putgd alone)."""
+    import gi
+    gi.require_version('PackageKitGlib', '1.0')
+    from gi.repository import PackageKitGlib as Pk
+    client, quiet = Pk.Client(), (lambda *_: None, None)
+    if action == 'refresh':
+        client.refresh_cache(True, None, *quiet)
+        return []
+    if action == 'updates':
+        found = client.get_updates(0, None, *quiet).get_package_array()
+    else:
+        wanted = [p for p in client.resolve(0, ['putgd'], None, *quiet).get_package_array() if p.get_info() != Pk.InfoEnum.INSTALLED] \
+            if action == 'install' else [p for p in client.get_updates(0, None, *quiet).get_package_array() if p.get_name() == 'putgd']
+        if not wanted:
+            raise CannotLook('PackageKit has no putgd to ' + action)
+        run = client.update_packages if action == 'update' else client.install_packages
+        found = run(1 << Pk.TransactionFlagEnum.ONLY_TRUSTED, [wanted[0].get_id()], None, *quiet).get_package_array()
+    return [dict(name=p.get_name(), version=p.get_version(), source=p.get_data()) for p in found]
+
+
 def close_window(title):
     if title in our_windows():
         press(title, 'Close window')
@@ -595,7 +686,7 @@ def close_window(title):
     return {}
 
 
-COMMANDS = dict(october=october, grow=grow, counted=counted, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
+COMMANDS = dict(open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, freeze=freeze, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,
@@ -610,7 +701,7 @@ def main():
     arguments = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
     try:
         print(json.dumps(dict(result=COMMANDS[sys.argv[1]](**arguments))))
-    except (CannotLook, OSError, KeyError, ValueError, subprocess.SubprocessError, sqlite3.Error) as error:
+    except (CannotLook, OSError, KeyError, ValueError, subprocess.SubprocessError, sqlite3.Error, ImportError, RuntimeError) as error:
         print(json.dumps(dict(error='%s: %s' % (type(error).__name__, error) if not isinstance(error, CannotLook) else str(error))))
         return 3
 

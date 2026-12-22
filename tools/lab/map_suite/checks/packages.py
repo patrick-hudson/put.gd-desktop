@@ -4,7 +4,8 @@ import time
 
 from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, install_file, installed, manager, package_files,
                                      packaged, ready_to_use, refresh, start, verify, with_companion)
-from tools.lab.map_suite.guest import guest_check
+from tools.lab.map_suite.guest import ROOT, guest_check
+from tools.lab.map_suite.suite import BASE
 
 # --- A. identity
 
@@ -317,3 +318,144 @@ def package_manager_view(g):
     g.frame('updates')
     g.keep('versions', dict(offered=offered, installed=installed(g), status=status))
     return 'The repository, the package manager and Settings all have %s.' % g.version
+
+
+# --- M1. from October 2026
+
+OCTOBER = ('0.1.1-dev.133', 'putgd-0.1.1-dev.133-x86_64.AppImage', 'de047d535ada9016e76772bde7d1bf1ec435244b124eb3f57e2ede6746c1063d')
+ROWS = 10000
+
+
+def lost_thousand(g):
+    """A tenth of the old History is gone before put.gd moves it."""
+    g.ssh('''python3 - <<'RED'
+import os, sqlite3
+with sqlite3.connect(os.path.expanduser('~/.local/share/putgd/putgd/history.sqlite')) as c:
+    c.execute('PRAGMA foreign_keys=ON')
+    c.execute('DELETE FROM history WHERE rowid IN (SELECT rowid FROM history LIMIT 1000)')
+RED''')
+
+
+@guest_check('package.upgrade-schema5', packages=NATIVE, timeout=1500, red=lost_thousand)
+def upgrade_schema5(g):
+    name, file, digest = OCTOBER
+    kept = BASE / 'builds' / 'dev.133' / file
+    if not kept.exists():
+        g.blocked('the October 2026 build is not on this machine')
+    g.put(kept, 'october.AppImage')
+    g.put(ROOT / 'tools/lab/native_acceptance.py')
+    g.expect_lab(g.ssh('chmod 755 "$HOME/map-check/october.AppImage"; sha256sum < "$HOME/map-check/october.AppImage"').split()[0] == digest,
+                 'the October 2026 build is not the known one')
+    used = g.ask('october', timeout=400, program=g.home + '/map-check/october.AppImage', rows=ROWS)
+    before = g.keep('before', g.ask('counted', old=True))
+    g.expect_lab(before['version'] == 5 and before['rows'] == ROWS and before['integrity'] == 'ok', 'the old put.gd left no History to upgrade')
+    g.break_here()
+    install_file(g)
+    with_companion(g)
+    begun = time.monotonic()
+    start(g, arguments=[])
+    ready = time.monotonic() - begun
+    listed = g.ask('call', method='history.list', params={'limit': 100})
+    g.expect(listed['total'] == ROWS, 'History shows %d of %d entries' % (listed['total'], ROWS))
+    settings = g.ask('call', method='settings.get')['document']
+    g.ask('call', method='ui.show', params={'view': 'history'})
+    time.sleep(4)
+    g.frame('history')
+    g.ask('quit')
+    after = g.keep('after', g.ask('counted'))
+    g.expect(after['version'] == 7 and after['integrity'] == 'ok', 'the History file is version %s and %s' % (after['version'], after['integrity']))
+    g.expect(after['rows'] == ROWS and after['ids'] == before['ids'], 'History has %d entries, not the same %d' % (after['rows'], ROWS))
+    g.expect(after['outputs'] == before['outputs'], 'a saved capture changed')
+    g.expect(not after['oldFolders'], "the old folder is still there: " + ', '.join(after['oldFolders']))
+    for column, counts in before['states'].items():
+        g.expect(after['states'].get(column) == counts, 'the number of entries by %s changed' % column.replace('_', ' '))
+    old = before['document']
+    g.expect(settings['actions']['region']['shortcut'] == old['actions']['region']['shortcut'], 'the hotkey for a region changed')
+    g.expect([p['settings']['endpoint'] for p in settings['profiles']] == [p['settings']['endpoint'] for p in old['profiles']],
+             'the destination changed')
+    g.expect(settings['archive']['root'] == old['archive']['root'], 'the folder for captures changed')
+    g.keep('upgrade', dict(old=name, used=used, seconds=round(ready, 1)))
+    return 'All %d entries, their states, the captures and settings of %s are there after the upgrade; it was ready in %.0f s.' % (
+        ROWS, name, ready)
+
+
+# --- O. the desktop's side of capturing
+
+def broken_companion(g):
+    """GNOME can not load the extension; KWin no longer finds put.gd's permission; Cinnamon shows no tray icons."""
+    if 'gnome' in g.desktop:
+        g.root('printf "throw new Error();\\n" > /usr/share/gnome-shell/extensions/putgd@put.gd/extension.js')
+    elif 'kde' in g.desktop:
+        g.root("sed -i '/^X-KDE-DBUS-Restricted-Interfaces/d' /usr/share/applications/putgd.desktop /usr/share/applications/putgd-record.desktop")
+        g.ssh('kbuildsycoca6 >/dev/null 2>&1; true')
+
+
+@guest_check('package.companion', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland'),
+             timeout=1500, red=broken_companion)
+def companion(g):
+    return (gnome_extension if 'gnome' in g.desktop else kwin_permission)(g)
+
+
+UUID = 'putgd@put.gd'
+
+
+def region(g):
+    return g.ask('call', method='capabilities')['recording']['regionSelection']
+
+
+def gnome_extension(g):
+    seen = {}
+    loaded = g.ssh('gnome-extensions info %s 2>/dev/null | sed -n "s/^ *Version: //p"' % UUID).strip()
+    install_file(g)
+    start(g)
+    if loaded:      # the image's shell still runs an old extension, as after an update
+        seen['outdated'] = region(g)
+        error = seen['outdated'].get('error') or {}
+        g.expect(error.get('code') == 'helper_outdated' and error['details']['loaded'] < error['details']['packaged']
+                 and 'Log out' in error['message'], 'an extension from before the update is not named as outdated')
+        seen['outdated-capture'] = g.ask('try_capture')
+        g.expect(seen['outdated-capture']['state'] == 'completed', 'a capture failed while the old extension was loaded')
+    g.ask('quit')
+    g.break_here()
+    g.reboot()
+    start(g)
+    seen['ready'] = region(g)
+    seen['capture'] = g.ask('try_capture')
+    g.expect(seen['capture']['state'] == 'completed', 'after a new login a capture failed: %s' % seen['capture']['code'])
+    g.expect(seen['ready'].get('available') is True, 'after a new login the extension is not ready: %s' % (seen['ready'].get('error') or {}).get('code'))
+    g.frame('ready')
+    g.ssh('gnome-extensions disable ' + UUID)
+    time.sleep(3)
+    seen['off'] = g.ask('try_capture')
+    g.expect(seen['off']['state'] != 'completed' and 'extension' in (seen['off']['message'] or ''),
+             'with the extension switched off put.gd does not say what is missing')
+    g.ssh('gnome-extensions enable ' + UUID)
+    time.sleep(5)
+    seen['on'] = g.ask('try_capture')
+    g.expect(seen['on']['state'] == 'completed', 'after switching the extension on again a capture failed: %s' % seen['on']['code'])
+    g.ask('quit')
+    remove(g)
+    g.reboot()
+    g.expect(UUID not in g.ssh('gnome-extensions list').split(), 'the extension is still there after a removal and a new login')
+    g.keep('extension', seen)
+    return 'The extension loaded at the next login, captures work, switching it off is explained, and a removal takes it away.'
+
+
+def kwin_permission(g):
+    install_file(g)
+    g.break_here()
+    g.reboot()
+    start(g)
+    seen = dict(capture=g.ask('try_capture'))
+    g.expect(seen['capture']['state'] == 'completed', 'a capture failed: %s' % seen['capture']['code'])
+    seen['recording'] = g.ask('record', timeout=120)
+    g.expect(seen['recording']['state'] == 'reviewing', 'a recording ended %s: %s' % (
+        seen['recording']['state'], (seen['recording']['error'] or {}).get('code')))
+    g.frame('ready')
+    g.ask('quit')
+    remove(g)
+    g.reboot()
+    listed = g.ssh('ls /usr/share/applications | grep -i putgd; kbuildsycoca6 --menutest 2>/dev/null | grep -i putgd; true').strip()
+    g.expect(not listed, "put.gd's menu entries are still there after a removal")
+    g.keep('permission', seen)
+    return 'Captures and a recording worked with no question, and a removal took the permission away.'

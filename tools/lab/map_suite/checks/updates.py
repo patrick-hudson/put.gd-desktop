@@ -5,7 +5,7 @@ import time
 import urllib.request
 
 from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, checksums, image, install_file, installed, manager, packaged, program,
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, add_repository, binaries, checksums, image, install_file, installed, manager, packaged, program,
                                      ready_to_use, refresh, start, with_companion)
 from tools.lab.map_suite.checks.lifecycle import EVERY, full, idle
 from tools.lab.map_suite.checks.packages import lost_row, remove, repository_upgrade, same_state
@@ -563,3 +563,125 @@ def cleanup(g):
     g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:4]))
     g.expect(g.ask('files') == mine, 'the removal changed the settings or History')
     return 'After the update from %s and a removal, nothing of put.gd is left but the settings and History.' % old[1:]
+
+
+# --- the AppImage's own way to the other channel
+
+def switch(g, other, tag):
+    """Ask for OTHER, whose newest build is TAG, and restart into it; what put.gd said."""
+    g.ask('patch', change={'preferences': {'updates': {'channel': other}}})
+    status = g.ask('call', method='update.check')
+    found = status['result']
+    g.expect(status['channel'] == other, 'Settings still follows %s' % status['channel'])
+    if tag and found['tag'] != tag:
+        g.blocked('the update server offers %s, not the build under test' % found['latest'])
+    older = bool((status['install'].get('switch') or {}).get('older'))
+    before = image(g)
+    said = {'status': status, 'older': older}
+    if older:
+        reply = g.ask('refusal', channel=other)
+        g.expect(reply and reply['code'] == 'update_switch_older', 'the switch went to an older build without asking')
+        g.expect(image(g) == before, 'the refused switch changed the file')
+        said['refused'] = reply
+    done = said['install'] = g.ask('install_update', timeout=1000, channel=other, **({'allowOlder': True} if older else {}))
+    if not g.broken:
+        g.break_here()
+    g.expect(done['state'] == 'installed', 'the switch failed: %s' % (done.get('error') or {}).get('code'))
+    now = image(g)
+    g.expect(now[0] == found['asset']['sha256'], 'the file is not the published AppImage of ' + other)
+    g.expect(now[1:] == before[1:], 'the switch changed the mode or owner of the file')
+    started = g.ask('restart_update')
+    g.expect(started['build']['version'] == found['latest'], 'after the switch put.gd says it is %s' % started['build']['version'])
+    after = g.ask('call', method='update.status')
+    g.expect(after['channel'] == other, 'after the switch Settings follows ' + after['channel'])
+    return said
+
+
+@guest_check('update.appimage-channel', packages=APPIMAGE, timeout=2400, red=old_file_back)
+def appimage_channel(g):
+    other = 'nightly' if g.channel == 'stable' else 'stable'
+    ready_to_use(g)
+    start(g)
+    data = g.ask('seed', timeout=180, capture=False)
+    there = switch(g, other, None)
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    time.sleep(3)
+    g.frame('switched')
+    back = switch(g, g.channel, g.tag)
+    now = g.ask('state', timeout=120)
+    g.expect(now['total'] == data['total'] and now['history'] == data['history'], 'the switches changed History')
+    g.keep('switches', dict(there=there, back=back))
+    return 'It went from %s to %s %s and back, asked before an older build, and kept History.' % (
+        g.version, other, there['status']['result']['latest'])
+
+
+# --- the desktop's own programs
+
+# desktop -> (program that lists updates, program that finds software), as "Open software updates" and the menu start them
+CENTRES = {
+    'ubuntu-gnome-wayland': ('update-manager', None),
+    'fedora-gnome-wayland': ('gnome-software --mode=updates', 'gnome-software --search=put.gd'),
+    'fedora-budgie-wayland': ('gnome-software --mode=updates', 'gnome-software --search=put.gd'),
+    'kubuntu-kde-wayland': ('plasma-discover --mode update', 'plasma-discover --search putgd'),
+    'mint-cinnamon-x11': ('mintupdate', 'mintinstall search putgd'),
+}
+
+
+def seen_in(g, command, words, seconds=120):
+    """Open COMMAND in the desktop session and wait until its window shows one of WORDS; everything it shows then."""
+    g.ask('open', command=command)
+    end = time.monotonic() + seconds
+    while True:
+        shown = g.ask('shown', program=command.split()[0])
+        if any(word in text for text in shown for word in words) or time.monotonic() > end:
+            return shown
+        time.sleep(4)
+
+
+@guest_check('update.desktop-updater', packages=NATIVE, desktops=tuple(CENTRES), timeout=1800, red=no_repository)
+def desktop_updater(g):
+    old = g.earlier(g.channel)
+    install_file(g, old)
+    offer = refresh(g)
+    if offer != packaged(g.tag):
+        g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
+    g.break_here()
+    g.ask('packagekit', timeout=400, action='refresh')
+    command = CENTRES[g.desktop][0]
+    shown = seen_in(g, command, ('put.gd', 'putgd'))
+    g.frame('updater')
+    g.keep('shown', shown)
+    g.expect(any('put.gd' in t or 'putgd' in t for t in shown), "the desktop's updater does not list put.gd")
+    listed = g.ask('packagekit', timeout=400, action='updates')
+    g.expect(any(p['name'] == 'putgd' and p['version'].startswith(packaged(g.tag)) for p in listed),
+             'the back end of the updater does not have ' + g.version)
+    g.root('XDG_RUNTIME_DIR= python3 %s/map-check/in_guest.py packagekit %s' % (g.home, shlex.quote('{"action": "update"}')), 900)
+    g.expect(installed(g) == packaged(g.tag), 'after the update the package manager has %s' % installed(g))
+    started = start(g)
+    g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
+    g.keep('update', dict(old=old, updater=command.split()[0], listed=[p for p in listed if p['name'] == 'putgd']))
+    return 'The updater of this desktop lists put.gd %s, and its back end installs only that over %s.' % (g.version, old[1:])
+
+
+@guest_check('update.discovery', packages=NATIVE, desktops=tuple(d for d, c in CENTRES.items() if c[1]), timeout=1800, red=no_repository)
+def discovery(g):
+    before = g.ask('left')
+    add_repository(g)
+    offer = refresh(g)
+    if offer != packaged(g.tag):
+        g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
+    g.break_here()
+    g.ask('packagekit', timeout=400, action='refresh')
+    shown = seen_in(g, CENTRES[g.desktop][1], ('put.gd', 'Putgd'))
+    time.sleep(5)
+    g.frame('found')
+    g.keep('shown', shown)
+    g.expect(any(re.search(r'put\.gd|Putgd', t) and 'search' not in t.lower() for t in shown), 'the software centre does not find put.gd')
+    g.root('XDG_RUNTIME_DIR= python3 %s/map-check/in_guest.py packagekit %s' % (g.home, shlex.quote('{"action": "install"}')), 900)
+    g.expect(installed(g) == packaged(g.tag), 'the installation left %s' % installed(g))
+    binaries(g, g.artifact())
+    remove(g)
+    left = sorted(set(g.ask('left')) - set(before))
+    g.keep('left', left)
+    g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:4]))
+    return 'Its software centre finds put.gd, the back end installs %s, and a removal leaves nothing.' % g.version
