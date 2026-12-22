@@ -505,7 +505,7 @@ class ReceiptRow:
     at: Optional[str] = None
     cause: Optional[str] = None           # why it did not pass: outcome (seen wrong), driver, blocked, cleanup or shell
     reason: Optional[str] = None          # that failure alone, without the run's other notes
-    proved: Optional[str] = None          # the last thing a passing recipe expected and saw
+    proved: Optional[str] = None          # what a passing recipe expected and saw, in order
 
     def to_json(self) -> dict:
         data = dataclasses.asdict(self)

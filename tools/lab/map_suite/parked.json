@@ -1,1 +1,4 @@
-[]
+[
+ {"recipe": "events.*", "modes": ["physical"], "reason": "the check changes the system it runs on, so it only starts in a virtual machine"},
+ {"recipe": "links.*", "modes": ["physical"], "reason": "the check opens a real browser, so it only starts in a virtual machine"}
+]

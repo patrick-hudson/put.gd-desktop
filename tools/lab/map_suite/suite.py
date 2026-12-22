@@ -32,7 +32,6 @@ import re
 import shlex
 import shutil
 import signal
-import socket
 import stat
 import subprocess
 import sys
@@ -46,7 +45,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import results  # noqa: E402
+from tools.lab.map_suite import guard, results  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, utc  # noqa: E402
 
 REPOSITORY = 'putgd/put.gd-desktop'
@@ -54,8 +53,7 @@ HOME = Path.home().resolve()
 BASE = HOME / 'work/map-suite'
 VNC_PORTS = {'f44': 5901}                    # docs/lab/remote-builders.md; 5900 everywhere else
 APPIMAGE = 'x86_64.AppImage'
-DISK_FLOOR, RAM_FLOOR = 30 << 30, 4 << 30    # what must stay free on a builder
-TIER1 = dt.time(12, 15)                      # every builder's desktop belongs to the nightly run from here
+NEEDS = dict(need_disk_gib=1, need_ram_gib=2, max_output_gib=1)   # of one recipe; guard.py keeps the rest free
 SETUP_SECONDS = 180                          # a recipe's own limit covers neither its session's start nor its end
 PARKED = Path(__file__).with_name('parked.json')
 COVERAGE = ROOT / 'tools/lab/surface_map/coverage'
@@ -120,31 +118,31 @@ def send_catalog(tag, host):
     print('%s: %s' % (host, target))
 
 
-def private_pyqt6():
-    """The driver's clipboard keeper needs PyQt6, which an image-based desktop (Aurora) doesn't ship.
-
-    Fedora's own package for this Qt is unpacked beside the suite; the system stays as it is.
-    """
-    if subprocess.run(['python3', '-c', 'import PyQt6.QtGui'], capture_output=True).returncode == 0:
-        return None
-    root = BASE / 'pyqt6'
+def borrowed(name, packages):
+    """Fedora's own packages, signature checked, unpacked beside the suite: an image-based desktop (Aurora)
+    lacks tools the driver needs, and the system stays as it is."""
+    root = BASE / 'borrowed' / name
     if not root.exists():
-        fresh = root.with_name('pyqt6.' + uuid.uuid4().hex[:8])
+        fresh = root.with_name(name + '.' + uuid.uuid4().hex[:8])
         fresh.mkdir(parents=True)
         try:
-            subprocess.run(['dnf', 'download', '-q', '--arch', 'x86_64', 'python3-pyqt6-base', 'python3-pyqt6-sip'],
+            subprocess.run(['dnf', 'download', '-q', '--arch', 'x86_64', *packages],
                            cwd=fresh, check=True, capture_output=True, timeout=300)
             for package in fresh.glob('*.rpm'):
                 subprocess.run(['rpm', '-K', package.name], cwd=fresh, check=True, capture_output=True)
                 subprocess.run(['sh', '-c', 'rpm2cpio "$1" | cpio -idm --quiet', 'sh', package.name], cwd=fresh, check=True)
         except (OSError, subprocess.SubprocessError) as error:
-            raise CouldntRun('python3-pyqt6 is missing and could not be fetched') from error
+            raise CouldntRun('%s is missing here and could not be fetched' % ' and '.join(packages)) from error
         fresh.rename(root)
-    return next(root.glob('usr/lib64/python3*/site-packages'))
+    return root
+
+
+def found(code):
+    return subprocess.run(['/usr/bin/python3', '-c', code], capture_output=True).returncode == 0
 
 
 def programs(tag, asset, package):
-    """A PATH folder with this build's putgd-launcher and putgd-cli (and a python3 that finds PyQt6)."""
+    """A PATH folder with this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
     folder = BASE / 'builds' / tag / (asset + '.bin')
     folder.mkdir(exist_ok=True)
     image = folder / 'image/squashfs-root'
@@ -156,8 +154,21 @@ def programs(tag, asset, package):
     shims = {name: body.format(name=package.name)
              .replace('$HOME/putgd-lab/appimage/squashfs-root', str(image))
              .replace('$HOME/' + package.name, str(package)) for name, body in lab.APPIMAGE_SHIMS.items()}
-    if modules := private_pyqt6():
-        shims['python3'] = '#!/bin/bash\nexport PYTHONPATH=%s\nexec -a python3 /usr/bin/python3 "$@"\n' % shlex.quote(str(modules))
+    lent = {}
+    if not found('import PyQt6.QtGui'):                   # the clipboard keeper
+        lent['PYTHONPATH'] = next(borrowed('pyqt6', ['python3-pyqt6-base', 'python3-pyqt6-sip']).glob('usr/lib64/python3*/site-packages'))
+    if not found("import gi; gi.require_version('Gst', '1.0'); from gi.repository import Gst; Gst.init(None); "
+                 "raise SystemExit(not Gst.ElementFactory.find('gtksink'))"):   # the moving picture that is recorded
+        lent['GST_PLUGIN_PATH'] = borrowed('gtksink', ['gstreamer1-plugins-good-gtk']) / 'usr/lib64/gstreamer-1.0'
+    if lent:   # the app itself never sees these
+        for name in lab.APPIMAGE_SHIMS:
+            shims[name] = shims[name].replace('#!/bin/sh\n', '#!/bin/sh\nunset %s\n' % ' '.join(lent), 1)
+        shims['python3'] = '#!/bin/bash\n%sexec -a python3 /usr/bin/python3 "$@"\n' % ''.join(
+            'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items())
+    if not shutil.which('gnome-keyring-daemon'):   # the synthetic destinations' own Secret Service
+        root = shlex.quote(str(borrowed('keyring', ['gnome-keyring', 'gcr3-base'])))
+        shims['gnome-keyring-daemon'] = ('#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib64 exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
+                                         % (root, root))
     for name, body in shims.items():
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)
@@ -219,6 +230,7 @@ class Lock:
         reply = self.ask('acquire', owner='map-suite', purpose=self.purpose, minutes=desktop_lock.MAX_MINUTES)
         if not reply['ok']:
             raise CouldntRun('the desktop is in use: ' + reply['message'])
+        os.environ[desktop_lock.SESSION_VARIABLE] = self.session   # so the guard knows whose desktop it is
         threading.Thread(target=self.renew, daemon=True).start()
         return self
 
@@ -235,21 +247,6 @@ class Lock:
         if not reply['ok']:
             left = [i['kind'] + ' ' + i['id'] for i in reply.get('check', {}).get('left', [])]
             print('desktop lock kept: %s %s' % (reply['message'], left), file=sys.stderr)
-
-
-def room():
-    """Why this machine has no room for another recipe now, or None."""
-    if shutil.disk_usage(BASE).free < DISK_FLOOR:
-        return 'less than 30 GiB of disk is free'
-    memory = re.search(r'MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text())
-    if int(memory[1]) << 10 < RAM_FLOOR:
-        return 'less than 4 GiB of memory is available'
-
-
-def before_tier1(seconds):
-    now = dt.datetime.now(dt.timezone.utc)
-    until = dt.datetime.combine(now.date(), TIER1, dt.timezone.utc)
-    return not now < until < now + dt.timedelta(seconds=seconds)
 
 
 def path_units():
@@ -388,7 +385,7 @@ def finished(recipe, result, reason, **more):
                 reason=reason, at=utc(), **more)
 
 
-def attempt(run, recipe, tools, lock):
+def attempt(run, recipe, tools, lock, job):
     """Run one recipe in its own process and private session; always returns a result."""
     plan, name = run.plan, recipe['name']
     out = run.folder / 'recipes' / (name + ('-red' if plan['red'] else ''))
@@ -398,28 +395,15 @@ def attempt(run, recipe, tools, lock):
     started = time.time()
     try:
         with run.session() as root:
-            command = ['nice', '-n', '5', 'python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
+            command = ['python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
                        '--host', plan['host'], '--placement', 'native', '--host-profile', str(run.folder / 'host.json'),
                        '--lock-session', lock.session, '--bin-dir', str(tools), '--package', plan['package'],
                        '--destination', 'local', '--recipes', name, '--catalog', plan['catalog'],
                        '--build', plan['commit'], '--session-root', str(root), '--out', str(out),
                        '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
             with open(str(out) + '.log', 'ab') as log:
-                process = subprocess.Popen(command + (['--red'] if plan['red'] else []), cwd=ROOT, stdin=subprocess.DEVNULL,
-                                           stdout=log, stderr=log, start_new_session=True,
-                                           env=dict(os.environ, PATH='%s:%s' % (tools, os.environ['PATH'])))
-                try:
-                    process.wait(recipe['timeout'] + SETUP_SECONDS)
-                except subprocess.TimeoutExpired:
-                    raise CouldntRun('the check did not finish in time and was stopped') from None
-                finally:
-                    for sig in (signal.SIGTERM, signal.SIGKILL):
-                        if process.poll() is None:
-                            os.killpg(process.pid, sig)
-                            try:
-                                process.wait(60)
-                            except subprocess.TimeoutExpired:
-                                pass
+                job.run(command + (['--red'] if plan['red'] else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
+                        stderr=log, env=dict(os.environ, PATH='%s:%s' % (tools, os.environ['PATH'])))
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
         result, reason = COULDNT_RUN, str(error)
@@ -446,13 +430,16 @@ def execute(run):
             if not plan['parked']:
                 left = [r for r in left if not parked(r['name'], plan['desktop'], plan['mode'])]
             for number, recipe in enumerate(left, 1):
-                problem = lock.lost or room()
-                if not problem and not before_tier1(recipe['timeout'] + 2 * SETUP_SECONDS):
-                    problem = 'the nightly run needs this desktop'
-                if problem:
+                result, problem = None, lock.lost
+                try:
+                    if not problem:
+                        with guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS, output=run.folder, **NEEDS) as job:
+                            result = attempt(run, recipe, tools, lock, job)
+                except CouldntRun as error:
+                    problem = str(error)
+                if result is None:
                     print('stopped with %d recipes left: %s' % (len(left) - number + 1, problem), flush=True)
                     return 75
-                result = attempt(run, recipe, tools, lock)
                 run.add(result)
                 print('%3d/%d %-11s %4ds %s%s' % (number, len(left), result['result'], result['seconds'], recipe['name'],
                                                   ': ' + result['reason'] if result['reason'] else ''), flush=True)
@@ -470,18 +457,6 @@ def execute(run):
     return 0
 
 
-def this_host():
-    """Which builder this is, by the address its lock is known under."""
-    for name, (address, _) in desktop_lock.HOSTS.items():
-        with socket.socket() as probe:
-            try:
-                probe.bind((address, 0))
-                return name
-            except OSError:
-                continue
-    raise SystemExit('the suite runs only on the lab machines')
-
-
 def plan_run(args):
     package, commit = published(args.tag, APPIMAGE)
     recipes = choose(args.recipes, args.desktop, args.missing_since)
@@ -489,7 +464,7 @@ def plan_run(args):
         recipes = [r for r in recipes if r.red]
     if not recipes:
         raise CouldntRun('nothing to run')
-    return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='physical', host=this_host(), package='appimage',
+    return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='physical', host=guard.machine(), package='appimage',
                 asset=APPIMAGE, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
                 parked=args.parked, started=utc(), recipes=[dict(name=r.name, interactions=r.interactions, checks=r.checks,
                                              timeout=r.timeout) for r in recipes])
@@ -522,14 +497,17 @@ def main(argv=None):
         return 0
 
     def terminated(*_):
-        raise CouldntRun('the run was stopped')
+        raise KeyboardInterrupt   # unlike CouldntRun it is no result: the recipe runs again on --resume
     signal.signal(signal.SIGTERM, terminated)
-    this_host()
+    guard.machine()
     BASE.mkdir(parents=True, exist_ok=True)
     try:
         run = Run(args.resume) if args.resume else Run.create(plan_run(args))
         print(run.folder, flush=True)
         return execute(run)
+    except KeyboardInterrupt:
+        print('stopped; carry on with --resume')
+        return 75
     except CouldntRun as error:
         print(json.dumps({'result': COULDNT_RUN, 'reason': str(error)}))
         return 75
