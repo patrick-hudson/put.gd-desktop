@@ -357,6 +357,11 @@ def order(build):
     return [int(n) for n in re.findall('[0-9]+', build)]
 
 
+def state(row):
+    """What the page says of a result. `shownOn` is the only desktop where the test of this pass was shown to catch the fault."""
+    return 'elsewhere' if row['result'] == 'passed' and 'shownOn' in row else row['result']
+
+
 def rank(row):
     """Of two results for one place, the one with the higher rank counts. A result without a proof never takes the place of a proven
     pass, also of one that waits for a look at a newer failure, nor of a confirmed failure, and a try that couldn't run takes no

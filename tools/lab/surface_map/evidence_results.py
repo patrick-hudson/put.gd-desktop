@@ -13,11 +13,11 @@ A record is records/DATE-map-results-ID/, with a README.md and one or more NAME.
 are data: nothing of the evidence repository is run or checked out. A file that breaks the format,
 is too large or holds private text is left out with a warning, and so is a single result that names
 a check, control or desktop this version of the map doesn't have. A result that proven.py wouldn't let out
-today is shown apart, as one without a kept proof. The page says which commit of the evidence repository it shows.
+today isn't on the map until it has run again. The page says which commit of the evidence repository it shows.
 
 A pass was judged when it was published. It stays, with its build and date, until it is DAYS old, or a newer pass or a confirmed failure
-on its build or a newer one, of the same check in the same place, replaces it. Such a failure that nobody has explained yet takes it out
-of the numbers, and it says so (current). A pass also ends when the check is gone, or no longer says that it shows the action (still_claimed), or
+on its build or a newer one, of the same check in the same place, replaces it. Such a failure that nobody has explained yet takes it
+off the map, and the build says so (current). A pass also ends when the check is gone, or no longer says that it shows the action (still_claimed), or
 when the check turns out to be wrong (voided.json, see proven.py).
 """
 import argparse
