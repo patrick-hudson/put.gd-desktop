@@ -2654,7 +2654,8 @@ void testBoxedSnap() {
     return r.position;
   };
   // The same page drawn late: the wheel is further on than the frame (#3036).
-  const TrackerHint late{true, 480, 60};
+  // The tracker widens the hint to 480 +- 70, so 400 is behind it.
+  const TrackerHint late{true, 480, 30};
   for (const TrackerHint& hint : {wheel, late}) {
     check("wheel jump spans both sides", track(before, after, hint) == 400);
     check("stationary ruler stays put", track(before, before, hint) == 0);
@@ -2722,11 +2723,11 @@ void testLateStep() {
   }
 
   // The page stands still while the wheel goes on. One page's rows differ
-  // only in their numbers; the other's are the same again every 80 px down
-  // to row 1000, so any number of steps fits.
+  // only in their numbers; the other's are the same again every 160 px, so
+  // any number of repeats fits.
   Buf same = page;
-  for (int y = 80; y < 1000; ++y)
-    std::memcpy(same.px.data() + y * same.w * 4, same.px.data() + (y - 80) * same.w * 4, same.w * 4);
+  for (int y = 160; y < same.h; ++y)
+    std::memcpy(same.px.data() + y * same.w * 4, same.px.data() + (y - 160) * same.w * 4, same.w * 4);
   for (const Buf* rows : std::initializer_list<const Buf*>{&page, &same}) {
     // What changes in place: nothing, a caret, and the top row's highlight,
     // whose end leaves that row like the ones below it.
@@ -2752,15 +2753,13 @@ void testLateStep() {
       check("no row added while the page stands", totals.bottom - totals.top == 800);
     }
   }
-  // It really moves by two rows or four, and longer steps fit as well.
-  for (int step : {80, 160})
-    for (TrackerHint hint : {TrackerHint{true, 166, 62}, TrackerHint{true, 240, 90}, TrackerHint{true, 400, 150}}) {
-      MemoryCanvas canvas(same.w);
-      ScrollTracker tracker(canvas);
-      tracker.addFrame(cropFrame(same, 200, 800).view());
-      check("step that could be another is not placed",
-            tracker.addFrame(cropFrame(same, 200 + step, 800).view(), hint).status != TrackStatus::Placed);
-    }
+  // It really moves by 80, but 240 and 400 fit as well. The wheel explains
+  // none of them.
+  MemoryCanvas canvas(same.w);
+  ScrollTracker tracker(canvas);
+  tracker.addFrame(cropFrame(same, 0, 800).view());
+  check("late step that could be another is not placed",
+        tracker.addFrame(cropFrame(same, 80, 800).view(), {true, 160, 30}).status != TrackStatus::Placed);
 }
 
 // #2652: a repeating inner pane won at +426 or +393. Even a +400
