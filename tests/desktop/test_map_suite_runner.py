@@ -438,7 +438,8 @@ class Sweep(unittest.TestCase):
             (folder / 'run/run.json').write_text('{}')
             environment = dict(os.environ, PATH='%s:%s' % (tool.parent, os.environ['PATH']))
             with mock.patch.dict(os.environ, environment), mock.patch.multiple(
-                    suite, BASE=folder, clear_clipboard=lambda: None, path_units=set, desktop_environment=lambda: (environment, None)):
+                    suite, BASE=folder, READER_KEPT=folder / 'kept.json', clear_clipboard=lambda: None, path_units=set,
+                    desktop_environment=lambda: (environment, None)):
                 for crashes in (False, True):
                     run = suite.Run(folder / 'run')
                     session = run.session()
@@ -458,7 +459,7 @@ class Sweep(unittest.TestCase):
                 self.assertEqual(reader.read_text(), 'false\n')
                 self.assertTrue((run.folder / 'current.json').exists())
                 run.clear()
-                # One setting can't be put back: the others are, and the next run's clean-up knows what is left.
+                # One setting can't be put back: the others are, and the next run knows what is left, wherever it keeps its files.
                 session = run.session()
                 session.__enter__()
                 reader.write_text('true\n')
@@ -468,14 +469,12 @@ class Sweep(unittest.TestCase):
                     session.__exit__(None, None, None)
                 self.assertEqual([p.read_text() for p in (reader, toolkit)], ['true\n', 'true\n'])
                 reader.chmod(0o600)
-                (folder / 'runs').mkdir()
-                run.folder.rename(folder / 'runs/earlier')
-                seen, plan = [], dict(tag='v1', asset='x', host='k72', desktop='cinnamon-x11')
-                later = suite.Run.create(plan)
-                with mock.patch.multiple(suite, programs=lambda *_: ('tools', {}), Lock=mock.MagicMock(),
-                                         tidy_desktop=lambda: seen.append(reader.read_text())), suite.this_desktop(later, 'package', 0):
-                    self.assertEqual(seen, ['false\n'])
-                self.assertEqual(list((folder / 'runs').glob('*/current.json')), [])
+                with mock.patch.object(suite, 'BASE', folder / 'round'):
+                    with suite.Run.create({'desktop': 'x'}).session():
+                        self.assertEqual(reader.read_text(), 'false\n')
+                        reader.write_text('true\n')
+                self.assertEqual(reader.read_text(), 'false\n')
+                self.assertFalse((folder / 'kept.json').exists())
 
     def test_the_clean_up_gives_the_desktop_back_only_when_its_run_is_gone(self):
         gone = subprocess.Popen(['true'])
@@ -486,6 +485,7 @@ class Sweep(unittest.TestCase):
             for owner, error, released in ((alive, None, False), ([gone.pid, '1'], None, True), ([gone.pid, '1'], CouldntRun('x'), True)):
                 suite.nightly.save(Path(folder) / 'current.json', {'root': '/nowhere', 'units': [], 'owner': owner})
                 with (mock.patch.object(suite, 'Lock') as lock, mock.patch.object(suite, 'sweep', side_effect=error),
+                      mock.patch.object(suite, 'put_reader_back'),
                       contextlib.nullcontext() if error is None else self.assertRaises(CouldntRun)):
                     suite.main(['clear', folder])
                 self.assertEqual(lock.return_value.release.called, released)
