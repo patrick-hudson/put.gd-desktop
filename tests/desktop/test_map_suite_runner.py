@@ -102,7 +102,7 @@ class Batch(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name).resolve()
         recipes = [dict(name=name, interactions=[], checks=[], timeout=1) for name in ('a.one', 'a.two', 'a.three', 'a.four')]
-        plan = dict(tag='v1', commit=COMMIT, desktop='aurora-kde-wayland', mode='physical', host='aurora', package='appimage',
+        plan = dict(tag='v1', commit=COMMIT, desktop='aurora-kde-wayland', mode='physical', host='aurora-amd', package='appimage',
                     asset='x', red=False, parked=False, recipes=recipes)
         with mock.patch.object(suite, 'BASE', self.base):
             self.run_ = suite.Run.create(plan)
@@ -222,6 +222,7 @@ class Driver(unittest.TestCase):
         context.red, context.broken = red, False
         context.recipe = types.SimpleNamespace(name='a.one', red=action)
         context.notes = []
+        context.evidence = types.SimpleNamespace(redactor=types.SimpleNamespace(exception=str))
         context.note = context.notes.append
         return context
 
