@@ -459,6 +459,20 @@ private slots:
   }
   QVERIFY2(refused.isEmpty(),qPrintable(refused.join(", ")));
  }
+ // #2951: a screen reader calls a button that opens and closes something a button, not a check box that isn't checked.
+ void helpAndDisclosuresAreButtonsThatExpand(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  QAccessible::setActive(true);const auto restore=qScopeGuard([]{QAccessible::setActive(false);});
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  for(const auto& [name,title]:{std::pair{"uploadClipboardBehaviorHelp","Help for After uploading"},{"desktopSupportDetailsToggle","Desktop support details"},{"advancedSettings","Advanced connection settings"}}){
+   auto* button=window.findChild<QToolButton*>(name);QVERIFY2(button,name);auto* spoken=QAccessible::queryAccessibleInterface(button);QVERIFY2(spoken,name);
+   QCOMPARE(spoken->role(),QAccessible::Button);QCOMPARE(spoken->text(QAccessible::Name),QString(title));
+   for(const bool open:{true,false}){
+    spoken->actionInterface()->doAction(QAccessibleActionInterface::pressAction());PUTGD_TRY_COMPARE(button->isChecked(),open);
+    const auto state=spoken->state();QVERIFY(state.expandable&&!state.checkable&&!state.checked);QCOMPARE(bool(state.expanded),open);QCOMPARE(bool(state.collapsed),!open);
+   }
+  }
+ }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){
   QTemporaryDir dir;ProviderRegistry providers;auto provider=std::make_shared<test::OpaqueProvider>();providers.add("opaque",provider);

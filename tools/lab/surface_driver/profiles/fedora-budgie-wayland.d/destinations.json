@@ -92,7 +92,7 @@
     },
     "advancedSettings": {
       "name": "Advanced connection settings",
-      "role": "check box"
+      "role": "push button"
     },
     "customEndpoint": {
       "name": "Use a custom endpoint",
@@ -136,7 +136,7 @@
     },
     "s3AclModeHelp": {
       "name": "Help for Upload access request",
-      "role": "check box"
+      "role": "push button"
     },
     "destinationStatus": {
       "name": "Destination status",
@@ -195,7 +195,7 @@
       },
       "advancedSettings": {
         "name": "Advanced connection settings",
-        "role": "check box"
+        "role": "push button"
       },
       "customEndpoint": {
         "name": "Use a custom endpoint",
@@ -239,7 +239,7 @@
       },
       "s3AclModeHelp": {
         "name": "Help for Upload access request",
-        "role": "check box"
+        "role": "push button"
       },
       "destinationStatus": {
         "name": "Destination status",

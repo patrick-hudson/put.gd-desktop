@@ -22,6 +22,8 @@
 #include <QScreen>
 #include <QGuiApplication>
 #include <QLabel>
+#include <QLibraryInfo>
+#include <QVersionNumber>
 #include <QLineEdit>
 #include <QMainWindow>
 #include <QMenu>
@@ -2666,8 +2668,60 @@ void transparentView(QAbstractScrollArea* view) {
     view->setFrameShape(QFrame::NoFrame);
 }
 
-void disclosure(QToolButton* button) {
+namespace {
+// Qt reports every checkable button as a check box. One that opens and closes something is a button
+// that is expanded or collapsed (#2951).
+class AccessibleExpander final : public QAccessibleWidget {
+public:
+    explicit AccessibleExpander(QToolButton* button) : QAccessibleWidget(button, QAccessible::Button) {}
+    QString text(QAccessible::Text type) const override {
+        const auto text = QAccessibleWidget::text(type);
+        return type == QAccessible::Name && text.isEmpty() ? button()->text() : text;
+    }
+    QAccessible::State state() const override {
+        auto state = QAccessibleWidget::state();
+        state.expandable = true;
+        state.expanded = button()->isChecked();
+        state.collapsed = !button()->isChecked();
+        return state;
+    }
+    QStringList actionNames() const override {
+        auto actions = QAccessibleWidget::actionNames();
+        if (button()->isEnabled()) actions.prepend(QAccessibleActionInterface::pressAction());
+        return actions;
+    }
+    void doAction(const QString& action) override {
+        if (action == QAccessibleActionInterface::pressAction()) button()->animateClick();
+        else QAccessibleWidget::doAction(action);
+    }
+private:
+    QToolButton* button() const { return static_cast<QToolButton*>(widget()); }
+};
+void makeExpander(QToolButton* button) {
+    static const bool factory = [] {
+        QAccessible::installFactory([](const QString&, QObject* object) -> QAccessibleInterface* {
+            auto* button = qobject_cast<QToolButton*>(object);
+            return button && button->property("uiExpander").toBool() ? new AccessibleExpander(button) : nullptr;
+        });
+        return true;
+    }();
+    Q_UNUSED(factory);
     button->setCheckable(true);
+    button->setProperty("uiExpander", true);
+    // A name set earlier can have made Qt keep its own interface for this button.
+    if (QAccessible::isActive())
+        if (auto* kept = QAccessible::queryAccessibleInterface(button); kept && !dynamic_cast<AccessibleExpander*>(kept))
+            QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(kept));
+    QObject::connect(button, &QToolButton::toggled, button, [button] {
+        QAccessible::State changed;
+        changed.expanded = true;
+        QAccessibleStateChangeEvent event(button, changed);
+        QAccessible::updateAccessibility(&event);
+    });
+}
+}
+void disclosure(QToolButton* button) {
+    makeExpander(button);
     button->setProperty("uiDisclosure", true);
     button->setProperty("uiFlush", true);
     button->setProperty("visualRole", "quiet");
@@ -2676,7 +2730,9 @@ void disclosure(QToolButton* button) {
     button->setFocusPolicy(Qt::StrongFocus);
     const auto sync = [button] {
         button->setIcon(chromeIcon(button->isChecked() ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right")));
-        button->setAccessibleDescription(button->isChecked() ? putgd::strings::ui::ui::expanded() : putgd::strings::ui::ui::collapsed());
+        // Before 6.12 Qt doesn't tell a screen reader that a button was expanded, but it does tell it about this.
+        if (QLibraryInfo::version() < QVersionNumber(6, 12))
+            button->setAccessibleDescription(button->isChecked() ? putgd::strings::ui::ui::expanded() : putgd::strings::ui::ui::collapsed());
     };
     sync();
     QObject::connect(button, &QToolButton::toggled, button, sync);
@@ -3320,6 +3376,7 @@ QToolButton* helpButton(const QString& title,const QString& description,QWidget*
  auto* button=new QToolButton(parent);button->setObjectName(control->objectName()+"Help");button->setProperty("settingHelpFor",control->objectName());button->setProperty("visualRole","quiet");button->setCheckable(true);button->setIcon(icon("info"));button->setProperty("uiIconBase",QSize(14,14));button->setIconSize(QSize(Ui::scaled(14),Ui::scaled(14)));
  // A quiet 14 px help glyph inside its 24 px pointer target.
  button->setFixedSize(Ui::scaled(24),Ui::scaled(24));button->setFocusPolicy(Qt::StrongFocus);button->setAccessibleName(putgd::strings::ui::ui::help_for(title));button->setAccessibleDescription(description);button->setToolTip(description);
+ makeExpander(button);
  QObject::connect(button,&QToolButton::toggled,button,[button,control,description](bool open){
   auto* note=button->property("inlineHelp").value<QLabel*>();
   if(!note){note=new FollowsWidth<QLabel>(description);note->setObjectName(control->objectName()+"HelpText");note->setTextFormat(Qt::PlainText);note->setWordWrap(true);note->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);role(note,"muted");bool placed=false;for(auto* row=control->parentWidget();row&&!placed;row=row->parentWidget())if(row->property("inlineHelpRow").toBool()){qobject_cast<QVBoxLayout*>(row->layout())->addWidget(note);placed=true;}
