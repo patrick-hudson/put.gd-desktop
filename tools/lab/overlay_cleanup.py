@@ -513,6 +513,38 @@ def _check_processes(run, disk, *, lock_process=None):
         _lock_alive(lock_process, disk)
 
 
+def follow_moved_golden(run, golden):
+    """Point a stopped Linux run's own overlay to its golden's new place; cleanup then checks the run as always.
+
+    Only where the recorded golden is gone and GOLDEN, in a work/lab-images folder, is that very image. Nothing is deleted.
+    """
+    with lifecycle_lock():
+        run, golden = _no_symlinks(run), _no_symlinks(golden)
+        disk, info = run / 'disk.qcow2', _read_json(run / 'state.json')
+        if (run.parent != ROOT / 'work/lab-runs' or info.get('schemaVersion') != 1 or info.get('overlay') != str(disk)
+                or not isinstance(info.get('golden'), str)):
+            raise CleanupError('Only a direct Linux run of this checkout can follow its golden')
+        if os.path.lexists(info['golden']):
+            raise CleanupError('The recorded golden is still there')
+        if len(golden.parents) < 2 or not golden.is_relative_to(_images_root(golden.parents[1])):
+            raise CleanupError('The golden must be work/lab-images/NAME/FILE')
+        _regular(golden)
+        _regular(disk)
+        if _sha256(golden) != info.get('golden_sha256'):
+            raise CleanupError('The moved image differs from the recorded golden')
+        _check_processes(run, disk)   # no lock of our own: it needs the old image. rebase takes the disk's write lock itself
+        done = subprocess.run(['qemu-img', 'rebase', '-u', '-f', 'qcow2', '-F', 'qcow2', '-b', str(golden), str(disk)],
+                              capture_output=True, text=True, timeout=CHAIN_INSPECTION_TIMEOUT)
+        if done.returncode:
+            raise CleanupError('qemu-img did not change the overlay; it still names the old golden')
+        named = _chain(disk)[1:]
+        if named != [golden]:
+            raise CleanupError('The overlay now names %s, not the moved golden alone; the run still records the old one'
+                               % (', '.join(map(str, named)) or 'no image'))
+        _save(run / 'state.json', dict(info, golden=str(golden), goldenMovedFrom=info['golden']))
+        return {'run': str(run), 'golden': str(golden), 'movedFrom': info['golden']}
+
+
 def cleanup(run, *, evidence_manifest=None, dry_run=False, images_root=None):
     """Retire exactly one stopped, unreferenced overlay, retaining durable evidence."""
     try:
