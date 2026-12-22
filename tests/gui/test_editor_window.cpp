@@ -3,6 +3,7 @@
 #include "ui/SensitivePrompt.h"
 #include "core/PaddleModel.h"
 #include "ui/FileDialog.h"
+#include "ui/ScreenFit.h"
 #include "ui/Theme.h"
 #include "ui/BlurRadius.h"
 #include "editor/EditorCommands.h"
@@ -103,6 +104,12 @@ private slots:
   QVERIFY2(code.isEmpty(),qPrintable(message));
   QCOMPARE(doc.shapes().last().color,QColor(Qt::white));
   QCOMPARE(doc.shapes().last().width,7);
+ }
+ // #3042: sized on a large screen and shown on a 1280x720 one at 150%, the editor and its Upload button stay on it.
+ void fitsTheScreenItOpensOn(){
+  Ui::setScreenRoomOverride({829,432});const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1180,820);window.show();QCOMPARE(window.size(),QSize(829,432));
+  auto* upload=window.findChild<QPushButton*>("editorUpload");QVERIFY(upload);PUTGD_TRY_VERIFY(window.rect().contains(QRect(upload->mapTo(&window,QPoint()),upload->size())));
  }
  // #2117: the wheel over a toolbar control changes nothing: not its value, and not the canvas
  // beside it, which pans and zooms only under the pointer.

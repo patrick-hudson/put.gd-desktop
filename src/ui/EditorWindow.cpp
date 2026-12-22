@@ -6,6 +6,7 @@
 #include "core/DestinationRules.h"
 #include "FileDialog.h"
 #include "Theme.h"
+#include "ScreenFit.h"
 #include "Ui.h"
 #include "BlurRadius.h"
 #include "QuickRedactRunner.h"
@@ -485,7 +486,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  connect(chooser_,&FileDialog::stateChanged,this,[this]{if(auto* dialog=chooser_->fallbackDialog())dialog->setDefaultSuffix("png");});
  connect(cancel_,&QPushButton::clicked,this,&EditorWindow::requestCancel);
 
- resize(initialSize(doc_.size(),screen()?screen()->availableGeometry().size():QSize(1280,800)));
+ resize(initialSize(doc_.size(),screen()?screen()->availableGeometry().size():QSize(1280,800)));Ui::fitToScreen(this);
  selectTool(Tool::Redact);
 }
 

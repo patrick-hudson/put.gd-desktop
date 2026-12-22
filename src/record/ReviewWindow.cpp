@@ -16,6 +16,7 @@
 #include "ui/FileDialog.h"
 #include "ui/Fonts.h"
 #include "ui/Theme.h"
+#include "ui/ScreenFit.h"
 #include "ui/Ui.h"
 #include <QAbstractSpinBox>
 #include <QAccessible>
@@ -2298,6 +2299,7 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     setEdit({});
     timeline_->setFocus();
     resize(defaultSize().boundedTo(availableReviewSize()));
+    Ui::fitToScreen(this);
     refreshFold();
 }
 ReviewWindow::~ReviewWindow() {
@@ -2310,8 +2312,7 @@ ReviewWindow::~ReviewWindow() {
 QSize ReviewWindow::defaultSize() { return {1440, 900}; }
 QSize ReviewWindow::availableReviewSize() const {
     if (!options_.availableSize.isEmpty()) return options_.availableSize;
-    const auto* display = screen() ? screen() : QGuiApplication::primaryScreen();
-    return display ? display->availableGeometry().size() - QSize(24, 48) : QSize(1342, 720);
+    return Ui::screenRoom(this);
 }
 QSize ReviewWindow::minimumSizeHint() const {
     if (!footer_ || !layout()) return QWidget::minimumSizeHint();
