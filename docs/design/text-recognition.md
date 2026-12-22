@@ -1856,6 +1856,11 @@ other tool active it does not. The user's side is in the
     one (`2026-11-24-21-54-26-123`), nor 14 digits that are a whole date and time, or 17 with its
     milliseconds (`20261124215421`, `20261124215421009`: no card issuer's numbers start 19 or 20)
     (#2076). A card label before it still lets the earlier card check take it (below).
+  - Small type can be read with a digit too many (`6011 00009 9013 9424`, #3028). A number of up to 17 digits
+    is a card when it has two equal digits side by side, and without one of them it is grouped as a card is
+    printed, passes the card check and starts as a payment card does (3 to 6, or 22 to 27). All of it is
+    covered, also with wide, even gaps between its groups. A row of years or round numbers
+    (`2000 2500 3000 35000`) is none.
   - A counted row is no card or phone number:
     - three groups or more of up to nine digits, stepping up or down by the same one or multiple
       of five, all of them, or four in a row (calendar days after a week number, `2023 2024 2025
