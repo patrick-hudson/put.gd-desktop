@@ -4,6 +4,10 @@ import shlex
 import time
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
+from .breaks import write_clipboard
+
+
+SEARCH = -12    # wheel notches between two looks for a control: well under one screenful of the page
 
 
 def controls(ctx, query, pid):
@@ -112,13 +116,15 @@ def native_viewport(ctx, control, geometry, attempt):
             roles = {'QPushButton': 'push button', 'QLineEdit': 'text',
                      'QSpinBox': 'spin button', 'QComboBox': 'combo box',
                      'QToolButton': 'push button'}
+            if classes == {'QToolButton'} and not any(c.get('checkable') for c in candidates):
+                roles = {}   # one that opens nothing can have another role
             if len(classes) == 1 and next(iter(classes)) in roles:
                 query['role'] = roles[next(iter(classes))]
     rows = ctx.accessible(query)
     if len(rows) > 1:
         ctx.blocked('Native Settings viewport target is ambiguous: ' + control, issue=856)
     if not rows or not rows[0].get('rect'):
-        return 40 if attempt == 0 else -3
+        return 60 if attempt == 0 else SEARCH
     row = rows[0]
     if row.get('enabled') is False:
         ctx.blocked('Native Settings control is disabled; input withheld: ' + control, issue=681)
@@ -156,7 +162,7 @@ def click(ctx, control, *, after_window=None):
         # Qt omits fully clipped controls and the native guard refuses partly
         # clipped rectangles. Scroll the page, then resolve the control again;
         # never reuse a refused rectangle or relax compositor ownership.
-        for attempt in range(12):
+        for attempt in range(20):
             try:
                 if ctx.profile.get('session') == 'wayland' and not control.startswith('settingsSection'):
                     geometry = live_geometry(ctx)
@@ -174,7 +180,7 @@ def click(ctx, control, *, after_window=None):
                     raise
                 geometry = live_geometry(ctx)
                 ctx.note('Searching the native Settings page for ' + control)
-                native_wheel(ctx, geometry, 40 if attempt == 0 else -3)
+                native_wheel(ctx, geometry, 60 if attempt == 0 else SEARCH)
         ctx.blocked('Settings control remains clipped or absent after bounded wheel search: ' + control, issue=856)
     query = options.get('live_controls', {}).get(control)
     if not query:
@@ -216,6 +222,9 @@ def click(ctx, control, *, after_window=None):
                    geometry['y'] + geometry['height'] // 2,
                    3 if y < upper else -3)
     else:
+        # So that the next reader sees what the button is called there.
+        shown = controls(ctx, {'name': '*', 'role': '*button*'}, owner['pid'])
+        ctx.note('buttons of this window: ' + json.dumps([[row.get('name'), row.get('role'), row.get('rect')] for row in shown][:60]))
         ctx.blocked('Settings live control could not be brought into the viewport: ' + control)
     # The right end of a keycap contains its independent Clear button.
     point = (round(x + width / 3), round(y + height / 2))
@@ -261,7 +270,8 @@ def field_click(ctx, control):
     for _ in range(12):
         click(ctx, control)
         geometry = live_geometry(ctx)
-        query = {'owned': True, 'pid': geometry['pid']}
+        # Only what is on the open page: a field with the focus is visible, and the hidden pages hold thousands of controls.
+        query = {'owned': True, 'pid': geometry['pid'], 'visible': True}
         rows = ctx.accessible({**query, 'states': {'focused': True}})
         if any(row.get('objectName') == control or
                control in (row.get('accessibleId') or '').split('.') for row in rows):
@@ -295,3 +305,18 @@ def collapse(ctx, control):
     if expanded():
         click(ctx, control)
         ctx.wait(lambda: not expanded(), 'Settings disclosure collapses: ' + control)
+
+
+def enter_text(ctx, text):
+    """Type short text and paste long text such as a folder, as a person would.
+
+    Every typed letter waits for its own input checks, close to a second on a physical desktop.
+    """
+    writer = ctx.profile.get('settings', {}).get('clipboard_write_command')
+    if len(text) <= 20 or not writer:
+        ctx.type_text(text)
+        return
+    write_clipboard(ctx, text)
+    ctx.wait(lambda: ctx.clipboard_matches(text), 'the clipboard holds the text to paste')
+    # On X11 the clipboard's new owner can clear the selection, so select again right before the paste.
+    ctx.keys('Ctrl+A', 'Ctrl+V')
