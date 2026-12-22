@@ -29,7 +29,8 @@ class FakeGuest(guest.Guest):
 
 def attempt(tmp_path, run, red=None, broken=False, needs=None):
     check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], code='x@1')
-    return guest.attempt(FakeGuest(tmp_path), check, broken)
+    g = FakeGuest(tmp_path)
+    return guest.every_break(g, check) if broken else guest.attempt(g, check)
 
 
 def looked(g):
@@ -48,6 +49,24 @@ def test_a_pass_needs_evidence(tmp_path):
     (tmp_path / 'other').mkdir()
     done = attempt(tmp_path / 'other', lambda g: 'Fine.')
     assert (done['result'], done['reason']) == (COULDNT_RUN, 'it left no evidence')
+
+
+def test_every_deliberate_failure_must_be_noticed(tmp_path):
+    def two_things(g):
+        g.keep('seen', {})
+        g.wrong = g.other = False
+        g.break_here(spoil)
+        g.expect(not g.wrong, 'the version is wrong')
+        g.break_here(other)
+        return 'It has the version.'
+
+    def other(g):
+        g.other = True
+    done = attempt(tmp_path, two_things, (spoil, other), broken=True)
+    assert done['result'] == PASSED and [b['result'] for b in done['breaks']] == [FAILED, PASSED]
+    (tmp_path / 'again').mkdir()
+    done = attempt(tmp_path / 'again', two_things, (spoil, spoil), broken=True)
+    assert (done['result'], done['reason']) == (FAILED, 'the version is wrong; the version is wrong')
 
 
 def test_a_red_run_fails_only_after_the_thing_was_broken(tmp_path):
