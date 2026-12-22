@@ -311,8 +311,11 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels){
  const auto apart=[&](int a,int b){
   const auto& left=panels[panels[a].left()<=panels[b].left()?a:b];const auto& right=panels[panels[a].left()<=panels[b].left()?b:a];
   const int from=std::max(left.top(),right.top()),to=std::min(left.bottom(),right.bottom());
-  for(int m=0;m<panels.size();++m)
-   if(rows[m].size()>=2&&panels[m].left()>left.right()&&panels[m].right()<right.left()&&panels[m].top()<=to&&panels[m].bottom()>=from&&!shareRows(m,a)&&!shareRows(m,b))return true;
+  for(int m=0;m<panels.size();++m){
+   // By their middles: a bar across the top of the page can make neighbours overlap by their margins.
+   if(panels[m].left()<=left.center().x()||panels[m].right()>=right.center().x()||shareRows(m,a)||shareRows(m,b))continue;
+   if(std::count_if(rows[m].cbegin(),rows[m].cend(),[&](const Row& r){return r.top<=to&&r.bottom>=from;})>=2)return true;
+  }
   return false;
  };
  for(int a=0;a<panels.size();++a)for(int b=a+1;b<panels.size();++b){

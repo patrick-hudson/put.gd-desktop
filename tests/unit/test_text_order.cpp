@@ -3,6 +3,7 @@
 #include "editor/QuickRedact.h"
 #include "editor/TextLayer.h"
 #include "ocr/RecognitionBackend.h"
+#include "ocr/Words.h"
 #include <QFontMetrics>
 #include <QImage>
 #include <QPainter>
@@ -98,6 +99,10 @@ private slots:
   for(int i=0;i<40;++i){middle.append(QStringLiteral("the article between the two lists has its own line %1").arg(i));cells.append({600,35+i*43,middle.last()});}
   std::stable_sort(cells.begin(),cells.end(),[](const Cell& a,const Cell& b){return a.y<b.y;});
   auto lines=read({2000,2000},cells,true).result.text.split('\n');lines.removeAll(QString());
+  QCOMPARE(lines,left+middle+right);
+  // The same when a bar across the top makes the panels overlap by their margins.
+  RowEngine backend(cells,QFontMetrics(font()));
+  lines=copiedText(inPanelOrder(backend.recognize({}).recognition,{QRect(40,0,360,1850),QRect(390,0,1290,1850),QRect(1670,0,300,1850)})).split('\n');lines.removeAll(QString());
   QCOMPARE(lines,left+middle+right);
  }
  void otherPagesAreCopiedAsBefore_data() {
