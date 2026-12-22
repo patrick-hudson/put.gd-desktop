@@ -271,6 +271,13 @@ private slots:
   QTest::newRow("a phone in pairs is a phone")<<"Tel 06 12 34 56 78 | Tel 06 12 13 14 78 | Tel +33 6 12 13 14 78 | Tel 06 42 43 44 36 | Tel 06 12 13 14 08"<<all<<QStringList{"phone: 06 12 34 56 78","phone: 06 12 13 14 78","phone: +33 6 12 13 14 78","phone: 06 42 43 44 36","phone: 06 12 13 14 08"};
   QTest::newRow("year headers are no card or phone")<<"2023 2024 2025 2026"<<all<<QStringList{};
   QTest::newRow("axis ticks are no phone")<<"0 20 40 60 80 100"<<all<<QStringList{};
+  // #3028: the engine reads a digit twice.
+  QTest::newRow("a card with a digit read twice")<<"on the card 6011 00009 9013 9424. The door"<<all<<QStringList{"card: 6011 00009 9013 9424."};
+  QTest::newRow("a digit read twice in the first or the last group")<<"66011 0009 9013 9424 | 6011-0009-9013-94224"<<QStringList{"card"}<<QStringList{"card: 66011 0009 9013 9424","card: 6011-0009-9013-94224"};
+  QTest::newRow("a digit too many that is no double, or no card without it")<<"6011 00049 9013 9424 | 6011 00009 9013 9425 | 6011 0009 9013 9424 99"<<QStringList{"card"}<<QStringList{};
+  QTest::newRow("rows of round numbers and years are no card with a digit read twice")<<"2023 20244 2025 2026 | 2000 2500 3000 35000 | 3000 3100 3200 33000 | 1000 2100 4200 45000"<<QStringList{"card"}<<QStringList{};
+  QTest::newRow("a digit read twice in a card of 15 digits")<<"3782 8222463 10005"<<QStringList{"card"}<<QStringList{"card: 3782 8222463 10005"};
+  QTest::newRow("a digit read twice in a labelled card")<<"Card: 6011 00009 9013 9424"<<QStringList{"card"}<<QStringList{"card: 6011 00009 9013 9424"};
   QTest::newRow("all zeros is no card")<<"0000 0000 0000 0000"<<QStringList{"card"}<<QStringList{};
   QTest::newRow("a screenshot name is no card or phone")<<"Screenshot From 2026-11-22 14-03-57.png"<<all<<QStringList{};
   // #2076: put.gd's own capture names, as its History window and QR dialog show them, and a date with
@@ -1480,6 +1487,11 @@ private slots:
   QCOMPARE(found(row({{"12",60},{"4111",8},{"1111",8},{"1111",8},{"1111",8}}),QStringList{"card"}),QStringList{"card: 4111 1111 1111 1111"});
   // A card with one wider gap (a box a little off) is still a card (Sol on #1957).
   QCOMPARE(found(row({{"4111",8},{"1111",24},{"1111",8},{"1111",8}}),QStringList{"card"}),QStringList{"card: 4111 1111 1111 1111"});
+  // #3028: so is one with a digit read twice, but not the cells of a table.
+  QCOMPARE(found(row({{"6011",40},{"00009",40},{"9013",40},{"9424",8}}),QStringList{"card"}),QStringList{"card: 6011 00009 9013 9424"});
+  QCOMPARE(found(row({{"6011",8},{"00009",24},{"9013",8},{"9424",8}}),QStringList{"card"}),QStringList{"card: 6011 00009 9013 9424"});
+  QCOMPARE(found(row({{"6011",8},{"00009",120},{"9013",8},{"9424",8}}),QStringList{"card"}),QStringList{});
+  QCOMPARE(found(row({{"3000",40},{"3100",40},{"3200",40},{"33000",8}}),QStringList{"card"}),QStringList{});
   // The values of a free row sit in columns under free's header, each an unbroken count; the same row
   // without the header is a pane beside a phone column (Sol on #1957), and its numbers stay phones.
   {auto mem=row({{"Mem:",40},{"16303428",40},{"8123456",40},{"1234567",8}});

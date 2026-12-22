@@ -3128,6 +3128,20 @@ bool cardNumber(const QString& m) {QString d;for(const auto c:m)if(c.isDigit())d
 // the card kind's own check leaves it out: a card label still takes it (cardValid), and the key rule's
 // card check (otherMatch) keeps the plain test.
 bool upsTracking(const QString& m) {QString d;for(const auto c:m)if(c.isDigit())d+=c;return d.size()==18&&d.startsWith(QLatin1String("12"));}
+// #3028: small type can read a digit twice (6011 00009 9013 9424). A number grouped as a card, but with a digit too many
+// that is the same as the one beside it, is one when the number without it is a card's. It has to start as a payment card
+// does (3 to 6, or 22 to 27), and rows of round numbers or years (2000 2500 3000 35000) are none.
+bool cardWithADigitTwice(const QString& m) {
+ // At most 16 digits and three separators without it: a digit twice in a tail (5744 7621 6827 5217 66) makes no card.
+ if(m.size()>20)return false;
+ static const QRegularExpression issued(QStringLiteral("^(?:[3-6]|2[2-7])"));
+ for(qsizetype i=1;i<m.size();++i){
+  if(!m.at(i).isDigit()||m.at(i)!=m.at(i-1))continue;
+  const auto once=m.first(i)+m.sliced(i+1);
+  if(cardShaped(once)&&cardNumber(once)&&issued.match(once).hasMatch()&&!countedRow(once))return true;
+ }
+ return false;
+}
 // 0: as read; 1: digits; 2: hex; 3: email.
 const QList<Rule>& rules() {
  static const QList<Rule> list{
@@ -3140,7 +3154,7 @@ const QList<Rule>& rules() {
   // #1939: a card number is grouped as a card is printed and is no counted row, except after a card
   // label (findOrdered). A diff's sign may start its word before three digits or more
   // (-5493-9997-9808-2174, -411 11111 1111 1111, {+4111...); a country code (+82 10-...) starts none.
-  {"card",QRegularExpression(R"((?:(?<![\d-])|(?<=(?<![^\s{])[-+])(?=\d{3}))(?<!\d\.)\d(?:[ -]?\d){12,18}(?!\d))"),[](const QString& m){return cardNumber(m)&&cardGrouping(m)&&!countedRow(m)&&!timestamp(m)&&!compactTimestamp(m)&&!upsTracking(m);},1},
+  {"card",QRegularExpression(R"((?:(?<![\d-])|(?<=(?<![^\s{])[-+])(?=\d{3}))(?<!\d\.)\d(?:[ -]?\d){12,18}(?!\d))"),[](const QString& m){return ((cardNumber(m)&&cardGrouping(m))||cardWithADigitTwice(m))&&!countedRow(m)&&!timestamp(m)&&!compactTimestamp(m)&&!upsTracking(m);},1},
   // #1939: a package version shaped as an address is none: after an epoch (1:8.17.4.28) or before a
   // release (8.17.4.28-3.fc45, 2.11.7.54-1ubuntu2). A range (10.0.0.1-10.0.0.255) stays. Each
   // lookbehind has a fixed length: Qt 6.4's PCRE2 rejects variable-length ones.
@@ -4190,7 +4204,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     // The pass across columns takes only a number grouped as a card is printed whose gaps are even, or
     // no wider than four characters (a box a little off). A looser grouping across columns is a table.
     if(spaced){
-     if(!cardShaped(joined.text.mid(start,length))||words.size()<2)continue;
+     if((!cardShaped(joined.text.mid(start,length))&&!cardWithADigitTwice(joined.text.mid(start,length)))||words.size()<2)continue;
      int widest=0,narrowest=INT_MAX;double glyph=0;
      for(const int w:std::as_const(words))glyph=qMax(glyph,double(candidates.at(w).rect.width())/qMax<qsizetype>(1,numbers.at(w).size()));
      for(qsizetype i=1;i<words.size();++i){const auto& a=candidates.at(words.at(i-1)).rect;const auto& b=candidates.at(words.at(i)).rect;const int gap=qMax(0,b.left()-a.right());widest=qMax(widest,gap);narrowest=qMin(narrowest,gap);}
