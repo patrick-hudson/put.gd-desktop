@@ -160,8 +160,9 @@ class Context:
     def click_at(self, x: int, y: int, button: str = 'left', head: Optional[int] = None) -> None:
         raise NotImplementedError
 
-    def drag(self, start: tuple, end: tuple, button: str = 'left', steps: int = 12, head: Optional[int] = None, *, require_resize: bool = False, cancel: Optional[str] = None) -> None:
-        """require_resize binds a new Mutter resize-begin signal to the target or blocks. CANCEL is a key, or
+    def drag(self, start: tuple, end: tuple, button: str = 'left', steps: int = 12, head: Optional[int] = None, *, require_resize: bool = False, cancel: Optional[str] = None,
+             through: tuple = ()) -> None:
+        """THROUGH are points that the pointer passes on its way, STEPS moves to each. require_resize binds a new Mutter resize-begin signal to the target or blocks. CANCEL is a key, or
         'right' for the right button, pressed at END while the button is still down."""
         raise NotImplementedError
 
@@ -220,8 +221,8 @@ class Context:
     def windows(self, query: Optional[dict] = None) -> list[dict]:
         """Read-only visible window inventory, private family by default; [] means absent.
 
-        X11 title is a regex; include_hidden includes minimized windows.
-        Wayland uses accessible() filters. Window states
+        title is a regex on both; include_hidden includes minimized windows.
+        Without a title, Wayland uses accessible() filters. Window states
         include minimized/maximized on X11 and the AT-SPI state map on Wayland.
         """
         raise NotImplementedError
@@ -436,7 +437,7 @@ class Context:
           keyboard_grab_verified=False explicitly withholds any native grab
           claim; callers must obtain that witness from their input backend.
         * shortcut-settings-recorder: start(action), cancel(), status(),
-          recording_status(), no_operation_baseline() through real controls and
+          recording(), no_operation_baseline() through real controls and
           the actual native shortcut channel. shortcut-keyboard-layout(layout)
           changes/restores an owned X11 map exactly; Wayland blocks without its
           native input-source controller. No lock/unlock or ended-session

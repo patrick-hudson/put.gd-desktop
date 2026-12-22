@@ -24,6 +24,9 @@
     }
   },
   "windows": {
+    "trayEditChooser": {
+      "title": "^Edit an image file"
+    },
     "trayFixture": {
       "title": "^putgd synthetic fixture$",
       "accessible": {

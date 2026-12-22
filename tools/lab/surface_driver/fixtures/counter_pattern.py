@@ -4,6 +4,9 @@ The staged copy keeps cover_player.py's name and its check that the compositor r
 window on the named output, so a lock's release check still recognises one left behind. Only the
 video is replaced: a GTK drawing of a 16-bit counter that advances 120 times a second, over a
 moving board and a flat bright panel for covers. ``freeze`` holds the picture and its counter.
+Every mouse button and key that reaches this window is a line in its log, so a recipe can tell what
+lies on it or lets a press through.
+``began`` in its first words is the monotonic time of number 0: what is on screen at a moment can be told from the clock.
 """
 from pathlib import Path
 
@@ -16,7 +19,7 @@ class Counted:
 
     def __init__(self, stack, emit):
         import time
-        from gi.repository import Gtk
+        from gi.repository import Gdk, Gtk
         self.clock, self.began, self.held = time.monotonic, time.monotonic(), None
         area = Gtk.DrawingArea()
         area.set_size_request(640, 320)
@@ -27,7 +30,11 @@ class Counted:
         stack.add_named(area, 'media')
         area.show()
         stack.set_visible_child_name('media')
-        emit(ok=True, state='playing', media='counter')
+        window = stack.get_toplevel()
+        window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK)
+        for event in ('button-press-event', 'key-press-event'):
+            window.connect(event, lambda *_: emit(ok=True, state='pressed') or True)
+        emit(ok=True, state='playing', media='counter', began=self.began)
 
     def set_state(self, _state):
         pass
