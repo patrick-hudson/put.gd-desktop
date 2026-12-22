@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Run the two-monitor and Hyprland checks in a disposable guest, on the builder that has its image.
+
+  hold NAME --profile gnome-wayland --golden IMAGE.qcow2 --known-hosts FILE --desktop ubuntu-gnome-wayland
+            --package deb --artifact FILE.deb [--heads 2 --layout 1280x800+0+0,1024x768+1280+0]
+  run NAME 'monitors.capture_monitor monitors.menus' [--red] --catalog DIR --build COMMIT
+
+`hold` starts the guest under the map suite's guard, types a key of this run's own into a terminal of the
+golden (which accepts no key that a builder may hold), installs the published build and prepares the desktop.
+The guest stays until `out/NAME/STOP` appears or its hours are over. `run` adds one result folder for every
+recipe, which map_suite/results.py reads. Both work under --root (default ~/work/map-suite/multi-output).
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import threading
+import time
+import uuid
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPOSITORY))
+from tools.lab import lab, nightly_desktop_guest  # noqa: E402
+from tools.lab.map_suite import guard  # noqa: E402
+
+TWO = '1280x800+0+0,1024x768+1280+0'
+CODES = {' ': 'spc', '-': 'minus', '=': 'equal', '/': 'slash', '.': 'dot', ';': 'semicolon', "'": 'apostrophe', '\\': 'backslash', '\n': 'ret'}
+SHIFTED = {'_': 'minus', '+': 'equal', '>': 'dot', '<': 'comma', '"': 'apostrophe', '~': 'grave_accent', '|': 'backslash', ':': 'semicolon',
+           '&': '7', '$': '4', '(': '9', ')': '0'}
+
+
+def say(text):
+    print(time.strftime('%H:%M:%SZ', time.gmtime()), text, flush=True)
+
+
+def type_text(run, text):
+    with lab.QMP(run / 'qmp.sock', timeout=60) as qmp:
+        for letter in text:
+            keys = (['shift', letter.lower()] if letter.isupper() else ['shift', SHIFTED[letter]] if letter in SHIFTED
+                    else [CODES.get(letter, letter)])
+            chord(qmp, keys)
+
+
+def chord(qmp, keys):
+    for down in (True, False):
+        qmp.execute('input-send-event', {'events': [{'type': 'key', 'data': {'down': down, 'key': {'type': 'qcode', 'data': key}}}
+                                                    for key in (keys if down else keys[::-1])]})
+        time.sleep(.012)
+
+
+def type_key(run, public, terminal, done):
+    """Until the guest answers over SSH, add PUBLIC to its user's keys in a terminal, as at its keyboard."""
+    command = "printf '\\n%s\\n' >> ~/.ssh/authorized_keys; sync" % public
+    while not done.is_set() and not (run / 'qmp.sock').exists():
+        time.sleep(.5)
+    done.wait(50)
+    while not done.is_set():
+        try:
+            with lab.QMP(run / 'qmp.sock') as qmp:
+                chord(qmp, ['alt', 'f2'] if terminal == 'run' else ['meta_l', 'ret'] if terminal == 'super-return' else ['ctrl', 'alt', 't'])
+            time.sleep(4)
+            type_text(run, 'sh -c "' + command.replace('\\n', '\\\\n') + '"\n' if terminal == 'run' else command + '; exit\n')
+        except Exception as error:  # noqa: BLE001 - the guest may still be starting; the launch has its own deadline
+            say('typing the key: ' + repr(error))
+        done.wait(25)
+
+
+def install(run, args, out):
+    if args.package == 'rpm':
+        nightly_desktop_guest.install_rpm(run, args.artifact, out)
+        return
+    with (out / 'install.log').open('w') as log:
+        subprocess.run([sys.executable, 'tools/lab/lab.py', 'install', '--run', str(run), '--appimage' if args.package == 'appimage' else '--deb',
+                        str(args.artifact)], cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT, timeout=1600, check=True)
+
+
+def prepare(run, args, out):
+    row = {'desktop': args.desktop, 'package': args.package, 'profile': args.profile}
+    if args.package == 'deb':
+        row['probePackageManager'] = 'deb'
+    nightly_desktop_guest.hold_package_updates(run, out)
+    install(run, args, out)
+    nightly_desktop_guest.prepare(run, row, out)
+    if 'budgie' in args.desktop:
+        # Budgie puts its panel, and with it the tray, on the monitor that appeared first.
+        lab.guest_session(run, 'gsettings set com.solus-project.budgie-panel primary-monitor-list "[\'Virtual-1\']"\n', timeout=15)
+    lab.layout(run, args.layout)
+
+
+def hold(args, run, out):
+    with guard.job('monitors-' + args.name, 25, 6.5, args.hours * 3600, out, 6, guest=True) as job:
+        job.track(run.parent)
+        lab.write_json(out / 'guest.json', {k: getattr(args, k) for k in ('desktop', 'profile', 'package')})
+        key = out / 'boot'
+        if not key.exists():
+            subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-C', 'boot', '-f', str(key)], check=True)
+        pin = next(' '.join(line.split()[1:3]) for line in args.known_hosts.read_text().splitlines() if ' ssh-ed25519 ' in line)
+        (out / 'known_hosts').write_text('[127.0.0.1]:%d %s\n' % (args.ssh_port, pin))
+        done = threading.Event()
+        threading.Thread(target=type_key, daemon=True,
+                         args=(run, ' '.join((out / 'boot.pub').read_text().split()[:2]), args.terminal, done)).start()
+        try:
+            with (out / 'launch.log').open('w') as log:
+                launched = job.run([str(part) for part in (sys.executable, 'tools/lab/lab.py', 'launch', '--profile', args.profile, '--golden', args.golden, '--run', run,
+                                    '--bootstrap-key', key, '--known-hosts', out / 'known_hosts', '--ssh-port', args.ssh_port,
+                                    '--vnc-display', args.vnc_display, '--heads', args.heads, '--layout', args.layout, '--timeout', 300)],
+                                   cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT, timeout=600)
+        finally:
+            done.set()
+        if launched.returncode:
+            raise SystemExit('the guest did not start: ' + (out / 'launch.log').read_text()[-600:])
+        job.register(lab.state(run)['pid'])
+        say('booted')
+        try:
+            prepare(run, args, out)
+            say('READY')
+        except Exception as error:  # noqa: BLE001 - kept for a look; no recipe runs without the profiles prepare() writes last
+            say('SETUP FAILED, the guest stays for a look: ' + repr(error)[-800:])
+        while not (out / 'STOP').exists():
+            job.check()
+            time.sleep(2)
+        lab.reset(run)
+        say('stopped')
+
+
+def check(args, run, out):
+    guest = json.loads((out / 'guest.json').read_text())
+    failed = 0
+    for recipe in args.recipes.split():
+        folder = out / ('%s-%s%s' % (time.strftime('%H%M%S', time.gmtime()), recipe, '-red' if args.red else ''))
+        command = [sys.executable, '-m', 'tools.lab.surface_driver.run', '--desktop', guest['desktop'], '--host', os.uname().nodename,
+                   '--placement', 'guest', '--guest', guest['profile'], '--run', run, '--package', guest['package'], '--destination', 'local',
+                   '--recipes', recipe, '--catalog', args.catalog, '--build', args.build, '--profiles', out / 'profiles',
+                   '--session-root', '/dev/shm/m' + uuid.uuid4().hex[:8], '--out', folder, '--campaign', 'map-suite',
+                   '--coverage', str(folder) + '-coverage.json', *(['--red'] if args.red else [])]
+        with Path(str(folder) + '.log').open('w') as log:
+            subprocess.run(['nice', '-n', '5', *map(str, command)], cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT)
+        try:
+            row = json.loads((folder / 'coverage.json').read_text())['entries'][0]
+        except (OSError, ValueError, LookupError):
+            row = {'functional': 'blocked', 'reason': Path(str(folder) + '.log').read_text()[-400:]}
+        say(' | '.join((row['functional'].upper(), recipe, (row.get('reason') or row.get('proved') or '')[:400])))
+        failed += row['functional'] != ('failed' if args.red else 'passed')
+    return 1 if failed else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--root', type=Path, default=Path.home() / 'work/map-suite/multi-output')
+    commands = parser.add_subparsers(dest='command', required=True)
+    keep = commands.add_parser('hold')
+    keep.add_argument('name')
+    for name in ('profile', 'desktop'):
+        keep.add_argument('--' + name, required=True)
+    for name in ('golden', 'known-hosts', 'artifact'):
+        keep.add_argument('--' + name, type=Path, required=True)
+    keep.add_argument('--package', choices=('deb', 'rpm', 'appimage'), required=True)
+    keep.add_argument('--terminal', choices=('ctrl-alt-t', 'super-return', 'run'), default='ctrl-alt-t', help='how a terminal opens there')
+    keep.add_argument('--ssh-port', type=int, default=22601)
+    keep.add_argument('--vnc-display', type=int, default=41)
+    keep.add_argument('--hours', type=float, default=5)
+    keep.add_argument('--heads', type=int, default=2)
+    keep.add_argument('--layout', default=TWO)
+    run = commands.add_parser('run')
+    run.add_argument('name')
+    run.add_argument('recipes')
+    run.add_argument('--red', action='store_true')
+    run.add_argument('--catalog', type=Path, required=True)
+    run.add_argument('--build', required=True)
+    args = parser.parse_args()
+    out, folder = args.root.absolute() / 'out' / args.name, REPOSITORY / 'work/lab-runs' / args.name
+    out.mkdir(parents=True, exist_ok=True, mode=0o700)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    return hold(args, folder, out) if args.command == 'hold' else check(args, folder, out)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

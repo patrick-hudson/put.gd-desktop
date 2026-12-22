@@ -89,15 +89,16 @@ def pixel_exact(ctx):
             m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-desktop'), wall.expected(whole), 'the desktop', whole)
             ctx.click_drawn(*m.AWAY[1:], 0, lambda image: wall.drawn(image, 0))   # the active window
             # Omarchy holds ordinary notifications back while a window is fullscreen.
-            card = ctx.shell('notify-send -p -u critical "Another app" "This is not part of the window"')['stdout'].strip()
-            covered = lambda image: .002 < wall.difference(image, 0)[1] < .3
-            ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
-            m._show(ctx, 'covered-window')
-            operation = m._started(ctx, lambda: ctx.key_drawn(KEYS['window'], 0, covered))
-            rect = m._rect(wall.monitors[0])
-            m._same(ctx, m._picture(ctx, operation, 'saved-window'), wall.expected(rect), 'the window under a notification', rect)
-            ctx.shell('gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications '
-                      '--method org.freedesktop.Notifications.CloseNotification ' + str(int(card)))
+            ctx.shell('notify-send -u critical "Another app" "This is not part of the window"')
+            try:
+                covered = lambda image: .002 < wall.difference(image, 0)[1] < .3
+                ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
+                m._show(ctx, 'covered-window')
+                operation = m._started(ctx, lambda: ctx.key_drawn(KEYS['window'], 0, covered))
+                rect = m._rect(wall.monitors[0])
+                m._same(ctx, m._picture(ctx, operation, 'saved-window'), wall.expected(rect), 'the window under a notification', rect)
+            finally:
+                _omarchy(ctx, 'omarchy-notification-dismiss "Another app"')
             wall.settle()
 
 
