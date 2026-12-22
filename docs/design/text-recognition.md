@@ -834,10 +834,10 @@ the copied text is made:
   one of them typically holds one or two words a line, such as a size, a date or a name. They stay
   apart when a panel between them has rows of its own, as an article with a list on each side does.
 
-Only the copied text and its line positions follow this order, which is why the change is not made in
-`PaddleEngine`. `words`, `candidates` and codes keep the engine's order, so Quick redact and the check
-before uploading work as before. The editor's Copy text tool builds its text from `words`, so
-selecting text and **Copy all text** there still run across the columns (#3025).
+The copied text, its line positions and its `words` follow this order. The editor's Copy text tool
+selects from `words`, so a selection goes down one column at a time (#3025). `candidates` and codes
+keep the engine's order, which is why the change is not made in `PaddleEngine`: Quick redact and the
+check before uploading work from `candidates`, as before.
 
 A table with wide gaps whose every column holds three or more words a line is still copied column
 by column on such a picture (#3020). The positions of its words don't tell it from text set in columns.
@@ -1228,7 +1228,9 @@ other tool active it does not. The user's side is in the
 - **Redacted text can never be copied.** Besides blacking the pixels, any word box or code
   quadrilateral that touches a Redact mark (sharing an edge counts) is dropped from the result
   before anything is shown, selected, copied or returned. A code that still decodes through its
-  error correction is therefore not reported. Copy all text is rebuilt from what is left.
+  error correction is therefore not reported. **Copy all text** gives the result's own text, as
+  Copy text from region does. When a word was dropped it is rebuilt from the words that are left,
+  without the blank lines between blocks.
 - **Selection.** Like text in a document. A press on a word and a drag to another selects
   every word between them in reading order. Shift+click extends, double-click takes the line,
   Ctrl+A takes everything, Ctrl+C copies while the canvas has focus (a text field keeps its own
