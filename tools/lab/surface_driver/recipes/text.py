@@ -179,13 +179,13 @@ def open_by(ctx, scope, way, action='text'):
     else:
         ctx.view('ui.show', {'view': 'history'})
         if action == 'text':
-            history._click_history_node(ctx, {'name': 'Copy text'})
+            history._click_history_node(ctx, {'name': 'Copy text from region'})
         else:
-            box, _, point = history._window_node(ctx, 'history', {'name': 'Copy text'})
+            box, _, point = history._window_node(ctx, 'history', {'name': 'Copy text from region'})
             ctx.click_at(*point, button='right', head=box.get('head', 0))
-            ctx.wait(lambda: history._nodes(ctx, name='Copy image from region'), 'the Copy text menu shows Copy image from region')
+            ctx.wait(lambda: history._nodes(ctx, name='Copy image from region*'), 'the Copy text menu shows Copy image from region')
             ctx.frame('copy-text-menu')
-            ctx.click_accessible({'owned': True, 'pid': box['pid'], 'name': 'Copy image from region', 'role': 'menu item'})
+            ctx.click_accessible({'owned': True, 'pid': box['pid'], 'name': 'Copy image from region*', 'role': 'menu item'})
 
 
 def click_page(ctx, page, rect):
