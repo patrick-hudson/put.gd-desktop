@@ -20,8 +20,8 @@
 //  - SHARED_SESSION LPT multi-worker rec (1 shared OrtSession, intra_op=1,
 //    DisableMemPattern, use_env_allocators=0, up to 6 physical cores widest-first)
 //    for compact pure-CNN recognizers (<= 5 MiB), with 1xN fallback for larger models
-//  - DBNet bilinear resize (limit_side_len = 768) + pure-C++ CCL with clamped
-//    perimeter min(exposedEdges, 2*(bw+bh)) + unclip + tiling for 24 MP / tall scroll
+//  - DBNet detection at the picture's own size, in overlapping tiles + pure-C++ CCL
+//    with clamped perimeter min(exposedEdges, 2*(bw+bh)) + unclip
 //  - H=48 aspect-preserving resize + ultra-wide chunking + vectorized CTC decode
 //  - Mandatory CTC timestep-to-x sub-line Word & Symbol box slicing + gap splitting.
 namespace putgd::ocr {
@@ -54,17 +54,19 @@ struct PaddleOptions {
  PinnedModelFile expectedLicense;
 
  // DBNet detection parameters (locked from Stage 0).
- int detLimitSideLen = 768;
  float detThreshold = 0.3f;
  float detBoxThreshold = 0.5f;
  float detUnclipRatio = 1.5f;
  int detMinBoxSize = 3;
+ // How far each box is widened on both sides before it is read, in box heights.
+ float detWiden = 2.0f;
  int detMaxBoxes = 4096;
 
- // Safe tiling thresholds for oversized / 24 MP / tall scrolling captures.
- qint64 tileTriggerPixels = 8500000;
- int tileTriggerEdge = 4096;
- int tileMaxSide = 2400;
+ // The largest side, in picture pixels, detection reads in one piece; a larger
+ // picture is read in overlapping tiles. Never scale a large picture down to
+ // fit instead: small text disappears and Quick redact leaves it readable (#2851).
+ // The tile's size bounds detection's memory.
+ int tileMaxSide = 960;
  int tileOverlap = 128;
 
  // SVTR recognition parameters (locked from Stage 0).
@@ -179,12 +181,11 @@ bool loadDictionary(const QString& dictPath,
                     QString& error,
                     qint64 maxBytes = 2ll * 1024 * 1024);
 
-// Compute DBNet resized dimensions (multiples of 32, >= 32; downscales only when
-// max(width, height) > limitSideLen).
-QSize dbNetResizeSize(int width, int height, int limitSideLen);
+// A tile's DBNet input size: its own size, rounded to multiples of 32.
+QSize dbNetInputSize(int width, int height);
 
-// Plan detection tiles (single tile for standard screenshots; overlapping tiles
-// for >8.5 MP, >4096 px edges, or extreme-aspect tall/wide scrolling captures).
+// Plan detection tiles: one for a picture within tileMaxSide, else uniform
+// overlapping tiles.
 QList<PaddleTile> planTiles(int width, int height, const PaddleOptions& options);
 
 // Pure-C++ DBNet probability map post-processing:
@@ -206,6 +207,11 @@ QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes);
 // Strict-weak-ordering reading-order sort (visual rows top-to-bottom, boxes
 // left-to-right within each row).
 void sortReadingOrder(QList<PaddleBox>& boxes);
+
+// Widen boxes sideways by share of their height, since detection can stop short of a
+// line's first or last characters (the dashes of a PEM header, #2851). A side with
+// another box on the same row ends halfway to it, so no text is read twice.
+void widenBoxes(QList<PaddleBox>& boxes, int imageWidth, double share);
 
 // CTC greedy decoder over [timesteps, numClasses] probabilities or raw logits.
 // Handles blank collapse, repeated-token merging, automatic space class mapping
