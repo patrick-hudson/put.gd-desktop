@@ -2015,6 +2015,12 @@ private slots:
    for(const int y:{49,48}){auto next=image;{QPainter t(&next);t.fillRect(62,y,8,2,text);t.fillRect(65,y,2,10,text);}
     QVERIFY(quickRedact::markBoxes(tight,{"email",{1}},next.rect(),next).first().mark.left()>55);}
   }
+  // The same words on a bar that ends right below them, on a page in the text's color.
+  if(ink=="underscore"){
+   auto tight=row;for(auto& word:tight)word.rect.setHeight(16);
+   for(const int end:{48,49,50}){auto bar=image;{QPainter t(&bar);t.fillRect(0,end,320,42,text);for(const int x:{20,72})t.fillRect(x,36,38,2,text);}
+    QVERIFY(quickRedact::markBoxes(tight,{"email",{1}},bar.rect(),bar).first().mark.left()<=20);}
+  }
   // Only an address holds one, and only a word that can be its first part joins.
   QVERIFY(quickRedact::markBoxes(row,{"key",{1}},image.rect(),image).first().mark.left()>55);
   auto label=row;label.first().text="email:";

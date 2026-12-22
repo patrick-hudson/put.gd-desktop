@@ -4401,9 +4401,9 @@ bool underscored(const QImage& image,const QRect& left,const QRect& right) {
  const auto band=image.copy(area).convertToFormat(QImage::Format_ARGB32);
  const int w=band.width(),h=band.height(),centre=middle-area.left(),bottom=qMin(h-1,qMax(left.bottom(),right.bottom())-area.top()),half=(bottom+1+qMax(1,height/4))/2;
  if(bottom<half)return false;
- // The paper is the most common color.
+ // The paper is the most common color in the words' own rows: a bar or a chip can end right below them.
  QHash<QRgb,int> colors;QRgb paper=0;int most=0;
- for(int y=0;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){if(qAlpha(line[x])!=255)return false;if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}}
+ for(int y=0;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){if(qAlpha(line[x])!=255)return false;if(y>bottom)continue;if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}}
  const auto off=[&](QRgb c){return std::array<int,3>{qRed(c)-qRed(paper),qGreen(c)-qGreen(paper),qBlue(c)-qBlue(paper)};};
  const auto size=[](const std::array<int,3>& v){return qMax(std::abs(v[0]),qMax(std::abs(v[1]),std::abs(v[2])));};
  // The text's color is the address's own, at the gap's right: a word before a link has another color. It is the mean of
@@ -4440,10 +4440,10 @@ bool underscored(const QImage& image,const QRect& left,const QRect& right) {
   // Nothing above its middle half, from the top of the small letters down.
   bool clear=true;const int quarter=length/4;
   for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=half/2;clear&&q<y-1;++q)clear=ink(x,q)*4<contrast;
-  // Nor below it: a letter of the next line has its stem there ("T").
+  // Nor below it, up to the end of a bar: a letter of the next line has its stem there ("T").
   const auto level=[&](int row){for(int x=a+quarter;x<=b-quarter;++x)if(!solidAt(x,row))return false;return true;};
   int under=y;while(under<h&&level(under))++under;
-  for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=under;clear&&q<h&&q<=under+empty;++q)clear=!own.at(q*w+x);
+  for(int q=under;clear&&q<h&&q<=under+empty&&filled.at(q)*10<w*9;++q)for(int x=a+quarter;clear&&x<=b-quarter;++x)clear=!own.at(q*w+x);
   if(clear)return true;
  }
  return false;
