@@ -346,7 +346,8 @@ def session_processes(root):
     found = []
     for process in Path('/proc').glob('[0-9]*'):
         try:
-            if process.stat().st_uid == os.getuid() and marks & set((process / 'environ').read_bytes().split(b'\0')):
+            if (process.stat().st_uid == os.getuid() and marks & set((process / 'environ').read_bytes().split(b'\0'))
+                    and not guard.shared(process.name)):
                 found.append(int(process.name))
         except OSError:
             continue

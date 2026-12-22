@@ -3,10 +3,12 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -251,6 +253,26 @@ class Sweep(unittest.TestCase):
                 suite.sweep(mine, before)
             self.assertTrue(other.exists())
             self.assertFalse(mine.exists())
+
+
+    def test_podmans_shared_processes_are_never_stopped(self):
+        """Other people's containers live in them, even when a check happened to start them."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            running = {}
+            for name in ('catatonit', 'conmon', 'podman', 'putgd'):
+                shutil.copy(shutil.which('sleep'), root / name)
+                running[name] = subprocess.Popen([root / name, '60'], env={'XDG_RUNTIME_DIR': '%s/runtime' % root})
+                self.addCleanup(running[name].wait)
+                self.addCleanup(running[name].kill)
+            deadline = time.monotonic() + 5
+            while any(Path('/proc/%d/comm' % p.pid).read_text().strip() != n for n, p in running.items()):
+                self.assertLess(time.monotonic(), deadline)
+            self.assertEqual(suite.session_processes(root), [running['putgd'].pid])
+            table = suite.guard.processes()
+            everyone = [(p.pid, table[p.pid][0]) for p in running.values()]
+            self.assertEqual(suite.guard.stop(lambda: [row for row in everyone if suite.guard.alive(*row)]), [])
+            self.assertEqual({n for n, p in running.items() if p.poll() is None}, {'catatonit', 'conmon', 'podman'})
 
 
 class DesktopEntries(unittest.TestCase):
