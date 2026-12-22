@@ -56,7 +56,10 @@ private:
  void accept();
  bool eventFilter(QObject*,QEvent*) override;
  class Surface;void press(QPointF);void move(QPointF);void release(QPointF);void finish();void dismiss();void surfacePainted(const void*);void acceptKeyboardOnDemand();QSet<const void*> drawn_;bool shown_=false,deferKeyboard_=false,keyboardTaken_=false;QSet<QWindow*> awaitingMapped_;
- int keyboardScreen_=-1;
+ // The monitor the pointer is on when the selector opens, for the hint and for
+ // Enter without a selection. A press or a key that came first already chose one.
+ void pointerEntered(int screen);
+ int keyboardScreen_=-1;bool screenChosen_=false;
  QList<CaptureFrame> frames_;QString outcome_;QList<Surface*> surfaces_;QRectF selection_;QPointF anchor_;bool dragging_=false,finished_=false,clearing_=false,dismissing_=false;QSet<QWindow*> awaitingFrames_;
  bool recording_=false,frozen_=false;
  int hintScreen_=0;
