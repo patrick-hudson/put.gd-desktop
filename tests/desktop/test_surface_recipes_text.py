@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """The comparisons behind the text checks must notice what is wrong. No desktop, no put.gd."""
+import base64
 import contextlib
+import inspect
+import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -41,13 +45,31 @@ class Lane(unittest.TestCase):
 
 
 class Failures(unittest.TestCase):
-    """put.gd is running again whatever stops the check. The fake put.gd dies at the last fault and leaves its socket behind."""
+    """put.gd is running again whatever stops the check, and only the clean-up of the real lane is asked for that. The fake
+    put.gd dies at the last fault and leaves its socket behind."""
     def after(self, stop):
-        now, finalizers = dict(alive=True, socket=True), []
-        ctx, scope = mock.Mock(red=False), mock.Mock(root='/r')
-        ctx.text = types.SimpleNamespace(jobs=0)
+        now, finalizers, files = dict(alive=True, socket=True), [], {}
+        ctx, scope = mock.Mock(red=False, text='before'), mock.Mock(root='/r')
         ctx.target.socket, ctx.target.app_executable = '/s', 'putgd'
-        ctx.shell.side_effect = lambda command, **_: (now.update(socket=False) if command == 'rm -f -- /s' else None) or dict(stdout='/usr/bin/putgd', returncode=0)
+
+        def blocked(reason, **_):
+            raise RecipeBlocked(reason)
+        ctx.blocked.side_effect = blocked
+
+        def shell(command, **_):
+            words = shlex.split(command)
+            if command == 'rm -f -- /s':
+                now.update(socket=False)
+            if words[:2] == ['python3', '-I']:
+                job = json.loads(files[words[3]])
+                try:
+                    files[job['out']] = json.dumps(answer(job.pop('do'), **job)).encode()
+                except RecipeBlocked as error:
+                    return dict(stdout='', stderr=str(error), returncode=1)
+            return dict(stdout='/usr/bin/putgd', returncode=0)
+        ctx.shell.side_effect = shell
+        ctx.target.execute.side_effect = lambda command, **_: dict(stdout=base64.b64encode(files[shlex.split(command)[-1]]).decode(), returncode=0)
+        scope.write.side_effect = files.__setitem__
 
         def restart(_environment):
             if not now['alive']:
@@ -57,9 +79,20 @@ class Failures(unittest.TestCase):
             self.assertFalse(now['alive'] or now['socket'], 'a second put.gd, or one that cannot take the socket')
             now.update(alive=True, socket=True)
         scope.restart.side_effect, scope._relaunch.side_effect = restart, relaunch
-        scope.defer.side_effect = lambda _label, function, **_: finalizers.append(function)
+        scope.defer.side_effect = lambda label, function, **_: finalizers.append((label, function))
 
-        def answer(_ctx, _scope, do, **job):
+        def close():
+            """As Scope.close: a clean-up that crashes is named, and the others go on."""
+            left = []
+            for label, function in reversed(finalizers):
+                try:
+                    function()
+                except Exception as error:
+                    left.append(label + ': ' + type(error).__name__)
+            return left
+        scope.close.side_effect = close
+
+        def answer(do, **job):
             if do == 'stand_in':
                 return dict(resident='/r/copy')
             if do == 'listening':
@@ -73,17 +106,14 @@ class Failures(unittest.TestCase):
             now.update(alive=False)
             raise RecipeBlocked('stopped after it was killed')
 
-        @contextlib.contextmanager
-        def lane(_ctx, **_):
-            yield scope
-        with mock.patch.multiple(text, lane=lane, text_available=mock.DEFAULT, ordinary_lines=mock.DEFAULT, on_target=answer), \
+        with mock.patch.multiple(text, require_owned_session=mock.DEFAULT, keep_screen_reader=mock.DEFAULT, Scope=lambda _ctx: scope,
+                                 text_available=mock.DEFAULT, ordinary_lines=lambda _ctx, _scope, name, *_: '/r/' + name), \
                 mock.patch.object(text.random, 'SystemRandom', lambda: mock.Mock(choice=lambda _letters: '')):
             with self.assertRaisesRegex(RecipeBlocked, stop):
                 text.failures(ctx)
-            self.assertEqual(now['alive'], stop == 'before')
-            for function in finalizers:
-                function()
-        self.assertEqual((now, ctx.target.app_executable), (dict(alive=True, socket=True), 'putgd'))
+        self.assertEqual([c.args for c in ctx.expect.call_args_list if c.args[1] == 'the check put back what it changed'], [(True, 'the check put back what it changed')])
+        self.assertEqual((now, ctx.target.app_executable, ctx.text), (dict(alive=True, socket=True), 'putgd', 'before'))
+        self.assertEqual(scope._relaunch.call_count, stop == 'after')
 
     def test_put_gd_runs_again_when_the_check_stops_after_killing_it(self):
         self.after('after')
@@ -102,6 +132,63 @@ class Failures(unittest.TestCase):
                 put_gd.listen()
                 self.assertEqual(text_target.listening(job)['pid'], os.getpid())
             self.assertIsNone(text_target.listening(job)['pid'], 'its socket is still there and nobody listens')
+
+
+class Unseen(unittest.TestCase):
+    """While the account's name may be in an open editor, no picture of the screen is taken."""
+    def run_with(self, stop=None, answers=True):
+        edits, pictures, finalizers, late = ['done', 'open'], [], [], dict(answers=answers)
+        ctx, scope = mock.Mock(red=False, _frames_withheld=None), mock.Mock()
+
+        def call(method, params=None):
+            if not late['answers']:
+                raise RecipeBlocked('the time is over')
+            if method == 'editor.cancel':
+                self.assertEqual(params, {'id': 'open'}, 'a finished edit cannot be cancelled')
+                edits.remove('open')
+            return {'operations': [dict(id=e, action='edit', state='editing' if e == 'open' else 'completed') for e in edits]
+                    + [dict(id='u', action='region', state='uploading')]}
+
+        def wait(predicate, what, **_):
+            if not predicate():
+                raise RecipeBlocked(what)
+        ctx.call.side_effect, ctx.wait.side_effect = call, wait
+        ctx.windows.side_effect = lambda _spec: ['window'] if 'open' in edits else []
+        ctx.frame.side_effect = lambda label, **_: None if ctx._frames_withheld else pictures.append((label, 'open' in edits))
+        scope.defer.side_effect = lambda _label, function, **_: finalizers.append(function)
+
+        def close():
+            late['answers'] = True      # the clean-up has time of its own
+            for function in finalizers:
+                function()
+            return []
+        scope.close.side_effect = close
+        with mock.patch.multiple(text, require_owned_session=mock.DEFAULT, keep_screen_reader=mock.DEFAULT, Scope=lambda _ctx: scope):
+            try:
+                with text.lane(ctx) as lane, text.editor_unseen(ctx, lane, 'a name'):
+                    ctx.frame('while it is open')
+                    if stop:
+                        raise stop
+            except type(stop) if stop else ():
+                pass
+        ctx.frame('after')
+        return pictures
+
+    def test_the_editor_is_closed_before_the_failure_is_pictured(self):
+        self.assertEqual(self.run_with(RecipeBlocked('stopped')), [('failed-before-cleanup', False), ('after', False)])
+
+    def test_there_is_no_picture_until_the_clean_up_has_closed_it(self):
+        self.assertEqual(self.run_with(KeyboardInterrupt(), answers=False), [('after', False)])
+
+    def test_after_a_run_without_a_failure_pictures_are_taken_again(self):
+        self.assertEqual(self.run_with(), [('after', False)])
+
+    def test_the_check_of_the_own_name_is_the_one_that_uses_it(self):
+        source = inspect.getsource(text.redact_own)
+        held = source.index('editor_unseen(')
+        self.assertLess(held, source.index('redacted(ctx'))
+        self.assertLess(held, source.index("'suggestions'"))
+        self.assertGreater(source.index('evidence_frame('), source.index('bundle ='))
 
 
 class Accuracy(unittest.TestCase):
