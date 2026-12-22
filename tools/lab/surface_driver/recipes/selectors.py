@@ -17,6 +17,7 @@ import json
 from contextlib import contextmanager
 from pathlib import PurePosixPath
 
+from tools.lab.surface_driver import seen
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.critical import critical, entry
 from tools.lab.surface_driver.fixtures import consent
@@ -411,10 +412,46 @@ def _stop(ctx, rid):
     _motion(ctx, rid)
 
 
-@recipe("region.key-arrows", "region.key-resize", needs=NEEDS)
+def _hold_still(ctx):
+    """Stop the moving pattern, so a capture and a later look at the screen can be compared."""
+    _env(ctx)["command"]("freeze")
+    ctx.shell("sleep .3")
+
+
+def _spoiled(ctx):
+    seen.spoil(ctx, *ctx._captured)
+
+
+def _picture_is(ctx, oid, rect):
+    """The capture is finished, only saved here, and its picture is that part of the screen."""
+    op = ctx.wait(lambda: (o if (o := _op(ctx, oid))["state"] == "completed" else None), "local capture completed")
+    ctx.expect(len(op["items"]) == 1, "capture produced one picture")
+    item = op["items"][0]
+    ctx.expect(item["local"]["status"] == "saved", "capture saved locally")
+    ctx.expect(item["uploadStatus"] != "uploaded", "local route did not publish")
+    _png_dimensions(ctx, item["local"]["path"], *rect[2:])
+    ctx._captured = [item["local"]["path"]]
+    ctx.break_here()
+    # The middle of the screen: banners and the bar change by themselves.
+    seen.shows(ctx, seen.picture(ctx, item["local"]["path"]), seen.screen(ctx), rect[:2],
+               "the picture is that part of the screen", _half(_screen(ctx)))
+    return item
+
+
+def _selector_closed(ctx):
+    ctx.wait(lambda: not _visible(ctx, "Capture region"), "the selector is gone from the screen", timeout=5)
+
+
+def _history_count(ctx):
+    return _call(ctx, "history.list", {"limit": 1}).get("total", 0)
+
+
+@recipe("region.key-arrows", "region.key-resize", needs=NEEDS, red=_spoiled)
 def region_keyboard(ctx):
     with _local(ctx):
+        _hold_still(ctx)
         oid = _open_region(ctx)
+        done = False
         try:
             _frame(ctx, "before", reference="46-region-entire-display")
             ctx.keys("Right")
@@ -431,50 +468,65 @@ def region_keyboard(ctx):
                     ctx.keys(prefix + key)
                     rect[2] += dw; rect[3] += dh
                     _expect_rect(ctx, rect)
+            # End away from where it started, so the picture shows the keys moved and sized it.
+            for key, change in (("Ctrl+Right", (10, 0, 0, 0)), ("Ctrl+Down", (0, 10, 0, 0)), ("Ctrl+Shift+Left", (0, 0, -10, 0))):
+                ctx.keys(key)
+                rect = [r + c for r, c in zip(rect, change)]
+                _expect_rect(ctx, rect)
             _frame(ctx, "after", reference=REGION)
+            ctx.keys("Return")
+            done = True
+            _picture_is(ctx, oid, rect)
         finally:
-            _cancel_region(ctx, oid)
+            if not done:
+                _cancel_region(ctx, oid)
 
 
-@recipe("region.key-esc", "region.right-click", needs=NEEDS)
+def _selector_back(ctx):
+    _call(ctx, "action.invoke", {"action": "region"})
+    ctx.wait(lambda: _visible(ctx, "Capture region"), "the selector is open again")
+
+
+@recipe("region.key-esc", "region.right-click", needs=NEEDS, red=_selector_back)
 def region_cancel(ctx):
     with _local(ctx):
+        before = _history_count(ctx)
         for gesture in ("Esc", "right"):
             oid = _open_region(ctx, accessible=False)
             _frame(ctx, "before-" + gesture, reference="46-region-entire-display")
             _cancel_region(ctx, oid, gesture)
+            ctx.break_here()
+            _selector_closed(ctx)
             _frame(ctx, "after-" + gesture)
+        ctx.expect(_history_count(ctx) == before, "nothing was added to History")
 
 
 def _capture(ctx, gesture):
+    _hold_still(ctx)
     oid = _open_region(ctx, accessible=False)
     try:
         _frame(ctx, "before-" + gesture, reference="46-region-entire-display")
+        rect = _screen(ctx)
         if gesture == "drag":
-            x, y, w, h = map(int, _half(_screen(ctx)))
+            rect = _half(rect)
+            x, y, w, h = map(int, rect)
             ctx.drag((x, y), (x + w, y + h))
         else:
             ctx.keys("Return")
-            _, _, w, h = _screen(ctx)
-        op = ctx.wait(lambda: (o if (o := _op(ctx, oid))["state"] == "completed" else None), "local capture completed")
-        ctx.expect(bool(op["items"]), "capture produced an item")
-        for item in op["items"]:
-            ctx.expect(item["local"]["status"] == "saved", "capture saved locally")
-            ctx.expect(item["uploadStatus"] != "uploaded", "local route did not publish")
-            _png_dimensions(ctx, item["local"]["path"], w, h)
+        _picture_is(ctx, oid, rect)
         _frame(ctx, "after-" + gesture)
     finally:
         if _op(ctx, oid)["state"] in ("accepted", "acquiring"):
             _call(ctx, "operation.cancel", {"id": oid})
 
 
-@recipe("region.to-local", "region.key-enter", needs=NEEDS)
+@recipe("region.to-local", "region.key-enter", needs=NEEDS, red=_spoiled)
 def region_enter(ctx):
     with _local(ctx):
         _capture(ctx, "Return")
 
 
-@recipe("region.drag", needs=NEEDS)
+@recipe("region.drag", needs=NEEDS, red=_spoiled)
 def region_capture(ctx):
     with _local(ctx):
         _capture(ctx, "drag")
@@ -488,36 +540,69 @@ def region_capture(ctx):
         _frame(ctx, "after-tiny")
 
 
-@recipe("region.to-editor", "region.outcome-line", needs=NEEDS)
+def _drawn_over(ctx):
+    _call(ctx, "editor.apply", {"id": ctx._editing, "commands": [{"op": "add", "shape": {"kind": "redact", "rect": [50, 50, 300, 200]}}]})
+
+
+@recipe("region.to-editor", "region.outcome-line", needs=NEEDS, red=_drawn_over)
 def region_editor(ctx):
     with _local(ctx):
+        _hold_still(ctx)
+        shown = seen.screen(ctx)
         oid = _open_region(ctx, edit=True)
+        ctx._editing = oid
         try:
             ctx.expect("Opens the image editor" in _description(ctx), "edit outcome is announced")
             _frame(ctx, "before", reference="46-region-entire-display")
-            x, y, w, h = map(int, _half(_screen(ctx)))
+            rect = _half(_screen(ctx))
+            x, y, w, h = map(int, rect)
             ctx.drag((x, y), (x + w, y + h))
             ctx.wait(lambda: _op(ctx, oid)["state"] == "editing", "capture enters editor")
             info = _call(ctx, "editor.inspect", {"id": oid})
-            ctx.expect(bool(info), "editor inspects captured image")
+            ctx.expect((info["width"], info["height"]) == (w, h), "the editor has a picture of the dragged size")
             _frame(ctx, "after", window="editor", reference="20-editor-redact")
+            ctx.break_here()
+            path = _env(ctx)["output_dir"] + "/from-editor.png"
+            _call(ctx, "editor.saveCopy", {"id": oid, "path": path, "overwrite": True})
+            seen.shows(ctx, seen.picture(ctx, path), shown, (x, y), "the editor has that part of the screen")
         finally:
             _call(ctx, "editor.cancel", {"id": oid})
 
 
-@recipe("region.live-mode", "region.screenshot-first", "region.hint-pill", "region.backends", needs=NEEDS)
+def _pattern_stopped(ctx):
+    _env(ctx)["command"]("freeze")
+
+
+@recipe("region.live-mode", "region.screenshot-first", "region.hint-pill", "region.backends", needs=NEEDS, red=_pattern_stopped)
 def region_modes(ctx):
+    """Behind the selector the desktop goes on in live mode and stands still in screenshot-first mode."""
     for mode in ("live", "screenshot_first"):
         with _local(ctx, mode):
+            _env(ctx)["command"]("resume")
             oid = _open_region(ctx)
             try:
                 ctx.note("source capabilities: " + str(_call(ctx, "capabilities").get("source")))
+                hinted = seen.screen(ctx)
                 _frame(ctx, mode + "-before", reference="46-region-entire-display")
                 ctx.shell("sleep 2.2")
+                x, y, w, h = map(int, _env(ctx)["rect"])
+                look = lambda: seen.screen(ctx).crop((x + 20, y + 40, x + w - 20, y + h - 20))
+                if mode == "live":
+                    ctx.break_here()
+                first = look()
+                ctx.shell("sleep .7")
+                same = seen.alike(first, look())
+                ctx.note(mode + ": %.1f%% of the pattern stayed the same" % (same * 100))
+                ctx.expect(same < .9 if mode == "live" else same > .999,
+                           "the desktop goes on behind the selector" if mode == "live" else "the picture stands still from the start")
+                if mode == "screenshot_first":
+                    # Nothing else moves here, so what changed since the selector opened is the hint that faded.
+                    from PIL import ImageChops
+                    faded = ImageChops.difference(hinted, seen.screen(ctx)).crop((0, 60, w * 2, seen.screen(ctx).height)).getbbox()
+                    ctx.expect(faded is not None and faded[2] - faded[0] > 100, "the hint pill was drawn and faded")
                 ctx.keys("Right")
                 _expect_rect(ctx, _half(_screen(ctx)))
                 _frame(ctx, mode + "-after", reference=REGION)
-                ctx.review("Compare moving-pattern frames: desktop updates only in live mode; hint fades after 1.7+0.3 s; size pill follows selection; no monitor scrim. Resident inspect does not expose rendered pixels or backend identity.")
             finally:
                 _cancel_region(ctx, oid)
 
@@ -570,7 +655,12 @@ def _heads(ctx, recording):
         ctx.review("Completed output proves Tab/Shift+Tab monitor choice. Selected-rectangle transfer/clamping and both covers still require live readback/full two-head visual review (#664/#942).")
 
 
-@recipe("region.to-upload", needs=NEEDS, destinations=("local",))
+def _link_dead(ctx):
+    from tools.lab.surface_driver.recipes import agents
+    agents._object_gone(ctx)
+
+
+@recipe("region.to-upload", needs=NEEDS, destinations=("local",), red=_link_dead)
 def region_upload(ctx):
     with _local(ctx):
         service = ctx.fixture("loopback-s3")
@@ -587,6 +677,13 @@ def region_upload(ctx):
                               "synthetic region upload completed", timeout=40)
             ctx.expect(result["state"] == "completed" and bool(result["items"]), "capture upload completes")
             ctx.expect(all(item["uploadStatus"] == "uploaded" for item in result["items"]), "every captured item was uploaded")
+            from tools.lab.surface_driver.recipes import agents
+            row = next(r for r in _call(ctx, "history.list", {"limit": 5})["records"] if r.get("operationId") == oid)
+            ctx._agents = {"link": _call(ctx, "history.detail", {"id": row["id"]})["link"]}
+            ctx.break_here()
+            served = agents._fetch(ctx, ctx._agents["link"])
+            ctx.expect(served["status"] == 200 and served["sha256"] == result["items"][0]["artifact"]["sha256"],
+                       "the link serves the captured picture")
             _frame(ctx, "after-upload")
         finally:
             if _op(ctx, oid)["state"] in ("accepted", "acquiring"):

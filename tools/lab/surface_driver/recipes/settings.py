@@ -610,50 +610,6 @@ def package_upload(ctx):
     package_click(ctx, 'closePackage')
 
 
-@recipe('cli.settings')
-def cli_settings(ctx):
-    opened(ctx, 0)
-    frame(ctx, 'before', 0)
-    current = result(ctx, ctx.cli('settings.get'))
-    ctx.expect(current['document'] == persisted(ctx), 'CLI reads persisted configuration')
-    result(ctx, ctx.cli('settings.validate', json.dumps({'document': current['document']})))
-    expected = not current['document']['preferences']['notifications']
-    try:
-        result(ctx, ctx.cli('settings.patch', json.dumps({'patch': {'preferences': {'notifications': expected}},
-                           'expectedRevision': current['metadata']['observedRevision']})))
-        saved(ctx, 'preferences.notifications', expected, 0)
-        result(ctx, ctx.cli('settings.reload'))
-        frame(ctx, 'after', 0)
-    finally:
-        patch(ctx, {'preferences': {'notifications': not expected}})
-    ctx.blocked('Partial CLI settings evidence saved; setup.* needs an isolated setup lifecycle fixture. The multi-profile fixture is available, but this CLI recipe still needs explicit save/reorder coverage.', issue=CORE_ISSUE)
-
-
-@recipe('cli.ui')
-def cli_ui(ctx):
-    opened(ctx, 0)
-    frame(ctx, 'before', 0)
-    for view in ('history', 'settings', 'about'):
-        result(ctx, ctx.cli('ui.show', json.dumps({'view': view})))
-    result(ctx, ctx.cli('ui.viewState'))
-    # ui.quit needs runner-controlled resident restart, so never terminate a shared lane.
-    frame(ctx, 'after', 0)
-    ctx.blocked('Partial ui.* evidence saved; ui.quit/restart and ui.fileDialog coverage require runner lifecycle/dialog fixtures.', issue=CORE_ISSUE)
-
-
-@recipe('cli.diagnostics')
-def cli_diagnostics(ctx):
-    opened(ctx, 3)
-    frame(ctx, 'before', 3)
-    preview = result(ctx, ctx.cli('diagnostics.bundle', json.dumps({'preview': True, 'includeNames': False})))
-    ctx.expect(bool(preview), 'CLI returns package preview')
-    outcome = result(ctx, ctx.cli('diagnostics.bundle', json.dumps({'includeNames': False})))
-    ctx.expect(bool(outcome['path']), 'CLI saved package path')
-    ctx.expect(persisted(ctx) == get(ctx)['document'], 'CLI package creation preserves configuration')
-    frame(ctx, 'after', 3)
-    ctx.blocked('Partial diagnostics CLI evidence saved; operation/since/output/upload/reveal/clear variants require isolated diagnostics fixtures.', issue=CORE_ISSUE)
-
-
 @recipe('mcp.configuration', needs=('settings-multi-profile',), timeout=180)
 def mcp_configuration(ctx):
     ctx.fixture('settings-multi-profile')
@@ -686,21 +642,6 @@ def mcp_configuration(ctx):
         current = get(ctx)
         call(ctx, 'settings.save', {'document': old['document'],
                                   'expectedRevision': current['metadata']['observedRevision']})
-
-
-@recipe('mcp.diagnostics')
-def mcp_diagnostics(ctx):
-    opened(ctx, 3)
-    frame(ctx, 'before', 3)
-    result(ctx, ctx.mcp('settings_diagnostics', {'action': 'openPackage'}))
-    result(ctx, ctx.mcp('settings_diagnostics', {'action': 'setPackage', 'include_names': True}))
-    ctx.expect(package(ctx)['includeNames'] is True, 'MCP sets file-name option')
-    result(ctx, ctx.mcp('settings_diagnostics', {'action': 'closePackage'}))
-    ctx.expect(not package(ctx)['open'], 'MCP closes package dialog')
-    preview = result(ctx, ctx.mcp('create_diagnostics_bundle', {'preview': True}))
-    ctx.expect(bool(preview), 'MCP returns package preview')
-    frame(ctx, 'after', 3)
-    ctx.blocked('Partial MCP diagnostics evidence saved; upload target/reveal/clear and saved package variants need isolated diagnostics fixtures.', issue=CORE_ISSUE)
 
 
 def visible(ctx, title):

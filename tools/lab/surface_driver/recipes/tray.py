@@ -12,6 +12,7 @@ import json
 import glob
 import shlex
 
+from tools.lab.surface_driver import seen
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 
 
@@ -68,7 +69,8 @@ def _nodes(ctx, name, role=None):
     menu_policy = _profile(ctx).get('menu', {}) if is_menu else {}
     role = menu_policy.get('role', role)
     query = {'name': name}
-    if role:
+    roles = menu_policy.get('roles')   # GTK names a row that opens a submenu "menu", and a choice a radio item
+    if role and not roles:
         query['role'] = role
     if is_menu:
         query['application'] = _profile(ctx)['icon']['application']
@@ -85,7 +87,7 @@ def _nodes(ctx, name, role=None):
     # A trailing * matches a prefix (accessible() matches names as globs).
     exact = (lambda n: n.get('name', '').startswith(name[:-1])) if name.endswith('*') else (lambda n: n.get('name') == name)
     nodes = [n for n in ctx.accessible(query)
-             if exact(n) and n.get('visible', True)
+             if exact(n) and n.get('visible', True) and (not roles or n.get('role') in roles)
              and n.get('showing', True) and on_screen(n)]
     if menu_policy.get('enabled_from_parent'):
         nodes = [_menu_parent_state(ctx, n) for n in nodes]
@@ -655,6 +657,48 @@ def _patch(ctx, patch):
     })
 
 
+def _menu_gone(ctx):
+    """Red run: the menu closes again before it is read."""
+    ctx.keys('Esc', 'Esc')
+
+
+def _somewhere_else(ctx):
+    """Red run: the window shows another page than the row asked for."""
+    ctx.call('ui.show', {'view': 'about'})
+    ctx.call('ui.show', {'view': 'history' if ctx._tray_target != 'history' else 'settings'})
+
+
+def _banners_gone(ctx):
+    """Red run: the desktop never shows the banner, as in its do-not-disturb mode."""
+    ctx.clear_screen()
+
+
+def _work_starts(ctx):
+    """Red run: an action does start."""
+    ctx.call('action.invoke', {'action': 'region'})
+    ctx._tray_cancel = True
+
+
+def _recent_state(ctx, identity):
+    return ctx.call('operation.inspect', {'id': identity})['state']
+
+
+def _shows_window(ctx, saved, action):
+    """The saved picture is what the screen shows: of a window, all of it; of a whole screen, that same window's part."""
+    role = 'trayFixture' if action == 'window' else 'settings'
+    box = ctx.geometry(role)
+    rect = [box[k] for k in ('x', 'y', 'width', 'height')]
+    shown = seen.screen(ctx)
+    if action == 'window':
+        ctx.expect(abs(saved.width - rect[2]) <= 2 and abs(saved.height - rect[3]) <= 2, 'the picture has the window\'s size')
+        seen.shows(ctx, saved, shown, rect[:2], 'the picture shows the window')
+        return
+    ctx.expect(saved.size == shown.size, 'the picture has the screen\'s size')
+    # Banners come and go at the right edge and the bar has a clock: compare the window's left two thirds.
+    part = [rect[0] + 20, rect[1] + 20, rect[2] * 2 // 3, rect[3] - 40]
+    seen.shows(ctx, saved, shown, (0, 0), 'the picture shows the screen', part)
+
+
 def _recent(ctx):
     return ctx.call('operation.recent')['operations']
 
@@ -734,9 +778,10 @@ def _notice(ctx, summary, body=None, exclude=()):
     return ctx.wait(find, 'desktop notification: ' + summary)
 
 
-@recipe('tray.activate', desktop_drawn=True)
+@recipe('tray.activate', desktop_drawn=True, red=_somewhere_else)
 def activate(ctx):
     _begin(ctx)
+    ctx._tray_target = 'history'
     _frame(ctx, 'before')
     if _profile(ctx).get('activation_clicks', 1) == 2:
         _icon(ctx)
@@ -745,11 +790,12 @@ def activate(ctx):
         _icon_input(ctx)
     state = ctx.call('ui.history', {'action': 'inspect'})
     ctx.expect(isinstance(state, dict) and bool(state), 'History inspector answers after tray activation')
+    ctx.break_here()
     _page(ctx, 'History')
     _frame(ctx, 'after')
 
 
-@recipe('tray.context-menu', desktop_drawn=True)
+@recipe('tray.context-menu', desktop_drawn=True, red=_menu_gone)
 def context_menu(ctx):
     background = _profile(ctx).get('menu_prepare_background', False)
     _begin(ctx, show_ui=not background)
@@ -758,6 +804,7 @@ def context_menu(ctx):
     try:
         _menu(ctx)
         opened = True
+        ctx.break_here()
         for name in ('Capture region', 'Other captures', 'Capture region & edit', 'Edit image',
                      'Copy from region', 'Record screen', 'Upload clipboard', 'Files & albums',
                      'Capture delay: none', 'Open put.gd', 'Settings', 'Quit put.gd'):
@@ -775,8 +822,9 @@ def context_menu(ctx):
 
 
 def _navigation(interaction, label, target):
-    @recipe(interaction, desktop_drawn=True)
+    @recipe(interaction, desktop_drawn=True, red=_somewhere_else)
     def navigate(ctx):
+        ctx._tray_target = target
         _begin(ctx, show_ui=not _profile(ctx).get('menu_prepare_background'))
         if target == 'settings':
             ctx.view('ui.show', {'view': 'history'})
@@ -787,6 +835,8 @@ def _navigation(interaction, label, target):
             # names the profile's output ("Capture output: …").
             _press(ctx, _output_title(ctx), 'menu item')
         _press(ctx, next((k for k,v in CONTROLS.items() if v == label), label), 'menu item')
+        ctx.shell('sleep .5')
+        ctx.break_here()
         if target == 'history':
             ctx.expect(bool(ctx.call('ui.history', {'action': 'inspect'})), 'History inspector answers')
             _page(ctx, 'History')
@@ -812,13 +862,14 @@ for _id, _label, _target in (
     globals()[_id.replace('.', '_').replace('-', '_')] = _navigation(_id, _label, _target)
 
 
-@recipe('tray.menu-output-submenu', desktop_drawn=True)
+@recipe('tray.menu-output-submenu', desktop_drawn=True, red=_menu_gone)
 def output_submenu(ctx):
     with _local(ctx, desktop_menu=True):
         _menu(ctx)
         _menu_frame(ctx, 'before')
         try:
             _press(ctx, 'trayOutputSummary', 'menu item')
+            ctx.break_here()
             for index, row in enumerate(OUTPUT_ROWS):
                 node = _node(ctx, row, 'menu item')
                 if 'enabled' not in node:
@@ -830,7 +881,11 @@ def output_submenu(ctx):
             _dismiss_menu(ctx, depth=2)
 
 
-@recipe('tray.menu-edit-file', desktop_drawn=True)
+def _chooser_closed(ctx):
+    ctx.call('ui.fileDialog', {'dialog': 'editImage', 'action': 'cancel'})
+
+
+@recipe('tray.menu-edit-file', desktop_drawn=True, red=_chooser_closed)
 def edit_file(ctx):
     _begin(ctx, show_ui=not _profile(ctx).get('menu_prepare_background'))
     _menu(ctx)
@@ -839,8 +894,10 @@ def edit_file(ctx):
     _press(ctx, 'trayEditFile', 'menu item')
     focused = False
     try:
-        state = ctx.call('ui.fileDialog', {'dialog': 'editImage', 'action': 'inspect'})
-        ctx.expect(state.get('open'), 'real tray input opened the image chooser')
+        chooser = lambda: ctx.call('ui.fileDialog', {'dialog': 'editImage', 'action': 'inspect'}).get('open')
+        ctx.wait(chooser, 'real tray input opened the image chooser')
+        ctx.break_here()
+        ctx.expect(chooser(), 'the image chooser stays open')
         _focus(ctx, 'fileDialog')
         focused = True
         _frame(ctx, 'after')
@@ -849,8 +906,23 @@ def edit_file(ctx):
             ctx.keys('Esc')
 
 
+def _undone(ctx):
+    """Red run: the selector goes away again, or the saved file is no longer what was captured or copied."""
+    operation, paths, text = ctx._tray
+    if text:
+        _shell(ctx, 'printf changed > ' + shlex.quote(paths[0]))
+    elif paths:
+        seen.spoil(ctx, *paths)
+    else:
+        ctx.call('operation.cancel', {'id': operation})
+
+
+def _saved_paths(ctx, settled):
+    return [i['local']['path'] for i in settled['items']]
+
+
 def _action_recipe(interaction, action, shortcut=False, menu_open=False):
-    @recipe(interaction, desktop_drawn=True, timeout=300 if action == 'record' and shortcut else 120)
+    @recipe(interaction, desktop_drawn=True, timeout=300 if action == 'record' and shortcut else 120, red=_undone)
     def action_recipe(ctx):
         with _local(ctx, desktop_menu=not shortcut):
             if shortcut:
@@ -871,7 +943,7 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                                     ') and omits binding: ' + action, 670)
                 ctx.expect(binding.get('bound'), 'test shortcut bound: ' + action)
             if action == 'window':
-                ctx.fixture('selector-desktop')
+                ctx.fixture('selector-desktop').command('freeze')
                 _focus(ctx, 'trayFixture')
             if action == 'clipboard':
                 _clipboard(ctx)
@@ -891,6 +963,13 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                 if menu_open:
                     ctx.expect(not _nodes(ctx, 'Quit put.gd', 'menu item'), 'shortcut closed tray menu')
                 _frame(ctx, 'after')
+                ctx._tray = operation['id'], [], False
+                ctx.break_here()
+                name = 'Recording region' if action == 'record' else 'Capture region'
+                ctx.wait(lambda: _recent_state(ctx, operation['id']) not in TERMINAL
+                         and any((n.get('rect') or [0, 0, 0, 0])[2] > 0 for n in ctx.accessible(
+                             {'owned': True, 'name': name, 'visible': True, 'showing': True})),
+                         'the selector is on the screen', timeout=8)
                 # If targeting is refused, fixture teardown owns selector
                 # cleanup; never retry keyboard input through a failed guard.
                 _focus(ctx, 'recsel' if action == 'record' else 'region')
@@ -907,6 +986,14 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                 ctx.expect(all(i.get('uploadStatus') == 'local_only' and i.get('local', {}).get('status') == 'saved'
                                for i in settled['items']), 'every output saved locally without publication')
                 _frame(ctx, 'after')
+                paths = _saved_paths(ctx, settled)
+                ctx._tray = operation['id'], paths, action == 'clipboard'
+                ctx.break_here()
+                if action == 'clipboard':
+                    ctx.expect(_shell(ctx, 'cat -- ' + shlex.quote(paths[0])) == ctx.fixture('events.clipboard').text,
+                               'the saved file holds the text that was copied')
+                else:
+                    _shows_window(ctx, seen.picture(ctx, paths[0]), action)
     action_recipe.__name__ = interaction.replace('.', '_').replace('-', '_')
     return action_recipe
 
@@ -921,10 +1008,17 @@ for _action in LABELS:
 shortcut_closes_tray_menu = _action_recipe('shortcut.closes-tray-menu', 'region', shortcut=True, menu_open=True)
 
 
-@recipe('tray.menu-edit-clipboard', desktop_drawn=True)
+def _drawn_over(ctx):
+    ctx.call('editor.apply', {'id': ctx._tray[0], 'commands': [{'op': 'add', 'shape': {'kind': 'redact', 'rect': [50, 50, 300, 200]}}]})
+
+
+@recipe('tray.menu-edit-clipboard', desktop_drawn=True, red=_drawn_over)
 def edit_clipboard(ctx):
-    with _local(ctx):
-        _clipboard(ctx, image=True)
+    """Edit clipboard image opens the picture another program copied, pixel for pixel."""
+    from tools.lab.surface_driver.fixtures.clipboard import owner
+    with _local(ctx) as root:
+        source = ctx.fixture('image').path
+        owner(ctx._fixture_manager.scope, source, 'image/png', name='picture-clipboard')
         previous = {o['id'] for o in _recent(ctx)}
         _menu(ctx)
         _press(ctx, 'edit-sources', 'menu item')
@@ -933,16 +1027,20 @@ def edit_clipboard(ctx):
         operation = _new_operation(ctx, previous, 'edit')
         operation = ctx.wait(lambda: (o if (o := ctx.call('operation.inspect', {'id': operation['id']}))
                                       ['state'] == 'editing' else None), 'clipboard image editor')
+        ctx._tray = operation['id'], [], False
         try:
-            state = ctx.call('editor.inspect', {'id': operation['id']})
-            ctx.expect(state.get('phase') == 'editing' and (state.get('width'), state.get('height')) == (96, 64),
-                       'real-input operation opened the known synthetic 96×64 clipboard image')
             _frame(ctx, 'after')
+            ctx.break_here()
+            path = root + '/from-clipboard.png'
+            ctx.call('editor.saveCopy', {'id': operation['id'], 'path': path})
+            opened, copied = seen.picture(ctx, path), seen.picture(ctx, source)
+            ctx.expect(opened.size == copied.size and opened.tobytes() == copied.tobytes(),
+                       'the editor has the picture that was on the clipboard')
         finally:
             ctx.call('editor.cancel', {'id': operation['id']})
 
 
-@recipe('notification.saved-locally', desktop_drawn=True)
+@recipe('notification.saved-locally', desktop_drawn=True, red=_banners_gone)
 def saved_locally(ctx):
     with _local(ctx, notification_only=True):
         op = _local_upload(ctx, notification_only=True)
@@ -984,7 +1082,7 @@ def local_failure_attention(ctx):
         _dismiss_menu(ctx)
 
 
-@recipe('notification.local-save-failed', desktop_drawn=True)
+@recipe('notification.local-save-failed', desktop_drawn=True, red=_banners_gone)
 def local_save_failed_notice(ctx):
     with _local(ctx, failure=True, notification_only=True):
         previous = _local_input(ctx, notification_only=True)
@@ -1019,8 +1117,30 @@ def notifications_off(ctx):
         _frame(ctx, 'after')
 
 
+def _mako_action(ctx, notice, action):
+    """Mako draws no buttons: a click on the banner does its default action, makoctl does any other one."""
+    summary = ' '.join(notice['summary'].split())
+    if action != 'default':
+        _drawn_notice(ctx, notice)
+        ran = ctx.shell('makoctl invoke -n %d %s' % (notice['id'], shlex.quote(action)))
+        ctx.expect(ran['returncode'] == 0, 'makoctl does the action ' + action)
+    else:
+        def banner(image):
+            left = image.width - 400
+            lines = _ocr(ctx, image.crop((left, 30, image.width, image.height // 2)))
+            found = [l['rect'] for l in lines if summary in ' '.join(l['text'].split())]
+            return [found[0][0] + left, found[0][1] + 30, *found[0][2:]] if found else None
+        x, y, w, h = ctx.wait(lambda: banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
+        ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: banner(image) is not None)
+    ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
+                         for e in n.get('action_events', [])), 'mako reports the action ' + action, timeout=5)
+
+
 def _action(ctx, notice, action):
-    ctx.notification_action(notice['id'], action)
+    if ctx.profile.get('notification_server') == 'mako':
+        _mako_action(ctx, notice, action)
+    else:
+        ctx.notification_action(notice['id'], action)
     current = next(n for n in ctx.notifications() if n.get('id') == notice['id'])
     ctx.expect(any(e.get('action') == action for e in current.get('action_events', [])),
                'ActionInvoked belongs to the exact notification ID and action')
@@ -1107,7 +1227,7 @@ def diagnostics_not_saved(ctx):
     _diagnostics(ctx, denied=True)
 
 
-@recipe('notification.recording-stopped', desktop_drawn=True)
+@recipe('notification.recording-stopped', desktop_drawn=True, red=_banners_gone)
 def recording_stopped(ctx):
     fixture = ctx.fixture('recording-budget-stop')
     notice = _notice(ctx, 'Recording stopped', body='Largest file')
@@ -1118,7 +1238,7 @@ def recording_stopped(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('notification.incomplete-uploads', desktop_drawn=True, timeout=300)
+@recipe('notification.incomplete-uploads', desktop_drawn=True, timeout=300, red=_banners_gone)
 def incomplete_uploads(ctx):
     fixture = ctx.fixture('upload-incomplete')
     notice = _notice(ctx, 'Incomplete uploads left')
@@ -1128,7 +1248,7 @@ def incomplete_uploads(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('tray.scroll-noop', desktop_drawn=True)
+@recipe('tray.scroll-noop', desktop_drawn=True, red=_work_starts)
 def scroll_noop(ctx):
     _begin(ctx)
     _page(ctx, 'Settings')
@@ -1139,7 +1259,11 @@ def scroll_noop(ctx):
     ctx.scroll_accessible(_profile(ctx)['icon'], clicks=2)
     ctx.scroll_accessible(_profile(ctx)['icon'], clicks=-2)
     _shell(ctx, "python3 -c 'import time; time.sleep(1)'\n")
-    ctx.expect({o['id'] for o in _recent(ctx)} == before, 'middle click/scroll admit no operation')
+    ctx.break_here()
+    started = {o['id'] for o in _recent(ctx)} - before
+    for identity in started:
+        ctx.call('operation.cancel', {'id': identity})
+    ctx.expect(not started, 'middle click/scroll admit no operation')
     ctx.expect(not _nodes(ctx, 'Quit put.gd', 'menu item'), 'middle click/scroll open no tray menu')
     _page(ctx, 'Settings')
     _frame(ctx, 'after')
@@ -1293,6 +1417,8 @@ def _ocr_frame(ctx, notice, frame, by_body=False):
 
 
 def _drawn_notice(ctx, notice, *, by_body=False):
+    if ctx.recipe.red is _banners_gone:
+        ctx.break_here()
     area = ctx.profile.get('notifications', {}).get('ocr_area')
     if area and not by_body:
         ctx.wait(lambda: _ocr_notice(ctx, notice, area), 'drawn shell popup (read on screen): ' + notice['summary'],
@@ -1491,7 +1617,7 @@ def keyboard_layout_change(ctx):
         _frame(ctx, 'after')
 
 
-@recipe('notification.action-rejected', desktop_drawn=True)
+@recipe('notification.action-rejected', desktop_drawn=True, red=_banners_gone)
 def action_rejected(ctx):
     ctx.fixture('settings-no-output')
     _patch(ctx, {'actions': {'clipboard': {'shortcut': CHORDS['clipboard']}}})
