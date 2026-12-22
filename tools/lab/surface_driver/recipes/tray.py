@@ -1148,7 +1148,13 @@ def failed_uploads_row(ctx):
     rows = lambda: _nodes(ctx, 'Failed uploads (1)', 'menu item')
     _menu(ctx)
     ctx.break_here()
-    ctx.wait(rows, 'the menu has the row Failed uploads (1)', timeout=10)
+    try:
+        ctx.wait(rows, 'the menu has the row Failed uploads (1)', timeout=10)
+    except RecipeFailed:
+        ctx.note('rows: ' + json.dumps([[n.get(k) for k in ('name', 'role', 'visible', 'showing', 'rect')]
+                                        for n in ctx.accessible({'application': _profile(ctx)['icon']['application']})
+                                        if 'menu' in n.get('role', '')][:40]))
+        raise
     _frame(ctx, 'attention-row')
     _press(ctx, 'Failed uploads (1)', 'menu item')
     _page(ctx, 'History')
