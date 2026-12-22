@@ -447,6 +447,7 @@ def enter_whole_monitor(ctx):
             wall.move(head, 600, 560)
             operation = _press(ctx, wall, 'region', head)
             _selecting(ctx, wall, operation)
+            _show(ctx, 'selecting-on-monitor-%d' % (head + 1))
             ctx.key_drawn('Return', head, lambda image: _op(ctx, operation)['state'] == 'acquiring')
             rect = _rect(wall.monitors[head])
             _same(ctx, _picture(ctx, operation, 'saved-monitor-%d' % (head + 1)), wall.expected(rect),
@@ -609,7 +610,9 @@ def gnome_outdated(ctx):
     if not ctx.red and not helper.get('outdated'):
         ctx.blocked('needs an older extension loaded: tools/lab/old_gnome_extension.py RUN')
     ctx.break_here()
-    wall, before = _wall(ctx), _saved(ctx)
+    wall, before = _wall(ctx), _saved(ctx)[0]
+    # The message is read from the window; a notification would cover the button that is pressed next.
+    ctx._fixture_manager.scope.patch({'preferences': {'notifications': False}})
     with _window_menu(ctx) as menu:
         menu.press('Capture monitor', 'menu')
     shown = Menu(ctx, layout=11)
@@ -628,7 +631,7 @@ def gnome_outdated(ctx):
         _save(ctx, 'message', read[1])
         raise RecipeFailed('the window says that one monitor needs the new extension; it reads: ' + read[0][:400])
     _save(ctx, 'message', read[1])
-    ctx.expect(_saved(ctx) == before, 'nothing was saved')
+    ctx.expect(_saved(ctx)[0] == before, 'no file was saved')
     m = wall.monitors[1]
     rect = [m['x'], m['y'], m['width'], m['height']]
     with _window_menu(ctx) as menu:
@@ -674,7 +677,8 @@ def _clip_frames(ctx, path):
 
 def _clip_over(ctx):
     """Something else is on top of the monitor while it is recorded."""
-    _wall(ctx).set(plate=True)
+    # put.gd dims monitor 1 now, so the usual picture isn't waited for.
+    _wall(ctx).set(settled=False, plate=True)
 
 
 @recipe('bar.placement', 'bar.drag', needs=('two-monitors',), red=_clip_over, desktop_drawn=True, timeout=300)
