@@ -1537,6 +1537,23 @@ lab desktop needs the same treatment.
 - To stop a run, use `systemctl --user stop putgd-stress-weekly.service`. It
   stops only that service's processes.
 
+## Rounds of the map's checks
+
+[Rounds](../testing/map-rounds.md) of the checks behind map.put.gd use the six physical desktops through
+their desktop locks. The units `tools/lab/putgd-map-round.service` and `.timer` are written for d69 and are
+**not installed**. Install them only when the coordinator says so. Once they are, on d69:
+
+| | |
+| --- | --- |
+| Switch it off | `systemctl --user disable --now putgd-map-round.timer putgd-map-round.service` |
+| Its log | `journalctl --user -u putgd-map-round.service` |
+| Summaries | `~/work/map-suite/schedule/state/summaries/` |
+| A check's pictures and log, on the machine that ran it | `~/work/map-suite/schedule/runs/RUN/recipes/` |
+
+Switching it off stops a running round cleanly; allow it ten minutes to free every desktop. Everything a
+round writes on a builder is under `~/work/map-suite/schedule`, apart from the private session folders that
+`suite.py` removes after each check.
+
 ## Proton sessions on the builders
 
 Each of the six builders holds its own put.gd Proton Drive session for the test account
