@@ -183,11 +183,6 @@ def _view_on_screen(ctx, op, what, breaks=True):
     ctx.expect(seen >= 2, 'the visible part of the picture has points to compare')
 
 
-def _forget_fit(ctx):
-    """Red run: the canvas is zoomed in instead of fitting the smaller window."""
-    _view(ctx, ctx._editor, action='zoom', percent=400)
-
-
 def _hyprland(ctx, window_call, dispatcher):
     """One window command: a desktop configured in Lua takes hl.dsp.window calls, an older one dispatchers."""
     done = ctx.shell('hyprctl dispatch ' + shlex.quote('hl.dsp.window.' + window_call) + ' | grep -qx ok || hyprctl dispatch '
@@ -232,7 +227,7 @@ def _resize(ctx, width, height):
 
 
 @contextmanager
-def _session(ctx, opener=None, recent_colours=None, as_opened=False):
+def _session(ctx, opener=None, recent_colours=None):
     image = ctx.fixture('image')
     path = image['path'] if isinstance(image, dict) else image
     if recent_colours:
@@ -257,9 +252,8 @@ def _session(ctx, opener=None, recent_colours=None, as_opened=False):
         ctx.expect([state['width'], state['height']] == [640, 320], 'four-quadrant fixture is 640x320')
         ctx.call('editor.raise',{'id':op})
         ctx.focus('editor', raise_window=False)
-        if not as_opened:
-            _view(ctx, op, action='fit')
-            ctx.expect(_inspect(ctx, op)['view']['fitted'], 'the recipe starts at Fit')
+        _view(ctx, op, action='fit')
+        ctx.expect(_inspect(ctx, op)['view']['fitted'], 'the recipe starts at Fit')
         _frame(ctx, 'before')
         yield op
     except BaseException:
@@ -353,19 +347,53 @@ def _drag_mark(ctx, op, kind):
     return shape
 
 
-@recipe('editor.opens-fit', needs=IMAGE, red=_forget_fit)
+def _actual_size(ctx):
+    """Red run: the picture is shown at 100%, as if the editor always opened that way."""
+    _view(ctx, ctx._editor, action='zoom', percent=100)
+
+
+@recipe('editor.opens-fit', needs=IMAGE, red=_actual_size)
 def opens_fit(ctx):
-    """Nothing touches the zoom here: this is how the editor opens."""
-    with _session(ctx, as_opened=True) as op:
+    """A picture larger than any canvas opens smaller than 100%, and all of it is on the screen. Nothing here touches the zoom."""
+    width, height = 4000, 2400
+    colours = lab.FIXTURE_RGB
+    path = ctx.fixture('image')['path'].replace('.png', '-large.png')
+    made = ctx.shell("python3 - <<'PICTURE'\nfrom PIL import Image\nimage = Image.new('RGB', (%d, %d))\n" % (width, height)
+                     + ''.join('image.paste(%r, (%d, %d, %d, %d))\n' % (tuple(c), i % 2 * width // 2, i // 2 * height // 2, width, (i // 2 + 1) * height // 2)
+                               for i, c in enumerate(colours)) + 'image.save(%r)\nPICTURE' % path)
+    ctx.expect(made['returncode'] == 0, 'the large picture was made')
+    op = ctx._editor = _result(ctx.call('editor.open', {'source': 'file', 'path': path}))['operationId']
+    try:
+        def ready():
+            reply = json.loads(ctx.cli('editor.inspect', json.dumps({'id': op}))['stdout'])
+            return None if reply.get('ok') is False and reply.get('error', {}).get('code') == 'editor_starting' else _result(reply)
+        ctx.expect([ctx.wait(ready, 'the editor is ready')[k] for k in ('width', 'height')] == [width, height], 'the editor has the large picture')
+        ctx.focus('editor', raise_window=True)
         ctx.break_here()
-        view = _inspect(ctx, op)['view']
-        ctx.expect(view['fitted'] and view['visibleRect'] == [0, 0, 640, 320], 'the editor opens at Fit and shows the whole picture')
-        window, canvas = ctx.geometry('editor'), ctx.geometry('editor.canvas')
+        view, window, canvas = _inspect(ctx, op)['view'], ctx.geometry('editor'), ctx.geometry('editor.canvas')
+        ctx.expect(canvas['width'] < width and canvas['height'] < height, 'the picture is larger than the canvas')
+        ctx.expect(view['fitted'] and view['zoomPercent'] < 100, 'the editor opens at Fit, below 100%')
         ctx.expect(view['propertiesWidth'] > 0 and
                    canvas['x'] + canvas['width'] <= window['x'] + window['width'] - view['propertiesWidth'],
                    'the canvas ends where the properties panel begins')
-        _view_on_screen(ctx, op, 'the screen shows the whole picture')
         _frame(ctx, 'after')
+        screen = ctx.target.capture_image(canvas.get('head', 0)).convert('RGB').crop(
+            [round(v) for v in (canvas['x'], canvas['y'], canvas['x'] + canvas['width'], canvas['y'] + canvas['height'])])
+        near = lambda a, b: max(abs(p - q) for p, q in zip(a, b)) <= 3
+        pixels = screen.load()
+        # The edges of the picture as it is drawn, found by its own colours.
+        drawn = [(x, y) for x in range(0, screen.width, 2) for y in range(0, screen.height, 2) if any(near(pixels[x, y], c) for c in colours)]
+        ctx.expect(bool(drawn), 'the picture is on the screen')
+        x0, x1 = min(x for x, _ in drawn), max(x for x, _ in drawn)
+        y0, y1 = min(y for _, y in drawn), max(y for _, y in drawn)
+        ctx.note('drawn %d x %d in a canvas of %d x %d, %s%%' % (x1 - x0, y1 - y0, screen.width, screen.height, view['zoomPercent']))
+        ctx.expect(abs((x1 - x0) / (y1 - y0) - width / height) < .02, 'the whole picture is on the screen, in its own shape')
+        ctx.expect(x0 > 0 and y0 > 0 and x1 < screen.width - 3 and y1 < screen.height - 3, 'all four edges of the picture are on the screen')
+        for index, c in enumerate(colours):
+            at = (x0 + (x1 - x0) * (1 + 2 * (index % 2)) // 4, y0 + (y1 - y0) * (1 + 2 * (index // 2)) // 4)
+            ctx.expect(near(pixels[at], c), 'each quarter of the picture is where it belongs')
+    finally:
+        ctx.call('editor.cancel', {'id': op})
 
 
 @recipe('editor.tool-redact', needs=IMAGE, red=_forget_marks)

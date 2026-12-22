@@ -421,6 +421,7 @@ def _hold_still(ctx):
 
 
 def _spoiled(ctx):
+    """Red run: the saved picture is another one, as if put.gd had captured something else."""
     seen.spoil(ctx, *ctx._captured)
 
 
@@ -493,6 +494,7 @@ region_key_resize = _region_key("resize", ("Shift+", "Ctrl+Shift+"), {
 
 
 def _selector_back(ctx):
+    """Red run: the selector is on the screen again, as if the key or click had not closed it."""
     _call(ctx, "action.invoke", {"action": "region"})
     ctx.wait(lambda: _visible(ctx, "Capture region"), "the selector is open again")
 
@@ -826,6 +828,7 @@ def _heads(ctx, recording):
 
 
 def _link_dead(ctx):
+    """Red run: the picture is gone from the S3 server, so the link opens nothing."""
     from tools.lab.surface_driver.recipes import agents
     agents._object_gone(ctx)
 
