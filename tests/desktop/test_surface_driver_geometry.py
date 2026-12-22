@@ -130,6 +130,27 @@ class PhysicalPointerSafety(unittest.TestCase):
         self.assertEqual(self.target._verify_endpoints.call_count, 4)
         self.assertEqual(self.target.physical.ssh.call_count, 4)
 
+    def test_a_double_click_checks_the_lock_once_and_a_slow_one_is_not_the_apps_fault(self):
+        self.ctx._click_count = 2
+        self.click()
+        self.assertEqual(self.target._rfb.pointer_button.call_args_list,
+                         [call(10, 10, 'right', True), call(10, 10, 'right', False)] * 2)
+        self.assertEqual(self.target.physical.ssh.call_count, 1)
+        with patch('tools.lab.surface_driver.context.DOUBLE_CLICK_SECONDS', -1):
+            with self.assertRaisesRegex(RecipeBlocked, 'too slowly for a double-click'):
+                self.click()
+        self.assertEqual(self.target._rfb.pointer_button.call_args, call(10, 10, 'right', False))
+        self.ctx._click_count = 1
+        self.target.physical.ssh.reset_mock()
+        self.click()   # and a single click keeps its check before each event
+        self.assertEqual(self.target.physical.ssh.call_count, 2)
+
+    def test_a_double_click_without_the_lock_presses_nothing(self):
+        self.ctx._click_count = 2
+        self.target.physical.ssh.return_value = self.expired
+        self.refused(self.click, 'no longer held')
+        self.target._rfb.pointer_button.assert_not_called()
+
     def test_release_forces_a_heartbeat_even_with_a_cached_lease(self):
         self.target._last_heartbeat = time.monotonic()
         self.target._lock_valid_until = time.monotonic() + 600

@@ -16,6 +16,8 @@ from .redact import Sensitive, SECRET_FIELD, URL, patterns, rect
 
 # Seconds; a cleanup call's own budget may not grow past this.
 CLEANUP_TIMEOUT_CAP = 600
+# Every desktop's own limit is 400 ms. Two clicks further apart are two clicks, whatever the app does with them.
+DOUBLE_CLICK_SECONDS = .4
 RECORDING_CLEANUP_METHODS = frozenset(('recording.capabilities', 'recording.cancel'))
 
 
@@ -627,6 +629,17 @@ class DriverContext(Context):
             raise RecipeBlocked('input point outside selected head')
         if not guarded:
             self._guard(point=self._global_point(x,y,head))
+        if self._click_count > 1 and self.target.physical:
+            with self.target.one_gesture():
+                began = time.monotonic()
+                self._clicks(x,y,w,h,button,head)
+                took = time.monotonic()-began
+            if took > DOUBLE_CLICK_SECONDS:
+                raise RecipeBlocked('the lab clicked too slowly for a double-click')
+        else:
+            self._clicks(x,y,w,h,button,head)
+
+    def _clicks(self,x,y,w,h,button,head):
         for index in range(self._click_count):
             with armed(self.review):
                 try:
