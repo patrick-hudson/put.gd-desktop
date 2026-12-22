@@ -111,12 +111,14 @@ def _marks_in_picture(ctx, op, what, save=None):
             outside += not inside
             for i in inside:
                 changed[i] += 1
-    for shape, count in zip(shapes, changed):
+    for index, (shape, count) in enumerate(zip(shapes, changed)):
         ctx.expect(count >= 20, 'the saved picture shows the %s' % shape['kind'])
         if shape['kind'] == 'redact':
             x, y, w, h = shape['rect']
-            ctx.expect(all(pixels[a, b] == (0, 0, 0) for a in range(x, x + w) for b in range(y, y + h)),
-                       'every redacted pixel is black')
+            # A mark added later is drawn over the redaction.
+            bare = [pixels[a, b] for a in range(x, x + w) for b in range(y, y + h)
+                    if not any(x0 <= a < x1 and y0 <= b < y1 for x0, y0, x1, y1 in boxes[index + 1:])]
+            ctx.expect(bare and set(bare) == {(0, 0, 0)}, 'every redacted pixel is black')
     ctx.expect(not outside, 'the rest of the picture is untouched')
     ctx.note(what + ': changed pixels per mark ' + json.dumps(changed))
     return image
@@ -782,7 +784,7 @@ def cli_editor(ctx):
         command('editor.raise')
         before = command('editor.inspect')
         commands = [{'op':'add','shape':{'kind':'redact','rect':[10,10,60,30]}},
-                    {'op':'add','shape':{'kind':'blur','rect':[340,180,120,100],'strength':24}},
+                    {'op':'add','shape':{'kind':'blur','rect':[260,110,120,100],'strength':24}},
                     {'op':'add','shape':{'kind':'arrow','from':[100,300],'to':[200,230],'color':'#ffffff','width':6}},
                     {'op':'add','shape':{'kind':'highlight','rect':[500,290,120,20]}},
                     {'op':'add','shape':{'kind':'rectangle','rect':[480,175,140,100],'color':'#111317','width':4}},
@@ -978,7 +980,7 @@ def mcp_editor(ctx):
         ctx.expect(state['phase']=='editing' and not state['shapes'],'MCP reads fresh editor')
         applied = tool('edit_image',commands=[
             {'op':'add','shape':{'kind':'redact','rect':[10,10,60,30]}},
-            {'op':'add','shape':{'kind':'blur','rect':[340,180,120,100],'strength':24}},
+            {'op':'add','shape':{'kind':'blur','rect':[260,110,120,100],'strength':24}},
             {'op':'add','shape':{'kind':'arrow','from':[100,300],'to':[200,230],'color':'#ffffff','width':6}},
             {'op':'add','shape':{'kind':'highlight','rect':[500,290,120,20]}},
             {'op':'add','shape':{'kind':'rectangle','rect':[480,175,140,100],'color':'#111317','width':4}},

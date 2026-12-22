@@ -679,6 +679,37 @@ def _work_starts(ctx):
     ctx._tray_cancel = True
 
 
+def _uploads_over(ctx):
+    """Red run: the uploads are cancelled before the tray is read."""
+    for operation in ctx._tray_uploads:
+        ctx.call('operation.cancel', {'id': operation})
+        ctx.wait(lambda: _recent_state(ctx, operation) in TERMINAL, 'the upload is over')
+
+
+def _upload_starts(ctx):
+    """Red run: put.gd is busy."""
+    ctx.fixture('tray-offline')
+
+
+def _recording_over(ctx):
+    """Red run: the recording ends behind the tray's back."""
+    ctx._tray_recording.stop()
+
+
+def _notifications_on(ctx):
+    _patch(ctx, {'preferences': {'notifications': True}})
+
+
+def _package_gone(ctx):
+    """Red run: the package and its folder are deleted."""
+    _shell(ctx, 'rm -f -- %s/*.zip && rmdir -- %s' % ((shlex.quote(ctx._tray_folder),) * 2))
+
+
+def _folder_open(ctx):
+    """Red run: the folder that could not be written to can be."""
+    _shell(ctx, 'chmod 700 -- ' + shlex.quote(ctx._tray_folder))
+
+
 def _recent_state(ctx, identity):
     return ctx.call('operation.inspect', {'id': identity})['state']
 
@@ -1051,7 +1082,7 @@ def saved_locally(ctx):
         _frame(ctx, 'after')
 
 
-@recipe('tray.icon-attention', desktop_drawn=True)
+@recipe('tray.icon-attention', desktop_drawn=True, red=_menu_gone)
 def local_failure_attention(ctx):
     fixture = ctx.fixture('tray-attention')
     original = fixture.operation_id
@@ -1065,6 +1096,7 @@ def local_failure_attention(ctx):
     else:
         ctx.note('failure badge had already timed out before the first frame')
     _menu(ctx)
+    ctx.break_here()
     _node(ctx, 'Local save failed', 'menu item')
     _frame(ctx, 'attention-row')
     fixture.retry()
@@ -1100,13 +1132,14 @@ def attention_with_busy_latch(ctx):
     ctx.fixture('tray-proton-busy')
 
 
-@recipe('notification.preference-off', desktop_drawn=True)
+@recipe('notification.preference-off', desktop_drawn=True, red=_notifications_on)
 def notifications_off(ctx):
     with _local(ctx, notifications=False, notification_only=True):
         # A Notify call can be observed before its method return supplies the
         # notification ID. Preserve the monitor timestamp in the identity.
         identity = lambda n: (n.get('id'), n.get('at'), n.get('summary'), n.get('body'))
         old_ids = {identity(n) for n in ctx.notifications()}
+        ctx.break_here()
         op = _local_upload(ctx, notification_only=True)
         ctx.expect(op['state'] == 'completed', 'operation still completes with notifications disabled')
         # Observe a bounded quiet window as well as the terminal resident state.
@@ -1120,6 +1153,8 @@ def notifications_off(ctx):
 def _mako_action(ctx, notice, action):
     """Mako draws no buttons: a click on the banner does its default action, makoctl does any other one."""
     summary = ' '.join(notice['summary'].split())
+    if ctx.recipe.red is _banners_gone:
+        ctx.break_here()
     if action != 'default':
         _drawn_notice(ctx, notice)
         ran = ctx.shell('makoctl invoke -n %d %s' % (notice['id'], shlex.quote(action)))
@@ -1170,7 +1205,7 @@ PYLOG
 
 def _diagnostics(ctx, *, reveal=False, denied=False, resident=False):
     with _local(ctx, failure=True, notification_only=True) as root:
-        folder = root + '/diagnostics'
+        folder = ctx._tray_folder = root + '/diagnostics'
         _shell(ctx, 'mkdir -m ' + ('500' if denied else '700') + ' -- ' + shlex.quote(folder))
         _patch(ctx, {'preferences': {'diagnostics': {'debugLogging': False, 'packageFolder': folder}}})
         previous = _local_input(ctx, notification_only=True)
@@ -1181,11 +1216,14 @@ def _diagnostics(ctx, *, reveal=False, denied=False, resident=False):
                        'resident hint agrees with desktop policy')
             ctx.expect(notice.get('timeout') == (0 if expected else 10000),
                        'action banner timeout agrees with desktop policy')
+        if denied:
+            ctx.break_here()
         _action(ctx, notice, 'save-diagnostics')
         result = _notice(ctx, 'Diagnostics not saved' if denied else 'Diagnostics saved')
         if denied:
             _drawn_notice(ctx, result)
         else:
+            ctx.break_here()
             # Consume the one banner slot immediately, before inspecting the
             # journal/package or taking a frame. Both shells serialize banners.
             _action(ctx, result, 'show-in-folder')
@@ -1207,22 +1245,22 @@ def _diagnostics(ctx, *, reveal=False, denied=False, resident=False):
         _frame(ctx, 'after')
 
 
-@recipe('notification.save-diagnostics', 'notification.diagnostics-saved', desktop_drawn=True)
+@recipe('notification.save-diagnostics', 'notification.diagnostics-saved', desktop_drawn=True, red=_package_gone)
 def save_diagnostics(ctx):
     _diagnostics(ctx)
 
 
-@recipe('notification.show-in-folder', desktop_drawn=True)
+@recipe('notification.show-in-folder', desktop_drawn=True, red=_package_gone)
 def show_in_folder(ctx):
     _diagnostics(ctx, reveal=True)
 
 
-@recipe('notification.resident-close', desktop_drawn=True)
+@recipe('notification.resident-close', desktop_drawn=True, red=_package_gone)
 def resident_close(ctx):
     _diagnostics(ctx, resident=True)
 
 
-@recipe('notification.diagnostics-not-saved', desktop_drawn=True)
+@recipe('notification.diagnostics-not-saved', desktop_drawn=True, red=_folder_open)
 def diagnostics_not_saved(ctx):
     _diagnostics(ctx, denied=True)
 
@@ -1269,12 +1307,13 @@ def scroll_noop(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('tray.icon-idle', desktop_drawn=True)
+@recipe('tray.icon-idle', desktop_drawn=True, red=_upload_starts)
 def idle(ctx):
     _begin(ctx, show_ui=not _profile(ctx).get('menu_prepare_background'))
     # app-profile starts a fresh private resident; there is no prior attention
     # latch to clear. Observe all menu labels together instead of repeatedly
     # walking the shell tree for names which should be absent.
+    ctx.break_here()
     _frame(ctx, 'before')
     ctx.expect(all(o['state'] in TERMINAL for o in _recent(ctx)), 'resident has no active operation')
     _menu(ctx)
@@ -1342,7 +1381,7 @@ def shortcut_suffix(ctx):
             _dismiss_menu(ctx, depth=depth)
 
 
-@recipe('tray.icon-uploading', 'tray.menu-upload-status', desktop_drawn=True)
+@recipe('tray.icon-uploading', 'tray.menu-upload-status', desktop_drawn=True, red=_uploads_over)
 def uploading(ctx):
     fixture = ctx.fixture('tray-offline')
     ctx.view('ui.show', {'view': 'history'})
@@ -1351,6 +1390,8 @@ def uploading(ctx):
                'loopback fixture is still uploading')
     states = ctx.tray()
     ctx.expect(len(states) == 1 and bool(states[0]['icon_pixmaps']), 'one owned SNI icon has pixels')
+    ctx._tray_uploads = [fixture.operation_id]
+    ctx.break_here()
     ctx.note('upload operation=' + fixture.operation_id + ' icon=' + json.dumps(states[0]['icon_pixmaps']))
     _menu(ctx)
     try:
@@ -1363,7 +1404,7 @@ def uploading(ctx):
         ctx.keys('Esc')
 
 
-@recipe('notification.upload-complete', desktop_drawn=True)
+@recipe('notification.upload-complete', desktop_drawn=True, red=_banners_gone)
 def upload_complete(ctx):
     _ready(ctx)
     fixture = ctx.fixture('upload')
@@ -1475,14 +1516,15 @@ def _record_toggle(ctx):
     _frame(ctx, 'raised-review')
 
 
-@recipe('tray.icon-recording', desktop_drawn=True, timeout=240)
+@recipe('tray.icon-recording', desktop_drawn=True, timeout=240, red=_recording_over)
 def recording_icon(ctx):
-    active = ctx.fixture('tray-active-recording')
+    active = ctx._tray_recording = ctx.fixture('tray-active-recording')
     ctx.wait(lambda: active.inspect().get('state') == 'recording', 'recording phase')
     recording = _icon_signature(ctx)
     _frame(ctx, 'recording')
     active.pause()
     ctx.wait(lambda: active.inspect().get('state') == 'paused', 'paused recording phase')
+    ctx.break_here()
     ctx.wait(lambda: _icon_signature(ctx) != recording, 'paused badge differs from recording dot')
     _frame(ctx, 'paused')
     active.resume()
@@ -1492,12 +1534,14 @@ def recording_icon(ctx):
     ctx.review('Compare native dot and pause bars in the saved panel frames')
 
 
-@recipe('tray.menu-cancel-upload', desktop_drawn=True, timeout=300)
+@recipe('tray.menu-cancel-upload', desktop_drawn=True, timeout=300, red=_uploads_over)
 def cancel_uploads(ctx):
     active = ctx.fixture('tray-two-uploads')
     _begin(ctx, show_ui=False)
     expected = set(active.operation_ids)
     ctx.expect(len(expected) == 2 and all(o['state'] not in TERMINAL for o in active.inspect()), 'two independent uploads are active')
+    ctx._tray_uploads = active.operation_ids[:1]
+    ctx.break_here()
     _menu(ctx)
     _press(ctx, 'Cancel all uploads…', 'menu item')
     state = ctx.wait(lambda: (v if (v := ctx.call('ui.history', {'action': 'inspect'})).get('cancelAllConfirmation', {}).get('open') else None), 'native cancel-all confirmation')
@@ -1509,23 +1553,25 @@ def cancel_uploads(ctx):
     _frame(ctx, 'cancelled')
 
 
-@recipe('tray.menu-update-available', desktop_drawn=True, timeout=240)
+@recipe('tray.menu-update-available', desktop_drawn=True, timeout=240, red=_menu_gone)
 def update_available(ctx):
     ctx.fixture('tray-update-available')
     _begin(ctx, show_ui=False)
     status = ctx.call('update.status')
     label = 'Update: ' + status['result']['latest']
     _menu(ctx)
+    ctx.break_here()
     _press(ctx, label, 'menu item')
     ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'General', 'Updates page opened')
     _frame(ctx, 'after')
 
 
-@recipe('tray.menu-quit', desktop_drawn=True)
+@recipe('tray.menu-quit', desktop_drawn=True, red=_menu_gone)
 def quit_resident(ctx):
     lifecycle = ctx.fixture('resident-lifecycle')
     _begin(ctx, show_ui=False)
     _menu(ctx)
+    ctx.break_here()
     _press(ctx, 'trayQuit', 'menu item')
     ctx.wait(lifecycle.stopped, 'real Quit releases the private socket')
     _frame(ctx, 'quit')
