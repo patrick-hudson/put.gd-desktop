@@ -403,7 +403,7 @@ class Hand:
                 if self.halt() or abs(goal - now["y"]) < 60:
                     break
                 gap = (goal - now["y"]) * now["size"][1] / (now["max"] + now["size"][1])
-                self.devices.rel(0, round(max(-25, min(25, gap * .5))) or (1 if gap > 0 else -1))
+                self.devices.rel(0, round(max(-400, min(400, gap * .7))) or (1 if gap > 0 else -1))
                 time.sleep(.03)
             else:
                 raise Stuck("the scrollbar could not be dragged there")

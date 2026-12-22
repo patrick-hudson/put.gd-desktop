@@ -93,7 +93,7 @@ def from_the_top(ctx):
     s.begin("putgd")
     ctx.break_here()
     s.by_itself()
-    s.expect_end(state="done", endReason="end_of_content", topReached=True)
+    s.expect_end(state="done", endReason="end_of_content", topReached=None)  # only a missed top is written down
     s.expect_rows()
 
 

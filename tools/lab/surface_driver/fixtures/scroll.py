@@ -312,7 +312,11 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             # The bar is one flat colour for the most part, and never the page's own.
             return count > bar.width * bar.height * .4 and max(colour) - min(colour) < 40
 
-        self.ctx.click_drawn((x + w / 2) * scale, (y + h / 2) * scale, 0, drawn)
+        at = (x + w / 2) * scale, (y + h / 2) * scale
+        # A hand arrives, stops, then clicks. Arriving pauses auto-scroll, as it does for a person.
+        self.ctx.click_drawn(*at, 0, drawn, None)
+        time.sleep(.5)
+        self.ctx.click_drawn(*at, 0, drawn)
 
     def finish(self, how="stop"):
         """Done, then the ended capture."""
