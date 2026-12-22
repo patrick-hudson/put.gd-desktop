@@ -502,7 +502,7 @@ what the editor itself guarantees.
   at once with no dialog. A binary code shows its kind and length only.
 - **Quick redact** adds ordinary Redact marks as one undo step and says "Added 3 suggested
   redactions" or "No matches found. Check the image manually.". When it stopped at a time or size limit, it
-  adds that the picture is large, that it stopped before the end and that the rest needs a check by hand. It always carries "Check the image before
+  adds that the picture is large, that it stopped before checking every line and that the whole picture needs a check by hand. It always carries "Check the image before
   uploading. Detection can miss text.". It never says a page is safe. **Redact is what removes pixels.** If a
   Redact mark or the crop changes while Quick redact waits for recognition or while it matches, it
   ends with `edit_stale` and adds nothing. Its menu is Email addresses, Phone numbers, IP

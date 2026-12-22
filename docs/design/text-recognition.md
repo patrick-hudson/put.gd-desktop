@@ -2274,7 +2274,8 @@ other tool active it does not. The user's side is in the
     suggested redactions" or "No matches found. Check the image manually.", with a line for each
     skipped pattern. When recognition or matching stopped at its limit, it says "No matches found in
     the part that was checked." in place of the second, and always adds "This picture is large, so
-    Quick redact stopped before the end. Check the rest by hand." (#2880). There is no "safe" verdict
+    Quick redact stopped before checking every line. Check the whole picture by hand." (#2880). Wide
+    lines are read first, so the lines left out can be anywhere. There is no "safe" verdict
     and no upload confirmation.
   - **Each mark remembers why it was added.** A mark Quick redact adds carries its category
     (`name`, `list`, `email`, and so on), never the recognized text, and the box it was suggested
