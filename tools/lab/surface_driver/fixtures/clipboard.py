@@ -2,12 +2,15 @@
 import shlex
 
 from ..api import RecipeBlocked
+from .base import on_physical_desktop, require_owned_session
 
 
 def tool(scope, name):
     found=scope.ctx.shell('command -v '+shlex.quote(name))
     if found['returncode']==0 and found['stdout'].strip():
         return found['stdout'].strip()
+    if on_physical_desktop(scope.ctx):
+        raise RecipeBlocked('clipboard requires '+name+'; this machine does not have it',issue=682)
     package='wl-clipboard' if name.startswith('wl-') else 'xclip'
     root=scope.root+'/probe-'+package
     # Extract into the owned overlay directory, without installing packages or
@@ -33,8 +36,7 @@ def tool(scope, name):
 
 def owner(scope, path, mime, *, name):
     ctx=scope.ctx
-    if ctx.placement not in ('guest','boat') or not ctx.profile.get('guest'):
-        raise RecipeBlocked('clipboard owner requires a disposable nested guest',issue=682)
+    require_owned_session(ctx,'clipboard owner',issue=682)
     scope.initialize()
     wayland=ctx.profile['session']=='wayland'
     executable=tool(scope,'wl-copy' if wayland else 'xclip')
