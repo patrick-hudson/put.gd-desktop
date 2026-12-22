@@ -21,7 +21,8 @@ def login(g):
     g.expect(entry.get('X-putgd-Managed') == script.get('X-putgd-Managed') == 'true', 'the start-up files are not marked as managed')
     names = [k for k in entry if k.startswith('X-putgd-') and k != 'X-putgd-Managed' and k in script]
     g.expect(names and all(entry[k] == script[k] for k in names), 'the start-up entry and its script do not belong together')
-    g.expect('--background' in entry['Exec'] and '/bin/sh' in entry['Exec'], 'the start-up entry does not start put.gd in the background')
+    command = entry.get('Exec', '')
+    g.expect('--background' in command and '/bin/sh' in command, 'the start-up entry does not start put.gd in the background')
     g.break_here()
     g.reboot()
     running = g.ask('processes', wait=30)
