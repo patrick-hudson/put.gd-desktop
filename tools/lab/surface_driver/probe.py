@@ -901,26 +901,6 @@ def hyprland_foreground(target, point, attempts=3):
         '; %d notification cards' % cards if cards else ''))
 
 
-def hyprland_shell_hit(node, point):
-    """Pointer input to a GTK bar's own item or menu row (Waybar) on Hyprland.
-
-    The bar is a layer surface Hyprland lists; its menus are xdg popups it does not list, drawn above
-    every window. The row's own rectangle, read just before, must hold the point, and no overlay layer
-    of another program may lie over it.
-    """
-    pid = node.get('pid')
-    window = hyprland_pick(point)['window']
-    name = (window['title'] or window['wm_class'] or 'untitled window') if window else 'the desktop'
-    result = {'backend': 'hyprctl-shell-pick', 'obscuring_window_id': window['id'] if window else None}
-    if node.get('popup'):
-        rect = node.get('rect') or [0, 0, 0, 0]
-        ok = (rect[0] <= point[0] < rect[0] + rect[2] and rect[1] <= point[1] < rect[1] + rect[3]
-              and not (window and window.get('layer') == 'overlay' and window['pid'] != pid))
-    else:
-        ok = bool(window) and bool(window.get('layer')) and window['pid'] == pid
-    return dict(result, ok=ok, obscuring_window=None if ok else name)
-
-
 def window_share(window, screen, rect):
     """Share of a window's sampled cells the outputs show exactly at its known place."""
     ww, wh, wb = window
@@ -1692,15 +1672,6 @@ class WaylandPlacement:
                 rect[0] + rect[2] <= frame[0] + frame[2] + 1 and rect[1] + rect[3] <= frame[1] + frame[3] + 1)
 
 
-def submenu_rect(row):
-    """A bar's menu row on the desktop. GTK gives a submenu's rows where they are in the menu they open from."""
-    windows = [a['rect'] for a in row['ancestors'] if a['role'] == 'window' and a.get('rect')]
-    if not windows or sum(a['role'] == 'menu' for a in row['ancestors']) < 2:
-        return row['rect']
-    x, y, width, height = row['rect']
-    return [x + windows[-1][0], y + windows[-1][1], width, height]
-
-
 def shift(rect, placement):
     return [rect[0] + placement['dx'], rect[1] + placement['dy'], rect[2], rect[3]] if rect else rect
 
@@ -1753,8 +1724,6 @@ def accessible(query, toplevel=False, detail=True):
         if placement is None:
             return 'window-relative', 'no compositor window witness for this Wayland profile'
         if placement.absolute(row['application']):
-            if placement.relative_popups:
-                row['rect'] = submenu_rect(row)
             return 'desktop', None
         try:
             if row['popup'] and placement.relative_popups:
@@ -2997,15 +2966,6 @@ def witness_foreground(query):
     if compositor.get('kind') == 'toplevel-pixels' and str(wid).startswith('layer:'):
         return toplevel_pixels_foreground(compositor, target, None)
     windows = compositor_windows(compositor)['windows']
-    if compositor.get('kind') == 'hyprctl':
-        # Hyprland names a window as active, never a layer surface. put.gd's selector is an overlay
-        # layer that asks for the whole keyboard, and only another program's overlay could take it.
-        selector = next((w for w in windows if w['id'] == wid and w.get('layer') == 'overlay'
-                         and w['wm_class'].startswith('putgd-') and owned(w['pid'])), None)
-        if selector:
-            other = next((w for w in windows if w.get('layer') == 'overlay' and not owned(w['pid'])), None)
-            return {'ok': not other, 'backend': 'hyprctl-layer', 'target': wid,
-                    'obscuring_window': other and other['wm_class'], 'obscuring_window_id': other and other['id']}
     focused = [w for w in windows if w.get('focus')]
     ok = bool(focused) and (focused[0]['id'] == wid or (focused[0]['pid'] == target.get('pid') and focused[0].get('transient_for') == wid))
     return {'ok': ok, 'backend': compositor['kind'] + '-focus', 'target': wid,
@@ -3023,8 +2983,6 @@ def foreground(query):
         return shell_hit(query)
     if os.environ.get('XDG_SESSION_TYPE') == 'x11':
         return x11_foreground(query)
-    if query.get('desktop_node') and (query.get('compositor') or {}).get('kind') == 'hyprctl':
-        return hyprland_shell_hit(query['desktop_node'], query['point'])
     if query.get('compositor') and query.get('geometry'):
         return witness_foreground(query)
     script = query.get('compositor_script')

@@ -185,58 +185,6 @@ def paste(screen, window, x, y):
     return sw, sh, bytes(data)
 
 
-class HyprlandShellInput(unittest.TestCase):
-    """Pointer and keyboard input to surfaces Hyprland does not name as windows: Waybar and the selector."""
-
-    def layers(self, *overlays):
-        return {'Virtual-1': {'levels': {
-            '2': [{'address': '0xb2', 'x': 0, 'y': 0, 'w': 1280, 'h': 30, 'namespace': 'waybar', 'pid': 905}],
-            '3': [dict(address='0xc%d' % i, x=0, y=0, w=1280, h=800, namespace=name, pid=pid)
-                  for i, (name, pid) in enumerate(overlays)]}}}
-
-    def document(self, *overlays):
-        clients = [client('0xa1', 'put.gd', [0, 30], [1280, 770])]
-        return probe.hyprland_parse(clients, MONITORS, self.layers(*overlays), {'address': '0xa1'})
-
-    def hit(self, node, point, *overlays):
-        document = self.document(*overlays)
-        pick = probe.hyprland_pick
-        with patch.object(probe, 'hyprland_pick', side_effect=lambda at: pick(at, document)):
-            return probe.hyprland_shell_hit(node, point)
-
-    def test_bar_icon_needs_the_bar_under_the_pointer(self):
-        icon = dict(pid=905, rect=[1000, 0, 18, 30], popup=False)
-        self.assertTrue(self.hit(icon, (1009, 15))['ok'])
-        self.assertFalse(self.hit(icon, (1009, 60))['ok'])
-        self.assertFalse(self.hit(dict(icon, pid=906), (1009, 15))['ok'])
-        self.assertFalse(self.hit(icon, (1009, 15), ('lock', 77))['ok'])
-
-    def test_menu_row_needs_the_point_inside_it_and_no_foreign_overlay(self):
-        row = dict(pid=905, rect=[1000, 100, 200, 28], popup=True)
-        self.assertTrue(self.hit(row, (1100, 110))['ok'])
-        self.assertFalse(self.hit(row, (1100, 140))['ok'])
-        covered = self.hit(row, (1100, 110), ('lock', 77))
-        self.assertEqual((covered['ok'], covered['obscuring_window']), (False, 'lock'))
-
-    def test_submenu_rows_move_by_the_menu_they_open_from(self):
-        window, menu = dict(role='window', rect=[1495, 16, 220, 400]), dict(role='menu', rect=[0, 0, 1, 1])
-        row = dict(rect=[230, 60, 180, 28], ancestors=[window, menu, menu])
-        self.assertEqual(probe.submenu_rect(row), [1725, 76, 180, 28])
-        self.assertEqual(probe.submenu_rect(dict(row, ancestors=[window, menu])), row['rect'])
-        self.assertEqual(probe.submenu_rect(dict(row, ancestors=[menu, menu])), row['rect'])
-
-    def test_selector_layer_takes_the_keyboard_unless_another_overlay_is_open(self):
-        def ask(*overlays):
-            document = self.document(*overlays)
-            query = dict(compositor=dict(kind='hyprctl'), geometry=dict(pid=100, window_id='0xc0'))
-            with patch.object(probe, 'compositor_windows', return_value=document), \
-                    patch.object(probe, 'owned', side_effect=lambda pid: pid == 100):
-                return probe.witness_foreground(query)
-        self.assertTrue(ask(('putgd-region', 100))['ok'])
-        self.assertFalse(ask(('putgd-region', 100), ('lock', 77))['ok'])
-        self.assertFalse(ask(('lock', 77))['ok'])
-
-
 class PixelWitness(unittest.TestCase):
     def setUp(self):
         self.window = (80, 50, noise(80, 50, 1))
