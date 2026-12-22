@@ -118,7 +118,8 @@ def start(program='/usr/bin/putgd', arguments=('--background',), environment=Non
     """Start put.gd in the desktop session, as a menu entry would, and wait until it answers."""
     if processes():
         raise CannotLook('put.gd is running already')
-    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-app-%d' % time.time(),
+    # ExitType: as for a program from the menu, what it leaves running when it restarts itself is not killed with it.
+    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--property=ExitType=cgroup', '--unit=map-app-%d' % time.time(),
                     '--setenv=PUTGD_VERSION_COUNT=0', *['--setenv=%s=%s' % pair for pair in (environment or {}).items()], program,
                     *arguments], check=True, capture_output=True)
     return ready()
