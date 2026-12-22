@@ -1667,8 +1667,8 @@ private slots:
  // #2957: small type can read a letter of a secret's name as a capital.
  void aStrayCapitalInASecretsName_data() {
   QTest::addColumn<QString>("name");QTest::addColumn<bool>("secret");
-  for(const auto* name:{"wifi_pasSword","wifi_password","DB_PASsWORD","PaSsword","clientSeCret","client_seCret","api_kEy","aPi_key","authToKen","apiKey","clientSecret","dbPassword","DBPassword","wifiPasSwordOld"})QTest::newRow(name)<<QString(name)<<true;
-  for(const auto* name:{"password_lenGth","passwordLength","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld"})QTest::newRow(name)<<QString(name)<<false;
+  for(const auto* name:{"wifi_pasSword","wifi_password","DB_PASsWORD","PaSsword","clientSeCret","client_seCret","api_kEy","aPi_key","authToKen","API_T0KEN","db_passw0rd","pa55word","apiKey","clientSecret","dbPassword","DBPassword","wifiPasSwordOld"})QTest::newRow(name)<<QString(name)<<true;
+  for(const auto* name:{"password_lenGth","passwordLength","T0KEN_TTL","t0ken_count","b0ken","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld"})QTest::newRow(name)<<QString(name)<<false;
  }
  void aStrayCapitalInASecretsName() {
   QFETCH(QString,name);QFETCH(bool,secret);

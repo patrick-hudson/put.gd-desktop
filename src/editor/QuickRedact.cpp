@@ -1038,17 +1038,20 @@ bool digestLine(const QList<int>& line,const QList<QString>& plain) {
 // name whose last part says it is a setting about the secret (PASSWORD_MIN_LENGTH, TOKEN_TTL,
 // SECRET_FILE) is not, and nor is the shell's PWD.
 // #2957: small type can read a letter of the name as a capital (wifi_pasSword, DB_PASsWORD, clientSeCret). So parts that
-// spell one of the words below together, or that are the whole of one between separators, are that word.
-void joinStrayCapitals(QStringList& parts,qsizetype from) {
+// spell one of the words below together, or that are the whole of one between separators, are that word. A digit in the
+// place of its look-alike letter (API_T0KEN, pa55word) is that letter.
+void repairSecretWords(QStringList& parts,qsizetype from) {
  static const QSet<QString> inside{"token","tokens","secret","secrets","password","passwords","passwd","passphrase","credential","credentials"};
  static const QSet<QString> alone{"key","keys","pass","pwd","psk","api","access","private","client","auth","public","length","timeout","file","path","type","name","user","wifi"};
+ const auto letters=[](QString word){return word.replace('0','o').replace('1','l').replace('5','s');};
+ for(auto i=from;i<parts.size();++i)if(const auto word=letters(parts.at(i));inside.contains(word))parts[i]=word;
  if(parts.size()-from<2)return;
  if(const auto all=parts.mid(from).join(QString());alone.contains(all)){parts.resize(from);parts.append(all);return;}
  for(auto i=from;i+1<parts.size();++i){
   auto word=parts.at(i);
   for(auto k=i+1;k<parts.size()&&word.size()<11;++k){
    word+=parts.at(k);
-   if(inside.contains(word)){parts[i]=word;parts.remove(i+1,k-i);break;}
+   if(inside.contains(letters(word))){parts[i]=letters(word);parts.remove(i+1,k-i);break;}
   }
  }
 }
@@ -1056,14 +1059,14 @@ bool secretName(const QString& name) {
  QStringList parts;QString part;qsizetype segment=0;
  for(qsizetype i=0;i<name.size();++i){
   const auto c=name.at(i);
-  if(!c.isLetterOrNumber()){if(!part.isEmpty())parts.append(part.toLower());part.clear();joinStrayCapitals(parts,segment);segment=parts.size();continue;}
+  if(!c.isLetterOrNumber()){if(!part.isEmpty())parts.append(part.toLower());part.clear();repairSecretWords(parts,segment);segment=parts.size();continue;}
   // A lowercase-to-capital change, and an acronym's end before a word (APIKey, DBPassword; Sol on #1903).
   const bool acronymEnd=c.isUpper()&&i>0&&name.at(i-1).isUpper()&&i+1<name.size()&&name.at(i+1).isLower();
   if(((c.isUpper()&&i>0&&name.at(i-1).isLower())||acronymEnd)&&!part.isEmpty()){parts.append(part.toLower());part.clear();}
   part+=c;
  }
  if(!part.isEmpty())parts.append(part.toLower());
- joinStrayCapitals(parts,segment);
+ repairSecretWords(parts,segment);
  if(parts.isEmpty())return false;
  static const QSet<QString> settings{"ttl","length","len","min","max","timeout","expiry","expires","expiration","file","path","dir","enabled","enable","disabled","header","type","mode","count","id","name","user","username","host","port","size","prefix","format","version","field","rotation","policy","required","hint","days","age","lifetime","endpoint","url","uri","hash","algorithm","alg","strength","reset","manager","store","provider","source","env","var","label","placeholder","length"};
  if(settings.contains(parts.last()))return false;
