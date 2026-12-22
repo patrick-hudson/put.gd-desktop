@@ -696,6 +696,12 @@ def _upload_starts(ctx):
     ctx.fixture('tray-offline')
 
 
+def _recording_again(ctx):
+    """Red run: the recording runs on, as if it had never been paused."""
+    ctx._tray_recording.resume()
+    ctx.wait(lambda: ctx._tray_recording.inspect().get('state') == 'recording', 'the recording runs again')
+
+
 def _recording_over(ctx):
     """Red run: the recording ends behind the tray's back."""
     ctx._tray_recording.stop()
@@ -1273,19 +1279,13 @@ PYLOG
     ctx.wait(lambda: _shell(ctx, script) == 'opened', 'accepted host open: ' + target)
 
 
-def _diagnostics(ctx, *, reveal=False, denied=False, resident=False, read=False):
+def _diagnostics(ctx, *, reveal=False, denied=False, read=False):
     with _local(ctx, failure=True, notification_only=True) as root:
         folder = ctx._tray_folder = root + '/diagnostics'
         _shell(ctx, 'mkdir -m ' + ('500' if denied else '700') + ' -- ' + shlex.quote(folder))
         _patch(ctx, {'preferences': {'diagnostics': {'debugLogging': False, 'packageFolder': folder}}})
         previous = _local_input(ctx, notification_only=True)
         notice = _notice(ctx, 'Local save failed')
-        if resident:
-            expected = _profile(ctx)['resident_notifications']
-            ctx.expect(bool(notice.get('hints', {}).get('resident')) == expected,
-                       'resident hint agrees with desktop policy')
-            ctx.expect(notice.get('timeout') == (0 if expected else 10000),
-                       'action banner timeout agrees with desktop policy')
         if denied:
             ctx.break_here()
         _action(ctx, notice, 'save-diagnostics')
@@ -1310,16 +1310,14 @@ def _diagnostics(ctx, *, reveal=False, denied=False, resident=False, read=False)
                        'failed diagnostics produced no package')
         else:
             ctx.expect('Nothing was uploaded.' in result.get('body', ''), 'package was saved without publication')
-            name = _shell(ctx, "python3 - <<'PYZIP'\nimport zipfile\nfrom pathlib import Path\nfiles=list(Path(" +
+            package = ctx.shell("python3 - <<'PYZIP'\nimport zipfile\nfrom pathlib import Path\nfiles=list(Path(" +
                           repr(folder) + ").glob('*.zip'))\nassert len(files)==1\nwith zipfile.ZipFile(files[0]) as z: assert z.testzip() is None\nprint(files[0].name)\nPYZIP")
-            ctx.expect(name.endswith('.zip'), 'one valid diagnostics package exists in the selected private folder')
+            name = package['stdout'].strip()
+            ctx.expect(package['returncode'] == 0 and name.endswith('.zip'), 'one valid diagnostics package exists in the selected private folder')
             if read:
                 body = ''.join(result['body'].split())
                 ctx.expect(name in body and re.search(r'[KM]B', body) and folder.rsplit('/', 1)[1] in body,
                            'the banner names the file, its size and its folder')
-        if resident:
-            ctx.wait(lambda: next((n.get('closed') for n in ctx.notifications() if n.get('id') == notice['id']), None),
-                     'used notification closed after the action')
         _frame(ctx, 'after')
 
 
@@ -1338,9 +1336,33 @@ def show_in_folder(ctx):
     _diagnostics(ctx, reveal=True)
 
 
-@recipe('notification.resident-close', desktop_drawn=True, red=_package_gone)
+def _put_gd_frozen(ctx):
+    """Red run: put.gd stands still, so it can't close the banner that was used."""
+    ctx.shell('kill -STOP %d' % ctx._tray_pid)
+
+
+@recipe('notification.resident-close', desktop_drawn=True, red=_put_gd_frozen)
 def resident_close(ctx):
-    _diagnostics(ctx, resident=True)
+    """A banner with a button stays until it is used, off GNOME and Plasma; then put.gd closes it."""
+    with _local(ctx, failure=True, notification_only=True) as root:
+        _shell(ctx, 'mkdir -m 700 -- ' + shlex.quote(root + '/diagnostics'))
+        _patch(ctx, {'preferences': {'diagnostics': {'debugLogging': False, 'packageFolder': root + '/diagnostics'}}})
+        _local_input(ctx, notification_only=True)
+        notice = _notice(ctx, 'Local save failed')
+        stays = _profile(ctx)['resident_notifications']
+        ctx.expect(bool(notice.get('hints', {}).get('resident')) == stays, 'resident hint agrees with desktop policy')
+        ctx.expect(notice.get('timeout') == (0 if stays else 10000), 'action banner timeout agrees with desktop policy')
+        _frame(ctx, 'banner')
+        ctx._tray_pid = ctx.tray()[0]['pid']
+        ctx.break_here()
+        try:
+            _action(ctx, notice, 'save-diagnostics')
+            closed = lambda: next((n.get('closed') for n in ctx.notifications() if n.get('id') == notice['id']), None)
+            ctx.note('closed=%s' % json.dumps(ctx.wait(closed, 'the used banner is closed', timeout=6)))
+        finally:
+            ctx.shell('kill -CONT %d' % ctx._tray_pid)
+        _notice(ctx, 'Diagnostics saved')
+        _frame(ctx, 'after')
 
 
 @recipe('notification.diagnostics-not-saved', desktop_drawn=True, red=_folder_open)
@@ -1441,6 +1463,8 @@ def tooltip(ctx):
     try:
         ctx.wait(lambda: ctx.accessible(policy), 'drawn shell tooltip', timeout=5)
     except RecipeFailed:
+        if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+            raise   # Waybar's tooltip is in the accessibility tree whenever it is drawn
         ctx.blocked('SNI tooltip metadata is available, but the drawn tooltip is absent from shell accessibility', 670)
     _frame(ctx, 'after')
 
@@ -1735,7 +1759,7 @@ def _record_toggle(ctx):
     _frame(ctx, 'raised-review')
 
 
-@recipe('tray.icon-recording', desktop_drawn=True, timeout=240, red=_recording_over)
+@recipe('tray.icon-recording', desktop_drawn=True, timeout=240, red=_recording_again)
 def recording_icon(ctx):
     active = ctx._tray_recording = ctx.fixture('tray-active-recording')
     ctx.wait(lambda: active.inspect().get('state') == 'recording', 'recording phase')
@@ -1750,6 +1774,7 @@ def recording_icon(ctx):
     ctx.wait(lambda: active.inspect().get('state') == 'recording', 'same recording resumes')
     ctx.wait(lambda: _icon_signature(ctx) == recording, 'recording dot restored')
     active.stop()
+    ctx.wait(lambda: _icon_signature(ctx) != recording, 'the dot goes away with the recording')
     ctx.review('Compare native dot and pause bars in the saved panel frames')
 
 

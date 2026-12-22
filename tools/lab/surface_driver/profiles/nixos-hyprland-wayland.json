@@ -8,7 +8,7 @@
       "application": "waybar"
     },
     "notification_server": "mako",
-    "resident_notifications": false,
+    "resident_notifications": true,
     "shortcut_channel": "hyprland-global-shortcuts",
     "fixture_issue": 670,
     "references": {

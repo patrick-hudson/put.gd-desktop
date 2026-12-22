@@ -1,0 +1,28 @@
+{
+  "live_controls": {
+    "settingsSection2": {
+      "name": "Hotkeys",
+      "role": "list item"
+    },
+    "recordRegionShortcut": {
+      "name": "Change capture region hotkey",
+      "role": "push button"
+    },
+    "recordWindowShortcut": {
+      "name": "Change capture window hotkey",
+      "role": "push button"
+    },
+    "recordDesktopShortcut": {
+      "name": "Change capture desktop hotkey",
+      "role": "push button"
+    },
+    "recordClipboardShortcut": {
+      "name": "Change upload clipboard hotkey",
+      "role": "push button"
+    },
+    "recordRecordShortcut": {
+      "name": "Change record screen hotkey",
+      "role": "push button"
+    }
+  }
+}
