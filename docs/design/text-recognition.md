@@ -1973,8 +1973,9 @@ other tool active it does not. The user's side is in the
     between a glued address and a key keeps its middle.
   - In small type an address can lose its last dot inside the word (`petra@mailexample`), or have its
     `@` read as `(@` (#2954): 28 and 23 of 3,300 made-up addresses in inbox lists, 10 to 15 px.
-    `name@word` counts as an address when the word ends in `com`, `org`, `edu`, `gov`, `couk`,
-    `example` or `invalid` after at least three characters, or in `net` when the name has a dot. A
+    `name@word` counts as an address when the word ends in `com` (but not `telecom` or `intercom`),
+    `org`, `edu`, `gov`, `couk`, `example` or `invalid` after at least three characters, or in `net`
+    when the name has a dot. A
     shorter ending (`net`, `de`, `io`, `eu` and others) counts only with two whole addresses in the
     same column, at most seven line heights away; systemd units and image files are no addresses here.
     A shell prompt never counts: the word after it starts with `~`, `:` or `/`, or one of the next
@@ -1983,12 +1984,14 @@ other tool active it does not. The user's side is in the
     addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` leaves calls such as
     `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
     repairs. An address broken into several words can still be missed in part (#2921).
-  - A line's last word is not the start of an address that goes on in the next line (#2964) when it is
-    a time (`14:56`, `2:56 PM`), or a date, an English weekday or a number of up to four digits in a
-    column of its own. The rows of a mail list all end at the same right edge, like wrapped text.
+  - The rows of a mail list all end at the same right edge, like wrapped text (#2964). A time at the
+    end of a line (`14:56`, `2:56 PM`, `2:56 p.m.`) is never the start of an address that goes on in the
+    next line. After a date, an English weekday or a number of up to four digits in a column of its own,
+    the shared right edge doesn't join the lines. An address that wraps at one of its own marks
+    (`jan` / `@example.com`) still joins there.
   - In a web server's log line, the status and size right after the request
     (`"GET / HTTP/1.1" 200 39653`) are not a phone number (#2955). They have to be two bare numbers
-    close to the request, and the request has to show its method or its closing quote. The two read as
+    on one line, close to the request, and the request has to show its method or its closing quote. The two read as
     one number (`20039653`), or together with the status of a nearby row, are no phone number either.
   - Known limits of these rules (#1939):
     - A card number whose matched text has spaces (a wrap can join two words without one) with more
@@ -2136,8 +2139,8 @@ other tool active it does not. The user's side is in the
         syntax, such as a group's name or `[[:lower:]]`, don't count, and neither do words it must not
         match.
 
-      So a pattern for any dotted name doesn't cover "ok. thanks". Hits that cross no gap are left out
-      in the pattern child, so they don't count toward its limit of 200,000 a pattern. Closed lines
+      So a pattern for any dotted name doesn't cover "ok. thanks". Hits that reach no closed gap are
+      left out in the pattern child, so they don't count toward its limit of 200,000 a pattern. Closed lines
       come first, so a name found whole is one mark. With a pattern for each name, 1,298 of the 1,452
       names were covered whole before and 1,342 after. The rest were misread or had lost the space
       beside the name. A pattern that contains an ordinary word can still join a sentence end in
@@ -2163,7 +2166,8 @@ other tool active it does not. The user's side is in the
       and the editor kills it at the deadline (2 s by default, counted from the start of the
       matching worker, which includes the account lookup's wait). The editor is already
       `putgd-ui`, so no new binary or package change is needed. The child gets the subject
-      texts, the line-break offsets of the pair subjects and the patterns as JSON on stdin and
+      texts, the offsets of the line breaks in the pair subjects and of the closed gaps in the
+      closed lines, and the patterns as JSON on stdin and
       writes one line per pattern as each ends: the pattern's index, whether it finished, and
       (subject, start, length) ranges. Word ownership and the one-match-per-word rule stay in
       the editor. Patterns that finished, the saved words and every other category still land. A
