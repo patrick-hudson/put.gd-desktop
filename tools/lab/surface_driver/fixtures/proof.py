@@ -62,7 +62,8 @@ def page(scope):
                                              and r['window'] == r['monitor'][2:]), None),
                                'the page to be drawn over the whole first monitor', timeout=10)
         x, y, w, h = drawn['rect']
-        if x < drawn['monitor'][0] or y < drawn['monitor'][1] or w <= 0 or h <= 0:
+        left, top, width, height = drawn['monitor']
+        if x < left or y < top or w <= 0 or h <= 0 or x + w > left + width or y + h > top + height:
             raise RecipeBlocked('the page content does not fit on the first monitor')
         return drawn['rect']
 

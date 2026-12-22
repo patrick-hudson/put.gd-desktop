@@ -725,8 +725,8 @@ def redact_known(ctx):
                     say('%d marks on a page with nothing private' % len(row['marks']))
             ctx.note('%s: %d of %d private items gone from the saved pictures' % (engine, covered, total))
         evidence_frame(ctx, scope)
-        known_bug = ' (known: #2825)' if wrong and all(w.startswith('tesseract') and 'still readable' in w for w in wrong) else ''
-        ctx.expect(not wrong, 'nothing private is left in the saved picture%s: %s' % (known_bug, '; '.join(wrong)))
+        ctx.expect(not wrong, 'nothing private is left in the saved picture: ' + '; '.join(wrong),
+                   issue=2825 if wrong and all(w.startswith('tesseract') and 'still readable' in w for w in wrong) else None)
 
 
 OWN_PAGE = r"""import getpass,json,os,pwd,subprocess
