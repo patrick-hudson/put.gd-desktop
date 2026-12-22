@@ -1,6 +1,6 @@
 """Real synthetic tray states; no SNI/notification activation is used as input."""
 from ..api import RecipeBlocked,RecipeFailed
-from .base import Fixture
+from .base import Fixture, require_owned_session
 from .uploads import submit,track
 from .desktop import shortcut_status
 
@@ -50,9 +50,9 @@ def update(scope):
 
 
 def other_menu(scope):
-    from .desktop import guest
-    guest(scope)
     ctx=scope.ctx
+    require_owned_session(ctx,'other-client popup',issue=670)
+    ctx.fixture('app-profile')
     role='fixture-popup-'+scope.token[:8]
     name='putgd other-client popup '+scope.token[:8]
     process=scope.launch(['python3','-c','''from PyQt6.QtCore import QTimer

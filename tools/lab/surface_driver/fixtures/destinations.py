@@ -2,13 +2,13 @@
 
 Uses unique collections without changing a default alias. KDE guests use a
 fixture-owned Secret Service with private storage and an exact process identity;
-the desktop's KWallet is never opened or modified.
+the desktop's KWallet is never opened or modified. So does every physical desktop.
 """
 import json
 from pathlib import Path
 
 from ..api import RecipeBlocked
-from .base import Fixture
+from .base import Fixture, on_physical_desktop, require_owned_session
 from .keyring import isolated_service
 
 # Query/return metadata only. Fake material is generated/read solely on target.
@@ -27,11 +27,10 @@ service='/org/freedesktop/secrets'
 
 def fake_keyring(scope):
     ctx=scope.ctx
-    if ctx.placement not in ('guest','boat') or (ctx.host=='boat' and not ctx.profile.get('guest')):
-        raise RecipeBlocked('fake credential collection is restricted to a disposable nested guest',issue=666)
+    require_owned_session(ctx,'fake credential collection',issue=666)
     scope.initialize()
     bus_name='org.freedesktop.secrets'
-    if ctx.profile.get('compositor',{}).get('kind')=='kwin-script':
+    if on_physical_desktop(ctx) or ctx.profile.get('compositor',{}).get('kind')=='kwin-script':
         bus_name=isolated_service(scope).get('bus_name',bus_name)
     program=KEYRING.replace("SERVICE_BUS='org.freedesktop.secrets'",'SERVICE_BUS='+repr(bus_name))
     label='putgd fixture '+scope.token

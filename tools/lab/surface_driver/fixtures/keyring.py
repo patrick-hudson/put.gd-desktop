@@ -1,10 +1,11 @@
-"""Guest-only Secret Service for synthetic KDE loopback credentials.
+"""Private Secret Service for synthetic loopback credentials on KDE and on physical desktops.
 
 No default KWallet, alias, real item or desktop identity is changed. An existing
 ksecretd keeps its name and all its collections. The distro GNOME daemon uses
 private storage, a pinned unique bus connection and an exact cleanup lease.
 """
 from ..api import RecipeBlocked
+from .base import on_physical_desktop, require_owned_session
 
 OWNER = '''import json
 from pathlib import Path
@@ -23,19 +24,36 @@ print(json.dumps({'owner':owner,'pid':pid,'provider':provider}))
 '''
 
 
+COLLECTIONS = '''import json
+from gi.repository import Gio,GLib
+bus=Gio.bus_get_sync(Gio.BusType.SESSION,None)
+print(json.dumps(sorted(bus.call_sync(OWNER,'/org/freedesktop/secrets','org.freedesktop.DBus.Properties','Get',
+ GLib.Variant('(ss)',('org.freedesktop.Secret.Service','Collections')),GLib.VariantType('(v)'),
+ Gio.DBusCallFlags.NO_AUTO_START,3000,None).unpack()[0])))
+'''
+
+
 def isolated_service(scope):
     ctx=scope.ctx
-    if ctx.placement not in ('guest','boat') or not ctx.profile.get('guest'):
-        raise RecipeBlocked('isolated Secret Service requires a disposable nested guest',issue=919)
-    prior = scope.json(OWNER)
-    if prior['owner'] and prior.get('provider') != 'ksecretd':
+    require_owned_session(ctx,'isolated Secret Service',issue=919)
+    # A lab machine's own keyring must come out of the run unchanged, so its collection list counts too.
+    physical = on_physical_desktop(ctx)
+    def desktop_service():
+        value = scope.json(OWNER)
+        if physical and value['owner']:
+            value['collections'] = scope.json(COLLECTIONS.replace('OWNER', repr(value['owner'])))
+        return value
+    prior = desktop_service()
+    if physical and not prior['owner']:
+        raise RecipeBlocked('this desktop has no running Secret Service; the private one would take its name',issue=919)
+    if prior['owner'] and not physical and prior.get('provider') != 'ksecretd':
         raise RecipeBlocked('isolated Secret Service refuses an already owned bus name; existing wallets are preserved',issue=919)
     if ctx.shell('command -v gnome-keyring-daemon >/dev/null')['returncode']:
         raise RecipeBlocked('KDE fixture needs profiles/provision-probes.sh --keyring-overlay in the disposable overlay',issue=919)
     scope.initialize()
     if prior['owner']:
         def preserved():
-            if scope.json(OWNER) != prior:
+            if desktop_service() != prior:
                 raise RecipeBlocked('existing Secret Service owner changed; no existing wallet is modified',issue=955)
         # After our daemon exits, before the private scope is removed.
         scope.defer('preserved desktop Secret Service', preserved, priority=-100)
@@ -49,7 +67,7 @@ def isolated_service(scope):
                           environment={'XDG_CONFIG_HOME':root+'/config','XDG_DATA_HOME':root+'/data',
                                        'XDG_CACHE_HOME':root+'/cache'},name='secret-service')
     def ready():
-        owner=scope.json(OWNER)
+        owner=desktop_service()
         if prior['owner']:
             if owner != prior:
                 raise RecipeBlocked('desktop Secret Service owner changed; fixture refuses to proceed',issue=955)
