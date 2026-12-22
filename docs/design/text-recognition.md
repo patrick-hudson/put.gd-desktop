@@ -831,7 +831,8 @@ the copied text is made:
   measured between the lines of the same panel.
 - A table with wide gaps looks like columns to that cut, but people read it across. Two panels stay
   together, row by row, when three in four lines of the shorter one share a row with the other and
-  one of them typically holds one or two words a line, such as a size, a date or a name.
+  one of them typically holds one or two words a line, such as a size, a date or a name. They stay
+  apart when a panel between them has rows of its own, as an article with a list on each side does.
 
 Only the copied text and its line positions follow this order. `words`, `candidates` and codes keep the
 engine's order, so Quick redact, the check before uploading and the editor's own text selection work
@@ -839,7 +840,7 @@ as before. The engine's order also decides which lines are read first when time 
 why the change is not made there.
 
 A table whose every column holds three or more words a line is still copied column by column on such
-a picture. Nothing in its layout tells it from text set in columns.
+a picture (#3020). The positions of its words don't tell it from text set in columns.
 
 ### What the copy keeps
 
