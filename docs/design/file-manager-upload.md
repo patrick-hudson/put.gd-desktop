@@ -150,6 +150,10 @@ again at every start, so a reinstall shows the right entries. All of these stay
 when the AppImage's folder is missing too, because it may be on a drive that
 isn't mounted.
 
+If the AppImage comes back under the same name while put.gd still runs, put.gd
+writes these files again, as it does at every start (#3014). It waits until the
+file is executable and hasn't changed for a few seconds.
+
 The watch and login startup run in the user's own service manager.
 `systemctl --user` and `systemd-run --user` find that manager through
 `XDG_RUNTIME_DIR`, and from systemd 259 they fail if that folder doesn't hold

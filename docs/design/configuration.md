@@ -65,8 +65,11 @@ search or delete files in user homes.
 - **AppImage:** the files stay until the next login (#2969). Someone who updates
   by hand deletes the old AppImage first and downloads the new one later. The
   script then starts the new one: the file at the old path, or else a put.gd
-  AppImage of the same channel in that folder, if it recognises the name
-  (`putgd-<version>-x86_64*.AppImage`, `putgd.AppImage` or `put.gd*.AppImage`).
+  AppImage of the same channel in that folder, if it recognises the name.
+  It knows `putgd-<version>-x86_64.AppImage`, also with AppImageLauncher's
+  `_<checksum>` or a browser's `(1)` after `x86_64`. It also knows
+  `putgd.AppImage`, `put.gd.AppImage` and names such as `put.gd-<text>.AppImage`,
+  with `.`, `_` or `-` after `put.gd`.
   If there is none, it removes the entry and itself.
 
 Older managed entries are migrated when the updated app runs in that account.
