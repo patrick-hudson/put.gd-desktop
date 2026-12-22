@@ -149,6 +149,10 @@ class Published(unittest.TestCase):
             results.write([folder], output, refused)
             return json.loads(output.read_text())['checks']
 
+    def test_a_result_names_the_version_of_its_check_in_public(self):
+        code = 'tools/lab/surface_driver/recipes/keyring.py@' + 'a' * 40
+        self.assertEqual([r.get('code') for r in self.write({'recipe': 'a.one', 'code': code}, {'recipe': 'a.two'})], [code, None])
+
     def test_private_text_costs_one_result_and_not_the_file(self):
         rows, refused = [dict(recipe='a.one'), dict(recipe='a.two', reason='seen', interactions=['x@example.invalid'])], []
         self.assertEqual([r['recipe'] for r in self.write(*rows, refused=refused)], ['a.one'])
@@ -179,6 +183,11 @@ class Published(unittest.TestCase):
         rows = self.write({}, {'recipe': 'a.two', 'result': FAILED}, {'recipe': 'a.three', 'result': COULDNT_RUN}, red=True)
         self.assertEqual([(r['recipe'], r['red']) for r in rows], [('a.two', True)])
 
+    def test_a_failure_made_right_after_the_pass_stands_beside_it(self):
+        rows = self.write({}, {'red': True, 'result': FAILED}, {'recipe': 'a.two'}, {'recipe': 'a.two', 'red': True})
+        self.assertEqual([(r['recipe'], r['result'], r.get('red')) for r in rows],
+                         [('a.one', PASSED, None), ('a.one', FAILED, True), ('a.two', PASSED, None)])
+
     def test_the_display_scale_is_part_of_the_result(self):
         self.assertEqual(self.write({}, scale=125)[0]['scale'], 125)
         self.assertNotIn('scale', self.write({}, scale=100)[0])
@@ -206,8 +215,9 @@ class Batch(unittest.TestCase):
         started = []
 
         def attempt(run, recipe, *_):
-            started.append(recipe['name'])
-            answer = answers[recipe['name']]
+            name = recipe['name'] + (' broken' if recipe.get('red') else '')
+            started.append(name)
+            answer = answers[name]
             if isinstance(answer, BaseException):
                 raise answer
             return suite.finished(recipe, *answer, seconds=1)
@@ -261,6 +271,25 @@ class Batch(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.execute({'a.one': good, 'a.two': KeyboardInterrupt()})
         self.assertEqual(self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))[1], ['a.two', 'a.three', 'a.four'])
+
+    def test_a_pass_that_needs_its_failure_is_broken_on_purpose_right_after_it(self):
+        plan = self.run_.plan
+        for recipe in plan['recipes']:
+            recipe['prove'] = recipe['name'] != 'a.four'
+        suite.nightly.save(self.run_.folder / 'run.json', plan)
+        answers = {'a.one': (PASSED, 'x'), 'a.one broken': (FAILED, 'x'), 'a.two': (FAILED, 'x'), 'a.three': (PASSED, 'x'),
+                   'a.three broken': KeyboardInterrupt(), 'a.four': (PASSED, 'x')}
+        # Not even the end of a turn comes between the two.
+        self.assertEqual(self.execute(answers, most=1), (75, ['a.one', 'a.one broken']))
+        with self.assertRaises(KeyboardInterrupt):
+            self.execute(answers)
+        answers['a.three broken'] = (PASSED, 'x')   # it is not tried again
+        self.assertEqual(self.execute(answers), (0, ['a.three broken', 'a.four']))
+        done = suite.Run(self.run_.folder)
+        self.assertEqual([(r['recipe'], r['result'], r.get('red')) for r in done.results], [
+            ('a.one', PASSED, None), ('a.one', FAILED, True), ('a.two', FAILED, None), ('a.three', PASSED, None),
+            ('a.three', PASSED, True), ('a.four', PASSED, None)])
+        self.assertEqual(done.left(), [])
 
     def test_a_machine_without_room_is_no_result(self):
         with mock.patch.object(suite.guard, 'job', side_effect=CouldntRun('too little disk')):
