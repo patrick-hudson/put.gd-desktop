@@ -546,9 +546,9 @@ void EditorCanvas::mouseMoveEvent(QMouseEvent* event){
  const QPoint delta(int(std::lround(now.x()-start.x())),int(std::lround(now.y()-start.y())));
  last_=position;
  const auto image=doc_.imageRect();
- if(drag_==Drag::CropNew){cropDraft_=EditDocument::clampRect(boxFrom(start,now),image);if(cropDraft_.isEmpty())cropDraft_=cropOriginal_;update();return;}
- if(drag_==Drag::CropMove){auto moved=cropOriginal_.translated(delta);moved.moveLeft(std::clamp(moved.left(),0,image.width()-moved.width()));moved.moveTop(std::clamp(moved.top(),0,image.height()-moved.height()));cropDraft_=moved;update();return;}
- if(drag_==Drag::CropResize){const auto r=EditDocument::clampRect(resized(cropOriginal_,handle_,delta,image),image);if(!r.isEmpty())cropDraft_=r;update();return;}
+ if(drag_==Drag::CropNew){cropDraft_=EditDocument::clampRect(boxFrom(start,now),image);if(cropDraft_.isEmpty())cropDraft_=cropOriginal_;update();emit viewChanged();return;}
+ if(drag_==Drag::CropMove){auto moved=cropOriginal_.translated(delta);moved.moveLeft(std::clamp(moved.left(),0,image.width()-moved.width()));moved.moveTop(std::clamp(moved.top(),0,image.height()-moved.height()));cropDraft_=moved;update();emit viewChanged();return;}
+ if(drag_==Drag::CropResize){const auto r=EditDocument::clampRect(resized(cropOriginal_,handle_,delta,image),image);if(!r.isEmpty())cropDraft_=r;update();emit viewChanged();return;}
  auto shape=original_;const auto bounds=doc_.crop();
  if(drag_==Drag::Create){
   const auto end=inside(now,bounds);
@@ -605,7 +605,9 @@ void EditorCanvas::mouseReleaseEvent(QMouseEvent* event){
  if(event->button()!=Qt::LeftButton)return;
  if(selectingText_){selectingText_=false;return;}
  const auto kind=drag_;drag_=Drag::None;const auto edit=std::exchange(editOnClick_,0);
- if(kind==Drag::CropNew||kind==Drag::CropMove||kind==Drag::CropResize||kind==Drag::None)return;
+ // The crop fields followed the drag (viewChanged); a screen reader hears the area once, at the end.
+ if(kind==Drag::CropNew||kind==Drag::CropMove||kind==Drag::CropResize){announce();return;}
+ if(kind==Drag::None)return;
  if(kind==Drag::Create){
   const auto* shape=doc_.find(original_.id); // the shape the drag made, not whatever is selected now
   // A pen click leaves a dot and a step is placed by its click; neither is too small.
