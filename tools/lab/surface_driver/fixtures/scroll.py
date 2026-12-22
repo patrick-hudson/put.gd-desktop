@@ -106,9 +106,9 @@ class Scroll:
         return round(box[0] / scale), round(box[1] / scale)
 
     def seen(self):
-        """What the desktop itself showed of a page nobody numbered, a third of the region apart: {page px: picture}."""
+        """What the desktop itself showed of a page nobody numbered, most of the region apart: {page px: picture}."""
         height, end, shown = self.spec["height"], self.state()["max"], {}
-        for y in [*range(0, int(end), height // 3), end]:
+        for y in [*range(0, int(end), height * 4 // 5), end]:
             self.page("top", y=y)
             time.sleep(.12)
             shown[round(self.state()["y"])] = self.on_screen()
@@ -117,7 +117,7 @@ class Scroll:
     def unlike(self, picture, shown):
         """Where a capture of the whole page differs from what the desktop showed of it, a band at a time.
 
-        Only the middle of each screen is compared, and the ends of the page: what is pinned to the top or the bottom is there once.
+        The edges of each screen are left out, except at the ends of the page.
         """
         from PIL import ImageChops
         scale, height = self.state()["dpr"], self.spec["height"]
@@ -127,8 +127,8 @@ class Scroll:
         if picture.width != shown[max(shown)].width:
             wrong.append(f"it is {picture.width} px wide instead of {shown[max(shown)].width}")
         for y, screen in sorted(shown.items()):
-            for top in range(0 if y == min(shown) else round(screen.height * .32),
-                             screen.height - 23 if y == max(shown) else round(screen.height * .68), 24):
+            for top in range(0 if y == min(shown) else round(screen.height * .08),
+                             screen.height - 23 if y == max(shown) else round(screen.height * .92), 24):
                 at = (0, round(y * scale) + top, screen.width, round(y * scale) + top + 24)
                 far = ImageChops.difference(picture.crop(at), screen.crop((0, top, screen.width, top + 24))).convert("L")
                 off = sum(far.histogram()[64:])

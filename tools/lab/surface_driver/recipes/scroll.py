@@ -629,7 +629,7 @@ def from_an_agent(ctx):
 
 
 PAGES = {"user guide": "https://app.put.gd/userguide", "encyclopedia article": "https://en.wikipedia.org/wiki/Screenshot",
-         "documentation page": "https://docs.python.org/3/tutorial/controlflow.html",
+         "documentation page": "https://docs.python.org/3/tutorial/interpreter.html",
          "long discussion": "https://news.ycombinator.com/item?id=8863"}
 
 
