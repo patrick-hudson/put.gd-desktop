@@ -52,8 +52,8 @@ from tools.lab import desktop_lock, storage_preflight  # noqa: E402
 
 GIB = 2**30
 DISK_FLOOR, RAM_FLOOR = 30, 4  # GiB that stay free; the variables below can only raise them
-MAX_JOBS, MAX_JOBS_LOCKED = 4, 2
-MAX_GUESTS = {'nixos66': 2}  # every other builder: 1
+MAX_JOBS, MAX_JOBS_LOCKED = 4, {'nixos66': 4}  # locked: while a session holds the desktop; every other builder: 2
+MAX_GUESTS = {'nixos66': 3}  # every other builder: 1
 EVERY = 5  # seconds between two looks at a running job
 TERM_GRACE, KILL_GRACE, END_TIMEOUT, LOCK_WAIT = 20, 10, 300, 120
 COULDNT_RUN = 75
@@ -382,7 +382,7 @@ def look(output):
 def refusal(seen, disk, ram, timeout, guest):
     """Why a job with these needs may not start now, or None."""
     disk_floor, ram_floor = floors()
-    slots = MAX_JOBS_LOCKED if seen['desktop'] else MAX_JOBS
+    slots = MAX_JOBS_LOCKED.get(seen['host'], 2) if seen['desktop'] else MAX_JOBS
     places = MAX_GUESTS.get(seen['host'], 1)
     return (
         nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'])

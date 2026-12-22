@@ -125,6 +125,24 @@ class SelectorMapping(unittest.TestCase):
             with patch.object(probe,'owned',return_value=owned),patch.object(probe,'selector_process',return_value=helper):
                 with self.assertRaisesRegex(RuntimeError,'0 matches'):placement.toplevel(7,'Capture region',[0,0,1280,800])
 
+    def test_wayland_dialog_is_found_by_its_accessible_name_when_only_its_title_ends_in_the_app_name(self):
+        size,name=[0,0,560,483],'Create diagnostics package'
+        dialog=dict(id=1,pid=7,title=name+' — put.gd',frame=[680,286,560,483],type=0)
+        placement=probe.WaylandPlacement({});placement._windows=[dialog]
+        with patch.object(probe,'owned',return_value=True):
+            self.assertEqual(placement.toplevel(7,name,size)['window_id'],1)
+            # A window with exactly this title still wins, and a second match is still refused.
+            placement._cache.clear();placement._windows=[dialog,dict(dialog,id=2,title=name)]
+            self.assertEqual(placement.toplevel(7,name,size)['window_id'],2)
+            placement._cache.clear();placement._windows=[dialog,dict(dialog,id=2)]
+            with self.assertRaisesRegex(RuntimeError,'2 matches'):placement.toplevel(7,name,size)
+            for changed in (dict(dialog,pid=8),dict(dialog,frame=[680,286,561,483]),dict(dialog,title=name+' — another app')):
+                placement._cache.clear();placement._windows=[changed]
+                with self.assertRaisesRegex(RuntimeError,'0 matches'):placement.toplevel(7,name,size)
+        placement._cache.clear();placement._windows=[dialog]
+        with patch.object(probe,'owned',return_value=False),self.assertRaisesRegex(RuntimeError,'0 matches'):
+            placement.toplevel(7,name,size)
+
     def test_native_pointer_cover_can_precede_accessibility_but_never_relaxes_keyboard(self):
         cover = dict(x=0, y=0, width=1280, height=800, pid=7, override_redirect=True, name='')
         query = dict(title='.*', selector=True, accessible={'name':'Capture region'})
