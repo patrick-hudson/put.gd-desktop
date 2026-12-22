@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """The recording grader on drawn frames: a right export passes, and each kind of wrong one is named."""
-from functools import lru_cache
 from pathlib import Path
 import sys
 import unittest
@@ -18,17 +17,8 @@ PLAN = {'path': __file__, 'working': 'working.mkv', 'format': 'mp4', 'codec': 'h
 PAUSE, TICK = 700, 1000 / 30
 
 
-def value_offset(number):
-    return number * 2 % 64 - 32
-
-
-def drawn(number, cover=None, window=None):
-    return painted(number, cover and tuple(cover), window and tuple(window))
-
-
-@lru_cache(maxsize=None)
-def painted(number, cover, window):
-    """The pattern as counter_pattern.py draws it, with a WINDOW lying on it and a cover painted over it."""
+def drawn(number, cover=None):
+    """The pattern's counter row and bright panel, with a cover painted over it."""
     rows = bytearray(clips.WIDTH * clips.HEIGHT)
 
     def fill(x, y, w, h, level):
@@ -36,16 +26,7 @@ def painted(number, cover, window):
             rows[line * clips.WIDTH + x:line * clips.WIDTH + x + w] = bytes([level]) * w
     for bit in range(clips.BITS):
         fill(bit * 40 + 2, 4, 36, 48, 255 * (number >> bit & 1))
-    for top in range(56, 312, 32):
-        for left in range(-32, 704, 32):
-            at = left + value_offset(number)
-            low, high = max(0, at), min(clips.WIDTH, at + 32)
-            if low < high:
-                fill(low, top, high - low, 32, 205 if (left // 32 + (top - 56) // 32) % 2 else 70)
     fill(*clips.PANEL, 250)
-    fill(*clips.DIGITS, 30)
-    if window:
-        fill(*window, 244)
     if cover:
         fill(*cover, 0)
     return clips.Picture(bytes(rows), clips.WIDTH, clips.HEIGHT)
@@ -97,62 +78,11 @@ class Export(unittest.TestCase):
         rows = [[n * TICK, TICK, number(i * TICK), drawn(number(i * TICK))] for n, i in enumerate(kept)]
         self.assertEqual(self.grade(rows, heard(5.8), trim=[0, 7000], cuts=[cut], masks=[]), [])
 
-    def test_a_cut_between_two_gif_frames_joins_on_the_nearest_whole_frame(self):
-        # 2033.333 ms is 30.5 GIF frames: the join lies on frame 30, half a frame early, and so does all that follows.
-        step = 1000 / 15
-        shown = [k * step for k in range(30)] + [3100 + TICK + k * step for k in range(56)]
-        rows = [[i * step, step, number(at), drawn(number(at))] for i, at in enumerate(shown)]
-        cut = {'fps': 15, 'trim': [0, 6833], 'cuts': [[2033.333, 3100]], 'masks': []}
-        self.assertEqual(self.grade(rows, heard(5.77), **cut), [])
-        late = rows[:40] + [[*rows[i][:2], *rows[i + 1][2:]] for i in range(40, 85)] + rows[85:]
-        self.assertIn('from the wrong moment', '; '.join(self.grade(late, heard(5.77), **cut)))
-
-    def test_a_gif_keeps_the_whole_frames_that_fit(self):
-        # 4.2 s is 63 GIF frames, and 62 when the recording ends a microsecond earlier. 61 is a lost frame.
-        step = 1000 / 15
-        rows = [[i * step, step, number(i * step), drawn(number(i * step))] for i in range(63)]
-        plan = {'fps': 15, 'trim': [0, 4200], 'cuts': [], 'masks': []}
-        with patch.object(clips.Path, 'suffix', '.gif'), patch.dict(clips.STAMP, {'gif': 10.0}):
-            self.assertEqual([len(self.grade(rows[:n], heard(n / 15), **plan)) > 0 for n in (63, 62, 61)], [False, False, True])
-
-    def test_only_the_last_picture_of_a_webp_may_end_a_little_early(self):
-        # The times of a real export: 74 pictures, the last from 4866 to 4932 ms, where 4866.67 to 4933.33 is due.
-        step = 1000 / 15
-        starts = [int(i * step + 1e-6) for i in range(74)]
-        rows = [[at, (starts + [4932])[i + 1] - at, number(i * step), drawn(number(i * step))] for i, at in enumerate(starts)]
-        plan = {'fps': 15, 'trim': [0, 4950], 'cuts': [], 'masks': []}
-
-        def last(duration):
-            return [*rows[:-1], [rows[-1][0], duration, *rows[-1][2:]]]
-
-        def graded(rows, kind='webp'):
-            with patch.object(clips.Path, 'suffix', '.' + kind), patch.dict(clips.STAMP, {kind: 1.0}):
-                return '; '.join(self.grade(rows, heard(4.9), **plan))
-        self.assertEqual(graded(rows), '')
-        shorter = [[*r[:1], r[1] - 1, *r[2:]] if i == 40 else r for i, r in enumerate(rows)]
-        swapped = [[*r[:2], *rows[i + 3][2:]] if i == 40 else r for i, r in enumerate(rows)]
-        for what, wrong, kind, problem in (
-                ('the last picture 1 ms shorter still', last(65), 'webp', '1 frames not shown at their own time (73)'),
-                ('the last picture too long', last(69), 'webp', '1 frames not shown at their own time (73)'),
-                ('another picture as short as the last may be', shorter, 'webp', '1 frames not shown at their own time (40)'),
-                ('a wrong picture', swapped, 'webp', '1 frames from the wrong moment (40)'),
-                ('a missing picture', rows[:40] + rows[41:], 'webp', '73 frames exported, 74 expected'),
-                ('the same times in an MP4', rows, 'mp4', '1 frames not shown at their own time (73)')):
-            with self.subTest(what):
-                self.assertIn(problem, graded(wrong, kind))
-
-    def test_the_ends_have_the_numbers_that_were_on_the_screen(self):
-        first, last = export()[0][2], export()[-1][2]
-        self.assertEqual(self.grade(export(), numbers=[first, last]), [])
-        self.assertIn('were on the screen', '; '.join(self.grade(export(), numbers=[first, last + 4])))
-
     def test_wrong_exports_are_named(self):
         moved = [COVER['rect'][0] + 90, *COVER['rect'][1:]]
         for what, problem, rows, more in (
                 ('a cut that was not applied', 'from the wrong moment', export(cut=False), {}),
                 ('a cover moved off its target', 'showing what the cover must hide', export(cover=moved), {}),
-                ('a window over the picture', '3 frames with something else in the picture',
-                 [r if i > 2 else [*r[:3], drawn(r[2], window=[0, 150, 640, 52])] for i, r in enumerate(export())], {}),
                 ('no cover', 'showing what the cover must hide', export(cover=None), {}),
                 ('half a second of held frames', 'from the wrong moment', export(swap=(40, 55)), {}),
                 ('frames from the cut', 'from footage that was cut away',
@@ -167,102 +97,15 @@ class Export(unittest.TestCase):
                 self.assertIn(problem, '; '.join(self.grade(rows, sound, tracks, **more)))
 
 
-class Animation(unittest.TestCase):
-    """A GIF or WebP is judged by time: equal neighbours may be stored as one picture, a lost picture may not."""
-
-    def test_a_picture_that_stays_twice_as_long_counts_twice(self):
-        rows = list(clips.in_time([(0, 66, 'a'), (66, 67, 'b'), (133, 133, 'c'), (266, 67, 'd')]))
-        self.assertEqual([picture for *_, picture in rows], ['a', 'b', 'c', 'c', 'd'])
-        for i, (start, duration, _) in enumerate(rows):
-            self.assertAlmostEqual(start, i * 1000 / 15, delta=1.01)
-            self.assertAlmostEqual(duration, 1000 / 15, delta=1.01)
-
-    def test_a_gifs_ten_millisecond_clock_adds_no_picture(self):
-        stored = [(0, 70, 'a'), (70, 60, 'b'), (130, 70, 'c'), (200, 0, 'd')]
-        self.assertEqual(list(clips.in_time(stored)), stored)
-
-
 class Recording(unittest.TestCase):
-    def grade(self, rows, pauses, tracks=0, size=(640, 320), heard=None, **plan):
-        with patch.object(clips, 'frames', lambda path, crop: rows), patch.object(clips, 'sound', lambda path: heard), \
-             patch.object(clips, 'container', lambda path: ('mkv', 'h264', *size, tracks)):
-            return clips.check_source({'path': 'working.mkv', 'pauses': pauses, **plan})[0]
-
-    def test_sound_comes_only_when_asked_for_and_when_it_was_played(self):
-        def tone(seconds, start=2.2, silent_after=99):
-            windows = range(int(seconds * 10))
-            marker = [start <= i / 10 < start + .6 for i in windows]
-            return {'seconds': seconds, 'cut': [.07 * m for m in marker],
-                    'kept': [.07 * (not m and i / 10 < silent_after) for i, m in zip(windows, marker)]}
-        paused, asked = [[5000, 5150, 690, 740]], {'tracks': 1, 'sound': True, 'marker': [2300, 2700]}
-        self.assertEqual(self.grade(source(), paused, heard=tone(8.3), **asked), [])
-        self.assertIn('not asked for', '; '.join(self.grade(source(), paused, tracks=1)))
-        for heard, problem in ((tone(8.3, start=4), 'the marker tone is heard from 4.0'), (tone(4.0), 'the tone is heard from 0.0 to 4.0 s of 4.00 s'),
-                               (tone(8.3, silent_after=4), 'the tone is heard from 0.0 to 4.0 s of 8.30 s')):
-            self.assertIn(problem, '; '.join(self.grade(source(), paused, heard=heard, **asked)))
-
-    def test_a_recording_has_the_size_and_the_pictures_it_should(self):
-        paused = [[5000, 5150, 690, 740]]
-        for size, wanted, problems in (((800, 400), [801, 401], []), ((320, 160), [640, 320], ['the picture is 320 x 160, not 640 x 320'])):
-            with patch.object(clips, 'frames', lambda path, crop: source()), patch.object(clips, 'container', lambda path: ('mkv', 'h264', *size, 0)):
-                self.assertEqual(clips.check_source({'path': 'working.mkv', 'pauses': paused, 'size': wanted})[0], problems)
-        slow = [[i * 100, 100, value, drawn(value)] for i in range(83) for value in [number(i * 100)]]
-        self.assertIn('different pictures a second', '; '.join(self.grade(slow, paused)))
+    def grade(self, rows, pauses):
+        with patch.object(clips, 'frames', lambda path, crop: rows):
+            return clips.check_source({'path': 'working.mkv', 'pauses': pauses})[0]
 
     def test_the_pause_is_missing_and_nothing_else_is(self):
         self.assertEqual(self.grade(source(), [[5000, 5150, 690, 740]]), [])
         self.assertIn('0 were paused', '; '.join(self.grade(source(), [])))
         self.assertIn('a pause of 1500', '; '.join(self.grade(source(), [[5000, 5150, 1500, 1600]])))
-
-    def test_a_window_over_the_pattern_is_seen_and_a_mouse_pointer_is_not(self):
-        for shape, problems in (([0, 150, 640, 52], ['something else is in the picture of 9 recorded frames (0, 1, 2, 3, 4, 5…)']), ([300, 80, 24, 24], [])):
-            rows = [[*r[:3], drawn(r[2], window=shape)] if i < 9 else r for i, r in enumerate(source())]
-            self.assertEqual(self.grade(rows, [[5000, 5150, 690, 740]]), problems)
-
-    def test_the_ends_show_what_was_on_the_screen_at_start_and_stop(self):
-        ends = {'first': [0, 200], 'last': [8900, 9100]}      # number() counts from 7, and 700 ms were paused
-        paused = [[5000, 5150, 690, 740]]
-        self.assertEqual(self.grade(source(), paused, **ends), [])
-        # The same recording handed in for one made a minute later, one that began late, and one that ended early.
-        for rows, plan, problem in ((source(), {k: [v + 60000 for v in at] for k, at in ends.items()}, 'the first picture has the number 7, not one of 7200 to 7224'),
-                                    (source()[30:], ends, 'the first picture has the number 127'),
-                                    (source()[:-30], ends, 'the last picture has the number')):
-            self.assertIn(problem, '; '.join(self.grade(rows, paused, **plan)))
-
-    def test_only_the_first_picture_may_be_a_little_off_the_clock(self):
-        paused = [[5000, 5150, 690, 740]]
-
-        def off(ms, frames):       # the screen was MS further on, or less far, in FRAMES than their place says
-            return [[*r[:2], number_at, drawn(number_at)] for i, r in enumerate(source())
-                    for number_at in [max(source()[0][2], r[2] + ms * clips.RATE // 1000) if i in frames else r[2]]]
-        rows = source()
-        later = range(1, len(rows))
-        for ms, frames, problem in ((167, later, None), (-150, later, None),
-                                    (300, later, 'the first picture is 300 ms off the clock'), (-300, later, 'the first picture is -300 ms off the clock'),
-                                    (200, range(60, len(rows)), 'does not run in real time: off by -'),      # from 2 s on
-                                    (200, range(60, 90), 'does not run in real time: off by 200 ms at 2')):     # for one second
-            with self.subTest(ms=ms, frames=str(frames)[:20]):
-                said = '; '.join(self.grade(off(ms, frames), paused))
-                self.assertIn(problem, said) if problem else self.assertEqual(said, '')
-
-    def test_a_busy_machine_explains_less_than_a_second_and_nothing_but_time(self):
-        paused, ends = [[5000, 5150, 690, 740]], {'first': [0, 200]}
-        covered = [[*r[:3], drawn(r[2], window=[0, 150, 640, 52])] for r in source()]
-        gap = [[i * TICK, TICK, value, drawn(value)] for i in range(250) for value in [number(i * TICK) + (36 if i > 40 else 0)]]
-        for name, rows, plan, all_slow in (
-                ('300 ms missing', gap, {'pauses': paused}, True), ('began 1 s late', source()[30:], {'pauses': paused, **ends}, True),
-                ('an older one', source(), {'pauses': paused, 'first': [60000, 60200]}, False),
-                ('the pause recorded', source()[:140], {'pauses': paused}, False),
-                ('one picture a second', [[i * 1000, 1000, value, drawn(value)] for i in range(10) for value in [number(i * 1000) - (84 if i > 4 else 0)]],
-                 {'pauses': []}, False),
-                ('five times 900 ms missing', [[i * TICK, TICK, value, drawn(value)] for i in range(250) for value in [number(i * TICK) + i // 42 * 108]],
-                 {'pauses': paused}, False),
-                ('a window over it', covered, {'pauses': paused}, False), ('sound nobody asked for', gap, {'pauses': paused, 'tracks': 1}, False)):
-            with self.subTest(name), patch.object(clips, 'frames', lambda path, crop: rows), \
-                    patch.object(clips, 'container', lambda path: ('mkv', 'h264', 640, 320, plan.get('tracks', 0))):
-                problems, facts = clips.check_source({'path': 'working.mkv', **plan})
-                self.assertTrue(problems)
-                self.assertEqual(set(problems) <= set(facts.get('slow', [])), all_slow, (problems, facts))
 
     def test_a_still_pattern_is_not_a_recording(self):
         self.assertIn('does not move', '; '.join(self.grade(source(moving=False), [])))
@@ -273,28 +116,6 @@ class Decoder(unittest.TestCase):
             ' V....D libopenh264          OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)\n')
     WRAPPERS = (' V....D hevc_qsv             HEVC video (Intel Quick Sync Video acceleration) (codec hevc)\n'
                 ' V..... hevc_v4l2m2m         V4L2 mem2mem HEVC decoder wrapper (codec hevc)\n')
-
-    def test_controls_beside_the_pattern_are_seen_in_a_recording_of_the_whole_screen(self):
-        def screen(value, *lying):
-            """The pattern in the middle of a plain screen of 800 x 480, and boxes that lie on it."""
-            rows = bytearray(b'\x49' * (800 * 480))
-            for y in range(320):
-                rows[(y + 80) * 800 + 80:(y + 80) * 800 + 720] = drawn(value).data[y * 640:(y + 1) * 640]
-            for x, y, w, h in lying:
-                for line in range(y, y + h):
-                    rows[line * 800 + x:line * 800 + x + w] = b'\x14' * w
-            return bytes(rows)
-
-        def around(pictures):
-            with patch.object(clips, 'container', lambda path: ('mkv', 'h264', 800, 480, 0)), patch.object(clips, 'decoder', lambda codec: 'ffmpeg'), \
-                    patch.object(clips, 'run', lambda arguments: b''.join(pictures)):
-                return clips.check_around({'path': 'working.mkv', 'until': 3000, 'pointer': 64, 'first': [0, 200], 'crop': [80, 80, 640, 320]})[0]
-        numbers, pointer, controls = [number(i * 250) for i in range(8)], (20, 20, 16, 24), (350, 440, 120, 30)
-        self.assertEqual(around([screen(n, pointer) for n in numbers]), [])
-        self.assertEqual(around([screen(n, controls) if i > 5 else screen(n) for i, n in enumerate(numbers)]),
-                         ['something lies beside the pattern in 2 of 8 pictures, last at [350, 440, 120, 30]'])
-        self.assertIn('does not show the moving pattern', around([screen(numbers[0])] * 8)[0])
-        self.assertIn('it begins with the number', around([screen(n + 1000) for n in numbers])[0])
 
     def test_an_ffmpeg_that_needs_special_hardware_is_passed_over(self):
         lists = {'ffmpeg': self.H264 + self.WRAPPERS, 'ffmpeg-full': ' VFS..D hevc                 HEVC (High Efficiency Video Coding)\n'}

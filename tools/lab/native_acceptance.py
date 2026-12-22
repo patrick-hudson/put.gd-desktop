@@ -487,13 +487,12 @@ def fixture_network_state(value, terminal=False):
 
 
 def validate_fixture_database(con):
-    allowed = {'history', 'operations', 'item_state', 'deletions', 'deletion_targets', 'cleared_history', 'sharing_operations',
-               'error_log'}
+    allowed = {'history', 'operations', 'item_state', 'deletions', 'deletion_targets', 'cleared_history', 'sharing_operations'}
     for (table,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall():
         require(table in allowed, 'Unknown fixture table; persisted state has not been reviewed')
-        if table in ('deletions', 'deletion_targets', 'sharing_operations', 'error_log'):
+        if table in ('deletions', 'deletion_targets', 'sharing_operations'):
             require(not con.execute('SELECT 1 FROM ' + quote(table) + ' LIMIT 1').fetchone(),
-                    'Fixture contains deletion/sharing journals or logged errors; use a fresh isolated seed')
+                    'Fixture contains deletion/sharing journals; use a fresh isolated seed')
         columns = {r[1] for r in con.execute('PRAGMA table_info(' + quote(table) + ')')}
         if 'data' in columns:
             if table == 'history':

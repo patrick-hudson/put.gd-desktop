@@ -274,9 +274,7 @@ def open_and_verify(ctx, trigger, expect):
                               timeout=max(timeouts['page'], 120) if expect['kind'] == 'proton' else timeouts['page'])
         except RecipeFailed as error:
             if pending:
-                told = RecipeFailed(str(error) + '; last Firefox answer: ' + pending[0])
-                told.__dict__.update(error.__dict__)    # it is still the wait that missed it
-                raise told from None
+                raise RecipeFailed(str(error) + '; last Firefox answer: ' + pending[0]) from None
             raise
         ctx.expect(not result.get('foreign'),
                    'external dispatch reached the private Marionette Firefox, '

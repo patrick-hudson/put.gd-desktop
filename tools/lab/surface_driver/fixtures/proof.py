@@ -21,9 +21,7 @@ def _window(scope, mode):
     scope.python('import os\nos.mkfifo(' + repr(fifo) + ',0o600)')
     if ctx.shell("python3 -c 'import gi; gi.require_version(\"Gtk\",\"3.0\"); from gi.repository import Gtk'")['returncode']:
         raise RecipeBlocked('the target has no GTK 3 for Python, which the proof windows need')
-    # labwc names a window's program but not its process: the driver compares this variable, as for Firefox's profiles.
-    scope.launch(['python3', script, mode, fifo, folder], name='proof-' + mode,
-                 environment={'GTK_USE_PORTAL': '0', 'MOZ_APP_REMOTINGNAME': 'putgd-proof-' + mode})
+    scope.launch(['python3', script, mode, fifo, folder], name='proof-' + mode, environment={'GTK_USE_PORTAL': '0'})
     ctx.profile['windows'] = {**ctx.profile.get('windows', {}), ROLES[mode]: {'title': TITLES[mode]}}
 
     def rows(state=None):

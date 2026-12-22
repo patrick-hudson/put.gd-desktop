@@ -4,7 +4,7 @@ from pathlib import Path
 import shlex
 
 from ..api import RecipeBlocked
-from .base import Fixture, require_owned_session
+from .base import Fixture
 from .destinations import control
 from .uploads import submit
 
@@ -58,7 +58,8 @@ def incomplete(scope):
 
 def clipboard(scope):
     ctx=scope.ctx
-    require_owned_session(ctx,'clipboard fixture',issue=682)
+    if ctx.placement not in ('guest','boat') or (ctx.host=='boat' and not ctx.profile.get('guest')):
+        raise RecipeBlocked('clipboard fixture requires a disposable nested guest',issue=682)
     text='putgd synthetic clipboard '+scope.token[:8]
     scope.initialize()
     path=scope.root+'/clipboard-text'

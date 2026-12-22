@@ -1,6 +1,4 @@
 """Chooser launch environments are applied before the helper family starts."""
-import shlex
-
 from ..api import RecipeBlocked
 from .base import Fixture
 
@@ -38,75 +36,7 @@ def backend(scope, name):
     return Fixture(value,available=True,reason='')
 
 
-ANSWERS = """import sys
-from gi.repository import Gio, GLib
-METHOD = '<method name="%s"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="u" direction="out"/><arg type="a{sv}" direction="out"/></method>'
-FACE = 'org.freedesktop.impl.portal.FileChooser'
-node = Gio.DBusNodeInfo.new_for_xml('<node><interface name="%s">%s</interface></node>' % (FACE, ''.join(METHOD % name for name in ('OpenFile', 'SaveFile', 'SaveFiles'))))
-def answer(connection, sender, path, face, method, given, call):
-    chosen = open(sys.argv[1]).read().strip()
-    print(method, chosen, flush=True)
-    call.return_value(GLib.Variant('(ua{sv})', (0, {'uris': GLib.Variant('as', [chosen])})))
-def ready(connection, name):
-    connection.register_object('/org/freedesktop/portal/desktop', node.interfaces[0], answer, None, None)
-Gio.bus_own_name(Gio.BusType.SESSION, 'org.freedesktop.impl.portal.desktop.putgdlab', Gio.BusNameOwnerFlags.NONE, ready, None, lambda *lost: sys.exit(1))
-GLib.MainLoop().run()
-"""
-# The desktop's own list of portals with one change: file dialogs come from the program above.
-PORTALS = """import configparser, os
-from pathlib import Path
-out = Path(OUT)
-out.mkdir(mode=0o700)
-data = (os.environ.get('XDG_DATA_DIRS') or '/usr/local/share:/usr/share').split(':') + ['/usr/share', '/run/current-system/sw/share']
-for one in dict.fromkeys(data):
-    for file in sorted(Path(one, 'xdg-desktop-portal/portals').glob('*.portal')):
-        if not (out / file.name).exists():
-            (out / file.name).write_text(file.read_text())
-(out / 'putgdlab.portal').write_text('[portal]\\nDBusName=org.freedesktop.impl.portal.desktop.putgdlab\\nInterfaces=org.freedesktop.impl.portal.FileChooser;\\nUseIn=putgdlab\\n')
-desktops = [name.lower() for name in os.environ.get('XDG_CURRENT_DESKTOP', '').split(':') if name]
-places = [Path.home() / '.config', *map(Path, (os.environ.get('XDG_CONFIG_DIRS') or '/etc/xdg').split(':')), Path('/etc'), *map(Path, data)]
-own = next((file for place in places for name in [*(d + '-portals.conf' for d in desktops), 'portals.conf'] if (file := place / 'xdg-desktop-portal' / name).is_file()), None)
-config = configparser.ConfigParser(interpolation=None, strict=False)
-config.optionxform = str
-if own:
-    config.read(own)
-if not config.has_section('preferred'):
-    config['preferred'] = {'default': '*'}
-config['preferred']['org.freedesktop.impl.portal.FileChooser'] = 'putgdlab'
-with open(out / 'portals.conf', 'w') as file:
-    config.write(file, space_around_delimiters=False)
-"""
-
-
 def failure(scope):
-    """The desktop's portal, with a stand-in for its file dialog: it shows nothing and answers at once with the place that answers() was given.
-
-    put.gd's own answer to a place it can't use is under test, and no desktop's dialog can be relied on to give it one.
-    """
-    ctx=scope.ctx
-    if ctx.placement not in ('boat','guest') or (ctx.host=='boat' and not ctx.profile.get('guest')):
-        raise RecipeBlocked('a stand-in file dialog needs a disposable guest',issue=671)
-    scope.initialize()
-    chosen,portals=scope.root+'/chosen',scope.root+'/portals'
-    manager='XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" systemctl --user '   # the run's own folder has no way to the user's services
-    def answers(place):
-        if ctx.shell('printf %s '+shlex.quote(place)+' > '+shlex.quote(chosen))['returncode']:
-            raise RecipeBlocked('the stand-in file dialog did not get its answer')
-    def portal(variable):
-        if ctx.shell(manager+variable+' && '+manager+'restart xdg-desktop-portal.service',cleanup=True)['returncode']:
-            raise RecipeBlocked('the desktop portal could not be restarted',issue=671)
-        version=('gdbus call --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop '
-                 '--method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.FileChooser version')
-        if ctx.shell('for i in $(seq 40); do '+version+' && exit 0; sleep .5; done; exit 1',cleanup=True)['returncode']:
-            raise RecipeBlocked('the desktop portal did not come back with a file dialog',issue=671)
-    answers('')
-    scope.write(scope.root+'/stand-in.py',ANSWERS.encode())
-    scope.python(PORTALS.replace('OUT',repr(portals),1))
-    scope.launch(['python3',scope.root+'/stand-in.py',chosen],name='file-dialog-stand-in')
-    owned=('gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.NameHasOwner '
-           'org.freedesktop.impl.portal.desktop.putgdlab | grep -q true')
-    if ctx.shell('for i in $(seq 40); do '+owned+' && exit 0; sleep .25; done; exit 1')['returncode']:
-        raise RecipeBlocked('the stand-in file dialog did not start',issue=671)
-    scope.defer("the desktop's own file dialog",lambda:portal('unset-environment XDG_DESKTOP_PORTAL_DIR'),priority=700,guest_only=True)
-    portal('set-environment XDG_DESKTOP_PORTAL_DIR='+shlex.quote(portals))
-    return Fixture(answers=answers,asked=lambda:ctx.shell('cat '+shlex.quote(scope.root+'/file-dialog-stand-in.log'))['stdout'].splitlines())
+    # Product has no production mechanism that deterministically returns Failed:
+    # portal failures deliberately fall back. Refuse to kill the shared portal.
+    raise RecipeBlocked('isolated chooser failure needs a production failure injection boundary; portal Response 2 falls back',issue=671)

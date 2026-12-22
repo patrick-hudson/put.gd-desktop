@@ -24,7 +24,7 @@ from .critical import critical, entry
 QT_KEYS = {'Ctrl':'ctrl','Control':'ctrl','Shift':'shift','Alt':'alt','AltGr':'alt_r','Meta':'meta_l','Super':'meta_l',
            'Return':'ret','Enter':'ret','Escape':'esc','Esc':'esc','Space':'spc','Backspace':'backspace',
            'Tab':'tab','Backtab':'tab','Delete':'delete','Insert':'insert','Home':'home','End':'end',
-           'PageUp':'pgup','PageDown':'pgdn','Left':'left','Right':'right','Up':'up','Down':'down','Menu':'compose','KeypadEnter':'kp_enter'}
+           'PageUp':'pgup','PageDown':'pgdn','Left':'left','Right':'right','Up':'up','Down':'down','Menu':'compose'}
 PUNCTUATION = dict(zip('-=[];\'`,./\\', ['minus','equal','bracket_left','bracket_right','semicolon','apostrophe','grave_accent','comma','dot','slash','backslash']))
 SHIFTED = dict(zip('!@#$%^&*()_+{}:"~<>?|', '1234567890-=[];\'`,./\\'))
 
@@ -110,7 +110,7 @@ app.exec()
 PROBE_SERVER = r'''
 import json, os, re, subprocess, sys
 def stalled(stderr):
-    # The fresh child's faulthandler dump (LIMITS['dump']): innermost frames first.
+    # The fresh child's faulthandler dump (11 s): innermost frames first.
     if isinstance(stderr, bytes):
         stderr = stderr.decode('utf-8', 'replace')
     frames = re.findall(r'line (\d+) in (\w+)', stderr or '')
@@ -120,7 +120,6 @@ def stalled(stderr):
 namespace = {'__name__': 'surface_driver_probe'}
 exec(compile(SOURCE, 'surface_driver_probe.py', 'exec'), namespace)
 namespace['VERIFIED_HELPER_SHA256'] = HELPER_DIGESTS
-namespace['WALK_SECONDS'] = LIMITS['walk']
 functions = {'accessible':'accessible', 'geometry':'geometry', 'control':'control_geometry',
              'foreground':'foreground', 'windows':'windows', 'tray':'tray', 'layout':'layout',
              'notification_read':'notification_read', 'server_pid':'server_pid', 'resize':'resize_witness',
@@ -135,9 +134,9 @@ def fresh_child(source):
     if child is None or child.poll() is not None:
         return subprocess.run([sys.executable,'-'],
                               input=source, capture_output=True,
-                              text=True, timeout=LIMITS['kill'])
+                              text=True, timeout=12)
     try:
-        stdout, stderr = child.communicate(source, timeout=LIMITS['kill'])
+        stdout, stderr = child.communicate(source, timeout=12)
     except subprocess.TimeoutExpired:
         child.kill()
         child.communicate()
@@ -171,12 +170,12 @@ while True:
             try:
                 # Source and query reach the child on stdin only (#726). Its
                 # walk budget starts here, a stall leaves frames on stderr before
-                # the kill (12 s unless asked for more), and the probe's own error reaches the caller
+                # the 12 s kill, and the probe's own error reaches the caller
                 # verbatim instead of a bare non-zero exit (#805).
                 child_source = ("__name__ = 'surface_driver_probe'\n" + SOURCE +
-                                "\nVERIFIED_HELPER_SHA256 = " + repr(HELPER_DIGESTS) + "\nWALK_SECONDS = " + repr(LIMITS['walk']) + "\n" +
+                                "\nVERIFIED_HELPER_SHA256 = " + repr(HELPER_DIGESTS) + "\n" +
                                 "\nimport faulthandler as _fh, json as _json, time as _time\n"
-                                "_fh.dump_traceback_later(" + repr(LIMITS['dump']) + ", exit=False)\n"
+                                "_fh.dump_traceback_later(11, exit=False)\n"
                                 "PROCESS_STARTED = _time.monotonic()\n"
                                 "try:\n    _reply = {'ok': True, 'result': " + functions[name] + '(' + repr(query) + ")}\n"
                                 "except Exception as _error:\n"
@@ -199,14 +198,8 @@ while True:
 '''
 
 
-def probe_limits():
-    """Seconds one accessibility request may take: its walk, the child's stall dump, the child's end, and the wait for the reply.
-
-    A slow machine needs more than the usual 7.5 s for a large tree. Only the map suite asks for more, with
-    PUTGD_PROBE_WALK_SECONDS in the driver's environment; every other run keeps 7.5, 11, 12 and 15 s.
-    """
-    walk = min(60, max(7.5, float(os.environ.get('PUTGD_PROBE_WALK_SECONDS') or 7.5)))
-    return {'walk': walk, 'dump': walk + 3.5, 'kill': walk + 4.5, 'reply': walk + 7.5}
+# The server answers every request within its 12 s fresh-child bound.
+PROBE_REPLY_SECONDS = 15
 
 
 def installed_helper_digests(run):
@@ -604,7 +597,7 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
             self._probe_process = subprocess.Popen(args+[command], stdin=subprocess.PIPE,
                                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
             self._probe_source = source
-            self._probe_bootstrap = (json.dumps('SOURCE='+repr(source)+'\nHELPER_DIGESTS='+repr(digests)+'\nPRELOAD='+repr(os.environ.get('PUTGD_PROBE_PRELOAD')=='1')+'\nLIMITS='+repr(probe_limits())+'\n'+PROBE_SERVER)+'\n').encode()
+            self._probe_bootstrap = (json.dumps('SOURCE='+repr(source)+'\nHELPER_DIGESTS='+repr(digests)+'\nPRELOAD='+repr(os.environ.get('PUTGD_PROBE_PRELOAD')=='1')+'\n'+PROBE_SERVER)+'\n').encode()
         elif source != self._probe_source:
             self._probe_failed = True
             raise RecipeBlocked('desktop probe source changed during the run; start a new identified run')
@@ -664,13 +657,13 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
     def _drain_stale(self, process, name, started, timeout, deadline):
         """Read and discard replies a deadline abandoned, within this request's budget.
 
-        The server answers every request within its fresh-child bound (probe_limits: 12 s).
-        A reply still missing its 'reply' limit after it was sent means
+        The server answers every request within its 12 s fresh-child bound.
+        A reply still missing PROBE_REPLY_SECONDS after it was sent means
         the channel is lost (poison). If this request's own budget ends
         first, nothing is dispatched and the reply stays outstanding.
         """
         while self._probe_stale:
-            lost = self._probe_stale_since + probe_limits()['reply']
+            lost = self._probe_stale_since + PROBE_REPLY_SECONDS
             if time.monotonic() >= lost:
                 raise RecipeBlocked('an abandoned persistent desktop probe reply never arrived; further input withheld; '
                                     'start a new run')
@@ -694,7 +687,7 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
                     status = process.poll()
                     state = 'SSH process still running; reply outstanding' if status is None else 'SSH exit '+str(status)
                     detail = '%s; elapsed %.3fs, budget %.3fs; ' % (name, time.monotonic()-started, timeout) + state
-                    if status is None and timeout < probe_limits()['reply']:
+                    if status is None and timeout < PROBE_REPLY_SECONDS:
                         raise ProbeDeadline('persistent desktop probe reply outlived the recipe deadline: '+detail+
                                             '; the next request resynchronizes')
                     raise RecipeBlocked('persistent desktop probe timed out: '+detail+'; further input withheld; start a new run')

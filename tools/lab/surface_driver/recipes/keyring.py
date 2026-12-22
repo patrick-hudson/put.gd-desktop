@@ -6,10 +6,9 @@ so nobody is signed in and nothing leaves the guest.
 from __future__ import annotations
 
 import json
-import re
 import uuid
 
-from tools.lab.surface_driver.api import RecipeFailed, recipe
+from tools.lab.surface_driver.api import recipe
 from tools.lab.surface_driver.fixtures.base import Scope
 
 from . import monitors, tray
@@ -47,12 +46,8 @@ def restart(label):
                         GLib.Variant('(s)', ('org.freedesktop.secrets',)), GLib.VariantType('(u)'), 0, 5000, None).unpack()[0]
     assert Path('/proc/%d/comm' % pid).read_text().strip() == 'ksecretd'
     os.kill(pid, 15)
-    for _ in range(100):
-        if not Path('/proc/%d' % pid).exists():
-            break
+    while Path('/proc/%d' % pid).exists():
         time.sleep(.2)
-    else:
-        raise SystemExit('the wallet service did not end')
     bus.call_sync('org.kde.secretservicecompat', '/', 'org.freedesktop.DBus.Peer', 'Ping', None, None, 0, 20000, None)
     assert shown() == label
 def opened():
@@ -88,17 +83,13 @@ if prompt != '/':
 
 
 def restore(ctx, scope, was):
-    """Leave the keyring as it WAS: locked or not, and on Plasma the desktop's own wallet. A Plasma user who had none
-    keeps the check's wallet, open, so that it is not in the way of the checks after this one."""
+    """Leave the keyring as it WAS: locked or not, and on Plasma the desktop's own wallet."""
     if not ctx.__dict__.get('wallet'):
         (lock if was else unlock)(ctx, scope)
         return
-    if ctx.wallet == '/':
-        scope.python(WALLET + 'opened()\n')
-    else:
+    if ctx.wallet != '/':
         scope.python(WALLET + "ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', %r)), '()')\nrestart(%r)\n"
                      % (ctx.wallet, ctx.wallet.rsplit('/', 1)[1]))
-    ctx.wallet = None   # the next check asks again
 
 
 def locked(ctx, scope):
@@ -131,48 +122,12 @@ def unlock(ctx, scope):
         _wallet(ctx, scope)
         ctx.wait(lambda: not locked(ctx, scope), "the desktop's keyring is unlocked")
         return
-    # A guest whose user never saved a password has no keyring yet: it gets one, as the first program that saves one makes it.
-    said = scope.json(SECRETS + '''import json
-_, session = ask(root, 'org.freedesktop.Secret.Service', 'OpenSession', GLib.Variant('(sv)', ('plain', GLib.Variant('s', ''))), '(vo)')
+    scope.python(SECRETS + '''_, session = ask(root, 'org.freedesktop.Secret.Service', 'OpenSession', GLib.Variant('(sv)', ('plain', GLib.Variant('s', ''))), '(vo)')
 name = ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0]
-inside, password, said = 'org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface', (session, b'', b'putgd-lab', 'text/plain'), 'unlocked'
-try:
-    if name == '/':
-        name = ask(root, inside, 'CreateWithMasterPassword',
-                   GLib.Variant('(a{sv}(oayays))', ({'org.freedesktop.Secret.Collection.Label': GLib.Variant('s', 'Login')}, password)), '(o)')[0]
-        ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', name)), '()')
-    ask(root, inside, 'UnlockWithMasterPassword', GLib.Variant('(o(oayays))', (name, password)), '()')
-except GLib.Error as error:
-    said = 'its keyring refuses the guest login password: ' + error.message[:200]
-print(json.dumps(said))
+ask(root, 'org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface', 'UnlockWithMasterPassword',
+    GLib.Variant('(o(oayays))', (name, (session, b'', b'putgd-lab', 'text/plain'))), '()')
 ''')
-    if said != 'unlocked':
-        ctx.blocked(said)
     ctx.wait(lambda: not locked(ctx, scope), "the desktop's keyring is unlocked")
-
-
-def tells_locked(text):
-    """Whether TEXT says that the keyring is locked and that it has to be unlocked, in whatever words (#3057)."""
-    words = set(re.findall('[a-z]+', text.lower()))
-    return bool(words & {'keyring', 'keychain', 'wallet'}) and 'locked' in words and bool(words & {'unlock', 'unlocked', 'unlocking'})
-
-
-def _screen(ctx):
-    """Monitor 1 and the words on it."""
-    shown = monitors.Menu(ctx, layout=11)
-    shown.before = None
-    image, lines = shown._lines()
-    return image, ' '.join(line['text'] for line in lines)
-
-
-def _notice(ctx, there):
-    """Wait until put.gd's notice about a failed upload is on the screen, or is not: the screen and its words."""
-    seen = []
-    def look():
-        seen[:] = _screen(ctx)
-        return ('upload failed' in seen[1].lower()) == there
-    ctx.wait(look, "put.gd's notice about the failed upload is on the screen" if there else 'no earlier notice is on the screen', timeout=15, interval=1)
-    return seen
 
 
 def _upload(ctx):
@@ -192,15 +147,9 @@ def _unlocked(ctx):
 @recipe(checks=('release.locked-keyring',), red=_unlocked, desktop_drawn=True, timeout=300)
 def locked_keyring(ctx):
     """An upload to Proton Drive while the keyring is locked says so, on screen too; once it is unlocked it asks for the sign-in."""
-    if ctx.placement != 'guest':
-        ctx.blocked("only a disposable guest's own keyring is locked")
     ctx.fixture('app-profile')
     scope = ctx.keyring = Scope(ctx)
     was = locked(ctx, scope)
-    # Put back by scope.close(), which has time of its own also when the check has used up all of its time. The last one here is the first.
-    scope.defer('the screen', ctx.clear_screen, priority=-1)   # or the notice of the last upload lies over the next check's screen
-    scope.defer("the desktop's keyring", lambda: restore(ctx, scope, was))
-    scope.defer('the settings', lambda: scope.patch({'actions': {'desktop': {'shortcut': '', 'destination': 'local', 'profileId': None}}, 'profiles': []}))
     try:
         lock(ctx, scope)
         profile = {'id': 'surface-proton', 'label': 'Proton Drive', 'provider': 'proton-drive',
@@ -210,26 +159,21 @@ def locked_keyring(ctx):
         scope.patch({'profiles': [profile], 'actions': {'desktop': {'destination': 'upload', 'profileId': profile['id'], 'shortcut': KEY}}})
         ctx.wait(lambda: ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings'].get('desktop', {}).get('bound'), 'the desktop bound the hotkey')
         ctx.break_here()
-        ctx.clear_screen()   # put.gd's notices stay until somebody closes them, also those of the run before
-        try:
-            _notice(ctx, False)
-        except RecipeFailed as error:
-            ctx.blocked(str(error))
         error = _upload(ctx)
-        still = locked(ctx, scope)
-        ctx.note('after the upload the keyring is ' + ('still locked' if still else 'open'))
-        image, words = _notice(ctx, True)
-        monitors._save(ctx, 'message', image)
-        if not still and not ctx.red:     # then put.gd is right not to call it locked
-            ctx.blocked('the keyring did not stay locked until the upload had ended')
-        with monitors._proves(ctx, 'the notice says that the keyring is locked and to unlock it', 'message'):
-            ctx.expect(tells_locked(words), 'the notice says that the keyring is locked and to unlock it' + ('' if tells_locked(words) else '; the screen reads: ' + words[:400]))
         right = error.get('code') == 'keychain_unavailable' and error['message'].startswith(LOCKED)
         ctx.expect(right, 'put.gd says that the keyring is locked' + ('' if right else ', not ' + json.dumps({key: error.get(key) for key in ('code', 'message')})))
+        monitors._says(ctx, 'the keyring is locked')
+        ctx.view('ui.show', {'view': 'settings'})
+        window = monitors.Menu(ctx, layout=11)
+        window.before = None
+        window.press('Error log')
+        monitors._says(ctx, 'Your system keychain is locked')
         unlock(ctx, scope)
         error = _upload(ctx)
         right = error.get('code') == 'authentication_required'
         ctx.expect(right, 'with the keyring open put.gd asks for the sign-in' + ('' if right else ', not ' + json.dumps(error)[:300]))
     finally:
+        scope.patch({'actions': {'desktop': {'shortcut': '', 'destination': 'local', 'profileId': None}}, 'profiles': []})
+        restore(ctx, scope, was)
         errors = scope.close()
         ctx.expect(not errors, 'nothing of the setup is left' + (': ' + str(errors) if errors else ''))

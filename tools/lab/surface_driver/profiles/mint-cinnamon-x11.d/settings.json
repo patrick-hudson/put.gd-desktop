@@ -1,22 +1,16 @@
 {
-  "windows": {
-    "settingsMenu": {
-      "owner": "settings",
-      "popup": true
-    }
-  },
   "window_titles": {
     "settings": "^put.gd$",
-    "diagnostics": "^Create diagnostics package( \u2014 put\\.gd)?$",
+    "diagnostics": "^Create diagnostics package \u2014 put\\.gd$",
     "about": "^About put.gd$",
-    "settingsConfirm": "^(Reset limits to defaults|Reload settings from file|Clear logs|Clear error log) \u2014 put\\.gd$"
+    "settingsConfirm": "^(Reset limits to defaults|Reload settings from file|Clear logs) \u2014 put\\.gd$"
   },
   "settings": {
     "prepare_script": "set -eu\nbusctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true\nsettings_output=$(xrandr --query | awk '/ connected primary / {print $1; exit}')\ntest -n \"$settings_output\" && xrandr --output \"$settings_output\" --mode 1920x1080\ntest -n \"$settings_window\" && xdotool windowsize \"$settings_window\" 1440 960 windowmove \"$settings_window\" 120 40\nxdotool windowactivate --sync \"$settings_window\" windowraise \"$settings_window\"",
     "foreground_script": "export settings_window\npython3 - <<'SETTINGS_INPUT'\nimport json, os, pathlib, subprocess\nwindow = os.environ['settings_window']\nassert window.isdecimal()\ndef command(*args):\n    return subprocess.check_output(['xdotool', *args], text=True).strip()\npid = int(command('getwindowpid', window))\nenvironment = pathlib.Path('/proc/' + str(pid) + '/environ').read_bytes().split(b'\\0')\nassert ('XDG_RUNTIME_DIR=' + os.environ['XDG_RUNTIME_DIR']).encode() in environment\nif command('getactivewindow') != window:\n    command('windowraise', window, 'windowactivate', '--sync', window)\npointer = dict(line.split('=', 1) for line in command('getmouselocation', '--shell').splitlines())\nprint(json.dumps({'window': window, 'pid': pid, 'active': command('getactivewindow'),\n                  'focus': command('getwindowfocus'), 'x': int(pointer['X']), 'y': int(pointer['Y'])}))\nSETTINGS_INPUT",
     "input_state_script": "export settings_window\npython3 - <<'SETTINGS_INPUT'\nimport json, os, pathlib, subprocess\nwindow = os.environ['settings_window']\nassert window.isdecimal()\ndef command(*args):\n    return subprocess.check_output(['xdotool', *args], text=True).strip()\npid = int(command('getwindowpid', window))\nenvironment = pathlib.Path('/proc/' + str(pid) + '/environ').read_bytes().split(b'\\0')\nassert ('XDG_RUNTIME_DIR=' + os.environ['XDG_RUNTIME_DIR']).encode() in environment\n\npointer = dict(line.split('=', 1) for line in command('getmouselocation', '--shell').splitlines())\nprint(json.dumps({'window': window, 'pid': pid, 'active': command('getactivewindow'),\n                  'focus': command('getwindowfocus'), 'x': int(pointer['X']), 'y': int(pointer['Y'])}))\nSETTINGS_INPUT",
     "viewport_insets": [
-      64,
+      110,
       40
     ],
     "live_controls": {
@@ -51,51 +45,51 @@
         "role": "text"
       },
       "recordRegionShortcut": {
-        "name": "?[ae]*pture region hotkey*",
+        "name": "Change capture region hotkey",
         "role": "push button"
       },
       "clearRegionShortcut": {
-        "name": "Clear Capture region hotkey",
+        "name": "Clear capture region hotkey",
         "role": "push button"
       },
       "recordWindowShortcut": {
-        "name": "?[ae]*pture window hotkey*",
+        "name": "Change capture window hotkey",
         "role": "push button"
       },
       "clearWindowShortcut": {
-        "name": "Clear Capture window hotkey",
+        "name": "Clear capture window hotkey",
         "role": "push button"
       },
       "recordDesktopShortcut": {
-        "name": "?[ae]*pture desktop hotkey*",
+        "name": "Change capture desktop hotkey",
         "role": "push button"
       },
       "clearDesktopShortcut": {
-        "name": "Clear Capture desktop hotkey",
+        "name": "Clear capture desktop hotkey",
         "role": "push button"
       },
       "recordEditShortcut": {
-        "name": "?[ae]*pture region & edit hotkey*",
+        "name": "Change capture region & edit hotkey",
         "role": "push button"
       },
       "clearEditShortcut": {
-        "name": "Clear Capture region & edit hotkey",
+        "name": "Clear capture region & edit hotkey",
         "role": "push button"
       },
       "recordRecordShortcut": {
-        "name": "?[ae]*cord screen hotkey*",
+        "name": "Change record screen hotkey",
         "role": "push button"
       },
       "clearRecordShortcut": {
-        "name": "Clear Record screen hotkey",
+        "name": "Clear record screen hotkey",
         "role": "push button"
       },
       "recordClipboardShortcut": {
-        "name": "?[ep]*load clipboard hotkey*",
+        "name": "Change upload clipboard hotkey",
         "role": "push button"
       },
       "clearClipboardShortcut": {
-        "name": "Clear Upload clipboard hotkey",
+        "name": "Clear upload clipboard hotkey",
         "role": "push button"
       },
       "settingsSection0": {
@@ -122,14 +116,6 @@
         "name": "Text & redaction",
         "role": "list item"
       },
-      "settingsSection6": {"name": "Error log*", "role": "list item"},
-      "settingsSection7": {"name": "Shorteners", "role": "list item"},
-      "errorLogKind": {"name": "*", "role": "combo box"},
-      "errorLogSearch": {"name": "Search the error log", "role": "text"},
-      "errorLogOpenOnly": {"name": "Open problems only", "role": "check box"},
-      "errorLogClear": {"name": "Clear the error log", "role": "*"},
-      "errorLogStep_retry": {"name": "Retry upload", "role": "push button"},
-      "errorLogStep_unlock_credentials": {"name": "Unlock saved credentials", "role": "push button"},
       "categoryFoldersToggle": {
         "name": "Different folders by file type",
         "role": "push button"
@@ -231,16 +217,12 @@
         "role": "push button"
       },
       "defaultCaptureDestination": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Destination",
-        "under": "Capture output"
+        "name": "Destination",
+        "role": "combo box"
       },
       "defaultCaptureSharing": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Sharing",
-        "under": "Capture output"
+        "name": "Sharing",
+        "role": "combo box"
       },
       "chooseCaptureDestination": {
         "name": "Choose a destination",
@@ -255,96 +237,72 @@
         "role": "push button"
       },
       "profileRegion": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Destination",
-        "under": "Capture region"
+        "name": "Capture region destination",
+        "role": "combo box"
       },
       "publicationRegion": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Sharing",
-        "under": "Capture region"
+        "name": "Capture region sharing",
+        "role": "combo box"
       },
       "removeRegionException": {
         "name": "Remove capture region exception",
         "role": "push button"
       },
       "profileWindow": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Destination",
-        "under": "Capture window"
+        "name": "Capture window destination",
+        "role": "combo box"
       },
       "publicationWindow": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Sharing",
-        "under": "Capture window"
+        "name": "Capture window sharing",
+        "role": "combo box"
       },
       "removeWindowException": {
         "name": "Remove capture window exception",
         "role": "push button"
       },
       "profileDesktop": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Destination",
-        "under": "Capture desktop"
+        "name": "Capture desktop destination",
+        "role": "combo box"
       },
       "publicationDesktop": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Sharing",
-        "under": "Capture desktop"
+        "name": "Capture desktop sharing",
+        "role": "combo box"
       },
       "removeDesktopException": {
         "name": "Remove capture desktop exception",
         "role": "push button"
       },
       "profileClipboard": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Destination",
-        "under": "Upload clipboard"
+        "name": "Upload clipboard destination",
+        "role": "combo box"
       },
       "publicationClipboard": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Sharing",
-        "under": "Upload clipboard"
+        "name": "Upload clipboard sharing",
+        "role": "combo box"
       },
       "removeClipboardException": {
         "name": "Remove upload clipboard exception",
         "role": "push button"
       },
       "profileEdit": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Destination",
-        "under": "Capture region & edit"
+        "name": "Capture region & edit destination",
+        "role": "combo box"
       },
       "publicationEdit": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Sharing",
-        "under": "Capture region & edit"
+        "name": "Capture region & edit sharing",
+        "role": "combo box"
       },
       "removeEditException": {
         "name": "Remove capture region & edit exception",
         "role": "push button"
       },
       "profileRecord": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Destination",
-        "under": "Record screen"
+        "name": "Record screen destination",
+        "role": "combo box"
       },
       "publicationRecord": {
-        "name": "*",
-        "role": "combo box",
-        "label": "Sharing",
-        "under": "Record screen"
+        "name": "Record screen sharing",
+        "role": "combo box"
       },
       "removeRecordException": {
         "name": "Remove record screen exception",
@@ -367,7 +325,7 @@
         "role": "push button"
       },
       "refreshShortcutSupport": {
-        "name": "Check again",
+        "name": "Check hotkeys again",
         "role": "push button"
       },
       "text:Add an exception\u2026": {
@@ -399,8 +357,6 @@
   "mcp_python": "/home/lab/putgd-surface-mcp/.venv/bin/python",
   "mcp_helper": "/home/lab/putgd-surface-mcp/.venv/bin/putgd-mcp",
   "live_controls": {
-    "retryAutosave": {"name": "Retry saving", "role": "push button"},
-    "updateReleaseNotes": {"name": "Release notes", "role": "push button"},
     "captureExceptionsToggle": {
       "name": "Different output for some actions",
       "role": "push button"

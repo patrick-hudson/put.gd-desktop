@@ -7,7 +7,6 @@
     },
     "notification_server": "Plasma",
     "resident_notifications": false,
-    "full_screen_covers_panel": true,
     "shortcut_channel": "kglobalaccel",
     "fixture_issue": 670,
     "references": {

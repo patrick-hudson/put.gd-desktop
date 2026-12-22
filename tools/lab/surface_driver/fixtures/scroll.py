@@ -6,7 +6,6 @@ the image put.gd saved, read back row by row, its end reason and its History row
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 from pathlib import Path
@@ -16,8 +15,7 @@ import subprocess
 import tempfile
 import time
 
-from .. import leftovers
-from ..api import DriverFailed, Frame, RecipeBlocked, RecipeFailed
+from ..api import Frame, RecipeBlocked, RecipeFailed
 from ..critical import armed
 from .scroll_ruler import Layout, score
 
@@ -26,9 +24,7 @@ PROGRAMS = {"scroll_host.py": HERE / "scroll_host.py", "scroll_ruler.py": HERE /
             "uinput.py": HERE.parents[1] / "gui_fuzz" / "uinput.py"}
 BURSTS = (6, 2, 5, 4, 6, 5, 4, 3, 2)     # notches a person turns before the finger goes back
 VIEWS = ("gtk", "qt")
-BACKDROP = (0xc2, 0x19, 0xa0)            # round the page, a colour nothing else has
 ENDED = ("done", "failed", "cancelled")
-PLACED = ("scroll: bar at", "the Shell put the bar at")      # how put.gd's log says where the bar is
 FIREFOX = '''user_pref("browser.aboutwelcome.enabled",false);user_pref("browser.shell.checkDefaultBrowser",false);
 user_pref("datareporting.policy.dataSubmissionEnabled",false);user_pref("toolkit.telemetry.reportingpolicy.firstRun",false);
 user_pref("browser.startup.homepage_override.mstone","ignore");user_pref("app.normandy.enabled",false);
@@ -44,24 +40,14 @@ class Scroll:
     def __init__(self, scope):
         self.scope, self.ctx = scope, scope.ctx
         self.folder = self.log = self.id = self.view = None
-        self.numb = ()   # what a red run's hand no longer does
-        self.left_out = False   # a red run leaves out the one step its check is about
-        self.tucked = False     # a red run puts the editor's window away as soon as it is open
-        self.short = 0          # by how much a red run's drag stops short of the region's edge
-        self.called = "saved"   # the name of a saved picture in the evidence
-        self.missed = None      # what a red run that breaks several things in turn has missed so far
-        self.asked = 0.0        # when the newest capture was asked for, on the desktop's clock
-        self.stays = False      # the editor stays open after the look at it
         self.plans = self.commands = self.shown = 0
-        self.own_windows = None        # put.gd's windows from before the capture
         self.windows, self.spec, self.origin = [], {}, (0, 0)
         self.started = 0.0
         self.scaled = False
-        self.patience = 5       # how long something may still lie where the capture was; longer where put.gd's notifications come up
 
     # --- setup: anything wrong here is the lab's fault, so it blocks at once ---
 
-    def open(self, app="usual", *, rows=100, width=1000, height=720, header=0, footer=0, left=200, top=120,
+    def open(self, app="firefox", *, rows=100, width=1000, height=720, header=0, footer=0, left=200, top=120,
              settings=None, max_height=None, shortcut="", **look):
         before = list(self.ctx.proved)
         try:
@@ -87,7 +73,6 @@ class Scroll:
         scope.defer("the hand", self._drop_hand, priority=50)
         self._soon("hand-done.json", 10, "the test mouse could not be created")
         self.ctx.clear_screen()
-        self.own_windows = leftovers.windows(self.ctx)
         return self.settle()
 
     def show(self, app, **spec):
@@ -113,7 +98,7 @@ class Scroll:
         """Where a page in an ordinary window starts on the screen: its backdrop has a colour nothing else has."""
         from PIL import Image, ImageChops
         image = self.ctx.target.capture_image().convert("RGB")
-        far = ImageChops.difference(image, Image.new("RGB", image.size, BACKDROP)).convert("L")
+        far = ImageChops.difference(image, Image.new("RGB", image.size, (0xc2, 0x19, 0xa0))).convert("L")
         box = far.point(lambda v: 255 * (v < 4)).getbbox()
         if not box:
             raise RecipeBlocked("the page's window is not on the screen")
@@ -197,10 +182,7 @@ class Scroll:
         """The hand rests beside the region, where a still pointer changes nothing."""
         if self.spec["left"] >= 60:
             self.hand(["to", self.spec["left"] - 60, self.spec["top"] + self.spec["height"] // 2])
-        state, deadline = self.state(), time.monotonic() + 5
-        while not state["focus"] and time.monotonic() < deadline:   # a window that has just closed gives it back
-            time.sleep(.2)
-            state = self.state()
+        state = self.state()
         if not state["focus"]:
             raise RecipeBlocked("the page window did not get the keyboard focus")
         return state
@@ -211,16 +193,13 @@ class Scroll:
                 'XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" "$@"', "sh", *argv]
 
     def _browser(self, app, url):
-        """Start APP with an empty profile of its own: "any" is the first browser there is, "usual" Firefox where it is installed."""
+        """Start APP, or with "any" the first browser there is, with an empty profile of its own."""
         folder = self.scope.json('''import json,os,shutil
 from pathlib import Path
-names={'chromium':['chromium','chromium-browser','google-chrome','google-chrome-stable'],'firefox':['firefox'],
- 'chrome':['google-chrome-stable','google-chrome',str(Path.home()/'work/map-suite/borrowed/google-chrome/opt/google/chrome/google-chrome')]}
-choice={'any':list(names),'usual':['firefox','chromium','chrome']}.get(APP,[APP])
-found=[(app,shutil.which(n)) for app in choice for n in names[app] if shutil.which(n)]
+names={'chromium':['chromium','chromium-browser','google-chrome','google-chrome-stable'],'firefox':['firefox']}
+found=[(app,shutil.which(n)) for app in (names if ANY else [APP]) for n in names[app] if shutil.which(n)]
 app=found[0][0] if found else APP
 command=[found[0][1]] if found else []
-if command and '/borrowed/' in command[0]:command+=['--no-sandbox','--test-type']   # unpacked, not installed: it has no sandbox helper
 snap=bool(command) and (command[:2]==['snap','run'] or os.path.realpath(command[0])=='/usr/bin/snap' or
  (Path('/snap')/app).is_dir() and app in command[0])
 if snap:command=['snap','run',app]
@@ -234,11 +213,11 @@ if command:
    (folder/'chrome').mkdir()
    (folder/'chrome/userChrome.css').write_text('#navigator-toolbox{visibility:collapse!important}')
 print(json.dumps({'app':app,'command':command,'folder':str(folder)}))
-'''.replace("APP", repr(app)).replace("ROOT", repr(self.scope.root))
+'''.replace("ANY", repr(app == "any")).replace("APP", repr(app)).replace("ROOT", repr(self.scope.root))
             .replace("TOKEN", repr(f"{self.scope.token[:8]}-{self.shown}")).replace("PREFS", repr(FIREFOX))
             .replace("BARE", repr(bool(self.spec.get("window")))))   # a window with the page alone, as Chromium's --app
         if not folder["command"]:
-            raise RecipeBlocked(app + " is not installed on this desktop" if app not in ("any", "usual") else "there is no browser on this desktop")
+            raise RecipeBlocked(app + " is not installed on this desktop" if app != "any" else "there is no browser on this desktop")
         self.app = app = folder["app"]
         self.scope.defer("browser profile", priority=-900, function=lambda: self.scope.python('''import shutil,time
 from pathlib import Path
@@ -277,16 +256,10 @@ p=Path(FOLDER);out={}
 for name in ('state','hand-done','address'):
  try:out[name]=json.loads((p/(name+'.json')).read_text())
  except (OSError,ValueError):out[name]=None
+try:out['log']=[l for l in Path(LOG).read_text().splitlines() if 'scroll' in l or 'the Shell put the bar' in l]
+except OSError:out['log']=[]
 print(json.dumps(out))
-'''.replace("FOLDER", repr(self.folder)))
-
-    def lines(self, *words):
-        """The lines of put.gd's log with one of WORDS. It grows to megabytes in a run, so only these make the trip."""
-        return self.scope.json('''import json
-from pathlib import Path
-try:print(json.dumps([l for l in Path(LOG).read_text().splitlines() if any(w in l for w in WORDS)]))
-except OSError:print('[]')
-'''.replace("LOG", repr(self.log)).replace("WORDS", repr(words)))
+'''.replace("FOLDER", repr(self.folder)).replace("LOG", repr(self.log)))
 
     def _soon(self, name, seconds, otherwise, good=bool):
         deadline = time.monotonic() + seconds
@@ -317,14 +290,11 @@ p=Path(FOLDER)/NAME;t=p.with_suffix('.part')
 t.write_text(TEXT);t.replace(p)
 '''.replace("FOLDER", repr(self.folder)).replace("NAME", repr(name)).replace("TEXT", repr(json.dumps(value))))
 
-    def hand(self, *steps, limit=90, lost_is_fine=False, wait=True):
+    def hand(self, *steps, limit=90, lost_is_fine=False):
         """Let the person do STEPS while the capture is watched. Stops early when the outcome is decided."""
         self.plans += 1
-        steps = [step for step in steps if step[0] not in self.numb]
         self.scope.python(f"from pathlib import Path\nPath({self.folder + '/halt'!r}).unlink(missing_ok=True)")
         self._put("hand.json", {"id": self.plans, "steps": steps})
-        if not wait:
-            return None
         deadline, lost = time.monotonic() + limit, 0
         while True:
             now = self.poll()
@@ -360,7 +330,6 @@ t.write_text(TEXT);t.replace(p)
         options = {"rect": self.rect, "driver": driver, **({"maxHeight": max_height} if max_height else {})}
         able = self.ctx.call("scroll.capabilities")
         self.expect(able.get("available"), "scrolling capture is available", f"{able.get('reason')}: {able.get('message')}")
-        self.asks()
         view = self.ctx.call("scroll.prepare", options)
         self.id = view["id"]
         self.started = time.monotonic()
@@ -369,10 +338,6 @@ t.write_text(TEXT);t.replace(p)
             self.ctx.call("scroll.start", {"id": self.id})
             self.until(lambda v: v["state"] != "ready", 10, "the scrolling capture starts")
         return self.view
-
-    def asks(self):
-        """A new capture is asked for now, so a picture written before is an older one."""
-        self.asked = self.scope.json("import json,time\nprint(json.dumps(time.time()))")
 
     def look(self):
         reply = self.ctx.call("scroll.inspect", {"id": self.id} if self.id else {})
@@ -385,46 +350,18 @@ t.write_text(TEXT);t.replace(p)
             self.ctx.expect(right, what if right else f"{what} ({seen})" if seen else what)
         except RecipeFailed as failure:
             failure.issue = None if self.ctx.broken else known
-            log = self.lines("scroll", *PLACED)
-            (self.ctx.out / "scroll.log").write_text("\n".join(log) + "\n")
-            self.ctx.note("put.gd's log: " + " | ".join(line[-200:] for line in log[-25:]))
+            self.ctx.note("put.gd's log: " + " | ".join(line[-200:] for line in self.poll()["log"][-25:]))
             raise
 
-    def misses(self, seen):
-        """In a red run that breaks several things in turn: SEEN has to say no to this one. Then the run goes on."""
-        try:
-            seen()
-        except RecipeFailed as failure:
-            said = str(failure).removeprefix("Expected: ").removeprefix("timeout: ")
-            self.missed.append(said)
-            self.picture("missed: " + re.split(r"[:(;]", said)[0].strip()[:70])   # before the run goes on
-        else:
-            raise RecipeBlocked("the check says yes to what was broken; missed before that: " + ("; ".join(self.missed) or "nothing"))
-
-    def tell(self):
-        """The end of such a run."""
-        with self.due():
-            self.ctx.expect(False, f"{len(self.missed)} broken in turn, each one missed: " + "; ".join(self.missed))
-
-    @contextlib.contextmanager
-    def due(self):
-        """Only a no said in here can come from what a red run broke; recipe() in recipes/scroll.py asks for it."""
-        try:
-            yield
-        except RecipeFailed as failure:
-            failure.due = not isinstance(failure, DriverFailed)
-            raise
-
-    def until(self, good, seconds, what, known=None):
+    def until(self, good, seconds, what):
         """Watch the capture until GOOD; an end it did not ask for, or time, is the app's outcome."""
         deadline = time.monotonic() + seconds
         while True:
             view = self.look()
             if good(view):
-                self.expect(True, what)      # the pass says it in the same words as a failure
                 return view
             if view["state"] in ENDED or time.monotonic() > deadline:
-                self.expect(False, what, "it is " + self.describe(view), known)
+                self.expect(False, what, "it is " + self.describe(view))
             time.sleep(.15)
 
     def by_itself(self, *, quiet=12, limit=150):
@@ -449,26 +386,12 @@ t.write_text(TEXT);t.replace(p)
         self.ctx.wait(lambda: self.state()["y"] > y or self.look()["state"] in ENDED, f"auto-scroll moves the page past {y} px",
                       timeout=seconds, interval=.1)
 
-    def drag_scrollbar(self, to, fastest=400):
+    def drag_scrollbar(self, to):
         now = self.state()
         width, height = now["size"]
         thumb = height * height / (now["max"] + height)
         at = now["y"] / now["max"] * (height - thumb) + thumb / 2
-        self.hand(["drag", [width - 5, round(at)], to, fastest], lost_is_fine=True)
-
-    def memory(self):
-        """KiB that this run's put.gd and its capture processes use together."""
-        return self.scope.json('''import json,os
-from pathlib import Path
-used=0
-for p in Path('/proc').glob('[0-9]*'):
- try:
-  if p.stat().st_uid!=os.getuid() or ROOT.encode() not in (p/'environ').read_bytes():continue
-  name=(p/'exe').resolve().name
-  if name in('putgd','putgd-record'):used+=next(int(l.split()[1]) for l in (p/'status').read_text().splitlines() if l.startswith('VmRSS'))
- except (OSError,StopIteration):pass
-print(json.dumps(used))
-'''.replace("ROOT", repr(self.ctx.target.root)))
+        self.hand(["drag", [width - 5, round(at)], to], lost_is_fine=True)
 
     def opens_editor(self, height):
         """The capture went to the editor as an image as tall as the page scrolled."""
@@ -477,70 +400,17 @@ print(json.dumps(used))
         found = self.ctx.wait(lambda: next((o for o in self.ctx.call("operation.recent")["operations"] if o["state"] == "editing"), None),
                               "the picture opens in the editor", timeout=20)
         try:
-            self.expect(found["id"] == self.id, "the editor was opened by this capture", "it has the picture of another one")
-            if self.tucked:
-                self.editor_shown()
-                self.ctx.shell("xdotool getactivewindow windowminimize")
-            self.editor_shown()
             state = self.ctx.call("editor.inspect", {"id": found["id"]})
             size = [state.get("width"), state.get("height")]
             self.expect(size == [self.spec["width"], height], f"the editor has the whole picture, {size[0]} by {size[1]} px",
                         f"expected {self.spec['width']} by {height}")
             self.picture("the picture in the editor")
             copy = self.scope.root + "/editor-copy.png"
-            self.ctx.call("editor.saveCopy", {"id": found["id"], "path": copy, "overwrite": True})
+            self.ctx.call("editor.saveCopy", {"id": found["id"], "path": copy})
             result = self.read(self._fetched(copy), height=height)
             self.expect(result.ok, "a copy saved from the editor is right: " + str(result))
         finally:
-            if not self.stays:
-                self.ctx.call("editor.cancel", {"id": found["id"]})
-        if not self.stays:
-            self.over()
-
-    def older_in_editor(self, capture):
-        """In a red run: a whole and right picture of this page is in the editor, but it is another capture's.
-
-        put.gd starts no scrolling capture while an editor is open, so the one that stays out of it is made first."""
-        self.begin("user")
-        self.hand(["to", self.spec["left"] + self.spec["width"] // 2, self.spec["top"] + 300], ["scroll", 600, BURSTS])
-        kept = self.finish("done")
-        if kept["state"] != "done":
-            raise RecipeBlocked("the capture that stays out of the editor ended otherwise: " + self.describe())
-        other = self.id
-        self.again()
-        self.stays = True
-        capture()
-        self.stays = False
-        self.id = other
-        self.misses(lambda: self.opens_editor(None))
-        self.again()
-
-    def editor_shown(self, seconds=10):
-        """The editor's window is on the screen, on top, and what it shows is the captured page."""
-        deadline, seen = time.monotonic() + seconds, "its window is not there"
-        while True:
-            try:
-                box = self.ctx.geometry("editor")
-            except RecipeBlocked:
-                box = None
-            if box:
-                scale, screen = box.get("scale", 1), self.ctx.target.capture_image(box.get("head", 0)).convert("RGB")
-                x, y = (box["x"] - box.get("screen_x", 0)) * scale, (box["y"] - box.get("screen_y", 0)) * scale
-                window = screen.crop([max(0, round(v)) for v in (x, y, min(x + box["width"] * scale, screen.width), min(y + box["height"] * scale, screen.height))])
-                rows, backdrop = 0, 0
-                for count, colour in window.getcolors(window.width * window.height):
-                    if max(abs(a - b) for a, b in zip(colour, BACKDROP)) < 8:
-                        backdrop += count
-                    elif max(colour) - min(colour) > 150:      # the page's own red and green; the editor has none
-                        rows += count
-                whole = window.width * window.height
-                seen = f"in its place {rows * 100 / whole:.1f}% has the page's colours and {backdrop * 100 / whole:.1f}% is the page's backdrop"
-                if rows > whole * .01 and backdrop < whole * .01:
-                    self.expect(True, "the editor's window is on the screen with the picture in it")
-                    return self.ctx.frame("the editor's window", window="editor")
-            if time.monotonic() > deadline:
-                self.expect(False, "the editor's window is on the screen with the picture in it", seen)
-            time.sleep(.2)
+            self.ctx.call("editor.cancel", {"id": found["id"]})
 
     def on_screen(self):
         """What the desktop shows of the region now."""
@@ -550,8 +420,7 @@ print(json.dumps(used))
     def covered(self, plain):
         """Whether something at least as large as a small card lies over the page seen in PLAIN."""
         from PIL import ImageChops
-        inside = (8, 8, plain.width - 8, plain.height - 8)   # the capture's own ring runs along the edge
-        box = ImageChops.difference(plain.crop(inside), self.on_screen().crop(inside)).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
+        box = ImageChops.difference(plain, self.on_screen()).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
         return bool(box) and box[2] - box[0] > 120 and box[3] - box[1] > 40
 
     def readable_panel(self):
@@ -595,25 +464,14 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
     def select(self):
         """Drag the region out over put.gd's own selector, then wait for the capture it starts."""
-        self.asks()
         self.id = self.ctx.wait(lambda: next((o["id"] for o in self.ctx.call("operation.recent")["operations"]
                                               if o["action"] in ("scroll", "edit") and o["state"] == "acquiring"), None),
                                 "the scrolling capture is asked for", timeout=15)
         self.until(lambda v: v["state"] == "selecting", 15, "the region selector opens")
         x, y, w, h = self.rect
-        self._sweep((x, y), (x + w - self.short, y + h))
+        self._sweep((x, y), (x + w, y + h))
         self.until(lambda v: v["state"] == "capturing", 15, "the capture starts after the drag")
         self.expect(self.view.get("rect") == self.rect, "the capture has the dragged region", str(self.view.get("rect")))
-        time.sleep(1.2)   # nothing is scrolled yet, so nothing can be lost
-        log = self.lines("scroll")
-        placed = next((int(m[1]) for line in reversed(log) if (m := re.search(r"scroll track: t=(\d+) placed offset 0 position 0 ", line))), None)
-        frames = [(int(m[1]), int(m[2])) for line in log if (m := re.search(r"tap buffer: t=(\d+) sum=(\d+)$", line))]
-        # The two lines of one frame can be some milliseconds apart: it is the last one that had come by then.
-        empty = placed is not None and next((not total for at, total in reversed(frames) if at <= placed), False)
-        if empty and self.ctx.red and not self.ctx.broken:
-            self.ctx.blocked("the capture began with an empty frame (#2922), so there was nothing to break yet")
-        self.expect(self.look().get("activity") != "lost", "the capture has the page before anything is scrolled",
-                    "the bar says it lost the page" + ("; its first frame is empty" if empty else ""), known=2922 if empty else None)
 
     def _sweep(self, start, end):
         """A real drag over the selector, which covers the whole screen while the capture is selecting."""
@@ -642,15 +500,16 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
     def buttons(self):
         """The bar and its buttons on the screen, as the capture itself placed them."""
-        for line in reversed(self.lines(*PLACED)):
-            found = {name: tuple(map(int, numbers)) for name, *numbers in re.findall(
-                r"(bar at|autoScroll|done|cancel) (-?\d+),(-?\d+) (\d+)x(\d+)", line)}
-            found["bar"] = found.pop("bar at", None)
-            return found
+        for line in reversed(self.poll()["log"]):
+            if "scroll: bar at" in line or "the Shell put the bar at" in line:
+                found = {name: tuple(map(int, numbers)) for name, *numbers in re.findall(
+                    r"(bar at|autoScroll|done|cancel) (-?\d+),(-?\d+) (\d+)x(\d+)", line)}
+                found["bar"] = found.pop("bar at", None)
+                return found
         raise RecipeBlocked("the capture did not say where its bar is")
 
     def injected(self):
-        return self.lines("scroll inject")
+        return [line for line in self.poll()["log"] if "scroll inject" in line]
 
     def press(self, button):
         """A real click on a button of the bar, given only while the bar is drawn there."""
@@ -667,8 +526,6 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
         at = (x + w / 2) * scale, (y + h / 2) * scale
         # A hand arrives, stops, then clicks. Arriving pauses auto-scroll, as it does for a person.
-        # From a little beside: a virtual machine drops a move to the place it was last sent to.
-        self.ctx.click_drawn(at[0] + 4, at[1], 0, drawn, None)
         self.ctx.click_drawn(*at, 0, drawn, None)
         time.sleep(.5)
         self.ctx.click_drawn(*at, 0, drawn)
@@ -682,103 +539,6 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
                 self.press("done")
             self.until(lambda v: v["state"] in ENDED, 30, "Done ends the capture")
         return self.view
-
-    # --- after the end ---
-
-    def over(self):
-        """The capture has ended and left nothing: not on the screen, not in the way of the mouse, not on the disk."""
-        x, y = self.beside_buttons()
-        self.page("blank", on=True)
-        try:
-            leftovers.none_new(self.ctx, self.own_windows, self.patience)      # before a click brings the page in front of them
-            self.ctx.click_drawn(x, y, 0, lambda _image: True, None)
-            self.bar_gone(self.patience)
-            self.takes_click()
-            self.no_files()
-            self.none_open()
-            self.bar_gone(self.patience)     # one that comes back a moment later
-            leftovers.none_new(self.ctx, self.own_windows, 1)
-            self.picture("nothing left after the end")
-        finally:
-            self.page("blank", on=False)
-
-    def window_left(self):
-        """In a red run: no capture is running, but a window of put.gd is still open."""
-        with leftovers.one_more(self.ctx):
-            self.misses(lambda: leftovers.none_new(self.ctx, self.own_windows, 1))
-
-    def not_over(self):
-        """In a red run: a capture is still running, and each of these has to say so."""
-        self.page("blank", on=True)
-        for no in (lambda: self.bar_gone(1), self.takes_click, lambda: self.no_files(1), lambda: self.none_open(1)):
-            self.misses(no)
-        self.page("blank", on=False)
-
-    def pressed_again(self, keys):
-        """In a red run: one more press after the end opens another capture, and that has to be seen."""
-        self.hand(["chord", *keys])
-        self.ctx.wait(self.open_ones, "another scrolling capture is asked for", timeout=10)
-        self.misses(lambda: self.none_open(1))
-        for one in self.open_ones():
-            self.ctx.call("scroll.cancel", {"id": one})
-        self.ctx.wait(lambda: not self.open_ones(), "the capture nobody needs ends", timeout=10)
-
-    def _on_picture(self):
-        return self.state()["dpr"] if self.ctx.profile["session"] == "wayland" else 1
-
-    def beside_buttons(self):
-        """The point of the screen where the words of the capture's bar are, or were."""
-        x, y, _, h = self.buttons()["bar"]
-        return round((x + 30) * self._on_picture()), round((y + h / 2) * self._on_picture())
-
-    def bar_gone(self, seconds):
-        """With the page blank, the captured region, a border round it and the place of the bar show the backdrop alone."""
-        from PIL import Image, ImageChops
-        scale, deadline = self._on_picture(), time.monotonic() + seconds
-        px, py = self.beside_buttons()
-        while True:
-            screen = self.ctx.target.capture_image().convert("RGB")
-            screen.paste(BACKDROP, (px - 20, py - 20, px + 40, py + 44))        # the mouse pointer
-            wide, tall = (v * scale for v in self.state()["size"])
-            seen = None
-            for name, (x, y, w, h) in (("region", self.rect), ("bar", self.buttons()["bar"])):
-                x, y = x - self.origin[0], y - self.origin[1]
-                box = [max(0, (x - 12) * scale), max(0, (y - 12) * scale), min(wide, (x + w + 12) * scale), min(tall, (y + h + 12) * scale)]
-                box = [round(v + self.origin[i % 2] * scale) for i, v in enumerate(box)]
-                part = screen.crop(box)
-                far = ImageChops.difference(part, Image.new("RGB", part.size, BACKDROP)).convert("L").point(lambda v: 255 * (v > 16)).getbbox()
-                if far:
-                    seen = f"something is at {box[0] + far[0]},{box[1] + far[1]} to {box[0] + far[2]},{box[1] + far[3]} px, by the {name}"
-            if not seen or time.monotonic() > deadline:
-                return self.expect(not seen, "the capture's bar and frame are off the screen", seen)
-            time.sleep(.2)
-
-    def takes_click(self):
-        """The page gets a click given where the bar was."""
-        x, y = self.beside_buttons()
-        before = self.state()["clicks"]
-        self.ctx.click_drawn(x, y, 0, lambda _image: True)
-        deadline = time.monotonic() + 3
-        while self.state()["clicks"] == before and time.monotonic() < deadline:
-            time.sleep(.15)
-        self.expect(self.state()["clicks"] > before, "the page takes a click where the bar was", "it got none")
-
-    def no_files(self, seconds=5):
-        deadline = time.monotonic() + seconds
-        while (left := self.leftovers()["files"]) and time.monotonic() < deadline:
-            time.sleep(.3)
-        self.expect(not left, "no work files are left", f"{left} are")
-
-    def open_ones(self):
-        """The scrolling captures put.gd has under way."""
-        return [o["id"] for o in self.ctx.call("operation.recent")["operations"]
-                if o["action"] in ("scroll", "edit") and o["state"] in ("accepted", "acquiring")]
-
-    def none_open(self, seconds=3):
-        deadline = time.monotonic() + seconds
-        while (found := self.open_ones()) and time.monotonic() < deadline:
-            time.sleep(.3)
-        self.expect(not found, "no scrolling capture is still open", f"{len(found)} are")
 
     # --- the outcome ---
 
@@ -806,10 +566,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             return False
         self.ctx.wait(row, "History has the saved picture", timeout=20)
         self.record = found
-        path = found["local"]["path"]
-        written = self.scope.json("import json,os\nprint(json.dumps(os.stat(PATH).st_mtime))".replace("PATH", repr(path)))
-        self.expect(written >= self.asked, "the saved picture was written during this capture", f"it is {self.asked - written:.0f} s older")
-        return self._fetched(path)
+        return self._fetched(found["local"]["path"])
 
     def _fetched(self, path):
         """A picture on the desktop, kept as this run's evidence."""
@@ -825,9 +582,9 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             with Image.open(local) as image:
                 image.load()
                 picture = image.convert("RGB")
-        path = self.ctx.out / "frames" / self.ctx.recipe.name / f"{len(self.ctx.frames):02}-{self.called}.png"
+        path = self.ctx.out / "frames" / self.ctx.recipe.name / f"{len(self.ctx.frames):02}-saved.png"
         self.ctx.evidence.frame(picture, path)
-        self.ctx.frames.append(Frame(self.called, str(path.relative_to(self.ctx.out)), None, None))
+        self.ctx.frames.append(Frame("saved", str(path.relative_to(self.ctx.out)), None, None))
         return picture
 
     def layout(self):
@@ -866,7 +623,6 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
     def expect_rows(self, known=None, **wanted):
         result = self.rows(**wanted)
         self.expect(result.ok, "the saved picture is right: " + str(result), known=known)
-        self.over()
 
     def expect_end(self, **wanted):
         """End reason, who scrolled, and the rest of what the capture says about itself."""
@@ -879,12 +635,12 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         self.page("top", y=y)
         self.settle()
 
-    def whole_page(self, driver, read=None, limit=150):
+    def whole_page(self, driver, read=None):
         """Capture the whole page with one driver; what is wrong with the outcome, or an empty string."""
         self.begin(driver)
         self.ctx.break_here()
         if driver == "putgd":
-            self.by_itself(limit=limit)
+            self.by_itself()
             wanted = {"state": "done", "endReason": "end_of_content", "scrolledBy": "putgd"}
         else:
             self.hand(["to", self.spec["left"] + self.spec["width"] // 2, self.spec["top"] + 300], ["scroll", "end", BURSTS], limit=240)
@@ -896,9 +652,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
                  if self.view.get(name) != value]
         if not self.view.get("result"):
             return "no picture, " + self.describe()
-        wrong += read(self.saved()) if read else self.rows().problems
-        self.over()
-        return "; ".join(wrong)
+        return "; ".join(wrong + (read(self.saved()) if read else self.rows().problems))
 
     def expect_all(self, outcomes, known=None):
         """Every case of one check, told together: {name: what is wrong}."""

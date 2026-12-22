@@ -89,7 +89,6 @@ FACTORIES={
     'tray-update-available':tray.update,
     'tray-output':settings.action_routes,
     'shortcut-other-menu':tray.other_menu,
-    'shortcut-grabbed-menu':tray.grabbed_menu,
     'shortcut-settings-recorder':tray.shortcut_recorder,
     'shortcut-keyboard-layout':tray.keyboard_layout,
     'diagnostics-upload':settings.diagnostics_upload,

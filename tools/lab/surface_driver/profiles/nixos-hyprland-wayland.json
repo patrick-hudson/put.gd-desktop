@@ -52,33 +52,5 @@
       "mako",
       "Hyprland"
     ]
-  },
-  "map_checks": {
-    "tray": {
-      "icon": {
-        "name": "*",
-        "role": "icon",
-        "application": "waybar"
-      },
-      "resident_notifications": true,
-      "menu": {
-        "roles": [
-          "menu item",
-          "menu",
-          "check menu item",
-          "radio menu item"
-        ],
-        "names_can_be_old": true
-      }
-    },
-    "notifications": {
-      "reason": "Mako draws banners on a layer surface. Read the top-right banner with OCR, in a strip no wider than a banner: a tooltip beside it spoils the reading.",
-      "ocr_area": {
-        "width": 312
-      }
-    },
-    "compositor": {
-      "shell_application": "waybar"
-    }
   }
 }

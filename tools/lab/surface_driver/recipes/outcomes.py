@@ -600,8 +600,8 @@ _OCR_LOOKALIKES = {
 _DARK_FILE_CURVES = ((60, 100), (80, 120))
 
 
-def _file_manager_window(ctx, scope, manager, count=1, pictures=()):
-    """The desktop's own file manager, in the private family, on `count` synthetic files, or on PICTURES (PNG bytes).
+def _file_manager_window(ctx, scope, manager, count=1):
+    """The desktop's own file manager, in the private family, on `count` synthetic files.
 
     A running one must go first, as the notice's restart does: a plugin loads
     only at start, and it would run the entry outside the private family.
@@ -609,11 +609,9 @@ def _file_manager_window(ctx, scope, manager, count=1, pictures=()):
     """
     label = 'fm-' + scope.token[:8].translate(_FILE_TAG_ALPHABET)
     digests = {}
-    for index in range(len(pictures) or count):
+    for index in range(count):
         name = label + ('.txt' if count == 1 else '-' + str(index + 1) + '.txt')
-        if pictures:
-            name = label + '-' + str(index + 1) + '.png'
-        data = pictures[index] if pictures else ('putgd file manager upload ' + scope.token + ' ' + str(index + 1) + '\n').encode()
+        data = ('putgd file manager upload ' + scope.token + ' ' + str(index + 1) + '\n').encode()
         scope.write(scope.root + '/' + label + '/' + name, data)
         digests[name] = hashlib.sha256(data).hexdigest()
     name = sorted(digests)[0]
@@ -975,15 +973,7 @@ def file_manager_notice(ctx):
         text = subprocess.run(['git', '-C', str(CHECKOUT), 'show', commit + ':' + TRAY_CATALOG],
                               capture_output=True, text=True, check=True, timeout=120).stdout
     except (OSError, subprocess.SubprocessError) as error:
-        if not (CHECKOUT / '.git').exists():
-            # A copy of the checks on a machine has no history. Its own catalog may be newer than the build: then the
-            # words differ and this check fails, but it can't pass with wrong ones.
-            return _links_notice((CHECKOUT / TRAY_CATALOG).read_text(encoding='utf-8'))
         raise RecipeBlocked('the tested build ' + commit[:12] + ' has no string catalog in the driver checkout') from error
-    return _links_notice(text)
-
-
-def _links_notice(text):
     copy = tomllib.loads(text)['tray']['copy']
     return copy['links']['text'].replace('%{count}', str(FILE_MANAGER_FILES)) + ' ' + copy['holds_last']['text']
 
@@ -1449,7 +1439,6 @@ def tray_menu(ctx):
         # A tray that exports put.gd's icon to AT-SPI is driven through it; one that exports
         # nothing (Cinnamon, Budgie, Omarchy) by the icon's own pixels (tray_pixels.py).
         by_pixels = bool(tray._profile(ctx).get('pixels')) and tray._icon_node(ctx, timeout=5) is None
-        ctx._tray_by_pixels = by_pixels     # asked once: tray._menu and tray._nodes go by the same answer
         if by_pixels:
             _tray_menu_by_pixels(ctx)
         else:
