@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tests.desktop.test_surface_release_checks import draw_catalog
 from tools.lab.surface_map import evidence_results, redraw, surface_map
 from tools.lab.surface_map.towers import build as towers
