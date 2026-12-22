@@ -148,9 +148,9 @@ mkdir -p "$HOME/.local/share/applications"
 for entry in "$XDG_DATA_HOME"/applications/putgd-*.desktop; do
   [ -f "$entry" ] || continue
   copy="$HOME/.local/share/applications/${entry##*/}"
-  if grep -qxF -- "$copy" "$root.entries" 2>/dev/null; then cp -- "$entry" "$copy"; continue; fi
+  if grep -qxF -- "${entry##*/}" "$root.entries" 2>/dev/null; then cp -- "$entry" "$copy"; continue; fi
   if [ -e "$copy" ] || [ -L "$copy" ]; then echo "${entry##*/}" >> "$root.refused"; continue; fi
-  echo "$copy" >> "$root.entries"
+  echo "${entry##*/}" >> "$root.entries"
   (set -C; cat -- "$entry" > "$copy")
 done
 exec env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH XDG_RUNTIME_DIR="/run/user/$(id -u)" \\
@@ -356,10 +356,9 @@ def sweep(session_root, before):
         shutil.rmtree(root)
     copied = beside(root, 'entries')
     if copied.exists():
-        for line in copied.read_text().splitlines():
-            entry = Path(line)
-            if entry.parent == HOME / '.local/share/applications' and entry.match('putgd-*.desktop'):
-                entry.unlink(missing_ok=True)
+        for name in copied.read_text().splitlines():
+            if re.fullmatch(r'putgd-[\w.-]+\.desktop', name):
+                (HOME / '.local/share/applications' / name).unlink(missing_ok=True)
         subprocess.run(['systemd-run', '--user', '--wait', '--collect', '--quiet', '/usr/bin/kbuildsycoca6', '--noincremental'],
                        capture_output=True, timeout=60)
         copied.unlink()
