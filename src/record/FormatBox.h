@@ -47,7 +47,8 @@ public:
     explicit FormatBox(QWidget* parent = nullptr) : QComboBox(parent) {
         Ui::leaveWheelToPane(this);
         setItemDelegate(new FormatDelegate(this));
-        const auto describe = [this] { setToolTip(currentData(Qt::ToolTipRole).toString()); setAccessibleDescription(currentText() + "\n" + toolTip()); };
+        // The accessible name of a drop-down is its chosen text on Linux, so the description says its title (#2962).
+        const auto describe = [this] { setToolTip(currentData(Qt::ToolTipRole).toString()); setAccessibleDescription(accessibleName() + "\n" + toolTip()); };
         connect(this, &QComboBox::currentIndexChanged, this, describe);
         connect(model(), &QAbstractItemModel::dataChanged, this, describe);
     }
