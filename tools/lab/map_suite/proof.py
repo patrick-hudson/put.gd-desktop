@@ -46,8 +46,9 @@ def _note(ctx, kind, names, shown_by, picture):
     frame = next((f.path for f in reversed(getattr(ctx, 'frames', ())) if f.label == picture), picture)
     more = {'file': str(frame)} if frame and (out / frame).is_file() else {}
     for name in names:
-        found[kind] = [p for p in found[kind] if (p['name'], p['shown_by']) != (name, shown_by)]
-        found[kind].append(dict(name=name, shown_by=shown_by, **more))
+        part = dict(name=name, shown_by=shown_by, **more)
+        if part not in found[kind]:     # the same test on another picture, such as the next monitor, keeps both
+            found[kind].append(part)
     temporary = Path(str(_file(out)) + '.tmp')
     temporary.write_text(json.dumps(found, indent=1, ensure_ascii=False), encoding='utf-8')
     os.replace(temporary, _file(out))

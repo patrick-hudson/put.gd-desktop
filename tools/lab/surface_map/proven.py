@@ -72,19 +72,19 @@ def lacks(row, rows, kept, agreements, required):
     if not all(row.get(f) for f in ('recipe', 'code', 'depends', 'proof')):
         return 'it has no proof'
     looks = [a for a in mine if 'fault' not in a and _same(a, row, VERSION)]
-    names, shown = names_of(row, required), {(p['name'], p['shown_by']): p for p in row['proof']}
+    names = names_of(row, required)
     missed = {(p['name'], p['shown_by']) for other in rows if other.get('red') and _same(row, other, SAME) for p in other.get('proof', ())}
     pictures = not any(a.get('pictures') is False for a in looks)
     for name in names + [MARKER] * pictures:
-        tests = [test for test in shown if test[0] == name]
+        tests = [p for p in row['proof'] if p['name'] == name]
         if name == MARKER and not tests:
             return 'nothing shows that its picture is new'
         if not tests:
             return 'no test of its own for ' + name
         for test in tests:
-            if test not in missed:
-                return 'no failure on purpose missed %s: %s' % test
-            digest = shown[test].get('sha256')
+            if (name, test['shown_by']) not in missed:
+                return 'no failure on purpose missed %s: %s' % (name, test['shown_by'])
+            digest = test.get('sha256')
             if name != MARKER and not (digest and is_kept(digest, kept)):
                 return 'the file that shows %s is not kept' % name
     if not any(set(names) <= set(a['names']) and a['tried'].startswith('nothing found:') for a in looks):

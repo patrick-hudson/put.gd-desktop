@@ -75,6 +75,13 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual(proof.for_row(self.out, False, kept), [dict(name=n, shown_by=WORDS, sha256=DIGEST) for n in 'ac'])
         self.assertEqual((kept / (DIGEST + '.png')).read_bytes(), PICTURE)
 
+    def test_the_same_test_on_two_monitors_keeps_both_pictures(self):
+        (self.out / 'frames/0.png').write_bytes(b'monitor 1')
+        for name in ('frames/0.png', 'frames/1.png', 'frames/1.png'):
+            with proof.proves(self.ctx, 'a', WORDS, name):
+                pass
+        self.assertEqual([p['file'] for p in proof.read(self.out)['shown']], ['frames/0.png', 'frames/1.png'])
+
     def test_only_the_test_that_said_no_has_missed(self):
         for error in (RecipeFailed('no'), Failed('no')):
             error.expected = True
@@ -186,6 +193,12 @@ class GateTests(unittest.TestCase):
             held = self.lacks(rows, *agreements)
             self.assertIn(why, held[0])
             self.assertEqual(len(held), len(rows), 'its failures wait with it')
+
+    def test_every_picture_of_a_test_must_be_kept_not_only_the_last(self):
+        passed, *failures = run()
+        passed['proof'].insert(0, dict(passed['proof'][0], sha256='0' * 64))
+        with lab(LOOK):
+            self.assertEqual(proven.sift([passed, *failures])[1][0][1], 'the file that shows %s is not kept' % ACTION)
 
     def test_a_failure_from_anywhere_else_proves_nothing(self):
         passed, own, older = run()
