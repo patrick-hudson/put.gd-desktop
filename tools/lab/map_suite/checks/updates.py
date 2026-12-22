@@ -69,7 +69,7 @@ def older(g, use=True, login=False):
         g.ask('seed', timeout=180, capture=False)
     if login:
         g.ask('launch_at_login')
-    return old, g.ask('state', timeout=120)
+    return old, g.ask('state', timeout=120) if use or login else None   # put.gd writes no settings before the first change
 
 
 def log_in_again(g):
