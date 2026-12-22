@@ -38,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import lab, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard, login, results  # noqa: E402
+from tools.lab.map_suite import guard, login, results, source  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc, version  # noqa: E402
 from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
@@ -508,9 +508,10 @@ def attempt(g, check, red):
     """Run one check from the clean state; always returns a result."""
     g.check_out = g.out / (check.name + ('-red' if red else ''))
     g.check_out.mkdir()
-    g.red, g.broken, started = check.red if red else None, False, time.monotonic()
+    g.red, g.broken, started, made_by = check.red if red else None, False, time.monotonic(), {}
     g.end = started + check.timeout
     try:
+        made_by = source.now()
         if check.needs and (why := check.needs(g.tag)):
             raise CouldntRun(why)
         g.go_back('clean')
@@ -534,7 +535,7 @@ def attempt(g, check, red):
         g.frame('end')
     except (lab.LabError, OSError, ValueError):
         pass
-    return dict(recipe=check.name, interactions=check.interactions, checks=[check.name], code=check.code, result=result, reason=results.sentence(reason), at=utc(),
+    return dict(recipe=check.name, interactions=check.interactions, checks=[check.name], code=check.code, source=made_by, result=result, reason=results.sentence(reason), at=utc(),
                 seconds=round(time.monotonic() - started), evidence=g.check_out.name)
 
 

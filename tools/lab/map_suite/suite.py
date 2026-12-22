@@ -52,7 +52,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard, results  # noqa: E402
+from tools.lab.map_suite import guard, results, source  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, utc  # noqa: E402
 
 REPOSITORY = 'putgd/put.gd-desktop'
@@ -764,7 +764,7 @@ def attempt(run, recipe, place, job):
         out.rename(out.with_name(out.name + '.' + uuid.uuid4().hex[:6]))
     started, code = time.time(), {}
     try:
-        code = {'code': recipe_version(name)}   # now, not when the result is written: the file may change meanwhile
+        code = {'code': recipe_version(name), 'source': source.now()}   # now, not when the result is written: the file may change meanwhile
         with place.session(run) as (where, environment):
             command = ['python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
                        '--host', plan['host'], *where, '--scroll-into-view', '--package', plan['package'],
