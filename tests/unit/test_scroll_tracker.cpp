@@ -351,10 +351,11 @@ void testGlowAtPageEnd() {
   // blank: the last step brings this many blank rows, for which a frame waits
   // (SkipReason::HalfDrawn), but not if the glow is over them. lookAfter: how
   // long the look at the screen takes at Done; -1: it finds nothing drawn. In
-  // the last case that look is the first to show the blank rows, and waits.
+  // the last two cases no frame shows the glow fade. The first one without it
+  // is that look, or comes just before it. It waits, for the blank rows.
   struct Case { bool automatic; int late; bool dark; int blank = 0; int doneAfter = 1000; int lookAfter = 0; int tall = 48; };
   for (const auto [automatic, late, dark, blank, doneAfter, lookAfter, tall] :
-       {Case{true, 0, true}, {false, 0, false}, {true, 60, false}, {false, 60, true}, {false, 0, false, 100}, {false, 60, false, 100}, {false, 500, false, 100, 0}, {false, 500, false, 100, 0, -1}, {false, 0, false, 100, 0, 500, 96}}) {
+       {Case{true, 0, true}, {false, 0, false}, {true, 60, false}, {false, 60, true}, {false, 0, false, 100}, {false, 60, false, 100}, {false, 500, false, 100, 0}, {false, 500, false, 100, 0, -1}, {false, 0, false, 100, 0, 500, 96}, {false, 0, false, 100, 400, 1, 96}}) {
     struct Sim : RunFrames, RunClock, RunInjector, SessionCanvas {
       Buf page = whitePage(320, 1000), shown;
       MemoryCanvas canvas{320};
@@ -374,6 +375,7 @@ void testGlowAtPageEnd() {
         time += ms;
         if (person && time > 200 && offset < page.h - 480) scroll(1);
         if (person && offset == page.h - 480 && time - pushedAt >= doneAfter) stop = true;
+        if (lookAfter > 0 && time > pushedAt && time - pushedAt < 400) return {};
         return freshFrame(0);
       }
       std::optional<RunFrame> freshFrame(int ms) override {
