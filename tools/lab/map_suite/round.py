@@ -224,8 +224,11 @@ class Worker:
 
     def wait(self):
         """Wait until the desktop is free and the machine has room; the reason if that takes too long."""
-        until = time.monotonic() + self.job['wait'] * 60
+        until, told = time.monotonic() + self.job['wait'] * 60, None
         while (why := self.blocked()) and not self.stopped.is_set():
+            if why != told:
+                print('waiting: ' + why, flush=True)
+                told = why
             if time.monotonic() > until or self.used() > self.job['hours'] * 3600:
                 return why
             self.stopped.wait(20)
