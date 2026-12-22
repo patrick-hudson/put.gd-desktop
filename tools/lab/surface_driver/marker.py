@@ -1,0 +1,203 @@
+"""A marker in the test page that tells a new picture from an older one.
+
+The page shows a random number as a pattern of blocks, repeated all over. It changes just before every capture, and
+the check reads it from the saved picture:
+
+    with marker.window(ctx, full=True) as page:            # or marker.wall(ctx, wall): the two-monitor pictures
+        with marker.fresh(ctx, page) as mark:              # a new number is on the screen now
+            ... capture ...
+            mark.check(picture)                            # has this number and no other, or the check stops here
+
+With a delay, call ``mark.change()`` during the countdown: the picture must have the number from its end. For
+"Screenshot first" keep ``frozen = mark.value`` from the moment the screen was frozen, change it again with
+``mark.change(on_screen=False)`` while the selector shows the frozen picture, and use ``mark.check(picture, frozen)``.
+
+The deliberate failure: ``red=marker.older``, or ``marker.older(ctx)`` among several. The page then changes once more
+after the capture, so the check holds a picture that is older than the page, and must stop with IS_NEW.
+
+The pattern is the lab's own and read by its blocks, not by text recognition. A stamp is 9 by 9 blocks: a white edge,
+a black frame and 25 bits, 12 for the number and 13 to check it. Only a whole stamp counts. Blocks of 3 to 30 pixels
+can be read. Any part of a page of at least 117 by 117 (on the two-monitor pictures 181 by 181) shows a whole one.
+"""
+from binascii import crc_hqx
+from collections import Counter
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import random
+import re
+
+from .api import RecipeFailed
+from .fixtures import marker_window
+from .fixtures.base import Fixture, Scope
+
+IS_NEW = 'the picture is new'
+VALUES = range(1, 1 << 12)
+FRAME = 7                       # blocks, without the white edge
+SMALLEST, LARGEST = 3, 30       # pixels to a block
+RUN = re.compile(rb'(?<=\x01)\x00{%d,%d}(?=\x01)' % (SMALLEST * FRAME - 1, LARGEST * FRAME + 1))
+
+
+def _bits(value):
+    return value << 13 | crc_hqx(value.to_bytes(2, 'big'), 0xACED) & 0x1FFF
+
+
+def stamp(value):
+    """The black runs of VALUE's stamp as [column, row, blocks], counted from the corner of its white edge."""
+    if value not in VALUES:
+        raise ValueError('a marker is a number from 1 to %d' % VALUES[-1])
+    inside = format(_bits(value), '025b')
+    rows = ['1' * FRAME, *('1' + inside[n:n + 5] + '1' for n in range(0, 25, 5)), '1' * FRAME]
+    return [[run.start() + 1, y + 1, len(run[0])] for y, row in enumerate(rows) for run in re.finditer('1+', row)]
+
+
+def picture(value, width, height):
+    """A white image full of VALUE's stamps, for a page that shows a picture."""
+    from PIL import Image, ImageDraw
+    image = Image.new('RGB', (width, height), 'white')
+    draw = ImageDraw.Draw(image)
+    for x, y, w, h in marker_window.blocks(stamp(value), width, height):
+        draw.rectangle((x, y, x + w - 1, y + h - 1), fill='black')
+    return image
+
+
+def read(image):
+    """Every number that IMAGE shows in a whole stamp, with how often: a Counter, empty when there is none."""
+    grey = image.convert('L')
+    for level in (128, 88, 48):     # the lower ones: a page that a selector has dimmed
+        found = _read(grey.point([0] * level + [1] * (256 - level)))
+        if found:
+            return found
+    return Counter()
+
+
+def _read(image):
+    (width, height), pixels, found, seen = image.size, image.tobytes(), Counter(), set()
+    for y in range(0, height, SMALLEST - 1):
+        for run in RUN.finditer(pixels, y * width, (y + 1) * width):
+            left, right = run.start() - y * width, run.end() - y * width
+            block, middle, top = (right - left) / FRAME, (left + right) // 2, y
+            while top and y - top <= 1.5 * block and not pixels[(top - 1) * width + middle]:
+                top -= 1
+            if y - top > 1.5 * block or (left, top) in seen:
+                continue
+            seen.add((left, top))
+            value = _stamp_at(pixels, width, height, left, top, block)
+            if value:
+                found[value] += 1
+    return found
+
+
+def _stamp_at(pixels, width, height, left, top, block):
+    """The number of the stamp whose black frame begins at LEFT, TOP, or None."""
+    if (left - block / 2 < 0 or top - block / 2 < 0
+            or left + (FRAME + .5) * block >= width or top + (FRAME + .5) * block >= height):
+        return None     # its white edge is cut off
+    def black(column, row):
+        return not pixels[int(top + (row + .5) * block) * width + int(left + (column + .5) * block)]
+    for n in range(-1, FRAME + 1):
+        if black(n, -1) or black(n, FRAME) or black(-1, n) or black(FRAME, n):
+            return None
+    if not all(black(n, 0) and black(n, FRAME - 1) and black(0, n) and black(FRAME - 1, n) for n in range(FRAME)):
+        return None
+    bits = 0
+    for row in range(1, FRAME - 1):
+        for column in range(1, FRAME - 1):
+            bits = bits << 1 | black(column, row)
+    value = bits >> 13
+    return value if value in VALUES and _bits(value) == bits else None
+
+
+def older(ctx, on=True):
+    """The deliberate failure: from here on every check() gets a picture from before the page's last change."""
+    ctx.older_pictures = ctx.recipe if on else None
+
+
+class Mark:
+    """The number that PAGE shows now, and the test of a picture against it."""
+
+    def __init__(self, ctx, page):
+        self.ctx, self.page, self.value, self.used, self.checked, self.unseen = ctx, page, None, set(), False, False
+
+    def change(self, on_screen=True):
+        """Show a number that this check hasn't used yet. ON_SCREEN False: something covers the page, so look for it later."""
+        self.value = random.choice([v for v in VALUES if v not in self.used])
+        self.used.add(self.value)
+        proved = list(self.ctx.proved)      # what the lab does with its own page proves nothing about put.gd
+        self.page.show(stamp(self.value))
+        self.ctx.proved, self.unseen = proved, True
+        if on_screen:
+            self._see()
+        return self.value
+
+    def _see(self):
+        """The lab's own look at the screen: the page shows the new number. If not, the lab is at fault, not put.gd."""
+        ctx, proved = self.ctx, list(self.ctx.proved)
+        try:
+            ctx.wait(lambda: all(self.value in read(ctx.target.capture_image(head)) for head in self.page.heads),
+                     'the page shows its new marker', interval=.1)
+        except RecipeFailed:
+            ctx.blocked('the test page never showed its new marker on the screen')
+        finally:
+            ctx.proved = proved
+        self.unseen = False
+
+    def check(self, image, value=None, what='it'):
+        """IMAGE shows VALUE (the page's last number, unless given) in whole stamps, and no other number."""
+        ctx, wanted, self.checked = self.ctx, self.value if value is None else value, True
+        broken = ctx.red and getattr(ctx, 'older_pictures', None)
+        if self.unseen:
+            self._see()
+        if broken and broken is ctx.recipe:
+            wanted = self.change()
+        shown = sorted(read(image))
+        ctx.expect(shown == [wanted], IS_NEW + ('' if shown == [wanted] else ': %s shows %s, but the page showed %d when it was due' % (
+            what, 'marker ' + ' and '.join(map(str, shown)) if shown else 'no whole marker', wanted)))
+
+
+@contextmanager
+def fresh(ctx, page):
+    """Puts a new number on PAGE and gives its Mark. A check that never compares a picture with it can't pass."""
+    mark = Mark(ctx, page)
+    mark.change()
+    yield mark
+    if not mark.checked:
+        ctx.blocked('the check never compared a picture with the marker')
+
+
+def wall(ctx, scene, heads=(0, 1)):
+    """The page of the two-monitor fixture SCENE, whose pictures are on the monitors HEADS.
+
+    Compare a picture with ``scene.expected(rect, stamp=marker.stamp(mark.value))``.
+    """
+    return Fixture(show=lambda blocks: scene.set(settled=False, stamp=blocks), heads=heads)
+
+
+@contextmanager
+def window(ctx, head=0, full=False, size=(400, 280)):
+    """A page of its own on monitor HEAD: all of it (FULL), or a small window that stays on top of the others.
+
+    Only X11 lets it choose its place. Elsewhere the desktop puts it where the pointer or the active window is.
+    """
+    scope = Scope(ctx)
+    script, wanted, drawn = (scope.root + '/' + name for name in ('marker_window.py', 'marker.json', 'marker-drawn.json'))
+    serial = [0]
+
+    def show(blocks):
+        serial[0] += 1
+        scope.python('import os\nfrom pathlib import Path\np=Path(%r)\nt=p.with_suffix(".new")\nt.write_text(%r)\nos.replace(t,p)\n'
+                     % (wanted, json.dumps([serial[0], blocks])))
+        try:
+            ctx.wait(lambda: ctx.shell('cat ' + drawn)['stdout'].strip() == str(serial[0]), 'the marker window drew', interval=.1)
+        except RecipeFailed:
+            ctx.blocked('the marker window did not draw')
+    try:
+        scope.initialize()
+        scope.write(script, Path(marker_window.__file__).read_bytes())
+        scope.launch(['python3', script, wanted, drawn, str(head), *(['full'] if full else map(str, size))], name='marker',
+                     environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
+        yield Fixture(show=show, heads=(head,))
+    finally:
+        errors = scope.close()
+        if errors:
+            ctx.review('the marker window left something behind: ' + '; '.join(errors))
