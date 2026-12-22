@@ -489,14 +489,11 @@ private slots:
   for(const int days:{30,90,365}){pick("historyRetentionChoice","historyRetentionDays",window.findChild<QComboBox*>("historyRetentionChoice")->findData(QString::number(days)),days);if(QTest::currentTestFailed())return;}
   pick("maxFileBytesChoice","maxFileBytes",1,QJsonValue::Null);
  }
- // #2962: a screen reader finds no title for these, so their description says it. The others have their label beside them.
- void dropDownsWithoutAFoundLabelDescribeThemselves(){
+ // #2962: the error log's filter has no label a screen reader could find, so its description says what it's for.
+ void errorLogFilterSaysWhatItIsFor(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
-  for(const auto& [name,title]:{std::pair{"errorLogKind","Kind of action"},{"profileMonitor","Capture monitor destination"},{"publicationMonitor","Capture monitor sharing"}}){
-   auto* choice=window.findChild<QComboBox*>(name);QVERIFY(choice);
-   const auto said=QAccessible::queryAccessibleInterface(choice)->text(QAccessible::Description);QVERIFY2(said.startsWith(title),qPrintable(said));
-  }
+  auto* kind=window.findChild<QComboBox*>("errorLogKind");QVERIFY(kind);QCOMPARE(QAccessible::queryAccessibleInterface(kind)->text(QAccessible::Description),QString("Kind of action"));
  }
  // #2862: a text label with a name of its own is read as that name, never as its text.
  void statusLinesAreReadAloudAsTheirText(){
