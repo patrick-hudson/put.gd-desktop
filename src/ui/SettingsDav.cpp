@@ -40,21 +40,21 @@ void SettingsWindow::davSignInEvent(const QString& setupId, const QUrl& url) {
     emit viewStateChanged();
 }
 void SettingsWindow::revokeBeforeRemoving(const QString& profileId) {
-    // The removal goes on whatever the answer, for the destination confirmed in the dialog; a
-    // revocation the server didn't confirm is said.
-    const auto proceed = [guard = QPointer<SettingsWindow>(this), profileId](bool confirmed) {
-        if (!guard) return;
+    // The removal goes on whatever the answer, unless a locked keychain kept the login, for the
+    // destination confirmed in the dialog; a revocation the server didn't confirm is said.
+    const auto proceed = [guard = QPointer<SettingsWindow>(this), profileId, keychain = selectedLoginInKeychain()](bool confirmed, const QJsonObject& job) {
+        if (!guard || guard->removalWaitsForKeychain(job)) return;
         const int index = guard->profile_->findData(profileId);
         if (index < 0) return;
         if (guard->profile_->currentIndex() != index) guard->profile_->setCurrentIndex(index);
         if (guard->profileId_->text() != profileId) return;
         guard->davRemoving_ = profileId;
         if (auto* remove = guard->findControl<QPushButton*>("removeDestination")) remove->click();
-        if (!confirmed) guard->setupFeedback(putgd::strings::settings::settings_dav::couldnt_confirm_that_nextcloud_revoked());
+        if (!confirmed) guard->setupFeedback(withLoginLeft(putgd::strings::settings::settings_dav::couldnt_confirm_that_nextcloud_revoked(), keychain, job));
     };
     setupFeedback(putgd::strings::settings::settings_dav::signing_out_of_nextcloud());
     settings_.request("setup.signOut", {{"profileId", profileId}, {"expectedRevision", settings_.revision()}}, this, [this, proceed](Error e, QJsonObject data) {
-        if (e) { proceed(false); return; }
+        if (e) { proceed(false, {}); return; }
         const auto id = data["setupId"].toString();
         // One inspection in flight at a time; the timer goes with this window.
         QPointer<QTimer> timer = new QTimer(this);
@@ -62,7 +62,7 @@ void SettingsWindow::revokeBeforeRemoving(const QString& profileId) {
         auto inFlight = std::make_shared<bool>(false);
         connect(timer, &QTimer::timeout, this, [this, timer, id, polls, inFlight, proceed] {
             if (*inFlight || !timer) return;
-            if (++*polls > 400) { timer->stop(); timer->deleteLater(); proceed(false); return; }
+            if (++*polls > 400) { timer->stop(); timer->deleteLater(); proceed(false, {}); return; }
             *inFlight = true;
             settings_.request("setup.inspect", {{"id", id}}, this, [timer, inFlight, proceed](Error e, QJsonObject job) {
                 *inFlight = false;
@@ -71,7 +71,7 @@ void SettingsWindow::revokeBeforeRemoving(const QString& profileId) {
                 timer->stop();
                 timer->deleteLater();
                 // Confirmed only when the server said so: revoked false, with a reason or without, isn't.
-                proceed(!e && job["state"] == "completed" && job["result"].toObject()["revoked"].toBool());
+                proceed(!e && job["state"] == "completed" && job["result"].toObject()["revoked"].toBool(), job);
             });
         });
         timer->start(300);

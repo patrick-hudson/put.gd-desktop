@@ -1,5 +1,8 @@
 #include "SettingsGuiFixture.h"
 #include "core/Shorteners.h"
+#include "storage/dav/DavCommon.h"
+#include "storage/dropbox/DropboxCommon.h"
+#include "storage/gdrive/GDriveCommon.h"
 #include "storage/s3/S3Provider.h"
 #include "storage/s3/R2Provider.h"
 #include "storage/s3/R2Settings.h"
@@ -91,6 +94,27 @@ private slots:
   auto* delay=window.settings()->findChild<QComboBox*>("captureDelaySeconds");QVERIFY(delay);
   PUTGD_TRY_COMPARE(delay->currentData().toInt(),5);
   PUTGD_VERIFY_STEADY(!window.settings()->saveViewState()["conflict"].toBool()&&!window.findChild<QWidget*>("destinationConflictBanner")->isVisible(),500);
+ }
+ // #3080: a sign-out that a locked keychain refused leaves the login there, and only the destination can try
+ // again: it stays. Any other failure still removes it, and says where the login may be.
+ void lockedKeychainKeepsTheDestination_data(){
+  QTest::addColumn<QString>("provider");QTest::addColumn<bool>("locked");
+  for(const QString provider:{"nextcloud","google-drive","dropbox"})for(const bool locked:{true,false})QTest::addRow("%s, %s",qPrintable(provider),locked?"locked":"no keychain")<<provider<<locked;
+ }
+ void lockedKeychainKeepsTheDestination(){
+  QFETCH(QString,provider);QFETCH(bool,locked);
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();auto profile=profiles[1].toObject();profile["provider"]=provider;
+  profile["settings"]=provider=="nextcloud"?dav::defaults(provider):provider=="dropbox"?dropbox::defaults():gdrive::defaults();profiles[1]=profile;doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
+  UiSessionFixture fixture(service,secrets);int signOuts=0;
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,auto reply,auto){if(kind=="signOut")++signOuts;reply(locked?Error{"credential_access_denied","Synthetic lock",{{"locked",true}}}:Error{"credential_store_unavailable","Synthetic failure",{}},{});});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();window.findChild<QListWidget*>("destinationList")->setCurrentRow(1);
+  QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
+  auto* status=window.findChild<QLabel*>("destinationStatus");
+  PUTGD_TRY_VERIFY(status->text().contains(locked?"wasn't removed":"may still be in the system keychain"));
+  QCOMPARE(signOuts,1);
+  if(!locked){PUTGD_TRY_VERIFY(!profileIds(service.document()).contains("synthetic-alternate"));return;}
+  PUTGD_VERIFY_STEADY(profileIds(service.document()).contains("synthetic-alternate"),500);
  }
  // #1704: removing the destination the default route uses falls back only the routes the file still
  // has on it when the removal is sent: a route changed elsewhere to another destination meanwhile

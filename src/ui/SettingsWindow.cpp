@@ -131,6 +131,7 @@
 #include <QCoreApplication>
 #include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
+#include "putgd/strings/storage.h"
 
 namespace putgd {
 using Ui::Space;
@@ -5263,6 +5264,21 @@ void SettingsWindow::activateDestinations(bool forceRefresh){refreshUploadedCoun
 static QString destinationFeedback(const QLabel* status,const QLabel* receipt){
  if(status&&!status->text().isEmpty())return status->text();
  return receipt&&!receipt->isHidden()?receipt->text():QString{};
+}
+bool SettingsWindow::selectedLoginInKeychain()const{
+ for(const auto& value:acceptedDocument()["profiles"].toArray())if(value.toObject()["id"]==profileId_->text())return value.toObject()["credentials"].toObject()["mode"]=="keychain";
+ return false;
+}
+bool SettingsWindow::removalWaitsForKeychain(const QJsonObject& job){
+ const auto error=job["error"].toObject();
+ if(error["code"]!="credential_access_denied"||!error["details"].toObject()["locked"].toBool())return false;
+ refreshCredentialHint();     // the login isn't loaded any more, so Unlock has to show
+ setupFeedback(putgd::strings::settings::settings_window::not_removed_keychain_locked());
+ return true;
+}
+QString SettingsWindow::withLoginLeft(const QString& message,bool inKeychain,const QJsonObject& job){
+ if(!inKeychain||job["state"]=="completed")return message;
+ return putgd::strings::storage::common::two_sentences(message,putgd::strings::settings::settings_window::login_may_be_in_keychain());
 }
 void SettingsWindow::setupFeedback(const QString& message,bool success){
  for(auto* label:{status_,destinationStatus_}){
