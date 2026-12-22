@@ -152,7 +152,7 @@ def _same(one, two, fields):
 
 
 UNLIMITED = ('it was signed with a sentence on what it leaves out, and this result does not have that sentence: write this file again, or '
-             'sign with words that stand in the receipt of the run')
+             'sign it again with that sentence')
 
 
 def looks_at(row, agreements, required):

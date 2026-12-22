@@ -237,12 +237,11 @@ class ByHandTests(unittest.TestCase):
             for name, kind in (('pass', 'shown'), ('red', 'missed')):
                 proof._file(folder / name / 'recipes/review.trim').write_text(json.dumps(
                     dict({'shown': [], 'missed': []}, **{kind: [dict(name=n, shown_by=w, file='saved.png') for n, w, _ in file]})))
-            self.assertIn('does not have that sentence', ' '.join((self.agree(folder, '--shows', only, tests=file) or '').split()))
-            self.assertEqual(proven.agreed(), [])
-            self.assertIsNone(self.agree(folder, tests=file))
+            self.assertIsNone(self.agree(folder, '--shows', only, tests=file))
+            self.assertEqual([(r['interactions'], r['shows']) for r in self.out(folder)], [([ACTION, OTHER], only)])
+            # Signed twice, once without the sentence: the row takes the newest entry, and then it does not have it.
             entry, = proven.agreed()
-            self.assertEqual([r['interactions'] for r in self.out(folder)], [[ACTION, OTHER]])
-            proven.AGREED.write_text(json.dumps([dict(entry, shows=only)]))
+            proven.AGREED.write_text(json.dumps([entry, dict({k: v for k, v in entry.items() if k != 'shows'}, at='2026-12-23T00:00:00Z')]))
             self.assertEqual(self.out(folder), [])
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
                 results.main([str(folder / 'pass'), str(folder / 'red'), '--output', str(folder / 'out.json')])

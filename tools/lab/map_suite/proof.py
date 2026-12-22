@@ -129,8 +129,9 @@ def frames_of(out):
 
 def by_hand(out, red, entries, recipe):
     """(entry, parts): the same as proves() notes, for a check without it. ENTRIES: what second agents signed for this version of it,
-    newest first. The driver's receipt in OUT has the words of every test that a pass went through, or of those that said no. What
-    failed before anything was broken missed nothing. A part has no file where signed_file() refuses what was named."""
+    newest first. The driver's receipt in OUT has the words of every test that a pass went through, or of those that said no, and a
+    proves() block notes its own beside it. What failed before anything was broken missed nothing. A part has no file where
+    signed_file() refuses what was named."""
     try:
         row = json.loads((Path(out) / 'receipt.json').read_text(encoding='utf-8'))['interactions'][0]
     except (OSError, ValueError, LookupError):
