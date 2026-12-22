@@ -33,6 +33,7 @@ class RFB:
         self.sock.sendall(struct.pack('>BxHi', 2, 1, 0))  # raw encoding only
         self.buttons = 0
         self.pixels = bytearray(self.width * self.height * 4)
+        self.unseen = bytearray(b'\1') * (self.width * self.height)
 
     def _read(self, n):
         data = b''
@@ -95,7 +96,8 @@ class RFB:
         # Framebuffer updates may contain only damaged rectangles, including
         # updates already queued before this nonincremental request. Retain the
         # pixels outside those rectangles just as a normal VNC viewer does.
-        pixels = self.pixels
+        # A new connection has none to keep: ask again until every pixel came once.
+        pixels, asked = self.pixels, 1
         while True:
             kind = self._read(1)[0]
             if kind == 0:
@@ -105,6 +107,7 @@ class RFB:
                     if enc == -223:  # DesktopSize
                         self.width, self.height = w, h
                         self.pixels = pixels = bytearray(w * h * 4)
+                        self.unseen = bytearray(b'\1') * (w * h)
                         continue
                     if enc != 0:
                         raise RuntimeError(f'unexpected encoding {enc}')
@@ -112,6 +115,13 @@ class RFB:
                     for row in range(h):
                         start = ((y + row) * self.width + x) * 4
                         pixels[start:start + w * 4] = data[row * w * 4:(row + 1) * w * 4]
+                        if self.unseen:
+                            self.unseen[start // 4:start // 4 + w] = bytes(w)
+                if self.unseen and 1 in self.unseen and asked < 10:
+                    asked += 1
+                    self.sock.sendall(struct.pack('>BBHHHH', 3, 0, 0, 0, self.width, self.height))
+                    continue
+                self.unseen = None
                 return self.width, self.height, bytes(pixels)
             if kind == 1:  # colour map
                 self._read(3); n = struct.unpack('>H', self._read(2))[0]; self._read(n * 6)
