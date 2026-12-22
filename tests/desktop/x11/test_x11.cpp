@@ -40,9 +40,10 @@ public:
   auto bus=QDBusConnection::sessionBus();bus.unregisterService("org.Cinnamon");bus.unregisterObject("/org/Cinnamon");
   xcb_delete_property(c_,root_,x11::internAtom(c_,"_NET_SUPPORTING_WM_CHECK"));xcb_destroy_window(c_,leader_);closed_.inputFocus();
  }
- bool registered=false;
+ bool registered=false,draws=true;
 public slots:
  void ScreenshotArea(bool,int,int,int width,int height,bool,const QString& path){
+  if(!draws)return;
   QTimer::singleShot(0,this,[this,width,height,path]{
    if(drawn_){xcb_unmap_window(c_,closed_.window);closed_.inputFocus();}
    drawn_=true;QImage picture(width,height,QImage::Format_RGB32);picture.fill(Qt::black);picture.save(path,"PNG");
@@ -75,6 +76,15 @@ private slots:
   PUTGD_TRY_VERIFY(captured);
   QVERIFY2(!captured->error,qPrintable(captured->error.message));
   QVERIFY(captured->payload.image.pixelColor(40,40)!=green);
+ }
+ void desktopCaptureGoesAheadWhenCinnamonDoesNotDraw() {
+  X11DesktopFixture window;CinnamonFixture cinnamon(window);QVERIFY(cinnamon.registered);cinnamon.draws=false;
+  X11Capture screen;Error error;const auto target=screen.freeze("desktop",error);QVERIFY(!error);
+  std::optional<PayloadResult> captured;X11SourceAdapter source;
+  source.acquireFrozen(target,{},[&](PayloadResult result){captured=std::move(result);});
+  PUTGD_TRY_VERIFY_WITH_TIMEOUT(captured,5000);
+  QVERIFY2(!captured->error,qPrintable(captured->error.message));
+  QCOMPARE(captured->payload.image.pixelColor(40,40),QColor(0,255,0));
  }
 
  void activationDuringRegionSelection() {

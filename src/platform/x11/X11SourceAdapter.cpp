@@ -6,6 +6,7 @@
 #include "ui/CountdownPill.h"
 #include "platform/SessionLock.h"
 #include <QCursor>
+#include <QTimer>
 #include <QScreen>
 #include <QThread>
 #include <QJsonArray>
@@ -81,7 +82,7 @@ void X11SourceAdapter::capture(const X11Target& target,const ResourceLimits& lim
   // window of ours there after it closed (#2081, #3076). It writes a picture while it
   // draws and shows that drawing afterwards, so once a second picture is written the
   // first drawing is on the screen.
-  afterCinnamonDraws(capture_.cinnamonCompositor()?2:0,target,limits,generation_,[this,target,limits,cb=std::move(cb)](Error error)mutable{
+  afterCinnamonDraws(capture_.cinnamonCompositor()?2:0,QDeadlineTimer(1000),target,limits,generation_,[this,target,limits,cb=std::move(cb)](Error error)mutable{
    QList<CaptureFrame> frames;if(!error)frames=capture_.frames(target,error);
    if(error){cb({{},error});return;}
    compose(std::move(frames),target.logicalSelection,limits,std::move(cb));
@@ -98,17 +99,19 @@ void X11SourceAdapter::capture(const X11Target& target,const ResourceLimits& lim
   });
  });
 }
-void X11SourceAdapter::afterCinnamonDraws(int drawings,const X11Target& target,const ResourceLimits& limits,quint64 generation,std::function<void(Error)> cb){
+void X11SourceAdapter::afterCinnamonDraws(int drawings,QDeadlineTimer deadline,const X11Target& target,const ResourceLimits& limits,quint64 generation,std::function<void(Error)> cb){
  if(drawings<=0){cb({});return;}
  // One pixel each: a whole picture takes 150 ms at 1280x800 and grows with the screen.
  auto pixel=target.layout.first();pixel.nativeRect.setSize({1,1});
  auto* request=new CinnamonRegionCapture({pixel},limits,this);regionCaptures_.insert(request);
- connect(request,&CinnamonRegionCapture::acquired,this,[this,request,drawings,target,limits,generation,cb=std::move(cb)](QList<CaptureFrame>,Error error)mutable{
+ connect(request,&CinnamonRegionCapture::acquired,this,[this,request,drawings,deadline,target,limits,generation,cb=std::move(cb)](QList<CaptureFrame>,Error error)mutable{
   regionCaptures_.remove(request);
-  if(generation!=generation_)error={"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}};
-  if(error){cb(error);return;}
-  afterCinnamonDraws(drawings-1,target,limits,generation,std::move(cb));
+  if(generation!=generation_){cb({"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}});return;}
+  // Without an answer in time, the capture reads the screen as it is.
+  if(error){qWarning("Cinnamon did not draw on request (%s); capturing without waiting",qPrintable(error.code));cb({});return;}
+  afterCinnamonDraws(drawings-1,deadline,target,limits,generation,std::move(cb));
  });
+ QTimer::singleShot(int(deadline.remainingTime()),request,&CinnamonRegionCapture::cancel);
  request->start();
 }
 void X11SourceAdapter::acquireRepeatFrozen(const X11Target& target,const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
