@@ -26,6 +26,7 @@ SOCKET = RUNTIME / 'putgd/session.sock'
 CONFIG, DATA = HOME / '.config/putgd', HOME / '.local/share/putgd'
 STATE, CACHE = HOME / '.local/state/putgd', HOME / '.cache/putgd'
 AUTOSTART, LOGIN_SCRIPT = HOME / '.config/autostart/putgd.desktop', DATA / 'login/start.sh'
+MENU = DATA / 'file-manager'     # what put.gd's entries in the file managers' menus need; no data of the user
 WORK = HOME / 'map-check'
 ACCESS, SECRET = 'SYNTHETICMAPSUITE', 'synthetic-map-suite-secret'
 PROFILE = 'map-suite'
@@ -403,7 +404,7 @@ def files_of_user():
     found = {}
     for root in (CONFIG, DATA, WORK / 'archive'):
         for path in sorted(root.rglob('*')) if root.exists() else []:
-            if path.is_file() and not path.is_symlink() and LOGIN_SCRIPT.parent not in path.parents:
+            if path.is_file() and not path.is_symlink() and not {LOGIN_SCRIPT.parent, MENU} & set(path.parents):
                 found[str(path.relative_to(HOME))] = digest(path)
     return found
 
@@ -554,13 +555,23 @@ def saved_preference():
     return json.loads((CONFIG / 'config.json').read_text())['preferences'].get('launchAtLogin')
 
 
-def left_behind():
-    """Files anywhere a package or put.gd may put one, except the user's own data."""
+def left_behind(own=False):
+    """Files anywhere a package or put.gd may put one, except the user's own data. OWN: also the menu entries and
+    commands an AppImage makes for the user, which go when it is deleted."""
     places = ['/usr', '/etc', '/opt', '/var/lib/swcatalog', '/var/cache/swcatalog', str(HOME / '.local/share/applications'),
               str(HOME / '.local/share/icons'), str(HOME / '.config/autostart'), str(HOME / '.config/systemd')]
     reply = subprocess.run(['find', *[p for p in places if os.path.exists(p)], '-iname', '*putgd*', '-print'],
                            capture_output=True, text=True, check=False)
-    return sorted(line for line in reply.stdout.splitlines() if '/putgd-lab-witness' not in line)
+    found = {line for line in reply.stdout.splitlines() if '/putgd-lab-witness' not in line}
+    for top in (HOME / '.local/share', HOME / '.local/bin') if own else ():
+        for path in top.rglob('*'):
+            if DATA in path.parents:
+                ours = path.is_file() and {LOGIN_SCRIPT.parent, MENU} & set(path.parents)
+            else:
+                ours = path != DATA and 'putgd-lab' not in str(path) and re.search(r'putgd|put\.gd', path.name, re.I)
+            if ours:
+                found.add(str(path))
+    return sorted(found)
 
 
 def our_windows():

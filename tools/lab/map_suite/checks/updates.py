@@ -581,9 +581,12 @@ def start_up_left(g):
 
 @guest_check('update.cleanup', packages=('deb', 'rpm', 'appimage'), timeout=2100, red=start_up_left)
 def cleanup(g):
-    before, g.leave = g.ask('left'), 'true'
+    own = g.package == 'appimage'
+    before, g.leave = g.ask('left', own=own), 'true'
     old = updated(g)
     g.ask('launch_at_login')
+    made = sorted(set(g.ask('left', own=own)) - set(before))
+    g.expect_lab(made, 'put.gd made no file that could stay behind')
     g.ask('quit')
     mine = g.ask('files')
     g.break_here()
@@ -599,8 +602,8 @@ def cleanup(g):
     g.ssh(g.leave)
     g.reboot()
     g.expect(not g.ask('processes'), 'put.gd still runs after the next login')
-    left = sorted(set(g.ask('left')) - set(before))
-    g.keep('left', dict(old=old, left=left, files=mine))
+    left = sorted(set(g.ask('left', own=own)) - set(before))
+    g.keep('left', dict(old=old, made=made, left=left, files=mine, after=g.ask('files')))
     g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:4]))
     g.expect(g.ask('files') == mine, 'the removal changed the settings or History')
     return 'After the update from %s and a removal, nothing of put.gd is left but the settings and History.' % old[1:]
