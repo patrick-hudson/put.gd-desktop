@@ -1,74 +1,19 @@
 """Settings-only input checks; core transports remain owned by the core lane."""
 import json
 import shlex
+import time
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
 
 
-# SD_SETTINGS_CONTROLS: inspect only the verified helper. The generic desktop
-# query also traverses every Cinnamon menu and unrelated application.
-OWNED_CONTROLS = r'''import fnmatch, json, os, pathlib, sys
-import pyatspi
-request = json.loads(sys.argv[1])
-pid, query = request['pid'], request['query']
-environment = pathlib.Path('/proc/' + str(pid) + '/environ').read_bytes().split(b'\0')
-assert ('XDG_RUNTIME_DIR=' + os.environ['XDG_RUNTIME_DIR']).encode() in environment
-apps = []
-for app in pyatspi.Registry.getDesktop(0):
-    try:
-        if app.get_process_id() == pid:
-            apps.append(app)
-    except (RuntimeError, AttributeError):
-        pass
-stack, rows, anchors, visited = [(app, 0, None) for app in apps], [], [], 0
-while stack and visited < 6000:
-    node, depth, viewport = stack.pop()
-    visited += 1
-    try:
-        # Hidden tabs contain thousands of descendants. They cannot receive
-        # this input; keep offscreen-but-visible controls so scrolling can find them.
-        if depth and not node.getState().contains(pyatspi.STATE_VISIBLE):
-            continue
-        name, role = node.name or '', node.getRoleName()
-        if role == 'scroll pane':
-            bounds = list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS))
-            if viewport:
-                x, y = max(viewport[0], bounds[0]), max(viewport[1], bounds[1])
-                right = min(viewport[0] + viewport[2], bounds[0] + bounds[2])
-                bottom = min(viewport[1] + viewport[3], bounds[1] + bounds[3])
-                bounds = [x, y, max(0, right-x), max(0, bottom-y)]
-            viewport = bounds
-        if query.get('label') == name and role == 'label':
-            anchors.append(list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)))
-        if fnmatch.fnmatchcase(name, query['name']) and fnmatch.fnmatchcase(role, query['role']):
-            rect = list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS))
-            rows.append({'pid': pid, 'name': name, 'role': role, 'rect': rect,
-                         'viewport': viewport,
-                         'enabled': node.getState().contains(pyatspi.STATE_ENABLED),
-                         'checked': node.getState().contains(pyatspi.STATE_CHECKED),
-                         'focused': node.getState().contains(pyatspi.STATE_FOCUSED)})
-        if depth < 30:
-            stack.extend((child, depth + 1, viewport) for child in node if child is not None)
-    except (RuntimeError, AttributeError, NotImplementedError):
-        pass
-assert not stack, 'private accessibility tree exceeded the bounded scan'
-if query.get('label'):
-    assert len(anchors) <= 1, 'ambiguous Settings row label'
-    rows = [row for row in rows if any(row['rect'][0] >= x + width
-            and row['rect'][1] <= y + height / 2 < row['rect'][1] + row['rect'][3]
-            for x, y, width, height in anchors)]
-print(json.dumps(rows))
-'''
-
-
 def controls(ctx, query, pid):
+    """The named controls of this one put.gd window, read by the driver's probe: no other program is asked anything (#2999)."""
     if not ctx.profile.get('at_spi', {}).get('available'):
         ctx.blocked('Settings live controls require the profile accessibility capability.')
-    request = json.dumps({'pid': int(pid), 'query': query})
-    reply = ctx.shell('python3 -c ' + shlex.quote(OWNED_CONTROLS) + ' ' + shlex.quote(request))
-    if reply['returncode']:
-        ctx.blocked('Settings private accessibility probe unavailable; input withheld.')
-    return json.loads(reply['stdout'])
+    try:
+        return ctx._probe('live_controls', {'pid': int(pid), 'query': query})
+    except RecipeBlocked as error:
+        ctx.blocked('Settings private accessibility probe unavailable; input withheld: ' + error.reason)
 
 
 def live_geometry(ctx):
@@ -166,7 +111,7 @@ def native_viewport(ctx, control, geometry, attempt):
             classes = {c.get('class') for c in candidates}
             roles = {'QPushButton': 'push button', 'QLineEdit': 'text',
                      'QSpinBox': 'spin button', 'QComboBox': 'combo box',
-                     'QToolButton': 'check box'}
+                     'QToolButton': 'push button'}
             if len(classes) == 1 and next(iter(classes)) in roles:
                 query['role'] = roles[next(iter(classes))]
     rows = ctx.accessible(query)
@@ -288,7 +233,12 @@ def click(ctx, control, *, after_window=None):
             except RecipeBlocked:
                 return None
         geometry = ctx.wait(ready, 'owned dialog opened by ' + control)
-    witness = observe(ctx, geometry)
+    # The remote pointer can arrive a moment after the click was sent.
+    for _ in range(10):
+        witness = observe(ctx, geometry)
+        if abs(witness['x'] - point[0]) <= 1 and abs(witness['y'] - point[1]) <= 1:
+            break
+        time.sleep(.2)
     ctx.expect(witness['pid'] == owner['pid'], 'input stayed in the owned Settings helper')
     ctx.expect(abs(witness['x'] - point[0]) <= 1 and abs(witness['y'] - point[1]) <= 1,
                'pointer reached the live Settings control')
@@ -338,10 +288,10 @@ def collapse(ctx, control):
         return
     query = ctx.profile['settings']['live_controls'][control]
     owner = observe(ctx, live_geometry(ctx), foreground=True)
-    def checked():
+    def expanded():
         rows = controls(ctx, query, owner['pid'])
         ctx.expect(len(rows) == 1, 'one owned Settings disclosure: ' + control)
-        return rows[0]['checked']
-    if checked():
+        return rows[0]['expanded']
+    if expanded():
         click(ctx, control)
-        ctx.wait(lambda: not checked(), 'Settings disclosure collapses: ' + control)
+        ctx.wait(lambda: not expanded(), 'Settings disclosure collapses: ' + control)

@@ -494,6 +494,11 @@ private slots:
         r2["endpoint"]="https://r2.cloudflarestorage.com.example.net";QCOMPARE(f.provider.validateSettings(r2).details["field"].toString(),QString("region"));
         // An Endpoint path is refused on R2 too (#1676).
         r2["endpoint"]="https://ACCOUNT.r2.cloudflarestorage.com/isolated-fixture";QCOMPARE(f.provider.validateSettings(r2).details["field"].toString(),QString("endpoint"));
+        // A Link domain without https:// is named, as Backblaze B2 and Google Cloud Storage do (#3031).
+        for(const auto& address:{"cdn.example.com","http://cdn.example.com","https://cdn.example.com/?a=b"}){
+            auto domain=f.destination.settings;domain["publicUrlBase"]=address;const auto error=f.provider.validateSettings(domain);
+            QCOMPARE(error.code,QString("s3_settings_invalid"));QCOMPARE(error.details["field"].toString(),QString("publicUrlBase"));QVERIFY2(error.message.contains("Link domain"),qPrintable(error.message));
+        }
     }
     // A "." or ".." part is removed by libcurl after the SDK signed it, so no request
     // names it exactly: new uploads are refused and old receipts are left alone.

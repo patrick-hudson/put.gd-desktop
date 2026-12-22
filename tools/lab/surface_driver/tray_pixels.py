@@ -245,14 +245,16 @@ def menu_box(before, after, panel, icon, *, reach=48):
 SHORTCUT = re.compile(r'\b(?:ctrl|shift|alt|super|meta)\s*\+\S*', re.I)
 
 
-def ocr_lines(tsv):
+def ocr_lines(tsv, gap=None):
     """Tesseract TSV as text lines top to bottom: dict(text, rect=[x, y, w, h]).
 
     A line's box is that of its words with a letter or digit. Tesseract reads a popup's corner or
     border as a mark (Budgie's menu corner as '‘') and puts it on the nearest line; boxed with
     the words, it moved the first row's centre into the menu's top padding, where a click hits no row.
+    With GAP, words further apart than that many pixels are two lines: a submenu's row and the menu's
+    row beside it, which tesseract reads as one.
     """
-    lines = {}
+    lines, last = {}, {}
     rows = tsv.splitlines()
     for row in rows[1:]:
         cells = row.split('\t')
@@ -260,7 +262,10 @@ def ocr_lines(tsv):
             continue
         key = tuple(int(v) for v in cells[2:5])
         left, top, width, height = (int(v) for v in cells[6:10])
-        line = lines.setdefault(key, dict(words=[], boxes=[], marks=[]))
+        part, end = last.get(key, (0, left))
+        part += gap is not None and left - end > gap
+        last[key] = part, left + width
+        line = lines.setdefault((*key, part), dict(words=[], boxes=[], marks=[]))
         word = cells[11].strip()
         line['words'].append(word)
         line['boxes' if re.search(r'[^\W_]', word) else 'marks'].append((left, top, left + width, top + height))

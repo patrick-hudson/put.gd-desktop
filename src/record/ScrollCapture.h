@@ -5,6 +5,7 @@
 #include "Overlays.h"
 #include "ScrollBar.h"
 #include "ScrollInjector.h"
+#include "ScrollPointerHistory.h"
 #include "X11EscapeWatch.h"
 #ifdef PUTGD_RECORD_KDE_SCREENCAST
 #include "KdeScreencast.h"
@@ -160,6 +161,7 @@ private:
     quint64 seenSeq_ = 0, watchSeqBase_ = 0, arrivalStamp_ = 0;
     qint64 arrivedMs_ = -1;
     bool haveSeen_ = false, lastWasArrival_ = false;
+    ScrollWatchTakeover watchTakeover_;
     // A pause from an event without a time: the next motion event says
     // whether the hand had moved before the capture's last motion.
     // GNOME: where the Shell put the bar (the resident's `overlay` rect).

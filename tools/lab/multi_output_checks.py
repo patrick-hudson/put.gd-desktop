@@ -27,7 +27,7 @@ import uuid
 REPOSITORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY))
 from tools.lab import lab, nightly_desktop_guest  # noqa: E402
-from tools.lab.map_suite import api, guard, results  # noqa: E402
+from tools.lab.map_suite import api, guard, results, source  # noqa: E402
 from tools.lab.surface_driver.api import REGISTRY  # noqa: E402
 
 GUEST_PASSWORD = 'putgd-lab'  # the disposable guests' published login
@@ -105,8 +105,10 @@ def install(run, args, out):
 
 def prepare(run, args, out):
     row = {'desktop': args.desktop, 'package': args.package, 'profile': args.profile}
-    if args.package == 'deb':
-        row['probePackageManager'] = 'installed' if args.sudo_password else 'deb'
+    if args.sudo_password:
+        row['probePackageManager'] = 'installed'   # with put.gd, by password; a Fedora image like that has its tray extension
+    elif args.package == 'deb':
+        row['probePackageManager'] = 'deb'
     nightly_desktop_guest.hold_package_updates(run, out)
     install(run, args, out)
     nightly_desktop_guest.prepare(run, row, out)
@@ -164,14 +166,12 @@ def check(args, run, out):
                    '--session-root', '/dev/shm/m' + uuid.uuid4().hex[:8], '--out', folder, '--campaign', 'map-suite',
                    '--coverage', str(folder) + '-coverage.json', *(['--red'] if args.red else [])]
         Path(str(folder) + '.code').write_text(api.recipe_version(recipe))
+        lab.write_json(Path(str(folder) + '.source'), source.now())
         with Path(str(folder) + '.log').open('w') as log:
             subprocess.run(['nice', '-n', '5', *map(str, command)], cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT)
-        try:
-            row = json.loads((folder / 'coverage.json').read_text())['entries'][0]
-        except (OSError, ValueError, LookupError):
-            row = {'functional': 'blocked', 'reason': Path(str(folder) + '.log').read_text()[-400:]}
-        say(' | '.join((row['functional'].upper(), recipe, (row.get('reason') or row.get('proved') or '')[:400])))
-        failed += row['functional'] != ('failed' if args.red else 'passed')
+        result, reason = results.verdict(folder, recipe, args.build)   # the receipt: coverage.json leaves out a check that claims no action
+        say(' | '.join((result.upper(), recipe, reason[:400])))
+        failed += result != (api.FAILED if args.red else api.PASSED)
     return 1 if failed else 0
 
 
@@ -203,6 +203,9 @@ def collect(args, runs):
             code = Path(str(receipt.parent) + '.code')
             if code.exists():
                 found[name, red]['code'] = code.read_text()
+            made_by = code.with_suffix('.source')
+            if made_by.exists():
+                found[name, red]['source'] = json.loads(made_by.read_text())
             if name in issues and not red and result == api.FAILED:
                 found[name, red]['issue'] = int(issues[name])
         for red in (False, True):

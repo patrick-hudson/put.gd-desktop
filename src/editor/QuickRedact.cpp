@@ -160,7 +160,15 @@ QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>
   static const QSet<QString> words{"name","me","cloud","online","site","tech","email","mail","page","blog","shop","store","news","club","space","host","test","local","lan","home","live"};
   const auto& tld=plain.at(i+1);
   const bool single=tld==tld.toLower()||tld==tld.toUpper();
-  if(at>0&&!out.at(i).mid(at).contains('.')&&beside&&wide&&candidates.at(i+1).line==candidates.at(i).line&&letters.match(tld).hasMatch()&&((single&&(tld.size()==2||words.contains(tld.toLower())))||common.contains(tld.toLower())))out[i]+='.';
+  // #3002: a word of two letters, or a name that is a word, is no ending when the sentence goes on after it ("mei@laptop to
+  // restart it"), unless it stands clearly closer than the next word ("luca@posta it  said"). "de" is left out: most
+  // addresses that end in a country end in it.
+  static const QSet<QString> shorts{"al","am","an","as","at","be","by","da","di","do","du","el","en","er","es","et","go","he","if","il","im","in","is","it","la","le","me","my","na","ne","no","ob","of","on","or","se","si","so","su","te","to","un","up","us","va","we","wo","zu"};
+  const auto inSentence=[&]{
+   if(i+2>=plain.size()||candidates.at(i+2).line!=candidates.at(i+1).line||plain.at(i+2).isEmpty()||!(plain.at(i+2).front().isLetterOrNumber()||plain.at(i+2).front()=='@'))return false;
+   const auto& after=candidates.at(i+2).rect;const int before=next.left()-(word.right()+1),behind=after.left()-(next.right()+1);
+   return (behind-before)*10<=qMax(word.height(),next.height())*3;};
+  if(at>0&&at+1<out.at(i).size()&&!out.at(i).mid(at).contains('.')&&beside&&wide&&candidates.at(i+1).line==candidates.at(i).line&&letters.match(tld).hasMatch()&&((single&&(tld.size()==2||words.contains(tld.toLower())))||common.contains(tld.toLower()))&&!((shorts.contains(tld.toLower())||words.contains(tld.toLower()))&&inSentence()))out[i]+='.';
  }
  QList<qsizetype> whole;
  if(guess)for(qsizetype i=0;i<plain.size();++i)if(wholeAddress(plain.at(i)))whole.append(i);
@@ -227,7 +235,11 @@ QList<bool> localJoins(const QList<QString>& words,const QList<RecognizedWord>& 
  QList<bool> local(words.size()+1,false);
  for(int i=int(words.size())-1;i>0;--i){
   const auto& before=candidates.at(i-1);const auto& after=candidates.at(i);
-  if(after.line!=before.line||after.rect.left()>before.rect.right()||!part.match(words.at(i-1)).hasMatch())continue;
+  // #2988: or when an underscore ends or starts one of them ("agnes" "_moreau@…"), at a split's distance (0.12 of the
+  // line's height measured, 0.3 and more for a space). A blank to fill in ("Email ___") is no part of an address.
+  const auto blank=[](const QString& t){return std::none_of(t.cbegin(),t.cend(),[](QChar c){return c.isLetterOrNumber();});};
+  const bool underscore=(words.at(i-1).endsWith('_')||words.at(i).startsWith('_'))&&!blank(words.at(i-1))&&!blank(words.at(i));
+  if(after.line!=before.line||after.rect.left()>before.rect.right()+(underscore?0.2*qMax(before.rect.height(),after.rect.height()):0)||!part.match(words.at(i-1)).hasMatch())continue;
   // The last label of a domain whose dot was restored ("alice@example." "com") starts no address.
   static const QRegularExpression restored(QStringLiteral("^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+\\.$"));
   if(i>1&&candidates.at(i-2).line==before.line&&restored.match(words.at(i-2)).hasMatch())continue;
@@ -253,6 +265,63 @@ bool splitAddress(const QString& left,const QString& right,const QRect& a,const 
  // address is not extended into a name after it ("alice@example.com" ".env").
  // A country code may still follow a whole domain ("alice@example.co" ".uk", Sol on #1956).
  return left.count('@')==1&&left.indexOf('@')>0&&(!complete.match(left).hasMatch()||country.match(right).hasMatch())&&right.front()=='.'&&right.at(1).isLetterOrNumber();
+}
+// #2921: small type can be read with an address's domain in pieces, at any letter ("nadia@examp" "le.org"). While the part
+// after the "@" has no known ending, the next words of its line go on with it, each at most 0.28 line heights away (real
+// spaces are 0.3 and more in most fonts). Nothing joins unless the pieces together end in a known domain ending, so a
+// host or a mention before ordinary words stays as read ("ask mei@laptop about it"). In small proportional type a real
+// space is as narrow as a false one, so a word between a host and a whole domain also keeps them apart ("deploy@planet for
+// studio.dev"). That leaves some domains in three pieces as read ("nadia@har" "bor" "post.example"). The pieces are taken
+// as recognition read them, before emailView() put a dot back. Entry i is true when word i joins word i - 1.
+QList<bool> domainJoins(const QList<QString>& words,const QList<RecognizedWord>& candidates) {
+ // What may follow an address in its word.
+ static const QString after=QStringLiteral("[.,;:)>\"'\\x{201d}]*$");
+ static const QRegularExpression start(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9.-]*$")),piece(QStringLiteral("^[A-Za-z0-9.-]+")+after),
+  ended(QStringLiteral("@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\\.(?:com|net|org|edu|gov|mil|int|info|biz|io|ai|app|dev|co|eu|uk|de|fr|nl|es|it|pl|se|ch|at|be|ca|au|us|example|invalid"
+   "|me|tv|cc|fm|gd|xyz|cloud|tech|online|site|store|blog|page|email|social|jp|br|in|nz|ie|no|dk|fi|cz|pt|gr|hu|ro|ru|ua|tr|cn|kr|hk|sg|za|mx|ar|cl|il|ae|sk|si|hr|lt|lv|ee|lu)")+after,QRegularExpression::CaseInsensitiveOption),
+  // The rest of an ending in two pieces: ".co" ".uk", ".co." "uk", ".co" "m", ".in" "fo".
+  country(QStringLiteral("^\\.[A-Za-z]{2}")+after),second(QStringLiteral("^[A-Za-z]{2}")+after),bare(QStringLiteral("^[A-Za-z]+")+after),
+  // A word of its own or a version, but no piece that a hyphen cuts ("le-" "post.com", "ern" "-post.com").
+  between(QStringLiteral("^(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*|v?\\d+(?:\\.\\d+)+)\\.?$")),abbreviation(QStringLiteral("^[A-Za-z]\\.[A-Za-z]\\.$")),
+  domain(QStringLiteral("^\\.?[A-Za-z0-9][A-Za-z0-9-]{2,}(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}")+after),brief(QStringLiteral("^(?:(?:[A-Za-z0-9][A-Za-z0-9-]*)?\\.)+[A-Za-z]{2,}")+after);
+ // After these even a short domain is one of its own ("for go.dev"), and so is an ending (".pl").
+ static const QSet<QString> small{"a","about","after","and","are","as","at","before","but","by","for","from","has","if","in","into","is","like","not","of","off","on","onto","or","over","see","so","than","the","then","this","to","under","use","via","was","when","with",
+  "und","oder","auf","aus","bei","für","ist","mit","nach","von","zu","et","ou","pour","sur","avec","est","y","o","con","para","por","en","op","van","met","voor","naar","e","di","per","su"};
+ const auto capitals=[](const QString& text){return text==text.toUpper();};
+ QList<bool> joins(words.size(),false);
+ for(int i=0;i+1<words.size();++i){
+  if(!words.at(i).contains('@'))continue;
+  const auto& read=candidates.at(i).text;auto text=read.contains(QLatin1String("(@"))?words.at(i):read;
+  if(text.count('@')!=1||!start.match(text).hasMatch())continue;
+  bool whole=ended.match(text).hasMatch();int last=i;
+  for(int k=i+1;k<words.size()&&k<=i+8;++k){
+   const auto& a=candidates.at(k-1).rect;const auto& b=candidates.at(k).rect;const auto& before=words.at(k-1);const auto& next=words.at(k);
+   const int height=qMax(a.height(),b.height());
+   if(candidates.at(k).line!=candidates.at(i).line||b.left()<=a.left()||std::abs(b.center().y()-a.center().y())*2>height||!piece.match(next).hasMatch())break;
+   // A hyphen of its own is a dash between words unless it is closer still.
+   if(b.left()-(a.right()+1)>(before==QLatin1String("-")||next==QLatin1String("-")?0.15:0.28)*height)break;
+   // A sentence that ends and the next one ("first." "At noon", "first." "IT works"), but not an address in capitals.
+   const bool sameCase=capitals(text)||!capitals(next);
+   if(text.endsWith('.')&&next.front().isUpper()&&!(capitals(text)&&capitals(next)))break;
+   if(whole&&!(country.match(next).hasMatch()||(text.endsWith(QLatin1String(".co."),Qt::CaseInsensitive)&&second.match(next).hasMatch()&&sameCase)
+    ||(text.back().isLetter()&&bare.match(next).hasMatch()&&ended.match(QStringLiteral("a@a")+text.mid(text.lastIndexOf('.'))+next).hasMatch())))break;
+   text+=next;
+   if(ended.match(text).hasMatch()){last=k;whole=true;}else if(whole)break;
+  }
+  // The word after a bare "@" is the domain's first piece, not a word after a host ("jonas@" "ex" "ample.net").
+  bool apart=false;QString tail;
+  for(int j=last;j>i+(read.endsWith('@')?2:1)&&!apart;--j){
+   tail.prepend(words.at(j));const auto& word=words.at(j-1);
+   // An abbreviation is a word of its own before anything ("e.g." "in docs"), and so is a word with a full stop before
+   // an ending that is a word ("first." "it works").
+   static const QSet<QString> endingWords{"at","be","in","it","me","no","us"};
+   apart=abbreviation.match(word).hasMatch()||(between.match(word).hasMatch()&&(domain.match(tail).hasMatch()||((small.contains(word.toLower())||word.chopped(1).contains('.'))&&brief.match(tail).hasMatch())
+    ||(word.endsWith('.')&&endingWords.contains(tail.left(2).toLower())&&second.match(tail).hasMatch())));}
+  if(apart)continue;
+  for(int j=i+1;j<=last;++j)joins[j]=true;
+  i=last;
+ }
+ return joins;
 }
 // Every character keeps its word owner. Both views retain an unsupported
 // line boundary; only the wrapped view removes a supported boundary entirely. columns: the words as wide as their
@@ -304,6 +373,7 @@ LineEnd lineEnd(const QList<QString>& words,const QList<RecognizedWord>& candida
 Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,bool wrapped,const QString& category,const QSet<int>& full,bool splits=true,const QList<QString>* columns=nullptr) {
  Joined joined;
  const auto local=category=="email"?localJoins(words,candidates):QList<bool>(words.size()+1,false);
+ const auto pieces=category=="email"&&splits?domainJoins(words,candidates):QList<bool>(words.size(),false);
  for(int i=0;i<words.size();++i){
   const bool boundary=i>0&&candidates.at(i).line!=candidates.at(i-1).line;
   const auto end=boundary&&category=="email"?lineEnd(words,candidates,i-1):LineEnd::Text;
@@ -330,7 +400,7 @@ Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,
   static const QRegularExpression labels(QStringLiteral("^[0-9][A-Za-z0-9-]*\\.[A-Za-z]"));
   const bool label=i>0&&!words.at(i).isEmpty()&&(words.at(i).front().isLetter()||labels.match(words.at(i)).hasMatch());
   const bool dotted=i>0&&!boundary&&category=="email"&&words.at(i-1).indexOf('@')>0&&words.at(i-1).endsWith('.')&&label&&!(local.value(i+1)&&domain.contains('.'));
-  if(i>0&&!wrap&&!colon&&!dotted&&!local.at(i)&&!(splits&&category=="email"&&!boundary&&splitAddress(words.at(i-1),words.at(i),candidates.at(i-1).rect,candidates.at(i).rect))){joined.text+=(boundary&&!evidence)||(columns&&columnGap(*columns,candidates,i))?'\n':' ';joined.owner.append(-1);}
+  if(i>0&&!wrap&&!colon&&!dotted&&!local.at(i)&&!pieces.at(i)&&!(splits&&category=="email"&&!boundary&&splitAddress(words.at(i-1),words.at(i),candidates.at(i-1).rect,candidates.at(i).rect))){joined.text+=(boundary&&!evidence)||(columns&&columnGap(*columns,candidates,i))?'\n':' ';joined.owner.append(-1);}
   joined.text+=words.at(i);for(int k=0;k<words.at(i).size();++k)joined.owner.append(i);
  }
  return joined;
@@ -1045,6 +1115,17 @@ bool digestLine(const QList<int>& line,const QList<QString>& plain) {
  }
  return hash;
 }
+// A name whose last part is one of these is a setting about a secret (see secretName()).
+const QSet<QString>& settingWords() {
+ static const QSet<QString> out{"ttl","length","len","min","max","timeout","expiry","expires","expiration","file","path","dir","enabled","enable","disabled","header","type","mode","count","id","name","user","username","host","port","size","prefix","format","version","field","rotation","policy","required","hint","days","age","lifetime","endpoint","url","uri","hash","algorithm","alg","strength","reset","manager","store","provider","source","env","var","label","placeholder"};
+ return out;
+}
+// Words that make KEY a secret (API_KEY). #1941: also a Wi-Fi network's key (WPA Key, Pre-shared Key, Network Key, Security
+// Key) and a 2FA setup or recovery key.
+const QSet<QString>& beforeKeyWords() {
+ static const QSet<QString> out{"api","access","secret","private","signing","encryption","master","account","app","wpa","wpa2","wpa3","shared","preshared","network","wireless","security","wifi","setup","recovery","sdk"};
+ return out;
+}
 // #1894: whether an assignment's name names a secret, by its parts (split at anything but a letter or
 // digit and between a lowercase letter and a capital): TOKEN, SECRET, PASSWORD, PASSWD, PWD, PASS,
 // PASSPHRASE, CREDENTIAL(S), DSN, APIKEY, or API, ACCESS, SECRET, PRIVATE, SIGNING, ENCRYPTION,
@@ -1054,18 +1135,22 @@ bool digestLine(const QList<int>& line,const QList<QString>& plain) {
 // #2957: small type can read a letter of the name as a capital (wifi_pasSword, DB_PASsWORD, clientSeCret). So parts that
 // spell one of the words below together, or that are the whole of one between separators, are that word. A digit in the
 // place of its look-alike letter (API_T0KEN, pa55word) is that letter.
+// #2991: so are i, l and 1 for each other in such a word (APl_KEY, AP1_KEY, credentia1s).
 void repairSecretWords(QStringList& parts,qsizetype from) {
  static const QSet<QString> inside{"token","tokens","secret","secrets","password","passwords","passwd","passphrase","credential","credentials"};
- static const QSet<QString> alone{"key","keys","pass","pwd","psk","api","access","private","client","auth","public","length","timeout","file","path","type","name","user","wifi"};
- const auto letters=[](QString word){return word.replace('0','o').replace('1','l').replace('5','s');};
- for(auto i=from;i<parts.size();++i)if(const auto word=letters(parts.at(i));inside.contains(word))parts[i]=word;
- if(parts.size()-from<2)return;
- if(const auto all=parts.mid(from).join(QString());alone.contains(all)){parts.resize(from);parts.append(all);return;}
+ // The words of settingWords() and beforeKeyWords() too, but not "id": a 1D is a size.
+ static const auto alone=[]{QSet<QString> out{"key","keys","pass","pwd","psk","client","auth","public","publishable","apikey"};out|=settingWords();out|=beforeKeyWords();out.remove("id");return out;}();
+ const auto shape=[](QString word){return word.replace('0','o').replace('1','l').replace('i','l').replace('5','s');};
+ const auto shapes=[&](std::initializer_list<const QSet<QString>*> sets){QHash<QString,QString> out;for(const auto* set:sets)for(const auto& word:*set)out.insert(shape(word),word);return out;};
+ static const auto anywhere=shapes({&inside}),segment=shapes({&alone});
+ for(auto i=from;i<parts.size();++i)if(const auto word=anywhere.value(shape(parts.at(i)));!word.isEmpty())parts[i]=word;
+ if(from>=parts.size())return;
+ if(const auto word=segment.value(shape(parts.mid(from).join(QString())));!word.isEmpty()){parts.resize(from);parts.append(word);return;}
  for(auto i=from;i+1<parts.size();++i){
   auto word=parts.at(i);
   for(auto k=i+1;k<parts.size()&&word.size()<11;++k){
    word+=parts.at(k);
-   if(inside.contains(letters(word))){parts[i]=letters(word);parts.remove(i+1,k-i);break;}
+   if(const auto whole=anywhere.value(shape(word));!whole.isEmpty()){parts[i]=whole;parts.remove(i+1,k-i);break;}
   }
  }
 }
@@ -1082,8 +1167,7 @@ bool secretName(const QString& name) {
  if(!part.isEmpty())parts.append(part.toLower());
  repairSecretWords(parts,segment);
  if(parts.isEmpty())return false;
- static const QSet<QString> settings{"ttl","length","len","min","max","timeout","expiry","expires","expiration","file","path","dir","enabled","enable","disabled","header","type","mode","count","id","name","user","username","host","port","size","prefix","format","version","field","rotation","policy","required","hint","days","age","lifetime","endpoint","url","uri","hash","algorithm","alg","strength","reset","manager","store","provider","source","env","var","label","placeholder","length"};
- if(settings.contains(parts.last()))return false;
+ if(settingWords().contains(parts.last()))return false;
  // A public value says so: NEXT_PUBLIC_…, MAPBOX_PUBLIC_TOKEN, PUBLISHABLE_KEY, PUBLIC_KEY; never a
  // password or a private one (PUBLIC_DB_PASSWORD; Sol on #1903).
  static const QSet<QString> privateParts{"password","passwords","passwd","pwd","pass","passphrase","private","privatekey"};
@@ -1097,12 +1181,9 @@ bool secretName(const QString& name) {
   if(parts.size()==1&&glued.match(parts.first()).hasMatch()&&!words.contains(parts.first()))return true;}
  // #1941: psk (Wi-Fi), and Django's and PHP's session cookies.
  static const QSet<QString> alone{"token","tokens","secret","secrets","password","passwords","passwd","pwd","pass","passphrase","pin","credential","credentials","dsn","apikey","privatekey","accesskey","secretkey","authtoken","authorization","psk","sessionid","csrftoken","phpsessid","jsessionid"};
- // #1941: a Wi-Fi network's key (WPA Key, Pre-shared Key, Network Key, Security Key) and a 2FA setup or
- // recovery key.
- static const QSet<QString> beforeKey{"api","access","secret","private","signing","encryption","master","account","app","wpa","wpa2","wpa3","shared","preshared","network","wireless","security","wifi","setup","recovery","sdk"};
  for(int i=0;i<parts.size();++i){
   if(alone.contains(parts.at(i)))return true;
-  if(i+1<parts.size()&&parts.at(i+1)=="key"&&beforeKey.contains(parts.at(i)))return true;
+  if(i+1<parts.size()&&parts.at(i+1)=="key"&&beforeKeyWords().contains(parts.at(i)))return true;
   if(i+1<parts.size()&&parts.at(i+1)=="secret"&&(parts.at(i)=="client"||parts.at(i)=="app"))return true;
   if(i+1<parts.size()&&parts.at(i+1)=="token"&&parts.at(i)=="auth")return true;
  }
@@ -1326,12 +1407,23 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
  static const QRegularExpression assignment(QStringLiteral("^(?:[0-9]{1,5})?(?:[+-]|\\{\\+|\\[-)?[\"'`“‘]?([A-Za-z_][A-Za-z0-9_.-]{1,63})[\"'`”’]?\\s?([=:]|$)"));
  for(int p=0;p<pieces;++p){
   const auto m=assignment.match(segment.text.mid(segment.starts.at(p),pieceEnd(p)-segment.starts.at(p)));
-  if(!m.hasMatch()||!secretName(m.captured(1)))continue;
+  if(!m.hasMatch())continue;
+  auto name=m.captured(1);
+  // #2991: a name read in two at its underscore ("api_ key=…", "api _key=…"): both halves name it. The gap is a split's
+  // (0.12 of the line's height), not a space's (0.3 and more): "private _key=…" is two words.
+  const bool quoted=m.capturedStart(1)!=0;
+  if(p>0&&!quoted&&(name.startsWith('_')||segment.text.at(pieceEnd(p-1)-1)=='_')){
+   static const QRegularExpression half(QStringLiteral("^(?:[+-]|\\{\\+|\\[-)?[\"'`“‘]?([A-Za-z][A-Za-z0-9_.-]{0,62})$"));
+   const auto before=half.match(segment.text.mid(segment.starts.at(p-1),pieceEnd(p-1)-segment.starts.at(p-1)));
+   const auto& left=candidates.at(segment.words.at(p-1)).rect;const auto& right=candidates.at(segment.words.at(p)).rect;const int height=qMax(left.height(),right.height());
+   if(before.hasMatch()&&right.left()-(left.right()+1)<=0.2*height&&2*std::abs(left.center().y()-right.center().y())<=height)name=before.captured(1)+name;
+  }
+  if(!secretName(name))continue;
   // The value in the same piece: that piece and what recognition split off it.
   const int valueAt=segment.starts.at(p)+int(m.capturedEnd());
   if(valueAt<pieceEnd(p)){
    int last=p;while(last+1<pieces&&glued(last+1))++last;
-   if(!secretValue(segment.text.mid(valueAt,pieceEnd(last)-valueAt),passwordName(m.captured(1)),m.captured(1),m.captured(2)==QLatin1String(":")))continue;
+   if(!secretValue(segment.text.mid(valueAt,pieceEnd(last)-valueAt),passwordName(name),name,m.captured(2)==QLatin1String(":")))continue;
    out.append(from(p,last));continue;
   }
   // The value in the next piece (after a lone "=" or ":" piece too), the last on the segment. A name
@@ -1343,11 +1435,11 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
   if(first>=pieces)continue;
   // Authorization: Bearer <token> — the scheme stays visible.
   static const QSet<QString> schemes{"bearer","basic","token","bot","digest"};
-  if(m.captured(1).compare(QLatin1String("authorization"),Qt::CaseInsensitive)==0&&first+1<pieces&&schemes.contains(plain.at(segment.words.at(first)).toLower()))++first;
+  if(name.compare(QLatin1String("authorization"),Qt::CaseInsensitive)==0&&first+1<pieces&&schemes.contains(plain.at(segment.words.at(first)).toLower()))++first;
   int last=first;while(last+1<pieces&&glued(last+1))++last;
   if(last!=pieces-1)continue;
   const bool declared=m.captured(2)==QLatin1String(":")||(lone&&plain.at(segment.words.at(p+1))==QLatin1String(":"));
-  if(!secretValue(segment.text.mid(segment.starts.at(first),pieceEnd(last)-segment.starts.at(first)),passwordName(m.captured(1)),m.captured(1),declared))continue;
+  if(!secretValue(segment.text.mid(segment.starts.at(first),pieceEnd(last)-segment.starts.at(first)),passwordName(name),name,declared))continue;
   out.append(from(first,last));
  }
  return out;
@@ -2276,7 +2368,8 @@ QList<QList<int>> commandMatches(const QList<int>& line,const QList<QString>& pl
 //    its wrapped remainder on the row below;
 //  - recovery or backup codes, under a row that says so: each code-shaped word (groups of letters and
 //    digits joined by dashes, four digits or more, eight letters and digits or more with both) on the
-//    rows below, until a row holds more other words than codes;
+//    rows below, until a row holds more other words than codes. A few rows of sentences may stand
+//    between the two when what follows looks like codes by itself;
 //  - a seed phrase written as numbered words: 1. to 12. (or up to 24.), each a lowercase word of three
 //    to eight letters as BIP39's are, nearly all of the numbers there (eight under a heading about a
 //    recovery, seed or secret phrase).
@@ -2366,13 +2459,50 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
   const auto code=[&](QString t){
    if(std::count_if(t.cbegin(),t.cend(),[](QChar c){return c=='/'||c=='|'||c=='!';})==1&&t.contains('-')){static const QRegularExpression misread(QStringLiteral("(?<=[A-Za-z0-9])[/|!](?=[A-Za-z0-9-])|(?<=-)[/|!](?=[A-Za-z0-9])"));t.replace(misread,QStringLiteral("x"));}
    return grouped.match(t).hasMatch()||digitsOnly.match(t).hasMatch()||(mixed.match(t).hasMatch()&&hasDigit(t)&&std::any_of(t.cbegin(),t.cend(),[](QChar c){return c.isLetter();}));};
+  static const QRegularExpression longKey(QStringLiteral("^[A-Za-z0-9]{4,8}(?:-[A-Za-z0-9]{4,8}){4,9}$"));
+  // Letters in capitals or beside a digit, not a word with dashes ("two-factor", "read-only-access").
+  const auto coded=[&](const QString& t){return hasDigit(t)||(t==t.toUpper()&&std::any_of(t.cbegin(),t.cend(),[](QChar c){return c.isLetter();}));};
+  const auto isLongKey=[&](const QString& t){return coded(t)&&longKey.match(t).hasMatch();};
+  // Whether rows of codes are a list by themselves: at least three codes, most of them with groups of the same lengths,
+  // and either letters and digits mixed or capitals only in the groups (not "well-known"), or digits only as sites print
+  // them: six or more in a code, or two groups of four in every row of four rows or more (but no list of years).
+  const auto alike=[&](const QList<QList<int>>& rows){
+   if(rows.isEmpty())return false;
+   static const QRegularExpression year(QStringLiteral("^(?:19|20)\\d\\d$"));
+   if(std::all_of(rows.cbegin(),rows.cend(),[&](const QList<int>& row){return year.match(plain.at(row.first())).hasMatch();}))return false;
+   QMap<QString,int> shapes;int count=0,likely=0;bool pairs=rows.size()>=4;
+   for(const auto& row:rows){
+    int fours=0;
+    for(const int w:row){
+     auto t=plain.at(w);while(t.endsWith(',')||t.endsWith(';'))t.chop(1);
+     QList<qsizetype> sizes;for(const auto& part:t.split('-'))sizes.append(part.size());
+     // Two codes read as one word (57y2-xs97c4jx-bpf3) have the shape of one.
+     const bool two=sizes.size()==3&&sizes.at(1)==sizes.at(0)+sizes.at(2);if(two)sizes.removeAt(1);
+     QStringList lengths;for(const auto size:std::as_const(sizes))lengths.append(QString::number(size));
+     const int codes=two?2:1;count+=codes;shapes[lengths.join('-')]+=codes;
+     const bool letters=std::any_of(t.cbegin(),t.cend(),[](QChar c){return c.isLetter();});
+     if(letters?coded(t):digits(t)>=6)likely+=codes;
+     // A pair of four digits can be read as one word too (77201946).
+     if(!letters&&(t.size()==4||t.size()==8)&&digits(t)==t.size())fours+=int(t.size()/4);else pairs=false;
+    }
+    pairs&=fours%2==0;
+   }
+   // One or two are enough when nothing else looks like them: a group that mixes letters and digits
+   // (e2qz-swey), or a long key (five groups or more).
+   if(count<3)return std::all_of(rows.cbegin(),rows.cend(),[&](const QList<int>& row){return std::all_of(row.cbegin(),row.cend(),[&](int w){
+    const auto parts=plain.at(w).split('-');return isLongKey(plain.at(w))||(parts.size()>=2&&std::any_of(parts.cbegin(),parts.cend(),[](const QString& part){return hasDigit(part)&&std::any_of(part.cbegin(),part.cend(),[](QChar c){return c.isLetter();});}));});});
+   if(pairs)return true;
+   return 2*std::max_element(shapes.cbegin(),shapes.cend()).value()>count&&4*likely>=3*count;};
   for(int k=0;k<keys.size();++k){
-   QRect title;
+   QRect title;int left=0; // the left edge of the words the heading stands in ("Your backup codes")
    {const auto& row=lines[keys.at(k)];
     // The heading's own words: those of its row within six characters of each other around the match.
     QString text;QList<int> starts;for(const int w:row){starts.append(int(text.size()));text+=plain.at(w)+' ';}
     const auto m=heading.match(text);if(!m.hasMatch())continue;
-    for(int i=0;i<row.size();++i)if(starts.at(i)<=m.capturedEnd()&&starts.at(i)+plain.at(row.at(i)).size()>=m.capturedStart())title=title.united(candidates.at(row.at(i)).rect);
+    int head=-1;for(int i=0;i<row.size();++i)if(starts.at(i)<=m.capturedEnd()&&starts.at(i)+plain.at(row.at(i)).size()>=m.capturedStart()){if(head<0)head=i;title=title.united(candidates.at(row.at(i)).rect);}
+    // Up to three words, not what stands before a path's separator ("Settings / Security / Recovery codes").
+    static const QRegularExpression word(QStringLiteral("^(?=.*\\p{L})[\\p{L}\\p{M}\\d'\\x{2019}-]+$"));
+    left=title.left();for(int i=head;i>0&&i>head-3&&gapOf(row.at(i-1),row.at(i))<=2&&word.match(plain.at(row.at(i-1))).hasMatch();--i)left=qMin(left,candidates.at(row.at(i-1)).rect.left());
     // Codes on the heading's own row after it ("Recovery codes: MTAX-CKAP GHRQ-PLKD"; Sol on #1952).
     // ...up to the first other word ("Recovery codes: MTAX-CKAP Phone: 212 555 0100" stops at "Phone:").
     QList<int> same;for(int i=0;i<row.size();++i){if(starts.at(i)<m.capturedEnd())continue;const auto& t=plain.at(row.at(i));if(t==QLatin1String(":")||t==QLatin1String("-")||marker.match(t).hasMatch())continue;if(!code(t))break;same.append(row.at(i));}
@@ -2380,15 +2510,42 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
    // The rows below in the heading's column: from its left edge to a page's width right of it, so a window
    // beside it neither adds codes nor ends them.
    const double glyph=title.width()/12.0;
-   const auto inColumn=[&](int w){const auto& r=candidates.at(w).rect;return r.left()>=title.left()-3*glyph&&r.left()<=title.left()+qMax(60*glyph,3.0*title.width());};
-   int rowsAbove=0;
+   const auto inColumn=[&](int w){const auto& r=candidates.at(w).rect;return r.left()>=left-3*glyph&&r.left()<=title.left()+qMax(60*glyph,3.0*title.width());};
+   // #2987: most sites explain the codes between the heading and the codes ("Each code works once. Keep them in a safe
+   // place."). Up to six rows of sentences are passed over, within twelve heights of the heading. What follows them
+   // has to look like a list of codes by itself (alike()), since ordinary numbers can stand there as well.
+   // A sentence's row ends in a mark, has three words or more with two after the first in lowercase or with a digit, or goes
+   // on from the row above, in lowercase or to its full stop ("SMS."). A button or a table's head is none ("Enable",
+   // "Part Number", "Order number   Date   Total"): what a wide gap parts is read by itself.
+   bool open=false; // the last sentence goes on in the next row
+   // A code of small letters alone has no word's place in it (abcd-efgh).
+   static const QRegularExpression smallCode(QStringLiteral("^([a-z]{4}-[a-z]{4}|[a-z]{5}-[a-z]{5}|[a-z]{6}-[a-z]{6})(?:-[a-z]{4,6})*$"));
+   const auto sentence=[&](const QList<int>& row){
+    static const QRegularExpression end(QStringLiteral("[A-Za-z\\x{00c0}-\\x{024f}0-9)][.!?:][)\"'\\x{201d}]?$"));
+    static const QSet<QString> polite{"Sie","Ihr","Ihre","Ihren","Ihrer","I"};
+    const auto small=[&](int w){const auto& t=plain.at(w);return !smallCode.match(t).hasMatch()&&(t.front().isDigit()||(t.front().isLetter()&&!t.front().isUpper())||polite.contains(t));};
+    for(qsizetype from=0,to=0;from<row.size();from=to){
+     to=from+1;while(to<row.size()&&gapOf(row.at(to-1),row.at(to))<=2.5)++to;
+     const auto size=to-from,count=qsizetype(std::count_if(row.cbegin()+from+1,row.cbegin()+to,small));
+     const auto& last=plain.at(row.at(to-1));const bool ends=end.match(last).hasMatch();
+     if((from==0&&open&&(small(row.first())||(ends&&!last.contains(':'))))||(size>=3&&count>=2)||(size>=2&&ends)){open=!ends;return true;}
+    }
+    return false;};
+   int rowsAbove=0,passed=0;QList<QList<int>> found;
    for(int b=k+1;b<keys.size()&&b<=k+24;++b){
-    QList<int> codes;int other=0;bool any=false;
-    for(const int w:lines[keys.at(b)]){if(!inColumn(w))continue;any=true;const auto& t=plain.at(w);if(code(t))codes.append(w);else if(!marker.match(t).hasMatch())++other;}
+    QList<int> codes;int other=0;bool any=false;QList<int> row;QRect box;
+    for(const int w:lines[keys.at(b)]){if(!inColumn(w))continue;any=true;const auto& t=plain.at(w);row.append(w);box=box.united(candidates.at(w).rect);if(code(t)||isLongKey(t))codes.append(w);else if(!marker.match(t).hasMatch())++other;}
     if(!any){if(++rowsAbove>3)break;continue;}
-    if(codes.isEmpty()||other>int(codes.size()))break;
-    rowsAbove=0;out.append(codes);
+    const bool words=codes.isEmpty()||other>int(codes.size());
+    // "two-factor authentication." has the shape of a code and a word, but goes on with a sentence.
+    if(words||(other>0&&std::none_of(codes.cbegin(),codes.cend(),[&](int w){return coded(plain.at(w));}))){
+     if(found.isEmpty()&&sentence(row)){if(++passed>6)break;rowsAbove=0;continue;}
+     // Any other such row after a sentence is a heading ("Two-step verification"), but "abcd-efgh Unused" is a code.
+     if(words||(passed>0&&found.isEmpty()&&!std::all_of(codes.cbegin(),codes.cend(),[&](int w){return smallCode.match(plain.at(w)).hasMatch();})))break;}
+    if(passed>0&&found.isEmpty()&&box.top()-title.bottom()>12*title.height())break;
+    rowsAbove=0;found.append(codes);
    }
+   if(passed==0||alike(found))out.append(found);
   }}
  // Numbered seed phrases.
  {static const QRegularExpression number(QStringLiteral("^(\\d{1,2})[.):,]?$")),word(QStringLiteral("^[a-z]{3,8}$")),glued(QStringLiteral("^(\\d{1,2})[.):]([a-z]{3,8})$"));
@@ -2971,6 +3128,20 @@ bool cardNumber(const QString& m) {QString d;for(const auto c:m)if(c.isDigit())d
 // the card kind's own check leaves it out: a card label still takes it (cardValid), and the key rule's
 // card check (otherMatch) keeps the plain test.
 bool upsTracking(const QString& m) {QString d;for(const auto c:m)if(c.isDigit())d+=c;return d.size()==18&&d.startsWith(QLatin1String("12"));}
+// #3028: small type can read a digit twice (6011 00009 9013 9424). A number grouped as a card, but with a digit too many
+// that is the same as the one beside it, is one when the number without it is a card's. It has to start as a payment card
+// does (3 to 6, or 22 to 27), and rows of round numbers or years (2000 2500 3000 35000) are none.
+bool cardWithADigitTwice(const QString& m) {
+ // At most 16 digits and three separators without it: a digit twice in a tail (5744 7621 6827 5217 66) makes no card.
+ if(m.size()>20)return false;
+ static const QRegularExpression issued(QStringLiteral("^(?:[3-6]|2[2-7])"));
+ for(qsizetype i=1;i<m.size();++i){
+  if(!m.at(i).isDigit()||m.at(i)!=m.at(i-1))continue;
+  const auto once=m.first(i)+m.sliced(i+1);
+  if(cardShaped(once)&&cardNumber(once)&&issued.match(once).hasMatch()&&!countedRow(once))return true;
+ }
+ return false;
+}
 // 0: as read; 1: digits; 2: hex; 3: email.
 const QList<Rule>& rules() {
  static const QList<Rule> list{
@@ -2983,7 +3154,7 @@ const QList<Rule>& rules() {
   // #1939: a card number is grouped as a card is printed and is no counted row, except after a card
   // label (findOrdered). A diff's sign may start its word before three digits or more
   // (-5493-9997-9808-2174, -411 11111 1111 1111, {+4111...); a country code (+82 10-...) starts none.
-  {"card",QRegularExpression(R"((?:(?<![\d-])|(?<=(?<![^\s{])[-+])(?=\d{3}))(?<!\d\.)\d(?:[ -]?\d){12,18}(?!\d))"),[](const QString& m){return cardNumber(m)&&cardGrouping(m)&&!countedRow(m)&&!timestamp(m)&&!compactTimestamp(m)&&!upsTracking(m);},1},
+  {"card",QRegularExpression(R"((?:(?<![\d-])|(?<=(?<![^\s{])[-+])(?=\d{3}))(?<!\d\.)\d(?:[ -]?\d){12,18}(?!\d))"),[](const QString& m){return ((cardNumber(m)&&cardGrouping(m))||cardWithADigitTwice(m))&&!countedRow(m)&&!timestamp(m)&&!compactTimestamp(m)&&!upsTracking(m);},1},
   // #1939: a package version shaped as an address is none: after an epoch (1:8.17.4.28) or before a
   // release (8.17.4.28-3.fc45, 2.11.7.54-1ubuntu2). A range (10.0.0.1-10.0.0.255) stays. Each
   // lookbehind has a fixed length: Qt 6.4's PCRE2 rejects variable-length ones.
@@ -4033,7 +4204,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     // The pass across columns takes only a number grouped as a card is printed whose gaps are even, or
     // no wider than four characters (a box a little off). A looser grouping across columns is a table.
     if(spaced){
-     if(!cardShaped(joined.text.mid(start,length))||words.size()<2)continue;
+     if((!cardShaped(joined.text.mid(start,length))&&!cardWithADigitTwice(joined.text.mid(start,length)))||words.size()<2)continue;
      int widest=0,narrowest=INT_MAX;double glyph=0;
      for(const int w:std::as_const(words))glyph=qMax(glyph,double(candidates.at(w).rect.width())/qMax<qsizetype>(1,numbers.at(w).size()));
      for(qsizetype i=1;i<words.size();++i){const auto& a=candidates.at(words.at(i-1)).rect;const auto& b=candidates.at(words.at(i)).rect;const int gap=qMax(0,b.left()-a.right());widest=qMax(widest,gap);narrowest=qMin(narrowest,gap);}
@@ -4383,6 +4554,67 @@ bool joined(const QImage& image,const QRect& box,const QRect& other,int dir,doub
  }
  return false;
 }
+// #2988: whether the picture shows an underscore between two words of a line that recognition read apart ("ansel"
+// "thistledown@…" for ansel_thistledown@…). It is a level stroke low in the gap, about half the line's height long, in the
+// text's own color, with nothing above it. An underlined link, a border or an editor's line under a misspelt word
+// runs on below the letters, or is not level, or has another color.
+bool underscored(const QImage& image,const QRect& left,const QRect& right) {
+ if(image.isNull())return false;
+ const int height=qMax(left.height(),right.height()),middle=(left.right()+right.left())/2;
+ // Below the words: how far down a stroke can stand, its own rows and the rows that have to be empty under it.
+ const int reach=qMax(2,3*height/10),empty=qMax(1,height/8);
+ const QRect area=QRect(QPoint(middle-3*height,qMin(left.top(),right.top())),QPoint(middle+3*height,qMax(left.bottom(),right.bottom())+reach+2*empty+1)).intersected(image.rect());
+ if(area.width()<height||!area.contains(QPoint(middle,area.top())))return false;
+ const auto band=image.copy(area).convertToFormat(QImage::Format_ARGB32);
+ const int w=band.width(),h=band.height(),centre=middle-area.left(),bottom=qMin(h-1,qMax(left.bottom(),right.bottom())-area.top()),half=(bottom+1+qMax(1,height/4))/2;
+ if(bottom<half)return false;
+ // The paper is the most common color in the words' own rows: a bar or a chip can end right below them.
+ QHash<QRgb,int> colors;QRgb paper=0;int most=0;
+ for(int y=0;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){if(qAlpha(line[x])!=255)return false;if(y>bottom)continue;if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}}
+ const auto off=[&](QRgb c){return std::array<int,3>{qRed(c)-qRed(paper),qGreen(c)-qGreen(paper),qBlue(c)-qBlue(paper)};};
+ const auto size=[](const std::array<int,3>& v){return qMax(std::abs(v[0]),qMax(std::abs(v[1]),std::abs(v[2])));};
+ // The text's color is the address's own, at the gap's right: a word before a link has another color. It is the mean of
+ // the strong ink, since single pixels of thin letters can be tinted.
+ const int from=qBound(0,right.left()-area.left(),w-1);
+ int contrast=0;std::array<double,3> text{};
+ const auto letters=[&](auto&& visit){for(int y=0;y<half;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=from;x<w;++x)visit(off(line[x]));}};
+ letters([&](const std::array<int,3>& v){contrast=qMax(contrast,size(v));});
+ if(contrast<40)return false;
+ letters([&](const std::array<int,3>& v){if(size(v)*2>contrast)for(int c=0;c<3;++c)text[c]+=v[c];});
+ const auto ink=[&](int x,int y){return size(off(reinterpret_cast<const QRgb*>(band.constScanLine(y))[x]));};
+ // Ink in the text's color: a spelling line crosses an underscore's own rows in another.
+ const double length2=text[0]*text[0]+text[1]*text[1]+text[2]*text[2];
+ QList<bool> own(w*h,false);
+ for(int y=half;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){
+  const auto v=off(line[x]);if(size(v)*5<contrast*2)continue;
+  const double dot=v[0]*text[0]+v[1]*text[1]+v[2]*text[2],square=double(v[0])*v[0]+double(v[1])*v[1]+double(v[2])*v[2];
+  own[y*w+x]=dot>0.92*std::sqrt(square*length2);}}
+ // An underscore stands just below the letters' feet, where only tails (g, p, y) reach. The feet are the lowest row of the
+ // words that is nearly as full as the fullest (an underline or a border there leaves nothing below to find).
+ QList<int> filled(h,0);for(int y=half;y<h;++y)for(int x=0;x<w;++x)filled[y]+=own.at(y*w+x);
+ const int fullest=*std::max_element(filled.cbegin()+half,filled.cbegin()+bottom+1);
+ if(fullest==0)return false;
+ int foot=bottom;while(foot>half&&filled.at(foot)*10<fullest*7)--foot;
+ for(int y=foot+1;y<h&&y<=foot+reach;++y){
+  const auto solidAt=[&](int x,int row){return x>=0&&x<w&&own.at(row*w+x);};
+  const auto solid=[&](int x){return solidAt(x,y);};
+  // The stroke that crosses the gap's middle, or stands within a third of the line's height of it.
+  int at=-1;for(int d=0;d<=height/3&&at<0;++d){if(solid(centre+d))at=centre+d;else if(solid(centre-d))at=centre-d;}
+  if(at<0)continue;
+  int a=at,b=at;while(solid(a-1))--a;while(solid(b+1))++b;
+  const int length=b-a+1;
+  if(length*100<22*height||length*100>75*height||a==0||b==w-1||(filled.at(y)-length)*3>fullest*2)continue;
+  // Nothing above its middle half, from the top of the small letters down.
+  bool clear=true;const int quarter=length/4;
+  for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=half/2;clear&&q<y-1;++q)clear=ink(x,q)*4<contrast;
+  // Nor below it, up to the end of a bar: a letter of the next line has its stem there ("T").
+  const auto level=[&](int row){for(int x=a+quarter;x<=b-quarter;++x)if(!solidAt(x,row))return false;return true;};
+  int under=y;while(under<h&&level(under))++under;
+  for(int q=under;clear&&q<h&&q<=under+empty&&filled.at(q)*10<w*9;++q)for(int x=a+quarter;clear&&x<=b-quarter;++x)clear=!own.at(q*w+x);
+  if(clear)return true;
+ }
+ return false;
+}
 }
 // One box per visual row of the match, as find groups rows (centres within
 // half the median word height), never by the recognizer's line id: a match
@@ -4478,7 +4710,11 @@ QList<MarkBox> markBoxes(const QList<RecognizedWord>& candidates,const Match& ma
      if(dir>0&&other.left()>grown.right()&&other.left()<=grown.right()+margin+int(std::ceil(g))&&other.left()<=best.left())nearest=int(i);
     }
     const QRect scanned(QPoint(grown.left(),rowBox.top()),QPoint(grown.right(),rowBox.bottom()));
-    if(nearest>=0&&joined(image,scanned,candidates.at(nearest).rect,dir,g,pad)){
+    // Only an address's first part holds an underscore, so only to its left.
+    static const QRegularExpression name(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*$"));
+    static const QRegularExpression rest(QStringLiteral("^[\\p{L}\\p{M}\\p{N}._%+-]+(?:@|$)"));
+    const bool underscore=nearest>=0&&dir<0&&match.category==QLatin1String("email")&&rest.match(candidates.at(edgeWord).text).hasMatch()&&name.match(candidates.at(nearest).text).hasMatch()&&underscored(image,candidates.at(nearest).rect,candidates.at(edgeWord).rect);
+    if(nearest>=0&&(underscore||joined(image,scanned,candidates.at(nearest).rect,dir,g,pad))){
      grown=grown.united(candidates.at(nearest).rect);rowBox=rowBox.united(candidates.at(nearest).rect);taken.insert(nearest);edgeWord=nearest;continue;
     }
     if(taken.isEmpty())break;

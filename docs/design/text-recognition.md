@@ -493,6 +493,8 @@ How this was chosen, on Patrick's 10k secret corpus (test split, 978 images):
   column, then the whole right column, each banded within. Below 4 megapixels a two-column page is
   one panel, read as page segmentation 6 reads it. There is no global multi-column order across
   bands.
+  PaddleOCR puts its copied text in the same order: see
+  [Columns and windows](#columns-and-windows-2852).
 - **Threads.** Recognition may run up to eight engines. Fewer start when the memory budget, the
   number of tasks or the time left allows fewer.
   - The ceiling is the CPUs the process may use: its affinity, or a container's cpuset, not the
@@ -815,6 +817,31 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     The 2026-12-07 figures in the item above, for the 150 scenes and for the 24 MP pictures, were
     measured before #2851 and don't describe full-size reading.
 
+#### Columns and windows (#2852)
+
+`PaddleEngine` reads the whole picture as one panel and sorts its lines into rows from edge to edge.
+On a tall page with two columns, or a screen of windows side by side, that order mixes them. So for a
+picture of 4 megapixels or more, `inPanelOrder()` puts a copy of the words in panel order just before
+the copied text is made:
+
+- The panels come from the same `panels()` cut that Tesseract's pages use, with the median height of
+  the recognized lines. With one panel nothing changes.
+- A word goes to the panel that holds its centre, or to the nearest one, so none is lost. Inside a
+  panel the engine's order stays. Each panel starts after a blank line, and a paragraph gap is
+  measured between the lines of the same panel.
+- A table with wide gaps looks like columns to that cut, but people read it across. Two panels stay
+  together, row by row, when three in four lines of the shorter one share a row with the other and
+  one of them typically holds one or two words a line, such as a size, a date or a name. They stay
+  apart when a panel between them has rows of its own, as an article with a list on each side does.
+
+The copied text, its line positions and its `words` follow this order. The editor's Copy text tool
+selects from `words`, so a selection goes down one column at a time (#3025). `candidates` and codes
+keep the engine's order, which is why the change is not made in `PaddleEngine`: Quick redact and the
+check before uploading work from `candidates`, as before.
+
+A table with wide gaps whose every column holds three or more words a line is still copied column
+by column on such a picture (#3020). The positions of its words don't tell it from text set in columns.
+
 ### What the copy keeps
 
 One job can give two outputs:
@@ -925,7 +952,7 @@ helper finds emoji in the colour plane and names them itself, from templates bui
   emoji is always copied, whatever the copy filter would make of its pixels. Agents get it as a
   word with its glyph's box, the editor shows and selects it as a word, and Quick redact sees
   it. The editor's Copy selection joins words with spaces, so a glued emoji gets one there;
-  Copy all text keeps the join.
+  Copy all text keeps the join, unless it is [rebuilt from its words](#the-editor).
 - **When it runs.** On its own thread, from just after the codes are read, alongside page
   analysis, the engines' start and recognition (#1815). The job joins it before the emoji are
   placed.
@@ -1201,7 +1228,11 @@ other tool active it does not. The user's side is in the
 - **Redacted text can never be copied.** Besides blacking the pixels, any word box or code
   quadrilateral that touches a Redact mark (sharing an edge counts) is dropped from the result
   before anything is shown, selected, copied or returned. A code that still decodes through its
-  error correction is therefore not reported. Copy all text is rebuilt from what is left.
+  error correction is therefore not reported. **Copy all text** gives the result's own text, as
+  Copy text from region does. When a word was dropped, or the word list was cut at a limit before
+  the text, it is rebuilt from the words that are left. They keep the lines they had in the text,
+  so two columns never share a line, but every two words of a line get a space between them and the
+  blank lines between blocks are gone.
 - **Selection.** Like text in a document. A press on a word and a drag to another selects
   every word between them in reading order. Shift+click extends, double-click takes the line,
   Ctrl+A takes everything, Ctrl+C copies while the canvas has focus (a text field keeps its own
@@ -1240,7 +1271,8 @@ other tool active it does not. The user's side is in the
     horizontally, as a run that goes on to the "@" and whose first word starts with a letter or
     digit (a middle piece may be punctuation alone, such as `+`), so the whole address is one
     match. Boxes that only touch, or have any gap between them, are not joined, so "us." after
-    a sentence stays out, and so does a split the recognizer left a gap in. A word that a key, card,
+    a sentence stays out, and so does a split the recognizer left a gap in, except at an underscore
+    (#2988, below). A word that a key, card,
     IP or phone match also wants stays with that match. Names and list entries are matched after
     addresses and don't take a word the address has joined (#1840).
   - Recognition returns a long token as several words on one line, with gaps no wider than a word
@@ -1300,7 +1332,13 @@ other tool active it does not. The user's side is in the
       can read a letter of the name as a capital (`wifi_pasSword`, #2957), so parts that spell token,
       secret, password, passwd, passphrase or credential together are that word, and so are the parts
       between two separators that spell a short one (`api_kEy`). In those long words `0`, `1` and `5`
-      stand for `o`, `l` and `s` (`API_T0KEN`). In one
+      stand for `o`, `l` and `s` (`API_T0KEN`), and `i`, `l` and `1` for each other. The same goes for the
+      short ones, for the words before KEY (`AP1_KEY`, `APl_KEY`, `PR1VATE_KEY`, #2991), for PUBLIC and
+      PUBLISHABLE, whose keys are no secret (`PUBL1C_KEY`), and for the settings above
+      (`AP1_KEY_EXP1RY`), only when a whole part between separators is one of them; `1D`
+      does not become ID. A name read in two at its underscore (`api_ key=`) is one name when the two
+      stand on one row, at most 0.2 of the line's height apart, and no quote or diff sign starts the
+      second half. In one
       word (`DB_PASSWORD=…`, JSON, CSV or a query string) the word is covered; with the value in
       the next word (`password:` `…`, or a lone `=`) only the value, and only when it ends the
       segment. Authorization's scheme word (Bearer, Basic) stays visible. A value is no secret when
@@ -1400,7 +1438,20 @@ other tool active it does not. The user's side is in the
         single-use codes or keys), on the heading's own row after it up to the first other word, and on
         the rows below in the heading's column, at most 24 rows, until a row there holds no codes or more
         other words than codes, or more than three rows in a row have nothing there. A
-        grouped code with one character misread as `/`, `|` or `!` is still a code;
+        grouped code with one character misread as `/`, `|` or `!` is still a code. The column starts at
+        the words right before the heading, up to three ("Your backup codes"), but not at a path's
+        ("Settings / Recovery codes"). On the rows below the heading, a long recovery key counts as a
+        code: five to ten groups of four to eight letters or digits, with a digit in it or all in capitals. Up to
+        six rows of sentences may stand between the heading and the codes ("Each code works once. Keep
+        them in a safe place."), #2987. A sentence's row has two words or more and ends in a mark, has
+        three or more of which two or more go on in lowercase or with a number, or goes on from the row
+        above, in lowercase or to its full stop; a button, a heading or a table's head ends the search.
+        The codes then start within twelve heights of the heading and have to look like a list by
+        themselves: four rows or more that hold only pairs of four-digit groups, or three codes or more,
+        of which more than half have groups of the same lengths and three in four mix letters and digits,
+        are in capitals or have six digits or more. A list whose rows all start with a year is none. One
+        or two codes are enough when each has a dash and a group that mixes letters and digits
+        (`e2qz-swey`), or is a long key;
       - a seed phrase written as numbered words, 1 to 12 (or up to 24), each a lowercase word of three
         to eight letters as BIP39's are, with list numbers ("1.") or several to a row, at least eight of
         the numbers there, in the label's column (from its words' left edge to where its row goes on in
@@ -1441,7 +1492,9 @@ other tool active it does not. The user's side is in the
     Key matches that share a word are one match.
   - Limits (#1941): short-lived sign-in codes from an authenticator app or a text message (any six
     digits look alike; a list under a one-time or single-use codes heading is read as recovery codes),
-    licence keys, a card's CVC and share-link paths are not looked for. A value with no digit far from its
+    licence keys, a card's CVC and share-link paths are not looked for. Three plain numbers or more of one
+    length, six to ten digits, right after a sentence under a recovery codes heading are read as codes.
+    A value with no digit far from its
     label, a password whose label recognition reads too far from it, and a seed phrase with no label above
     it can stay visible. A secret shaped like a public key, a password hash, a digest or a version can
     stay visible under a label of this section; after a token or secret flag with its value in the next
@@ -1806,6 +1859,11 @@ other tool active it does not. The user's side is in the
     one (`2026-11-24-21-54-26-123`), nor 14 digits that are a whole date and time, or 17 with its
     milliseconds (`20261124215421`, `20261124215421009`: no card issuer's numbers start 19 or 20)
     (#2076). A card label before it still lets the earlier card check take it (below).
+  - Small type can be read with a digit too many (`6011 00009 9013 9424`, #3028). A number of up to 17 digits
+    is a card when it has two equal digits side by side, and without one of them it is grouped as a card is
+    printed, passes the card check and starts as a payment card does (3 to 6, or 22 to 27). All of it is
+    covered, also with wide, even gaps between its groups. A row of years or round numbers
+    (`2000 2500 3000 35000`) is none.
   - A counted row is no card or phone number:
     - three groups or more of up to nine digits, stepping up or down by the same one or multiple
       of five, all of them, or four in a row (calendar days after a week number, `2023 2024 2025
@@ -1963,8 +2021,12 @@ other tool active it does not. The user's side is in the
     case (`com`, `CoM`, `net`, `org`, `io`, `dev`, `co`, `info`, `invalid`, `example` and others), or
     a name that is also a word (`live`, `page`, `home`, `test`, `local`, `mail` and others) in one
     case only; a logo's word after an icon read as `@`
-    (`cri@Duzz` `Live`, `WViIg@tio` `lieve`) makes no address (#1975). An address on a rarer
-    top-level name whose dot was lost (`ops@example` `systems`) is a limit.
+    (`cri@Duzz` `Live`, `WViIg@tio` `lieve`) makes no address (#1975). A two-letter word common
+    in a sentence (`to`, `is`, `in`, `on` and the like in a few languages, but not `de`) or a name that is also a
+    word gets no dot when another word follows on its line (`mei@thinkpad` `to` `restart`, #3002),
+    unless it stands closer to the `@` word than to that next word by more than 0.3 of the height of
+    the `@` word or its own, whichever is taller. An address on a rarer top-level name whose dot was lost
+    (`ops@example` `systems`) is a limit.
   - In a CSV row one word can hold the end of one field and the start of the next
     (`alice@example.com,+1` then `202 555 0143`). A later match keeps its other words instead of
     being dropped when at least one of them is unclaimed and every word it shares with earlier
@@ -1983,7 +2045,28 @@ other tool active it does not. The user's side is in the
     `root@web01`. A host whose name ends that way (`root@intranet`) can be covered in a list beside
     addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` leaves calls such as
     `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
-    repairs. An address broken into several words can still be missed in part (#2921).
+    repairs.
+  - Small type can also be read with the part after the `@` in pieces (`nadia@examp` `le.org`, #2921).
+    While that part has no known ending, the next words of the line go on with it, up to eight, each at
+    most 0.28 line heights away (a hyphen of its own at most 0.15). After a known ending only the rest of
+    a longer one still joins: a country (`.co` `.uk`, `.co.` `uk`) or the letters that complete another
+    known ending (`.co` `m`, `.in` `fo`). The pieces join only when they end
+    in a known ending (`.com`, `.org`, `.de` and 76 more), so a host or a mention before ordinary
+    words stays as read (`ask mei@laptop about it`). In small type a real space can be as narrow as a
+    gap inside a word, so these keep the two apart: a word or a version between the host and a whole
+    domain of three letters or more (`deploy@planet for studio.dev`), a common short word before any
+    domain (`for go.dev`), an abbreviation (`e.g.`), and a full stop before a capital or before an ending
+    that is a word (`first.` `it`). An address wholly in capitals may go on after its own full stop.
+    Limits: an address in three pieces that looks like a host, a word and a domain (`nadia@har` `bor`
+    `post.example`) stays as read, a host right before a domain name with only such a narrow space
+    between them is joined, and pieces left of the `@` are not joined unless their boxes overlap or an
+    underscore stands at the split.
+  - An underscore can be read as a space (`agnes_wexley@…` as `agnes` and `wexley@…`, #2988). When an
+    underscore ends or starts one of the two words, they join by the text, at most 0.2 line heights
+    apart. When it is lost, the picture decides, for the word left of an address only: between the two
+    there has to be a level stroke in the address's own color, 0.22 to 0.75 of the line's height long
+    and at most 0.3 below the letters' feet, with nothing over or under its middle half. An underlined
+    link, a border, a spelling line in another color or a letter of the next line is none.
   - The rows of a mail list all end at the same right edge, like wrapped text (#2964). A time at the
     end of a line (`14:56`, `2:56 PM`, `2:56 p.m.`) is never the start of an address that goes on in the
     next line. After a date, an English weekday or a number of up to four digits in a column of its own,
@@ -2378,8 +2461,9 @@ other tool active it does not. The user's side is in the
     already submitted." and returns `editor_finalizing`.
   - Known limit: recognition damage that matching cannot repair. A 16-digit card number of repeated
     digits, such as `9999990000000006` at 13 px in a monospaced dark font, is counted wrong by
-    Tesseract at every scale tried, and a card number read with one digit too many fails the Luhn
-    check. Dropping a digit to repair it would make any number pass.
+    Tesseract at every scale tried. A card number read with one digit too many fails the Luhn check. Only
+    a number printed in groups whose extra digit repeats the one beside it is repaired (#3028, above):
+    dropping any digit would make almost any number pass.
   - Measured through the real editor and helper on k72 (Tesseract 5.5.0, offscreen, not a desktop):
     all 17 items on each of the 24 synthetic pages and 30 of 30 on the hashes page were covered, the
     two clean pages got no mark, and a held-out set (12, 13, 16 and 24 px, 16 pages) covered 303 of 304
@@ -3141,7 +3225,8 @@ and 54 and 56 wrong, and the third 1,268 right.
   nickname or a misread beyond the folds is missed. A hit covers the whole word box, so more than the name is covered. A pattern that
   backtracks too long is skipped and named. A number made of repeated digits is miscounted by recognition (a
   16-digit card number of repeated digits at 13 px was counted wrong at every scale tried), and a card
-  number read with one digit too many fails the Luhn check, so those can be missed. Held-out pages
+  number read with one digit too many is found only when it is printed in groups and the extra digit
+  repeats the one beside it (#3028), so those can be missed. Held-out pages
   covered 303 of 304 items.
 - On d69's real-recognition corpus (660 pages with a token ending a line above two card lines,
   in 12 fonts, 11 sizes and 5 backgrounds), 139 more second card lines were left uncovered after

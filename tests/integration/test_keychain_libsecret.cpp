@@ -9,7 +9,9 @@
 #include <QDBusObjectPath>
 #include <QDBusVirtualObject>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QTemporaryDir>
+#include <QThread>
 #include "fixtures/Waits.h"
 #include <dlfcn.h>
 using namespace putgd;
@@ -48,6 +50,12 @@ class SecretServiceFixture : public QDBusVirtualObject {
 public:
     // "refused": the first session is broken; "healthy": no session is.
     QString storeMode = "refused";
+    // A locked keyring that hides its entries: a search finds none, and the collection says it is locked.
+    bool locked = false;
+    // The locked keyring gives an empty value instead, as KDE's wallet does after its password question was cancelled.
+    bool emptyWhenLocked = false;
+    // What KWallet says itself, beside the Secret Service's "locked".
+    bool walletOpen = false;
     QString brokenSession;
     QStringList sessions;
     int lookupsOnBroken = 0, storesOnBroken = 0, searches = 0;
@@ -64,6 +72,9 @@ public:
         const auto reply = [&](const QVariantList& values) { connection.send(message.createReply(values)); return true; };
         const auto refuse = [&](const QString& name, const QString& text) { connection.send(message.createErrorReply(name, text)); return true; };
         if (call == "org.freedesktop.DBus.Properties.GetAll") return reply({QVariant::fromValue(QVariantMap())});
+        if (call == "org.freedesktop.DBus.Properties.Get" && args.value(1).toString() == "Locked") return reply({QVariant::fromValue(QDBusVariant(locked))});
+        if (call == "org.kde.KWallet.networkWallet") return reply({"fixture"});
+        if (call == "org.kde.KWallet.isOpen") return reply({walletOpen && args.value(0).toString() == "fixture"});
         if (call == "org.freedesktop.Secret.Service.OpenSession") {
             if (args.value(0).toString() != "plain") return refuse("org.freedesktop.DBus.Error.NotSupported", "plain sessions only");
             const QDBusObjectPath session("/org/freedesktop/secrets/session/s" + QString::number(sessions.size()));
@@ -80,6 +91,7 @@ public:
                 for (auto a = attributes.cbegin(); a != attributes.cend(); ++a) match = match && it->attributes.value(a.key()) == a.value();
                 if (match) found.append(QDBusObjectPath(it.key()));
             }
+            if (locked && !emptyWhenLocked) found.clear();
             return reply({QVariant::fromValue(found), QVariant::fromValue(QList<QDBusObjectPath>())});
         }
         if (call == "org.freedesktop.Secret.Service.GetSecrets") {
@@ -89,7 +101,7 @@ public:
             if (broken(session)) ++lookupsOnBroken;
             else
                 for (const auto& path : argument<QList<QDBusObjectPath>>(args.value(0)))
-                    if (items.contains(path.path())) secrets.insert(path, {session, {}, items[path.path()].value, "text/plain"});
+                    if (items.contains(path.path())) secrets.insert(path, {session, {}, locked ? QByteArray() : items[path.path()].value, "text/plain"});
             return reply({QVariant::fromValue(secrets)});
         }
         if (call == "org.freedesktop.Secret.Collection.CreateItem") {
@@ -175,6 +187,117 @@ private slots:
         QVERIFY(error.details["missing"].toBool());
         // QtKeychain looks an entry up as plain text, then as base64: twice per read, two reads.
         QCOMPARE(service.searches, 4);
+    }
+    // #3058: saved credentials that aren't loaded have to be unlocked, also after a locked keyring hid them
+    // from a read. Only an unlocked keyring without the entry, or a sign-out, means entering them again.
+    void lockedCredentialsAreNotMissing() {
+        reset("healthy");
+        storedElsewhere(R"({"accessKey":"synthetic-key","secretKey":"synthetic-secret","sessionToken":""})");
+        const auto restore = qScopeGuard([this] { service.locked = service.emptyWhenLocked = false; });
+        const QJsonObject locked{{"reason", "unlock_required"}};
+        CredentialStore store;
+        bool done = false;
+        Error error;
+        const auto ended = [&](Error result) { error = result; done = true; };
+        const auto unlock = [&](bool works) {
+            done = false;
+            store.unlock("profile", reference, ended);
+            PUTGD_TRY_VERIFY(done);
+            QCOMPARE(!error, works);
+        };
+        const auto erase = [&] {
+            done = false;
+            store.erase("profile", reference, ended);
+            PUTGD_TRY_VERIFY(done);
+        };
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        QCOMPARE(store.notLoaded("profile", QJsonObject{{"mode", "session"}, {"reference", QJsonValue::Null}}), QJsonObject());
+        service.locked = true;
+        unlock(false);
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        service.emptyWhenLocked = true;
+        unlock(false);
+        QCOMPARE(error.code, QString("credential_access_denied"));
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        service.emptyWhenLocked = false;
+        // A sign-out that the locked keyring didn't carry out: the entry is still there.
+        erase();
+        QCOMPARE(service.items.size(), 1);
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        service.locked = false;
+        unlock(true);
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        store.forget("profile", reference);
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        erase();
+        QVERIFY(service.items.isEmpty());
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        // Entered again, it is there again.
+        done = false;
+        store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, ended);
+        PUTGD_TRY_VERIFY(done);
+        store.forget("profile", reference);
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        service.items.clear();
+        unlock(false);
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        // A read that a locked keyring refused says nothing new about it.
+        service.locked = true;
+        unlock(false);
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+    }
+    // Debian 13's KWallet serves the Secret Service itself and calls an open wallet locked there, so the wallet is
+    // asked too. A newer KWallet is another process, and may call a locked wallet open: it doesn't count.
+    void openWalletWithoutTheLoginIsNotLocked_data() {
+        QTest::addColumn<bool>("sameProcess");
+        QTest::addColumn<bool>("walletOpen");
+        QTest::addColumn<bool>("locked");
+        QTest::newRow("one process, open") << true << true << false;
+        QTest::newRow("one process, closed") << true << false << true;
+        QTest::newRow("two processes") << false << true << true;
+    }
+    void openWalletWithoutTheLoginIsNotLocked() {
+        QFETCH(bool, sameProcess);
+        QFETCH(bool, walletOpen);
+        QFETCH(bool, locked);
+        reset("healthy");
+        // The other process is another connection, whose wallet answers on a thread of its own.
+        SecretServiceFixture other;
+        QThread thread;
+        auto wallet = sameProcess ? QDBusConnection::sessionBus() : QDBusConnection::connectToBus(QDBusConnection::SessionBus, "wallet");
+        const auto restore = qScopeGuard([&] {
+            wallet.unregisterService("org.kde.kwalletd6");
+            wallet.unregisterObject("/modules/kwalletd6");
+            QDBusConnection::disconnectFromBus("wallet");
+            thread.quit();
+            thread.wait();
+            service.locked = service.walletOpen = false;
+        });
+        if (!sameProcess) {
+            other.moveToThread(&thread);
+            thread.start();
+        }
+        QVERIFY(wallet.registerVirtualObject("/modules/kwalletd6", sameProcess ? &service : &other));
+        QVERIFY(wallet.registerService("org.kde.kwalletd6"));
+        service.locked = true;
+        service.walletOpen = other.walletOpen = walletOpen;
+        CredentialStore store;
+        bool done = false;
+        store.unlock("profile", reference, [&](auto) { done = true; });
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(store.notLoaded("profile", reference).value("reason").toString(), QString(locked ? "unlock_required" : ""));
+    }
+    // An open keyring whose entry can't be used: it has to be entered again.
+    void unusableLoginIsNotLocked() {
+        reset("healthy");
+        storedElsewhere("{}");
+        CredentialStore store;
+        bool done = false;
+        Error error;
+        store.unlock("profile", reference, [&](auto result) { error = result; done = true; });
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("credential_invalid"));
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
     }
     // A store the broken session refuses is written again on a new session, and kept.
     void refusedStoreIsWrittenOnAFreshSession() {

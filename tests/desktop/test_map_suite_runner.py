@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import types
@@ -23,6 +24,7 @@ from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED  # n
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
 from tools.lab.surface_driver.run import failure_cause, result_sentence  # noqa: E402
+from tools.lab.surface_map import automated  # noqa: E402
 
 COMMIT = 'b1a45d2eb0b22da9b4b5c2067f5098c54309cdd2'
 
@@ -66,7 +68,7 @@ class Waiting(unittest.TestCase):
 
     def test_a_recipe_waits_out_the_load_but_no_other_limit(self):
         job, clock = contextlib.nullcontext('job'), [0.0]
-        run, lock = types.SimpleNamespace(folder='x'), types.SimpleNamespace(lost=None)
+        run, lock = types.SimpleNamespace(folder='x', told=threading.Event()), types.SimpleNamespace(lost=None)
         def start(*outcomes):
             with mock.patch.object(suite.guard, 'job', side_effect=list(outcomes)), \
                     mock.patch.object(suite.time, 'monotonic', side_effect=lambda: clock[0]), \
@@ -78,6 +80,9 @@ class Waiting(unittest.TestCase):
         for refusals in ([CouldntRun('too little disk: 31 GiB free')], [busy] * 200):
             with self.assertRaises(CouldntRun):
                 start(*refusals)
+        run.told.set()      # nor does it wait once it was stopped
+        with self.assertRaises(CouldntRun):
+            start(busy, job)
 
 
 class Verdict(unittest.TestCase):
@@ -152,6 +157,15 @@ class Published(unittest.TestCase):
     def test_a_result_names_the_version_of_its_check_in_public(self):
         code = 'tools/lab/surface_driver/recipes/keyring.py@' + 'a' * 40
         self.assertEqual([r.get('code') for r in self.write({'recipe': 'a.one', 'code': code}, {'recipe': 'a.two'})], [code, None])
+
+    def test_a_result_says_which_code_made_it_without_naming_its_changed_files(self):
+        made_by = dict(commit='a' * 40, changed=['tools/lab/x.py'], files='b' * 64)
+        row, copy = self.write({'recipe': 'a.one', 'source': made_by}, {'recipe': 'a.two', 'source': dict(files='b' * 64)})
+        self.assertEqual((row['source'], 'source' in copy), (dict(made_by, changed=True), False))
+        self.assertEqual(automated.malformed(row), [])
+        for wrong in (dict(commit='a' * 40), dict(made_by, changed=['x']), dict(made_by, changed=True, commit='a' * 9), dict(made_by, changed=True, commit=10 ** 39)):
+            self.assertTrue(automated.malformed(dict(row, source=wrong)))
+        self.assertNotIn('source', automated.load([], automated.read('model.json'), [row])[0])
 
     def test_private_text_costs_one_result_and_not_the_file(self):
         rows, refused = [dict(recipe='a.one'), dict(recipe='a.two', reason='seen', interactions=['x@example.invalid'])], []
@@ -243,6 +257,7 @@ class Batch(unittest.TestCase):
         done = suite.attempt(self.run_, dict(name='editor.undo', interactions=['editor.undo'], checks=[], timeout=1), place, None)
         self.assertEqual((done['result'], done['reason']), (COULDNT_RUN, 'no room'))
         self.assertRegex(done['code'], r'^tools/lab/surface_driver/recipes/editor\.py@[0-9a-f]{40}$')
+        self.assertRegex(done['source']['files'], '^[0-9a-f]{64}$')
         # A run may be resumed by code that no longer has the recipe; the others still get their turn.
         done = suite.attempt(self.run_, dict(name='gone.away', interactions=[], checks=['x.y'], timeout=1), place, None)
         self.assertEqual((done['result'], 'code' in done), (COULDNT_RUN, False))
@@ -271,6 +286,44 @@ class Batch(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.execute({'a.one': good, 'a.two': KeyboardInterrupt()})
         self.assertEqual(self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))[1], ['a.two', 'a.three', 'a.four'])
+
+    def test_a_stop_wins_over_a_clean_up_that_fails(self):
+        """SIGTERM arrives in the second recipe, and the clean-up on the way out raises its own error."""
+        script = '''if True:
+            import contextlib, os, signal, subprocess, sys
+            from pathlib import Path
+            from unittest import mock
+            from tools.lab.map_suite import suite
+
+            class Desktop:
+                lost = None
+                def passed(self): pass
+                @contextlib.contextmanager
+                def job(self, recipe): yield mock.Mock(run=lambda *_, **__: self.started(recipe['name']))
+                @contextlib.contextmanager
+                def session(self, run):
+                    try: yield [], {}
+                    finally: raise subprocess.TimeoutExpired('wl-copy', 10)
+                def started(self, name):
+                    print('started', name, flush=True)
+                    if name == 'a.two': os.kill(os.getpid(), getattr(signal, sys.argv[2]))
+
+            with mock.patch.multiple(suite, published=lambda *_: (None, sys.argv[3]), parked=lambda *_: None, BASE=Path(sys.argv[1]),
+                                     this_desktop=lambda *_: contextlib.nullcontext(Desktop()), recipe_version=lambda name: name), \\
+                    mock.patch.object(suite.guard, 'machine'):
+                sys.exit(suite.main(['run', '--resume', sys.argv[1], '--in-a-row', '9']))
+        '''
+        suite.nightly.save(self.run_.folder / 'run.json', dict(self.run_.plan, catalog='x'))
+        for number in ('SIGTERM', 'SIGINT'):
+            (self.run_.folder / 'results.json').unlink(missing_ok=True)
+            done = subprocess.run([sys.executable, '-c', script, str(self.run_.folder), number, COMMIT], cwd=ROOT, capture_output=True,
+                                  text=True, timeout=60)
+            self.assertEqual([line for line in done.stdout.splitlines() if line.startswith('started')], ['started a.one', 'started a.two'],
+                             done.stdout + done.stderr)
+            self.assertIn('stopped; carry on with --resume', done.stdout)
+            self.assertEqual(done.returncode, 75)
+            # The first one keeps its result; the one that was stopped has none, so it runs again.
+            self.assertEqual([r['recipe'] for r in suite.Run(self.run_.folder).results], ['a.one'])
 
     def test_a_pass_that_needs_its_failure_is_broken_on_purpose_right_after_it(self):
         plan = self.run_.plan
@@ -376,6 +429,77 @@ class Sweep(unittest.TestCase):
             self.assertEqual(other.stat().st_mode & 0o777, 0o500)
             self.assertFalse(mine.exists())
 
+
+    def test_a_screen_reader_that_a_check_switched_on_is_off_again_even_after_a_crash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder).resolve()
+            settings, tool = folder / 'settings', folder / 'bin/gsettings'
+            settings.mkdir()
+            tool.parent.mkdir()
+            # A desktop with GNOME's settings and without Cinnamon's; its own file stands for each setting.
+            # A read-only one can't be changed, and like the real tool this one still says it went well.
+            tool.write_text('#!/bin/sh\nf="%s/$2.$3"\n[ -f "$f" ] || exit 1\n[ $1 = get ] && cat "$f" || [ ! -w "$f" ] || echo "$4" >"$f"\n'
+                            % settings)
+            tool.chmod(0o755)
+            reader, toolkit = (settings / ('org.gnome.desktop' + name) for name in ('.a11y.applications.screen-reader-enabled',
+                                                                                '.interface.toolkit-accessibility'))
+            reader.write_text('false\n')
+            toolkit.write_text('true\n')
+            (folder / 'run').mkdir()
+            (folder / 'run/run.json').write_text('{}')
+            environment = dict(os.environ, PATH='%s:%s' % (tool.parent, os.environ['PATH']))
+            with mock.patch.dict(os.environ, environment), mock.patch.multiple(
+                    suite, BASE=folder, READER_KEPT=folder / 'kept.json', clear_clipboard=lambda: None, path_units=set,
+                    desktop_environment=lambda: (environment, None)):
+                for crashes in (False, True):
+                    run = suite.Run(folder / 'run')
+                    session = run.session()
+                    session.__enter__()
+                    reader.write_text('true\n')
+                    if crashes:   # another process clears up after it
+                        suite.Run(folder / 'run').clear()
+                    session.__exit__(None, None, None)
+                    self.assertEqual([p.read_text() for p in (reader, toolkit)], ['false\n', 'true\n'])
+                    self.assertEqual(sorted(settings.iterdir()), sorted([reader, toolkit]))
+                # Something else in the clearing up fails: the next start clears up again, but the reader is off already.
+                session = run.session()
+                session.__enter__()
+                reader.write_text('true\n')
+                with mock.patch.object(suite, 'sweep', side_effect=subprocess.TimeoutExpired('wl-copy', 10)):
+                    self.assertRaises(subprocess.TimeoutExpired, session.__exit__, None, None, None)
+                self.assertEqual(reader.read_text(), 'false\n')
+                self.assertTrue((run.folder / 'current.json').exists())
+                run.clear()
+                # One setting can't be put back: the others are, and the next run knows what is left, wherever it keeps its files.
+                session = run.session()
+                session.__enter__()
+                reader.write_text('true\n')
+                toolkit.write_text('false\n')
+                reader.chmod(0o400)
+                with self.assertRaisesRegex(CouldntRun, 'screen reader: org.gnome.desktop.a11y.applications screen-reader-enabled$'):
+                    session.__exit__(None, None, None)
+                self.assertEqual([p.read_text() for p in (reader, toolkit)], ['true\n', 'true\n'])
+                reader.chmod(0o600)
+                with mock.patch.object(suite, 'BASE', folder / 'round'):
+                    with suite.Run.create({'desktop': 'x'}).session():
+                        self.assertEqual(reader.read_text(), 'false\n')
+                        reader.write_text('true\n')
+                self.assertEqual(reader.read_text(), 'false\n')
+                self.assertFalse((folder / 'kept.json').exists())
+
+    def test_the_clean_up_gives_the_desktop_back_only_when_its_run_is_gone(self):
+        gone = subprocess.Popen(['true'])
+        gone.wait()
+        alive = [os.getpid(), suite.guard.processes()[os.getpid()][0]]
+        with tempfile.TemporaryDirectory() as folder:
+            suite.nightly.save(Path(folder) / 'run.json', {'host': 'k72'})
+            for owner, error, released in ((alive, None, False), ([gone.pid, '1'], None, True), ([gone.pid, '1'], CouldntRun('x'), True)):
+                suite.nightly.save(Path(folder) / 'current.json', {'root': '/nowhere', 'units': [], 'owner': owner})
+                with (mock.patch.object(suite, 'Lock') as lock, mock.patch.object(suite, 'sweep', side_effect=error),
+                      mock.patch.object(suite, 'put_reader_back'),
+                      contextlib.nullcontext() if error is None else self.assertRaises(CouldntRun)):
+                    suite.main(['clear', folder])
+                self.assertEqual(lock.return_value.release.called, released)
 
     def test_podmans_shared_processes_are_never_stopped(self):
         """Other people's containers live in them, even when a check happened to start them."""

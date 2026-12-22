@@ -805,6 +805,7 @@ void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
     lastProgress_ = {};
     watchSeqBase_ = 0;
     haveSeen_ = lastWasArrival_ = false;
+    watchTakeover_.begin();
     arrivedMs_ = -1;
     job_->gate.origin = QPointF(rect_.topLeft());
     // Where the desktop cannot be asked where the pointer is, a pointer pulled
@@ -940,6 +941,7 @@ void ScrollCapture::resumeNow() {
     job_->gate.injector->beginPointerRun();
     watchSeqBase_ = job_->gate.seq.load();
     haveSeen_ = lastWasArrival_ = false;
+    watchTakeover_.begin();
     arrivedMs_ = -1;
     autoOn_ = true;
     // The rest and the watch are up before the gate opens: an off and an on
@@ -1210,9 +1212,10 @@ void ScrollCapture::placeRest() {
 // time. The capture's own: arriving at the rest spot, leaving it for a visit
 // it sent. The user: the pointer anywhere else on the rest once it has
 // arrived there, leaving the rest with no visit sent, on the watch once the
-// capture has moved it, or moved on any of them with nothing sent in between
-// (so a hand is seen before the first arrival too: a Hyprland guest's first
-// rest came 3.2 s into the capture, after the whole gesture).
+// capture has moved it (ScrollWatchTakeover), or moved on any of them with
+// nothing sent in between (so a hand is seen before the first arrival too: a
+// Hyprland guest's first rest came 3.2 s into the capture, after the whole
+// gesture).
 void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint64 stamp) {
     if (!job_ || state_ != State::Capturing || stopRequested_ || cancelRequested_) return;
     auto& gate = job_->gate;
@@ -1251,10 +1254,11 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
         }
         return;
     }
+    const bool onWatch = watch && watchTakeover_.taken(gate.detecting.load(), global->x(), global->y(), restTolerance);
     QString why;
     if (movedAlone) why = QStringLiteral("moved with nothing sent");
     else if (!watch && gate.detecting.load()) why = QStringLiteral("not at its rest");
-    else if (watch && seq > watchSeqBase_) why = QStringLiteral("on the watch");
+    else if (onWatch && seq > watchSeqBase_) why = QStringLiteral("on the watch");
     if (why.isEmpty()) return;
     // The gate closes first, before a line is logged, under the worker's send
     // lock: a motion is either out whole before this check or never sent.
@@ -1396,6 +1400,7 @@ void ScrollCapture::finish(std::shared_ptr<Outcome> outcome) {
     debugLog(QStringLiteral("scroll: ended %1, %2 rows, placed %3, skipped %4, recovered %5, moved by user %6 by put.gd %7, %8 wheel steps, %9 px per notch, %10 ms%11")
                  .arg(QString::fromLatin1(toString(outcome->end))).arg(st.bottom - st.top).arg(st.placed).arg(st.skipped).arg(st.recovered).arg(st.movedByUser).arg(st.movedByPutgd).arg(st.steps)
                  .arg(st.pxPerNotch, 0, 'f', 1).arg(st.elapsedMs).arg(st.lastError.empty() ? QString() : QStringLiteral(" (%1)").arg(QString::fromStdString(st.lastError))));
+    debugLog(QStringLiteral("scroll: %1 frames do not show what the image holds at their place, %2 cells of the image no frame gave").arg(st.mismatched).arg(st.filledCells));
     if (outcome->end == SessionEnd::Finished) debugLog(QStringLiteral("scroll: Done's fresh frame added %1 rows").arg(st.rowsAtDone));
     // How fast the desktop's frame source delivered: what a person's scrolling is followed at.
     debugLog(QStringLiteral("scroll: source %1 frames in %2 ms (%3 per second), slowest response %4 ms").arg(st.framesSeen).arg(st.readMs)
@@ -1682,7 +1687,7 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
                 outcome->descriptor = {{"path", job->pngPath}, {"bytes", double(bytes)}, {"sha256", QString::fromLatin1(hash.result().toHex())}, {"width", width}, {"height", int(rows)},
                     {"endReason", reason}, {"truncated", truncated}, {"appliedMaxHeight", applied},
                     {"scrolledBy", scrolledBy}, {"framesPlaced", stats.placed}, {"framesSkipped", stats.skipped}, {"endedLost", stats.endedLost}, {"reachedEnd", stats.reachedEnd},
-                    {"foundAgain", stats.foundAgain},
+                    {"foundAgain", stats.foundAgain}, {"mismatched", stats.mismatched},
                     {"stats", QJsonObject{{"steps", stats.steps}, {"pixelsPerNotch", std::round(stats.pxPerNotch * 10) / 10}, {"lowConfidenceSteps", stats.byExpectation + stats.onHint}, {"elapsedMs", double(stats.elapsedMs)},
                                           {"frames", stats.framesSeen}, {"recovered", stats.recovered}, {"pinnedRegions", stats.pinnedRegions}, {"framesPerSecond", fps},
                                           {"rowsAtDone", double(stats.rowsAtDone)}}}};

@@ -271,6 +271,13 @@ private slots:
   QTest::newRow("a phone in pairs is a phone")<<"Tel 06 12 34 56 78 | Tel 06 12 13 14 78 | Tel +33 6 12 13 14 78 | Tel 06 42 43 44 36 | Tel 06 12 13 14 08"<<all<<QStringList{"phone: 06 12 34 56 78","phone: 06 12 13 14 78","phone: +33 6 12 13 14 78","phone: 06 42 43 44 36","phone: 06 12 13 14 08"};
   QTest::newRow("year headers are no card or phone")<<"2023 2024 2025 2026"<<all<<QStringList{};
   QTest::newRow("axis ticks are no phone")<<"0 20 40 60 80 100"<<all<<QStringList{};
+  // #3028: the engine reads a digit twice.
+  QTest::newRow("a card with a digit read twice")<<"on the card 6011 00009 9013 9424. The door"<<all<<QStringList{"card: 6011 00009 9013 9424."};
+  QTest::newRow("a digit read twice in the first or the last group")<<"66011 0009 9013 9424 | 6011-0009-9013-94224"<<QStringList{"card"}<<QStringList{"card: 66011 0009 9013 9424","card: 6011-0009-9013-94224"};
+  QTest::newRow("a digit too many that is no double, or no card without it")<<"6011 00049 9013 9424 | 6011 00009 9013 9425 | 6011 0009 9013 9424 99"<<QStringList{"card"}<<QStringList{};
+  QTest::newRow("rows of round numbers and years are no card with a digit read twice")<<"2023 20244 2025 2026 | 2000 2500 3000 35000 | 3000 3100 3200 33000 | 1000 2100 4200 45000"<<QStringList{"card"}<<QStringList{};
+  QTest::newRow("a digit read twice in a card of 15 digits")<<"3782 8222463 10005"<<QStringList{"card"}<<QStringList{"card: 3782 8222463 10005"};
+  QTest::newRow("a digit read twice in a labelled card")<<"Card: 6011 00009 9013 9424"<<QStringList{"card"}<<QStringList{"card: 6011 00009 9013 9424"};
   QTest::newRow("all zeros is no card")<<"0000 0000 0000 0000"<<QStringList{"card"}<<QStringList{};
   QTest::newRow("a screenshot name is no card or phone")<<"Screenshot From 2026-11-22 14-03-57.png"<<all<<QStringList{};
   // #2076: put.gd's own capture names, as its History window and QR dialog show them, and a date with
@@ -923,6 +930,49 @@ private slots:
    QTest::newRow("a TOTP setup key under its label")<<"Can't scan it? Enter this key: | "+totp+" "+totp<<key<<QStringList{"key: "+totp+" "+totp};
    QTest::newRow("capitals with no key label stay visible")<<"Status | "+totp+" "+totp<<key<<QStringList{};
    QTest::newRow("recovery codes under their heading")<<"Recovery codes | 9f3k2-x7m1q ab4c5-dd8e2 | 4821 9034 | Download"<<key<<QStringList{"key: 9f3k2-x7m1q ab4c5-dd8e2","key: 4821 9034"};
+   // #2987: a site's sentences between the heading and the codes.
+   QTest::newRow("recovery codes after a sentence")<<"Recovery codes | Each code works once. Keep them in a safe place. | e2qz-swey 7r2p-b93p | 65kq-hsww 5k4g-6pfz | Download"<<key<<QStringList{"key: e2qz-swey 7r2p-b93p","key: 65kq-hsww 5k4g-6pfz"};
+   QTest::newRow("recovery codes after two wrapped sentences")<<"Backup codes | Use a backup code to sign in when you don't have your | phone with you. | Each code works once, so cross it out after you use | it. | 1. 9f3k2-x7m1q | 2. ab4c5-dd8e2 | 3. k7p2m-3vw9z | Print"<<key<<QStringList{"key: 9f3k2-x7m1q","key: ab4c5-dd8e2","key: k7p2m-3vw9z"};
+   QTest::newRow("recovery codes of digits after a sentence")<<"Backup codes | Keep these somewhere safe. | 1234 5678 | 9034 4821 | 7720 1946 | 3305 8812"<<key<<QStringList{"key: 1234 5678","key: 9034 4821","key: 7720 1946","key: 3305 8812"};
+   QTest::newRow("long recovery codes of digits after a sentence")<<"Recovery codes | Keep these somewhere safe. | 48213907 | 90341128 | 77201946"<<key<<QStringList{"key: 48213907","key: 90341128","key: 77201946"};
+   const auto joined=QString("57y2-xs97")+"c4jx-bpf3";
+   QTest::newRow("two recovery codes read as one word")<<"Recovery codes | Each code works once. | "+joined+" | r3gs-7zjt hszm-j87j | 4pd3-2x7m pv3c-72by"<<key<<QStringList{"key: "+joined,"key: r3gs-7zjt hszm-j87j","key: 4pd3-2x7m pv3c-72by"};
+   QTest::newRow("recovery codes under a heading with a word before it")<<"Your backup codes | Save these codes. They will not be shown again. | a1b2c3d4 e5f6a7b8 | c9d0e1f2 a3b4c5d6"<<key<<QStringList{"key: a1b2c3d4 e5f6a7b8","key: c9d0e1f2 a3b4c5d6"};
+   QTest::newRow("recovery codes right under a heading with a word before it")<<"Your backup codes | a1b2c3d4 e5f6a7b8"<<key<<QStringList{"key: a1b2c3d4 e5f6a7b8"};
+   QTest::newRow("the last recovery code after a sentence")<<"Recovery codes | One code is left. | e2qz-swey"<<key<<QStringList{"key: e2qz-swey"};
+   const auto longKey=QString("482139-903411-772019-330588")+"-120455-661032-904417-285306";
+   QTest::newRow("a long recovery key after a sentence")<<"Recovery key | Use this key to unlock the drive. | "+longKey<<key<<QStringList{"key: "+longKey};
+   // Neon on #3000.
+   const QString pair="e2qz-swey 7r2p-b93p | 65kq-hsww 5k4g-6pfz";const QStringList pairs{"key: e2qz-swey 7r2p-b93p","key: 65kq-hsww 5k4g-6pfz"};
+   QTest::newRow("a sentence that goes on with two-factor")<<"Recovery codes | Use a recovery code to sign in with | two-factor authentication. | Keep these codes in a safe place. | "+pair<<key<<pairs;
+   QTest::newRow("two-factor in the last row of a sentence")<<"Recovery codes | Use a recovery code to sign in with | two-factor authentication. | "+pair<<key<<pairs;
+   QTest::newRow("a sentence that wraps after four words")<<"Recovery codes | Save these backup codes | in a safe place. | "+pair<<key<<pairs;
+   QTest::newRow("a short sentence without its full stop")<<"Recovery codes | Each code works once | "+pair<<key<<pairs;
+   QTest::newRow("half of the recovery codes read as one word each")<<"Recovery codes | Each code works once. | "+joined+" | r3gs-7zjthszm-j87j | 4pd3-2x7m pv3c-72by"<<key<<QStringList{"key: "+joined,"key: r3gs-7zjthszm-j87j","key: 4pd3-2x7m pv3c-72by"};
+   QTest::newRow("a pair of digits read as one word")<<"Backup codes | Keep these somewhere safe. | 1234 5678 | 9034 4821 | 77201946 | 3305 8812"<<key<<QStringList{"key: 1234 5678","key: 9034 4821","key: 77201946","key: 3305 8812"};
+   QTest::newRow("a long recovery key right under its heading")<<"Your recovery key | "+longKey<<key<<QStringList{"key: "+longKey};
+   for(const auto* text:{"Use one of these codes when you cannot receive | SMS.","Use one of these codes to sign in without | 2FA."})
+    QTest::newRow(text)<<QString("Recovery codes | ")+text+" | "+pair<<key<<pairs;
+   for(const auto* text:{"Jeder Code gilt für eine | Anmeldung.","Bewahren Sie diese Codes | an einem sicheren Ort auf."})
+    QTest::newRow(text)<<QString("Wiederherstellungscodes | ")+QString::fromUtf8(text)+" | "+pair<<key<<pairs;
+   QTest::newRow("most pairs of digits read as one word")<<"Backup codes | Keep these somewhere safe. | 1234 5678 | 90344821 | 77201946 | 3305 8812 | 61920485 | 44018293"<<key<<QStringList{"key: 1234 5678","key: 90344821","key: 77201946","key: 3305 8812","key: 61920485","key: 44018293"};
+   for(const auto* text:{"Two-step verification","Third-party apps","Order number Date Total"})
+    QTest::newRow(text)<<QString("Recovery codes | You have used all of your codes. | ")+text+" | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
+   // A code of small letters alone beside a word.
+   const QString plainCode="abcd-"+QString("efgh");
+   QTest::newRow("recovery codes with their state after a sentence")<<"Recovery codes | Each code works once | "+plainCode+" Unused | e2qz-swey Unused | 7r2p-b93p Unused | 65kq-hsww Unused"<<key<<QStringList{"key: "+plainCode,"key: e2qz-swey","key: 7r2p-b93p","key: 65kq-hsww"};
+   QTest::newRow("numbered recovery codes with their state")<<"Here are your new recovery codes | 1. "+plainCode+" unused | 2. e2qz-swey unused | 3. 7r2p-b93p unused"<<key<<QStringList{"key: "+plainCode,"key: e2qz-swey","key: 7r2p-b93p"};
+   QTest::newRow("recovery codes under a heading with 2FA before it")<<"Your 2FA backup codes | e2qz-swey 7r2p-b93p"<<key<<QStringList{"key: e2qz-swey 7r2p-b93p"};
+   QTest::newRow("a button and a table after a recovery sentence")<<"Recovery codes | You have not generated any recovery codes yet | Enable | Hardware inventory | Part Number | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
+   QTest::newRow("a command after a recovery sentence")<<"Recovery codes | Run the command below to rotate them. | sudo putgd-admin-rotate-backup-codes"<<key<<QStringList{};
+   // What only stands further down is no code.
+   QTest::newRow("a number and an order number after a recovery sentence")<<"Recovery codes | You have used all of your codes. | 48213907 | INV-2026"<<key<<QStringList{};
+   QTest::newRow("numbers of a table after a recovery heading")<<"Recovery codes | You have used all of your codes. | Part Number | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
+   QTest::newRow("years after a recovery sentence")<<"Recovery codes | You have used all of your codes. | 2024 1200 | 2025 1400 | 2026 1550 | 2027 1700"<<key<<QStringList{};
+   QTest::newRow("numbers right after a recovery sentence")<<"Recovery codes | You have used three of your codes this year. | 4821 1200 | 9034 1400"<<key<<QStringList{};
+   QTest::newRow("amounts of different lengths after a recovery sentence")<<"Recovery codes | You have used all of your codes. | 120450 | 7200123 | 98114502 | 155099881"<<key<<QStringList{};
+   QTest::newRow("words with a dash after a recovery sentence")<<"Recovery codes | They are the last way into your account. | well-known high-tech | read-only long-term | full-time part-time"<<key<<QStringList{};
+   QTest::newRow("codes far below a recovery heading")<<"Recovery codes | Keep these somewhere safe. | They work once each. | Ask for new ones here. | We never send them by mail. | Nobody else should see them. | Write to us for help. | Part numbers follow below. | e2qz-swey 7r2p-b93p | 65kq-hsww 5k4g-6pfz"<<key<<QStringList{};
    QTest::newRow("prose after a recovery heading stays visible")<<"Recovery codes | Store them somewhere safe."<<key<<QStringList{};
    QStringList seed,expected;const QStringList phrase{"abandon","ability","able","about","above","absent","absorb","abstract","absurd","abuse","access","accident"};
    for(int i=0;i<phrase.size();++i){seed<<QString::number(i+1)+". "+phrase.at(i);expected<<"key: "+QString::number(i+1)+". "+phrase.at(i);if(i%3==2&&i+1<phrase.size())seed<<"|";}
@@ -1283,6 +1333,19 @@ private slots:
   QFETCH(QString,page);QFETCH(QStringList,categories);QFETCH(QStringList,expected);
   QCOMPARE(found(words(page),categories),expected);
  }
+ // Neon on #3000: a number in a short sentence. The row right under the heading is covered as well, as a label's value is (#2994).
+ void recoveryCodesAfterASentenceWithANumber() {
+  for(const auto* text:{"Keep these 10 codes | in a safe place.","Use a 2FA code | if you lose your phone.","You have 8 unused | recovery codes left."})
+   QCOMPARE(found(words(QString("Recovery codes | ")+text+" | e2qz-swey 7r2p-b93p | 65kq-hsww 5k4g-6pfz"),QStringList{"key"}).mid(1),(QStringList{"key: e2qz-swey 7r2p-b93p","key: 65kq-hsww 5k4g-6pfz"}));
+ }
+ // Neon on #3000: a table's head has wide gaps between its columns, a sentence has none.
+ void aTableAfterARecoverySentence() {
+  auto out=words("Recovery codes | You have used all of your codes.");int line=out.last().line;
+  const auto row=[&](const QList<QPair<QString,int>>& row){++line;for(const auto& [text,x]:row)out.append({text,QRect(x,line*30,int(text.size())*8,20),90,line});};
+  row({{"Part",0},{"number",40},{"Serial",176},{"number",232}});
+  for(const auto* text:{"SKU-4821","SKU-9034","SKU-7720"})row({{text,0},{"Adapter",176}});
+  QCOMPARE(found(out,QStringList{"key"}),QStringList{});
+ }
  // #1941: a value a column away from its label, in a form's or router's row, and a value under its label
  // (a password manager's field). A tiled window's word beside a label is not its value.
  void labelledValuesBesideAndBelow() {
@@ -1299,6 +1362,16 @@ private slots:
   // Not a value a column away or far below.
   field.last().rect.translate(400,0);QCOMPARE(found(field,QStringList{"key"}),QStringList{});
   auto far=placed({{"Password",28}},0)+placed({{strong,38}},4);QCOMPARE(found(far,QStringList{"key"}),QStringList{});
+  // #2987: recovery codes below a sentence, but not a list that starts much further down.
+  const auto codes=[&](int line){return placed({{"Recovery",28},{"codes",100}},0)+placed({{"Each",28},{"code",68},{"works",108},{"once.",156}},1)
+    +placed({{"ABCD-1234",28},{"EFGH-5678",120}},line)+placed({{"JKLM-9012",28},{"NPQR-3456",120}},line+1);};
+  QCOMPARE(found(codes(2),QStringList{"key"}),(QStringList{"key: ABCD-1234 EFGH-5678","key: JKLM-9012 NPQR-3456"}));
+  QCOMPARE(found(codes(8),QStringList{"key"}),QStringList{});
+  // Neon on #3000: a path before the heading does not widen its column to a list at the window's left.
+  const auto path=placed({{"Settings",20},{"/",92},{"Security",108},{"/",180},{"Recovery",196},{"codes",268}},0);
+  QCOMPARE(found(path+placed({{"Billing",20},{"history",84},{"9f3k2-x7m1q",196}},1),QStringList{"key"}),QStringList{"key: 9f3k2-x7m1q"});
+  const auto dashes=placed({{"Settings",20},{"-",92},{"Security",108},{"-",180},{"Recovery",196},{"codes",268}},0);
+  QCOMPARE(found(dashes+placed({{"Profile",108},{"Keys",164},{"9f3k2-x7m1q",212}},1),QStringList{"key"}),QStringList{"key: 9f3k2-x7m1q"});
   // A translated label above its value (Sol on #1952).
   QCOMPARE(found(placed({{QString::fromUtf8("Hasło:"),28}},0)+placed({{strong,38}},1),QStringList{"key"}),QStringList{"key: "+strong});
   QCOMPARE(found(placed({{QString::fromUtf8("Mật"),28},{QString::fromUtf8("khẩu"),64}},0)+placed({{strong,38}},1),QStringList{"key"}),QStringList{"key: "+strong});
@@ -1414,6 +1487,11 @@ private slots:
   QCOMPARE(found(row({{"12",60},{"4111",8},{"1111",8},{"1111",8},{"1111",8}}),QStringList{"card"}),QStringList{"card: 4111 1111 1111 1111"});
   // A card with one wider gap (a box a little off) is still a card (Sol on #1957).
   QCOMPARE(found(row({{"4111",8},{"1111",24},{"1111",8},{"1111",8}}),QStringList{"card"}),QStringList{"card: 4111 1111 1111 1111"});
+  // #3028: so is one with a digit read twice, but not the cells of a table.
+  QCOMPARE(found(row({{"6011",40},{"00009",40},{"9013",40},{"9424",8}}),QStringList{"card"}),QStringList{"card: 6011 00009 9013 9424"});
+  QCOMPARE(found(row({{"6011",8},{"00009",24},{"9013",8},{"9424",8}}),QStringList{"card"}),QStringList{"card: 6011 00009 9013 9424"});
+  QCOMPARE(found(row({{"6011",8},{"00009",120},{"9013",8},{"9424",8}}),QStringList{"card"}),QStringList{});
+  QCOMPARE(found(row({{"3000",40},{"3100",40},{"3200",40},{"33000",8}}),QStringList{"card"}),QStringList{});
   // The values of a free row sit in columns under free's header, each an unbroken count; the same row
   // without the header is a pane beside a phone column (Sol on #1957), and its numbers stay phones.
   {auto mem=row({{"Mem:",40},{"16303428",40},{"8123456",40},{"1234567",8}});
@@ -1679,8 +1757,12 @@ private slots:
  // #2957: small type can read a letter of a secret's name as a capital.
  void aStrayCapitalInASecretsName_data() {
   QTest::addColumn<QString>("name");QTest::addColumn<bool>("secret");
-  for(const auto* name:{"wifi_pasSword","wifi_password","DB_PASsWORD","PaSsword","clientSeCret","client_seCret","api_kEy","aPi_key","authToKen","API_T0KEN","db_passw0rd","pa55word","apiKey","clientSecret","dbPassword","DBPassword","wifiPasSwordOld"})QTest::newRow(name)<<QString(name)<<true;
-  for(const auto* name:{"password_lenGth","passwordLength","T0KEN_TTL","t0ken_count","b0ken","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld"})QTest::newRow(name)<<QString(name)<<false;
+  for(const auto* name:{"wifi_pasSword","wifi_password","DB_PASsWORD","PaSsword","clientSeCret","client_seCret","api_kEy","aPi_key","authToKen","API_T0KEN","db_passw0rd","pa55word","apiKey","clientSecret","dbPassword","DBPassword","wifiPasSwordOld","AP1_KEY","APl_KEY","ap1_key","Ap1Key","apl-key","PR1VATE_KEY","W1FI_KEY","NETW0RK_KEY","MA5TER_KEY","credent1als","api_ key","api _key","pr1vate_ key"})QTest::newRow(name)<<QString(name)<<true;
+  for(const auto* name:{"password_lenGth","passwordLength","T0KEN_TTL","t0ken_count","b0ken","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld","PUBL1C_KEY","PUBLlC_KEY","public_ key","public _key","key5","sort_ key","apple_key","MAP1_KEY","APl_KEY_FlLE","AP1_KEY_TT1","AP1_KEY_PREF1X","AP1_KEY_EXP1RY","APl_KEY_VERSlON","api key_count"})QTest::newRow(name)<<QString(name)<<false;
+  for(const QString name:{"REC0VERY","APP_5ETUP","APP_5DK"})QTest::newRow(qPrintable(name))<<name+"_KEY"<<true;
+  QTest::newRow("a one and a D")<<QString("API")+"_KEY_1D"<<true;
+  QTest::newRow("publishable")<<QString("PUBL1SHABLE_")+"AP1_KEY"<<false;
+  for(const QString last:{"ROTAT1ON","P1ACEHOLDER","1EN","A1G","H0ST","M0DE","U5ERNAME","DAY5","5TRENGTH"})QTest::newRow(qPrintable(last))<<"AP1_KEY_"+last<<false;
  }
  void aStrayCapitalInASecretsName() {
   QFETCH(QString,name);QFETCH(bool,secret);
@@ -1688,6 +1770,27 @@ private slots:
   const auto result=found(candidates,QStringList{"key"});
   QCOMPARE(!result.isEmpty(),secret);
   if(secret)QVERIFY2(result.first().contains("hK7mQ2xR9v"),qPrintable(result.first()));
+ }
+ // #2991: a secret's name read in two at its underscore, a split's gap (3 px) or a word space (8 px) apart.
+ void aSecretsNameReadInTwo_data() {
+  QTest::addColumn<QString>("left");QTest::addColumn<QString>("right");QTest::addColumn<int>("gap");QTest::addColumn<bool>("secret");
+  for(const auto& [left,right]:{std::pair{"api_","key="},{"api","_key="},{"ap1_","key="},{"pr1vate_","key:"},{"+api_","key="},{"“api_","key="}})QTest::addRow("%s %s",left,right)<<QString(left)<<QString(right)<<3<<true;
+  for(const auto& [left,right]:{std::pair{"public_","key="},{"sort_","key="},{"api","key_count="}})QTest::addRow("%s %s",left,right)<<QString(left)<<QString(right)<<3<<false;
+  for(const auto& [left,right]:{std::pair{"private","_key="},{"-api","+_key="}})QTest::addRow("%s and %s",left,right)<<QString(left)<<QString(right)<<8<<false;
+  QTest::newRow("a diff's next line")<<"api_"<<"+key="<<3<<false;
+  QTest::newRow("a quoted name beside a word")<<"account"<<"\"_key\":"<<3<<false;
+ }
+ void aSecretsNameReadInTwo() {
+  QFETCH(QString,left);QFETCH(QString,right);QFETCH(int,gap);QFETCH(bool,secret);
+  const auto value=right+"hK7mQ2xR9v";
+  const auto row=[&](QPoint at){return QList<RecognizedWord>{{left,QRect(100,0,int(left.size())*8,20),90,0},{value,QRect(at,QSize(int(value.size())*8,20)),90,0}};};
+  const QPoint beside(100+int(left.size())*8+gap,0);
+  QCOMPARE(found(row(beside),QStringList{"key"}).join(' ').contains("hK7mQ2xR9v"),secret);
+  // On another row, read as the same line beside the taller text of another window, it is a name of its own.
+  for(const QPoint at:{QPoint(0,14),beside+QPoint(0,14)}){
+   auto rows=row(at);rows.append({"Draft",QRect(600,0,120,40),90,0});
+   QVERIFY(!found(rows,QStringList{"key"}).join(' ').contains("hK7mQ2xR9v"));
+  }
  }
  // #2955: beside the taller text of another window, two rows of a log can be read as one line. The next row's status then
  // stands between a status and its size (boxes from a Mint desktop picture).
@@ -1705,6 +1808,72 @@ private slots:
   const auto page=[](int gap){return QList<RecognizedWord>{{"\"GET",QRect(0,0,32,20),90,0},{"/a",QRect(40,0,16,20),90,0},{"HTTP/1.1\"",QRect(64,0,72,20),90,0},{"202",QRect(136+gap,0,24,20),90,0},{"5550143",QRect(168+gap,0,56,20),90,0}};};
   QCOMPARE(found(page(8),QStringList{"phone"}),QStringList{});
   QCOMPARE(found(page(300),QStringList{"phone"}),QStringList{"phone: 202 5550143"});
+ }
+ // #2921: an address in small type whose domain was read in pieces. "~" stands for a gap of 3 px in a line 20 px high,
+ // a space for one of 8 px.
+ void aDomainReadInPieces_data() {
+  QTest::addColumn<QString>("line");QTest::addColumn<QStringList>("expected");
+  QTest::newRow("two pieces")<<"to nadia@examp~le.org today"<<QStringList{"email: nadia@examp le.org"};
+  QTest::newRow("four pieces")<<"ashgrove@nor~thmail.~examp~le"<<QStringList{"email: ashgrove@nor thmail. examp le"};
+  QTest::newRow("a hyphen of its own")<<"nadia@maple~-~post.com"<<QStringList{"email: nadia@maple - post.com"};
+  QTest::newRow("pieces after a bare @")<<"jonas@~ex~ample.net,"<<QStringList{"email: jonas@ ex ample.net,"};
+  QTest::newRow("an ending in two pieces")<<"wren@tidewa~ter.co~.uk"<<QStringList{"email: wren@tidewa ter.co .uk"};
+  QTest::newRow("an ending that lost its last letter")<<"wren@maple-pos~t.co~m."<<QStringList{"email: wren@maple-pos t.co m."};
+  QTest::newRow("the next word stays out")<<"nadia@examp~le.org~kai.net"<<QStringList{"email: nadia@examp le.org"};
+  QTest::newRow("a whole address stops there")<<"ada@example.org~kai.net"<<QStringList{"email: ada@example.org"};
+  // Neon on #3003.
+  QTest::newRow("a whole address with another ending")<<"support@put.gd~studio.dev"<<QStringList{"email: support@put.gd"};
+  QTest::newRow("a dot put back too early")<<"alice@acmecom~pany.com"<<QStringList{"email: alice@acmecom pany.com"};
+  QTest::newRow("an ending that lost its last letter in two pieces")<<"wren@maple-post.co~m."<<QStringList{"email: wren@maple-post.co m."};
+  QTest::newRow("a country after a dot")<<"wren@tidewa~ter.co.~uk"<<QStringList{"email: wren@tidewa ter.co. uk"};
+  QTest::newRow("capitals")<<"WREN@MAPLE-POS~T.CO~M."<<QStringList{"email: WREN@MAPLE-POS T.CO M."};
+  QTest::newRow("a country in capitals")<<"WREN@TIDEWA~TER.CO.~UK"<<QStringList{"email: WREN@TIDEWA TER.CO. UK"};
+  QTest::newRow("a country's dot of its own")<<"wren@tidewa~ter.~co.~uk"<<QStringList{"email: wren@tidewa ter. co. uk"};
+  QTest::newRow("a piece with a capital")<<"nadia@my~Dev~s.io"<<QStringList{"email: nadia@my Dev s.io"};
+  for(const auto* line:{"nadia@harb~or.in~fo","nadia@harb~or.in~valid","nadia@harb~or.cl~oud","nadia@harb~or.si~te","nadia@north~ern~-post.com","nadia@north~ern~-post.in~fo"})
+   QTest::newRow(line)<<QString(line)<<QStringList{"email: "+QString(line).replace('~',' ')};
+  QTest::newRow("a piece cut at its hyphen")<<"nadia@map~le-~post.com"<<QStringList{"email: nadia@map le- post.com"};
+  for(const auto* line:{"use~deploy@planet~for~go.dev","use~deploy@planet~for~x.com","use~deploy@planet~v1.2~studio.dev","see~deploy@planet~e.g.~studio.dev","copy~deploy@planet~for~.env.example","grep~mei@laptop~for~.pl","ask~mei@laptop~first.~At~noon",
+    "ask~mei@laptop~first.~IT~works","ask~dev@box~first.~EU~rules","ask~mei@laptop~first.~it~works","see~deploy@planet~e.g.~in~docs","see~deploy@planet~e.g.~go.dev","use~deploy@planet~v1.2.~studio.dev","use~deploy@planet~v1.2~go.dev"})
+   QTest::newRow(line)<<QString(line)<<QStringList{};
+  QTest::newRow("a real space")<<"mei@laptop studio.dev"<<QStringList{};
+  QTest::newRow("a host before ordinary words")<<"ask~mei@laptop~about~it."<<QStringList{};
+  QTest::newRow("a mention")<<"ping~@milo~then~see~example.com"<<QStringList{};
+  QTest::newRow("a host, a word and a domain")<<"use~deploy@planet~for~studio.dev"<<QStringList{};
+  QTest::newRow("a host, a word and a domain in pieces")<<"use~deploy@planet~for~studio.~dev"<<QStringList{};
+  QTest::newRow("a host in pieces, a word and a domain")<<"move~noor@~macbook~to~harbor.invalid"<<QStringList{};
+  QTest::newRow("a version, a sentence's end and a domain")<<"run~react@next~first.~studio.dev"<<QStringList{};
+ }
+ void aDomainReadInPieces() {
+  QFETCH(QString,line);QFETCH(QStringList,expected);
+  QList<RecognizedWord> row;int x=20;QString word;
+  const auto put=[&](int gap){row.append({word,QRect(x,0,int(word.size())*8,20),90,0});x+=int(word.size())*8+gap;word.clear();};
+  for(const auto c:std::as_const(line)){if(c=='~')put(3);else if(c==' ')put(8);else word+=c;}
+  put(0);
+  QCOMPARE(found(row,QStringList{"email"}),expected);
+ }
+ // #3002: a short word after a host, with the sentence going on, is no country's ending that lost its dot.
+ void aHostBeforeAShortWord() {
+  for(const auto* line:{"ask mei@thinkpad to restart it","eslint@canary is broken","ASK MEI@THINKPAD TO RESTART IT","run react@next in the shop","is kai@nas on or off","run vite@latest test again","RUN VITE@LATEST TEST AGAIN","mei@laptop at @milo","mei@laptop at 14:00"})
+   QVERIFY2(found(words(line),QStringList{"email"}).isEmpty(),line);
+  // At the end of a line, in a column or before a mark it can be one, and "com" is no word.
+  for(const auto* line:{"write to luca@posta it","luca@posta it ~~~~ Hello there","write to luca@posta it | today","luca@posta it - Rossi","ada@example com said so","ada@example uk said so","hans@firma de bitte"})
+   QCOMPARE(found(words(line),QStringList{"email"}).size(),1);
+  // A lost dot's gap of 2 px before a gap of 14 px, then before one of 8 px, which is too close to a sentence's.
+  auto close=words("luca@posta it said");close[1].rect.translate(-6,0);
+  QCOMPARE(found(close,QStringList{"email"}),QStringList{"email: luca@posta it"});
+  close[2].rect.translate(-6,0);
+  QVERIFY(found(close,QStringList{"email"}).isEmpty());
+  // The height counts from the word with the "@": the boxes of small letters are lower.
+  const QList<RecognizedWord> low{{"kai@nas",QRect(24,0,56,14),90,0},{"on",QRect(84,5,16,8),90,0},{"or",QRect(107,5,14,8),90,0}};
+  QVERIFY(found(low,QStringList{"email"}).isEmpty());
+ }
+ // Two rows of a window can share a line; a dash between words stands further off than a hyphen.
+ void aHostAndADomainInTwoRowsOrAtADash() {
+  const QList<RecognizedWord> rows{{"deploy@planet",QRect(20,0,104,20),90,0},{"studio.dev",QRect(40,26,80,20),90,0}};
+  QCOMPARE(found(rows,QStringList{"email"}),QStringList{});
+  const QList<RecognizedWord> dash{{"deploy@planet",QRect(20,0,104,20),90,0},{"-",QRect(128,0,8,20),90,0},{"studio.dev",QRect(140,0,80,20),90,0}};
+  QCOMPARE(found(dash,QStringList{"email"}),QStringList{});
  }
  // #2954: an address in small type that lost its last dot, or whose "@" was read as "(@".
  void anAddressWithoutItsLastDot_data() {
@@ -1972,6 +2141,71 @@ private slots:
   const auto split=quickRedact::markBoxes(edge,{"key",{0,1}},QRect(0,0,200,80),high);
   QCOMPARE(split.size(),2);
   QVERIFY(split.at(1).mark.right()>=115);
+ }
+ // #2988: small type can be read with a space for an underscore. The ink between the words decides.
+ void anUnderscoreReadAsASpace_data() {
+  QTest::addColumn<QString>("ink");QTest::addColumn<bool>("dark");QTest::addColumn<bool>("covered");
+  for(const bool dark:{false,true})for(const auto& [ink,covered]:{std::pair{"underscore",true},{"underscore above a spelling line",true},{"underscore in a link after a picture",true},{"underscore between tails",true},{"nothing",false},{"spelling line",false},{"link's underline",false},
+   {"underline broken at a tail",false},{"border",false},{"letters' feet",false},{"stroke below a letter",false},{"red stroke",false},{"hyphen",false},{"dashed border",false},{"next line",false}})
+   QTest::newRow(qPrintable(QString(ink)+(dark?" on dark":"")))<<QString(ink)<<dark<<covered;
+ }
+ void anUnderscoreReadAsASpace() {
+  QFETCH(QString,ink);QFETCH(bool,dark);QFETCH(bool,covered);
+  QImage image(320,90,QImage::Format_RGB32);image.fill(dark?qRgb(30,30,34):qRgb(255,255,255));
+  const auto text=ink=="underscore in a link after a picture"?(dark?QColor(88,166,255):QColor(26,115,232)):dark?QColor(222,222,222):QColor(30,30,30),red=QColor(230,40,40);
+  QPainter p(&image);
+  // Letters of six pixels, two strokes each, whose feet stand on row 45.
+  for(const auto& [from,to]:{std::pair{20,59},{72,240}})for(int x=from;x+5<=to;x+=8){p.fillRect(x,36,2,10,text);p.fillRect(x+4,36,2,10,text);p.fillRect(x,44,6,2,text);}
+  // An editor's dotted line, also through the gap.
+  if(ink.contains("spelling"))for(int x=20;x<240;x+=4)p.fillRect(x,49,1,2,red);
+  if(ink.startsWith("underscore"))p.fillRect(61,47,9,1,text);
+  if(ink=="underscore between tails")for(const int x:{30,46,76,92,108})p.fillRect(x,46,5,3,text);
+  if(ink=="underscore in a link after a picture")p.fillRect(0,25,19,21,red);
+  if(ink=="hyphen")p.fillRect(62,42,7,1,text);
+  if(ink=="dashed border")for(int x=5;x<320;x+=14)p.fillRect(x,48,9,1,text);
+  // The next line's "T", under the gap.
+  if(ink=="next line"){p.fillRect(62,51,8,1,text);p.fillRect(65,51,2,10,text);}
+  if(ink=="link's underline")p.fillRect(20,47,221,1,text);
+  if(ink=="underline broken at a tail"){p.fillRect(20,47,36,1,text);p.fillRect(61,47,9,1,text);p.fillRect(74,47,166,1,text);}
+  if(ink=="border")p.fillRect(0,48,320,1,text);
+  if(ink=="letters' feet")p.fillRect(61,45,9,1,text);
+  if(ink=="stroke below a letter"){p.fillRect(63,38,5,6,text);p.fillRect(61,47,9,1,text);}
+  if(ink=="red stroke")p.fillRect(61,47,9,1,red);
+  p.end();
+  const QList<RecognizedWord> row{{"ansel",QRect(20,30,40,20),90,0},{"thistledown@mail.example",QRect(72,30,169,20),90,0}};
+  const auto left=quickRedact::markBoxes(row,{"email",{1}},image.rect(),image).first().mark.left();
+  QCOMPARE(left<=20,covered);
+  // Words that a picture's top edge cuts off have no feet to look below.
+  auto cut=row;for(auto& word:cut)word.rect.translate(0,-48);
+  QVERIFY(!quickRedact::markBoxes(cut,{"email",{1}},image.rect(),image).isEmpty());
+  // Boxes that end at the letters' feet, and the next line's "T" as low as a stroke may stand.
+  if(ink=="nothing"){
+   auto tight=row;for(auto& word:tight)word.rect.setHeight(16);
+   for(const int y:{49,48}){auto next=image;{QPainter t(&next);t.fillRect(62,y,8,2,text);t.fillRect(65,y,2,10,text);}
+    QVERIFY(quickRedact::markBoxes(tight,{"email",{1}},next.rect(),next).first().mark.left()>55);}
+  }
+  // The same words on a bar that ends right below them, on a page in the text's color.
+  if(ink=="underscore"){
+   auto tight=row;for(auto& word:tight)word.rect.setHeight(16);
+   for(const int end:{48,49,50}){auto bar=image;{QPainter t(&bar);t.fillRect(0,end,320,42,text);for(const int x:{20,72})t.fillRect(x,36,38,2,text);}
+    QVERIFY(quickRedact::markBoxes(tight,{"email",{1}},bar.rect(),bar).first().mark.left()<=20);}
+  }
+  // Only an address holds one, and only a word that can be its first part joins.
+  QVERIFY(quickRedact::markBoxes(row,{"key",{1}},image.rect(),image).first().mark.left()>55);
+  auto label=row;label.first().text="email:";
+  QVERIFY(quickRedact::markBoxes(label,{"email",{1}},image.rect(),image).first().mark.left()>55);
+ }
+ void anUnderscoreAtTheSplit() {
+  const QList<RecognizedWord> row{{"to",QRect(0,0,16,20),90,0},{"agnes",QRect(24,0,40,20),90,0},{"_moreau@harborpost.example",QRect(67,0,208,20),90,0}};
+  QCOMPARE(found(row,QStringList{"email"}),QStringList{"email: agnes _moreau@harborpost.example"});
+  const QList<RecognizedWord> ends{{"agnes_",QRect(24,0,48,20),90,0},{"moreau@harborpost.example",QRect(75,0,200,20),90,0}};
+  QCOMPARE(found(ends,QStringList{"email"}),QStringList{"email: agnes_ moreau@harborpost.example"});
+  // A word space away it is a word of its own.
+  auto apart=row;apart.last().rect.translate(5,0);
+  QVERIFY(!found(apart,QStringList{"email"}).join(' ').contains("agnes"));
+  // A blank to fill in before an address.
+  const QList<RecognizedWord> form{{"Email",QRect(0,0,40,20),90,0},{"___",QRect(43,0,24,20),90,0},{"agnes@harborpost.example",QRect(70,0,192,20),90,0}};
+  QCOMPARE(found(form,QStringList{"email"}),QStringList{"email: agnes@harborpost.example"});
  }
  // #1854, as putgd-ocr read "write to jane.doe@example.com before" in Red Hat
  // Display at 10 px on a dark panel: the dot was dropped and "jane" and

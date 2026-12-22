@@ -105,7 +105,7 @@ finished (by `scroll.stop` too), whole as far as it was scrolled; `lost_track`, 
 `top_not_reached` are partial (`truncated`). While it runs, `activity`, `driver` and `pausedBy` say what
 the bar says; a user who moves the mouse pauses auto-scroll (`pausedBy: pointer`) and
 `scroll.autoScroll {on: true}` goes on.
-Read `foundAgain` and `note` too: a place found again while the user scrolled may leave missing rows. History carries the note; `scroll_found_again` asks to check the image when there is no other warning.
+Read `foundAgain` and `note` too: a place found again while the user scrolled may leave missing rows. History carries the note; `scroll_found_again` asks to check the image when there is no other warning. Read `mismatched` as well: above 0, the image did not show what the page showed at the same place, so compare it with the page before you rely on it.
 The tool and method forms are in [CLI](cli.md#scrolling-capture) and [MCP](mcp.md#tools-and-effects).
 It sends real wheel events to a live desktop, so run it only at a window you opened for the test, with
 the pointer and keyboard left alone, and never on a physical desktop without its lease.

@@ -842,7 +842,7 @@ NIGHTLY_IMAGE_EXTENSION
             (out/'appimage-gnome-extension.json').write_text(lab.guest_session(run, extension))
         from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
         from tools.lab.guest_reboot import reboot
-        if row['desktop'] == 'fedora-gnome-wayland':
+        if row['desktop'] == 'fedora-gnome-wayland' and package != 'installed':
             # The Shell loads a newly installed extension only when it starts: the reboot below.
             install_tray_host(run, out)
         (out/'witness.txt').write_text(stage(run, Path(__file__).parent/'surface_driver/compositor/gnome-witness'))

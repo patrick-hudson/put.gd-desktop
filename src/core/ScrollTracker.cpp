@@ -956,6 +956,10 @@ constexpr double kStillMargin = 0.01;
 // A frame that repeats itself within this share of bands of how well the
 // pair matches cannot be placed by the pair after skipped frames.
 constexpr double kRepeatMargin = 0.05;
+// Below a weak pick's own agreement, both on the tiles that moved with it: the
+// repeats of a look-alike nearly all lie within 0.14 of it, those of true
+// places on real pages 0.35 or more below.
+constexpr double kLookAlikeMargin = 0.14;
 // A movement whose candidate agrees in kWholeCells of its cells and bands,
 // and the whole overlap in kWholeShare, leaving at most half the disagreement
 // that standing still leaves, is the page's though it covers too little to be
@@ -966,6 +970,11 @@ constexpr double kWholeShare = 0.90;
 constexpr int kWalk = 32;
 // Offsets closer than this are the same place.
 constexpr int kSamePlaceRows = 8;
+// Milliseconds between two placed frames compared with the image.
+constexpr int kCompareEveryMs = 200;
+// Milliseconds a cell looks the same before it counts as at rest: longer than
+// a film shows one picture.
+constexpr uint32_t kRestMs = 250;
 int sliverRows(const TrackerOptions& o, int h) {
   return std::max(o.minOverlapRows, int(std::ceil(o.minOverlapFraction * h)));
 }
@@ -1582,6 +1591,7 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
   //    layer that holds the most columns; ties go to the larger area.
   std::vector<int> held(size_t(layers), 0);
   std::vector<double> area(static_cast<size_t>(layers), 0.0), extent(static_cast<size_t>(layers));
+  std::vector<uint8_t> spans(size_t(layers) * size_t(B), 0);  // per layer and column: over a quarter of its height
   for (int i : ok) area[size_t(layerOf[size_t(i)])] = std::max(area[size_t(layerOf[size_t(i)])], cands[size_t(i)].area);
   for (int k = 0; k < B; ++k) {
     std::fill(extent.begin(), extent.end(), 0.0);
@@ -1612,6 +1622,7 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       double& e = extent[size_t(layerOf[size_t(i)])];
       e = std::max(e, share >= 0.25 ? share : 0.0);
     }
+    for (int l = 0; l < layers; ++l) spans[size_t(l) * size_t(B) + size_t(k)] = extent[size_t(l)] > 0;
     const double most = *std::max_element(extent.begin(), extent.end());
     if (most > 0)
       for (int l = 0; l < layers; ++l) held[size_t(l)] += extent[size_t(l)] >= most;
@@ -1641,6 +1652,47 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
       ++count;
     }
     if (count == 1 && !columnsNear) page = consistent;
+  }
+  // Something that sticks stops short of the page's step in the frame in which
+  // it reaches its place. So a layer that moved further the same way is the
+  // page, where it is the wider one and the layer taken does not span most of
+  // its columns too (a header is in them, but only a little of their height;
+  // a page around or beside an inner box spans them). A header and side bars
+  // run the whole height, so they can hold more columns than an article with
+  // a blank stretch, and their step may lie nearer to the last one (MDN: 11
+  // columns against 10, #2819).
+  if (layers > 1) {
+    const auto top = [&](int l) {
+      int t = -1;
+      for (int i : ok)
+        if (layerOf[size_t(i)] == l && (t < 0 || cands[size_t(i)].cells > cands[size_t(t)].cells)) t = i;
+      return t;
+    };
+    const auto movedTiles = [&](const Candidate& c, int k) {
+      int n = 0;
+      for (size_t t = size_t(k); t < c.moving.size(); t += size_t(B)) n += c.moving[t] == 1;
+      return n;
+    };
+    const Candidate& taken = cands[size_t(top(page))];
+    int further = -1;
+    for (int l = 0; l < layers; ++l) {
+      // Content that repeats fits at several offsets: all must be further.
+      if (l == page || taken.d == 0 || std::any_of(ok.begin(), ok.end(), [&](int i) {
+            const int d = cands[size_t(i)].d;
+            return layerOf[size_t(i)] == l && ((d > 0) != (taken.d > 0) || std::abs(d) <= std::abs(taken.d));
+          }))
+        continue;
+      const Candidate& c = cands[size_t(top(l))];
+      int wider = 0, columns = 0, shared = 0;
+      for (int k = 0; k < B; ++k) {
+        const int moved = movedTiles(c, k), takenMoved = movedTiles(taken, k);
+        wider += (moved > takenMoved) - (takenMoved > moved);
+        columns += moved > 1;
+        shared += moved > 1 && spans[size_t(page) * size_t(B) + size_t(k)];
+      }
+      if (wider > 0 && 2 * shared < columns && (further < 0 || area[size_t(l)] > area[size_t(further)])) further = l;
+    }
+    if (further >= 0) page = further;
   }
   // The page's layer must explain the frame: tiles that neither move with
   // any layer found nor stood still (a page further away than the frame is
@@ -2155,7 +2207,8 @@ double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int
 // of agreeing bands between those rows and the rows s above or below them,
 // over shifts of a sliver or more (textured lanes, what is pinned left out,
 // every second row).
-double ScrollTracker::selfRepeat(const Signature& sig, int y0, int y1, long long sigPos) const {
+double ScrollTracker::selfRepeat(const Signature& sig, int y0, int y1, long long sigPos, const Candidate* moved,
+                                 int shift) const {
   const int H = sig.h, B = sig.bands, far = sliverRows(opts_, H);
   const unsigned tol = unsigned(bandTol_);
   y0 = std::clamp(y0, 0, H);
@@ -2171,9 +2224,11 @@ double ScrollTracker::selfRepeat(const Signature& sig, int y0, int y1, long long
         const uint16_t* pb = &bandPinned16_[size_t(std::min(z / opts_.blockRows, blockRowCount_ - 1)) * B];
         const uint8_t* da = hasDyn_ && store_->has(sigPos + y) ? store_->dynRow(sigPos + y) : nullptr;
         const uint8_t* db = hasDyn_ && store_->has(sigPos + z) ? store_->dynRow(sigPos + z) : nullptr;
+        const uint8_t* mv = moved ? &moved->moving[size_t((y - shift) / kTileRows) * B] : nullptr;
         const uint16_t *a = sig.bandRow(y), *b = sig.bandRow(z), *ta = sig.bandTexRow(y), *tb = sig.bandTexRow(z);
         for (int k = 0; k < B; ++k) {
           if (pa[k] || pb[k] || (da && da[k]) || (db && db[k]) || !(ta[k] | tb[k])) continue;
+          if (mv && mv[k] != 1) continue;
           ++inf;
           agree += absDiff(a[k], b[k]) <= tol;
         }
@@ -2846,6 +2901,121 @@ bool ScrollTracker::recoveryConflict(const Signature& cur, long long at, const S
         ++conflicts >= opts_.blockRows) return true;
   }
   return false;
+}
+
+// Whether the image shows, where the tracker put a frame, what the frame
+// shows. The pair of frames cannot tell: after one join at a place that looks
+// alike every later pair agrees, and so does a page that moved by a whole
+// number of its stripes and was taken for standing still. The other
+// comparisons with the image judge a movement, so they leave out what did not
+// change since the last frame; at Done nothing changed, and they would compare
+// nothing. This one takes the image's own pixels and every cell with texture
+// on either side, and flat ones where they differ: a bar code or a block of
+// colour is flat but for its edges.
+// What changes by itself (a playing film, a side bar at a pace of its own) or
+// stays while the page moves (a header) is no evidence against the image.
+// With `before`, a frame that moved: only cells that agree with the frame
+// before, moved by the page's step. Without it, the frame at Done: only cells
+// at rest for kRestMs, and one that has not changed since the page was last
+// placed further on is as it was then, whatever the image holds.
+// Twice the cell tolerance: text drawn anew with other antialiasing is the
+// same text (kRedrawTolerance).
+ScrollTracker::ImageFit ScrollTracker::imageFit(const Signature& cur, long long pos, const Signature* before, int step) const {
+  const int H = cur.h, C = cur.cells, B = cur.bands;
+  std::vector<uint16_t> sigs;
+  std::vector<uint8_t> have;
+  // With the rows above and below it, for the image's own texture.
+  storeCellSigs(pos - 1, H + 2, sigs, have);
+  const unsigned same = unsigned(opts_.cellTolerance) / 4, tol = kRedrawTolerance * unsigned(opts_.cellTolerance);
+  const unsigned texture = unsigned(opts_.cellTexture);
+  const auto written = [&](long long p, int c) { return store_->level(p, c) > 0 || store_->plain(p, c); };
+  struct Count {
+    int cells = 0, agree = 0;
+    bool off() const { return cells > 0 && 10 * (cells - agree) >= cells; }
+  };
+  std::vector<Count> rows(size_t((H + kTileRows - 1) / kTileRows)), bands(static_cast<size_t>(B));
+  // step is 0 without a frame before.
+  for (int y = std::max(0, -step); y < std::min(H, H - step); ++y) {
+    if (!have[size_t(y) + 1]) continue;
+    const long long p = pos + y;
+    const uint16_t* a = cur.cellRow(y);
+    const uint16_t* ta = cur.cellTexRow(y);
+    const uint16_t* was = before ? before->cellRow(y + step) : nullptr;
+    const uint32_t* since = &steadyAt_[size_t(y) * C];
+    const uint16_t* image = &sigs[(size_t(y) + 1) * C];
+    const uint16_t* pin = &closed16_[size_t(y / opts_.blockRows) * C];
+    const uint8_t* dyn = store_->dynRow(p);
+    for (int k = 0; k < B; ++k) {
+      if (dyn[k]) continue;
+      Count n;
+      for (int c = cur.bandLo[size_t(k)]; c < cur.bandLo[size_t(k) + 1]; ++c) {
+        if (was ? absDiff(a[c], was[c]) > same : steadyNow_ - since[c] < kRestMs) continue;
+        if (pin[c] || !written(p, c)) continue;
+        const auto edge = [&](int row) {
+          return have[size_t(row)] && written(pos - 1 + row, c) && absDiff(image[c], sigs[size_t(row) * C + c]) >= texture;
+        };
+        const bool ok = absDiff(a[c], image[c]) <= tol || (!was && steadyNow_ - since[c] >= steadyNow_ - movedAt_);
+        if (ok && !ta[c] && !edge(y) && !edge(y + 2)) continue;
+        ++n.cells;
+        n.agree += ok;
+      }
+      for (Count* sum : {&rows[size_t(y / kTileRows)], &bands[size_t(k)]}) {
+        sum->cells += n.cells;
+        sum->agree += n.agree;
+      }
+    }
+  }
+  ImageFit fit;
+  fit.tileRows = int(rows.size());
+  for (const Count& n : rows) {
+    fit.cells += n.cells;
+    fit.agree += n.agree;
+    fit.rows += n.cells > 0;
+    fit.rowsOff += n.off();
+  }
+  for (const Count& n : bands) {
+    fit.bands += n.cells > 0;
+    fit.bandsOff += n.off();
+  }
+  return fit;
+}
+
+// A frame that shows other rows than the image differs nearly all over. What
+// changes at its own place (a caret, a header that sticks, a side bar, a film
+// over part of the screen) differs in some rows of tiles or in some bands.
+// Over 160 recorded captures of real pages no frame differed in more than 72%
+// of the rows (side bars and a header that fade in, though in 81% of the
+// bands); the last frames of #2828 and #2819 differ in 95% or more.
+bool ScrollTracker::mismatches(const ImageFit& fit) {
+  return 3 * fit.rows >= fit.tileRows && fit.agree < 0.92 * fit.cells && fit.rowsOff >= 0.80 * fit.rows &&
+         fit.bandsOff >= 0.40 * fit.bands;
+}
+
+// Remembers since when each cell of the screen looks as it does. A change
+// counts from what the cell looked like when it last changed, not from the
+// frame before, so that a slow one adds up.
+void ScrollTracker::noteSteady(const Signature& cur) {
+  // Every frame is later than the one before: a capture gives its first frame
+  // the time at which it starts to follow, and the second can have come before
+  // that. A frame without a time counts as a twenty-fifth of a second.
+  if (frameAt_ < 0) {
+    steadyNow_ += 40;
+  } else {
+    if (firstAt_ < 0) firstAt_ = frameAt_;
+    steadyNow_ = std::max(steadyNow_ + 1, uint32_t(std::max(0LL, frameAt_ - firstAt_)));
+  }
+  const size_t n = cur.cell.size();
+  if (steady_.size() != n) {
+    steady_ = cur.cell;
+    steadyAt_.assign(n, steadyNow_);
+    return;
+  }
+  const unsigned same = unsigned(opts_.cellTolerance) / 4;
+  for (size_t i = 0; i < n; ++i) {
+    if (absDiff(cur.cell[i], steady_[i]) <= same) continue;
+    steady_[i] = cur.cell[i];
+    steadyAt_[i] = steadyNow_;
+  }
 }
 
 // Records page bands that keep changing between consecutive frames while the
@@ -5829,6 +5999,8 @@ void ScrollTracker::placeFrame(const FrameView& f, Signature& cur, const Signatu
   if (!first && d != 0) lastMove_ = d;
   lastPos_ = pos;
   std::swap(last_, work_);
+  newest_ = &cur;
+  if (first || d != 0) movedAt_ = steadyNow_;
   exclRef_ = excl_;
   framesSincePlaced_ = 0;
   skipsSincePlaced_ = 0;
@@ -5975,8 +6147,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     store_->init(cells_, B);
     applyExcluded();
   }
+  newest_ = nullptr;
   computeSignature(frame, opts_.cellPx, bandLo_, opts_.cellTexture, opts_.bandTexture, *work_);
   Signature& cur = *work_;
+  noteSteady(cur);
   r.texturedRows = texturedRowCount(cur);
   ++framesSincePlaced_;
   // A hint further than a few frame heights says nothing the search could
@@ -6023,6 +6197,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   };
   std::vector<ObservedPair> observedPairs;
   bool observedMarked = false;
+  // The pair's pick was a look-alike of the page: where the image's check then
+  // refuses a place too, the frame says nothing about what changes in place
+  // there, and is not remembered as standing there.
+  bool lookAlikeRefused = false;
   // The frame is the page drawn anew where it rests (stillFrame's redrawn).
   bool redrawn = false;
   const auto observeOnce = [&](const Signature& a, const Signature& b, long long aPos, long long bPos,
@@ -6066,6 +6244,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       observeOnce(cur, *prevSig(), lastPos_, lastPos_, nullptr, -1, !still || redrawn);
     if (still) {
       std::swap(last_, work_);
+      newest_ = &cur;
       exclRef_ = excl_;
       prevIsLast_ = true;
       prevPos_ = lastPos_;
@@ -6084,6 +6263,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       // anchor lets a later sparse stripe alias place against that invented
       // position (#2708, consolidated #2720).
       const bool insufficientHintOverlap = hinted && 2 * std::abs(expected) > height_;
+      newest_ = &cur;
       if (insufficientHintOverlap) {
         prevIsLast_ = false;
         prevHasPos_ = false;
@@ -6574,7 +6754,12 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // the whole overlap and the shorter step
   // matches even plain cells in the voting columns, without any tolerance.
   const auto resolvesWeakMatches = [&](int d, bool includeMargins = false) {
-    if (d <= 0 || !fitsStep(d)) return false;
+    // A page drawn late shows only part of what the wheel has asked for.
+    // Behind the timing such a step looked boxed and was taken as still:
+    // the frame became the reference one step from where it was placed,
+    // and every later row was off by it (#3036).
+    const bool drawnLate = includeMargins && d < expected;
+    if (d <= 0 || !(fitsStep(d) || drawnLate)) return false;
     for (const Candidate& other : cands) {
       if (other.d == d) continue;
       if ((other.accepted && other.d <= d) || wholeCells(cur, ref, other.d) >= kWholeShare) return false;
@@ -7001,6 +7186,30 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     why = SkipReason::NoMatch;
   };
   refuseWeakFarAlias();
+  // After a jump past all that the last frame showed, every place the pair
+  // offers is a look-alike. On a page of rows with one layout the best of them
+  // was joined at 0.80 of its cells, and the image went on from there without
+  // the rows between (#2829). What moved with such a pick (the background, the
+  // words the rows share) comes back elsewhere in both frames about as well as
+  // it matches: with a second accepted place, nothing says which one is right.
+  // Without one, the search has ruled the repeats out. Judged on the tiles that
+  // moved with the pick: on real pages a header or side bar not yet learned
+  // lowers how well the whole frame agrees, and plain parts repeat. The image
+  // lookup may still find the frame's one place, however far back.
+  if (pick >= 0 && !hinted && cands[size_t(pick)].cells < opts_.recoverCells) {
+    const Candidate& p = cands[size_t(pick)];
+    const int y0 = std::max(0, -p.d), y1 = std::min(height_, height_ - p.d);
+    const bool second =
+        std::any_of(cands.begin(), cands.end(), [&](const Candidate& c) { return c.accepted && c.d != p.d; });
+    const double repeats = p.bandsKept - kLookAlikeMargin;
+    if (second && selfRepeat(cur, y0, y1, pos, &p) >= repeats &&
+        selfRepeat(ref, y0 + p.d, y1 + p.d, lastPos_, &p, p.d) >= repeats) {
+      pick = -1;
+      why = SkipReason::Ambiguous;
+      lookAlikeRefused = true;
+      if (refusedUnexplained) hasRefusedCand = false;
+    }
+  }
   if (pick >= 0) {
     // A redraw does not have the normal pair agreement. If the image
     // refuses it, a lookup even at this same offset must pass the full
@@ -7224,7 +7433,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       bool retried = false;
       bool storeRepeatVetoed = false;
       const long long fpos = lastPos_ + found[size_t(fp)].d;
-      if (prevHasPos_ && prevSig() && !prevViewMoved_ && state_ != TrackState::Lost &&
+      if (!lookAlikeRefused && prevHasPos_ && prevSig() && !prevViewMoved_ && state_ != TrackState::Lost &&
           observeOnce(cur, *prevSig(), fpos, prevPos_, &found, fp, true)) {
         clearRepeatCache();
         refreshRefIncl(lastPos_);
@@ -7249,7 +7458,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         }
       }
       if (!retried) {
-        if (!storeRepeatVetoed && !hasRefusedCand) {
+        if (!storeRepeatVetoed && !hasRefusedCand && !lookAlikeRefused) {
           refusedCandPos = fpos;
           hasRefusedCand = true;
           refusedKnown = true;
@@ -7345,6 +7554,14 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   r.recovered = skipRun_ > 0;
   totals_.recovered += r.recovered;
   const long long prevLastPos = lastPos_;
+  // Back over rows the image has: the one moment while scrolling at which a
+  // wrong join shows. Before the frame is painted, and at most five times a
+  // second, for the image has to be read for it.
+  if (d != 0 && !r.onHint && pos >= extentLo0_ && pos + height_ <= extentHi0_ &&
+      (atMs < 0 || comparedAt_ < 0 || atMs - comparedAt_ >= kCompareEveryMs)) {
+    comparedAt_ = atMs;
+    totals_.mismatched += mismatches(imageFit(cur, pos, &ref, d));
+  }
   followPinned(cur, ref, d);
   learn(cur, ref, d);
   noteStatic(frame, d);
@@ -8423,6 +8640,9 @@ TrackTotals ScrollTracker::finish() {
     pageArea(area, &near);
     flushPending(blocked, area, near, true);
   }
+  // The newest frame against the image, before anything is drawn or filled in
+  // below: also one taken as not moved, whose place is only assumed.
+  if (newest_) totals_.mismatched += mismatches(imageFit(*newest_, lastPos_, nullptr, 0));
   // The cells a frame wrote, or that three frames or more voted one plain
   // colour for where the screen showed the page, before anything is drawn or
   // filled in below (drawStaticColumns). A vote one or two frames gave may be
@@ -9099,6 +9319,7 @@ TrackTotals ScrollTracker::finish() {
         const int x0 = c * P, x1 = std::min(width_, e * P);
         canvas_.writeSpan(p, x0, x1, &fill[size_t(x0) * 4]);
         for (int k = c; k < e; ++k) store_->set(p, k, 1);
+        totals_.filledCells += e - c;
         c = e;
       }
     }
@@ -9119,6 +9340,7 @@ TrackTotals ScrollTracker::finish() {
       }
       const int x0 = c * P, x1 = std::min(width_, e * P);
       canvas_.writeSpan(p, x0, x1, &fill[size_t(x0) * 4]);
+      totals_.filledCells += e - c;
       c = e;
     }
   {

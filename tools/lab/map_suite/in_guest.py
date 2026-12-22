@@ -41,6 +41,10 @@ class Ended(CannotLook):
     """put.gd itself ended the work, but not well."""
 
 
+class Gone(CannotLook):
+    """A program, a window or a part of one that was there a moment ago."""
+
+
 class Refused(CannotLook):
     def __init__(self, method, error):
         super().__init__('%s was refused: %s' % (method, error['code']))
@@ -55,7 +59,10 @@ def digest(path):
 def wait(look, what, seconds):
     end = time.monotonic() + seconds
     while True:
-        found = look()
+        try:
+            found = look()
+        except Gone:
+            found = None
         if found:
             return found
         if time.monotonic() > end:
@@ -601,41 +608,150 @@ def left_behind(own=False):
     return sorted(found)
 
 
-def our_windows():
-    """title -> the accessible object of every window put.gd shows. Asking for it turns accessibility on, as a screen reader does."""
+def says_gone(name, message):
+    """Whether a D-Bus error says that the thing or its program no longer exists. No answer in time, a refusal and all
+    else is not that: a check that something is not there must not pass because nobody could look."""
+    name = (name or '').rpartition('.')[2]
+    return (name in ('UnknownObject', 'ServiceUnknown', 'NameHasNoOwner')
+            or name == 'UnknownMethod' and 'Object does not exist' in message      # how GTK says it
+            or name == 'NoReply' and 'disconnected' in message)                    # it ended while it was asked
+
+
+class Item:
+    """Something a program shows, asked for by plain D-Bus calls to that program alone. libatspi asks every program on
+    the desktop for all it has, and Cinnamon can crash on that (#814, #2999)."""
+    ENABLED, SENSITIVE, SHOWING = 8, 24, 25     # AtspiStateType
+    PUSH_BUTTON = 43     # AtspiRole
+
+    def __init__(self, bus, owner, path='/org/a11y/atspi/accessible/root'):
+        self.bus, self.owner, self.path = bus, owner, path
+
+    def call(self, interface, method, arguments=None, reply=None, owner=None, path=None):
+        from gi.repository import Gio, GLib
+        try:
+            return self.bus.call_sync(owner or self.owner, path or self.path, interface, method, arguments,
+                                      reply and GLib.VariantType(reply), 0, 10_000, None).unpack()
+        except GLib.Error as error:
+            # Qt also says "no such object" to a question that a living object doesn't know, so ask it one that all know.
+            gone = says_gone(Gio.DBusError.get_remote_error(error), error.message) and (owner or method == 'GetState' or not self.exists())
+            raise (Gone if gone else CannotLook)('%s was not answered: %s' % (method, error.message)) from None
+
+    def ask(self, method, interface='Accessible', arguments=None):
+        return self.call('org.a11y.atspi.' + interface, method, arguments)[0]
+
+    def property(self, name, interface='Accessible'):
+        from gi.repository import GLib
+        return self.call('org.freedesktop.DBus.Properties', 'Get', GLib.Variant('(ss)', ('org.a11y.atspi.' + interface, name)), '(v)')[0]
+
+    def pid(self):
+        """Which process it is, as the bus knows it: the program itself is not asked. None when it has just ended."""
+        from gi.repository import GLib
+        try:
+            return self.call('org.freedesktop.DBus', 'GetConnectionUnixProcessID', GLib.Variant('(s)', (self.owner,)), '(u)',
+                             'org.freedesktop.DBus', '/org/freedesktop/DBus')[0]
+        except Gone:
+            return None
+
+    def items(self):
+        return [Item(self.bus, owner, path) for owner, path in self.ask('GetChildren') if not path.endswith('/null')]
+
+    def exists(self):
+        try:
+            return bool(self.ask('GetState'))
+        except Gone:
+            return False
+
+    def has(self, state):
+        """Whether it is in that state; something that is gone by now is in none."""
+        try:
+            return bool(self.ask('GetState')[state // 32] >> state % 32 & 1)
+        except Gone:
+            return False
+
+    def can(self, interface):
+        return 'org.a11y.atspi.' + interface in self.ask('GetInterfaces')
+
+    def name(self):
+        return self.property('Name')
+
+    def role(self):
+        """What it is. put.gd's own name for a button with a menu is another one than libatspi's, so buttons go by their number."""
+        return 'push button' if self.ask('GetRole') == self.PUSH_BUTTON else self.ask('GetRoleName')
+
+    def words(self):
+        from gi.repository import GLib
+        return self.can('Text') and self.ask('GetText', 'Text', GLib.Variant('(ii)', (0, -1))) or self.name()
+
+    def use(self):
+        """Its first action, as a screen reader does it; whether it took it."""
+        from gi.repository import GLib
+        return self.ask('DoAction', 'Action', GLib.Variant('(i)', (0,)))
+
+    def box(self):
+        """Its place in its window: x, y, width, height."""
+        from gi.repository import GLib
+        return self.ask('GetExtents', 'Component', GLib.Variant('(u)', (1,)))
+
+
+def programs_shown():
+    """Everything on the desktop that can be read, with its process. Asking turns accessibility on, without the switch that starts a screen reader."""
     subprocess.run(['busctl', '--user', 'set-property', 'org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Status', 'IsEnabled', 'b', 'true'],
                    check=False, capture_output=True)
     try:
-        import gi
-        gi.require_version('Atspi', '2.0')
-        from gi.repository import Atspi
-    except (ImportError, ValueError):
+        from gi.repository import Gio, GLib
+    except ImportError:
         raise CannotLook('this guest has nothing to read windows with') from None
-    ours, found = {p['pid'] for p in processes()}, {}
-    desktop = Atspi.get_desktop(0)
-    for number in range(desktop.get_child_count()):
-        application = desktop.get_child_at_index(number)
-        if application is None or application.get_process_id() not in ours:
-            continue
-        for index in range(application.get_child_count()):
-            window = application.get_child_at_index(index)
-            if window is not None and window.get_state_set().contains(Atspi.StateType.SHOWING):
-                found[window.get_name()] = window
+    try:
+        session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        address = session.call_sync('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus', 'GetAddress', None, None, 0, 10_000, None).unpack()[0]
+        bus = A11Y.get(address)
+        if bus is None or bus.is_closed():
+            flags = Gio.DBusConnectionFlags
+            bus = A11Y[address] = Gio.DBusConnection.new_for_address_sync(address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
+            bus.set_exit_on_close(False)
+    except GLib.Error as error:
+        raise CannotLook('the desktop gave no way to read windows: ' + error.message) from None
+    return [(item, item.pid()) for item in Item(bus, 'org.a11y.atspi.Registry').items()]
+
+
+A11Y = {}       # address -> this process's connection to it
+
+
+def our_windows():
+    """title -> every window put.gd shows."""
+    ours = {p['pid'] for p in processes()}
+    found = {}
+    for window in windows_in(program for program, pid in programs_shown() if pid in ours):
+        try:
+            if window.has(Item.SHOWING):
+                found[window.name()] = window
+        except Gone:
+            pass        # it closed meanwhile
+    return found
+
+
+def windows_in(programs):
+    """The windows of these programs; one that ends meanwhile has none."""
+    found = []
+    for program in programs:
+        try:
+            found += program.items()
+        except Gone:
+            pass
     return found
 
 
 def parts(window):
-    """Everything showing in a window: (object, role, words)."""
-    from gi.repository import Atspi
+    """Everything showing in a window: (item, role, words)."""
     waiting, found = [window], []
     while waiting and len(found) < 3000:
         item = waiting.pop(0)
-        if item is None or not item.get_state_set().contains(Atspi.StateType.SHOWING):
-            continue
-        text = item.get_text_iface()
-        words = Atspi.Text.get_text(text, 0, -1) if text is not None else ''
-        found.append((item, item.get_role_name(), words or item.get_name() or ''))
-        waiting += [item.get_child_at_index(i) for i in range(item.get_child_count())]
+        try:
+            if item.has(Item.SHOWING):
+                found.append((item, item.role(), item.words()))
+                waiting += item.items()
+        except Gone:
+            pass        # it closed or changed meanwhile
     return found
 
 
@@ -649,7 +765,7 @@ def window(title, seconds=20):
 def buttons(title):
     found = wait(lambda: our_windows().get(title), 'the window %r opening' % title, 20)
     time.sleep(1)
-    return [item.get_name() for item, role, _ in parts(found) if role in ('push button', 'button')]
+    return [item.name() for item, role, _ in parts(found) if role in ('push button', 'button')]
 
 
 def press(title, button):
@@ -657,9 +773,9 @@ def press(title, button):
     def look():
         opened = our_windows().get(title)
         return opened is not None and next((item for item, role, words in parts(opened) if role in ('push button', 'button')
-                                            and item.get_name() == button), None)
+                                            and item.name() == button), None)
     item = wait(look, 'the button %r in %r' % (button, title), 20)
-    if not item.get_action_iface().do_action(0):
+    if not item.use():
         raise CannotLook('the button %r did not take the press' % button)
     return {}
 
@@ -677,26 +793,24 @@ def spot(title, name, roles=('push button', 'button'), seconds=20):
     """Where to point the mouse for a control of put.gd, when it is really there: {x, y, width, height}, the last two of the screen.
 
     Only on GNOME, whose shell must have put.gd's window at that place itself."""
-    our_windows()       # turns accessibility on
-    from gi.repository import Atspi
     found = None
 
     def look():
         nonlocal found
         opened = our_windows().get(title)
-        found = opened and next((item for item, role, words in parts(opened) if role in roles and name in (item.get_name(), words)
-                                 and item.get_state_set().contains(Atspi.StateType.ENABLED)), None)
+        found = opened and next((item for item, role, words in parts(opened) if role in roles and name in (item.name(), words)
+                                 and item.has(Item.ENABLED)), None)
         return found
     wait(look, '%r in %r' % (name, title), seconds)
-    box = found.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+    left, up, width, height = found.box()
     ours, seen = {p['pid'] for p in processes()}, lab_witness('Windows')
     placed = [w for w in seen['windows'] if w['pid'] in ours and w['title'] == title and not w['minimized']]
     if len(placed) != 1:
         raise CannotLook('%d windows are called %r' % (len(placed), title))
-    top = our_windows()[title].get_component_iface().get_extents(Atspi.CoordType.WINDOW)
-    frame, side = placed[0]['frame'], (placed[0]['frame'][2] - top.width) // 2
-    x = frame[0] + side + box.x - top.x + box.width // 2
-    y = frame[1] + (frame[3] - top.height - side) + box.y - top.y + box.height // 2
+    top_x, top_y, top_width, top_height = our_windows()[title].box()
+    frame, side = placed[0]['frame'], (placed[0]['frame'][2] - top_width) // 2
+    x = frame[0] + side + left - top_x + width // 2
+    y = frame[1] + (frame[3] - top_height - side) + up - top_y + height // 2
     under = lab_witness('Pick', 'ii', str(x), str(y))['window']
     if not under or under['id'] != placed[0]['id']:
         raise CannotLook('something covers %r' % name)
@@ -762,21 +876,16 @@ def launch(file):
 
 
 def windows_of(program):
-    """The windows of another program."""
-    our_windows()       # turns accessibility on
-    from gi.repository import Atspi
-    desktop, found = Atspi.get_desktop(0), []
-    for number in range(desktop.get_child_count()):
-        application = desktop.get_child_at_index(number)
-        if application is None:
-            continue
+    """The windows of another program; only the programs with that name are asked for theirs."""
+    found = []
+    for item, pid in programs_shown():
         try:
-            name = Path('/proc/%d/cmdline' % application.get_process_id()).read_bytes().replace(b'\0', b' ').decode()
+            name = Path('/proc/%s/cmdline' % pid).read_bytes().replace(b'\0', b' ').decode()
         except OSError:
             continue
         if program in name:
-            found += [application.get_child_at_index(i) for i in range(application.get_child_count())]
-    return found
+            found.append(item)
+    return windows_in(found)
 
 
 def shown_by(program):
@@ -788,26 +897,23 @@ def press_in(program, name):
     """Use the first control with this name in another program, through the action a screen reader uses."""
     def look():
         return next((item for window in windows_of(program) for item, _, words in parts(window) if words == name
-                     and item.get_action_iface() is not None and item.get_action_iface().get_n_actions()), None)
-    if not wait(look, '%r in %s' % (name, program), 60).get_action_iface().do_action(0):
+                     and item.can('Action') and item.property('NActions', 'Action')), None)
+    if not wait(look, '%r in %s' % (name, program), 60).use():
         raise CannotLook('%r in %s did not take the press' % (name, program))
     return {}
 
 
 def spot_in(program, name, seconds=60):
     """Where to point the mouse for the last button with this name in another program's only window: {x, y, width, height}."""
-    our_windows()
-    from gi.repository import Atspi
-
     def look():
         return next((item for window in reversed(windows_of(program)) for item, role, words in reversed(parts(window)) if words == name
-                     and role in ('push button', 'button') and item.get_state_set().contains(Atspi.StateType.SENSITIVE)), None)
-    box = wait(look, '%r in %s' % (name, program), seconds).get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+                     and role in ('push button', 'button') and item.has(Item.SENSITIVE)), None)
+    left, up, width, height = wait(look, '%r in %s' % (name, program), seconds).box()
     seen, number = lab_witness('Windows'), subprocess.run(['pgrep', '-x', program], capture_output=True, text=True, check=False).stdout.split()
     placed = [w for w in seen['windows'] if str(w['pid']) in number and not w['minimized']]
     if len(placed) != 1:
         raise CannotLook('%s has %d windows' % (program, len(placed)))
-    x, y = placed[0]['frame'][0] + box.x + box.width // 2, placed[0]['frame'][1] + box.y + box.height // 2
+    x, y = placed[0]['frame'][0] + left + width // 2, placed[0]['frame'][1] + up + height // 2
     if (lab_witness('Pick', 'ii', str(x), str(y))['window'] or {}).get('id') != placed[0]['id']:
         raise CannotLook('something covers %r' % name)
     return dict(x=x, y=y, width=seen['monitors'][0]['rect'][2], height=seen['monitors'][0]['rect'][3])

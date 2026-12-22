@@ -171,14 +171,25 @@ class NotificationPrivacy(unittest.TestCase):
         # #817's lifetime binding on the socket monitor: once the run's probe
         # channel is gone, the watcher and dbus-monitor end and the socket goes.
         import os,signal,subprocess,time
-        for server in (':1.42',None):
-            with self.subTest(server=server),tempfile.TemporaryDirectory() as temp:
+        # `late` holds dbus-monitor between fork and exec until the monitor is gone (#2871).
+        late=('import os,subprocess,time\n'
+              'popen,monitor=subprocess.Popen,os.getpid()\n'
+              'def held(args,**options):\n'
+              '    prepare=options["preexec_fn"]\n'
+              '    def wait():\n'
+              '        end=time.monotonic()+20\n'
+              '        while os.getppid()==monitor and time.monotonic()<end: time.sleep(.01)\n'
+              '        prepare()\n'
+              '    return popen(args,**dict(options,preexec_fn=wait if args[0]=="dbus-monitor" else prepare))\n'
+              'subprocess.Popen=held\n')
+        for server,before in ((':1.42',''),(':1.42',late),(None,'')):
+            with self.subTest(server=server,late=bool(before)),tempfile.TemporaryDirectory() as temp:
                 temp=Path(temp);(temp/'bin').mkdir()
                 stub=temp/'bin'/'dbus-monitor';stub.write_text('#!/bin/sh\nexec sleep 60\n');stub.chmod(0o700)
                 watcher=temp/'watcher.py';watcher.write_text('import time\ntime.sleep(60)\n')
                 parent=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)'])
                 path=str(temp/'notify.sock')
-                code=('import sys; sys.path.insert(0,%r); sys.argv[0]=%r\n'
+                code=before+('import sys; sys.path.insert(0,%r); sys.argv[0]=%r\n'
                       'from tools.lab.surface_driver.probe import notification_monitor, process_start\n'
                       'notification_monitor({"server":%r,"socket":%r,"parent":{"pid":%d,"start":process_start(%d)}})\n'
                       )%(str(ROOT),str(watcher),server,path,parent.pid,parent.pid)
@@ -186,7 +197,8 @@ class NotificationPrivacy(unittest.TestCase):
                 children=[]
                 try:
                     deadline=time.monotonic()+10
-                    while time.monotonic()<deadline and len(children)<(2 if server else 1):
+                    # The first child starts before the socket is there.
+                    while time.monotonic()<deadline and (len(children)<(2 if server else 1) or not os.path.exists(path)):
                         time.sleep(.1)
                         children=[int(c) for c in Path('/proc/%d/task/%d/children'%(monitor.pid,monitor.pid)).read_text().split()]
                     self.assertEqual(len(children),2 if server else 1)
@@ -196,9 +208,9 @@ class NotificationPrivacy(unittest.TestCase):
                     self.assertEqual(monitor.wait(timeout=10),0)
                     self.assertFalse(os.path.exists(path))
                     def running(pid):
-                        # A reaped child can vanish between any two /proc reads.
+                        # An ended child is Z, then X while it is reaped, and can vanish between any two /proc reads.
                         try:
-                            return Path('/proc/%d/stat'%pid).read_text().split(') ')[1][0]!='Z'
+                            return Path('/proc/%d/stat'%pid).read_text().split(') ')[1][0] not in 'ZX'
                         except (FileNotFoundError, ProcessLookupError):
                             return False
                     for child in children:

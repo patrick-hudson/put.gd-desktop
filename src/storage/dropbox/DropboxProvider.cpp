@@ -17,10 +17,10 @@
 
 namespace putgd {
 namespace {
-Error signInRequiredError() {
+Error signInRequiredError(QJsonObject details = {}) {
     return {QStringLiteral("credential_setup_required"),
             putgd::strings::storage::dropbox_provider::not_in_to_dropbox_destination(),
-            {}};
+            std::move(details)};
 }
 
 Error clientRequiredError() {
@@ -190,7 +190,7 @@ Error DropboxProvider::bindAcceptedDestination(Destination& destination) const {
     if (!cached) {
         return {QStringLiteral("credential_setup_required"),
                 putgd::strings::storage::dropbox_provider::unlock_saved_dropbox_credentials_sign(),
-                {{"reason", QStringLiteral("unlock_required")}}};
+                credentials_.notLoaded(destination.profileId, destination.credentialReference)};
     }
     const auto session = dropbox::parseOAuthSessionJson(cached->values.value(dropbox::oauthSessionKey()));
     if (!session) {
@@ -776,7 +776,7 @@ QJsonObject DropboxProvider::call(const QString& method, const Destination& dest
     };
 
     const auto cached = credentials_.cached(credDest.profileId, credDest.credentialReference);
-    if (!cached) { error = signInRequiredError(); return {}; }
+    if (!cached) { error = signInRequiredError(credentials_.notLoaded(credDest.profileId, credDest.credentialReference)); return {}; }
     QString activeAppKey = cached->values.value(dropbox::appKeyKey()).trimmed();
     const auto baseSession = dropbox::parseOAuthSessionJson(cached->values.value(dropbox::oauthSessionKey()));
     if (!baseSession) { error = signInRequiredError(); return {}; }
