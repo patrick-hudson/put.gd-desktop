@@ -336,6 +336,50 @@ class Stopping(unittest.TestCase):
                 worker.wait()
             self.assertEqual(worker.why, 'Tier 1 has the desktop')
 
+    def test_a_desktop_that_is_taken_is_waited_for_and_the_round_goes_on(self):
+        holders = iter([None, 'a lane', 'a lane', 'a lane', None])
+        with tempfile.TemporaryDirectory() as folder:
+            worker = self.worker(folder)
+            worker.job['wait'], left = None, ['a', 'b']
+            run = types.SimpleNamespace(folder=folder, results=[], left=lambda: left)
+            def turn(_):
+                run.results.append(left.pop())
+                return 'done'
+            waited = []
+            worker.stopped.wait = lambda seconds: waited.append(seconds)
+            with mock.patch.object(worker, 'plan', return_value=run), mock.patch.object(worker, 'turn', side_effect=turn), \
+                    mock.patch.object(worker.suite, 'Run', return_value=run), mock.patch.object(rounds.guard, 'look'), \
+                    mock.patch.object(rounds.guard, 'mutex'), mock.patch.object(rounds.guard, 'refusal', return_value=None), \
+                    mock.patch.object(rounds.guard, 'desktop_holder', side_effect=holders):
+                self.assertEqual(worker.go(), ('finished', None))
+            self.assertEqual((run.results, waited), (['b', 'a'], [20, 20, 20]))
+            self.assertFalse(worker.busy)
+
+    def test_a_desktop_that_stays_taken_costs_the_time_and_says_so(self):
+        with tempfile.TemporaryDirectory() as folder:
+            worker = self.worker(folder)
+            worker.job['wait'] = None
+            worker.used = iter([0, 0, 11000, 11000]).__next__
+            worker.stopped.wait = lambda seconds: None
+            run = types.SimpleNamespace(left=lambda: ['a'])
+            with mock.patch.object(worker, 'plan', return_value=run), \
+                    mock.patch.object(rounds.guard, 'desktop_holder', return_value='a lane'):
+                self.assertEqual(worker.go(), ('time', 'its 3 hours are over, and at the end the desktop is in use by a lane'))
+            self.assertTrue(worker.busy)
+
+    def test_only_a_broken_machine_is_switched_off(self):
+        with tempfile.TemporaryDirectory() as folder:
+            round_ = rounds.Round(argparse.Namespace(state=Path(folder), at=None, ssh_key=None, known_hosts=None))
+            broken = dict(outcome='skipped', reason='it did not answer', results=[])
+            for number in range(3):
+                done = dict(id='20261222T01000%dZ' % number, tag=TAG, started='2026-12-22T01:00:00Z',
+                            machines=dict(k72=dict(outcome='time', reason='in use', busy=True, results=[]), m74=dict(broken)))
+                with mock.patch.object(rounds, 'summary', return_value=''):
+                    round_.close(done)
+            machines = json.loads((Path(folder) / 'machines.json').read_text())
+            self.assertNotIn('off', machines['k72'])
+            self.assertEqual(machines['m74']['off'], 'it did not answer')
+
 
 class Turns(unittest.TestCase):
     """suite.py's part: a run with nobody watching gives up on a broken machine, not on known gaps."""

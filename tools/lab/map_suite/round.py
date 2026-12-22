@@ -14,8 +14,9 @@ whether a check may start.
 
 On a new nightly the checks that failed or could not run come first, then those that never ran, then the
 oldest. What does not fit in --hours is left for the next round, which starts with the next nightly or a day
-later. A machine that is off or stays busy is skipped, with the reason. After two such rounds in a row it is
-switched off until somebody runs `on`.
+later. While somebody else has a desktop, its machine waits for as long as --hours lasts and then goes on; the
+other machines do not wait for it. A machine that is off or broken is skipped, with the reason. After two such
+rounds in a row it is switched off until somebody runs `on`; a desktop that was only in use does not count.
 
 Nothing starts from 11:45Z until the Tier 1 service on d69 has ended that day, nor while it runs at any
 other hour, and a running round makes way for it. A worker also stops when it no longer hears from here.
@@ -168,6 +169,7 @@ class Worker:
         self.host, self.began, self.heard = guard.machine(), time.monotonic(), time.monotonic()
         self.stopped = threading.Event()
         self.why = self.stop_seconds = None
+        self.busy = False    # somebody else had the desktop at the last look
         self.file = self.base / 'open.json'
         kept = load(self.file, {})
         self.kept = kept if kept.get('round') == job['round'] else dict(round=job['round'], run=None, seconds=0, turns=0, left_behind=[])
@@ -219,6 +221,7 @@ class Worker:
     def blocked(self):
         """Why no check may start here right now, or None."""
         holder = guard.desktop_holder(self.host)
+        self.busy = bool(holder)
         if holder == TIER1_OWNER:
             self.stop('Tier 1 has the desktop')
         if holder:
@@ -231,13 +234,13 @@ class Worker:
         return why
 
     def wait(self):
-        """Wait until the desktop is free and the machine has room; the reason if that takes too long."""
-        until, told = time.monotonic() + self.job['wait'] * 60, None
+        """Wait until the desktop is free and the machine has room; the reason if the time runs out first."""
+        until, told = self.job['wait'] is not None and time.monotonic() + self.job['wait'] * 60, None
         while (why := self.blocked()) and not self.stopped.is_set():
             if why != told:
                 print('waiting: ' + why, flush=True)
                 told = why
-            if time.monotonic() > until or self.used() > self.job['hours'] * 3600:
+            if until and time.monotonic() > until or self.used() > self.job['hours'] * 3600:
                 return why
             self.stopped.wait(20)
         return None
@@ -282,7 +285,7 @@ class Worker:
             if self.stopped.is_set():
                 return 'interrupted', self.why
             if self.used() > self.job['hours'] * 3600:
-                return 'time', 'its %g hours are over' % self.job['hours']
+                return 'time', 'its %g hours are over' % self.job['hours'] + (', and at the end ' + why if why else '')
             if why:
                 return 'skipped', why
             done = len(run.results)
@@ -310,7 +313,7 @@ class Worker:
                     document = output.read_text(encoding='utf-8')
         self.kept['seconds'] = round(self.used())
         self.save()
-        return dict(outcome=outcome, reason=reason, document=document, seconds=self.kept['seconds'], turns=self.kept['turns'],
+        return dict(outcome=outcome, reason=reason, busy=self.busy, document=document, seconds=self.kept['seconds'], turns=self.kept['turns'],
                     left=len(run.left()) if self.kept['run'] else None, left_behind=self.kept['left_behind'], stop_seconds=self.stop_seconds, refused=refused, commit=subprocess.run(
                         ['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip(),
                     results=[{k: r.get(k) for k in ('recipe', 'result', 'reason', 'seconds')} for r in found])
@@ -585,6 +588,8 @@ class Round:
                 continue
             entry = machines.setdefault(host, {})
             real = report['outcome'] == 'finished' or any(r['result'] != 'couldnt-run' for r in report.get('results', []))
+            if report.get('busy') and not real:
+                continue        # somebody else had the desktop: that says nothing about the machine
             entry['misses'] = 0 if real else entry.get('misses', 0) + 1
             if entry['misses'] >= 2:
                 entry['off'] = report['reason']
@@ -828,7 +833,7 @@ def main(argv=None):
     running.add_argument('--now', action='store_true', help='a new round although this nightly just had one')
     running.add_argument('--hours', type=float, default=3, help='the most one round takes on a machine (default 3)')
     running.add_argument('--days', type=float, default=7, help='how old a passed result may get (default 7)')
-    running.add_argument('--wait', type=float, default=30, help='minutes to wait for a busy machine (default 30)')
+    running.add_argument('--wait', type=float, help='minutes to wait for a busy machine (default: as long as --hours lasts)')
     running.add_argument('--recipes', default='*', help='only these, as for suite.py')
     running.add_argument('--publish', action='store_true', help='publish the results of every round that has ended, as `publish --really` does')
     running.add_argument('--at', type=dt.datetime.fromisoformat, metavar='TIME',
