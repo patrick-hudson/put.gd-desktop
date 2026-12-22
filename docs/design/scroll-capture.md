@@ -603,14 +603,16 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   show that blank part beside the same rows. The check comes before the tracker does
   anything else with the frame. It keeps the pixels and writes nothing. What comes next
   decides:
-  - The next frame shows the same rows elsewhere, with the blank part beside them: the page
-    is blank there. The waiting frame is placed first, because the next one may match
-    nothing else.
-  - The next frame shows nothing drawn at all: the frame goes on waiting.
+  - The next frame shows the same rows elsewhere, with the blank part beside them for 64
+    rows or up to the end of the view: the page is blank there. The waiting frame is placed
+    first, because the next one may match nothing else.
+  - The next frame is the same, or has nothing drawn except a header or footer that stays:
+    the frame goes on waiting.
   - Any other next frame: the waiting frame is dropped, and counts as one in which the page
     may have moved. A blank part that was on the screen for a single frame, and that the
     next frame doesn't show, is therefore missing from the image.
-  - No other frame comes for 100 ms (`halfDrawnMs`), or the capture ends: it is placed as it is.
+  - No other frame comes for 100 ms (`halfDrawnMs`), or the capture ends: it is placed as
+    it is. A page that Firefox leaves half drawn for longer still gets the blank rows.
 
   Nothing waits longer than 100 ms in a row, and a blank part that waited that long doesn't
   wait again. Frames without a time and frames while auto-scroll turns the wheel never wait.
