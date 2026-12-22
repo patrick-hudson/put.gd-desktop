@@ -143,7 +143,7 @@ def copied_commands(g, picture):
     g.expect(copied != 'nothing yet', 'Copy put nothing on the clipboard')
     # A letter misread from the picture is allowed; "nightly" for "stable" is far more than that.
     g.expect(difflib.SequenceMatcher(None, letters(copied), letters(shown)).ratio() > .97, 'Copy gives other commands than Settings shows')
-    return copied.splitlines()
+    return [' '.join(command.split()) for command in copied.split('&&')]
 
 
 def follow(g, commands):
