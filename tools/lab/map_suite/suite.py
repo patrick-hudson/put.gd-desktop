@@ -671,6 +671,8 @@ def main(argv=None):
         parser.error('give a TAG and --desktop, or --resume RUN')
     if args.list:
         for recipe in choose(args.recipes, args.desktop, args.missing_since):
+            if args.red and not recipe.red:
+                continue
             print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'physical')]), sep=': ')
         return 0
 
