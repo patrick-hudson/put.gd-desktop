@@ -8,7 +8,9 @@ Writes coverage/DATE-TAG.json, which the next nightly draws on map.put.gd.
 A check colours an interaction only where it really used it:
 
 - `release/checks.json` gives each line of docs/testing/acceptance-matrix.md a plain
-  title and, under `on`, only the interactions its text requires every time.
+  title, a `key` and, under `on`, only the interactions its text requires every time.
+  The numbers change with every release. The key never does: it puts an automated run's
+  result (`automated.py`) beside the same check of the release. One key per title.
 - `release/TAG.json` (optional) holds what the receipts of that release add or take away
   (`exercised`), which interactions each issue broke (`failures`, by issue number) and
   which checks ran on another build (`builds`).
@@ -50,7 +52,7 @@ def plain(text):
 
 def convert(record, known, notes, model, warn=lambda text: None):
     interactions = {i['id'] for i in model['interactions']}
-    desktops = {d['id'] for d in model['desktops']}
+    desktops = {d['id'] for d in model['desktops'] + model.get('droppedDesktops', [])}
     exercised, builds = {}, {}
     for note in notes.get('exercised', []):
         exercised.update({i: note['on'] for i in note['checks']})
@@ -75,7 +77,8 @@ def convert(record, known, notes, model, warn=lambda text: None):
         package = package or rule.get('package') or area_package
         if package == 'native':
             package = NATIVE.get(desktop)
-        check = {'id': row['id'], 'area': area, 'check': rule['title'], 'on_desktop': name, 'result': result}
+        check = {'id': row['id'], **({'key': rule['key']} if 'key' in rule else {}), 'area': area,
+                 'check': rule['title'], 'on_desktop': name, 'result': result}
         if package:
             check['package'] = package
         issue = ISSUE.match(str(row.get('issue') or ''))

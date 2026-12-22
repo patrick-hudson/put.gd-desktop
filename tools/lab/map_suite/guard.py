@@ -198,12 +198,13 @@ def finish(record):
         if left:  # it still uses the machine, so its slot stays taken
             return [f'{len(left)} processes could not be stopped']
     for command in reversed(lines(job_id, 'end')):
-        process = subprocess.Popen(command['argv'], cwd=command['cwd'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL, start_new_session=True, env={**os.environ, VARIABLE: job_id})
         try:
-            code = process.wait(END_TIMEOUT)
+            code = subprocess.Popen(command['argv'], cwd=command['cwd'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, start_new_session=True, env={**os.environ, VARIABLE: job_id}).wait(END_TIMEOUT)
         except subprocess.TimeoutExpired:
             code = 'no exit in time'
+        except OSError as error:  # its program or folder is gone; that must not block later starts
+            code = type(error).__name__
         if code:
             wrong.append(f'cleanup command {os.path.basename(command["argv"][0])} failed ({code})')
         stop(lambda: job_processes(job_id))
@@ -496,8 +497,9 @@ class Job:
         start = processes()[process.pid][0]  # not waited for yet, so this is it even if it has ended
         append(self.id, 'pids', [process.pid, start])
         try:
+            self.check()  # a stop that came while this was starting has not seen it
             out, err = process.communicate(input, timeout)
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, CouldntRun):
             stop(lambda: [(pid, row[0]) for pid, row in processes().items() if row[1] == process.pid and row[2] not in 'ZX'])
             process.communicate()
             self.check()

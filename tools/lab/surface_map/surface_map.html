@@ -76,8 +76,6 @@ table.matrix tr.s td{background:var(--card2);font-weight:600;color:var(--muted);
 .gaps ul{margin:0;padding-left:18px}
 button.act{border:1px solid var(--border);background:var(--card2);color:var(--text);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px}
 .hidden{display:none}
-.host-filter{display:flex;gap:8px;align-items:center;font-size:12px}
-.host-filter select{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:4px}
 .badge{display:inline-block;border:1px solid var(--border);border-radius:4px;padding:1px 5px;margin:2px;color:var(--accent);font-size:10px}
 .review-row{border-top:1px solid var(--border);padding:12px 0;overflow-wrap:anywhere}
 .review-row code{font-size:11px}
@@ -92,6 +90,7 @@ table.matrix td:first-child{white-space:normal;min-width:270px;max-width:350px}
 .about{padding:12px 18px 0;max-width:1100px;font-size:13px}
 .about p{margin:0 0 4px}
 .about p+p{color:var(--muted)}
+.about b{color:var(--text)}
 .about .d{cursor:default;vertical-align:-1px}
 .pop ul{margin:0;padding:0;list-style:none}
 .pop li{margin:0 0 3px}
@@ -102,7 +101,16 @@ table.matrix td:first-child{white-space:normal;min-width:270px;max-width:350px}
 .checks th{color:var(--muted);font-weight:600;border-top:0}
 .checks .totals td+td,.checks .totals th+th{text-align:right}
 .checks .list{width:100%;table-layout:fixed}
-.checks .list td:first-child{width:38%}
+.checks .list td:first-child{width:34%}
+.checks .list td:nth-child(2){width:38%}
+.checks .late{color:var(--muted);font-size:11.5px}
+.checks .res.auto{display:block}
+.checks .share{display:inline-block;width:220px;height:8px;border-radius:4px;overflow:hidden;background:var(--border);vertical-align:middle}
+.checks .share i{display:inline-block;height:100%;vertical-align:top}
+.checks ul.why{margin:4px 0 0;padding-left:18px}
+.checks ul.why li{margin:0 0 4px}
+.checks details ul.why{color:var(--text)}
+.d.cannot{background:repeating-linear-gradient(135deg,var(--notrun) 0 2px,var(--card) 2px 4px)}
 .checks .chips{margin:12px 0 0}
 .checks h4{margin:18px 0 4px;font-size:12.5px}
 .checks a{color:var(--accent)}
@@ -117,8 +125,7 @@ table.matrix td:first-child{white-space:normal;min-width:270px;max-width:350px}
  <span class="gen" id="label">__LABEL__</span>
  <span class="gen">generated __GENERATED__</span>
  <div class="chips" id="desktops"></div>
- <label class="host-filter">Host <select id="host" aria-label="Host filter"></select></label>
- <div class="views" id="views"><button data-v="map" class="on">Map</button><button data-v="matrix">Matrix</button><button data-v="checks">Checks</button><button data-v="gaps">Gaps</button><button data-v="review">Review</button></div>
+ <div class="views" id="views"><button data-v="map" class="on">Map</button><button data-v="matrix">Matrix</button><button data-v="checks">Checks</button><button data-v="automation">Automation</button><button data-v="gaps">Gaps</button><button data-v="review">Review</button></div>
  <div class="counts" id="counts"></div>
 </header>
 <div class="about" id="about"></div>
@@ -128,13 +135,17 @@ table.matrix td:first-child{white-space:normal;min-width:270px;max-width:350px}
 <script>
 (function(){
 const DATA = JSON.parse(document.getElementById('data').textContent);
-const F = {passed:'var(--ok)', partial:'var(--warn)', failed:'var(--bad)', blocked:'var(--blocked)', 'not-run':'var(--notrun)', untested:'var(--none)'};
+const F = {passed:'var(--ok)', partial:'var(--warn)', failed:'var(--bad)', blocked:'var(--blocked)', 'not-run':'var(--notrun)', 'couldnt-run':'var(--notrun)', untested:'var(--none)'};
 const V = {'reviewed-ok':'var(--ok)', frames:'var(--info)', 'reviewed-wrong':'var(--bad)', none:'var(--none)', 'n/a':'var(--na)'};
 const FL = {passed:'passed on every required desktop', partial:'passed on some desktops', failed:'failed somewhere', blocked:'blocked', untested:'never exercised'};
-const REL = DATA.release;
-if(REL) Object.assign(FL, {partial:'passed in some places, not run in others', 'not-run':'planned, but not run or not finished'});
+const REL = DATA.release, RUNS = DATA.automation;
+Object.assign(FL, {partial:'passed in some places, not run in others', 'not-run':'planned, but not run or not finished', 'couldnt-run':"tried by itself, but couldn't run"});
+// How a check or an interaction is run. Only "automated" has both a result from a run with nobody
+// at the keyboard and a run that failed because the feature was broken on purpose.
+const HOW = {automated:['Automated','var(--ok)'], script:['A script exists','var(--info)'], recipe:['Needs a script','var(--warn)'], lab:['The lab lacks something','var(--blocked)'], manual:['Needs a person','var(--muted)']};
+const WHERE = {native:'real machine', physical:'real machine', guest:'virtual machine', boat:'rented cloud machine'};
 const VL = {'reviewed-ok':'frames reviewed and right', frames:'frames saved, nobody reviewed', 'reviewed-wrong':'frames reviewed, wrong', none:'no frames', 'n/a':'no visual side'};
-let desktop = null, host = null, view = 'map';
+let desktop = null, view = 'map';
 const byId = {}; DATA.interactions.forEach(i => byId[i.id] = i);
 const surfaceById = {}; DATA.surfaces.forEach(s => surfaceById[s.id] = s);
 const desktopLabel = {}; DATA.desktops.forEach(d => desktopLabel[d.id] = d.label);
@@ -145,36 +156,21 @@ function syncToolbarHeight(){
 }
 new ResizeObserver(syncToolbarHeight).observe(toolbar);
 
-function rowKey(r){ return JSON.stringify([r.desktop,r.host||null,r.placement||null,r.guest||null]); }
-function rowLabel(r){
- return (desktopLabel[r.desktop] || r.desktop) + ' on ' + (r.host || 'unspecified host') +
-  (r.placement ? ' (' + (r.placement==='guest' ? 'VM' : r.placement) + ')' : '') + (r.guest ? ' · ' + r.guest : '');
-}
-function selectedRows(filterDesktop=true){ return DATA.rows.filter(r => (!host || r.host===host) && (!filterDesktop || !desktop || r.desktop===desktop)); }
-function cellFor(i,r){ return (i.cells||[]).find(c => rowKey(c)===rowKey(r)) || {}; }
 function badges(ds){ return (ds||[]).map(d => '<span class="badge">' + esc(d) + '</span>').join(''); }
 // `fo` and `vo` say that the verdict comes from an earlier build than the stable release.
-// No stable record holds picture reviews or lab hosts, so those are always earlier.
+// Neither a stable's record nor an automated run holds picture reviews, so those are always earlier.
 function status(i){
- if(host){
-  // Optional desktops gate only when explicitly selected, as without a host filter.
-  const cs = selectedRows().filter(r => desktop || r.required!==false).map(r => cellFor(i,r));
-  const fs = cs.map(c => c.functional), vs = cs.map(c => c.visual);
-  const f = fs.includes('failed') ? 'failed' : fs.length && fs.every(s => s==='passed') ? 'passed' : fs.includes('passed') ? 'partial' : fs.includes('blocked') ? 'blocked' : 'untested';
-  const v = !i.visualApplies ? 'n/a' : vs.includes('reviewed-wrong') ? 'reviewed-wrong' : vs.length && vs.every(s => s==='reviewed-ok') ? 'reviewed-ok' : vs.some(Boolean) ? 'frames' : 'none';
-  return {f, v, fo:old(f), vo:old(v)};
- }
  if(!desktop) return {f:i.functional, v:i.visual, fo:!!i.old, vo:old(i.visual)};
  const c = i.desktops[desktop] || {};
  const v = i.visualApplies ? (c.visual || 'none') : 'n/a';
- return {f: c.functional || (REL && c.checks ? 'not-run' : 'untested'), v, fo: !!(c.old && c.functional), vo: old(v)};
+ return {f: c.functional || (c.checks ? 'not-run' : c.automated ? 'couldnt-run' : 'untested'), v, fo: !!(c.old && c.functional), vo: old(v)};
 }
-function old(state){ return !!REL && !['untested','none','n/a'].includes(state); }
-function word(state, isOld){ return (state==='not-run' ? 'not run' : state) + (isOld ? ' (earlier build)' : ''); }
+function old(state){ return !['untested','none','n/a'].includes(state); }
+function word(state, isOld){ return ({'not-run':'not run', 'couldnt-run':"couldn't run"}[state] || state) + (isOld ? ' (earlier build)' : ''); }
 function say(i, s){ return i.label + ' — functional: ' + word(s.f, s.fo) + ', visual: ' + word(s.v, s.vo); }
 function paint(s){
  const hole = (at, side) => 'radial-gradient(circle at ' + at + ' 50%,var(--card) 2.8px,transparent 3.3px) ' + side + '/50% 100% no-repeat,';
- return (s.fo ? hole('100%','left') : '') + (s.vo ? hole('0','right') : '') + 'linear-gradient(90deg,' + F[s.f] + ' 50%,' + V[s.v] + ' 50%)';
+ return (s.fo ? hole('100%','left') : '') + (s.f==='couldnt-run' ? 'repeating-linear-gradient(135deg,transparent 0 2px,var(--card) 2px 4px) left/50% 100% no-repeat,' : '') + (s.vo ? hole('0','right') : '') + 'linear-gradient(90deg,' + F[s.f] + ' 50%,' + V[s.v] + ' 50%)';
 }
 function swatch(colour, isOld){ return '<span class="d" style="background:' + (isOld ? 'radial-gradient(circle,var(--card) 2.8px,' + colour + ' 3.3px)' : colour) + ';cursor:default"></span> '; }
 function longDate(at){ return at ? new Date(at.slice(0,10) + 'T00:00:00Z').toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'}) : 'date not recorded'; }
@@ -210,6 +206,13 @@ function keysHtml(keys){ return (keys||[]).map(k => '<kbd>' + esc(k) + '</kbd>')
 function receiptLink(r){ const href = safeHref(r), text = esc(String(r).split('/').slice(-2).join('/')); return href === null ? text : '<a href="' + esc(href) + '" rel="noopener noreferrer">' + text + '</a>'; }
 const PKG = {appimage:'AppImage', arch:'Arch package', nix:'Nix'};
 function pkg(p){ return PKG[p] || p; }
+function lastTry(c){ return c.lastTry ? '<div class="late">' + mark('couldnt-run') + "The last try, " + esc(longDate(c.lastTry.at) + ' on ' + c.lastTry.build) + ", couldn't run: " + esc(c.lastTry.sentence) + '</div>' : ''; }
+function mark(result){ return result==='couldnt-run' ? '<span class="d cannot" style="cursor:default"></span> ' : swatch(F[result]); }
+// An automated run's result: always with its own build, date and kind of machine, never merged into the release's.
+function runLine(c, place){
+ return mark(c.result) + (place ? esc(place) + ' ' : '') + '<b>' + esc(word(c.result)) + '</b>: ' + esc(c.sentence) + (c.issue ? ' ' + issueLink(c.issue) : '') +
+  ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + '</small>' + lastTry(c);
+}
 const checkById = {}; if(REL) REL.checks.forEach(c => checkById[c.id] = c);
 function checkLine(c){
  return swatch(F[c.result]) + esc(word(c.result)) + ': ' + esc(c.check) + ' <small>(' + esc([pkg(c.package), c.build ? 'on ' + c.build : null].filter(Boolean).join(', ')) + ')</small>' + (c.issue ? ' ' + issueLink(c.issue) : '');
@@ -224,45 +227,29 @@ function earlierLines(cell, visual){
  return lines.map(l => '<div class="earlier">Earlier build: ' + l + '</div>').join('') +
   (more.length ? '<details><summary>Receipts and notes</summary>' + more.join('<br>') + '</details>' : '');
 }
-// One row per desktop with a result: what the stable release's checks said, then what they replaced.
+// One row per desktop with a result: what the stable release's checks said, what automated runs said since, then what they replaced.
 function releaseRows(i, clicked){
- const ds = DATA.desktops.filter(d => !desktop || d.id===desktop || d.id===clicked), has = d => { const c = i.desktops[d.id]; return c && (c.functional || c.visual || c.checks); };
+ const ds = DATA.desktops.filter(d => !desktop || d.id===desktop || d.id===clicked), has = d => { const c = i.desktops[d.id]; return c && (c.functional || c.visual || c.checks || c.automated); };
  const rest = ds.filter(d => !has(d));
  return '<table>' + ds.filter(has).map(d => {
   const c = i.desktops[d.id];
   return '<tr><td>' + esc(d.label) + '</td><td>' + ((c.checks||[]).length ? '<ul>' + c.checks.map(n => '<li>' + checkLine(checkById[n]) + '</li>').join('') + '</ul>' : '') +
-   earlierLines(c, i.visualApplies) + '</td></tr>';
+   (c.automated||[]).map(a => '<div>Automated run: ' + runLine(a) + '</div>').join('') + earlierLines(c, i.visualApplies) + '</td></tr>';
  }).join('') + '</table>' + (rest.length ? '<div class="rest">No result on ' + esc(rest.map(d => d.label).join(', ')) + '.</div>' : '');
 }
 
 let pop = null;
 function closePop(){ if(pop){ pop.remove(); pop = null; } }
 document.addEventListener('click', closePop);
-function popover(i, anchor, matrixRow=null){
+function popover(i, anchor, clicked=null){
  closePop();
- const s = status(i);
- const ds = (DATA.hostCoverage || host) ? selectedRows() : DATA.desktops.map(d => ({desktop:d.id,label:d.label,required:d.required}));
- if(matrixRow && !ds.some(d => rowKey(d)===rowKey(matrixRow))) ds.push(matrixRow);
- const rows = ds.map(d => {
-  const c = (DATA.hostCoverage || host) ? cellFor(i,d) : i.desktops[d.desktop] || {};
-  const f = c.functional || 'untested', v = i.visualApplies ? (c.visual || 'none') : 'n/a';
-  const receipts = (c.receipts||[]).map(receiptLink).join('<br>');
-  const issues = (c.issues||[]).map(n => '#' + n).join(' ');
-  return '<tr><td>' + esc(d.label || rowLabel(d)) + (d.required===false ? ' <small>(optional)</small>' : '') + '</td>' +
-   '<td><span class="d" style="background:' + F[f] + ';cursor:default"></span> ' + esc(f) + '</td>' +
-   '<td><span class="d" style="background:' + V[v] + ';cursor:default"></span> ' + esc(v) + '</td>' +
-   '<td>' + esc((c.packages||[]).join(', ')) + badges(c.destinations) + '</td><td>' + receipts + (issues ? '<br>' + esc(issues) : '') +
-   ((c.notes||[]).length ? '<br><small>' + esc(c.notes.join('; ')) + '</small>' : '') + '</td></tr>';
- }).join('');
- const meta = [i.kind, i.method ? 'method ' + i.method : null, (i.drivers||[]).length ? 'driver ' + i.drivers.join(', ') : 'manual only',
-  i.source ? i.source : null].filter(Boolean).join(' · ');
+ const s = status(i), meta = [i.kind, i.method ? 'method ' + i.method : null, i.source].filter(Boolean).join(' · ');
  pop = document.createElement('div');
  pop.className = 'pop';
  pop.innerHTML = '<span class="x">✕</span><h4>' + esc(surfaceById[i.surface].label) + ' · ' + esc(i.label) + (i.keys && i.keys.length ? ' ' + keysHtml(i.keys) : '') + '</h4>' +
   '<div class="meta">' + esc(i.id) + ' · ' + esc(meta) + '</div>' +
   (i.notes ? '<div style="margin-bottom:6px;color:var(--muted)">' + esc(i.notes) + '</div>' : '') +
-  (REL && !host ? releaseRows(i, matrixRow && matrixRow.desktop) : (REL ? '<div class="earlier">Lab host results all come from earlier builds than ' + esc(REL.tag) + '.</div>' : '') +
-  '<table><tr><th></th><th style="text-align:left;font-weight:600;color:var(--muted)">functional</th><th style="text-align:left;font-weight:600;color:var(--muted)">visual</th><th></th><th></th></tr>' + rows + '</table>') +
+  '<div style="margin-bottom:6px">' + swatch(HOW[i.how.state][1]) + esc(HOW[i.how.state][0] + (i.how.why ? '. ' + i.how.why : '')) + '</div>' + releaseRows(i, clicked) +
   '<div style="margin-top:6px;color:var(--muted)">' + (desktop ? esc(desktopLabel[desktop]) : 'overall') + ': ' + esc((desktop ? word(s.f) : FL[s.f]) + (s.fo ? ' (earlier build)' : '') + ' · ' + VL[s.v] + (s.vo ? ' (earlier build)' : '')) + '</div>';
  pop.addEventListener('click', e => e.stopPropagation());
  pop.querySelector('.x').addEventListener('click', closePop);
@@ -274,40 +261,38 @@ function popover(i, anchor, matrixRow=null){
 }
 
 function renderHeader(){
- const hosts = document.getElementById('host'); hosts.innerHTML = '<option value="">All hosts</option>' + DATA.hosts.map(h => '<option value="' + esc(h) + '">' + esc(h) + '</option>').join('');
- hosts.value = host || ''; hosts.onchange = () => {host = hosts.value || null; render();};
  const chips = document.getElementById('desktops'); chips.innerHTML = '';
  const all = document.createElement('button'); all.className = 'chip' + (desktop ? '' : ' on'); all.textContent = 'All required desktops';
  all.onclick = () => { desktop = null; render(); }; chips.appendChild(all);
  DATA.desktops.forEach(d => { const b = document.createElement('button'); b.className = 'chip' + (desktop===d.id ? ' on' : ''); b.textContent = d.label; b.onclick = () => { desktop = d.id; render(); }; chips.appendChild(b); });
  document.querySelector('#views [data-v=checks]').hidden = !REL;
  document.querySelectorAll('#views button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.onclick = () => { view = b.dataset.v; render(); }; });
- const c = {passed:0, partial:0, failed:0, blocked:0, 'not-run':0, untested:0, earlier:0, frames:0, wrong:0, none:0};
+ const c = {passed:0, partial:0, failed:0, blocked:0, 'not-run':0, 'couldnt-run':0, untested:0, earlier:0, frames:0, wrong:0, none:0};
  DATA.interactions.forEach(i => { const s = status(i); c[s.fo ? 'earlier' : s.f]++; if(s.v==='frames') c.frames++; if(s.v==='reviewed-wrong') c.wrong++; if(s.v==='none' && i.visualApplies) c.none++; });
- document.getElementById('counts').innerHTML = '<span><b>' + DATA.interactions.length + '</b> interactions</span><span><b>' + c.passed + '</b> passed' + (REL && !desktop ? ' on every desktop' : '') + '</span><span><b>' + c.partial + '</b> ' + (REL ? 'passed in part' : 'partial') + '</span><span><b>' + c.failed + '</b> failed</span>' + (REL ? '<span><b>' + c['not-run'] + '</b> not run</span><span><b>' + c.earlier + '</b> only tested on an earlier build</span>' : '<span><b>' + c.blocked + '</b> blocked</span>') + '<span><b>' + c.untested + '</b> untested</span><span>visual: <b>' + c.frames + '</b> unreviewed · <b>' + c.wrong + '</b> wrong · <b>' + c.none + '</b> no frames</span>';
+ document.getElementById('counts').innerHTML = '<span><b>' + DATA.interactions.length + '</b> interactions</span><span><b>' + c.passed + '</b> passed' + (REL && !desktop ? ' on all ' + DATA.desktops.filter(d => d.required).length + ' required desktops' : '') + '</span><span><b>' + c.partial + '</b> ' + (REL ? 'passed in part' : 'partial') + '</span><span><b>' + c.failed + '</b> failed</span>' + (REL ? '<span><b>' + (c['not-run'] + c['couldnt-run']) + '</b> not run</span><span><b>' + c.earlier + '</b> only tested on an earlier build</span>' : '<span><b>' + c.blocked + '</b> blocked</span>') + '<span><b>' + c.untested + '</b> untested</span><span>visual: <b>' + c.frames + '</b> unreviewed · <b>' + c.wrong + '</b> wrong · <b>' + c.none + '</b> no frames</span>';
  document.getElementById('legend').innerHTML = '<span>each dot: <b>left half</b> functional, <b>right half</b> visual</span>' +
-  Object.keys(F).filter(k => FL[k]).map(k => '<span><span class="d" style="background:' + F[k] + '"></span>' + esc(FL[k]) + '</span>').join('') +
+  Object.keys(F).filter(k => FL[k]).map(k => '<span>' + mark(k) + esc(FL[k]) + '</span>').join('') +
   ['frames','reviewed-wrong','n/a'].map(k => '<span><span class="d" style="background:' + V[k] + '"></span>' + esc(VL[k]) + '</span>').join('') +
-  (REL ? '<span>' + swatch('var(--muted)', true) + 'hollow, or a dashed box = from an earlier build</span>' : '') +
-  '<span><span style="text-decoration:underline dotted var(--muted)">dotted underline</span> = tested by hand, no driver</span>';
+  '<span>' + swatch('var(--muted)', true) + 'hollow, or a dashed box = from an earlier build</span>';
  renderAbout();
 }
 // Which build the pictures show and which build was tested, in words, before any dot.
 function renderAbout(){
  const about = document.getElementById('about'); if(!REL){ about.hidden = true; return; }
  document.getElementById('label').hidden = true; // Said in words below.
- const n = REL.counts, total = REL.checks.length, builds = {};
+ const n = REL.counts, total = REL.checks.length, dropped = REL.checks.filter(c => c.dropped), builds = {};
  REL.checks.forEach(c => { if(c.build) builds[c.build] = (builds[c.build]||0) + 1; });
  about.innerHTML = '<p>The pictures show ' + (DATA.label ? '<b>' + esc(DATA.label) + '</b>' : 'the newest nightly') + '. The test results are for stable <b>' + esc(REL.tag) + '</b>, recorded on ' + esc(longDate(REL.at)) + ': of ' + total + ' checks, <b>' + n.passed + ' passed</b>, <b>' + n.failed + ' failed</b> and <b>' + n['not-run'] + ' were not run or not finished</b>.</p>' +
+  '<p>' + automationLine() + '</p>' +
   '<p>' + Object.keys(builds).map(b => builds[b] + ' of the checks ran on ' + esc(b) + ' instead of the stable release itself. ').join('') +
   (REL.pendingReleaseDay ? REL.pendingReleaseDay + ' more had to wait until the release was public and are not counted here. ' : '') +
+  (dropped.length ? dropped.length + ' of the checks ran or were planned on desktops that are no longer tested (' + esc([...new Set(dropped.map(c => c.on_desktop))].join(', ')) + '). They count towards the release, not towards the map. ' : '') +
   'Every check is listed under Checks. Hollow dots and dashed boxes are results from earlier builds; click one for its build and date.</p>';
 }
 
 function rowHtml(i, extra){
  const li = document.createElement('div'); li.className = 'row';
- const manual = !(i.drivers||[]).length;
- li.innerHTML = '<span class="lbl"' + (manual ? ' style="text-decoration:underline dotted var(--muted)"' : '') + ' title="' + esc(i.id) + '">' + esc(i.label) + (i.keys && i.keys.length ? ' ' + keysHtml(i.keys) : '') + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</span>';
+ li.innerHTML = '<span class="lbl" title="' + esc(i.id) + '">' + esc(i.label) + (i.keys && i.keys.length ? ' ' + keysHtml(i.keys) : '') + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</span>';
  li.appendChild(dot(i));
  return li;
 }
@@ -422,25 +407,24 @@ function lightbox(s){
 
 function renderMatrix(main){
  const wrap = document.createElement('div'); wrap.style.gridColumn = '1 / -1';
- const hosted = REL ? host : DATA.hostCoverage || host;
  // Matrix compares all desktop columns; chips affect Map/Gaps and popovers.
- const ds = hosted ? selectedRows(false) : DATA.desktops;
- let h = '<table class="matrix"><tr><th>Interaction</th><th>kind</th><th>driver</th>' + ds.map(d => '<th colspan="2">' + esc(hosted ? rowLabel(d) : d.label) + '</th>').join('') + '</tr>';
+ const ds = DATA.desktops;
+ let h = '<table class="matrix"><tr><th>Interaction</th><th>kind</th><th>how it is run</th>' + ds.map(d => '<th colspan="2">' + esc(d.label) + '</th>').join('') + '</tr>';
  DATA.surfaces.forEach(s => {
   const items = DATA.interactions.filter(i => i.surface === s.id); if(!items.length) return;
   h += '<tr class="s"><td colspan="' + (3 + 2*ds.length) + '">' + esc(s.label) + '</td></tr>';
   items.forEach(i => {
-   h += '<tr><td title="' + esc(i.id) + '">' + esc(i.label) + (i.keys && i.keys.length ? ' ' + keysHtml(i.keys) : '') + '</td><td>' + esc(i.kind) + '</td><td>' + esc((i.drivers||[]).join(', ') || 'manual') + '</td>';
+   h += '<tr><td title="' + esc(i.id) + '">' + esc(i.label) + (i.keys && i.keys.length ? ' ' + keysHtml(i.keys) : '') + '</td><td>' + esc(i.kind) + '</td><td>' + esc(HOW[i.how.state][0]) + '</td>';
    ds.forEach((d, rowIndex) => {
-    const c = hosted ? cellFor(i,d) : i.desktops[d.id] || {}; const f = c.functional || (REL && c.checks ? 'not-run' : 'untested'), v = i.visualApplies ? (c.visual || 'none') : 'n/a';
-    const fo = hosted ? old(f) : !!(c.old && c.functional), vo = old(v), fill = (colour, isOld) => isOld ? 'radial-gradient(circle,var(--bg) 2.8px,' + colour + ' 3.3px)' : colour;
-    h += '<td class="c"><button type="button" class="d" aria-label="' + esc(i.label + ' on ' + (hosted ? rowLabel(d) : d.label) + ': functional ' + word(f, fo)) + '" title="functional ' + esc(word(f, fo)) + '" data-i="' + esc(i.id) + '" data-row="' + rowIndex + '" style="background:' + fill(F[f], fo) + '"></button></td><td class="c"><button type="button" class="d" aria-label="' + esc(i.label + ' on ' + (hosted ? rowLabel(d) : d.label) + ': visual ' + word(v, vo)) + '" title="visual ' + esc(word(v, vo)) + '" data-i="' + esc(i.id) + '" data-row="' + rowIndex + '" style="background:' + fill(V[v], vo) + '"></button>' + badges(c.destinations) + '</td>';
+    const c = i.desktops[d.id] || {}; const f = c.functional || (c.checks ? 'not-run' : c.automated ? 'couldnt-run' : 'untested'), v = i.visualApplies ? (c.visual || 'none') : 'n/a';
+    const fo = !!(c.old && c.functional), vo = old(v), fill = (colour, isOld) => isOld ? 'radial-gradient(circle,var(--bg) 2.8px,' + colour + ' 3.3px)' : colour;
+    h += '<td class="c"><button type="button" class="d' + (f==='couldnt-run' ? ' cannot' : '') + '" aria-label="' + esc(i.label + ' on ' + d.label + ': functional ' + word(f, fo)) + '" title="functional ' + esc(word(f, fo)) + '" data-i="' + esc(i.id) + '" data-row="' + rowIndex + '" style="' + (f==='couldnt-run' ? '' : 'background:' + fill(F[f], fo)) + '"></button></td><td class="c"><button type="button" class="d" aria-label="' + esc(i.label + ' on ' + d.label + ': visual ' + word(v, vo)) + '" title="visual ' + esc(word(v, vo)) + '" data-i="' + esc(i.id) + '" data-row="' + rowIndex + '" style="background:' + fill(V[v], vo) + '"></button></td>';
    });
    h += '</tr>';
   });
  });
  wrap.innerHTML = h + '</table>';
- wrap.querySelectorAll('.d[data-i]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); popover(byId[el.dataset.i], el, hosted ? ds[Number(el.dataset.row)] : REL ? {desktop:ds[Number(el.dataset.row)].id} : null); }));
+ wrap.querySelectorAll('.d[data-i]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); popover(byId[el.dataset.i], el, ds[Number(el.dataset.row)].id); }));
  main.appendChild(wrap);
 }
 
@@ -451,7 +435,7 @@ function gapsText(){
   const open = items.filter(i => { const st = status(i); return !(st.f === 'passed' && !st.fo && (st.v === 'reviewed-ok' || st.v === 'n/a')); });
   if(!open.length && !s.unmodelledControls.length && !s.unmodelledKeys.length) return;
   lines.push('## ' + s.label + ' (' + open.length + ' open)');
-  open.forEach(i => { const st = status(i); lines.push('- [ ] ' + i.label + (i.keys && i.keys.length ? ' [' + i.keys.join(', ') + ']' : '') + ' — functional: ' + word(st.f, st.fo) + ', visual: ' + word(st.v, st.vo) + ((i.drivers||[]).length ? ' · driver: ' + i.drivers.join(', ') : ' · manual')); });
+  open.forEach(i => { const st = status(i); lines.push('- [ ] ' + i.label + (i.keys && i.keys.length ? ' [' + i.keys.join(', ') + ']' : '') + ' — functional: ' + word(st.f, st.fo) + ', visual: ' + word(st.v, st.vo) + ' · ' + HOW[i.how.state][0].toLowerCase()); });
   s.unmodelledControls.forEach(c => lines.push('- [ ] not in inventory: ' + c.kind + ' ' + (c.name || '') + ' ' + c.text));
   s.unmodelledKeys.forEach(k => lines.push('- [ ] not in inventory: key ' + k.keys + ' ' + k.text));
   lines.push('');
@@ -472,15 +456,14 @@ function evidencePath(path){
 }
 function renderReview(main){
  const wrap = document.createElement('div'); wrap.className = 'card reviews'; wrap.style.gridColumn = '1 / -1';
- const rows = DATA.reviews.filter(r => (!host || r.host===host) && (!desktop || r.desktop===desktop));
+ const rows = DATA.reviews.filter(r => !desktop || r.desktop===desktop);
  wrap.innerHTML = '<h3>Review · ' + rows.length + ' rows</h3>' + (REL ? '<p>These rows were recorded on earlier builds than ' + esc(REL.tag) + '. Each one names its build.</p>' : '') + (rows.length ? rows.map(r =>
-  '<article class="review-row"><b>' + esc(r.interaction) + '</b> · ' + esc(rowLabel(r)) + badges(r.destination ? [r.destination] : []) +
-  '<p>' + esc(r.review_reason || 'Review requested without a reason') + '</p>' +
+  '<article class="review-row"><b>' + esc(r.interaction) + '</b> · ' + esc([desktopLabel[r.desktop], pkg(r.package), WHERE[r.placement]].filter(Boolean).join(', ')) + badges(r.destination ? [r.destination] : []) +
+  '<p>' + esc(r.review_reason || 'No reason recorded') + '</p>' +
   (r.frames||[]).map(f => '<div><b>' + esc(f.label) + '</b>: ' + evidencePath(f.path) +
-   (f.reference ? ' · reference: ' + evidencePath(f.reference) : '') +
    (f.distance!=null ? ' · distance ' + esc(f.distance) : '') + (f.tolerance!=null ? ' / tolerance ' + esc(f.tolerance) : '') + '</div>').join('') +
   (r.receipt ? '<div>receipt: ' + evidencePath(r.receipt) + '</div>' : '') +
-  '<div class="meta">' + esc([r.recipe,r.buildName || r.build,r.at].filter(Boolean).join(' · ')) + '</div></article>').join('') : '<p>No rows request review for these filters.</p>');
+  '<div class="meta">' + esc([r.recipe,r.buildName,r.at].filter(Boolean).join(' · ')) + '</div></article>').join('') : '<p>No rows request review for these filters.</p>');
  main.appendChild(wrap);
 }
 
@@ -491,20 +474,21 @@ function renderChecks(main){
  const wrap = document.createElement('div'); wrap.className = 'card checks'; wrap.style.gridColumn = '1 / -1';
  const count = f => REL.checks.filter(f).length, placed = c => !!c.interactions, cells = f => '<td>' + count(c => f(c) && placed(c)) + '</td><td>' + count(c => f(c) && !placed(c)) + '</td><td>' + count(f) + '</td>';
  const words = {failed:'Failed', 'not-run':'Not run or not finished', passed:'Passed'};
- const filters = [['', 'All'], ['failed', 'Failed'], ['not-run', 'Not run'], ['passed', 'Passed'], ['list', 'Not on the map']];
- const shown = REL.checks.filter(c => (!desktop || c.desktop===desktop) && (!only || (only==='list' ? !placed(c) : c.result===only)));
+ const filters = [['', 'All'], ['automated', 'Automated'], ['failed', 'Failed'], ['not-run', 'Not run'], ['passed', 'Passed'], ['list', 'Not on the map']];
+ const shown = REL.checks.filter(c => (!desktop || c.desktop===desktop) && (!only || (only==='list' ? !placed(c) : only==='automated' ? (RUNS.checks[c.id]||{}).state==='automated' : c.result===only)));
  wrap.innerHTML = '<h3>Checks of ' + esc(REL.tag) + '</h3><table class="totals"><tr><th></th><th>On the map</th><th>Only listed here</th><th>Total</th></tr>' +
   ORDER.map(r => '<tr><td>' + swatch(F[r]) + words[r] + '</td>' + cells(c => c.result===r) + '</tr>').join('') + '<tr><td>All checks</td>' + cells(() => true) + '</tr></table>' +
   '<div class="chips">' + filters.map(([k,t]) => '<button type="button" class="chip' + (only===k ? ' on' : '') + '" data-only="' + k + '" aria-pressed="' + (only===k) + '">' + t + '</button>').join('') + '</div>' +
-  '<p>' + shown.length + (shown.length===1 ? ' check' : ' checks') + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '. A check is only listed here when it covers something the map has no control for, or when its record does not show which control was used.</p>';
+  '<p>' + shown.length + (shown.length===1 ? ' check' : ' checks') + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '. A check is only listed here when it covers something the map has no control for, when its record does not show which control was used, or when its desktop is no longer tested. The results of the release never change; those of an automated run stand beside them with their own build and date.</p>';
  const areas = new Map();
  shown.forEach(c => { if(!areas.has(c.area)) areas.set(c.area, new Map()); const g = areas.get(c.area); if(!g.has(c.check)) g.set(c.check, []); g.get(c.check).push(c); });
  areas.forEach((group, area) => {
-  let h = '<h4>' + esc(area) + '</h4><table class="list">';
+  let h = '<h4>' + esc(area) + '</h4><table class="list"><tr><th></th><th>Release ' + esc(REL.tag) + '</th><th>Automated runs</th></tr>';
   group.forEach((cs, title) => {
    const on = [...new Set(cs.flatMap(c => c.interactions||[]))];
-   h += '<tr><td>' + esc(title) + (on.length ? '<div class="on-map">On the map: ' + on.map(n => '<a href="#" role="button" data-i="' + esc(n) + '" title="' + esc(byId[n].label) + '">' + esc(byId[n].label.split(' (')[0]) + '</a>').join(', ') + '</div>' : '') + '</td><td>' +
-    cs.slice().sort((a,b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result)).map(c => '<span class="res">' + swatch(F[c.result]) + esc([c.on_desktop, pkg(c.package)].filter(Boolean).join(' · ')) + ' <small>' + esc(word(c.result) + (c.build ? ' on ' + c.build : '')) + '</small>' + (c.issue ? ' ' + issueLink(c.issue) : '') + '</span>').join('') + '</td></tr>';
+   h += '<tr><td>' + esc(title) + (on.length ? '<div class="on-map">On the map: ' + on.map(n => '<a href="#" role="button" data-i="' + esc(n) + '" title="' + esc(byId[n].label) + '">' + esc(byId[n].label.split(' (')[0]) + '</a>').join(', ') + '</div>' : '') + howLine(cs) + '</td><td>' +
+    cs.slice().sort((a,b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result)).map(c => '<span class="res">' + swatch(F[c.result]) + esc([c.on_desktop, pkg(c.package)].filter(Boolean).join(' · ')) + ' <small>' + esc(word(c.result) + (c.build ? ' on ' + c.build : '') + (c.dropped ? ', desktop no longer tested' : '')) + '</small>' + (c.issue ? ' ' + issueLink(c.issue) : '') + '</span>').join('') + '</td><td>' +
+    RUNS.results.filter(a => a.key===cs[0].key && (!desktop || a.desktop===desktop)).map(a => '<span class="res auto">' + runLine(a, [desktopLabel[a.desktop] && desktopLabel[a.desktop] + (a.scale ? ' at ' + a.scale + '%' : ''), pkg(a.package)].filter(Boolean).join(' · ')) + '</span>').join('') + '</td></tr>';
   });
   wrap.insertAdjacentHTML('beforeend', h + '</table>');
  });
@@ -513,11 +497,47 @@ function renderChecks(main){
  main.appendChild(wrap);
 }
 
+// How the lines of one check are run, for the Checks tab: the best state reached, and why it is not further.
+function howLine(cs){
+ const hows = cs.map(c => RUNS.checks[c.id]).filter(Boolean); if(!hows.length) return '';
+ const done = hows.filter(h => h.state==='automated').length, h = hows.find(h => h.state!=='automated');
+ return '<div class="on-map">' + swatch(HOW[done ? 'automated' : h.state][1]) + (done ? 'Automated on ' + done + ' of ' + hows.length : esc(HOW[h.state][0] + (h.why ? '. ' + h.why : ''))) + '</div>';
+}
+function automationLine(){
+ const checks = Object.values(RUNS.checks), last = Object.values(RUNS.lastRuns).sort((a,b) => a.at < b.at ? 1 : -1)[0], n = list => list.filter(h => h.state==='automated').length;
+ return '<b>' + n(checks) + ' of ' + checks.length + ' checks</b> and <b>' + n(DATA.interactions.map(i => i.how)) + ' of ' + DATA.interactions.length + ' interactions</b> are automated. ' +
+  (last ? 'The last automated run was on ' + esc(longDate(last.at)) + ', with ' + esc(last.build) + '.' : 'No automated run has put a result here yet.') + ' See Automation for what is still done by hand, and why.';
+}
+function renderAutomation(main){
+ const wrap = document.createElement('div'); wrap.className = 'card checks'; wrap.style.gridColumn = '1 / -1';
+ const states = Object.keys(HOW), lines = REL ? REL.checks.filter(c => RUNS.checks[c.id] && (!desktop || c.desktop===desktop)) : [], hows = lines.map(c => RUNS.checks[c.id]), all = DATA.interactions.map(i => i.how);
+ const n = (list, state) => list.filter(h => h.state===state).length, cells = list => states.map(k => '<td>' + n(list, k) + '</td>').join('') + '<td>' + list.length + '</td>';
+ const share = list => '<td><span class="share">' + states.map(k => '<i style="width:' + 100*n(list, k)/(list.length||1) + '%;background:' + HOW[k][1] + '"></i>').join('') + '</span></td>';
+ const head = first => '<tr><th>' + first + '</th>' + states.map(k => '<th>' + swatch(HOW[k][1]) + esc(HOW[k][0]) + '</th>').join('') + '<th>All</th><th></th></tr>', row = (name, list) => '<tr><td>' + esc(name) + '</td>' + cells(list) + share(list) + '</tr>';
+ const groups = [...new Set(hows.map(h => h.group))].map(g => [g, hows.filter(h => h.group===g)]).sort((a,b) => b[1].length - a[1].length);
+ const waiting = (title, picked) => {
+  const seen = new Map();
+  lines.forEach(c => { const h = RUNS.checks[c.id]; if(picked.includes(h.state)) seen.set(c.check, h); });
+  const controls = DATA.interactions.filter(i => picked.includes(i.how.state));
+  const item = (name, h) => '<li>' + swatch(HOW[h.state][1]) + esc(name) + (h.why ? ' <small class="on-map">' + esc(h.why) + '</small>' : '') + '</li>';
+  if(!seen.size && !controls.length) return '';
+  return '<h4>' + title + '</h4>' + (seen.size ? '<ul class="why">' + [...seen].map(([name, h]) => item(name, h)).join('') + '</ul>' : '') +
+   (controls.length ? '<details' + (controls.length < 20 ? ' open' : '') + '><summary>' + controls.length + (controls.length===1 ? ' interaction' : ' interactions') + ' on the map</summary><ul class="why">' + controls.map(i => item(surfaceById[i.surface].label + ': ' + i.label, i.how)).join('') + '</ul></details>' : '');
+ };
+ const ran = DATA.desktops.filter(d => RUNS.lastRuns[d.id] && (!desktop || d.id===desktop));
+ wrap.innerHTML = '<h3>What runs by itself</h3><p>Automated means that a run with nobody at the keyboard gave a result, and that the same check failed when the feature was broken on purpose. A check counts once for each desktop and package' + (REL ? ', so the ' + REL.checks.length + ' checks of ' + esc(REL.tag) + ' are ' + Object.keys(RUNS.checks).length + ' here: desktops that are no longer tested and second machines of the same desktop are left out' : '') + '.</p>' +
+  '<table class="totals">' + head('') + row('Checks' + (desktop ? ' on ' + desktopLabel[desktop] : ''), hows) + (desktop ? '' : row('Interactions', all)) + '</table>' +
+  '<h4>Last automated run</h4>' + (ran.length ? '<table>' + ran.map(d => { const l = RUNS.lastRuns[d.id]; return '<tr><td>' + esc(d.label) + '</td><td>' + esc(longDate(l.at)) + '</td><td>' + esc(l.build) + '</td><td>' + esc(WHERE[l.placement]) + '</td></tr>'; }).join('') + '</table>' : '<p>None yet' + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '.</p>') +
+  '<h4>Checks by subject</h4><table class="totals">' + head('') + groups.map(([g, list]) => row(g, list)).join('') + '</table>' +
+  waiting('Needs a person, or something the lab lacks', ['manual','lab']) + waiting('Needs a script', ['recipe']) + waiting('A script exists', ['script']);
+ main.appendChild(wrap);
+}
+
 function render(){
  closePop();
  renderHeader();
  const main = document.getElementById('main'); main.innerHTML = '';
- if(view === 'map') renderMap(main); else if(view === 'matrix') renderMatrix(main); else if(view === 'checks') renderChecks(main); else if(view === 'review') renderReview(main); else renderGaps(main);
+ if(view === 'map') renderMap(main); else if(view === 'matrix') renderMatrix(main); else if(view === 'checks') renderChecks(main); else if(view === 'automation') renderAutomation(main); else if(view === 'review') renderReview(main); else renderGaps(main);
  syncToolbarHeight();
 }
 render();

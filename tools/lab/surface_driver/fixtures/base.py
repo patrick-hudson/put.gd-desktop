@@ -22,7 +22,7 @@ class Fixture(dict):
 
 
 def on_physical_desktop(ctx):
-    return ctx.placement == 'native' and bool(getattr(ctx.target, 'physical', None))
+    return getattr(ctx, 'placement', None) == 'native' and bool(getattr(getattr(ctx, 'target', None), 'physical', None))
 
 
 def require_owned_session(ctx, what, issue=None):
