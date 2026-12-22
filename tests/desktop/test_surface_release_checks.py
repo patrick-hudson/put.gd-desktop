@@ -1,12 +1,19 @@
 """The public map must not show a stable release's result as better, newer or more private than it is."""
+from collections import Counter
 import json
+import os
 import re
+import shutil
+from struct import pack
 import subprocess
 import sys
+import threading
+import zlib
 
 import pytest
 
 from tools.lab.surface_map import automated, release_checks, surface_map
+from tools.lab.surface_map.towers import build as towers
 
 MODEL = surface_map.load_model()
 RECORDS = sorted((surface_map.HERE / 'coverage').glob('*-v[0-9]*.json'))
@@ -258,3 +265,228 @@ def test_mark_never_overwrites_a_release_record(tmp_path):
     path.write_text(json.dumps({'schemaVersion': 2, 'release': {}, 'checks': []}), encoding='utf-8')
     with pytest.raises(surface_map.ModelError):
         surface_map.write_coverage(path, 'x', [])
+
+
+# ---------------------------------------------------------------- the front page
+
+def draw_catalog(folder):
+    """A UI catalog with a picture for every state the model names, and one control on each settings page."""
+    folder.mkdir()
+
+    def chunk(kind, data):
+        return pack('>I', len(data)) + kind + data + pack('>I', zlib.crc32(kind + data))
+    picture = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', pack('>IIBBBBB', 800, 500, 1, 0, 0, 0, 0)) + chunk(
+        b'IDAT', zlib.compress(b'\0' * 101 * 500)) + chunk(b'IEND', b'')
+    for surface in MODEL['surfaces']:
+        items = [i for i in MODEL['interactions'] if i['surface'] == surface['id']]
+        for capture in surface_map.surface_captures(surface, items):
+            (folder / (capture + '.png')).write_bytes(picture)
+            names = [s for i in items for s in surface_map.selectors(i) if ':' not in s]
+            (folder / (capture + '.controls.json')).write_text(json.dumps({'width': 800, 'height': 500, 'controls': [
+                {'name': name, 'rect': [10, 10 + 12 * n, 200, 10]} for n, name in enumerate(names[:40])]}), encoding='utf-8')
+
+
+@pytest.fixture(scope='module')
+def site(tmp_path_factory):
+    """The web root as a nightly draws it, from every committed result and two more runs: (folder, newest record, data)."""
+    folder = tmp_path_factory.mktemp('map')
+    draw_catalog(folder / 'catalog')
+    later = {'at': '2099-12-22T10:20:30Z', 'interactions': [SCROLL, THEME]}
+    (folder / 'runs.json').write_text(json.dumps({'schemaVersion': 2, 'checks': [
+        auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY)]}), encoding='utf-8')
+    files = [*sorted((surface_map.HERE / 'coverage').glob('[0-9]*.json')), folder / 'runs.json']
+    assert surface_map.main(['build', '--catalog', str(folder / 'catalog'), '--coverage', *map(str, files),
+                             '--output', str(folder / 'site'), '--index', '--label', 'v26.1221.9025-nightly']) == 0
+    record = max((json.loads(p.read_text(encoding='utf-8')) for p in RECORDS), key=lambda d: d['release']['at'])
+    return folder / 'site', record, json.loads((folder / 'site/map.json').read_text(encoding='utf-8'))
+
+
+def test_the_front_page_names_only_files_that_exist_and_nothing_private(site):
+    folder, _, _ = site
+    page = (folder / 'index.html').read_text(encoding='utf-8')
+    assert '<title>put.gd test map</title>' in page and 'href="details.html"' in page and '__' not in page.split('<script>')[0]
+    preview, = re.findall('property="og:image" content="https://map.put.gd/(captures/[^"]+[.]png)"', page)
+    assert towers.png_size(folder / preview) == [1200, 630]
+    catalog, = re.findall('"catalog":"(captures/[^"]+)"', page)
+    everything = page + (folder / catalog).read_text(encoding='utf-8')
+    files = set(re.findall(r'captures/[\w.-]+', everything))
+    assert len(files) > 50 and all((folder / f).is_file() for f in files)
+    private = {m.group(0) for m in release_checks.PRIVATE.finditer(everything)}
+    assert private <= {'credential', 'Credential', '~/'}  # names of controls and of a settings file
+
+
+def test_the_front_page_shows_each_automated_result_once_and_no_run_that_was_broken_on_purpose():
+    recipe = {'interactions': [SCROLL], 'recipe': 'x.y'}
+    rows = [auto('failed', **recipe, at='2026-12-21T10:00:00Z'), auto('passed', recipe='x.y', interactions=[SCROLL, THEME]),
+            auto('failed', **recipe, red=True, at='2026-12-23T00:00:00Z'), auto('failed', key=STICKY, interactions=[SCROLL]),
+            auto('couldnt-run', **recipe, desktop=FEDORA, package='rpm', sentence='The window opened; it was read on m74')]
+    data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable((STICKY, 'passed'))], rows=rows)
+    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    assert sorted((r['isCheck'], r['desktop'], r['result'], len(r['interactions'])) for r in runs) == [
+        (False, FEDORA, 'couldnt-run', 1), (False, MINT, 'passed', 2), (True, MINT, 'failed', 1)]
+    assert [r['saw'] for r in runs if r['desktop'] == FEDORA] == [['The window opened']]
+    assert len({r['id'] for r in runs}) == 3
+
+
+@pytest.mark.parametrize('path', RECORDS, ids=lambda p: p.stem)
+def test_fixed_since_names_only_issues_of_that_release(path):
+    checks = json.loads(path.read_text(encoding='utf-8'))
+    failed = {str(c.get('issue')) for c in checks['checks'] if c['result'] == 'failed'}
+    fixes = towers.notes(checks['release']['tag']).get('fixedSince', {})
+    assert set(fixes) <= failed and all(type(pull) is int for pull in fixes.values())
+
+
+class Chrome:
+    """Headless Chrome over its DevTools pipe, with the standard library only."""
+
+    def __init__(self, profile):
+        found = [exe for exe in map(shutil.which, ('google-chrome', 'chromium', 'chromium-browser')) if exe]
+        if not found:
+            assert not os.environ.get('GITHUB_ACTIONS'), 'CI has Chrome'
+            pytest.skip('needs Chrome')
+        # Ubuntu 24.04's AppArmor refuses Chrome's sandbox to an unprivileged CI user.
+        command = [found[0], '--headless=new', '--remote-debugging-pipe', '--user-data-dir=%s' % profile, '--no-first-run',
+                   '--disable-gpu', '--disable-dev-shm-usage', *(['--no-sandbox'] if os.environ.get('CI') else []), 'about:blank']
+        (ours_in, theirs_out), (theirs_in, ours_out) = os.pipe(), os.pipe()
+        # The browser reads fd 3 and writes fd 4.
+        self.process = subprocess.Popen(['sh', '-c', 'exec "$@" 3<&%d 4>&%d' % (theirs_in, theirs_out), 'sh', *command],
+                                        pass_fds=(theirs_in, theirs_out), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        os.close(theirs_in), os.close(theirs_out)
+        self.reader, self.writer, self.number, self.session, self.events = os.fdopen(ours_in, 'rb'), os.fdopen(ours_out, 'wb'), 0, None, []
+        self.watchdog = threading.Timer(60, self.process.kill)  # a hang then ends as a closed pipe
+        self.watchdog.start()
+        self.session = self.send('Target.attachToTarget', targetId=self.send('Target.createTarget', url='about:blank')['targetId'], flatten=True)['sessionId']
+        for domain in ('Page', 'Runtime', 'Network'):
+            self.send(domain + '.enable')
+
+    def close(self):
+        self.watchdog.cancel()
+        self.process.kill()
+        self.process.wait()
+        self.reader.close(), self.writer.close()
+
+    def send(self, method, **params):
+        self.number += 1
+        message = {'id': self.number, 'method': method, 'params': params, **({'sessionId': self.session} if self.session else {})}
+        self.writer.write(json.dumps(message).encode() + b'\0')
+        self.writer.flush()
+        while True:
+            answer = self.read()
+            if answer.get('id') == self.number:
+                assert 'error' not in answer, answer
+                return answer['result']
+            self.events.append(answer)
+
+    def read(self):
+        text = bytearray()
+        while (byte := self.reader.read(1)) != b'\0':
+            assert byte, 'Chrome ended'
+            text += byte
+        return json.loads(text)
+
+    def run(self, script):
+        answer = self.send('Runtime.evaluate', expression='(async()=>{%s})()' % script, awaitPromise=True, returnByValue=True)
+        assert 'exceptionDetails' not in answer, answer
+        return answer['result'].get('value')
+
+    def open(self, address, width=1440, height=900):
+        self.send('Emulation.setDeviceMetricsOverride', width=width, height=height, deviceScaleFactor=1, mobile=width < 600)
+        self.send('Page.navigate', url='about:blank')
+        self.send('Page.navigate', url=address)
+        self.run("while (document.readyState !== 'complete' || !document.querySelector('main h1')) await new Promise(r => setTimeout(r, 20))")
+
+    def arrive(self, address, fragment):
+        """Wait until the page has gone on to an address by itself."""
+        while not any(e['method'] == 'Page.frameNavigated' and (e['params']['frame']['url'], e['params']['frame'].get('urlFragment')) == (address, fragment)
+                      for e in self.events):
+            self.events.append(self.read())
+
+    def press(self, key, code):
+        text = {'text': '\r'} if key == 'Enter' else {}
+        self.send('Input.dispatchKeyEvent', type='keyDown', key=key, code=key, windowsVirtualKeyCode=code, **text)
+        self.send('Input.dispatchKeyEvent', type='keyUp', key=key, code=key, windowsVirtualKeyCode=code)
+
+
+@pytest.fixture
+def chrome(tmp_path):
+    browser = Chrome(tmp_path / 'profile')
+    yield browser
+    browser.close()
+
+
+READ_TOWERS = """
+const count = (root, kinds) => root.querySelectorAll(kinds.map(k => '.tile.' + k).join()).length;
+return {total: document.querySelector('h1 span').textContent,
+  towers: [...document.querySelectorAll('.tower')].map(t => ({passed: count(t, ['passed', 'earlier']), failed: count(t, ['failed']),
+    'not-run': count(t, ['not-run']), 'couldnt-run': count(t, ['couldnt-run'])})),
+  table: Object.fromEntries([...document.querySelectorAll('.feature')].map(f => [f.querySelector('strong').textContent, [...f.querySelectorAll('.cell')].map(c => c.textContent)]))}"""
+
+
+def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything_by_keyboard(site, chrome):
+    folder, record, data = site
+    address = (folder / 'index.html').as_uri()
+    live = [d['id'] for d in data['desktops']]
+    dropped = {d['id'] for d in MODEL['droppedDesktops']}
+
+    def place(row):
+        return 'retired' if row.get('desktop') in dropped else row.get('desktop', 'other')
+    checks, shown = record['checks'], [*live, 'other', 'retired']
+    # The towers and the table against the release's own record.
+    chrome.open(address)
+    seen = chrome.run(READ_TOWERS)
+    assert seen['total'] == str(len(checks))
+    assert [+Counter(t) for t in seen['towers']] == [Counter(c['result'] for c in checks if place(c) == d) for d in shown]
+    for area in {c['area'] for c in checks}:
+        here = [[c['result'] for c in checks if c['area'] == area and place(c) == d] for d in shown]
+        assert seen['table'][area] == ['%d/%d' % (r.count('passed'), len(r)) if r else '·' for r in here]
+    # The automated runs, each with the desktop, build and time that its results file has.
+    chrome.open(address + '#automation')
+    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    seen = chrome.run(READ_TOWERS)
+    assert seen['total'] == str(len(runs)) and len(runs) >= 2
+    assert [+Counter(t) for t in seen['towers']][:len(live)] == [Counter(r['result'] for r in runs if r.get('desktop') == d) for d in live]
+    texts = chrome.run("await loadCatalog(); return report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.build, r.at, sheet.textContent]))")
+    assert len(texts) == len(runs) and all(build in text and at[11:16] + ' UTC' in text for build, at, text in texts)
+    # Every link on every page leads to something, and no page is wider than the phone.
+    for width in (1440, 390):
+        links = set()
+        for name in ('#release', '#actions', '#automation', '#checks///', '#runs///'):
+            chrome.open(address + name, width)
+            wide, found, dead = chrome.run("""
+              await new Promise(r => setTimeout(r, 50));
+              document.querySelectorAll('details').forEach(d => d.open = true);
+              await new Promise(r => setTimeout(r, 50));
+              return [document.documentElement.scrollWidth - innerWidth, [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')),
+                [...document.querySelectorAll('*')].filter(e => e.onclick && !e.matches('a,button,dialog')).length]""")
+            assert wide <= 0 and not dead, (name, width)
+            links.update(found)
+    assert len([x for x in links if x.startswith('#check/')]) == len(checks) and len([x for x in links if x.startswith('#action/')]) == len(MODEL['interactions'])
+    assert all((folder / x).is_file() for x in links if not x.startswith(('#', 'https://github.com/putgd/put.gd-desktop/')))
+    lost = chrome.run("""
+      const lost = [];
+      for (const link of %s) {
+        history.pushState(null, '', link);
+        await route();
+        if (modal.open && sheet.querySelector('h2').textContent === 'Result not found') lost.push(link);
+      }
+      return lost""" % json.dumps(sorted(x for x in links if x.startswith('#') and x != '#main')))
+    assert lost == []
+    # With the keyboard alone: Tab reaches every control, Enter opens a tower, Escape goes back to it.
+    chrome.open(address)
+    wanted = chrome.run("window.seen = new Set(); return document.querySelectorAll('a[href],button,input,select,summary').length")
+    for _ in range(wanted):
+        chrome.press('Tab', 9)
+        chrome.run('seen.add(document.activeElement)')
+    assert chrome.run("return [...document.querySelectorAll('a[href],button,input,select,summary')].filter(e => !seen.has(e)).map(e => e.outerHTML)") == []
+    chrome.run("document.querySelector('.tower').focus()")
+    chrome.press('Enter', 13)
+    assert chrome.run("return [modal.open, location.hash]") == [True, '#checks//%s/' % live[0]]
+    chrome.press('Escape', 27)
+    assert chrome.run("return [modal.open, document.activeElement === document.querySelector('.tower')]") == [False, True]
+    # An address from before this page goes on to the detailed map, and nothing left the folder or failed.
+    chrome.send('Page.navigate', url='about:blank')
+    chrome.send('Page.navigate', url=address + '#something')
+    chrome.arrive((folder / 'details.html').as_uri(), '#something')
+    wrong = [e for e in chrome.events if e['method'] == 'Runtime.exceptionThrown' or e['method'] == 'Network.loadingFailed' and not e['params'].get('canceled')
+             or e['method'] == 'Network.requestWillBeSent' and not e['params']['request']['url'].startswith(('file:', 'data:', 'about:'))]
+    assert wrong == []

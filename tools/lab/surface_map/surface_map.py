@@ -775,6 +775,16 @@ def render(data, template_path=TEMPLATE_PATH):
         .replace('__LABEL__', html.escape(data.get('label') or ''))
 
 
+def front_page(data, output):
+    """The text of the front page, or None with a warning. Nothing wrong with it may stop a nightly."""
+    try:
+        from tools.lab.surface_map.towers import build as towers
+        return towers.page(data, output)
+    except Exception as error:
+        evidence_results.warn('the front page could not be drawn, so the detailed map takes its place: %s: %s' % (type(error).__name__, error))
+        return None
+
+
 def build(args):
     model = load_model(args.model)
     entries = load_coverage(args.coverage, model)
@@ -783,8 +793,11 @@ def build(args):
     recorded, source = evidence_results.load(args.results, model) if getattr(args, 'results', None) else ((), None)
     data = build_page_data(model, entries, args.catalog, output, embed=args.embed, label=getattr(args, 'label', '') or '',
                            releases=load_releases(args.coverage, model), rows=load_runs(args.coverage, model, recorded), recorded_at=source)
-    page = output / ('index.html' if getattr(args, 'index', False) else 'map.html')
-    page.write_text(render(data), encoding='utf-8')
+    detailed, index = render(data), getattr(args, 'index', False)
+    page = output / ('index.html' if index else 'map.html')
+    if index:
+        (output / 'details.html').write_text(detailed, encoding='utf-8')
+    page.write_text((index and front_page(data, output)) or detailed, encoding='utf-8')
     (output / 'map.json').write_text(json.dumps(data, indent=1, sort_keys=True), encoding='utf-8')
     if getattr(args, 'open', False) and not getattr(args, '_opened', False):
         open_in_browser(page)
@@ -1089,7 +1102,7 @@ def main(argv=None):
     p.add_argument('--embed', action='store_true', help='inline the pictures (one portable file)')
     p.add_argument('--open', action='store_true', help='open the page in the browser after building')
     p.add_argument('--label', default='', help='what this map describes, shown in the header (a nightly tag)')
-    p.add_argument('--index', action='store_true', help='name the page index.html (for a web root)')
+    p.add_argument('--index', action='store_true', help='for a web root: the front page as index.html and this map as details.html')
     p.add_argument('--watch', action='store_true', help='rebuild when the inputs change')
     p.add_argument('--interval', type=float, default=2.0)
 
