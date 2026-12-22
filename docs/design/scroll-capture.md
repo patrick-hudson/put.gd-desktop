@@ -410,17 +410,18 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   session already takes a fresh frame of the screen (at the end auto-scroll found, or at
   Done). `ScrollTracker::finish()` gets that frame, and `clearVeil()` puts it in place of
   what the last placed frame gave, if nothing new is over those rows.
-  - Two things tell. The eight rows next to them must look as they do in the image, and
-    every hard edge the fresh frame shows in them must have been in the placed frame too, in
-    the same direction. A glow only makes edges fainter; something new (a tooltip, a link's
+  - Two things tell. The eight rows next to them, blank ones too, must look as they do in the
+    image, and every hard edge the fresh frame shows in them must have been in the placed
+    frame too, in the same direction. A glow only makes edges fainter; something new (a tooltip, a link's
     address, a highlight) brings its own, in those rows or above them. This is judged per
     block of 8 by 8 pixels, with room for one new faint line across it.
   - The edges must also be at least as strong in the fresh frame, all rows together. If they
     are weaker, the glow is in the fresh frame and not in the placed one, and nothing is
     taken. No earlier frame is asked: after auto-scroll has asked for more than was left of
     the page, the tracker may not have one.
-  - The first and last eight rows of the screen are not judged, because the glow is solid
-    there and hides the page. Something that lies only in those rows can get into the image.
+  - The first eight rows of the screen and the last eight rows of the page are not judged,
+    because the glow is solid there and hides the page. A window's own status bar may be
+    below them. Something that lies only in those rows can get into the image.
   - The rows show what the screen shows at the end: a last line that disappears leaves
     blank space, and at Done during the fade the lines have what is left of the glow.
   - Something new in a side margin is a scroll bar. Only its own columns are left alone.
