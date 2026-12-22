@@ -2,8 +2,8 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
-import shutil
 import signal
 import subprocess
 import sys
@@ -331,8 +331,10 @@ class Sweep(unittest.TestCase):
             root = Path(folder).resolve()
             running = {}
             for name in ('catatonit', 'conmon', 'podman', 'putgd'):
-                shutil.copy(shutil.which('sleep'), root / name)
-                running[name] = subprocess.Popen([root / name, '60'], env={'XDG_RUNTIME_DIR': '%s/runtime' % root})
+                # It names itself: a renamed copy of a system program may refuse to start (Ubuntu 26.04's sleep does).
+                running[name] = subprocess.Popen([sys.executable, '-c', 'import sys, time\n'
+                                                  'open("/proc/self/comm", "w").write(sys.argv[1])\ntime.sleep(60)', name],
+                                                 env=dict(os.environ, XDG_RUNTIME_DIR='%s/runtime' % root))
                 self.addCleanup(running[name].wait)
                 self.addCleanup(running[name].kill)
             deadline = time.monotonic() + 5
