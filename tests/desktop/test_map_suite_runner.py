@@ -376,6 +376,14 @@ class Sweep(unittest.TestCase):
                     session.__exit__(None, None, None)
                     self.assertEqual([p.read_text() for p in (reader, toolkit)], ['false\n', 'true\n'])
                     self.assertEqual(sorted(settings.iterdir()), sorted([reader, toolkit]))
+                # Something else in the clearing up fails: the next start clears up again, but the reader is off already.
+                session = run.session()
+                session.__enter__()
+                reader.write_text('true\n')
+                with mock.patch.object(suite, 'sweep', side_effect=subprocess.TimeoutExpired('wl-copy', 10)):
+                    self.assertRaises(subprocess.TimeoutExpired, session.__exit__, None, None, None)
+                self.assertEqual(reader.read_text(), 'false\n')
+                self.assertTrue((run.folder / 'current.json').exists())
 
     def test_podmans_shared_processes_are_never_stopped(self):
         """Other people's containers live in them, even when a check happened to start them."""

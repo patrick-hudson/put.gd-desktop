@@ -657,8 +657,10 @@ class Run:
         current = self.folder / 'current.json'
         if current.exists():
             left = read(current)
-            sweep(left['root'], left)
-            put_reader_back(left.get('reader'))
+            try:
+                sweep(left['root'], left)
+            finally:
+                put_reader_back(left.get('reader'))
             current.unlink()
 
 
