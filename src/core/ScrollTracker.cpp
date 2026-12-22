@@ -2952,8 +2952,15 @@ bool ScrollTracker::mismatches(const ImageFit& fit) {
 // counts from what the cell looked like when it last changed, not from the
 // frame before, so that a slow one adds up.
 void ScrollTracker::noteSteady(const Signature& cur) {
-  // A frame without a time counts as a twenty-fifth of a second.
-  steadyNow_ = frameAt_ >= 0 ? uint32_t(frameAt_) : steadyNow_ + 40;
+  // Every frame is later than the one before: a capture gives its first frame
+  // the time at which it starts to follow, and the second can have come before
+  // that. A frame without a time counts as a twenty-fifth of a second.
+  if (frameAt_ < 0) {
+    steadyNow_ += 40;
+  } else {
+    if (firstAt_ < 0) firstAt_ = frameAt_;
+    steadyNow_ = std::max(steadyNow_ + 1, uint32_t(std::max(0LL, frameAt_ - firstAt_)));
+  }
   const size_t n = cur.cell.size();
   if (steady_.size() != n) {
     steady_ = cur.cell;

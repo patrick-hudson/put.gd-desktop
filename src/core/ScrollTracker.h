@@ -499,15 +499,16 @@ class ScrollTracker {
   static bool mismatches(const ImageFit& fit);
   void noteSteady(const Signature& cur);
   // The newest frame, while the tracker says where it is (placed, or not
-  // moved; a skipped one has no place). It points into last_ or work_ and
-  // holds until the next frame's signatures are computed.
+  // moved; a skipped one has no place). It points into last_, prev_ or
+  // work_ and holds until the next frame's signatures are computed.
   const Signature* newest_ = nullptr;
   // height * cells: what each cell of the screen showed when it last changed,
-  // and when that was. steadyNow_ is the newest frame's time, movedAt_ that of
-  // the newest one the tracker placed further on.
+  // and when that was, in milliseconds since the first frame. steadyNow_ is the
+  // newest frame's time, movedAt_ that of the newest one placed further on.
   std::vector<uint16_t> steady_;
   std::vector<uint32_t> steadyAt_;
   uint32_t steadyNow_ = 0, movedAt_ = 0;
+  long long firstAt_ = -1;  // the first frame time given
   long long comparedAt_ = -1;  // when a placed frame was last compared with the image
   void learn(const Signature& cur, const Signature& ref, int d);
   void closeMask();

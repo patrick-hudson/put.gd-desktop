@@ -4777,10 +4777,6 @@ std::vector<TrackResult> trackRepeat(const std::vector<RepeatStep>& steps, bool 
   return results;
 }
 
-// #2708: repeat.html in Firefox at 100% on Fedora 44 GNOME. Each case is a
-// recorded stretch of a live capture (true page rows, hints and times), its
-// frames composed from the recorded rows. Page rows 80 pixels apart differ
-// only in their numbers, most of which lie in the side margin.
 // The warning at the end (#2828, #2819): how often a frame did not show what
 // the image holds at the place the tracker gave it (TrackTotals::mismatched).
 // The pictures themselves stay as they were.
@@ -4882,14 +4878,16 @@ struct Captured {
   std::vector<TrackResult> results;
 };
 
-Captured captureAll(const std::vector<Buf>& frames, const std::vector<TrackerHint>& hints = {}, TrackerRect excluded = {}, bool atRest = true) {
+// firstLate: the first frame's time is that much later than its turn.
+Captured captureAll(const std::vector<Buf>& frames, const std::vector<TrackerHint>& hints = {}, TrackerRect excluded = {}, bool atRest = true,
+                    long long firstLate = 0) {
   MemoryCanvas canvas(frames.front().w);
   ScrollTracker tracker(canvas);
   tracker.setExcluded(excluded);
   Captured c;
   long long at = 0;
   for (size_t i = 0; i < frames.size(); ++i)
-    c.results.push_back(tracker.addFrame(frames[i].view(), i < hints.size() ? hints[i] : TrackerHint{}, at += 100));
+    c.results.push_back(tracker.addFrame(frames[i].view(), i < hints.size() ? hints[i] : TrackerHint{}, (at += 100) + (i ? 0 : firstLate)));
   // Done takes the screen once more, a second later.
   if (atRest) c.results.push_back(tracker.addFrame(frames.back().view(), {}, at + 1000));
   c.totals = tracker.finish();
@@ -4920,6 +4918,11 @@ void testImageMismatch() {
     const Captured c = captureAll(frames);
     check("#2828 the image kept its first screen", c.totals.bottom - c.totals.top == 800);
     check("#2828 the last screen is not in the image", c.totals.mismatched >= 1);
+    // A live capture gives its first frame the time at which it starts to
+    // follow; the second can have come before that.
+    const Captured early = captureAll({frames[0], frames[1]}, {}, {}, true, 400);
+    check("one step taken for standing still", early.totals.bottom - early.totals.top == 800);
+    check("a first frame with a later time than the second hides nothing", early.totals.mismatched >= 1);
   }
   {
     // #2819: the same rows between a header and a footer that stay.
@@ -5088,6 +5091,10 @@ void testImageMismatch() {
   }
 }
 
+// #2708: repeat.html in Firefox at 100% on Fedora 44 GNOME. Each case is a
+// recorded stretch of a live capture (true page rows, hints and times), its
+// frames composed from the recorded rows. Page rows 80 pixels apart differ
+// only in their numbers, most of which lie in the side margin.
 void testRepeatPageAliases() {
   const auto isAt = [](const TrackResult& r, int offset) {
     return r.status == TrackStatus::Skipped || (r.status == TrackStatus::Placed && r.offset == offset);
