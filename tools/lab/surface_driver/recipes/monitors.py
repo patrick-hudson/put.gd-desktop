@@ -455,22 +455,23 @@ def enter_whole_monitor(ctx):
 class Menu:
     """A popup driven as a person does: by the words drawn on it. The same way for the tray and the window."""
 
-    def __init__(self, ctx, head=0):
-        self.ctx, self.head, self.before = ctx, head, ctx.target.capture_image(head)
+    def __init__(self, ctx, head=0, layout=4):
+        self.ctx, self.head, self.layout, self.before = ctx, head, layout, ctx.target.capture_image(head)
 
     def _lines(self):
-        """The popup's text, read once it has stopped changing. Everything that changed since BEFORE is the popup."""
+        """The popup's text, read once it has stopped changing. Everything that changed since BEFORE is the popup;
+        without a BEFORE it is all the monitor shows."""
         ctx, (_, ImageChops, _) = self.ctx, image_modules()
         def settled():
             one = ctx.target.capture_image(self.head)
             time.sleep(.3)
             two = ctx.target.capture_image(self.head)
-            box = ImageChops.difference(two.convert('RGB'), self.before.convert('RGB')).convert('L').point(
-                lambda v: 255 if v > 12 else 0).getbbox()
+            box = (0, 0, *two.size) if self.before is None else ImageChops.difference(
+                two.convert('RGB'), self.before.convert('RGB')).convert('L').point(lambda v: 255 if v > 12 else 0).getbbox()
             same = ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getbbox() is None
             return (two, box) if same and box and box[3] - box[1] > 30 else None
         image, box = ctx.wait(settled, 'the menu is drawn', timeout=8)
-        lines = tray._ocr(ctx, image.crop(box))
+        lines = tray._ocr(ctx, image.crop(box), self.layout)
         for line in lines:
             line['rect'][0] += box[0]
             line['rect'][1] += box[1]
@@ -502,6 +503,8 @@ class Menu:
         box = (x, y, x + w, y + h)
         ctx.click_drawn(x + w // 2, y + h // 2, self.head, lambda now: ImageChops.difference(
             now.convert('RGB').crop(box), image.convert('RGB').crop(box)).getbbox() is None)
+        # Rest beside the words, where the pointer can't cover the row that is read next.
+        ctx.target.pointer(max(1, x - 14), y + h // 2, image.width, image.height, head=self.head)
 
 
 @contextmanager
@@ -534,7 +537,8 @@ def _window_menu(ctx):
     # The desktop opens a window on the monitor in use.
     _wall(ctx).move(0, 600, 560)
     time.sleep(.5)
-    window = Menu(ctx)   # everything the window draws counts as a menu until the button is found
+    window = Menu(ctx, layout=11)
+    window.before = None
     ctx.view('ui.show', {'view': 'history'})
     time.sleep(1)
     image, line = window.find('Capture region')

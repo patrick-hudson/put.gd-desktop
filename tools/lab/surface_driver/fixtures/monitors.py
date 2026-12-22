@@ -50,6 +50,8 @@ def two_monitors(scope, covered=(0, 1)):
     scope.defer('screens', lambda: ctx.profile.__setitem__('screens', screens) if screens else ctx.profile.pop('screens', None),
                 priority=-200)
     read_layout()
+    # An idle guest may have put its displays to sleep; a key press wakes them.
+    target.key(['shift'])
 
     scope.initialize()
     script, output = scope.root + '/pattern.py', scope.root + '/pattern'
