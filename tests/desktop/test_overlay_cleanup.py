@@ -131,7 +131,7 @@ class ProcessInventory(unittest.TestCase):
             with self.subTest(kind=kind, where=where), patch.object(Path, 'stat', opaque):
                 scan = lambda: cleanup._scan_processes(self.proc, self.root, device, os.stat(self.disk).st_ino, 0)
                 if refused:
-                    self.assertRaises((PermissionError, StopIteration), scan)
+                    self.assertRaises(PermissionError, scan)
                 else:
                     scan()
 
