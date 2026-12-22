@@ -6,8 +6,8 @@ import shlex
 import time
 
 from ..api import RecipeBlocked, RecipeFailed
-from . import consent, media
-from .base import Fixture
+from . import consent, counter_pattern, media
+from .base import Fixture, require_owned_session
 from .uploads import track
 
 PATTERN_PLUGINS = '''import gi
@@ -82,8 +82,13 @@ def pattern(scope, text=None):
                                    'shaded-background=true ! videoconvert ! gtksink name=video')
     source=source.replace('def on_stdin(channel, condition):', 'def on_stdin(channel, condition):\n        from gi.repository import Gst')
     source=source.replace("if command == 'quit':", "if command == 'freeze' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PAUSED)\n        if command == 'resume' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PLAYING)\n        if command == 'raise':\n            window.present()\n        if command == 'quit':")
-    scope.write(scope.root+'/cover_player.py',source.encode())
     media_preflight(scope)
+    return _play(scope, source)
+
+
+def _play(scope, source):
+    """Stage SOURCE as cover_player.py and wait until it covers the first screen."""
+    scope.write(scope.root+'/cover_player.py',source.encode())
     desktop=desktop_contract(scope)
     fifo=scope.root+'/pattern.fifo'
     scope.python('import os\nos.mkfifo('+repr(fifo)+',0o600)')
@@ -116,6 +121,116 @@ os.execvp('python3',['python3',COVER,'play','--output',OUTPUT,'--pattern','--med
                    record_helper=desktop['record_helper'],
                    command=command,prepare={'target':{'kind':'region','rect':rect},'format':'mp4','audio':{'system':False}},
                    prepare_command="python3 -c "+shlex.quote('import os;f=os.open('+repr(fifo)+',os.O_WRONLY|os.O_NONBLOCK);os.write(f,b"raise\n");os.close(f)'))
+
+
+CLIPS = Path(__file__).resolve().parents[1]/'clips.py'
+VIRTUAL_MIC = Path(__file__).resolve().parents[2]/'virtual_mic.py'
+# Clip time, in seconds. The marker tone sits well inside the footage the recipes cut away.
+TAKE = {'before':5.1,'pause':.7,'after':3.25,'marker':(2.7,3.3)}
+TAKE_PROGRAM = r"""
+import json,os,subprocess,sys,time
+p=json.loads(sys.argv[1])
+def call(method):
+ reply=subprocess.run(['putgd-cli','--socket',p['socket'],method,json.dumps({'id':p['id']})],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=30)
+ value=json.loads(reply.stdout)
+ if not value.get('ok'):
+  print(json.dumps({'refused':method,'code':value['error']['code']}));raise SystemExit
+ return value['result']
+tone=subprocess.Popen(['pacat','--playback','--device='+p['sink'],'--latency-msec=40','--rate=48000','--channels=1','--format=s16le','--raw',p['tone']],
+                      stdin=subprocess.DEVNULL,env=dict(os.environ,PULSE_SERVER=p['server'])) if p.get('tone') else None
+try:
+ first=time.monotonic();call('recording.start');began=time.monotonic()
+ time.sleep(p['before'])
+ asked=time.monotonic();call('recording.pause');paused=time.monotonic()
+ time.sleep(p['pause'])
+ again=time.monotonic();call('recording.resume');resumed=time.monotonic()
+ time.sleep(p['after'])
+ stopped=call('recording.stop')
+ if tone and tone.poll() is not None:print(json.dumps({'silent':True}));raise SystemExit
+finally:
+ if tone:tone.terminate();tone.wait()
+print(json.dumps({'pauses':[[(asked-began)*1000,(paused-first)*1000,(again-paused)*1000,(resumed-asked)*1000]],'stopped':stopped}))
+"""
+
+
+def counted(scope):
+    """The numbered pattern on screen, and the grader that reads it (clips.py) on the target."""
+    scope.ctx.fixture('app-profile')
+    for tool in ('ffmpeg','ffprobe'):
+        if scope.ctx.shell('command -v '+tool+' >/dev/null')['returncode']:
+            raise RecipeBlocked('grading an export needs '+tool+' on this machine',issue=672)
+    if scope.ctx.shell("python3 -c 'from PIL import Image'")['returncode']:
+        raise RecipeBlocked('grading GIF and WebP needs Pillow on this machine',issue=672)
+    media.register(scope, outside_receipts=True)
+    scene=_play(scope, counter_pattern.source())
+    scope.write(scope.root+'/clips.py',CLIPS.read_bytes())
+    return scene
+
+
+def private_output(scope):
+    """Make a silent private output the default for this recipe, and put the old default back.
+
+    System audio is whatever the default output plays, so the test tone goes there and never to a
+    speaker. The resident needs the desktop's sound server; its own runtime folder is private.
+    """
+    ctx=scope.ctx
+    ctx.fixture('counter-desktop')
+    require_owned_session(ctx,'a private sound output',issue=1364)
+    tool,state=scope.root+'/virtual_mic.py',scope.root+'/sound.json'
+    scope.write(tool,VIRTUAL_MIC.read_bytes())
+    name='putgd_lab_'+scope.token[:8]
+    runtime='XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" '
+    def remove():
+        if ctx.shell('test -e '+shlex.quote(state))['returncode']:return
+        reply=ctx.shell(runtime+'python3 '+shlex.quote(tool)+' remove --state '+shlex.quote(state))
+        if reply['returncode'] or json.loads(reply['stdout'])['left']:
+            raise RecipeFailed('the private sound output is still there')
+    scope.defer('private sound output',remove,priority=60)
+    made=ctx.shell(runtime+'python3 '+shlex.quote(tool)+' create --no-microphone --system-sink --name '+name+' --state '+shlex.quote(state))
+    if made['returncode']:raise RecipeBlocked('this desktop has no sound server a private output can be added to',issue=1364)
+    server=ctx.shell('test -S "$PIPEWIRE_RUNTIME_DIR/pulse/native" && printf %s "$PIPEWIRE_RUNTIME_DIR/pulse/native"')['stdout']
+    if not server:raise RecipeBlocked('no PulseAudio socket on this desktop',issue=1364)
+    sink=json.loads(made['stdout'])['systemSink']
+    # Heard outside put.gd first, so a silent lab output can't look like a silent recording.
+    heard=ctx.shell(runtime+'python3 -c '+shlex.quote('import sys;sys.path.insert(0,sys.argv[1]);import virtual_mic;print(virtual_mic.heard_peak(*sys.argv[2:]))')
+                    +' '+' '.join(map(shlex.quote,(scope.root,sink,sink+'.monitor'))))
+    if heard['returncode'] or not heard['stdout'].strip().isdigit() or int(heard['stdout'])<500:
+        raise RecipeBlocked('the private sound output carries no sound here',issue=1364)
+    scope.restart({'PULSE_SERVER':'unix:'+server})
+    tone=scope.root+'/tone.s16'
+    grade(scope.ctx,'tone',tone,str(sum(TAKE[k] for k in ('before','pause','after'))+4),*map(str,TAKE['marker']))
+    return Fixture(sink=sink,tone=tone,server='unix:'+server)
+
+
+def grade(ctx, mode, *arguments):
+    """Run clips.py on the target. (problems, facts), or None for the tone."""
+    root=ctx._fixture_manager.scope.root
+    reply=ctx.shell('python3 '+shlex.quote(root+'/clips.py')+' '+' '.join(shlex.quote(a) for a in (mode,*arguments)),timeout=150)
+    if mode=='tone' and not reply['returncode']:return None
+    if reply['returncode'] not in (0,3):raise RecipeBlocked('the clip grader itself failed')
+    value=json.loads(reply['stdout'])
+    if 'unjudged' in value:raise RecipeBlocked('the clip could not be judged here: '+value['unjudged'],issue=672)
+    return value['problems'],value['facts']
+
+
+def take(ctx, identity, sound=None):
+    """Start, pause, resume and stop on the target's own clock: SSH is too slow to time a pause."""
+    root=ctx._fixture_manager.scope.root
+    request={'socket':ctx.target.socket,'id':identity,**{k:TAKE[k] for k in ('before','pause','after')},**(sound or {})}
+    reply=ctx.shell('python3 -c '+shlex.quote(TAKE_PROGRAM)+' '+shlex.quote(json.dumps(request)),timeout=60)
+    if reply['returncode']:raise RecipeBlocked('the timed recording commands did not run')
+    value=json.loads(reply['stdout'])
+    if 'silent' in value:raise RecipeBlocked('the test tone stopped playing',issue=1364)
+    if 'refused' in value:raise RecipeFailed(value['refused']+' was refused: '+value['code'])
+    return value
+
+
+def keep_source(ctx, identity):
+    """A private copy of the recording as put.gd holds it, taken before any edit."""
+    scope=ctx._fixture_manager.scope
+    path=scope.root+'/source-'+identity[-8:]+'.mkv'
+    scope.python('import shutil\nshutil.copyfile('+repr(actual_working(scope,identity))+','+repr(path)+')')
+    return path
 
 
 def review_catalog(scope, name):

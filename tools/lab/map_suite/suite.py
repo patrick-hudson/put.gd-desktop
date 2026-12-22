@@ -41,6 +41,7 @@ import threading
 import time
 import urllib.request
 import uuid
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -143,8 +144,46 @@ def private_pyqt6():
     return next(root.glob('usr/lib64/python3*/site-packages'))
 
 
+# A static FFmpeg, for the machines whose own leaves H.265 out (Fedora, NixOS) or that have none.
+FFMPEG_WHEEL = ('https://files.pythonhosted.org/packages/5d/14/3b70aad546d18016d41ab45f41046ea0ab857a9b353fdf12f3f07a7a6f15/'
+                'imageio_ffmpeg-0.8.2-py3-none-manylinux_2_28_x86_64.whl')
+FFMPEG_SHA256 = '4749aa8d7c46c0c194373e97d0dba0b8cee66cd1c4fcea84a91ac37d46f79dc1'
+
+
+def whole_ffmpeg():
+    """An FFmpeg that decodes H.265, kept in the suite's folder under this name; the system's stays as it is."""
+    kept = BASE / 'ffmpeg-full'
+    if not kept.exists():
+        wheel = kept.with_name('ffmpeg.' + uuid.uuid4().hex[:8])
+        try:
+            with urllib.request.urlopen(FFMPEG_WHEEL, timeout=60) as reply, wheel.open('xb') as stream:
+                shutil.copyfileobj(reply, stream, 1 << 20)
+            if nightly.digest(wheel) != FFMPEG_SHA256:
+                raise CouldntRun('the FFmpeg download does not have the expected contents')
+            with zipfile.ZipFile(wheel) as archive:
+                program, = (n for n in archive.namelist() if '/binaries/ffmpeg' in n)
+                fresh = wheel.with_suffix('.program')
+                with archive.open(program) as source, fresh.open('xb') as stream:
+                    shutil.copyfileobj(source, stream, 1 << 20)
+            fresh.chmod(0o755)
+            fresh.rename(kept)
+        except OSError as error:
+            raise CouldntRun('FFmpeg could not be fetched') from error
+        finally:
+            wheel.unlink(missing_ok=True)
+    return kept
+
+
+def mcp_client():
+    """The MCP helper and its client from this checkout, installed from the locked versions, or None without uv."""
+    project = ROOT / 'tools/mcp'
+    if not (project / '.venv/bin/putgd-mcp').exists() and shutil.which('uv'):
+        subprocess.run(['uv', 'sync', '--frozen', '-q'], cwd=project, check=True, capture_output=True, timeout=300)
+    return project / '.venv/bin' if (project / '.venv/bin/putgd-mcp').exists() else None
+
+
 def programs(tag, asset, package):
-    """A PATH folder with this build's putgd-launcher and putgd-cli (and a python3 that finds PyQt6)."""
+    """A PATH folder with this build's putgd-launcher and putgd-cli, and the helpers recipes need beside them."""
     folder = BASE / 'builds' / tag / (asset + '.bin')
     folder.mkdir(exist_ok=True)
     image = folder / 'image/squashfs-root'
@@ -158,6 +197,10 @@ def programs(tag, asset, package):
              .replace('$HOME/' + package.name, str(package)) for name, body in lab.APPIMAGE_SHIMS.items()}
     if modules := private_pyqt6():
         shims['python3'] = '#!/bin/bash\nexport PYTHONPATH=%s\nexec -a python3 /usr/bin/python3 "$@"\n' % shlex.quote(str(modules))
+    shims['ffmpeg-full'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(whole_ffmpeg()))
+    if client := mcp_client():
+        shims['putgd-mcp'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(client / 'putgd-mcp'))
+        shims['putgd-mcp-python'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(client / 'python3'))
     for name, body in shims.items():
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)
@@ -313,6 +356,12 @@ def sweep(session_root, before):
 def clear_clipboard():
     """The driver refuses a desktop whose clipboard it could not give back, so start each recipe with none."""
     environment, _ = desktop_environment()
+    if 'GNOME' in environment.get('XDG_CURRENT_DESKTOP', ''):
+        # After a login GNOME stays in its overview, where no client gets the focus wl-copy waits for.
+        subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.gnome.Shell', '--object-path', '/org/gnome/Shell',
+                        '--method', 'org.freedesktop.DBus.Properties.Set', 'org.gnome.Shell', 'OverviewActive',
+                        '<false>'], env=environment, capture_output=True, timeout=10)
+        time.sleep(.5)
     if 'KDE' in environment.get('XDG_CURRENT_DESKTOP', ''):
         for method in ('clearClipboardHistory', 'clearClipboardContents'):
             subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.kde.klipper', '--object-path', '/klipper',

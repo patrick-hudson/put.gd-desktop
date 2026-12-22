@@ -856,7 +856,7 @@ class DriverContext(Context):
     def mcp(self,tool,arguments=None):
         # Official client and installed helper, as in mcp_editor_e2e.py. The
         # executable is configurable for a locked tools/mcp/.venv installation.
-        python = self.profile.get('mcp_python','python3')
+        python = self.profile.get('mcp_python') or ('putgd-mcp-python' if self.target.bin_dir else 'python3')
         helper = self.profile.get('mcp_helper','putgd-mcp')
         import inspect
         from tools.lab.mcp_client import helper_session
