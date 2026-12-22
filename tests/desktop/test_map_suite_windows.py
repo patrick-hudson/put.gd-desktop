@@ -1,0 +1,106 @@
+"""The guest helper reads windows that change while it looks: what is gone is skipped, what doesn't answer is an error."""
+from pathlib import Path
+import sys
+import types
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.map_suite import in_guest  # noqa: E402
+
+DBUS = 'org.freedesktop.DBus.Error.'
+
+
+class Error(Exception):
+    def __init__(self, name, message):
+        super().__init__(message)
+        self.name, self.message = name, message
+
+
+GI = types.ModuleType('gi.repository')
+GI.GLib = types.SimpleNamespace(Error=Error, Variant=lambda kind, value: value, VariantType=str)
+GI.Gio = types.SimpleNamespace(DBusError=types.SimpleNamespace(get_remote_error=lambda error: error.name))
+
+
+class Bus:
+    """One program on the accessibility bus. NODES: path -> (role, name, children). TROUBLE: (path, method) -> what happens then."""
+
+    def __init__(self, nodes, trouble):
+        self.nodes, self.trouble = dict(nodes), trouble
+
+    def call_sync(self, owner, path, interface, method, arguments, *rest):
+        trouble = self.trouble.get((path, method))
+        if trouble == 'closes':
+            for gone in [p for p in self.nodes if p.startswith(path)]:
+                del self.nodes[gone]
+        elif trouble:
+            raise Error(*trouble)
+        if path not in self.nodes:
+            raise Error(DBUS + 'UnknownObject', "No such object path '%s'" % path)
+        role, name, children = self.nodes[path]
+        reply = {'GetState': [1 << in_guest.Item.SHOWING, 0], 'GetRole': 43 if role == 'push button' else 0, 'GetRoleName': role, 'Get': name,
+                 'GetInterfaces': [], 'GetChildren': [(owner, child) for child in children]}[method]
+        return types.SimpleNamespace(unpack=lambda: (reply,))
+
+
+NODES = {'/w': ('frame', 'put.gd', ['/w/a', '/w/b', '/w/c']), '/w/a': ('push button', 'Close', []),
+         '/w/b': ('panel', 'Notice', ['/w/b/1']), '/w/b/1': ('label', 'inside', []), '/w/c': ('push button', 'Upload', [])}
+TIMEOUT = (None, 'Timeout was reached')
+
+
+class Windows(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(mock.patch.dict(sys.modules, {'gi': types.ModuleType('gi'), 'gi.repository': GI}))
+
+    def words(self, trouble):
+        return [words for _, _, words in in_guest.parts(in_guest.Item(Bus(NODES, trouble), ':1.1', '/w'))]
+
+    def test_a_window_that_stays_is_read_whole(self):
+        self.assertEqual(self.words({}), ['put.gd', 'Close', 'Notice', 'Upload', 'inside'])
+
+    def test_a_part_that_disappears_is_skipped_and_the_rest_is_found(self):
+        for method in ('GetState', 'GetRole', 'GetInterfaces', 'Get'):
+            with self.subTest(method):
+                self.assertEqual(self.words({('/w/b', method): 'closes'}), ['put.gd', 'Close', 'Upload'])
+
+    def test_a_part_that_does_not_answer_is_an_error_and_not_a_shorter_list(self):
+        for method in ('GetState', 'GetRole', 'GetInterfaces', 'Get', 'GetChildren'):
+            for trouble in (TIMEOUT, (DBUS + 'AccessDenied', 'no'), (DBUS + 'NoReply', 'Message did not receive a reply (timeout by message bus)')):
+                with self.subTest(method, trouble=trouble), self.assertRaises(in_guest.CannotLook) as caught:
+                    self.words({('/w/b', method): trouble})
+                self.assertNotIsInstance(caught.exception, in_guest.Gone)
+
+    def test_a_living_part_that_does_not_know_the_question_is_an_error(self):
+        # Qt answers so to every question it doesn't handle, whether or not the object is there.
+        with self.assertRaises(in_guest.CannotLook) as caught:
+            self.words({('/w/b', 'GetRole'): (DBUS + 'UnknownObject', "No such object path '/w/b'")})
+        self.assertNotIsInstance(caught.exception, in_guest.Gone)
+
+    def test_a_window_or_program_that_goes_while_the_windows_are_listed(self):
+        def titles(trouble):
+            root = '/root'
+            program = in_guest.Item(Bus({**NODES, root: ('application', 'putgd-ui', ['/w', '/w/b'])}, trouble), ':1.1', root)
+            with mock.patch.object(in_guest, 'processes', return_value=[{'pid': 7}]), mock.patch.object(in_guest, 'programs_shown', return_value=[(program, 7)]):
+                return sorted(in_guest.our_windows())
+        self.assertEqual(titles({}), ['Notice', 'put.gd'])
+        self.assertEqual(titles({('/w/b', 'Get'): 'closes'}), ['put.gd'])
+        self.assertEqual(titles({('/root', 'GetChildren'): 'closes'}), [])
+        for trouble in ({('/w/b', 'Get'): TIMEOUT}, {('/root', 'GetChildren'): TIMEOUT}):
+            with self.subTest(trouble), self.assertRaises(in_guest.CannotLook) as caught:
+                titles(trouble)
+            self.assertNotIsInstance(caught.exception, in_guest.Gone)
+
+    def test_which_errors_say_that_something_is_gone(self):
+        for name, message, gone in (
+                ('UnknownObject', 'No such object path', True), ('ServiceUnknown', 'The name is not activatable', True), ('NameHasNoOwner', '', True),
+                ('UnknownMethod', 'Object does not exist at path “/gone”', True), ('UnknownMethod', 'No such method “Other”', False),
+                ('NoReply', 'Message recipient disconnected from message bus without replying', True), ('NoReply', 'Remote peer disconnected', True),
+                ('NoReply', 'Message did not receive a reply (timeout by message bus)', False), ('AccessDenied', 'no', False), ('Failed', 'x', False)):
+            with self.subTest(name, message=message):
+                self.assertIs(in_guest.says_gone(DBUS + name, message), gone)
+        self.assertIs(in_guest.says_gone(*TIMEOUT), False)
+
+
+if __name__ == '__main__':
+    unittest.main()

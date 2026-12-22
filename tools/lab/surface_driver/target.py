@@ -124,7 +124,7 @@ functions = {'accessible':'accessible', 'geometry':'geometry', 'control':'contro
              'foreground':'foreground', 'windows':'windows', 'tray':'tray', 'layout':'layout',
              'notification_read':'notification_read', 'server_pid':'server_pid', 'resize':'resize_witness',
              'shell_state':'shell_state', 'compositor_windows':'compositor_windows_probe',
-             'clear_screen':'clear_screen'}
+             'clear_screen':'clear_screen', 'live_controls':'live_controls'}
 waiting = None
 def fresh_child(source):
     # With PRELOAD, the interpreter for this request was started after the last one and has already imported gi,
@@ -161,7 +161,7 @@ while True:
         # observations, over this same SSH channel. X11 geometry/foreground
         # checks stay in-process, so typing and drag steps pay no startup cost.
         name, query = request['probe'], request['query']
-        fresh = (name in ('accessible','control') or bool(query.get('accessible')) or
+        fresh = (name in ('accessible','control','live_controls') or bool(query.get('accessible')) or
                  (name == 'foreground' and (query.get('keyboard_grab') or
                   (bool(query.get('shell_cover')) and query.get('point') is not None))) or
                  (os.environ.get('XDG_SESSION_TYPE') == 'wayland' and
