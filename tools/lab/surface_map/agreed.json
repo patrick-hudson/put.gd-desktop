@@ -1,1 +1,149 @@
-[]
+[
+ {
+  "recipe": "scroll.sticky",
+  "fault": 2819,
+  "by": "the author of the check and a second agent, 2026-12-22"
+ },
+ {
+  "recipe": "scroll.text_views",
+  "fault": 2820,
+  "by": "the author of the check and a second agent, 2026-12-22"
+ },
+ {
+  "recipe": "scroll.full_screen",
+  "fault": 2821,
+  "by": "the author of the check and a second agent, 2026-12-22"
+ },
+ {
+  "recipe": "text.redact_own",
+  "fault": 2825,
+  "by": "the author of the check and a second agent, 2026-12-22"
+ },
+ {
+  "recipe": "scroll.scrollbar_jump",
+  "fault": 2829,
+  "by": "the author of the check and a second agent, 2026-12-22"
+ },
+ {
+  "recipe": "text.unusual_pictures",
+  "fault": 2852,
+  "by": "the author of the check and a second agent, 2026-12-22"
+ },
+ {
+  "recipe": "scroll.scrollbar_jump",
+  "fault": 2872,
+  "by": "the author of the check and a second agent, 2026-12-22"
+ },
+ {
+  "recipe": "scroll.button_on_and_off",
+  "fault": 2937,
+  "by": "the author of the check and a second agent, 2026-12-22"
+ },
+ {
+  "recipe": "text.redact_own",
+  "fault": 2941,
+  "by": "the author of the check and a second agent, 2026-12-22"
+ },
+ {
+  "recipe": "hyprland.window_theme",
+  "fault": 2816,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2817,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "settings.advanced_debug_logging",
+  "fault": 2816,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2817,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "text.redact_known",
+  "fault": 2851,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2873,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "albums.known_pages",
+  "fault": 2851,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2873,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "albums.one_private_item",
+  "fault": 2851,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2873,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "settings_pages.history_kept_30_days",
+  "fault": 2855,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2897,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "editor.crop",
+  "fault": 2857,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2898,
+  "builds": [
+   "v26.1221.9027"
+  ],
+  "names": [
+   "editor.tool-crop"
+  ]
+ },
+ {
+  "recipe": "monitors.enter_whole_monitor",
+  "fault": 2860,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2900,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "settings_updates.read_aloud",
+  "fault": 2862,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2897,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "hyprland.record_window",
+  "fault": 2866,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2901,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ },
+ {
+  "recipe": "selectors.recording_drag",
+  "fault": 2878,
+  "by": "the author of the check and a second agent, 2026-12-22",
+  "fixed": 2926,
+  "builds": [
+   "v26.1221.9027"
+  ]
+ }
+]

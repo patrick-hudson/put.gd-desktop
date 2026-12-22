@@ -23,6 +23,7 @@ TAG = 'v1.2.3'
 THEME, OTHER, QUIT = 'settings.theme', 'settings.update-toggle', 'tray.menu-quit'
 OCTOBER = [('v26.1030.3203-nightly', '2026-10-30')]
 MINT, FEDORA = 'mint-cinnamon-x11', 'fedora-gnome-wayland'
+BARE, REPAIRED = 'Nobody kept the picture.', 'It was repaired later.'
 
 
 def release(*checks, at='2026-12-21T00:00:00Z', tag=TAG):
@@ -161,6 +162,32 @@ def cell(releases, rows):
     return surface_map.summarise(MODEL, [], releases, rows)[SCROLL]['desktops'][MINT]
 
 
+def test_a_pass_without_a_kept_proof_is_never_counted_with_the_proven_ones():
+    def page(rows=(), *checks):
+        entries = [october(SCROLL, MINT, 'passed'), october(THEME, MINT, 'passed'), october(OTHER, MINT, 'blocked')]
+        data = surface_map.build_page_data(MODEL, entries, None, '.', releases=[stable(*checks)], rows=list(rows))
+        return data, {i['id']: i for i in data['interactions']}
+    data, items = page([auto('no-proof', was='passed', recipe='x.y', interactions=[OTHER])], (STICKY, 'passed'))
+    assert [items[i]['functional'] for i in (SCROLL, THEME, OTHER)] == ['no-proof'] * 3
+    assert (data['counts']['passed'], data['counts']['no-proof']) == (0, 3)
+    assert data['release']['checks'][0]['result'] == 'passed', 'the record itself stays as it is'
+    # October's pass stays beside whatever came later, with its own date.
+    before = {'at': '2026-10-30', 'package': 'deb'}
+    assert items[SCROLL]['desktops'][MINT]['passedBefore'] == before
+    # A proven pass counts, also beside others that aren't; one desktop alone never makes an action pass.
+    data, items = page([auto('passed', recipe='x.y', interactions=[SCROLL]), auto('no-proof', recipe='x.z', interactions=[SCROLL])], (STICKY, 'passed'))
+    cell = items[SCROLL]['desktops'][MINT]
+    assert (cell['functional'], cell['old'], cell['passedBefore'], items[SCROLL]['functional']) == ('passed', False, before, 'partial')
+    # No such pass hides a failure, and it makes neither a check nor an action count as automated.
+    data, items = page([auto('no-proof', was='passed', key=STICKY, interactions=[SCROLL])], (STICKY, 'failed'))
+    assert items[SCROLL]['functional'] == 'failed' and items[SCROLL]['how']['state'] == 'script'
+    assert [c['state'] for c in data['automation']['checks'].values()] == ['script']
+    # A check of two recipes needs a proof for each of them.
+    parts = [auto('passed', key='k', recipe='a'), auto('no-proof', was='passed', key='k', recipe='b', at='2026-12-22T00:00:00Z')]
+    assert [r['result'] for r in automated.join(parts, {'k': ['a', 'b']}) if r.get('key') == 'k'] == ['no-proof']
+    assert [r['result'] for r in automated.join(parts[1:], {'k': ['a', 'b']}) if r.get('key') == 'k'] == ['no-proof'], 'it did run'
+
+
 def test_an_automated_pass_replaces_only_the_same_check_and_keeps_the_release_record():
     fixed = [auto('passed', key=STICKY, interactions=[SCROLL])]
     both = stable((STICKY, 'failed'), ('scroll.auto', 'failed'))
@@ -204,7 +231,6 @@ def test_a_check_counts_as_automated_only_where_it_ran_and_only_once_it_was_seen
 
 
 def test_a_failure_counts_only_for_passes_of_the_same_version_of_the_check():
-    places = {s['id']: [s['label'], []] for s in MODEL['surfaces']}
     old, new = ('tools/lab/surface_driver/recipes/scroll.py@' + c * 40 for c in 'ab')
     later = {'build': 'v26.1223.1-nightly', 'at': '2026-12-23T00:00:00Z'}
 
@@ -212,12 +238,9 @@ def test_a_failure_counts_only_for_passes_of_the_same_version_of_the_check():
         rows = [auto('passed', key=STICKY, interactions=[SCROLL], recipe='x.y', **ran),
                 auto('failed', key=STICKY, interactions=[SCROLL], recipe='x.y', red=True, **red)]
         assert not [automated.malformed(row) for row in rows if automated.malformed(row)]
-        data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable((STICKY, 'passed'))], rows=rows)
-        run, = towers.automated_runs(data, places)
         states = surface_map.automation(MODEL, [], [stable((STICKY, 'passed'))], rows)
-        states = {states['checks'][0]['state'], states['interactions'][SCROLL]['state']}
-        assert states == {'script' if run.get('unproven') else 'automated'}   # the map and the page never disagree
-        return 'unproven' not in run
+        state, = {states['checks'][0]['state'], states['interactions'][SCROLL]['state']}
+        return state == 'automated'
     assert proven({'code': old}, {'code': old, **later}) and not proven({'code': old}, {'code': new})
     # A result from before the field: the same build has the same checks.
     assert proven({'code': old}, {}) and not proven({'code': old}, later) and not proven(later, {'code': old})
@@ -339,11 +362,15 @@ def site(tmp_path_factory):
     later = {'at': '2099-12-22T10:20:30Z', 'interactions': [SCROLL, THEME]}
     proof = {'red': True, 'sentence': 'Broken on purpose.', 'at': '2099-12-23T00:00:00Z'}
     (folder / 'runs.json').write_text(json.dumps({'schemaVersion': 2, 'checks': [
-        auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY),
+        auto('passed', **later, recipe='x.y', issue=7), auto('failed', **later, key=STICKY, sentence=REPAIRED),
         auto('failed', **{**later, **proof}, recipe='x.y'), auto('failed', **{**later, **proof}, key=STICKY), auto('failed', **{**later, **proof}, recipe='x.z'),
+        auto('passed', **later, recipe='y.z', sentence=BARE), auto('failed', **{**later, 'desktop': FEDORA, 'package': 'rpm'}, recipe='y.z', sentence=BARE),
         {k: v for k, v in auto('passed', key='update.feeds-agree', at=later['at']).items() if k not in ('desktop', 'package')}]}), encoding='utf-8')
     files = [*sorted((surface_map.HERE / 'coverage').glob('[0-9]*.json')), folder / 'runs.json']
-    with mock.patch.object(surface_map.evidence_results, 'only_proven', list):      # as if all of them were proven
+    def set_apart(rows):        # as if all of them were proven, but for the two with this sentence
+        return [{**r, 'result': 'no-proof', 'was': r['result']} if r.get('sentence') == BARE else {**r, 'fixed': 88} if r.get('sentence') == REPAIRED else r
+                for r in rows]
+    with mock.patch.object(surface_map.evidence_results, 'set_apart', set_apart):
         assert surface_map.main(['build', '--catalog', str(folder / 'catalog'), '--coverage', *map(str, files),
                                  '--output', str(folder / 'site'), '--index', '--label', 'v26.1221.9025-nightly']) == 0
     record = max((json.loads(p.read_text(encoding='utf-8')) for p in RECORDS), key=lambda d: d['release']['at'])
@@ -474,25 +501,35 @@ def chrome(tmp_path):
 
 READ_TOWERS = """
 const count = (root, kinds) => root.querySelectorAll(kinds.map(k => '.tile.' + k).join()).length;
-return {total: document.querySelector('h1 span').textContent,
+return {total: document.querySelector('h1 span').textContent, checks: document.querySelector('.sky h3 span')?.textContent,
   towers: [...document.querySelectorAll('.tower')].map(t => ({passed: count(t, ['passed', 'earlier']), failed: count(t, ['failed']),
-    'not-run': count(t, ['not-run']), 'couldnt-run': count(t, ['couldnt-run'])})),
+    'not-run': count(t, ['not-run']), 'couldnt-run': count(t, ['couldnt-run']), 'no-proof': count(t, ['no-proof'])})),
+  mixed: [...document.querySelectorAll('.stack')].filter(s => count(s, ['passed']) && count(s, ['no-proof'])).length,
   table: Object.fromEntries([...document.querySelectorAll('.feature')].map(f => [f.querySelector('strong').textContent, [...f.querySelectorAll('.cell')].map(c => c.textContent)]))}"""
 
 
-def test_a_pass_that_was_never_seen_to_fail_says_so(site, chrome):
+def test_a_result_without_a_kept_proof_says_so_and_is_in_no_number_with_the_proven_ones(site, chrome):
     chrome.open((site[0] / 'index.html').as_uri() + '#automation')
     shown = chrome.run("""await loadCatalog();
-      return report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.key, sheet.textContent.includes('nobody has yet shown')]))""")
-    assert ['x.y', False] in shown and ['update.feeds-agree', True] in shown  # only x.y has a run with the feature broken
-    assert [STICKY, False] in shown  # it failed, so there is no pass to doubt
-    said = chrome.run("return document.querySelector('.why').textContent")
-    assert ' %d of them passed, but nobody has yet shown' % sum(doubted for _, doubted in shown) in said
+      return report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.key, r.desktop, $('.outcome').textContent, $('.record').textContent]))""")
+    bare = {desktop: (state, text) for key, desktop, state, text in shown if key == 'y.z'}
+    assert [bare[d][0] for d in (MINT, FEDORA)] == ['No proof kept'] * 2 and not any(s == 'No proof kept' for key, _, s, _ in shown if key != 'y.z')
+    assert 'reported a pass on 22 Dec 2099, but no proof' in bare[MINT][1] and 'reported a failure on 22 Dec 2099, but no proof' in bare[FEDORA][1]
+    for result in ('passed', 'failed', 'no-proof'):     # an action's row for each desktop, in the words of its own kind
+        chrome.run("actionDetail({id: 'x', name: 'x', place: %s, result: '%s', old: false, cells: []})" % (json.dumps(MODEL['surfaces'][0]['id']), result))
+        assert chrome.run("return $('.outcome').textContent") == {'passed': 'Passed', 'failed': 'Failed', 'no-proof': 'No proof kept'}[result]
+    failed = next(text for key, _, state, text in shown if key == STICKY and state.startswith('Failed'))
+    assert 'Fixed since, in a later build. See the fix, #88' in failed and chrome.run("return $('main .proven').textContent.includes('1 failed1 fixed since')")
+    # October's pass keeps its own label and date under whatever is newer; the release's pass is never green here.
+    chrome.run("""const c = released.find(c => c.id === report.checks.find(c => c.result === 'passed').id);
+      sheet.innerHTML = desktopRow('Here', ['passed', 0, 0, [c.id], ['deb'], [], [], {at: '2026-10-30', package: 'deb'}]);""")
+    assert chrome.run("return [...sheet.querySelectorAll('.item .status')].map(s => [s.className, s.textContent])") == [
+        ['status no-proof', 'Passed, no proof kept'], ['status no-proof', 'Checked in October, no proof kept']]
 
 
 def test_the_page_says_how_many_results_are_being_run_again(site, chrome):
     chrome.open((site[0] / 'index.html').as_uri() + '#automation')
-    said = [chrome.run("report.rerunning = %d; return Object.assign(document.createElement('p'), {innerHTML: lead()}).textContent" % n) for n in (0, 1, 41)]
+    said = [chrome.run("report.rerunning = %d; return Object.assign(document.createElement('p'), {innerHTML: proven()}).textContent" % n) for n in (0, 1, 41)]
     assert 'run again' not in said[0]
     assert ' 1 earlier result is being run again after a change to its check.' in said[1]
     assert ' 41 earlier results are being run again after a change to their checks.' in said[2]
@@ -510,16 +547,18 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     # The towers and the table against the release's own record.
     chrome.open(address)
     seen = chrome.run(READ_TOWERS)
-    assert seen['total'] == str(len(checks))
-    assert [+Counter(t) for t in seen['towers']] == [Counter(c['result'] for c in checks if place(c) == d) for d in shown]
+    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    proven = str(sum(r['result'] == 'passed' for r in runs))
+    assert (seen['total'], seen['checks']) == (proven, str(len(checks))) and 0 < int(proven) < len(runs)
+    grey = {'passed': 'no-proof'}
+    assert [+Counter(t) for t in seen['towers']] == [Counter(grey.get(c['result'], c['result']) for c in checks if place(c) == d) for d in shown]
     for area in {c['area'] for c in checks}:
         here = [[c['result'] for c in checks if c['area'] == area and place(c) == d] for d in shown]
         assert seen['table'][area] == ['%d/%d' % (r.count('passed'), len(r)) if r else '·' for r in here]
     # The automated runs, each with the desktop, build and time that its results file has.
     chrome.open(address + '#automation')
-    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
     seen = chrome.run(READ_TOWERS)
-    assert seen['total'] == str(len(runs)) and len(runs) >= 2
+    assert (seen['total'], seen['mixed']) == (proven, 0)
     assert [+Counter(t) for t in seen['towers']][:len(live)] == [Counter(r['result'] for r in runs if r.get('desktop') == d) for d in live]
     texts = chrome.run("await loadCatalog(); return report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.build, r.at, sheet.textContent]))")
     assert len(texts) == len(runs) and all(build in text and at[11:16] + ' UTC' in text for build, at, text in texts)
@@ -559,8 +598,8 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     assert chrome.run("return [modal.open, location.hash]") == [True, '#checks//%s/' % live[0]]
     # The heading says what the filters show.
     assert chrome.run("""
-      $('#onDesktop').value = ''; $('#withResult').value = 'passed'; $('#withResult').onchange();
-      return [$('#sheetTitle').textContent, location.hash]""") == ['Passed', '#checks///passed']
+      $('#onDesktop').value = ''; $('#withResult').value = 'no-proof'; $('#withResult').onchange();
+      return [$('#sheetTitle').textContent, location.hash]""") == ['Passed, no proof kept', '#checks///no-proof']
     # A link to results that no longer exist lists everything, and says so.
     assert chrome.run("checkList('', '', 'couldnt-run'); return [$('#sheetTitle').textContent, $('#withResult').value]") == ['All release checks', '']
     chrome.press('Escape', 27)

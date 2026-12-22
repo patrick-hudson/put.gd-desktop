@@ -16,7 +16,8 @@ A run writes one coverage file, coverage/DATE-NAME.json:
   that check requires every time, its `on` in `release/checks.json`. With an empty list it
   proves the check and no interaction.
 - `result` is passed, failed or couldnt-run. "couldn't run" is for everything that is not
-  the app's fault, and never replaces an older real result.
+  the app's fault, and never replaces an older real result. While the page is drawn there is a fourth, no-proof
+  (evidence_results.set_apart), with what the run said in `was`.
 - `placement` is physical (a machine's own desktop) or guest (a virtual machine).
 - `"red": true` marks a run in which the thing under test was broken on purpose. Its result
   must be failed. It proves that the check can fail and is not shown as a result.
@@ -218,11 +219,11 @@ def join(rows, together):
         last = max(parts.values(), key=lambda r: r['at'])
         missing = [r for r in together[key] if r not in parts]
         # A failed part decides an ordinary run, but a red run proves the check only with every part.
-        worst = next((r for state in ('failed', 'couldnt-run') for r in parts.values() if r['result'] == state), None)
+        worst = next((r for state in ('failed', 'couldnt-run', 'no-proof') for r in parts.values() if r['result'] == state), None)
         if last.get('red'):
             if missing:
                 continue
-        elif missing and not (worst and worst['result'] == 'failed'):
+        elif missing and not (worst and worst['result'] in ('failed', 'no-proof')):
             worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
                 len(together[key]) - len(missing), len(together[key]))}
         whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'code')}

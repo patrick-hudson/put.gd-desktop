@@ -13,9 +13,11 @@ A pass goes out when, for every action and check it names:
 - a second agent looked at this version of the check on this desktop, package, scale and placement, and wrote what it tried.
 A check that looks at a captured picture also needs the marker (surface_driver/marker.py), passed and refused.
 
-A failure goes out when agreed.json has it as put.gd's fault: {"recipe", "fault": ISSUE, "by"}. Failures made on
+A failure goes out when agreed.json has it as put.gd's fault: {"recipe", "fault": ISSUE, "by"}. Once it is repaired, the entry
+also has `fixed`, the pull request, and `builds`, the builds it was confirmed on: a failure in any other build needs a new look.
+Where the issue is about only some of the actions of the check, `names` lists them. Failures made on
 purpose go out with the pass they prove, if they missed one of its tests. The page asks the same of everything it reads
-(evidence_results.only_proven), except for the kept files, which it doesn't have. Everything else goes
+(evidence_results.set_apart), except for the kept files, which it doesn't have, and shows the others apart. Everything else goes
 on a list, held.json beside the kept files, and the publishing step says how many. agreed.json counts for one version:
 `depends` changes with the check and with every part of ours it uses, and then somebody has to look again.
 """
@@ -57,6 +59,12 @@ def names_of(row, required):
     return [n for n in [row.get('key'), *row.get('interactions', required.get(row.get('key'), []))] if n]
 
 
+def fault(row, agreements):
+    """The entry that confirms this failure as a fault of put.gd, or None. Its `names` may leave some of the row's out."""
+    return next((a for a in agreements if row.get('issue') and a.get('fault') == row['issue'] and a['recipe'] == row.get('recipe')
+                 and row['build'] in a.get('builds', [row['build']])), None)
+
+
 def _same(one, two, fields):
     return all(one.get(f) == two.get(f) for f in fields)
 
@@ -70,10 +78,13 @@ def lacks(row, rows, kept, agreements, required):
         return None if any(_same(row, other, SAME) and other['result'] == 'passed' and not lacks(other, rows, kept, agreements, required)
                            and missed & {(p['name'], p['shown_by']) for p in other['proof'] if p['name'] in [*names_of(other, required), MARKER]}
                            for other in rows if not other.get('red')) else 'it missed no test of a proven pass'
-    mine = [a for a in agreements if a['recipe'] == row.get('recipe')]
     if row['result'] == 'failed':
-        return None if row.get('issue') and any(a.get('fault') == row['issue'] for a in mine) else \
-            'nobody has confirmed that this failure is a fault of put.gd'
+        confirmed = fault(row, agreements)
+        if not confirmed:
+            return 'nobody has confirmed that this failure is a fault of put.gd'
+        others = set(names_of(row, required)) - set(confirmed.get('names', names_of(row, required)))
+        return 'its issue is not about ' + ', '.join(sorted(others)) if others else None
+    mine = [a for a in agreements if a['recipe'] == row.get('recipe')]
     if not all(row.get(f) for f in ('recipe', 'code', 'depends', 'proof')):
         return 'it has no proof'
     names = names_of(row, required)

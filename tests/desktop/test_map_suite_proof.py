@@ -315,23 +315,47 @@ class GateTests(unittest.TestCase):
                 for r in run()]
         self.assertIn('one test for both', self.lacks(rows, dict(LOOK, names=[ACTION, 'another']))[0])
 
-    def test_the_page_leaves_out_what_was_published_without_a_proof(self):
+    def test_the_page_shows_apart_what_was_published_without_a_proof(self):
         model = automated.read('model.json')
         proven_ = run()
         with lab(LOOK) as folder, contextlib.redirect_stderr(io.StringIO()) as said, contextlib.redirect_stdout(said):
             (folder / 'kept' / (DIGEST + '.png')).unlink()      # the page doesn't have these files
             old = {k: v for k, v in dict(proven_[0], recipe='review.play').items() if k not in ('proof', 'depends')}
-            (folder / 'a.json').write_text(document(*proven_, old))
+            newer = {**old, 'recipe': 'review.trim', 'at': '2026-12-22T05:00:00Z'}    # it doesn't take the place of the proven pass
+            unseen = dict(old, result='failed', issue=8)
+            real = dict(old, result='failed', issue=7, recipe='review.save')
+            (folder / 'agreed.json').write_text(json.dumps([LOOK, dict(FAULT, recipe='review.save')]))
+            (folder / 'a.json').write_text(document(*proven_, old, newer, dict(unseen, desktop='mint-cinnamon-x11'), real,
+                                                    dict(old, recipe='review.x', result='failed', red=True)))
+            apart = [dict(old, result='no-proof', was='passed'), dict(unseen, desktop='mint-cinnamon-x11', result='no-proof', was='failed')]
             (folder / 'source.json').write_text(json.dumps(dict(commit='a' * 40, files=['a.json'])))
             shown, _ = evidence_results.load(folder, model)
-            self.assertEqual(shown, proven_)
-            self.assertEqual(len(surface_map.load_runs([folder / 'a.json'], model)), 3)
+            self.assertEqual(shown, [*proven_, real, *apart])
+            self.assertEqual(len(surface_map.load_runs([folder / 'a.json'], model)), 6)
             with mock.patch.object(automated, 'depends_now', return_value='e' * 40):
-                self.assertEqual(surface_map.load_runs([folder / 'a.json'], model), [], 'the check has changed since')
-        self.assertEqual(said.getvalue().count('1 results are left out, because they lack a proof, such as review.play'), 3)
+                left = surface_map.load_runs([folder / 'a.json'], model)
+            self.assertEqual([r['result'] for r in left], ['failed', 'no-proof', 'no-proof'], 'only the proven pass is of a check that changed')
+        self.assertEqual(said.getvalue().count('4 results have no kept proof, such as review.play'), 3)
+
+    def test_a_confirmed_failure_stays_red_only_on_the_builds_and_for_the_actions_of_its_issue(self):
+        other = automated.read('model.json')['interactions'][1]['id']
+        failed = {k: v for k, v in run()[0].items() if k not in ('proof', 'depends')} | dict(result='failed', issue=7)
+        repaired = dict(FAULT, fixed=8, builds=[failed['build']])
+
+        def page(entry, row):
+            with lab(entry), contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+                return [(r['result'], r.get('was'), r.get('fixed'), r['interactions']) for r in evidence_results.set_apart([row])]
+        self.assertEqual(page(FAULT, failed), [('failed', None, None, [ACTION])])
+        self.assertEqual(page(repaired, failed), [('failed', None, 8, [ACTION])])
+        self.assertEqual(page(repaired, dict(failed, build='v26.1230.1-nightly')), [('no-proof', 'failed', None, [ACTION])], 'it is back: a new look')
+        self.assertEqual(page(repaired, dict(failed, issue=9)), [('no-proof', 'failed', None, [ACTION])])
+        both = dict(failed, interactions=[ACTION, other])
+        self.assertEqual(page(dict(repaired, names=[ACTION]), both), [('failed', None, 8, [ACTION]), ('no-proof', 'failed', None, [other])])
+        for entry, row, goes in ((repaired, failed, True), (repaired, dict(failed, build='v26.1230.1-nightly'), False), (dict(repaired, names=[ACTION]), both, False)):
+            self.assertEqual(len(proven.sift([row], proven.ELSEWHERE, [entry])[0]), goes)
 
     def test_every_result_kept_in_this_repository_is_proven(self):
-        """The page would leave the others out, so they don't belong here."""
+        """The page would show the others apart, as results without a kept proof."""
         files = [json.loads(path.read_text()) for path in (surface_map.HERE / 'coverage').glob('[0-9]*.json')]
         self.assertEqual(proven.sift([row for f in files if automated.is_automated(f) for row in f['checks']], proven.ELSEWHERE)[1], [])
 
@@ -374,6 +398,7 @@ class GateTests(unittest.TestCase):
 
     def test_the_agreements_of_this_repository_are_whole_and_public(self):
         for entry in proven.agreed():
+            self.assertEqual('fixed' in entry, 'builds' in entry, entry)
             self.assertTrue('fault' in entry or {'depends', 'names'} <= set(entry) and entry['tried'].startswith('nothing found:'), entry)
             self.assertTrue(entry['recipe'] and entry['by'])
             self.assertFalse(automated.PRIVATE.search(' '.join(str(v) for k, v in entry.items() if k not in ('recipe', 'names'))), entry)

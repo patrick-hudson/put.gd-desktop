@@ -91,8 +91,8 @@ def automated_runs(data, places):
     def subject(row, action=None):
         return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), 'key' in row)
 
-    def rank(row):  # a real result counts more than a later try that couldn't run
-        return row['result'] != 'couldnt-run', row['at']
+    def rank(row):  # a proven result counts more than a later one without a proof, and both more than a try that couldn't run
+        return ('couldnt-run', 'no-proof').index(row['result']) if row['result'] in ('couldnt-run', 'no-proof') else 2, row['at']
 
     def area(row):
         appimage = row.get('package') == 'appimage'
@@ -111,14 +111,12 @@ def automated_runs(data, places):
     out = []
     for name, (row, used) in found.items():
         key, labels = row.get('key'), [re.sub(r'\s*\([^()]*\)', '', actions[i]['label']) for i in used]
-        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'build', 'at', 'placement', 'issue') if k in row}
+        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'was', 'fixed', 'build', 'at', 'placement', 'issue') if k in row}
         run.update(id=hashlib.sha256(json.dumps(name).encode()).hexdigest()[:10], key=name[0], isCheck=bool(key), interactions=used,
                    title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
                    area=area(row) if key else places[actions[used[0]]['surface']][0],
                    on_desktop=desktops.get(row.get('desktop'), 'No single desktop') + (' at %d%%' % row['scale'] if 'scale' in row else ''),
                    saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if s and not PRIVATE.search(s)])
-        if row['result'] == 'passed' and not all(automated.can_fail(row, name, data['seenToFail']) for name in ([key] if key else used)):
-            run['unproven'] = True
         if 'lastTry' in row:
             run['lastTry'] = {k: row['lastTry'][k] for k in ('at', 'build')}
         out.append(run)
@@ -144,7 +142,8 @@ def compile_page(data, output):
         'fixed': {k: v for k, v in notes(release['tag']).get('fixedSince', {}).items() if k in issues},
         'rerunning': (data['automation']['source'] or {}).get('rerunning', 0),
         'planned': len(how), 'automated': sum(c['state'] == 'automated' for c in how),
-        'actionCount': len(data['interactions']), 'actionsAuto': sum(i['how']['state'] == 'automated' for i in data['interactions'])}
+        'actionCount': len(data['interactions']), 'actionsNoProof': data['counts']['no-proof'],
+        'actionsAuto': sum(i['how']['state'] == 'automated' for i in data['interactions'])}
     builds = []
 
     def cell(action, desktop):
@@ -157,7 +156,8 @@ def compile_page(data, output):
         ran = [[r['at'], r['build'], r['result'], r.get('package'), run_ids.get(
             (r.get('key') or r.get('recipe') or action['id'], r.get('desktop'), r.get('package'), r.get('scale'), r['at']))]
             for r in found.get('automated', ())]
-        return [found['functional'], int(found['old']), builds.index(built), found.get('checks', []), found['packages'], ran, found['issues']]
+        return [found['functional'], int(found['old']), builds.index(built), found.get('checks', []), found['packages'], ran, found['issues'],
+                found.get('passedBefore')]
     items = [{'id': i['id'], 'name': i['label'], 'place': i['surface'], 'result': i['functional'], 'old': i['old'],
               'cells': [cell(i, d['id']) for d in data['desktops']]} for i in data['interactions']]
     return report, {'items': items, 'builds': builds, 'photos': photos}

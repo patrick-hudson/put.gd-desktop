@@ -71,12 +71,12 @@ def test_bad_files_are_skipped_and_the_good_ones_still_reach_the_map(evidence, t
         'records/2026-12-21-something-else/mint.json': results({**ROW, 'result': 'failed'})})
     commit, names = evidence_results.fetch(tmp_path / 'fetched', remote)
     data = build(tmp_path / 'map', '--results', str(tmp_path / 'fetched'))
-    assert [r['sentence'] for r in data['automation']['results']] == ['No window opened.']
+    assert [(r['sentence'], r['result'], r.get('was')) for r in data['automation']['results']] == [('Nobody saw it.', 'no-proof', 'passed')]
     source = data['automation']['source']
     assert source['commit'] == commit and len(commit) == 40 and source['files'] == 1
     assert source['skipped'] == ['%s_%s.json' % (OTHER, n) for n in ('release', 'private', 'deep', 'broken')]
     warnings = ''.join(capsys.readouterr())  # on GitHub they are annotations, on stdout
-    assert '1 results are left out, because they lack a proof, such as None: it has no proof' in warnings
+    assert '1 results have no kept proof, such as None: it has no proof' in warnings
     assert 'large.json is larger' in warnings and "unknown check 'scroll.renamed'" in warnings and 'link.json' not in str(names)
 
 
@@ -148,7 +148,7 @@ def test_the_page_gets_the_sum_of_the_results_that_are_being_run_again(number, s
 
 
 def test_a_changed_check_takes_its_results_off_and_they_count_as_being_run_again(tmp_path, monkeypatch):
-    monkeypatch.setattr(evidence_results.proven, 'sift', lambda rows, kept: (rows, []))     # as if all of them were proven
+    monkeypatch.setattr(evidence_results.proven, 'sift', lambda rows, *_: (rows, []))     # as if all of them were proven
     folder = tmp_path / 'fetched'
     folder.mkdir()
     now = automated.version(ROOT / 'tools/lab/surface_driver/recipes/editor.py')

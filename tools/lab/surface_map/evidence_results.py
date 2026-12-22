@@ -12,8 +12,8 @@
 A record is records/DATE-map-results-ID/, with a README.md and one or more NAME.json. Its files
 are data: nothing of the evidence repository is run or checked out. A file that breaks the format,
 is too large or holds private text is left out with a warning, and so is a single result that names
-a check, control or desktop this version of the map doesn't have, or that proven.py wouldn't let out today. The page says which commit of
-the evidence repository it shows.
+a check, control or desktop this version of the map doesn't have. A result that proven.py wouldn't let out
+today is shown apart, as one without a kept proof. The page says which commit of the evidence repository it shows.
 """
 import argparse
 import datetime as dt
@@ -158,12 +158,38 @@ def fetch(output, remote=REMOTE):
     return commit, names
 
 
-def only_proven(rows):
-    """What the page may show of ROWS, wherever they were read. The rest is a warning and never stops a nightly."""
-    rows, unproven = proven.sift(rows, proven.ELSEWHERE)
-    if unproven:
-        warn('%d results are left out, because they lack a proof, such as %s: %s' % (len(unproven), unproven[0][0].get('recipe'), unproven[0][1]))
-    return rows
+def subject(row):
+    return tuple(row.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))
+
+
+def set_apart(rows):
+    """What the page may show of ROWS, wherever they were read. A result that proven.py would hold back gets the result
+    `no-proof`, and what the run said moves to `was`. A proven result of the same check and actions takes its place, whichever is newer.
+    A confirmed failure whose issue is about only some of its actions is split. One that was repaired later gets `fixed`, the
+    pull request. An unproven failure made on purpose shows nothing and is left out. This never stops a nightly."""
+    agreements, parts = proven.agreed(), []
+    for row in rows:
+        confirmed = proven.fault(row, agreements) if row['result'] == 'failed' and not row.get('red') else None
+        if confirmed and 'fixed' in confirmed:
+            row = {**row, 'fixed': confirmed['fixed']}
+        used = row.get('interactions', [])
+        about = [i for i in used if i in confirmed.get('names', used)] if confirmed else used
+        rest = [i for i in used if i not in about]
+        parts += [{**row, 'interactions': about}, {**{k: v for k, v in row.items() if k != 'key'}, 'interactions': rest}] if rest else [row]
+    out, held = proven.sift(parts, proven.ELSEWHERE, agreements)
+    if held:
+        warn('%d results have no kept proof, such as %s: %s' % (len(held), held[0][0].get('recipe'), held[0][1]))
+    known = {}
+    for row in out:
+        if not row.get('red') and row['result'] != 'couldnt-run':
+            known.setdefault(subject(row), set()).update([row.get('key'), *row.get('interactions', [])])
+    return out + [{**{k: v for k, v in row.items() if k != 'fixed'}, 'result': 'no-proof', 'was': row['result']}
+                  for row, _ in held if not row.get('red') and not {row.get('key'), *row.get('interactions', [])} <= known.get(subject(row), set())]
+
+
+def outdated(row):
+    """Whether the check of this proven result has changed since. A result without a proof says nothing about today's check anyway."""
+    return row['result'] != 'no-proof' and automated.outdated(row)
 
 
 def load(folder, model):
@@ -189,12 +215,10 @@ def load(folder, model):
         if any(wrong):
             warn('%s: %d of %d results are left out: %s' % (
                 name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
-    rows = only_proven(rows)
-    def subject(row):
-        return tuple(row.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))
-    real = [row for row in rows if not row.get('red') and row['result'] != 'couldnt-run']
-    old, rows = {subject(row) for row in real if automated.outdated(row)}, [row for row in rows if not automated.outdated(row)]
-    rerunning += len(old - {subject(row) for row in real if not automated.outdated(row)})
+    rows = set_apart(rows)
+    real = [row for row in rows if not row.get('red') and row['result'] not in ('couldnt-run', 'no-proof')]
+    old, rows = {subject(row) for row in real if outdated(row)}, [row for row in rows if not outdated(row)]
+    rerunning += len(old - {subject(row) for row in real if not outdated(row)})
     return rows, {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped,
                   **({'rerunning': rerunning} if rerunning else {})}
 
