@@ -106,7 +106,7 @@
   "scroll.fractional": {"group": "Display scaling", "state": "lab", "why": "Needs a test machine's display set to a fractional scale for the run and put back afterwards."},
   "history.copy-delete": {"group": "History", "state": "script", "why": "The nightly desktop check runs this by itself, but its results are not on this page yet."},
   "settings.theme-updates": {"group": "Settings", "state": "recipe"},
-  "hypr.hotkeys": {"group": "Hotkeys", "state": "recipe", "recipes": ["tray.shortcut_region", "tray.shortcut_window", "tray.shortcut_desktop", "tray.shortcut_edit", "tray.shortcut_record", "tray.shortcut_clipboard"]},
+  "hypr.hotkeys": {"group": "Hotkeys", "state": "recipe"},
   "hypr.permission": {"group": "Hotkeys", "state": "recipe"},
   "hypr.upload": {"group": "Destinations", "state": "recipe"},
   "release.link-shortener": {"group": "Destinations", "state": "recipe"},

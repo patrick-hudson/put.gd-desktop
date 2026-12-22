@@ -634,6 +634,36 @@ def region_hint(ctx):
             _cancel_region(ctx, ctx._selecting)
 
 
+def _no_selector(ctx):
+    """Red run: the selector goes away behind the recipe's back."""
+    ctx.call('operation.cancel', {'id': ctx._selecting})
+    ctx.wait(lambda: _op(ctx, ctx._selecting)['state'] == 'cancelled', 'the selector is cancelled')
+
+
+def _put_layers(ctx, pids):
+    """put.gd's own surfaces above all windows, as Hyprland lists them."""
+    screens = json.loads(ctx.shell('hyprctl layers -j')['stdout'])
+    return [s for screen in screens.values() for s in screen['levels'].get('3', []) if s['pid'] in pids]
+
+
+@recipe('region.backends', needs=NEEDS, red=_no_selector)
+def selector_is_a_layer(ctx):
+    """Here the selector is put.gd's own surface above every window, as large as the screen, and gone after Escape."""
+    if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
+        ctx.blocked('Only for Hyprland, which lists its surfaces')
+    with _local(ctx):
+        oid = ctx._selecting = _open_region(ctx)
+        pids = {n['pid'] for n in ctx.accessible({'owned': True, 'name': 'Capture region'})}
+        ctx.break_here()
+        layers = _put_layers(ctx, pids)
+        ctx.expect(len(layers) == 1 and [layers[0]['w'], layers[0]['h']] == _screen(ctx)[2:],
+                   'one surface of put.gd covers the whole screen')
+        ctx.frame('selector')
+        _cancel_region(ctx, oid)
+        ctx.wait(lambda: not _put_layers(ctx, pids), 'the surface is gone after Escape')
+        ctx.frame('after')
+
+
 def _pattern_stopped(ctx):
     _env(ctx)["command"]("freeze")
 

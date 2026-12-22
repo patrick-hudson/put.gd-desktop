@@ -957,8 +957,7 @@ def _saved_paths(ctx, settled):
 
 def _action_recipe(interaction, action, shortcut=False, menu_open=False):
     @recipe(interaction, desktop_drawn=True, timeout=300 if action == 'record' and shortcut else 120, red=_undone,
-            checks=() if menu_open or not shortcut else ('hypr.hotkeys', 'capture.all-then-edit')
-            if action in ('window', 'desktop') else ('hypr.hotkeys',))
+            checks=('capture.all-then-edit',) if shortcut and not menu_open and action in ('window', 'desktop') else ())
     def action_recipe(ctx):
         # The moving test picture covers a bar that has the tray, so the menu captures put.gd's own window.
         role = 'trayFixture' if action == 'window' and (
