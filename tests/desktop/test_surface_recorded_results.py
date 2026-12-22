@@ -6,6 +6,7 @@ import subprocess
 
 import pytest
 
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.surface_map import evidence_results, redraw, surface_map
 
 ROOT = Path(__file__).resolve().parents[2]
