@@ -1134,6 +1134,20 @@ def crop(image, x, y, width, height):
     return width, height, b''.join(data[((y + r) * iw + x) * 3:((y + r) * iw + x + width) * 3] for r in range(height))
 
 
+def own_pixels(compositor, image, width, height):
+    """A toplevel's capture without what its compositor adds around the accessible width x height."""
+    if image[:2] == (width, height) or image[0] < width or image[1] < height:
+        return image
+    # A client-side shadow (Firefox) is captured with the window: transparent black around
+    # the window geometry. Keep the content box when it is exactly the accessible size.
+    box = content_box(image, width, height)
+    if box is None and compositor.get('popups_in_captures'):
+        # labwc also captures an open menu, to the right of the window or below it. A profile can ask for the
+        # window's own corner; Tier 1's don't. Its pixels must still show in one place on the outputs.
+        box = crop(image, 0, 0, width, height)
+    return box or image
+
+
 # A window shown where the desktop is known to put it must match there almost everywhere.
 KNOWN_SHARE = .9
 
@@ -1376,12 +1390,12 @@ def toplevel_pixels_foreground(compositor, target, point, attempts=3, display=No
             reason = 'the compositor no longer lists the window'
             continue
         try:
-            if window[:2] == (1, 1):
+            if window[:2] == (1, 1) or (compositor.get('popups_in_captures') and window[:2] != size
+                                        and rule_rect(compositor, target.get('name', ''), me['wm_class'], size)):
                 # A dialog labwc captures as 1x1: its own pixels come from its parent's capture.
                 _, window, where = dialog_place(compositor, target.get('pid'), target.get('name', ''), me, size, screen)
             else:
-                if window[:2] != size and window[0] >= size[0] and window[1] >= size[1]:
-                    window = content_box(window, *size) or window
+                window = own_pixels(compositor, window, *size)
                 where = place_pixels(compositor, target.get('name', ''), me['wm_class'], window, screen,
                                      fullscreen=bool(me.get('focus') and me.get('fullscreen')))['rect']
         except RuntimeError as error:
@@ -1546,7 +1560,15 @@ class WaylandPlacement:
                                % (title, pid, len(found), shown))
         # A dialog shows in AT-SPI before its first buffer: its capture is a 1x1 placeholder.
         deadline = time.monotonic() + self.MAP_SETTLE
-        image = grim(found[0]['id'])
+        popups = self.compositor.get('popups_in_captures')
+        # A dialog that a window rule places can be captured as its open popup alone: never cut the window out of that.
+        ruled = popups and rule_rect(self.compositor, title, found[0]['wm_class'], (width, height))
+
+        def capture():
+            image = grim(found[0]['id'])
+            return own_pixels(self.compositor, image, width, height) if popups and not ruled else image
+
+        image = capture()
         display = self.compositor.get('history_display')
         if display and title == 'put.gd' and owned(pid):
             # Never pair a later repaint with this snapshot or search just one
@@ -1565,15 +1587,12 @@ class WaylandPlacement:
             return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
         while image[:2] != (width, height) and time.monotonic() < deadline:
             time.sleep(.2)
-            image = grim(found[0]['id'])
+            image = capture()
             self._screen = None
-        if image[:2] == (1, 1):
-            # labwc 0.20 captures a transient (modal) dialog as a 1x1 placeholder.
+        if image[:2] == (1, 1) or (ruled and image[:2] != (width, height)):
+            # labwc 0.20 captures a transient (modal) dialog as a 1x1 placeholder, or as its open popup alone.
             return self._dialog(pid, title, rect, found[0])
-        if image[:2] != (width, height) and image[0] >= width and image[1] >= height:
-            # A client-side shadow (Firefox) is captured with the window: transparent black around
-            # the window geometry. Keep the content box when it is exactly the accessible size.
-            image = content_box(image, width, height) or image
+        image = own_pixels(self.compositor, image, width, height)
         if image[:2] != (width, height):
             raise RuntimeError('toplevel %r captures %dx%d but its accessible window is %dx%d'
                                % (title, image[0], image[1], width, height))
@@ -1591,17 +1610,13 @@ class WaylandPlacement:
                 self._screen = None
                 # It may have repainted as its cover closed: compare its current pixels, and
                 # only those (a capture of another size places nothing; look again).
-                image = grim(found[0]['id'])
-                if image[:2] != (width, height) and image[0] >= width and image[1] >= height:
-                    image = content_box(image, width, height) or image
+                image = own_pixels(self.compositor, grim(found[0]['id']), width, height)
                 while image[:2] != (width, height):
                     if time.monotonic() >= deadline:
                         raise RuntimeError('toplevel %r captures %dx%d but its accessible window is %dx%d'
                                            % (title, image[0], image[1], width, height))
                     time.sleep(.2)
-                    image = grim(found[0]['id'])
-                    if image[:2] != (width, height) and image[0] >= width and image[1] >= height:
-                        image = content_box(image, width, height) or image
+                    image = own_pixels(self.compositor, grim(found[0]['id']), width, height)
                 # Then its state as of those pixels: it may have become active meanwhile (the kiosk
                 # once a closing window is gone), or lost focus. One no longer listed has no state.
                 self._windows = None
@@ -3140,7 +3155,13 @@ def clear_screen(query):
         # A session can have no notification server, and windows can still be cleared.
         with contextlib.suppress(OSError, subprocess.SubprocessError, TypeError):
             closed = close_notifications(deadline)
-    rows = layout({'compositor': query.get('compositor')})['windows']
+    try:
+        rows = layout({'compositor': query.get('compositor')})['windows']
+    except RuntimeError:
+        # labwc says where no window is. A profile can settle for the closed banners there; Tier 1's don't.
+        if closed is None or not (query.get('compositor') or {}).get('clear_banners_only'):
+            raise
+        rows = []
     above = next((row for row in rows if str(row['id']) == str(query.get('above'))), None)
     targets, unknown = [], 0
     for row in rows:

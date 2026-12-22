@@ -367,6 +367,35 @@ class OverlayCleanup(unittest.TestCase):
             cleanup.cleanup(self.run)
         self.assertTrue((self.run / 'disk.qcow2').exists())
 
+    def test_an_overlay_follows_its_moved_golden_only_when_it_is_the_same_image(self):
+        images = self.root / 'work/lab-images'
+        old, new, other = (images / name / 'image.qcow2' for name in ('before', 'after', 'other'))
+        for path, size in ((old, '1M'), (other, '2M')):
+            path.parent.mkdir(parents=True)
+            self.qemu('create', '-f', 'qcow2', path, size)
+        disk = self.run / 'disk.qcow2'
+        disk.unlink()
+        self.qemu('create', '-f', 'qcow2', '-F', 'qcow2', '-b', old, disk)
+        state = json.loads((self.run / 'state.json').read_text())
+        self.write(self.run / 'state.json', {**state, 'golden': str(old), 'golden_sha256': cleanup._sha256(old)})
+        with self.assertRaisesRegex(cleanup.CleanupError, 'still there'):
+            cleanup.follow_moved_golden(self.run, other)
+        new.parent.mkdir()
+        old.rename(new)
+        with self.assertRaisesRegex(cleanup.CleanupError, 'prerequisite failed'):
+            cleanup.cleanup(self.run)
+        with self.assertRaisesRegex(cleanup.CleanupError, 'differs'):
+            cleanup.follow_moved_golden(self.run, other)
+        self.qemu('rebase', '-u', '-f', 'qcow2', '-F', 'qcow2', '-b', other, disk)
+        with self.assertRaisesRegex(cleanup.CleanupError, 'does not name the recorded'):
+            cleanup.follow_moved_golden(self.run, new)
+        self.assertEqual(cleanup._chain(disk), [disk, other])
+        self.qemu('rebase', '-u', '-f', 'qcow2', '-F', 'qcow2', '-b', old, disk)
+        cleanup.follow_moved_golden(self.run, new)
+        self.assertEqual(cleanup._chain(disk), [disk, new])
+        self.assertEqual(cleanup.cleanup(self.run)['base'], str(new))
+        self.assertTrue(new.exists())
+
     def test_scratch_checkout_run_needs_an_explicit_validated_images_root(self):
         # A lab.py copy outside the main tree keeps its runs beside itself,
         # while the golden stays in the main tree's work/lab-images.
