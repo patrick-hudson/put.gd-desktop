@@ -34,6 +34,12 @@ def _words(rows):
     return [[cell['name'] for cell in row] for row in rows]
 
 
+def _table(ctx, **files):
+    """What the table says, for the file that is kept. An uploaded file's name is part of its link, and no link may be kept: it is called what it is."""
+    known = {row['name']: 'the file of the ' + what.replace('_', ' ') for what, row in files.items()}
+    return [[known.get(word, word) for word in row] for row in _words(_rows(ctx))]
+
+
 def _row(ctx, action):
     """The one row of this action."""
     rows = [row for row in _rows(ctx) if action in [cell['name'] for cell in row]]
@@ -103,7 +109,7 @@ def table(ctx):
         try:
             ctx.wait(lambda: told(UPLOAD) and told(LOCAL), tells)
         finally:
-            in_turn.found(ctx, the_table_says=_words(_rows(ctx)))
+            in_turn.found(ctx, the_table_says=_table(ctx, upload=upload, local_copy=local))
     in_turn.look(ctx, lambda: _filter(ctx, kind='local_save'), listed, lambda: _filter(ctx), shows=tells)
     ctx.frame('listed', window='settings')
 
@@ -162,7 +168,7 @@ def filters(ctx):
             try:
                 in_turn.stays(ctx, fits, shows)
             finally:
-                in_turn.found(ctx, filter=name, the_table_says=_words(_rows(ctx)))
+                in_turn.found(ctx, filter=name, the_table_says=_table(ctx, upload=upload, local_copy=local))
         in_turn.act(ctx, do, seen, shows=shows)
         ctx.frame('filter-%d' % index, window='settings')
         _filter(ctx)
@@ -201,7 +207,7 @@ def clear(ctx):
         try:
             in_turn.stays(ctx, right, shows)
         finally:
-            in_turn.found(ctx, looked_for=shows, the_table_says=_words(_rows(ctx)))
+            in_turn.found(ctx, looked_for=shows, the_table_says=_table(ctx, first_upload=uploads[0], second_upload=uploads[1], local_copy=local))
 
     keeps = 'Escape and Cancel keep every entry'
 
