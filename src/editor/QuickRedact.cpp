@@ -2972,14 +2972,16 @@ bool cardNumber(const QString& m) {QString d;for(const auto c:m)if(c.isDigit())d
 // card check (otherMatch) keeps the plain test.
 bool upsTracking(const QString& m) {QString d;for(const auto c:m)if(c.isDigit())d+=c;return d.size()==18&&d.startsWith(QLatin1String("12"));}
 // #3028: small type can read a digit twice (6011 00009 9013 9424). A number grouped as a card, but with a digit too many
-// that is the same as the one beside it, is one when the number without it is a card's.
+// that is the same as the one beside it, is one when the number without it is a card's. It has to start as a payment card
+// does (3 to 6, or 22 to 27), and rows of round numbers or years (2000 2500 3000 35000) are none.
 bool cardWithADigitTwice(const QString& m) {
  // At most 16 digits and three separators without it: a digit twice in a tail (5744 7621 6827 5217 66) makes no card.
  if(m.size()>20)return false;
+ static const QRegularExpression issued(QStringLiteral("^(?:[3-6]|2[2-7])"));
  for(qsizetype i=1;i<m.size();++i){
   if(!m.at(i).isDigit()||m.at(i)!=m.at(i-1))continue;
   const auto once=m.first(i)+m.sliced(i+1);
-  if(cardShaped(once)&&cardNumber(once))return true;
+  if(cardShaped(once)&&cardNumber(once)&&issued.match(once).hasMatch()&&!countedRow(once))return true;
  }
  return false;
 }
