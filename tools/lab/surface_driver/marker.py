@@ -36,12 +36,11 @@ from binascii import crc_hqx
 from collections import Counter
 from contextlib import contextmanager
 import json
-import os
 from pathlib import Path
 import random
 import re
 
-from tools.lab.map_suite.proof import MARKER, OLDER, proves
+from tools.lab.map_suite.proof import MARKER, older_wanted, proves
 
 from . import clips
 from .api import RecipeFailed
@@ -131,11 +130,6 @@ def older(ctx, on=True):
     ctx.older_pictures = ctx.recipe if on else None
 
 
-def _older_wanted(ctx):
-    turn = ctx.red and getattr(ctx, 'older_pictures', None)
-    return bool(os.environ.get(OLDER) or turn and turn is ctx.recipe)
-
-
 class Mark:
     """The number that PAGE shows now, and the test of a picture against it."""
 
@@ -170,7 +164,7 @@ class Mark:
         ctx, wanted, self.checked = self.ctx, self.value if value is None else value, True
         if self.unseen:
             self._see()
-        if _older_wanted(ctx):
+        if older_wanted(ctx):
             wanted = self.change()
         shown = sorted(read(image))
         with proves(ctx, MARKER, IS_NEW):
@@ -220,7 +214,7 @@ class Clock:
         ends, proved = self.ends, list(ctx.proved)
         if ends[0] == ends[1]:
             ctx.blocked('the counter pattern on the screen stood still while the recording ran')
-        if _older_wanted(ctx):
+        if older_wanted(ctx):
             # As if the clip were from before: the page has gone on for longer than SLACK, and so has a new recording.
             length = _after(*ends)
             try:

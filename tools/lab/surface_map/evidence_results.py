@@ -12,7 +12,7 @@
 A record is records/DATE-map-results-ID/, with a README.md and one or more NAME.json. Its files
 are data: nothing of the evidence repository is run or checked out. A file that breaks the format,
 is too large or holds private text is left out with a warning, and so is a single result that names
-a check, control or desktop this version of the map doesn't have. The page says which commit of
+a check, control or desktop this version of the map doesn't have, or that proven.py wouldn't let out today. The page says which commit of
 the evidence repository it shows.
 """
 import argparse
@@ -158,6 +158,14 @@ def fetch(output, remote=REMOTE):
     return commit, names
 
 
+def only_proven(rows):
+    """What the page may show of ROWS, wherever they were read. The rest is a warning and never stops a nightly."""
+    rows, unproven = proven.sift(rows, proven.ELSEWHERE)
+    if unproven:
+        warn('%d results are left out, because they lack a proof, such as %s: %s' % (len(unproven), unproven[0][0].get('recipe'), unproven[0][1]))
+    return rows
+
+
 def load(folder, model):
     """(rows, source) of what `fetch` wrote. What can't be used is skipped with a warning, never an error."""
     folder, rules = Path(folder), automated.read('release/checks.json')['checks']
@@ -181,6 +189,7 @@ def load(folder, model):
         if any(wrong):
             warn('%s: %d of %d results are left out: %s' % (
                 name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
+    rows = only_proven(rows)
     def subject(row):
         return tuple(row.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))
     real = [row for row in rows if not row.get('red') and row['result'] != 'couldnt-run']

@@ -8,10 +8,12 @@ from struct import pack
 import subprocess
 import sys
 import threading
+from unittest import mock
 import zlib
 
 import pytest
 
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab.surface_map import automated, release_checks, surface_map
 from tools.lab.surface_map.towers import build as towers
 
@@ -341,8 +343,9 @@ def site(tmp_path_factory):
         auto('failed', **{**later, **proof}, recipe='x.y'), auto('failed', **{**later, **proof}, key=STICKY), auto('failed', **{**later, **proof}, recipe='x.z'),
         {k: v for k, v in auto('passed', key='update.feeds-agree', at=later['at']).items() if k not in ('desktop', 'package')}]}), encoding='utf-8')
     files = [*sorted((surface_map.HERE / 'coverage').glob('[0-9]*.json')), folder / 'runs.json']
-    assert surface_map.main(['build', '--catalog', str(folder / 'catalog'), '--coverage', *map(str, files),
-                             '--output', str(folder / 'site'), '--index', '--label', 'v26.1221.9025-nightly']) == 0
+    with mock.patch.object(surface_map.evidence_results, 'only_proven', list):      # as if all of them were proven
+        assert surface_map.main(['build', '--catalog', str(folder / 'catalog'), '--coverage', *map(str, files),
+                                 '--output', str(folder / 'site'), '--index', '--label', 'v26.1221.9025-nightly']) == 0
     record = max((json.loads(p.read_text(encoding='utf-8')) for p in RECORDS), key=lambda d: d['release']['at'])
     return folder / 'site', record, json.loads((folder / 'site/map.json').read_text(encoding='utf-8'))
 

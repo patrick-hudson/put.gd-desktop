@@ -28,7 +28,7 @@ class FakeGuest(guest.Guest):
 
 
 def attempt(tmp_path, run, red=None, broken=False, needs=None):
-    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], code='x@1')
+    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], checks=['some.check'], code='x@1')
     return guest.attempt(FakeGuest(tmp_path), check, broken)
 
 

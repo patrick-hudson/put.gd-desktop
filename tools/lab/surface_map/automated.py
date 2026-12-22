@@ -50,6 +50,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(HERE.parents[2]))
+from tools.lab.map_suite import proof  # noqa: E402
 from tools.lab.map_suite.api import version  # noqa: E402
 from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE  # noqa: E402
 
@@ -175,9 +176,10 @@ def unknown(row, model, rules):
     return found
 
 
-def load(paths, model, recorded=()):
-    """Every row of the automated runs among the coverage files, and `recorded` ones already checked, oldest first."""
-    rules, rows = read('release/checks.json')['checks'], list(recorded)
+def load(paths, model, recorded=(), keep=list):
+    """Every row of the automated runs among the coverage files that `keep` lets through, and `recorded` ones already
+    checked, oldest first."""
+    rules, rows = read('release/checks.json')['checks'], []
     for path in map(Path, paths):
         if not path.is_file():
             raise ResultError('%s: no such file' % path)
@@ -189,6 +191,7 @@ def load(paths, model, recorded=()):
             if wrong:
                 raise ResultError('%s: result %d: %s' % (path, number, '; '.join(wrong)))
             rows.append(row)
+    rows = [*recorded, *keep(rows)]
     together = {k: e['recipes'] for k, e in read('automation.json')['checks'].items() if 'recipes' in e}
     required = {r['key']: r['on'] for r in rules if r.get('on')}
     rows = [{**row, 'interactions': required[row['key']]}
@@ -281,9 +284,17 @@ def now(path):
         return None
 
 
+@functools.cache
+def depends_now(path, recipe):
+    """The version of this check with everything of ours that it uses, in this checkout, or None."""
+    return proof.version(path, proof.name_in(path, recipe)).get('depends')
+
+
 def outdated(row):
-    """Whether the check that gave this row has changed since, or is gone: its result says nothing about today's check."""
-    return 'code' in row and row['code'] != now(row['code'].partition('@')[0])
+    """Whether the check that gave this row, or something of ours that it uses, has changed since, or is gone: its result
+    says nothing about today's check."""
+    path = row.get('code', '').partition('@')[0]
+    return bool(path) and (row['code'] != now(path) or 'depends' in row and row['depends'] != depends_now(path, row.get('recipe', '')))
 
 
 def seen_to_fail(rows):

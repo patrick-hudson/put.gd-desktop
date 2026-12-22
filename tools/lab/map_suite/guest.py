@@ -78,7 +78,7 @@ def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=N
         if name in CHECKS:
             raise ValueError('two checks are named ' + name)
         CHECKS[name] = argparse.Namespace(name=name, run=function, packages=packages, desktops=desktops, timeout=timeout,
-                                          red=red, needs=needs, interactions=list(interactions), code=version(inspect.getsourcefile(function)))
+                                          red=red, needs=needs, interactions=list(interactions), checks=[name], code=version(inspect.getsourcefile(function)))
         return function
     return register
 
@@ -95,6 +95,7 @@ class Guest:
         self.desktop, self.package, self.channel = row['desktop'], row['package'], channel(tag)
         self.version = tag[1:]
         self.red, self.broken, self.check_out, self.end = None, False, None, None
+        self.recipe = None      # the check that runs, for proof.py
         self.snapshots = []
 
     # --- acting and looking
@@ -510,7 +511,7 @@ def attempt(g, check, red):
     g.check_out = g.out / (check.name + ('-red' if red else ''))
     g.check_out.mkdir()
     proof.forget(g.check_out)
-    g.red, g.broken, started = check.red if red else None, False, time.monotonic()
+    g.recipe, g.red, g.broken, started = check, check.red if red else None, False, time.monotonic()
     g.end = started + check.timeout
     try:
         if check.needs and (why := check.needs(g.tag)):
@@ -536,7 +537,7 @@ def attempt(g, check, red):
         g.frame('end')
     except (lab.LabError, OSError, ValueError):
         pass
-    return dict(recipe=check.name, interactions=check.interactions, checks=[check.name], code=check.code, **proof.version(check.code, check.name), result=result, reason=results.sentence(reason), at=utc(),
+    return dict(recipe=check.name, interactions=check.interactions, checks=check.checks, code=check.code, **proof.version(check.code, check.name), result=result, reason=results.sentence(reason), at=utc(),
                 seconds=round(time.monotonic() - started), evidence=g.check_out.name)
 
 

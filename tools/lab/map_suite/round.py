@@ -100,8 +100,8 @@ def newest_rows(folders, desktop):
 
 
 def seen_to_fail(rows):
-    """(recipe, version of its file) of every failure with the thing broken on purpose among these results."""
-    return {(row['recipe'], row['code']) for row in rows
+    """(recipe, its version) of every failure with the thing broken on purpose among these results. See version_of."""
+    return {(row['recipe'], (row['code'], row.get('depends'))) for row in rows
             if row.get('red') and row['result'] == 'failed' and row.get('recipe') and row.get('code')}
 
 
@@ -110,13 +110,19 @@ def results_in(folders):
     return [row for folder in folders for path in Path(folder).glob('[0-9]*.json') for row in load(path, {}).get('checks', [])]
 
 
+def version_of(name):
+    """(version of the check's file, version of everything of ours that it uses), as its results have them."""
+    code = recipe_version(name)
+    return code, proof.version(code, proof.name_in(code, name)).get('depends')
+
+
 def wanted(names, rows, tag, since, versions, unproven):
     """What to run on TAG, in order: failed, could not run, changed since it passed or UNPROVEN, never ran, then
     results older than SINCE. A check that has a result of this version on this build is left alone, whatever it was."""
     ranked = []
     for place, name in enumerate(names):
         mine = rows.get(name, [])
-        changed = [row.get('code', versions[name]) != versions[name] for row in mine]
+        changed = [(row.get('code', versions[name][0]), row.get('depends', versions[name][1])) != versions[name] for row in mine]
         if any(row['build'] == tag and not old for row, old in zip(mine, changed)):
             continue
         last = mine[-1] if mine else {'result': 'never', 'at': ''}
@@ -232,10 +238,10 @@ class Worker:
         by_name = {r['name']: r for r in plan['recipes'] if not suite.parked(r['name'], plan['desktop'], plan['mode'])}
         folders = [suite.COVERAGE, self.base / 'results']
         failed = seen_to_fail(results_in(folders))
-        versions = {name: recipe_version(name) for name in by_name}
+        versions = {name: version_of(name) for name in by_name}
         unproven = {name for name, recipe in by_name.items() if recipe['breaks'] and (name, versions[name]) not in failed}
         # A pass goes out only with its failures on the same build, so a check that can prove something fails every time.
-        proving = {name for name in by_name if proof.gives_proof(versions[name], name.partition('.')[2])}
+        proving = {name for name in by_name if proof.gives_proof(versions[name][0], name.partition('.')[2])}
         since = suite.utc(time.time() - job['days'] * 86400)
         plan['recipes'] = [dict(by_name[name], again=again, prove=name in unproven | proving) for name, again in
                            wanted(by_name, newest_rows(folders, plan['desktop']), job['tag'], since, versions, unproven)]

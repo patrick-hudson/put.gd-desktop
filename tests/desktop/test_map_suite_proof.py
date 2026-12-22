@@ -18,20 +18,21 @@ from tools.lab.map_suite import proof, results, round as rounds, suite  # noqa: 
 from tools.lab.map_suite.api import recipe_version  # noqa: E402
 from tools.lab.map_suite.guest import Failed  # noqa: E402
 from tools.lab.surface_driver.api import Frame, RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_map import automated, evidence_results, proven  # noqa: E402
+from tools.lab.surface_map import automated, evidence_results, proven, surface_map  # noqa: E402
 
 ACTION = json.loads((proof.ROOT / 'tools/lab/surface_map/model.json').read_text())['interactions'][0]['id']
 PICTURE, WORDS = b'a picture', 'the screen shows it'
 DIGEST = hashlib.sha256(PICTURE).hexdigest()
-VERSION = dict(recipe='review.trim', depends='d' * 40, desktop='kubuntu-kde-wayland', package='appimage')
+CODE = recipe_version('review.trim')
+VERSION = dict(recipe='review.trim', depends=proof.depends(CODE, 'trim'), desktop='kubuntu-kde-wayland', package='appimage', placement='physical')
 LOOK = dict(VERSION, names=[ACTION], by='the second agent', tried='nothing found: another monitor, an old picture')
 FAULT = dict(recipe='review.trim', fault=7, by='the lead')
 
 
 def run(**change):
     """The three results of one check that is fully proven: its pass, its own failure and the one with an older picture."""
-    row = dict(VERSION, interactions=[ACTION], placement='physical', result='passed', build='v26.1222.9030-nightly', commit='0a1b2c3d4e5f',
-               at='2026-12-22T04:00:00Z', sentence='It works.', code=recipe_version('review.trim'))
+    row = dict(VERSION, interactions=[ACTION], result='passed', build='v26.1222.9030-nightly', commit='0a1b2c3d4e5f',
+               at='2026-12-22T04:00:00Z', sentence='It works.', code=CODE)
     row.update(change)
     own, new = dict(name=ACTION, shown_by=WORDS), dict(name=proof.MARKER, shown_by='the picture is new')
     failed = dict(row, result='failed', red=True)
@@ -62,7 +63,7 @@ class RecordingTests(unittest.TestCase):
         (self.out / 'frames').mkdir(parents=True)
         (self.out / 'frames/1.png').write_bytes(PICTURE)
         self.ctx = types.SimpleNamespace(out=self.out, recipe=types.SimpleNamespace(interactions=('a', 'b'), checks=('c',)),
-                                         frames=[Frame('saved', 'frames/0.png'), Frame('saved', 'frames/1.png')], blocked=self.blocked)
+                                         frames=[Frame('saved', 'frames/0.png'), Frame('saved', 'frames/1.png')], blocked=self.blocked, red=False, broken=False)
 
     def blocked(self, why):
         raise RecipeBlocked(why)
@@ -96,6 +97,25 @@ class RecordingTests(unittest.TestCase):
                 raise error
         self.assertEqual(proof.read(self.out), dict(shown=[], missed=[]))
 
+    def test_a_failure_counts_only_for_what_was_done_on_purpose(self):
+        for red, broken, turn, older, name, counts in (
+                (True, False, False, '', 'a', False), (True, True, False, '', 'a', True), (True, True, False, '', proof.MARKER, False),
+                (True, True, True, '', proof.MARKER, True), (True, True, True, '', 'a', False),
+                (False, False, False, '1', proof.MARKER, True), (False, False, False, '1', 'a', False)):
+            proof.forget(self.out)
+            self.ctx.red, self.ctx.broken, self.ctx.older_pictures = red, broken, self.ctx.recipe if turn else None
+            error = RecipeFailed('no')
+            error.expected = True
+            with mock.patch.dict('os.environ', {proof.OLDER: older}), self.assertRaises(RecipeFailed), proof.proves(self.ctx, 'c', 'outer'), \
+                    proof.proves(self.ctx, name, WORDS):
+                raise error
+            self.assertEqual(proof.read(self.out)['missed'], [dict(name=name, shown_by=WORDS)] * counts, (red, broken, turn, older, name))
+
+    def test_one_test_cannot_prove_two_actions(self):
+        for names in (['a', 'b'], ['a', proof.MARKER]):
+            with self.assertRaisesRegex(RecipeBlocked, 'cannot prove several'), proof.proves(self.ctx, names, WORDS):
+                pass
+
     def test_a_check_cannot_prove_what_it_does_not_promise(self):
         with self.assertRaisesRegex(RecipeBlocked, 'does not promise: other'), proof.proves(self.ctx, 'other', WORDS):
             pass
@@ -110,8 +130,16 @@ class RecordingTests(unittest.TestCase):
             dict(done, interactions=['a'], result='passed', evidence='review.trim'), dict(done, interactions=['a'], result='couldnt-run', evidence='review.trim')])))
         with lab():
             shown, couldnt = results.rows(folder)
+            (self.out / 'frames/1.png').unlink()
+            self.assertEqual(next(results.rows(folder))['proof'], [dict(name='a', shown_by=WORDS)])
         self.assertEqual((shown['proof'], shown['depends'], shown['run']), ([dict(name='a', shown_by=WORDS, sha256=DIGEST)], 'd' * 40, 'run'))
         self.assertNotIn('proof', couldnt)
+
+
+    def test_a_results_file_keeps_every_failure_that_missed_something_else(self):
+        rows = [run()[1], run()[2], run()[1], dict(run()[1], proof=[dict(name=ACTION, shown_by='another test')])]
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(results, 'rows', return_value=rows):
+            self.assertEqual(len(results.write(['one'], Path(folder) / '2026-12-22-x.json')), 3)
 
 
 class DependsTests(unittest.TestCase):
@@ -122,6 +150,7 @@ class DependsTests(unittest.TestCase):
         'tools/lab/surface_driver/fixtures/__init__.py': 'from . import pages\nFACTORIES = {"page": pages.page, "far": pages.far}\n',
         'tools/lab/surface_driver/fixtures/pages.py': 'def page(scope):\n    return "window.py"\n\n\ndef far(scope):\n    pass\n',
         'tools/lab/surface_driver/fixtures/window.py': 'print(1)\n',
+        'tests/score.py': 'print(2)\n',
         'tools/lab/surface_driver/context.py': 'class DriverContext:\n    def look(self):\n        return self.deep()\n\n    def deep(self):\n        pass\n',
         'tools/lab/surface_driver/api.py': 'class Context:\n    pass\n', 'tools/lab/surface_driver/target.py': 'class Target:\n    pass\n'}
 
@@ -152,6 +181,46 @@ class DependsTests(unittest.TestCase):
                        ('pages.py', 'def far(scope):\n    pass', 'def far(scope):\n    return'), ('two.py', 'def helper', '# a remark\ndef helper'),
                        ('context.py', 'def deep(self):\n        pass', 'def deep(self):\n        return')):
             self.assertEqual(self.depends(*unused), before, unused)
+
+    def test_a_file_that_is_sent_or_loaded_counts_as_a_whole(self):
+        top = 'from pathlib import Path\nfrom . import two\nfrom .. import three\nHERE = Path(__file__).resolve()\n'
+        for used, name in (('HERE.parents[4] / "tests/score.py"', 'score.py'), ('HERE.parent.with_name("fixtures") / "window.py"', 'window.py'),
+                           ('Path(two.__file__).read_bytes(), two.helper', 'two.py'), ('three.ROOT / "tests" / "score.py"', 'score.py'),
+                           ('str(Path(two.__file__))', 'two.py')):
+            more = {'tools/lab/surface_driver/three.py': 'from pathlib import Path\nROOT = Path(__file__).parents[3]\n',
+                    'tools/lab/surface_driver/recipes/one.py': top + 'def check(ctx):\n    return %s\n' % used}
+            with mock.patch.dict(self.FILES, more):
+                old = 'def unused' if name == 'two.py' else 'print('
+                self.assertNotEqual(self.depends(name, old, '# changed\n' + old), self.depends(), used)
+
+    def test_a_name_that_another_file_passes_on_is_followed(self):
+        more = {'tools/lab/surface_driver/recipes/three.py': 'from .two import helper\n'}
+        for start in ('from .three import helper\n\ndef check(ctx):\n    helper()\n',
+                      'import tools.lab.surface_driver.recipes.two\n\ndef check(ctx):\n    tools.lab.surface_driver.recipes.two.helper()\n'):
+            with mock.patch.dict(self.FILES, {**more, 'tools/lab/surface_driver/recipes/one.py': start}):
+                self.assertNotEqual(self.depends('two.py', 'return n', 'return -n'), self.depends(), start)
+
+    def test_a_guest_check_depends_on_the_command_that_it_runs_in_the_guest(self):
+        suite = 'tools/lab/map_suite/'
+        files = {suite + 'guest.py': 'class Guest:\n    def ask(self):\n        pass\n',
+                 suite + 'in_guest.py': 'def titles():\n    return 1\n\n\ndef quiet():\n    return 2\n\n\nCOMMANDS = dict(titles=titles, quiet=quiet)\n',
+                 suite + 'app.py': 'def about(g):\n    return g.ask("titles")\n',
+                 suite + 'checks/x.py': 'from tools.lab.map_suite.app import about\n\n\ndef check(g):\n    about(g)\n'}
+        ask = lambda _, name: proof.depends(suite + 'checks/x.py@0', name)
+        with mock.patch.dict(self.FILES, files):
+            before = self.depends(ask=ask)
+            self.assertNotEqual(self.depends('in_guest.py', 'return 1', 'return 3', ask), before)
+            self.assertEqual(self.depends('in_guest.py', 'return 2', 'return 3', ask), before)
+
+    def test_what_checks_of_this_repository_send_or_load_is_among_their_parts(self):
+        recipes, checks = proof.DRIVER + 'recipes/', proof.CHECKS
+        for path, name, wanted in (('marker.py', 'window', proof.DRIVER + 'fixtures/marker_window.py'), ('fixtures/text_truth.py', 'accuracy', 'tests/performance/text/score.py')):
+            self.assertIn((wanted, ''), proof.parts(proof.DRIVER + path, name))
+        for path, wanted in ((recipes + 'recording.py', proof.DRIVER + 'clips.py'),
+                             (recipes + 'scroll.py', proof.DRIVER + 'fixtures/scroll_host.py'),
+                             (recipes + 'shorteners.py', 'tests/fixtures/http_uploader_server.py'), (checks + 'updates.py', proof.SUITE + 'mirror.py'),
+                             (checks + 'packages.py', 'tools/lab/native_acceptance.py')):
+            self.assertIn((wanted, ''), proof.parts(path, 'every check of it'), path)
 
     def test_both_kinds_of_marker_are_seen(self):
         marker = {'tools/lab/surface_driver/marker.py': 'def fresh():\n    pass\n\n\ndef recording():\n    pass\n\n\ndef counter():\n    pass\n'}
@@ -189,7 +258,8 @@ class GateTests(unittest.TestCase):
                 ('is not kept', [dict(passed, proof=[own['proof'][0], passed['proof'][1]]), own, older], [LOOK]),
                 ('no second agent', run(), []), ('no second agent', run(), [dict(LOOK, names=['another'])]),
                 ('no second agent', run(), [dict(LOOK, tried='looks fine')]), ('no second agent', run(), [dict(LOOK, depends='e' * 40)]),
-                ('no second agent', run(), [dict(LOOK, desktop='mint-cinnamon-x11')]), ('no second agent', run(), [dict(LOOK, package='deb')])):
+                ('no second agent', run(), [dict(LOOK, desktop='mint-cinnamon-x11')]), ('no second agent', run(), [dict(LOOK, package='deb')]),
+                ('no second agent', run(), [dict(LOOK, placement='guest')])):
             held = self.lacks(rows, *agreements)
             self.assertIn(why, held[0])
             self.assertEqual(len(held), len(rows), 'its failures wait with it')
@@ -203,7 +273,7 @@ class GateTests(unittest.TestCase):
     def test_a_failure_from_anywhere_else_proves_nothing(self):
         passed, own, older = run()
         for change in (dict(recipe='review.play'), dict(code='tools/lab/x.py@' + '0' * 40), dict(depends='e' * 40), dict(build='v26.1222.9031-nightly'),
-                       dict(desktop='mint-cinnamon-x11'), dict(package='deb'), dict(scale=125)):
+                       dict(desktop='mint-cinnamon-x11'), dict(package='deb'), dict(scale=125), dict(placement='guest'), dict(key='scroll.sticky'), dict(result='passed')):
             self.assertEqual(len(self.lacks([passed, dict(own, **change), older], LOOK)), 3, change)
 
     def test_what_the_page_would_add_by_itself_needs_proof_too(self):
@@ -218,6 +288,35 @@ class GateTests(unittest.TestCase):
         rows = [dict(passed, proof=passed['proof'][:1]), own]
         self.assertEqual(self.lacks(rows, dict(LOOK, pictures=False)), [])
         self.assertEqual(len(self.lacks(rows, LOOK)), 2)
+        for other in (dict(LOOK, pictures=False, names=['another']), dict(LOOK, pictures=False, tried='looks fine')):
+            self.assertEqual(self.lacks(rows, LOOK, other)[0], 'nothing shows that its picture is new', 'an agreement that is none')
+
+    def test_a_failure_that_missed_nothing_of_the_pass_stays_here(self):
+        idle = dict(run()[1], proof=[dict(name=ACTION, shown_by='another test')])
+        self.assertEqual(self.lacks([*run(), idle, dict(idle, proof=[])], LOOK), ['it missed no test of a proven pass'] * 2)
+
+    def test_two_actions_with_the_same_words_are_not_proven(self):
+        rows = [dict(r, interactions=[ACTION, 'another'], proof=[*r['proof'], *(dict(p, name='another') for p in r['proof'] if p['name'] == ACTION)])
+                for r in run()]
+        self.assertIn('one test for both', self.lacks(rows, dict(LOOK, names=[ACTION, 'another']))[0])
+
+    def test_the_page_leaves_out_what_was_published_without_a_proof(self):
+        model = automated.read('model.json')
+        proven_ = run()
+        with lab(LOOK) as folder, contextlib.redirect_stderr(io.StringIO()) as said, contextlib.redirect_stdout(said):
+            (folder / 'kept' / (DIGEST + '.png')).unlink()      # the page doesn't have these files
+            old = {k: v for k, v in dict(proven_[0], recipe='review.play').items() if k not in ('proof', 'depends')}
+            (folder / 'a.json').write_text(document(*proven_, old))
+            (folder / 'source.json').write_text(json.dumps(dict(commit='a' * 40, files=['a.json'])))
+            shown, _ = evidence_results.load(folder, model)
+            self.assertEqual(shown, proven_)
+            self.assertEqual(len(surface_map.load_runs([folder / 'a.json'], model)), 3)
+        self.assertEqual(said.getvalue().count('1 results are left out, because they lack a proof, such as review.play'), 2)
+
+    def test_every_result_kept_in_this_repository_is_proven(self):
+        """The page would leave the others out, so they don't belong here."""
+        files = [json.loads(path.read_text()) for path in (surface_map.HERE / 'coverage').glob('[0-9]*.json')]
+        self.assertEqual(proven.sift([row for f in files if automated.is_automated(f) for row in f['checks']], proven.ELSEWHERE)[1], [])
 
     def test_a_failure_needs_a_fault_that_somebody_confirmed(self):
         failed = dict(run()[0], result='failed', issue=7)
@@ -268,7 +367,7 @@ class GateTests(unittest.TestCase):
                 proven.main([*words, 'it looks fine'])
             for _ in range(2):      # the second time replaces the first
                 proven.main([*words, 'nothing found: a frozen screen'])
-            self.assertEqual([(a['depends'][0], a['names']) for a in proven.agreed()], [('d', [ACTION]), ('e', [ACTION])])
+            self.assertEqual([(a['depends'], a['names']) for a in proven.agreed()], [(LOOK['depends'], [ACTION]), ('e' * 40, [ACTION])])
 
 
 class RunningTests(unittest.TestCase):

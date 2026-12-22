@@ -219,7 +219,7 @@ def load_releases(paths, model):
 
 def load_runs(paths, model, recorded=()):
     """Rows of the automated runs among the coverage files; like the other loaders it skips a missing file."""
-    return automated.load([p for p in paths if Path(p).exists()], model, recorded)
+    return automated.load([p for p in paths if Path(p).exists()], model, recorded, evidence_results.only_proven)
 
 
 def write_coverage(path, campaign, entries):

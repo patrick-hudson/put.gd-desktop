@@ -42,7 +42,7 @@ class Order(unittest.TestCase):
             Path(folder, '2026-12-21-x.json').write_text(json.dumps({'checks': rows}))
             found = rounds.newest_rows([folder], 'kubuntu-kde-wayland')
         names = ['fresh', 'old', 'here', 'new', 'older', 'blocked', 'broken']
-        versions = dict.fromkeys(names, 'x@1')
+        versions = dict.fromkeys(names, ('x@1', 'd1'))
         self.assertEqual(rounds.wanted(names, found, TAG, '2026-12-15T00:00:00Z', versions, ()),
                          [('broken', False), ('blocked', True), ('new', False), ('older', False), ('old', False)])
 
@@ -50,11 +50,12 @@ class Order(unittest.TestCase):
         day = '2026-12-21T00:00:00Z'
         found = {'same': [row('same', 'passed', day, code='x@2')], 'changed': [row('changed', 'passed', day, code='x@1')],
                  'unproven': [row('unproven', 'passed', day, code='x@2')], 'broken': [row('broken', 'failed', day, code='x@1')],
-                 'here': [row('here', 'passed', day, TAG, code='x@2')], 'changed-here': [row('changed-here', 'passed', day, TAG, code='x@1')]}
-        names = ['never', 'never-proven', 'same', 'here', 'unproven', 'changed', 'changed-here', 'broken']
-        self.assertEqual([name for name, _ in rounds.wanted(names, found, TAG, '2026-12-15T00:00:00Z', dict.fromkeys(names, 'x@2'),
+                 'here': [row('here', 'passed', day, TAG, code='x@2')], 'changed-here': [row('changed-here', 'passed', day, TAG, code='x@1')],
+                 'other-fixture': [row('other-fixture', 'passed', day, TAG, code='x@2', depends='d1')]}
+        names = ['never', 'other-fixture', 'never-proven', 'same', 'here', 'unproven', 'changed', 'changed-here', 'broken']
+        self.assertEqual([name for name, _ in rounds.wanted(names, found, TAG, '2026-12-15T00:00:00Z', dict.fromkeys(names, ('x@2', 'd2')),
                                                             {'unproven', 'here', 'never-proven'})],
-                         ['broken', 'unproven', 'changed', 'changed-here', 'never-proven', 'never'])
+                         ['broken', 'unproven', 'other-fixture', 'changed', 'changed-here', 'never-proven', 'never'])
 
 
 class Tier1(unittest.TestCase):
@@ -370,17 +371,18 @@ class Stopping(unittest.TestCase):
     def test_a_check_without_a_failure_of_its_version_is_marked_for_one(self):
         with tempfile.TemporaryDirectory() as folder:
             worker = self.worker(folder, tag=TAG, days=7, recipes='*', file='x-%s')
-            now = rounds.recipe_version('editor.undo')
+            now, depends = rounds.version_of('editor.shown')
             (Path(folder) / 'results').mkdir()
             (Path(folder) / 'results/2026-12-21-other-desktop.json').write_text(json.dumps({'checks': [
-                dict(row('editor.shown', 'failed', '2026-12-21T00:00:00Z', red=True, code=now), desktop='debian-kde-wayland'),
+                dict(row('editor.shown', 'failed', '2026-12-21T00:00:00Z', red=True, code=now, depends=depends), desktop='debian-kde-wayland'),
+                row('editor.other', 'failed', '2026-12-21T00:00:00Z', red=True, code=now, depends='0' * 40),
                 row('editor.old', 'failed', '2026-12-21T00:00:00Z', red=True, code=now[:-3] + 'abc')]}))
-            recipes = [dict(name='editor.' + name, breaks=name != 'plain') for name in ('shown', 'old', 'plain')]
+            recipes = [dict(name='editor.' + name, breaks=name != 'plain') for name in ('shown', 'old', 'other', 'plain')]
             plan = dict(recipes=recipes, desktop='kubuntu-kde-wayland', mode='physical')
             with mock.patch.multiple(suite, BASE=Path(folder), COVERAGE=Path(folder) / 'none', plan_run=lambda _: plan, parked=lambda *_: None):
                 run = worker.plan()
             self.assertEqual([(r['name'], r['prove']) for r in run.plan['recipes']],
-                             [('editor.old', True), ('editor.shown', False), ('editor.plain', False)])
+                             [('editor.old', True), ('editor.other', True), ('editor.shown', False), ('editor.plain', False)])
 
     def test_what_differs_on_a_desktop_stays_in_the_local_summary(self):
         with tempfile.TemporaryDirectory() as folder:

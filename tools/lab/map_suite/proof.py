@@ -5,9 +5,12 @@
     with proves(ctx, 'region.live-mode', 'the saved picture shows what the screen showed', 'saved'):
         ctx.expect(picture == screen, ...)
 
-For every action or check the recipe promises there is one such block around the test that shows it. 'saved' is the
+For every action or check the recipe promises there is one such block around the test that shows it, and none for two
+actions: one failure would then stand for both. An action and the check it belongs to may share one. 'saved' is the
 label of a frame, or the name of a file in the check's own folder: what a person would look at. If the test in the
-block says no, the run has missed exactly that name; the deliberate failure of the check needs this for each name.
+block says no after the thing was broken, the run has missed exactly that name; the deliberate failure of the check
+needs this for each name. A test that says no before that, or of another name while the picture is an older one, has
+failed for some other reason, and that proves nothing.
 The words must be the same in both runs, so what was measured goes into the test's own message.
 
 It is written beside the run's folder as RUN-proof.json. results.py puts it into the results, and
@@ -20,6 +23,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -54,21 +58,37 @@ def _note(ctx, kind, names, shown_by, picture):
     os.replace(temporary, _file(out))
 
 
+def older_wanted(ctx):
+    """Whether this check gets a picture from before the page's last change: the marker's own deliberate failure."""
+    turn = getattr(ctx, 'red', None) and getattr(ctx, 'older_pictures', None)
+    return bool(os.environ.get(OLDER) or turn and turn is ctx.recipe)
+
+
+def _on_purpose(ctx, names):
+    """Whether a miss of NAMES comes from what was broken. In an ordinary run nothing was, and its misses count as such."""
+    if older_wanted(ctx):
+        return names == [MARKER]
+    return not getattr(ctx, 'red', None) or bool(ctx.broken) and names != [MARKER]
+
+
 @contextmanager
 def proves(ctx, names, shown_by, picture=None):
-    """The test in this block shows NAMES (one or several). PICTURE: the frame or file in which a person can see it."""
+    """The test in this block shows NAMES: an action, a check, or one of each. PICTURE: the frame or file in which a
+    person can see it."""
     names = [names] if isinstance(names, str) else list(names)
-    recipe = getattr(ctx, 'recipe', None)
-    promised = {*getattr(recipe, 'interactions', ()), *getattr(recipe, 'checks', ()), MARKER}
-    if recipe and set(names) - promised:
-        ctx.blocked('the check proves what it does not promise: ' + ', '.join(sorted(set(names) - promised)))
+    actions, checks = (set(getattr(ctx.recipe, kind, ())) for kind in ('interactions', 'checks'))
+    if unknown := set(names) - actions - checks - {MARKER}:
+        ctx.blocked('the check proves what it does not promise: ' + ', '.join(sorted(unknown)))
+    if any(len(kind & set(names)) > 1 for kind in (actions, checks)) or MARKER in names and len(names) > 1:
+        ctx.blocked('one test cannot prove several things: ' + ', '.join(names))
     try:
         yield
     except Exception as error:
         # The innermost block has the test that said no. Anything else that goes wrong is not an answer.
         if getattr(error, 'expected', False) and not getattr(error, 'noted', False):
-            _note(ctx, 'missed', names, shown_by, picture)
             error.noted = True
+            if _on_purpose(ctx, names):
+                _note(ctx, 'missed', names, shown_by, picture)
         raise
     _note(ctx, 'shown', names, shown_by, picture)
 
@@ -88,6 +108,9 @@ def for_row(out, red, kept):
         part = dict(part)
         if name := part.pop('file', None):
             path = Path(out) / name
+            if not path.is_file():      # somebody has deleted it since: then the pass has no file, and stays here
+                proof.append(part)
+                continue
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             Path(kept).mkdir(parents=True, exist_ok=True)
             place = Path(kept) / (digest + path.suffix)
@@ -104,19 +127,23 @@ def for_row(out, red, kept):
 # ------------------------------------------------------------------ what a check depends on
 
 DRIVER = 'tools/lab/surface_driver/'
-CHECKS = 'tools/lab/map_suite/checks/'
+SUITE = 'tools/lab/map_suite/'
+CHECKS, IN_GUEST = SUITE + 'checks/', SUITE + 'in_guest.py'
 FIXTURES = DRIVER + 'fixtures/__init__.py'
 # What decides a verdict is followed to its end. Of everything else, such as how a key press reaches a guest, only the
 # functions that these files name themselves count: otherwise every change to the driver would end every proof.
-FOLLOWED = DRIVER + 'recipes/', DRIVER + 'fixtures/', DRIVER + 'marker.py', DRIVER + 'clips.py', DRIVER + 'seen.py', CHECKS
+FOLLOWED = (DRIVER + 'recipes/', DRIVER + 'fixtures/', DRIVER + 'marker.py', DRIVER + 'clips.py', DRIVER + 'seen.py',
+            CHECKS, IN_GUEST, SUITE + 'app.py', SUITE + 'nixos.py')
 # What checks get handed; found by the names of their methods.
 OBJECTS = {'DriverContext': DRIVER + 'context.py', 'Context': DRIVER + 'api.py', 'Target': DRIVER + 'target.py'}
-GUEST = {'Guest': 'tools/lab/map_suite/guest.py'}
+GUEST = {'Guest': SUITE + 'guest.py'}
+WHOLE = None        # instead of a name: the file itself, which is sent somewhere or loaded there
 
 
 class _Module:
     def __init__(self, path):
-        self.path, text = path, (ROOT / path).read_text(encoding='utf-8')
+        self.path, self.source = path, (ROOT / path).read_text(encoding='utf-8')
+        text = self.source
         self.lines, self.named, self.imported, self.methods = text.splitlines(), {}, {}, {}
         for node in ast.parse(text).body:
             self._name(node)
@@ -141,15 +168,15 @@ class _Module:
     def _import(self, node):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.asname and (path := _path(alias.name.split('.'))):
-                    self.imported[alias.asname] = path, None
+                if path := _path(alias.name.split('.')):
+                    self.imported[alias.asname or alias.name] = path, WHOLE
             return
         package = self.path.split('/')[:-node.level] if node.level else []
         base = package + (node.module.split('.') if node.module else [])
         for alias in node.names:
             path = _path(base + [alias.name])
             if path or _path(base):
-                self.imported[alias.asname or alias.name] = (path, None) if path else (_path(base), alias.name)
+                self.imported[alias.asname or alias.name] = (path, WHOLE) if path else (_path(base), alias.name)
 
     def text(self, node):
         first = min([node.lineno, *(d.lineno for d in getattr(node, 'decorator_list', ()))])
@@ -169,31 +196,85 @@ def _module(path):
     return _Module(path)
 
 
+def _dotted(node):
+    """a.b.c as text, or None for anything else."""
+    if isinstance(node, ast.Attribute):
+        return (left := _dotted(node.value)) and left + '.' + node.attr
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def _file_of(module, node, deep=0):
+    """The path that the expression NODE gives, from the top of this repository, such as HERE.parents[1] / 'clips.py'."""
+    if deep > 9:
+        return None
+    of = lambda part: _file_of(module, part, deep + 1)
+    if isinstance(node, ast.Name):
+        if node.id == '__file__':
+            return Path(module.path)
+        if owner := module.imported.get(node.id):
+            return _file_of(_module(owner[0]), ast.Name(owner[1]), deep + 1) if owner[1] is not WHOLE else None
+        nodes = module.named.get(node.id, [])
+        return of(nodes[0].value) if len(nodes) == 1 and isinstance(nodes[0], ast.Assign) else None
+    if isinstance(node, ast.Attribute):
+        owner = module.imported.get(_dotted(node.value))
+        if owner and owner[1] is WHOLE:
+            return Path(owner[0]) if node.attr == '__file__' else _file_of(_module(owner[0]), ast.Name(node.attr), deep + 1)
+        return path.parent if node.attr == 'parent' and (path := of(node.value)) else None
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute) and node.value.attr == 'parents':
+        path, number = of(node.value.value), getattr(node.slice, 'value', None)
+        return path.parents[number] if path and type(number) is int and 0 <= number < len(path.parents) else None
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and isinstance(node.right, ast.Constant) and type(node.right.value) is str:
+        return path / node.right.value if (path := of(node.left)) else None
+    if isinstance(node, ast.Call):
+        if isinstance(node.func, ast.Attribute):
+            path = of(node.func.value)
+            if path and node.func.attr == 'with_name' and node.args and type(getattr(node.args[0], 'value', None)) is str:
+                return path.with_name(node.args[0].value)
+            return path if node.func.attr in ('resolve', 'absolute') else None
+        return of(node.args[0]) if _dotted(node.func) in ('Path', 'str') and len(node.args) == 1 else None
+    return None
+
+
+def _command(module, node):
+    """What the call NODE runs inside a guest: (in_guest.py, the function), or the whole file if that can't be read."""
+    said = node.args[0].value if node.args and isinstance(node.args[0], ast.Constant) else None
+    table = _module(IN_GUEST).named['COMMANDS'][0].value
+    return IN_GUEST, next((k.value.id if isinstance(k.value, ast.Name) else k.value for k in table.keywords if k.arg == said), WHOLE)
+
+
 def _uses(module, node):
-    """The parts of this repository that NODE names: (file, name in it), or (file, None) for a whole file."""
-    called = []
+    """The parts of this repository that NODE names: (file, name in it), or (file, WHOLE)."""
+    called, inside, owners = [], set(), {id(p.value) for p in ast.walk(node) if isinstance(p, ast.Attribute)}
     for part in ast.walk(node):
         if isinstance(part, ast.Name):
             if part.id in module.named:
                 yield module.path, part.id
-            elif part.id in module.imported:
+            elif part.id in module.imported and (module.imported[part.id][1] is not WHOLE or id(part) not in owners):
                 yield module.imported[part.id]
         elif isinstance(part, ast.Attribute):
-            owner = module.imported.get(part.value.id) if isinstance(part.value, ast.Name) else None
-            if owner and owner[1] is None:
-                yield owner[0], None if part.attr == '__file__' else part.attr
-            for name, path in (GUEST if module.path.startswith(CHECKS) else OBJECTS).items():
+            owner = module.imported.get(_dotted(part.value))
+            if owner and owner[1] is WHOLE and part.attr != '__file__':
+                yield owner[0], part.attr
+            for name, path in (GUEST if module.path.startswith(SUITE) else OBJECTS).items():
                 if part.attr in _module(path).methods.get(name, ()):
                     yield path, name + '.' + part.attr
-        elif isinstance(part, ast.Constant) and isinstance(part.value, str) and part.value.endswith('.py') and '\n' not in part.value:
+        elif isinstance(part, ast.Constant) and isinstance(part.value, str):
             beside = str(Path(module.path).parent / part.value.lstrip('/'))
-            if '..' not in beside and (ROOT / beside).is_file():
-                yield beside, None
+            if part.value.endswith('.py') and '\n' not in part.value and '..' not in beside and (ROOT / beside).is_file():
+                yield beside, WHOLE
+            if module.path.startswith(SUITE) and 'in_guest.py ' in part.value:
+                yield IN_GUEST, WHOLE
+        if id(part) not in inside and (path := _file_of(module, part)) and not isinstance(part, ast.Name):
+            inside.update(map(id, ast.walk(part)))      # it is one expression: its beginning, often __file__, is not meant
+            if '..' not in path.parts and not path.is_absolute() and (ROOT / path).is_file():
+                yield str(path), WHOLE
         if isinstance(part, ast.Call):
             if isinstance(part.func, ast.Attribute) and part.func.attr == 'fixture':
                 called += part.args[:1]
+            elif isinstance(part.func, ast.Attribute) and part.func.attr == 'ask' and module.path.startswith(SUITE):
+                yield _command(module, part)
             called += [k.value for k in part.keywords if k.arg == 'needs']
-    if called:
+    if called and not module.path.startswith(SUITE):
         table = _module(FIXTURES).named['FACTORIES'][0].value
         wanted = {p.value for c in called for p in ast.walk(c) if isinstance(p, ast.Constant)}
         for key, value in zip(table.keys, table.values):
@@ -206,13 +287,13 @@ def _parts(path, name):
     """The parts that the function or class NAME in the file PATH uses: {part: its text}. See FOLLOWED."""
     found, open_ = {}, [(path, name)]
     while open_:
-        place = open_.pop()
-        path, name = place
-        key = path, name if isinstance(name, str) or name is None else 'fixture ' + ast.unparse(name)
-        if path is None or key in found:
+        path, name = open_.pop()
+        if name is WHOLE:
+            found[path, ''] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
             continue
         module = _module(path)
-        if name is None:        # as a module nobody uses anything of it: only a file that is sent somewhere counts
+        key = path, name if isinstance(name, str) else 'part ' + ast.get_source_segment(module.source, name)
+        if key in found:
             continue
         if not isinstance(name, str):
             nodes = [name]
@@ -220,20 +301,12 @@ def _parts(path, name):
             nodes = [module.methods[name.split('.')[0]][name.split('.')[1]]]
         else:
             nodes = module.named.get(name, [])
-        found[key] = '\n'.join(map(module.text, nodes))
+            if not nodes and name in module.imported:       # another file's, passed on by this one
+                open_.append(module.imported[name])
+        found[key] = '\n'.join(map(module.text, nodes)) if isinstance(name, str) else key[1]
         for node in nodes if path.startswith(FOLLOWED) else ():
-            for used in _uses(module, node):
-                if used[1] is None and used[0] is not None and used[0].endswith('.py') and used not in found:
-                    found[used] = '\n'.join(_module(used[0]).lines) if _sent(module, node, used[0]) else ''
-                else:
-                    open_.append(used)
+            open_ += _uses(module, node)
     return found
-
-
-def _sent(module, node, path):
-    """Whether NODE takes the file PATH itself, to run it elsewhere, and not only a name from it."""
-    return any(isinstance(p, ast.Constant) and isinstance(p.value, str) and p.value.endswith(Path(path).name)
-               or isinstance(p, ast.Attribute) and p.attr == '__file__' for p in ast.walk(node))
 
 
 def parts(code, name):
@@ -257,6 +330,11 @@ def depends(code, name):
     It follows names in the code. What a name can't show, such as getattr with a computed name, it doesn't see."""
     said = json.dumps(sorted(('%s %s' % key, text) for key, text in parts(code, name).items()))
     return hashlib.sha256(said.encode()).hexdigest()[:40]
+
+
+def name_in(code, recipe):
+    """The name of the check RECIPE in its file: a guest check's is the whole one, a driver recipe's comes after the dot."""
+    return recipe if code.startswith(CHECKS) else recipe.partition('.')[2]
 
 
 def version(code, name):

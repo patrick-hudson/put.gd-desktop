@@ -113,7 +113,8 @@ def write(folders, output, refused=None):
     for folder in folders:
         for row in rows(folder):
             # A check may have two failures made on purpose: its own, and the one with an older picture.
-            missed = row.get('red') and {p['name'] for p in row.get('proof', ())} == {proof.MARKER}
+            # Each stands for what it missed, so none of them replaces another.
+            missed = row.get('red') and frozenset((p['name'], p['shown_by']) for p in row.get('proof', ()))
             key = (*(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'scale', 'red')), missed)
             if key not in newest or newest[key]['at'] <= row['at']:
                 newest[key] = row

@@ -2,20 +2,22 @@
 """Which results may be published. A pass that isn't proven stays here, and nothing gets around that.
 
   proven.py check FILE...          what each result in these results files still lacks
-  proven.py agree FILE... --recipe NAME --desktop DESKTOP --by WHO --tried "nothing found: WHAT WAS TRIED"
-                                   [--package PACKAGE] [--no-pictures]
+  proven.py agree FILE... --recipe NAME [--desktop DESKTOP] --by WHO --tried "nothing found: WHAT WAS TRIED"
+                                   [--package PACKAGE] [--placement guest] [--scale 125] [--no-pictures]
                                    note in agreed.json that a second agent tried to make this pass wrong
 
 A pass goes out when, for every action and check it names:
 - a test of its own showed it (map_suite/proof.py), with a file that is kept in the folder KEPT under its SHA-256;
-- that same test missed in a failure made on purpose: same recipe, code, build, desktop, package and scale;
-- a second agent looked at this version of the check on this desktop and package, and wrote what it tried.
+- that same test missed in a failure made on purpose: same recipe, code, build, desktop, package, scale and placement;
+- no other action of the pass has a test with the same words, because one failure would then stand for both;
+- a second agent looked at this version of the check on this desktop, package, scale and placement, and wrote what it tried.
 A check that looks at a captured picture also needs the marker (surface_driver/marker.py), passed and refused.
 
 A failure goes out when agreed.json has it as put.gd's fault: {"recipe", "fault": ISSUE, "by"}. Failures made on
-purpose go out with the pass they prove. Everything else goes on a list, held.json beside the kept files, and the
-publishing step says how many. agreed.json counts for one version: `depends` changes with the check and with every
-part of ours it uses, and then somebody has to look again.
+purpose go out with the pass they prove, if they missed one of its tests. The page asks the same of everything it reads
+(evidence_results.only_proven), except for the kept files, which it doesn't have. Everything else goes
+on a list, held.json beside the kept files, and the publishing step says how many. agreed.json counts for one version:
+`depends` changes with the check and with every part of ours it uses, and then somebody has to look again.
 """
 import argparse
 import hashlib
@@ -31,8 +33,9 @@ from tools.lab.map_suite.proof import MARKER  # noqa: E402
 from tools.lab.surface_map import automated  # noqa: E402
 
 AGREED = HERE / 'agreed.json'
-SAME = 'recipe', 'code', 'depends', 'build', 'desktop', 'package', 'scale'
-VERSION = 'recipe', 'depends', 'desktop', 'package', 'scale'
+VERSION = 'recipe', 'depends', 'desktop', 'package', 'scale', 'placement'
+SAME = *VERSION, 'key', 'code', 'build'
+ELSEWHERE = object()        # instead of the folder with the kept files: the page asks for a file's hash, not for the file
 PRIVATE_FIELDS = 'run',      # for the list; never published
 
 
@@ -46,7 +49,7 @@ def agreed():
 
 
 def is_kept(digest, kept):
-    return any(hashlib.sha256(path.read_bytes()).hexdigest() == digest for path in Path(kept).glob(digest + '*'))
+    return kept is ELSEWHERE or any(hashlib.sha256(path.read_bytes()).hexdigest() == digest for path in Path(kept).glob(digest + '*'))
 
 
 def names_of(row, required):
@@ -59,21 +62,26 @@ def _same(one, two, fields):
 
 
 def lacks(row, rows, kept, agreements, required):
-    """Why this result can't go out, or None. ROWS: everything that would go out with it."""
+    """Why this result can't go out, or None. ROWS: everything of the same run of the same check that would go out with it."""
     if row['result'] == 'couldnt-run':
         return None
     if row.get('red'):
+        missed = {(p['name'], p['shown_by']) for p in row.get('proof', ())}
         return None if any(_same(row, other, SAME) and other['result'] == 'passed' and not lacks(other, rows, kept, agreements, required)
-                           for other in rows if not other.get('red')) else 'there is no proven pass that this failure belongs to'
+                           and missed & {(p['name'], p['shown_by']) for p in other['proof'] if p['name'] in [*names_of(other, required), MARKER]}
+                           for other in rows if not other.get('red')) else 'it missed no test of a proven pass'
     mine = [a for a in agreements if a['recipe'] == row.get('recipe')]
     if row['result'] == 'failed':
         return None if row.get('issue') and any(a.get('fault') == row['issue'] for a in mine) else \
             'nobody has confirmed that this failure is a fault of put.gd'
     if not all(row.get(f) for f in ('recipe', 'code', 'depends', 'proof')):
         return 'it has no proof'
-    looks = [a for a in mine if 'fault' not in a and _same(a, row, VERSION)]
     names = names_of(row, required)
-    missed = {(p['name'], p['shown_by']) for other in rows if other.get('red') and _same(row, other, SAME) for p in other.get('proof', ())}
+    looks = [a for a in mine if 'fault' not in a and _same(a, row, VERSION) and set(names) <= set(a['names'])
+             and a['tried'].startswith('nothing found:')]
+    missed = {(p['name'], p['shown_by']) for other in rows if other.get('red') and other['result'] == 'failed' and _same(row, other, SAME)
+              for p in other.get('proof', ())}
+    owner = {}
     pictures = not any(a.get('pictures') is False for a in looks)
     for name in names + [MARKER] * pictures:
         tests = [p for p in row['proof'] if p['name'] == name]
@@ -82,23 +90,27 @@ def lacks(row, rows, kept, agreements, required):
         if not tests:
             return 'no test of its own for ' + name
         for test in tests:
+            if name != row.get('key') and owner.setdefault(test['shown_by'], name) != name:
+                return 'one test for both %s and %s: %s' % (owner[test['shown_by']], name, test['shown_by'])
             if (name, test['shown_by']) not in missed:
                 return 'no failure on purpose missed %s: %s' % (name, test['shown_by'])
             digest = test.get('sha256')
             if name != MARKER and not (digest and is_kept(digest, kept)):
                 return 'the file that shows %s is not kept' % name
-    if not any(set(names) <= set(a['names']) and a['tried'].startswith('nothing found:') for a in looks):
+    if not looks:
         return 'no second agent has looked at this version of the check on this desktop and package'
     return None
 
 
 def sift(rows, kept=None, agreements=None):
-    """(may go out, [(row, why not)]) of the results ROWS, which would go out together."""
+    """(may go out, [(row, why not)]) of the results ROWS, which would go out together. KEPT: a folder, or ELSEWHERE."""
     kept, agreements = kept or kept_folder(), agreed() if agreements is None else agreements
     required = {r['key']: r['on'] for r in automated.read('release/checks.json')['checks'] if r.get('on')}
-    out, held = [], []
+    out, held, together = [], [], {}
     for row in rows:
-        why = lacks(row, rows, kept, agreements, required)
+        together.setdefault(tuple(row.get(f) for f in SAME), []).append(row)
+    for row in rows:
+        why = lacks(row, together[tuple(row.get(f) for f in SAME)], kept, agreements, required)
         out.append(row) if why is None else held.append((row, why))
     return out, held
 
@@ -131,9 +143,12 @@ def main(argv=None):
     commands.add_parser('check').add_argument('files', nargs='+')
     command = commands.add_parser('agree')
     command.add_argument('files', nargs='+')
-    for name in ('--recipe', '--desktop', '--by', '--tried'):
+    for name in ('--recipe', '--by', '--tried'):
         command.add_argument(name, required=True)
+    command.add_argument('--desktop', help='leave it out for a check that has none')
     command.add_argument('--package')
+    command.add_argument('--placement', choices=automated.PLACEMENTS)
+    command.add_argument('--scale', type=int, default=100)
     command.add_argument('--no-pictures', action='store_true', help='this check looks at no captured or recorded picture')
     args = parser.parse_args(argv)
     rows = read(args.files)
@@ -146,7 +161,8 @@ def main(argv=None):
     if not args.tried.startswith('nothing found:'):
         parser.error('--tried begins with "nothing found:"; a check in which something was found gets no agreement')
     mine = [r for r in rows if r['result'] == 'passed' and (r.get('recipe'), r.get('desktop')) == (args.recipe, args.desktop)
-            and r.get('depends') and args.package in (None, r.get('package'))]
+            and r.get('depends') and args.package in (None, r.get('package')) and args.placement in (None, r['placement'])
+            and args.scale == r.get('scale', 100)]
     versions = {tuple(r.get(f) for f in VERSION) for r in mine}
     if len(versions) != 1:
         parser.error('these files have %d versions of such a pass, not one' % len(versions))
