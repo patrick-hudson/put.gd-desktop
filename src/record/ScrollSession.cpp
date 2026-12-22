@@ -352,7 +352,7 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
         const bool correcting = !auto_ && pausedBy_ == HandBack::Pointer && clock_.nowMs() - handBackAt_ < 1000;
         if (auto frame = source_.nextFrame(auto_ ? 15 : correcting ? 10 : 40)) feed(*frame);
         else if (source_.lost()) return done(SessionEnd::SourceLost);
-        else expireSkips();
+        else expireSkips(clock_.nowMs());
         // Nothing more can be written: the capture ends here, with a reason.
         if (canvas_.failed()) return done(SessionEnd::CanvasFailed);
         if (sizeChanged_) return done(SessionEnd::FrameSizeChanged);
@@ -389,7 +389,7 @@ void ScrollSession::takeScreenAtDone() {
 
 void ScrollSession::finishTracker() {
     // No frame comes after this one: skipped frames still pending are Lost.
-    tracker_->expire(LLONG_MAX);
+    expireSkips(LLONG_MAX);
     stats_.endedLost = tracker_->state() == TrackState::Lost;
     const auto totals = tracker_->finish();
     stats_.frames = totals.frames;
@@ -619,14 +619,17 @@ bool ScrollSession::pump(int ms) {
         if (left <= 0) return true;
         if (auto frame = source_.nextFrame(int(left))) feed(*frame);
         else if (source_.lost()) return false;
-        else expireSkips();
+        else expireSkips(clock_.nowMs());
     }
 }
 
-// No frame came: frames skipped before it may be Lost by now (#2064).
-void ScrollSession::expireSkips() {
-    if (tracker_->state() == TrackState::Lost) return;
-    tracker_->expire(clock_.nowMs());
+// No frame came: frames skipped before it may be Lost by now (#2064), and one
+// that waited for another is placed (#3037).
+void ScrollSession::expireSkips(int64_t now) {
+    if (const auto waited = tracker_->expire(now)) {
+        if (opts_.onFrame) opts_.onFrame(*waited, {}, clock_.nowMs());
+        account(*waited, clock_.nowMs());
+    }
     if (tracker_->state() == TrackState::Lost) lostSincePlaced_ = true;
 }
 

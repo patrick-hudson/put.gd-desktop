@@ -5795,6 +5795,126 @@ void testSidebars() {
   testChatBars(12, {11, 3, 14, 16, 16, 14, 12, 8, 6});
 }
 
+// #3037: after a fast drag of the scrollbar Firefox shows the page with its
+// top still blank, and the whole page 25 to 80 ms later. The person scrolls,
+// so nothing says how far the page went.
+void testHalfDrawnFrames() {
+  using namespace putgd::record;
+  struct Shown {
+    int64_t at;
+    Buf frame;
+  };
+  struct Desktop : RunFrames, RunClock, RunInjector, SessionCanvas {
+    MemoryCanvas canvas{800};
+    std::vector<Shown> shown;
+    size_t next = 0;
+    int64_t time = 0, doneAt = 0;
+    std::atomic<bool> stop{false}, discard{false};
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool scroll(int) override { return false; }
+    bool movePointer(int, int) override { return false; }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      const int64_t until = time + ms;
+      const bool comes = next < shown.size() && shown[next].at <= until;
+      time = comes ? std::max(time, shown[next].at) : until;
+      if (time >= doneAt) stop = true;
+      if (!comes) return {};
+      const Shown& s = shown[next++];
+      return RunFrame{s.frame.view(), s.at};
+    }
+    void clear() override { canvas = MemoryCanvas(800); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  constexpr int H = 600;
+  Buf page = makePage(800, 3000);
+  const auto at = [&](int y, int blank = 0) {
+    Buf f = cropFrame(page, y, H);
+    fillRect(f, 0, 0, f.w, blank, 255, 255, 255);
+    return f;
+  };
+  // Whether the image is the page from the highest place shown to the lowest,
+  // and how many frames were held back.
+  struct Outcome {
+    bool exact = false;
+    int held = 0;
+    long long rows = 0;
+  };
+  const auto capture = [&](std::vector<Shown> shown, int first, int highest, int lowest, int64_t doneAt) {
+    Desktop desktop;
+    desktop.shown = std::move(shown);
+    desktop.doneAt = doneAt;
+    Outcome out;
+    SessionOptions opts;
+    opts.onFrame = [&](const TrackResult& r, const TrackerHint&, int64_t) { out.held += r.reason == SkipReason::HalfDrawn; };
+    ScrollSession session(desktop, desktop, desktop, desktop, opts);
+    session.run(desktop.stop, desktop.discard);
+    const long long top = desktop.canvas.top(), bottom = desktop.canvas.bottom();
+    out.rows = bottom - top;
+    if (top != highest - first || bottom != lowest + H - first) return out;
+    const auto image = desktop.canvas.image(top, bottom);
+    out.exact = std::memcmp(image.data(), &page.px[size_t(highest) * size_t(page.w) * 4], image.size()) == 0;
+    return out;
+  };
+
+  {
+    // One to three such frames, then the whole page.
+    std::vector<Shown> shown{{0, at(1000)}, {500, at(1120, 80)}, {545, at(1120)}};
+    Outcome o = capture(shown, 1000, 1000, 1120, 1000);
+    check("a half-drawn frame is not in the image", o.exact && o.held == 1);
+    shown = {{0, at(1000)}, {500, at(740, 300)}, {525, at(740, 200)}, {550, at(740, 100)}, {575, at(740)}};
+    o = capture(shown, 1000, 740, 1000, 1000);
+    check("nor are three in a row", o.exact && o.held == 3);
+    // Below a header that stays, 72 rows high: its own rows are not blank ones.
+    shown.clear();
+    for (int y = 1000, n = 0; n < 10; y += 40, ++n) shown.push_back({n * 16, at(y)});
+    shown.push_back({500, at(1200, 200)});
+    shown.push_back({545, at(1200)});
+    for (Shown& s : shown) {
+      fillRect(s.frame, 0, 0, s.frame.w, 72, 41, 64, 99);
+      fillNoise(s.frame, 40, 20, 400, 50, 1);
+    }
+    o = capture(shown, 1000, 1000, 1360, 1000);
+    check("nor one below a header", o.held == 1 && o.rows == 960);
+    // Nor when the page went on to where nothing says how far it is.
+    shown = {{0, at(1000)}, {500, at(740, 300)}, {527, at(2300)}};
+    o = capture(shown, 1000, 1000, 1000, 1000);
+    check("nor one the page left for good", o.exact && o.held == 1);
+  }
+  // The page really is blank there.
+  fillRect(page, 0, 700, page.w, 1000, 255, 255, 255);
+  {
+    const std::vector<Shown> jumped{{0, at(1000)}, {500, at(740)}};
+    check("a blank part jumped to is in the image", capture(jumped, 1000, 740, 1000, 1000).exact);
+    check("also when Done comes at once", capture(jumped, 1000, 740, 1000, 510).exact);
+    // The page rests there and goes back: a desktop that sends only changes, and one that sends every frame.
+    std::vector<Shown> back = jumped;
+    back.push_back({1400, at(1000)});
+    check("also when the page rested there", capture(back, 1000, 740, 1000, 2000).exact);
+    back = jumped;
+    for (int n = 1; n < 28; ++n) back.push_back({500 + n * 33, at(740)});
+    back.push_back({1400, at(1000)});
+    check("the same with every frame sent", capture(back, 1000, 740, 1000, 2000).exact);
+    // The second jump has only the first one's rows in common with the page before it.
+    const std::vector<Shown> fast{{0, at(1200)}, {500, at(850)}, {516, at(560)}};
+    const Outcome o = capture(fast, 1200, 560, 1200, 2000);
+    check("a blank part passed quickly loses no rows", o.exact && o.held == 1);
+  }
+  for (int step : {-12, -40, -90, 12, 40, 90}) {
+    const int first = step < 0 ? 1000 : 600, last = first + 500 / std::abs(step) * step;
+    std::vector<Shown> shown;
+    for (int y = first, n = 0; y != last + step; y += step, ++n) shown.push_back({n * 16, at(y)});
+    const Outcome o = capture(shown, first, std::min(first, last), std::max(first, last), 3000);
+    check("a blank part scrolled through is in the image", o.exact);
+    // Going down, the frame before has shown it. Going up, only 64 rows at once
+    // are new, and the second frame shows that they move with the page.
+    check("without waiting", o.held == (step == -90));
+  }
+}
+
 void testLoss() {
   testInvalidInputsAndHeightCap();
   testSmallMark();
@@ -5809,6 +5929,7 @@ void testLoss() {
   testLostRepeatedPicture(440);  // Entirely inside the saved image.
   testLostRepeatedPicture(780);  // A second moving frame would extend it.
   testFollowingRepeatedPictureReversal();
+  testHalfDrawnFrames();
 }
 
 void testSnapping() {
