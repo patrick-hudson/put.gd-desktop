@@ -1789,12 +1789,13 @@ other tool active it does not. The user's side is in the
     - the gap to a token's next piece is measured from the right edge that its pieces reach so far, since
       the box of an early piece can run on under the later ones;
     - a hole between two words of one key on a row is covered with the key when the picture shows text
-      across it: no blank stretch in it is as wide as the lower word is tall. A hole wider than ten line
-      heights, or one that holds a recognized word outside the match, stays readable;
-    - a token of a kind with one length, its separator read as written and at least eight characters of its
-      body read, runs on over a hole no wider than the characters it still misses. The next piece must not
-      look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`). Without such a beginning, a token cut
-      in two by a hole is covered only where a part still looks like a key;
+      across it: no blank stretch in it is as wide as the shorter of the two words is tall. A hole wider
+      than ten line heights, or one that holds a recognized word outside the match, stays readable;
+    - a token of a kind with one length, its separator read as written and at least eight characters of
+      its body read with a digit among them, runs on over a hole no wider than the characters it still
+      misses. The next piece must not look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`).
+      Without such a beginning, a token cut in two by a hole is covered only where a part still looks like
+      a key;
     - a known beginning that stands as a word of its own right before a covered hex, base64 or
       repeated-letter run is covered with it.
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
