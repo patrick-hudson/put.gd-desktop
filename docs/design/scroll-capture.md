@@ -1138,20 +1138,23 @@ once, and **Done** and **Cancel** don't wait for the answer. If none comes in
 time, or the connection to Hyprland fails, the bar says **Can’t check the
 pointer** (`pausedBy: pointer_unavailable`).
 
-The page can finish its step while the helper waits for the check after the
-wheel. Frames from that time may show the pointer, so they are left out. Only
-the first 250 ms of the wait count towards the page's response time. If a late
-answer leaves only one movement to see, the step doesn't show how long the
-page's animation takes. Until another step does, the helper expects each
-frame of a step to move no further than the one before. An answer that takes
-over 250 ms gets a line in the debug log, with the time that passed before
-Hyprland was asked. Where none came in time, the log only has the pause and
-its reason.
-
 Either way, the helper leaves the pointer where it is. It skips the wheel step
 if it has yet to send it. If the step has gone out, the helper counts it and
 skips the return to rest. The capture keeps following the page as you scroll.
 A check only shows where the pointer was when the compositor sampled it.
+
+A late answer that finds the pointer in place doesn't pause anything. The page
+can finish its step while the helper waits for the check after the wheel. Frames
+from that time may show the pointer, so they are left out. Only the first 250 ms
+of the wait count towards the page's response time. If a late answer leaves only
+one movement to see, that step isn't used to learn how long the page's animation
+takes. While no step has shown that yet, the helper expects each frame after a
+step's first movement to move no further than the one before.
+
+A check that ends after more than 250 ms, with an answer or with an error, gets
+a line in the debug log: how long it took, and how much of that passed before
+Hyprland was asked. If the 2 seconds run out, the question is dropped, and the
+log only has the pause and its reason.
 
 If **Done** interrupts a visit on Hyprland, the helper keeps ignoring queued
 frames that may show the pointer on the page. It can still pick up the last
