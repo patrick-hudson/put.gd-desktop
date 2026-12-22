@@ -313,7 +313,8 @@ def field_click(ctx, control):
     for _ in range(12):
         click(ctx, control)
         geometry = live_geometry(ctx)
-        query = {'owned': True, 'pid': geometry['pid']}
+        # Only what is on the open page: a field with the focus is visible, and the hidden pages hold thousands of controls.
+        query = {'owned': True, 'pid': geometry['pid'], 'visible': True}
         rows = ctx.accessible({**query, 'states': {'focused': True}})
         if any(row.get('objectName') == control or
                control in (row.get('accessibleId') or '').split('.') for row in rows):
