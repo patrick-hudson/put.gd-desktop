@@ -105,8 +105,10 @@ def install(run, args, out):
 
 def prepare(run, args, out):
     row = {'desktop': args.desktop, 'package': args.package, 'profile': args.profile}
-    if args.package == 'deb':
-        row['probePackageManager'] = 'installed' if args.sudo_password else 'deb'
+    if args.sudo_password:
+        row['probePackageManager'] = 'installed'   # with put.gd, by password; a Fedora image like that has its tray extension
+    elif args.package == 'deb':
+        row['probePackageManager'] = 'deb'
     nightly_desktop_guest.hold_package_updates(run, out)
     install(run, args, out)
     nightly_desktop_guest.prepare(run, row, out)
@@ -166,12 +168,9 @@ def check(args, run, out):
         Path(str(folder) + '.code').write_text(api.recipe_version(recipe))
         with Path(str(folder) + '.log').open('w') as log:
             subprocess.run(['nice', '-n', '5', *map(str, command)], cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT)
-        try:
-            row = json.loads((folder / 'coverage.json').read_text())['entries'][0]
-        except (OSError, ValueError, LookupError):
-            row = {'functional': 'blocked', 'reason': Path(str(folder) + '.log').read_text()[-400:]}
-        say(' | '.join((row['functional'].upper(), recipe, (row.get('reason') or row.get('proved') or '')[:400])))
-        failed += row['functional'] != ('failed' if args.red else 'passed')
+        result, reason = results.verdict(folder, recipe, args.build)   # the receipt: coverage.json leaves out a check that claims no action
+        say(' | '.join((result.upper(), recipe, reason[:400])))
+        failed += result != (api.FAILED if args.red else api.PASSED)
     return 1 if failed else 0
 
 
