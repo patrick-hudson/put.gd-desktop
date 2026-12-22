@@ -158,8 +158,6 @@ private slots:
         // The service, the default alias (libsecret stores to its path) and every item.
         QVERIFY(bus.registerVirtualObject("/org/freedesktop/secrets", &service, QDBusConnection::SubPath));
         QVERIFY(bus.registerService("org.freedesktop.secrets"));
-        QVERIFY(bus.registerVirtualObject("/modules/kwalletd6", &service));
-        QVERIFY(bus.registerService("org.kde.kwalletd6"));
     }
     // A read the broken session answers with nothing is read again on a new session (#2305).
     void unlockReadsAgainOnAFreshSession() {
@@ -247,27 +245,37 @@ private slots:
         unlock(false);
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
     }
-    // Debian 13's KWallet calls an open wallet locked on the Secret Service, so on KDE the wallet is asked too.
+    // Debian 13's KWallet serves the Secret Service itself and calls an open wallet locked there, so the wallet is
+    // asked too. A newer KWallet is another process, and may call a locked wallet open: it doesn't count.
+    void openWalletWithoutTheLoginIsNotLocked_data() {
+        QTest::addColumn<bool>("sameProcess");
+        QTest::addColumn<bool>("walletOpen");
+        QTest::addColumn<bool>("locked");
+        QTest::newRow("one process, open") << true << true << false;
+        QTest::newRow("one process, closed") << true << false << true;
+        QTest::newRow("two processes") << false << true << true;
+    }
     void openWalletWithoutTheLoginIsNotLocked() {
+        QFETCH(bool, sameProcess);
+        QFETCH(bool, walletOpen);
+        QFETCH(bool, locked);
         reset("healthy");
-        const auto restore = qScopeGuard([this] { service.locked = service.walletOpen = false; qputenv("XDG_CURRENT_DESKTOP", "GNOME"); });
-        service.locked = service.walletOpen = true;
-        const QJsonObject locked{{"reason", "unlock_required"}};
+        auto wallet = sameProcess ? QDBusConnection::sessionBus() : QDBusConnection::connectToBus(QDBusConnection::SessionBus, "wallet");
+        QVERIFY(wallet.registerVirtualObject("/modules/kwalletd6", &service));
+        QVERIFY(wallet.registerService("org.kde.kwalletd6"));
+        const auto restore = qScopeGuard([&] {
+            wallet.unregisterService("org.kde.kwalletd6");
+            wallet.unregisterObject("/modules/kwalletd6");
+            QDBusConnection::disconnectFromBus("wallet");
+            service.locked = service.walletOpen = false;
+        });
+        service.locked = true;
+        service.walletOpen = walletOpen;
         CredentialStore store;
-        const auto unlock = [&] {
-            bool done = false;
-            store.unlock("profile", reference, [&](auto) { done = true; });
-            PUTGD_TRY_VERIFY(done);
-        };
-        unlock();
-        QCOMPARE(store.notLoaded("profile", reference), locked);    // GNOME: another program's wallet doesn't count
-        qputenv("XDG_CURRENT_DESKTOP", "KDE");
-        service.walletOpen = false;
-        unlock();
-        QCOMPARE(store.notLoaded("profile", reference), locked);
-        service.walletOpen = true;
-        unlock();
-        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        bool done = false;
+        store.unlock("profile", reference, [&](auto) { done = true; });
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(store.notLoaded("profile", reference).value("reason").toString(), QString(locked ? "unlock_required" : ""));
     }
     // An open keyring whose entry can't be used: it has to be entered again.
     void unusableLoginIsNotLocked() {
