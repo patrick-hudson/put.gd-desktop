@@ -568,6 +568,8 @@ def compositor_activate(compositor, window_id):
         return hyprland_activate(window_id)
     if kind == 'toplevel-pixels':
         return toplevel_pixels_activate(compositor, window_id)
+    if kind == 'kwin-script':
+        return any(window['id'] == window_id for window in kwin_windows(activate=window_id)['windows'])
     raise RuntimeError('this compositor witness cannot raise windows')
 
 
@@ -612,6 +614,7 @@ const list = workspace.stackingOrder;
 const windows = [];
 for (let i = 0; i < list.length; i++) {
     const w = list[i];
+    if (w.internalId.toString() === ACTIVATE) workspace.activeWindow = w;
     windows.push({id: w.internalId.toString(), title: w.caption, pid: w.pid, wm_class: w.resourceClass,
                   frame: rect(w.frameGeometry), content: rect(w.clientGeometry), focus: w.active,
                   minimized: w.minimized, hidden: !!w.hidden, popup: !!w.popupWindow, dock: !!w.dock,
@@ -623,8 +626,8 @@ callDBus(RECEIVER, RECEIVER_PATH, "org.putgd.LabWitness", "Report", JSON.stringi
 """
 
 
-def kwin_windows():
-    """KWin's own stacking order through a one-shot read-only KWin script.
+def kwin_windows(activate=None):
+    """KWin's own stacking order through a one-shot KWin script, which only reads unless ACTIVATE names a window.
 
     The script reports back over D-Bus to a private receiver name owned by
     this probe process; it is unloaded afterwards. clientGeometry is KWin's
@@ -654,7 +657,7 @@ def kwin_windows():
     handler = Receiver(bus, object_path)
     plugin = 'putgd-lab-witness-%d' % os.getpid()
     with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as stream:
-        stream.write('const RECEIVER = ' + json.dumps(receiver) + ';\nconst RECEIVER_PATH = ' + json.dumps(object_path) + ';\n' + KWIN_SCRIPT)
+        stream.write('const RECEIVER = ' + json.dumps(receiver) + ';\nconst RECEIVER_PATH = ' + json.dumps(object_path) + ';\nconst ACTIVATE = ' + json.dumps(activate) + ';\n' + KWIN_SCRIPT)
         path = stream.name
     scripting = dbus.Interface(bus.get_object('org.kde.KWin', '/Scripting'), 'org.kde.kwin.Scripting')
     try:
@@ -1496,6 +1499,11 @@ class WaylandPlacement:
                      0 <= w['frame'][2] - width <= 2 * self.MAX_SIDE and 0 <= w['frame'][3] - height <= self.MAX_TOP + self.MAX_SIDE]
             if not found:
                 found = self.recording_bar(pid, title, rect)
+            if not found and title and owned(pid):
+                # Create diagnostics package has an accessible name without the
+                # " — put.gd" that ends its window title.
+                found = [w for w in self.windows() if w['pid'] == pid and w['title'] == title + ' — put.gd'
+                         and w.get('type') not in POPUP_WINDOW_TYPES and w['frame'][2:] == [width, height]]
             # Qt reports a new (modal) window as showing before Mutter maps it:
             # the compositor lists it with an empty frame. Re-observe, bounded.
             unmapped = not found and any(w['pid'] == pid and w['title'] == title and not (w['frame'][2] and w['frame'][3])
@@ -2065,7 +2073,8 @@ def control_geometry(query):
             continue
         left, top, w, h = rect
         if not (left <= x and top <= y and x + width <= left + w and y + height <= top + h):
-            raise RuntimeError('owned live control is clipped by ancestor ' + repr(ancestor.get('role')) + ' at ' + str(rect))
+            raise RuntimeError('owned live control is clipped by ancestor ' + repr(ancestor.get('role')) + ' at ' + str(rect) +
+                               ', itself at ' + str([x, y, width, height]))
     return row
 
 
