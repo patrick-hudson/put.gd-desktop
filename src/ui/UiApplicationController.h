@@ -56,7 +56,7 @@ private:
  QHash<QString,RecordingRequest> recordingRequests_;
  QTimer recordingDeadline_;
  QTimer checkpointDelay_,closeDeadline_,quitDelay_,actionDelay_,captureDelay_;
- QElapsedTimer menuClosed_;
+ QElapsedTimer menuClosed_;std::unique_ptr<QObject> popupWatch_;
  QString pendingAction_;QJsonObject pendingOptions_;QList<QPointer<QWidget>> actionWindows_;
  QString checkpointSequence_,closeSequence_,closeCancelSequence_;
  QPointer<QWidget> closing_;
