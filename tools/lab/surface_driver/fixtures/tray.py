@@ -28,6 +28,7 @@ def recording(scope):
     ctx.wait(lambda:ctx.call('recording.inspect',{'id':identity})['state']=='ready','active tray recording ready',timeout=40)
     ctx.call('recording.start',{'id':identity})
     return Fixture(id=identity,recording_id=identity,synthetic=True,
+                   uncover=lambda:capture.scene.command('quit'),   # the full-screen pattern hides the bar with the tray
                    inspect=lambda:ctx.call('recording.inspect',{'id':identity}),
                    pause=lambda:ctx.call('recording.pause',{'id':identity}),
                    resume=lambda:ctx.call('recording.resume',{'id':identity}),
@@ -103,7 +104,6 @@ window.connect('destroy',Gtk.main_quit);window.show_all();Gtk.main()
 def shortcut_recorder(scope):
     ctx=scope.ctx
     ctx.fixture('app-profile')
-    observation=ctx.fixture('settings-observations')
     def status():return shortcut_status(ctx)
     def start(action='region'):
         if action not in ('region','window','desktop','clipboard','edit','record'):
@@ -116,14 +116,16 @@ def shortcut_recorder(scope):
         label={'region':'Capture region','window':'Capture window','desktop':'Capture desktop','clipboard':'Upload clipboard',
                'edit':'Capture region & edit','record':'Record screen'}[action]
         ctx.click('text-glob:'+label+' hotkey: *',window='settings')
-        return ctx.wait(lambda:(r if (r:=observation.recording_status()) and 'Press hotkey' in (r.get('text') or '') else None),
-                        'native shortcut recording ready',timeout=20)
+        return ctx.wait(recording,'native shortcut recording ready',timeout=20)
+    def recording():
+        # The button of the row that is recording: "Recording Capture region hotkey".
+        return ctx.accessible({'owned':True,'name':'Recording * hotkey','visible':True,'showing':True})
     def cancel():
         # Do not send Esc if the person already finished/cancelled recording.
         if any(v.get('state')=='recording' for v in status().get('bindings',{}).values()):
             ctx.focus('settings',raise_window=True);ctx.keys('Esc')
     scope.defer('cancel owned shortcut recording',cancel,priority=700)
-    return Fixture(start=start,cancel=cancel,status=status,recording_status=observation.recording_status,
+    return Fixture(start=start,cancel=cancel,status=status,recording=recording,
                    no_operation_baseline=lambda:Fixture(active=ctx.call('diagnostics')['activeOperations'],
                                                          history_total=ctx.call('history.list',{'limit':1}).get('total',0)))
 

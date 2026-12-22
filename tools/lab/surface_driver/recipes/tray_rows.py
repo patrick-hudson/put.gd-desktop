@@ -60,9 +60,7 @@ def capture_monitor(ctx):
 def repeat_region(ctx):
     """Repeat last region saves the same part of the screen again, without a selector."""
     with tray._local(ctx):
-        ctx.fixture('selector-desktop').command('freeze')
-        tray._focus(ctx, 'trayFixture')
-        box = ctx.geometry('trayFixture')
+        box = ctx.geometry('settings')   # not a full-screen window: it would hide the tray
         x, y = round(box['x'] + box['width'] / 4), round(box['y'] + box['height'] / 4)
         width, height = round(box['width'] / 2), round(box['height'] / 2)
         previous = {o['id'] for o in tray._recent(ctx)}
@@ -95,11 +93,11 @@ def capture_delay(ctx):
     with tray._local(ctx, desktop_menu=True):
         _open(ctx, 'Capture delay: none')
         tray._menu_frame(ctx, 'before')
-        tray._press(ctx, '3 seconds')
+        tray._press(ctx, '3 seconds', 'menu item')
         ctx.wait(lambda: ctx.call('settings.get')['document']['preferences'].get('captureDelaySeconds') == 3,
                  'the delay is 3 seconds')
         _open(ctx, 'Capture delay: 3s')
-        rows = tray._nodes(ctx, 'Hotkeys capture at once')
+        rows = tray._nodes(ctx, 'Hotkeys capture at once', 'menu item')
         ctx.expect(len(rows) == 1 and rows[0].get('enabled') is False, 'the menu says hotkeys capture at once')
         tray._menu_frame(ctx, 'chosen')
         tray._dismiss_menu(ctx, depth=2)
@@ -121,6 +119,7 @@ def recording_status(ctx):
     """During a recording the Record screen row is Show recording, and follows its state."""
     active = ctx._tray_recording = ctx.fixture('tray-active-recording')
     ctx.wait(lambda: active.inspect().get('state') == 'recording', 'recording phase')
+    active.uncover()
     tray._menu(ctx)
     tray._node(ctx, 'Show recording (live)', 'menu item')
     ctx.expect(not tray._nodes(ctx, 'Record screen', 'menu item'), 'Record screen is not in the menu')

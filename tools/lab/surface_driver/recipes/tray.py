@@ -1811,6 +1811,7 @@ def _record_toggle(ctx):
 def recording_icon(ctx):
     active = ctx._tray_recording = ctx.fixture('tray-active-recording')
     ctx.wait(lambda: active.inspect().get('state') == 'recording', 'recording phase')
+    active.uncover()
     recording = _icon_signature(ctx)
     _frame(ctx, 'recording')
     active.pause()
@@ -1966,7 +1967,7 @@ def recorder_ignores_shortcut(ctx):
     previous = {o['id'] for o in _recent(ctx)}
     ctx.keys(CHORDS['clipboard'])
     ctx.break_here()
-    ctx.wait(lambda: not ((recorder.recording_status() or {}).get('text') or '').startswith('Press hotkey'), 'recorder consumed the chord')
+    ctx.wait(lambda: not recorder.recording(), 'recorder consumed the chord')
     ctx.expect({o['id'] for o in _recent(ctx)} == previous, 'recorded chord admitted no operation')
     after = recorder.no_operation_baseline()
     ctx.expect(after == before, 'native shortcut recorder leaves operations and history unchanged')
@@ -2020,8 +2021,7 @@ def action_rejected(ctx):
     ctx.wait(lambda: ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings']['clipboard'].get('bound'),
              'native clipboard binding available')
     ctx.keys(CHORDS['clipboard'])
-    notice = _notice(ctx, 'put.gd')
-    # The app title also names the tray icon; require the actual error body.
+    notice = _notice(ctx, 'Action failed')
     _drawn_notice(ctx, notice, by_body=True)
     ctx.expect({o['id'] for o in _recent(ctx)} == before, 'rejected action admits no operation')
     _frame(ctx, 'rejected')

@@ -435,7 +435,7 @@ class Context:
           keyboard_grab_verified=False explicitly withholds any native grab
           claim; callers must obtain that witness from their input backend.
         * shortcut-settings-recorder: start(action), cancel(), status(),
-          recording_status(), no_operation_baseline() through real controls and
+          recording(), no_operation_baseline() through real controls and
           the actual native shortcut channel. shortcut-keyboard-layout(layout)
           changes/restores an owned X11 map exactly; Wayland blocks without its
           native input-source controller. No lock/unlock or ended-session
