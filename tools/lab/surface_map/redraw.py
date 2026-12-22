@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """What the map-redraw workflow may draw, and whether it may publish now.
 
-  redraw.py plan --output FILE        write tag, run_id and artifact_id of the newest published nightly
+  redraw.py plan --output FILE        write tag, run_id and artifact_id of the newest published nightly, and the commit to draw with
        [--if-new-results]             or an empty tag when the published page already shows every recorded result
   redraw.py clear TAG --output FILE   write clear=true when TAG is still the newest and no nightly is running
 
-A redraw shows the newest published nightly with the results recorded since. It never publishes
+A redraw shows the newest published nightly with the results recorded since. The pictures are that nightly's; the rules, the
+signatures and the page come from the newest commit of the nightly branch after it that passed CI, so a finished result doesn't
+wait for the next nightly. Without such a commit all of it is the nightly's own. It never publishes
 beside a running nightly, which draws the page itself, and it has nothing to draw when that
 nightly's UI catalog is gone. The published page's own map.json names the commit of put.gd-evidence it
 was drawn from; the records of map results there are compared with those on main. An error of the API
@@ -22,6 +24,7 @@ PAGE = 'https://map.put.gd/map.json'
 EVIDENCE = 'repos/putgd/put.gd-evidence/git/trees/'
 REPOSITORY = 'repos/putgd/put.gd-desktop'
 NIGHTLY = REPOSITORY + '/actions/workflows/nightly.yml/runs'
+CHECKED = REPOSITORY + '/actions/workflows/ci.yml/runs?branch=nightly&event=push&status=success&per_page=30'
 # In the order a run goes through them, so one that moves on between two questions is still seen.
 UNFINISHED = ('requested', 'pending', 'waiting', 'queued', 'in_progress')
 
@@ -41,6 +44,17 @@ def newest(get=api):
     return max(found, key=lambda r: r['published_at'])['tag_name'] if found else None
 
 
+def rules(tagged, get=api):
+    """The newest commit of the nightly branch that passed CI and has the nightly's commit TAGGED in its history, else TAGGED."""
+    for run in sorted(get(CHECKED)['workflow_runs'], key=lambda r: r['created_at'], reverse=True):
+        # The question is asked again here: a pull request's branch can be called nightly too.
+        if (run['event'], run['head_branch'], run['conclusion']) != ('push', 'nightly', 'success'):
+            continue
+        if run['head_sha'] == tagged or get('%s/compare/%s...%s' % (REPOSITORY, tagged, run['head_sha']))['status'] == 'ahead':
+            return run['head_sha']
+    return tagged
+
+
 def plan(get=api):
     """(what to draw or None, why)"""
     if running(get):
@@ -52,7 +66,9 @@ def plan(get=api):
     for run in get('%s?head_sha=%s&branch=nightly&per_page=100' % (NIGHTLY, commit))['workflow_runs']:
         found = [a for a in get('%s/actions/runs/%d/artifacts?name=ui-catalog' % (REPOSITORY, run['id']))['artifacts'] if not a['expired']]
         if run['head_sha'] == commit and run['event'] in ('schedule', 'workflow_dispatch') and found:
-            return {'tag': tag, 'run_id': run['id'], 'artifact_id': max(found, key=lambda a: a['created_at'])['id']}, 'Drawing %s.' % tag
+            commit = rules(commit, get)
+            return ({'tag': tag, 'run_id': run['id'], 'artifact_id': max(found, key=lambda a: a['created_at'])['id'], 'commit': commit},
+                    'Drawing %s with the rules and signatures of %s.' % (tag, commit))
     return None, '%s has no UI catalog any more, so there is nothing to draw it from. The next nightly draws the map.' % tag
 
 

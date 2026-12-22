@@ -177,7 +177,8 @@ def test_text_of_a_result_cannot_end_the_data_or_start_a_script(tmp_path):
     text = '<!--<script></script><img src=x onerror=alert(1)>'
     (folder / 'a.json').write_text(results({**COULDNT, 'sentence': text}), encoding='utf-8')
     (folder / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json']}), encoding='utf-8')
-    assert build(tmp_path / 'map', '--results', str(folder))['automation']['results'][0]['sentence'] == text
+    drawn = build(tmp_path / 'map', '--results', str(folder), '--rules', 'b' * 40)['automation']
+    assert drawn['results'][0]['sentence'] == text and drawn['source']['rules'] == 'b' * 40
     page = (tmp_path / 'map/index.html').read_text(encoding='utf-8')
     assert 'onerror=alert' in page and '<img src=x' not in page and '<!--<script' not in page
 
@@ -202,8 +203,8 @@ def test_a_batch_is_published_once_under_a_lasting_name_and_redrawn_once(tmp_pat
 
 class GitHub:
     """The few answers of GitHub's API that a redraw asks for."""
-    def __init__(self, status=None, expired=False):
-        self.status, self.expired = status, expired
+    def __init__(self, status=None, expired=False, checked=()):
+        self.status, self.expired, self.checked = status, expired, checked
         self.releases = [{'tag_name': t, 'published_at': at, 'prerelease': pre, 'draft': False} for t, at, pre in (
             ('v26.1222.9040', '2026-12-22T12:00:00Z', False), ('v26.1222.9030-nightly', '2026-12-22T11:00:00Z', True),
             ('sources-v26.1222.9040-files', '2026-12-22T13:00:00Z', True), ('v26.1221.9025-nightly', '2026-12-21T19:00:00Z', True))]
@@ -211,6 +212,13 @@ class GitHub:
     def __call__(self, path):
         if '/releases' in path:
             return self.releases
+        if path == redraw.CHECKED:
+            return {'workflow_runs': [dict({'event': 'push', 'head_branch': 'nightly', 'conclusion': 'success'}, head_sha=sha, created_at=at, **more)
+                                      for sha, at, more in self.checked]}
+        if '/compare/' in path:
+            tagged, commit = path.rsplit('/', 1)[1].split('...')
+            assert tagged == 'c' * 40
+            return {'status': {'e' * 40: 'ahead', 'f' * 40: 'ahead', 'b' * 40: 'behind', '9' * 40: 'diverged'}[commit]}
         if '?status=' in path:
             return {'total_count': int('?status=%s&' % self.status in path)}
         if '/commits/' in path:
@@ -222,7 +230,7 @@ class GitHub:
 
 
 def test_a_redraw_draws_only_the_newest_nightly_and_never_beside_a_running_one():
-    assert redraw.plan(GitHub())[0] == {'tag': 'v26.1222.9030-nightly', 'run_id': 2, 'artifact_id': 7}
+    assert redraw.plan(GitHub())[0] == {'tag': 'v26.1222.9030-nightly', 'run_id': 2, 'artifact_id': 7, 'commit': 'c' * 40}
     assert redraw.plan(GitHub(expired=True))[0] is None
     for status in redraw.UNFINISHED:
         assert redraw.plan(GitHub(status))[0] is None and not redraw.clear('v26.1222.9030-nightly', GitHub(status))
@@ -231,6 +239,20 @@ def test_a_redraw_draws_only_the_newest_nightly_and_never_beside_a_running_one()
     states = iter(['requested'])
     assert redraw.running(lambda path: (setattr(moving, 'status', next(states, 'queued')), moving(path))[1])
     assert redraw.clear('v26.1222.9030-nightly', GitHub()) and not redraw.clear('v26.1221.9025-nightly', GitHub())
+
+
+def test_results_are_judged_by_the_newest_checked_commit_after_the_nightly():
+    def commit(*checked):
+        return redraw.plan(GitHub(checked=checked))[0]['commit']
+    old, new, before, aside = (('e' * 40, '2026-12-22T13:00:00Z', {}), ('f' * 40, '2026-12-22T14:00:00Z', {}),
+                               ('b' * 40, '2026-12-22T15:00:00Z', {}), ('9' * 40, '2026-12-22T16:00:00Z', {}))
+    assert commit(old, new) == commit(new, old) == commit(old, new, before, aside) == 'f' * 40
+    assert commit(before, aside) == commit(('c' * 40, '2026-12-22T11:00:00Z', {})) == commit() == 'c' * 40
+    # A run that a pull request started, or that failed, is no proof of the branch.
+    for wrong in ({'event': 'pull_request'}, {'head_branch': 'other'}, {'conclusion': 'failure'}):
+        assert commit(old, (*new[:2], wrong)) == 'e' * 40
+    workflow = (ROOT / '.github/workflows/map-redraw.yml').read_text(encoding='utf-8')
+    assert 'ref: ${{ steps.plan.outputs.commit }}\n          path: nightly' in workflow and '--rules "$COMMIT"' in workflow
 
 
 def test_the_redraw_workflow_shares_nothing_with_the_nightly_and_uploads_as_it_does():

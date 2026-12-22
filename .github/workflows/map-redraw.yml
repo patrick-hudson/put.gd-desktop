@@ -2,8 +2,9 @@ name: Redraw the map
 # Draw map.put.gd again with the results of automated runs recorded since the newest
 # nightly. It looks for new ones once a day, and draws nothing when the page has them all.
 # tools/lab/surface_map/evidence_results.py can also start it after a batch of runs.
-# It draws exactly that nightly, from its tag and its own UI catalog, so it never puts an
-# older page back, and it does nothing while a nightly is running. Information only.
+# The pictures are that nightly's own UI catalog. The rules, the signatures and the page come from the
+# newest commit of the nightly branch after it that passed CI, so it never puts an older page back.
+# It does nothing while a nightly is running. Information only.
 on:
   schedule:
     # After the day's round of checks on the lab's desktops, which follows Tier 1 (12:30 UTC), and
@@ -48,7 +49,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.plan.outputs.tag != ''
         with:
-          ref: ${{ steps.plan.outputs.tag }}
+          ref: ${{ steps.plan.outputs.commit }}
           path: nightly
           persist-credentials: false
       - name: Download that nightly's UI catalog
@@ -64,11 +65,12 @@ jobs:
         working-directory: nightly
         env:
           TAG: ${{ steps.plan.outputs.tag }}
+          COMMIT: ${{ steps.plan.outputs.commit }}
         run: |
           python3 tools/lab/surface_map/evidence_results.py fetch --output build/map-results | tee -a "$GITHUB_STEP_SUMMARY"
           python3 tools/lab/surface_map/surface_map.py build --catalog build/ui-catalog \
             --coverage tools/lab/surface_map/coverage/[0-9]*.json --results build/map-results \
-            --output build/surface-map --index --label "$TAG"
+            --output build/surface-map --index --label "$TAG" --rules "$COMMIT"
       - name: Retain the rendered map
         if: steps.plan.outputs.tag != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
