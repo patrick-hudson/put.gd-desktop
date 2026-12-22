@@ -1845,14 +1845,19 @@ def update_available(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('tray.menu-quit', desktop_drawn=True, checks=('lifecycle.quit',), red=_menu_gone)
+def _runs_again(ctx):
+    """Red run: put.gd is started again, as if Quit had left it running."""
+    ctx._tray_lifecycle.launch()
+
+
+@recipe('tray.menu-quit', desktop_drawn=True, checks=('lifecycle.quit',), red=_runs_again)
 def quit_resident(ctx):
-    lifecycle = ctx.fixture('resident-lifecycle')
+    lifecycle = ctx._tray_lifecycle = ctx.fixture('resident-lifecycle')
     _begin(ctx, show_ui=False)
     _menu(ctx)
-    ctx.break_here()
     _press(ctx, 'trayQuit', 'menu item')
     ctx.wait(lifecycle.stopped, 'real Quit releases the private socket')
+    ctx.break_here()
     left = """import os,glob
 root=ROOT.encode();found=[]
 for p in glob.glob('/proc/[0-9]*'):
