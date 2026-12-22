@@ -15,6 +15,7 @@ from tools.lab.surface_driver.fixtures.base import Scope
 
 from . import keyring, tray
 
+KEYRING = Path(__file__).resolve().parents[2] / 'lab_keyring.py'
 SERVER = Path(__file__).resolve().parents[4] / 'tests/fixtures/http_uploader_server.py'
 KEY = 'Ctrl+Shift+F11'
 CAPTURE = 'Ctrl+Shift+F7'
@@ -62,7 +63,7 @@ def _asked(ctx, server, known, *targets):
 
 
 def _copy(ctx, text):
-    reply = ctx.shell('printf %s ' + shlex.quote(text) + (' | wl-copy >/dev/null 2>&1' if ctx.profile['session'] == 'wayland' else ' | xclip -selection clipboard -in >/dev/null 2>&1'))
+    reply = ctx.shell('printf %s ' + shlex.quote(text) + (' | wl-copy --type text/plain >/dev/null 2>&1' if ctx.profile['session'] == 'wayland' else ' | xclip -selection clipboard -in >/dev/null 2>&1'))
     ctx.expect(reply['returncode'] == 0 and ctx.clipboard_matches(text), 'another app copied an address')
 
 
@@ -78,16 +79,25 @@ def _upload(ctx, profile_id):
 
 
 @contextmanager
-def _shlink(ctx):
-    """A Shlink server, saved as a shortener with its key and chosen for clipboard links."""
+def _shlink(ctx, bus_name):
+    """A Shlink server, saved as a shortener with its key and chosen for clipboard links.
+
+    put.gd keeps the key in the keyring at BUS_NAME.
+    """
     if ctx.placement != 'guest':
         ctx.blocked('the key goes to the keyring of a disposable guest')
     ctx.fixture('app-profile')
     scope = Scope(ctx)
-    was = keyring.locked(ctx, scope)
+    own = bus_name != 'org.freedesktop.secrets'   # the upload fixture's own keyring, on KDE
+    was = not own and keyring.locked(ctx, scope)
     try:
         if was:
             keyring.unlock(ctx, scope)   # as a login with a password leaves it
+        if own:
+            scope.initialize()
+            scope.write(scope.root + '/lab_keyring.py', KEYRING.read_bytes())
+            made = ctx.shell('SECRET_SERVICE_BUS_NAME=%s python3 %s/lab_keyring.py' % (bus_name, scope.root))
+            ctx.expect(made['returncode'] == 0, 'the test keyring has a default collection')
         server = Shlink(ctx, scope)
         ctx.server = server
         scope.write(scope.root + '/key', b'putgd-synthetic-uploader-token-not-real\n')
@@ -115,7 +125,7 @@ def _refuse(ctx):
 def shlink(ctx):
     """A clipboard link by hotkey and by an agent, a public upload, a refusal, and a signed link that stays private."""
     bucket = ctx.fixture('loopback-s3')
-    with _shlink(ctx) as (scope, server):
+    with _shlink(ctx, bucket.keyring.bus_name) as (scope, server):
         short = server.url + '/tiny'
         ctx.break_here()
         address = 'https://example.com/page?signature=synthetic#part'

@@ -579,6 +579,7 @@ class Menu:
         self.row, self.column, self.before = y + h // 2, x + w // 2, image
         ctx.click_drawn(x + w // 2, y + h // 2, self.head, lambda now: ImageChops.difference(
             now.convert('RGB').crop(box), image.convert('RGB').crop(box)).getbbox() is None)
+        time.sleep(.3)   # Plasma may take a click that moves on at once for one on the row it moves to
         # Rest beside the words, where the pointer can't cover the row that is read next.
         ctx.target.pointer(max(1, x - 24), y + h // 2, image.width, image.height, head=self.head)
 
@@ -615,9 +616,7 @@ def _tray(ctx):
 @contextmanager
 def _window_menu(ctx):
     """The menu of the window's Capture region button, opened with a real right-click on it."""
-    # The desktop opens a window on the monitor in use.
-    _wall(ctx).move(0, 600, 560)
-    time.sleep(.5)
+    _use_monitor_1(ctx)
     window = Menu(ctx, layout=11)
     window.before = None
     ctx.view('ui.show', {'view': 'history'})
@@ -641,10 +640,20 @@ def _shown_monitor(ctx, picture, head, what):
     ctx.expect(share < .005, '%s is what monitor %d shows; %.1f%% of it differs' % (what, head + 1, 100 * share))
 
 
+def _use_monitor_1(ctx):
+    """Point at monitor 1, where the desktop then opens the next window."""
+    wall = _wall(ctx)
+    wall.move(0, 600, 560)
+    time.sleep(.5)
+    if 'kde' in ctx.environment['desktop']:
+        # Plasma opens it beside the active window instead, so click the empty desktop there.
+        ctx.click_drawn(600, 560, 0, lambda image: True)
+        time.sleep(.5)
+
+
 def _hotkey_rows(ctx):
     """Settings lists both captures under Hotkeys, without a key until the user sets one."""
-    _wall(ctx).move(0, 600, 560)
-    time.sleep(.5)
+    _use_monitor_1(ctx)
     ctx.view('ui.show', {'view': 'settings'})
     time.sleep(1)
     window = Menu(ctx, layout=11)

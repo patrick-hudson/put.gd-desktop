@@ -21,6 +21,8 @@ def ask(path, interface, method, args, reply):
     return bus.call_sync('org.freedesktop.secrets', path, interface, method, args, GLib.VariantType(reply), 0, 5000, None).unpack()
 root = '/org/freedesktop/secrets'
 def locked():
+    if ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0] == '/':
+        return True   # a new Plasma user has no wallet yet
     return ask(root + '/aliases/default', 'org.freedesktop.DBus.Properties', 'Get',
                GLib.Variant('(ss)', ('org.freedesktop.Secret.Collection', 'Locked')), '(v)')[0]
 '''
@@ -73,6 +75,10 @@ def _wallet(ctx, scope):
 ask(root, 'org.freedesktop.Secret.Service', 'SetAlias', GLib.Variant('(so)', ('default', root + '/collection/' + name)), '()')
 restart(name)
 opened()
+# KWallet calls it unlocked once an app has asked for it. It asks nobody for the password of an open wallet.
+prompt = ask(root, 'org.freedesktop.Secret.Service', 'Unlock', GLib.Variant('(ao)', ([root + '/collection/' + name],)), '(aoo)')[1]
+if prompt != '/':
+    ask(prompt, 'org.freedesktop.Secret.Prompt', 'Prompt', GLib.Variant('(s)', ('',)), '()')
 """)
 
 
