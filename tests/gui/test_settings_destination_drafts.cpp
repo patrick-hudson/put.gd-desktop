@@ -4,6 +4,7 @@
 #include "storage/dropbox/DropboxCommon.h"
 #include "storage/gdrive/GDriveCommon.h"
 #include "storage/s3/S3Provider.h"
+#include "storage/sftp/SftpCommon.h"
 #include "storage/s3/R2Provider.h"
 #include "storage/s3/R2Settings.h"
 #include "storage/http/HttpImport.h"
@@ -98,25 +99,33 @@ private slots:
  // #3080: a sign-out that a locked keychain refused leaves the login there, and only the destination can try
  // again: it stays. Any other failure still removes it, and says where the login may be.
  void lockedKeychainKeepsTheDestination_data(){
-  QTest::addColumn<QString>("provider");QTest::addColumn<bool>("locked");
-  for(const QString provider:{"nextcloud","google-drive","dropbox"})for(const bool locked:{true,false})QTest::addRow("%s, %s",qPrintable(provider),locked?"locked":"no keychain")<<provider<<locked;
+  QTest::addColumn<QString>("provider");QTest::addColumn<bool>("locked");QTest::addColumn<QString>("next");
+  for(const QString provider:{"nextcloud","google-drive","dropbox"})for(const bool locked:{true,false})QTest::addRow("%s, %s",qPrintable(provider),locked?"locked":"no keychain")<<provider<<locked<<QString("s3");
+  // The message has to survive the address check an SFTP destination starts when it is shown, and the last removal.
+  QTest::newRow("nextcloud, no keychain, SFTP next")<<QString("nextcloud")<<false<<QString("sftp");
+  QTest::newRow("nextcloud, no keychain, no other")<<QString("nextcloud")<<false<<QString();
  }
  void lockedKeychainKeepsTheDestination(){
-  QFETCH(QString,provider);QFETCH(bool,locked);
+  QFETCH(QString,provider);QFETCH(bool,locked);QFETCH(QString,next);const int row=next.isEmpty()?0:1;
   QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
   auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();auto profile=profiles[1].toObject();profile["provider"]=provider;
-  profile["settings"]=provider=="nextcloud"?dav::defaults(provider):provider=="dropbox"?dropbox::defaults():gdrive::defaults();profiles[1]=profile;doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
+  profile["settings"]=provider=="nextcloud"?dav::defaults(provider):provider=="dropbox"?dropbox::defaults():gdrive::defaults();profiles[1]=profile;
+  if(next=="sftp"){auto other=profiles[2].toObject();other["provider"]="sftp";auto settings=sftp::defaults();settings["server"]="synthetic.invalid";other["settings"]=settings;profiles[2]=other;}
+  if(next.isEmpty()){profiles={profile};doc["captureDefaults"]=QJsonObject{{"destination","local"},{"profileId",QJsonValue::Null},{"publicationMode","default"}};
+   auto actions=doc["actions"].toObject();for(auto it=actions.begin();it!=actions.end();++it){auto action=it.value().toObject();if(action.contains("profileId")){action["destination"]="default";action["profileId"]=QJsonValue::Null;}it.value()=action;}doc["actions"]=actions;}
+  doc["profiles"]=profiles;const auto saved=service.save(doc,{});QVERIFY2(saved,qPrintable(saved.error.message));
   UiSessionFixture fixture(service,secrets);int signOuts=0;QListWidget* list=nullptr;
   // Another destination is selected while it signs out.
-  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,auto reply,auto){if(kind=="signOut"){++signOuts;list->setCurrentRow(0);}reply(locked?Error{"credential_access_denied","Synthetic lock",{{"locked",true}}}:Error{"credential_store_unavailable","Synthetic failure",{}},{});});
-  MainWindow window(fixture.session);window.navigate("destinations");window.show();list=window.findChild<QListWidget*>("destinationList");list->setCurrentRow(1);
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,auto reply,auto){if(kind!="signOut"){reply({},{});return;}
+   ++signOuts;list->setCurrentRow(0);reply(locked?Error{"credential_access_denied","Synthetic lock",{{"locked",true}}}:Error{"credential_store_unavailable","Synthetic failure",{}},{});});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();list=window.findChild<QListWidget*>("destinationList");list->setCurrentRow(row);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
-  auto* status=window.findChild<QLabel*>("destinationStatus");
+  auto* status=window.findChild<QLabel*>(next.isEmpty()?"destinationStartStatus":"destinationStatus");QVERIFY(status);
   PUTGD_TRY_VERIFY(status->text().contains(locked?"wasn't removed":"may still be in the system keychain"));
   QCOMPARE(signOuts,1);
   if(!locked){
    PUTGD_TRY_VERIFY(!profileIds(service.document()).contains("synthetic-alternate"));
-   PUTGD_VERIFY_STEADY(status->text().contains("may still be in the system keychain"),500);
+   PUTGD_VERIFY_STEADY(status->isVisible()&&status->text().contains("may still be in the system keychain"),500);
    return;
   }
   QCOMPARE(list->currentRow(),1);

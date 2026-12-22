@@ -1819,6 +1819,9 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
   connect(local,&QPushButton::clicked,this,&SettingsWindow::localCopiesRequested);
   buttons->addWidget(local);
   column->addWidget(choices,0,Qt::AlignHCenter);
+  // What the last removal left to say: the status line went away with the last destination.
+  auto* said=Ui::label({},"secondary",panel);said->setObjectName("destinationStartStatus");
+  said->setWordWrap(true);said->setAlignment(Qt::AlignCenter);said->hide();column->addWidget(said);
   surround->addWidget(panel,0,Qt::AlignCenter);
   destinationLayout->addWidget(page,1);
  }
@@ -4953,6 +4956,7 @@ void SettingsWindow::refreshDestinationList(const QJsonObject& document){
    addDestination_->show();
   }
   start->setVisible(empty);
+  if(!empty)Ui::feedback(findControl<QLabel*>("destinationStartStatus"),{});
   destinationRail_->setVisible(!empty);
  }
  // Rows are updated in place: rebuilding them here, which runs when a press changes the
@@ -5281,7 +5285,10 @@ QString SettingsWindow::withLoginLeft(const QString& message,bool inKeychain,con
  return putgd::strings::storage::common::two_sentences(message,putgd::strings::settings::settings_window::login_may_be_in_keychain());
 }
 void SettingsWindow::sayOnceRemoved(const QString& profileId,const QString& message){
- const auto say=[this,profileId,message](const Error& error){if(!error&&!acceptedHas(profileId))setupFeedback(message);};
+ const auto say=[this,profileId,message](const Error& error){
+  if(error||acceptedHas(profileId))return;
+  setupFeedback(message);if(!destinationList_->count())Ui::feedback(findControl<QLabel*>("destinationStartStatus"),message);
+ };
  if(savePending())saveWaiters_.append(say);else say({});
 }
 void SettingsWindow::setupFeedback(const QString& message,bool success){
@@ -5351,7 +5358,8 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
   // Say what is happening; the confirmed result replaces it. Folder loading is
   // shown beside the folder, so the page status doesn't repeat it.
   static const QHash<QString,QString> progress{{"connectAccount",putgd::strings::settings::settings_window::connecting_account()},{"storeCredentials",putgd::strings::settings::settings_window::storing_credentials()},{"unlockCredentials",putgd::strings::settings::settings_window::unlocking_saved_credentials()},{"createFolder",putgd::strings::settings::settings_window::creating_folder()},{"storeSharePassword",putgd::strings::settings::settings_window::storing_link_password()},{"signOut",putgd::strings::settings::settings_window::signing_out()}};
-  updateSetupButton();if(kind=="inspectAccount")Ui::feedback(plain(destinationStatus_),{});else setupFeedback(kind=="testDestination"?testMessage:progress.value(kind,putgd::strings::settings::settings_window::working()));
+  updateSetupButton();if(kind=="inspectAccount"){if(sftpInspect.isEmpty())Ui::feedback(plain(destinationStatus_),{});}   // SFTP's runs by itself
+  else setupFeedback(kind=="testDestination"?testMessage:progress.value(kind,putgd::strings::settings::settings_window::working()));
   if(kind=="connectAccount"&&profileId==profileId_->text())protonAccount_->setText(putgd::strings::settings::settings_window::connecting_to_proton());
   emit viewStateChanged();setupTimer_->start();pollSetup();answerTest({});
  });
