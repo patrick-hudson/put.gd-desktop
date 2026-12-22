@@ -106,9 +106,13 @@ def _rows_drawn(ctx, name, rows):
     if not rows:
         return []
     plain = lambda text: re.sub(r'[\s.…]+', '', text).lower()
+    from PIL import ImageOps
     left, top = (min(n['rect'][i] for n in rows) for i in (0, 1))
     right, bottom = (max(n['rect'][i] + n['rect'][i + 2] for n in rows) for i in (0, 1))
-    lines = _ocr(ctx, ctx.target.capture_image(0).crop((left, top, right, bottom)))
+    screen = ctx.target.capture_image(0).convert('L')
+    for x, y, w, h in (n['rect'] for n in rows):   # a disabled row is pale grey: give each row its full contrast
+        screen.paste(ImageOps.autocontrast(screen.crop((x + 4, y + 3, x + w - 4, y + h - 3))), (x + 4, y + 3))
+    lines = _ocr(ctx, screen.crop((left, top, right, bottom)))
     wanted = plain(name.rstrip('*'))
     said = [line for line in lines if (plain(line['text']).startswith(wanted) if name.endswith('*') else plain(line['text']) == wanted)]
     middles = [top + line['rect'][1] + line['rect'][3] / 2 for line in said]
@@ -656,9 +660,18 @@ def _output_title(ctx):
     return ctx.wait(find, 'visible desktop node: Output submenu')
 
 
+def _click_beside(ctx):
+    """A click at the bottom of the screen: an open menu takes it and closes."""
+    width, height = ctx.target.capture_image(0).size
+    ctx.click_drawn(width // 2, height - 40, 0, lambda image: True)
+    ctx.shell('sleep .5')
+
+
 def _dismiss_menu(ctx, *, depth=1):
     if _profile(ctx).get('menu_prepare_background'):
         _icon_input(ctx, 'right')
+    elif (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        _click_beside(ctx)   # keys need one of put.gd's windows, and it may have none
     else:
         ctx.keys(*(['Esc'] * depth))
 
@@ -682,9 +695,7 @@ def _patch(ctx, patch):
 
 def _menu_gone(ctx):
     """Red run: a click beside the menu closes it before it is read."""
-    width, height = ctx.target.capture_image(0).size
-    ctx.click_drawn(width // 2, height - 40, 0, lambda image: True)
-    ctx.shell('sleep .5')
+    _click_beside(ctx)
 
 
 def _somewhere_else(ctx):
@@ -1480,7 +1491,7 @@ def _pointer_away(ctx):
 @recipe('tray.tooltip', desktop_drawn=True, red=_pointer_away)
 def tooltip(ctx):
     _begin(ctx, show_ui=not _profile(ctx).get('menu_prepare_background'))
-    _icon(ctx)
+    icon = _icon(ctx)
     ctx.hover_accessible(_profile(ctx)['icon'])
     rows = ctx.tray()
     ctx.expect(len(rows) == 1, 'one owned status notifier')
@@ -1488,8 +1499,7 @@ def tooltip(ctx):
     ctx.break_here()
     if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
         # Waybar's tooltip has no accessible node: read it under the bar, around the icon.
-        x = ctx.accessible(_profile(ctx)['icon'])[0]['rect'][0]
-        box = (max(0, x - 200), 30, x + 300, 130)
+        box = (max(0, icon['rect'][0] - 200), 30, icon['rect'][0] + 300, 130)
         ctx.wait(lambda: any(rows[0]['tooltip']['title'] in line['text'] for line in _ocr(ctx, ctx.target.capture_image(0).crop(box))),
                  'the tooltip is drawn at the icon', timeout=6)
         _frame(ctx, 'after')
@@ -1566,7 +1576,7 @@ def uploading(ctx):
         _menu_frame(ctx, 'after', 'uploading')
         ctx.review('Compare native panel progress glyph and status row against the uploading catalog')
     finally:
-        ctx.keys('Esc')
+        _dismiss_menu(ctx)
 
 
 WATCH_ICON = '''import subprocess,sys,time

@@ -115,7 +115,7 @@ def shortcut_recorder(scope):
         # The button's name has the hotkey it holds: "Capture region hotkey: Not set".
         label={'region':'Capture region','window':'Capture window','desktop':'Capture desktop','clipboard':'Upload clipboard',
                'edit':'Capture region & edit','record':'Record screen'}[action]
-        ctx.click_accessible({'owned':True,'name':label+' hotkey: *','role':'push button','visible':True,'showing':True})
+        ctx.click('text-glob:'+label+' hotkey: *',window='settings')
         return ctx.wait(lambda:(r if (r:=observation.recording_status()) and 'Press hotkey' in (r.get('text') or '') else None),
                         'native shortcut recording ready',timeout=20)
     def cancel():
