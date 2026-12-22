@@ -54,6 +54,10 @@ class RecipeFailed(AssertionError):
     issue: Optional[int] = None
 
 
+class DriverFailed(RecipeFailed):
+    """The driver gave up (a deadline, covered input): functional=failed as before, but no wrong outcome was seen."""
+
+
 class RecipeBlocked(RuntimeError):
     """The recipe cannot run here (missing session, lock, capability): functional=blocked."""
 
@@ -79,6 +83,8 @@ class Recipe:
     destinations: tuple[str, ...] = ('local',)
     desktop_drawn: bool = False            # notifications, portals, tray menus, browser pages: no catalog reference
     timeout: float = 120.0
+    checks: tuple[str, ...] = ()           # stable check names this recipe proves in full where it ran
+    red: Optional[Callable[['Context'], None]] = None   # breaks the real thing for a --red run, never the assertion
 
     @property
     def name(self) -> str:
@@ -89,11 +95,12 @@ REGISTRY: list[Recipe] = []
 
 
 def recipe(*interactions: str, needs: Iterable[str] = (), destinations: Iterable[str] = ('local',),
-           desktop_drawn: bool = False, timeout: float = 120.0):
+           desktop_drawn: bool = False, timeout: float = 120.0, checks: Iterable[str] = (),
+           red: Optional[Callable[['Context'], None]] = None):
     """Register a recipe for one or more interaction ids it proves."""
     def wrap(function):
         REGISTRY.append(Recipe(tuple(interactions), function, tuple(needs), tuple(destinations),
-                               desktop_drawn, timeout))
+                               desktop_drawn, timeout, tuple(checks), red))
         return function
     return wrap
 
@@ -462,6 +469,12 @@ class Context:
             error.issue = issue
             raise error
 
+    def break_here(self) -> None:
+        """Where a --red run calls the recipe's ``red`` function: after setup, before the outcome is observed.
+
+        An ordinary run does nothing here.
+        """
+
     def note(self, text: str) -> None:
         raise NotImplementedError
 
@@ -494,6 +507,9 @@ class ReceiptRow:
     recipe: Optional[str] = None
     build: Optional[str] = None           # commit or version of the exact artifact
     at: Optional[str] = None
+    cause: Optional[str] = None           # why it did not pass: outcome (seen wrong), driver, blocked, cleanup or shell
+    reason: Optional[str] = None          # that failure alone, without the run's other notes
+    proved: Optional[str] = None          # what a passing recipe expected and saw, in order
 
     def to_json(self) -> dict:
         data = dataclasses.asdict(self)

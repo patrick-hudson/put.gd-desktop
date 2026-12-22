@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import html
+import shlex
 from decimal import Decimal, ROUND_HALF_UP
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
@@ -552,10 +553,38 @@ def _retry(ctx, fixture, local=False):
         ctx.expect(after['state'] == before['state'], 'local save retry preserves its durable operation result')
     ctx.expect(after['id'] == before['id'], 'retry preserves operation identity')
     ctx.expect(detail['id'] == row['id'], 'retry preserves history identity')
+    if not local:
+        ctx.break_here()
+        ctx.expect(_object(ctx, detail) == 'same', 'the retried object on the server is the saved file, byte for byte')
     _frame(ctx, 'after' if local else 'upload-after')
 
 
-@recipe('history.retry-upload', needs=('history_retry_upload', 'history_retry_local'), destinations=('local', 's3'), timeout=180)
+def _object(ctx, detail, *, replace=False):
+    """Read what the loopback server really holds for this row, without asking put.gd: 'same' as the saved
+    file, or 'different'. replace=True puts other bytes there first."""
+    result = ctx.shell('python3 - %s %s %d <<\'OBJECT\'\n' % (
+        shlex.quote(detail['receipt']['directUrl']), shlex.quote(detail['local']['path']), replace) + '''import sys
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+url, path, replace = sys.argv[1:]
+assert urlsplit(url).hostname == '127.0.0.1'
+if replace == '1':
+    urlopen(Request(url, data=b'other bytes', method='PUT'), timeout=10).close()
+with urlopen(url, timeout=10) as reply, open(path, 'rb') as saved:
+    print('same' if reply.read() == saved.read() else 'different')
+OBJECT''')
+    ctx.expect(result['returncode'] == 0, 'the loopback server still holds the object')
+    return result['stdout'].strip()
+
+
+def _replace_object(ctx):
+    """Red run: the server ends up with other bytes than put.gd saved."""
+    row = ctx.fixture('history_retry_upload')
+    _object(ctx, _result(ctx.call('history.detail', {'id': row['id']})), replace=True)
+
+
+@recipe('history.retry-upload', needs=('history_retry_upload', 'history_retry_local'), destinations=('local', 's3'), timeout=180,
+        red=_replace_object)
 def retry_upload(ctx):
     _retry(ctx, 'history_retry_upload')
     _retry(ctx, 'history_retry_local', local=True)
