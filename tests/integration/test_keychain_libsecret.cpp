@@ -229,6 +229,10 @@ private slots:
         service.items.clear();
         unlock(false);
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        // A read that a locked keyring refused says nothing new about it.
+        service.locked = true;
+        unlock(false);
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
     }
     // A store the broken session refuses is written again on a new session, and kept.
     void refusedStoreIsWrittenOnAFreshSession() {

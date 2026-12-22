@@ -177,12 +177,10 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
             }
         }
         readEntry(this, name, [this, reply = std::move(reply), key, erasedBefore, done = std::move(done)](QKeychain::ReadPasswordJob* read) mutable {
-            // What this read says about the entry, unless it was erased or forgotten meanwhile.
-            const auto found = [this, &key, erasedBefore](bool missing) {
+            // Unlocking it again doesn't help: it has to be entered again. A sign-out meanwhile knows better.
+            const auto gone = [this, &key, erasedBefore] {
                 QMutexLocker lock(&mutex_);
-                if (erased_.value(key) != erasedBefore) return;
-                if (missing) missing_.insert(key);
-                else missing_.remove(key);
+                if (erased_.value(key) == erasedBefore) missing_.insert(key);
             };
             auto finish = [&reply, &done](Error e) {
                 reply(std::move(e));
@@ -190,13 +188,13 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
             };
             if (auto error = storeError(read)) {
                 // A locked keychain can answer "not found" for an entry it has.
-                found(error.details["missing"].toBool() && !defaultKeyringLocked());
+                if (error.details["missing"].toBool() && !defaultKeyringLocked()) gone();
                 finish(error);
                 return;
             }
             auto value = decode(read->binaryData());
             if (auto error = validCredentials(value)) {
-                found(true);    // unlocking it again doesn't help: it has to be entered again
+                gone();
                 finish(error);
                 return;
             }
@@ -405,14 +403,15 @@ void CredentialStore::erase(const QString& profile, const QJsonObject& reference
         reply({"credential_setup_required", putgd::strings::core::credential_store::no_stored_credentials_are_selected(), {}});
         return;
     }
-    forget(profile, reference);
-    if (reference["mode"] != "keychain") {
-        reply({});
-        return;
-    }
-    {
+    const bool keychain = reference["mode"] == "keychain";
+    if (keychain) {     // before forget(): notLoaded() must not take it for a locked one in between
         QMutexLocker lock(&mutex_);
         ++pendingErases_[key];
+    }
+    forget(profile, reference);
+    if (!keychain) {
+        reply({});
+        return;
     }
     const auto name = reference["reference"].toString();
     enqueueKeychain(key, [this, key, name, reply = std::move(reply)](std::function<void()> done) mutable {
