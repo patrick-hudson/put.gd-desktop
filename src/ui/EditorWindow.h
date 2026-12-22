@@ -70,8 +70,8 @@ public:
  // #2134: how the current result was read, for a false-alarm report: engine (name, version, scale, bands),
  // languages used and skipped, the script check, truncated, banded, timings and the crop's offset. No text.
  QJsonObject details() const {return details_;}
- // The Copy all text clipboard text: the words by line with each text code
- // on a line of its own (textjob::copyText's rule), rebuilt from what is left.
+ // The Copy all text clipboard text: what Copy text from region gives, with each text code on a line of
+ // its own (textjob::copyText's rule). When a Redact mark dropped a word, rebuilt from what is left.
  // withhold (#1941): a copy an agent asked for, a secret code's content replaced by quickRedact::withheldText.
  QString allText(bool withhold=false) const;
  // Recognizes the current revision unless it has a result or a job for it
@@ -109,7 +109,7 @@ private:
  editor::TextLayer layer_;
  QList<editor::RecognizedWord> candidates_;
  QList<SecretCode> secretCodes_;
- QList<int> lineTops_;
+ QString text_;QList<int> lineTops_;  // text_: the result's own text, empty when the words left no longer make it up
  bool truncated_=false,active_=false,restart_=false;QStringList languagesSkipped_;
  QJsonValue detection_;  // #1981: the result's script check, null when it did not run
  QJsonObject details_;

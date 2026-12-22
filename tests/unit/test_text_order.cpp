@@ -83,7 +83,12 @@ private slots:
   QCOMPARE(now.result.lineTops,tops);
   // Nothing else moves.
   QVERIFY(before.result.text.startsWith(leftLine(0)+'\n'+rightLine(0)+'\n'+leftLine(1)+'\n'));
-  QCOMPARE(plain(now.result.words),plain(before.result.words));
+  // The editor's words follow the copied text, so selecting and Copy all text there go down one column at a time.
+  QStringList words;for(const auto& word:std::as_const(now.result.words))words.append(word.text);
+  QCOMPARE(words.join(' '),now.result.text.simplified());
+  auto was=plain(before.result.words),is=plain(now.result.words);QVERIFY(was!=is);
+  const auto byPlace=[](const auto& a,const auto& b){return std::pair(std::get<1>(a).top(),std::get<1>(a).left())<std::pair(std::get<1>(b).top(),std::get<1>(b).left());};
+  std::sort(was.begin(),was.end(),byPlace);std::sort(is.begin(),is.end(),byPlace);QCOMPARE(is,was);
   QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
   QCOMPARE(now.marks,before.marks);
   QCOMPARE(now.marks,(QStringList{"email: jane.doe@example.com","phone: 555-010-0199"}));
@@ -131,6 +136,7 @@ private slots:
   QFETCH(QSize,size);QFETCH(QList<Cell>,cells);QFETCH(QString,engine);
   const auto now=read(size,cells,true,-1,engine),before=read(size,cells,false,-1,engine);
   QCOMPARE(now.result.text,before.result.text);QCOMPARE(now.result.lineTops,before.result.lineTops);
+  QCOMPARE(plain(now.result.words),plain(before.result.words));QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
  }
 };
 QTEST_MAIN(TextOrder)
