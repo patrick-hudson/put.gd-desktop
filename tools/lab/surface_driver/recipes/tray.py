@@ -1565,6 +1565,7 @@ def some_files_refused(ctx):
     folder = ctx.target.root + '/files/two'
     names = [folder + '/one.txt', folder + '/two.txt']
     _shell(ctx, 'mkdir -p -m 700 -- %s && echo first > %s && echo second > %s' % tuple(map(shlex.quote, [folder] + names)))
+    ctx.call('history.list', {'limit': 1})   # answers once put.gd has started completely
     ctx.break_here()
     sent = ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
     done = _settled(ctx, {'id': sent.get('operationId') or sent['id']})
