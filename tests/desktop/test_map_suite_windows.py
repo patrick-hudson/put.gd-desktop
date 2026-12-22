@@ -1,11 +1,13 @@
 """The guest helper reads windows that change while it looks: what is gone is skipped, what doesn't answer is an error."""
+from pathlib import Path
 import sys
 import types
 import unittest
 from unittest import mock
 
-from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
-from tools.lab.map_suite import in_guest
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.map_suite import in_guest  # noqa: E402
 
 DBUS = 'org.freedesktop.DBus.Error.'
 
