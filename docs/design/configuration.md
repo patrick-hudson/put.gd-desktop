@@ -378,9 +378,9 @@ operation is applied to the latest accepted document when it is sent.
   signed with `auto`), and a Cloudflare R2 destination's Account ID, Jurisdiction
   and Bucket, which save together once all three are valid ([r2.md](../user/r2.md)). The accepted
   values stay, and unrelated fields and other destinations still save. A new R2 destination, or
-  a switch of a destination to R2 made in the open window, waits as a whole until those three are
-  valid, and route changes to it wait with it; captures meanwhile use the saved settings. A
-  switch to another service restored from a checkpoint is sent whole too, and one whose
+  a switch of a destination to R2, waits as a whole until those three are valid, and route changes
+  to it wait with it; captures meanwhile use the saved settings. That includes a switch restored
+  from a checkpoint. A restored switch to any other service is sent whole too, and one whose
   destination was removed elsewhere since stays removed.
 - **Refusals.** A field the resident refuses holds back only its own group. A request the
   resident refuses again unchanged, such as an edit of a destination whose saved Region today's
