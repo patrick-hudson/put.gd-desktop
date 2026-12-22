@@ -4,6 +4,8 @@ import sys
 
 import pytest
 
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools/lab'))
 import hyprland_permission as permission
 import lab

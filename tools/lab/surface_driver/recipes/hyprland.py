@@ -419,10 +419,13 @@ def menus_and_themes(ctx):
             with m._tray(ctx) as menu:
                 for label in ('Capture region', 'Other captures', 'Settings'):
                     menu.find(label)
+                lines = menu._lines()[1]
+                area = (*(min(line['rect'][i] for line in lines) for i in (0, 1)), *(max(line['rect'][i] + line['rect'][i + 2] for line in lines) for i in (0, 1)))
                 m._save(ctx, 'tray-' + slug, ctx.target.capture_image(0))
                 # Omarchy's menu takes no Escape: a click beside it closes it.
                 ctx.click_drawn(300, 700, 0, lambda image: True)
-                ctx.wait(lambda: not any('Settings' in line['text'] for line in menu._lines()[1]), 'the tray menu closed', interval=.5)
+                ctx.wait(lambda: not any('Capture delay' in line['text'] for line in tray._ocr(ctx, ctx.target.capture_image(0).crop(area).convert('RGB'), 4)),
+                         'the tray menu closed', interval=.5)
             time.sleep(1)
             known = {n['id'] for n in ctx.notifications() if isinstance(n.get('id'), int)}
             operation = m._started(ctx, lambda: ctx.target.key(qcodes(KEYS['desktop'])))
