@@ -5795,6 +5795,257 @@ void testSidebars() {
   testChatBars(12, {11, 3, 14, 16, 16, 14, 12, 8, 6});
 }
 
+// #3037: after a fast drag of the scrollbar Firefox shows the page with its
+// top or its bottom still blank, and the whole page 25 to 80 ms later. The person scrolls,
+// so nothing says how far the page went.
+void testHalfDrawnFrames() {
+  using namespace putgd::record;
+  struct Shown {
+    int64_t at;
+    Buf frame;
+  };
+  struct Desktop : RunFrames, RunClock, RunInjector, SessionCanvas {
+    MemoryCanvas canvas{800};
+    std::vector<Shown> shown;
+    size_t next = 0;
+    int64_t time = 0, doneAt = 0;
+    std::atomic<bool> stop{false}, discard{false};
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool scroll(int) override { return true; }
+    bool movePointer(int, int) override { return true; }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      const int64_t until = time + ms;
+      const bool comes = next < shown.size() && shown[next].at <= until;
+      time = comes ? std::max(time, shown[next].at) : until;
+      if (time >= doneAt) stop = true;
+      if (!comes) return {};
+      const Shown& s = shown[next++];
+      return RunFrame{s.frame.view(), s.at};
+    }
+    void clear() override { canvas = MemoryCanvas(800); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  constexpr int H = 600;
+  Buf page = makePage(800, 3000);
+  // The page at y, with so many rows at the top still blank (less than 0: at the bottom).
+  const auto at = [&](int y, int blank = 0) {
+    Buf f = cropFrame(page, y, H);
+    fillRect(f, 0, blank < 0 ? H + blank : 0, f.w, blank < 0 ? H : blank, 255, 255, 255);
+    return f;
+  };
+  // Whether the image is the page from the highest place shown to the lowest,
+  // and how many frames were held back.
+  struct Outcome {
+    bool exact = false;
+    int held = 0;
+    long long rows = 0;
+    SessionEnd end = SessionEnd::Finished;
+    long long byUser = 0, byPutgd = 0;
+  };
+  SessionOptions opts;
+  const auto capture = [&](std::vector<Shown> shown, int first, int highest, int lowest, int64_t doneAt, int64_t autoAt = -1) {
+    Desktop desktop;
+    desktop.shown = std::move(shown);
+    desktop.doneAt = doneAt;
+    Outcome out;
+    opts.onFrame = [&](const TrackResult& r, const TrackerHint&, int64_t) { out.held += r.reason == SkipReason::HalfDrawn; };
+    if (autoAt >= 0) opts.request = [&] { const bool on = desktop.time >= autoAt; return std::pair<unsigned, bool>(on, on); };
+    ScrollSession session(desktop, desktop, desktop, desktop, opts);
+    out.end = session.run(desktop.stop, desktop.discard);
+    out.byUser = session.stats().movedByUser;
+    out.byPutgd = session.stats().movedByPutgd;
+    const long long top = desktop.canvas.top(), bottom = desktop.canvas.bottom();
+    out.rows = bottom - top;
+    if (top != highest - first || bottom != lowest + H - first) return out;
+    const auto image = desktop.canvas.image(top, bottom);
+    out.exact = std::memcmp(image.data(), &page.px[size_t(highest) * size_t(page.w) * 4], image.size()) == 0;
+    return out;
+  };
+
+  {
+    // One to three such frames, then the whole page.
+    std::vector<Shown> shown{{0, at(1000)}, {500, at(1120, 80)}, {545, at(1120)}};
+    Outcome o = capture(shown, 1000, 1000, 1120, 1000);
+    check("a half-drawn frame is not in the image", o.exact && o.held == 1);
+    shown = {{0, at(1000)}, {500, at(740, 300)}, {525, at(740, 200)}, {550, at(740, 200)}, {575, at(740)}};
+    o = capture(shown, 1000, 740, 1000, 1000);
+    check("nor are three in a row", o.exact && o.held == 3);
+    // The same place again, and only something else in the view has changed.
+    shown = {{0, at(1000)}, {500, at(740, 300)}, {525, at(740, 300)}, {550, at(740)}};
+    fillRect(shown[2].frame, 300, 450, 340, 470, 200, 30, 30);
+    o = capture(shown, 1000, 740, 1000, 1000);
+    check("nor two that differ elsewhere", o.exact && o.held == 2);
+    // Below a header that stays, 72 rows high: its own rows are not blank ones.
+    shown.clear();
+    for (int y = 1000, n = 0; n < 10; y += 40, ++n) shown.push_back({n * 16, at(y)});
+    shown.push_back({500, at(1200, 200)});
+    shown.push_back({545, at(1200)});
+    for (Shown& s : shown) {
+      fillRect(s.frame, 0, 0, s.frame.w, 72, 41, 64, 99);
+      fillNoise(s.frame, 40, 20, 400, 50, 1);
+    }
+    o = capture(shown, 1000, 1000, 1360, 1000);
+    check("nor one below a header", o.held == 1 && o.rows == 960);
+    for (const int blank : {-80, -300}) {
+      shown = {{0, at(1000)}, {500, at(1120, blank)}, {545, at(1120)}};
+      o = capture(shown, 1000, 1000, 1120, 1000);
+      check("nor one with its bottom blank", o.exact && o.held == 1);
+      shown = {{0, at(1000)}, {500, at(740, blank)}, {545, at(740)}};
+      o = capture(shown, 1000, 740, 1000, 1000);
+      check("nor above the last place", o.exact && o.held == 1);
+    }
+    // With a view between them in which nothing is drawn yet.
+    shown = {{0, at(1000)}, {500, at(740, 300)}, {525, at(740, H)}, {550, at(740)}};
+    o = capture(shown, 1000, 740, 1000, 1000);
+    check("nor before a view without anything drawn", o.exact && o.held == 2);
+    // Nor when the page went on to where nothing says how far it is.
+    shown = {{0, at(1000)}, {500, at(740, 300)}, {527, at(2300)}};
+    o = capture(shown, 1000, 1000, 1000, 1000);
+    check("nor one the page left for good", o.exact && o.held == 1);
+  }
+  const Buf plain = page;
+  {
+    // The page has a gap as high as the part still blank, or begins with one.
+    fillRect(page, 0, 1300, page.w, 1380, 255, 255, 255);
+    check("a gap of the page is not the blank part",
+          capture({{0, at(1000)}, {500, at(880, 80)}, {545, at(880)}}, 1000, 880, 1000, 1000).exact);
+    page = plain;
+    fillRect(page, 0, 1000, page.w, 1080, 255, 255, 255);
+    check("nor is the page's own margin",
+          capture({{0, at(1000)}, {500, at(1120, 144)}, {525, at(1120, 120)}, {550, at(1120)}}, 1000, 1000, 1120, 1000).exact);
+    page = plain;
+    fillRect(page, 0, 970, page.w, 1000, 255, 255, 255);
+    const Outcome o = capture({{0, at(970)}, {500, at(1070, 90)}, {545, at(1070)}}, 970, 970, 1070, 1000);
+    check("a blank part is not the margin the last frame had there", o.exact && o.held == 1);
+    page = plain;
+    // The part that is drawn begins below the space between two paragraphs, and the next frame begins in it.
+    fillRect(page, 0, 984, page.w, 1000, 255, 255, 255);
+    check("nor the space the next frame begins with",
+          capture({{0, at(1000)}, {500, at(750, 234)}, {533, at(990)}}, 1000, 990, 1000, 1000).exact);
+    page = plain;
+  }
+  // The page really is blank there.
+  fillRect(page, 0, 700, page.w, 1000, 255, 255, 255);
+  {
+    const std::vector<Shown> jumped{{0, at(1000)}, {500, at(740)}};
+    check("a blank part jumped to is in the image", capture(jumped, 1000, 740, 1000, 1000).exact);
+    check("also when Done comes at once", capture(jumped, 1000, 740, 1000, 510).exact);
+    // The page rests there and goes back: a desktop that sends only changes, and one that sends every frame.
+    std::vector<Shown> back = jumped;
+    back.push_back({1400, at(1000)});
+    check("also when the page rested there", capture(back, 1000, 740, 1000, 2000).exact);
+    back = jumped;
+    for (int n = 1; n < 28; ++n) back.push_back({500 + n * 33, at(740)});
+    back.push_back({1400, at(1000)});
+    check("the same with every frame sent", capture(back, 1000, 740, 1000, 2000).exact);
+    // Below a header the next view may have nothing else in it.
+    const Buf gap = page;
+    fillRect(page, 0, 300, page.w, 1000, 255, 255, 255);
+    std::vector<Shown> under{{0, at(1000)}, {500, at(860)}, {516, at(380)}};
+    page = gap;
+    for (Shown& s : under) {
+      fillRect(s.frame, 0, 0, s.frame.w, 72, 41, 64, 99);
+      fillNoise(s.frame, 40, 20, 400, 50, 1);
+    }
+    check("a header alone drops nothing", capture(under, 1000, 860, 1000, 1000).rows == 740);
+    // The second jump has only the first one's rows in common with the page before it.
+    const std::vector<Shown> fast{{0, at(1200)}, {500, at(850)}, {516, at(560)}};
+    const Outcome o = capture(fast, 1200, 560, 1200, 2000);
+    check("a blank part passed quickly loses no rows", o.exact && o.held == 1);
+    // The page turns round at once: the next frame shows only where the blank part begins.
+    const Outcome turned = capture({{0, at(1000)}, {500, at(850)}, {516, at(960)}, {533, at(1100)}}, 1000, 850, 1100, 2000);
+    check("nor does one left again at once", turned.exact && turned.held == 1);
+  }
+  {
+    // The person rests there, then drags on: that a blank part was real says nothing about the next.
+    const Outcome o = capture({{0, at(1000)}, {500, at(850)}, {1100, at(1300, 200)}, {1130, at(1300)}}, 1000, 850, 1300, 2000);
+    check("after a rest the next blank part waits too", o.exact && o.held == 2);
+    // Nor does it wait again and again where it can't be placed.
+    std::vector<Shown> far{{0, at(1000)}};
+    for (int n = 0; n < 12; ++n) far.push_back({500 + n * 33, at(2300, 200)});
+    check("a blank part waits once", capture(far, 1000, 1000, 1000, 1000).held == 4);
+    // Without a word from the caller that time went by.
+    MemoryCanvas canvas(800);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(at(1000).view(), {}, 0);
+    tracker.addFrame(at(740).view(), {}, 500);
+    tracker.addFrame(at(1000).view(), {}, 650);
+    tracker.finish();
+    // Auto-scroll turns the wheel itself and waits for the page.
+    MemoryCanvas other(800);
+    ScrollTracker driven(other);
+    TrackerHint hint;
+    hint.driven = true;
+    driven.addFrame(at(1000).view(), hint, 0);
+    check("auto-scroll's frames never wait", driven.addFrame(at(740).view(), hint, 500).status == TrackStatus::Placed);
+    check("a late next frame does not drop it", canvas.top() == -260 && tracker.takeWaited().has_value());
+  }
+  {
+    // Forgotten is a capture in which nothing moved.
+    opts.idleLimitMs = 5000;
+    Outcome o = capture({{0, at(1000)}, {4950, at(740)}}, 1000, 740, 1000, 9000);
+    check("a frame that waits is movement", o.exact && o.end == SessionEnd::Finished && o.byUser == 1);
+    opts = {};
+    // Auto-scroll starts while it waits: the movement was the person's.
+    o = capture({{0, at(1000)}, {500, at(740)}}, 1000, 740, 1000, 600, 520);
+    check("not auto-scroll's", o.byUser == 1 && o.byPutgd == 0);
+    opts = {};
+  }
+  for (int step : {-12, -40, -90, 12, 40, 90}) {
+    const int first = step < 0 ? 1000 : 600, last = first + 500 / std::abs(step) * step;
+    std::vector<Shown> shown;
+    for (int y = first, n = 0; y != last + step; y += step, ++n) shown.push_back({n * 16, at(y)});
+    const Outcome o = capture(shown, first, std::min(first, last), std::max(first, last), 3000);
+    check("a blank part scrolled through is in the image", o.exact);
+    // Going down, the frame before has shown it. Going up, only 64 rows at once
+    // are new, and the second frame shows that they move with the page.
+    check("without waiting", o.held == (step == -90));
+  }
+  // Whatever waits, a page that really is blank in places comes out as if no frame ever waited.
+  const auto same = [&](const char* name, const std::vector<int>& path, int ms) {
+    std::vector<Shown> shown;
+    for (const int y : path) shown.push_back({int64_t(shown.size()) * ms, at(y)});
+    const auto [low, high] = std::minmax_element(path.begin(), path.end());
+    opts.tracker.halfDrawnRows = 1 << 20;
+    const Outcome without = capture(shown, path[0], *low, *high, 3000);
+    opts = {};
+    const Outcome with = capture(shown, path[0], *low, *high, 3000);
+    check(name, without.exact && with.exact && !without.held && with.held);
+  };
+  page = plain;
+  fillRect(page, 0, 680, page.w, 1010, 255, 255, 255);
+  same("fast up into a blank part", {1240, 940, 680, 500}, 16);
+  same("fast down into one", {100, 330, 560, 760, 1000}, 16);
+  page = plain;
+  fillRect(page, 0, 400, page.w, 1000, 255, 255, 255);
+  same("up into a blank part as high as the view", {1000, 900, 800, 640, 500}, 16);
+  page = plain;
+  for (int y = 1000; y < 1600; y += 40)
+    for (int row = 0; row < 40; ++row) std::memcpy(&page.px[size_t(y + row) * size_t(page.w) * 4], &page.px[size_t(1000 + row) * size_t(page.w) * 4], size_t(page.w) * 4);
+  // The page went on in the dropped frame too: two steps, not one.
+  check("a dropped frame's step is not forgotten",
+        capture({{0, at(1270)}, {16, at(1180)}, {32, at(1090)}, {48, at(1000, 100)}, {64, at(910)}}, 1270, 1090, 1270, 3000).exact);
+  fillRect(page, 0, 700, page.w, 1000, 255, 255, 255);
+  same("at a steady pace over equal rows", {1270, 1180, 1090, 1000, 910}, 16);
+  // Every frame sent, also when nothing changed: the page rests, or goes on.
+  same("and rests there", {1270, 1180, 1090, 1000, 910, 910, 910, 910, 910, 910, 910, 910}, 16);
+  std::vector<Shown> twice;
+  for (const int y : {1270, 1180, 1090, 1000, 910, 910, 820, 730, 640, 550, 460, 370}) twice.push_back({int64_t(twice.size()) * 16, at(y)});
+  check("the same view twice drops nothing", capture(twice, 1270, 370, 1270, 3000).exact);
+  // White rows elsewhere say nothing about a blank part beside a very light grey.
+  page = plain;
+  fillRect(page, 0, 600, page.w, 720, 255, 255, 255);
+  fillRect(page, 0, 1000, page.w, 1060, 246, 248, 250);
+  check("a light grey is not blank",
+        capture({{0, at(550)}, {500, at(800, 200)}, {530, at(800)}}, 550, 550, 800, 1000).exact);
+  check("nor is it for the next frame",
+        capture({{0, at(1000)}, {500, at(800, 200)}, {530, at(580)}}, 1000, 580, 1000, 1000).exact);
+}
+
 void testLoss() {
   testInvalidInputsAndHeightCap();
   testSmallMark();
@@ -5809,6 +6060,7 @@ void testLoss() {
   testLostRepeatedPicture(440);  // Entirely inside the saved image.
   testLostRepeatedPicture(780);  // A second moving frame would extend it.
   testFollowingRepeatedPictureReversal();
+  testHalfDrawnFrames();
 }
 
 void testSnapping() {

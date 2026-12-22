@@ -58,6 +58,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -181,6 +182,11 @@ struct TrackerOptions {
   // (the replay tool, tests) count frames only.
   int lostAfterSkips = 2;
   int lostAfterMs = 60;
+  // A frame of a person's scrolling that begins or ends with this many blank
+  // rows nothing has shown before waits for the next one, for this long at
+  // most (SkipReason::HalfDrawn). Frames without a time never wait.
+  int halfDrawnRows = 64;
+  int halfDrawnMs = 100;
 };
 
 // The image is written to a canvas the caller owns: page rows, 0 the first
@@ -233,6 +239,8 @@ struct TrackerHint {
   // exact whole-notch snaps can use this separately from the timing hint.
   int notchPixels = 0;
   int sentNotches = 0;
+  // The driver turns the wheel, also where it doesn't know how far the page goes.
+  bool driven = false;
 };
 
 // A rectangle of the frame in frame pixels: x, y its top left corner. Empty
@@ -258,6 +266,8 @@ enum class SkipReason {
   NoMatch,     // no offset explains the frame (it moved too far, or is another page)
   Ambiguous,   // the content repeats and the expected offset cannot decide
   Contradicted,// the offset found against the last frame disagrees with the image
+  HalfDrawn,   // the frame begins or ends with blank rows nothing has shown before: the browser may
+               // still be drawing it, so it waits for the next one (TrackerOptions::halfDrawnMs)
 };
 const char* toString(SkipReason);
 
@@ -335,8 +345,15 @@ class ScrollTracker {
   // lostAfterSkips frames whose lostAfterMs are up is Lost now. A stream
   // that sends only damage may send nothing more for a while, and a capture
   // that ends sends nothing more at all (LLONG_MAX): such a run is never left
-  // Following (Sol on #2071).
+  // Following (Sol on #2071). A frame that waited long enough for another
+  // (SkipReason::HalfDrawn) is placed.
   void expire(long long nowMs);
+  // Places the frame that waits for another, if there is one, now.
+  void placeWaiting(long long atMs);
+  // What became of a frame that had waited, once: it is placed before the next
+  // one where that shows that the page really is blank there, by expire, by
+  // placeWaiting or by finish. A frame that is dropped says nothing.
+  std::optional<TrackResult> takeWaited() { return std::exchange(waited_, {}); }
   // The driver takes back what its hints said since the last placed frame:
   // a step that ended without moving the page. The sum of hints starts again,
   // as after a frame proved still.
@@ -720,6 +737,37 @@ class ScrollTracker {
   long long frameAt_ = -1, settledAt_ = -1;
   // The skip run lasted long enough to be Lost (lostAfterSkips, lostAfterMs).
   bool skipRunLost() const;
+  TrackResult place(const FrameView&, TrackerHint, long long atMs, bool mayWait);
+  // The blank rows a frame begins or ends with (without a header or footer that
+  // stays), their colour, and the drawn row next to them.
+  struct Blank {
+    int rows = 0, edge = 0;
+    uint16_t cell = 0;
+    uint32_t sample = 0;
+  };
+  bool blankRow(const Signature&, int y, const Blank&) const;
+  bool rowStays(const Signature&, const Signature&, int y) const;  // side margins aside
+  Blank blankAt(const Signature& cur, const Signature& ref, bool bottom) const;
+  // Another view's rows that look like those next to a frame's blank part: how
+  // many blank rows they have beside them there (the most, where they repeat).
+  struct BlankSeen {
+    int rows = 0;
+    bool cut = false;       // blank up to the view's end
+    bool sameRow = false;   // they also stand where the frame has them
+  };
+  BlankSeen blankSeen(const Signature& view, const Signature& of, const Blank&, bool bottom) const;
+  bool looksHalfDrawn(const Signature& cur);
+  bool showsWaitingBlank(const Signature& cur) const;
+  // SkipReason::HalfDrawn: the pixels of the frame that waits for the next one
+  // (empty: none), its blank parts at the top and at the bottom, the last such
+  // frame's signatures, whether it was placed in the end, and when the first
+  // of those in a row came (-1: none).
+  std::vector<uint8_t> waiting_;
+  Blank waitingBlank_[2];
+  std::unique_ptr<Signature> waitingSig_;
+  bool waitingOffered_ = false;
+  long long waitingSince_ = -1;
+  std::optional<TrackResult> waited_;
   // The pinned mask, per block: steps it stayed, steps it moved, pinned.
   std::vector<uint8_t> stayed_, wandering_, pinned_, closed_, stillNow_;
   // Page position span [min, max] seen while wandering_ > 0, so an in-page
