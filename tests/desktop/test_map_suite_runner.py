@@ -125,7 +125,7 @@ class Batch(unittest.TestCase):
             def __exit__(self, *_): pass
 
         with contextlib.ExitStack() as stack:
-            for name, value in dict(attempt=attempt, Lock=Desktop, published=lambda *_: (None, COMMIT), programs=lambda *_: None,
+            for name, value in dict(attempt=attempt, Lock=Desktop, published=lambda *_: (None, COMMIT), programs=lambda *_: (None, {}),
                                     tidy_desktop=lambda *_: None, parked=lambda name, *_: name in parked).items():
                 stack.enter_context(mock.patch.object(suite, name, value))
             stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext()))

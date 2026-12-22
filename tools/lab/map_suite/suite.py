@@ -151,7 +151,8 @@ def asset_name(package):
 
 
 def check_installed(package):
-    """The desktop runs the installed package, so its programs must be the published ones, byte for byte."""
+    """The desktop runs the installed package, so its programs must be the published ones, byte for byte.
+    Returns the unpacked copy."""
     unpacked = package.with_name('files')
     if not unpacked.exists():
         fresh = package.with_name('files.' + uuid.uuid4().hex[:8])
@@ -163,15 +164,16 @@ def check_installed(package):
         installed = Path('/usr/bin') / path.name
         if not installed.is_file() or nightly.digest(installed) != nightly.digest(path):
             raise CouldntRun('install %s first: the put.gd on this machine is not that build' % package.name)
+    return unpacked
 
 
 def programs(tag, asset, package):
-    """A PATH folder with this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
+    """(PATH folder, program hashes): this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
     folder = BASE / 'builds' / tag / (asset + '.bin')
     folder.mkdir(exist_ok=True)
     shims = {}
     if asset != APPIMAGE:
-        check_installed(package)
+        image = check_installed(package)
     else:
         image = folder / 'image/squashfs-root'
         if not image.exists():
@@ -200,7 +202,7 @@ def programs(tag, asset, package):
     for name, body in shims.items():
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)
-    return folder
+    return folder, {'/usr/bin/' + path.name: nightly.digest(path) for path in sorted(image.glob('usr/bin/putgd*'))}
 
 
 # ------------------------------------------------------------------ which recipes
@@ -498,9 +500,10 @@ def execute(run):
     package, commit = published(plan['tag'], plan['asset'])
     if commit != plan['commit']:
         raise CouldntRun('the release now names another commit')
-    tools = programs(plan['tag'], plan['asset'], package)
+    tools, binaries = programs(plan['tag'], plan['asset'], package)
     # Its own folder: the driver treats this path as private, and refuses evidence stored under it.
     (run.folder / 'host').mkdir(exist_ok=True)
+    nightly.save(run.folder / 'host/package.json', {'installedBinarySha256': binaries})   # whose windows are put.gd's
     nightly.save(run.folder / 'host.json', {
         'name': plan['host'], 'run': str(run.folder / 'host'), 'transport': 'local', 'user': desktop_lock.USER,
         'host': desktop_lock.HOSTS[plan['host']][0], 'vnc_port': VNC_PORTS.get(plan['host'], 5900),
