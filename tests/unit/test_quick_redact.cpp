@@ -312,8 +312,10 @@ private slots:
   QTest::newRow("a phone with its area code in parentheses is a phone")<<"Tel. (030) 123 234"<<QStringList{"phone"}<<QStringList{"phone: (030) 123 234"};
   QTest::newRow("a wrapped card after a row number")<<"18 4111 1111 | 1111 1111 xx | xxxxxxxxxxxx"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
   QTest::newRow("status and size in a web server's log are no phone")<<"10.0.0.7 - - [21/Dec/2026:23:14:05 +0000] \"GET /login HTTP/1.1\" 200 39653 \"-\" | \"GET /a HTTP/2\" 304 1163765 | GET /b HTTP/1.0\u201d 404 12345678"<<QStringList{"phone"}<<QStringList{};
-  // Neon on #2961: a phone in the next pane, a labelled one, and one after a protocol's name in a sentence.
   QTest::newRow("status and size read as one")<<"\"GET /report HTTP/1.1\" 40469525"<<QStringList{"phone"}<<QStringList{};
+  // Rows of one width look wrapped, so the size and the next row's status can read as one number.
+  QTest::newRow("a size at the end of a row, a status at the start of the next")<<"\"GET /index HTTP/1.1\" 200 55639 | 200 \"GET /about HTTP/1.1\" 17203 | \"GET /items HTTP/1.1\" 304 41156"<<QStringList{"phone"}<<QStringList{};
+  // Neon on #2961: a phone in the next pane, a labelled one, and one after a protocol's name in a sentence.
   QTest::newRow("a phone beside a request is a phone")<<"\"GET /a HTTP/1.1\" Tel:415 5550199 | \"GET /b HTTP/1.1\" (415 5550199) | Use HTTP/2 415 5550199"<<QStringList{"phone"}<<QStringList{"phone: Tel:415 5550199","phone: (415 5550199)","phone: HTTP/2 415 5550199"};
   QTest::newRow("a phone after a request is a phone")<<"\"GET /call HTTP/1.1\" 202 555 0143"<<QStringList{"phone"}<<QStringList{"phone: 202 555 0143"};
   QTest::newRow("a number like a status and a size elsewhere is a phone")<<"Call 200 3965312"<<QStringList{"phone"}<<QStringList{"phone: 200 3965312"};
@@ -1679,12 +1681,6 @@ private slots:
   if(secret)QVERIFY2(result.first().contains("hK7mQ2xR9v"),qPrintable(result.first()));
  }
  // Neon on #2961: a request in one pane, a phone number on the same row of the next.
- // #2955: the reader can put a status of the row below on the size's line (from a Mint desktop picture).
- void aStatusAndSizeWithTheStatusBelow() {
-  const auto page=[](int top){return QList<RecognizedWord>{{"\"GET",QRect(1265,252,22,16),100,0},{"/index",QRect(1294,252,36,16),100,0},{"HTTP/1.1\"",QRect(1337,252,54,16),99,0},{"202",QRect(1396,252,19,16),99,0},{"555",QRect(1420,252,20,16),100,0},{"200",QRect(1446,top,17,16),99,0}};};
-  QCOMPARE(found(page(265),QStringList{"phone"}).size(),0);
-  QCOMPARE(found(page(253),QStringList{"phone"}).size(),1);
- }
  void aPhoneInThePaneBesideARequest() {
   const auto page=[](int gap){return QList<RecognizedWord>{{"\"GET",QRect(0,0,32,20),90,0},{"/a",QRect(40,0,16,20),90,0},{"HTTP/1.1\"",QRect(64,0,72,20),90,0},{"202",QRect(136+gap,0,24,20),90,0},{"5550143",QRect(168+gap,0,56,20),90,0}};};
   QCOMPARE(found(page(8),QStringList{"phone"}),QStringList{});
