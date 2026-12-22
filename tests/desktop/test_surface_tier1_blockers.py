@@ -210,6 +210,31 @@ class PlasmaProperties(unittest.TestCase):
             with self.assertRaises(RecipeBlocked):keyring.isolated_service(scope)
             scope.restart.assert_not_called()
 
+    def physical_keyring(self, before, after):
+        """A lab machine's own GNOME keyring; its collection list is BEFORE, then AFTER at cleanup."""
+        scope=self.keyring_scope(None)
+        scope.ctx.placement='native';scope.ctx.destination='local';scope.ctx.profile={'guest':None}
+        owner=dict(owner=':1.7',pid=99,provider='gnome-keyring-d') if before is not None else dict(owner=None,pid=None,provider=None)
+        lists=iter([before,before,after])
+        def reply(code):
+            if code==keyring.OWNER:return dict(owner)
+            return next(lists) if "'/org/freedesktop/secrets'" in code and ':1.7' in code else [':1.100']
+        scope.json.side_effect=reply
+        return scope
+
+    def test_a_lab_machine_keyring_is_never_used_and_must_come_out_unchanged(self):
+        for after,changed in ((['login'],False),(['login','putgd fixture'],True)):
+            scope=self.physical_keyring(['login'],after)
+            self.assertEqual(keyring.isolated_service(scope)['bus_name'],':1.100')
+            self.assertEqual(scope.restart.call_args.args[0]['SECRET_SERVICE_BUS_NAME'],':1.100')
+            check=next(c.args[1] for c in scope.defer.call_args_list if c.args[0]=='preserved desktop Secret Service')
+            if changed:
+                with self.assertRaises(RecipeBlocked):check()
+            else:check()
+        scope=self.physical_keyring(None,None)
+        with self.assertRaises(RecipeBlocked):keyring.isolated_service(scope)
+        scope.launch.assert_not_called()
+
     def test_unowned_service_keeps_existing_non_aurora_fixture_behaviour(self):
         scope=self.keyring_scope(dict(owner=None,pid=None,provider=None),
                                  dict(owner=':1.100',pid=100,provider='gnome-keyring-d'))

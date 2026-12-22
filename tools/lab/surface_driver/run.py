@@ -30,7 +30,7 @@ import time
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0,str(ROOT))
-from tools.lab.surface_driver.api import REGISTRY, ReceiptRow, RecipeBlocked, RecipeFailed, PACKAGES, PLACEMENTS, DESTINATIONS, HOSTS
+from tools.lab.surface_driver.api import REGISTRY, DriverFailed, ReceiptRow, RecipeBlocked, RecipeFailed, PACKAGES, PLACEMENTS, DESTINATIONS, HOSTS
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.critical import armed, critical, entry
 from tools.lab.surface_driver.profiles import load_profile
@@ -334,8 +334,9 @@ def discover(pattern, recipe_dir=None):
         if path.name != '__init__.py':
             importlib.import_module('tools.lab.surface_driver.recipes.'+path.stem)
     patterns = [p for p in pattern.split(',') if p]
-    selected = [r for r in REGISTRY if any(fnmatch.fnmatchcase(r.name,p) or fnmatch.fnmatchcase(r.name.split('.')[0],p)
-                   or any(fnmatch.fnmatchcase(i,p) for i in r.interactions) for p in patterns)]
+    names = {r.name for r in REGISTRY}  # A recipe's full name means that one, even where it is also an interaction id.
+    selected = [r for r in REGISTRY if r.name in patterns or any(p not in names and (fnmatch.fnmatchcase(r.name,p) or fnmatch.fnmatchcase(r.name.split('.')[0],p)
+                   or any(fnmatch.fnmatchcase(i,p) for i in r.interactions)) for p in patterns)]
     if not selected:
         raise RecipeBlocked('no recipes match '+pattern)
     return selected
@@ -400,7 +401,7 @@ def run_recipes(context, recipes, environment, out, campaign, coverage):
     termination=[]
     def terminate(signum, _frame):
         termination.append(signum)
-        raise RecipeFailed('runner interrupted by '+signal.Signals(signum).name)
+        raise DriverFailed('runner interrupted by '+signal.Signals(signum).name)
     previous={sig:signal.signal(sig,terminate) for sig in (signal.SIGTERM,signal.SIGHUP)}
     try:
         # Armed (critical.py): a termination due as fixture cleanup starts waits for it.
@@ -449,6 +450,13 @@ def _cleanup_fixtures(context, previous, failed):
     return errors,None
 
 
+def failure_cause(error):
+    """'outcome' only when the recipe saw the app do the wrong thing; a fault of the driver is 'driver'."""
+    seen = (isinstance(error, RecipeFailed) and not isinstance(error, DriverFailed)
+            and not getattr(error, 'in_setup', False))
+    return 'outcome' if seen else 'driver'
+
+
 def _run_recipes(context, recipes, environment, out, campaign, coverage, termination):
     export_coverage = Path(coverage)
     coverage = Path(out)/'coverage.json'
@@ -467,17 +475,17 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
             for identity in recipe.interactions:
                 rows.append(ReceiptRow(identity,environment['desktop'],environment['package'],'blocked',None,
                     receipt_name,814,shell_block,environment['host'],environment['placement'],environment.get('guest'),
-                    environment['destination'],False,None,[],recipe.name,environment['build'],stamp()))
+                    environment['destination'],False,None,[],recipe.name,environment['build'],stamp(),'shell',shell_block))
             write_receipts(out,environment,rows,campaign,coverage)
             print(json.dumps({'recipe':recipe.name,'functional':'blocked','shell':'crashed'}),flush=True)
             continue
         context.begin(recipe)
         for note in getattr(getattr(context, 'target', None), 'clipboard_report', {}).get('reviews', []):
             context.review(note)
-        functional, issue, failure = 'passed',None,None
+        functional, issue, failure, cause, proved = 'passed',None,None,None,None
         interrupted = False
         def deadline(_signum,_frame):
-            raise RecipeFailed('recipe deadline exceeded: '+recipe.name)
+            raise DriverFailed('recipe deadline exceeded: '+recipe.name)
         previous = signal.signal(signal.SIGALRM,deadline)
         signal.setitimer(signal.ITIMER_REAL,recipe.timeout)
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -491,10 +499,11 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
                 for need in recipe.needs:
                     context.fixture(need)
                 recipe.function(context)
+            proved='; '.join(getattr(context,'proved',()))   # before the cleanup's own waits
         except RecipeBlocked as error:
-            functional,issue,failure='blocked',error.issue,context.evidence.redactor.exception(error)
+            functional,issue,failure,cause='blocked',error.issue,context.evidence.redactor.exception(error),'blocked'
         except BaseException as error:
-            functional='failed'
+            functional,cause='failed',failure_cause(error)
             # Driver exceptions may contain command payloads. Only declared
             # RecipeFailed messages are safe to put in coverage by default.
             failure=context.evidence.redactor.exception(error)
@@ -551,7 +560,9 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
             # The shell died while this recipe ran: its own verdict is not evidence either.
             if failure != shell_block:
                 failure = shell_block + '; recipe result on the crashed desktop: ' + functional + (' (' + failure + ')' if failure else '')
-            functional, issue = 'blocked', 814
+            functional, issue, cause = 'blocked', 814, 'shell'
+        if functional!='passed':
+            cause = cause or 'cleanup'
         if failure:
             context.note(failure)
         if recipe.desktop_drawn and context.frames:
@@ -563,7 +574,8 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
             rows.append(ReceiptRow(identity,environment['desktop'],environment['package'],functional,visual,
                 receipt_name,issue,'; '.join(context.notes) or None,environment['host'],environment['placement'],
                 environment.get('guest'),environment['destination'],bool(context.reviews),'; '.join(context.reviews) or None,
-                frames,recipe.name,environment['build'],stamp()))
+                frames,recipe.name,environment['build'],stamp(),cause,failure,
+                proved if functional=='passed' and proved else None))
         write_receipts(out,environment,rows,campaign,coverage,evidence=context.evidence)
         print(json.dumps({'recipe':recipe.name,'functional':functional,'visual':visual,'review':bool(context.reviews)}),flush=True)
         if interrupted or termination:
@@ -703,6 +715,7 @@ def parser():
     p.add_argument('--campaign',default='surface-driver')
     p.add_argument('--coverage',type=Path)
     p.add_argument('--profiles',type=Path)
+    p.add_argument('--red',action='store_true',help="break the real thing where each recipe calls ctx.break_here(); it must then fail")
     return p
 
 
@@ -742,6 +755,8 @@ def main(argv=None):
     try:
         profile=load_profile(args.desktop,args.profiles)
         recipes=discover(args.recipes);validate_recipes(recipes)
+        if args.red and (unbreakable := [r.name for r in recipes if not r.red]):
+            raise RecipeBlocked('no red= function, so a red run proves nothing: '+', '.join(unbreakable))
         target=Target(run=run,host_profile=args.host_profile,bin_dir=args.bin_dir,session_root=args.session_root,
                       app_executable='putgd-launcher' if args.package=='appimage' else 'putgd', placement=args.placement)
         # Only the boat native-head proof invokes this CLI. Owned guests do
@@ -764,6 +779,8 @@ def main(argv=None):
         if isinstance(clipboard_report, dict):
             environment['clipboard_preservation'] = clipboard_report
         context=DriverContext(target,environment,profile,args.catalog,args.out)
+        if args.red:
+            context.red=environment['red_run']=True
         evidence=context.evidence
         snapshot=context.call('ui.snapshot')
         observed=snapshot.get('build',{})

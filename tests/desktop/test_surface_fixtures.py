@@ -18,9 +18,9 @@ from urllib.request import Request, urlopen
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import GuestUnreachable, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.fixtures import FixtureManager
-from tools.lab.surface_driver.fixtures.base import Scope
+from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
 from tools.lab.surface_driver.fixtures import privileges
 from tools.lab.surface_driver.fixtures.profile import seeded_config
 from tools.lab.surface_driver.fixtures.s3_server import Server
@@ -267,6 +267,30 @@ class Loopback(unittest.TestCase):
         raw=json.dumps(self.server.events)
         self.assertNotIn('Authorization',raw);self.assertNotIn('synthetic never retain',raw)
         self.assertNotIn('synthetic.png',raw)
+
+
+class PhysicalDesktopTests(unittest.TestCase):
+    """A lab machine's own desktop: admitted only by its live lock, and nothing is thrown away."""
+    def context(self, *, lock=('m74','unit'), heartbeat=lambda **kwargs:None, **values):
+        target=SimpleNamespace(root='/tmp/sd-unit',physical=object(),_lock=lock,heartbeat=heartbeat)
+        return SimpleNamespace(**{'placement':'native','destination':'local','profile':{'guest':None},'target':target,**values})
+
+    def test_the_lock_is_asked_at_each_call_and_live_destinations_stay_refused(self):
+        asked=[]
+        require_owned_session(self.context(heartbeat=lambda **kwargs:asked.append(kwargs)),'fixture')
+        self.assertEqual(asked,[{'force':True}])
+        def lost(**kwargs):raise RecipeBlocked('physical desktop lock is no longer held by this session')
+        for refused in (self.context(lock=None),self.context(heartbeat=lost),self.context(destination='s3'),
+                        self.context(placement='guest')):
+            with self.assertRaises(RecipeBlocked):require_owned_session(refused,'fixture')
+
+    def test_a_guest_only_finalizer_that_cannot_reach_the_machine_stays_an_error(self):
+        def unreachable():raise GuestUnreachable('ssh gone')
+        for placement,local in (('native',[]),('guest',['helper: GuestUnreachable'])):
+            scope=Scope(self.context(placement=placement,_deadline=0,profile={'guest':'unit'}))
+            scope.defer('helper',unreachable,guest_only=True)
+            self.assertEqual(scope.close(),['helper: GuestUnreachable'])
+            self.assertEqual(scope.guest_local_errors,local)
 
 
 if __name__=='__main__':unittest.main()
