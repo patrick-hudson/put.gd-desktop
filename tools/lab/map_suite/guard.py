@@ -372,9 +372,9 @@ def refusal(seen, disk, ram, timeout, guest):
     return (
         nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'])
         or ('another session is timing something here (quiet lease)' if seen['quiet'] else None)
-        or (f'{seen["jobs"]} jobs run here already and {slots} is the limit'
+        or (f'jobs running here: {seen["jobs"]}, the limit is {slots}'
             + (' while another session has the desktop' if seen['desktop'] else '') if seen['jobs'] >= slots else None)
-        or (f'{seen["guests"]} virtual machines run here already and {places} is the limit' if guest and seen['guests'] >= places else None)
+        or (f'virtual machines running here: {seen["guests"]}, the limit is {places}' if guest and seen['guests'] >= places else None)
         or (f'the load is {seen["load"]:.1f} on {seen["cpus"]} CPUs' if seen['load'] >= seen['cpus'] else None)
         or (None if seen['disk_usable'] else 'the output folder is in memory, or its disk is out of file slots')
         or room(seen['disk_free'], seen['promised'][0] + disk, disk_floor, 'too little disk')

@@ -56,8 +56,8 @@ class Start(unittest.TestCase):
     def test_each_limit_refuses_with_its_own_reason(self):
         for text, needs in {
             'too little disk': dict(disk=9.5), 'too little memory': dict(ram=9.5),
-            '4 jobs': dict(jobs=4), '2 jobs': dict(jobs=2, desktop='someone'),
-            '1 virtual': dict(guests=1), '2 virtual': dict(guests=2, host='nixos66'),
+            'running here: 4, the limit is 4': dict(jobs=4), 'running here: 2, the limit is 2': dict(jobs=2, desktop='someone'),
+            'machines running here: 1, the limit is 1': dict(guests=1), 'machines running here: 2, the limit is 2': dict(guests=2, host='nixos66'),
             'load': dict(load=4.0), 'quiet lease': dict(quiet=True), 'in memory': dict(disk_usable=False),
             'nightly': dict(nightly_running=True),
         }.items():
@@ -185,8 +185,8 @@ class Cleanup(unittest.TestCase):
             except guard.CouldntRun as error:
                 print(error, flush=True)
         ''') for _ in range(2)]
-        said = sorted(process.communicate(timeout=30)[0].strip() for process in both)
-        self.assertEqual(said, ['1 virtual machines run here already and 1 is the limit', 'started'])
+        said = [process.communicate(timeout=30)[0].strip() for process in both]
+        self.assertCountEqual(said, ['virtual machines running here: 1, the limit is 1', 'started'])
 
 
 if __name__ == '__main__':
