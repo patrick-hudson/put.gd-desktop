@@ -104,23 +104,20 @@ def _nodes(ctx, name, role=None):
 def _rows_drawn(ctx, name, rows):
     """The rows that say NAME on the screen. Waybar's menu library names a row once: when put.gd
     renames it, the drawn text changes and the accessible name does not."""
-    plain = lambda text: re.sub(r'[\W_]+', '', text).lower()
-    wanted = plain(name)
+    if not rows:
+        return []
+    plain = lambda text: re.sub(r'[\s.…]+', '', text).lower()
     from PIL import ImageOps
-    screen = ctx.target.capture_image(0).convert('L') if rows else None
-    menus = {}   # a submenu stands beside its menu: read together, their rows run into one line
-    for n in rows:
-        menus.setdefault((n['rect'][0], n['rect'][2]), []).append(n)
-    found = []
-    for (left, width), menu in menus.items():
-        top, bottom = min(n['rect'][1] for n in menu), max(n['rect'][1] + n['rect'][3] for n in menu)
-        for x, y, w, h in (n['rect'] for n in menu):   # a disabled row is pale grey: give each row its full contrast
-            screen.paste(ImageOps.autocontrast(screen.crop((x + 4, y + 3, x + w - 4, y + h - 3))), (x + 4, y + 3))
-        said = [line for line in _ocr(ctx, screen.crop((left, top, left + width, bottom)))
-                if (plain(line['text']).startswith(wanted) if name.endswith('*') else plain(line['text']) == wanted)]
-        middles = [top + line['rect'][1] + line['rect'][3] / 2 for line in said]
-        found += [dict(n, drawn=name) for n in menu if any(n['rect'][1] <= y < n['rect'][1] + n['rect'][3] for y in middles)]
-    return found
+    left, top = (min(n['rect'][i] for n in rows) for i in (0, 1))
+    right, bottom = (max(n['rect'][i] + n['rect'][i + 2] for n in rows) for i in (0, 1))
+    screen = ctx.target.capture_image(0).convert('L')
+    for x, y, w, h in (n['rect'] for n in rows):   # a disabled row is pale grey: give each row its full contrast
+        screen.paste(ImageOps.autocontrast(screen.crop((x + 4, y + 3, x + w - 4, y + h - 3))), (x + 4, y + 3))
+    lines = _ocr(ctx, screen.crop((left, top, right, bottom)))
+    wanted = plain(name.rstrip('*'))
+    said = [line for line in lines if (plain(line['text']).startswith(wanted) if name.endswith('*') else plain(line['text']) == wanted)]
+    middles = [top + line['rect'][1] + line['rect'][3] / 2 for line in said]
+    return [dict(n, drawn=name) for n in rows if any(n['rect'][1] <= y < n['rect'][1] + n['rect'][3] for y in middles)]
 
 
 def _node(ctx, name, role=None):
@@ -1014,6 +1011,30 @@ for _id, _label, _target in (
     globals()[_id.replace('.', '_').replace('-', '_')] = _navigation(_id, _label, _target)
 
 
+def _row_read(ctx, name, submenu=False):
+    """The row that says NAME in the open menu, or in the SUBMENU beside it. Where the desktop keeps the
+    old name of a renamed row, every row is read off the screen by itself, the pale grey ones too."""
+    policy = _profile(ctx).get('menu', {})
+    if not policy.get('names_can_be_old'):
+        return _node(ctx, name, 'menu item')
+    from PIL import ImageOps
+    plain = lambda text: re.sub(r'[\W_]+', '', text).lower()
+    column = lambda n: (n['rect'][0], n['rect'][2])
+    def find():
+        rows = [n for n in ctx.accessible({'application': _profile(ctx)['icon']['application']})
+                if n.get('role') in policy['roles'] and n.get('name') and n.get('showing', True) and n['rect'][2] > 0 and n['rect'][3] > 0]
+        menu = {column(n) for n in rows if n['name'] == 'Open put.gd'}
+        rows = [n for n in rows if menu and (column(n) in menu) is not submenu]
+        screen = ctx.target.capture_image(0).convert('L') if rows else None
+        for node in rows:
+            x, y, w, h = node['rect']
+            line = ImageOps.autocontrast(screen.crop((x + 4, y + 2, x + w - 4, y + h - 2)))
+            said = plain(''.join(read['text'] for read in _ocr(ctx, ImageOps.expand(line, 10, 255), 7)))
+            if said.startswith(plain(name)) if name.endswith('*') else said == plain(name):
+                return dict(node, drawn=name)
+    return ctx.wait(find, 'visible desktop node: ' + name, timeout=30)
+
+
 @recipe('tray.menu-output-submenu', desktop_drawn=True, red=_menu_gone)
 def output_submenu(ctx):
     """The submenu names the default, when editing and recording save, the actions that go elsewhere in one row, and Change output…"""
@@ -1024,13 +1045,14 @@ def output_submenu(ctx):
         _menu_frame(ctx, 'before')
         try:
             _press(ctx, _output_title(ctx), 'menu item')
+            _menu_frame(ctx, 'opened', 'output')
             ctx.break_here()
             for index, row in enumerate(('Default: Local only', OUTPUT_ROWS[1], 'Capture window · Capture desktop: Uploads right away*')):
-                node = _node(ctx, row, 'menu item')
+                node = _row_read(ctx, row, submenu=True)
                 if 'enabled' not in node:
                     ctx.blocked('AT-SPI needs the enabled state to prove informational output rows are disabled', 670)
                 ctx.expect(node.get('enabled') is False, 'output row is informational: %d' % index)
-            _node(ctx, 'Change output…', 'menu item')
+            _row_read(ctx, 'Change output…', submenu=True)
             _menu_frame(ctx, 'after', 'output')
         finally:
             _dismiss_menu(ctx, depth=2)
@@ -1890,7 +1912,7 @@ def uploading(ctx):
     _menu(ctx)
     try:
         _node(ctx, 'Cancel upload', 'menu item')
-        _node(ctx, 'Uploading 1 file*', 'menu item')
+        _row_read(ctx, 'Uploading 1 file*')
         _menu_frame(ctx, 'after', 'uploading')
         ctx.review('Compare native panel progress glyph and status row against the uploading catalog')
     finally:
