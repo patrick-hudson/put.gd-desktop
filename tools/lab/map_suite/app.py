@@ -97,7 +97,7 @@ def refresh(g):
     else:
         output = manager(g, "sudo -n dnf --color=never --refresh repoquery --latest-limit=1 --qf '%{version}\\n' --repo='putgd-*' putgd",
                          'reading the package repositories', 180)
-        offered = (output.strip().splitlines() or [''])[-1]
+        offered = (re.findall(r'^\d[\w.~]*$', output, re.M) or [''])[-1]   # between dnf's own messages
     return offered
 
 
