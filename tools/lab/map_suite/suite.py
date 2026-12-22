@@ -623,8 +623,12 @@ class Run:
         return cls(folder)
 
     def left(self):
-        done = {r['recipe'] for r in self.results}
-        return [r for r in self.plan['recipes'] if r['name'] not in done]
+        """What still has to run. A check marked `prove` that passed runs once more with the thing broken on purpose,
+        before any other one starts."""
+        done = {(r['recipe'], r.get('red', False)): r['result'] for r in self.results}
+        return ([dict(r, red=True) for r in self.plan['recipes']
+                 if r.get('prove') and done.get((r['name'], False)) == PASSED and (r['name'], True) not in done]
+                + [r for r in self.plan['recipes'] if (r['name'], False) not in done])
 
     def add(self, result):
         self.results.append(result)
@@ -666,7 +670,7 @@ class Run:
 
 def finished(recipe, result, reason, **more):
     return dict(recipe=recipe['name'], interactions=recipe['interactions'], checks=recipe['checks'], result=result,
-                reason=reason, at=utc(), **more)
+                reason=reason, at=utc(), **({'red': True} if recipe.get('red') else {}), **more)
 
 
 def enter_job(stack, run, recipe, lock, **needs):
@@ -735,8 +739,8 @@ def this_desktop(run, package, wait):
 
 def attempt(run, recipe, place, job):
     """Run one recipe in its own process and private session; always returns a result."""
-    plan, name = run.plan, recipe['name']
-    out = run.folder / 'recipes' / (name + ('-red' if plan['red'] else ''))
+    plan, name, red = run.plan, recipe['name'], recipe.get('red') or run.plan['red']
+    out = run.folder / 'recipes' / (name + ('-red' if red else ''))
     out.parent.mkdir(exist_ok=True)
     if out.exists():   # a run killed in the middle of this recipe
         out.rename(out.with_name(out.name + '.' + uuid.uuid4().hex[:6]))
@@ -750,7 +754,7 @@ def attempt(run, recipe, place, job):
                        '--build', plan['commit'], '--out', str(out),
                        '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
             with open(str(out) + '.log', 'ab') as log:
-                job.run(command + (['--red'] if plan['red'] else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
+                job.run(command + (['--red'] if red else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
                         stderr=log, env=environment)
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
@@ -786,12 +790,13 @@ def execute(run, wait=0, most=None, minutes=None, in_a_row=2):
         if not plan['parked']:
             left = [r for r in left if not parked(r['name'], plan['desktop'], plan['mode'])]
         for number, recipe in enumerate(left, 1):
-            if minutes and time.monotonic() - began >= minutes * 60:
-                print('the turn is over with %d recipes left' % (len(left) - number + 1), flush=True)
-                return 75
-            if most and number > most:
-                print('stopped after %d, as asked; %d left' % (most, len(left) - most), flush=True)
-                return 75
+            if not (recipe.get('red') and previous):   # a pass and its failure run back to back
+                if minutes and time.monotonic() - began >= minutes * 60:
+                    print('the turn is over with %d recipes left' % (len(left) - number + 1), flush=True)
+                    return 75
+                if most and number > most:
+                    print('stopped after %d, as asked; %d left' % (most, len(left) - most), flush=True)
+                    return 75
             result, problem = None, place.lost
             try:
                 if not problem:
@@ -805,7 +810,10 @@ def execute(run, wait=0, most=None, minutes=None, in_a_row=2):
                 print('stopped with %d recipes left: %s' % (len(left) - number + 1, problem), flush=True)
                 return 75
             run.add(result)
-            print('%3d/%d %-11s %4ds %s%s' % (number, len(left), result['result'], result['seconds'], recipe['name'],
+            if recipe.get('prove') and not recipe.get('red') and result['result'] == PASSED:
+                left.insert(number, dict(recipe, red=True))
+            print('%3d/%d %-11s %4ds %s%s%s' % (number, len(left), result['result'], result['seconds'], recipe['name'],
+                                              ', broken on purpose' if recipe.get('red') else '',
                                               ': ' + result['reason'] if result['reason'] else ''), flush=True)
             if in_a_row > 2:
                 if streak(run) >= in_a_row:
@@ -843,7 +851,7 @@ def plan_run(args):
     return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='guest' if guest else 'physical', host=guard.machine(),
                 package=kind, asset=name, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
                 parked=args.parked, started=utc(), recipes=[dict(name=r.name, interactions=r.interactions, checks=r.checks,
-                                             timeout=r.timeout) for r in recipes])
+                                             timeout=r.timeout, breaks=bool(r.red)) for r in recipes])
 
 
 def at_least_two(text):
