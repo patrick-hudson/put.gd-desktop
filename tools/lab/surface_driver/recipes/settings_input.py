@@ -45,7 +45,7 @@ while stack and visited < 6000:
             rows.append({'pid': pid, 'name': name, 'role': role, 'rect': rect,
                          'viewport': viewport,
                          'enabled': node.getState().contains(pyatspi.STATE_ENABLED),
-                         'checked': node.getState().contains(pyatspi.STATE_CHECKED),
+                         'expanded': node.getState().contains(pyatspi.STATE_EXPANDED),
                          'focused': node.getState().contains(pyatspi.STATE_FOCUSED)})
         if depth < 30:
             stack.extend((child, depth + 1, viewport) for child in node if child is not None)
@@ -166,7 +166,7 @@ def native_viewport(ctx, control, geometry, attempt):
             classes = {c.get('class') for c in candidates}
             roles = {'QPushButton': 'push button', 'QLineEdit': 'text',
                      'QSpinBox': 'spin button', 'QComboBox': 'combo box',
-                     'QToolButton': 'check box'}
+                     'QToolButton': 'push button'}
             if len(classes) == 1 and next(iter(classes)) in roles:
                 query['role'] = roles[next(iter(classes))]
     rows = ctx.accessible(query)
@@ -338,10 +338,10 @@ def collapse(ctx, control):
         return
     query = ctx.profile['settings']['live_controls'][control]
     owner = observe(ctx, live_geometry(ctx), foreground=True)
-    def checked():
+    def expanded():
         rows = controls(ctx, query, owner['pid'])
         ctx.expect(len(rows) == 1, 'one owned Settings disclosure: ' + control)
-        return rows[0]['checked']
-    if checked():
+        return rows[0]['expanded']
+    if expanded():
         click(ctx, control)
-        ctx.wait(lambda: not checked(), 'Settings disclosure collapses: ' + control)
+        ctx.wait(lambda: not expanded(), 'Settings disclosure collapses: ' + control)
