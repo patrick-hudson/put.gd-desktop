@@ -8,9 +8,9 @@
 Run it on a builder. It starts one disposable virtual machine from an image that is already there,
 under guard.py, remembers its clean state, and goes back to that state before each check, so no check
 sees what another one did. The machine is retired at the end. Where the images and their keys are is
-private to the builder: the nightly run's own configuration, and ~/work/map-suite/guests.json for the
-desktops it does not name (same fields; without a bootstrapKey the run makes a key of its own, see
-login.py). RUN/run.json and RUN/results.json are what results.py reads.
+private to the builder, in ~/work/map-suite/guests.json: desktop, profile, golden, knownHosts and, if the
+image has one of its own, bootstrapKey. Without it the run makes a key, see login.py. RUN/run.json and
+RUN/results.json are what results.py reads.
 """
 import argparse
 import contextlib
@@ -141,8 +141,7 @@ sudo -n apt-get -o Debug::NoLocking=1 -o Dir::Etc::sourcelist=/dev/null -o Dir::
  -o "APT::Update::Pre-Invoke::=sh $f/do > $f/out 2>&1; echo \\$? > $f/code; chmod 644 $f/out $f/code; true" update >/dev/null 2>&1
 cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f"; exit "$code"''' % script, timeout, check=False)
         else:
-            code, output = self.ssh("printf '%%s\\n' %s | sudo -S -p '' sh -c %s" % (LAB_PASSWORD, shlex.quote(script)),
-                                    timeout, check=False)
+            code, output = self.ssh('sudo -n sh -c ' + shlex.quote(script), timeout, check=False)
         if check and code:
             raise CouldntRun('a step as root failed: ' + (output.strip().splitlines() or ['no message'])[-1])
         return output if check else (code, output)
@@ -285,17 +284,9 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
 
 def rows():
     """desktop -> where its image and key are on this builder."""
-    found = {}
-    places = [BASE / 'guests.json', Path.home() / '.config/putgd-nightly/config.json']
-    for place in places:
-        if place.exists():
-            document = json.loads(place.read_text())
-            listed = document if isinstance(document, list) else [r for b in (document['builders'].values() if isinstance(
-                document['builders'], dict) else document['builders']) for r in b['rows']]
-            for row in listed:
-                if row.get('golden') and Path(row['golden']).exists():
-                    found.setdefault(row['desktop'], row)
-    return found
+    place = BASE / 'guests.json'
+    listed = json.loads(place.read_text()) if place.exists() else []
+    return {row['desktop']: row for row in listed if row.get('golden') and Path(row['golden']).exists()}
 
 
 def launch(row, run, out, job):
