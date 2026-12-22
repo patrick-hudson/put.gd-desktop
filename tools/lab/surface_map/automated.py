@@ -22,6 +22,8 @@ A run writes one coverage file, coverage/DATE-NAME.json:
   must be failed. It proves that the check can fail and is not shown as a result.
 - `scale` is the display scale in percent, given when it is not 100: a check at 125% is another
   result than the same check at 100%.
+- `source` is the version of our own code that made the result: its `commit`, whether something was `changed` on top
+  of it, and `files`, a checksum of the code as it was used. The page doesn't get it.
 - `recipe`, `issue` and, on a red row, `sentence` are optional. `desktop` and `package` may be
   left out only by a check that has none, such as the one on the update servers.
 
@@ -54,7 +56,8 @@ RESULTS = ('passed', 'failed', 'couldnt-run')
 PLACEMENTS = ('guest', 'physical')
 STATES = ('automated', 'script', 'recipe', 'lab', 'manual')
 FIELDS = {'key': str, 'interactions': list, 'recipe': str, 'desktop': str, 'package': str, 'placement': str, 'result': str,
-          'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int, 'code': str}
+          'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int, 'code': str,
+          'source': dict}
 TIME = '%Y-%m-%dT%H:%M:%SZ'
 
 
@@ -115,6 +118,10 @@ def malformed(row):
         found.append('scale must be a percentage above 100, such as 125')
     if not re.fullmatch(r'tools/lab/[a-z0-9_/]+\.py@[0-9a-f]{40}', row.get('code', 'tools/lab/x.py@' + '0' * 40)):
         found.append('code must be the file of the check and its git blob')
+    source = row.get('source', dict(commit='0' * 40, changed=False, files='0' * 64))
+    if (set(source) != {'commit', 'changed', 'files'} or type(source['changed']) is not bool
+            or not re.fullmatch(r'[0-9a-f]{40} [0-9a-f]{64}', '%s %s' % (source['commit'], source['files']))):
+        found.append('source must be a commit, whether something was changed, and a checksum')
     private = sorted({m.group(0) for m in PRIVATE.finditer(row.get('sentence', ''))})
     if private:
         found.append('private text: ' + ', '.join(private))
@@ -176,7 +183,7 @@ def load(paths, model, recorded=()):
     rows = [{**row, 'interactions': required[row['key']]}
             if 'interactions' not in row and row.get('key') in required and {'desktop', 'package'} <= set(row) else row
             for row in join(rows, together)]
-    return sorted(rows, key=lambda r: r['at'])
+    return sorted(({k: v for k, v in row.items() if k != 'source'} for row in rows), key=lambda r: r['at'])
 
 
 def join(rows, together):

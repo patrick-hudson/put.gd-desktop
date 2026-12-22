@@ -23,6 +23,7 @@ from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED  # n
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
 from tools.lab.surface_driver.run import failure_cause, result_sentence  # noqa: E402
+from tools.lab.surface_map import automated  # noqa: E402
 
 COMMIT = 'b1a45d2eb0b22da9b4b5c2067f5098c54309cdd2'
 
@@ -153,6 +154,15 @@ class Published(unittest.TestCase):
         code = 'tools/lab/surface_driver/recipes/keyring.py@' + 'a' * 40
         self.assertEqual([r.get('code') for r in self.write({'recipe': 'a.one', 'code': code}, {'recipe': 'a.two'})], [code, None])
 
+    def test_a_result_says_which_code_made_it_without_naming_its_changed_files(self):
+        made_by = dict(commit='a' * 40, changed=['tools/lab/x.py'], files='b' * 64)
+        row, copy = self.write({'recipe': 'a.one', 'source': made_by}, {'recipe': 'a.two', 'source': dict(files='b' * 64)})
+        self.assertEqual((row['source'], 'source' in copy), (dict(made_by, changed=True), False))
+        self.assertEqual(automated.malformed(row), [])
+        for wrong in (dict(commit='a' * 40), dict(made_by, changed=['x']), dict(made_by, changed=True, commit='a' * 9)):
+            self.assertTrue(automated.malformed(dict(row, source=wrong)))
+        self.assertNotIn('source', automated.load([], automated.read('model.json'), [row])[0])
+
     def test_private_text_costs_one_result_and_not_the_file(self):
         rows, refused = [dict(recipe='a.one'), dict(recipe='a.two', reason='seen', interactions=['x@example.invalid'])], []
         self.assertEqual([r['recipe'] for r in self.write(*rows, refused=refused)], ['a.one'])
@@ -243,6 +253,7 @@ class Batch(unittest.TestCase):
         done = suite.attempt(self.run_, dict(name='editor.undo', interactions=['editor.undo'], checks=[], timeout=1), place, None)
         self.assertEqual((done['result'], done['reason']), (COULDNT_RUN, 'no room'))
         self.assertRegex(done['code'], r'^tools/lab/surface_driver/recipes/editor\.py@[0-9a-f]{40}$')
+        self.assertRegex(done['source']['files'], '^[0-9a-f]{64}$')
         # A run may be resumed by code that no longer has the recipe; the others still get their turn.
         done = suite.attempt(self.run_, dict(name='gone.away', interactions=[], checks=['x.y'], timeout=1), place, None)
         self.assertEqual((done['result'], 'code' in done), (COULDNT_RUN, False))
