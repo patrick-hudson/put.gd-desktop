@@ -29,7 +29,8 @@
         "menu",
         "check menu item",
         "radio menu item"
-      ]
+      ],
+      "names_can_be_old": true
     }
   },
   "notifications": {

@@ -94,7 +94,25 @@ def _nodes(ctx, name, role=None):
              and n.get('showing', True) and on_screen(n)]
     if menu_policy.get('enabled_from_parent'):
         nodes = [_menu_parent_state(ctx, n) for n in nodes]
+    if not nodes and menu_policy.get('names_can_be_old'):
+        nodes = _rows_drawn(ctx, name, [n for n in ctx.accessible({'application': query['application']})
+                                        if n.get('role') in roles and n.get('name') and n.get('showing', True) and on_screen(n)])
     return nodes
+
+
+def _rows_drawn(ctx, name, rows):
+    """The rows that say NAME on the screen. Waybar's menu library names a row once: when put.gd
+    renames it, the drawn text changes and the accessible name does not."""
+    if not rows:
+        return []
+    plain = lambda text: re.sub(r'[\s.…]+', '', text).lower()
+    left, top = (min(n['rect'][i] for n in rows) for i in (0, 1))
+    right, bottom = (max(n['rect'][i] + n['rect'][i + 2] for n in rows) for i in (0, 1))
+    lines = _ocr(ctx, ctx.target.capture_image(0).crop((left, top, right, bottom)))
+    wanted = plain(name.rstrip('*'))
+    said = [line for line in lines if (plain(line['text']).startswith(wanted) if name.endswith('*') else plain(line['text']) == wanted)]
+    middles = [top + line['rect'][1] + line['rect'][3] / 2 for line in said]
+    return [dict(n, drawn=name) for n in rows if any(n['rect'][1] <= y < n['rect'][1] + n['rect'][3] for y in middles)]
 
 
 def _node(ctx, name, role=None):
@@ -143,7 +161,9 @@ def _press(ctx, name, role=None, button='left'):
     node = _node(ctx, name, role)
     ctx.expect(node.get('enabled', True), 'desktop control is enabled: ' + name)
     # Preserve shell/application ownership through the independent hit-test.
-    query = {'name': name, 'role': node['role']}
+    query = {'name': node['name'] if node.get('drawn') else name, 'role': node['role']}
+    if node.get('drawn'):
+        query['within'] = node['rect']
     if node.get('pid'):
         query['pid'] = node['pid']
     elif node.get('application'):
@@ -1465,13 +1485,20 @@ def tooltip(ctx):
     rows = ctx.tray()
     ctx.expect(len(rows) == 1, 'one owned status notifier')
     ctx.note('SNI tooltip=' + json.dumps(rows[0]['tooltip']))
+    ctx.break_here()
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        # Waybar's tooltip has no accessible node: read it under the bar, around the icon.
+        x = ctx.accessible(_profile(ctx)['icon'])[0]['rect'][0]
+        box = (max(0, x - 200), 30, x + 300, 130)
+        ctx.wait(lambda: any(rows[0]['tooltip']['title'] in line['text'] for line in _ocr(ctx, ctx.target.capture_image(0).crop(box))),
+                 'the tooltip is drawn at the icon', timeout=6)
+        _frame(ctx, 'after')
+        return
     policy = {'role': 'tool tip', 'application': _profile(ctx)['icon']['application'],
               'visible': True, 'showing': True}
     try:
         ctx.wait(lambda: ctx.accessible(policy), 'drawn shell tooltip', timeout=5)
     except RecipeFailed:
-        if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
-            raise   # Waybar's tooltip is in the accessibility tree whenever it is drawn
         ctx.blocked('SNI tooltip metadata is available, but the drawn tooltip is absent from shell accessibility', 670)
     _frame(ctx, 'after')
 
@@ -1533,7 +1560,8 @@ def uploading(ctx):
     _menu(ctx)
     try:
         _node(ctx, 'Cancel upload', 'menu item')
-        status = ctx.accessible({'name': 'Uploading*', 'application': _profile(ctx)['icon']['application']})
+        status = (ctx.accessible({'name': 'Uploading*', 'application': _profile(ctx)['icon']['application']})
+                  or _nodes(ctx, 'Uploading 1 file*', 'menu item'))
         ctx.expect(bool(status), 'native upload status row is exposed')
         _menu_frame(ctx, 'after', 'uploading')
         ctx.review('Compare native panel progress glyph and status row against the uploading catalog')
