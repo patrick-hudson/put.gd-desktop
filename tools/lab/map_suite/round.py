@@ -14,8 +14,8 @@ whether a check may start.
 
 On a new nightly the checks that failed or could not run come first, then those that never ran, then the
 oldest. What does not fit in --hours is left for the next round, which starts with the next nightly or a day
-later. While somebody else has a desktop, its machine waits for as long as --hours lasts and then goes on; the
-other machines do not wait for it. A machine that is off or broken is skipped, with the reason. After two such
+later. While somebody else has a desktop, its machine waits, at most until --hours are over, and goes on once
+the desktop is free; the other machines do not wait for it. A machine that is off or broken is skipped, with the reason. After two such
 rounds in a row it is switched off until somebody runs `on`; a desktop that was only in use does not count.
 
 Nothing starts from 11:45Z until the Tier 1 service on d69 has ended that day, nor while it runs at any
@@ -198,6 +198,9 @@ class Worker:
     def used(self):
         return self.kept['seconds'] + time.monotonic() - self.began
 
+    def over(self):
+        return self.used() > self.job['hours'] * 3600
+
     def plan(self):
         """The run of this round: the one that was broken off, or a new one."""
         suite, job = self.suite, self.job
@@ -235,12 +238,12 @@ class Worker:
 
     def wait(self):
         """Wait until the desktop is free and the machine has room; the reason if the time runs out first."""
-        until, told = self.job['wait'] is not None and time.monotonic() + self.job['wait'] * 60, None
+        until, told = None if self.job['wait'] is None else self.used() + self.job['wait'] * 60, None
         while (why := self.blocked()) and not self.stopped.is_set():
             if why != told:
                 print('waiting: ' + why, flush=True)
                 told = why
-            if until and time.monotonic() > until or self.used() > self.job['hours'] * 3600:
+            if self.over() or until is not None and self.used() > until:
                 return why
             self.stopped.wait(20)
         return None
@@ -279,12 +282,12 @@ class Worker:
         """(outcome, reason): finished, time, gave-up or skipped; or interrupted, which the next `run` carries on."""
         run, idle = self.plan(), 0
         while run.left():
-            if self.kept['turns'] and not self.stopped.is_set():
+            if self.kept['turns'] and not self.over():
                 self.stopped.wait(GAP)
-            why = None if self.stopped.is_set() else self.wait()
+            why = None if self.stopped.is_set() or self.over() else self.wait()
             if self.stopped.is_set():
                 return 'interrupted', self.why
-            if self.used() > self.job['hours'] * 3600:
+            if self.over():
                 return 'time', 'its %g hours are over' % self.job['hours'] + (', and at the end ' + why if why else '')
             if why:
                 return 'skipped', why
