@@ -101,6 +101,37 @@ def test_only_the_test_of_a_promise_notices_a_break(tmp_path, monkeypatch):
         assert attempt(tmp_path / str(number), run, spoil, broken=True)['result'] == result
 
 
+@pytest.mark.parametrize('trouble, result, missed', [(None, FAILED, ['one', 'two']), ('installed', COULDNT_RUN, ['one']), ('silent', COULDNT_RUN, ['one'])])
+def test_a_failure_with_several_obstacles_counts_only_what_it_broke(tmp_path, monkeypatch, trouble, result, missed):
+    """At the second obstacle put.gd itself goes wrong before anything was broken there: that is no deliberate miss."""
+    def says_nothing(g):
+        g.shown = ''
+
+    def pressed(g):
+        second = g.obstacle == 'two' and trouble
+        g.file = 'new' if second == 'installed' else 'old'
+        g.shown = '' if second == 'silent' else 'the reason is told'
+        return dict(error=dict(message='the reason is told'), restartRequired=False)
+
+    def run(g):
+        g.silent, g.file = {}, 'old'
+        for g.obstacle in ('one', 'two'):
+            updates.refused(g, g.obstacle, g.obstacle, 'code', 'reason', None)
+        g.all_noticed('Settings gave no reason')
+    ticks = iter(range(0, 10000, 10))
+    for name, new in dict(says_nothing=says_nothing, pressed=pressed, image=lambda g: (g.file,), updates_page=lambda g: None, checksums=lambda g: {'x.deb': 'new'},
+                          backups=lambda g: ['put.gd.AppImage'], time=argparse.Namespace(monotonic=lambda: next(ticks), sleep=lambda _: None)).items():
+        monkeypatch.setattr(updates, name, new)
+    g = FakeGuest(tmp_path)
+    g.read = lambda name: g.shown
+    g.artifact = lambda: Path('x.deb')
+    g.ask = lambda command, **_: [] if command == 'requests' else dict(code='code', message='the reason is told')
+    check = argparse.Namespace(name='update.refusals', run=run, red=says_nothing, needs=None, timeout=5, interactions=[], checks=['update.refusals'], code='x@1')
+    done = guest.every_break(g, check)
+    assert done['result'] == result, done['reason']
+    assert [m['shown_by'].rpartition(' ')[2] for m in proof.read(tmp_path / done['evidence'])['missed']] == missed
+
+
 @pytest.mark.parametrize('error', [CouldntRun('no network'), lab.LabError('ssh failed'), OSError('gone'), KeyError('Exec')])
 def test_trouble_in_the_lab_is_never_a_failure_of_the_app(tmp_path, error):
     def run(g):

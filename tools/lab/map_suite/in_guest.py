@@ -5,6 +5,7 @@ put.gd is used the way its owner uses it: the default folders, the real desktop 
 profile. Standard library only, because the guest may have nothing else. Exit status 3 with
 {"error": ...} means this script could not look or act; it never decides whether put.gd is right.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -295,7 +296,16 @@ def october(program, rows):
                 return SOCKET.exists() and call('settings.get')
             except (OSError, ValueError, CannotLook):
                 return None
-        return wait(answers, 'the old put.gd answering', 60)
+        try:
+            return wait(answers, 'the old put.gd answering', 60)
+        except CannotLook:      # whether that was this system or put.gd: what both say, into the run's log, before the answer
+            for command in (['journalctl', '--user', '--no-pager', '-b', '-n', '80', '-u', 'map-old-*'], ['systemctl', '--user', '--no-pager', 'status', 'map-old-*'],
+                            ['ps', '-eo', 'pid,etimes,stat,wchan:20,args'], ['ls', '-laR', str(OLD_CONFIG), str(OLD_DATA), str(RUNTIME / 'putgd'), '/var/crash'],
+                            ['coredumpctl', '--no-pager', 'list'], ['uptime']):
+                with contextlib.suppress(OSError, subprocess.SubprocessError):
+                    done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=10)
+                    print('$', *command, '\n' + done.stdout[-12000:] + done.stderr[-500:])
+            raise
 
     def credentials():
         setup = call('setup.storeCredentials', dict(profileId=PROFILE, expectedRevision=call('settings.get')['metadata']['acceptedRevision'],
@@ -620,7 +630,7 @@ def says_gone(name, message):
 class Item:
     """Something a program shows, asked for by plain D-Bus calls to that program alone. libatspi asks every program on
     the desktop for all it has, and Cinnamon can crash on that (#814, #2999)."""
-    ENABLED, SENSITIVE, SHOWING = 8, 24, 25     # AtspiStateType
+    CHECKED, ENABLED, SENSITIVE, SHOWING = 4, 8, 24, 25     # AtspiStateType
     PUSH_BUTTON = 43     # AtspiRole
 
     def __init__(self, bus, owner, path='/org/a11y/atspi/accessible/root'):
@@ -780,8 +790,31 @@ def press(title, button):
     return {}
 
 
+def on_plasma():
+    return subprocess.run(['pgrep', '-u', str(os.getuid()), '-x', 'kwin_wayland'], capture_output=True, check=False).returncode == 0
+
+
+def kwin_witness(method, *arguments):
+    """The same answers from KWin's own list of windows: what a panel's own rows say it can not tell."""
+    sys.path.insert(0, str(WORK))
+    import probe
+    found = probe.kwin_windows()['windows']
+    screens = [w['frame'] for w in found if w['desktop']]
+    if not screens:
+        raise CannotLook('Plasma shows no desktop at the moment')
+    if method == 'Windows':
+        return dict(windows=[w for w in found if not w['desktop']], monitors=[dict(rect=screen) for screen in screens])
+    if method == 'Pick':
+        return dict(probe.kwin_pick((int(arguments[1]), int(arguments[2]))), shell_nodes=[])
+    ours = {p['pid'] for p in processes()}      # the selector: put.gd's own surface over a whole screen, which no window of it is
+    return next((w for w in found if w['pid'] in ours and w['surface_class'] == 'KWin::LayerShellV1Window' and not w['title']
+                 and w['frame'] in screens), None)
+
+
 def lab_witness(method, *arguments):
-    """What the lab's extension in GNOME's shell knows: no Wayland window knows where it is on the screen."""
+    """What the lab's extension in GNOME's shell knows, or KWin: no Wayland window knows where it is on the screen."""
+    if on_plasma():
+        return kwin_witness(method, *arguments)
     reply = subprocess.run(['busctl', '--user', '--json=short', '--timeout=5', 'call', 'org.gnome.Shell', '/org/putgd/LabWitness',
                             'org.putgd.LabWitness', method, *arguments], capture_output=True, text=True, check=False)
     if reply.returncode:
@@ -919,6 +952,42 @@ def spot_in(program, name, seconds=60):
     return dict(x=x, y=y, width=seen['monitors'][0]['rect'][2], height=seen['monitors'][0]['rect'][3])
 
 
+def updater_rows():
+    """What Ubuntu's Software Updater lists: every row's name, whether it is ticked, and its height on the screen.
+
+    SHOWN says that the window shows all of the row now: the list is unfolded and scrolled to it."""
+    opened = windows_of('update-manager')
+    seen = lab_witness('Windows')
+    placed = [w for w in seen['windows'] if w['title'] == 'Software Updater' and not w['minimized']]
+    if len(opened) != 1 or len(placed) != 1:
+        raise CannotLook('Software Updater has %d windows' % len(placed))
+    waiting, rows, view, showing = [opened[0]], [], None, False
+    while waiting:
+        item = waiting.pop(0)
+        try:
+            children, role = item.items(), item.role()
+            if role == 'table cell':
+                if len(children) == 3:
+                    _, top, _, height = children[0].box()
+                    rows.append(dict(name=children[2].name(), ticked=children[0].has(Item.CHECKED),
+                                     y=placed[0]['frame'][1] + top + height // 2, top=top, bottom=top + height))
+                continue
+            if role in ('table', 'tree table') and view is None:
+                view, showing = Item(item.bus, *item.property('Parent')).box(), item.has(Item.SHOWING)      # not when folded away
+        except Gone:
+            continue        # the list has changed meanwhile
+        waiting[:0] = children
+    if not rows or view is None:
+        raise CannotLook('Software Updater shows no list')
+    left, top, _, height = view
+    for row in rows:        # one that is scrolled away has no place; it says a number far below zero
+        row['shown'] = showing and max(0, top) <= row['top'] < row['bottom'] <= top + height
+    screen = seen['monitors'][0]['rect']
+    return dict(rows=rows, middle=placed[0]['frame'][1] + top + height // 2,
+                left=placed[0]['frame'][0] + left,
+                width=screen[2], height=screen[3])
+
+
 def packagekit(action):
     """PackageKit, the back end of the desktops' software programs: refresh, updates, update or install (putgd alone)."""
     import gi
@@ -978,7 +1047,7 @@ def freeze():
 
 
 def selecting():
-    """Whether GNOME's shell shows put.gd's own region selector and it has the mouse."""
+    """Whether the desktop shows put.gd's own region selector."""
     return bool(lab_witness('Selector', 's', '{}'))
 
 
@@ -1003,8 +1072,30 @@ def saved_picture():
     return str(files[-1])
 
 
+def plasma_spots():
+    """What Plasma's panel and its open menus say they show, each at its place on the screen: {words, x, y, width, height}."""
+    seen, found = lab_witness('Windows'), []
+    screen = seen['monitors'][0]['rect']
+    for window in windows_of('plasmashell'):
+        _, _, width, height = window.box()
+        # KWin alone knows where the panel is: its window of that size.
+        placed = [w['frame'] for w in seen['windows'] if w['wm_class'] == 'plasmashell' and not w['minimized'] and w['frame'][2:] == [width, height]]
+        if len(placed) == 1:
+            for item, _, words in parts(window):
+                try:
+                    if item.can('Component'):
+                        left, up, width, height = item.box()
+                        found.append(dict(words=words, x=placed[0][0] + left + width // 2, y=placed[0][1] + up + height // 2,
+                                          width=screen[2], height=screen[3]))
+                except Gone:
+                    pass        # a menu that closed meanwhile
+    return found
+
+
 def panel_spots():
-    """What GNOME's shell itself says is in its top bar, from right to left: {words, x, y, width, height}."""
+    """What the desktop itself says is in its panel: {words, x, y, width, height}."""
+    if on_plasma():
+        return plasma_spots()
     seen = lab_witness('Windows')
     screen, found = seen['monitors'][0]['rect'], {}
     for x in range(screen[2] - 4, 0, -6):
@@ -1016,7 +1107,9 @@ def panel_spots():
 
 
 def menu_spot(words, x):
-    """The row of the shell menu under X that says WORDS: {x, y, width, height}."""
+    """The row of the open menu at X that says WORDS: {x, y, width, height}."""
+    if on_plasma():
+        return wait(lambda: next((spot for spot in plasma_spots() if spot['words'] == words), None), 'the menu row %r' % words, 10)
     screen = lab_witness('Windows')['monitors'][0]['rect']
     for y in range(30, screen[3], 8):
         for left in (x, x - 60, x + 60):
@@ -1049,7 +1142,7 @@ def close_window(title, appears=0):
 
 
 COMMANDS = dict(upload=upload, newest=newest, clipboard=clipboard, remains=remains, freeze=freeze, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
-                menu_spot=menu_spot, spot=spot, spot_in=spot_in, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
+                menu_spot=menu_spot, spot=spot, spot_in=spot_in, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, updater_rows=updater_rows, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,
