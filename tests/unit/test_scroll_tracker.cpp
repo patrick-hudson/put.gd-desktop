@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "core/ScrollTracker.h"
@@ -4892,6 +4893,189 @@ void testRepeatPageAliases() {
   }
 }
 
+// Pages of numbered rows 40 rows tall, on two backgrounds in turn: a label,
+// the row's number as black and white bars, and cells of colours of its own.
+struct RowLayout {
+  int labelX, letter, letterRow, letterRows, dotRows;  // where the label starts, and its letters' size
+  int barX, barPitch, barWidth, bars, barGap;          // barGap: plain rows above and below a bar
+  int cellX, cells;
+};
+// The lab's page (tools/lab/surface_driver/fixtures/scroll_ruler.py). Its
+// labels' words come back every four rows, so any two parts of the page have
+// much in common a whole number of rows apart.
+constexpr RowLayout kLabRows{16, 8, 13, 14, 1, 208, 24, 24, 13, 0, 528, 1000};
+// The same page in a smaller font: a look-alike's repeats lie further below it.
+constexpr RowLayout kSmallLabRows{12, 8, 15, 10, 1, 208, 24, 24, 13, 0, 528, 1000};
+// The page of #2827: every label but its number is the same.
+constexpr RowLayout kSameWordRows{20, 8, 12, 16, 1, 360, 56, 52, 10, 3, 965, 19};
+
+Buf makeNumberedRows(const RowLayout& l, int w, int rows) {
+  constexpr int rowH = 40;
+  static const char* const words[] = {"saved picture", "numbered line", "plain sample", "test content"};
+  Buf page{w, rows * rowH, std::vector<uint8_t>(size_t(w) * size_t(rows * rowH) * 4, 255)};
+  for (int n = 0; n < rows; ++n) {
+    const bool lab = &l != &kSameWordRows;
+    char label[40];
+    std::snprintf(label, sizeof label, lab ? "Row %04d %s" : "Synthetic row %03d", n, words[n % 4]);
+    const int code = lab ? (n + 1) ^ ((n + 1) >> 1) : n, letters = int(std::strlen(label));
+    for (int y = 0; y < rowH; ++y) {
+      uint8_t* row = page.px.data() + size_t(n * rowH + y) * size_t(w) * 4;
+      for (int x = 0; x < w; ++x) {
+        int r = n % 2 ? 0xeb : 0xc2, g = 0xd4, b = 0xf7;
+        const int bar = (x - l.barX) / l.barPitch, cell = (x - l.cellX) / 16;
+        const int letter = (x - l.labelX) / l.letter, lx = (x - l.labelX) % l.letter, ly = y - l.letterRow;
+        if (x >= l.cellX && cell < l.cells) {
+          const double v = ((n * 571 + cell * 941 + n * cell * 47) % 997) / 997.0;
+          r = int(std::lround(v * 255));
+          g = int(std::lround((1 - v) * 255));
+          b = 79;
+        } else if (x >= l.barX && bar < l.bars && (x - l.barX) % l.barPitch < l.barWidth) {
+          if (y >= l.barGap && y < rowH - l.barGap) r = g = b = (code >> bar) & 1 ? 0 : 255;
+        } else if (x >= l.labelX && letter < letters && label[letter] != ' ' && lx < l.letter - 2 && ly >= 0 &&
+                   ly < l.letterRows) {
+          // A made-up letter, the same wherever it stands: lines of three dots.
+          uint32_t dots = (uint32_t(uint8_t(label[letter])) * uint32_t(l.letterRows) + uint32_t(ly / l.dotRows)) * 2654435761u;
+          dots = (dots ^ (dots >> 15)) * 2246822519u;
+          if ((dots >> (20 + lx / (l.letter / 3))) & 1u) r = g = b = 24;
+        }
+        row[4 * x + 0] = uint8_t(b);
+        row[4 * x + 1] = uint8_t(g);
+        row[4 * x + 2] = uint8_t(r);
+      }
+    }
+  }
+  return page;
+}
+
+// #2829: the scrollbar dragged far down a page of rows that look alike. The
+// new screen has nothing in common with the last one, so every place the pair
+// offers is a look-alike: it was joined 52 rows on (the page had moved by
+// 2,452), and the image went on from there without its middle.
+void testJumpToLookAlikeRows() {
+  struct Jump {
+    const char* name;
+    int w, h;
+    std::vector<int> before;  // where the page stood, one frame each
+    std::vector<int> jump;    // and where the scrollbar took it
+    int back;                 // a place the image holds
+  };
+  const std::vector<Jump> jumps = {
+      {"down to the page's end", 1000, 720, {0, 40, 120, 240, 400, 560, 700, 790, 828}, {3280, 2990, 2601, 3280}, 700},
+      {"from the page's start", 1000, 720, {0}, {655, 1400, 2200}, 300},
+      {"in a narrower region", 800, 943, {0, 60, 140, 240}, {1476, 2300, 3000}, 160},
+  };
+  for (const Jump& j : jumps) {
+    const Buf page = makeNumberedRows(kLabRows, j.w, 100);
+    MemoryCanvas canvas(j.w);
+    ScrollTracker tracker(canvas);
+    long long at = 0;
+    const auto feed = [&](int y) { return tracker.addFrame(cropFrame(page, y, j.h).view(), {}, at += 30); };
+    const auto named = [&](const char* what) { return std::string("jump ") + j.name + ": " + what; };
+    const auto holds = [&](long long bottom) {
+      if (canvas.top() != 0 || canvas.bottom() != bottom) return false;
+      const std::vector<uint8_t> image = canvas.image(0, bottom);
+      bool same = image.size() <= page.px.size();
+      for (size_t i = 0; i < image.size() && same; i += 4) same = std::memcmp(&image[i], &page.px[i], 3) == 0;
+      return same;
+    };
+    bool followed = true;
+    for (const int y : j.before) followed &= feed(y).position == y;
+    long long end = j.before.back() + j.h;
+    check(named("the page is followed up to the jump").c_str(), followed && tracker.bottom() == end);
+    bool misplaced = false;
+    TrackResult r;
+    for (const int y : j.jump) {
+      r = feed(y);
+      if (r.status != TrackStatus::Placed) continue;
+      if (r.position == y) {
+        end = std::max(end, static_cast<long long>(y) + j.h);  // it still overlapped the last screen
+      } else {
+        misplaced = true;
+        std::fprintf(stderr, "%s: the page at %d was placed at %lld (offset %d, confidence %.2f)\n", j.name, y, r.position,
+                     r.offset, r.confidence);
+      }
+    }
+    check(named("not joined at a look-alike").c_str(), !misplaced);
+    check(named("the page is lost").c_str(), r.state == TrackState::Lost);
+    check(named("the image ends where it last matched").c_str(), tracker.top() == 0 && tracker.bottom() == end);
+    // Back at a place the image holds the capture goes on, to the page's end.
+    r = feed(j.back);
+    if (r.status != TrackStatus::Placed) r = feed(j.back + 20);
+    check(named("followed again from a place in the image").c_str(),
+          r.state == TrackState::Following && (r.position == j.back || r.position == j.back + 20));
+    const int last = page.h - j.h;
+    for (int y = int(r.position) + 100; y < last; y += 100) r = feed(y);
+    r = feed(last);
+    tracker.finish();
+    check(named("every row is there once").c_str(), r.position == last && holds(page.h));
+  }
+  // A refused frame marks nothing as changing in place. When it did, the rows
+  // back in view were left out of the check and found two frames later.
+  {
+    const Buf page = makeNumberedRows(kLabRows, 1000, 100);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    long long at = 0;
+    TrackResult r;
+    for (const int y : {0, 100, 3001, 3190, 0, 114}) {
+      r = tracker.addFrame(cropFrame(page, y, 720).view(), {}, at += 30);
+      check("a jump and back is never joined at a look-alike", r.status != TrackStatus::Placed || r.position == y);
+    }
+    check("found again on the second frame back", r.status == TrackStatus::Placed && r.position == 114);
+  }
+  // Further back than a screen, to rows the image holds: found there at once,
+  // not joined at the look-alike 52 rows on.
+  {
+    const Buf page = makeNumberedRows(kLabRows, 1000, 100);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    long long at = 0;
+    TrackResult r;
+    for (const int y : {0, 40, 120, 240, 400, 560, 700, 790, 828, 80})
+      r = tracker.addFrame(cropFrame(page, y, 720).view(), {}, at += 30);
+    check("a long jump back is found in the image at once", r.status == TrackStatus::Placed && r.position == 80);
+  }
+  // Here the look-alike's repeats lie 0.11 below it. On the real page they do too.
+  {
+    const Buf page = makeNumberedRows(kSmallLabRows, 1000, 100);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, 328, 720).view(), {}, 0);
+    const TrackResult r = tracker.addFrame(cropFrame(page, 1325, 720).view(), {}, 30);
+    check("a jump down a page in a smaller font is not joined", r.status != TrackStatus::Placed);
+  }
+  // The same rows where the two screens do overlap: still joined, at once.
+  struct Step {
+    int from, to;
+  };
+  for (const Step& s : {Step{828, 868}, Step{3280, 2990}, Step{700, 300}}) {
+    const Buf page = makeNumberedRows(kLabRows, 1000, 100);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, s.from, 720).view(), {}, 0);
+    const TrackResult r = tracker.addFrame(cropFrame(page, s.to, 720).view(), {}, 30);
+    check("a real step among look-alike rows is placed", r.status == TrackStatus::Placed && r.offset == s.to - s.from);
+  }
+  // #2827: Chromium's first pixel of a wheel step after a rest. The true place
+  // agrees in every cell, but a look-alike 563 rows on won the vote between the
+  // columns at 0.84, in the recording and here. The image shows the true one.
+  {
+    const Buf page = makeNumberedRows(kSameWordRows, 1280, 100);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    long long at = 0;
+    for (const int y : {2640, 2724, 2747, 2760, 2760, 2761, 2772, 2880}) {
+      const TrackResult r = tracker.addFrame(cropFrame(page, y, 920).view(), {}, at += 30);
+      if (r.status == TrackStatus::Placed && r.position != y - 2640)
+        std::fprintf(stderr, "a small step: the page at %d was placed at %lld (offset %d, confidence %.2f)\n", y,
+                     r.position + 2640, r.offset, r.confidence);
+      check("a small step after a rest is not joined at a look-alike", r.status != TrackStatus::Placed || r.position == y - 2640);
+      if (y >= 2761) check("the small step and those after it are followed", r.status == TrackStatus::Placed);
+    }
+    check("the small step adds only what it showed", tracker.top() == 0 && tracker.bottom() == 240 + 920);
+  }
+}
+
 void testPointerAndRedraw() {
   testWheelPointerCheck();
   {
@@ -4929,6 +5113,19 @@ void testPointerAndRedraw() {
     check("nudge in opening", rest.check(7, 261, 169, 4) == putgd::record::PointerCheck::Moved);
     check("sample crossed visit", !rest.taken(8, 960, 473, 4));
     check("sample crossed return", !rest.taken(9, 261, 166, 4));
+  }
+  {
+    // #2826: the new watch surface says where the pointer is, and the report
+    // comes after the run's first motion with the place it had before.
+    putgd::record::ScrollWatchTakeover watch;
+    check("place from before the first motion", !watch.taken(false, 959.941, 59.984, 4));
+    check("the same place again", !watch.taken(false, 959.941, 59.984, 4));
+    check("hand before the first rest", watch.taken(false, 966, 62, 4));
+    watch.begin();
+    check("slow hand begins", !watch.taken(false, 100, 100, 4) && !watch.taken(false, 103, 100, 4));
+    check("slow hand", watch.taken(false, 106, 100, 4));
+    watch.begin();
+    check("hand after the pointer has been at rest", watch.taken(true, 500, 500, 4));
   }
   {
     // #2635: two delayed Shell reports on Fedora 44, received after rest.
@@ -5001,6 +5198,11 @@ void testSnapping() {
   testInsufficientOverlapAndFractionalGuards();
 }
 
+void testAliases() {
+  testRepeatPageAliases();
+  testJumpToLookAlikeRows();
+}
+
 struct Group {
   const char* name;
   void (*run)();
@@ -5015,7 +5217,7 @@ constexpr Group groups[] = {
     {"snapping", testSnapping},
     {"stripes", testWideStripedPages},
     {"controls", testWideStripedControls},
-    {"aliases", testRepeatPageAliases},
+    {"aliases", testAliases},
 };
 }  // namespace
 

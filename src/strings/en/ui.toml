@@ -311,10 +311,6 @@ context = "Short label in the main window."
 text = "• Settings → Save & share sets the destination and Keep a local copy. With neither on, capture actions are unavailable, except Copy text and Copy image from region, which only use the clipboard."
 context = "Text shown to users in the main window."
 
-[ui.main_window.settings_save_status]
-text = "Settings save status"
-context = "Accessible name for a control in the main window."
-
 [ui.main_window.shared_uploads_copy_a_link]
 text = "• Shared uploads copy a link. Private uploads create none."
 context = "Text shown to users in the main window."

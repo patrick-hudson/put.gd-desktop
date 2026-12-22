@@ -436,6 +436,27 @@ private slots:
   QVERIFY(window.chooseDestination({},&refusal));QCOMPARE(chosen.size(),2);QCOMPARE(chosen[1][0].toString(),QString());
   QCOMPARE(window.findChild<QWidget*>("editorDestination")->accessibleName(),QString("Catbox"));
  }
+ // Padding is a choice of its own: another size keeps the name of the look, a preset's or the saved one's (#2887).
+ void styleLookStaysWithAnotherPadding(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);
+  auto own=CaptureStyle::preset("paper");own.color="#335577";window.setSavedStyle(own);window.selectTool(Tool::Style);
+  auto* look=window.findChild<QComboBox*>("editorStyleLook");QVERIFY(look);
+  for(const auto* id:{"paper","graphite","clear","saved"})for(const auto* padding:{"Large","Small"}){
+   emit look->activated(look->findData(id));
+   window.findChild<QToolButton*>(QStringLiteral("editorStylePadding")+QLatin1String(padding))->click();
+   QCOMPARE(doc.captureStyle().padding,QString(padding).toLower());
+   QCOMPARE(look->currentData().toString(),QString(id));
+  }
+ }
+ // On Linux a drop-down's accessible name is its chosen text, so its title has to come from its label (#2962).
+ void fieldsTellScreenReadersTheirTitle(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);
+  for(const auto& [name,title]:{std::pair{"lineWidth","Line width"},{"textFont","Font"},{"editorStyleLook","Look"}}){
+   auto* field=QAccessible::queryAccessibleInterface(window.findChild<QWidget*>(name));QVERIFY(field);
+   const auto labels=field->relations(QAccessible::Label);QCOMPARE(labels.size(),1);
+   QCOMPARE(labels[0].first->text(QAccessible::Name),QString(title));
+  }
+ }
 };
 QTEST_MAIN(EditorWindowTest)
 #include "test_editor_window.moc"

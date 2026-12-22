@@ -51,7 +51,7 @@ class Widget {
     destroy() {this._s.clear();}
 }
 const context = {
-    Clutter: {EVENT_PROPAGATE: 0, AnimationMode: {EASE_OUT_QUAD: 2}, EventType: {BUTTON_PRESS: 1}, ModifierType: {BUTTON1_MASK: 256, BUTTON2_MASK: 512, BUTTON3_MASK: 1024}},
+    Clutter: {EVENT_PROPAGATE: 0, AnimationMode: {EASE_OUT_QUAD: 2}, BUTTON_PRIMARY: 1, EventType: {BUTTON_PRESS: 1, BUTTON_RELEASE: 2}, ModifierType: {BUTTON1_MASK: 256, BUTTON2_MASK: 512, BUTTON3_MASK: 1024}},
     Gio: {_promisify() {}, Cancellable: class {cancel() {}}, DBusCallFlags: {NONE: 0},
         DBus: {session: {call_sync(_service, _path, _iface, method) {
             return {deep_unpack: () => [method === 'GetNameOwner' ? resident : residentPid]};
@@ -160,6 +160,73 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     print('PASS lock disabling extension mid-countdown answers session_locked');
 }
 
+// A recording's controls that were hidden come back as a new window. It is in its place before Mutter first paints it (#2896).
+{
+    const mapped = new Widget(), windows = [];
+    context.global.window_manager = mapped;
+    context.global.get_window_actors = () => windows.map(window => ({meta_window: window, is_destroyed: () => false}));
+    context.Main.layoutManager.getWorkAreaForMonitor = index => context.Main.layoutManager.monitors[index];
+    const barWindow = () => {
+        const window = new Widget({frame: {x: 800, y: 500, width: 300, height: 60}, above: false});
+        return Object.assign(window, {get_title: () => 'putgd bar', get_pid: () => helperPid, is_hidden: () => false,
+            is_above: () => window.above, make_above() {window.above = true;}, get_frame_rect: () => window.frame,
+            move_frame(_user, x, y) {Object.assign(window.frame, {x, y});}});
+    };
+    const emit = (object, signal, ...values) => {for (const [name, fn] of [...object._s.values()]) if (name === signal) fn(object, ...values);};
+    const {extension} = fixture();
+    Object.assign(extension, {_frameEpoch: 0, _recordingFrame: null, _parentPid: () => residentPid});
+    context.global.stage = {width: 4480, height: 1440};
+    const frame = state => bridge(extension, 'ShowRecordingFrameAsync', [JSON.stringify({rect: [600, 300, 700, 400], kind: 'region', state, pid: helperPid, bar: 'putgd bar'})]);
+    const first = barWindow();
+    windows.push(first);
+    const ready = frame('ready');
+    await flush();
+    tick(100);
+    assert.deepEqual((await ready).bar, {placed: true, outside: true, rect: [600, 710, 300, 60]});
+    windows.pop();
+    emit(first, 'unmanaged');
+    const again = barWindow();
+    windows.push(again);
+    emit(mapped, 'map', {meta_window: again});
+    assert.deepEqual([again.frame.x, again.frame.y, again.above], [600, 710, true]);
+    extension._hideRecordingFrame();
+    assert.equal(mapped._s.size, 0);
+    // Taken down while the controls are hidden, the frame leaves nothing waiting for them.
+    const second = frame('recording');
+    await flush();
+    tick(100);
+    await second;
+    emit(again, 'unmanaged');
+    assert.equal(mapped._s.size, 1);
+    extension._hideRecordingFrame();
+    assert.equal(mapped._s.size, 0);
+    print('PASS recording controls shown again go straight back to their place');
+
+    // Pausing makes the controls wider while the extension is placing them. They still end inside the screen (#2965).
+    const handle = barWindow();
+    Object.assign(handle.frame, {width: 160});
+    windows[0] = handle;
+    const wholeScreen = state => bridge(extension, 'ShowRecordingFrameAsync', [JSON.stringify({rect: [0, 0, 1920, 1080], kind: 'monitor', state, pid: helperPid, bar: 'putgd bar'})]);
+    context.Main.layoutManager.monitors.splice(1);
+    const recording = wholeScreen('recording');
+    await flush();
+    tick(100);
+    await recording;
+    assert.deepEqual([handle.frame.x, handle.frame.y], [1750, 1010]);
+    let answer = null;
+    wholeScreen('paused').then(value => {answer = value;});
+    await flush();
+    handle.frame.width = 280;
+    emit(handle, 'size-changed');
+    for (let attempt = 0; attempt < 5 && !answer; attempt++) {
+        tick(100);
+        await flush();
+    }
+    assert.deepEqual([handle.frame.x, answer.bar.rect], [1630, [1630, 1010, 280, 60]]);
+    extension._hideRecordingFrame();
+    print('PASS recording controls that grow while they are placed stay on the screen');
+}
+
 // 3. With animations off, ease() ends at once whatever its delay is. The region hint still shows for its hold time (#2861).
 {
     Main.pushModal = () => ({is_revoked: () => false});
@@ -182,4 +249,16 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     await closed.done;
     assert.equal(timers.size, before);
     print('PASS region hint holds without animations and its timer ends with the selector');
+}
+
+// 4. A slip of the hand is no area to record, but a still image can be one pixel (#2878).
+{
+    for (const [recording, size, accepted] of [[true, 3, false], [true, 4, true], [false, 1, true]]) {
+        let settled;
+        const selector = Object.assign(Object.create(globalThis.RegionSelector.prototype),
+            {_recording: recording, _start: [100, 100], _settle(rect) {settled = rect;}});
+        selector._input({type: () => Clutter.EventType.BUTTON_RELEASE, get_button: () => Clutter.BUTTON_PRIMARY, get_coords: () => [100 + size, 100 + size]});
+        assert.deepEqual(settled, accepted ? {x: 100, y: 100, width: size, height: size} : null);
+    }
+    print('PASS a slip cancels a recording area');
 }

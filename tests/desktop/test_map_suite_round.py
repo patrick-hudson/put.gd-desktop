@@ -41,8 +41,19 @@ class Order(unittest.TestCase):
             Path(folder, '2026-12-21-x.json').write_text(json.dumps({'checks': rows}))
             found = rounds.newest_rows([folder], 'kubuntu-kde-wayland')
         names = ['fresh', 'old', 'here', 'new', 'older', 'blocked', 'broken']
-        self.assertEqual(rounds.wanted(names, found, TAG, '2026-12-15T00:00:00Z'),
+        versions = dict.fromkeys(names, 'x@1')
+        self.assertEqual(rounds.wanted(names, found, TAG, '2026-12-15T00:00:00Z', versions, ()),
                          [('broken', False), ('blocked', True), ('new', False), ('older', False), ('old', False)])
+
+    def test_a_changed_check_runs_again_and_so_does_a_pass_without_its_failure(self):
+        day = '2026-12-21T00:00:00Z'
+        found = {'same': [row('same', 'passed', day, code='x@2')], 'changed': [row('changed', 'passed', day, code='x@1')],
+                 'unproven': [row('unproven', 'passed', day, code='x@2')], 'broken': [row('broken', 'failed', day, code='x@1')],
+                 'here': [row('here', 'passed', day, TAG, code='x@2')], 'changed-here': [row('changed-here', 'passed', day, TAG, code='x@1')]}
+        names = ['never', 'never-proven', 'same', 'here', 'unproven', 'changed', 'changed-here', 'broken']
+        self.assertEqual([name for name, _ in rounds.wanted(names, found, TAG, '2026-12-15T00:00:00Z', dict.fromkeys(names, 'x@2'),
+                                                            {'unproven', 'here', 'never-proven'})],
+                         ['broken', 'unproven', 'changed', 'changed-here', 'never-proven', 'never'])
 
 
 class Tier1(unittest.TestCase):
@@ -257,6 +268,72 @@ class Machines(unittest.TestCase):
         self.assertNotIn('wait', text)
         self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
 
+    def test_a_pass_goes_out_only_beside_a_failure_of_the_same_version(self):
+        name, now = '2026-12-22-round-%s-x.json', rounds.recipe_version('review.trim')
+        other = now[:-1] + ('0' if now[-1] != '0' else '1')
+        def both(*folders, **change):
+            for folder in folders:
+                (self.state / folder).mkdir(exist_ok=True)
+            self.results(**change)
+        passed, red = dict(result='passed', code=now), dict(red=True, code=now)
+        both('public', **{'010000': passed, '020000': dict(passed, code=other)})
+        code, text, asked = self.publish(True)
+        self.assertEqual((code, asked), (0, []))
+        self.assertIn('1 passed results are kept back until', text)
+        self.assertIn('1 passed results are left out, because their check has changed', text)   # and is not looked at again
+        # Neither a failure of another version nor a red run that passed is one; the failure itself always goes out.
+        self.results(**{'030000': dict(red, code=other)})
+        self.assertEqual(self.publish(True)[2], [([name % '030000'], False)])
+        code, text, asked = self.publish(True)
+        self.assertEqual((asked, 'kept back' in text, 'left out' in text), ([], True, False))
+        self.results(**{'040000': red})   # a later round breaks it on purpose
+        self.assertEqual(self.publish(False)[2], [([name % '010000', name % '040000'], True)])
+        self.assertEqual(self.publish(True)[2], [([name % '010000', name % '040000'], False)])
+        self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
+        # One that is public already, from any machine, is enough.
+        (self.state / 'results' / (name % '040000')).rename(self.state / 'public/2026-12-22-map-results-1_x.json')
+        self.results(**{'050000': passed})
+        self.assertEqual(self.publish(True)[2], [([name % '050000'], False)])
+
+    def test_a_failure_that_is_not_public_itself_proves_nothing(self):
+        name, now = '2026-12-22-round-%s-x.json', rounds.recipe_version('review.trim')
+        passed, red = dict(result='passed', code=now), dict(red=True, code=now, sentence='a new word')
+        # The nightly that draws the map refuses the failure: both wait, also a pass that comes later, until one reads both.
+        self.results(**{'010000': passed, '020000': red})
+        for more in ({}, {'030000': passed}):
+            self.results(**more)
+            code, text, asked = self.publish(True, refuses='a new word')
+            self.assertEqual((code, asked), (0, []))
+            self.assertIn('1 results wait for a nightly', text)
+            self.assertIn('%d passed results are kept back' % (1 + len(more)), text)
+        # A waiting file that is gone isn't counted any more.
+        document = (self.state / 'results' / (name % '020000'))
+        away = document.rename(self.state / 'away')
+        self.assertNotIn('wait for a nightly', self.publish(False, refuses='a new word')[1])
+        away.rename(document)
+        self.assertEqual(self.publish(True, tag='v26.1222.9031-nightly')[2], [([name % at for at in ('010000', '020000', '030000')], False)])
+        self.assertEqual(self.publish(True, tag='v26.1222.9031-nightly')[1], 'Nothing new to publish.')
+        # One that is left out, because the map has no such desktop, never becomes public.
+        (self.state / 'published.json').unlink()
+        self.results(**{'020000': dict(red, desktop='no-such-desktop')})
+        for _ in range(2):
+            self.assertEqual(self.publish(True)[2], [])
+
+    def test_a_failure_of_a_round_that_goes_on_proves_nothing_yet(self):
+        now = rounds.recipe_version('review.trim')
+        self.results(**{'010000': dict(result='passed', code=now), '040000': dict(red=True, code=now)})
+        (self.state / 'round.json').write_text(json.dumps(dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', closed=False)))
+        self.assertEqual(self.publish(True)[2], [])
+
+    def test_the_summary_starts_with_a_check_that_cannot_fail(self):
+        rows = [dict(recipe='a', result='passed', reason=''), dict(recipe='a', result='passed', reason='', red=True),
+                dict(recipe='b', result='passed', reason=''), dict(recipe='b', result='failed', reason='gone', red=True)]
+        text = self.finish(k72=dict(outcome='finished', reason=None, results=rows, left_behind=[]))
+        self.assertIn('BROKEN ON PURPOSE, so its pass says nothing: a on kubuntu-kde-wayland', text.splitlines()[1])
+        self.assertIn('2 ran, 2 passed, 0 failed', text)
+        self.assertIn('broken on purpose right after it passed, 2: 1 failed as they must', text)
+        self.assertNotIn('failed: b', text)
+
     def test_without_the_nightlys_reader_the_batch_is_kept(self):
         self.results(**{'010000': {}})
         for answer in (dict(side_effect=OSError('no network')), *(dict(side_effect=lambda *_, reply=reply, **__: io.BytesIO(reply)) for reply in (b'<html>', b'null', b'{"message": "no"}'))):
@@ -303,6 +380,21 @@ class Stopping(unittest.TestCase):
             os.close(self.write)
             self.closed = True
             self.assertTrue(worker.stopped.wait(5))
+
+    def test_a_check_without_a_failure_of_its_version_is_marked_for_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            worker = self.worker(folder, tag=TAG, days=7, recipes='*', file='x-%s')
+            now = rounds.recipe_version('editor.undo')
+            (Path(folder) / 'results').mkdir()
+            (Path(folder) / 'results/2026-12-21-other-desktop.json').write_text(json.dumps({'checks': [
+                dict(row('editor.shown', 'failed', '2026-12-21T00:00:00Z', red=True, code=now), desktop='debian-kde-wayland'),
+                row('editor.old', 'failed', '2026-12-21T00:00:00Z', red=True, code=now[:-3] + 'abc')]}))
+            recipes = [dict(name='editor.' + name, breaks=name != 'plain') for name in ('shown', 'old', 'plain')]
+            plan = dict(recipes=recipes, desktop='kubuntu-kde-wayland', mode='physical')
+            with mock.patch.multiple(suite, BASE=Path(folder), COVERAGE=Path(folder) / 'none', plan_run=lambda _: plan, parked=lambda *_: None):
+                run = worker.plan()
+            self.assertEqual([(r['name'], r['prove']) for r in run.plan['recipes']],
+                             [('editor.old', True), ('editor.shown', False), ('editor.plain', False)])
 
     def test_what_differs_on_a_desktop_stays_in_the_local_summary(self):
         with tempfile.TemporaryDirectory() as folder:

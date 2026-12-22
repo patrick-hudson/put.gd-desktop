@@ -22,8 +22,10 @@ private slots:
   bool shown=false;Error uiError;ui.activate("activity",[&](Error e){uiError=e;shown=true;});PUTGD_TRY_VERIFY_WITH_TIMEOUT(shown,10000);QVERIFY2(!uiError,qPrintable(uiError.code));
   QString operationId;operations.invoke("clipboard",[&](Error e,QJsonObject result){QVERIFY(!e);operationId=result["operationId"].toString();});PUTGD_TRY_VERIFY(!operationId.isEmpty());PUTGD_TRY_COMPARE(provider->completions.size(),1);
   const auto pid=ui.status()["pid"].toInteger();QVERIFY(pid>0);QCOMPARE(::kill(pid_t(pid),SIGKILL),0);PUTGD_TRY_COMPARE(ui.status()["pid"].toInteger(),qint64(0));
+  QSignalSpy finished(&operations,&OperationService::resultReady);
   provider->completions.takeFirst()();setupCompletion({});
-  PUTGD_TRY_COMPARE(source.copies,1);QCOMPARE(provider->uploads.load(),1);
+  // The link is copied as soon as it is known; the operation ends a moment later.
+  QVERIFY(putgd::test::waitForSignal(finished));QCOMPARE(source.copies,1);QCOMPARE(provider->uploads.load(),1);
   QJsonObject result;operations.inspect(operationId,[&](Error e,QJsonObject value){QVERIFY(!e);result=value;});PUTGD_TRY_VERIFY(!result.isEmpty());QCOMPARE(result["state"].toString(),QString("completed"));
   setup.inspect(setupId,[&](Error e,QJsonObject value){QVERIFY(!e);result=value;});QCOMPARE(result["state"].toString(),QString("completed"));
   shown=false;ui.activate("about",[&](Error e){uiError=e;shown=true;});PUTGD_TRY_VERIFY_WITH_TIMEOUT(shown,10000);QVERIFY2(!uiError,qPrintable(uiError.code));QCOMPARE(provider->uploads.load(),1);

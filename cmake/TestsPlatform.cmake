@@ -2,7 +2,7 @@
 # Included inside if(BUILD_TESTING) in the top-level CMakeLists.txt.
   if(TARGET putgd_wayland_region)
     add_executable(test_wayland_region_control tests/unit/test_wayland_region_control.cpp)
-    target_link_libraries(test_wayland_region_control PRIVATE putgd_wayland_region Qt6::Test)
+    target_link_libraries(test_wayland_region_control PRIVATE putgd_wayland_region putgd_session_lock Qt6::Test)
     add_test(NAME wayland_region_control COMMAND test_wayland_region_control)
   endif()
   if(PUTGD_LAYER_SHELL_REGION)

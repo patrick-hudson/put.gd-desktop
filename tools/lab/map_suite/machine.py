@@ -17,13 +17,18 @@ import uuid
 from tools.lab import lab, nightly_desktop_guest, nightly_desktops as nightly
 from tools.lab.map_suite import guard, guest, suite
 from tools.lab.map_suite.api import CouldntRun
+from tools.lab.surface_driver.profiles import load_profile
 
 ROOT = suite.ROOT
 NEEDS = dict(need_disk_gib=12, need_ram_gib=guest.RAM_GIB, max_output_gib=4, guest=True)
 SETUP, MOST = 2400, 5 * 3600           # seconds: preparing a guest, and the longest that one is kept
 # Two code readers that are not put.gd's, and two more languages for Tesseract: the text checks compare with them.
-READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-cpp-tools tesseract-ocr-deu tesseract-ocr-fra',
-           'dnf': 'dnf --color=never install -y zbar zxing-cpp-tools tesseract-langpack-deu tesseract-langpack-fra'}
+# Fedora has only one of the readers. FFmpeg and Pillow grade the recordings, pactl gives them sound.
+READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-cpp-tools tesseract-ocr-deu tesseract-ocr-fra ffmpeg python3-pil pulseaudio-utils',
+           'dnf': 'dnf --color=never install -y zbar tesseract-langpack-deu tesseract-langpack-fra ffmpeg-free python3-pillow'}
+SCREEN = '1920x1080+0+0'                # the scrolling pages don't fit on the 1280x800 a guest starts with
+# Budgie's compositor gives a dialog no place, so the checks need it at a known one (see the profile's own rules).
+LABWC_RULES = [dict(app_id='putgd-ui', title='Save a copy — put.gd', position=[120, 100])]
 TROUBLE = (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError, ValueError)
 
 
@@ -101,6 +106,8 @@ class Machine:
         """What the nightly desktop check does to its guests, and put.gd's MCP helper."""
         run, kind = self.run_folder, self.plan['package']
         if kind == 'rpm':
+            # One slow mirror held an install for over 15 minutes; Fedora has others.
+            lab.ssh(run, 'sudo -n dnf config-manager setopt minrate=300k timeout=10 max_parallel_downloads=10')
             nightly_desktop_guest.install_rpm(run, self.package, out)
         else:
             with (out / 'install.log').open('wb') as log:
@@ -111,7 +118,9 @@ class Machine:
         self.guest = guest.Guest(run, dict(row, package=kind), self.plan['tag'], out, self.held)
         # Without them those checks say so themselves.
         self.guest.ssh('sudo -n ' + READERS.get(self.guest.package_manager, 'true'), timeout=600, check=False)
-        self.guest.root('modprobe uinput; chmod 666 /dev/uinput')   # some checks have a mouse and a keyboard of their own
+        # Some checks have a mouse and a keyboard of their own. Fedora's image lets its account run only dnf as root;
+        # there those checks say so, and after go_back() the clock stays behind.
+        self.guest.root('modprobe uinput; chmod 666 /dev/uinput', check=False)
         folder = lab.ssh(run, 'mkdir -p "$HOME/putgd-lab/mcp"; cd "$HOME/putgd-lab/mcp"; pwd').strip()
         version = int(lab.ssh(run, 'python3 -c "import sys; print(\'%d%d\' % sys.version_info[:2])"'))
         for source in (suite.mcp_libraries(version), ROOT / 'tools/mcp'):
@@ -122,8 +131,13 @@ class Machine:
         for name, words in {'python': '', 'helper': '-c "from share_mcp.server import main; main()" '}.items():
             lab.ssh(run, "cat > {0} <<'MAP_END'\n{1}\nMAP_END\nchmod 755 {0}\n".format(
                 shlex.quote('%s/map-%s' % (folder, name)), python + words + '"$@"'))
-        nightly.save(self.profiles / (self.plan['desktop'] + '.d') / 'zz-map.json',
-                     dict(mcp_python=folder + '/map-python', mcp_helper=folder + '/map-helper'))
+        own = dict(mcp_python=folder + '/map-python', mcp_helper=folder + '/map-helper')
+        if rules := load_profile(self.plan['desktop'], self.profiles).get('compositor', {}).get('window_rules'):
+            own['compositor'] = dict(window_rules=rules + LABWC_RULES, clear_banners_only=True, popups_in_captures=True)
+            nightly_desktop_guest.prepare_labwc_rules(run, out, own['compositor']['window_rules'])
+        nightly.save(self.profiles / (self.plan['desktop'] + '.d') / 'zz-map.json', own)
+        if not lab.layout(run, SCREEN)['ok']:
+            raise CouldntRun('the virtual machine did not take its screen size')
 
     def answers(self):
         try:
@@ -141,7 +155,7 @@ class Machine:
                 subprocess.run([*map(str, lab.ssh_args(self.run_folder)), '-O', 'exit', '-S', str(self.run_folder / 'ssh.sock')],
                                capture_output=True, timeout=20)
             monitor(self.run_folder, 'loadvm ready')
-            self.guest.root('date -s @%d' % time.time(), timeout=60)
+            self.guest.root('date -s @%d' % time.time(), timeout=60, check=False)
             self.clean = self.answers()
         except (CouldntRun, *TROUBLE):
             self.clean = False

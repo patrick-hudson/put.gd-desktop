@@ -87,11 +87,9 @@ def observations(scope):
             raise RecipeBlocked('disclosure must have one owned accessible control',issue=681)
         row=matches[0]
         states=row.get('states',{})
-        # Ui::disclosure is a checkable QToolButton. AT-SPI exports both keys,
-        # with expanded=False even while checked=True on Qt 6.4.
-        expanded=states.get('checked',states.get('expanded'))
+        expanded=states.get('expanded')
         if expanded is None:
-            raise RecipeBlocked('disclosure exports neither expanded nor checked state',issue=681)
+            raise RecipeBlocked('disclosure exports no expanded state',issue=681)
         return Fixture(control=row,expanded=expanded,text=[r.get('text') or r.get('name','') for r in rows
                       if not r.get('protected') and r.get('role') in ('label','text','paragraph','static')])
     def recording_status():

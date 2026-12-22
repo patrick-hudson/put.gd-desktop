@@ -94,7 +94,7 @@
     },
     "captureExceptionsToggle": {
       "name": "Different output for some actions",
-      "role": "check box"
+      "role": "push button"
     },
     "recordRegionShortcut": {
       "name": "Change capture region hotkey",
