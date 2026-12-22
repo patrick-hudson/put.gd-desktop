@@ -2,6 +2,7 @@
 #include "SettingsGuiFixture.h"
 #include "ui/Theme.h"
 #include "app/DiagnosticsBundle.h"
+#include "app/UpdateService.h"
 #include "core/Log.h"
 #include "storage/b2/B2Provider.h"
 #include "storage/proton/ProtonProvider.h"
@@ -497,6 +498,29 @@ private slots:
    auto* label=window.findChild<QLabel*>(name);QVERIFY2(label,name);label->setText("What the line says");
    auto* spoken=QAccessible::queryAccessibleInterface(label);QVERIFY2(spoken,name);QCOMPARE(spoken->text(QAccessible::Name),QString("What the line says"));
   }
+ }
+ // #2956: a screen reader says what Check now found, and the button keeps the keyboard focus while put.gd looks.
+ void checkNowSaysWhatItFound(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  UpdateService updates(service,dir.path(),"/bin/sh");
+  updates.setProgram("/bin/sh",{"-c",R"sh(echo '{"schemaVersion":1,"ok":true,"error":{},"result":{"channel":"stable","current":"0.1.0","latest":"0.1.1","updateAvailable":true,"checkedAt":"2026-10-20T12:00:00Z"}}')sh"});
+  updates.setBuild(update::build(QJsonObject{{"version","0.1.0"},{"gitCommit","528fe444b0cb0123456789abcdef0123456789ab"},{"dirty",false},{"sourceProvenance","git"}},"appimage",true));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);fixture.server.setUpdateService(&updates);fixture.server.setUiDiagnostics([&]{return QJsonObject{{"update",updates.status()}};});fixture.session.refreshSnapshot();
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("General"));window.show();window.activateWindow();
+  auto* now=window.findChild<QPushButton*>("checkForUpdatesNow");auto* status=window.findChild<QLabel*>("updateStatus");QVERIFY(now&&status);PUTGD_TRY_VERIFY(now->isVisible()&&now->isEnabled());
+#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
+  static QStringList said;said.clear();QAccessible::setActive(true);
+  const auto previous=QAccessible::installUpdateHandler([](QAccessibleEvent* event){if(event->type()==QAccessible::Announcement)said<<static_cast<QAccessibleAnnouncementEvent*>(event)->message();});
+  const auto restore=qScopeGuard([&]{QAccessible::installUpdateHandler(previous);QAccessible::setActive(false);});
+#endif
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="update.check";};
+  now->setFocus();now->click();PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
+  QCOMPARE(window.focusWidget(),now);
+  fixture.client.hold={};fixture.client.release();PUTGD_TRY_VERIFY(status->text().contains("0.1.1"));
+  QCOMPARE(window.focusWidget(),now);
+#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
+  PUTGD_TRY_COMPARE(said,QStringList{status->text()});
+#endif
  }
  // #158: a diagnostics package (logs and history) is uploaded only when Upload is
  // ticked for that save; the box never starts ticked, so a plain Save stays local.

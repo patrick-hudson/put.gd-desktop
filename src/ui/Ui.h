@@ -184,7 +184,7 @@ public:
     QToolButton* dismissButton() const { return dismiss_; }
     // Complex feedback can retain its existing accessible controls and IDs.
     void setContentWidget(QWidget*);
-    void announce(const QString& message = {}); // QAccessible::Alert for a new failure.
+    void announce(const QString& message = {}); // Has a screen reader say a new failure.
 protected:
     void paintEvent(QPaintEvent*) override;
     void resizeEvent(QResizeEvent*) override;
@@ -512,6 +512,8 @@ void alignFormValue(QLabel* caption,QLabel* value);
 void role(QWidget*,const char*);
 QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions = {});
 void feedback(QLabel*,const QString&,bool error=false);
+// Has a screen reader say text now. Linux ignores QAccessible::Alert, and Qt before 6.8 has nothing else (#2956).
+void announce(QWidget* source,const QString& text);
 void success(QLabel*,const QString&);
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent);
 // The same help dialog without a button (a menu entry opens it).

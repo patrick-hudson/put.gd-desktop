@@ -3287,7 +3287,8 @@ void SettingsWindow::refreshUpdateStatus(){
  const bool development=settings_.build()["version"].toString().contains("-dev");for(auto* row:std::as_const(updateRows_))updatesForm_->setRowVisible(row,supported||(update.isEmpty()&&!development));
  // The status keeps the row's width beside Check now, so it never folds into a narrow column.
  if(auto* row=qobject_cast<QHBoxLayout*>(updateStatus_->parentWidget()->layout())){row->setStretch(0,1);row->setStretch(2,0);}
- checkNow_->setVisible(supported);checkNow_->setEnabled(supported&&!update["checking"].toBool());
+ // Check now stays on during a check: a disabled button gives the keyboard focus away (#2956).
+ checkNow_->setVisible(supported);checkNow_->setEnabled(supported);
  const bool available=supported&&result["updateAvailable"].toBool();
  const auto action=update["action"].toObject();const bool managed=action["kind"]=="software-updates";
  // An AppImage watching the other channel switches to its release (#344).
@@ -3404,10 +3405,16 @@ void SettingsWindow::refreshInstallStatus(const QJsonObject& update,bool availab
  Ui::feedback(installStatus_,putgd::strings::settings::settings_window::update_not_installed(error["message"].toString()),true);
 }
 void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done){
- checkNow_->setEnabled(false);Ui::feedback(updateStatus_,putgd::strings::settings::settings_window::checking());
- settings_.request("update.check",{},this,[g=QPointer<SettingsWindow>(this),done](Error error,QJsonObject result){
+ Ui::feedback(updateStatus_,putgd::strings::settings::settings_window::checking());
+ settings_.request("update.check",{},this,[g=QPointer<SettingsWindow>(this),done,check=++updateCheck_](Error error,QJsonObject result){
   if(!g)return;
-  g->settings_.refreshSnapshot([g,done,error,result](Error){if(!g)return;g->refreshUpdateStatus();if(done)done(error,result);});
+  g->settings_.refreshSnapshot([g,done,check,error,result](Error){
+   if(!g)return;
+   g->refreshUpdateStatus();
+   // Every click gets an answer, but only the last one is read out.
+   if(check==g->updateCheck_&&g->updateStatus_->isVisible())Ui::announce(g->updateStatus_,g->updateStatus_->text());
+   if(done)done(error,result);
+  });
  });
 }
 void SettingsWindow::refreshLoggingStatus(){

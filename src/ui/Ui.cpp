@@ -2196,8 +2196,7 @@ void Banner::styleContent() {
 }
 void Banner::announce(const QString& message) {
     if (!message.isEmpty()) setAccessibleName(message);
-    QAccessibleEvent event(this, QAccessible::Alert);
-    QAccessible::updateAccessibility(&event);
+    Ui::announce(this, accessibleName());
 }
 void Banner::placeAction() {
     const auto margins = row_->contentsMargins();
@@ -3300,6 +3299,14 @@ void setFeedback(QLabel* label,const QString& text,const char* tone){label->setP
 }
 QLabel* floatingFeedback(QWidget* area,const QList<QWidget*>& companions){
  return (new FeedbackLayer(area,companions))->message;
+}
+void announce(QWidget* source,const QString& text){
+#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
+ QAccessibleAnnouncementEvent event(source,text);
+#else
+ QAccessibleEvent event(source,QAccessible::Alert);Q_UNUSED(text);
+#endif
+ QAccessible::updateAccessibility(&event);
 }
 void feedback(QLabel* label,const QString& text,bool error){setFeedback(label,text,error?"error":"neutral");}
 void success(QLabel* label,const QString& text){setFeedback(label,text,"success");}
