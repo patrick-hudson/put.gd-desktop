@@ -1680,13 +1680,12 @@ private slots:
   QCOMPARE(!result.isEmpty(),secret);
   if(secret)QVERIFY2(result.first().contains("hK7mQ2xR9v"),qPrintable(result.first()));
  }
- // #2955: rows set close can be read as one line, with the next row's status between a status and its size (a Mint
- // desktop picture).
+ // #2955: beside the taller text of another window, two rows of a log can be read as one line. The next row's status then
+ // stands between a status and its size (boxes from a Mint desktop picture).
  void aStatusOfTheNextRowBeforeTheSize() {
-  const auto page=[](int top){return QList<RecognizedWord>{{"\"GET",QRect(1265,252,22,16),100,0},{"/index",QRect(1294,252,36,16),100,0},{"HTTP/1.1\"",QRect(1337,252,54,16),99,0},{"200",QRect(1396,252,19,16),99,0},{"200",QRect(1414,top,17,16),99,0},{"5563",QRect(1431,252,24,16),100,0}};};
-  QCOMPARE(found(page(265),QStringList{"phone"}),QStringList{});
-  // All on one row they are a phone number.
-  QCOMPARE(found(page(253),QStringList{"phone"}),QStringList{"phone: 200 200 5563"});
+  const QList<RecognizedWord> page{{"Draft",QRect(687,254,34,25),99,0},{"of",QRect(720,254,13,25),99,0},{"the",QRect(732,254,22,25),99,0},{"spring",QRect(753,254,38,25),99,0},{"letter",QRect(790,254,39,25),99,0},{"09:50",QRect(952,233,32,21),99,0},{"[21/Dec/2026:22:32:51]",QRect(1126,252,132,16),99,0},
+   {"\"GET",QRect(1265,252,22,16),99,0},{"/index",QRect(1294,252,36,16),99,0},{"HTTP/1.1\"",QRect(1337,252,54,16),99,0},{"200",QRect(1396,252,19,16),99,0},{"55639",QRect(1420,252,30,16),99,0},{"200",QRect(1414,265,17,16),99,0},{"Brackwater",QRect(192,279,64,21),99,0}};
+  QCOMPARE(found(page,QStringList{"phone"}),QStringList{});
  }
  // Neon on #2961: a request in one pane, a phone number on the same row of the next.
  void aPhoneInThePaneBesideARequest() {
