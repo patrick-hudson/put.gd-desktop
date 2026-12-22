@@ -582,7 +582,9 @@ const RegionSelector = GObject.registerClass(class RegionSelector extends St.Wid
         if (type === Clutter.EventType.BUTTON_RELEASE) {
             if (event.get_button() === Clutter.BUTTON_PRIMARY && this._start) {
                 const rect = this._geometry(event.get_coords().map(Math.floor));
-                this._settle(rect.width > 0 && rect.height > 0 ? rect : null);
+                // A recording takes 4 px, as put.gd's own picker does: less is a slip of the hand. A still image can be one pixel.
+                const smallest = this._recording ? 4 : 1;
+                this._settle(rect.width >= smallest && rect.height >= smallest ? rect : null);
             }
             return Clutter.EVENT_STOP;
         }

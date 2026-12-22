@@ -190,7 +190,9 @@ void LayerShellRegionOverlay::pointerEntered(int screen){
 }
 void LayerShellRegionOverlay::press(QPointF p){if(finished_)return;screenChosen_=true;keyboardScreen_=-1;anchor_=waylandRegionEdge(p);dragging_=true;selection_=QRectF(anchor_,QSizeF{});for(auto* surface:surfaces_)surface->updateSelection();}
 void LayerShellRegionOverlay::move(QPointF p){if(!dragging_||finished_)return;const auto endpoint=waylandRegionEdge(p);selection_=QRectF(anchor_,endpoint).normalized();++stats_.moves;for(auto* surface:surfaces_)surface->updateSelection();}
-void LayerShellRegionOverlay::release(QPointF p){if(!dragging_||finished_)return;move(p);if(selection_.width()<1||selection_.height()<1){cancel();return;}accept();
+void LayerShellRegionOverlay::release(QPointF p){if(!dragging_||finished_)return;move(p);
+ // A recording takes 4 px as put.gd's own picker does: less is a slip of the hand. A still image can be one pixel.
+ const int smallest=recording_?4:1;if(selection_.width()<smallest||selection_.height()<smallest){cancel();return;}accept();
 }
 void LayerShellRegionOverlay::accept(){
  if(finished_)return;
