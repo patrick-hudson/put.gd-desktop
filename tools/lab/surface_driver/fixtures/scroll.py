@@ -12,7 +12,8 @@ import re
 import tempfile
 import time
 
-from ..api import Frame, RecipeBlocked
+from ..api import Frame, RecipeBlocked, RecipeFailed
+from ..critical import armed
 from .scroll_ruler import Layout, score
 
 HERE = Path(__file__).resolve().parent
@@ -250,8 +251,13 @@ t.write_text(TEXT);t.replace(p)
         self.view = reply.get("session", reply) if "state" not in reply else reply
         return self.view
 
-    def expect(self, right, what, seen=""):
-        self.ctx.expect(right, what if right else f"{what} ({seen})" if seen else what)
+    def expect(self, right, what, seen="", known=None):
+        """KNOWN is the open bug expected here; what a red run breaks is not that bug."""
+        try:
+            self.ctx.expect(right, what if right else f"{what} ({seen})" if seen else what)
+        except RecipeFailed as failure:
+            failure.issue = None if self.ctx.broken else known
+            raise
 
     def until(self, good, seconds, what):
         """Watch the capture until GOOD; an end it did not ask for, or time, is the app's outcome."""
@@ -333,14 +339,35 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
     def select(self):
         """Drag the region out over put.gd's own selector, then wait for the capture it starts."""
-        self.id = None
-        self.ctx.wait(lambda: self.look().get("state") == "selecting", "the region selector opens", timeout=15)
-        self.id = self.view["id"]
-        self.ctx.focus("recsel", raise_window=False)
+        self.id = self.ctx.wait(lambda: next((o["id"] for o in self.ctx.call("operation.recent")["operations"]
+                                              if o["action"] in ("scroll", "edit") and o["state"] == "acquiring"), None),
+                                "the scrolling capture is asked for", timeout=15)
+        self.until(lambda v: v["state"] == "selecting", 15, "the region selector opens")
         x, y, w, h = self.rect
-        self.ctx.drag((x, y), (x + w, y + h))
+        self._sweep((x, y), (x + w, y + h))
         self.until(lambda v: v["state"] == "capturing", 15, "the capture starts after the drag")
         self.expect(self.view.get("rect") == self.rect, "the capture has the dragged region", str(self.view.get("rect")))
+
+    def _sweep(self, start, end):
+        """A real drag over the selector, which covers the whole screen while the capture is selecting."""
+        ctx, head = self.ctx, self.ctx._input_head
+        size = ctx._dimensions(head)
+        with armed(ctx.review):
+            try:
+                ctx._press(*start, *size, "left", head)
+                self._pull(start, end, size, head)
+            finally:
+                if ctx._press_open:
+                    ctx._release_pointer(end, *size, "left", head)
+
+    def _pull(self, start, end, size, head):
+        for step in range(1, 25):
+            self.ctx.target.pointer(*(round(a + (b - a) * step / 24) for a, b in zip(start, end)), *size, head=head)
+            time.sleep(.025)
+
+    def bar_says(self):
+        """The words on the capture's bar."""
+        return " ".join(n["name"] for n in self.ctx.accessible({"owned": True, "role": "label", "showing": True}))
 
     def buttons(self):
         """The bar and its buttons on the screen, as the capture itself placed them."""
@@ -455,11 +482,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
     def expect_rows(self, known=None, **wanted):
         result = self.rows(**wanted)
-        self.expect(result.ok, "the saved picture is right: " + str(result), self.known(known))
-
-    def known(self, issue):
-        """An app bug this check is expected to hit here. A red run's failure is not that bug."""
-        return f"known bug #{issue}" if issue and not getattr(self.ctx, "broken", False) else ""
+        self.expect(result.ok, "the saved picture is right: " + str(result), known=known)
 
     def expect_end(self, **wanted):
         """End reason, who scrolled, and the rest of what the capture says about itself."""
@@ -496,7 +519,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         """Every case of one check, told together: {name: what is wrong}."""
         wrong = [f"{name}: {problem}" for name, problem in outcomes.items() if problem]
         if wrong:
-            self.expect(False, "; ".join(wrong), self.known(known))
+            self.expect(False, "; ".join(wrong), known=known)
         self.ctx.expect(True, "every row is there once and in order: " + ", ".join(outcomes))
 
 

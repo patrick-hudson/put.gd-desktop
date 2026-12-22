@@ -72,7 +72,7 @@ def sticky(ctx):
     s.expect_all(outcomes, known=2819)
 
 
-@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.back-and-forth",), red=repeat_rows, timeout=240)
+@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.back-and-down",), red=repeat_rows, timeout=240)
 def back_and_forth(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -85,7 +85,7 @@ def back_and_forth(ctx):
     s.expect_rows()
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.from-the-top",), red=drop_rows, timeout=240)
+@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.from-halfway",), red=drop_rows, timeout=240)
 def from_the_top(ctx):
     s = ctx.fixture("scroll")
     s.open(settings={"scrollCaptureFromTop": True})
@@ -98,7 +98,7 @@ def from_the_top(ctx):
 
 
 @recipe("scrollbar.auto-scroll", "scrollbar.user-scrolls", "scrollbar.mouse-pauses", needs=("scroll",),
-        checks=("scroll.handoff",), red=drop_rows, timeout=240)
+        checks=("scroll.auto-midway",), red=drop_rows, timeout=240)
 def handoff(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -135,7 +135,7 @@ def lose(s, times):
         s.until(lambda v: v.get("activity") == "following", 10, "the capture finds the page again")
 
 
-@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.lost-and-found",), red=drop_rows, timeout=300)
+@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.lose-and-find",), red=drop_rows, timeout=300)
 def lost_and_found(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -156,7 +156,7 @@ def lost_and_found(ctx):
         s.again()
 
 
-@recipe("scrollbar.user-scrolls", "scrollbar.states", needs=("scroll",), checks=("scroll.scrollbar-jump",),
+@recipe("scrollbar.user-scrolls", "scrollbar.states", needs=("scroll",), checks=("scroll.jump-and-return",),
         red=repeat_rows, timeout=240)
 def scrollbar_jump(ctx):
     s = ctx.fixture("scroll")
@@ -174,10 +174,10 @@ def scrollbar_jump(ctx):
     s.hand(["scroll", "end", BURSTS])
     s.finish("done")
     s.expect_end(state="done", endReason="done", truncated=False)
-    s.expect_rows()
+    s.expect_rows(known=2829)
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.height-limit",), red=drop_rows, timeout=180)
+@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.height-cap",), red=drop_rows, timeout=180)
 def height_limit(ctx):
     s = ctx.fixture("scroll")
     s.open(max_height=2000)
@@ -225,7 +225,7 @@ def reach(s, state):
     s.until(lambda v: v.get("activity") == state, 10, "the capture reaches the state " + state)
 
 
-@recipe("scrollbar.done", needs=("scroll",), checks=("scroll.done-halfway",), red=drop_rows, timeout=420)
+@recipe("scrollbar.done", needs=("scroll",), checks=("scroll.done",), red=drop_rows, timeout=420)
 def done_halfway(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -291,7 +291,7 @@ def browsers(ctx):
     s.expect_all(outcomes, known=2827)
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.text-views",), timeout=600)
+@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.toolkits",), timeout=600)
 def text_views(ctx):
     s = ctx.fixture("scroll")
     outcomes = {}
@@ -306,7 +306,7 @@ def text_views(ctx):
     s.expect_all(outcomes)
 
 
-@recipe("scrollbar.inside", "scrollbar.done", "scrollbar.cancel", needs=("scroll",), checks=("scroll.full-screen",),
+@recipe("scrollbar.inside", "scrollbar.done", "scrollbar.cancel", needs=("scroll",), checks=("scroll.full-region",),
         red=drop_rows, timeout=240)
 def full_screen(ctx):
     s = ctx.fixture("scroll")
@@ -341,7 +341,7 @@ def bound(ctx, action):
              "the hotkey is bound on this desktop", timeout=15)
 
 
-@recipe("shortcut.scroll", needs=("scroll",), checks=("scroll.hotkey-and-drag",), red=drop_rows, timeout=240)
+@recipe("shortcut.scroll", needs=("scroll",), checks=("scroll.hotkey-drag",), red=drop_rows, timeout=240)
 def hotkey_and_drag(ctx):
     s = ctx.fixture("scroll")
     s.open(shortcut=CHORD)
@@ -356,7 +356,7 @@ def hotkey_and_drag(ctx):
     s.expect_rows()
 
 
-@recipe("shortcut.scroll", "scrollbar.esc", needs=("scroll",), checks=("scroll.finish-keys",), red=drop_rows, timeout=300)
+@recipe("shortcut.scroll", "scrollbar.esc", needs=("scroll",), checks=("scroll.finish-key",), red=drop_rows, timeout=300)
 def finish_keys(ctx):
     s = ctx.fixture("scroll")
     s.open(shortcut=CHORD)
@@ -366,12 +366,12 @@ def finish_keys(ctx):
     for name, keys in ways.items():
         s.begin("user")
         ctx.break_here()
-        named = str(s.look().get("finishKey"))
+        words = s.bar_says()
         s.hand(["to", 700, 480], ["scroll", 1600, BURSTS])
         place = s.state()["y"]
         s.hand(["chord", *keys])
         s.until(lambda v: v["state"] not in ("capturing", "finishing"), 15, name + " ends the capture")
-        problems = [] if name in named else [f"the bar names {named} as the finish key"]
+        problems = [] if name in words else [f"the bar says {words!r}, not the key {name}"]
         if s.view["state"] != "done":
             problems.append("it ended " + s.describe())
         else:
@@ -381,7 +381,7 @@ def finish_keys(ctx):
     s.expect_all(outcomes)
 
 
-@recipe("shortcut.scrolledit", needs=("scroll",), checks=("scroll.hotkey-edit",), timeout=240)
+@recipe("shortcut.scrolledit", needs=("scroll",), timeout=240)
 def hotkey_edit(ctx):
     s = ctx.fixture("scroll")
     s.open()

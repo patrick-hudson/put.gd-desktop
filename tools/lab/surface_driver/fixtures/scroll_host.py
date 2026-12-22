@@ -341,17 +341,16 @@ class Hand:
 
     def scroll(self, to, bursts, pause=.23, between=.34):
         """Wheel until the page is at ``to`` ("end", "start" or px), in uneven bursts."""
-        turn, quiet = 0, 0
+        turn, quiet, place = 0, 0, self.state()["y"]
+        done = (lambda y, g: y <= g) if to == "start" or to != "end" and to < place else (lambda y, g: y >= g)
         while not self.halt():
             for _ in range(abs(bursts[turn % len(bursts)])):
                 now = self.state()
                 goal = now["max"] if to == "end" else 0 if to == "start" else min(to, now["max"])
-                if self.halt() or abs(now["y"] - goal) < 1 or (to not in ("end", "start") and self.passed(now["y"], goal)):
+                if self.halt() or abs(now["y"] - goal) < 1 or done(now["y"], goal):
                     self.rest(.5)
                     return
-                direction = 1 if goal > now["y"] else -1
-                self.passed = (lambda y, g: y >= g) if direction > 0 else (lambda y, g: y <= g)
-                before = self.notch(-direction)
+                before = self.notch(-1 if goal > now["y"] else 1)
                 self.rest(pause)
                 after = self.state()
                 if after["wheels"] == before["wheels"]:
@@ -366,8 +365,6 @@ class Hand:
                     quiet = 0
             turn += 1
             self.rest(between)
-
-    passed = staticmethod(lambda _y, _goal: False)
 
     def wheel(self, notches, pause=.23):
         for _ in range(abs(notches)):
