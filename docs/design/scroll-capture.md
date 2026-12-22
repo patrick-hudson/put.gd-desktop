@@ -428,13 +428,15 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     blank space, and at Done during the fade the lines have what is left of the glow.
   - Something new in a side margin is a scroll bar. Only its own columns are left alone.
   - A glow that starts a moment after the last movement (GTK on X11) comes and goes over
-    rows that were clean, which looks like an animation, and rows with an animation are not
-    written. Those rows are written from the fresh frame as well, if they look the same
-    there.
-  - All of this holds only for the frame placed last, so `clearVeil()` first checks that the
-    fresh frame shows the same, row by row between the side margins. At Done the tracker may
-    have left the fresh frame out for one that waits (`half_drawn`, below). A page's end with
-    the glow over it doesn't wait: the glow is not one colour.
+    rows that were clean, which looks like an animation. `flushPending()` does not write
+    waiting rows that change in place, and at the end no later frame brings them. If the
+    fresh frame passes the checks above, `clearVeil()` writes these rows from it.
+  - The fresh frame normally reaches the tracker first, as a frame in which the page has not
+    moved. At Done the tracker may have left it out for one that waits (`half_drawn`, below).
+    `clearVeil()` therefore first compares it with the newest frame that has a place, moved
+    or not (`newest_`), row by row between the side margins, and does nothing unless they
+    are the same. A page's end with the glow over it doesn't wait: the glow is not one
+    colour.
   - Known limits are in [#3072](https://github.com/putgd/put.gd-desktop/issues/3072).
 - A column of the screen that never shows the page (a side pane of a window in several
   panes, the window's own edge, a page's empty margin) is drawn as a taller window would
@@ -1622,9 +1624,9 @@ the screen changes at rest: a paused film, or a page that swaps its content.
 - **Hover effects** of the pointer, a tooltip and a browser's link-status bubble can be in
   the image while you scroll with the pointer over the page. Under auto-scroll the pointer
   waits outside and visits for the wheel step only.
-- **Hyprland paints the pointer into the frames.** Under auto-scroll the frames of a visit
-  (and one after it) do not go to the tracker; your own pointer over the page can be in the
-  image.
+- **Hyprland and Budgie may paint the pointer into the frames.** Under auto-scroll the
+  frames of a visit and of the 60 ms after it do not go to the tracker; your own pointer
+  over the page can be in the image.
 - **A build with no region selector has no scroll capture, for any caller.** The Ubuntu
   24.04 DEB on KDE Wayland is built without LayerShellQt for Qt 6 (`cmake/Platform.cmake`),
   so it has no layer-shell selector and no layer-shell surfaces for the ring, the bar and
