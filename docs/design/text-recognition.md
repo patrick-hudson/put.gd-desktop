@@ -636,8 +636,9 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     `min(exposedEdges, 2 * (bw + bh))`, `detUnclipRatio = 1.5`, `detMinBoxSize = 3`, capped
     at `detMaxBoxes = 4096`) extracts boxes in source pixels, stitches seam-crossing
     fragments across tiles and sorts into visual reading order. Two pieces of a line join when a
-    tile edge cut either of them and they overlap, or when it cut both and the gap is small. A box is dropped as a duplicate only when at least 65% of it lies
-    inside a larger one, so the longer piece of a line always stays. Each box is then widened by two
+    tile edge cut either of them and they overlap, or when it cut both and the gap is small. A box is
+    dropped as a duplicate only when at least 65% of it lies inside a larger one, so the longer piece
+    of a line always stays. Each box is then widened by two
     box heights on both sides (`detWiden = 2.0`, less where another box or the picture's edge is
     nearer), because a tight box cuts the first and last characters of small text. The wider box is
     only for reading: words are put together into lines and blocks from the boxes as detected.
