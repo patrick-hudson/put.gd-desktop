@@ -108,8 +108,10 @@ def _shlink(ctx, bus_name):
         ctx.expect(server.sent() == [], 'testing the shortener shortens nothing')
         try:
             yield scope, server
-        finally:   # evidence: what the server was asked to shorten
-            (ctx.out / 'server-was-sent.json').write_text(json.dumps(server.sent(), indent=1))
+        finally:   # evidence: what the server was asked to shorten, in words; the addresses themselves hold test credentials
+            (ctx.out / 'server-was-sent.json').write_text(json.dumps(
+                [('the copied page' if 'example.com' in address else 'an uploaded file') + (', signed' if 'X-Amz-' in address else '')
+                 for address in server.sent()], indent=1))
     finally:
         scope.patch({'actions': {'shorten': {'shortcut': ''}, 'desktop': {'shortcut': '', 'destination': 'local', 'profileId': None}},
                      'profiles': [], 'clipboardShortener': None, 'shorteners': []})
