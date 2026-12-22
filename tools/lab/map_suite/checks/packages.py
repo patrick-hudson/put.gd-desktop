@@ -2,6 +2,7 @@
 import shlex
 import time
 
+from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, checksums, image, install_file, installed, left_behind, manager,
                                      package_files, packaged, program, ready_to_use, refresh, start, verify, with_companion)
 from tools.lab.map_suite.guest import ROOT, guest_check
@@ -419,12 +420,14 @@ def broken_companion(g):
     elif 'kde' in g.desktop:
         g.root("sed -i '/^X-KDE-DBUS-Restricted-Interfaces/d' /usr/share/applications/putgd.desktop /usr/share/applications/putgd-record.desktop")
         g.ssh('kbuildsycoca6 >/dev/null 2>&1; true')
+    else:
+        g.root('f=$(ls /usr/lib/*/xapps/xapp-sn-watcher /usr/libexec/xapps/xapp-sn-watcher 2>/dev/null | head -1); mv "$f" "$f.gone"')
 
 
-@guest_check('package.companion', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland'),
-             timeout=1500, red=broken_companion)
+@guest_check('package.companion', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland',
+                                                              'mint-cinnamon-x11'), timeout=1500, red=broken_companion)
 def companion(g):
-    return (gnome_extension if 'gnome' in g.desktop else kwin_permission)(g)
+    return (gnome_extension if 'gnome' in g.desktop else kwin_permission if 'kde' in g.desktop else cinnamon_tray)(g)
 
 
 UUID = 'putgd@put.gd'
@@ -497,3 +500,25 @@ def kwin_permission(g):
     g.expect(not listed, "put.gd's menu entries are still there after a removal")
     g.keep('permission', seen)
     return 'Captures and a recording worked with no question, and a removal took the permission away.'
+
+
+def cinnamon_tray(g):
+    """Cinnamon needs nothing of put.gd's own: the package brings no applet, and the desktop's tray shows its icon."""
+    install_file(g)
+    applets = [f for f in package_files(g) if '/cinnamon/' in f]
+    g.expect(not applets, 'the package brings an applet: ' + ', '.join(f.rpartition('/')[2] for f in applets[:3]))
+    g.break_here()
+    g.reboot()
+    start(g)
+    save_captures(g)
+    try:
+        entries = g.ask('tray')
+    except CouldntRun as error:
+        g.expect('the tray icon' not in str(error), 'the tray shows no icon of put.gd')
+        raise
+    seen = dict(tray=entries, capture=g.ask('try_capture'))
+    g.expect('Quit put.gd' in entries, 'the tray menu has no Quit')
+    g.expect(seen['capture']['state'] == 'completed', 'a capture failed: %s' % seen['capture']['code'])
+    g.frame('ready')
+    g.keep('tray', seen)
+    return 'The package brings no applet; after a new login the tray shows put.gd and its menu, and a capture works.'
