@@ -7,6 +7,7 @@ import time
 
 from tools.lab.surface_driver.api import recipe
 from .breaks import other_clipboard, settings_not_saved, write_clipboard
+from .history import _nodes
 from .settings import (call, choose, clipboard_text, exercise_disclosure, frame, get, open_package, opened,
                        package, package_click, page, patch,
                        persisted, replace, saved, scroll_click, visible)
@@ -284,7 +285,67 @@ def history_kept_30_days(ctx):
     ctx.frame('30-days', window='settings')
     logged = [row['message'] for row in call(ctx, 'errors.list')['entries']]
     ctx.note('logged: ' + json.dumps(logged))
+    ctx.fixture('resident-lifecycle').restart()
+    ctx.expect(get(ctx)['document']['retention']['historyRetentionDays'] == 30, '30 days is still set after put.gd starts again')
     ctx.expect(not logged, 'no error is logged for a choice from the list')
+
+
+def _says(ctx, control):
+    """What a label on the open page says."""
+    texts = [node.get('text') or node.get('name') or '' for node in ctx.accessible(
+        {'owned': True, 'visible': True, 'pid': ctx.geometry('settings')['pid']}) if node.get('objectName') == control]
+    return texts[0] if len(texts) == 1 else ''
+
+
+@recipe('settings.footer', needs=('settings',), timeout=180, red=settings_not_saved)
+def retry_saving(ctx):
+    """A change that can't be saved says so, and Retry saving saves it once the file can be written again."""
+    opened(ctx, 0)
+    before = get(ctx)['document']['preferences']['notifications']
+    folder = ctx.fixture('settings-save-failure')
+    live_click(ctx, 'notifications')
+    ctx.wait(lambda: _nodes(ctx, objectName='retryAutosave'), 'Settings offers Retry saving')
+    ctx.frame('not-saved', window='settings')
+    ctx.expect(persisted(ctx)['preferences'].get('notifications', True) == before, 'the file still has the old value')
+    folder.restore()
+    ctx.break_here()
+    ctx.click('retryAutosave', window='settings')
+    saved(ctx, 'preferences.notifications', not before, 0)
+    ctx.wait(lambda: not _nodes(ctx, objectName='retryAutosave'), 'Retry saving is gone')
+    ctx.frame('saved', window='settings')
+
+
+END = """import os, pathlib, signal, sys, time
+runtime, socket, state = pathlib.Path(os.environ['XDG_RUNTIME_DIR']), pathlib.Path(sys.argv[1]), pathlib.Path(os.environ['XDG_STATE_HOME'])
+assert socket.is_relative_to(runtime) and state.resolve() != (pathlib.Path.home()/'.local/state').resolve()
+process = pathlib.Path('/proc')/sys.argv[2]
+assert ('XDG_RUNTIME_DIR=' + str(runtime)).encode() in (process/'environ').read_bytes().split(b'\\0')
+os.kill(int(sys.argv[2]), signal.SIGKILL)
+while process.exists(): time.sleep(.05)
+socket.unlink(missing_ok=True)
+"""
+
+
+def _no_trace(ctx):
+    """Red run: the note that put.gd was running is lost before it starts again."""
+    reply = ctx.shell('find "${XDG_STATE_HOME:?}" -name running.json -user "$(id -u)" -print -delete')
+    ctx.expect(reply['returncode'] == 0 and reply['stdout'].count('running.json') == 1, 'the note was there')
+
+
+@recipe('advanced.unclean-exit', needs=('settings',), timeout=180, red=_no_trace)
+def unclean_exit(ctx):
+    """After put.gd was killed, Advanced says when it last stopped unexpectedly."""
+    opened(ctx, 3)
+    resident = ctx.fixture('resident-lifecycle')
+    pid = resident.identity()['pid']
+    reply = ctx.shell('python3 -c ' + shlex.quote(END) + ' ' + shlex.quote(ctx.target.socket) + ' ' + str(int(pid)), timeout=20)
+    ctx.expect(reply['returncode'] == 0, 'put.gd was killed')
+    ctx.break_here()
+    resident.launch()
+    opened(ctx, 3)
+    live_click(ctx, 'debugLogging')   # brings the Diagnostics rows into view
+    ctx.wait(lambda: 'stopped unexpectedly' in _says(ctx, 'uncleanExit'), 'Advanced says that put.gd stopped unexpectedly')
+    ctx.frame('stopped-unexpectedly', window='settings')
 
 
 LOGS = """import json, os, pathlib, sys

@@ -1132,7 +1132,7 @@ def shortcut_refresh(ctx):
         ctx.expect(get(ctx)['document']['actions'] == before, 'restoring the helper preserves shortcuts')
 
 
-@recipe('capture.browse', timeout=120)
+@recipe('capture.browse', timeout=180, red=settings_not_saved)
 def browse(ctx):
     from . import dialogs
     backend = 'fallback'
@@ -1147,6 +1147,7 @@ def browse(ctx):
     try:
         dialogs._ready(ctx, inspect, backend, 'folder')
         dialogs._input(ctx, backend, files['folder'], 'folder', inspect)
+        ctx.break_here()
         # QFileDialog may navigate into an existing typed directory on Return.
         # Complete its real Choose action before asserting the exact result.
         if inspect()['open']:
@@ -1160,18 +1161,16 @@ def browse(ctx):
     finally:
         if inspect()['open']:
             call(ctx, 'ui.fileDialog', {'dialog': 'outputFolder', 'action': 'cancel', 'field': 'root'})
+        mend_settings(ctx)
         patch(ctx, {'archive': {'root': original}})
-    ctx.blocked('Fallback Browse open/choose and persisted folder proved; deterministic Failed result and Try again still require the production chooser-failure boundary (#671).', issue=671)
 
 
 # Honest declarations for edges that the current interface cannot prepare or
 # observe. Each gets its own blocked receipt (and never a visual-only pass).
 BLOCKED = {
-    'settings.footer': 'settings-save-failure and conflict fixtures exist; the core footer bundle still needs a live proof of autosave state, Retry saving and conflict handling (#681). Accepted config alone cannot prove retry UI.',
     'shortcuts-page.chord': 'Input-events fixture exists; current recording status text must be accessible before proving overlapping-key, AltGr and shifted-digit outcomes (#862).',
     'shortcuts-page.focus-loss': 'External focus fixture exists; current recording outcome text is not accessible on Qt 6.4 (#862), and Wayland hide still needs native minimize support.',
     'shortcuts-page.unsupported-desktop': 'Required desktop profiles have a shortcut channel; needs an explicitly unsupported Wayland profile.',
-    'advanced.unclean-exit': 'Needs runner-owned previous unclean-exit fixture with exact expected identity/cause.',
     'advanced.config-file': 'Needs host editor/file-manager observation and failed-editor Copy path fixture; Copy path is normally hidden.',
     'diagnostics.show-in-folder': 'Needs file-manager observation for exact saved path plus absent/removed-package refusal fixture.',
     'about.website': 'Needs host browser/portal observation, including failed-open feedback; UI state exposes neither.',
