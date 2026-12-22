@@ -2276,10 +2276,11 @@ other tool active it does not. The user's side is in the
     Recall wins over that precision. One invocation is one undo step. The result says "Added 3
     suggested redactions" or "No matches found. Check the image manually.", with a line for each
     skipped pattern. When recognition or matching stopped at its limit, it says "No matches found in
-    the part that was checked." in place of the second, and always adds "This picture is large, so
-    Quick redact stopped before checking every line. Check the whole picture by hand." (#2880). Wide
-    lines are read first, so the lines left out can be anywhere. There is no "safe" verdict
-    and no upload confirmation.
+    the part that was checked." in place of the second, and always adds "Quick redact stopped before
+    checking every line. Check the whole picture by hand." (#2880). It doesn't give a reason: a large
+    picture full of small text can run out of time, and so can an ordinary one on a slow or busy
+    computer. Wide lines are read first, so the lines left out can be anywhere. There is no "safe"
+    verdict and no upload confirmation.
   - **Each mark remembers why it was added.** A mark Quick redact adds carries its category
     (`name`, `list`, `email`, and so on), never the recognized text, and the box it was suggested
     at. Moving or resizing it keeps both. A selected suggested mark shows "Suggested: My username
