@@ -448,6 +448,15 @@ private slots:
    QCOMPARE(look->currentData().toString(),QString(id));
   }
  }
+ // On Linux a drop-down's accessible name is its chosen text, so its title has to come from its label (#2962).
+ void fieldsTellScreenReadersTheirTitle(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);
+  for(const auto& [name,title]:{std::pair{"lineWidth","Line width"},{"textFont","Font"},{"editorStyleLook","Look"}}){
+   auto* field=QAccessible::queryAccessibleInterface(window.findChild<QWidget*>(name));QVERIFY(field);
+   const auto labels=field->relations(QAccessible::Label);QCOMPARE(labels.size(),1);
+   QCOMPARE(labels[0].first->text(QAccessible::Name),QString(title));
+  }
+ }
 };
 QTEST_MAIN(EditorWindowTest)
 #include "test_editor_window.moc"
