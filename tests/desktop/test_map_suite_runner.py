@@ -426,7 +426,9 @@ class Sweep(unittest.TestCase):
             settings.mkdir()
             tool.parent.mkdir()
             # A desktop with GNOME's settings and without Cinnamon's; its own file stands for each setting.
-            tool.write_text('#!/bin/sh\nf="%s/$2.$3"\n[ -f "$f" ] || exit 1\n[ $1 = get ] && cat "$f" || echo "$4" >"$f"\n' % settings)
+            # A read-only one can't be changed, and like the real tool this one still says it went well.
+            tool.write_text('#!/bin/sh\nf="%s/$2.$3"\n[ -f "$f" ] || exit 1\n[ $1 = get ] && cat "$f" || [ ! -w "$f" ] || echo "$4" >"$f"\n'
+                            % settings)
             tool.chmod(0o755)
             reader, toolkit = (settings / ('org.gnome.desktop' + name) for name in ('.a11y.applications.screen-reader-enabled',
                                                                                 '.interface.toolkit-accessibility'))
@@ -455,6 +457,38 @@ class Sweep(unittest.TestCase):
                     self.assertRaises(subprocess.TimeoutExpired, session.__exit__, None, None, None)
                 self.assertEqual(reader.read_text(), 'false\n')
                 self.assertTrue((run.folder / 'current.json').exists())
+                run.clear()
+                # One setting can't be put back: the others are, and the next run's clean-up knows what is left.
+                session = run.session()
+                session.__enter__()
+                reader.write_text('true\n')
+                toolkit.write_text('false\n')
+                reader.chmod(0o400)
+                with self.assertRaisesRegex(CouldntRun, 'screen reader: org.gnome.desktop.a11y.applications screen-reader-enabled$'):
+                    session.__exit__(None, None, None)
+                self.assertEqual([p.read_text() for p in (reader, toolkit)], ['true\n', 'true\n'])
+                reader.chmod(0o600)
+                (folder / 'runs').mkdir()
+                run.folder.rename(folder / 'runs/earlier')
+                seen, plan = [], dict(tag='v1', asset='x', host='k72', desktop='cinnamon-x11')
+                later = suite.Run.create(plan)
+                with mock.patch.multiple(suite, programs=lambda *_: ('tools', {}), Lock=mock.MagicMock(),
+                                         tidy_desktop=lambda: seen.append(reader.read_text())), suite.this_desktop(later, 'package', 0):
+                    self.assertEqual(seen, ['false\n'])
+                self.assertEqual(list((folder / 'runs').glob('*/current.json')), [])
+
+    def test_the_clean_up_gives_the_desktop_back_only_when_its_run_is_gone(self):
+        gone = subprocess.Popen(['true'])
+        gone.wait()
+        alive = [os.getpid(), suite.guard.processes()[os.getpid()][0]]
+        with tempfile.TemporaryDirectory() as folder:
+            suite.nightly.save(Path(folder) / 'run.json', {'host': 'k72'})
+            for owner, error, released in ((alive, None, False), ([gone.pid, '1'], None, True), ([gone.pid, '1'], CouldntRun('x'), True)):
+                suite.nightly.save(Path(folder) / 'current.json', {'root': '/nowhere', 'units': [], 'owner': owner})
+                with (mock.patch.object(suite, 'Lock') as lock, mock.patch.object(suite, 'sweep', side_effect=error),
+                      contextlib.nullcontext() if error is None else self.assertRaises(CouldntRun)):
+                    suite.main(['clear', folder])
+                self.assertEqual(lock.return_value.release.called, released)
 
     def test_podmans_shared_processes_are_never_stopped(self):
         """Other people's containers live in them, even when a check happened to start them."""

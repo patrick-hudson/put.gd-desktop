@@ -493,15 +493,16 @@ class Job:
         if input is not None:
             popen['stdin'] = subprocess.PIPE
         process = subprocess.Popen(lowered, start_new_session=True, **popen)
-        start = processes()[process.pid][0]  # not waited for yet, so this is it even if it has ended
-        append(self.id, 'pids', [process.pid, start])
         try:
+            start = processes()[process.pid][0]  # not waited for yet, so this is it even if it has ended
+            append(self.id, 'pids', [process.pid, start])
             self.check()  # a stop that came while this was starting has not seen it
             out, err = process.communicate(input, timeout)
-        except (subprocess.TimeoutExpired, CouldntRun):
+        except BaseException as error:   # also a stop from outside: what the owner then clears up must not come back
             stop(lambda: [(pid, row[0]) for pid, row in processes().items() if row[1] == process.pid and row[2] not in 'ZX'])
             process.communicate()
-            self.check()
+            if isinstance(error, (subprocess.TimeoutExpired, CouldntRun)):
+                self.check()
             raise
         self.check()
         return subprocess.CompletedProcess(argv, process.returncode, out, err)

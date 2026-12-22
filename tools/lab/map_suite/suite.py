@@ -518,10 +518,22 @@ def reader_settings():
 
 def put_reader_back(before):
     """Opening Settings can switch the screen reader on. Left on, it scrolls the pages of every later check."""
-    now = reader_settings() if before else []
-    for schema, key, value in before or ():
-        if [schema, key, value] not in now:
-            subprocess.run(['gsettings', 'set', schema, key, value], env=desktop_environment()[0], capture_output=True, timeout=10)
+    if not before:
+        return
+    environment, _ = desktop_environment()
+
+    def ask(*words):
+        return subprocess.run(['gsettings', *words], env=environment, capture_output=True, text=True, timeout=10).stdout.strip()
+    kept = []
+    for schema, key, value in before:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            if ask('get', schema, key) != value:
+                ask('set', schema, key, value)
+            if ask('get', schema, key) == value:
+                continue
+        kept.append(schema + ' ' + key)
+    if kept:
+        raise CouldntRun('the desktop kept a changed setting of its screen reader: ' + ', '.join(kept))
 
 
 def clear_clipboard():
@@ -651,7 +663,8 @@ class Run:
         info = root.parent.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
             raise CouldntRun('the folder for private sessions belongs to somebody else')
-        nightly.save(current, {'root': str(root), 'units': sorted(path_units()), 'reader': reader_settings()})
+        nightly.save(current, {'root': str(root), 'units': sorted(path_units()), 'reader': reader_settings(),
+                               'owner': [os.getpid(), guard.processes()[os.getpid()][0]]})
         clear_clipboard()
         try:
             yield root
@@ -732,6 +745,9 @@ def this_desktop(run, package, wait):
         'profile': {'name': plan['desktop']}})
     with Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag'], wait) as lock:
         try:
+            # What an earlier run could not clear up, before its changed settings are taken for the desktop's own.
+            for left in sorted((BASE / 'runs').glob('*/current.json')):
+                Run(left.parent).clear()
             tidy_desktop()
             yield Here(run, lock, tools)
         finally:
@@ -899,9 +915,14 @@ def main(argv=None):
         return 0
     if args.action == 'clear':
         run = Run(args.run)
-        if (run.folder / 'current.json').exists():   # its owner is gone, or it would have done this itself
-            run.clear()
-            Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
+        current = run.folder / 'current.json'
+        if current.exists():   # its owner is gone, or failed to do this itself
+            owner = read(current).get('owner')
+            try:
+                run.clear()
+            finally:
+                if not owner or not guard.alive(*owner):   # one that goes on still needs the desktop
+                    Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
         return 0
     if bool(args.resume) == bool(args.tag and args.desktop):
         parser.error('give a TAG and --desktop, or --resume RUN')
