@@ -37,10 +37,10 @@
       "application": "mako"
     },
     "placement": "unplaced",
-    "reason": "Mako draws banners on a layer surface. Read the top-right banner with OCR.",
+    "reason": "Mako draws banners on a layer surface. Read the top-right banner with OCR, in a strip no wider than a banner: a tooltip beside it spoils the reading.",
     "ocr_area": {
       "anchor": "top-right",
-      "width": 400,
+      "width": 312,
       "height": 0.5
     }
   },

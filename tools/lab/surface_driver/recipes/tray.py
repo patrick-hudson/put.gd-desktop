@@ -1209,7 +1209,7 @@ def _mako_action(ctx, notice, action):
         ctx.expect(ran['returncode'] == 0, 'makoctl does the action ' + action)
     else:
         def banner(image):
-            left = image.width - 400
+            left = image.width - ctx.profile['notifications']['ocr_area']['width']
             lines = _ocr(ctx, image.crop((left, 30, image.width, image.height // 2)))
             found = [l['rect'] for l in lines if summary in ' '.join(l['text'].split())]
             return [found[0][0] + left, found[0][1] + 30, *found[0][2:]] if found else None
