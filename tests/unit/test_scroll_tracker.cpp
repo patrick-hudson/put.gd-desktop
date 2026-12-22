@@ -2723,11 +2723,11 @@ void testLateStep() {
   }
 
   // The page stands still while the wheel goes on. One page's rows differ
-  // only in their numbers; the other's are the same again every 160 px, so
+  // only in their numbers; the other's are the same again every 320 px, so
   // any number of repeats fits.
   Buf same = page;
-  for (int y = 160; y < same.h; ++y)
-    std::memcpy(same.px.data() + y * same.w * 4, same.px.data() + (y - 160) * same.w * 4, same.w * 4);
+  for (int y = 320; y < same.h; ++y)
+    std::memcpy(same.px.data() + y * same.w * 4, same.px.data() + (y - 320) * same.w * 4, same.w * 4);
   for (const Buf* rows : std::initializer_list<const Buf*>{&page, &same}) {
     // What changes in place: nothing, a caret, and the top row's highlight,
     // whose end leaves that row like the ones below it.
@@ -2753,13 +2753,15 @@ void testLateStep() {
       check("no row added while the page stands", totals.bottom - totals.top == 800);
     }
   }
-  // It really moves by 80, but 240 and 400 fit as well. The wheel explains
-  // none of them.
-  MemoryCanvas canvas(same.w);
-  ScrollTracker tracker(canvas);
-  tracker.addFrame(cropFrame(same, 0, 800).view());
-  check("late step that could be another is not placed",
-        tracker.addFrame(cropFrame(same, 80, 800).view(), {true, 160, 30}).status != TrackStatus::Placed);
+  // It really moves, by 160, but 480 fits as well. The wheel is a little
+  // ahead of the shorter step, then far ahead of it.
+  for (TrackerHint hint : {TrackerHint{true, 240, 90}, TrackerHint{true, 480, 30}}) {
+    MemoryCanvas canvas(same.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(same, 0, 800).view());
+    check("step that could be another is not placed",
+          tracker.addFrame(cropFrame(same, 160, 800).view(), hint).status != TrackStatus::Placed);
+  }
 }
 
 // #2652: a repeating inner pane won at +426 or +393. Even a +400
