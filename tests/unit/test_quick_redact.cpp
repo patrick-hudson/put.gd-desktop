@@ -1622,6 +1622,7 @@ private slots:
   QTest::newRow("words the pattern must not match")<<"i am.~fine at example.~now"<<list<<patterns({R"((?i)(?!example\.com)\b[a-z0-9-]+\.[a-z0-9-]+\b)"})<<QStringList{};
   QTest::newRow("part of a word of another branch")<<"logged in.~thanks ready to.~go"<<list<<patterns({R"((?i)\b(?:internal-tool|[a-z0-9-]+\.[a-z0-9-]+)\b)"})<<QStringList{};
   QTest::newRow("any dotted name, split at both dots")<<"Copy from node17.~corp~.invalid tonight"<<list<<dotted<<QStringList{"list: node17. corp .invalid"};
+  QTest::newRow("any dotted name, split before and after a label")<<"Copy from node17~.corp.~invalid tonight"<<list<<dotted<<QStringList{"list: node17 .corp. invalid"};
   QTest::newRow("a wildcard between two gaps")<<"Copy from node17.~corp~.invalid tonight"<<list<<patterns({R"(\bnode\d+\.[a-z]+\.invalid\b)"})<<QStringList{"list: node17. corp .invalid"};
   QTest::newRow("a version ends a sentence")<<"needs Python 3.12.~then run"<<list<<dotted<<QStringList{"list: 3.12."};
   QTest::newRow("an address in numbers")<<"ping 10.20.~30.40 now"<<list<<patterns({R"(\b10\.\d+\.\d+\.\d+\b)"})<<QStringList{"list: 10.20. 30.40"};
@@ -1663,6 +1664,19 @@ private slots:
   const auto many=quickRedact::find(candidates,{"list"},patterns({R"(\bb\b)"}),60000);
   QCOMPARE(many.matches.size(),20001);QVERIFY2(clock.elapsed()<5000,qPrintable(QString::number(clock.elapsed())));
  }
+ // #2957: small type can read a letter of a secret's name as a capital.
+ void aStrayCapitalInASecretsName_data() {
+  QTest::addColumn<QString>("name");QTest::addColumn<bool>("secret");
+  for(const auto* name:{"wifi_pasSword","wifi_password","DB_PASsWORD","PaSsword","clientSeCret","client_seCret","api_kEy","aPi_key","authToKen","apiKey","clientSecret","dbPassword","DBPassword","wifiPasSwordOld"})QTest::newRow(name)<<QString(name)<<true;
+  for(const auto* name:{"password_lenGth","passwordLength","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld"})QTest::newRow(name)<<QString(name)<<false;
+ }
+ void aStrayCapitalInASecretsName() {
+  QFETCH(QString,name);QFETCH(bool,secret);
+  const auto candidates=words(name+" = hK7mQ2xR9v");
+  const auto result=found(candidates,QStringList{"key"});
+  QCOMPARE(!result.isEmpty(),secret);
+  if(secret)QVERIFY2(result.first().contains("hK7mQ2xR9v"),qPrintable(result.first()));
+ }
  // Neon on #2961: a request in one pane, a phone number on the same row of the next.
  void aPhoneInThePaneBesideARequest() {
   const auto page=[](int gap){return QList<RecognizedWord>{{"\"GET",QRect(0,0,32,20),90,0},{"/a",QRect(40,0,16,20),90,0},{"HTTP/1.1\"",QRect(64,0,72,20),90,0},{"202",QRect(136+gap,0,24,20),90,0},{"5550143",QRect(168+gap,0,56,20),90,0}};};
@@ -1681,7 +1695,11 @@ private slots:
   QTest::newRow("packages, units and hosts")<<"react@canary vite@latest @types/node@24.1.0 @scope/com wg-quick@home getty@tty1.service git@github.com:ada/site.git root@web01 ada@laptop web@sha256:0f3a"<<QStringList{};
   QTest::newRow("a list of packages after two addresses")<<"ada@mail.example | liv@mail.example | react@canary | vite@latest | root@web01 | ada@laptop | admin@telecom | user@1000.service | getty@tty1.service | wg-quick@homenet"<<QStringList{"email: ada@mail.example","email: liv@mail.example"};
   QTest::newRow("an at sign read with a bracket")<<"elsa(@kelpmail.eu nadia_holl(@maple-post.com, silas(@northmail.example"<<QStringList{"email: elsa(@kelpmail.eu","email: nadia_holl(@maple-post.com,","email: silas(@northmail.example"};
-  QTest::newRow("a call's annotation")<<"run(@javax.annotation.Nullable String) get(@Param url(@import.css)"<<QStringList{};
+  QTest::newRow("prices and numbers beside an address")<<"petra@mailexample $49.00 | petra@mailexample #123"<<QStringList{"email: petra@mailexample","email: petra@mailexample"};
+  QTest::newRow("a prompt with a folder's name")<<"mei@prodorg docs % ls | mei@prodorg big docs $ ls"<<QStringList{};
+  QTest::newRow("git's own account")<<"git clone git@prodorg | ssh git@buildcom"<<QStringList{};
+  QTest::newRow("units and images are no list of addresses")<<"getty@tty1.service, x | getty@tty2.service, x | wg-quick@homenet x | icon@2x.png x | logo@2x.png x | ada@studio x"<<QStringList{};
+  QTest::newRow("a call's annotation")<<"run(@javax.annotation.Nullable String) get(@Param url(@import.css) require(@app.js) open(@file.py) import(@my.dev)"<<QStringList{};
  }
  void anAddressWithoutItsLastDot() {
   QFETCH(QString,page);QFETCH(QStringList,expected);

@@ -94,27 +94,51 @@ QString hexView(const QString& word) {
 // "Egress" for W@W.Egress. Even "i@i" is 1.3 times as wide as it is tall (13 x 10
 // at 10 px).
 // #2954: the last dot of an address in small type can be lost inside the word ("petra@mailexample"). A word that is
-// name@word gets one back when it ends in a domain ending that ends few other words, or when it stands in a column with
-// two whole addresses or more. A shell prompt (mei@laptop:~$, [mei@laptop ~]$, mei@laptop ~ %) is not one, and neither
-// are git@..., name@version and other name@word, which stay as read. Returns the domain's dot position, or -1.
-qsizetype lostDot(const QList<QString>& plain,const QList<RecognizedWord>& candidates,qsizetype i) {
- static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*)@([A-Za-z][A-Za-z0-9-]*[A-Za-z])[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),
-  whole(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?!(?:service|socket|timer|mount|slice|scope)$)[A-Za-z]{2,}[.,;)>\"'\\x{201d}]*$")),
-  ending(QStringLiteral("^(?!telecom$|intercom$).{3,}?(com|org|edu|gov|couk|example|invalid)$"),QRegularExpression::CaseInsensitiveOption),prompt(QStringLiteral("^[~:/%$#>]"));
- const auto found=word.match(plain.at(i));if(!found.hasMatch())return -1;
- const auto& here=candidates.at(i);const auto domain=found.captured(2);
- if(i+1<plain.size()&&candidates.at(i+1).line==here.line&&prompt.match(plain.at(i+1)).hasMatch())return -1;
- if(const auto end=ending.match(domain);end.hasMatch())return found.capturedStart(2)+end.capturedStart(1);
- if(found.captured(1).contains('.')&&domain.size()>5&&domain.endsWith(QLatin1String("net"),Qt::CaseInsensitive))return found.capturedEnd(2)-3;
- // Shorter endings only in a list of addresses: two whole ones in its column, at most three rows of a loose list away.
- static const QRegularExpression brief(QStringLiteral("^.{3,}?(net|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption);
- const auto end=brief.match(domain);if(!end.hasMatch())return -1;
- int column=0;
- for(qsizetype k=0;k<plain.size()&&column<2;++k){
-  const auto& other=candidates.at(k).rect;
-  column+=k!=i&&std::abs(other.left()-here.rect.left())<=here.rect.height()/2&&std::abs(other.top()-here.rect.top())<=7*here.rect.height()&&whole.match(plain.at(k)).hasMatch();
+// name@word gets one back when it ends in a domain ending that ends few other words, or, with a shorter ending, when it
+// stands in a column with two whole addresses or more. A shell prompt (mei@laptop:~$, [mei@laptop ~]$, mei@laptop ~ %)
+// is not one, and neither are git@..., name@version and other name@word, which stay as read.
+// Whether word i is a whole address, not a systemd unit or an image file (as in the email rule).
+bool wholeAddress(const QString& word) {
+ static const QRegularExpression whole(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?!(?i:service|socket|mount|automount|timer|slice|scope|device|swap|path|png|jpe?g|gif|svg|webp|ico|bmp|tiff?|avif|heic)(?![\\w-]))[A-Za-z]{2,}[.,;)>\"'\\x{201d}]*$"));
+ return word.contains('@')&&whole.match(word).hasMatch();
+}
+// Whether the word after name@host shows a shell prompt: a path or a colon beside it, or the prompt's own sign as
+// a word at most three words on ("mei@laptop docs %"). A price or a number in the next column does not.
+bool promptAfter(const QList<QString>& plain,const QList<RecognizedWord>& candidates,qsizetype i) {
+ static const QRegularExpression path(QStringLiteral("^[~:/]")),sign(QStringLiteral("^[%$#>\\x{276f}\\x{279c}]+$"));
+ for(qsizetype k=i+1;k<plain.size()&&k<=i+3;++k){
+  const auto& before=candidates.at(k-1).rect;const auto& here=candidates.at(k).rect;
+  const auto apart=here.left()-before.right(),height=qMax(before.height(),here.height());
+  if(candidates.at(k).line!=candidates.at(i).line)return false;
+  // Some prompts set the path off with two spaces.
+  if(k==i+1&&apart<=2*height&&path.match(plain.at(k)).hasMatch())return true;
+  if(apart>height)return false;
+  if(sign.match(plain.at(k)).hasMatch())return true;
  }
- return column<2?-1:found.capturedStart(2)+end.capturedStart(1);
+ return false;
+}
+// The domain's lost dot in word i, or -1. whole: the page's whole addresses, in reading order.
+qsizetype lostDot(const QList<QString>& plain,const QList<RecognizedWord>& candidates,qsizetype i,const QList<qsizetype>& whole) {
+ static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*)@([A-Za-z][A-Za-z0-9-]*[A-Za-z])[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),
+  ending(QStringLiteral("^(?!telecom$|intercom$).{3,}?(com|org|edu|gov|couk|example|invalid)$"),QRegularExpression::CaseInsensitiveOption),
+  brief(QStringLiteral("^.{3,}?(net|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption);
+ const auto found=word.match(plain.at(i));if(!found.hasMatch()||found.captured(1)==QLatin1String("git"))return -1;
+ const auto domain=found.captured(2);
+ auto end=ending.match(domain);
+ const bool sure=end.hasMatch()||(found.captured(1).contains('.')&&domain.size()>5&&domain.endsWith(QLatin1String("net"),Qt::CaseInsensitive));
+ if(!end.hasMatch())end=brief.match(domain);
+ if(!end.hasMatch()||promptAfter(plain,candidates,i))return -1;
+ if(!sure){
+  // Two whole addresses in its column, at most three rows of a loose list away.
+  const auto& here=candidates.at(i).rect;int column=0;
+  const auto counts=[&](qsizetype k){column+=std::abs(candidates.at(k).rect.left()-here.left())<=here.height()/2;};
+  const auto near=[&](qsizetype k){return std::abs(candidates.at(k).rect.top()-here.top())<=7*here.height();};
+  const auto at=std::lower_bound(whole.cbegin(),whole.cend(),i);
+  for(auto k=at;column<2&&k!=whole.cend()&&near(*k);++k)counts(*k);
+  for(auto k=at;column<2&&k!=whole.cbegin()&&near(*(k-1));--k)counts(*(k-1));
+  if(column<2)return -1;
+ }
+ return found.capturedStart(2)+end.capturedStart(1);
 }
 // guess: also put back what recognition lost inside a word.
 QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool guess=true) {
@@ -138,13 +162,16 @@ QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>
   const bool single=tld==tld.toLower()||tld==tld.toUpper();
   if(at>0&&!out.at(i).mid(at).contains('.')&&beside&&wide&&candidates.at(i+1).line==candidates.at(i).line&&letters.match(tld).hasMatch()&&((single&&(tld.size()==2||words.contains(tld.toLower())))||common.contains(tld.toLower())))out[i]+='.';
  }
+ QList<qsizetype> whole;
+ if(guess)for(qsizetype i=0;i<plain.size();++i)if(wholeAddress(plain.at(i)))whole.append(i);
  if(guess)for(qsizetype i=0;i<plain.size();++i){
   // #2954: an "@" read as "(@" ("ada(@mail.example"), before a domain that ends like one, not a call's
   // annotation (run(@javax.annotation.Nullable).
   static const QRegularExpression bracket(QStringLiteral("^[(<]?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*(\\()@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?:[a-z]{2}|com|net|org|edu|gov|mil|int|info|biz|app|dev|example|invalid)[.,;)>]*$"));
   if(!out.at(i).contains('@'))continue;
-  if(const auto m=bracket.match(out.at(i));m.hasMatch())out[i].remove(m.capturedStart(1),1);
-  else if(const auto dot=out.at(i)==plain.at(i)?lostDot(plain,candidates,i):-1;dot>0)out[i].insert(dot,'.');
+  // A closing bracket belongs to one before the name, or it is a call's (require(@app.js)).
+  if(const auto m=bracket.match(out.at(i));m.hasMatch()&&(out.at(i).front()=='('||!out.at(i).contains(')')))out[i].remove(m.capturedStart(1),1);
+  else if(const auto dot=out.at(i)==plain.at(i)?lostDot(plain,candidates,i,whole):-1;dot>0)out[i].insert(dot,'.');
  }
  return out;
 }
@@ -1010,17 +1037,33 @@ bool digestLine(const QList<int>& line,const QList<QString>& plain) {
 // MASTER or ACCOUNT before KEY, CLIENT or APP before SECRET, AUTH before TOKEN, and AUTHORIZATION. A
 // name whose last part says it is a setting about the secret (PASSWORD_MIN_LENGTH, TOKEN_TTL,
 // SECRET_FILE) is not, and nor is the shell's PWD.
+// #2957: small type can read a letter of the name as a capital (wifi_pasSword, DB_PASsWORD, clientSeCret). So parts that
+// spell one of the words below together, or that are the whole of one between separators, are that word.
+void joinStrayCapitals(QStringList& parts,qsizetype from) {
+ static const QSet<QString> inside{"token","tokens","secret","secrets","password","passwords","passwd","passphrase","credential","credentials"};
+ static const QSet<QString> alone{"key","keys","pass","pwd","psk","api","access","private","client","auth","public","length","timeout","file","path","type","name","user","wifi"};
+ if(parts.size()-from<2)return;
+ if(const auto all=parts.mid(from).join(QString());alone.contains(all)){parts.resize(from);parts.append(all);return;}
+ for(auto i=from;i+1<parts.size();++i){
+  auto word=parts.at(i);
+  for(auto k=i+1;k<parts.size()&&word.size()<11;++k){
+   word+=parts.at(k);
+   if(inside.contains(word)){parts[i]=word;parts.remove(i+1,k-i);break;}
+  }
+ }
+}
 bool secretName(const QString& name) {
- QStringList parts;QString part;
+ QStringList parts;QString part;qsizetype segment=0;
  for(qsizetype i=0;i<name.size();++i){
   const auto c=name.at(i);
-  if(!c.isLetterOrNumber()){if(!part.isEmpty())parts.append(part.toLower());part.clear();continue;}
+  if(!c.isLetterOrNumber()){if(!part.isEmpty())parts.append(part.toLower());part.clear();joinStrayCapitals(parts,segment);segment=parts.size();continue;}
   // A lowercase-to-capital change, and an acronym's end before a word (APIKey, DBPassword; Sol on #1903).
   const bool acronymEnd=c.isUpper()&&i>0&&name.at(i-1).isUpper()&&i+1<name.size()&&name.at(i+1).isLower();
   if(((c.isUpper()&&i>0&&name.at(i-1).isLower())||acronymEnd)&&!part.isEmpty()){parts.append(part.toLower());part.clear();}
   part+=c;
  }
  if(!part.isEmpty())parts.append(part.toLower());
+ joinStrayCapitals(parts,segment);
  if(parts.isEmpty())return false;
  static const QSet<QString> settings{"ttl","length","len","min","max","timeout","expiry","expires","expiration","file","path","dir","enabled","enable","disabled","header","type","mode","count","id","name","user","username","host","port","size","prefix","format","version","field","rotation","policy","required","hint","days","age","lifetime","endpoint","url","uri","hash","algorithm","alg","strength","reset","manager","store","provider","source","env","var","label","placeholder","length"};
  if(settings.contains(parts.last()))return false;
@@ -3291,7 +3334,8 @@ QList<Subject> closedSubjects(const QList<Subject>& shown,const QList<Recognized
   }
   for(qsizetype n=gaps.size()-1;n>=0;--n){
    auto& gap=gaps[n];
-   const qsizetype low=!gap.leads&&n>0?gaps.at(n-1).at:0;
+   // A sentence can end at the gap before this one, but not where a dot leads ("node17 .corp. invalid").
+   const qsizetype low=!gap.leads&&n>0&&!gaps.at(n-1).leads?gaps.at(n-1).at:0;
    const auto back=[&](qsizetype end){auto i=end;while(i>low&&label(t.at(i-1)))--i;return i;};
    const auto forward=[&](qsizetype from){auto i=from;while(i<t.size()&&label(t.at(i)))++i;return i;};
    const auto end=gap.at-(gap.leads?0:1),start=back(end);gap.before=t.mid(start,end-start);
@@ -3733,7 +3777,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      if(!range&&(m.capturedView(2).startsWith('+')?count>=9&&count<=15:count==10||count==11))phoneDigits.last()=m.captured(2)+(m.capturedLength(4)?QStringLiteral("-")+m.captured(4):QString());
     }}
   }}
- const auto email=emailView(plain,candidates);
+ const auto email=emailView(plain,candidates,chosen.contains("email"));
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
  const auto full=wrappingLines(candidates);
  QSet<int> taken,keyTaken;QList<Match> matches;
