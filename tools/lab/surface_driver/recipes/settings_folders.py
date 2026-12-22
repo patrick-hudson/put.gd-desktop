@@ -15,6 +15,8 @@ from pathlib import Path
 pid, started = sys.argv[1:]
 stat = Path('/proc', pid, 'stat').read_text().rsplit(')', 1)
 name = Path(os.readlink('/proc/' + pid + '/exe')).name
+# NixOS runs Dolphin as .dolphin-wrapped.
+name = name[1:-8] if name.startswith('.') and name.endswith('-wrapped') else name
 if name not in %r or os.stat('/proc/' + pid).st_uid != os.getuid() or stat[1].split()[19] != started:
     raise SystemExit('not the file manager that opened')
 os.kill(int(pid), signal.SIGTERM)
