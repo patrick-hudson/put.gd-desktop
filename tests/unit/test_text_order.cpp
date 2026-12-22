@@ -88,6 +88,18 @@ private slots:
   QCOMPARE(now.marks,(QStringList{"email: jane.doe@example.com","phone: 555-010-0199"}));
   QCOMPARE(now.result.truncated,before.result.truncated);
  }
+ // A documentation page: the lists on both sides have the same rows, the article between them has its own.
+ void listsBesideAnArticleStayApart() {
+  QList<Cell> cells;QStringList left,middle,right;
+  for(int i=0;i<30;++i){
+   left.append(QStringLiteral("Chapter %1").arg(i));right.append(QStringLiteral("Section %1").arg(i));
+   cells.append({60,20+i*60,left.last()});cells.append({1700,20+i*60,right.last()});
+  }
+  for(int i=0;i<40;++i){middle.append(QStringLiteral("the article between the two lists has its own line %1").arg(i));cells.append({600,35+i*43,middle.last()});}
+  std::stable_sort(cells.begin(),cells.end(),[](const Cell& a,const Cell& b){return a.y<b.y;});
+  auto lines=read({2000,2000},cells,true).result.text.split('\n');lines.removeAll(QString());
+  QCOMPARE(lines,left+middle+right);
+ }
  void otherPagesAreCopiedAsBefore_data() {
   QTest::addColumn<QSize>("size");QTest::addColumn<QList<Cell>>("cells");QTest::addColumn<QString>("engine");
   const auto two=columns();
@@ -101,6 +113,14 @@ private slots:
   }
   QTest::newRow("one column")<<QSize(2000,2000)<<one<<"paddle";
   QTest::newRow("a table with wide gaps")<<QSize(2000,2000)<<table<<"paddle";
+  // Only the first column is narrow, and the one in the middle has more lines than the others.
+  QList<Cell> wrapped;
+  for(int i=0;i<44;++i){
+   if(i%2==0)wrapped.append({60,20+i*43,QStringLiteral("report-%1.pdf").arg(i)});
+   wrapped.append({600,20+i*43,QStringLiteral("what is in the file %1").arg(i)});
+   if(i%2==0)wrapped.append({1400,20+i*43,QStringLiteral("the people who wrote it %1").arg(i)});
+  }
+  QTest::newRow("a table with wrapped cells")<<QSize(2000,2000)<<wrapped<<"paddle";
  }
  void otherPagesAreCopiedAsBefore() {
   QFETCH(QSize,size);QFETCH(QList<Cell>,cells);QFETCH(QString,engine);

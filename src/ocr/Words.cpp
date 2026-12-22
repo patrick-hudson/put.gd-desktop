@@ -275,6 +275,7 @@ void applyCopyFilter(Recognition& job,const GreyView& source,const CopyFilter& f
  }
 }
 Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels){
+ if(panels.size()<2)return job;
  QList<QList<int>> parts(panels.size());
  for(int i=0;i<job.words.size();++i){
   const QPoint centre=job.words[i].rect.center();int panel=0;qint64 nearest=-1;
@@ -300,12 +301,22 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels){
   QList<int> counts;for(const auto& row:std::as_const(rows[p]))counts.append(row.words);
   if(!counts.isEmpty()){std::nth_element(counts.begin(),counts.begin()+counts.size()/2,counts.end());typical[p]=counts[counts.size()/2];}
  }
- for(int a=0;a<panels.size();++a)for(int b=a+1;b<panels.size();++b){
+ const auto shareRows=[&](int a,int b){
   const auto& few=rows[rows[a].size()<=rows[b].size()?a:b];const auto& many=rows[rows[a].size()<=rows[b].size()?b:a];
-  if(few.size()<2||std::min(typical[a],typical[b])>2)continue;
   const auto shared=std::count_if(few.cbegin(),few.cend(),[&](const Row& r){return std::any_of(many.cbegin(),many.cend(),[&](const Row& o){
    return 2*std::abs(r.top+r.bottom-o.top-o.bottom)<=std::min(r.bottom-r.top,o.bottom-o.top)+1;});});
-  if(4*shared<3*few.size())continue;
+  return few.size()>=2&&4*shared>=3*few.size();
+ };
+ // A panel between the two with rows of its own is no column of their table: a list on each side of an article.
+ const auto apart=[&](int a,int b){
+  const auto& left=panels[panels[a].left()<=panels[b].left()?a:b];const auto& right=panels[panels[a].left()<=panels[b].left()?b:a];
+  const int from=std::max(left.top(),right.top()),to=std::min(left.bottom(),right.bottom());
+  for(int m=0;m<panels.size();++m)
+   if(rows[m].size()>=2&&panels[m].left()>left.right()&&panels[m].right()<right.left()&&panels[m].top()<=to&&panels[m].bottom()>=from&&!shareRows(m,a)&&!shareRows(m,b))return true;
+  return false;
+ };
+ for(int a=0;a<panels.size();++a)for(int b=a+1;b<panels.size();++b){
+  if(whole[a]==whole[b]||std::min(typical[a],typical[b])>2||!shareRows(a,b)||apart(a,b))continue;
   const int from=std::max(whole[a],whole[b]),to=std::min(whole[a],whole[b]);
   for(auto& w:whole)if(w==from)w=to;
  }
