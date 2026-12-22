@@ -190,7 +190,7 @@ def _judge(ctx, path, source, *, trim, cuts, masks, fmt, codec, size, sound=Fals
         'sound': sound and fmt not in ('gif', 'webp')}))
     name = (fmt + ' ' + codec).strip()
     ctx.note(name + ': ' + json.dumps(facts, sort_keys=True))
-    ctx.expect(not problems, 'every frame of the ' + name + ' file is right' + ''.join('; ' + p for p in problems))
+    ctx.expect(not problems, 'the ' + name + ' file: ' + ('; '.join(problems) or 'every frame is right'))
     return facts
 
 
@@ -303,7 +303,7 @@ def _still(ctx):
 def _replaced_frames(ctx):
     """Red: half a second of the finished file shows one held picture."""
     path = ctx._saved_copy
-    reply = ctx.shell('nice ffmpeg -nostdin -v error -i ' + shlex.quote(path) + ' -i ' + shlex.quote(path)
+    reply = ctx.shell('nice $(command -v ffmpeg-full || command -v ffmpeg) -nostdin -v error -i ' + shlex.quote(path) + ' -i ' + shlex.quote(path)
                       + ' -filter_complex "[0:v][1:v]freezeframes=first=40:last=54:replace=40[v]" -map "[v]" -b:v 6M '
                       + shlex.quote(path + '.changed.mp4') + ' && mv ' + shlex.quote(path + '.changed.mp4') + ' ' + shlex.quote(path), timeout=60)
     if reply['returncode']:
@@ -789,7 +789,7 @@ def _witness(ctx, rid, pauses, sound=False):
     source = keep_source(ctx, rid)
     problems, facts = grade(ctx, 'source', json.dumps({'path': source, 'pauses': pauses, 'sound': sound}))
     ctx.note('recording: ' + json.dumps(facts, sort_keys=True))
-    ctx.expect(not problems, 'the recording moves, in real time and without the pause' + ''.join('; ' + p for p in problems))
+    ctx.expect(not problems, '; '.join(problems) or 'the recording moves, in real time and without the pause')
     ctx.expect(abs(info['durationUs'] / 1e6 - facts['seconds']) < .1, 'put.gd names the length its recording has')
     return source, info
 

@@ -360,7 +360,7 @@ def _recorded(ctx, rid, pauses=(), sound=False):
         "path": keep_source(ctx, rid), "pauses": list(pauses), "sound": sound,
         "crop": None if crop == [0, 0, *info["canvas"]] else crop}))
     ctx.note("recording " + rid + ": " + json.dumps(facts, sort_keys=True))
-    ctx.expect(not problems, "the recording shows the chosen area, moving, in real time" + "".join("; " + p for p in problems))
+    ctx.expect(not problems, "; ".join(problems) or "the recording shows the chosen area, moving, in real time")
 
 
 def _freeze(ctx):
@@ -916,11 +916,11 @@ def bar_hidden(ctx):
             _state(ctx, rid, "recording")
             ctx.break_here()
             ctx.shell("sleep 3")
-            ctx.expect(not any(_visible(ctx, name) for name in ("Stop", "Pause", "Cancel")), "the controls stay hidden while recording")
+            ctx.expect(not any(_visible(ctx, name) for name in ("Stop recording", "Pause")), "the controls stay hidden while recording")
             _frame(ctx, "hidden")
             _call(ctx, "recording.overlay", {"id": rid, "visible": True})
-            ctx.wait(lambda: _visible(ctx, "Stop"), "the controls come back")
-            _frame(ctx, "shown", window="bar")
+            ctx.wait(lambda: _visible(ctx, "Stop recording") and _visible(ctx, "Pause"), "the controls come back")
+            _frame(ctx, "shown", window="bar-recording")
             _stop(ctx, rid)
         finally:
             _cancel_record(ctx, rid)

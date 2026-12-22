@@ -14,7 +14,6 @@ results.py reads; their results say guest.
 import argparse
 import datetime as dt
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -31,17 +30,13 @@ from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc
 DISK_GIB, RAM_GIB, SETUP_SECONDS = 24, 7, 1500
 
 
-def provision(run, row, out):
-    """What grading a recording needs beside the nightly's own probes, in this overlay only."""
+def provision(run):
+    """An FFmpeg that decodes H.265 for the grader (clips.py looks in this folder), in this overlay only."""
     lab.verify_owned_guest(run)
-    lab.put(run, str(suite.whole_ffmpeg()), 'ffmpeg-full')
-    install = 'sudo -n dnf --color=never install -y ffmpeg-free python3-pillow' if row['package'] == 'rpm' else \
-              'sudo -n apt-get install -y --no-install-recommends ffmpeg python3-pil'
-    done = lab.command(lab.ssh_args(run) + ['sh', '-s'], check=False, timeout=600, input=install + ''' &&
-sudo -n install -m 0755 "$HOME/ffmpeg-full" /usr/local/bin/ffmpeg-full && command -v ffprobe ffmpeg-full && cat /etc/os-release\n''')
-    (out / 'grading-tools.txt').write_text(done.stdout + '\n' + done.stderr)
-    if done.returncode:
-        raise CouldntRun('the tools that read a recording could not be installed in the guest')
+    lab.ssh(run, 'mkdir -p "$HOME/.local/bin"')
+    lab.put(run, str(suite.whole_ffmpeg()), '.local/bin/ffmpeg-full')
+    if 'no' in lab.ssh(run, 'command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null && python3 -c "import PIL" || echo no'):
+        raise CouldntRun('the image lacks FFmpeg or Pillow, which reading a recording needs')
 
 
 def prepare(run, row, plan, out, job):
@@ -57,7 +52,7 @@ def prepare(run, row, plan, out, job):
                         '--appimage' if row['package'] == 'appimage' else '--deb', str(package)], timeout=900, cwd=ROOT)
         if done.returncode:
             raise CouldntRun('the package could not be installed in the guest')
-    provision(run, row, out)
+    provision(run)
     return desktop(run, row, out)
 
 
