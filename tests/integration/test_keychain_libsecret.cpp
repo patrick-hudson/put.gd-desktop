@@ -280,19 +280,24 @@ private slots:
     // Debian 13's KWallet serves the Secret Service itself and calls an open wallet locked there, so the wallet is
     // asked too. A newer KWallet is another process, and may call a locked wallet open: it doesn't count. On KDE
     // that process answers for KWallet under its own name while another keyring, a locked one, has the common name.
+    // An older KWallet beside such a keyring answers itself.
     void openWalletWithoutTheLoginIsNotLocked_data() {
         QTest::addColumn<bool>("sameProcess");
         QTest::addColumn<bool>("walletOpen");
+        QTest::addColumn<bool>("kde");
         QTest::addColumn<bool>("ownName");
         QTest::addColumn<bool>("locked");
-        QTest::newRow("one process, open") << true << true << false << false;
-        QTest::newRow("one process, closed") << true << false << false << true;
-        QTest::newRow("two processes") << false << true << false << true;
-        QTest::newRow("beside another keyring") << false << true << true << false;
+        QTest::newRow("one process, open") << true << true << false << false << false;
+        QTest::newRow("one process, closed") << true << false << false << false << true;
+        QTest::newRow("two processes") << false << true << false << false << true;
+        QTest::newRow("beside another keyring") << false << true << true << true << false;
+        QTest::newRow("older, beside another keyring, open") << false << true << true << false << false;
+        QTest::newRow("older, beside another keyring, closed") << false << false << true << false << true;
     }
     void openWalletWithoutTheLoginIsNotLocked() {
         QFETCH(bool, sameProcess);
         QFETCH(bool, walletOpen);
+        QFETCH(bool, kde);
         QFETCH(bool, ownName);
         QFETCH(bool, locked);
         reset("healthy");
@@ -316,8 +321,8 @@ private slots:
         }
         QVERIFY(wallet.registerVirtualObject("/modules/kwalletd6", sameProcess ? &service : &other));
         QVERIFY(wallet.registerService("org.kde.kwalletd6"));
+        if (kde) qputenv("XDG_CURRENT_DESKTOP", "KDE");
         if (ownName) {
-            qputenv("XDG_CURRENT_DESKTOP", "KDE");
             QVERIFY(wallet.registerVirtualObject("/org/freedesktop/secrets", &other, QDBusConnection::SubPath));
             QVERIFY(wallet.registerService("org.kde.secretservicecompat"));
         }

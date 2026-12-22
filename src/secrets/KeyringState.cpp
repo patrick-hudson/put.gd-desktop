@@ -18,17 +18,20 @@ bool lockedOn(const QString& service) {
     return ask(service, "/org/freedesktop/secrets/aliases/default", "org.freedesktop.DBus.Properties", "Get",
                {QStringLiteral("org.freedesktop.Secret.Collection"), QStringLiteral("Locked")}).value<QDBusVariant>().variant().toBool();
 }
+// What KWallet itself says about its wallet.
+bool openIn(const QString& owner, const QString& daemon) {
+    const auto wallet = [&](const QString& method, const QVariantList& arguments = {}) {
+        return ask(owner, "/modules/" + daemon, "org.kde.KWallet", method, arguments);
+    };
+    const auto name = wallet("networkWallet").toString();
+    return !name.isEmpty() && wallet("isOpen", {name}).toBool();
+}
 // Debian 13's KWallet (6.13) serves the Secret Service itself and calls its wallet locked there even
 // while it is open; KWallet's own answer is right. A newer KWallet leaves the Secret Service to another
 // process, ksecretd: there "locked" is right, and KWallet may call a locked wallet open.
 bool walletOpen() {
     const auto owner = ownerOf("org.kde.kwalletd6");
-    if (owner.isEmpty() || owner != ownerOf("org.freedesktop.secrets")) return false;
-    const auto wallet = [&](const QString& method, const QVariantList& arguments = {}) {
-        return ask(owner, "/modules/kwalletd6", "org.kde.KWallet", method, arguments);
-    };
-    const auto name = wallet("networkWallet").toString();
-    return !name.isEmpty() && wallet("isOpen", {name}).toBool();
+    return !owner.isEmpty() && owner == ownerOf("org.freedesktop.secrets") && openIn(owner, "kwalletd6");
 }
 }
 bool defaultKeyringLocked() {
@@ -36,10 +39,14 @@ bool defaultKeyringLocked() {
     return lockedOn("org.freedesktop.secrets") && !walletOpen();
 }
 bool loginKeyringLocked() {
-    // QtKeychain uses KWallet on KDE. ksecretd answers for it under this name even when another keyring,
-    // such as GNOME's, has the common one.
-    const QString own = "org.kde.secretservicecompat";
-    if (qgetenv("XDG_CURRENT_DESKTOP") == "KDE" && QDBusConnection::sessionBus().isConnected() && !ownerOf(own).isEmpty()) return lockedOn(own);
+    if (qgetenv("XDG_CURRENT_DESKTOP") == "KDE" && QDBusConnection::sessionBus().isConnected()) {
+        // QtKeychain uses KWallet on KDE. ksecretd answers for it under this name even when another keyring,
+        // such as GNOME's, has the common one. An older KWallet has no ksecretd, and answers itself.
+        const QString own = "org.kde.secretservicecompat";
+        if (!ownerOf(own).isEmpty()) return lockedOn(own);
+        const QString daemon = qgetenv("KDE_SESSION_VERSION") == "5" ? "kwalletd5" : "kwalletd6";
+        if (const auto owner = ownerOf("org.kde." + daemon); !owner.isEmpty()) return !openIn(owner, daemon);
+    }
     return defaultKeyringLocked();
 }
 }
