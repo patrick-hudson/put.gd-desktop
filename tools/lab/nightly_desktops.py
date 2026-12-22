@@ -269,6 +269,11 @@ def worker_deadline():
         signal.setitimer(signal.ITIMER_REAL, *previous_timer)
 
 
+def session_root():
+    """A new private folder for one recipe. Hyprland's event socket is linked below it, and a socket's path has 107 characters at most."""
+    return '/dev/shm/n'+uuid.uuid4().hex[:6]
+
+
 def remaining_timeout(deadline, maximum=ATTEMPT_TIMEOUT):
     """Do not begin or retry a flow once the shared worker budget is exhausted."""
     remaining = deadline - time.monotonic()
@@ -1714,7 +1719,7 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                                 raise RuntimeError(lease_errors[0])
                             name = flow+'-'+str(attempt)
                             target = rowout/name
-                            runtime = '/dev/shm/n'+uuid.uuid4().hex[:8]
+                            runtime = session_root()
                             command([sys.executable, 'tools/diagnostics/check_socket_paths.py', '--socket',
                                      target/'runtime/putgd/session.sock', runtime+'/runtime/putgd/session.sock'],
                                     log=rowout/(name+'-sockets.json'))
