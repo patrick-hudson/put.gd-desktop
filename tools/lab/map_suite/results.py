@@ -19,8 +19,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+from tools.lab.map_suite import proof  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, FAILED, PASSED, RESULTS  # noqa: E402
-from tools.lab.surface_map import automated  # noqa: E402
+from tools.lab.surface_map import automated, proven  # noqa: E402
 from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
 
 
@@ -90,15 +91,19 @@ def rows(folder):
         row = dict(interactions=done['interactions'], recipe=done['recipe'],
                    # The check on the update servers has neither.
                    **{k: plan[k] for k in ('desktop', 'package') if k in plan}, placement=plan['mode'], result=done['result'], build=plan['tag'],
-                   commit=plan['commit'], at=done['at'], sentence=done['reason'])
+                   commit=plan['commit'], at=done['at'], sentence=done['reason'], run=folder.name)
         if red:
             row['red'] = True
         if plan.get('scale', 100) != 100:
             row['scale'] = plan['scale']
-        row.update({k: done[k] for k in ('issue', 'code') if done.get(k)})
+        row.update({k: done[k] for k in ('issue', 'code', 'depends') if done.get(k)})
+        out = next((f for f in (folder / 'recipes' / done.get('evidence', ''), folder / done.get('evidence', ''))
+                    if proof._file(f).is_file()), None)
+        shown = proof.for_row(out, done['result'] == FAILED, proven.kept_folder()) if out and done['result'] != COULDNT_RUN else []
         # One row for each check it proves; the interactions go with the first. A check of none says so in every row.
         for number, key in enumerate(done['checks'] or [None]):
-            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (number == 0 if v else 'desktop' in plan)}}
+            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (number == 0 if v else 'desktop' in plan)},
+                   **({'proof': shown} if shown else {})}
 
 
 def write(folders, output, refused=None):
@@ -107,7 +112,9 @@ def write(folders, output, refused=None):
     newest = {}
     for folder in folders:
         for row in rows(folder):
-            key = tuple(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'scale', 'red'))
+            # A check may have two failures made on purpose: its own, and the one with an older picture.
+            missed = row.get('red') and {p['name'] for p in row.get('proof', ())} == {proof.MARKER}
+            key = (*(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'scale', 'red')), missed)
             if key not in newest or newest[key]['at'] <= row['at']:
                 newest[key] = row
     found = sorted(newest.values(), key=lambda r: (r.get('desktop', ''), r['recipe'], r.get('key', ''), r.get('red', False)))

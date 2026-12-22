@@ -178,8 +178,9 @@ def test_a_batch_is_published_once_under_a_lasting_name_and_redrawn_once(tmp_pat
     commands = []
     monkeypatch.setattr(evidence_results.subprocess, 'run', lambda c, **_: commands.append(c) or subprocess.CompletedProcess(c, 0))
     files = [tmp_path / 'one.json', tmp_path / 'two.json']
+    monkeypatch.setenv('PUTGD_MAP_KEPT', str(tmp_path / 'kept'))
     for path in files:
-        path.write_text(results(), encoding='utf-8')
+        path.write_text(results({**ROW, 'result': 'couldnt-run'}), encoding='utf-8')     # which needs no proof
     assert [evidence_results.publish(f) for f in (files, files[::-1])] == [0, 0]
     names = [c[c.index('--name') + 1] for c in commands if '--name' in c]
     assert len(names) == 2 and names[0] == names[1] and names[0].startswith('2026-12-21-map-results-')

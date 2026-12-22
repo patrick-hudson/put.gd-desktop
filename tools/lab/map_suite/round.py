@@ -14,8 +14,9 @@ whether a check may start.
 
 On a new nightly the checks that failed or could not run come first, then those that changed, then those
 that never ran, then the oldest. A check whose file changed runs again, and right after it passes it runs with
-the thing broken on purpose: a pass is published only when that has failed with the same version of the file. What does not fit in --hours is left for the next round, which starts with the next nightly or a day
-later. While somebody else has a desktop, its machine waits, at most until --hours are over, and goes on once
+the thing broken on purpose. surface_map/proven.py decides what `publish` may send; the rest is listed in
+STATE/kept/held.json with its run and its pictures. What does not fit in --hours is left for the next round, which
+starts with the next nightly or a day later. While somebody else has a desktop, its machine waits, at most until --hours are over, and goes on once
 the desktop is free; the other machines do not wait for it. A machine that is off or broken is skipped, with the reason. After two such
 rounds in a row it is switched off until somebody runs `on`; a desktop that was only in use does not count.
 
@@ -31,6 +32,7 @@ import fcntl
 import functools
 import hashlib
 import http.client
+import io
 import json
 import os
 from pathlib import Path
@@ -51,7 +53,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard  # noqa: E402
+from tools.lab.map_suite import guard, proof  # noqa: E402
 from tools.lab.map_suite.api import recipe_version  # noqa: E402
 
 MACHINES = {'m74': 'mint-cinnamon-x11', 'd69': 'debian-kde-wayland', 'k72': 'kubuntu-kde-wayland',
@@ -170,6 +172,9 @@ def prune(base, keep):
     """Delete this folder's own old builds and runs, by exact name: nobody else writes here."""
     old = time.time() - KEEP_DAYS * 86400
     builds = sorted((p for p in (base / 'builds').glob('v*') if p.name != keep), key=lambda p: p.stat().st_mtime)
+    for path in (base / 'kept').glob('[0-9a-f]*'):
+        if path.is_file() and path.stat().st_mtime < old:
+            path.unlink()
     for path in builds[:-1] + [p for p in (base / 'runs').glob('2*') if p.stat().st_mtime < old]:
         if path.is_dir() and not path.is_symlink():
             subprocess.run(['find', str(path), '-xdev', '-depth', '-delete'], check=True)
@@ -229,8 +234,10 @@ class Worker:
         failed = seen_to_fail(results_in(folders))
         versions = {name: recipe_version(name) for name in by_name}
         unproven = {name for name, recipe in by_name.items() if recipe['breaks'] and (name, versions[name]) not in failed}
+        # A pass goes out only with its failures on the same build, so a check that can prove something fails every time.
+        proving = {name for name in by_name if proof.gives_proof(versions[name], name.partition('.')[2])}
         since = suite.utc(time.time() - job['days'] * 86400)
-        plan['recipes'] = [dict(by_name[name], again=again, prove=name in unproven) for name, again in
+        plan['recipes'] = [dict(by_name[name], again=again, prove=name in unproven | proving) for name, again in
                            wanted(by_name, newest_rows(folders, plan['desktop']), job['tag'], since, versions, unproven)]
         run = suite.Run.create(plan)
         self.kept['run'] = str(run.folder)
@@ -552,9 +559,29 @@ class Round:
             report = dict(outcome='skipped', reason='it could not be used: %s: %s' % (type(error).__name__, error))
         if document := report.pop('document', None):
             (self.state / 'results' / (file_name(round_) % MACHINES[host])).write_text(document, encoding='utf-8')
+            try:
+                self.fetch_kept(host, json.loads(document)['checks'])
+            except (subprocess.SubprocessError, OSError, tarfile.TarError) as error:
+                say('%s: the files that prove its results could not be fetched (%s), so they stay here' % (host, type(error).__name__))
         round_['machines'][host] = report
         report['reason'] = report['reason'] and self.plain(host, report['reason'])
         say('%s: %s%s' % (host, report['outcome'], ': ' + report['reason'] if report['reason'] else ''))
+
+    def fetch_kept(self, host, rows):
+        """Copy the files that prove these results from there. Only one whose content has the hash in its name is taken."""
+        folder = self.state / 'kept'
+        folder.mkdir(exist_ok=True)
+        wanted = sorted({part['sha256'] for row in rows for part in row.get('proof', ()) if 'sha256' in part}
+                        - {path.stem for path in folder.iterdir()})
+        for first in range(0, len(wanted), 20):
+            data = self.ask(host, 'cd %s/kept && tar -cf - %s' % (THERE, ' '.join(digest + '*' for digest in wanted[first:first + 20])),
+                            stdin=subprocess.DEVNULL)
+            with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+                for member in archive:
+                    if member.isfile() and re.fullmatch(r'[0-9a-f]{64}(\.[a-z0-9]{1,8})?', member.name):
+                        content = archive.extractfile(member).read()
+                        if hashlib.sha256(content).hexdigest() == member.name[:64]:
+                            (folder / member.name).write_bytes(content)
 
     def run(self):
         if (self.state / 'paused').exists():
@@ -754,16 +781,15 @@ def readable(documents, code):
                                      capture_output=True, text=True, timeout=300).stdout)
 
 
-def usable(files, folder, code, numbers, failed):
-    """Copy the files to FOLDER without the results that name what this map doesn't have, without those that the
-    nightly whose code CODE() gives would refuse a whole file for, and without the passes that nobody can see fail: whose
-    (recipe, version) is neither in FAILED, which is public already, nor among the failures that go out with them.
+def usable(files, folder, code, numbers):
+    """Copy to FOLDER what may go out of these files: not the results that name what this map doesn't have, nor those that
+    the nightly whose code CODE() gives would refuse a whole file for, nor those that proven.py holds back.
     Of a file in NUMBERS only the results listed there are looked at.
     Returns the unknown names, one per result, and by file the numbers of the results that wait for a newer nightly, and
-    those of the passes that wait for their failure; then how many passes are of a check that has changed since, which none can prove."""
-    from tools.lab.surface_map import automated, evidence_results
-    model, rules, names, held, unproven = automated.read('model.json'), automated.read('release/checks.json')['checks'], [], {}, {}
-    gone, known = 0, []    # GONE: passes that no failure can prove any more
+    those that are held back and may still go out; then how many can't any more, because their check has changed, and
+    everything that is held back with the reason."""
+    from tools.lab.surface_map import automated, evidence_results, proven
+    model, rules, names, known = automated.read('model.json'), automated.read('release/checks.json')['checks'], [], []
     for path in files:
         try:
             rows = evidence_results.parse(path.read_bytes())
@@ -774,42 +800,39 @@ def usable(files, folder, code, numbers, failed):
                 names.append(', '.join(found))
             else:
                 known.append((path, number, rows[number]))
-
-    def without_failure(result, failed):
-        _, _, row = result
-        return row['result'] == 'passed' and (row.get('recipe'), row.get('code')) not in failed
-    hoped = failed | seen_to_fail(row for _, _, row in known)
-    asked = [result for result in known if not without_failure(result, hoped)]
-    documents = {path: json.loads(path.read_text(encoding='utf-8')) for path, _, _ in asked}
-    answers = readable([dict(documents[path], checks=[row]) for path, _, row in asked], code()) if asked else []
-    late = [result for result, reads in zip(asked, answers) if not reads]
-    failed = failed | seen_to_fail(row for path, number, row in asked if (path, number, row) not in late)
-    kept = {}
-    for path, number, row in known:
-        if (path, number, row) in late:
+    documents = {path: json.loads(path.read_text(encoding='utf-8')) for path, _, _ in known}
+    answers = readable([dict(documents[path], checks=[proven.public(row)]) for path, _, row in known], code()) if known else []
+    late, held, kept, gone = {}, {}, {}, 0
+    for (path, number, _), reads in zip(known, answers):
+        if not reads:
+            late.setdefault(path.name, []).append(number)
+    read = [(path, number, row) for (path, number, row), reads in zip(known, answers) if reads]
+    out, back = proven.sift([row for _, _, row in read])
+    out = {id(row) for row in out}
+    for path, number, row in read:
+        if id(row) in out:
+            kept.setdefault(path, []).append(proven.public(row))
+        elif ('code' in row and not automated.outdated(row)) or row['result'] == 'failed' and not row.get('red'):
             held.setdefault(path.name, []).append(number)
-        elif not without_failure((path, number, row), failed):
-            kept.setdefault(path, []).append(row)
-        elif 'code' in row and not automated.outdated(row):
-            unproven.setdefault(path.name, []).append(number)
         else:
             gone += 1
     for path, rows in kept.items():
         nightly.save(Path(folder) / path.name, dict(documents[path], checks=rows))
-    return names, held, unproven, gone
+    return names, late, held, gone, back
 
 
 def publish(state, really):
     """(exit code, what happened). One record in put.gd-evidence for the results files of the rounds that ended since
     the last time, or nothing at all: a file the checks refuse switches publishing off until somebody has looked at it."""
-    from tools.lab.surface_map import automated, evidence_results
+    from tools.lab.surface_map import automated, evidence_results, proven
+    os.environ['PUTGD_MAP_KEPT'] = str(state / 'kept')      # evidence.py looks at the proofs once more, by itself
     kept, off = state / 'published.json', state / 'publishing-off'
     if off.exists():
         return REFUSED, 'PUBLISHING IS SWITCHED OFF: ' + off.read_text(encoding='utf-8').strip()
     done, latest = load(kept, {}), load(state / 'round.json', None)
     still = file_name(latest) % '' if latest and not latest['closed'] else None
     files, waiting, refuser = {}, done.pop('waiting', {}), done.pop('refuser', None)   # results that REFUSER's code refuses
-    unproven = done.pop('unproven', {})     # passes whose check nobody has seen fail
+    unproven = done.pop('unproven', {})     # results that proven.py holds back
     for path in sorted((state / 'results').glob('[0-9]*.json')):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         if done.get(path.name) != digest:
@@ -826,19 +849,17 @@ def publish(state, really):
             tag = newest_nightly()
             same = {path.name: waiting[path.name] for path in files if path.name in waiting and tag == refuser}
             numbers = {name: ([] if same else waiting.get(name, [])) + unproven.get(name, []) for name in {*waiting, *unproven}}
-            names, held, unproven, gone = usable(files, folder, functools.cache(lambda: code_of(tag, unpacked)), numbers,
-                                                 seen_to_fail(results_in([state / 'public'])))
+            names, held, unproven, gone, back = usable(files, folder, functools.cache(lambda: code_of(tag, unpacked)), numbers)
             held = {name: same.get(name, []) + held.get(name, []) for name in {*same, *held}}
             text = '%d results are left out, because the map has no such name: %s\n' % (
                 len(names), '; '.join(sorted(set(names)))) if names else ''
             if held:
                 text += '%d results wait for a nightly newer than %s, which draws the map and would refuse them\n' % (
                     sum(map(len, held.values())), tag)
-            if unproven:
-                text += '%d passed results are kept back until that version of their check has failed with the thing broken on purpose\n' % (
-                    sum(map(len, unproven.values())))
+            if said := proven.hold(back):
+                text += said + '\n'
             if gone:
-                text += '%d passed results are left out, because their check has changed since or its version is not known\n' % gone
+                text += '%d of them are not looked at again, because their check has changed since or its version is not known\n' % gone
             kept_back = {'waiting': held, 'refuser': tag, 'unproven': unproven}
             batch = sorted(Path(folder).iterdir())
             if not batch:
@@ -859,7 +880,7 @@ def publish(state, really):
                     os.environ.pop(name, None)
                 os.environ.update(deploy)
                 os.chdir(own_clone())
-            code = evidence_results.publish(batch, dry_run=not really, redraw=False)   # the map is drawn again once a day
+            code = evidence_results.publish(batch, dry_run=not really, redraw=False, listed=True)   # the map is drawn again once a day
     except automated.ResultError as error:
         off.write_text('%s\n' % error, encoding='utf-8')
         return REFUSED, ('NOTHING WAS PUBLISHED, AND PUBLISHING IS NOW SWITCHED OFF: %s\n'

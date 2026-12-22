@@ -22,6 +22,9 @@ A run writes one coverage file, coverage/DATE-NAME.json:
   must be failed. It proves that the check can fail and is not shown as a result.
 - `scale` is the display scale in percent, given when it is not 100: a check at 125% is another
   result than the same check at 100%.
+- `proof` says how each name was shown: [{"name", "shown_by", "sha256"}], with the words of the test and the hash of
+  the file that shows it. On a red row it has the tests that missed. `depends` names the version of the check with
+  everything of ours that it uses. `proven.py` asks for both before a pass is published; the page doesn't show them.
 - `recipe`, `issue` and, on a red row, `sentence` are optional. `desktop` and `package` may be
   left out only by a check that has none, such as the one on the update servers.
 
@@ -54,7 +57,9 @@ RESULTS = ('passed', 'failed', 'couldnt-run')
 PLACEMENTS = ('guest', 'physical')
 STATES = ('automated', 'script', 'recipe', 'lab', 'manual')
 FIELDS = {'key': str, 'interactions': list, 'recipe': str, 'desktop': str, 'package': str, 'placement': str, 'result': str,
-          'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int, 'code': str}
+          'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int, 'code': str,
+          'depends': str, 'proof': list, 'run': str}
+NOT_SHOWN = 'depends', 'proof', 'run'
 TIME = '%Y-%m-%dT%H:%M:%SZ'
 
 
@@ -115,6 +120,16 @@ def malformed(row):
         found.append('scale must be a percentage above 100, such as 125')
     if not re.fullmatch(r'tools/lab/[a-z0-9_/]+\.py@[0-9a-f]{40}', row.get('code', 'tools/lab/x.py@' + '0' * 40)):
         found.append('code must be the file of the check and its git blob')
+    if not re.fullmatch(r'[0-9a-f]{40}', row.get('depends', '0' * 40)):
+        found.append('depends must be a hash')
+    if not re.fullmatch(r'[A-Za-z0-9_.-]{1,120}', row.get('run', 'x')):
+        found.append('run must be the name of a folder')
+    for part in row.get('proof', []):
+        if (type(part) is not dict or not {'name', 'shown_by'} <= set(part) <= {'name', 'shown_by', 'sha256'}
+                or any(type(v) is not str or not 0 < len(v) <= 300 or not v.isprintable() for v in part.values())
+                or not re.fullmatch(r'[0-9a-f]{64}', part.get('sha256', '0' * 64))):
+            found.append('proof needs a name, the words of its test and a SHA-256')
+            break
     private = sorted({m.group(0) for m in PRIVATE.finditer(row.get('sentence', ''))})
     if private:
         found.append('private text: ' + ', '.join(private))
@@ -141,6 +156,9 @@ def private_text(row):
         ids, rest['interactions'] = rest['interactions'], []
         for i in ids:
             (ours if type(i) is str and i in names['interactions'] else rest['interactions']).append(i)
+    if type(rest.get('proof')) is list:
+        rest['proof'] = [{k: v for k, v in p.items() if k != 'name' or type(v) is not str or v not in names['key'] | names['interactions']}
+                         if type(p) is dict else p for p in rest['proof']]
     found = PRIVATE.findall(json.dumps(rest, ensure_ascii=False)) + [word for name in ours for word in ALWAYS_PRIVATE.findall(name)]
     return sorted(set(found))
 
@@ -176,7 +194,7 @@ def load(paths, model, recorded=()):
     rows = [{**row, 'interactions': required[row['key']]}
             if 'interactions' not in row and row.get('key') in required and {'desktop', 'package'} <= set(row) else row
             for row in join(rows, together)]
-    return sorted(rows, key=lambda r: r['at'])
+    return sorted(({k: v for k, v in row.items() if k not in NOT_SHOWN} for row in rows), key=lambda r: r['at'])
 
 
 def join(rows, together):

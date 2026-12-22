@@ -52,7 +52,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard, results  # noqa: E402
+from tools.lab.map_suite import guard, proof, results  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, utc  # noqa: E402
 
 REPOSITORY = 'putgd/put.gd-desktop'
@@ -626,10 +626,10 @@ class Run:
     def left(self):
         """What still has to run. A check marked `prove` that passed runs once more with the thing broken on purpose,
         before any other one starts."""
-        done = {(r['recipe'], r.get('red', False)): r['result'] for r in self.results}
-        return ([dict(r, red=True) for r in self.plan['recipes']
-                 if r.get('prove') and done.get((r['name'], False)) == PASSED and (r['name'], True) not in done]
-                + [r for r in self.plan['recipes'] if (r['name'], False) not in done])
+        done = {(r['recipe'], r.get('red', False), r.get('older', False)): r['result'] for r in self.results}
+        return ([f for r in self.plan['recipes'] if r.get('prove') and done.get((r['name'], False, False)) == PASSED
+                 for f in failures(r) if (r['name'], True, f.get('older', False)) not in done]
+                + [r for r in self.plan['recipes'] if (r['name'], r.get('red', False), r.get('older', False)) not in done])
 
     def add(self, result):
         self.results.append(result)
@@ -669,9 +669,14 @@ class Run:
             current.unlink()
 
 
+def failures(recipe):
+    """The runs in which it must fail: with the thing it checks broken, and with a picture from before the page changed."""
+    return [dict(recipe, red=True)] * recipe.get('breaks', True) + [dict(recipe, red=True, older=True)] * recipe.get('marker', False)
+
+
 def finished(recipe, result, reason, **more):
     return dict(recipe=recipe['name'], interactions=recipe['interactions'], checks=recipe['checks'], result=result,
-                reason=reason, at=utc(), **({'red': True} if recipe.get('red') else {}), **more)
+                reason=reason, at=utc(), **{k: True for k in ('red', 'older') if recipe.get(k)}, **more)
 
 
 def enter_job(stack, run, recipe, lock, **needs):
@@ -740,14 +745,17 @@ def this_desktop(run, package, wait):
 
 def attempt(run, recipe, place, job):
     """Run one recipe in its own process and private session; always returns a result."""
-    plan, name, red = run.plan, recipe['name'], recipe.get('red') or run.plan['red']
-    out = run.folder / 'recipes' / (name + ('-red' if red else ''))
+    plan, name, older = run.plan, recipe['name'], recipe.get('older')
+    red = (recipe.get('red') or plan['red']) and not older     # an older picture breaks nothing: the check itself must see it
+    out = run.folder / 'recipes' / (name + ('-older' if older else '-red' if red else ''))
     out.parent.mkdir(exist_ok=True)
     if out.exists():   # a run killed in the middle of this recipe
         out.rename(out.with_name(out.name + '.' + uuid.uuid4().hex[:6]))
     started, code = time.time(), {}
     try:
         code = {'code': recipe_version(name)}   # now, not when the result is written: the file may change meanwhile
+        code.update(proof.version(code['code'], name.partition('.')[2]))
+        proof.forget(out)
         with place.session(run) as (where, environment):
             command = ['python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
                        '--host', plan['host'], *where, '--scroll-into-view', '--package', plan['package'],
@@ -756,7 +764,7 @@ def attempt(run, recipe, place, job):
                        '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
             with open(str(out) + '.log', 'ab') as log:
                 job.run(command + (['--red'] if red else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
-                        stderr=log, env=environment)
+                        stderr=log, env={**environment, proof.OLDER: '1'} if older else environment)
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
         result, reason = COULDNT_RUN, str(error)
@@ -814,9 +822,9 @@ def execute(run, wait=0, most=None, minutes=None, in_a_row=2):
                 return 75
             run.add(result)
             if recipe.get('prove') and not recipe.get('red') and result['result'] == PASSED:
-                left.insert(number, dict(recipe, red=True))
+                left[number:number] = failures(recipe)
             print('%3d/%d %-11s %4ds %s%s%s' % (number, len(left), result['result'], result['seconds'], recipe['name'],
-                                              ', broken on purpose' if recipe.get('red') else '',
+                                              ', given an older picture' if recipe.get('older') else ', broken on purpose' if recipe.get('red') else '',
                                               ': ' + result['reason'] if result['reason'] else ''), flush=True)
             if in_a_row > 2:
                 if streak(run) >= in_a_row:
@@ -846,15 +854,16 @@ def plan_run(args):
         kind = args.package or 'appimage'
         name = asset_name(kind)
     package, commit = published(args.tag, name)
-    recipes = choose(args.recipes, args.desktop, args.missing_since)
+    recipes = [dict(name=r.name, interactions=r.interactions, checks=r.checks, timeout=r.timeout, breaks=bool(r.red),
+                    marker=proof.has_marker(recipe_version(r.name), r.name.partition('.')[2]))
+               for r in choose(args.recipes, args.desktop, args.missing_since)]
     if args.red:
-        recipes = [r for r in recipes if r.red]
+        recipes = [failure for r in recipes for failure in failures(r)]
     if not recipes:
         raise CouldntRun('nothing to run')
     return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='guest' if guest else 'physical', host=guard.machine(),
                 package=kind, asset=name, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
-                parked=args.parked, started=utc(), recipes=[dict(name=r.name, interactions=r.interactions, checks=r.checks,
-                                             timeout=r.timeout, breaks=bool(r.red)) for r in recipes])
+                parked=args.parked, started=utc(), recipes=recipes)
 
 
 def at_least_two(text):

@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import round as rounds, suite  # noqa: E402
-from tools.lab.surface_map import automated, evidence_results  # noqa: E402
+from tools.lab.surface_map import automated, evidence_results, proven  # noqa: E402
+from tests.desktop.test_map_suite_proof import DIGEST, FAULT, LOOK, PICTURE, run  # noqa: E402
 
 TAG = 'v26.1222.9030-nightly'
 
@@ -89,6 +90,7 @@ class Machines(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.state = Path(folder.name)
         self.downloads = 0
+        self.agreed = [FAULT, dict(FAULT, recipe='destinations.add_credentials')]
         self.round = rounds.Round(argparse.Namespace(state=self.state, at=None, ssh_key='/x/key', known_hosts='/x/MACHINE', machines=['k72', 'd69'],
                                                      now=False, days=7, hours=3, wait=30, recipes='*'))
 
@@ -174,14 +176,17 @@ class Machines(unittest.TestCase):
 
     def results(self, **files):
         (self.state / 'results').mkdir(exist_ok=True)
-        good = dict(row('review.trim', 'failed', '2026-12-21T04:00:00Z', TAG), placement='physical', commit='0a1b2c3d4e5f', sentence='x')
+        good = dict(row('review.trim', 'failed', '2026-12-21T04:00:00Z', TAG), placement='physical', commit='0a1b2c3d4e5f', sentence='x', issue=7)
         good['interactions'] = [json.loads((ROOT / 'tools/lab/surface_map/model.json').read_text())['interactions'][0]['id']]
         for name, change in files.items():
             (self.state / 'results' / ('2026-12-22-round-%s-x.json' % name)).write_text(
-                json.dumps(dict(schemaVersion=2, campaign='x', checks=[dict(good, **change)])))
+                json.dumps(dict(schemaVersion=2, campaign='x', checks=[{k: v for k, v in dict(good, **change).items() if v is not None}])))
 
     def publish(self, really, code=0, scan=0, refuses=None, tag=TAG):
         """What evidence.py is asked to do with files that went through the real checks, and the answer."""
+        (self.state / 'kept').mkdir(exist_ok=True)
+        (self.state / 'kept' / (DIGEST + '.png')).write_bytes(PICTURE)
+        (self.state / 'agreed.json').write_text(json.dumps(self.agreed))
         gitleaks = self.state / 'gitleaks'
         gitleaks.write_text('#!/bin/sh\nexit %d\n' % scan)
         gitleaks.chmod(0o755)
@@ -208,6 +213,7 @@ class Machines(unittest.TestCase):
         with mock.patch.object(rounds, 'code_of', nightly), mock.patch.object(rounds, 'newest_nightly', return_value=tag), \
                 mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
                 mock.patch.object(rounds, 'scanner', return_value=gitleaks), mock.patch.dict(os.environ), \
+                mock.patch.object(proven, 'AGREED', self.state / 'agreed.json'), \
                 mock.patch('sys.stdout'):
             return (*rounds.publish(self.state, really), asked)
 
@@ -269,60 +275,39 @@ class Machines(unittest.TestCase):
         self.assertNotIn('wait', text)
         self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
 
-    def test_a_pass_goes_out_only_beside_a_failure_of_the_same_version(self):
+    def test_what_is_held_back_is_listed_and_looked_at_again_until_it_can_go_out(self):
         name, now = '2026-12-22-round-%s-x.json', rounds.recipe_version('review.trim')
         other = now[:-1] + ('0' if now[-1] != '0' else '1')
-        def both(*folders, **change):
-            for folder in folders:
-                (self.state / folder).mkdir(exist_ok=True)
-            self.results(**change)
-        passed, red = dict(result='passed', code=now), dict(red=True, code=now)
-        both('public', **{'010000': passed, '020000': dict(passed, code=other)})
+        passed, own, older = run()
+        self.results(**{'010000': passed, '020000': dict(passed, code=other, issue=None), '030000': dict(issue=9)})
         code, text, asked = self.publish(True)
         self.assertEqual((code, asked), (0, []))
-        self.assertIn('1 passed results are kept back until', text)
-        self.assertIn('1 passed results are left out, because their check has changed', text)   # and is not looked at again
-        # Neither a failure of another version nor a red run that passed is one; the failure itself always goes out.
-        self.results(**{'030000': dict(red, code=other)})
-        self.assertEqual(self.publish(True)[2], [([name % '030000'], False)])
-        code, text, asked = self.publish(True)
-        self.assertEqual((asked, 'kept back' in text, 'left out' in text), ([], True, False))
-        self.results(**{'040000': red})   # a later round breaks it on purpose
-        self.assertEqual(self.publish(False)[2], [([name % '010000', name % '040000'], True)])
-        self.assertEqual(self.publish(True)[2], [([name % '010000', name % '040000'], False)])
-        self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
-        # One that is public already, from any machine, is enough.
-        (self.state / 'results' / (name % '040000')).rename(self.state / 'public/2026-12-22-map-results-1_x.json')
-        self.results(**{'050000': passed})
-        self.assertEqual(self.publish(True)[2], [([name % '050000'], False)])
+        self.assertIn('3 results are held back: 2 passed, 1 failed', text)
+        self.assertIn('1 of them are not looked at again, because their check has changed', text)
+        self.assertEqual(len(json.loads((self.state / 'kept/held.json').read_text())), 3)
+        self.assertIn('2 results are held back: 1 passed, 1 failed', self.publish(True)[1])
+        self.results(**{'040000': own, '050000': older})      # its failures come later
+        self.agreed.append(LOOK)
+        three = [name % at for at in ('010000', '040000', '050000')]
+        self.assertEqual(self.publish(False)[2], [(three, True)])
+        self.assertEqual(self.publish(True)[2], [(three, False)])
+        self.assertIn('1 results are held back: 0 passed, 1 failed', self.publish(True)[1])
 
-    def test_a_failure_that_is_not_public_itself_proves_nothing(self):
-        name, now = '2026-12-22-round-%s-x.json', rounds.recipe_version('review.trim')
-        passed, red = dict(result='passed', code=now), dict(red=True, code=now, sentence='a new word')
-        # The nightly that draws the map refuses the failure: both wait, also a pass that comes later, until one reads both.
-        self.results(**{'010000': passed, '020000': red})
-        for more in ({}, {'030000': passed}):
-            self.results(**more)
+    def test_a_pass_waits_with_a_failure_that_the_nightly_refuses(self):
+        passed, own, older = run()
+        self.agreed.append(LOOK)
+        self.results(**{'010000': passed, '020000': dict(own, sentence='a new word'), '040000': older})
+        for _ in range(2):
             code, text, asked = self.publish(True, refuses='a new word')
             self.assertEqual((code, asked), (0, []))
             self.assertIn('1 results wait for a nightly', text)
-            self.assertIn('%d passed results are kept back' % (1 + len(more)), text)
-        # A waiting file that is gone isn't counted any more.
-        document = (self.state / 'results' / (name % '020000'))
-        away = document.rename(self.state / 'away')
-        self.assertNotIn('wait for a nightly', self.publish(False, refuses='a new word')[1])
-        away.rename(document)
-        self.assertEqual(self.publish(True, tag='v26.1222.9031-nightly')[2], [([name % at for at in ('010000', '020000', '030000')], False)])
+        self.assertEqual(len(self.publish(True, tag='v26.1222.9031-nightly')[2][0][0]), 3)
         self.assertEqual(self.publish(True, tag='v26.1222.9031-nightly')[1], 'Nothing new to publish.')
-        # One that is left out, because the map has no such desktop, never becomes public.
-        (self.state / 'published.json').unlink()
-        self.results(**{'020000': dict(red, desktop='no-such-desktop')})
-        for _ in range(2):
-            self.assertEqual(self.publish(True)[2], [])
 
     def test_a_failure_of_a_round_that_goes_on_proves_nothing_yet(self):
-        now = rounds.recipe_version('review.trim')
-        self.results(**{'010000': dict(result='passed', code=now), '040000': dict(red=True, code=now)})
+        passed, own, older = run()
+        self.agreed.append(LOOK)
+        self.results(**{'010000': passed, '020000': older, '040000': own})
         (self.state / 'round.json').write_text(json.dumps(dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', closed=False)))
         self.assertEqual(self.publish(True)[2], [])
 

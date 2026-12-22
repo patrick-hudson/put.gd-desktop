@@ -1,0 +1,283 @@
+"""A pass is published only with everything that proves it, and no step before the evidence repository lets another one out."""
+import contextlib
+import hashlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+import tempfile
+import types
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.map_suite import proof, results, round as rounds, suite  # noqa: E402
+from tools.lab.map_suite.api import recipe_version  # noqa: E402
+from tools.lab.map_suite.guest import Failed  # noqa: E402
+from tools.lab.surface_driver.api import Frame, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_map import automated, evidence_results, proven  # noqa: E402
+
+ACTION = json.loads((proof.ROOT / 'tools/lab/surface_map/model.json').read_text())['interactions'][0]['id']
+PICTURE, WORDS = b'a picture', 'the screen shows it'
+DIGEST = hashlib.sha256(PICTURE).hexdigest()
+VERSION = dict(recipe='review.trim', depends='d' * 40, desktop='kubuntu-kde-wayland', package='appimage')
+LOOK = dict(VERSION, names=[ACTION], by='the second agent', tried='nothing found: another monitor, an old picture')
+FAULT = dict(recipe='review.trim', fault=7, by='the lead')
+
+
+def run(**change):
+    """The three results of one check that is fully proven: its pass, its own failure and the one with an older picture."""
+    row = dict(VERSION, interactions=[ACTION], placement='physical', result='passed', build='v26.1222.9030-nightly', commit='0a1b2c3d4e5f',
+               at='2026-12-22T04:00:00Z', sentence='It works.', code=recipe_version('review.trim'))
+    row.update(change)
+    own, new = dict(name=ACTION, shown_by=WORDS), dict(name=proof.MARKER, shown_by='the picture is new')
+    failed = dict(row, result='failed', red=True)
+    return [dict(row, proof=[dict(own, sha256=DIGEST), new]), dict(failed, proof=[own]), dict(failed, proof=[new])]
+
+
+def document(*rows):
+    return json.dumps(dict(schemaVersion=2, campaign='x', checks=rows))
+
+
+@contextlib.contextmanager
+def lab(*agreements):
+    """A folder with the kept picture and these agreements, where everything looks for them."""
+    with tempfile.TemporaryDirectory() as folder:
+        folder = Path(folder)
+        (folder / 'kept').mkdir()
+        (folder / 'kept' / (DIGEST + '.png')).write_bytes(PICTURE)
+        (folder / 'agreed.json').write_text(json.dumps(agreements))
+        with mock.patch.object(proven, 'AGREED', folder / 'agreed.json'), mock.patch.dict('os.environ', PUTGD_MAP_KEPT=str(folder / 'kept')):
+            yield folder
+
+
+class RecordingTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.out = Path(folder.name) / 'run/recipes/review.trim'
+        (self.out / 'frames').mkdir(parents=True)
+        (self.out / 'frames/1.png').write_bytes(PICTURE)
+        self.ctx = types.SimpleNamespace(out=self.out, recipe=types.SimpleNamespace(interactions=('a', 'b'), checks=('c',)),
+                                         frames=[Frame('saved', 'frames/0.png'), Frame('saved', 'frames/1.png')], blocked=self.blocked)
+
+    def blocked(self, why):
+        raise RecipeBlocked(why)
+
+    def test_what_was_shown_names_the_newest_picture_of_that_label(self):
+        with proof.proves(self.ctx, ['a', 'c'], WORDS, 'saved'):
+            pass
+        self.assertEqual(proof.read(self.out), dict(shown=[dict(name=n, shown_by=WORDS, file='frames/1.png') for n in 'ac'], missed=[]))
+        kept = self.out.parents[1] / 'kept'
+        self.assertEqual(proof.for_row(self.out, False, kept), [dict(name=n, shown_by=WORDS, sha256=DIGEST) for n in 'ac'])
+        self.assertEqual((kept / (DIGEST + '.png')).read_bytes(), PICTURE)
+
+    def test_only_the_test_that_said_no_has_missed(self):
+        for error in (RecipeFailed('no'), Failed('no')):
+            error.expected = True
+            proof.forget(self.out)
+            with self.assertRaises(type(error)), proof.proves(self.ctx, 'a', 'the outer test'), proof.proves(self.ctx, 'b', 'the inner test'):
+                raise error
+            self.assertEqual(proof.read(self.out), dict(shown=[], missed=[dict(name='b', shown_by='the inner test')]))
+
+    def test_trouble_in_the_lab_is_no_answer(self):
+        for error in (RecipeBlocked('no guest'), RecipeFailed('the driver broke'), OSError()):
+            with self.assertRaises(type(error)), proof.proves(self.ctx, 'a', WORDS):
+                raise error
+        self.assertEqual(proof.read(self.out), dict(shown=[], missed=[]))
+
+    def test_a_check_cannot_prove_what_it_does_not_promise(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'does not promise: other'), proof.proves(self.ctx, 'other', WORDS):
+            pass
+
+    def test_a_run_becomes_rows_with_its_proof(self):
+        folder = self.out.parents[1]
+        with proof.proves(self.ctx, 'a', WORDS, 'saved'):
+            pass
+        done = dict(recipe='review.trim', checks=[], reason='x', at='2026-12-22T04:00:00Z', code='x', depends='d' * 40)
+        (folder / 'run.json').write_text(json.dumps(dict(red=False, desktop='x', package='deb', mode='guest', tag='v1', commit='c')))
+        (folder / 'results.json').write_text(json.dumps(dict(results=[
+            dict(done, interactions=['a'], result='passed', evidence='review.trim'), dict(done, interactions=['a'], result='couldnt-run', evidence='review.trim')])))
+        with lab():
+            shown, couldnt = results.rows(folder)
+        self.assertEqual((shown['proof'], shown['depends'], shown['run']), ([dict(name='a', shown_by=WORDS, sha256=DIGEST)], 'd' * 40, 'run'))
+        self.assertNotIn('proof', couldnt)
+
+
+class DependsTests(unittest.TestCase):
+    FILES = {
+        'tools/lab/surface_driver/recipes/one.py': 'from . import two\nfrom ..fixtures import pages\nLIMIT = 3\n\n\ndef _red(ctx):\n    pass\n\n\n'
+            '@recipe(red=_red, needs=("page",))\ndef check(ctx):\n    two.helper(ctx, LIMIT)\n    ctx.look()\n\n\ndef other(ctx):\n    pass\n',
+        'tools/lab/surface_driver/recipes/two.py': 'def helper(ctx, n):\n    return _deeper(n)\n\n\ndef _deeper(n):\n    return n\n\n\ndef unused():\n    pass\n',
+        'tools/lab/surface_driver/fixtures/__init__.py': 'from . import pages\nFACTORIES = {"page": pages.page, "far": pages.far}\n',
+        'tools/lab/surface_driver/fixtures/pages.py': 'def page(scope):\n    return "window.py"\n\n\ndef far(scope):\n    pass\n',
+        'tools/lab/surface_driver/fixtures/window.py': 'print(1)\n',
+        'tools/lab/surface_driver/context.py': 'class DriverContext:\n    def look(self):\n        return self.deep()\n\n    def deep(self):\n        pass\n',
+        'tools/lab/surface_driver/api.py': 'class Context:\n    pass\n', 'tools/lab/surface_driver/target.py': 'class Target:\n    pass\n'}
+
+    def depends(self, path=None, old=None, new=None):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in self.FILES.items():
+                (Path(folder) / name).parent.mkdir(parents=True, exist_ok=True)
+                if name.endswith(path or '?'):
+                    self.assertIn(old, text)
+                    text = text.replace(old, new)
+                (Path(folder) / name).write_text(text)
+            with mock.patch.object(proof, 'ROOT', Path(folder)):
+                proof._module.cache_clear()
+                proof._parts.cache_clear()
+                try:
+                    return proof.depends('tools/lab/surface_driver/recipes/one.py@0', 'check')
+                finally:
+                    proof._module.cache_clear()
+                    proof._parts.cache_clear()
+
+    def test_it_changes_with_everything_the_check_uses_and_with_nothing_else(self):
+        before = self.depends()
+        for used in (('one.py', 'LIMIT = 3', 'LIMIT = 4'), ('one.py', 'ctx.look()', 'ctx.look(1)'), ('one.py', '    pass\n\n\n@', '    return\n\n\n@'),
+                     ('two.py', 'return n', 'return -n'), ('pages.py', 'return "window.py"', 'return ["window.py"]'), ('window.py', '1', '2'),
+                     ('context.py', 'return self.deep()', 'return 1'), ('one.py', 'needs=("page",)', 'needs=("far",)')):
+            self.assertNotEqual(self.depends(*used), before, used)
+        for unused in (('one.py', 'def other(ctx):\n    pass', 'def other(ctx):\n    return'), ('two.py', 'def unused():\n    pass', ''),
+                       ('pages.py', 'def far(scope):\n    pass', 'def far(scope):\n    return'), ('two.py', 'def helper', '# a remark\ndef helper'),
+                       ('context.py', 'def deep(self):\n        pass', 'def deep(self):\n        return')):
+            self.assertEqual(self.depends(*unused), before, unused)
+
+    def test_every_check_of_this_repository_has_one(self):
+        automated.recipes()
+        from tools.lab.surface_driver.api import REGISTRY
+        found = {r.name: proof.depends(recipe_version(r.name), r.name.partition('.')[2]) for r in REGISTRY}
+        self.assertGreater(len(set(found.values())), len(found) / 2)
+
+
+class GateTests(unittest.TestCase):
+    def lacks(self, rows, *agreements):
+        with lab(*agreements):
+            return [why for _, why in proven.sift(rows)[1]]
+
+    def test_a_proven_pass_goes_out_with_its_failures(self):
+        self.assertEqual(self.lacks(run(), LOOK), [])
+
+    def test_whatever_is_missing_keeps_it_here(self):
+        passed, own, older = run()
+        less = lambda row, **change: {k: v for k, v in dict(row, **change).items() if v is not None}
+        for why, rows, agreements in (
+                ('it has no proof', [less(passed, proof=None), own, older], [LOOK]),
+                ('it has no proof', [less(passed, depends=None), own, older], [LOOK]),
+                ('no test of its own for scroll.sticky', [dict(r, key='scroll.sticky') for r in run()], [dict(LOOK, names=[ACTION, 'scroll.sticky'])]),
+                ('nothing shows that its picture is new', [dict(passed, proof=passed['proof'][:1]), own, older], [LOOK]),
+                ('no failure on purpose missed ' + ACTION, [passed, older], [LOOK]),
+                ('no failure on purpose missed marker', [passed, own], [LOOK]),
+                ('no failure on purpose missed ' + ACTION, [passed, dict(own, proof=[dict(own['proof'][0], shown_by='another test')]), older], [LOOK]),
+                ('is not kept', [dict(passed, proof=[dict(passed['proof'][0], sha256='0' * 64), passed['proof'][1]]), own, older], [LOOK]),
+                ('is not kept', [dict(passed, proof=[own['proof'][0], passed['proof'][1]]), own, older], [LOOK]),
+                ('no second agent', run(), []), ('no second agent', run(), [dict(LOOK, names=['another'])]),
+                ('no second agent', run(), [dict(LOOK, tried='looks fine')]), ('no second agent', run(), [dict(LOOK, depends='e' * 40)]),
+                ('no second agent', run(), [dict(LOOK, desktop='mint-cinnamon-x11')]), ('no second agent', run(), [dict(LOOK, package='deb')])):
+            held = self.lacks(rows, *agreements)
+            self.assertIn(why, held[0])
+            self.assertEqual(len(held), len(rows), 'its failures wait with it')
+
+    def test_a_failure_from_anywhere_else_proves_nothing(self):
+        passed, own, older = run()
+        for change in (dict(recipe='review.play'), dict(code='tools/lab/x.py@' + '0' * 40), dict(depends='e' * 40), dict(build='v26.1222.9031-nightly'),
+                       dict(desktop='mint-cinnamon-x11'), dict(package='deb'), dict(scale=125)):
+            self.assertEqual(len(self.lacks([passed, dict(own, **change), older], LOOK)), 3, change)
+
+    def test_what_the_page_would_add_by_itself_needs_proof_too(self):
+        rule = next(r for r in automated.read('release/checks.json')['checks'] if r.get('on'))
+        rows = [{k: v for k, v in dict(r, key=rule['key'], proof=[dict(p, name=rule['key']) if p['name'] == ACTION else p for p in r['proof']]).items()
+                 if k != 'interactions'} for r in run()]
+        self.assertIn('no test of its own for ' + rule['on'][0], self.lacks(rows, dict(LOOK, names=[rule['key'], *rule['on']]))[0])
+        self.assertEqual(self.lacks([dict(r, interactions=[]) for r in rows], dict(LOOK, names=[rule['key']])), [])
+
+    def test_a_check_without_pictures_needs_no_marker(self):
+        passed, own, _ = run()
+        rows = [dict(passed, proof=passed['proof'][:1]), own]
+        self.assertEqual(self.lacks(rows, dict(LOOK, pictures=False)), [])
+        self.assertEqual(len(self.lacks(rows, LOOK)), 2)
+
+    def test_a_failure_needs_a_fault_that_somebody_confirmed(self):
+        failed = dict(run()[0], result='failed', issue=7)
+        self.assertEqual(self.lacks([failed], FAULT), [])
+        for row, agreement in ((failed, LOOK), (dict(failed, issue=8), FAULT), ({k: v for k, v in failed.items() if k != 'issue'}, FAULT)):
+            self.assertIn('nobody has confirmed', self.lacks([row], agreement)[0])
+
+    def test_the_evidence_repository_is_not_reached_around_it(self):
+        with lab(LOOK) as folder:
+            record = folder / 'record'
+            record.mkdir()
+            (record / 'a.json').write_text(document(*run()))
+            self.assertEqual(len(evidence_results.check_record(record)['a.json']), 3)
+            for rows, why in ((run()[:1], 'may not be published'), ([dict(r, run='x') for r in run()], 'only for our own list')):
+                (record / 'a.json').write_text(document(*rows))
+                with self.assertRaisesRegex(automated.ResultError, why):
+                    evidence_results.check_record(record)
+
+    def test_publishing_by_hand_leaves_the_rest_on_the_list_and_says_so(self):
+        sent, held = [], dict(run(recipe='review.play')[0], run='20261222T040000Z-x')
+
+        def publish(command, **_):
+            sent.extend(json.loads((Path(command[3]) / 'a.json').read_text())['checks'])
+            return subprocess.CompletedProcess(command, 0)
+        with lab(LOOK) as folder, mock.patch.object(evidence_results.subprocess, 'run', publish), contextlib.redirect_stdout(io.StringIO()) as said:
+            (folder / 'a.json').write_text(document(*(dict(r, run='x') for r in run()), held))
+            self.assertEqual(evidence_results.publish([folder / 'a.json'], redraw=False), 0)
+            listed, = json.loads((folder / 'kept/held.json').read_text())
+        self.assertEqual(sent, run())
+        self.assertEqual((listed['run'], listed['proof'][0]['sha256'], 'no failure on purpose' in listed['why']), (held['run'], DIGEST, True))
+        self.assertIn('1 results are held back: 1 passed, 0 failed', said.getvalue())
+
+    def test_the_agreements_of_this_repository_are_whole_and_public(self):
+        for entry in proven.agreed():
+            self.assertTrue('fault' in entry or {'depends', 'names'} <= set(entry) and entry['tried'].startswith('nothing found:'), entry)
+            self.assertTrue(entry['recipe'] and entry['by'])
+            self.assertFalse(automated.PRIVATE.search(' '.join(str(v) for k, v in entry.items() if k not in ('recipe', 'names'))), entry)
+
+    def test_the_page_does_not_get_the_proof(self):
+        for row in automated.load([], automated.read('model.json'), run()):
+            self.assertFalse({'proof', 'depends', 'run'} & set(row))
+
+    def test_an_agreement_is_for_one_version(self):
+        with lab(LOOK) as folder, contextlib.redirect_stdout(io.StringIO()):
+            (folder / 'a.json').write_text(document(*run(depends='e' * 40)))
+            words = ['agree', str(folder / 'a.json'), '--recipe', 'review.trim', '--desktop', 'kubuntu-kde-wayland', '--by', 'x', '--tried']
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                proven.main([*words, 'it looks fine'])
+            for _ in range(2):      # the second time replaces the first
+                proven.main([*words, 'nothing found: a frozen screen'])
+            self.assertEqual([(a['depends'][0], a['names']) for a in proven.agreed()], [('d', [ACTION]), ('e', [ACTION])])
+
+
+class RunningTests(unittest.TestCase):
+    def test_both_failures_follow_a_pass_before_anything_else(self):
+        first = dict(name='a.one', breaks=True, marker=True, prove=True)
+        plan = types.SimpleNamespace(plan=dict(recipes=[first, dict(name='a.two', breaks=False)]), results=[dict(recipe='a.one', result='passed')])
+        kinds = lambda: [(r['name'], r.get('red', False), r.get('older', False)) for r in suite.Run.left(plan)]
+        self.assertEqual(kinds(), [('a.one', True, False), ('a.one', True, True), ('a.two', False, False)])
+        plan.results.append(dict(recipe='a.one', result='failed', red=True))
+        self.assertEqual(kinds(), [('a.one', True, True), ('a.two', False, False)])
+
+    def test_a_round_takes_only_files_whose_content_has_their_name(self):
+        other = 'f' * 64
+        with tempfile.TemporaryDirectory() as folder:
+            round_ = types.SimpleNamespace(state=Path(folder), ask=mock.Mock())
+            buffer = io.BytesIO()
+            with tarfile.open(fileobj=buffer, mode='w') as archive:
+                for name in (DIGEST + '.png', other + '.png', '../' + DIGEST):
+                    entry = tarfile.TarInfo(name)
+                    entry.size = len(PICTURE)
+                    archive.addfile(entry, io.BytesIO(PICTURE))
+            round_.ask.return_value = buffer.getvalue()
+            rows = [dict(proof=[dict(sha256=DIGEST), dict(sha256=other), dict(name='x')])]
+            rounds.Round.fetch_kept(round_, 'k72', rows)
+            self.assertEqual([p.name for p in (Path(folder) / 'kept').iterdir()], [DIGEST + '.png'])
+            rounds.Round.fetch_kept(round_, 'k72', [dict(proof=[dict(sha256=DIGEST)])])
+            self.assertEqual(round_.ask.call_count, 1, 'nothing is fetched twice')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -183,7 +183,7 @@ class RemoteTests(EvidenceBase):
 class MapResultTests(EvidenceBase):
     def test_private_text_stops_a_record_of_map_results(self):
         # The map shows these files to everyone, whichever command publishes them.
-        row = {'key': 'scroll.sticky', 'placement': 'guest', 'result': 'passed', 'build': 'v26.1221.9025-nightly',
+        row = {'key': 'scroll.sticky', 'placement': 'guest', 'result': 'couldnt-run', 'build': 'v26.1221.9025-nightly',
                'commit': '0a1b2c3', 'at': '2026-12-21T20:00:00Z', 'sentence': 'It works.'}
         for name, file, sentence, expect in (('good', 'mint', 'It works.', 0), ('text', 'mint', 'It works on k72.', 1),
                                              ('file', 'k72', 'It works.', 1), ('k72', 'mint', 'It works.', 1)):

@@ -2,16 +2,20 @@
 from contextlib import contextmanager
 import io
 from pathlib import Path
+import os
 import random
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.map_suite import proof  # noqa: E402
 from tools.lab import multi_output_fixture as pattern  # noqa: E402
 from tools.lab.surface_driver import marker  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
@@ -24,6 +28,8 @@ class Context:
 
     def __init__(self, red=False, frozen=False):
         self.red, self.recipe, self.proved, self.frozen = red, SimpleNamespace(name='a check'), [], frozen
+        folder = tempfile.TemporaryDirectory()
+        self.folder, self.out = folder, Path(folder.name) / 'run'
         self.screen = Image.new('RGB', (400, 300), 'white')
         self.target, self.heads = SimpleNamespace(capture_image=lambda head: self.screen), (0,)
 
@@ -39,7 +45,9 @@ class Context:
 
     def expect(self, condition, what):
         if not condition:
-            raise RecipeFailed(what)
+            error = RecipeFailed(what)
+            error.expected = True
+            raise error
         self.proved.append(what)
 
     def blocked(self, why):
@@ -160,6 +168,15 @@ class CheckTests(unittest.TestCase):
         with fresh() as (ctx, mark):
             marker.older(ctx)
             mark.check(ctx.screen)
+
+    def test_the_suite_gives_any_check_an_older_picture(self):
+        """Without a word in the check, and the run then says that the marker's test missed."""
+        with fresh() as (ctx, mark):
+            mark.check(ctx.screen)
+            self.assertEqual([p['name'] for p in proof.read(ctx.out)['shown']], [proof.MARKER])
+            with mock.patch.dict(os.environ, {proof.OLDER: '1'}), self.assertRaisesRegex(RecipeFailed, '^' + marker.IS_NEW + ': it shows marker'):
+                mark.check(ctx.screen)
+            self.assertEqual(proof.read(ctx.out)['missed'], [dict(name=proof.MARKER, shown_by=marker.IS_NEW)])
 
     def test_a_countdown(self):
         """Taken at the key press instead of at the end: refused."""

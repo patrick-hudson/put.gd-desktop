@@ -12,8 +12,9 @@ With a delay, call ``mark.change()`` during the countdown: the picture must have
 "Screenshot first" keep ``frozen = mark.value`` from the moment the screen was frozen, change it again with
 ``mark.change(on_screen=False)`` while the selector shows the frozen picture, and use ``mark.check(picture, frozen)``.
 
-The deliberate failure: ``red=marker.older``, or ``marker.older(ctx)`` among several. The page then changes once more
-after the capture, so the check holds a picture that is older than the page, and must stop with IS_NEW.
+The deliberate failure needs nothing in the check: suite.py runs every check that uses a marker once more with
+PUTGD_MAP_OLDER set. The page then changes again after the capture, so the check holds a picture that is older than the page, and must
+stop with IS_NEW. ``marker.older(ctx)`` does the same inside a red run that breaks several things in turn.
 
 The pattern is the lab's own and read by its blocks, not by text recognition. A stamp is 9 by 9 blocks: a white edge,
 a black frame and 25 bits, 12 for the number and 13 to check it. Only a whole stamp counts. Blocks of 3 to 30 pixels
@@ -23,9 +24,12 @@ from binascii import crc_hqx
 from collections import Counter
 from contextlib import contextmanager
 import json
+import os
 from pathlib import Path
 import random
 import re
+
+from tools.lab.map_suite.proof import MARKER, OLDER, proves
 
 from .api import RecipeFailed
 from .fixtures import marker_window
@@ -145,14 +149,15 @@ class Mark:
     def check(self, image, value=None, what='it'):
         """IMAGE shows VALUE (the page's last number, unless given) in whole stamps, and no other number."""
         ctx, wanted, self.checked = self.ctx, self.value if value is None else value, True
-        broken = ctx.red and getattr(ctx, 'older_pictures', None)
+        turn = ctx.red and getattr(ctx, 'older_pictures', None)
         if self.unseen:
             self._see()
-        if broken and broken is ctx.recipe:
+        if os.environ.get(OLDER) or turn and turn is ctx.recipe:
             wanted = self.change()
         shown = sorted(read(image))
-        ctx.expect(shown == [wanted], IS_NEW + ('' if shown == [wanted] else ': %s shows %s, but the page showed %d when it was due' % (
-            what, 'marker ' + ' and '.join(map(str, shown)) if shown else 'no whole marker', wanted)))
+        with proves(ctx, MARKER, IS_NEW):
+            ctx.expect(shown == [wanted], IS_NEW + ('' if shown == [wanted] else ': %s shows %s, but the page showed %d when it was due' % (
+                what, 'marker ' + ' and '.join(map(str, shown)) if shown else 'no whole marker', wanted)))
 
 
 @contextmanager

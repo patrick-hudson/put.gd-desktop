@@ -5,6 +5,7 @@
     From the workstation, once for a batch of runs: check the results files (the format is in
     automated.py), publish them as one record with evidence.py, then start one redraw of
     map.put.gd. The same files always make the same record, so a second try is safe.
+    Only results that proven.py lets out are published; it lists the others and says how many.
   evidence_results.py fetch --output DIR
     Copy every recorded results file into DIR. `surface_map.py build --results DIR` reads it.
 
@@ -29,7 +30,7 @@ import time
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from tools.lab.surface_map import automated  # noqa: E402
+from tools.lab.surface_map import automated, proven  # noqa: E402
 from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
 
 REMOTE = 'https://github.com/putgd/put.gd-evidence.git'
@@ -80,7 +81,18 @@ def parse(data):
 
 
 def check_record(folder, record=''):
-    """Refuse a record that is more than a README.md and good results files; evidence.py asks before it publishes."""
+    """Refuse a record with anything but good results that may be published; evidence.py asks before it publishes."""
+    found = read_record(folder, record)
+    rows = [row for rows in found.values() for row in rows]
+    if private := sorted({f for row in rows for f in proven.PRIVATE_FIELDS if f in row}):
+        raise automated.ResultError('has what is only for our own list: ' + ', '.join(private))
+    if held := proven.sift(rows)[1]:
+        raise automated.ResultError('%d results may not be published, such as %s: %s' % (len(held), held[0][0].get('recipe'), held[0][1]))
+    return found
+
+
+def read_record(folder, record=''):
+    """The rows by file of a record that is no more than a README.md and well-formed results files."""
     model, rules, found = automated.read('model.json'), automated.read('release/checks.json')['checks'], {}
     if PRIVATE.search(record):
         raise automated.ResultError('the name of the record holds private text')
@@ -193,7 +205,8 @@ def readme(found, day):
     return '\n'.join(lines) + '\n'
 
 
-def publish(files, dry_run=False, redraw=True):
+def publish(files, dry_run=False, redraw=True, listed=False):
+    """LISTED: the caller has already written the list of what is held back."""
     contents = {}
     for path in map(Path, files):
         if path.name in contents:
@@ -202,6 +215,21 @@ def publish(files, dry_run=False, redraw=True):
     with tempfile.TemporaryDirectory(prefix='putgd-map-results-') as folder:
         for name, data in contents.items():
             (Path(folder) / name).write_bytes(data)
+        out, held = proven.sift([row for rows in read_record(folder).values() for row in rows])
+        if not listed and (said := proven.hold(held)):
+            print(said)
+        for name in contents:
+            document = json.loads(contents[name])
+            document['checks'] = [proven.public(row) for row in document['checks'] if row in out]
+            contents[name] = (json.dumps(document, indent=1, ensure_ascii=False) + '\n').encode()
+            if document['checks']:
+                (Path(folder) / name).write_bytes(contents[name])
+            else:
+                (Path(folder) / name).unlink()
+        contents = {name: data for name, data in contents.items() if (Path(folder) / name).exists()}
+        if not contents:
+            print('Nothing is left to publish.')
+            return 0
         found = check_record(folder)
         day = max(row['at'] for rows in found.values() for row in rows)[:10]
         digest = hashlib.sha256(b''.join(hashlib.sha256(name.encode() + b'\0' + contents[name]).digest() for name in sorted(contents)))
