@@ -19,7 +19,6 @@ import fnmatch
 import functools
 import importlib
 import json
-import os
 from pathlib import Path
 import pkgutil
 import re
