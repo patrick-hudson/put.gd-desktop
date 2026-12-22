@@ -1143,9 +1143,10 @@ wheel. Frames from that time may show the pointer, so they are left out. Only
 the first 250 ms of the wait count towards the page's response time. If a late
 answer leaves only one movement to see, the step doesn't show how long the
 page's animation takes. Until another step does, the helper expects each
-frame of a step to move no further than the one before. The debug log has a
-line for each check that takes over 250 ms, with the time that passed before
-Hyprland was asked.
+frame of a step to move no further than the one before. An answer that takes
+over 250 ms gets a line in the debug log, with the time that passed before
+Hyprland was asked. Where none came in time, the log only has the pause and
+its reason.
 
 Either way, the helper leaves the pointer where it is. It skips the wheel step
 if it has yet to send it. If the step has gone out, the helper counts it and
