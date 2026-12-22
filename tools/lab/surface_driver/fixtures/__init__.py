@@ -5,7 +5,7 @@ import time
 from ..api import RecipeBlocked
 from ..critical import armed, critical, entry
 from .base import Fixture, Scope
-from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, multipart, notifications, profile, recordings, resident, settings, tray, updates, uploads
+from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, monitors, multipart, notifications, profile, recordings, resident, settings, tray, updates, uploads
 from .geometry import history_window
 
 
@@ -18,6 +18,7 @@ FACTORIES={
     'app-profile':profile.app_profile,
     'profile':lambda scope,**options:scope.ctx.fixture('app-profile',**options),
     'image':images.image,
+    'two-monitors':monitors.two_monitors,
     'fake-keyring':destinations.fake_keyring,
     'locked-keyring':destinations.locked_keyring,
     'loopback-s3':destinations.loopback,

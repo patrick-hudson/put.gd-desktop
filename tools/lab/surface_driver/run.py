@@ -703,6 +703,7 @@ def parser():
     p.add_argument('--campaign',default='surface-driver')
     p.add_argument('--coverage',type=Path)
     p.add_argument('--profiles',type=Path)
+    p.add_argument('--red',action='store_true',help="break each recipe on purpose at its break_here(); it must fail")
     return p
 
 
@@ -731,6 +732,8 @@ def main(argv=None):
     args.out=args.out.resolve()
     args.out.mkdir(mode=0o700,parents=True,exist_ok=False)
     environment={k:getattr(args,k) for k in ('desktop','host','placement','guest','package','destination','build')}
+    if args.red:
+        environment['red']=True
     environment['placement_details']={'boat_sandbox_id':args.boat_id} if args.boat_id else {}
     coverage=args.coverage or ROOT/'tools/lab/surface_map/coverage'/(stamp()[:10]+'-'+args.campaign+'.json')
     target=None

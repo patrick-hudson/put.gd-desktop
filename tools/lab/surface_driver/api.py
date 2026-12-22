@@ -78,6 +78,8 @@ class Recipe:
     destinations: tuple[str, ...] = ('local',)
     desktop_drawn: bool = False            # notifications, portals, tray menus, browser pages: no catalog reference
     timeout: float = 120.0
+    checks: tuple[str, ...] = ()           # map checks this recipe proves in full
+    red: Optional[Callable[['Context'], None]] = None   # breaks the real thing at ctx.break_here()
 
     @property
     def name(self) -> str:
@@ -88,11 +90,11 @@ REGISTRY: list[Recipe] = []
 
 
 def recipe(*interactions: str, needs: Iterable[str] = (), destinations: Iterable[str] = ('local',),
-           desktop_drawn: bool = False, timeout: float = 120.0):
+           desktop_drawn: bool = False, timeout: float = 120.0, checks: Iterable[str] = (), red=None):
     """Register a recipe for one or more interaction ids it proves."""
     def wrap(function):
         REGISTRY.append(Recipe(tuple(interactions), function, tuple(needs), tuple(destinations),
-                               desktop_drawn, timeout))
+                               desktop_drawn, timeout, tuple(checks), red))
         return function
     return wrap
 
@@ -435,6 +437,9 @@ class Context:
         raise NotImplementedError
 
     # Evidence and verdicts
+    def break_here(self) -> None:
+        """Where a red run breaks the real thing (the recipe's ``red``); does nothing otherwise."""
+
     def frame(self, label: str, window: Optional[str] = None, reference: Optional[str] = None) -> Frame:
         """Save a frame. With `reference`, the runner compares it with that catalog capture."""
         raise NotImplementedError

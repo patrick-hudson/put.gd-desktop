@@ -1,0 +1,106 @@
+"""Two monitors, each showing its own numbered picture that the host can compute exactly."""
+import json
+from pathlib import Path
+
+from tools.lab import lab, multi_output_fixture as pattern
+
+from ..api import RecipeBlocked
+from ..catalog import image_modules
+from .base import Fixture
+
+SOURCE = Path(pattern.__file__)
+
+
+def two_monitors(scope):
+    """monitors, settle(), scene(**changes), drawn(image, head), expected(rect, hover), move(x, y), place(spec).
+
+    Guests only: the second monitor belongs to the VM, and place() moves it.
+    """
+    ctx = scope.ctx
+    target = ctx.target
+    if target.physical or len(target.info.get('heads', [])) != 2:
+        raise RecipeBlocked('needs a guest started with two monitors (lab.py launch --heads 2 --layout ...)')
+    backend = lab.layout_backend(lab.load_profile(target.info['profile']))
+    wall = Fixture(scene={**pattern.SCENE}, hover=())
+    screens = ctx.profile.get('screens')
+
+    def read_layout():
+        outputs = [o for o in lab.guest_outputs(target.run, backend)['outputs'] if o.get('enabled')]
+        if len(outputs) != 2 or any(o.get('scale', 1) != 1 for o in outputs):
+            raise RecipeBlocked('needs exactly two enabled monitors at scale 1')
+        wall['monitors'] = [{k: o[k] for k in ('x', 'y', 'width', 'height')} for o in outputs]
+        ctx.profile['screens'] = [dict(m, head=head, scale=1) for head, m in enumerate(wall.monitors)]
+        # Input is scaled to the whole desktop, whose size this layout sets.
+        target._outputs = None
+
+    def place(spec):
+        result = lab.layout(target.run, spec)
+        if not result['ok']:
+            raise RecipeBlocked('the guest did not take the monitor layout ' + spec)
+        read_layout()
+
+    original = lab.format_layout(lab.parse_layout(target.info['head_layout']))
+    scope.defer('monitor layout', lambda: place(original) if wall.get('moved') else None, priority=-100)
+    scope.defer('screens', lambda: ctx.profile.__setitem__('screens', screens) if screens else ctx.profile.pop('screens', None),
+                priority=-200)
+    read_layout()
+
+    scope.initialize()
+    script, output = scope.root + '/pattern.py', scope.root + '/pattern'
+    scope.write(script, SOURCE.read_bytes())
+    scope.launch(['python3', script, '--output', output, '--named'], name='pattern',
+                 environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
+
+    def read(name):
+        reply = ctx.shell('cat ' + output + '/' + name)
+        return json.loads(reply['stdout']) if reply['returncode'] == 0 else None
+    ready = ctx.wait(lambda: read('ready.json'), 'both monitors show their picture', timeout=20, interval=.5)
+    shown = [{k: m[k] for k in ('x', 'y', 'width', 'height')} for m in ready['monitors']]
+    if shown != wall.monitors:
+        raise RecipeBlocked('the picture covers ' + json.dumps(shown) + ', the monitors are ' + json.dumps(wall.monitors))
+
+    def picture(head):
+        m = wall.monitors[head]
+        return pattern.expected_picture(wall.monitors, [m[k] for k in ('x', 'y', 'width', 'height')], wall.hover, wall['scene'])
+
+    def difference(image, head):
+        """Box and share of IMAGE that is not what this monitor should be showing now."""
+        _, ImageChops, _ = image_modules()
+        expected = picture(head).convert('RGB')
+        if image.size != expected.size:
+            return (0, 0, *image.size), 1.0
+        changed = ImageChops.difference(image.convert('RGB'), expected).convert('L').point(lambda v: 255 if v > 8 else 0)
+        return changed.getbbox(), changed.histogram()[255] / (image.width * image.height)
+
+    def drawn(image, head=0):
+        # The display also shows the pointer, and may show a small notice; neither hides the picture.
+        return difference(image, head)[1] < .02
+
+    def scene(**changes):
+        wall['scene'] = {**wall['scene'], **changes}
+        scope.python('from pathlib import Path\nimport os\np=Path(%r)\nt=p.with_suffix(".new")\nt.write_text(%r)\nos.replace(t,p)\n'
+                     % (output + '/scene.json', json.dumps(wall['scene'])))
+        ctx.wait(lambda: read('scene-drawn.json') == wall['scene'], 'the monitors changed their picture', interval=.2)
+        settle()
+
+    def settle():
+        ctx.wait(lambda: all(drawn(target.capture_image(head), head) for head in (0, 1)),
+                 'both monitors show their own picture and nothing else', timeout=15, interval=.4)
+
+    def move(head, x, y):
+        """Real pointer movement to a point on one monitor; HOVER follows it."""
+        m = wall.monitors[head]
+        target.pointer(x, y, m['width'], m['height'], head=head)
+        hx, hy, hw, hh = pattern.HOVER
+        wall['hover'] = (head,) if hx <= x < hx + hw and hy <= y < hy + hh else ()
+
+    def moved(spec):
+        wall['moved'] = True
+        place(spec)
+
+    def expected(rect):
+        return pattern.expected_picture(wall.monitors, rect, wall.hover)
+
+    wall.update(settle=settle, set=scene, drawn=drawn, difference=difference, expected=expected, move=move, place=moved)
+    settle()
+    return wall

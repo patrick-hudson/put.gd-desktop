@@ -72,6 +72,11 @@ class DriverContext(Context):
         self._notifications_since = time.time()
         self._deadline = time.monotonic() + (recipe.timeout if recipe else 120)
 
+    def break_here(self):
+        if self.environment.get('red') and self.recipe.red:
+            self.note('red run: broken on purpose here')
+            self.recipe.red(self)
+
     def _check_time(self):
         if time.monotonic() > self._deadline:
             raise RecipeFailed('recipe deadline exceeded')
@@ -1181,6 +1186,42 @@ asyncio.run(main())
             self.target.pointer(x, y, w, h, head=head)
         else:
             self._pointer_click(x, y, button, head, guarded=True)
+
+    def drag_drawn(self, start, end, head, still_drawn, steps=12):
+        """One real left drag over content known only by its pixels, such as a region selector.
+
+        START and END are pixels of HEAD. END may lie past its edge, on a neighbouring monitor.
+        """
+        if self._input_poisoned or self._press_open:
+            raise RecipeBlocked('input release was not confirmed; further input is withheld for this run')
+        failure = self.shell_failure(full=False)
+        if failure:
+            raise RecipeBlocked(failure, issue=814)
+        w, h = self._dimensions(head)
+        if not 0 <= start[0] < w or not 0 <= start[1] < h:
+            raise RecipeBlocked('drag starts outside selected head')
+        if not still_drawn(self.target.capture_image(head)):
+            raise RecipeBlocked('the drawn target moved or was covered before the drag')
+        last = [start]
+        with armed(self.review):
+            try:
+                self.target.pointer(*start, w, h, head=head)
+                time.sleep(.1)
+                self._press(*start, w, h, 'left', head)
+                self._drawn_motion(start, end, w, h, head, steps, last)
+            finally:
+                if self._press_open or not self.target.physical:
+                    self._release_pointer(last[0], w, h, 'left', head)
+
+    def _drawn_motion(self, start, end, w, h, head, steps, last):
+        # A frame of its own, for the reason _drag_motion gives.
+        time.sleep(.1)
+        for step in range(1, steps + 1):
+            self._check_time()
+            last[0] = tuple(round(a + (b - a) * step / steps) for a, b in zip(start, end))
+            self.target.pointer(*last[0], w, h, head=head)
+            time.sleep(.03)
+        time.sleep(.1)
 
     def key_drawn(self, chord, head, still_drawn):
         """A key chord for a popup known only by its pixels (a tray menu holding the keyboard grab).
