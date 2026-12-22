@@ -27,6 +27,7 @@
 #include "SettingsWindow.h"
 #include "HistoryWindow.h"
 #include "UiSession.h"
+#include "ScreenFit.h"
 #include "Ui.h"
 #include <QPainter>
 #include <QMenu>
@@ -193,7 +194,7 @@ QString unavailableSource(const QJsonObject& diagnostics,const QString& action){
 MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),session_(session){
  chooser_=new FileDialog(this);uploadChooser_=new FileDialog(this);albumChooser_=new FileDialog(this);
  setObjectName("putgdMainWindow");setWindowTitle("put.gd");setWindowIcon(Ui::icon("brand"));
- resize(1440,880);setMinimumSize(1060,680);
+ resize(1440,880);setMinimumSize(1060,680);Ui::fitToScreen(this);
  const QHash<QString,QString> glyphs{{"region","region"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"clipboard","clipboard"},{"edit","edit"},{"scroll","scroll"},{"record","record"},{"text","copy-text"},{"album","page-stack"}};
  // Keep help, updates, the release link, About and Quit in the application menu.
  auto* menu=new QMenu(this);menu->setObjectName("applicationMenuPopup");
@@ -431,7 +432,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  connect(history_,&HistoryWindow::errorLogRequested,this,&MainWindow::showErrorLog);
  connect(history_,&HistoryWindow::destinationSettingsRequested,this,&MainWindow::showDestination);
  connect(tabs_,&QTabBar::currentChanged,this,[this]{updateSaveStatus();});
- saveStatus_=Ui::floatingFeedback(pages_);saveStatus_->setObjectName("autosaveStatus");saveStatus_->setAccessibleName(putgd::strings::ui::main_window::settings_save_status());saveStatus_->setTextFormat(Qt::PlainText);
+ saveStatus_=Ui::floatingFeedback(pages_);saveStatus_->setObjectName("autosaveStatus");saveStatus_->setTextFormat(Qt::PlainText);
  saveStatus_->setProperty("uiStatus",true);Ui::role(saveStatus_,"meta");
  connect(&session_,&UiSession::accepted,this,[this,updateDestination]{updateDestination();updateSaveStatus();});
  const auto currentGaps=[this]{QString gaps;auto actions=Settings::presentationOrder();actions<<Settings::textActionName()<<Settings::imageCopyActionName();for(const auto& action:std::as_const(actions))gaps+=unavailableSource(session_.diagnostics(),action)+'\n';

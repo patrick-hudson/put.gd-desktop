@@ -3,6 +3,7 @@
 #include "ui/SensitivePrompt.h"
 #include "core/PaddleModel.h"
 #include "ui/FileDialog.h"
+#include "ui/ScreenFit.h"
 #include "ui/Theme.h"
 #include "ui/BlurRadius.h"
 #include "editor/EditorCommands.h"
@@ -103,6 +104,12 @@ private slots:
   QVERIFY2(code.isEmpty(),qPrintable(message));
   QCOMPARE(doc.shapes().last().color,QColor(Qt::white));
   QCOMPARE(doc.shapes().last().width,7);
+ }
+ // #3042: sized on a large screen and shown on a 1366x768 one at 125%, the editor and its Upload button stay on it.
+ void fitsTheScreenItOpensOn(){
+  Ui::setScreenRoomOverride({1069,566});const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1180,820);window.show();QCOMPARE(window.size(),QSize(1069,566));
+  auto* upload=window.findChild<QPushButton*>("editorUpload");QVERIFY(upload);PUTGD_TRY_VERIFY(window.rect().contains(QRect(upload->mapTo(&window,QPoint()),upload->size())));
  }
  // #2117: the wheel over a toolbar control changes nothing: not its value, and not the canvas
  // beside it, which pans and zooms only under the pointer.
@@ -446,6 +453,15 @@ private slots:
    window.findChild<QToolButton*>(QStringLiteral("editorStylePadding")+QLatin1String(padding))->click();
    QCOMPARE(doc.captureStyle().padding,QString(padding).toLower());
    QCOMPARE(look->currentData().toString(),QString(id));
+  }
+ }
+ // On Linux a drop-down's accessible name is its chosen text, so its title has to come from its label (#2962).
+ void fieldsTellScreenReadersTheirTitle(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);
+  for(const auto& [name,title]:{std::pair{"lineWidth","Line width"},{"textFont","Font"},{"editorStyleLook","Look"}}){
+   auto* field=QAccessible::queryAccessibleInterface(window.findChild<QWidget*>(name));QVERIFY(field);
+   const auto labels=field->relations(QAccessible::Label);QCOMPARE(labels.size(),1);
+   QCOMPARE(labels[0].first->text(QAccessible::Name),QString(title));
   }
  }
 };

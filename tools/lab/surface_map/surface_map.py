@@ -111,6 +111,8 @@ def validate_model(model):
             problems.append('%s: unknown target surface %r' % (iid, item['to']))
         if not item.get('label'):
             problems.append(iid + ': missing label')
+        if not re.fullmatch(r'\d{4}-\d\d-\d\d', item.get('titleSince', '2026-01-01')):
+            problems.append(iid + ': titleSince must be a date')
         if 'visual' in item and not isinstance(item['visual'], bool):
             problems.append(iid + ': visual must be a boolean')
         for key in item.get('keys', []):
@@ -341,7 +343,7 @@ def aggregate_functional(states):
         return 'failed'
     if all(s == 'passed' for s in states):
         return 'passed'
-    if 'blocked' in states and 'passed' not in states:
+    if 'blocked' in states and not {'passed', 'partial'} & set(states):
         return 'blocked'
     return 'partial'
 
@@ -377,6 +379,13 @@ def check_state(results):
 
 
 OLDER = ('functional', 'builds', 'packages', 'receipts', 'issues', 'notes')
+
+
+def only_in_part(item, cell):
+    """A pass from before the day this interaction's title began to name more (`titleSince`) covers only a part of it."""
+    for found in (cell, cell.get('older') or {}):
+        if found.get('functional') == 'passed' and all(date < item.get('titleSince', '') for _, date in found['builds']):
+            found.update(functional='partial', notes=found['notes'] + ['Passed when the title named less than it does now.'])
 
 
 def apply_results(model, entries, releases, rows, summary):
@@ -430,6 +439,9 @@ def apply_results(model, entries, releases, rows, summary):
             if before.get('functional'):
                 cells[desktop]['older'] = {k: before[k] for k in OLDER}
         apply_automated(release['checks'], rows, times[index], times[index + 1], summary)
+    for item in model['interactions']:
+        for cell in summary[item['id']]['desktops'].values():
+            only_in_part(item, cell)
     required = [d['id'] for d in model['desktops'] if d.get('required', True)]
     for item in summary.values():
         cells = item['desktops']
@@ -666,12 +678,13 @@ def automation(model, entries, releases, rows):
     red = automated.seen_to_fail(rows)
     ran = {i for r in real for i in r.get('interactions', [])} | {
         e['interaction'] for e in entries if e.get('recipe') and e.get('functional') in ('passed', 'failed')}
-    recent = {i for r in real for i in r.get('interactions', [])}
+    latest = automated.newest(real, lambda r: tuple(r.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))).values()
+    shown = {i for r in latest for i in r.get('interactions', []) if automated.can_fail(r, i, red)}
 
     def answer(state, why):
         return {'state': state, **({'why': why} if why else {})}
     interactions = {i['id']: answer(*automated.how(
-        plan['interactions'].get(i['id'], {}), by_interaction.get(i['id']), i['id'] in ran, i['id'] in red and i['id'] in recent))
+        plan['interactions'].get(i['id'], {}), by_interaction.get(i['id']), i['id'] in ran, i['id'] in shown))
         for i in model['interactions']}
     checks, seen = {}, set()
     for check in releases[-1]['checks'] if releases else ():
@@ -686,7 +699,7 @@ def automation(model, entries, releases, rows):
         entry, mine = plan['checks'][key], [r for r in real if r.get('key') == key]
         here = [r for r in mine if all(r.get(k) == check[k] for k in ('desktop', 'package') if k in check)
                 and r.get('scale', 100) == check_scale(check)]
-        state, why = automated.how(entry, by_check.get(key), bool(here), key in red)
+        state, why = automated.how(entry, by_check.get(key), bool(here), bool(here) and automated.can_fail(here[-1], key, red))
         if mine and not here:
             state, why = 'script', 'It runs by itself on another desktop, package or display scale, not yet here.'
         checks[check['id']] = {**answer(state, why), 'group': entry['group']}
@@ -760,7 +773,7 @@ def build_page_data(model, entries, catalog, output, embed=False, label='', rele
         'release': releases[-1] if releases else None,
         'desktops': [{k: d[k] for k in ('id', 'label', 'required')} for d in model['desktops']],
         'automation': {**{k: runs[k] for k in ('checks', 'lastRuns', 'results')}, 'source': recorded_at},
-        'seenToFail': sorted(automated.seen_to_fail(rows)),
+        'seenToFail': automated.seen_to_fail(rows),
         'reviews': [public_review(model, e) for e in latest_run_entries(entries) if e.get('review') is True],
         'surfaces': surfaces,
         'interactions': interactions,

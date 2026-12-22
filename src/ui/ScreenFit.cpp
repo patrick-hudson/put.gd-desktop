@@ -1,0 +1,86 @@
+#include "ScreenFit.h"
+#include "Ui.h"
+
+#include <QElapsedTimer>
+#include <QEvent>
+#include <QGuiApplication>
+#include <QPointer>
+#include <QScreen>
+#include <QWidget>
+#include <QWindow>
+#include <algorithm>
+
+namespace putgd::Ui {
+namespace {
+QSize& roomOverride() { static QSize room; return room; }
+// Space beside and under the window: a desktop's title bar, or a panel Qt can't see on Wayland.
+constexpr QSize spare{24, 48};
+const QScreen* screenOf(const QWidget* window) { return window->screen() ? window->screen() : QGuiApplication::primaryScreen(); }
+// The free area of the window's screen; null without a screen.
+QRect freeArea(const QWidget* window)
+{
+    if (!roomOverride().isEmpty()) return {{}, roomOverride() + spare};
+    const auto* display = screenOf(window);
+    return display ? display->availableGeometry() : QRect();
+}
+bool onX11() { return QGuiApplication::platformName() == QLatin1String("xcb"); }
+
+class ScreenFit final : public QObject {
+public:
+    explicit ScreenFit(QWidget* window) : QObject(window), window_(window) { window->installEventFilter(this); }
+    bool eventFilter(QObject*, QEvent* event) override {
+        // The show itself, before the window is on screen; a spontaneous one is a restore from minimized.
+        if (event->type() != QEvent::Show || event->spontaneous()) return false;
+        if (auto* handle = window_->windowHandle(); handle != handle_) {
+            handle_ = handle;
+            if (handle) connect(handle, &QWindow::screenChanged, this, [this] { fit(opened_.elapsed() < opening); });
+        }
+        opened_.start();
+        fit(true);
+        return false;
+    }
+private:
+    // The desktop places the window after the show, which may be on another screen than Qt expected. Later moves
+    // are the person's, so the window keeps its size then.
+    static constexpr int opening = 1000;
+    // CUT is what the last fit left; anything else is a size the window or the person chose since.
+    static void remember(QSize now, QSize cut, QSize& wanted) { if (now != cut) wanted = now; }
+    void fit(bool resize) {
+        if (roomOverride().isEmpty() && !onX11() && !QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) return;
+        const auto area = freeArea(window_);
+        if (area.isEmpty()) return; // between screens: the next change has one
+        const auto room = screenRoom(window_), now = window_->size();
+        remember(window_->minimumSize(), cutMinimum_, minimum_);
+        // A move to a larger screen never makes the window grow under the pointer.
+        cutMinimum_ = minimum_.boundedTo(resize ? room : room.boundedTo(now));
+        window_->setMinimumSize(cutMinimum_);
+        // Moved to another screen: it is fitted again wherever it is shown next, also back on the first one.
+        if (!resize && area != fitted_) fitted_ = {};
+        // Shown again on the same screen (after a capture, say), it stays as the person left it.
+        if (!resize || area == fitted_ || window_->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen)) return;
+        fitted_ = area;
+        remember(now, cutSize_, size_);
+        cutSize_ = size_.boundedTo(room);
+        window_->resize(cutSize_);
+        // A restored position can be past the edges of this screen (Wayland places windows itself).
+        if (!onX11() || !window_->testAttribute(Qt::WA_Moved)) return;
+        const int titleBar = WindowHeader::customFrame() ? 0 : spare.height();
+        window_->move(std::clamp(window_->x(), area.left(), std::max(area.left(), area.right() + 1 - window_->width())),
+                      std::clamp(window_->y(), area.top(), std::max(area.top(), area.bottom() + 1 - titleBar - window_->height())));
+    }
+    QWidget* window_;
+    QElapsedTimer opened_;
+    QPointer<QWindow> handle_;
+    QRect fitted_; // the free area of the last fit
+    QSize size_, cutSize_, minimum_, cutMinimum_;
+};
+}
+
+QSize screenRoom(const QWidget* window)
+{
+    const auto area = freeArea(window);
+    return area.isEmpty() ? QSize(1342, 720) : area.size() - spare;
+}
+void fitToScreen(QWidget* window) { new ScreenFit(window); }
+void setScreenRoomOverride(QSize room) { roomOverride() = room; }
+}

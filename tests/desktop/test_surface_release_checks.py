@@ -79,6 +79,20 @@ def test_what_the_next_stable_leaves_out_keeps_the_last_stables_result_marked_ol
     assert (cell['older']['builds'][0][0], cell['visualBuilds']) == (TAG, [('v26.1030.2516-nightly', '2026-10-30')])
 
 
+def test_a_pass_from_before_the_title_named_more_is_only_a_part():
+    model = {**MODEL, 'interactions': [{**i, 'titleSince': '2026-12-22'} if i['id'] == THEME else i for i in MODEL['interactions']]}
+    entries = [october(iid, desktop, result) for iid in (THEME, OTHER) for desktop, result in ((MINT, 'passed'), (FEDORA, 'blocked'))]
+    summary = surface_map.summarise(model, entries, [release((THEME, MINT, 'passed'))])
+    assert (summary[THEME]['desktops'][MINT]['functional'], summary[THEME]['desktops'][MINT]['older']['functional']) == ('partial', 'partial')
+    assert summary[THEME]['desktops'][FEDORA]['functional'] == 'blocked' and summary[OTHER]['desktops'][MINT]['functional'] == 'passed'
+    # Something passed here, so it isn't blocked as a whole.
+    assert surface_map.summarise(model, entries)[THEME]['functional'] == 'partial'
+    # A failure stays one, and a pass since then counts in full.
+    assert surface_map.summarise(model, entries, [release((THEME, MINT, 'failed'))])[THEME]['desktops'][MINT]['functional'] == 'failed'
+    later = surface_map.summarise(model, entries, [release((THEME, MINT, 'passed'), at='2026-12-22T09:00:00Z')])
+    assert later[THEME]['desktops'][MINT]['functional'] == 'passed'
+
+
 def test_an_old_result_names_every_build_behind_it():
     entries = [october(THEME, MINT, 'passed'), surface_map.make_entry(
         THEME, MINT, 'deb', 'failed', at='2026-10-29T00:00:00Z', build='b5613bfc3a6c', host='boat', placement='boat')]
@@ -199,6 +213,32 @@ def test_a_check_counts_as_automated_only_where_it_ran_and_only_once_it_was_seen
     # A result at 100% says nothing about the same check at 125%.
     assert states(ran, red, fedora)[1] == 'script'
     assert states(ran, red, {**fedora, 'scale': 125})[1] == 'automated'
+
+
+def test_a_failure_counts_only_for_passes_of_the_same_version_of_the_check():
+    places = {s['id']: [s['label'], []] for s in MODEL['surfaces']}
+    old, new = ('tools/lab/surface_driver/recipes/scroll.py@' + c * 40 for c in 'ab')
+    later = {'build': 'v26.1223.1-nightly', 'at': '2026-12-23T00:00:00Z'}
+
+    def proven(ran, red):
+        rows = [auto('passed', key=STICKY, interactions=[SCROLL], recipe='x.y', **ran),
+                auto('failed', key=STICKY, interactions=[SCROLL], recipe='x.y', red=True, **red)]
+        assert not [automated.malformed(row) for row in rows if automated.malformed(row)]
+        data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable((STICKY, 'passed'))], rows=rows)
+        run, = towers.automated_runs(data, places)
+        states = surface_map.automation(MODEL, [], [stable((STICKY, 'passed'))], rows)
+        states = {states['checks'][0]['state'], states['interactions'][SCROLL]['state']}
+        assert states == {'script' if run.get('unproven') else 'automated'}   # the map and the page never disagree
+        return 'unproven' not in run
+    assert proven({'code': old}, {'code': old, **later}) and not proven({'code': old}, {'code': new})
+    # A result from before the field: the same build has the same checks.
+    assert proven({'code': old}, {}) and not proven({'code': old}, later) and not proven(later, {'code': old})
+    assert proven({}, later)
+    assert automated.malformed(auto('passed', key=STICKY, code='/home/me/scroll.py@' + 'a' * 40))
+    parts = [auto('passed', key=STICKY, recipe=r, code=c) for r, c in (('a.one', new), ('a.two', old))]
+    whole, = automated.join(parts, {STICKY: ['a.one', 'a.two']})
+    assert whole['code'] == old + ' ' + new
+    assert 'code' not in automated.join([parts[0], auto('passed', key=STICKY, recipe='a.two')], {STICKY: ['a.one', 'a.two']})[0]
 
 
 def test_a_check_with_several_recipes_needs_all_of_them_on_one_build():
@@ -459,6 +499,14 @@ def test_a_pass_that_was_never_seen_to_fail_says_so(site, chrome):
     assert [STICKY, False] in shown  # it failed, so there is no pass to doubt
     said = chrome.run("return document.querySelector('.why').textContent")
     assert ' %d of them passed, but nobody has yet shown' % sum(doubted for _, doubted in shown) in said
+
+
+def test_the_page_says_how_many_results_are_being_run_again(site, chrome):
+    chrome.open((site[0] / 'index.html').as_uri() + '#automation')
+    said = [chrome.run("report.rerunning = %d; return Object.assign(document.createElement('p'), {innerHTML: lead()}).textContent" % n) for n in (0, 1, 41)]
+    assert 'run again' not in said[0]
+    assert ' 1 earlier result is being run again after a change to its check.' in said[1]
+    assert ' 41 earlier results are being run again after a change to their checks.' in said[2]
 
 
 def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything_by_keyboard(site, chrome):

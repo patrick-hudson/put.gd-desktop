@@ -25,6 +25,9 @@ A run writes one coverage file, coverage/DATE-NAME.json:
 - `recipe`, `issue` and, on a red row, `sentence` are optional. `desktop` and `package` may be
   left out only by a check that has none, such as the one on the update servers.
 
+Beside `checks`, a file published with evidence_results.py may have `"rerunning": 41`: how many earlier
+results were taken out because their check changed and are being run again. The page adds up all files.
+
 `automation.json` holds what no run can tell: for a check, the group it belongs to and, until
 it is automated, whether a script exists, a recipe is missing, the lab lacks something or a
 person is needed, and why. A check that several recipes prove together lists them under
@@ -44,13 +47,14 @@ import sys
 HERE = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(HERE.parents[2]))
+from tools.lab.map_suite.api import version  # noqa: E402
 from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE  # noqa: E402
 
 RESULTS = ('passed', 'failed', 'couldnt-run')
 PLACEMENTS = ('guest', 'physical')
 STATES = ('automated', 'script', 'recipe', 'lab', 'manual')
 FIELDS = {'key': str, 'interactions': list, 'recipe': str, 'desktop': str, 'package': str, 'placement': str, 'result': str,
-          'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int}
+          'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int, 'code': str}
 TIME = '%Y-%m-%dT%H:%M:%SZ'
 
 
@@ -109,6 +113,8 @@ def malformed(row):
         found.append('issue must be a number')
     if not 100 < row.get('scale', 125) <= 400:
         found.append('scale must be a percentage above 100, such as 125')
+    if not re.fullmatch(r'tools/lab/[a-z0-9_/]+\.py@[0-9a-f]{40}', row.get('code', 'tools/lab/x.py@' + '0' * 40)):
+        found.append('code must be the file of the check and its git blob')
     private = sorted({m.group(0) for m in PRIVATE.finditer(row.get('sentence', ''))})
     if private:
         found.append('private text: ' + ', '.join(private))
@@ -198,7 +204,9 @@ def join(rows, together):
         elif missing and not (worst and worst['result'] == 'failed'):
             worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
                 len(together[key]) - len(missing), len(together[key]))}
-        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry')}
+        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'code')}
+        if all('code' in r for r in parts.values()):
+            whole['code'] = ' '.join(sorted({r['code'] for r in parts.values()}))
         if any(r.get('interactions') == [] for r in parts.values()):   # a part that proves no interaction
             whole['interactions'] = []
         tries = [r['lastTry'] for r in parts.values() if 'lastTry' in r and r['lastTry']['at'] > whole['at']]
@@ -246,9 +254,35 @@ def how(entry, names, ran, red):
     return entry.get('state', 'recipe'), entry.get('why')
 
 
+@functools.cache
+def now(path):
+    """The version of this file in this checkout, or None."""
+    try:
+        return version(HERE.parents[2] / path)
+    except OSError:
+        return None
+
+
+def outdated(row):
+    """Whether the check that gave this row has changed since, or is gone: its result says nothing about today's check."""
+    return 'code' in row and row['code'] != now(row['code'].partition('@')[0])
+
+
 def seen_to_fail(rows):
-    """The checks and interactions that a run with the thing broken on purpose has shown to fail."""
-    return {name for r in rows if r.get('red') for name in [r.get('key'), *r.get('interactions', [])] if name}
+    """check or interaction -> the runs that failed with the thing broken on purpose, each as [code, build]."""
+    found = {}
+    for row in rows:
+        if row.get('red'):
+            for name in {row.get('key'), *row.get('interactions', [])} - {None}:
+                found.setdefault(name, []).append([row.get('code'), row['build']])
+    return found
+
+
+def can_fail(row, name, failures):
+    """Whether one of these `failures` came from the version of the check that gave `row`: a stricter version says
+    nothing about an older one. Where only one of the two names its version, they must be of one build."""
+    return any(code == row.get('code') if code and row.get('code') else not (code or row.get('code')) or build == row['build']
+               for code, build in failures.get(name, ()))
 
 
 def keep_real(out, key, row):

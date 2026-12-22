@@ -114,8 +114,9 @@ is frozen then; for a delayed one it starts when the countdown ends. It adds abo
 and composes it as a selected region is.
 
 A delayed capture shows its countdown as an overlay layer surface of `putgd-region`
-(scope `putgd-capture-countdown`), at the top centre of the active output, with no
-keyboard interactivity. KWin animates a closing surface from its last frame and
+(scope `putgd-capture-countdown`), at the top centre of the pointer's monitor
+([which monitor](../design/capture-delay.md#the-countdown)), with no keyboard
+interactivity. KWin animates a closing surface from its last frame and
 ScreenShot2 renders that animation, so the pill commits a transparent frame, waits
 for KWin to render it, unmaps and syncs the display before the resident reads
 anything, exactly as the selector does. `org.freedesktop.ScreenSaver` and logind's

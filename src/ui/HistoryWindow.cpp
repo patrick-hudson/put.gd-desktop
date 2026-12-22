@@ -1380,7 +1380,7 @@ bar->addWidget(selectionNote_,1);
  connect(deletionDestination_,&QPushButton::clicked,this,[this]{emit destinationSettingsRequested(currentDetail_.value("receipt").toObject()["destination"].toObject()["profileId"].toString());});
  connect(deletionRetry_,&QPushButton::clicked,this,[this]{deletionAction("delete.retry");});connect(deletionCancel_,&QPushButton::clicked,this,[this]{deletionAction("delete.cancel");});connect(deletionForget_,&QPushButton::clicked,this,&HistoryWindow::forgetSelectedDeletion);
 
- items_=Ui::choiceBox(this);items_->setObjectName("historyItems");items_->setAccessibleName(strings::history::window::select_a_file_in_capture());items_->hide();inspect->addWidget(items_);connect(items_,&QComboBox::currentIndexChanged,this,[this]{if(restoringSelection_)return;selectedItemId_=items_->currentData().toString();loadSelectedItem();emit viewStateChanged();});
+ items_=Ui::choiceBox(this);items_->setObjectName("historyItems");items_->setAccessibleName(strings::history::window::select_a_file_in_capture());items_->setAccessibleDescription(strings::history::window::select_a_file_in_capture());items_->hide();inspect->addWidget(items_);connect(items_,&QComboBox::currentIndexChanged,this,[this]{if(restoringSelection_)return;selectedItemId_=items_->currentData().toString();loadSelectedItem();emit viewStateChanged();});
  auto* linkRule=Ui::rule(inspector);linkRule->setObjectName("historyLinkRule");inspect->addWidget(linkRule);
  auto* privacy=new QWidget(inspector);
  privacy->setObjectName("historyPrivacy");privacy->hide();
@@ -1469,7 +1469,7 @@ bar->addWidget(selectionNote_,1);
   status_=Ui::floatingFeedback(this,{errorNotice_,savedCopy_});
  }
  status_->setTextFormat(Qt::PlainText);
- status_->setAccessibleName(strings::history::window::history_status());
+ status_->setObjectName("historyStatus");
  status_->setWordWrap(true);
  Ui::role(status_,"body");
  status_->hide();

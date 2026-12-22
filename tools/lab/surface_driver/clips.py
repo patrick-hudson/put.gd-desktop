@@ -86,10 +86,17 @@ class Picture:
         return max(inside), min(outside)
 
 
+def software_decoder(line, codec):
+    """Whether this line of `ffmpeg -decoders` decodes CODEC without special hardware: its own decoder, or a
+    library's (libopenh264). hevc_qsv, hevc_cuvid and hevc_v4l2m2m are listed on machines that can't use them."""
+    name = (line.split() + ['', ''])[1]
+    return name == codec or name.startswith('lib') and line.rstrip().endswith('(codec %s)' % codec)
+
+
 def decoder(codec):
     """The FFmpeg that can decode CODEC: Fedora's and NixOS's leave H.265 out, so the suite brings one."""
     for name in ('ffmpeg', 'ffmpeg-full', str(Path.home() / '.local/bin/ffmpeg-full')):
-        if shutil.which(name) and any(line.split()[1:2] == [codec] for line in
+        if shutil.which(name) and any(software_decoder(line, codec) for line in
                                       run([name, '-hide_banner', '-v', 'error', '-decoders']).decode().splitlines()):
             return name
     raise Unjudged('no FFmpeg here decodes ' + codec)

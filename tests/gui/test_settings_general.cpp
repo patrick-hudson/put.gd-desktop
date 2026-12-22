@@ -1,7 +1,10 @@
+#include <QLibraryInfo>
+#include <QVersionNumber>
 #include <QSpinBox>
 #include "SettingsGuiFixture.h"
 #include "ui/Theme.h"
 #include "app/DiagnosticsBundle.h"
+#include "app/UpdateService.h"
 #include "core/Log.h"
 #include "storage/b2/B2Provider.h"
 #include "storage/proton/ProtonProvider.h"
@@ -459,6 +462,34 @@ private slots:
   }
   QVERIFY2(refused.isEmpty(),qPrintable(refused.join(", ")));
  }
+ // #2951: a screen reader calls a button that opens and closes something a button, not a check box that isn't checked.
+ void helpAndDisclosuresAreButtonsThatExpand(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  QAccessible::setActive(true);const auto restore=qScopeGuard([]{QAccessible::setActive(false);});
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  for(const auto& [name,title]:{std::pair{"uploadClipboardBehaviorHelp","Help for After uploading"},{"desktopSupportDetailsToggle","Desktop support details"},{"advancedSettings","Advanced connection settings"}}){
+   auto* button=window.findChild<QToolButton*>(name);QVERIFY2(button,name);auto* spoken=QAccessible::queryAccessibleInterface(button);QVERIFY2(spoken,name);
+   QCOMPARE(spoken->role(),QAccessible::Button);QCOMPARE(spoken->text(QAccessible::Name),QString(title));
+   for(const bool open:{true,false}){
+    spoken->actionInterface()->doAction(QAccessibleActionInterface::pressAction());PUTGD_TRY_COMPARE(button->isChecked(),open);
+    const auto state=spoken->state();QVERIFY(state.expandable&&!state.checkable&&!state.checked);QCOMPARE(bool(state.expanded),open);
+    // Orca says "collapsed" on opening when both states are used.
+    QVERIFY(!state.collapsed);
+   }
+  }
+  // A row with an explanation of its own keeps it when it opens. Qt before 6.12 keeps the change of state to itself, so the word is announced.
+  auto* pattern=window.findChild<QToolButton*>("customFileNamePatternToggle");QVERIFY(pattern);const auto explanation=pattern->accessibleDescription();QVERIFY(!explanation.isEmpty());
+  QVERIFY(window.settings()->showPage("Output"));window.activateWindow();pattern->setFocus();PUTGD_TRY_VERIFY(pattern->hasFocus());
+  static QStringList announced;announced.clear();const auto before=QAccessible::installUpdateHandler([](QAccessibleEvent* event){
+#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
+   if(event->type()==QAccessible::Announcement)announced.append(static_cast<QAccessibleAnnouncementEvent*>(event)->message());
+#else
+   Q_UNUSED(event);
+#endif
+  });
+  pattern->toggle();pattern->toggle();QAccessible::installUpdateHandler(before);QCOMPARE(pattern->accessibleDescription(),explanation);
+  const bool spoken=QT_VERSION>=QT_VERSION_CHECK(6,8,0)&&QLibraryInfo::version()<QVersionNumber(6,12);QCOMPARE(announced,spoken?QStringList({"Expanded","Collapsed"}):QStringList());
+ }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){
   QTemporaryDir dir;ProviderRegistry providers;auto provider=std::make_shared<test::OpaqueProvider>();providers.add("opaque",provider);
@@ -489,14 +520,43 @@ private slots:
   for(const int days:{30,90,365}){pick("historyRetentionChoice","historyRetentionDays",window.findChild<QComboBox*>("historyRetentionChoice")->findData(QString::number(days)),days);if(QTest::currentTestFailed())return;}
   pick("maxFileBytesChoice","maxFileBytes",1,QJsonValue::Null);
  }
+ // #2962: the error log's filter has no label a screen reader could find, so its description says what it's for.
+ void errorLogFilterSaysWhatItIsFor(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* kind=window.findChild<QComboBox*>("errorLogKind");QVERIFY(kind);QCOMPARE(QAccessible::queryAccessibleInterface(kind)->text(QAccessible::Description),QString("Kind of action"));
+ }
  // #2862: a text label with a name of its own is read as that name, never as its text.
  void statusLinesAreReadAloudAsTheirText(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
-  for(const auto* name:{"updateStatus","updateInstallStatus","uncleanExit","logSummary"}){
+  for(const auto* name:{"updateStatus","updateInstallStatus","uncleanExit","logSummary","settingsStatus","destinationStatus","autosaveStatus","historyStatus"}){
    auto* label=window.findChild<QLabel*>(name);QVERIFY2(label,name);label->setText("What the line says");
    auto* spoken=QAccessible::queryAccessibleInterface(label);QVERIFY2(spoken,name);QCOMPARE(spoken->text(QAccessible::Name),QString("What the line says"));
   }
+ }
+ // #2956: a screen reader says what Check now found, and the button keeps the keyboard focus while put.gd looks.
+ void checkNowSaysWhatItFound(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  UpdateService updates(service,dir.path(),"/bin/sh");
+  updates.setProgram("/bin/sh",{"-c",R"sh(echo '{"schemaVersion":1,"ok":true,"error":{},"result":{"channel":"stable","current":"0.1.0","latest":"0.1.1","updateAvailable":true,"checkedAt":"2026-10-20T12:00:00Z"}}')sh"});
+  updates.setBuild(update::build(QJsonObject{{"version","0.1.0"},{"gitCommit","528fe444b0cb0123456789abcdef0123456789ab"},{"dirty",false},{"sourceProvenance","git"}},"appimage",true));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);fixture.server.setUpdateService(&updates);fixture.server.setUiDiagnostics([&]{return QJsonObject{{"update",updates.status()}};});fixture.session.refreshSnapshot();
+  MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("General"));window.show();window.activateWindow();
+  auto* now=window.findChild<QPushButton*>("checkForUpdatesNow");auto* status=window.findChild<QLabel*>("updateStatus");QVERIFY(now&&status);PUTGD_TRY_VERIFY(now->isVisible()&&now->isEnabled());
+#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
+  static QStringList said;said.clear();const bool active=QAccessible::isActive();QAccessible::setActive(true);
+  const auto previous=QAccessible::installUpdateHandler([](QAccessibleEvent* event){if(event->type()==QAccessible::Announcement)said<<static_cast<QAccessibleAnnouncementEvent*>(event)->message();});
+  const auto restore=qScopeGuard([&]{QAccessible::installUpdateHandler(previous);QAccessible::setActive(active);});
+#endif
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="update.check";};
+  now->setFocus();now->click();PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
+  QCOMPARE(window.focusWidget(),now);
+  fixture.client.hold={};fixture.client.release();PUTGD_TRY_VERIFY(status->text().contains("0.1.1"));
+  QCOMPARE(window.focusWidget(),now);
+#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
+  PUTGD_TRY_COMPARE(said,QStringList{status->text()});
+#endif
  }
  // #158: a diagnostics package (logs and history) is uploaded only when Upload is
  // ticked for that save; the box never starts ticked, so a plain Save stays local.
@@ -515,6 +575,7 @@ private slots:
   const int uploadsBefore=provider->uploads.load();
   command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());
   auto* dialog=settings->findChild<QDialog*>("diagnosticsPackageDialog");auto* upload=dialog->findChild<QCheckBox*>("uploadPackage");QVERIFY(upload);QVERIFY(!upload->isChecked());QVERIFY(!package()["upload"].toBool());
+  putgd::test::settle(50);const int height=dialog->height();
   auto [local,localState]=command({{"action","savePackage"}});QVERIFY2(!local,qPrintable(local.message));QVERIFY(!localState["package"].toObject()["saved"].toObject().contains("link"));QCOMPARE(provider->uploads.load(),uploadsBefore);
   command({{"action","closePackage"}});
   command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());upload->click();QVERIFY(package()["upload"].toBool());
@@ -524,6 +585,18 @@ private slots:
   command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());
   QVERIFY(!upload->isChecked());QVERIFY(!package()["upload"].toBool());
   auto [plain,plainState]=command({{"action","savePackage"}});QVERIFY(!plain);QVERIFY(!plainState["package"].toObject()["saved"].toObject().contains("link"));PUTGD_COMPARE_STEADY(provider->uploads.load(),uploadsBefore+1,50);
+  command({{"action","closePackage"}});
+  // #2970: however the window was closed, opened again it is as tall as before and Return saves.
+  auto* close=dialog->findChild<QPushButton*>("closePackage");auto* save=dialog->findChild<QPushButton*>("savePackage");QVERIFY(close&&save);
+  const auto open=[&]{command({{"action","openPackage"}});return putgd::test::waitFor([&]{return save->isEnabled()&&package()["uploadTarget"].toObject()["available"].toBool();},15000);};
+  QVERIFY(open());
+  for(const bool saved:{false,true}){
+   if(saved){save->click();PUTGD_TRY_VERIFY(package().contains("saved"));}
+   close->setFocus();close->click();QVERIFY(!dialog->isVisible());
+   QVERIFY(open());PUTGD_TRY_COMPARE(dialog->height(),height);
+   QTest::keyClick(dialog->focusWidget()?dialog->focusWidget():dialog,Qt::Key_Return);PUTGD_TRY_VERIFY(package().contains("saved"));
+   close->click();QVERIFY(open());
+  }
   command({{"action","closePackage"}});
   operations.shutdown();
  }

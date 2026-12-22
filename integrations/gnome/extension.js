@@ -231,6 +231,8 @@ function barPlacement(rect, size, areas, allowOutside = true, gap = 10) {
 class BarWindow {
     constructor(window) {
         this.window = window;
+        this.title = window.get_title();
+        this.pid = window.get_pid();
         this.live = true;
         this.onGone = null;
         this._ids = ['unmanaging', 'unmanaged'].map(signal => window.connect(signal, () => {
@@ -316,9 +318,9 @@ class RecordingFrame {
     }
     // The bar moved: cut its new spot out of the dim strips.
     moveBar(bar) {
-        if (this._shown && this._bar && this._shown[2] && (bar[0] !== this._bar[0] || bar[1] !== this._bar[1] || bar[2] !== this._bar[2] || bar[3] !== this._bar[3]))
+        if (this._shown?.[2] && bar.some((v, i) => v !== this._bar?.[i]))
             this.show(...this._shown, bar, this._beating);
-        else if (this._bar)
+        else
             this._bar = bar;
     }
     destroy() {
@@ -582,7 +584,9 @@ const RegionSelector = GObject.registerClass(class RegionSelector extends St.Wid
         if (type === Clutter.EventType.BUTTON_RELEASE) {
             if (event.get_button() === Clutter.BUTTON_PRIMARY && this._start) {
                 const rect = this._geometry(event.get_coords().map(Math.floor));
-                this._settle(rect.width > 0 && rect.height > 0 ? rect : null);
+                // A recording takes 4 px, as put.gd's own picker does: less is a slip of the hand. A still image can be one pixel.
+                const smallest = this._recording ? 4 : 1;
+                this._settle(rect.width >= smallest && rect.height >= smallest ? rect : null);
             }
             return Clutter.EVENT_STOP;
         }
@@ -1769,21 +1773,25 @@ export default class PutgdExtension extends Extension {
             }
             if (!bar.live)
                 return none;
-            const frame = window.get_frame_rect();
             const areas = Main.layoutManager.monitors.map((_monitor, index) => rectangle(Main.layoutManager.getWorkAreaForMonitor(index)));
             // A later state of the same frame keeps the first decision, so a bar
             // that had to sit inside stays in the corner as its handle.
             const earlier = followed?.rect.every((v, i) => v === rect[i]) ? followed : null;
-            const target = barPlacement(rect, [frame.width, frame.height], areas, earlier ? earlier.outside : true);
+            // The helper can resize its bar during the waits below, so its place follows from its size now (#2965).
+            const place = () => {
+                const frame = window.get_frame_rect();
+                return barPlacement(rect, [frame.width, frame.height], areas, earlier ? earlier.outside : true);
+            };
+            let target = place(), actual = null;
             if (!window.is_above())
                 window.make_above();
-            let actual = null;
             for (let attempt = 0; attempt < 5; attempt++) {
                 window.move_frame(true, target.rect[0], target.rect[1]);
                 await pause(100);
                 current();
                 if (!bar.live)
                     return none;
+                target = place();
                 actual = rectangle(window.get_frame_rect());
                 if (actual[0] === target.rect[0] && actual[1] === target.rect[1])
                     break;
@@ -1805,18 +1813,30 @@ export default class PutgdExtension extends Extension {
             const follow = this._barFollow = {bar};
             bar.connect('size-changed', () => this._replaceRecordingBar());
             bar.onGone = () => {
-                if (this._barFollow === follow) {
-                    this._unfollowFocus(follow);
-                    this._barFollow = null;
-                }
+                if (this._barFollow !== follow)
+                    return;
+                this._unfollowFocus(follow);
+                // put.gd can hide its bar and show it again. That opens a new window, which Mutter
+                // puts in the middle of the screen, on the recorded area (#2896). `map` comes
+                // before the window is first painted, so it is only ever seen in its place.
+                follow.map = global.window_manager.connect('map', (_wm, actor) => this._recordingBarBack(follow, actor.meta_window));
             };
         }
-        Object.assign(this._barFollow, {rect, outside});
+        Object.assign(this._barFollow, {rect, outside, scroll});
         if (scroll && !this._barFollow.focus) {
             const follow = this._barFollow;
             follow.focus = global.display.connect('notify::focus-window', () => this._giveFocusBack(follow));
             this._giveFocusBack(follow);
         }
+    }
+
+    _recordingBarBack(follow, window) {
+        if (this._barFollow !== follow || window.get_title() !== follow.bar.title || window.get_pid() !== follow.bar.pid)
+            return;
+        this._followRecordingBar(new BarWindow(window), follow.rect, follow.outside, follow.scroll);
+        if (!window.is_above())
+            window.make_above();
+        this._replaceRecordingBar();
     }
 
     // A scroll capture's bar never keeps the keyboard focus (#1515's
@@ -1867,6 +1887,8 @@ export default class PutgdExtension extends Extension {
     _unfollowRecordingBar() {
         if (this._barFollow)
             this._unfollowFocus(this._barFollow);
+        if (this._barFollow?.map)
+            global.window_manager.disconnect(this._barFollow.map);
         this._barFollow?.bar.release();
         this._barFollow = null;
     }

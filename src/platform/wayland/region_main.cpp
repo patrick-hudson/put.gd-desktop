@@ -51,7 +51,7 @@ int main(int argc,char** argv) {
  const bool countdownMode=argc>1&&std::strcmp(argv[1],putgd::CountdownProcess::argument)==0;
  int countdownSeconds=0;
  if(countdownMode) {
-  if(argc!=5) return 2;
+  if(argc!=5&&argc!=6) return 2;
   if(std::strcmp(argv[4],putgd::buildVersion())!=0) return putgd::CountdownProcess::buildExit;
   bool numeric=false; countdownSeconds=QByteArray(argv[2]).toInt(&numeric);
   if(!numeric||countdownSeconds<1||!putgd::Settings::captureDelayChoices().contains(countdownSeconds)) return 2;
@@ -89,7 +89,9 @@ int main(int argc,char** argv) {
     putgd::hideLayerShellCountdown(*pill,[&](bool acknowledged,bool presented) { pill.reset(); app.exit(!acknowledged?4:presented?0:putgd::CountdownProcess::hiddenExit); });
    });
   });
-  if(!putgd::showLayerShellCountdown(*pill)) return 1;
+  QScreen* display=nullptr;
+  if(argc==6) for(auto* screen:QGuiApplication::screens()) if(screen->name()==QString::fromUtf8(argv[5])) display=screen;
+  if(!putgd::showLayerShellCountdown(*pill,display)) return 1;
   pill->start();
   const int status=app.exec();
   // The exit status is the countdown's answer, and the pill's surface is gone by

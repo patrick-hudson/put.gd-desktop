@@ -111,6 +111,23 @@ class Recording(unittest.TestCase):
         self.assertIn('does not move', '; '.join(self.grade(source(moving=False), [])))
 
 
+class Decoder(unittest.TestCase):
+    H264 = (' V....D h264_qsv             H264 video (Intel Quick Sync Video acceleration) (codec h264)\n'
+            ' V....D libopenh264          OpenH264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)\n')
+    WRAPPERS = (' V....D hevc_qsv             HEVC video (Intel Quick Sync Video acceleration) (codec hevc)\n'
+                ' V..... hevc_v4l2m2m         V4L2 mem2mem HEVC decoder wrapper (codec hevc)\n')
+
+    def test_an_ffmpeg_that_needs_special_hardware_is_passed_over(self):
+        lists = {'ffmpeg': self.H264 + self.WRAPPERS, 'ffmpeg-full': ' VFS..D hevc                 HEVC (High Efficiency Video Coding)\n'}
+        with patch.object(clips.shutil, 'which', side_effect=lambda name: name if name in lists else None), \
+             patch.object(clips, 'run', side_effect=lambda command: lists[command[0]].encode()):
+            self.assertEqual(clips.decoder('h264'), 'ffmpeg')       # Fedora's, through a library
+            self.assertEqual(clips.decoder('hevc'), 'ffmpeg-full')
+            del lists['ffmpeg-full']
+            with self.assertRaisesRegex(clips.Unjudged, 'decodes hevc'):
+                clips.decoder('hevc')
+
+
 class Pattern(unittest.TestCase):
     def test_the_drawing_still_fits_the_cover_player(self):
         compile(counter_pattern.source(), 'cover_player.py', 'exec')

@@ -66,8 +66,16 @@ stop_watch() {
     done
 }
 
+# Only an installed package is watched. Someone who updates an AppImage by hand deletes it first and
+# downloads the next one later, so its startup files stay until the next login: this script then starts
+# the AppImage that is there, or removes them (#2969).
 install_watch() {
     [ -n "$watch_unit" ] || return 0
+    if [ "$kind" = appimage ]; then
+        # An earlier build may have armed one.
+        stop_watch path service
+        return
+    fi
     if unit_exists "$watch_unit.path"; then
         description=$(manager show --property=Description --value "$watch_unit.path" 2>/dev/null) || return 1
         [ "$description" = "$watch_description" ] || return 1
@@ -76,14 +84,12 @@ install_watch() {
             manager show --property=ExecStart --value "$watch_unit.service" 2>/dev/null | grep -Fq 'stop "$2" putgd-watch ' && return 0
         stop_watch path service || return 1
     fi
-    watched=$configured
-    [ "$kind" != appimage ] || watched=${configured%/*}
     runtime=$(manager_runtime) || return 1
     # A watch whose script is gone stops itself instead of holding one of the
     # user's inotify instances until logout (#2173).
     env -u LD_LIBRARY_PATH -u LD_PRELOAD XDG_RUNTIME_DIR="$runtime" systemd-run --user --quiet --collect \
         --expand-environment=no --unit="$watch_unit" --description="$watch_description" \
-        --path-property="PathChanged=$watched" --property=Type=oneshot \
+        --path-property="PathChanged=$configured" --property=Type=oneshot \
         --property=SuccessExitStatus=SIGTERM \
         /bin/sh -c 'if [ -f "$1" ]; then exec /bin/sh "$1" --cleanup-if-missing; fi; exec systemctl --user --no-block stop "$2"' \
         putgd-watch "$script" "$watch_unit.path" >/dev/null 2>&1 || return 1
@@ -117,6 +123,7 @@ case ${1-} in
     --install-watch) install_watch; exit $? ;;
     --stop-watch) stop_watch path service; exit $? ;;
     --cleanup-if-missing)
+        [ "$kind" != appimage ] || exit 0
         cleanup_only=true; shift
         # File replacements during an update must settle before checking.
         sleep 2
@@ -188,12 +195,21 @@ valid_version() {
 }
 
 # The version in putgd-VERSION-x86_64.AppImage, as the .zsync names the image,
-# or in AppImageLauncher's putgd-VERSION-x86_64_<md5>.AppImage.
+# in AppImageLauncher's putgd-VERSION-x86_64_<md5>.AppImage, or in the numbered copy a
+# browser saves beside an earlier download: "(1)" after x86_64, with a space or without.
 name_version() {
     name=${1##*/}
     case $name in
         putgd-?*-x86_64.AppImage | putgd-?*-x86_64_*.AppImage | \
         putgd-?*-x86_64.appimage | putgd-?*-x86_64_*.appimage) ;;
+        putgd-?*-x86_64\ \(*\).AppImage | putgd-?*-x86_64\(*\).AppImage | \
+        putgd-?*-x86_64\ \(*\).appimage | putgd-?*-x86_64\(*\).appimage)
+            number=${name#*-x86_64}
+            number=${number#*\(}
+            case ${number%\).*} in
+                '' | *[!0-9]*) return 1 ;;
+            esac
+            ;;
         *) return 1 ;;
     esac
     version=${name#putgd-}

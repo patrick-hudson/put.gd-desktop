@@ -737,7 +737,8 @@ public:
   connect(show_,&QPushButton::clicked,this,[this]{reveal({});});
  }
  // Each opening starts with names hashed and without uploading, the privacy defaults.
- void setScope(const QString& operation,const QString& folder){operation_=operation;custom_=QFileInfo(folder).isDir()?folder:QString{};{const QSignalBlocker block(includeNames_);includeNames_->setChecked(false);}{const QSignalBlocker block(upload_);upload_->setChecked(false);}chooserFailure_->hide();saved_={};error_={};result_->hide();show_->hide();close_->setText(putgd::strings::settings::settings_window::cancel());checkUploadTarget();save_->setText(saveLabel());refreshPreview();}
+ // So do the keyboard focus, which stayed on the button that closed the window, and the height (#2970).
+ void setScope(const QString& operation,const QString& folder){if(!isVisible()){if(auto* last=focusWidget())last->clearFocus();}operation_=operation;custom_=QFileInfo(folder).isDir()?folder:QString{};{const QSignalBlocker block(includeNames_);includeNames_->setChecked(false);}{const QSignalBlocker block(upload_);upload_->setChecked(false);}chooserFailure_->hide();saved_={};error_={};result_->hide();show_->hide();close_->setText(putgd::strings::settings::settings_window::cancel());checkUploadTarget();save_->setText(saveLabel());refreshPreview();if(!isVisible()&&windowHandle())fit(true);}
  void setIncludeNames(bool include){if(includeNames_->isChecked()!=include)includeNames_->setChecked(include);}
  Error setFolder(const QString& folder,bool remember){
   if(!folder.isEmpty()&&!QFileInfo(folder).isDir())return {"diagnostics_output_unavailable",putgd::strings::settings::settings_window::choose_an_existing_folder(),{{"path",folder}}};
@@ -824,7 +825,8 @@ public:
   session_.request("diagnostics.reveal",{{"path",saved_["path"]}},this,[this,reply](Error error,QJsonObject result){if(error){Ui::feedback(result_,error.message,true);result_->show();}if(reply)reply(error,result);});
  }
  // Grow with the wrapped body up to the screen's height; past that the body scrolls.
- void fit(){
+ // shrink: drop height the body no longer needs, before the desktop places the window again.
+ void fit(bool shrink=false){
   auto* body=scroll_->widget();body->layout()->activate();const int bodyWidth=scroll_->viewport()->width()>0?scroll_->viewport()->width():width();
   const int bodyHeight=body->layout()->hasHeightForWidth()?body->layout()->totalHeightForWidth(bodyWidth):body->layout()->totalSizeHint().height();
   body->setMinimumHeight(bodyHeight);const int footer=footer_->totalSizeHint().height()+1;
@@ -832,7 +834,7 @@ public:
   // Room for the desktop's title bar and panels around the dialog.
   const int cap=screen?qMax(1,screen->availableGeometry().height()-Ui::scaled(64)):QWIDGETSIZE_MAX;
   const int wanted=qMin(cap,bodyHeight+footer);setMaximumHeight(cap);setMinimumHeight(qMin(wanted,Ui::scaled(320)));
-  if(height()<wanted||height()>cap)resize(width(),wanted);
+  if(height()<wanted||height()>cap||(shrink&&height()>wanted))resize(width(),wanted);
   rule_->setVisible(bodyHeight+footer>height());
  }
  QJsonObject state()const{
@@ -2278,7 +2280,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
   settingsReceipt_=Ui::floatingFeedback(this);
   destinationReceipt_=Ui::floatingFeedback(destinationContent);
  }
- status_=new QLabel;status_->setObjectName("settingsStatus");status_->setAccessibleName(putgd::strings::settings::settings_window::settings_status());status_->setWordWrap(true);Ui::role(status_,"meta");destinationStatus_=new QLabel;destinationStatus_->setObjectName("destinationStatus");destinationStatus_->setWordWrap(true);destinationStatus_->setAccessibleName(putgd::strings::settings::settings_window::destination_status());Ui::role(destinationStatus_,"muted");
+ status_=new QLabel;status_->setObjectName("settingsStatus");status_->setWordWrap(true);Ui::role(status_,"meta");destinationStatus_=new QLabel;destinationStatus_->setObjectName("destinationStatus");destinationStatus_->setWordWrap(true);Ui::role(destinationStatus_,"muted");
  // Settings' status is a footer under the scrolling page, set off by a hairline.
  QList<SettingsStatusRow*> feedbackRows;QList<QHBoxLayout*> statusRows;for(int i=0;i<2;++i){auto* message=new QWidget;auto* text=new QVBoxLayout(message);text->setContentsMargins(0,0,0,0);text->setSpacing(space(Space::xs));auto* holder=new QWidget;auto* held=new QVBoxLayout(holder);held->setContentsMargins(0,0,0,0);held->addWidget(i?destinationStatus_:status_);text->addWidget(holder);text->addWidget(i?destinationFileError_:fileError_);auto* row=new SettingsStatusRow(message,i==1);row->setObjectName(i?"destinationStatusRow":"settingsStatusRow");feedbackRows.append(row);statusRows.append(row->actions());if(i){destinationContentLayout->addWidget(row);}else layout->addWidget(row);}
  // Council 22: a conflict is a warning, not a failure: a banner with Reload from file…, not red text.
@@ -3019,7 +3021,7 @@ void SettingsWindow::addS3Profile(const QString& defaultLabel,const QString& nam
 }
 void SettingsWindow::resetDraft(bool reloadFile){
  if(resetting_||saving_||setupAccepting_)return;
- typingPause_->stop();typingControl_=nullptr;saveQueue_.clear();notSaved_.clear();clearCredentialInputs();resetting_=true;setEnabled(false);destinationPage_->setEnabled(false);emit viewStateChanged();
+ typingPause_->stop();typingControl_=nullptr;saveQueue_.clear();notSaved_.clear();refusalsSaid_.clear();removedElsewhere_.clear();answered_=false;clearCredentialInputs();resetting_=true;setEnabled(false);destinationPage_->setEnabled(false);emit viewStateChanged();
  endAppearancePreview();
  const auto finish=[g=QPointer<SettingsWindow>(this),reloadFile](Error error){
   if(!g)return;
@@ -3287,7 +3289,8 @@ void SettingsWindow::refreshUpdateStatus(){
  const bool development=settings_.build()["version"].toString().contains("-dev");for(auto* row:std::as_const(updateRows_))updatesForm_->setRowVisible(row,supported||(update.isEmpty()&&!development));
  // The status keeps the row's width beside Check now, so it never folds into a narrow column.
  if(auto* row=qobject_cast<QHBoxLayout*>(updateStatus_->parentWidget()->layout())){row->setStretch(0,1);row->setStretch(2,0);}
- checkNow_->setVisible(supported);checkNow_->setEnabled(supported&&!update["checking"].toBool());
+ // Check now stays on during a check: a disabled button gives the keyboard focus away (#2956).
+ checkNow_->setVisible(supported);checkNow_->setEnabled(supported);
  const bool available=supported&&result["updateAvailable"].toBool();
  const auto action=update["action"].toObject();const bool managed=action["kind"]=="software-updates";
  // An AppImage watching the other channel switches to its release (#344).
@@ -3404,10 +3407,17 @@ void SettingsWindow::refreshInstallStatus(const QJsonObject& update,bool availab
  Ui::feedback(installStatus_,putgd::strings::settings::settings_window::update_not_installed(error["message"].toString()),true);
 }
 void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done){
- checkNow_->setEnabled(false);Ui::feedback(updateStatus_,putgd::strings::settings::settings_window::checking());
- settings_.request("update.check",{},this,[g=QPointer<SettingsWindow>(this),done](Error error,QJsonObject result){
+ Ui::feedback(updateStatus_,putgd::strings::settings::settings_window::checking());
+ settings_.request("update.check",{},this,[g=QPointer<SettingsWindow>(this),done,check=++updateCheck_](Error error,QJsonObject result){
   if(!g)return;
-  g->settings_.refreshSnapshot([g,done,error,result](Error){if(!g)return;g->refreshUpdateStatus();if(done)done(error,result);});
+  // A snapshot already on its way can still say "Checking…".
+  g->settings_.refreshSnapshotAfter([g,done,check,error,result](Error snapshotError){
+   if(!g)return;
+   g->refreshUpdateStatus();
+   // Every click gets an answer, but only the last one is read out.
+   if(!snapshotError&&check==g->updateCheck_&&g->updateStatus_->isVisible())Ui::announce(g->updateStatus_,g->updateStatus_->text());
+   if(done)done(error,result);
+  });
  });
 }
 void SettingsWindow::refreshLoggingStatus(){
@@ -4453,7 +4463,11 @@ void SettingsWindow::drainSaves(){
   auto op=saveQueue_.takeAt(i);i=0;
   if(!meetsPreconditions(op))continue;
   const auto doc=applyOperation(acceptedDocument(),op);
-  if(doc==acceptedDocument()){operationSettled(op);continue;}
+  if(doc==acceptedDocument()){
+   // A whole destination may have left a refused field out, whose message stays.
+   if(!op.values.contains(QString())&&!op.values.contains("settings"))clearDavProblems(op);
+   operationSettled(op);continue;
+  }
   saving_=true;sending_=op;emit viewStateChanged();
   // A restored checkpoint's base with this operation as it is sent now; it replaces the base once
   // the save is accepted (#1735).
@@ -4463,7 +4477,11 @@ void SettingsWindow::drainSaves(){
  }
  // A switch the resident accepted is done: a later service change elsewhere is never undone from here.
  for(auto it=serviceSwitched_.begin();it!=serviceSwitched_.end();){bool done=true;for(const auto& value:acceptedDocument()["profiles"].toArray())if(value.toObject()["id"]==it.key()&&value.toObject()["provider"]!=it.value())done=false;if(done)it=serviceSwitched_.erase(it);else ++it;}
- settleDirty();updateR2Feedback();if(std::exchange(answered_,false))showUnsavedDestinations();
+ settleDirty();updateR2Feedback();
+ // A refusal can also go without an answer: the saved value typed back, a refused destination removed, its service
+ // switched back. Its message goes with it (#3040).
+ const auto said=std::exchange(refusalsSaid_,notSaved_);const bool gone=std::any_of(said.keyBegin(),said.keyEnd(),[this](const QString& key){return !notSaved_.contains(key);});
+ if(std::exchange(answered_,false)||gone)showUnsavedDestinations();
  if(!saving_&&!autosaveBlocked_&&!conflict_)settleSaveWaiters();
  emit viewStateChanged();
 }
@@ -4471,6 +4489,12 @@ void SettingsWindow::settleSaveWaiters(const Error& error){
  if(saveWaiters_.isEmpty())return;
  auto waiters=std::exchange(saveWaiters_,{});
  for(auto& waiter:waiters)if(waiter)waiter(error);
+}
+// #1872: a Nextcloud or WebDAV field saved now, or back at its saved value, loses its earlier refusal; the plain
+// HTTP switch clears the addresses it was saved with.
+void SettingsWindow::clearDavProblems(const SaveOperation& op){
+ if(!dav_||op.id!=profileId_->text())return;
+ for(auto it=op.values.cbegin();it!=op.values.cend();++it)if(it.key().isEmpty()||it.key()=="settings")dav_->showProblem({},{});else if(it.key().startsWith("settings/")){const auto field=it.key().mid(9);dav_->showProblem(field,{});if(field=="allowInsecureHttp")for(const auto* other:{"server","address","linkBase"})dav_->showProblem(other,{});}
 }
 // What an operation's end, accepted or with nothing to send, settles beyond the accepted document.
 void SettingsWindow::operationSettled(const SaveOperation& op){
@@ -4514,9 +4538,7 @@ void SettingsWindow::saveAnswered(SaveOperation op,const Result& result,const QJ
  if(!settings_.document()["profiles"].toArray().isEmpty())initialProfile_=false;
  if(op.kind==SaveOperation::Kind::Fields){
   notSaved_.remove(op.id+"|*");
-  // #1872: a Nextcloud or WebDAV field saved now loses its earlier refusal; the plain HTTP switch
-  // saved clears the addresses it was saved with.
-  if(dav_&&op.id==profileId_->text())for(auto it=op.values.cbegin();it!=op.values.cend();++it)if(it.key().isEmpty()||it.key()=="settings")dav_->showProblem({},{});else if(it.key().startsWith("settings/")){const auto field=it.key().mid(9);dav_->showProblem(field,{});if(field=="allowInsecureHttp")for(const auto* other:{"server","address","linkBase"})dav_->showProblem(other,{});}
+  clearDavProblems(op);
   // Saved: what comes next for it is an edit, and a removal waiting on this add may go.
   for(auto& queuedOp:saveQueue_)if(queuedOp.key==op.key||(queuedOp.kind==SaveOperation::Kind::Remove&&queuedOp.id==op.id))queuedOp.adding=false;
   // Routes to it that the form holds and that waited for nothing go now.
