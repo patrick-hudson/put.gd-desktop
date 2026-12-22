@@ -16,6 +16,8 @@ from .redact import Sensitive, SECRET_FIELD, URL, patterns, rect
 
 # Seconds; a cleanup call's own budget may not grow past this.
 CLEANUP_TIMEOUT_CAP = 600
+# Every desktop's own limit is 400 ms. Two clicks further apart are two clicks, whatever the app does with them.
+DOUBLE_CLICK_SECONDS = .4
 RECORDING_CLEANUP_METHODS = frozenset(('recording.capabilities', 'recording.cancel'))
 
 
@@ -159,7 +161,9 @@ class DriverContext(Context):
                 self._prove(what)
                 return value
             if time.monotonic() >= deadline:
-                raise RecipeFailed('timeout: '+what)
+                error = RecipeFailed('timeout: '+what)
+                error.expected = True
+                raise error
             time.sleep(min(interval,max(0,deadline-time.monotonic())))
 
     def _single_guest_display(self):
@@ -546,6 +550,27 @@ class DriverContext(Context):
             return self._history_probe('control', query)
         return self._probe('control', query)
 
+    def _scrolled_control(self, control, window, geometry, candidates):
+        """The live control; one below or above the visible part of its panel is wheeled into view first, as a user would."""
+        for _ in range(12):
+            try:
+                return self._live_control(control, window, geometry, candidates)
+            except RecipeBlocked as error:
+                clipped = re.search(r'clipped by ancestor .* at \[([-\d., ]+)\], itself at \[([-\d., ]+)\]', error.reason)
+                if not clipped:
+                    raise
+                panel, rect = ([float(n) for n in found.split(',')] for found in clipped.groups())
+                above, below = panel[1]-rect[1], rect[1]+rect[3]-panel[1]-panel[3]
+                if max(above, below) <= 0 or rect[3] > panel[3]:
+                    raise   # it is cut off sideways, or never fits
+                # Beside the control, not on it: a wheel over a number field could change the number.
+                point = (min(rect[0]+rect[2]+12, panel[0]+panel[2]-4), panel[1]+panel[3]/2)
+                mapped = self._map_geometry(dict(geometry, x=point[0], y=point[1]))
+                self.scroll(*(round((point[i]-mapped.get(('screen_x','screen_y')[i],0))*mapped.get('scale',1)) for i in (0,1)),
+                            1 if above > 0 else -1, head=mapped['head'])
+                time.sleep(.3)
+        return self._live_control(control, window, geometry, candidates)
+
     def click(self, control, window, button='left', offset=None):
         # Resolve semantics from every state, then resolve geometry from the
         # current tree. Dynamic menus need no catalog dump or stale rectangle.
@@ -554,7 +579,8 @@ class DriverContext(Context):
         geometry = self.geometry(owner)
         self._current_window = owner
         if self.profile.get('at_spi', {}).get('available'):
-            row = self._live_control(control, window, geometry, candidates)
+            find = self._scrolled_control if self.profile.get('scroll_into_view') else self._live_control
+            row = find(control, window, geometry, candidates)
             x,y,w,h = row['rect']
             if offset is None:
                 dx,dy = w/2,h/2
@@ -603,6 +629,17 @@ class DriverContext(Context):
             raise RecipeBlocked('input point outside selected head')
         if not guarded:
             self._guard(point=self._global_point(x,y,head))
+        if self._click_count > 1 and self.target.physical:
+            with self.target.one_gesture():
+                began = time.monotonic()
+                self._clicks(x,y,w,h,button,head)
+                took = time.monotonic()-began
+            if took > DOUBLE_CLICK_SECONDS:
+                raise RecipeBlocked('the lab clicked too slowly for a double-click')
+        else:
+            self._clicks(x,y,w,h,button,head)
+
+    def _clicks(self,x,y,w,h,button,head):
         for index in range(self._click_count):
             with armed(self.review):
                 try:
@@ -869,7 +906,8 @@ class DriverContext(Context):
 async def main():
     async with helper_session(HELPER,['--cli','putgd-cli','--socket',SOCKET,'--timeout','60']) as session:
         reply=await session.call_tool(TOOL,ARGS)
-        print(json.dumps(reply.structuredContent if reply.structuredContent is not None else {'content':[v.model_dump(mode='json') for v in reply.content],'isError':reply.isError}))
+        reply=reply.model_dump(mode='json',by_alias=True)   # version 2 of the library renamed the attributes, not the wire names
+        print(json.dumps(reply['structuredContent'] if reply.get('structuredContent') is not None else {'content':reply['content'],'isError':reply['isError']}))
 asyncio.run(main())
 '''
         code = 'HELPER='+repr(helper)+'\nSOCKET='+repr(self.target.socket)+'\nTOOL='+repr(tool)+'\nARGS='+repr(arguments or {})+'\n'+code
