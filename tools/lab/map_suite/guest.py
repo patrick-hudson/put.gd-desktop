@@ -18,7 +18,9 @@ import datetime as dt
 import fnmatch
 import functools
 import importlib
+import io
 import json
+import os
 from pathlib import Path
 import pkgutil
 import re
@@ -167,6 +169,19 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         lab.command(lab.scp_connection(self.run)[0] + [str(path), lab.scp_connection(self.run)[1] + 'map-check/' + name], timeout=300)
         return '$HOME/map-check/' + name
 
+    def click(self, title, name, **more):
+        """A real mouse click on a control of put.gd's window TITLE."""
+        place = self.ask('spot', title=title, name=name, **more)
+        self.click_at(place['x'], place['y'], place['width'], place['height'])
+
+    def click_at(self, *place):
+        for down in (None, True, False):
+            lab.pointer(self.run, *place, down=down)
+            time.sleep(.15)
+
+    def key(self, *names):
+        lab.key(self.run, list(names))
+
     def frame(self, name):
         """A picture of the whole desktop, kept as evidence."""
         from PIL import Image
@@ -174,6 +189,20 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         with Image.open(shot) as image:
             image.save(self.check_out / (name + '.png'))
         shot.unlink()
+
+    def read(self, name):
+        """The words on the whole desktop, read from its picture NAME: some of put.gd's texts reach no accessibility service (#2862)."""
+        from PIL import Image
+        self.frame(name)
+        stream = io.BytesIO()
+        with Image.open(self.check_out / (name + '.png')) as image:
+            image.convert('L').resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
+        try:        # on a busy machine tesseract's own threads wait for each other: 46 s with four, 2 s with one
+            done = subprocess.run(['nice', 'tesseract', '-', '-', '--psm', '11'], input=stream.getvalue(), capture_output=True, timeout=60,
+                                  check=True, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+        except (OSError, subprocess.SubprocessError):
+            raise CouldntRun('this machine can not read the words of a picture') from None
+        return done.stdout.decode()
 
     def keep(self, name, value):
         """Keep something that was observed, as evidence."""
@@ -335,6 +364,9 @@ def clean(g):
         g.ssh('rm -rf -- "$HOME/.local/share/gnome-shell/extensions/putgd@put.gd"')
     elif g.package_manager == 'dnf':
         g.ssh('! rpm -q putgd || sudo -n dnf remove -y putgd', 300)
+    if 'gnome' in g.desktop:    # from its next login the shell says where windows are, for real mouse clicks
+        from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
+        stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
     if g.row['package'] in ('deb', 'rpm'):
