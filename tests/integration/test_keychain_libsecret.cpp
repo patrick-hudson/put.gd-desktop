@@ -119,7 +119,12 @@ public:
             items[path] = {attributes, secret.value};
             return reply({QVariant::fromValue(QDBusObjectPath(path)), QVariant::fromValue(QDBusObjectPath("/"))});
         }
-        // A clear deletes each item it finds.
+        // A clear deletes each item it finds. KDE's wallet forgets how a login is stored when it is locked and its
+        // password question is cancelled.
+        if (call == "org.freedesktop.Secret.Item.Delete" && locked && items.contains(message.path())) {
+            items[message.path()].attributes = {{"user", "synthetic-reference"}, {"server", "putgd"}, {"type", "plaintext"}};
+            return refuse("org.freedesktop.Secret.Error.IsLocked", "locked");
+        }
         if (call == "org.freedesktop.Secret.Item.Delete" && items.remove(message.path())) return reply({QVariant::fromValue(QDBusObjectPath("/"))});
         return false;
     }
@@ -225,6 +230,12 @@ private slots:
         service.emptyWhenLocked = false;
         // A sign-out that the locked keyring didn't carry out: the entry is still there, and it says so (#3080).
         erase();
+        QCOMPARE(service.items.size(), 1);
+        QCOMPARE(error.code, QString("credential_access_denied"));
+        // The same on KDE, whose wallet shows the entry and loses its labels if a deletion is cancelled.
+        service.emptyWhenLocked = true;
+        erase();
+        service.emptyWhenLocked = false;
         QCOMPARE(service.items.size(), 1);
         QCOMPARE(error.code, QString("credential_access_denied"));
         QCOMPARE(store.notLoaded("profile", reference), locked);
