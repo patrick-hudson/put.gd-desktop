@@ -70,6 +70,8 @@ def rows(folder):
                    commit=plan['commit'], at=done['at'], sentence=done['reason'])
         if plan['red']:
             row['red'] = True
+        if plan.get('scale', 100) != 100:
+            row['scale'] = plan['scale']
         if done.get('issue'):
             row['issue'] = done['issue']
         # One row for each check it proves; the interactions go with the first.
@@ -82,7 +84,7 @@ def write(folders, output):
     newest = {}
     for folder in folders:
         for row in rows(folder):
-            key = tuple(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'red'))
+            key = tuple(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'scale', 'red'))
             if key not in newest or newest[key]['at'] <= row['at']:
                 newest[key] = row
     found = sorted(newest.values(), key=lambda r: (r['desktop'], r['recipe'], r.get('key', ''), r.get('red', False)))

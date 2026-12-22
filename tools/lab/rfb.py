@@ -3,7 +3,7 @@ Security type None only (the wall's tunnels are loopback-only, unauthenticated).
 Provides real key/pointer input and raw framebuffer screenshots saved as PNG."""
 import socket, struct, time, zlib
 
-KEYSYMS = {'ctrl': 0xffe3, 'shift': 0xffe1, 'alt': 0xffe9, 'super': 0xffeb, 'ret': 0xff0d, 'esc': 0xff1b,
+KEYSYMS = {'ctrl': 0xffe3, 'caps': 0xffe5, 'shift': 0xffe1, 'alt': 0xffe9, 'super': 0xffeb, 'ret': 0xff0d, 'esc': 0xff1b,
            'tab': 0xff09, 'home': 0xff50, 'end': 0xff57, 'pageup': 0xff55, 'pagedown': 0xff56, 'insert': 0xff63, 'menu': 0xff67, 'backspace': 0xff08, 'delete': 0xffff, 'left': 0xff51, 'up': 0xff52, 'right': 0xff53, 'down': 0xff54,
            **{f'f{i}': 0xffbd + i for i in range(1, 13)}}
 

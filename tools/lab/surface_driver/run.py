@@ -482,7 +482,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         context.begin(recipe)
         for note in getattr(getattr(context, 'target', None), 'clipboard_report', {}).get('reviews', []):
             context.review(note)
-        functional, issue, failure, cause = 'passed',None,None,None
+        functional, issue, failure, cause, proved = 'passed',None,None,None,None
         interrupted = False
         def deadline(_signum,_frame):
             raise DriverFailed('recipe deadline exceeded: '+recipe.name)
@@ -499,6 +499,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
                 for need in recipe.needs:
                     context.fixture(need)
                 recipe.function(context)
+            proved='; '.join(getattr(context,'proved',()))   # before the cleanup's own waits
         except RecipeBlocked as error:
             functional,issue,failure,cause='blocked',error.issue,context.evidence.redactor.exception(error),'blocked'
         except BaseException as error:
@@ -574,7 +575,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
                 receipt_name,issue,'; '.join(context.notes) or None,environment['host'],environment['placement'],
                 environment.get('guest'),environment['destination'],bool(context.reviews),'; '.join(context.reviews) or None,
                 frames,recipe.name,environment['build'],stamp(),cause,failure,
-                getattr(context,'proved',None) if functional=='passed' else None))
+                proved if functional=='passed' and proved else None))
         write_receipts(out,environment,rows,campaign,coverage,evidence=context.evidence)
         print(json.dumps({'recipe':recipe.name,'functional':functional,'visual':visual,'review':bool(context.reviews)}),flush=True)
         if interrupted or termination:

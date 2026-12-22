@@ -3,12 +3,10 @@ from __future__ import annotations
 
 import datetime as dt
 
+from tools.lab.map_suite.guard import CouldntRun  # noqa: F401 - what a check raises when the lab stops it
+
 PASSED, FAILED, COULDNT_RUN = 'passed', 'failed', 'couldnt-run'
 RESULTS = (PASSED, FAILED, COULDNT_RUN)
-
-
-class CouldntRun(RuntimeError):
-    """The lab, not the app, stopped a check: it is recorded as couldnt-run with this sentence."""
 
 
 def utc(seconds=None):
