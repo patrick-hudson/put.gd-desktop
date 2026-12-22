@@ -17,7 +17,7 @@ def second_monitor(scope):
 
 
 def two_monitors(scope, covered=(0, 1)):
-    """monitors, settle(), set(**scene), drawn(image, head), pill(image, head), expected(rect, **scene),
+    """monitors, settle(), set(**scene), drawn(image, head), solid(image, head, size), pill(image, head), expected(rect, **scene),
     move(head, x, y), place(spec).
 
     Guests only: the second monitor belongs to the VM, and place() moves it.
@@ -81,6 +81,17 @@ def two_monitors(scope, covered=(0, 1)):
         changed = ImageChops.difference(image.convert('RGB'), expected).convert('L').point(lambda v: 255 if v > 8 else 0)
         return changed.getbbox(), changed.histogram()[255] / (image.width * image.height)
 
+    def solid(image, head, size, level=8, expected=None):
+        """Box of what covers this monitor's picture and is at least SIZE (odd) pixels wide and high, or None.
+
+        Smaller changes are the pointer, an outline, or a video codec's softened edges.
+        """
+        from PIL import ImageFilter
+        _, ImageChops, _ = image_modules()
+        changed = ImageChops.difference(image.convert('RGB'), (expected or picture(head)).convert('RGB')).convert('L').point(
+            lambda v: 255 if v > level else 0)
+        return changed.filter(ImageFilter.MinFilter(size)).filter(ImageFilter.MaxFilter(size)).getbbox()
+
     def drawn(image, head=0):
         # The display also shows the pointer, and may show a small notice; neither hides the picture.
         return difference(image, head)[1] < .02
@@ -135,6 +146,6 @@ def two_monitors(scope, covered=(0, 1)):
         """The picture of RECT, a rectangle of the whole desktop, with this scene instead of the usual one."""
         return pattern.expected_picture(wall.monitors, rect, wall.hover, {**pattern.SCENE, **changes})
 
-    wall.update(settle=settle, set=scene, drawn=drawn, pill=pill, difference=difference, expected=expected, move=move, drawn_pointer=drawn_pointer, place=moved)
+    wall.update(settle=settle, set=scene, drawn=drawn, solid=solid, pill=pill, difference=difference, expected=expected, move=move, drawn_pointer=drawn_pointer, place=moved)
     settle()
     return wall

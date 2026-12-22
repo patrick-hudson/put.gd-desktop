@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import shlex
+import subprocess
 import time
 from contextlib import contextmanager
 
@@ -17,7 +18,7 @@ from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures.base import Scope
 from tools.lab.surface_driver.target import qcodes
 
-from . import outcomes, tray
+from . import outcomes, selectors, tray
 
 KEYS = {'region': 'Ctrl+Shift+F6', 'desktop': 'Ctrl+Shift+F7', 'monitor': 'Ctrl+Shift+F8', 'repeat': 'Ctrl+Shift+F9'}
 AWAY = (0, 600, 560)   # head, x, y: a place for the pointer that no picture mark or test region uses
@@ -585,15 +586,130 @@ def _menus(ctx, opened):
         _same(ctx, _picture(ctx, operation, 'repeated'), wall.expected(rect), 'the region repeated from the menu', rect)
 
 
-@recipe('tray.menu-capture-monitor', 'tray.menu-repeat', 'tray.menu-capture-delay', needs=('second-monitor',),
-        red=_another, desktop_drawn=True, timeout=300)
-def tray_menus(ctx):
-    """Capture delay, Capture monitor and Repeat last region from the tray menu do what they say."""
+@recipe('tray.menu-capture-monitor', 'tray.menu-repeat', 'tray.menu-capture-delay', 'shell.command-capture-monitor',
+        'shell.region-menu', 'shell.capture-delay', needs=('second-monitor',), checks=('two.menus',), red=_another,
+        desktop_drawn=True, timeout=480)
+def menus(ctx):
+    """Capture delay, Capture monitor and Repeat last region do what they say in the tray menu and in the window's menu."""
     _menus(ctx, _tray)
-
-
-@recipe('shell.command-capture-monitor', 'shell.region-menu', 'shell.capture-delay', needs=('second-monitor',),
-        red=_another, desktop_drawn=True, timeout=300)
-def window_menus(ctx):
-    """Capture delay, Capture monitor and Repeat last region from the window's Capture region menu."""
     _menus(ctx, _window_menu)
+
+
+def _current_extension(ctx):
+    """Nothing to change: the red run goes to a guest whose extension is up to date, which allows what must be refused."""
+
+
+@recipe('shell.command-capture-monitor', needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
+        desktop_drawn=True, timeout=180)
+def gnome_outdated(ctx):
+    """Until the next login after an update, Capture monitor says what is unavailable and how to get it; desktop still works."""
+    if 'gnome' not in ctx.environment['desktop']:
+        ctx.blocked('only GNOME has a put.gd extension')
+    helper = ctx.call('capabilities')['source']['helper']
+    if not ctx.red and not helper.get('outdated'):
+        ctx.blocked('needs an older extension loaded: tools/lab/old_gnome_extension.py RUN')
+    ctx.break_here()
+    wall, before = _wall(ctx), _saved(ctx)
+    with _window_menu(ctx) as menu:
+        menu.press('Capture monitor', 'menu')
+    shown = Menu(ctx, layout=11)
+    shown.before = None
+    wanted = ('Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture. '
+              'Log out and back in once to load the new version.').lower().replace('.', ' ').replace(',', ' ').split()
+    read = []
+    def said():
+        image, lines = shown._lines()
+        read[:] = [' '.join(line['text'] for line in lines), image]
+        words = read[0].lower().replace('.', ' ').replace(',', ' ').split()
+        return sum(word in words for word in wanted) >= .9 * len(wanted)
+    try:
+        ctx.wait(said, 'the window says what is unavailable', timeout=15, interval=1)
+    except RecipeFailed:
+        _save(ctx, 'message', read[1])
+        raise RecipeFailed('the window says that one monitor needs the new extension; it reads: ' + read[0][:400])
+    _save(ctx, 'message', read[1])
+    ctx.expect(_saved(ctx) == before, 'nothing was saved')
+    m = wall.monitors[1]
+    rect = [m['x'], m['y'], m['width'], m['height']]
+    with _window_menu(ctx) as menu:
+        operation = _started(ctx, lambda: menu.press('Capture desktop'))
+    picture = _picture(ctx, operation, 'saved-desktop')
+    left, top = m['x'] - min(o['x'] for o in wall.monitors), m['y'] - min(o['y'] for o in wall.monitors)
+    _same(ctx, picture.crop((left, top, left + m['width'], top + m['height'])), wall.expected(rect), 'monitor 2 in the desktop picture', rect)
+
+
+def _bar(ctx, wall):
+    """Where the recording bar is drawn on each monitor, from what the monitors show: a box, or None."""
+    boxes = []
+    for head in (0, 1):
+        # Opening drops the mouse pointer and thin outlines; the bar is wider and higher than both.
+        image = ctx.target.capture_image(head)
+        boxes.append(wall.solid(image, head, 25))
+    return boxes
+
+
+def _clip_frames(ctx, path):
+    """The first and last picture of a saved clip, decoded on this machine: some guests have no FFmpeg."""
+    selectors._retain(ctx, path, 'mp4')
+    clip = max((ctx.out.with_name(ctx.out.name + '-functional')).glob('*.mp4'), key=lambda p: p.stat().st_mtime_ns)
+    Image, _, _ = image_modules()
+    frames = {}
+    for name, at in (('first', []), ('last', ['-sseof', '-0.4'])):
+        try:
+            png = subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', *at, '-i', str(clip), '-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', '-'],
+                                 check=True, capture_output=True, timeout=60).stdout
+            frames[name] = Image.open(io.BytesIO(png)).convert('RGB')
+        except (OSError, subprocess.SubprocessError) as error:
+            ctx.blocked('no FFmpeg here can read the clip: ' + str(error))
+    return frames
+
+
+def _clip_over(ctx):
+    """Something else is on top of the monitor while it is recorded."""
+    _wall(ctx).set(plate=True)
+
+
+@recipe('bar.placement', 'bar.drag', needs=('two-monitors',), red=_clip_over, desktop_drawn=True, timeout=300)
+def bar_other_monitor(ctx):
+    """Recording all of monitor 2 puts the bar on monitor 1, dragging can't bring it into the area, and the clip never shows it."""
+    wall = _wall(ctx)
+    m = wall.monitors[1]
+    rect = [m[k] for k in ('x', 'y', 'width', 'height')]
+    scope = Scope(ctx)
+    with selectors._portal_scope(ctx):
+        rid = selectors._open_record(ctx, rect=rect)
+        try:
+            placement = selectors._inspect(ctx, rid)['overlayPlacement']
+            ctx.note('put.gd says the bar is ' + placement)
+            _show(ctx, 'bar')
+            here, there = _bar(ctx, wall)
+            ctx.expect(here is not None, 'the bar is on monitor 1')
+            if placement == 'outside':
+                ctx.expect(there is None, 'no part of the bar is on the recorded monitor; it is at %s' % (there,))
+            if ctx.profile['session'] == 'x11':
+                w = wall.monitors[0]
+                # The bar's top edge holds no control. Monitor 2 is to the right of monitor 1.
+                ctx.target.pointer((here[0] + here[2]) // 2, here[1] + 3, w['width'], w['height'], head=0)
+                ctx.drag_drawn(((here[0] + here[2]) // 2, here[1] + 3), (w['width'] - 2, w['height'] // 2), 0, lambda image: True)
+                _show(ctx, 'dragged')
+                moved, there = _bar(ctx, wall)
+                ctx.expect(moved is not None and moved != here, 'the bar moved under the pointer')
+                ctx.expect(there is None, 'the drag kept the bar off the recorded monitor')
+            selectors._start(ctx, rid)
+            ctx.break_here()
+            time.sleep(2)
+            _show(ctx, 'recording')
+            ctx.view('recording.stop', {'id': rid})
+            selectors._state(ctx, rid, 'reviewing')
+            path = scope.root + '/monitor.mp4'
+            ctx.call('recording.saveCopy', {'id': rid, 'path': path, 'overwrite': False})
+            done = ctx.wait(lambda: (e if (e := selectors._inspect(ctx, rid).get('lastExport') or {}).get('path') == path
+                                     and e.get('status') in ('saved', 'failed') else None), 'the clip was saved', timeout=60)
+            ctx.expect(done['status'] == 'saved', 'the clip was saved')
+            for name, image in _clip_frames(ctx, path).items():
+                _save(ctx, 'clip-' + name, image)
+                ctx.expect(image.size == (m['width'], m['height']), 'the clip is %dx%d, not %dx%d' % (m['width'], m['height'], *image.size))
+                stray = wall.solid(image, 1, 9, 60, wall.expected(rect))
+                ctx.expect(stray is None, 'the clip shows only what monitor 2 showed; its %s frame differs around %s' % (name, stray))
+        finally:
+            selectors._cancel_record(ctx, rid)
