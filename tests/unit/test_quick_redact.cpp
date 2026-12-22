@@ -275,7 +275,7 @@ private slots:
   QTest::newRow("a card with a digit read twice")<<"on the card 6011 00009 9013 9424. The door"<<all<<QStringList{"card: 6011 00009 9013 9424."};
   QTest::newRow("a digit read twice in the first or the last group")<<"66011 0009 9013 9424 | 6011-0009-9013-94224"<<QStringList{"card"}<<QStringList{"card: 66011 0009 9013 9424","card: 6011-0009-9013-94224"};
   QTest::newRow("a digit too many that is no double, or no card without it")<<"6011 00049 9013 9424 | 6011 00009 9013 9425 | 6011 0009 9013 9424 99"<<QStringList{"card"}<<QStringList{};
-  QTest::newRow("rows of round numbers and years are no card with a digit read twice")<<"2023 20244 2025 2026 | 2000 2500 3000 35000 | 3000 3100 3200 33000 | 1000 2100 3300 45000"<<QStringList{"card"}<<QStringList{};
+  QTest::newRow("rows of round numbers and years are no card with a digit read twice")<<"2023 20244 2025 2026 | 2000 2500 3000 35000 | 3000 3100 3200 33000 | 1000 2100 4200 45000"<<QStringList{"card"}<<QStringList{};
   QTest::newRow("a digit read twice in a card of 15 digits")<<"3782 8222463 10005"<<QStringList{"card"}<<QStringList{"card: 3782 8222463 10005"};
   QTest::newRow("a digit read twice in a labelled card")<<"Card: 6011 00009 9013 9424"<<QStringList{"card"}<<QStringList{"card: 6011 00009 9013 9424"};
   QTest::newRow("all zeros is no card")<<"0000 0000 0000 0000"<<QStringList{"card"}<<QStringList{};
