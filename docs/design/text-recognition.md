@@ -1332,9 +1332,11 @@ other tool active it does not. The user's side is in the
       secret, password, passwd, passphrase or credential together are that word, and so are the parts
       between two separators that spell a short one (`api_kEy`). In those long words `0`, `1` and `5`
       stand for `o`, `l` and `s` (`API_T0KEN`), and `i`, `l` and `1` for each other. The same goes for the
-      short ones and for the words before KEY (`AP1_KEY`, `APl_KEY`, `PR1VATE_KEY`, #2991), only when a
-      whole part between separators is one of them. A name read in two at its underscore (`api_ key=`)
-      is one name. In one
+      short ones, for the words before KEY (`AP1_KEY`, `APl_KEY`, `PR1VATE_KEY`, #2991) and for the
+      settings above (`AP1_KEY_EXP1RY`), only when a whole part between separators is one of them; `1D`
+      does not become ID. A name read in two at its underscore (`api_ key=`) is one name when the two
+      stand on one row, at most 0.2 of the line's height apart, and no quote or diff sign starts the
+      second half. In one
       word (`DB_PASSWORD=…`, JSON, CSV or a query string) the word is covered; with the value in
       the next word (`password:` `…`, or a lone `=`) only the value, and only when it ends the
       segment. Authorization's scheme word (Bearer, Basic) stays visible. A value is no secret when
@@ -2011,8 +2013,12 @@ other tool active it does not. The user's side is in the
     case (`com`, `CoM`, `net`, `org`, `io`, `dev`, `co`, `info`, `invalid`, `example` and others), or
     a name that is also a word (`live`, `page`, `home`, `test`, `local`, `mail` and others) in one
     case only; a logo's word after an icon read as `@`
-    (`cri@Duzz` `Live`, `WViIg@tio` `lieve`) makes no address (#1975). An address on a rarer
-    top-level name whose dot was lost (`ops@example` `systems`) is a limit.
+    (`cri@Duzz` `Live`, `WViIg@tio` `lieve`) makes no address (#1975). A two-letter word common
+    in a sentence (`to`, `is`, `in`, `on` and the like in a few languages) or a name that is also a
+    word gets no dot when another word follows on its line (`mei@thinkpad` `to` `restart`, #3002),
+    unless it stands closer to the `@` word than to that next word by more than 0.3 of the line's
+    height. An address on a rarer top-level name whose dot was lost (`ops@example` `systems`) is a
+    limit.
   - In a CSV row one word can hold the end of one field and the start of the next
     (`alice@example.com,+1` then `202 555 0143`). A later match keeps its other words instead of
     being dropped when at least one of them is unclaimed and every word it shares with earlier
