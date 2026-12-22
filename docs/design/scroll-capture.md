@@ -1343,8 +1343,10 @@ sentence is used.
 
 The comparison misses wrong rows that never come back on the screen: a wrong join after which the
 page only goes on downwards (the last screen matches the image there), or a single frame joined above
-the start. It also misses damaged columns whose rows are all in place. It can warn about a
-good image when most of the screen changes at rest: a paused film, or a page that swaps its content.
+the start. Auto-scroll goes downwards, so rows it leaves out on the way get no warning, such as the
+two rows missing in [#3036](https://github.com/putgd/put.gd-desktop/issues/3036). The comparison
+also misses damaged columns whose rows are all in place. It can warn about a good image when most of
+the screen changes at rest: a paused film, or a page that swaps its content.
 
 ## Known limits
 
