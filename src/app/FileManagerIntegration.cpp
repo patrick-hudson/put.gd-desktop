@@ -971,8 +971,8 @@ void upgradeAppImageLauncher(const FileManagerContext& c,const QStringList& know
  const auto current=render(putgdFileManagerLauncher,discovery);
  if(text.toUtf8()!=current) {
   bool earlier=render(putgdFileManagerLauncher,legacyDiscovery)==text.toUtf8()||
-   render(putgdFileManagerLauncherFd2207f,discovery)==text.toUtf8();
-  for(const char* legacy:{putgdFileManagerLauncher987483d,putgdFileManagerLauncher2f1bc55,putgdFileManagerLauncher217621f,putgdFileManagerLauncher4631e27,putgdFileManagerLauncherAf0b119,putgdFileManagerLauncherFd2207f})
+   render(putgdFileManagerLauncherFd2207f,discovery)==text.toUtf8()||render(putgdFileManagerLauncher02f31f5,discovery)==text.toUtf8();
+  for(const char* legacy:{putgdFileManagerLauncher987483d,putgdFileManagerLauncher2f1bc55,putgdFileManagerLauncher217621f,putgdFileManagerLauncher4631e27,putgdFileManagerLauncherAf0b119,putgdFileManagerLauncherFd2207f,putgdFileManagerLauncher02f31f5})
    earlier|=render(legacy,legacyDiscovery)==text.toUtf8();
   if(!earlier||values.size()<9||discovery.isEmpty()) {logging::info(logApp(),"Left the AppImage's file manager launcher as it is: it isn't one put.gd wrote",{{"path",path}});return;}
   // Its own mode stays (R3-1).
@@ -1058,7 +1058,7 @@ QByteArray FileManagerIntegration::earlierLauncherForTesting(const FileManagerCo
   for(const auto& [name,key]:names)if(!values.contains(key)&&line.startsWith(name+'='))values.insert(key,line.mid(name.size()+1));
   if(!values.contains("ID")&&line.startsWith("integration_id='")&&line.endsWith('\''))values.insert("ID",line.mid(16,line.size()-17));
  }
- return substitute(QString::fromUtf8(putgdFileManagerLauncher4631e27).replace("# __PUTGD_DISCOVERY__",QString::fromUtf8(putgdLoginDiscoveryB15f47d).trimmed()),values).toUtf8();
+ return substitute(QString::fromUtf8(putgdFileManagerLauncher02f31f5).replace("# __PUTGD_DISCOVERY__",loginDiscovery()),values).toUtf8();
 }
 QByteArray FileManagerIntegration::earlierMenuForTesting(const FileManagerContext& c,const QString& relative) {
  for(const auto& format:menuFormats)if(format.legacy&&relative==QString::fromLatin1(format.directory)+'/'+QString::fromLatin1(format.name)) {

@@ -1123,7 +1123,7 @@ text = "Quick redact is already waiting for recognition"
 context = "Text shown to users in image editing commands."
 
 [editor.editor_window.quick_redact_stopped_early]
-text = "This picture is large, so Quick redact stopped before checking every line. Check the whole picture by hand."
+text = "Quick redact stopped before checking every line. Check the whole picture by hand."
 context = "Quick redact result line, under what it found or that it found nothing."
 
 [editor.editor_window.reads_the_original_image_marks]

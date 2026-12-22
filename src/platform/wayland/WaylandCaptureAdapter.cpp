@@ -104,7 +104,11 @@ void WaylandCaptureAdapter::prestartSelector(const QString& action){
 }
 void WaylandCaptureAdapter::countdown(int seconds,std::function<void(Error)> reply){
  if(region_.busy()){reply({"busy_selecting",putgd::strings::platform::failure::selection_active(),{}});return;}
- countdown_.start(seconds,captureAppearance_,std::move(reply));
+ CountdownProcess::Locate locate;
+ if(const auto outputs=layout();outputs.size()>1)locate=[this,outputs](std::function<void(const QString&)> answer){
+  probePointer(outputs,[outputs,answer=std::move(answer)](QRectF area,Error error){const auto* output=error?nullptr:outputAt(outputs,area.center());answer(output?output->identity:QString{});});
+ };
+ countdown_.start(seconds,captureAppearance_,std::move(reply),locate);
 }
 SourceAdapter::PreparedAcquisition WaylandCaptureAdapter::prepareAcquisition(const QString& requested,const ResourceLimits& acceptedLimits,std::function<void(Error)> terminal,std::function<void()> released){
  const bool text=SourceAdapter::regionOnly(requested);const QString action=text?QStringLiteral("region"):requested;

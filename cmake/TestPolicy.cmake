@@ -27,7 +27,7 @@ set(PUTGD_UNIT_TESTS
   json_ref_lifetime_contract login_startup_contract
   payload_contract poster_contract public_url r2_settings sftp_rules gcs_rules gdrive_rules dropbox_rules uguu_rules catbox_rules imgur_rules qr_code_contract quick_redact_contract
   ${PUTGD_SCROLL_TRACKER_TESTS}
-  text_protocol_contract tray_menu_contract
+  text_order_contract text_protocol_contract tray_menu_contract
   update_appimage_install_child update_check_request update_feed_contract update_minisign_verify
   update_system_repository upload_naming_contract)
 
@@ -78,6 +78,9 @@ if(TEST export_av_sync_contract)
 endif()
 # Alone it keeps 3.1 of four cores busy (2026-12-22), and the helper gets 16 s to read its 4K page. Beside other tests
 # the helper stopped early (#1718), so nothing runs next to it, also without a resource spec or when CTest puts it first.
-if(TEST ocr_confinement_integration)
-  set_tests_properties(ocr_confinement_integration PROPERTIES RUN_SERIAL TRUE)
-endif()
+# The sensitive text check's 4K capture has the same limit.
+foreach(test ocr_confinement_integration sensitive_check_large_capture_integration)
+  if(TEST ${test})
+    set_tests_properties(${test} PROPERTIES RUN_SERIAL TRUE)
+  endif()
+endforeach()

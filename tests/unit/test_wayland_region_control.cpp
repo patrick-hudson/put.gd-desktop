@@ -1,12 +1,15 @@
 #include "platform/wayland/RegionProcess.h"
+#include "platform/CountdownProcess.h"
 #include "platform/wayland/CaptureCompose.h"
 #include "platform/wayland/RegionProtocol.h"
 #include <QScopeGuard>
 #include <QCoreApplication>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
 #include <QProcess>
+#include <QTemporaryDir>
 #include <QTest>
 #include <chrono>
 #include <iostream>
@@ -148,6 +151,20 @@ private slots:
   owner.reset();QVERIFY(child.isNull());
   putgd::test::settle(40);qunsetenv("PUTGD_TEST_KDE_REGION_HELPER");
   QVERIFY(tearingDown);QCOMPARE(callbacks,0);QCOMPARE(reentries,0);
+ }
+ // #2934: the countdown shows on the monitor the adapter finds the pointer on. A lookup that never answers leaves the
+ // monitor to the compositor, and a cancel during the lookup starts no countdown.
+ void countdownShowsOnTheLocatedMonitor(){
+  QTemporaryDir dir;QFile helper(dir.filePath("helper"));QVERIFY(helper.open(QIODevice::WriteOnly));
+  helper.write("#!/bin/sh\nprintf '%s|' \"$#\" \"$5\" >> \"$0.seen\"\n");helper.close();QVERIFY(helper.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+  const auto seen=[&]{QFile file(helper.fileName()+".seen");return file.open(QIODevice::ReadOnly)?file.readAll():QByteArray();};
+  CountdownProcess countdown(helper.fileName());int answers=0;Error error;const auto reply=[&](Error e){++answers;error=e;};
+  countdown.start(3,{},reply,[](auto answer){answer("DP-2");answer("DP-3");});
+  PUTGD_TRY_COMPARE(answers,1);QVERIFY(!error);QCOMPARE(seen(),QByteArray("5|DP-2|"));
+  countdown.start(3,{},reply,[](auto){});QVERIFY(countdown.busy());
+  PUTGD_TRY_COMPARE(answers,2);QVERIFY(!error);QCOMPARE(seen(),QByteArray("5|DP-2|4||"));
+  std::function<void(const QString&)> late;countdown.start(3,{},reply,[&](auto answer){late=answer;});countdown.cancel();
+  PUTGD_TRY_COMPARE(answers,3);QCOMPARE(error.code,QString("cancelled"));late("DP-2");QVERIFY(!countdown.busy());QCOMPARE(answers,3);
  }
 };
 int main(int argc,char** argv) {

@@ -2,6 +2,7 @@
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <utility>
 
@@ -10,8 +11,9 @@ namespace putgd {
 // not the app theme, decides the tray tint: GNOME Shell's top bar is dark in
 // both schemes; Plasma's follows the Plasma style, whose own colours win when
 // it ships them (Breeze Dark, Kubuntu) and the colour scheme otherwise;
-// Cinnamon's follows its desktop theme. Unknown desktops keep the dark-panel
-// tint put.gd always used.
+// Cinnamon's follows its desktop theme; Omarchy's bar takes its colour from the
+// Omarchy theme (#2928). Unknown desktops keep the dark-panel tint put.gd
+// always used.
 class PanelTone final:public QObject {
  Q_OBJECT
 public:
@@ -21,7 +23,9 @@ public:
  // plasmarc and kdeglobals are the first files in the configuration cascade
  // (~/.config, ~/.config/kdedefaults, XDG_CONFIG_DIRS) that set the value;
  // styleColors is the Plasma style's own "colors" file, when it has one.
- struct Inputs {QString desktop,plasmarc,kdeglobals,cinnamonTheme,styleColors;};
+ // omarchyShell holds Omarchy's shell.toml files, the user's own first, and
+ // omarchyColors the current theme's colors.toml.
+ struct Inputs {QString desktop,plasmarc,kdeglobals,cinnamonTheme,styleColors;QStringList omarchyShell;QString omarchyColors;};
  // The Plasma style named by the configuration cascade ("default" when none is).
  static QString plasmaStyle();
  // One KDE setting: `key` in [group] of the first file in the cascade above that sets it, or empty.
