@@ -2953,8 +2953,11 @@ void testPaneMargins() {
     }
     trial(48, 992, 0, -1, hint, true);
   }
-  // The search doesn't list +400 here and picks +425 (#3063).
+  // The search doesn't list +400 here and picks +425 (#3063). The rows are
+  // numbered, so the frame's first rows are found at +400 only. A fixed mark
+  // in the margin shows that a pane moved and not the page.
   trial(48, 1088, 192, -1, {true, 272, 143, 64, 5}, true);
+  for (int x : {16, 1240}) trial(48, 1088, 192, x, {true, 272, 143, 64, 5}, false);
   for (int x : {128, 316, 1104}) trial(320, 640, 640, x, {}, false);
   trial(320, 640, 640, 0, {}, false, 0);
 
