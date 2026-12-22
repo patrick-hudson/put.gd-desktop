@@ -1054,18 +1054,23 @@ bool digestLine(const QList<int>& line,const QList<QString>& plain) {
 // #2957: small type can read a letter of the name as a capital (wifi_pasSword, DB_PASsWORD, clientSeCret). So parts that
 // spell one of the words below together, or that are the whole of one between separators, are that word. A digit in the
 // place of its look-alike letter (API_T0KEN, pa55word) is that letter.
+// #2991: so are i, l and 1 for each other in such a word (APl_KEY, AP1_KEY, credentia1s).
 void repairSecretWords(QStringList& parts,qsizetype from) {
  static const QSet<QString> inside{"token","tokens","secret","secrets","password","passwords","passwd","passphrase","credential","credentials"};
- static const QSet<QString> alone{"key","keys","pass","pwd","psk","api","access","private","client","auth","public","length","timeout","file","path","type","name","user","wifi"};
- const auto letters=[](QString word){return word.replace('0','o').replace('1','l').replace('5','s');};
- for(auto i=from;i<parts.size();++i)if(const auto word=letters(parts.at(i));inside.contains(word))parts[i]=word;
- if(parts.size()-from<2)return;
- if(const auto all=parts.mid(from).join(QString());alone.contains(all)){parts.resize(from);parts.append(all);return;}
+ static const QSet<QString> alone{"key","keys","pass","pwd","psk","api","access","private","client","auth","public","length","timeout","file","path","type","name","user","wifi","apikey"};
+ // Before KEY (API_KEY, PRIVATE_KEY, WIFI_KEY); "app" and the rest have no letter that is misread.
+ static const QSet<QString> beforeKey{"signing","encryption","master","account","shared","preshared","network","wireless","security"};
+ const auto shape=[](QString word){return word.replace('0','o').replace('1','l').replace('i','l').replace('5','s');};
+ const auto shapes=[&](std::initializer_list<const QSet<QString>*> sets){QHash<QString,QString> out;for(const auto* set:sets)for(const auto& word:*set)out.insert(shape(word),word);return out;};
+ static const auto anywhere=shapes({&inside}),segment=shapes({&alone,&beforeKey});
+ for(auto i=from;i<parts.size();++i)if(const auto word=anywhere.value(shape(parts.at(i)));!word.isEmpty())parts[i]=word;
+ if(from>=parts.size())return;
+ if(const auto word=segment.value(shape(parts.mid(from).join(QString())));!word.isEmpty()){parts.resize(from);parts.append(word);return;}
  for(auto i=from;i+1<parts.size();++i){
   auto word=parts.at(i);
   for(auto k=i+1;k<parts.size()&&word.size()<11;++k){
    word+=parts.at(k);
-   if(inside.contains(letters(word))){parts[i]=letters(word);parts.remove(i+1,k-i);break;}
+   if(const auto whole=anywhere.value(shape(word));!whole.isEmpty()){parts[i]=whole;parts.remove(i+1,k-i);break;}
   }
  }
 }
@@ -1326,12 +1331,21 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
  static const QRegularExpression assignment(QStringLiteral("^(?:[0-9]{1,5})?(?:[+-]|\\{\\+|\\[-)?[\"'`“‘]?([A-Za-z_][A-Za-z0-9_.-]{1,63})[\"'`”’]?\\s?([=:]|$)"));
  for(int p=0;p<pieces;++p){
   const auto m=assignment.match(segment.text.mid(segment.starts.at(p),pieceEnd(p)-segment.starts.at(p)));
-  if(!m.hasMatch()||!secretName(m.captured(1)))continue;
+  if(!m.hasMatch())continue;
+  auto name=m.captured(1);
+  // #2991: a name read in two at its underscore ("api_ key=…", "api _key=…"): both halves name it.
+  if(p>0&&!secretName(name)){
+   static const QRegularExpression half(QStringLiteral("^(?:[+-]|\\{\\+|\\[-)?[\"'`]?([A-Za-z][A-Za-z0-9_.-]{0,62})$"));
+   const auto before=half.match(segment.text.mid(segment.starts.at(p-1),pieceEnd(p-1)-segment.starts.at(p-1)));
+   const auto& left=candidates.at(segment.words.at(p-1)).rect;const auto& right=candidates.at(segment.words.at(p)).rect;
+   if(before.hasMatch()&&(before.captured(1).endsWith('_')||name.startsWith('_'))&&right.left()-left.right()<=qMax(left.height(),right.height()))name=before.captured(1)+name;
+  }
+  if(!secretName(name))continue;
   // The value in the same piece: that piece and what recognition split off it.
   const int valueAt=segment.starts.at(p)+int(m.capturedEnd());
   if(valueAt<pieceEnd(p)){
    int last=p;while(last+1<pieces&&glued(last+1))++last;
-   if(!secretValue(segment.text.mid(valueAt,pieceEnd(last)-valueAt),passwordName(m.captured(1)),m.captured(1),m.captured(2)==QLatin1String(":")))continue;
+   if(!secretValue(segment.text.mid(valueAt,pieceEnd(last)-valueAt),passwordName(name),name,m.captured(2)==QLatin1String(":")))continue;
    out.append(from(p,last));continue;
   }
   // The value in the next piece (after a lone "=" or ":" piece too), the last on the segment. A name
@@ -1343,11 +1357,11 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
   if(first>=pieces)continue;
   // Authorization: Bearer <token> — the scheme stays visible.
   static const QSet<QString> schemes{"bearer","basic","token","bot","digest"};
-  if(m.captured(1).compare(QLatin1String("authorization"),Qt::CaseInsensitive)==0&&first+1<pieces&&schemes.contains(plain.at(segment.words.at(first)).toLower()))++first;
+  if(name.compare(QLatin1String("authorization"),Qt::CaseInsensitive)==0&&first+1<pieces&&schemes.contains(plain.at(segment.words.at(first)).toLower()))++first;
   int last=first;while(last+1<pieces&&glued(last+1))++last;
   if(last!=pieces-1)continue;
   const bool declared=m.captured(2)==QLatin1String(":")||(lone&&plain.at(segment.words.at(p+1))==QLatin1String(":"));
-  if(!secretValue(segment.text.mid(segment.starts.at(first),pieceEnd(last)-segment.starts.at(first)),passwordName(m.captured(1)),m.captured(1),declared))continue;
+  if(!secretValue(segment.text.mid(segment.starts.at(first),pieceEnd(last)-segment.starts.at(first)),passwordName(name),name,declared))continue;
   out.append(from(first,last));
  }
  return out;

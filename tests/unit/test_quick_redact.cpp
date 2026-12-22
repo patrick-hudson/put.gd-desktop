@@ -1679,8 +1679,8 @@ private slots:
  // #2957: small type can read a letter of a secret's name as a capital.
  void aStrayCapitalInASecretsName_data() {
   QTest::addColumn<QString>("name");QTest::addColumn<bool>("secret");
-  for(const auto* name:{"wifi_pasSword","wifi_password","DB_PASsWORD","PaSsword","clientSeCret","client_seCret","api_kEy","aPi_key","authToKen","API_T0KEN","db_passw0rd","pa55word","apiKey","clientSecret","dbPassword","DBPassword","wifiPasSwordOld"})QTest::newRow(name)<<QString(name)<<true;
-  for(const auto* name:{"password_lenGth","passwordLength","T0KEN_TTL","t0ken_count","b0ken","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld"})QTest::newRow(name)<<QString(name)<<false;
+  for(const auto* name:{"wifi_pasSword","wifi_password","DB_PASsWORD","PaSsword","clientSeCret","client_seCret","api_kEy","aPi_key","authToKen","API_T0KEN","db_passw0rd","pa55word","apiKey","clientSecret","dbPassword","DBPassword","wifiPasSwordOld","AP1_KEY","APl_KEY","ap1_key","Ap1Key","apl-key","PR1VATE_KEY","W1FI_KEY","NETW0RK_KEY","MA5TER_KEY","credent1als","api_ key","api _key","pr1vate_ key"})QTest::newRow(name)<<QString(name)<<true;
+  for(const auto* name:{"password_lenGth","passwordLength","T0KEN_TTL","t0ken_count","b0ken","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld","PUBL1C_KEY","PUBLlC_KEY","public_ key","public _key","key5","sort_ key","apple_key","MAP1_KEY","APl_KEY_FlLE","api key_count"})QTest::newRow(name)<<QString(name)<<false;
  }
  void aStrayCapitalInASecretsName() {
   QFETCH(QString,name);QFETCH(bool,secret);
