@@ -228,7 +228,6 @@ def with_packagekit(g):
     shown = seen_in(g, CENTRES[g.desktop][0], ('put.gd', 'putgd'))
     if 'Ignore' in shown:       # Fedora first asks about other repositories
         g.ask('press_in', program=CENTRES[g.desktop][0].split()[0], name='Ignore')
-    g.ask('reveal', program=CENTRES[g.desktop][0].split()[0], words=['put.gd', 'putgd'])
     g.frame('updater')
     g.keep('shown', shown)
     g.expect(any('put.gd' in t or 'putgd' in t for t in shown), "the desktop's updater does not list put.gd")
