@@ -806,10 +806,18 @@ def _draft_crop(ctx, op, key=None):
     return state['view']['geometry']
 
 
+def _crop_fields(ctx):
+    """The four numbers under Crop area, as a person reads them."""
+    texts = [ctx.accessible({'owned': True, 'name': name + ' in image pixels', 'visible': True, 'showing': True})[0]['text']
+             for name in ('X position', 'Y position', 'Width', 'Height')]
+    return [int(text.split()[0]) for text in texts]
+
+
 @recipe('editor.tool-crop', 'editor.apply-crop', needs=IMAGE, red=_forget_crop)
 def crop(ctx):
     with _session(ctx) as op:
-        draft = _draft_crop(ctx, op)
+        dragged = draft = _draft_crop(ctx, op)
+        fields = _crop_fields(ctx)
         _frame(ctx, 'draft', '23-editor-crop')
         ctx.click('applyCrop', window='editor')
         ctx.expect(_inspect(ctx, op)['crop'] == draft, 'Apply crop commits draft geometry')
@@ -824,6 +832,7 @@ def crop(ctx):
         ctx.expect(image.size == (w, h), 'the saved picture has the cropped size')
         ctx.expect(all(image.getpixel((a, b)) == _fixture_colour(x + a, y + b)
                        for a in range(0, w, 7) for b in range(0, h, 7)), 'the saved picture is the cropped part')
+        ctx.expect(fields == dragged, 'the four Crop fields show the dragged area', issue=2857)
 
 
 def _cropped_anyway(ctx):
