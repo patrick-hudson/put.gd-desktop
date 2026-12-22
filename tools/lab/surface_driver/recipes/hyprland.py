@@ -260,7 +260,8 @@ def clipboard_history(ctx):
     Image, _, _ = image_modules()
 
     def listed():
-        return json.loads(ctx.shell('cat ' + HISTORY)['stdout'] or '[]')
+        # By content: Omarchy lists a picture once, and gives it a new time and place when it is copied again.
+        return [e.get('text') or e['path'] for e in json.loads(ctx.shell('cat ' + HISTORY)['stdout'] or '[]')]
     with m._keys(ctx, {**KEYS, 'copyimage': 'Ctrl+Shift+F9', 'clipboard': 'Ctrl+Shift+F10'}, regionSelectionMode='live',
                  uploadClipboardBehavior='each_link') as wall:
         scope = Scope(ctx)
@@ -274,7 +275,7 @@ def clipboard_history(ctx):
             words = 'Copied in another app ' + scope.token[:8]
             scope.write(scope.root + '/words.txt', words.encode())
             first = clipboard.owner(scope, scope.root + '/words.txt', 'text/plain;charset=utf-8', name='other-app-text')
-            ctx.wait(lambda: words in json.dumps(listed()), 'Omarchy listed the text', timeout=10, interval=.5)
+            ctx.wait(lambda: words in listed(), 'Omarchy listed the text', timeout=10, interval=.5)
             ctx.shell('printf %s "Selected in another app" | wl-copy --primary >/dev/null 2>&1')
             picture = wall.expected([40, 60, 333, 222])
             stream = io.BytesIO()
@@ -284,7 +285,7 @@ def clipboard_history(ctx):
             scope.stop(first)
             time.sleep(1.5)
             before = listed()
-            ctx.expect(before[-len(earlier):] == earlier if earlier else True, 'copying in other apps only adds to Omarchy\'s list')
+            ctx.expect(all(entry in before for entry in earlier) and before[1] == words, 'Omarchy listed the picture and the text')
             m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'clipboard'), 'saved-from-clipboard'), picture, 'the picture another app copied')
             time.sleep(1.5)
             _only_grew(ctx, before, listed(), 'after taking the clipboard')
