@@ -429,17 +429,21 @@ def menus_and_themes(ctx):
             notice = tray._notice(ctx, 'Saved locally', exclude=known)
             tray._drawn_notice(ctx, notice)
             m._save(ctx, 'notification-' + slug, ctx.target.capture_image(0))
-            role, name, _, window = outcomes._file_manager_window(ctx, scope, manager)
-            clicked = outcomes._right_click_file(ctx, role, name, manager, scope=scope)
-            outcomes._drawn_entry(ctx, scope, clicked[0], near=clicked[1])
-            m._save(ctx, 'file-menu-' + slug, ctx.target.capture_image(0))
-            ctx.target.key(['esc'])
-            scope.stop(window)
+            files = Scope(ctx)
+            files.initialize()
+            try:
+                role, name, _, _ = outcomes._file_manager_window(ctx, files, manager)
+                clicked = outcomes._right_click_file(ctx, role, name, manager, scope=files)
+                outcomes._drawn_entry(ctx, files, clicked[0], near=clicked[1])
+                m._save(ctx, 'file-menu-' + slug, ctx.target.capture_image(0))
+                ctx.target.key(['esc'])
+            finally:
+                ctx.expect(not files.close(), 'the file manager is closed')
     finally:
         _theme(ctx, was)
         scope.patch({'actions': {'desktop': {'shortcut': before['actions']['desktop'].get('shortcut', '')}},
                      'preferences': {'notifications': before['preferences'].get('notifications', True)}})
-        ctx.expect(not scope.close(), 'the file manager is closed')
+        ctx.expect(not scope.close(), 'the settings are as they were')
 
 
 def _no_server(ctx):
