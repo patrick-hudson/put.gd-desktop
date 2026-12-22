@@ -2437,17 +2437,17 @@
   },
   "files": {
    "the page stands still after the mouse moved": "receipt.json",
-   "the capture follows the person from there": "frames/scroll.handoff/02-saved.png"
+   "the capture follows the person from there": "receipt.json"
   },
   "run": "20261222T154252Z-mint-cinnamon-x11-0e1b",
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T21:42:13Z",
   "tried": "nothing found: a page that goes on after the mouse moved although put.gd says paused, and a capture that gets none of the rows the person scrolls to afterwards. The tests noticed both. Where the page stands is measured on the page; how tall the capture has become is put.gd's own answer. Neither looks at the saved picture, so this signature says nothing about that.",
-  "shows": "When the mouse moves, the page stands still, and the capture then follows the person's own scrolling: the rows scrolled by hand are in the saved picture.",
+  "shows": "When the mouse moves, the page stands still, and the capture then grows with the person's own scrolling, by put.gd's own count. The saved picture isn't checked here.",
   "pictures": false,
   "sha256": {
    "the page stands still after the mouse moved": "f7ef5211af1c8640ec98d29c461a66654cca43cc5361d12097dee56b6f072d35",
-   "the capture follows the person from there": "1481773aef6b37b578f5be4b21638c963ea864a8f7ac7c568447e88e35707526"
+   "the capture follows the person from there": "f7ef5211af1c8640ec98d29c461a66654cca43cc5361d12097dee56b6f072d35"
   },
   "missedBy": {
    "the capture follows the person from there": [
@@ -4276,7 +4276,7 @@
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T19:40:42Z",
   "tried": "nothing found: a capture nobody cancelled, in each of the seven states: that it ends and that its files go was missed each time. A bar and a frame that stay, a page that gets no click there, and a capture that is still open were tried once, while following, and missed too. Which captures are open is put.gd's own answer. That a kept picture is noticed was tried with other words than those of the pass, so this entry does not claim it.",
-  "shows": "Cancel, in the seven states of a running capture, ends it, takes its bar and frame off the screen and leaves no work files. On the way to the top the mouse pauses it before the click. Before the start Cancel is not tried. Whether a picture was kept is checked, but not signed here.",
+  "shows": "Cancel, in the seven states of a running capture, ends it and leaves no work files. Its bar and frame go too, but a failure for that was tried only while following. On the way to the top the mouse pauses it before the click. Before the start Cancel is not tried. A kept picture is not signed here.",
   "pictures": false,
   "sha256": {
    "no scrolling capture is still open": "d5996fabcb4b5dd239417fcfc51b1abdbefac8bd89a32c7e867f41d1f668659b",
@@ -6600,7 +6600,7 @@
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T20:16:35Z",
   "tried": "nothing found: a black box over a part of the picture in the editor. The test noticed it: it saves a copy from the editor and compares every pixel with the copied picture. That the editor's window is there is put.gd's own answer, and no failure tries it. One PNG picture of four colours is tried.",
-  "shows": "Edit clipboard image gives the editor the copied picture, compared pixel by pixel. That the editor's window is on the screen is not part of what is signed here. One PNG picture of four colours is tried.",
+  "shows": "Edit clipboard image gives the editor the copied picture, compared pixel by pixel. One PNG picture of four colours is tried, the same in every run, so an older one isn't ruled out. That the editor's window is on the screen is not part of what is signed here.",
   "pictures": false,
   "sha256": {
    "the editor has the picture that was on the clipboard": "5a1664826b29f971697b17317e0ad3cf0980c3cb5e815ef5e23856e77aefefc4"
@@ -9284,7 +9284,7 @@
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T17:55:11Z",
   "tried": "nothing found: an upload that was cancelled, so that put.gd never says Upload complete. The test noticed it. An icon that stays plain while put.gd says so was not tried. The icon is looked at on the screen many times a second; when the upload is complete is what put.gd tells the bar.",
-  "shows": "The icon on the bar is green while put.gd says that the upload is complete. That it is plain again a moment later is checked too, but no failure was tried for it. That it is all green, and for how long, is not checked exactly.",
+  "shows": "The icon on the bar is green while put.gd says that the upload is complete; no failure was tried for an icon that stays plain then. That it is plain again a moment later is checked too, also without a failure. That it is all green, and for how long, is not checked exactly.",
   "pictures": false,
   "sha256": {
    "the icon was green while put.gd said that the upload is complete": "4f13026372b617ad528a206fcb8ec16953bddd53208e821f8e1d03878661bc05"
@@ -9521,7 +9521,7 @@
   "by": "a second agent (Look A), 2026-12-22",
   "at": "2026-12-22T20:13:09Z",
   "tried": "nothing found: a window that isn't light or dark when that is chosen, a window that doesn't follow the desktop when it turns dark or light, a page that doesn't say up to date, no answer from the update server, and another version. Seven failures do these for real. The window's colour is measured at many points, and the page's words are read off the screen. That text can be read is measured by its contrast, for seven texts on this page in each theme. It was never broken in put.gd: twelve failures paint over the picture that was taken, so they only show that the test sees text that is too faint.",
-  "shows": "Tested in the Settings window, on the page General. Whether text can be read is measured for seven texts on it.",
+  "shows": "The Settings window turns light and dark, and follows the desktop both ways. Seven texts on its General page can be read in both; only the test's picture was spoiled for that, not put.gd. Check now says up to date, or names the version a test server offers. The other update settings are not tried.",
   "pictures": false,
   "sha256": {
    "the window is drawn light": "6684277594010095411a8e1f8494373a1cf1136fbe09272c22f65ab1969057df"
@@ -9798,7 +9798,6 @@
   "at": "2026-12-22T21:59:19Z",
   "tried": "nothing found: a warning that doesn't come when a destination doesn't take the clip, an Upload to it that stays on, a choice that changes nothing, an upload that sends nothing or another clip, and an older recording handed back. The warning and whether Upload is on are put.gd's own answer; both are seen in the picture. Only a destination that takes no video is tried, not one with a size limit. The failure uses a destination that takes the clip, leaves out the choice and the press on Upload to … instead, and hands back an older recording.",
   "shows": "A clip of a type its destination doesn't take: the window says so and turns Upload off, another destination can be chosen, and Upload to … instead uploads it there; the size limit isn't shown.",
-  "pictures": false,
   "sha256": {
    "Upload is on for the chosen server": "dd104133d0e3af43b1a09cbc648716d06795b4d1879b74d2ad957b47b228ee0b",
    "the server that takes the clip has it": "4483289f4f35b4712dafe3a1ee39011fa249997e233e3a64e408814ea6b63580"
@@ -13956,7 +13955,7 @@
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T20:16:35Z",
   "tried": "nothing found: a black box over a part of the picture in the editor. The test noticed it: it saves a copy from the editor and compares every pixel with the copied picture. That the editor's window is there is put.gd's own answer, and no failure tries it. One PNG picture of four colours is tried.",
-  "shows": "Edit clipboard image gives the editor the copied picture, compared pixel by pixel. That the editor's window is on the screen is not part of what is signed here. One PNG picture of four colours is tried.",
+  "shows": "Edit clipboard image gives the editor the copied picture, compared pixel by pixel. One PNG picture of four colours is tried, the same in every run, so an older one isn't ruled out. That the editor's window is on the screen is not part of what is signed here.",
   "pictures": false,
   "sha256": {
    "the editor has the picture that was on the clipboard": "60a5f738c60ae90d3bc3e6808306d6f47cb2465c7a3851a3bb193c09aaeb8055"
@@ -14185,36 +14184,6 @@
    "the icon is green below and blue above": [
     "20261222T183033Z-fedora-gnome-wayland-2b80",
     "2026-12-22T18:42:50Z"
-   ]
-  }
- },
- {
-  "recipe": "tray.capture_then_edit",
-  "desktop": "nixos-hyprland-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/tray.py@85fd7ff9f124bfea0a1f635ddb17c9f2c89ec857",
-  "tests": {
-   "capture.all-then-edit": [
-    "the redaction is black in the picture in the saved copy"
-   ]
-  },
-  "files": {
-   "the redaction is black in the picture in the saved copy": "receipt.json"
-  },
-  "run": "20261222T175903Z-nixos-hyprland-wayland-035a",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T18:54:05Z",
-  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here.",
-  "shows": "The redaction drawn in the editor is black in the saved copy. The region, window and screen pictures, the blur, the picture on the server and the link on the clipboard are checked too, but no failure was tried for them.",
-  "pictures": false,
-  "sha256": {
-   "the redaction is black in the picture in the saved copy": "cd1277acb27439127425c36fdbf13e9e3c49d06301ecaa977399ae06fa0dde5a"
-  },
-  "missedBy": {
-   "the redaction is black in the picture in the saved copy": [
-    "20261222T175903Z-nixos-hyprland-wayland-035a",
-    "2026-12-22T18:33:57Z"
    ]
   }
  },
@@ -16168,7 +16137,7 @@
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T19:14:06Z",
   "tried": "nothing found: a menu that closed before its rows were read. The test noticed it. The rows are read from a picture of the screen. No single row was taken away by a failure of its own.",
-  "shows": "Edit image in the tray menu opens a submenu with Scroll capture & edit, Edit clipboard image and Edit an image file. What these rows do is not part of this check.",
+  "shows": "The Edit image submenu opens, with its row Scroll capture & edit. Its other two rows are read too, but no failure was tried for them. What a click on them starts is not part of this check.",
   "pictures": false,
   "sha256": {
    "visible desktop node: Scroll capture & edit": "7afd9813d9302177a45a901f337c719a98ef57a157eef207c715255d0990f69c"
@@ -19258,23 +19227,6 @@
   "pictures": false
  },
  {
-  "desktop": "aurora-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "recipe": "settings_updates.update_privacy",
-  "tests": {
-   "settings.update-privacy": [
-    "the list of what is sent shows",
-    "the request carries only what the list says"
-   ]
-  },
-  "by": "a second agent (Updates), 2026-12-22",
-  "at": "2026-12-22T19:34:17Z",
-  "tried": "nothing found: a list that stays closed and a request with a query string and a cookie are each noticed; the headers' values aren't compared, except the app's name",
-  "shows": "The list opens; the picture shows only the start of its first line. One request, from Check now, is looked at: no query string, no cookie, and no header beyond the list's and a few technical ones that the check allows, such as Host and Cache-Control.",
-  "pictures": false
- },
- {
   "recipe": "editor.mcp_editor",
   "desktop": "nixos-hyprland-wayland",
   "package": "appimage",
@@ -20049,10 +20001,9 @@
   },
   "run": "20261222T194523Z-aurora-kde-wayland-adb3",
   "by": "a second agent (Look B), 2026-12-22",
-  "at": "2026-12-22T19:59:33Z",
+  "at": "2026-12-22T23:09:33Z",
   "tried": "nothing found: a filmstrip that does nothing when it is clicked, pointed at or dragged. Eight gestures are made with the mouse: a click, a resting pointer, both brackets, a drag that selects time, a click on a cut, a drag of the cut's end, and a click on a cover's bar. In the failure each is left out once, and each is missed; an older recording is refused too. What a gesture did is put.gd's own answer; after the click and the resting pointer the number in the picture is read from the screen as well. The exported clip is compared picture by picture with the edit, but no failure broke that here. Only the end of a cut is dragged, not its start, and not the edges of a cover.",
   "shows": "Tried: a click, a resting pointer, both brackets, a drag that selects time, a click on a cut and on a cover's bar, and a drag of a cut's end. The start of a cut and the edges of a cover were not dragged.",
-  "pictures": false,
   "sha256": {
    "a click goes to that moment": "700ac87bc23e032922b7c343ed7e7cbd7bf1bb473c9a6188836b7d95a4349a05"
   },
@@ -20205,81 +20156,6 @@
    "the clip is saved under the typed name with every picture": [
     "20261222T174011Z-aurora-kde-wayland-6d9f",
     "2026-12-22T18:21:21Z"
-   ]
-  }
- },
- {
-  "recipe": "review.cover_times",
-  "desktop": "aurora-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/review.py@a13fb9d304da35a87aaf15d7e54aa15505969d70",
-  "tests": {
-   "review.mask-in-out": [
-    "Shift+I sets that end of the cover at the playhead",
-    "Shift+O sets that end of the cover at the playhead",
-    "the exported clip has this edit"
-   ],
-   "marker": [
-    "the picture is new"
-   ]
-  },
-  "files": {
-   "the exported clip has this edit": "receipt.json"
-  },
-  "run": "20261222T191459Z-aurora-kde-wayland-267c",
-  "by": "a second agent (Look B), 2026-12-22",
-  "at": "2026-12-22T20:08:25Z",
-  "tried": "nothing found: a key that doesn't move the start or the end of a cover to the playhead, and an exported clip that covers at other times. Shift+I and Shift+O were pressed at a quarter and at three quarters of the clip, and every picture of the exported clip was checked for the cover. In the failure each key was left out once, the times were taken away before the export, and an older recording was handed over; all were missed. The times in the window are put.gd's own answer; the kept pictures show them.",
-  "shows": "Shift+I moves the start of the selected cover to the playhead, and Shift+O its end. The exported clip hides that place from the one to the other. One cover was tried, on one recording.",
-  "sha256": {
-   "the exported clip has this edit": "19a7ece9b0e5f5f8a2a2a7237386774e2cc2c0b2319ed50edbb738c0d8f051a7"
-  },
-  "missedBy": {
-   "the exported clip has this edit": [
-    "20261222T191459Z-aurora-kde-wayland-267c",
-    "2026-12-22T19:20:16Z"
-   ]
-  }
- },
- {
-  "recipe": "review.cover_times",
-  "desktop": "kubuntu-kde-wayland",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/review.py@a13fb9d304da35a87aaf15d7e54aa15505969d70",
-  "tests": {
-   "review.mask-in-out": [
-    "Shift+I sets that end of the cover at the playhead",
-    "Shift+O sets that end of the cover at the playhead",
-    "the exported clip has this edit"
-   ],
-   "marker": [
-    "the picture is new"
-   ]
-  },
-  "files": {
-   "the exported clip has this edit": "receipt.json",
-   "Shift+I sets that end of the cover at the playhead": "frames/review.cover_times/02-Shift_I_sets_that_end_of_the_cover_at_the_playhead.png"
-  },
-  "run": "20261222T194708Z-kubuntu-kde-wayland-3d8f",
-  "by": "a second agent (Look B), 2026-12-22",
-  "at": "2026-12-22T20:08:25Z",
-  "tried": "nothing found: a key that doesn't move the start or the end of a cover to the playhead, and an exported clip that covers at other times. Shift+I and Shift+O were pressed at a quarter and at three quarters of the clip, and every picture of the exported clip was checked for the cover. In the failure each key was left out once, the times were taken away before the export, and an older recording was handed over; all were missed. The times in the window are put.gd's own answer; the kept pictures show them.",
-  "shows": "Shift+I moves the start of the selected cover to the playhead, and Shift+O its end. The exported clip hides that place from the one to the other. One cover was tried, on one recording.",
-  "pictures": false,
-  "sha256": {
-   "the exported clip has this edit": "78eb90e3d56e3430a801cde63dbcb86bb9482553e6459a8012120bf2b4304267",
-   "Shift+I sets that end of the cover at the playhead": "bd1bca714244fa5047835dbff2deac42686605dcab60e1d830dda69d3dd057c7"
-  },
-  "missedBy": {
-   "the exported clip has this edit": [
-    "20261222T194708Z-kubuntu-kde-wayland-3d8f",
-    "2026-12-22T19:58:01Z"
-   ],
-   "Shift+I sets that end of the cover at the playhead": [
-    "20261222T194708Z-kubuntu-kde-wayland-3d8f",
-    "2026-12-22T19:58:01Z"
    ]
   }
  },
@@ -21385,7 +21261,7 @@
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T20:06:36Z",
   "tried": "nothing found: a picture from before put.gd's window changed its colours. The test refused it. The saved picture is compared with the screen, in the left two thirds of put.gd's window. The rest of the picture is not compared, only its size.",
-  "shows": "Capture monitor in the tray menu saves a picture with the size of the screen, and put.gd's window in it looks as it does on the screen at that moment. The rest of the picture is not compared. There was only one screen.",
+  "shows": "Capture monitor in the tray menu saves a picture in which put.gd's window (its left two thirds) looks as it does on the screen at that moment. That the picture has the size of the screen was right too, but no failure broke that. The rest isn't compared. There was only one screen.",
   "new": "The check turns put.gd's window from dark to light or back just before the capture. The failure run shows that a picture from before such a change is refused, and put.gd starts each check with an empty folder and an empty History, so there is no earlier picture with these colours to hand out.",
   "sha256": {
    "the picture shows the screen": "8da45c823a2401986e924226ae14b106d674e3ecd96631c4968f3046703a4a2c"
@@ -21451,7 +21327,7 @@
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T20:06:37Z",
   "tried": "nothing found: a picture from before put.gd's window changed its colours. The test refused it. The saved picture is compared with the screen, in the left two thirds of put.gd's window. The rest of the picture is not compared, only its size.",
-  "shows": "Capture monitor in the tray menu saves a picture with the size of the screen, and put.gd's window in it looks as it does on the screen at that moment. The rest of the picture is not compared. There was only one screen.",
+  "shows": "Capture monitor in the tray menu saves a picture in which put.gd's window (its left two thirds) looks as it does on the screen at that moment. That the picture has the size of the screen was right too, but no failure broke that. The rest isn't compared. There was only one screen.",
   "new": "The check turns put.gd's window from dark to light or back just before the capture. The failure run shows that a picture from before such a change is refused, and put.gd starts each check with an empty folder and an empty History, so there is no earlier picture with these colours to hand out.",
   "sha256": {
    "the picture shows the screen": "1a1bb78885c416e0ca11edf65578b36eb38995be29ecff87f4bd15096bf96949"
@@ -22870,23 +22746,6 @@
   "pictures": false
  },
  {
-  "desktop": "omarchy-hyprland-wayland",
-  "package": "appimage",
-  "placement": "guest",
-  "recipe": "settings_updates.update_privacy",
-  "tests": {
-   "settings.update-privacy": [
-    "the list of what is sent shows",
-    "the request carries only what the list says"
-   ]
-  },
-  "by": "a second agent (Updates), 2026-12-22",
-  "at": "2026-12-22T20:02:01Z",
-  "tried": "nothing found: a list that stays closed and a request with a query string and a cookie are each noticed; the headers' values aren't compared, except the app's name",
-  "shows": "The list opens and the picture shows all of it. One request, from Check now, is looked at: no query string, no cookie, and no header beyond the list's and a few technical ones that the check allows, such as Host and Cache-Control.",
-  "pictures": false
- },
- {
   "desktop": "mint-cinnamon-x11",
   "package": "deb",
   "placement": "guest",
@@ -23595,39 +23454,6 @@
    "the saved picture has the typed colour": [
     "20261222T201937Z-mint-cinnamon-x11-9ebd",
     "2026-12-22T20:34:57Z"
-   ]
-  }
- },
- {
-  "recipe": "hyprland.record_window",
-  "desktop": "omarchy-hyprland-wayland",
-  "package": "appimage",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/hyprland.py@c8a9f4d78abd14e6947720a2fb353030a83fc5f9",
-  "tests": {
-   "cli.recording": [
-    "the last frame of the window is what the screen showed"
-   ],
-   "hypr.record": [
-    "the last frame of the window is what the screen showed"
-   ]
-  },
-  "files": {
-   "the last frame of the window is what the screen showed": "frames/hyprland.record_window/04-clip-window-last.png"
-  },
-  "run": "20261222T203158Z-omarchy-hyprland-wayland-94e6",
-  "by": "a second agent (Look A), 2026-12-22",
-  "at": "2026-12-22T20:40:20Z",
-  "tried": "nothing found: a clip of another size, one that shows something else than the window, and one that stays at its first picture (the window changes meanwhile). A picker would be seen as a window, and it would hold up the recording. The failure lays a black bar over the window while it is recorded, and the last picture of the clip is missed. The window fills the screen, so a clip of the whole screen would pass; no failure breaks the first picture, the size or the missing picker.",
-  "shows": "By command, a recording of a window that fills the screen is prepared, started, stopped and saved, and its last picture is what the window showed. The other recording commands aren't tried. No picker, a right first picture and the right size were seen too, but no failure broke that.",
-  "pictures": false,
-  "sha256": {
-   "the last frame of the window is what the screen showed": "d8fce229ab87349b4c5c405b8f06b30ecce3be29562c688c3e309488328bb7cd"
-  },
-  "missedBy": {
-   "the last frame of the window is what the screen showed": [
-    "20261222T203158Z-omarchy-hyprland-wayland-94e6",
-    "2026-12-22T20:37:08Z"
    ]
   }
  },
@@ -24901,479 +24727,6 @@
   }
  },
  {
-  "recipe": "destinations.show_secret",
-  "desktop": "nixos-hyprland-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@5a58924ae4c63f6880e5020f3467915a5f3b044e",
-  "tests": {
-   "destinations.show-secret": [
-    "after Hide the field is covered again",
-    "after Show the field shows the saved secret"
-   ]
-  },
-  "files": {
-   "after Hide the field is covered again": "found.json",
-   "after Show the field shows the saved secret": "found.json"
-  },
-  "run": "20261222T175903Z-nixos-hyprland-wayland-035a",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: looking before Show and before Hide is pressed. The tests noticed each. What the field shows is read from what put.gd tells screen readers, not from the screen.",
-  "shows": "Show puts the saved secret access key into its field, and Hide covers it again. The other fields are not looked at.",
-  "pictures": false,
-  "sha256": {
-   "52f95741cb08be0fe27f19efd36e79c3fa1d1058884205c6b7d5937f3c4ffc5b": [
-    "after Hide the field is covered again",
-    "after Show the field shows the saved secret"
-   ]
-  },
-  "missedBy": {
-   "after Hide the field is covered again": [
-    "20261222T175903Z-nixos-hyprland-wayland-035a",
-    "2026-12-22T18:12:17Z"
-   ],
-   "after Show the field shows the saved secret": [
-    "20261222T175903Z-nixos-hyprland-wayland-035a",
-    "2026-12-22T18:12:17Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations.show_secret",
-  "desktop": "debian-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@5a58924ae4c63f6880e5020f3467915a5f3b044e",
-  "tests": {
-   "destinations.show-secret": [
-    "after Hide the field is covered again",
-    "after Show the field shows the saved secret"
-   ]
-  },
-  "files": {
-   "after Hide the field is covered again": "found.json",
-   "after Show the field shows the saved secret": "found.json"
-  },
-  "run": "20261222T180337Z-debian-kde-wayland-611d",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: looking before Show and before Hide is pressed. The tests noticed each. What the field shows is read from what put.gd tells screen readers, not from the screen.",
-  "shows": "Show puts the saved secret access key into its field, and Hide covers it again. The other fields are not looked at.",
-  "pictures": false,
-  "sha256": {
-   "52f95741cb08be0fe27f19efd36e79c3fa1d1058884205c6b7d5937f3c4ffc5b": [
-    "after Hide the field is covered again",
-    "after Show the field shows the saved secret"
-   ]
-  },
-  "missedBy": {
-   "after Hide the field is covered again": [
-    "20261222T180337Z-debian-kde-wayland-611d",
-    "2026-12-22T18:06:57Z"
-   ],
-   "after Show the field shows the saved secret": [
-    "20261222T180337Z-debian-kde-wayland-611d",
-    "2026-12-22T18:06:57Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations.cli_credentials_refused",
-  "desktop": "nixos-hyprland-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@5a58924ae4c63f6880e5020f3467915a5f3b044e",
-  "tests": {
-   "cli.credentials-refused": [
-    "putgd-cli itself refuses to show a stored key",
-    "putgd-cli itself refuses to store access keys",
-    "putgd-cli itself refuses to store the word that protects links",
-    "the refused commands change no destination"
-   ]
-  },
-  "files": {
-   "putgd-cli itself refuses to show a stored key": "found.json",
-   "putgd-cli itself refuses to store access keys": "found.json",
-   "putgd-cli itself refuses to store the word that protects links": "found.json",
-   "the refused commands change no destination": "found.json"
-  },
-  "run": "20261222T175903Z-nixos-hyprland-wayland-035a",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: each command sent to put.gd past putgd-cli, which then refuses it for another reason, and a destination that was added. The tests noticed each. The commands are sent empty, with no real key in them.",
-  "shows": "putgd-cli itself refuses to store access keys, to store the word that protects links and to show a stored key, and the destinations stay as they were.",
-  "pictures": false,
-  "sha256": {
-   "3b41bc4a0d7f6e497af0f6daaf5a72262d04c82e7ab94f8e046006f66505d9f5": [
-    "putgd-cli itself refuses to show a stored key",
-    "putgd-cli itself refuses to store access keys",
-    "putgd-cli itself refuses to store the word that protects links",
-    "the refused commands change no destination"
-   ]
-  },
-  "missedBy": {
-   "putgd-cli itself refuses to show a stored key": [
-    "20261222T175903Z-nixos-hyprland-wayland-035a",
-    "2026-12-22T18:07:00Z"
-   ],
-   "putgd-cli itself refuses to store access keys": [
-    "20261222T175903Z-nixos-hyprland-wayland-035a",
-    "2026-12-22T18:07:00Z"
-   ],
-   "putgd-cli itself refuses to store the word that protects links": [
-    "20261222T175903Z-nixos-hyprland-wayland-035a",
-    "2026-12-22T18:07:00Z"
-   ],
-   "the refused commands change no destination": [
-    "20261222T175903Z-nixos-hyprland-wayland-035a",
-    "2026-12-22T18:07:00Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations_effects.acl",
-  "desktop": "omarchy-hyprland-wayland",
-  "package": "appimage",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@ea04dec0e072995532a8f6f564a4cd7eb2677e5a",
-  "tests": {
-   "destinations.s3-acl": [
-    "the upload asks for no access of its own",
-    "the upload asks for public-read"
-   ]
-  },
-  "files": {
-   "the upload asks for no access of its own": "found.json",
-   "the upload asks for public-read": "found.json"
-  },
-  "run": "20261222T161340Z-omarchy-hyprland-wayland-25c3",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: each choice with the other one's setting behind it, so that the upload asks for public read where the bucket's policy was chosen, and the other way round. The test reads the upload that arrives at the server and noticed both. The server is the lab's own; whether a real storage service then lets strangers open the file is not part of this.",
-  "shows": "With each of the two choices an upload reaches the lab's own server with, or without, the request for public read. Whether a real storage service then lets strangers open the file is not tried.",
-  "pictures": false,
-  "sha256": {
-   "a276bfe112c7b4255335af49c46bea4890679ecea0b5bb44af09c85315ea785f": [
-    "the upload asks for no access of its own",
-    "the upload asks for public-read"
-   ]
-  },
-  "missedBy": {
-   "the upload asks for no access of its own": [
-    "20261222T161340Z-omarchy-hyprland-wayland-25c3",
-    "2026-12-22T16:16:43Z"
-   ],
-   "the upload asks for public-read": [
-    "20261222T161340Z-omarchy-hyprland-wayland-25c3",
-    "2026-12-22T16:16:43Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations.show_secret",
-  "desktop": "kubuntu-kde-wayland",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@ec6eb9000fa814d15505c4b1e52b95dee0d2ddc6",
-  "tests": {
-   "destinations.show-secret": [
-    "after Hide the field is covered again",
-    "after Show the field shows the saved secret"
-   ]
-  },
-  "files": {
-   "after Show the field shows the saved secret": "found.json"
-  },
-  "run": "20261222T164625Z-kubuntu-kde-wayland-8ab0",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: looking before Show and before Hide is pressed. The tests noticed each. What the field shows is read from what put.gd tells screen readers, not from the screen.",
-  "shows": "Show puts the saved secret access key into its field, and Hide covers it again. The other fields are not looked at.",
-  "pictures": false,
-  "sha256": {
-   "52f95741cb08be0fe27f19efd36e79c3fa1d1058884205c6b7d5937f3c4ffc5b": [
-    "after Show the field shows the saved secret"
-   ]
-  },
-  "missedBy": {
-   "after Show the field shows the saved secret": [
-    "20261222T164625Z-kubuntu-kde-wayland-8ab0",
-    "2026-12-22T18:01:22Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations.unlock_credentials",
-  "desktop": "kubuntu-kde-wayland",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@7bc89642ba6e508f7fbcc5e888db43b00955c963",
-  "tests": {
-   "destinations.unlock-credentials": [
-    "after Unlock an upload works with the saved keys"
-   ]
-  },
-  "files": {
-   "after Unlock an upload works with the saved keys": "found.json"
-  },
-  "run": "20261222T183305Z-kubuntu-kde-wayland-3c79",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: looking before Unlock is pressed. The test noticed it: the upload failed and the server didn't get the right keys. The lab's own server judges the keys, and the keyring is the lab's own.",
-  "shows": "After Unlock an uploaded file reaches the lab's own server with the saved keys; before it the upload fails. The keyring here is the lab's own, not the desktop's.",
-  "pictures": false,
-  "sha256": {
-   "a3e654ae4a88bdc162fd7f2b3434568f47e6774c18a092289b4218a16e929067": [
-    "after Unlock an upload works with the saved keys"
-   ]
-  },
-  "missedBy": {
-   "after Unlock an upload works with the saved keys": [
-    "20261222T183305Z-kubuntu-kde-wayland-3c79",
-    "2026-12-22T18:44:10Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations.credential_mode",
-  "desktop": "kubuntu-kde-wayland",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@7bc89642ba6e508f7fbcc5e888db43b00955c963",
-  "tests": {
-   "destinations.credential-mode": [
-    "after a restart the keys for this session are gone",
-    "after a restart the keys from the keychain work"
-   ]
-  },
-  "files": {
-   "after a restart the keys for this session are gone": "found.json",
-   "after a restart the keys from the keychain work": "found.json"
-  },
-  "run": "20261222T183305Z-kubuntu-kde-wayland-3c79",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: each choice with the other one's setting behind it: after the restart the saved keys were gone, or the keys for the session were still there. The tests noticed each. The lab's own server judges the keys. Whether the keys of a session are left anywhere on the disk is not looked at.",
-  "shows": "After a restart the keys in the keyring work again with System keychain, and with This session only the typed keys are gone. The check puts the keyring's entry there itself: Save to keychain is not pressed. The unlock is asked for by a command.",
-  "pictures": false,
-  "sha256": {
-   "e93d838dd4c42a9a953f55b6a7baca04507d4a5aaf56e0c3977d4dc06106a789": [
-    "after a restart the keys for this session are gone",
-    "after a restart the keys from the keychain work"
-   ]
-  },
-  "missedBy": {
-   "after a restart the keys for this session are gone": [
-    "20261222T183305Z-kubuntu-kde-wayland-3c79",
-    "2026-12-22T18:53:30Z"
-   ],
-   "after a restart the keys from the keychain work": [
-    "20261222T183305Z-kubuntu-kde-wayland-3c79",
-    "2026-12-22T18:53:30Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations.credential_mode",
-  "desktop": "nixos-hyprland-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@7bc89642ba6e508f7fbcc5e888db43b00955c963",
-  "tests": {
-   "destinations.credential-mode": [
-    "after a restart the keys for this session are gone",
-    "after a restart the keys from the keychain work"
-   ]
-  },
-  "files": {
-   "after a restart the keys for this session are gone": "found.json",
-   "after a restart the keys from the keychain work": "found.json"
-  },
-  "run": "20261222T183905Z-nixos-hyprland-wayland-bb5c",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: each choice with the other one's setting behind it: after the restart the saved keys were gone, or the keys for the session were still there. The tests noticed each. The lab's own server judges the keys. Whether the keys of a session are left anywhere on the disk is not looked at.",
-  "shows": "After a restart the keys in the keyring work again with System keychain, and with This session only the typed keys are gone. The check puts the keyring's entry there itself: Save to keychain is not pressed. The unlock is asked for by a command.",
-  "pictures": false,
-  "sha256": {
-   "e93d838dd4c42a9a953f55b6a7baca04507d4a5aaf56e0c3977d4dc06106a789": [
-    "after a restart the keys for this session are gone",
-    "after a restart the keys from the keychain work"
-   ]
-  },
-  "missedBy": {
-   "after a restart the keys for this session are gone": [
-    "20261222T183905Z-nixos-hyprland-wayland-bb5c",
-    "2026-12-22T19:03:54Z"
-   ],
-   "after a restart the keys from the keychain work": [
-    "20261222T183905Z-nixos-hyprland-wayland-bb5c",
-    "2026-12-22T19:03:54Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations_effects.typed_keys",
-  "desktop": "kubuntu-kde-wayland",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@717e6d215ae2bd357270a803893e38b5dcb4f004",
-  "tests": {
-   "destinations.credential-fields": [
-    "the server gets the typed access key ID, secret and session token",
-    "with the keys only typed, an upload is refused"
-   ],
-   "destinations.store-credentials": [
-    "with the stored keys an upload works"
-   ]
-  },
-  "files": {
-   "the server gets the typed access key ID, secret and session token": "found.json",
-   "with the keys only typed, an upload is refused": "found.json",
-   "with the stored keys an upload works": "found.json"
-  },
-  "run": "20261222T185856Z-kubuntu-kde-wayland-13f0",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: keys that count before the button is pressed, swapped keys, and keys that put.gd lost with a restart. The tests noticed each. The lab's own server judges the keys and refuses all others.",
-  "shows": "Typed keys count only after Use for this session: before that an upload is refused, after it the server gets exactly the typed access key ID, secret and session token, and the upload has a link. Only keys for one session are tried, not the keychain.",
-  "pictures": false,
-  "sha256": {
-   "4f7fea1f04c7d969859a8145bb38e0b25896efaa9e21f81082eefaa3eef02bc7": [
-    "the server gets the typed access key ID, secret and session token",
-    "with the keys only typed, an upload is refused",
-    "with the stored keys an upload works"
-   ]
-  },
-  "missedBy": {
-   "the server gets the typed access key ID, secret and session token": [
-    "20261222T185856Z-kubuntu-kde-wayland-13f0",
-    "2026-12-22T19:15:50Z"
-   ],
-   "with the keys only typed, an upload is refused": [
-    "20261222T185856Z-kubuntu-kde-wayland-13f0",
-    "2026-12-22T19:15:50Z"
-   ],
-   "with the stored keys an upload works": [
-    "20261222T185856Z-kubuntu-kde-wayland-13f0",
-    "2026-12-22T19:15:50Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations.unlock_credentials",
-  "desktop": "kubuntu-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
-  "tests": {
-   "destinations.unlock-credentials": [
-    "after Unlock an upload works with the saved keys"
-   ]
-  },
-  "files": {
-   "after Unlock an upload works with the saved keys": "found.json"
-  },
-  "run": "20261222T194105Z-kubuntu-kde-wayland-5473",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: looking before Unlock is pressed. The test noticed it: the upload failed and the server didn't get the right keys. The lab's own server judges the keys, and the keyring is the lab's own.",
-  "shows": "After Unlock an uploaded file reaches the lab's own server with the saved keys; before it the upload fails. The keyring here is the lab's own, not the desktop's.",
-  "pictures": false,
-  "sha256": {
-   "a3e654ae4a88bdc162fd7f2b3434568f47e6774c18a092289b4218a16e929067": [
-    "after Unlock an upload works with the saved keys"
-   ]
-  },
-  "missedBy": {
-   "after Unlock an upload works with the saved keys": [
-    "20261222T194105Z-kubuntu-kde-wayland-5473",
-    "2026-12-22T19:51:44Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations.unlock_credentials",
-  "desktop": "nixos-hyprland-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
-  "tests": {
-   "destinations.unlock-credentials": [
-    "after Unlock an upload works with the saved keys"
-   ]
-  },
-  "files": {
-   "after Unlock an upload works with the saved keys": "found.json"
-  },
-  "run": "20261222T193711Z-nixos-hyprland-wayland-b6e4",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: looking before Unlock is pressed. The test noticed it: the upload failed and the server didn't get the right keys. The lab's own server judges the keys, and the keyring is the lab's own.",
-  "shows": "After Unlock an uploaded file reaches the lab's own server with the saved keys; before it the upload fails. The keyring here is the lab's own, not the desktop's.",
-  "pictures": false,
-  "sha256": {
-   "a3e654ae4a88bdc162fd7f2b3434568f47e6774c18a092289b4218a16e929067": [
-    "after Unlock an upload works with the saved keys"
-   ]
-  },
-  "missedBy": {
-   "after Unlock an upload works with the saved keys": [
-    "20261222T193711Z-nixos-hyprland-wayland-b6e4",
-    "2026-12-22T19:49:30Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations_effects.typed_keys",
-  "desktop": "nixos-hyprland-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@ec131dda061d6762b4c10d9fc8519e73f800aec9",
-  "tests": {
-   "destinations.credential-fields": [
-    "the server gets the typed access key ID, secret and session token",
-    "with the keys only typed, an upload is refused"
-   ],
-   "destinations.store-credentials": [
-    "with the stored keys an upload works"
-   ]
-  },
-  "files": {
-   "the server gets the typed access key ID, secret and session token": "found.json",
-   "with the keys only typed, an upload is refused": "found.json",
-   "with the stored keys an upload works": "found.json"
-  },
-  "run": "20261222T191825Z-nixos-hyprland-wayland-b929",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:37:08Z",
-  "tried": "nothing found: keys that count before the button is pressed, swapped keys, and keys that put.gd lost with a restart. The tests noticed each. The lab's own server judges the keys and refuses all others.",
-  "shows": "Typed keys count only after Use for this session: before that an upload is refused, after it the server gets exactly the typed access key ID, secret and session token, and the upload has a link. Only keys for one session are tried, not the keychain.",
-  "pictures": false,
-  "sha256": {
-   "4f7fea1f04c7d969859a8145bb38e0b25896efaa9e21f81082eefaa3eef02bc7": [
-    "the server gets the typed access key ID, secret and session token",
-    "with the keys only typed, an upload is refused",
-    "with the stored keys an upload works"
-   ]
-  },
-  "missedBy": {
-   "the server gets the typed access key ID, secret and session token": [
-    "20261222T191825Z-nixos-hyprland-wayland-b929",
-    "2026-12-22T19:33:06Z"
-   ],
-   "with the keys only typed, an upload is refused": [
-    "20261222T191825Z-nixos-hyprland-wayland-b929",
-    "2026-12-22T19:33:06Z"
-   ],
-   "with the stored keys an upload works": [
-    "20261222T191825Z-nixos-hyprland-wayland-b929",
-    "2026-12-22T19:33:06Z"
-   ]
-  }
- },
- {
   "recipe": "tray.tray_menu_capture_desktop",
   "desktop": "omarchy-hyprland-wayland",
   "package": "appimage",
@@ -25500,36 +24853,6 @@
   }
  },
  {
-  "recipe": "tray.capture_then_edit",
-  "desktop": "omarchy-hyprland-wayland",
-  "package": "appimage",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/tray.py@5fdf2553981c39d9e3d4961eb59d989e31b9f1d2",
-  "tests": {
-   "capture.all-then-edit": [
-    "the redaction is black in the picture in the saved copy"
-   ]
-  },
-  "files": {
-   "the redaction is black in the picture in the saved copy": "receipt.json"
-  },
-  "run": "20261222T192608Z-omarchy-hyprland-wayland-2bae",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:35:22Z",
-  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here.",
-  "shows": "The redaction drawn in the editor is black in the saved copy. The region, window and screen pictures, the blur, the picture on the server and the link on the clipboard are checked too, but no failure was tried for them.",
-  "pictures": false,
-  "sha256": {
-   "the redaction is black in the picture in the saved copy": "806c8610df4f745c93c409f1b6968820e82e5d60a0885758d3aefb93f01be78b"
-  },
-  "missedBy": {
-   "the redaction is black in the picture in the saved copy": [
-    "20261222T192608Z-omarchy-hyprland-wayland-2bae",
-    "2026-12-22T20:23:08Z"
-   ]
-  }
- },
- {
   "recipe": "tray.edit_clipboard",
   "desktop": "omarchy-hyprland-wayland",
   "package": "appimage",
@@ -25547,7 +24870,7 @@
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T20:35:23Z",
   "tried": "nothing found: a black box over a part of the picture in the editor. The test noticed it: it saves a copy from the editor and compares every pixel with the copied picture. That the editor's window is there is put.gd's own answer, and no failure tries it. One PNG picture of four colours is tried.",
-  "shows": "Edit clipboard image gives the editor the copied picture, compared pixel by pixel. That the editor's window is on the screen is not part of what is signed here. One PNG picture of four colours is tried.",
+  "shows": "Edit clipboard image gives the editor the copied picture, compared pixel by pixel. One PNG picture of four colours is tried, the same in every run, so an older one isn't ruled out. That the editor's window is on the screen is not part of what is signed here.",
   "pictures": false,
   "sha256": {
    "the editor has the picture that was on the clipboard": "656de671bd62bd2c09c7a9e2136ee155c01c5653c845911fdeca008550df72f3"
@@ -25577,7 +24900,7 @@
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T20:35:24Z",
   "tried": "nothing found: an upload that was cancelled, so that put.gd never says Upload complete. The test noticed it. An icon that stays plain while put.gd says so was not tried. The icon is looked at on the screen many times a second; when the upload is complete is what put.gd tells the bar.",
-  "shows": "The icon on the bar is green while put.gd says that the upload is complete. That it is plain again a moment later is checked too, but no failure was tried for it. That it is all green, and for how long, is not checked exactly.",
+  "shows": "The icon on the bar is green while put.gd says that the upload is complete; no failure was tried for an icon that stays plain then. That it is plain again a moment later is checked too, also without a failure. That it is all green, and for how long, is not checked exactly.",
   "pictures": false,
   "sha256": {
    "the icon was green while put.gd said that the upload is complete": "e8dc4b45b4dc71cf3bc6aaeb23722e16f2e4991767262e9ac1bf2bc91e53f3c6"
@@ -25917,74 +25240,6 @@
   }
  },
  {
-  "recipe": "selectors.recording_keyboard",
-  "desktop": "aurora-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/selectors.py@aa81f647385f0aede05e831ff619e38805589d43",
-  "tests": {
-   "recsel.key-arrows": [
-    "Enter takes the area where the keys left it",
-    "the arrow keys move the area by 1 pixel",
-    "with Ctrl and Shift by 10 pixels",
-    "with Ctrl they move it by 10 pixels",
-    "with Shift they change its size by 1 pixel"
-   ]
-  },
-  "files": {
-   "the arrow keys move the area by 1 pixel": "frames/selectors.recording_keyboard/02-the_arrow_keys_move_the_area_by_1_pixel.png",
-   "with Ctrl they move it by 10 pixels": "frames/selectors.recording_keyboard/03-with_Ctrl_they_move_it_by_10_pixels.png",
-   "with Shift they change its size by 1 pixel": "frames/selectors.recording_keyboard/04-with_Shift_they_change_its_size_by_1_pixel.png",
-   "with Ctrl and Shift by 10 pixels": "frames/selectors.recording_keyboard/05-with_Ctrl_and_Shift_by_10_pixels.png",
-   "Enter takes the area where the keys left it": "frames/selectors.recording_keyboard/07-Enter_takes_the_area_where_the_keys_left_it.png"
-  },
-  "run": "20261222T174011Z-aurora-kde-wayland-6d9f",
-  "by": "Look D",
-  "at": "2026-12-22T20:37:17Z",
-  "tried": "nothing found: each group of keys left out (arrows, with Ctrl, with Shift, with both) and an Enter that doesn't take the area were each missed. In the pass the area is compared after every key; the failure leaves a whole group out, not one key. The area is put.gd's own answer",
-  "shows": "The arrow keys move the area, with Shift they change its size, with Ctrl in steps of 10, and Enter takes it. Switching to another display is not tried.",
-  "pictures": false,
-  "sha256": {
-   "1153dee3c4dd1a56bfeac4707cf33d7414ab15803e37d5464996fc3b1677b0c5": [
-    "the arrow keys move the area by 1 pixel"
-   ],
-   "932abdee1a76bd10556fba6b7b5ecf11116d48129990e577797b79033d9197de": [
-    "with Ctrl they move it by 10 pixels"
-   ],
-   "cd5668e081ba1f491abce8c39d36c1246f2b78f4f83b0441bebde480ba96a972": [
-    "with Shift they change its size by 1 pixel"
-   ],
-   "a2fa7bf36e6b2d393a095c77ffb110ac6cd547919a737c88f5842845d6b3d8a1": [
-    "with Ctrl and Shift by 10 pixels"
-   ],
-   "8c25598c3455dc3ba0dafaaaad1d369aadfedf7791c8f260e084e70789b0f2c1": [
-    "Enter takes the area where the keys left it"
-   ]
-  },
-  "missedBy": {
-   "the arrow keys move the area by 1 pixel": [
-    "20261222T174011Z-aurora-kde-wayland-6d9f",
-    "2026-12-22T17:44:20Z"
-   ],
-   "with Ctrl they move it by 10 pixels": [
-    "20261222T174011Z-aurora-kde-wayland-6d9f",
-    "2026-12-22T17:44:20Z"
-   ],
-   "with Shift they change its size by 1 pixel": [
-    "20261222T174011Z-aurora-kde-wayland-6d9f",
-    "2026-12-22T17:44:20Z"
-   ],
-   "with Ctrl and Shift by 10 pixels": [
-    "20261222T174011Z-aurora-kde-wayland-6d9f",
-    "2026-12-22T17:44:20Z"
-   ],
-   "Enter takes the area where the keys left it": [
-    "20261222T174011Z-aurora-kde-wayland-6d9f",
-    "2026-12-22T17:44:20Z"
-   ]
-  }
- },
- {
   "recipe": "events.config_changed",
   "desktop": "ubuntu-gnome-wayland",
   "package": "deb",
@@ -26306,23 +25561,6 @@
   "by": "a second agent (Updates), 2026-12-22",
   "at": "2026-12-22T20:57:23Z",
   "tried": "nothing found: a click on Update available that leads nowhere is noticed, and Settings must be open on the page with the new version",
-  "pictures": false
- },
- {
-  "desktop": "kubuntu-kde-wayland",
-  "package": "deb",
-  "placement": "guest",
-  "recipe": "settings_updates.update_privacy",
-  "tests": {
-   "settings.update-privacy": [
-    "the list of what is sent shows",
-    "the request carries only what the list says"
-   ]
-  },
-  "by": "a second agent (Updates), 2026-12-22",
-  "at": "2026-12-22T20:57:23Z",
-  "tried": "nothing found: a list that stays closed and a request with a query string and a cookie are each noticed; the headers' values aren't compared, except the app's name",
-  "shows": "The list opens; the picture shows only the start of its first line. One request, from Check now, is looked at: no query string, no cookie, and no header beyond the list's and a few technical ones that the check allows, such as Host and Cache-Control.",
   "pictures": false
  },
  {
@@ -27714,45 +26952,6 @@
   }
  },
  {
-  "recipe": "destinations_effects.acl",
-  "desktop": "kubuntu-kde-wayland",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@ec131dda061d6762b4c10d9fc8519e73f800aec9",
-  "tests": {
-   "destinations.s3-acl": [
-    "the upload asks for no access of its own",
-    "the upload asks for public-read"
-   ]
-  },
-  "files": {
-   "the upload asks for no access of its own": "found.json",
-   "the upload asks for public-read": "found.json"
-  },
-  "run": "20261222T194708Z-kubuntu-kde-wayland-3d8f",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:59:13Z",
-  "tried": "nothing found: each choice with the other one's setting behind it, so that the upload asks for public read where the bucket's policy was chosen, and the other way round. The test reads the upload that arrives at the server and noticed both. The server is the lab's own; whether a real storage service then lets strangers open the file is not part of this.",
-  "shows": "With each of the two choices an upload reaches the lab's own server with, or without, the request for public read. Whether a real storage service then lets strangers open the file is not tried.",
-  "pictures": false,
-  "sha256": {
-   "a276bfe112c7b4255335af49c46bea4890679ecea0b5bb44af09c85315ea785f": [
-    "the upload asks for no access of its own",
-    "the upload asks for public-read"
-   ]
-  },
-  "missedBy": {
-   "the upload asks for no access of its own": [
-    "20261222T194708Z-kubuntu-kde-wayland-3d8f",
-    "2026-12-22T20:36:46Z"
-   ],
-   "the upload asks for public-read": [
-    "20261222T194708Z-kubuntu-kde-wayland-3d8f",
-    "2026-12-22T20:36:46Z"
-   ]
-  }
- },
- {
   "recipe": "destinations_effects.link_domain",
   "desktop": "kubuntu-kde-wayland",
   "package": "deb",
@@ -28026,59 +27225,6 @@
    "desktop notification: Finished with errors": [
     "20261222T203503Z-mint-cinnamon-x11-32d5",
     "2026-12-22T20:49:29Z"
-   ]
-  }
- },
- {
-  "recipe": "destinations.cli_credentials_refused",
-  "desktop": "mint-cinnamon-x11",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
-  "tests": {
-   "cli.credentials-refused": [
-    "putgd-cli itself refuses to show a stored key",
-    "putgd-cli itself refuses to store access keys",
-    "putgd-cli itself refuses to store the word that protects links",
-    "the refused commands change no destination"
-   ]
-  },
-  "files": {
-   "putgd-cli itself refuses to show a stored key": "found.json",
-   "putgd-cli itself refuses to store access keys": "found.json",
-   "putgd-cli itself refuses to store the word that protects links": "found.json",
-   "the refused commands change no destination": "found.json"
-  },
-  "run": "20261222T203503Z-mint-cinnamon-x11-32d5",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T20:59:13Z",
-  "tried": "nothing found: each command sent to put.gd past putgd-cli, which then refuses it for another reason, and a destination that was added. The tests noticed each. The commands are sent empty, with no real key in them.",
-  "shows": "putgd-cli itself refuses to store access keys, to store the word that protects links and to show a stored key, and the destinations stay as they were.",
-  "pictures": false,
-  "sha256": {
-   "3b41bc4a0d7f6e497af0f6daaf5a72262d04c82e7ab94f8e046006f66505d9f5": [
-    "putgd-cli itself refuses to show a stored key",
-    "putgd-cli itself refuses to store access keys",
-    "putgd-cli itself refuses to store the word that protects links",
-    "the refused commands change no destination"
-   ]
-  },
-  "missedBy": {
-   "putgd-cli itself refuses to show a stored key": [
-    "20261222T203503Z-mint-cinnamon-x11-32d5",
-    "2026-12-22T20:51:08Z"
-   ],
-   "putgd-cli itself refuses to store access keys": [
-    "20261222T203503Z-mint-cinnamon-x11-32d5",
-    "2026-12-22T20:51:08Z"
-   ],
-   "putgd-cli itself refuses to store the word that protects links": [
-    "20261222T203503Z-mint-cinnamon-x11-32d5",
-    "2026-12-22T20:51:08Z"
-   ],
-   "the refused commands change no destination": [
-    "20261222T203503Z-mint-cinnamon-x11-32d5",
-    "2026-12-22T20:51:08Z"
    ]
   }
  },
@@ -30054,38 +29200,6 @@
   }
  },
  {
-  "recipe": "destinations.unlock_credentials",
-  "desktop": "debian-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
-  "tests": {
-   "destinations.unlock-credentials": [
-    "after Unlock an upload works with the saved keys"
-   ]
-  },
-  "files": {
-   "after Unlock an upload works with the saved keys": "found.json"
-  },
-  "run": "20261222T205040Z-debian-kde-wayland-1384",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T21:15:06Z",
-  "tried": "nothing found: looking before Unlock is pressed. The test noticed it: the upload failed and the server didn't get the right keys. The lab's own server judges the keys, and the keyring is the lab's own.",
-  "shows": "After Unlock an uploaded file reaches the lab's own server with the saved keys; before it the upload fails. The keyring here is the lab's own, not the desktop's.",
-  "pictures": false,
-  "sha256": {
-   "a3e654ae4a88bdc162fd7f2b3434568f47e6774c18a092289b4218a16e929067": [
-    "after Unlock an upload works with the saved keys"
-   ]
-  },
-  "missedBy": {
-   "after Unlock an upload works with the saved keys": [
-    "20261222T205040Z-debian-kde-wayland-1384",
-    "2026-12-22T21:08:29Z"
-   ]
-  }
- },
- {
   "recipe": "tray.recording_icon",
   "desktop": "kubuntu-kde-wayland",
   "package": "deb",
@@ -31044,45 +30158,6 @@
   "at": "2026-12-22T21:02:23Z",
   "ours": "The saved picture shows the window. The check compared it with a screen on which put.gd's own banner, Saved locally, lay over the window's upper right corner. I compared the two: outside that corner they match. Since 4f20ca101 the check closes the banner first.",
   "by": "a second agent (Look C), 2026-12-22"
- },
- {
-  "recipe": "destinations.credential_mode",
-  "desktop": "debian-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
-  "tests": {
-   "destinations.credential-mode": [
-    "after a restart the keys for this session are gone",
-    "after a restart the keys from the keychain work"
-   ]
-  },
-  "files": {
-   "after a restart the keys for this session are gone": "found.json",
-   "after a restart the keys from the keychain work": "found.json"
-  },
-  "run": "20261222T205040Z-debian-kde-wayland-1384",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T21:35:20Z",
-  "tried": "nothing found: each choice with the other one's setting behind it: after the restart the saved keys were gone, or the keys for the session were still there. The tests noticed each. The lab's own server judges the keys. Whether the keys of a session are left anywhere on the disk is not looked at.",
-  "shows": "After a restart the keys in the keyring work again with System keychain, and with This session only the typed keys are gone. The check puts the keyring's entry there itself: Save to keychain is not pressed. The unlock is asked for by a command.",
-  "pictures": false,
-  "sha256": {
-   "e93d838dd4c42a9a953f55b6a7baca04507d4a5aaf56e0c3977d4dc06106a789": [
-    "after a restart the keys for this session are gone",
-    "after a restart the keys from the keychain work"
-   ]
-  },
-  "missedBy": {
-   "after a restart the keys for this session are gone": [
-    "20261222T205040Z-debian-kde-wayland-1384",
-    "2026-12-22T21:23:18Z"
-   ],
-   "after a restart the keys from the keychain work": [
-    "20261222T205040Z-debian-kde-wayland-1384",
-    "2026-12-22T21:23:18Z"
-   ]
-  }
  },
  {
   "recipe": "destinations.test_connection",
@@ -33100,70 +32175,6 @@
    "the hotkey did not wait for the 3 seconds": [
     "20261222T184619Z-ubuntu-gnome-wayland-55ae",
     "2026-12-22T19:25:16Z"
-   ]
-  }
- },
- {
-  "recipe": "editor.keyboard_help",
-  "desktop": "aurora-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/editor.py@b877cc3ac9d0f3704d9b998f858a1af7cd926a72",
-  "tests": {
-   "editor.keyboard-help": [
-    "the list of keys is on the screen"
-   ]
-  },
-  "files": {
-   "the list of keys is on the screen": "receipt.json"
-  },
-  "run": "20261222T210350Z-aurora-kde-wayland-06af",
-  "by": "a second agent (Look A), 2026-12-22",
-  "at": "2026-12-22T21:19:07Z",
-  "tried": "nothing found: a list that isn't there after the click on Keyboard help. The failure closes the list again before the check looks for its first line, the way a screen reader does, and that is missed. The pass's picture shows the open list with the shortcuts, but the failure's picture of the same name was taken before the list was closed and is the same, so the receipt is kept: this test passed there and was missed in the failure. That a second click closes the list is put.gd's own answer.",
-  "shows": "Keyboard help in the editor opens the list of shortcuts in the side panel. Only its first line, Cycle marks, is looked for; whether each shortcut in the list works isn't tried here. That a second click closes the list was checked too, but no failure was tried for that.",
-  "pictures": false,
-  "sha256": {
-   "3cfb2648696e9bc2d1e9ca0389bbb68ed2393cd5e0aeb3dcd7792ef0c99abde1": [
-    "the list of keys is on the screen"
-   ]
-  },
-  "missedBy": {
-   "the list of keys is on the screen": [
-    "20261222T210350Z-aurora-kde-wayland-06af",
-    "2026-12-22T21:16:00Z"
-   ]
-  }
- },
- {
-  "recipe": "editor.keyboard_help",
-  "desktop": "kubuntu-kde-wayland",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/editor.py@b877cc3ac9d0f3704d9b998f858a1af7cd926a72",
-  "tests": {
-   "editor.keyboard-help": [
-    "the list of keys is on the screen"
-   ]
-  },
-  "files": {
-   "the list of keys is on the screen": "receipt.json"
-  },
-  "run": "20261222T214753Z-kubuntu-kde-wayland-43bf",
-  "by": "a second agent (Look A), 2026-12-22",
-  "at": "2026-12-22T21:56:15Z",
-  "tried": "nothing found: a list that isn't there after the click on Keyboard help. The failure closes the list again before the check looks for its first line, the way a screen reader does, and that is missed. The pass's picture shows the open list with the shortcuts, but the failure's picture of the same name was taken before the list was closed and is the same, so the receipt is kept: this test passed there and was missed in the failure. That a second click closes the list is put.gd's own answer.",
-  "shows": "Keyboard help in the editor opens the list of shortcuts in the side panel. Only its first line, Cycle marks, is looked for; whether each shortcut in the list works isn't tried here. That a second click closes the list was checked too, but no failure was tried for that.",
-  "pictures": false,
-  "sha256": {
-   "85065ebfe5b3fbcdf2a224467e7296ef3c5510b142a51cc697e1fb8a409e3912": [
-    "the list of keys is on the screen"
-   ]
-  },
-  "missedBy": {
-   "the list of keys is on the screen": [
-    "20261222T214753Z-kubuntu-kde-wayland-43bf",
-    "2026-12-22T21:51:31Z"
    ]
   }
  },
@@ -35511,7 +34522,6 @@
   "at": "2026-12-22T22:20:22Z",
   "tried": "nothing found: a border that is there at first, one that is missing when the switch is on, one with the colours of another look, one that stays after the switch is off, and an older picture. The failures do each of these. The border's colours are compared at two corners. After switching off only the size of the picture is compared. A border that is wider on one side or covers part of the screenshot is compared too, but no failure makes one.",
   "shows": "Tested with captures of the whole desktop and with one look, Graphite.",
-  "pictures": false,
   "sha256": {
    "at first a screenshot has no border": "37764f337655ab8d058b57381c3159ec2aeba84008291abf557aba644ec9087a"
   },
@@ -35663,7 +34673,6 @@
   "at": "2026-12-22T22:20:31Z",
   "tried": "nothing found: a Cancel that takes the typed colour all the same, a Use color that changes nothing, and an older picture. The failures do each of these. The saved picture is read: the border must have the one colour at all four corners and in the middle of each side. A border that is wider on one side or covers part of the screenshot is compared too, but no failure makes one. The colour is typed as a number, not picked from the field of colours.",
   "shows": "After Cancel the border of the next screenshot keeps its old colour, and after Use color it has the colour that was typed. Tested with captures of the whole desktop and a border of one colour.",
-  "pictures": false,
   "sha256": {
    "after Use color: the border has its colours": "774cc2e7d5681d850ca63c8a1557b3e6f195117de454d1805cef641d93c6c222"
   },
@@ -35806,36 +34815,6 @@
    "auto-scroll moves the page past 700 px": [
     "20261222T205532Z-kubuntu-kde-wayland-8b54",
     "2026-12-22T22:10:35Z"
-   ]
-  }
- },
- {
-  "recipe": "tray.capture_then_edit",
-  "desktop": "mint-cinnamon-x11",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/tray.py@ca0ce3273d722987414f267a3917573852802a78",
-  "tests": {
-   "capture.all-then-edit": [
-    "the redaction is black in the picture in the saved copy"
-   ]
-  },
-  "files": {
-   "the redaction is black in the picture in the saved copy": "receipt.json"
-  },
-  "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
-  "by": "Look C, a second agent, 2026-12-22",
-  "at": "2026-12-22T22:15:09Z",
-  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here.",
-  "shows": "The redaction drawn in the editor is black in the saved copy. The region, window and screen pictures, the blur, the picture on the server and the link on the clipboard are checked too, but no failure was tried for them.",
-  "pictures": false,
-  "sha256": {
-   "the redaction is black in the picture in the saved copy": "bfe0e1fd63e370c378bbbdd3e4d3d239e765679e36d37f4cd8f33b9fa3681a24"
-  },
-  "missedBy": {
-   "the redaction is black in the picture in the saved copy": [
-    "20261222T215502Z-mint-cinnamon-x11-23f7",
-    "2026-12-22T22:13:04Z"
    ]
   }
  },
@@ -36268,38 +35247,6 @@
   }
  },
  {
-  "recipe": "editor.next_mark",
-  "desktop": "kubuntu-kde-wayland",
-  "package": "deb",
-  "placement": "guest",
-  "code": "tools/lab/surface_driver/recipes/editor.py@b877cc3ac9d0f3704d9b998f858a1af7cd926a72",
-  "tests": {
-   "editor.key-next-mark": [
-    "Delete removes the mark the key selected"
-   ]
-  },
-  "files": {
-   "Delete removes the mark the key selected": "frames/editor.next_mark/02-after.png"
-  },
-  "run": "20261222T214753Z-kubuntu-kde-wayland-43bf",
-  "by": "a second agent (Look A), 2026-12-22",
-  "at": "2026-12-22T22:41:17Z",
-  "tried": "nothing found: keys that select the wrong mark, that go one way only or don't go round at the ends (three marks, so next and previous differ), and a mark that only looks selected: Delete then removes the right one. The failure selects another mark before Delete. Which mark a key selects is put.gd's own answer; Delete is pressed once, after the last key.",
-  "shows": "Delete removes the mark that the keys [ and ] have selected. Which mark each press selects, also round the ends of three marks, is put.gd's own answer, and no failure was made for a single press.",
-  "pictures": false,
-  "sha256": {
-   "9f6f3c2817ff48689edbd8df38bf48a5685d5b3505dcfe223a7a83105efa2d5c": [
-    "Delete removes the mark the key selected"
-   ]
-  },
-  "missedBy": {
-   "Delete removes the mark the key selected": [
-    "20261222T214753Z-kubuntu-kde-wayland-43bf",
-    "2026-12-22T22:36:09Z"
-   ]
-  }
- },
- {
   "recipe": "editor.double_click",
   "desktop": "kubuntu-kde-wayland",
   "package": "deb",
@@ -36409,38 +35356,6 @@
    "the saved picture shows the step": [
     "20261222T214753Z-kubuntu-kde-wayland-43bf",
     "2026-12-22T22:39:54Z"
-   ]
-  }
- },
- {
-  "recipe": "editor.next_mark",
-  "desktop": "nixos-hyprland-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "code": "tools/lab/surface_driver/recipes/editor.py@ada61162f9b6bfdd5985e3bbfc46d8176f196cf8",
-  "tests": {
-   "editor.key-next-mark": [
-    "Delete removes the mark the key selected"
-   ]
-  },
-  "files": {
-   "Delete removes the mark the key selected": "frames/editor.next_mark/02-after.png"
-  },
-  "run": "20261222T162206Z-nixos-hyprland-wayland-2458",
-  "by": "a second agent (Look A), 2026-12-22",
-  "at": "2026-12-22T22:42:07Z",
-  "tried": "nothing found: keys that select the wrong mark, that go one way only or don't go round at the ends (three marks, so next and previous differ), and a mark that only looks selected: Delete then removes the right one. The failure selects another mark before Delete. Which mark a key selects is put.gd's own answer; Delete is pressed once, after the last key.",
-  "shows": "Delete removes the mark that the keys [ and ] have selected. Which mark each press selects, also round the ends of three marks, is put.gd's own answer, and no failure was made for a single press.",
-  "pictures": false,
-  "sha256": {
-   "2d826251a72820b45ed5136cc9d98317366c105ed56aaea4a3c480fc80a6a283": [
-    "Delete removes the mark the key selected"
-   ]
-  },
-  "missedBy": {
-   "Delete removes the mark the key selected": [
-    "20261222T162206Z-nixos-hyprland-wayland-2458",
-    "2026-12-22T16:24:10Z"
    ]
   }
  },
@@ -37170,17 +36085,17 @@
    ]
   },
   "files": {
-   "the capture follows the person from there": "frames/scroll.handoff/02-saved.png",
+   "the capture follows the person from there": "receipt.json",
    "the page stands still after the mouse moved": "receipt.json"
   },
   "run": "20261222T205532Z-kubuntu-kde-wayland-8b54",
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T22:25:06Z",
   "tried": "nothing found: a page that goes on after the mouse moved although put.gd says paused, and a capture that gets none of the rows the person scrolls to afterwards. The tests noticed both. Where the page stands is measured on the page; how tall the capture has become is put.gd's own answer. Neither looks at the saved picture, so this signature says nothing about that.",
-  "shows": "When the mouse moves, the page stands still, and the capture then follows the person's own scrolling: the rows scrolled by hand are in the saved picture.",
+  "shows": "When the mouse moves, the page stands still, and the capture then grows with the person's own scrolling, by put.gd's own count. The saved picture isn't checked here.",
   "pictures": false,
   "sha256": {
-   "the capture follows the person from there": "1b763d5975f02a76dada8cced60df1c51634888f8b67391f3681fe82154ce5f5",
+   "the capture follows the person from there": "5375434a8c39ad24355d744476761a0a3319bc3aea79c12110e6fb86271d4a9f",
    "the page stands still after the mouse moved": "5375434a8c39ad24355d744476761a0a3319bc3aea79c12110e6fb86271d4a9f"
   },
   "missedBy": {
@@ -38118,6 +37033,1670 @@
    "the editor has the picture from the clipboard": [
     "20261222T214721Z-aurora-kde-wayland-55c7",
     "2026-12-22T22:02:03Z"
+   ]
+  }
+ },
+ {
+  "recipe": "tray.capture_then_edit",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/tray.py@85fd7ff9f124bfea0a1f635ddb17c9f2c89ec857",
+  "tests": {
+   "capture.all-then-edit": [
+    "the redaction is black in the picture in the saved copy"
+   ],
+   "marker": [
+    "the redaction is black in the picture in the saved copy"
+   ]
+  },
+  "files": {
+   "the redaction is black in the picture in the saved copy": "receipt.json"
+  },
+  "run": "20261222T175903Z-nixos-hyprland-wayland-035a",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T18:54:05Z",
+  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here.",
+  "shows": "The redaction drawn in the editor is black in the saved copy. The region, window and screen pictures, the blur, the picture on the server and the link on the clipboard are checked too, but no failure was tried for them.",
+  "sha256": {
+   "the redaction is black in the picture in the saved copy": "cd1277acb27439127425c36fdbf13e9e3c49d06301ecaa977399ae06fa0dde5a"
+  },
+  "missedBy": {
+   "the redaction is black in the picture in the saved copy": [
+    "20261222T175903Z-nixos-hyprland-wayland-035a",
+    "2026-12-22T18:33:57Z"
+   ]
+  },
+  "new": "The copy is saved under a new name after the redaction is drawn. The failure run saves the picture as it was before the redaction, and it is refused."
+ },
+ {
+  "recipe": "tray.capture_then_edit",
+  "desktop": "omarchy-hyprland-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray.py@5fdf2553981c39d9e3d4961eb59d989e31b9f1d2",
+  "tests": {
+   "capture.all-then-edit": [
+    "the redaction is black in the picture in the saved copy"
+   ],
+   "marker": [
+    "the redaction is black in the picture in the saved copy"
+   ]
+  },
+  "files": {
+   "the redaction is black in the picture in the saved copy": "receipt.json"
+  },
+  "run": "20261222T192608Z-omarchy-hyprland-wayland-2bae",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:35:22Z",
+  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here.",
+  "shows": "The redaction drawn in the editor is black in the saved copy. The region, window and screen pictures, the blur, the picture on the server and the link on the clipboard are checked too, but no failure was tried for them.",
+  "sha256": {
+   "the redaction is black in the picture in the saved copy": "806c8610df4f745c93c409f1b6968820e82e5d60a0885758d3aefb93f01be78b"
+  },
+  "missedBy": {
+   "the redaction is black in the picture in the saved copy": [
+    "20261222T192608Z-omarchy-hyprland-wayland-2bae",
+    "2026-12-22T20:23:08Z"
+   ]
+  },
+  "new": "The copy is saved under a new name after the redaction is drawn. The failure run saves the picture as it was before the redaction, and it is refused."
+ },
+ {
+  "recipe": "tray.capture_then_edit",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/tray.py@ca0ce3273d722987414f267a3917573852802a78",
+  "tests": {
+   "capture.all-then-edit": [
+    "the redaction is black in the picture in the saved copy"
+   ],
+   "marker": [
+    "the redaction is black in the picture in the saved copy"
+   ]
+  },
+  "files": {
+   "the redaction is black in the picture in the saved copy": "receipt.json"
+  },
+  "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T22:15:09Z",
+  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here.",
+  "shows": "The redaction drawn in the editor is black in the saved copy. The region, window and screen pictures, the blur, the picture on the server and the link on the clipboard are checked too, but no failure was tried for them.",
+  "sha256": {
+   "the redaction is black in the picture in the saved copy": "bfe0e1fd63e370c378bbbdd3e4d3d239e765679e36d37f4cd8f33b9fa3681a24"
+  },
+  "missedBy": {
+   "the redaction is black in the picture in the saved copy": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:13:04Z"
+   ]
+  },
+  "new": "The copy is saved under a new name after the redaction is drawn. The failure run saves the picture as it was before the redaction, and it is refused."
+ },
+ {
+  "recipe": "dialogs.mcp_file_dialogs_portal",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/dialogs.py@2acbd8dfaef959570cad46374e1ed691a06f905d",
+  "tests": {
+   "mcp.file-dialogs": [
+    "the agent's request closed the dialog",
+    "the agent's request opened the dialog",
+    "the chosen folder is saved"
+   ]
+  },
+  "files": {
+   "the agent's request opened the dialog": "found.json",
+   "the agent's request closed the dialog": "found.json",
+   "the chosen folder is saved": "found.json"
+  },
+  "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
+  "by": "Look D",
+  "at": "2026-12-22T22:56:50Z",
+  "tried": "nothing found: looking before the agent asked to open and to close the dialog, and keeping the old folder, were each missed. The pictures show the dialog open, and gone after the agent closed it. Only the main save folder is chosen",
+  "shows": "An agent's request opens the dialog for the save folder, another one closes it, and a folder chosen in the dialog is saved. Tried with the desktop's own dialog. Whether the dialog is open is put.gd's own answer.",
+  "pictures": false,
+  "sha256": {
+   "the agent's request opened the dialog": "42b5f51a4acc866715c23cad69be4fd64fa2c00fc6d46d3a3ca14ed2f40143ea",
+   "the agent's request closed the dialog": "42b5f51a4acc866715c23cad69be4fd64fa2c00fc6d46d3a3ca14ed2f40143ea",
+   "the chosen folder is saved": "42b5f51a4acc866715c23cad69be4fd64fa2c00fc6d46d3a3ca14ed2f40143ea"
+  },
+  "missedBy": {
+   "the agent's request opened the dialog": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:23:00Z"
+   ],
+   "the agent's request closed the dialog": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:23:00Z"
+   ],
+   "the chosen folder is saved": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:23:00Z"
+   ]
+  }
+ },
+ {
+  "recipe": "dialogs.review_save_copy_fallback",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/dialogs.py@2acbd8dfaef959570cad46374e1ed691a06f905d",
+  "tests": {
+   "dialog.review-save-copy": [
+    "the saved copy is the recording, every frame of it"
+   ]
+  },
+  "files": {
+   "the saved copy is the recording, every frame of it": "found.json"
+  },
+  "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
+  "by": "Look D",
+  "at": "2026-12-22T22:56:50Z",
+  "tried": "nothing found: a saved copy cut to two seconds was missed, and every frame of the right one was read. Only an MP4 in H.264 is saved, without edits, and the dialog is opened by a command, not by the button Save a copy",
+  "shows": "In the save dialog of the review window, the name that is typed gets the whole recording, every frame of it, here as an MP4. The dialog is opened by a command here: the button Save a copy is not pressed. The other formats are not tried.",
+  "pictures": false,
+  "sha256": {
+   "the saved copy is the recording, every frame of it": "3463b8ae1013554b5ce843564d9a170d4d694be29982563b3ef110241c6d4042"
+  },
+  "missedBy": {
+   "the saved copy is the recording, every frame of it": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:31:59Z"
+   ]
+  }
+ },
+ {
+  "recipe": "events.single_instance",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/events.py@2b93f84ba0157fdfcaa98e2e0696b267179a2ca7",
+  "tests": {
+   "event.single-instance": [
+    "only one put.gd runs",
+    "the put.gd that ran before goes on",
+    "the window opens"
+   ]
+  },
+  "files": {
+   "the window opens": "frames/events.single_instance/01-shown-1.png",
+   "only one put.gd runs": "found.json",
+   "the put.gd that ran before goes on": "found.json"
+  },
+  "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
+  "by": "Look D",
+  "at": "2026-12-22T22:56:50Z",
+  "tried": "nothing found: no second start, another process with put.gd's name and a put.gd that was replaced by a new one were each missed. The processes are counted by the check itself; that the put.gd is the same is told by the number that it gives itself at each start. The words session_running are not looked for",
+  "shows": "When put.gd runs without a window and is started a second time, its window opens. Afterwards only one put.gd runs, and it is the one from before. The second start is made by a command.",
+  "pictures": false,
+  "sha256": {
+   "the window opens": "39e00d494cc8f1c0339a515cb1e9d2dd8e10a315ef30e3d4d8cd3192659a7f7b",
+   "only one put.gd runs": "1b02d17fdf315a574cca85f3b42d8cc84e31ea04bf96e75831725d011fb572d0",
+   "the put.gd that ran before goes on": "1b02d17fdf315a574cca85f3b42d8cc84e31ea04bf96e75831725d011fb572d0"
+  },
+  "missedBy": {
+   "the window opens": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:42:40Z"
+   ],
+   "only one put.gd runs": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:42:40Z"
+   ],
+   "the put.gd that ran before goes on": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:42:40Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_effects.unlock_at_startup",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/settings_effects.py@0b7ce31be26107951a96af0361414df60024e17f",
+  "tests": {
+   "settings.unlock-at-startup": [
+    "after the start the saved login is unlocked by itself",
+    "after the start the saved login stays locked"
+   ]
+  },
+  "files": {
+   "after the start the saved login is unlocked by itself": "receipt.json",
+   "after the start the saved login stays locked": "receipt.json"
+  },
+  "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
+  "by": "Look D",
+  "at": "2026-12-22T22:56:51Z",
+  "tried": "nothing found: each time the setting was turned the other way, and both were missed. No picture shows whether the login is locked, so the receipt is kept. put.gd is started again by a command",
+  "shows": "With the setting on, the saved login works after a start and an upload goes through. With it off, the login stays locked. That an upload is refused then passed without a failure of its own.",
+  "pictures": false,
+  "sha256": {
+   "after the start the saved login is unlocked by itself": "cfc956da96716d708b12f98647294730d6a5f5de3b9914285c4e5afeb0f754e5",
+   "after the start the saved login stays locked": "cfc956da96716d708b12f98647294730d6a5f5de3b9914285c4e5afeb0f754e5"
+  },
+  "missedBy": {
+   "after the start the saved login is unlocked by itself": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:34:36Z"
+   ],
+   "after the start the saved login stays locked": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:34:36Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_effects.unlock_at_startup",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/settings_effects.py@0b7ce31be26107951a96af0361414df60024e17f",
+  "tests": {
+   "settings.unlock-at-startup": [
+    "after the start the saved login is unlocked by itself",
+    "after the start the saved login stays locked"
+   ]
+  },
+  "files": {
+   "after the start the saved login is unlocked by itself": "receipt.json",
+   "after the start the saved login stays locked": "receipt.json"
+  },
+  "run": "20261222T210421Z-ubuntu-gnome-wayland-0c40",
+  "by": "Look D",
+  "at": "2026-12-22T22:56:51Z",
+  "tried": "nothing found: each time the setting was turned the other way, and both were missed. No picture shows whether the login is locked, so the receipt is kept. put.gd is started again by a command",
+  "shows": "With the setting on, the saved login works after a start and an upload goes through. With it off, the login stays locked. That an upload is refused then passed without a failure of its own.",
+  "pictures": false,
+  "sha256": {
+   "after the start the saved login is unlocked by itself": "73bcf4e776536f79a974056f56721141884be728d88ac1ba21c9d9eb335587c0",
+   "after the start the saved login stays locked": "73bcf4e776536f79a974056f56721141884be728d88ac1ba21c9d9eb335587c0"
+  },
+  "missedBy": {
+   "after the start the saved login is unlocked by itself": [
+    "20261222T210421Z-ubuntu-gnome-wayland-0c40",
+    "2026-12-22T22:26:00Z"
+   ],
+   "after the start the saved login stays locked": [
+    "20261222T210421Z-ubuntu-gnome-wayland-0c40",
+    "2026-12-22T22:26:00Z"
+   ]
+  }
+ },
+ {
+  "recipe": "selectors.bar_stop",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/selectors.py@fd5bdba5e51983c51cbcc9c5c488f04f1988ea37",
+  "tests": {
+   "bar.stop": [
+    "a click on Stop ends the recording",
+    "put.gd leaves no window open",
+    "the bar is gone",
+    "the recording lacks the paused time and nothing else",
+    "the window underneath takes a click where the bar was"
+   ],
+   "marker": [
+    "the picture is new"
+   ]
+  },
+  "files": {
+   "a click on Stop ends the recording": "frames/selectors.bar_stop/03-a_click_on_Stop_ends_the_recording.png",
+   "the bar is gone": "frames/selectors.bar_stop/05-the_bar_is_gone.png",
+   "put.gd leaves no window open": "frames/selectors.bar_stop/08-put.gd_leaves_no_window_open.png",
+   "the recording lacks the paused time and nothing else": "receipt.json",
+   "the window underneath takes a click where the bar was": "receipt.json"
+  },
+  "run": "20261222T223044Z-ubuntu-gnome-wayland-be58",
+  "by": "Look D",
+  "at": "2026-12-22T22:56:51Z",
+  "tried": "nothing found: a recording that goes on after Stop, a clip that was never paused, an older clip, a bar that hangs, a bar that still holds back a click, and a window left open were each refused. No picture shows the paused time or the click, so the receipt is kept for those",
+  "sha256": {
+   "a click on Stop ends the recording": "cc3ae8e7503d35985f508e54ad3314d4364cc792fc028afbdda55c97cf6d8788",
+   "the bar is gone": "cc3ae8e7503d35985f508e54ad3314d4364cc792fc028afbdda55c97cf6d8788",
+   "put.gd leaves no window open": "4e5494a443d87b8e53df4624ceb0741b2555bb678b1e6a3fc8626d7b4e2cc7d7",
+   "the recording lacks the paused time and nothing else": "dd549eb291e73c9d0da8c90e8805e25169690febb003da910f45a8ef23189a6a",
+   "the window underneath takes a click where the bar was": "dd549eb291e73c9d0da8c90e8805e25169690febb003da910f45a8ef23189a6a"
+  },
+  "missedBy": {
+   "a click on Stop ends the recording": [
+    "20261222T223044Z-ubuntu-gnome-wayland-be58",
+    "2026-12-22T22:36:48Z"
+   ],
+   "the bar is gone": [
+    "20261222T223044Z-ubuntu-gnome-wayland-be58",
+    "2026-12-22T22:36:48Z"
+   ],
+   "put.gd leaves no window open": [
+    "20261222T223044Z-ubuntu-gnome-wayland-be58",
+    "2026-12-22T22:36:48Z"
+   ],
+   "the recording lacks the paused time and nothing else": [
+    "20261222T223044Z-ubuntu-gnome-wayland-be58",
+    "2026-12-22T22:36:48Z"
+   ],
+   "the window underneath takes a click where the bar was": [
+    "20261222T223044Z-ubuntu-gnome-wayland-be58",
+    "2026-12-22T22:36:48Z"
+   ]
+  }
+ },
+ {
+  "recipe": "selectors.region_editor",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/selectors.py@d5649355b3d8c8dfd6df3a65bfc3cf8c6379fc3c",
+  "tests": {
+   "region.to-editor": [
+    "the editor has that part of the screen as it was at that moment"
+   ],
+   "marker": [
+    "the editor has that part of the screen as it was at that moment"
+   ]
+  },
+  "files": {
+   "the editor has that part of the screen as it was at that moment": "receipt.json"
+  },
+  "run": "20261222T213202Z-ubuntu-gnome-wayland-1de0",
+  "by": "Look D",
+  "at": "2026-12-22T22:56:52Z",
+  "tried": "nothing found: an older picture of the same area and one with something drawn over it were each missed. The picture is saved from the editor by a command and compared with the screen point by point, and all of them match",
+  "shows": "When a capture for the editor is started, the editor gets exactly the marked part of the screen as it was then. That letting go of the mouse opens the editor was right too, but no failure broke that. The capture is started by a command.",
+  "new": "an older picture of the same area was refused",
+  "sha256": {
+   "the editor has that part of the screen as it was at that moment": "88d97c129306589c018c8f81a2c34aa241be08ce872014c6ad33409f02ba6ea0"
+  },
+  "missedBy": {
+   "the editor has that part of the screen as it was at that moment": [
+    "20261222T213202Z-ubuntu-gnome-wayland-1de0",
+    "2026-12-22T21:39:23Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_effects.package_save",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/settings_effects.py@0b7ce31be26107951a96af0361414df60024e17f",
+  "tests": {
+   "diagnostics.save": [
+    "Return saves another package",
+    "a click saves another package",
+    "the ZIP of Return holds exactly the files that the window listed",
+    "the ZIP of Return is on the disk and whole",
+    "the ZIP of a click holds exactly the files that the window listed",
+    "the ZIP of a click is on the disk and whole"
+   ]
+  },
+  "files": {
+   "a click saves another package": "frames/settings_effects.package_save/06-shown-6.png",
+   "Return saves another package": "frames/settings_effects.package_save/10-shown-10.png",
+   "the ZIP of a click is on the disk and whole": "found.json",
+   "the ZIP of a click holds exactly the files that the window listed": "found.json",
+   "the ZIP of Return is on the disk and whole": "found.json",
+   "the ZIP of Return holds exactly the files that the window listed": "found.json"
+  },
+  "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
+  "by": "Look D",
+  "at": "2026-12-22T22:57:21Z",
+  "tried": "nothing found: no click, no Return, a missing ZIP and a ZIP with one file more than listed were each missed. The list is the one that put.gd shows before it saves. Saving with an upload is not part of this",
+  "shows": "Save package, by click and with Return, puts a whole ZIP on the disk, with the files that put.gd listed before.",
+  "pictures": false,
+  "sha256": {
+   "a click saves another package": "a8d7dbe0e5d7c726b0681938fece83c341d3f16824b33181eb1e0c67cc0aaeec",
+   "Return saves another package": "9216de1ceb7cfebaa113c9cb72732475e663b85a38d0b21108e5dc92f05571f3",
+   "the ZIP of a click is on the disk and whole": "42eb2535119100b1c94c3f08002fc70347dab51004d10e321a1e9f61ad0ced57",
+   "the ZIP of a click holds exactly the files that the window listed": "42eb2535119100b1c94c3f08002fc70347dab51004d10e321a1e9f61ad0ced57",
+   "the ZIP of Return is on the disk and whole": "42eb2535119100b1c94c3f08002fc70347dab51004d10e321a1e9f61ad0ced57",
+   "the ZIP of Return holds exactly the files that the window listed": "42eb2535119100b1c94c3f08002fc70347dab51004d10e321a1e9f61ad0ced57"
+  },
+  "missedBy": {
+   "a click saves another package": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:39:02Z"
+   ],
+   "Return saves another package": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:39:02Z"
+   ],
+   "the ZIP of a click is on the disk and whole": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:39:02Z"
+   ],
+   "the ZIP of a click holds exactly the files that the window listed": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:39:02Z"
+   ],
+   "the ZIP of Return is on the disk and whole": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:39:02Z"
+   ],
+   "the ZIP of Return holds exactly the files that the window listed": [
+    "20261222T215502Z-mint-cinnamon-x11-23f7",
+    "2026-12-22T22:39:02Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_updates.update_privacy",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/settings_updates.py@1fb5b7022199fdab6eb08f01bcfd6636bec1f84d",
+  "tests": {
+   "settings.update-privacy": [
+    "the list of what is sent shows",
+    "the request carries only what the list says"
+   ]
+  },
+  "files": {
+   "the list of what is sent shows": "frames/settings_updates.update_privacy/01-shown-1.png",
+   "the request carries only what the list says": "found.json"
+  },
+  "run": "20261222T214753Z-kubuntu-kde-wayland-43bf",
+  "by": "a second agent (Updates), 2026-12-22",
+  "at": "2026-12-22T23:00:01Z",
+  "tried": "nothing found: a list that stays closed and a request with a query string and a cookie are each noticed; the headers' values aren't compared, except the app's name and the two no-cache ones",
+  "shows": "The list opens; the picture shows only the start of its first line. One request, from Check now, is looked at: no query string, no cookie, and no header beyond the list's and a few technical ones that the check allows, such as Host and Cache-Control.",
+  "pictures": false,
+  "sha256": {
+   "the list of what is sent shows": "b192c20aa0fde481f04e236ddf8fa2dc71b89a2252499af9c2f123c82a53ebad",
+   "the request carries only what the list says": "0a1b45e38e95e531597494a454c8422c606487b091872c224f2b973e437298f8"
+  },
+  "missedBy": {
+   "the list of what is sent shows": [
+    "20261222T214753Z-kubuntu-kde-wayland-43bf",
+    "2026-12-22T21:54:26Z"
+   ],
+   "the request carries only what the list says": [
+    "20261222T214753Z-kubuntu-kde-wayland-43bf",
+    "2026-12-22T21:54:26Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_updates.update_privacy",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/settings_updates.py@1fb5b7022199fdab6eb08f01bcfd6636bec1f84d",
+  "tests": {
+   "settings.update-privacy": [
+    "the list of what is sent shows",
+    "the request carries only what the list says"
+   ]
+  },
+  "files": {
+   "the list of what is sent shows": "frames/settings_updates.update_privacy/01-shown-1.png",
+   "the request carries only what the list says": "found.json"
+  },
+  "run": "20261222T191459Z-aurora-kde-wayland-267c",
+  "by": "a second agent (Updates), 2026-12-22",
+  "at": "2026-12-22T23:00:02Z",
+  "tried": "nothing found: a list that stays closed and a request with a query string and a cookie are each noticed; the headers' values aren't compared, except the app's name and the two no-cache ones",
+  "shows": "The list opens; the picture shows only the start of its first line. One request, from Check now, is looked at: no query string, no cookie, and no header beyond the list's and a few technical ones that the check allows, such as Host and Cache-Control.",
+  "pictures": false,
+  "sha256": {
+   "the list of what is sent shows": "0db0a6b8d7f91fffbf66767ad2a324720e2a949e262eff65c7cfff4bdb1128e8",
+   "the request carries only what the list says": "0a1b45e38e95e531597494a454c8422c606487b091872c224f2b973e437298f8"
+  },
+  "missedBy": {
+   "the list of what is sent shows": [
+    "20261222T191459Z-aurora-kde-wayland-267c",
+    "2026-12-22T19:16:54Z"
+   ],
+   "the request carries only what the list says": [
+    "20261222T191459Z-aurora-kde-wayland-267c",
+    "2026-12-22T19:16:54Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_updates.update_privacy",
+  "desktop": "omarchy-hyprland-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/settings_updates.py@1fb5b7022199fdab6eb08f01bcfd6636bec1f84d",
+  "tests": {
+   "settings.update-privacy": [
+    "the list of what is sent shows",
+    "the request carries only what the list says"
+   ]
+  },
+  "files": {
+   "the list of what is sent shows": "frames/settings_updates.update_privacy/01-shown-1.png",
+   "the request carries only what the list says": "found.json"
+  },
+  "run": "20261222T192608Z-omarchy-hyprland-wayland-2bae",
+  "by": "a second agent (Updates), 2026-12-22",
+  "at": "2026-12-22T23:00:03Z",
+  "tried": "nothing found: a list that stays closed and a request with a query string and a cookie are each noticed; the headers' values aren't compared, except the app's name and the two no-cache ones",
+  "shows": "The list opens and the picture shows all of it. One request, from Check now, is looked at: no query string, no cookie, and no header beyond the list's and a few technical ones that the check allows, such as Host and Cache-Control.",
+  "pictures": false,
+  "sha256": {
+   "the list of what is sent shows": "08e32a3975ac25c6d4baae05755d05481a2c4a195da0a0060be12289b2fc5841",
+   "the request carries only what the list says": "0a1b45e38e95e531597494a454c8422c606487b091872c224f2b973e437298f8"
+  },
+  "missedBy": {
+   "the list of what is sent shows": [
+    "20261222T192608Z-omarchy-hyprland-wayland-2bae",
+    "2026-12-22T19:39:37Z"
+   ],
+   "the request carries only what the list says": [
+    "20261222T192608Z-omarchy-hyprland-wayland-2bae",
+    "2026-12-22T19:39:37Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_updates.theme_and_updates",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/settings_updates.py@1fb5b7022199fdab6eb08f01bcfd6636bec1f84d",
+  "tests": {
+   "settings.theme": [
+    "every text in the dark window can be read",
+    "every text in the light window can be read",
+    "the desktop turns dark, and so does the window",
+    "the desktop turns light, and so does the window",
+    "the window is drawn dark",
+    "the window is drawn light"
+   ],
+   "settings.theme-updates": [
+    "every text in the dark window can be read",
+    "every text in the light window can be read",
+    "the desktop turns dark, and so does the window",
+    "the desktop turns light, and so does the window",
+    "the page says that the newest version is available",
+    "the window is drawn dark",
+    "the window is drawn light",
+    "with nothing newer the page says that put.gd is up to date"
+   ],
+   "settings.update-status": [
+    "the page says that the newest version is available",
+    "with nothing newer the page says that put.gd is up to date"
+   ]
+  },
+  "files": {
+   "the window is drawn light": "frames/settings_updates.theme_and_updates/01-shown-1.png",
+   "every text in the light window can be read": "found.json",
+   "the window is drawn dark": "frames/settings_updates.theme_and_updates/03-shown-3.png",
+   "every text in the dark window can be read": "found.json",
+   "the desktop turns dark, and so does the window": "frames/settings_updates.theme_and_updates/05-shown-5.png",
+   "the desktop turns light, and so does the window": "frames/settings_updates.theme_and_updates/07-shown-7.png",
+   "with nothing newer the page says that put.gd is up to date": "found.json",
+   "the page says that the newest version is available": "found.json"
+  },
+  "run": "20261222T220817Z-kubuntu-kde-wayland-b69e",
+  "by": "a second agent (Updates), 2026-12-22",
+  "at": "2026-12-22T23:04:00Z",
+  "tried": "nothing found: a theme that does nothing, a window that doesn't follow the desktop, an update server with a newer version, one without an answer and one with another version are each noticed, and each of the three names stands on failures of its own. Every text means seven texts from all parts of the page. That they can be read was never broken in put.gd: those twelve failures paint over the picture that was taken",
+  "shows": "The Settings window turns light and dark, and follows the desktop both ways. Seven texts on its General page can be read in both; only the test's picture was spoiled for that, not put.gd. Check now says up to date, or names the version a test server offers. The other update settings are not tried.",
+  "pictures": false,
+  "sha256": {
+   "the window is drawn light": "0e316e6ace73896a966cc8b102252ca479f9423b170c9d5656a03f008e4e6b60",
+   "every text in the light window can be read": "a9f559650d5b73f6dd9f11d50e2abc43ff9b7acc243ce8acdd9fcc8be0816359",
+   "the window is drawn dark": "f99c7304fb241ad8bc01e012bf0fa714a63c1422f435b63f32e5baf303d8f546",
+   "every text in the dark window can be read": "a9f559650d5b73f6dd9f11d50e2abc43ff9b7acc243ce8acdd9fcc8be0816359",
+   "the desktop turns dark, and so does the window": "8da59b395295ee980bd9980202be114880b05af4a96ff94f555cd4946d58cc51",
+   "the desktop turns light, and so does the window": "ee97c30c9b5ed20ba7b66b60bab1be13f52edced268cebd217c9296d08f09494",
+   "with nothing newer the page says that put.gd is up to date": "a9f559650d5b73f6dd9f11d50e2abc43ff9b7acc243ce8acdd9fcc8be0816359",
+   "the page says that the newest version is available": "a9f559650d5b73f6dd9f11d50e2abc43ff9b7acc243ce8acdd9fcc8be0816359"
+  },
+  "missedBy": {
+   "the window is drawn light": [
+    "20261222T220817Z-kubuntu-kde-wayland-b69e",
+    "2026-12-22T22:32:28Z"
+   ],
+   "every text in the light window can be read": [
+    "20261222T220817Z-kubuntu-kde-wayland-b69e",
+    "2026-12-22T22:32:28Z"
+   ],
+   "the window is drawn dark": [
+    "20261222T220817Z-kubuntu-kde-wayland-b69e",
+    "2026-12-22T22:32:28Z"
+   ],
+   "every text in the dark window can be read": [
+    "20261222T220817Z-kubuntu-kde-wayland-b69e",
+    "2026-12-22T22:32:28Z"
+   ],
+   "the desktop turns dark, and so does the window": [
+    "20261222T220817Z-kubuntu-kde-wayland-b69e",
+    "2026-12-22T22:32:28Z"
+   ],
+   "the desktop turns light, and so does the window": [
+    "20261222T220817Z-kubuntu-kde-wayland-b69e",
+    "2026-12-22T22:32:28Z"
+   ],
+   "with nothing newer the page says that put.gd is up to date": [
+    "20261222T220817Z-kubuntu-kde-wayland-b69e",
+    "2026-12-22T22:32:28Z"
+   ],
+   "the page says that the newest version is available": [
+    "20261222T220817Z-kubuntu-kde-wayland-b69e",
+    "2026-12-22T22:32:28Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_updates.theme_and_updates",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/settings_updates.py@1fb5b7022199fdab6eb08f01bcfd6636bec1f84d",
+  "tests": {
+   "settings.theme": [
+    "every text in the dark window can be read",
+    "every text in the light window can be read",
+    "the desktop turns dark, and so does the window",
+    "the desktop turns light, and so does the window",
+    "the window is drawn dark",
+    "the window is drawn light"
+   ],
+   "settings.theme-updates": [
+    "every text in the dark window can be read",
+    "every text in the light window can be read",
+    "the desktop turns dark, and so does the window",
+    "the desktop turns light, and so does the window",
+    "the page says that the newest version is available",
+    "the window is drawn dark",
+    "the window is drawn light",
+    "with nothing newer the page says that put.gd is up to date"
+   ],
+   "settings.update-status": [
+    "the page says that the newest version is available",
+    "with nothing newer the page says that put.gd is up to date"
+   ]
+  },
+  "files": {
+   "the window is drawn light": "frames/settings_updates.theme_and_updates/05-shown-5.png",
+   "every text in the light window can be read": "found.json",
+   "the window is drawn dark": "frames/settings_updates.theme_and_updates/09-shown-9.png",
+   "every text in the dark window can be read": "found.json",
+   "the desktop turns dark, and so does the window": "frames/settings_updates.theme_and_updates/13-shown-13.png",
+   "the desktop turns light, and so does the window": "frames/settings_updates.theme_and_updates/15-shown-15.png",
+   "with nothing newer the page says that put.gd is up to date": "found.json",
+   "the page says that the newest version is available": "found.json"
+  },
+  "run": "20261222T222555Z-mint-cinnamon-x11-ca83",
+  "by": "a second agent (Updates), 2026-12-22",
+  "at": "2026-12-22T23:04:00Z",
+  "tried": "nothing found: a theme that does nothing, a window that doesn't follow the desktop, an update server with a newer version, one without an answer and one with another version are each noticed, and each of the three names stands on failures of its own. Every text means seven texts from all parts of the page. That they can be read was never broken in put.gd: those twelve failures paint over the picture that was taken",
+  "shows": "The Settings window turns light and dark, and follows the desktop both ways. Seven texts on its General page can be read in both; only the test's picture was spoiled for that, not put.gd. Check now says up to date, or names the version a test server offers. The other update settings are not tried.",
+  "pictures": false,
+  "sha256": {
+   "the window is drawn light": "bfdd2246ad4e3bdf82630c6244de06819092d8abfa444eac84a6f1f6852fb317",
+   "every text in the light window can be read": "d5898b7ea46eb469dc2d6c35632e8f059cc5cb9099a693dfa342199148eff641",
+   "the window is drawn dark": "400061d30b628bf86c552360ab525668b8478d7bb8c76d4a75ad741cd50f9b3d",
+   "every text in the dark window can be read": "d5898b7ea46eb469dc2d6c35632e8f059cc5cb9099a693dfa342199148eff641",
+   "the desktop turns dark, and so does the window": "1eea6af01de40427401a2db65adf87e68b1d7c18385ea990353af36c349c8f0b",
+   "the desktop turns light, and so does the window": "e22dd39cfd21406d417911c213a5b4dcc7f156d2bbe20da4917168095f2ccd22",
+   "with nothing newer the page says that put.gd is up to date": "d5898b7ea46eb469dc2d6c35632e8f059cc5cb9099a693dfa342199148eff641",
+   "the page says that the newest version is available": "d5898b7ea46eb469dc2d6c35632e8f059cc5cb9099a693dfa342199148eff641"
+  },
+  "missedBy": {
+   "the window is drawn light": [
+    "20261222T222555Z-mint-cinnamon-x11-ca83",
+    "2026-12-22T22:34:00Z"
+   ],
+   "every text in the light window can be read": [
+    "20261222T222555Z-mint-cinnamon-x11-ca83",
+    "2026-12-22T22:34:00Z"
+   ],
+   "the window is drawn dark": [
+    "20261222T222555Z-mint-cinnamon-x11-ca83",
+    "2026-12-22T22:34:00Z"
+   ],
+   "every text in the dark window can be read": [
+    "20261222T222555Z-mint-cinnamon-x11-ca83",
+    "2026-12-22T22:34:00Z"
+   ],
+   "the desktop turns dark, and so does the window": [
+    "20261222T222555Z-mint-cinnamon-x11-ca83",
+    "2026-12-22T22:34:00Z"
+   ],
+   "the desktop turns light, and so does the window": [
+    "20261222T222555Z-mint-cinnamon-x11-ca83",
+    "2026-12-22T22:34:00Z"
+   ],
+   "with nothing newer the page says that put.gd is up to date": [
+    "20261222T222555Z-mint-cinnamon-x11-ca83",
+    "2026-12-22T22:34:00Z"
+   ],
+   "the page says that the newest version is available": [
+    "20261222T222555Z-mint-cinnamon-x11-ca83",
+    "2026-12-22T22:34:00Z"
+   ]
+  }
+ },
+ {
+  "recipe": "settings_updates.theme_and_updates",
+  "desktop": "ubuntu-gnome-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/settings_updates.py@1fb5b7022199fdab6eb08f01bcfd6636bec1f84d",
+  "tests": {
+   "settings.theme": [
+    "every text in the dark window can be read",
+    "every text in the light window can be read",
+    "the desktop turns dark, and so does the window",
+    "the desktop turns light, and so does the window",
+    "the window is drawn dark",
+    "the window is drawn light"
+   ],
+   "settings.theme-updates": [
+    "every text in the dark window can be read",
+    "every text in the light window can be read",
+    "the desktop turns dark, and so does the window",
+    "the desktop turns light, and so does the window",
+    "the page says that the newest version is available",
+    "the window is drawn dark",
+    "the window is drawn light",
+    "with nothing newer the page says that put.gd is up to date"
+   ],
+   "settings.update-status": [
+    "the page says that the newest version is available",
+    "with nothing newer the page says that put.gd is up to date"
+   ]
+  },
+  "files": {
+   "the window is drawn light": "frames/settings_updates.theme_and_updates/01-shown-1.png",
+   "every text in the light window can be read": "found.json",
+   "the window is drawn dark": "frames/settings_updates.theme_and_updates/03-shown-3.png",
+   "every text in the dark window can be read": "found.json",
+   "the desktop turns dark, and so does the window": "frames/settings_updates.theme_and_updates/05-shown-5.png",
+   "the desktop turns light, and so does the window": "frames/settings_updates.theme_and_updates/07-shown-7.png",
+   "with nothing newer the page says that put.gd is up to date": "found.json",
+   "the page says that the newest version is available": "found.json"
+  },
+  "run": "20261222T221958Z-ubuntu-gnome-wayland-746e",
+  "by": "a second agent (Updates), 2026-12-22",
+  "at": "2026-12-22T23:04:01Z",
+  "tried": "nothing found: a theme that does nothing, a window that doesn't follow the desktop, an update server with a newer version, one without an answer and one with another version are each noticed, and each of the three names stands on failures of its own. Every text means seven texts from all parts of the page. That they can be read was never broken in put.gd: those twelve failures paint over the picture that was taken",
+  "shows": "The Settings window turns light and dark, and follows the desktop both ways. Seven texts on its General page can be read in both; only the test's picture was spoiled for that, not put.gd. Check now says up to date, or names the version a test server offers. The other update settings are not tried.",
+  "pictures": false,
+  "sha256": {
+   "the window is drawn light": "cca0f420ed507d58b3134588f1fda387a6b855ed98adfaa1dc951aab4b2497e1",
+   "every text in the light window can be read": "f4d6a9e00810ad388202bad7d23cb5ebf8bfeb402bbd6daae3898851de31d307",
+   "the window is drawn dark": "bd74fb8b1bbfebb89242354bc73233c3d088d32a0dc0ebd675309fd75e317bd1",
+   "every text in the dark window can be read": "f4d6a9e00810ad388202bad7d23cb5ebf8bfeb402bbd6daae3898851de31d307",
+   "the desktop turns dark, and so does the window": "2a263d8149c76b68e3983a86421f5145a36085b223588f044a017b0d3fe66aaf",
+   "the desktop turns light, and so does the window": "9c2b78c23e58036d1fe02cb717774476136e5790fe07d8c77e4b597b1f47bd93",
+   "with nothing newer the page says that put.gd is up to date": "f4d6a9e00810ad388202bad7d23cb5ebf8bfeb402bbd6daae3898851de31d307",
+   "the page says that the newest version is available": "f4d6a9e00810ad388202bad7d23cb5ebf8bfeb402bbd6daae3898851de31d307"
+  },
+  "missedBy": {
+   "the window is drawn light": [
+    "20261222T221958Z-ubuntu-gnome-wayland-746e",
+    "2026-12-22T22:30:38Z"
+   ],
+   "every text in the light window can be read": [
+    "20261222T221958Z-ubuntu-gnome-wayland-746e",
+    "2026-12-22T22:30:38Z"
+   ],
+   "the window is drawn dark": [
+    "20261222T221958Z-ubuntu-gnome-wayland-746e",
+    "2026-12-22T22:30:38Z"
+   ],
+   "every text in the dark window can be read": [
+    "20261222T221958Z-ubuntu-gnome-wayland-746e",
+    "2026-12-22T22:30:38Z"
+   ],
+   "the desktop turns dark, and so does the window": [
+    "20261222T221958Z-ubuntu-gnome-wayland-746e",
+    "2026-12-22T22:30:38Z"
+   ],
+   "the desktop turns light, and so does the window": [
+    "20261222T221958Z-ubuntu-gnome-wayland-746e",
+    "2026-12-22T22:30:38Z"
+   ],
+   "with nothing newer the page says that put.gd is up to date": [
+    "20261222T221958Z-ubuntu-gnome-wayland-746e",
+    "2026-12-22T22:30:38Z"
+   ],
+   "the page says that the newest version is available": [
+    "20261222T221958Z-ubuntu-gnome-wayland-746e",
+    "2026-12-22T22:30:38Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.keyboard_help",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/editor.py@b877cc3ac9d0f3704d9b998f858a1af7cd926a72",
+  "tests": {
+   "editor.keyboard-help": [
+    "the list of keys is on the screen"
+   ]
+  },
+  "files": {
+   "the list of keys is on the screen": "receipt.json"
+  },
+  "run": "20261222T210350Z-aurora-kde-wayland-06af",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T21:19:07Z",
+  "tried": "nothing found: a list that isn't there after the click on Keyboard help. The failure closes the list again before the check looks for its first line, the way a screen reader does, and that is missed. The pass's picture shows the open list with the shortcuts, but the failure's picture of the same name was taken before the list was closed and is the same, so the receipt is kept: this test passed there and was missed in the failure. That a second click closes the list is put.gd's own answer.",
+  "shows": "Keyboard help in the editor opens the list of shortcuts in the side panel. Only its first line, Cycle marks, is looked for; whether each shortcut in the list works isn't tried here. That a second click closes the list was checked too, but no failure was tried for that.",
+  "pictures": false,
+  "sha256": {
+   "3cfb2648696e9bc2d1e9ca0389bbb68ed2393cd5e0aeb3dcd7792ef0c99abde1": [
+    "the list of keys is on the screen"
+   ]
+  },
+  "missedBy": {
+   "the list of keys is on the screen": [
+    "20261222T210350Z-aurora-kde-wayland-06af",
+    "2026-12-22T21:16:00Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.keyboard_help",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/editor.py@b877cc3ac9d0f3704d9b998f858a1af7cd926a72",
+  "tests": {
+   "editor.keyboard-help": [
+    "the list of keys is on the screen"
+   ]
+  },
+  "files": {
+   "the list of keys is on the screen": "receipt.json"
+  },
+  "run": "20261222T214753Z-kubuntu-kde-wayland-43bf",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T21:56:15Z",
+  "tried": "nothing found: a list that isn't there after the click on Keyboard help. The failure closes the list again before the check looks for its first line, the way a screen reader does, and that is missed. The pass's picture shows the open list with the shortcuts, but the failure's picture of the same name was taken before the list was closed and is the same, so the receipt is kept: this test passed there and was missed in the failure. That a second click closes the list is put.gd's own answer.",
+  "shows": "Keyboard help in the editor opens the list of shortcuts in the side panel. Only its first line, Cycle marks, is looked for; whether each shortcut in the list works isn't tried here. That a second click closes the list was checked too, but no failure was tried for that.",
+  "pictures": false,
+  "sha256": {
+   "85065ebfe5b3fbcdf2a224467e7296ef3c5510b142a51cc697e1fb8a409e3912": [
+    "the list of keys is on the screen"
+   ]
+  },
+  "missedBy": {
+   "the list of keys is on the screen": [
+    "20261222T214753Z-kubuntu-kde-wayland-43bf",
+    "2026-12-22T21:51:31Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.next_mark",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/editor.py@b877cc3ac9d0f3704d9b998f858a1af7cd926a72",
+  "tests": {
+   "editor.key-next-mark": [
+    "Delete removes the mark the key selected"
+   ]
+  },
+  "files": {
+   "Delete removes the mark the key selected": "frames/editor.next_mark/02-after.png"
+  },
+  "run": "20261222T214753Z-kubuntu-kde-wayland-43bf",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T22:41:17Z",
+  "tried": "nothing found: keys that select the wrong mark, that go one way only or don't go round at the ends (three marks, so next and previous differ), and a mark that only looks selected: Delete then removes the right one. The failure selects another mark before Delete. Which mark a key selects is put.gd's own answer; Delete is pressed once, after the last key.",
+  "shows": "Delete removes the mark that the keys [ and ] have selected. Which mark each press selects, also round the ends of three marks, is put.gd's own answer, and no failure was made for a single press.",
+  "pictures": false,
+  "sha256": {
+   "9f6f3c2817ff48689edbd8df38bf48a5685d5b3505dcfe223a7a83105efa2d5c": [
+    "Delete removes the mark the key selected"
+   ]
+  },
+  "missedBy": {
+   "Delete removes the mark the key selected": [
+    "20261222T214753Z-kubuntu-kde-wayland-43bf",
+    "2026-12-22T22:36:09Z"
+   ]
+  }
+ },
+ {
+  "recipe": "editor.next_mark",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/editor.py@ada61162f9b6bfdd5985e3bbfc46d8176f196cf8",
+  "tests": {
+   "editor.key-next-mark": [
+    "Delete removes the mark the key selected"
+   ]
+  },
+  "files": {
+   "Delete removes the mark the key selected": "frames/editor.next_mark/02-after.png"
+  },
+  "run": "20261222T162206Z-nixos-hyprland-wayland-2458",
+  "by": "a second agent (Look A), 2026-12-22",
+  "at": "2026-12-22T22:42:07Z",
+  "tried": "nothing found: keys that select the wrong mark, that go one way only or don't go round at the ends (three marks, so next and previous differ), and a mark that only looks selected: Delete then removes the right one. The failure selects another mark before Delete. Which mark a key selects is put.gd's own answer; Delete is pressed once, after the last key.",
+  "shows": "Delete removes the mark that the keys [ and ] have selected. Which mark each press selects, also round the ends of three marks, is put.gd's own answer, and no failure was made for a single press.",
+  "pictures": false,
+  "sha256": {
+   "2d826251a72820b45ed5136cc9d98317366c105ed56aaea4a3c480fc80a6a283": [
+    "Delete removes the mark the key selected"
+   ]
+  },
+  "missedBy": {
+   "Delete removes the mark the key selected": [
+    "20261222T162206Z-nixos-hyprland-wayland-2458",
+    "2026-12-22T16:24:10Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.show_secret",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@5a58924ae4c63f6880e5020f3467915a5f3b044e",
+  "tests": {
+   "destinations.show-secret": [
+    "after Hide the field is covered again",
+    "after Show the field shows the saved secret"
+   ]
+  },
+  "files": {
+   "after Hide the field is covered again": "found.json",
+   "after Show the field shows the saved secret": "found.json"
+  },
+  "run": "20261222T175903Z-nixos-hyprland-wayland-035a",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: looking before Show and before Hide is pressed. The tests noticed each. What the field shows is read from what put.gd tells screen readers, not from the screen.",
+  "shows": "Show puts the saved secret access key into its field, and Hide covers it again. The other fields are not looked at.",
+  "pictures": false,
+  "sha256": {
+   "52f95741cb08be0fe27f19efd36e79c3fa1d1058884205c6b7d5937f3c4ffc5b": [
+    "after Hide the field is covered again",
+    "after Show the field shows the saved secret"
+   ]
+  },
+  "missedBy": {
+   "after Hide the field is covered again": [
+    "20261222T175903Z-nixos-hyprland-wayland-035a",
+    "2026-12-22T18:12:17Z"
+   ],
+   "after Show the field shows the saved secret": [
+    "20261222T175903Z-nixos-hyprland-wayland-035a",
+    "2026-12-22T18:12:17Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.show_secret",
+  "desktop": "debian-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@5a58924ae4c63f6880e5020f3467915a5f3b044e",
+  "tests": {
+   "destinations.show-secret": [
+    "after Hide the field is covered again",
+    "after Show the field shows the saved secret"
+   ]
+  },
+  "files": {
+   "after Hide the field is covered again": "found.json",
+   "after Show the field shows the saved secret": "found.json"
+  },
+  "run": "20261222T180337Z-debian-kde-wayland-611d",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: looking before Show and before Hide is pressed. The tests noticed each. What the field shows is read from what put.gd tells screen readers, not from the screen.",
+  "shows": "Show puts the saved secret access key into its field, and Hide covers it again. The other fields are not looked at.",
+  "pictures": false,
+  "sha256": {
+   "52f95741cb08be0fe27f19efd36e79c3fa1d1058884205c6b7d5937f3c4ffc5b": [
+    "after Hide the field is covered again",
+    "after Show the field shows the saved secret"
+   ]
+  },
+  "missedBy": {
+   "after Hide the field is covered again": [
+    "20261222T180337Z-debian-kde-wayland-611d",
+    "2026-12-22T18:06:57Z"
+   ],
+   "after Show the field shows the saved secret": [
+    "20261222T180337Z-debian-kde-wayland-611d",
+    "2026-12-22T18:06:57Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.cli_credentials_refused",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@5a58924ae4c63f6880e5020f3467915a5f3b044e",
+  "tests": {
+   "cli.credentials-refused": [
+    "putgd-cli itself refuses to show a stored key",
+    "putgd-cli itself refuses to store access keys",
+    "putgd-cli itself refuses to store the word that protects links",
+    "the refused commands change no destination"
+   ]
+  },
+  "files": {
+   "putgd-cli itself refuses to show a stored key": "found.json",
+   "putgd-cli itself refuses to store access keys": "found.json",
+   "putgd-cli itself refuses to store the word that protects links": "found.json",
+   "the refused commands change no destination": "found.json"
+  },
+  "run": "20261222T175903Z-nixos-hyprland-wayland-035a",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: each command sent to put.gd past putgd-cli, which then refuses it for another reason, and a destination that was added. The tests noticed each. The commands are sent empty, with no real key in them.",
+  "shows": "putgd-cli itself refuses to store access keys, to store the word that protects links and to show a stored key, and the destinations stay as they were.",
+  "pictures": false,
+  "sha256": {
+   "3b41bc4a0d7f6e497af0f6daaf5a72262d04c82e7ab94f8e046006f66505d9f5": [
+    "putgd-cli itself refuses to show a stored key",
+    "putgd-cli itself refuses to store access keys",
+    "putgd-cli itself refuses to store the word that protects links",
+    "the refused commands change no destination"
+   ]
+  },
+  "missedBy": {
+   "putgd-cli itself refuses to show a stored key": [
+    "20261222T175903Z-nixos-hyprland-wayland-035a",
+    "2026-12-22T18:07:00Z"
+   ],
+   "putgd-cli itself refuses to store access keys": [
+    "20261222T175903Z-nixos-hyprland-wayland-035a",
+    "2026-12-22T18:07:00Z"
+   ],
+   "putgd-cli itself refuses to store the word that protects links": [
+    "20261222T175903Z-nixos-hyprland-wayland-035a",
+    "2026-12-22T18:07:00Z"
+   ],
+   "the refused commands change no destination": [
+    "20261222T175903Z-nixos-hyprland-wayland-035a",
+    "2026-12-22T18:07:00Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations_effects.acl",
+  "desktop": "omarchy-hyprland-wayland",
+  "package": "appimage",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@ea04dec0e072995532a8f6f564a4cd7eb2677e5a",
+  "tests": {
+   "destinations.s3-acl": [
+    "the upload asks for no access of its own",
+    "the upload asks for public-read"
+   ]
+  },
+  "files": {
+   "the upload asks for no access of its own": "found.json",
+   "the upload asks for public-read": "found.json"
+  },
+  "run": "20261222T161340Z-omarchy-hyprland-wayland-25c3",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: each choice with the other one's setting behind it, so that the upload asks for public read where the bucket's policy was chosen, and the other way round. The test reads the upload that arrives at the server and noticed both. The server is the lab's own; whether a real storage service then lets strangers open the file is not part of this.",
+  "shows": "With each of the two choices an upload reaches the lab's own server with, or without, the request for public read. Whether a real storage service then lets strangers open the file is not tried.",
+  "pictures": false,
+  "sha256": {
+   "a276bfe112c7b4255335af49c46bea4890679ecea0b5bb44af09c85315ea785f": [
+    "the upload asks for no access of its own",
+    "the upload asks for public-read"
+   ]
+  },
+  "missedBy": {
+   "the upload asks for no access of its own": [
+    "20261222T161340Z-omarchy-hyprland-wayland-25c3",
+    "2026-12-22T16:16:43Z"
+   ],
+   "the upload asks for public-read": [
+    "20261222T161340Z-omarchy-hyprland-wayland-25c3",
+    "2026-12-22T16:16:43Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.show_secret",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@ec6eb9000fa814d15505c4b1e52b95dee0d2ddc6",
+  "tests": {
+   "destinations.show-secret": [
+    "after Hide the field is covered again",
+    "after Show the field shows the saved secret"
+   ]
+  },
+  "files": {
+   "after Show the field shows the saved secret": "found.json"
+  },
+  "run": "20261222T164625Z-kubuntu-kde-wayland-8ab0",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: looking before Show and before Hide is pressed. The tests noticed each. What the field shows is read from what put.gd tells screen readers, not from the screen.",
+  "shows": "Show puts the saved secret access key into its field, and Hide covers it again. The other fields are not looked at.",
+  "pictures": false,
+  "sha256": {
+   "52f95741cb08be0fe27f19efd36e79c3fa1d1058884205c6b7d5937f3c4ffc5b": [
+    "after Show the field shows the saved secret"
+   ]
+  },
+  "missedBy": {
+   "after Show the field shows the saved secret": [
+    "20261222T164625Z-kubuntu-kde-wayland-8ab0",
+    "2026-12-22T18:01:22Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.unlock_credentials",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@7bc89642ba6e508f7fbcc5e888db43b00955c963",
+  "tests": {
+   "destinations.unlock-credentials": [
+    "after Unlock an upload works with the saved keys"
+   ]
+  },
+  "files": {
+   "after Unlock an upload works with the saved keys": "found.json"
+  },
+  "run": "20261222T183305Z-kubuntu-kde-wayland-3c79",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: looking before Unlock is pressed. The test noticed it: the upload failed and the server didn't get the right keys. The lab's own server judges the keys, and the keyring is the lab's own.",
+  "shows": "After Unlock an uploaded file reaches the lab's own server with the saved keys; before it the upload fails. The keyring here is the lab's own, not the desktop's.",
+  "pictures": false,
+  "sha256": {
+   "a3e654ae4a88bdc162fd7f2b3434568f47e6774c18a092289b4218a16e929067": [
+    "after Unlock an upload works with the saved keys"
+   ]
+  },
+  "missedBy": {
+   "after Unlock an upload works with the saved keys": [
+    "20261222T183305Z-kubuntu-kde-wayland-3c79",
+    "2026-12-22T18:44:10Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.credential_mode",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@7bc89642ba6e508f7fbcc5e888db43b00955c963",
+  "tests": {
+   "destinations.credential-mode": [
+    "after a restart the keys for this session are gone",
+    "after a restart the keys from the keychain work"
+   ]
+  },
+  "files": {
+   "after a restart the keys for this session are gone": "found.json",
+   "after a restart the keys from the keychain work": "found.json"
+  },
+  "run": "20261222T183305Z-kubuntu-kde-wayland-3c79",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: each choice with the other one's setting behind it: after the restart the saved keys were gone, or the keys for the session were still there. The tests noticed each. The lab's own server judges the keys. Whether the keys of a session are left anywhere on the disk is not looked at.",
+  "shows": "After a restart the keys in the keyring work again with System keychain, and with This session only the typed keys are gone. The check puts the keyring's entry there itself: Save to keychain is not pressed. The unlock is asked for by a command.",
+  "pictures": false,
+  "sha256": {
+   "e93d838dd4c42a9a953f55b6a7baca04507d4a5aaf56e0c3977d4dc06106a789": [
+    "after a restart the keys for this session are gone",
+    "after a restart the keys from the keychain work"
+   ]
+  },
+  "missedBy": {
+   "after a restart the keys for this session are gone": [
+    "20261222T183305Z-kubuntu-kde-wayland-3c79",
+    "2026-12-22T18:53:30Z"
+   ],
+   "after a restart the keys from the keychain work": [
+    "20261222T183305Z-kubuntu-kde-wayland-3c79",
+    "2026-12-22T18:53:30Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.credential_mode",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@7bc89642ba6e508f7fbcc5e888db43b00955c963",
+  "tests": {
+   "destinations.credential-mode": [
+    "after a restart the keys for this session are gone",
+    "after a restart the keys from the keychain work"
+   ]
+  },
+  "files": {
+   "after a restart the keys for this session are gone": "found.json",
+   "after a restart the keys from the keychain work": "found.json"
+  },
+  "run": "20261222T183905Z-nixos-hyprland-wayland-bb5c",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: each choice with the other one's setting behind it: after the restart the saved keys were gone, or the keys for the session were still there. The tests noticed each. The lab's own server judges the keys. Whether the keys of a session are left anywhere on the disk is not looked at.",
+  "shows": "After a restart the keys in the keyring work again with System keychain, and with This session only the typed keys are gone. The check puts the keyring's entry there itself: Save to keychain is not pressed. The unlock is asked for by a command.",
+  "pictures": false,
+  "sha256": {
+   "e93d838dd4c42a9a953f55b6a7baca04507d4a5aaf56e0c3977d4dc06106a789": [
+    "after a restart the keys for this session are gone",
+    "after a restart the keys from the keychain work"
+   ]
+  },
+  "missedBy": {
+   "after a restart the keys for this session are gone": [
+    "20261222T183905Z-nixos-hyprland-wayland-bb5c",
+    "2026-12-22T19:03:54Z"
+   ],
+   "after a restart the keys from the keychain work": [
+    "20261222T183905Z-nixos-hyprland-wayland-bb5c",
+    "2026-12-22T19:03:54Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations_effects.typed_keys",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@717e6d215ae2bd357270a803893e38b5dcb4f004",
+  "tests": {
+   "destinations.credential-fields": [
+    "the server gets the typed access key ID, secret and session token",
+    "with the keys only typed, an upload is refused"
+   ],
+   "destinations.store-credentials": [
+    "with the stored keys an upload works"
+   ]
+  },
+  "files": {
+   "the server gets the typed access key ID, secret and session token": "found.json",
+   "with the keys only typed, an upload is refused": "found.json",
+   "with the stored keys an upload works": "found.json"
+  },
+  "run": "20261222T185856Z-kubuntu-kde-wayland-13f0",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: keys that count before the button is pressed, swapped keys, and keys that put.gd lost with a restart. The tests noticed each. The lab's own server judges the keys and refuses all others.",
+  "shows": "Typed keys count only after Use for this session: before that an upload is refused, after it the server gets exactly the typed access key ID, secret and session token, and the upload has a link. Only keys for one session are tried, not the keychain.",
+  "pictures": false,
+  "sha256": {
+   "4f7fea1f04c7d969859a8145bb38e0b25896efaa9e21f81082eefaa3eef02bc7": [
+    "the server gets the typed access key ID, secret and session token",
+    "with the keys only typed, an upload is refused",
+    "with the stored keys an upload works"
+   ]
+  },
+  "missedBy": {
+   "the server gets the typed access key ID, secret and session token": [
+    "20261222T185856Z-kubuntu-kde-wayland-13f0",
+    "2026-12-22T19:15:50Z"
+   ],
+   "with the keys only typed, an upload is refused": [
+    "20261222T185856Z-kubuntu-kde-wayland-13f0",
+    "2026-12-22T19:15:50Z"
+   ],
+   "with the stored keys an upload works": [
+    "20261222T185856Z-kubuntu-kde-wayland-13f0",
+    "2026-12-22T19:15:50Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.unlock_credentials",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
+  "tests": {
+   "destinations.unlock-credentials": [
+    "after Unlock an upload works with the saved keys"
+   ]
+  },
+  "files": {
+   "after Unlock an upload works with the saved keys": "found.json"
+  },
+  "run": "20261222T194105Z-kubuntu-kde-wayland-5473",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: looking before Unlock is pressed. The test noticed it: the upload failed and the server didn't get the right keys. The lab's own server judges the keys, and the keyring is the lab's own.",
+  "shows": "After Unlock an uploaded file reaches the lab's own server with the saved keys; before it the upload fails. The keyring here is the lab's own, not the desktop's.",
+  "pictures": false,
+  "sha256": {
+   "a3e654ae4a88bdc162fd7f2b3434568f47e6774c18a092289b4218a16e929067": [
+    "after Unlock an upload works with the saved keys"
+   ]
+  },
+  "missedBy": {
+   "after Unlock an upload works with the saved keys": [
+    "20261222T194105Z-kubuntu-kde-wayland-5473",
+    "2026-12-22T19:51:44Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.unlock_credentials",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
+  "tests": {
+   "destinations.unlock-credentials": [
+    "after Unlock an upload works with the saved keys"
+   ]
+  },
+  "files": {
+   "after Unlock an upload works with the saved keys": "found.json"
+  },
+  "run": "20261222T193711Z-nixos-hyprland-wayland-b6e4",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: looking before Unlock is pressed. The test noticed it: the upload failed and the server didn't get the right keys. The lab's own server judges the keys, and the keyring is the lab's own.",
+  "shows": "After Unlock an uploaded file reaches the lab's own server with the saved keys; before it the upload fails. The keyring here is the lab's own, not the desktop's.",
+  "pictures": false,
+  "sha256": {
+   "a3e654ae4a88bdc162fd7f2b3434568f47e6774c18a092289b4218a16e929067": [
+    "after Unlock an upload works with the saved keys"
+   ]
+  },
+  "missedBy": {
+   "after Unlock an upload works with the saved keys": [
+    "20261222T193711Z-nixos-hyprland-wayland-b6e4",
+    "2026-12-22T19:49:30Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations_effects.typed_keys",
+  "desktop": "nixos-hyprland-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@ec131dda061d6762b4c10d9fc8519e73f800aec9",
+  "tests": {
+   "destinations.credential-fields": [
+    "the server gets the typed access key ID, secret and session token",
+    "with the keys only typed, an upload is refused"
+   ],
+   "destinations.store-credentials": [
+    "with the stored keys an upload works"
+   ]
+  },
+  "files": {
+   "the server gets the typed access key ID, secret and session token": "found.json",
+   "with the keys only typed, an upload is refused": "found.json",
+   "with the stored keys an upload works": "found.json"
+  },
+  "run": "20261222T191825Z-nixos-hyprland-wayland-b929",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:37:08Z",
+  "tried": "nothing found: keys that count before the button is pressed, swapped keys, and keys that put.gd lost with a restart. The tests noticed each. The lab's own server judges the keys and refuses all others.",
+  "shows": "Typed keys count only after Use for this session: before that an upload is refused, after it the server gets exactly the typed access key ID, secret and session token, and the upload has a link. Only keys for one session are tried, not the keychain.",
+  "pictures": false,
+  "sha256": {
+   "4f7fea1f04c7d969859a8145bb38e0b25896efaa9e21f81082eefaa3eef02bc7": [
+    "the server gets the typed access key ID, secret and session token",
+    "with the keys only typed, an upload is refused",
+    "with the stored keys an upload works"
+   ]
+  },
+  "missedBy": {
+   "the server gets the typed access key ID, secret and session token": [
+    "20261222T191825Z-nixos-hyprland-wayland-b929",
+    "2026-12-22T19:33:06Z"
+   ],
+   "with the keys only typed, an upload is refused": [
+    "20261222T191825Z-nixos-hyprland-wayland-b929",
+    "2026-12-22T19:33:06Z"
+   ],
+   "with the stored keys an upload works": [
+    "20261222T191825Z-nixos-hyprland-wayland-b929",
+    "2026-12-22T19:33:06Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations_effects.acl",
+  "desktop": "kubuntu-kde-wayland",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/destinations_effects.py@ec131dda061d6762b4c10d9fc8519e73f800aec9",
+  "tests": {
+   "destinations.s3-acl": [
+    "the upload asks for no access of its own",
+    "the upload asks for public-read"
+   ]
+  },
+  "files": {
+   "the upload asks for no access of its own": "found.json",
+   "the upload asks for public-read": "found.json"
+  },
+  "run": "20261222T194708Z-kubuntu-kde-wayland-3d8f",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:59:13Z",
+  "tried": "nothing found: each choice with the other one's setting behind it, so that the upload asks for public read where the bucket's policy was chosen, and the other way round. The test reads the upload that arrives at the server and noticed both. The server is the lab's own; whether a real storage service then lets strangers open the file is not part of this.",
+  "shows": "With each of the two choices an upload reaches the lab's own server with, or without, the request for public read. Whether a real storage service then lets strangers open the file is not tried.",
+  "pictures": false,
+  "sha256": {
+   "a276bfe112c7b4255335af49c46bea4890679ecea0b5bb44af09c85315ea785f": [
+    "the upload asks for no access of its own",
+    "the upload asks for public-read"
+   ]
+  },
+  "missedBy": {
+   "the upload asks for no access of its own": [
+    "20261222T194708Z-kubuntu-kde-wayland-3d8f",
+    "2026-12-22T20:36:46Z"
+   ],
+   "the upload asks for public-read": [
+    "20261222T194708Z-kubuntu-kde-wayland-3d8f",
+    "2026-12-22T20:36:46Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.cli_credentials_refused",
+  "desktop": "mint-cinnamon-x11",
+  "package": "deb",
+  "placement": "guest",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
+  "tests": {
+   "cli.credentials-refused": [
+    "putgd-cli itself refuses to show a stored key",
+    "putgd-cli itself refuses to store access keys",
+    "putgd-cli itself refuses to store the word that protects links",
+    "the refused commands change no destination"
+   ]
+  },
+  "files": {
+   "putgd-cli itself refuses to show a stored key": "found.json",
+   "putgd-cli itself refuses to store access keys": "found.json",
+   "putgd-cli itself refuses to store the word that protects links": "found.json",
+   "the refused commands change no destination": "found.json"
+  },
+  "run": "20261222T203503Z-mint-cinnamon-x11-32d5",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T20:59:13Z",
+  "tried": "nothing found: each command sent to put.gd past putgd-cli, which then refuses it for another reason, and a destination that was added. The tests noticed each. The commands are sent empty, with no real key in them.",
+  "shows": "putgd-cli itself refuses to store access keys, to store the word that protects links and to show a stored key, and the destinations stay as they were.",
+  "pictures": false,
+  "sha256": {
+   "3b41bc4a0d7f6e497af0f6daaf5a72262d04c82e7ab94f8e046006f66505d9f5": [
+    "putgd-cli itself refuses to show a stored key",
+    "putgd-cli itself refuses to store access keys",
+    "putgd-cli itself refuses to store the word that protects links",
+    "the refused commands change no destination"
+   ]
+  },
+  "missedBy": {
+   "putgd-cli itself refuses to show a stored key": [
+    "20261222T203503Z-mint-cinnamon-x11-32d5",
+    "2026-12-22T20:51:08Z"
+   ],
+   "putgd-cli itself refuses to store access keys": [
+    "20261222T203503Z-mint-cinnamon-x11-32d5",
+    "2026-12-22T20:51:08Z"
+   ],
+   "putgd-cli itself refuses to store the word that protects links": [
+    "20261222T203503Z-mint-cinnamon-x11-32d5",
+    "2026-12-22T20:51:08Z"
+   ],
+   "the refused commands change no destination": [
+    "20261222T203503Z-mint-cinnamon-x11-32d5",
+    "2026-12-22T20:51:08Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.unlock_credentials",
+  "desktop": "debian-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
+  "tests": {
+   "destinations.unlock-credentials": [
+    "after Unlock an upload works with the saved keys"
+   ]
+  },
+  "files": {
+   "after Unlock an upload works with the saved keys": "found.json"
+  },
+  "run": "20261222T205040Z-debian-kde-wayland-1384",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T21:15:06Z",
+  "tried": "nothing found: looking before Unlock is pressed. The test noticed it: the upload failed and the server didn't get the right keys. The lab's own server judges the keys, and the keyring is the lab's own.",
+  "shows": "After Unlock an uploaded file reaches the lab's own server with the saved keys; before it the upload fails. The keyring here is the lab's own, not the desktop's.",
+  "pictures": false,
+  "sha256": {
+   "a3e654ae4a88bdc162fd7f2b3434568f47e6774c18a092289b4218a16e929067": [
+    "after Unlock an upload works with the saved keys"
+   ]
+  },
+  "missedBy": {
+   "after Unlock an upload works with the saved keys": [
+    "20261222T205040Z-debian-kde-wayland-1384",
+    "2026-12-22T21:08:29Z"
+   ]
+  }
+ },
+ {
+  "recipe": "destinations.credential_mode",
+  "desktop": "debian-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/destinations.py@f76b42563e1882e5acd30d52144e00e46c95ff81",
+  "tests": {
+   "destinations.credential-mode": [
+    "after a restart the keys for this session are gone",
+    "after a restart the keys from the keychain work"
+   ]
+  },
+  "files": {
+   "after a restart the keys for this session are gone": "found.json",
+   "after a restart the keys from the keychain work": "found.json"
+  },
+  "run": "20261222T205040Z-debian-kde-wayland-1384",
+  "by": "Look C, a second agent, 2026-12-22",
+  "at": "2026-12-22T21:35:20Z",
+  "tried": "nothing found: each choice with the other one's setting behind it: after the restart the saved keys were gone, or the keys for the session were still there. The tests noticed each. The lab's own server judges the keys. Whether the keys of a session are left anywhere on the disk is not looked at.",
+  "shows": "After a restart the keys in the keyring work again with System keychain, and with This session only the typed keys are gone. The check puts the keyring's entry there itself: Save to keychain is not pressed. The unlock is asked for by a command.",
+  "pictures": false,
+  "sha256": {
+   "e93d838dd4c42a9a953f55b6a7baca04507d4a5aaf56e0c3977d4dc06106a789": [
+    "after a restart the keys for this session are gone",
+    "after a restart the keys from the keychain work"
+   ]
+  },
+  "missedBy": {
+   "after a restart the keys for this session are gone": [
+    "20261222T205040Z-debian-kde-wayland-1384",
+    "2026-12-22T21:23:18Z"
+   ],
+   "after a restart the keys from the keychain work": [
+    "20261222T205040Z-debian-kde-wayland-1384",
+    "2026-12-22T21:23:18Z"
+   ]
+  }
+ },
+ {
+  "recipe": "selectors.recording_keyboard",
+  "desktop": "aurora-kde-wayland",
+  "package": "appimage",
+  "placement": "physical",
+  "code": "tools/lab/surface_driver/recipes/selectors.py@aa81f647385f0aede05e831ff619e38805589d43",
+  "tests": {
+   "recsel.key-arrows": [
+    "Enter takes the area where the keys left it",
+    "the arrow keys move the area by 1 pixel",
+    "with Ctrl and Shift by 10 pixels",
+    "with Ctrl they move it by 10 pixels",
+    "with Shift they change its size by 1 pixel"
+   ]
+  },
+  "files": {
+   "the arrow keys move the area by 1 pixel": "frames/selectors.recording_keyboard/02-the_arrow_keys_move_the_area_by_1_pixel.png",
+   "with Ctrl they move it by 10 pixels": "frames/selectors.recording_keyboard/03-with_Ctrl_they_move_it_by_10_pixels.png",
+   "with Shift they change its size by 1 pixel": "frames/selectors.recording_keyboard/04-with_Shift_they_change_its_size_by_1_pixel.png",
+   "with Ctrl and Shift by 10 pixels": "frames/selectors.recording_keyboard/05-with_Ctrl_and_Shift_by_10_pixels.png",
+   "Enter takes the area where the keys left it": "frames/selectors.recording_keyboard/07-Enter_takes_the_area_where_the_keys_left_it.png"
+  },
+  "run": "20261222T174011Z-aurora-kde-wayland-6d9f",
+  "by": "Look D",
+  "at": "2026-12-22T20:37:17Z",
+  "tried": "nothing found: each group of keys left out (arrows, with Ctrl, with Shift, with both) and an Enter that doesn't take the area were each missed. In the pass the area is compared after every key; the failure leaves a whole group out, not one key. The area is put.gd's own answer",
+  "shows": "The arrow keys move the area, with Shift they change its size, with Ctrl in steps of 10, and Enter takes it. Switching to another display is not tried.",
+  "pictures": false,
+  "sha256": {
+   "1153dee3c4dd1a56bfeac4707cf33d7414ab15803e37d5464996fc3b1677b0c5": [
+    "the arrow keys move the area by 1 pixel"
+   ],
+   "932abdee1a76bd10556fba6b7b5ecf11116d48129990e577797b79033d9197de": [
+    "with Ctrl they move it by 10 pixels"
+   ],
+   "cd5668e081ba1f491abce8c39d36c1246f2b78f4f83b0441bebde480ba96a972": [
+    "with Shift they change its size by 1 pixel"
+   ],
+   "a2fa7bf36e6b2d393a095c77ffb110ac6cd547919a737c88f5842845d6b3d8a1": [
+    "with Ctrl and Shift by 10 pixels"
+   ],
+   "8c25598c3455dc3ba0dafaaaad1d369aadfedf7791c8f260e084e70789b0f2c1": [
+    "Enter takes the area where the keys left it"
+   ]
+  },
+  "missedBy": {
+   "the arrow keys move the area by 1 pixel": [
+    "20261222T174011Z-aurora-kde-wayland-6d9f",
+    "2026-12-22T17:44:20Z"
+   ],
+   "with Ctrl they move it by 10 pixels": [
+    "20261222T174011Z-aurora-kde-wayland-6d9f",
+    "2026-12-22T17:44:20Z"
+   ],
+   "with Shift they change its size by 1 pixel": [
+    "20261222T174011Z-aurora-kde-wayland-6d9f",
+    "2026-12-22T17:44:20Z"
+   ],
+   "with Ctrl and Shift by 10 pixels": [
+    "20261222T174011Z-aurora-kde-wayland-6d9f",
+    "2026-12-22T17:44:20Z"
+   ],
+   "Enter takes the area where the keys left it": [
+    "20261222T174011Z-aurora-kde-wayland-6d9f",
+    "2026-12-22T17:44:20Z"
    ]
   }
  }
