@@ -18,12 +18,15 @@ A run writes one coverage file, coverage/DATE-NAME.json:
 - `placement` is physical (a machine's own desktop) or guest (a virtual machine).
 - `"red": true` marks a run in which the thing under test was broken on purpose. Its result
   must be failed. It proves that the check can fail and is not shown as a result.
+- `scale` is the display scale in percent, given when it is not 100: a check at 125% is another
+  result than the same check at 100%.
 - `recipe`, `issue` and, on a red row, `sentence` are optional. `desktop` and `package` may be
   left out only by a check that has none, such as the one on the update servers.
 
 `automation.json` holds what no run can tell: for a check, the group it belongs to and, until
 it is automated, whether a script exists, a recipe is missing, the lab lacks something or a
-person is needed, and why. Interactions are listed only when the lab lacks something or a
+person is needed, and why. A check that several recipes prove together lists them under
+`recipes`: it passed only when each of them passed on the same build. Interactions are listed only when the lab lacks something or a
 person is needed. Everything else on the page is worked out from the results and the recipes.
 """
 import argparse
@@ -43,7 +46,7 @@ RESULTS = ('passed', 'failed', 'couldnt-run')
 PLACEMENTS = ('guest', 'physical')
 STATES = ('automated', 'script', 'recipe', 'lab', 'manual')
 FIELDS = {'key', 'interactions', 'recipe', 'desktop', 'package', 'placement', 'result', 'build', 'commit', 'at',
-          'sentence', 'issue', 'red'}
+          'sentence', 'issue', 'red', 'scale'}
 
 
 class ResultError(ValueError):
@@ -88,6 +91,8 @@ def problems(row, model, rules):
         found.append('a red run must have failed')
     if 'issue' in row and type(row['issue']) is not int:
         found.append('issue must be a number')
+    if 'scale' in row and (type(row['scale']) is not int or not 100 < row['scale'] <= 400):
+        found.append('scale must be a percentage above 100, such as 125')
     private = sorted({m.group(0) for m in PRIVATE.finditer(str(row.get('sentence', '')))})
     if private:
         found.append('private text: ' + ', '.join(private))
@@ -106,7 +111,73 @@ def load(paths, model):
             if wrong:
                 raise ResultError('%s: result %d: %s' % (path, number, '; '.join(wrong)))
             rows.append(row)
-    return sorted(rows, key=lambda r: r['at'])
+    together = {k: e['recipes'] for k, e in read('automation.json')['checks'].items() if 'recipes' in e}
+    return sorted(join(rows, together), key=lambda r: r['at'])
+
+
+def join(rows, together):
+    """One result per build for each check in `together`, from the results of its recipes."""
+    out, groups = [], {}
+    for row in rows:
+        if row.get('key') not in together:
+            out.append(row)
+            continue
+        group = tuple(row.get(k) for k in ('key', 'desktop', 'package', 'scale', 'build', 'red'))
+        groups.setdefault(group, []).append(row)
+        if 'interactions' in row:
+            out.append({k: v for k, v in row.items() if k != 'key'})
+    for (key, *_), found in groups.items():
+        parts = {r.get('recipe'): r for r in sorted(found, key=lambda r: r['at'])}
+        last = max(parts.values(), key=lambda r: r['at'])
+        missing = [r for r in together[key] if r not in parts]
+        # A failed part decides an ordinary run, but a red run proves the check only with every part.
+        worst = next((r for state in ('failed', 'couldnt-run') for r in parts.values() if r['result'] == state), None)
+        if last.get('red'):
+            if missing:
+                continue
+        elif missing and not (worst and worst['result'] == 'failed'):
+            worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
+                len(together[key]) - len(missing), len(together[key]))}
+        out.append({k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe')})
+    return out
+
+
+def plan(model, rules):
+    """automation.json, checked: every check has an entry, and nothing is manual without a reason."""
+    document, wrong = read('automation.json'), []
+    keys, known = {r['key'] for r in rules}, {i['id'] for i in model['interactions']}
+    dropped = {name for name, desktop, _ in read('release/checks.json')['desktops'].values()
+               if desktop in {d['id'] for d in model.get('droppedDesktops', [])}}
+    wrong += ['no entry for check ' + k for k in sorted(keys - set(document['checks']))
+              if next(r['title'] for r in rules if r['key'] == k) not in dropped]
+    wrong += ['unknown check ' + k for k in sorted(set(document['checks']) - keys)]
+    wrong += ['unknown interaction ' + i for i in sorted(set(document['interactions']) - known)]
+    for name, entry in [*document['checks'].items(), *document['interactions'].items()]:
+        if entry['state'] not in ('script', 'recipe', 'lab', 'manual'):
+            wrong.append('%s: %r is not something a person decides' % (name, entry['state']))
+        if entry['state'] in ('lab', 'manual') and not entry.get('why'):
+            wrong.append(name + ': needs a reason')
+        if PRIVATE.search(entry.get('why', '')):
+            wrong.append(name + ': private text')
+    if wrong:
+        raise ResultError('automation.json: ' + '; '.join(wrong))
+    return document
+
+
+def how(entry, names, ran, red):
+    """How one check or interaction is run, as (state, why).
+
+    `ran`: an automated run gave it a real result. `red`: a run with the thing broken on
+    purpose failed. Only both together count as automated.
+    """
+    if ran and red:
+        return 'automated', None
+    if ran:
+        return 'script', 'It runs by itself, but nobody has yet shown that it fails when the feature is broken.'
+    if names:
+        return entry.get('state') if entry.get('state') in ('script', 'lab', 'manual') else 'recipe', \
+            entry.get('why') or 'A recipe is written, but it has not given a result yet.'
+    return entry.get('state', 'recipe'), entry.get('why')
 
 
 def newest(rows, subject):
@@ -139,3 +210,27 @@ def recipes():
         for key in getattr(recipe, 'checks', ()):
             checks.setdefault(key, []).append(recipe.name)
     return interactions, checks
+
+
+def unlisted(checks, plan):
+    """Checks that recipes name but automation.json does not have, or does not list all the recipes of."""
+    return [key for key, names in sorted(checks.items())
+            if key not in plan['checks'] or len(names) > 1 and set(plan['checks'][key].get('recipes', ())) != set(names)]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('command', choices=['check'])
+    parser.add_argument('files', nargs='+')
+    args = parser.parse_args(argv)
+    try:
+        for path in args.files:
+            print('%s: %d results ok' % (path, len(load([path], read('model.json')))))
+    except ResultError as error:
+        print('error: %s' % error, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
