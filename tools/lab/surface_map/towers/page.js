@@ -222,7 +222,8 @@ const options = (pairs, selected) => pairs.map(([value, name]) => `<option value
 function checkList(area, desktop, result) {
   area = areas().includes(area) ? area : '';
   const results = [['', 'All results'], ...RESULTS.filter(r => count(checks, r)).map(r => [r, LABELS[r]]), ...(checks.some(c => c.early) ? [['earlier', 'From an earlier build']] : [])];
-  show(area || column(desktop)?.label || LABELS[result] || (autoView ? 'All automated results' : 'All release checks'),
+  const title = (desktop, result) => area || column(desktop)?.label || LABELS[result] || (autoView ? 'All automated results' : 'All release checks');
+  show(title(desktop, result),
     `<div class="tools">${finder('Find a check…')}<select id="onDesktop" aria-label="Desktop">${options([['', 'All desktops'], ...columns.map(d => [d.id, d.label])], desktop)}</select>
      <select id="withResult" aria-label="Result">${options(results, result)}</select></div><div id="matches"></div>`,
     autoView ? 'Automated runs' : 'Release checks · ' + tag);
@@ -236,6 +237,7 @@ function checkList(area, desktop, result) {
   input.oninput = () => { keepTerm(input.value); draw(); };
   where.onchange = what.onchange = () => {
     history.replaceState(history.state, '', listLink(area, where.value, what.value));
+    $('#sheetTitle').textContent = title(where.value, what.value);
     draw();
   };
   draw();

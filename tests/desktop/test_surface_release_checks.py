@@ -354,9 +354,9 @@ class Chrome:
         command = [found[0], '--headless=new', '--remote-debugging-pipe', '--user-data-dir=%s' % profile, '--no-first-run',
                    '--disable-gpu', '--disable-dev-shm-usage', *(['--no-sandbox'] if os.environ.get('CI') else []), 'about:blank']
         (ours_in, theirs_out), (theirs_in, ours_out) = os.pipe(), os.pipe()
-        # The browser reads fd 3 and writes fd 4.
-        self.process = subprocess.Popen(['sh', '-c', 'exec "$@" 3<&%d 4>&%d' % (theirs_in, theirs_out), 'sh', *command],
-                                        pass_fds=(theirs_in, theirs_out), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # The browser reads fd 3 and writes fd 4. Ubuntu's sh can't copy a descriptor above 9.
+        self.process = subprocess.Popen(['bash', '-c', 'exec "$@" 3<&%d 4>&%d' % (theirs_in, theirs_out), 'bash', *command],
+                                        pass_fds=(theirs_in, theirs_out), stdout=subprocess.DEVNULL)
         os.close(theirs_in), os.close(theirs_out)
         self.reader, self.writer, self.number, self.session, self.events = os.fdopen(ours_in, 'rb'), os.fdopen(ours_out, 'wb'), 0, None, []
         self.watchdog = threading.Timer(60, self.process.kill)  # a hang then ends as a closed pipe
@@ -487,6 +487,10 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     chrome.run("document.querySelector('.tower').focus()")
     chrome.press('Enter', 13)
     assert chrome.run("return [modal.open, location.hash]") == [True, '#checks//%s/' % live[0]]
+    # The heading says what the filters show.
+    assert chrome.run("""
+      $('#onDesktop').value = ''; $('#withResult').value = 'passed'; $('#withResult').onchange();
+      return [$('#sheetTitle').textContent, location.hash]""") == ['Passed', '#checks///passed']
     chrome.press('Escape', 27)
     assert chrome.run("return [modal.open, document.activeElement === document.querySelector('.tower')]") == [False, True]
     # An address from before this page goes on to the detailed map, and nothing left the folder or failed.
