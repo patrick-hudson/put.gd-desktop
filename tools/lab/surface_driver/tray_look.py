@@ -1,0 +1,104 @@
+"""What put.gd's tray icon looks like on the bar, read from the screen only: its colours, how full it is, its badge."""
+from __future__ import annotations
+
+from collections import Counter
+
+from tools.lab.surface_driver import tray_pixels
+
+NEIGHBOURS = 400       # pixels to either side of the icon that count as its neighbours on the bar
+
+
+def hue(pixel):
+    red, green, blue = pixel
+    if max(pixel) - min(pixel) <= 48:
+        return 'plain'
+    if green == max(pixel) and green - red >= 30 and green - blue >= 12:
+        return 'green'
+    if blue == max(pixel) and blue - red >= 30:
+        return 'blue'
+    if red == max(pixel) and red - max(green, blue) >= 50:
+        return 'red'
+    return 'other'
+
+
+class Look:
+    """The icon inside BOX of a screenshot: RECT is where it is drawn, None when nothing is."""
+
+    def __init__(self, image, box):
+        crop = image.convert('RGB').crop(box)
+        self.panel = tray_pixels.background(crop)
+        contrast = tray_pixels.contrast(crop, self.panel)
+        self.rect = contrast.point(lambda v: 255 if v >= tray_pixels.CONTRAST else 0).getbbox()
+        if not self.rect:
+            self.image, self.contrast, self.solid = crop, contrast, {}
+            return
+        self.image, self.contrast = crop.crop(self.rect), contrast.crop(self.rect)
+        strong = self.contrast.getextrema()[1] / 2      # a bar can be dimmed as a whole
+        pixels, seen = self.image.load(), self.contrast.load()
+        self.solid = {(x, y): hue(pixels[x, y]) for x in range(self.image.width) for y in range(self.image.height)
+                      if seen[x, y] >= strong}
+
+    def colours(self):
+        return Counter(self.solid.values())
+
+    def share(self, name):
+        return self.colours()[name] / max(1, len(self.solid))
+
+    def main_colour(self):
+        return Counter(self.image.getpixel(p) for p in self.solid).most_common(1)[0][0]
+
+    def filled(self):
+        """How far the green has climbed from the bottom, 0 to 1; None when blue lies under green."""
+        rows = {}
+        for (x, y), name in self.solid.items():
+            if name in ('green', 'blue'):
+                rows.setdefault(y, Counter())[name] += 1
+        order = ['green' if rows[y]['green'] >= rows[y]['blue'] else 'blue' for y in sorted(rows)]
+        if not order:
+            return 0
+        green = order.count('green')
+        return green / len(order) if order == ['blue'] * (len(order) - green) + ['green'] * green else None
+
+    def dot(self):
+        """The red dot in the top right corner as [x, y, w, h] of the drawn icon, or None."""
+        red = [p for p, name in self.solid.items() if name == 'red']
+        if not red:
+            return None
+        xs, ys = [x for x, _ in red], [y for _, y in red]
+        x, y, w, h = min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
+        round_ = abs(w - h) <= 2 and len(red) >= .6 * w * h
+        corner = y <= 1 and x + w >= self.image.width - 1
+        return [x, y, w, h] if round_ and corner and .2 * self.image.height <= h <= .65 * self.image.height else None
+
+    def bars(self, dot):
+        """How many dark bars stand in the badge where DOT was, on its middle rows."""
+        x, y, w, h = dot
+        middle = [y + h // 2 - 1, y + h // 2]
+        seen = self.contrast.load()
+        row = [sum(seen[a, b] for b in middle if b < self.image.height) / 2 for a in range(x, min(x + w, self.image.width))]
+        top = max(row)
+        light = [v >= .8 * top for v in row]
+        if True not in light:
+            return 0
+        inner = row[light.index(True):len(light) - light[::-1].index(True)]
+        dips, inside = 0, False
+        for value in inner:
+            dark = value < .7 * top
+            dips += dark and not inside
+            inside = dark
+        return dips
+
+
+def neighbours_colour(image, panel, box):
+    """The commonest colour that something else is drawn in on the bar beside the icon."""
+    strip = image.convert('RGB')
+    drawn = Counter()
+    for left, right in ((max(panel[0], box[0] - NEIGHBOURS), box[0]), (box[2], min(panel[2], box[2] + NEIGHBOURS))):
+        if right - left < 4:
+            continue
+        part = strip.crop((left, panel[1], right, panel[3]))
+        bare = tray_pixels.background(part)
+        for count, colour in part.getcolors(part.width * part.height):
+            if max(abs(a - b) for a, b in zip(colour, bare)) >= 100:
+                drawn[colour] += count
+    return drawn.most_common(1)[0][0] if drawn else None

@@ -8,6 +8,7 @@ The local scenarios mirror tray_progress.py's regular-file archive obstruction.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import hashlib
 import json
 import re
 import glob
@@ -15,7 +16,7 @@ import shlex
 import time
 
 from tools.lab import lab
-from tools.lab.surface_driver import seen
+from tools.lab.surface_driver import seen, tray_look, tray_pixels
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 
 
@@ -395,6 +396,43 @@ def _same_icon(image, panel, glyphs, rect):
     return all(abs(a - b) <= 1 for a, b in zip(again['rect'], rect))
 
 
+def _on_bar(ctx, glyphs):
+    """put.gd's icon as the bar draws it, found by GLYPHS' shape: (box around it, the bar's strip, the screenshot)."""
+    node, last = _icon_node(ctx), []
+    def attempt():
+        image = seen.screen(ctx)
+        if node:
+            rect = node['rect']
+            x, y, w, h = (rect[k] for k in ('x', 'y', 'width', 'height')) if isinstance(rect, dict) else rect
+            box = [max(0, round(x)), max(0, round(y)), min(image.width, round(x + w)), min(image.height, round(y + h))]
+            panel = (0, box[1], image.width, box[3])
+        else:
+            box = panel = _panel(ctx, image)
+        try:
+            found = tray_pixels.locate(image, box, glyphs)
+        except tray_pixels.NoMatch as error:
+            last[:] = [str(error)]
+            return None
+        if not node:   # room for a badge, which is wider than some of the shapes
+            x, y, w, h = found['rect']
+            box = [max(panel[0], x - h // 4), max(panel[1], y - h // 4), min(panel[2], x + w + h // 4), min(panel[3], y + h + h // 4)]
+        ctx.note('drawn icon=' + json.dumps(found, sort_keys=True))
+        return box, panel, image
+    try:
+        return ctx.wait(attempt, "put.gd's own icon is drawn on the bar", timeout=8)
+    except RecipeFailed:
+        ctx.note('no icon: ' + ' '.join(last))
+        raise
+
+
+def _look(ctx, box, label=None):
+    look = tray_look.Look(seen.screen(ctx), box)
+    if label:
+        seen.keep(ctx, look.image, 'icon-' + label, 12)
+        ctx.note('icon %s: %s' % (label, json.dumps(look.colours())))
+    return look
+
+
 def _menu_activity(ctx):
     """put.gd's record of what the tray host asked of its menu (ui.snapshot diagnostics.trayMenu)."""
     menu = ctx.call('ui.snapshot')['diagnostics'].get('trayMenu')
@@ -712,12 +750,6 @@ def _banners_gone(ctx):
     ctx.clear_screen()
 
 
-def _work_starts(ctx):
-    """Red run: an action does start."""
-    ctx.call('action.invoke', {'action': 'region'})
-    ctx._tray_cancel = True
-
-
 def _uploads_over(ctx):
     """Red run: the uploads are cancelled before the tray is read."""
     for operation in ctx._tray_uploads:
@@ -853,9 +885,15 @@ def _notice(ctx, summary, body=None, exclude=()):
     return ctx.wait(find, 'desktop notification: ' + summary)
 
 
+def _no_window(ctx):
+    ctx.expect(not _nodes(ctx, 'History', 'page tab'), "put.gd's window is not open")
+
+
 @recipe('tray.activate', desktop_drawn=True, red=_somewhere_else)
 def activate(ctx):
-    _begin(ctx)
+    """A left click on the icon opens the window, which was closed, on History."""
+    _begin(ctx, show_ui=False)
+    _no_window(ctx)
     ctx._tray_target = 'history'
     _frame(ctx, 'before')
     if _profile(ctx).get('activation_clicks', 1) == 2:
@@ -900,7 +938,9 @@ def _navigation(interaction, label, target):
     @recipe(interaction, desktop_drawn=True, red=_somewhere_else)
     def navigate(ctx):
         ctx._tray_target = target
-        _begin(ctx, show_ui=not _profile(ctx).get('menu_prepare_background'))
+        _begin(ctx, show_ui=target != 'history' and not _profile(ctx).get('menu_prepare_background'))
+        if target == 'history':
+            _no_window(ctx)
         if target == 'settings':
             ctx.view('ui.show', {'view': 'history'})
         _menu(ctx)
@@ -939,13 +979,16 @@ for _id, _label, _target in (
 
 @recipe('tray.menu-output-submenu', desktop_drawn=True, red=_menu_gone)
 def output_submenu(ctx):
+    """The submenu names the default, when editing and recording save, the actions that go elsewhere in one row, and Change output…"""
     with _local(ctx, desktop_menu=True):
+        server = ctx.fixture('loopback-s3')
+        _patch(ctx, {'actions': {action: {'destination': 'upload', 'profileId': server.profile_id} for action in ('window', 'desktop')}})
         _menu(ctx)
         _menu_frame(ctx, 'before')
         try:
-            _press(ctx, 'trayOutputSummary', 'menu item')
+            _press(ctx, _output_title(ctx), 'menu item')
             ctx.break_here()
-            for index, row in enumerate(OUTPUT_ROWS):
+            for index, row in enumerate(('Default: Local only', OUTPUT_ROWS[1], 'Capture window · Capture desktop: Uploads right away*')):
                 node = _node(ctx, row, 'menu item')
                 if 'enabled' not in node:
                     ctx.blocked('AT-SPI needs the enabled state to prove informational output rows are disabled', 670)
@@ -985,7 +1028,10 @@ def edit_file(ctx):
 def _undone(ctx):
     """Red run: the selector goes away again, or the saved file is no longer what was captured or copied."""
     operation, paths, text = ctx._tray
-    if text:
+    if text == 'sent':
+        from tools.lab.surface_driver.recipes import agents
+        agents._object_gone(ctx)
+    elif text:
         _shell(ctx, 'printf changed > ' + shlex.quote(paths[0]))
     elif paths:
         seen.spoil(ctx, *paths)
@@ -995,6 +1041,48 @@ def _undone(ctx):
 
 def _saved_paths(ctx, settled):
     return [i['local']['path'] for i in settled['items']]
+
+
+def _drag_and_compare(ctx, identity, action, shown):
+    """Drag over the middle of the screen: that part, as it was SHOWN before, is saved here or opens in the editor."""
+    x, y, w, h = shown.width // 4, shown.height // 4, shown.width // 2, shown.height // 2
+    ctx.drag((x, y), (x + w, y + h))
+    if action == 'region':
+        settled = _settled(ctx, {'id': identity})
+        ctx.expect(settled['state'] == 'completed' and settled['items'][0]['uploadStatus'] == 'local_only', 'the picture was saved here only')
+        path = _saved_paths(ctx, settled)[0]
+    else:
+        ctx.wait(lambda: _recent_state(ctx, identity) == 'editing', 'the picture opens in the editor')
+        ctx.focus('editor', raise_window=False)
+        path = ctx.target.root + '/files/from-the-editor.png'
+        ctx.call('editor.saveCopy', {'id': identity, 'path': path, 'overwrite': True})
+    _frame(ctx, 'captured')
+    saved = seen.picture(ctx, path)
+    seen.keep(ctx, saved, action)
+    ctx.expect(saved.size == (w, h), 'the picture has the size of the drag')
+    seen.shows(ctx, saved, shown, (x, y), 'the picture is that part of the screen')
+    if action == 'edit':
+        ctx.call('editor.cancel', {'id': identity})
+
+
+def _menu_stays(ctx):
+    """The window and desktop hotkeys leave the tray menu open, so that it can be captured."""
+    for action in ('window', 'desktop'):
+        previous = {o['id'] for o in _recent(ctx)}
+        _menu(ctx)
+        rows = [n['rect'] for n in _nodes(ctx, 'Open put.gd', 'menu item') + _nodes(ctx, 'Quit put.gd', 'menu item')]
+        left, top = (round(min(q[i] for q in rows)) for i in (0, 1))
+        right, bottom = (round(max(q[i] + q[i + 2] for q in rows)) for i in (0, 1))
+        shown = seen.screen(ctx)
+        ctx.keys(CHORDS[action])
+        settled = _settled(ctx, _new_operation(ctx, previous, action))
+        ctx.expect(settled['state'] == 'completed', 'the ' + action + ' was captured')
+        _frame(ctx, 'menu-and-' + action)
+        ctx.expect(bool(_nodes(ctx, 'Quit put.gd', 'menu item')), 'the menu is still open after the ' + action + ' hotkey')
+        if action == 'desktop':
+            saved = seen.picture(ctx, _saved_paths(ctx, settled)[0])
+            seen.shows(ctx, saved, shown, (0, 0), 'the open menu is in the picture', [left, top, right - left, bottom - top])
+        _dismiss_menu(ctx)
 
 
 def _action_recipe(interaction, action, shortcut=False, menu_open=False):
@@ -1027,8 +1115,11 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                     ctx.fixture('selector-desktop').command('freeze')
                 _focus(ctx, role)
             if action == 'clipboard':
+                server = ctx.fixture('loopback-s3')
+                _patch(ctx, {'actions': {'clipboard': {'destination': 'upload', 'profileId': server.profile_id}}})
                 _clipboard(ctx)
             previous = {o['id'] for o in _recent(ctx)}
+            shown = seen.screen(ctx)
             if not shortcut or menu_open:
                 _menu(ctx)
             _menu_frame(ctx, 'before')
@@ -1059,6 +1150,9 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                 # If targeting is refused, fixture teardown owns selector
                 # cleanup; never retry keyboard input through a failed guard.
                 _focus(ctx, 'recsel' if action == 'record' else 'region')
+                if action != 'record' and not menu_open:
+                    _drag_and_compare(ctx, operation['id'], action, shown)
+                    return
                 ctx.keys('Esc')
                 # A real cancellation also establishes that the shortcut did
                 # not merely admit work which failed before showing a selector.
@@ -1066,6 +1160,24 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                 ctx.expect(settled['state'] == 'cancelled', 'selector cancelled through real Escape input')
                 if action == 'record' and shortcut:
                     _record_toggle(ctx)
+                if menu_open:
+                    _menu_stays(ctx)
+            elif action == 'clipboard':
+                settled = _settled(ctx, operation)
+                ctx.expect(settled['state'] == 'completed' and [i['uploadStatus'] for i in settled['items']] == ['uploaded'],
+                           'the clipboard was uploaded')
+                notice = _notice(ctx, 'Upload complete')
+                _drawn_notice(ctx, notice)
+                _frame(ctx, 'after')
+                from tools.lab.surface_driver.recipes import agents
+                row = next(h for h in ctx.call('history.list', {'limit': 5})['records'] if h.get('operationId') == operation['id'])
+                ctx._agents = {'link': ctx.call('history.detail', {'id': row['id']})['link']}
+                ctx._tray = operation['id'], [], 'sent'
+                ctx.break_here()
+                served = agents._fetch(ctx, ctx._agents['link'])
+                ctx.expect(served['status'] == 200 and served['sha256'] == hashlib.sha256(ctx.fixture('events.clipboard').text.encode()).hexdigest(),
+                           'the server has the text that was copied')
+                ctx.expect((ctx.clipboard_text() or '').strip() == ctx._agents['link'], 'the clipboard has the link')
             else:
                 settled = _settled(ctx, operation)
                 ctx.expect(settled['state'] == 'completed' and settled.get('items'), 'local action completed')
@@ -1073,13 +1185,9 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
                                for i in settled['items']), 'every output saved locally without publication')
                 _frame(ctx, 'after')
                 paths = _saved_paths(ctx, settled)
-                ctx._tray = operation['id'], paths, action == 'clipboard'
+                ctx._tray = operation['id'], paths, False
                 ctx.break_here()
-                if action == 'clipboard':
-                    ctx.expect(_shell(ctx, 'cat -- ' + shlex.quote(paths[0])) == ctx.fixture('events.clipboard').text,
-                               'the saved file holds the text that was copied')
-                else:
-                    _shows_window(ctx, seen.picture(ctx, paths[0]), action, role)
+                _shows_window(ctx, seen.picture(ctx, paths[0]), action, role)
     action_recipe.__name__ = interaction.replace('.', '_').replace('-', '_')
     return action_recipe
 
@@ -1354,6 +1462,9 @@ def _diagnostics(ctx, *, reveal=False, denied=False, read=False):
                 body = ''.join(result['body'].split())
                 ctx.expect(name in body and re.search(r'[KM]B', body) and folder.rsplit('/', 1)[1] in body,
                            'the banner names the file, its size and its folder')
+            told = ctx.shell('python3 -c ' + shlex.quote('import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(sum(sys.argv[2].encode() in z.read(n) for n in z.namelist()))')
+                             + ' ' + shlex.quote(folder + '/' + name) + ' ' + shlex.quote(op['id']))
+            ctx.expect(told['returncode'] == 0 and int(told['stdout']) > 0, 'the package tells about this very upload')
         _frame(ctx, 'after')
 
 
@@ -1408,7 +1519,19 @@ def resident_close(ctx):
 
 @recipe('notification.diagnostics-not-saved', desktop_drawn=True, red=_folder_open)
 def diagnostics_not_saved(ctx):
+    """A folder that can't be written to: Diagnostics not saved. A package that is gone: Show in folder failed."""
     _diagnostics(ctx, denied=True)
+    ctx.call('ui.show', {'view': 'settings'})
+    folder = ctx._tray_folder
+    _shell(ctx, 'chmod 700 -- ' + shlex.quote(folder))
+    known = {n['id'] for n in ctx.notifications()}
+    ctx.call('action.invoke', {'action': 'clipboard'})
+    _action(ctx, _notice(ctx, 'Local save failed', exclude=known), 'save-diagnostics')
+    saved = _notice(ctx, 'Diagnostics saved', exclude=known)
+    _shell(ctx, 'rm -f -- %s/*.zip' % shlex.quote(folder))
+    _action(ctx, saved, 'show-in-folder')
+    _drawn_notice(ctx, _notice(ctx, 'Show in folder failed', exclude=known))
+    _frame(ctx, 'show-in-folder-failed')
 
 
 @recipe('notification.recording-stopped', desktop_drawn=True, red=_banners_gone)
@@ -1432,18 +1555,44 @@ def incomplete_uploads(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('tray.scroll-noop', desktop_drawn=True, red=_work_starts)
+def _left_click(ctx):
+    """Red run: the icon does react, as it does to a left click: History opens."""
+    _icon_input(ctx)
+    ctx.shell('sleep 1')
+
+
+@contextmanager
+def _asked_of_icon(ctx):
+    """Yields a function: what the bar has passed on to put.gd's icon since (Activate, SecondaryActivate, Scroll, ...)."""
+    owner = ctx.tray()[0]['owner']
+    log = ctx.target.root + '/files/icon-calls.log'
+    started = ctx.shell('nohup busctl --user --json=short --match=%s monitor > %s 2>/dev/null & echo $!' % (
+        shlex.quote("type='method_call',interface='org.kde.StatusNotifierItem',destination='" + owner + "'"), shlex.quote(log)))
+    pid = int(started['stdout'])
+    ctx.shell('sleep 1')
+    try:
+        yield lambda: re.findall(r'"member":"(\w+)"', _shell(ctx, 'cat -- ' + shlex.quote(log)))
+    finally:
+        ctx.shell('kill %d' % pid)
+
+
+@recipe('tray.scroll-noop', desktop_drawn=True, red=_left_click)
 def scroll_noop(ctx):
+    """The bar passes a middle click and the wheel on to put.gd's icon, and nothing happens."""
     _begin(ctx)
     _page(ctx, 'Settings')
     before = {o['id'] for o in _recent(ctx)}
     point = _point(ctx, _icon(ctx))
     _frame(ctx, 'before')
-    _icon_input(ctx, button='middle')
-    ctx.scroll_accessible(_profile(ctx)['icon'], clicks=2)
-    ctx.scroll_accessible(_profile(ctx)['icon'], clicks=-2)
-    _shell(ctx, "python3 -c 'import time; time.sleep(1)'\n")
-    ctx.break_here()
+    with _asked_of_icon(ctx) as asked:
+        _icon_input(ctx, button='middle')
+        ctx.scroll_accessible(_profile(ctx)['icon'], clicks=2)
+        ctx.scroll_accessible(_profile(ctx)['icon'], clicks=-2)
+        ctx.shell('sleep 1')
+        calls = asked()
+        ctx.note('the bar passed on: ' + ' '.join(calls))
+        ctx.expect('SecondaryActivate' in calls and 'Scroll' in calls, "the middle click and the wheel reached put.gd's icon")
+        ctx.break_here()
     started = {o['id'] for o in _recent(ctx)} - before
     for identity in started:
         ctx.call('operation.cancel', {'id': identity})
@@ -1455,13 +1604,21 @@ def scroll_noop(ctx):
 
 @recipe('tray.icon-idle', desktop_drawn=True, checks=('start.tray',), red=_upload_starts)
 def idle(ctx):
+    """The bar shows put.gd's own icon in the colour of the bar's other icons, and its menu has no warning."""
     _begin(ctx, show_ui=not _profile(ctx).get('menu_prepare_background'))
+    ctx.expect(all(o['state'] in TERMINAL for o in _recent(ctx)), 'resident has no active operation')
+    glyphs, _ = _published_glyphs(ctx)
+    ctx.break_here()
+    box, panel, image = _on_bar(ctx, glyphs)
+    look, other = _look(ctx, box, 'idle'), tray_look.neighbours_colour(image, panel, box)
+    ctx.note('icon colour %s, its neighbours %s' % (look.main_colour(), other))
+    ctx.expect(look.share('plain') > .95, 'the icon has no status colour')
+    ctx.expect(other and max(abs(a - b) for a, b in zip(look.main_colour(), other)) <= 64,
+               "the icon has the colour of the bar's other icons")
+    _frame(ctx, 'before')
     # app-profile starts a fresh private resident; there is no prior attention
     # latch to clear. Observe all menu labels together instead of repeatedly
     # walking the shell tree for names which should be absent.
-    ctx.break_here()
-    _frame(ctx, 'before')
-    ctx.expect(all(o['state'] in TERMINAL for o in _recent(ctx)), 'resident has no active operation')
     _menu(ctx)
     try:
         policy = _profile(ctx).get('menu', {})
@@ -1480,7 +1637,6 @@ def idle(ctx):
         ctx.expect(not names.intersection({'Local save failed', 'Destination error',
                    'Capture failed', 'Action failed'}), 'idle menu has no attention latch')
         _frame(ctx, 'after')
-        ctx.review('Saved panel frame needs glyph/tint review; menu metadata cannot establish icon pixels')
     finally:
         _dismiss_menu(ctx)
 
@@ -1541,20 +1697,44 @@ def shortcut_suffix(ctx):
             _dismiss_menu(ctx, depth=depth)
 
 
+BIG = 48 * 1024 * 1024
+
+
 @recipe('tray.icon-uploading', desktop_drawn=True, timeout=240, red=_uploads_over)
 def uploading_icon(ctx):
-    """The icon differs from the idle one while a file uploads, and is the idle one again afterwards."""
+    """While a file uploads the icon fills with green from the bottom, as far as the server has got; then it is plain again."""
     _begin(ctx)
-    idle = _icon_signature(ctx)
-    upload = ctx.fixture('tray-offline')
-    ctx._tray_uploads = [upload.operation_id]
-    ctx.break_here()
-    ctx.shell('sleep 1')
-    state = _recent_state(ctx, upload.operation_id)
-    ctx.expect(_icon_signature(ctx) != idle and state not in TERMINAL, 'the icon is another one while the file uploads')
-    _frame(ctx, 'uploading')
-    ctx.call('operation.cancel', {'id': upload.operation_id})
-    ctx.wait(lambda: _icon_signature(ctx) == idle, 'the idle icon is back after the upload')
+    glyphs, _ = _published_glyphs(ctx)
+    box, _, _ = _on_bar(ctx, glyphs)
+    server = ctx.fixture('loopback-s3')
+    _patch(ctx, {'limits': {'maxFileBytes': 2 * BIG, 'maxBatchBytes': 2 * BIG}})
+    path = ctx.target.root + '/files/big.bin'
+    _shell(ctx, 'head -c %d /dev/urandom > %s' % (BIG, shlex.quote(path)))
+    has = lambda: int(_shell(ctx, 'python3 -c ' + shlex.quote(
+        'import urllib.request;print(urllib.request.urlopen("http://127.0.0.1:%d/__received",timeout=5).read().decode())' % server['port'])))
+    server.control(holdBytes=int(.3 * BIG))
+    sent = ctx.call('upload.files', {'paths': [path], 'profileId': server.profile_id})
+    ctx._tray_uploads = [sent.get('operationId') or sent['id']]
+    levels = []
+    for share in (.3, .7):
+        server.control(holdBytes=int(share * BIG))
+        ctx.wait(lambda: has() >= share * BIG, 'the server has %d%% of the file' % (share * 100), timeout=30)
+        ctx.shell('sleep 1.5')
+        if not levels:
+            ctx.break_here()
+        got = has() / BIG
+        look = _look(ctx, box, 'at-%d-percent' % (got * 100))
+        level = look.filled()
+        ctx.note('the server has %.0f%%, the icon is filled to %s; put.gd says %s' % (got * 100, level, json.dumps(
+            [i.get('uploadProgress') for i in ctx.call('operation.inspect', {'id': ctx._tray_uploads[0]}).get('items', [])])))
+        ctx.expect(level is not None and look.share('green') + look.share('blue') > .85, 'the icon is green below and blue above')
+        ctx.expect(abs(level - got) <= .15, 'the green has climbed as far as the upload has got')
+        levels.append(level)
+        _frame(ctx, 'uploading-%d' % (share * 100))
+    ctx.expect(levels[1] > levels[0], 'the green climbs')
+    ctx.call('operation.cancel', {'id': ctx._tray_uploads[0]})
+    ctx.wait(lambda: _look(ctx, box).share('plain') > .95, 'the icon is plain again after the upload', timeout=15)
+    _look(ctx, box, 'after')
     _frame(ctx, 'after')
 
 
@@ -1573,9 +1753,7 @@ def uploading(ctx):
     _menu(ctx)
     try:
         _node(ctx, 'Cancel upload', 'menu item')
-        status = (ctx.accessible({'name': 'Uploading*', 'application': _profile(ctx)['icon']['application']})
-                  or _nodes(ctx, 'Uploading 1 file*', 'menu item'))
-        ctx.expect(bool(status), 'native upload status row is exposed')
+        _node(ctx, 'Uploading 1 file*', 'menu item')
         _menu_frame(ctx, 'after', 'uploading')
         ctx.review('Compare native panel progress glyph and status row against the uploading catalog')
     finally:
@@ -1654,17 +1832,32 @@ def some_files_refused(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('notification.upload-complete', desktop_drawn=True, red=_banners_gone)
+@recipe('notification.upload-complete', desktop_drawn=True, timeout=300, red=_banners_gone)
 def upload_complete(ctx):
+    """The banner for one file, for three and for an album: its words on the screen, and the click that opens the link."""
     _ready(ctx)
-    fixture = ctx.fixture('upload')
-    notice = _notice(ctx, 'Upload complete')
-    with _other_windows(ctx):
-        # Click immediately: the server serializes short-lived banners.
-        _action(ctx, notice, 'default')
-        ctx.expect(fixture.state['state'] == 'completed', 'loopback publication completed')
-        _host_opened(ctx, 'notification-link', notice.get('at', 0))
-        _frame(ctx, 'after')
+    first = ctx.fixture('upload')
+    ctx.expect(first.state['state'] == 'completed', 'loopback publication completed')
+    server, folder, seen_before = ctx.fixture('loopback-s3'), ctx.target.root + '/files/', set()
+    def banner(begins, frame, ends=('copied to clipboard.', 'Click to open in browser.')):
+        notice = _notice(ctx, 'Upload complete', body=begins, exclude=seen_before)
+        seen_before.update(n['id'] for n in ctx.notifications())
+        ctx.expect(notice['body'].startswith(begins) and all(words in notice['body'] for words in ends), 'the banner begins with: ' + begins)
+        _drawn_notice(ctx, notice)
+        _words_drawn(ctx, begins, *ends)
+        _frame(ctx, frame)
+        with _other_windows(ctx):
+            _action(ctx, notice, 'default')
+            _host_opened(ctx, 'notification-link', notice.get('at', 0))
+    banner('Uploaded.', 'one')
+    names = [folder + 'n%d.png' % i for i in range(3)]
+    _shell(ctx, 'mkdir -p -m 700 -- %s && for f in %s; do cp -- %s "$f"; done' % (
+        shlex.quote(folder), ' '.join(map(shlex.quote, names)), shlex.quote(ctx.fixture('image').path)))
+    ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
+    banner('3 files uploaded.', 'three')
+    rows = ctx.call('history.list', {'limit': 10})['records']
+    ctx.call('page.share', {'items': [{'historyId': row['id']} for row in rows[:2]], 'title': 'Synthetic album', 'profileId': server.profile_id})
+    banner('Album uploaded.', 'album')
 
 
 def banner_opens_browser(ctx):
@@ -1700,6 +1893,14 @@ def banner_link_copied(ctx):
     _drawn_notice(ctx, notice)
     ctx.expect((ctx.clipboard_text() or '').strip() == upload.link, 'the clipboard has the link of this upload')
     _frame(ctx, 'after')
+
+
+def _words_drawn(ctx, *sentences):
+    """The banner's sentences, read on the screen where the desktop puts its banners; elsewhere its title is all that was read."""
+    area = ctx.profile.get('notifications', {}).get('ocr_area')
+    if area:
+        for words in sentences:
+            ctx.wait(lambda: _ocr_notice(ctx, {'summary': words}, area), 'read on the screen: ' + words, timeout=5)
 
 
 def _ocr_notice(ctx, notice, area):
@@ -1785,12 +1986,6 @@ def _drawn_notice(ctx, notice, *, by_body=False):
              timeout=ctx.profile.get('notifications', {}).get('draw_seconds', 3))
 
 
-def _icon_signature(ctx):
-    rows = ctx.tray()
-    ctx.expect(len(rows) == 1 and rows[0].get('icon_pixmaps'), 'one private SNI with icon pixels')
-    return json.dumps(rows[0]['icon_pixmaps'], sort_keys=True)
-
-
 def _record_toggle(ctx):
     active = ctx.fixture('tray-active-recording')
     _focus(ctx, 'trayFixture')
@@ -1809,32 +2004,45 @@ def _record_toggle(ctx):
 
 @recipe('tray.icon-recording', desktop_drawn=True, timeout=240, red=_recording_again)
 def recording_icon(ctx):
+    """The icon has a red dot while the screen is recorded, two bars in its place while that is paused, and neither afterwards."""
+    _begin(ctx, show_ui=False)
+    box, _, _ = _on_bar(ctx, _published_glyphs(ctx)[0])
     active = ctx._tray_recording = ctx.fixture('tray-active-recording')
     ctx.wait(lambda: active.inspect().get('state') == 'recording', 'recording phase')
     active.uncover()
-    recording = _icon_signature(ctx)
+    dot = ctx.wait(lambda: _look(ctx, box).dot(), 'a red dot is drawn on the icon', timeout=10)
+    _look(ctx, box, 'recording')
     _frame(ctx, 'recording')
     active.pause()
     ctx.wait(lambda: active.inspect().get('state') == 'paused', 'paused recording phase')
     ctx.break_here()
-    ctx.wait(lambda: _icon_signature(ctx) != recording, 'paused badge differs from recording dot')
+    ctx.shell('sleep 1')
+    paused = _look(ctx, box, 'paused')
+    ctx.expect(not paused.dot() and not paused.share('red'), 'the red dot is gone while the recording is paused')
+    ctx.expect(paused.bars(dot) == 2, 'two bars are drawn where the dot was')
     _frame(ctx, 'paused')
     active.resume()
-    ctx.wait(lambda: active.inspect().get('state') == 'recording', 'same recording resumes')
-    ctx.wait(lambda: _icon_signature(ctx) == recording, 'recording dot restored')
+    ctx.wait(lambda: _look(ctx, box).dot(), 'the red dot is back once the recording goes on', timeout=10)
     active.stop()
-    ctx.wait(lambda: _icon_signature(ctx) != recording, 'the dot goes away with the recording')
-    ctx.review('Compare native dot and pause bars in the saved panel frames')
+    ctx.wait(lambda: _look(ctx, box).share('plain') > .95, 'the icon is plain again after the recording', timeout=10)
+    _look(ctx, box, 'after')
+    _frame(ctx, 'after')
 
 
 @recipe('tray.menu-cancel-upload', desktop_drawn=True, timeout=300, red=_uploads_over)
 def cancel_uploads(ctx):
-    active = ctx.fixture('tray-two-uploads')
+    """One upload is cancelled at once from the menu; for two, Cancel all uploads… asks first."""
+    one = ctx.fixture('tray-offline').operation_id
     _begin(ctx, show_ui=False)
+    ctx._tray_uploads = [one]
+    ctx.break_here()
+    _menu(ctx)
+    _menu_frame(ctx, 'one')
+    _press(ctx, 'trayCancelUpload', 'menu item')
+    ctx.wait(lambda: _recent_state(ctx, one) == 'cancelled', 'the upload was cancelled', timeout=30)
+    active = ctx.fixture('tray-two-uploads')
     expected = set(active.operation_ids)
     ctx.expect(len(expected) == 2 and all(o['state'] not in TERMINAL for o in active.inspect()), 'two independent uploads are active')
-    ctx._tray_uploads = active.operation_ids[:1]
-    ctx.break_here()
     _menu(ctx)
     _press(ctx, 'Cancel all uploads…', 'menu item')
     state = ctx.wait(lambda: (v if (v := ctx.call('ui.history', {'action': 'inspect'})).get('cancelAllConfirmation', {}).get('open') else None), 'native cancel-all confirmation')
@@ -1868,6 +2076,14 @@ def _runs_again(ctx):
 def quit_resident(ctx):
     lifecycle = ctx._tray_lifecycle = ctx.fixture('resident-lifecycle')
     _begin(ctx, show_ui=False)
+    glyphs, _ = _published_glyphs(ctx)
+    _, panel, _ = _on_bar(ctx, glyphs)
+    def drawn():
+        try:
+            return bool(tray_pixels.locate(seen.screen(ctx), panel, glyphs))
+        except tray_pixels.NoMatch:
+            return False
+    ctx.expect(drawn(), "put.gd's icon is the only one of its shape on the bar")
     _menu(ctx)
     _press(ctx, 'trayQuit', 'menu item')
     ctx.wait(lifecycle.stopped, 'real Quit releases the private socket')
@@ -1880,6 +2096,7 @@ for p in glob.glob('/proc/[0-9]*'):
     except OSError: pass
 print(' '.join(found))""".replace('ROOT', repr(ctx.target.root))
     ctx.wait(lambda: _shell(ctx, 'python3 -c ' + shlex.quote(left)) == '', 'no process of put.gd is left', timeout=15)
+    ctx.wait(lambda: not drawn(), "put.gd's icon is gone from the bar", timeout=10)
     _frame(ctx, 'quit')
     restarted = lifecycle.launch()
     ctx.expect(restarted != lifecycle.initial, 'fresh authenticated resident PID/start identity')
@@ -2039,8 +2256,10 @@ def upload_failed_notice(ctx):
     _drawn_notice(ctx, notice)
     _frame(ctx, 'failed-upload')
     before = {n['id'] for n in ctx.notifications()}
-    cancelled = ctx.fixture('tray-cancelled')
-    ctx.expect(cancelled.state['state'] == 'cancelled', 'separate upload was cancelled')
+    cancelled = ctx.fixture('tray-offline').operation_id   # its server holds the file, so it can't finish first
+    ctx.call('operation.cancel', {'id': cancelled})
+    ctx.wait(lambda: _recent_state(ctx, cancelled) == 'cancelled', 'separate upload was cancelled', timeout=75)
+    ctx.shell('sleep 2')   # a banner would have come by now
     fresh = [n for n in ctx.notifications() if n.get('id') not in before]
     ctx.expect(not any(any(message in n.get('body', '') for message in ('Upload failed', 'Upload interrupted')) for n in fresh),
                'cancelled upload emits no failure toast')

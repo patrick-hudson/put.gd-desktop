@@ -17,6 +17,15 @@ def picture(ctx, path):
     return image_modules()[0].open(io.BytesIO(base64.b64decode(read['stdout']))).convert('RGB')
 
 
+def keep(ctx, image, label, scale=1):
+    """Keep a compared picture beside the run's evidence, so it can be looked at later."""
+    folder = ctx.out.with_name(ctx.out.name + '-compared')
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if scale > 1:
+        image = image.resize((image.width * scale, image.height * scale), 0)
+    image.save(folder / ('%02d-%s.png' % (len(list(folder.iterdir())), label)))
+
+
 def screen(ctx, head=0):
     return ctx.target.capture_image(head).convert('RGB')
 

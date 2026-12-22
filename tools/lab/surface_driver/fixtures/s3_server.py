@@ -20,7 +20,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, root):
         super().__init__(('127.0.0.1',0),Handler)
         self.root=Path(root)
-        self.objects={};self.uploads={};self.events=[]
+        self.objects={};self.uploads={};self.events=[];self.received=0
         self.lock=threading.RLock()
 
     def control(self):
@@ -48,11 +48,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self):self.wire()
     def do_POST(self):self.wire()
     def do_DELETE(self):self.wire()
+    def receive(self,length):
+        """The body; with holdBytes the server takes that many bytes in all and then waits."""
+        parts=[]
+        while length:
+            while self.server.received>=self.server.control().get('holdBytes',float('inf')):time.sleep(.05)
+            part=self.rfile.read(min(length,65536))
+            if not part:break
+            with self.server.lock:self.server.received+=len(part)
+            parts.append(part);length-=len(part)
+        return b''.join(parts)
     def wire(self):
         parsed=urlsplit(self.path);query=parse_qs(parsed.query,keep_blank_values=True)
         key=unquote(parsed.path).lstrip('/');command=self.command
-        body=self.rfile.read(int(self.headers.get('Content-Length','0')))
+        body=self.receive(int(self.headers.get('Content-Length','0')))
         if key=='__health':return self.reply(200,b'{}')
+        if key=='__received':return self.reply(200,str(self.server.received).encode())
         if key=='__events':
             with self.server.lock:return self.reply(200,json.dumps(self.server.events).encode())
         ctl=self.server.control()
