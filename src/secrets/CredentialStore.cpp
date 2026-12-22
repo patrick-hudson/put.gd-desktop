@@ -27,13 +27,14 @@ void freshSecretSession() {
 #endif
 }
 // Reads one entry. One the store says is missing is read once more on a new session: a session
-// that can't decrypt answers "not found" too (#2305).
+// that can't decrypt answers "not found" too (#2305). A keychain still locked after its password
+// question was cancelled does as well, and another read would only ask again (#3081).
 void readEntry(QObject* parent, const QString& name, std::function<void(QKeychain::ReadPasswordJob*)> done, bool again = true) {
     auto* job = new QKeychain::ReadPasswordJob("putgd", parent);
     job->setInsecureFallback(false);
     job->setKey(name);
     QObject::connect(job, &QKeychain::Job::finished, parent, [parent, name, done = std::move(done), again](QKeychain::Job* base) {
-        if (again && base->error() == QKeychain::EntryNotFound) {
+        if (again && base->error() == QKeychain::EntryNotFound && !defaultKeyringLocked()) {
             qCInfo(logApp) << "Keychain entry read as missing; reading it again on a new secret-service session";
             freshSecretSession();
             readEntry(parent, name, done, false);
@@ -420,15 +421,19 @@ void CredentialStore::erase(const QString& profile, const QJsonObject& reference
         job->setInsecureFallback(false);
         job->setKey(name);
         connect(job, &QKeychain::Job::finished, this, [this, key, reply = std::move(reply), done = std::move(done)](QKeychain::Job* base) mutable {
-            // A refused deletion leaves the entry. So does a locked keychain that hides it, and that one reports no error.
-            const bool removed = (!base->error() || base->error() == QKeychain::EntryNotFound) && !defaultKeyringLocked();
+            // A refused deletion leaves the entry. So does a locked keychain that hides it, and that one reports no error (#3080).
+            const bool refused = base->error() && base->error() != QKeychain::EntryNotFound;
+            bool hidden = !refused && defaultKeyringLocked();
             {
                 QMutexLocker lock(&mutex_);
-                if (removed) missing_.insert(key);
+                if (missing_.contains(key)) hidden = false;     // it was gone before
+                if (!refused && !hidden) missing_.insert(key);
                 auto it = pendingErases_.find(key);
                 if (it != pendingErases_.end() && --(*it) <= 0) pendingErases_.erase(it);
             }
-            reply(base->error() == QKeychain::EntryNotFound ? Error{} : storeError(base));
+            if (refused) reply(storeError(base));
+            else if (hidden) reply({"credential_access_denied", putgd::strings::core::credential_store::keychain_locked_not_deleted(), {{"locked", true}}});
+            else reply({});
             done();
         });
         job->start();

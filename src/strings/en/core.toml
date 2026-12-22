@@ -411,6 +411,10 @@ context = "User feedback and command results for credentials in the system keych
 text = "This destination's secret values can't be over 128 KB together, including names."
 context = "User feedback and command results for credentials in the system keychain."
 
+[core.credential_store.keychain_locked_not_deleted]
+text = "The system keychain is locked, so the saved credentials couldn't be deleted. Unlock it, then try again."
+context = "Signing out of a destination: the keychain was locked, so the credentials couldn't be deleted."
+
 [core.credential_store.named_values_are_stored_without]
 text = "Named values are stored without an access key"
 context = "User feedback and command results for credentials in the system keychain."

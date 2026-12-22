@@ -213,16 +213,20 @@ private slots:
         QCOMPARE(store.notLoaded("profile", reference), locked);
         QCOMPARE(store.notLoaded("profile", QJsonObject{{"mode", "session"}, {"reference", QJsonValue::Null}}), QJsonObject());
         service.locked = true;
+        const int before = service.searches;
         unlock(false);
+        // One read, so one password question (#3081): QtKeychain looks an entry up twice per read.
+        QCOMPARE(service.searches, before + 2);
         QCOMPARE(store.notLoaded("profile", reference), locked);
         service.emptyWhenLocked = true;
         unlock(false);
         QCOMPARE(error.code, QString("credential_access_denied"));
         QCOMPARE(store.notLoaded("profile", reference), locked);
         service.emptyWhenLocked = false;
-        // A sign-out that the locked keyring didn't carry out: the entry is still there.
+        // A sign-out that the locked keyring didn't carry out: the entry is still there, and it says so (#3080).
         erase();
         QCOMPARE(service.items.size(), 1);
+        QCOMPARE(error.code, QString("credential_access_denied"));
         QCOMPARE(store.notLoaded("profile", reference), locked);
         service.locked = false;
         unlock(true);
@@ -230,8 +234,14 @@ private slots:
         store.forget("profile", reference);
         QCOMPARE(store.notLoaded("profile", reference), locked);
         erase();
+        QVERIFY(!error);
         QVERIFY(service.items.isEmpty());
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        // Already gone, so there is nothing a locked keyring could keep.
+        service.locked = true;
+        erase();
+        QVERIFY(!error);
+        service.locked = false;
         // Entered again, it is there again.
         done = false;
         store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, ended);
