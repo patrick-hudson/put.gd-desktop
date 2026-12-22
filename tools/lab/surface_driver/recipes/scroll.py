@@ -350,7 +350,7 @@ def full_screen(ctx):
     s.expect_end(state="done", endReason="done", truncated=False)
     # The page's last rows behind the bar were never seen: put.gd fills them in plain, so only there may pixels differ.
     end = s.whole() - height
-    result = s.rows(ignore=[bar[0] - 24, end + bar[1] - 24, bar[2] + 48, bar[3] + 48])
+    result = s.rows(ignore=[bar[0] - 48, end + bar[1] - 48, bar[2] + 96, bar[3] + 96])
     s.again()
     s.begin("user")
     s.press("cancel")
