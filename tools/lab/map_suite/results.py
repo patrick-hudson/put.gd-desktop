@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab.map_suite.api import COULDNT_RUN, FAILED, PASSED, RESULTS  # noqa: E402
+from tools.lab.surface_map import automated  # noqa: E402
 from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
 
 
@@ -85,8 +86,9 @@ def rows(folder):
     for done in json.loads(kept.read_text())['results'] if kept.exists() else []:
         if plan['red'] and done['result'] != FAILED:
             continue   # it proves nothing
-        row = dict(interactions=done['interactions'], recipe=done['recipe'], desktop=plan['desktop'],
-                   package=plan['package'], placement=plan['mode'], result=done['result'], build=plan['tag'],
+        row = dict(interactions=done['interactions'], recipe=done['recipe'],
+                   # The check on the update servers has neither.
+                   **{k: plan[k] for k in ('desktop', 'package') if k in plan}, placement=plan['mode'], result=done['result'], build=plan['tag'],
                    commit=plan['commit'], at=done['at'], sentence=done['reason'])
         if plan['red']:
             row['red'] = True
@@ -94,9 +96,9 @@ def rows(folder):
             row['scale'] = plan['scale']
         if done.get('issue'):
             row['issue'] = done['issue']
-        # One row for each check it proves; the interactions go with the first.
+        # One row for each check it proves; the interactions go with the first. A check of none says so in every row.
         for number, key in enumerate(done['checks'] or [None]):
-            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if number == 0 or k != 'interactions'}}
+            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (number == 0 if v else 'desktop' in plan)}}
 
 
 def write(folders, output, refused=None):
@@ -108,16 +110,16 @@ def write(folders, output, refused=None):
             key = tuple(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'scale', 'red'))
             if key not in newest or newest[key]['at'] <= row['at']:
                 newest[key] = row
-    found = sorted(newest.values(), key=lambda r: (r['desktop'], r['recipe'], r.get('key', ''), r.get('red', False)))
+    found = sorted(newest.values(), key=lambda r: (r.get('desktop', ''), r['recipe'], r.get('key', ''), r.get('red', False)))
     if refused is not None:
-        private = [row for row in found if PRIVATE.search(json.dumps(row, ensure_ascii=False))]
+        private = [row for row in found if automated.private_text(row)]
         refused += sorted({row['recipe'] for row in private})
         found = [row for row in found if row not in private]
         if not found:
             return found
     head = json.dumps({'schemaVersion': 2, 'campaign': Path(output).stem[11:] or 'map-suite'}, indent=1)[:-2]
     text = head + ',\n "checks": [\n  ' + ',\n  '.join(json.dumps(row, ensure_ascii=False) for row in found) + '\n ]\n}\n'
-    if private := sorted({m.group(0) for m in PRIVATE.finditer(text)}):
+    if private := sorted({*PRIVATE.findall(head), *(word for row in found for word in automated.private_text(row))}):
         raise ValueError('refusing to write private text: ' + ', '.join(private))
     temporary = Path(str(output) + '.tmp')
     temporary.write_text(text, encoding='utf-8')
@@ -126,15 +128,15 @@ def write(folders, output, refused=None):
 
 
 def newest(coverage, desktop):
-    """interaction -> time of its newest passed or failed result on DESKTOP in the map's files."""
+    """interaction or check -> time of its newest passed or failed result on DESKTOP in the map's files."""
     found = {}
     for path in Path(coverage).glob('[0-9]*.json'):
         document = json.loads(path.read_text(encoding='utf-8'))
         released = document.get('release', {}).get('at', '')
         for row in document.get('entries', []) + document.get('checks', []):
             if row.get('desktop') == desktop and row.get('functional', row.get('result')) in ('passed', 'failed') and not row.get('red'):
-                for interaction in row.get('interactions') or [row.get('interaction')]:
-                    found[interaction] = max(found.get(interaction, ''), row.get('at', released))
+                for name in {row.get('key'), row.get('interaction'), *row.get('interactions', ())} - {None}:
+                    found[name] = max(found.get(name, ''), row.get('at', released))
     return found
 
 

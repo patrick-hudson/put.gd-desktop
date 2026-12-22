@@ -74,7 +74,7 @@ def installed(g):
     """The version the package manager has, or None."""
     if g.package == 'arch':
         code, output = g.ssh('pacman -Q putgd', check=False)
-        return None if code else output.split()[1].rpartition('-')[0]
+        return None if code else re.sub(r'(?<=\d)nightly', '~nightly', output.split()[1].rpartition('-')[0])   # tools/releases/arch.py takes the ~ out
     query = "dpkg-query -W -f '${db:Status-Status} ${Version}' putgd" if g.package == 'deb' else \
             "rpm -q --qf 'installed %{VERSION}' putgd"
     code, output = g.ssh(query, check=False)
@@ -118,6 +118,16 @@ def package_files(g):
 
 def verify(g):
     return g.ssh('dpkg --verify putgd' if g.package == 'deb' else 'rpm -V putgd', check=False)[1].strip()
+
+
+def left_behind(g, before):
+    """What a removal leaves that was not there BEFORE. On Fedora, PackageKit keeps its copy of the software catalogue of every
+    repository that is gone, and no program shows it any more: that is kept as evidence and is not put.gd's."""
+    left = sorted(set(g.ask('left')) - set(before))
+    ours = [f for f in left if g.package != 'rpm' or not f.startswith('/var/cache/swcatalog/')]
+    if left != ours:
+        g.keep('catalogue-kept-by-packagekit', sorted(set(left) - set(ours)))
+    return ours
 
 
 def add_repository(g):

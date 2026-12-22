@@ -142,19 +142,29 @@ class Running(unittest.TestCase):
                 target.probe=lambda name,query,source,timeout=15:{'ok':True,'result':shell} if name=='shell_state' else {'ok':False,'error':name}
                 touched=[]
                 recipe=Recipe(('editor.undo',),lambda ctx:touched.append(ctx.destination),destinations=(destination,))
+                check=Recipe((),recipe.function,destinations=(destination,),checks=('start.tray',))   # it proves no interaction
+                runner.validate_recipes([check])
                 out=self.path/('admitted-'+destination)
                 args=['--desktop',self.env['desktop'],'--host','boat','--placement','boat','--boat-id','bx_test',
                       '--guest','cinnamon-x11','--run',str(self.path),'--package','deb','--destination',destination,
                       '--recipes','core_demo','--catalog',str(write_catalog(self.path/'catalog')),'--build','abcdef012345','--out',str(out),
                       '--coverage',str(out/'coverage.json')]
-                with patch.object(runner,'Target',return_value=target),patch.object(runner,'guard_target'),patch.object(runner,'discover',return_value=[recipe]), \
+                with patch.object(runner,'Target',return_value=target),patch.object(runner,'guard_target'),patch.object(runner,'discover',return_value=[recipe,check]), \
                         patch.object(runner,'prove_disposable'),pinned(self.path/'catalog'):
                     self.assertEqual(runner.main(args),0)
-                self.assertEqual(touched,[destination])
+                self.assertEqual(touched,[destination]*2)
                 receipt=json.loads((out/'receipt.json').read_text())
+                self.assertEqual([(r.get('interaction'),r['functional']) for r in receipt['interactions']],[('editor.undo','passed'),(None,'passed')])
+                self.assertEqual([e['interaction'] for e in json.loads((out/'coverage.json').read_text())['entries']],['editor.undo'])
                 self.assertTrue(receipt['secret_scan']['passed'])
                 self.assertEqual(receipt['environment']['shell_health'],{'process':'cinnamon','pid':5,'start':1,'cores_readable':True})
 
+
+    def test_a_recipe_names_what_it_proves(self):
+        from tools.lab.surface_driver.run import validate_recipes
+        for interactions,said in (((),'neither an interaction nor a check'),(('no.such',),'unknown interaction')):
+            with self.assertRaisesRegex(ValueError,said):
+                validate_recipes([Recipe(interactions,lambda ctx:None)])
 
     def test_target_removes_only_its_private_session_root_after_exit(self):
         target=Target.__new__(Target)
