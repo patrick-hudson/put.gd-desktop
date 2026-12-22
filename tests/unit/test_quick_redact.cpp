@@ -1840,6 +1840,22 @@ private slots:
   put(0);
   QCOMPARE(found(row,QStringList{"email"}),expected);
  }
+ // #3002: a short word after a host, with the sentence going on, is no country's ending that lost its dot.
+ void aHostBeforeAShortWord() {
+  for(const auto* line:{"ask mei@thinkpad to restart it","eslint@canary is broken","ASK MEI@THINKPAD TO RESTART IT","run react@next in the shop","is kai@nas on or off","run vite@latest test again","RUN VITE@LATEST TEST AGAIN","mei@laptop at @milo","mei@laptop at 14:00"})
+   QVERIFY2(found(words(line),QStringList{"email"}).isEmpty(),line);
+  // At the end of a line, in a column or before a mark it can be one, and "com" is no word.
+  for(const auto* line:{"write to luca@posta it","luca@posta it ~~~~ Hello there","write to luca@posta it | today","luca@posta it - Rossi","ada@example com said so","ada@example uk said so","hans@firma de bitte"})
+   QCOMPARE(found(words(line),QStringList{"email"}).size(),1);
+  // A lost dot's gap of 2 px before a gap of 14 px, then before one of 8 px, which is too close to a sentence's.
+  auto close=words("luca@posta it said");close[1].rect.translate(-6,0);
+  QCOMPARE(found(close,QStringList{"email"}),QStringList{"email: luca@posta it"});
+  close[2].rect.translate(-6,0);
+  QVERIFY(found(close,QStringList{"email"}).isEmpty());
+  // The height counts from the word with the "@": the boxes of small letters are lower.
+  const QList<RecognizedWord> low{{"kai@nas",QRect(24,0,56,14),90,0},{"on",QRect(84,5,16,8),90,0},{"or",QRect(107,5,14,8),90,0}};
+  QVERIFY(found(low,QStringList{"email"}).isEmpty());
+ }
  // Two rows of a window can share a line; a dash between words stands further off than a hyphen.
  void aHostAndADomainInTwoRowsOrAtADash() {
   const QList<RecognizedWord> rows{{"deploy@planet",QRect(20,0,104,20),90,0},{"studio.dev",QRect(40,26,80,20),90,0}};
