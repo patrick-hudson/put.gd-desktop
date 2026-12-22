@@ -111,7 +111,7 @@ def write(folders, output, refused=None):
                 newest[key] = row
     found = sorted(newest.values(), key=lambda r: (r['desktop'], r['recipe'], r.get('key', ''), r.get('red', False)))
     if refused is not None:
-        private = [row for row in found if PRIVATE.search(json.dumps(row, ensure_ascii=False))]
+        private = [row for row in found if automated.private_text(row)]
         refused += sorted({row['recipe'] for row in private})
         found = [row for row in found if row not in private]
         if not found:
