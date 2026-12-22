@@ -183,6 +183,9 @@ def mcp_operations(ctx):
     ctx.expect(ended['state'] == 'cancelled', 'cancel_operation cancels it')
     ctx.view('ui.show', {'view': 'history'})
     ctx.frame('after')
+    ctx.shell('sleep 4')
+    ctx.note('History has ' + json.dumps([[r.get('id'), r.get('status') or r.get('uploadStatus')] for r in _cli(ctx, 'history.list', {'limit': 10})['records']]))
+    ctx.frame('later')
 
 
 def _config_text(ctx):
@@ -342,17 +345,25 @@ def mcp_diagnostics(ctx):
 
 @recipe('mcp.editor-destination', needs=SERVER + ('image', 'mcp'), destinations=('local',), timeout=240, red=_object_gone)
 def mcp_editor_destination(ctx):
-    """An edit that would only be saved here uploads where the agent sends it."""
+    """An edit meant for one destination uploads to the other one, where the agent sends it."""
     server = ctx.fixture('loopback-s3')
     current = ctx.call('settings.get')
-    ctx.call('settings.patch', {'patch': {'actions': {'edit': {'destination': 'local', 'profileId': None}}},
+    first = next(p for p in current['document']['profiles'] if p['id'] == server.profile_id)
+    second = json.loads(json.dumps(first))
+    second.update(id=first['id'] + '-second', label='The second place')
+    second['settings']['objectPrefix'] = first['settings']['objectPrefix'] + 'second/'
+    ctx.call('settings.patch', {'patch': {'profiles': [first, second],
+                                          'actions': {'edit': {'destination': 'upload', 'profileId': first['id']}}},
                                 'expectedRevision': current['metadata']['acceptedRevision']})
+    now = ctx.call('settings.get')
+    job = ctx.call('setup.unlockCredentials', {'profileId': second['id'], 'expectedRevision': now['metadata']['observedRevision']})['setupId']
+    ctx.wait(lambda: ctx.call('setup.inspect', {'id': job})['state'] == 'completed', 'the second destination has its credentials', timeout=30)
     opened = _mcp(ctx, 'open_editor', {'source': 'file', 'path': ctx.fixture('image').path})['operationId']
     ctx.wait(lambda: _mcp(ctx, 'get_editor', {'id': opened})['phase'] == 'editing', 'the editor opens')
     try:
         _mcp(ctx, 'choose_editor_destination', {'id': opened, 'profile_id': 'no-such-place'}, refused='destination_unavailable')
-        _mcp(ctx, 'choose_editor_destination', {'id': opened, 'profile_id': server.profile_id})
-        ctx.wait(lambda: _shown(ctx, '*Synthetic loopback S3*'), 'the editor names the destination')
+        _mcp(ctx, 'choose_editor_destination', {'id': opened, 'profile_id': second['id']})
+        ctx.wait(lambda: _shown(ctx, '*The second place*'), 'the editor names the destination')
         ctx.frame('editor')
         _mcp(ctx, 'submit_editor', {'id': opened})
     except BaseException:
@@ -364,6 +375,7 @@ def mcp_editor_destination(ctx):
     detail = _cli(ctx, 'history.detail', {'id': entry['id']})
     ctx._agents = {'link': detail['link']}
     ctx.break_here()
+    ctx.expect('/second/' in detail['link'], 'the link is on the chosen destination')
     served = _fetch(ctx, detail['link'])
     ctx.expect(served['status'] == 200 and served['sha256'] == (detail.get('artifact') or detail)['sha256'],
                'the chosen destination serves the edited picture')
