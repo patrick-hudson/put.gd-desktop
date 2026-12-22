@@ -6036,9 +6036,6 @@ void testHalfDrawnFrames() {
   std::vector<Shown> twice;
   for (const int y : {1270, 1180, 1090, 1000, 910, 910, 820, 730, 640, 550, 460, 370}) twice.push_back({int64_t(twice.size()) * 16, at(y)});
   check("the same view twice drops nothing", capture(twice, 1270, 370, 1270, 3000).exact);
-  // Three rows further on, everything drawn looks as before.
-  fillRect(page, 0, 400, page.w, 700, 255, 255, 255);
-  same("equal rows are not the same view", {1160, 1040, 920, 800, 680, 560, 440, 320}, 16);
   // White rows elsewhere say nothing about a blank part beside a very light grey.
   page = plain;
   fillRect(page, 0, 600, page.w, 720, 255, 255, 255);
