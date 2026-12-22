@@ -76,7 +76,18 @@ void X11SourceAdapter::capture(const X11Target& target,const ResourceLimits& lim
  qint64 pixels=0;for(const auto& frame:target.layout){const qint64 count=qint64(frame.nativeRect.width())*frame.nativeRect.height();if(count>limits.imagePixels-pixels){cb({{},{"image_limit",putgd::strings::platform::x11_source_adapter::the_combined_monitor_layout_exceeds(),{}}});return;}pixels+=count;}
  Error error;if(!capture_.unchanged(target,error)){cb({{},error});return;}
  if(target.action=="repeat"){acquireRepeatFrozen(target,limits,std::move(cb));return;}
- if(target.action!="region"){auto frames=capture_.frames(target,error);if(error){cb({{},error});return;}compose(std::move(frames),target.logicalSelection,limits,std::move(cb));return;}
+ if(target.action!="region"){
+  // The root shows what the compositor last drew. A busy Cinnamon keeps a menu or
+  // window of ours there after it closed (#2081, #3076). It writes a picture while it
+  // draws and shows that drawing afterwards, so once a second picture is written the
+  // first drawing is on the screen.
+  afterCinnamonDraws(capture_.cinnamonCompositor()?2:0,target,limits,generation_,[this,target,limits,cb=std::move(cb)](Error error)mutable{
+   QList<CaptureFrame> frames;if(!error)frames=capture_.frames(target,error);
+   if(error){cb({{},error});return;}
+   compose(std::move(frames),target.logicalSelection,limits,std::move(cb));
+  });
+  return;
+ }
  selectRegionFrozen(target,limits,[this,target,limits,cb=std::move(cb)](RegionSelectionResult selection)mutable{
   if(selection.error){cb({{},selection.error});return;}
   if(!target.delaySeconds){acquireSelectedRegionFrozen(target,selection,limits,std::move(cb));return;}
@@ -86,6 +97,19 @@ void X11SourceAdapter::capture(const X11Target& target,const ResourceLimits& lim
    acquireSelectedRegionFrozen(target,selection,limits,std::move(cb));
   });
  });
+}
+void X11SourceAdapter::afterCinnamonDraws(int drawings,const X11Target& target,const ResourceLimits& limits,quint64 generation,std::function<void(Error)> cb){
+ if(drawings<=0){cb({});return;}
+ // One pixel each: a whole picture takes 150 ms at 1280x800 and grows with the screen.
+ auto pixel=target.layout.first();pixel.nativeRect.setSize({1,1});
+ auto* request=new CinnamonRegionCapture({pixel},limits,this);regionCaptures_.insert(request);
+ connect(request,&CinnamonRegionCapture::acquired,this,[this,request,drawings,target,limits,generation,cb=std::move(cb)](QList<CaptureFrame>,Error error)mutable{
+  regionCaptures_.remove(request);
+  if(generation!=generation_)error={"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}};
+  if(error){cb(error);return;}
+  afterCinnamonDraws(drawings-1,target,limits,generation,std::move(cb));
+ });
+ request->start();
 }
 void X11SourceAdapter::acquireRepeatFrozen(const X11Target& target,const ResourceLimits& limits,std::function<void(PayloadResult)> cb){
  if(overlay_){cb({{},{"busy_selecting",putgd::strings::platform::failure::selection_active(),{}}});return;}

@@ -433,6 +433,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
 bool UiApplicationController::eventFilter(QObject* object,QEvent* event){
  auto* window=qobject_cast<QWidget*>(object);
  if(!window||exiting_)return QObject::eventFilter(object,event);
+ if(event->type()==QEvent::Show&&!event->spontaneous()&&window->isWindow()&&window->windowOpacity()<1)window->setWindowOpacity(1);
  if(event->type()==QEvent::Move||event->type()==QEvent::Resize||event->type()==QEvent::WindowStateChange){dirtyCheckpoint_=true;checkpointDelay_.start();}
  if(event->type()==QEvent::Hide&&window==about_.get()&&!event->spontaneous()&&openViews_.remove(window)){
   // QDialog::accept/reject hides directly, bypassing QCloseEvent. Defer until
@@ -485,7 +486,14 @@ void UiApplicationController::prepareAction(){
  for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog!=about_.get()&&dialog->isVisible()){
   pendingAction_.clear();dialog->raise();dialog->activateWindow();return;
  }
- for(auto* window:QList<QWidget*>{about_.get(),main_.get(),page_.get()})if(window&&window->isVisible()){actionWindows_.append(window);window->hide();}
+ for(auto* window:QList<QWidget*>{about_.get(),main_.get(),page_.get()})if(window&&window->isVisible()){
+  actionWindows_.append(window);
+  // An X11 desktop that fades a closed window out fades nothing when it is
+  // transparent already (#3076). The next show makes it opaque again.
+  // Qt cannot do this on Wayland.
+  if(!QGuiApplication::platformName().startsWith(QLatin1String("wayland")))window->setWindowOpacity(0);
+  window->hide();
+ }
  // Let the compositor unmap our windows and restore the external focus.
  captureDelay_.start();
 }

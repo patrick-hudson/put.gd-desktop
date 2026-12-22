@@ -55,6 +55,8 @@ signals:
  void displayLost();
 private:
  void capture(const X11Target&,const ResourceLimits&,std::function<void(PayloadResult)>);
+ // Calls back once Cinnamon has drawn the screen this many times from now.
+ void afterCinnamonDraws(int drawings,const X11Target&,const ResourceLimits&,quint64 generation,std::function<void(Error)>);
  void captureSelected(const X11Target&,QRectF,const ResourceLimits&,std::function<void(PayloadResult)>,quint64);
  void compose(QList<CaptureFrame>,QRectF,const ResourceLimits&,std::function<void(PayloadResult)>);
  // Reads every monitor of the target now: Cinnamon's scene, else the root.
