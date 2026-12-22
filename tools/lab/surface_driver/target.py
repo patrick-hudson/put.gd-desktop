@@ -125,6 +125,29 @@ functions = {'accessible':'accessible', 'geometry':'geometry', 'control':'contro
              'notification_read':'notification_read', 'server_pid':'server_pid', 'resize':'resize_witness',
              'shell_state':'shell_state', 'compositor_windows':'compositor_windows_probe',
              'clear_screen':'clear_screen'}
+waiting = None
+def fresh_child(source):
+    # With PRELOAD, the interpreter for this request was started after the last one and has already imported gi,
+    # which is most of a probe's time. It opened no connection and saw no window. If it is gone, start one as usual.
+    global waiting
+    child, waiting = waiting, None
+    if child is None or child.poll() is not None:
+        return subprocess.run([sys.executable,'-'],
+                              input=source, capture_output=True,
+                              text=True, timeout=12)
+    try:
+        stdout, stderr = child.communicate(source, timeout=12)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.communicate()
+        raise
+    return subprocess.CompletedProcess(child.args, child.returncode, stdout, stderr)
+def preload():
+    global waiting
+    if PRELOAD and waiting is None:
+        waiting = subprocess.Popen([sys.executable, '-c', 'import sys\ntry:\n import dbus, dbus.service, dbus.mainloop.glib, gi\n'
+                                    'except ImportError:\n pass\nexec(compile(sys.stdin.read(), "<stdin>", "exec"))'],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 while True:
     line = sys.stdin.buffer.readline(1024 * 1024 + 1)
     if not line:
@@ -158,9 +181,7 @@ while True:
                                 "except Exception as _error:\n"
                                 "    _reply = {'ok': False, 'error': type(_error).__name__ + ': ' + str(_error)}\n"
                                 "print(_json.dumps(_reply))\n")
-                child = subprocess.run([sys.executable,'-'],
-                                       input=child_source, capture_output=True,
-                                       text=True, timeout=12)
+                child = fresh_child(child_source)
             except subprocess.TimeoutExpired as expired:
                 raise RuntimeError('fresh accessibility probe timed out' + stalled(expired.stderr)) from None
             if child.returncode:
@@ -173,6 +194,7 @@ while True:
         response = {'ok':False, 'error':type(error).__name__ + ': ' + str(error)}
     sys.stdout.write(json.dumps(response) + '\n')
     sys.stdout.flush()
+    preload()
 '''
 
 
@@ -559,7 +581,7 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
             self._probe_process = subprocess.Popen(args+[command], stdin=subprocess.PIPE,
                                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
             self._probe_source = source
-            self._probe_bootstrap = (json.dumps('SOURCE='+repr(source)+'\nHELPER_DIGESTS='+repr(digests)+'\n'+PROBE_SERVER)+'\n').encode()
+            self._probe_bootstrap = (json.dumps('SOURCE='+repr(source)+'\nHELPER_DIGESTS='+repr(digests)+'\nPRELOAD='+repr(os.environ.get('PUTGD_PROBE_PRELOAD')=='1')+'\n'+PROBE_SERVER)+'\n').encode()
         elif source != self._probe_source:
             self._probe_failed = True
             raise RecipeBlocked('desktop probe source changed during the run; start a new identified run')
