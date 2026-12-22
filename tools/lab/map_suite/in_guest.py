@@ -41,6 +41,10 @@ class Ended(CannotLook):
     """put.gd itself ended the work, but not well."""
 
 
+class Gone(CannotLook):
+    """A program, a window or a part of one that was there a moment ago."""
+
+
 class Refused(CannotLook):
     def __init__(self, method, error):
         super().__init__('%s was refused: %s' % (method, error['code']))
@@ -55,7 +59,10 @@ def digest(path):
 def wait(look, what, seconds):
     end = time.monotonic() + seconds
     while True:
-        found = look()
+        try:
+            found = look()
+        except Gone:
+            found = None
         if found:
             return found
         if time.monotonic() > end:
@@ -601,6 +608,15 @@ def left_behind(own=False):
     return sorted(found)
 
 
+def says_gone(name, message):
+    """Whether a D-Bus error says that the thing or its program no longer exists. No answer in time, a refusal and all
+    else is not that: a check that something is not there must not pass because nobody could look."""
+    name = (name or '').rpartition('.')[2]
+    return (name in ('UnknownObject', 'ServiceUnknown', 'NameHasNoOwner')
+            or name == 'UnknownMethod' and 'Object does not exist' in message      # how GTK says it
+            or name == 'NoReply' and 'disconnected' in message)                    # it ended while it was asked
+
+
 class Item:
     """Something a program shows, asked for by plain D-Bus calls to that program alone. libatspi asks every program on
     the desktop for all it has, and Cinnamon can crash on that (#814, #2999)."""
@@ -611,9 +627,14 @@ class Item:
         self.bus, self.owner, self.path = bus, owner, path
 
     def call(self, interface, method, arguments=None, reply=None, owner=None, path=None):
-        from gi.repository import GLib
-        return self.bus.call_sync(owner or self.owner, path or self.path, interface, method, arguments,
-                                  reply and GLib.VariantType(reply), 0, 10_000, None).unpack()
+        from gi.repository import Gio, GLib
+        try:
+            return self.bus.call_sync(owner or self.owner, path or self.path, interface, method, arguments,
+                                      reply and GLib.VariantType(reply), 0, 10_000, None).unpack()
+        except GLib.Error as error:
+            # Qt also says "no such object" to a question that a living object doesn't know, so ask it one that all know.
+            gone = says_gone(Gio.DBusError.get_remote_error(error), error.message) and (owner or method == 'GetState' or not self.exists())
+            raise (Gone if gone else CannotLook)('%s was not answered: %s' % (method, error.message)) from None
 
     def ask(self, method, interface='Accessible', arguments=None):
         return self.call('org.a11y.atspi.' + interface, method, arguments)[0]
@@ -624,28 +645,28 @@ class Item:
 
     def pid(self):
         """Which process it is, as the bus knows it: the program itself is not asked. None when it has just ended."""
-        from gi.repository import Gio, GLib
+        from gi.repository import GLib
         try:
             return self.call('org.freedesktop.DBus', 'GetConnectionUnixProcessID', GLib.Variant('(s)', (self.owner,)), '(u)',
                              'org.freedesktop.DBus', '/org/freedesktop/DBus')[0]
-        except GLib.Error as error:
-            if error.matches(Gio.dbus_error_quark(), Gio.DBusError.NAME_HAS_NO_OWNER):
-                return None
-            raise
+        except Gone:
+            return None
 
     def items(self):
         return [Item(self.bus, owner, path) for owner, path in self.ask('GetChildren') if not path.endswith('/null')]
 
+    def exists(self):
+        try:
+            return bool(self.ask('GetState'))
+        except Gone:
+            return False
+
     def has(self, state):
         """Whether it is in that state; something that is gone by now is in none."""
-        from gi.repository import Gio, GLib
         try:
             return bool(self.ask('GetState')[state // 32] >> state % 32 & 1)
-        except GLib.Error as error:
-            if any(error.matches(Gio.dbus_error_quark(), gone) for gone in (Gio.DBusError.UNKNOWN_OBJECT, Gio.DBusError.UNKNOWN_METHOD,
-                                                                          Gio.DBusError.SERVICE_UNKNOWN, Gio.DBusError.NAME_HAS_NO_OWNER)):
-                return False
-            raise
+        except Gone:
+            return False
 
     def can(self, interface):
         return 'org.a11y.atspi.' + interface in self.ask('GetInterfaces')
@@ -677,16 +698,19 @@ def programs_shown():
     subprocess.run(['busctl', '--user', 'set-property', 'org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Status', 'IsEnabled', 'b', 'true'],
                    check=False, capture_output=True)
     try:
-        from gi.repository import Gio
+        from gi.repository import Gio, GLib
     except ImportError:
         raise CannotLook('this guest has nothing to read windows with') from None
-    session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-    address = session.call_sync('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus', 'GetAddress', None, None, 0, 10_000, None).unpack()[0]
-    bus = A11Y.get(address)
-    if bus is None or bus.is_closed():
-        flags = Gio.DBusConnectionFlags
-        bus = A11Y[address] = Gio.DBusConnection.new_for_address_sync(address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
-        bus.set_exit_on_close(False)
+    try:
+        session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        address = session.call_sync('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus', 'GetAddress', None, None, 0, 10_000, None).unpack()[0]
+        bus = A11Y.get(address)
+        if bus is None or bus.is_closed():
+            flags = Gio.DBusConnectionFlags
+            bus = A11Y[address] = Gio.DBusConnection.new_for_address_sync(address, flags.AUTHENTICATION_CLIENT | flags.MESSAGE_BUS_CONNECTION, None, None)
+            bus.set_exit_on_close(False)
+    except GLib.Error as error:
+        raise CannotLook('the desktop gave no way to read windows: ' + error.message) from None
     return [(item, item.pid()) for item in Item(bus, 'org.a11y.atspi.Registry').items()]
 
 
@@ -696,7 +720,25 @@ A11Y = {}       # address -> this process's connection to it
 def our_windows():
     """title -> every window put.gd shows."""
     ours = {p['pid'] for p in processes()}
-    return {window.name(): window for program, pid in programs_shown() if pid in ours for window in program.items() if window.has(Item.SHOWING)}
+    found = {}
+    for window in windows_in(program for program, pid in programs_shown() if pid in ours):
+        try:
+            if window.has(Item.SHOWING):
+                found[window.name()] = window
+        except Gone:
+            pass        # it closed meanwhile
+    return found
+
+
+def windows_in(programs):
+    """The windows of these programs; one that ends meanwhile has none."""
+    found = []
+    for program in programs:
+        try:
+            found += program.items()
+        except Gone:
+            pass
+    return found
 
 
 def parts(window):
@@ -704,9 +746,12 @@ def parts(window):
     waiting, found = [window], []
     while waiting and len(found) < 3000:
         item = waiting.pop(0)
-        if item.has(Item.SHOWING):
-            found.append((item, item.role(), item.words()))
-            waiting += item.items()
+        try:
+            if item.has(Item.SHOWING):
+                found.append((item, item.role(), item.words()))
+                waiting += item.items()
+        except Gone:
+            pass        # it closed or changed meanwhile
     return found
 
 
@@ -839,8 +884,8 @@ def windows_of(program):
         except OSError:
             continue
         if program in name:
-            found += item.items()
-    return found
+            found.append(item)
+    return windows_in(found)
 
 
 def shown_by(program):
