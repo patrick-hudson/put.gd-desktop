@@ -232,6 +232,16 @@ def packages_there(g):
     return dict(line.split(' ', 1) for line in g.ssh(query).splitlines())
 
 
+def snaps_there(g):
+    """snap -> version and revision. The package manager doesn't know them."""
+    listed = g.ssh('command -v snap >/dev/null || exit 0; snap list --color=never --unicode=never').splitlines()[1:]
+    return {line.split()[0]: ' '.join(line.split()[1:3]) for line in listed}
+
+
+def changes(before, after):
+    return {name: [before.get(name), after.get(name)] for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)}
+
+
 def not_installed(g):
     """As if the updater had installed nothing: the older put.gd is back."""
     file = g.home + '/map-check/' + g.artifact(g.earlier(g.channel)).name
@@ -406,13 +416,15 @@ def desktop_updater(g):
     g.break_here(no_repository)
     if g.broken:
         g.ssh('sudo -n apt-get update' if g.package == 'deb' else 'sudo -n dnf --refresh makecache', 300, check=False)
-    before = packages_there(g)
+    before, snaps = packages_there(g), snaps_there(g)
     updater = (with_update_manager if CENTRES[g.desktop][0] == 'update-manager' else
                with_gnome_software if g.desktop == 'fedora-gnome-wayland' else with_packagekit)(g)
     g.break_here(not_installed, another_changed)
     after = packages_there(g)
-    changed = {name: [before.get(name), after.get(name)] for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)}
-    g.keep('packages', dict(changed=changed, before=len(before), after=len(after)))
+    changed, new_snaps = changes(before, after), changes(snaps, snaps_there(g))
+    # Ubuntu's updater looks after Ubuntu's own snaps once the packages are done, without a row in its list; snapd renews snaps by itself too
+    g.keep('packages', dict(changed=changed, before=len(before), after=len(after), snaps=dict(
+        changed=new_snaps, before=snaps, log=g.ssh('! command -v snap >/dev/null || snap changes', check=False)[1])))
     others = [name for name in changed if name.partition('.')[0] != 'putgd']
     if others or installed(g) != packaged(g.tag):
         show_packages(g, ['putgd', *others][:12])
@@ -422,4 +434,5 @@ def desktop_updater(g):
     started = start(g)
     g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
     g.keep('update', dict(old=old, updater=updater))
-    return '%s updated put.gd, which it lists, from %s to %s, and changed no other package.' % (updater, old[1:], g.version)
+    return '%s updated put.gd, which it lists, from %s to %s, and changed no other package.%s' % (
+        updater, old[1:], g.version, ' Meanwhile these snaps changed: %s.' % ', '.join(new_snaps) if new_snaps else '')
