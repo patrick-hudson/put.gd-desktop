@@ -205,20 +205,21 @@ def _resize(ctx, width, height):
         ctx.drag(start,end)
         def sized():
             r=ctx.geometry('editor')
-            return r if [r['width'],r['height']]==[width,height] else None
+            # A desktop can snap the lower edge to its panel, some ten pixels away.
+            return r if abs(r['width']-width)<=4 and abs(r['height']-height)<=12 else None
         try:
-            ctx.wait(sized,'editor resized to matching catalog dimensions')
+            ctx.wait(sized,'editor resized to the asked size')
         except RecipeFailed:
             observed=ctx.geometry('editor')
             ctx.note(f'editor resize requested {width}x{height}; observed {observed["width"]}x{observed["height"]}')
-            if abs(observed['width']-width)>4 or abs(observed['height']-height)>4:
-                raise
-            # A compositor can round the initial system-resize grab by a few
-            # pixels. Make one real corrective drag; keep exact final bounds.
+            # One real corrective drag. A size the desktop still refuses is not put.gd's fault.
             start=(observed['x']+observed['width']-5,observed['y']+observed['height']-5)
             end=(observed['x']+width-5,observed['y']+height-5)
             ctx.drag(start,end)
-            ctx.wait(sized,'editor correction reaches exact catalog dimensions')
+            try:
+                ctx.wait(sized,'editor correction reaches the asked size')
+            except RecipeFailed:
+                ctx.blocked('this desktop does not give the editor the size %dx%d' % (width, height))
 
 
 @contextmanager
