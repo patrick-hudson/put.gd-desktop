@@ -1560,9 +1560,15 @@ class WaylandPlacement:
                                % (title, pid, len(found), shown))
         # A dialog shows in AT-SPI before its first buffer: its capture is a 1x1 placeholder.
         deadline = time.monotonic() + self.MAP_SETTLE
-        image, popups = grim(found[0]['id']), self.compositor.get('popups_in_captures')
-        if popups:
-            image = own_pixels(self.compositor, image, width, height)
+        popups = self.compositor.get('popups_in_captures')
+        # A dialog that a window rule places can be captured as its open popup alone: never cut the window out of that.
+        ruled = popups and rule_rect(self.compositor, title, found[0]['wm_class'], (width, height))
+
+        def capture():
+            image = grim(found[0]['id'])
+            return own_pixels(self.compositor, image, width, height) if popups and not ruled else image
+
+        image = capture()
         display = self.compositor.get('history_display')
         if display and title == 'put.gd' and owned(pid):
             # Never pair a later repaint with this snapshot or search just one
@@ -1581,10 +1587,9 @@ class WaylandPlacement:
             return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
         while image[:2] != (width, height) and time.monotonic() < deadline:
             time.sleep(.2)
-            image = grim(found[0]['id'])
+            image = capture()
             self._screen = None
-        if image[:2] == (1, 1) or (popups and image[:2] != (width, height)
-                                   and rule_rect(self.compositor, title, found[0]['wm_class'], (width, height))):
+        if image[:2] == (1, 1) or (ruled and image[:2] != (width, height)):
             # labwc 0.20 captures a transient (modal) dialog as a 1x1 placeholder, or as its open popup alone.
             return self._dialog(pid, title, rect, found[0])
         image = own_pixels(self.compositor, image, width, height)

@@ -224,6 +224,19 @@ class PixelWitness(unittest.TestCase):
         self.assertEqual(probe.own_pixels({}, capture, 80, 50), capture)    # as Tier 1 asks: refused like before
         self.assertEqual(probe.own_pixels({'popups_in_captures': True}, self.window, 80, 50), self.window)
 
+    def test_a_popup_captured_for_a_dialog_is_never_cut_into_the_dialog(self):
+        rule = {'app_id': 'putgd-ui', 'title': 'Delete', 'position': [113, 47]}
+        menu, window = (90, 60, noise(90, 60, 3)), dict(id='owned', title='Delete', wm_class='putgd-ui')
+        open_menu = paste(paste((100, 50, bytes(100 * 50 * 3)), self.window, 0, 0), (30, 20, noise(30, 20, 2)), 70, 10)
+        for rules, captured, dialog in (([rule], menu, True), ([], open_menu, False)):
+            placement = probe.WaylandPlacement({'kind': 'toplevel-pixels', 'popups_in_captures': True, 'window_rules': rules})
+            placement._windows, placement.MAP_SETTLE = [window], 0
+            with patch.object(probe, 'owned', return_value=True), patch.object(probe, 'app_id_names', return_value=True), \
+                 patch.object(probe, 'grim', side_effect=lambda wid=None: captured if wid else self.screen), \
+                 patch.object(placement, '_dialog', return_value={'frame': 'the dialog'}) as found:
+                frame = placement.toplevel(42, 'Delete', [0, 0, 80, 50])['frame']
+            self.assertEqual((found.called, frame), (dialog, 'the dialog' if dialog else [113, 47, 80, 50]))
+
     def test_a_window_rule_position_must_show_the_window(self):
         rules = {'window_rules': [{'app_id': 'putgd-ui', 'title': 'Delete', 'position': [113, 47]}]}
         placed = probe.place_pixels(rules, 'Delete', 'putgd-ui', self.window, self.screen)
