@@ -1,0 +1,539 @@
+#!/usr/bin/env python3
+"""Run the map's checks of one published build on one desktop. Run it on a builder.
+
+  suite.py run TAG --desktop aurora-kde-wayland                     every recipe that can pass
+  suite.py run TAG --desktop ID --recipes 'history.*,editor'        by recipe, interaction or lane
+  suite.py run TAG --desktop ID --missing-since 7                   what the map has no newer result for
+  suite.py run --resume RUN                                         carry on where a run stopped
+  suite.py run TAG --desktop ID --recipes NAME --red                break the real thing: it must fail
+  suite.py send-catalog TAG HOST                                    from a machine signed in to GitHub
+
+The machine's own desktop is used, under its desktop lock, with a private put.gd profile. The
+package comes from the public release and must match its SHA256SUMS. The UI catalog is a build
+artifact GitHub only gives to signed-in users: a copy already on the builder is used, and
+`send-catalog` puts one there without giving the builder a token.
+
+Every recipe runs in a process of its own, so one that breaks, hangs or loses its session can't
+change the next. RUN/results.json is written after each one. A recipe listed in parked.json is known
+not to run there and is not started, unless --parked asks for it. When two
+recipes in a row can't run for the same reason the batch stops, and --resume starts with those two.
+Nothing here gates a release.
+"""
+import argparse
+import ast
+from contextlib import contextmanager
+import datetime as dt
+import fnmatch
+import inspect
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import textwrap
+import threading
+import time
+import urllib.request
+import uuid
+
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
+from tools.lab.map_suite import results  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, utc  # noqa: E402
+
+REPOSITORY = 'putgd/put.gd-desktop'
+HOME = Path.home().resolve()
+BASE = HOME / 'work/map-suite'
+VNC_PORTS = {'f44': 5901}                    # docs/lab/remote-builders.md; 5900 everywhere else
+APPIMAGE = 'x86_64.AppImage'
+DISK_FLOOR, RAM_FLOOR = 30 << 30, 4 << 30    # what must stay free on a builder
+TIER1 = dt.time(12, 15)                      # every builder's desktop belongs to the nightly run from here
+SETUP_SECONDS = 180                          # a recipe's own limit covers neither its session's start nor its end
+PARKED = Path(__file__).with_name('parked.json')
+COVERAGE = ROOT / 'tools/lab/surface_map/coverage'
+
+
+def read(path):
+    return json.loads(Path(path).read_text(encoding='utf-8'))
+
+
+# ------------------------------------------------------------------ the published build
+
+class PublicRelease:
+    """The part of nightly_desktops.GitHub that release_assets() needs, without a token."""
+    repo = REPOSITORY
+
+    def gh(self, *args):
+        tag, name, out = args[2], args[args.index('--pattern') + 1], Path(args[args.index('--dir') + 1])
+        url = 'https://github.com/%s/releases/download/%s/%s' % (self.repo, tag, name)
+        with urllib.request.urlopen(url, timeout=60) as reply, (out / name).open('xb') as stream:
+            shutil.copyfileobj(reply, stream, 1 << 20)
+
+
+def published(tag, asset):
+    """(package file, commit) of a published release's asset, checked against its SHA256SUMS."""
+    kept = BASE / 'builds' / tag / asset
+    if not kept.exists():
+        fresh = kept.with_name(asset + '.' + uuid.uuid4().hex[:8])
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        nightly.release_assets(PublicRelease(), tag, fresh, [{'asset': asset}])
+        fresh.rename(kept)
+    package = next(kept.glob('putgd-*-' + asset))
+    sums = dict(reversed(line.split()) for line in (kept / 'SHA256SUMS').read_text().splitlines())
+    if nightly.digest(package) != sums[package.name]:
+        raise CouldntRun('the downloaded package no longer matches the release')
+    return package, read(kept / 'release-builds.json')['release']['gitCommit']
+
+
+def catalog(tag, commit):
+    places = [BASE / 'builds' / tag / 'catalog', *HOME.glob('nd/inputs/%s-*/artifacts/catalog' % tag)]
+    for place in places:
+        try:
+            build = read(place / 'manifest.json')['build']
+        except (OSError, ValueError, KeyError):
+            continue
+        if build['gitCommit'] == commit and build['dirty'] is False:
+            return place
+    raise CouldntRun('no UI catalog of this build here; run send-catalog %s from a machine signed in to GitHub' % tag)
+
+
+def send_catalog(tag, host):
+    """Fetch the catalog with this machine's GitHub login and unpack it on HOST. The login stays here."""
+    out = ROOT / 'work/map-suite' / ('catalog-' + tag)
+    if not (out / 'manifest.json').exists():
+        def gh(*args):
+            return subprocess.run(['gh', *args], check=True, capture_output=True, text=True).stdout
+        github = argparse.Namespace(repo=REPOSITORY, gh=gh, api=lambda path: json.loads(gh('api', path)))
+        nightly.catalog(github, nightly.tag_commit(github, tag), out)
+    target = 'work/map-suite/builds/%s/catalog' % tag
+    with subprocess.Popen(['tar', '-C', str(out), '-cf', '-', '.'], stdout=subprocess.PIPE) as archive:
+        subprocess.run(desktop_lock.ssh_command(host, remote_command=(
+            'mkdir -p %s && tar -xf - -C %s' % (target, target),)), stdin=archive.stdout, check=True)
+    print('%s: %s' % (host, target))
+
+
+def private_pyqt6():
+    """The driver's clipboard keeper needs PyQt6, which an image-based desktop (Aurora) doesn't ship.
+
+    Fedora's own package for this Qt is unpacked beside the suite; the system stays as it is.
+    """
+    if subprocess.run(['python3', '-c', 'import PyQt6.QtGui'], capture_output=True).returncode == 0:
+        return None
+    root = BASE / 'pyqt6'
+    if not root.exists():
+        fresh = root.with_name('pyqt6.' + uuid.uuid4().hex[:8])
+        fresh.mkdir(parents=True)
+        try:
+            subprocess.run(['dnf', 'download', '-q', '--arch', 'x86_64', 'python3-pyqt6-base', 'python3-pyqt6-sip'],
+                           cwd=fresh, check=True, capture_output=True, timeout=300)
+            for package in fresh.glob('*.rpm'):
+                subprocess.run(['rpm', '-K', package.name], cwd=fresh, check=True, capture_output=True)
+                subprocess.run(['sh', '-c', 'rpm2cpio "$1" | cpio -idm --quiet', 'sh', package.name], cwd=fresh, check=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise CouldntRun('python3-pyqt6 is missing and could not be fetched') from error
+        fresh.rename(root)
+    return next(root.glob('usr/lib64/python3*/site-packages'))
+
+
+def programs(tag, asset, package):
+    """A PATH folder with this build's putgd-launcher and putgd-cli (and a python3 that finds PyQt6)."""
+    folder = BASE / 'builds' / tag / (asset + '.bin')
+    folder.mkdir(exist_ok=True)
+    image = folder / 'image/squashfs-root'
+    if not image.exists():
+        image.parent.mkdir(exist_ok=True)
+        package.chmod(0o755)
+        subprocess.run([str(package), '--appimage-extract'], cwd=image.parent, check=True,
+                       stdout=subprocess.DEVNULL, timeout=300)
+    shims = {name: body.format(name=package.name)
+             .replace('$HOME/putgd-lab/appimage/squashfs-root', str(image))
+             .replace('$HOME/' + package.name, str(package)) for name, body in lab.APPIMAGE_SHIMS.items()}
+    if modules := private_pyqt6():
+        shims['python3'] = '#!/bin/bash\nexport PYTHONPATH=%s\nexec -a python3 /usr/bin/python3 "$@"\n' % shlex.quote(str(modules))
+    for name, body in shims.items():
+        (folder / name).write_text(body)
+        (folder / name).chmod(0o755)
+    return folder
+
+
+# ------------------------------------------------------------------ which recipes
+
+def never_passes(recipe):
+    """A recipe that ends in an unconditional ctx.blocked() is a note about missing work, not a check."""
+    body = ast.parse(textwrap.dedent(inspect.getsource(recipe.function))).body[0].body
+    return any(isinstance(s, ast.Expr) and isinstance(s.value, ast.Call)
+               and getattr(s.value.func, 'attr', '') == 'blocked' for s in body)
+
+
+def choose(patterns, desktop, missing_since=None):
+    from tools.lab.surface_driver.run import discover, validate_recipes
+    recipes = [r for r in discover(patterns) if 'local' in r.destinations and not never_passes(r)
+               and not r.name.startswith('outcomes.')]   # Tier 1's own flows: they run every night, in guests
+    validate_recipes(recipes)
+    if missing_since is not None:
+        newest = results.newest(COVERAGE, desktop)
+        since = utc(time.time() - missing_since * 86400)
+        recipes = [r for r in recipes if any(newest.get(i, '') < since for i in r.interactions)]
+    return recipes
+
+
+def parked(name, desktop, mode):
+    """Why this recipe is not started here, or None. Whoever repairs it deletes its line."""
+    for entry in read(PARKED):
+        if (fnmatch.fnmatchcase(name, entry['recipe']) and desktop in entry.get('desktops', [desktop])
+                and mode in entry.get('modes', [mode])):
+            return entry['reason']
+
+
+def same_reason(one, two):
+    """Whether two recipes could not run for one cause, whatever control or number each names."""
+    def cause(result):
+        return re.sub(r"'[^']*'|\d+|: [\w.]+$", '#', result['reason'])
+    return one['result'] == two['result'] == COULDNT_RUN and cause(one) == cause(two)
+
+
+# ------------------------------------------------------------------ the desktop
+
+class Lock:
+    """This machine's desktop lock, renewed while the suite runs."""
+
+    def __init__(self, host, session, purpose):
+        self.host, self.session, self.purpose = host, session, purpose
+        self.lost, self.done = None, threading.Event()
+
+    def ask(self, action, **more):
+        payload = dict(more, action=action, session=self.session, host=self.host)
+        if action == 'acquire' and self.host in desktop_lock.GNOME_HOSTS:
+            payload['tray_probe'] = desktop_lock.tray_host_module().probe_source()
+        return desktop_lock.call(self.host, payload, command=['python3', '-'])
+
+    def __enter__(self):
+        reply = self.ask('acquire', owner='map-suite', purpose=self.purpose, minutes=desktop_lock.MAX_MINUTES)
+        if not reply['ok']:
+            raise CouldntRun('the desktop is in use: ' + reply['message'])
+        threading.Thread(target=self.renew, daemon=True).start()
+        return self
+
+    def renew(self):
+        while not self.done.wait(300):
+            reply = self.ask('extend', minutes=desktop_lock.MAX_MINUTES)
+            if not reply['ok']:
+                self.lost = 'the desktop lock was lost: ' + reply['message']
+                return
+
+    def __exit__(self, *_):
+        self.done.set()
+        reply = self.ask('release', verified_clean=True)
+        if not reply['ok']:
+            left = [i['kind'] + ' ' + i['id'] for i in reply.get('check', {}).get('left', [])]
+            print('desktop lock kept: %s %s' % (reply['message'], left), file=sys.stderr)
+
+
+def room():
+    """Why this machine has no room for another recipe now, or None."""
+    if shutil.disk_usage(BASE).free < DISK_FLOOR:
+        return 'less than 30 GiB of disk is free'
+    memory = re.search(r'MemAvailable:\s+(\d+)', Path('/proc/meminfo').read_text())
+    if int(memory[1]) << 10 < RAM_FLOOR:
+        return 'less than 4 GiB of memory is available'
+
+
+def before_tier1(seconds):
+    now = dt.datetime.now(dt.timezone.utc)
+    until = dt.datetime.combine(now.date(), TIER1, dt.timezone.utc)
+    return not now < until < now + dt.timedelta(seconds=seconds)
+
+
+def path_units():
+    reply = subprocess.run(['systemctl', '--user', 'list-units', '--all', '--plain', '--no-legend',
+                            'putgd-file-manager-*.path'], capture_output=True, text=True)
+    return {line.split()[0] for line in reply.stdout.splitlines() if line.strip()}
+
+
+def app_entries():
+    return set((HOME / '.local/share/applications').glob('putgd-*'))
+
+
+def session_processes(root):
+    """Processes that carry this private session's folders in their environment."""
+    marks = {('XDG_%s=%s/%s' % pair).encode() for pair in (
+        ('RUNTIME_DIR', root, 'runtime'), ('CONFIG_HOME', root, 'config'), ('DATA_HOME', root, 'data'))}
+    found = []
+    for process in Path('/proc').glob('[0-9]*'):
+        try:
+            if process.stat().st_uid == os.getuid() and marks & set((process / 'environ').read_bytes().split(b'\0')):
+                found.append(int(process.name))
+        except OSError:
+            continue
+    return found
+
+
+def stop(pid, sig):
+    try:
+        handle = os.pidfd_open(pid)
+        try:
+            signal.pidfd_send_signal(handle, sig)
+        finally:
+            os.close(handle)
+    except ProcessLookupError:
+        pass
+
+
+def sweep(session_root, before):
+    """Remove what one recipe left behind: its processes, private folder, desktop entries and path units."""
+    root = Path(session_root)
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        deadline = time.monotonic() + 8
+        for pid in session_processes(root):
+            stop(pid, sig)
+        while session_processes(root) and time.monotonic() < deadline:
+            time.sleep(.2)
+    if root.exists():
+        info = root.lstat()
+        mounts = [line.split()[4] for line in Path('/proc/self/mountinfo').read_text().splitlines()]
+        if (root.parent != BASE / 's' or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+                or any(m == str(root) or m.startswith(str(root) + '/') for m in mounts)):
+            raise CouldntRun('the private session folder can not be removed safely')
+        shutil.rmtree(root)
+    for entry in app_entries() - {Path(p) for p in before['entries']}:
+        entry.unlink(missing_ok=True)
+    for unit in path_units() - set(before['units']):
+        subprocess.run(['systemctl', '--user', 'stop', unit], capture_output=True)
+    clear_clipboard()
+
+
+def clear_clipboard():
+    """The driver refuses a desktop whose clipboard it could not give back, so start each recipe with none."""
+    environment, _ = desktop_environment()
+    if 'KDE' in environment.get('XDG_CURRENT_DESKTOP', ''):
+        for method in ('clearClipboardHistory', 'clearClipboardContents'):
+            subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.kde.klipper', '--object-path', '/klipper',
+                            '--method', 'org.kde.klipper.klipper.' + method], env=environment, capture_output=True, timeout=10)
+    elif environment.get('XDG_SESSION_TYPE') == 'wayland':
+        subprocess.run(['wl-copy', '--clear'], env=environment, capture_output=True, timeout=10)
+
+
+def desktop_environment():
+    from tools.lab.record_run import RunError, session_environment
+    try:
+        return session_environment()
+    except RunError as error:
+        raise CouldntRun('nobody is signed in to this desktop') from error
+
+
+# ------------------------------------------------------------------ one run
+
+class Run:
+    """RUN/run.json says what was asked; RUN/results.json holds one entry per finished recipe."""
+
+    def __init__(self, folder):
+        self.folder = Path(folder)
+        self.plan = read(self.folder / 'run.json')
+        kept = self.folder / 'results.json'
+        self.results = read(kept)['results'] if kept.exists() else []
+
+    @classmethod
+    def create(cls, plan):
+        folder = BASE / 'runs' / ('%s-%s-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'),
+                                                plan['desktop'], uuid.uuid4().hex[:4]))
+        folder.mkdir(parents=True, mode=0o700)
+        nightly.save(folder / 'run.json', plan)
+        return cls(folder)
+
+    def left(self):
+        done = {r['recipe'] for r in self.results}
+        return [r for r in self.plan['recipes'] if r['name'] not in done]
+
+    def add(self, result):
+        self.results.append(result)
+        nightly.save(self.folder / 'results.json', {'results': self.results})
+
+    def forget(self, *names):
+        """These run again on --resume."""
+        self.results = [r for r in self.results if r['recipe'] not in names]
+        nightly.save(self.folder / 'results.json', {'results': self.results})
+
+    @contextmanager
+    def session(self):
+        """One private session: written down before it starts, so the next start can clear up after a crash."""
+        current = self.folder / 'current.json'
+        self.clear()
+        root = BASE / 's' / uuid.uuid4().hex[:8]
+        root.parent.mkdir(exist_ok=True)
+        nightly.save(current, {'root': str(root), 'entries': [str(p) for p in app_entries()], 'units': sorted(path_units())})
+        clear_clipboard()
+        try:
+            yield root
+        finally:
+            self.clear()
+
+    def clear(self):
+        current = self.folder / 'current.json'
+        if current.exists():
+            left = read(current)
+            sweep(left['root'], left)
+            current.unlink()
+
+
+def finished(recipe, result, reason, **more):
+    return dict(recipe=recipe['name'], interactions=recipe['interactions'], checks=recipe['checks'], result=result,
+                reason=reason, at=utc(), **more)
+
+
+def attempt(run, recipe, tools, lock):
+    """Run one recipe in its own process and private session; always returns a result."""
+    plan, name = run.plan, recipe['name']
+    out = run.folder / 'recipes' / (name + ('-red' if plan['red'] else ''))
+    out.parent.mkdir(exist_ok=True)
+    if out.exists():   # a run killed in the middle of this recipe
+        out.rename(out.with_name(out.name + '.' + uuid.uuid4().hex[:6]))
+    started = time.time()
+    try:
+        with run.session() as root:
+            command = ['nice', '-n', '5', 'python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
+                       '--host', plan['host'], '--placement', 'native', '--host-profile', str(run.folder / 'host.json'),
+                       '--lock-session', lock.session, '--bin-dir', str(tools), '--package', plan['package'],
+                       '--destination', 'local', '--recipes', name, '--catalog', plan['catalog'],
+                       '--build', plan['commit'], '--session-root', str(root), '--out', str(out),
+                       '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
+            with open(str(out) + '.log', 'ab') as log:
+                process = subprocess.Popen(command + (['--red'] if plan['red'] else []), cwd=ROOT, stdin=subprocess.DEVNULL,
+                                           stdout=log, stderr=log, start_new_session=True,
+                                           env=dict(os.environ, PATH='%s:%s' % (tools, os.environ['PATH'])))
+                try:
+                    process.wait(recipe['timeout'] + SETUP_SECONDS)
+                except subprocess.TimeoutExpired:
+                    raise CouldntRun('the check did not finish in time and was stopped') from None
+                finally:
+                    for sig in (signal.SIGTERM, signal.SIGKILL):
+                        if process.poll() is None:
+                            os.killpg(process.pid, sig)
+                            try:
+                                process.wait(60)
+                            except subprocess.TimeoutExpired:
+                                pass
+        result, reason = results.verdict(out, name, plan['commit'])
+    except CouldntRun as error:
+        result, reason = COULDNT_RUN, str(error)
+    except (OSError, subprocess.SubprocessError) as error:
+        result, reason = COULDNT_RUN, 'the runner failed: ' + type(error).__name__
+    return finished(recipe, result, reason, seconds=round(time.time() - started), evidence=out.name)
+
+
+def execute(run):
+    plan = run.plan
+    package, commit = published(plan['tag'], plan['asset'])
+    if commit != plan['commit']:
+        raise CouldntRun('the release now names another commit')
+    tools = programs(plan['tag'], plan['asset'], package)
+    # Its own folder: the driver treats this path as private, and refuses evidence stored under it.
+    (run.folder / 'host').mkdir(exist_ok=True)
+    nightly.save(run.folder / 'host.json', {
+        'name': plan['host'], 'run': str(run.folder / 'host'), 'transport': 'local', 'user': desktop_lock.USER,
+        'host': desktop_lock.HOSTS[plan['host']][0], 'vnc_port': VNC_PORTS.get(plan['host'], 5900),
+        'profile': {'name': plan['desktop']}})
+    with Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag']) as lock:
+        try:
+            left, previous = run.left(), None
+            if not plan['parked']:
+                left = [r for r in left if not parked(r['name'], plan['desktop'], plan['mode'])]
+            for number, recipe in enumerate(left, 1):
+                problem = lock.lost or room()
+                if not problem and not before_tier1(recipe['timeout'] + 2 * SETUP_SECONDS):
+                    problem = 'the nightly run needs this desktop'
+                if problem:
+                    print('stopped with %d recipes left: %s' % (len(left) - number + 1, problem), flush=True)
+                    return 75
+                result = attempt(run, recipe, tools, lock)
+                run.add(result)
+                print('%3d/%d %-11s %4ds %s%s' % (number, len(left), result['result'], result['seconds'], recipe['name'],
+                                                  ': ' + result['reason'] if result['reason'] else ''), flush=True)
+                if previous and same_reason(previous, result):
+                    run.forget(previous['recipe'], result['recipe'])
+                    print('stopped: two in a row could not run for the same reason; fix it, then --resume %s'
+                          % run.folder, flush=True)
+                    return 75
+                previous = result
+        finally:
+            run.clear()
+    results.write([run.folder], run.folder / 'coverage.json')
+    if plan['red']:
+        return 0 if all(r['result'] == FAILED for r in run.results) else 1
+    return 0
+
+
+def this_host():
+    """Which builder this is, by the address its lock is known under."""
+    for name, (address, _) in desktop_lock.HOSTS.items():
+        with socket.socket() as probe:
+            try:
+                probe.bind((address, 0))
+                return name
+            except OSError:
+                continue
+    raise SystemExit('the suite runs only on the lab machines')
+
+
+def plan_run(args):
+    package, commit = published(args.tag, APPIMAGE)
+    recipes = choose(args.recipes, args.desktop, args.missing_since)
+    if args.red:
+        recipes = [r for r in recipes if r.red]
+    if not recipes:
+        raise CouldntRun('nothing to run')
+    return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='physical', host=this_host(), package='appimage',
+                asset=APPIMAGE, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
+                parked=args.parked, started=utc(), recipes=[dict(name=r.name, interactions=r.interactions, checks=r.checks,
+                                             timeout=r.timeout) for r in recipes])
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    actions = parser.add_subparsers(dest='action', required=True)
+    running = actions.add_parser('run')
+    running.add_argument('tag', nargs='?', help='a published release, for example v26.1221.9025-nightly')
+    running.add_argument('--desktop', help="the map's id of this machine's desktop")
+    running.add_argument('--recipes', default='*', help='comma-separated names, globs, interactions or lanes')
+    running.add_argument('--missing-since', type=float, metavar='DAYS')
+    running.add_argument('--resume', type=Path, metavar='RUN')
+    running.add_argument('--red', action='store_true')
+    running.add_argument('--parked', action='store_true', help='also start the recipes parked.json lists')
+    running.add_argument('--list', action='store_true', help='only say what would run')
+    sending = actions.add_parser('send-catalog')
+    sending.add_argument('tag')
+    sending.add_argument('host', choices=sorted(desktop_lock.HOSTS))
+    args = parser.parse_args(argv)
+    if args.action == 'send-catalog':
+        send_catalog(args.tag, args.host)
+        return 0
+    if bool(args.resume) == bool(args.tag and args.desktop):
+        parser.error('give a TAG and --desktop, or --resume RUN')
+    if args.list:
+        for recipe in choose(args.recipes, args.desktop, args.missing_since):
+            print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'physical')]), sep=': ')
+        return 0
+
+    def terminated(*_):
+        raise CouldntRun('the run was stopped')
+    signal.signal(signal.SIGTERM, terminated)
+    this_host()
+    BASE.mkdir(parents=True, exist_ok=True)
+    try:
+        run = Run(args.resume) if args.resume else Run.create(plan_run(args))
+        print(run.folder, flush=True)
+        return execute(run)
+    except CouldntRun as error:
+        print(json.dumps({'result': COULDNT_RUN, 'reason': str(error)}))
+        return 75
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
