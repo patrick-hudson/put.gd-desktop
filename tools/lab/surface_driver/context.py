@@ -64,7 +64,7 @@ class DriverContext(Context):
     def begin(self, recipe):
         if self._press_open or self._held_codes:
             self._input_poisoned = True  # An earlier recipe's release never completed.
-        self.recipe, self.broken, self.proved = recipe, False, None
+        self.recipe, self.broken, self.proved = recipe, False, []
         self._current_window, self._popup, self._input_head = None, None, 0
         self._recording_bar_before = None
         self._history_display_pid = None
@@ -143,6 +143,11 @@ class DriverContext(Context):
             self._ids[role] = params['id']
         return result
 
+    def _prove(self, what):
+        text = self.evidence.redactor.text(what)
+        if text not in self.proved:
+            self.proved.append(text)
+
     def wait(self, predicate, what, timeout=10.0, interval=.2):
         if timeout < 0 or interval <= 0:
             raise ValueError('wait needs a nonnegative timeout and positive interval')
@@ -151,7 +156,7 @@ class DriverContext(Context):
             self._check_time()
             value = predicate()
             if value:
-                self.proved = self.evidence.redactor.text(what)
+                self._prove(what)
                 return value
             if time.monotonic() >= deadline:
                 raise RecipeFailed('timeout: '+what)
@@ -1296,11 +1301,14 @@ SD_CLIPBOARD
     def fixture(self, name, **options):
         if not hasattr(self, '_fixture_manager'):
             self._fixture_manager = FixtureManager(self)
+        proved = list(self.proved)  # A fixture's own waits prove nothing about the app.
         try:
             return self._fixture_manager.get(name, **options)
         except RecipeFailed as error:
             error.in_setup = True  # The app was never asked to do what the recipe checks.
             raise
+        finally:
+            self.proved = proved
 
     def _cleanup_fixtures(self):
         from . import browser
@@ -1377,9 +1385,9 @@ SD_CLIPBOARD
                 self.review(str(error)+'; actual='+str(path.resolve())+' reference='+str((self.catalog.directory/(reference+'.png')).resolve()))
         return frame
 
-    def expect(self, condition, what):
-        super().expect(condition, what)
-        self.proved = self.evidence.redactor.text(what)
+    def expect(self, condition, what, issue=None):
+        super().expect(condition, what, issue=issue)
+        self._prove(what)
 
     def break_here(self):
         if not self.red or self.broken:

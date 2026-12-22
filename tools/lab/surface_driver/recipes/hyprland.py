@@ -51,7 +51,8 @@ def _changed(ctx):
 def _omarchy(ctx, command):
     """Run one of Omarchy's own commands as its session does."""
     return ctx.shell('export OMARCHY_PATH=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p"); '
-                     '[ -n "$OMARCHY_PATH" ] && ' + command, timeout=60)
+                     # Its shell names its socket after the display's short name.
+                     'export WAYLAND_DISPLAY=${WAYLAND_DISPLAY##*/}; [ -n "$OMARCHY_PATH" ] && ' + command, timeout=60)
 
 
 def _needs_omarchy(ctx):
@@ -87,13 +88,16 @@ def pixel_exact(ctx):
             whole = m._desktop(wall)
             m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-desktop'), wall.expected(whole), 'the desktop', whole)
             ctx.click_drawn(*m.AWAY[1:], 0, lambda image: wall.drawn(image, 0))   # the active window
-            ctx.shell('notify-send -t 6000 "Another app" "This is not part of the window"')
+            # Omarchy holds ordinary notifications back while a window is fullscreen.
+            card = ctx.shell('notify-send -p -u critical "Another app" "This is not part of the window"')['stdout'].strip()
             covered = lambda image: .002 < wall.difference(image, 0)[1] < .3
             ctx.wait(lambda: covered(ctx.target.capture_image(0)), 'the notification covers part of the window', interval=.2)
             m._show(ctx, 'covered-window')
             operation = m._started(ctx, lambda: ctx.key_drawn(KEYS['window'], 0, covered))
             rect = m._rect(wall.monitors[0])
             m._same(ctx, m._picture(ctx, operation, 'saved-window'), wall.expected(rect), 'the window under a notification', rect)
+            ctx.shell('gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications '
+                      '--method org.freedesktop.Notifications.CloseNotification ' + str(int(card)))
             wall.settle()
 
 
@@ -141,6 +145,7 @@ def hotkeys(ctx):
         ctx.expect(len(_mine(ctx)) == len(KEYS), 'Hyprland lists put.gd\'s %d keys' % len(KEYS))
         ctx.expect(_others(ctx) == before, 'every key Omarchy had is still bound as it was')
 
+        wall.move(*m.AWAY)
         def workspace(number):
             ctx.target.key(qcodes('Super+%d' % number))
             ctx.wait(lambda: _ask(ctx, 'activeworkspace')['id'] == number, 'Omarchy\'s Super+%d shows workspace %d' % (number, number), timeout=5)
@@ -195,6 +200,8 @@ def selector_not_in_picture(ctx):
 @recipe('shortcut.desktop', needs=('every-monitor',), checks=('hypr.rotated-monitor',), red=_repaint, desktop_drawn=True, timeout=240)
 def rotated_monitor(ctx):
     """A monitor turned to portrait is captured upright, as grim sees it; turned back, the picture is exact again."""
+    if len(m._wall(ctx).monitors) != 1:
+        ctx.blocked('needs a desktop with one monitor')
     with _changed(ctx), m._keys(ctx, KEYS) as wall:
         ctx.break_here()
         wall.move(*m.AWAY)
@@ -247,7 +254,11 @@ def clipboard_history(ctx):
                  uploadClipboardBehavior='each_link') as wall:
         scope = Scope(ctx)
         scope.initialize()
+        off = 'omarchy.clipboard' in json.dumps(json.loads(ctx.shell('cat ~/.config/omarchy/shell.json')['stdout']).get('disabledPlugins') or [])
         try:
+            if off:   # The lab turns Omarchy's list off in its guests; a person's Omarchy has it on.
+                ctx.expect(_omarchy(ctx, 'omarchy-plugin-enable omarchy.clipboard')['returncode'] == 0, 'Omarchy\'s clipboard list is on')
+                time.sleep(3)
             earlier = listed()
             words = 'Copied in another app ' + scope.token[:8]
             scope.write(scope.root + '/words.txt', words.encode())
@@ -271,8 +282,8 @@ def clipboard_history(ctx):
             seen = {o['id'] for o in tray._recent(ctx)}
             ctx.key_drawn('Ctrl+Shift+F9', 0, lambda image: wall.drawn(image, 0))
             ctx.wait(lambda: wall.pill(ctx.target.capture_image(0), 0), 'the region selector opened', interval=.2)
-            off = wall.get('off', 0)
-            ctx.drag_drawn((RECT[0] + off, RECT[1]), (RECT[0] + RECT[2] + off, RECT[1] + RECT[3]), 0, lambda image: True)
+            shift = wall.get('off', 0)
+            ctx.drag_drawn((RECT[0] + shift, RECT[1]), (RECT[0] + RECT[2] + shift, RECT[1] + RECT[3]), 0, lambda image: True)
             wall['pointer'] = (RECT[0] + RECT[2], RECT[1] + RECT[3])
             def pasted():
                 data = outcomes._clipboard_bytes(scope, 'image/png')
@@ -288,6 +299,8 @@ def clipboard_history(ctx):
             ctx.expect(len(after) - len(before) <= 1, 'put.gd added at most the picture it copied')
             ctx.expect(ctx.shell('wl-paste --primary --no-newline')['stdout'] == 'Selected in another app', 'the selection of another app is unchanged')
         finally:
+            if off:
+                _omarchy(ctx, 'omarchy-plugin-disable omarchy.clipboard')
             ctx.expect(not scope.close(), 'the other apps\' clipboards were given up')
 
 
@@ -327,8 +340,11 @@ def record(ctx):
         _recorded(ctx, wall, rid, rect, 'region')
     finally:
         selectors._cancel_record(ctx, rid)
-    if ctx.red:
-        return
+    time.sleep(1)
+    if not wall.drawn(ctx.target.capture_image(0), 0):
+        # The review window took the picture out of full screen: Omarchy's own key brings it back.
+        wall.move(*m.AWAY)
+        ctx.target.key(qcodes('Super+F'))
     wall.settle()
     listed = [w for w in ctx.call('recording.windows')['windows'] if w['title'] == title[0]['title'] and w['appId'] == title[0]['class']]
     ctx.expect(len(listed) == 1, 'put.gd lists the window once')
