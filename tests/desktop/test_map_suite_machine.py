@@ -136,6 +136,20 @@ class TwoMonitors(unittest.TestCase):
                     self.assertEqual(did, wanted, (name, more))
                 self.assertEqual(made.seconds(made.recipe), 300 + suite.SETUP_SECONDS + machine.EXTENSION_SECONDS * len(wanted))
 
+    def test_a_state_that_did_not_load_is_loaded_again_and_the_machine_goes_on(self):
+        """QEMU leaves the machine standing still after a load that failed, also when the next load works."""
+        did = []
+
+        def monitor(_run, command):
+            did.append(command)
+            if len(did) == 1:
+                raise CouldntRun('Missing section footer')
+        made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='mint-cinnamon-x11', red=False)), None)
+        made.guest, made.hang_up, made.answers = mock.Mock(), mock.Mock(), lambda: did[-1] == 'cont'
+        with mock.patch.object(machine, 'monitor', monitor), contextlib.redirect_stderr(io.StringIO()):
+            made.go_back()
+        self.assertEqual((made.clean, did), (True, ['loadvm ready', 'loadvm ready', 'cont']))
+
     def test_an_extension_that_does_not_load_is_no_result_about_the_app(self):
         made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='ubuntu-gnome-wayland', red=False)), None)
         made.recipe = dict(name='monitors.before_login', timeout=300)

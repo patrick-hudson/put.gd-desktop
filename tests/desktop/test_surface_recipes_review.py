@@ -23,7 +23,8 @@ from tools.lab.surface_driver import api
 from tools.lab.surface_driver.api import Frame, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.fixtures import recordings
-from tools.lab.surface_driver.recipes import dialogs, review, selectors
+from tools.lab.surface_driver.fixtures.base import Scope
+from tools.lab.surface_driver.recipes import dialogs, events, review, selectors
 
 
 def run_target_python(script, *, timeout):
@@ -97,6 +98,15 @@ class DropDownList(unittest.TestCase):
         for name, found in (('', 'text:MP4 (H.265)'), (None, 'text:MP4 (H.265)'), ('Footer.format', 'format')):
             ctx.accessible.return_value = [{'name': 'MP4 (H.265)', 'accessibleId': name}]
             self.assertEqual(selectors.format_box(ctx, 7), found)
+
+
+class ChangedCover(unittest.TestCase):
+    def test_the_id_goes_beside_the_cover_because_putgd_refuses_it_inside(self):
+        cover = {'id': 'a', 'kind': 'solid', 'rect': [10, 20, 30, 40], 'start': 0, 'end': 9}
+        with patch.object(review, 'edit_now') as sent:
+            review._moved_cover(Mock())
+        self.assertEqual(sent.call_args.args[1]({'masks': [cover]}),
+                         {'op': 'updateMask', 'maskId': 'a', 'mask': {'kind': 'solid', 'rect': [40, 20, 30, 40], 'start': 0, 'end': 9}})
 
 
 class StoppedEarly(unittest.TestCase):
@@ -445,6 +455,57 @@ class ChooserSave(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'chooser failed'):
                 recordings.export_failure(scope)
         restore.assert_called_once_with()
+
+
+class OutOfTime(RecipeFailed):
+    """The check's time is up while it waits."""
+
+
+class NothingStaysAfterTheTimeLimit(unittest.TestCase):
+    def setUp(self):
+        self.ctx = ctx = Mock(placement='guest', profile={'session': 'x11', 'guest': 'unit'}, red=False, _missed=None, _deadline=0, _watched=0)
+        ctx.target.root = '/run/check'
+        ctx.wait.side_effect = OutOfTime('timeout')
+        ctx.windows.return_value = []
+        ctx.shell.side_effect = lambda script, **more: self.asked.append(script) or {'returncode': 0, 'stdout': '7 nemo\n'}
+        ctx.expect.side_effect = lambda right, what: self.assertTrue(right, what)
+        self.asked = []
+        self.scope = ctx._fixture_manager.scope = Scope(ctx)
+
+    def test_the_program_that_watches_the_playhead_is_ended(self):
+        me = {'pid': 4711, 'start': '99'}
+        with patch.object(self.scope, 'initialize'), patch.object(self.scope, 'json', return_value=me), patch.object(self.scope, 'stop') as stop:
+            with self.assertRaises(OutOfTime):
+                review._watch(self.ctx, 'clip', 1, lambda: None)
+            stop.assert_not_called()
+            self.assertEqual(self.scope.close(), [])
+        stop.assert_called_once_with(me)
+
+    def test_the_file_manager_is_closed(self):
+        self.ctx.click.side_effect = lambda *args, **more: self.ctx.windows.configure_mock(return_value=[{'pid': 7, 'name': 'out'}])   # as the driver lists it: no 'id', no 'title'
+        with self.assertRaises(OutOfTime):
+            review._folder_shown(self.ctx, '/run/check/out/clip.mp4')
+        self.assertFalse([script for script in self.asked if 'SIGTERM' in script])
+        self.ctx.wait.side_effect = None
+        self.assertEqual(self.scope.close(), [])
+        self.assertEqual([script.split()[-2] for script in self.asked if 'SIGTERM' in script], ['7'])
+
+    def test_the_recording_ends_and_the_size_limit_is_the_old_one(self):
+        done, limits = [], {'maxFileBytes': 5}
+        self.ctx.fixture.return_value = {'synthetic': True, 'prepare': {}}
+
+        def call(method, params=None):
+            if method == 'settings.patch':
+                limits.update(params['patch']['limits'])
+                done.append(limits['maxFileBytes'])
+            return {'document': {'limits': dict(limits)}, 'metadata': {'observedRevision': 1}, 'recordingId': 'clip'}
+        self.ctx.call.side_effect = call
+        self.ctx.cli.side_effect = lambda method, params: done.append(method) or {'returncode': 0, 'stdout': '{}'}
+        with self.assertRaises(OutOfTime):
+            events.recording_budget_stop(self.ctx)
+        self.assertEqual(done, [64 * 1024 ** 2])
+        self.assertEqual(self.scope.close(), [])
+        self.assertEqual(done[1:], ['recording.cancel', 5])
 
 
 if __name__ == '__main__':
