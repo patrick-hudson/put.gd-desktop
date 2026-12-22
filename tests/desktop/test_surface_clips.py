@@ -71,6 +71,13 @@ class Export(unittest.TestCase):
                 for i, at in enumerate(k * step for k in range(15, 105) if not 30 <= k < 60)]
         self.assertEqual(self.grade(rows, fps=15), [])
 
+    def test_a_cut_on_a_frame_edge_takes_the_frame_after_it(self):
+        # put.gd keeps whole microseconds, so the cut starts a hair after the frame it begins with.
+        cut = [2066.667, 3266.667]
+        kept = [i for i in range(210) if not 62 <= i < 98]
+        rows = [[n * TICK, TICK, number(i * TICK), drawn(number(i * TICK))] for n, i in enumerate(kept)]
+        self.assertEqual(self.grade(rows, heard(5.8), trim=[0, 7000], cuts=[cut], masks=[]), [])
+
     def test_wrong_exports_are_named(self):
         moved = [COVER['rect'][0] + 90, *COVER['rect'][1:]]
         for what, problem, rows, more in (

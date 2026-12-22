@@ -215,7 +215,6 @@ def grade(ctx, mode, *arguments):
 
 def take(ctx, identity, sound=None):
     """Start, pause, resume and stop on the target's own clock: SSH is too slow to time a pause."""
-    root=ctx._fixture_manager.scope.root
     request={'socket':ctx.target.socket,'id':identity,**{k:TAKE[k] for k in ('before','pause','after')},**(sound or {})}
     reply=ctx.shell('python3 -c '+shlex.quote(TAKE_PROGRAM)+' '+shlex.quote(json.dumps(request)),timeout=60)
     if reply['returncode']:raise RecipeBlocked('the timed recording commands did not run')
