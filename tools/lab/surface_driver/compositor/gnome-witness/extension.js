@@ -139,7 +139,7 @@ export default class LabWitness extends Extension {
             !selector.visible || selector._closed || !selector._grab)
             return '{}';
         const requests = [...extension._requests.values()].filter(r =>
-            r.selector === selector && r.stage === 'region-select' && r.action === 'region');
+            r.selector === selector && r.stage === 'region-select' && ['region', 'select'].includes(r.action));   // select: a recording's area
         if (requests.length !== 1)
             return '{}';
         const call = (method, signature, args, reply) => Gio.DBus.session.call_sync(
