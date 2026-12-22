@@ -52,6 +52,17 @@ def capture_again(ctx):
     s.begin("user")
 
 
+def hand_lets_be(ctx):
+    """The hand moves no mouse and presses no key where it should."""
+    ctx.fixture("scroll").numb = ("nudge", "chord")
+
+
+def cancel_instead(ctx):
+    """The capture is thrown away, where it should be finished and kept."""
+    s = ctx.fixture("scroll")
+    ctx.call("scroll.cancel", {"id": s.id})
+
+
 def finish_instead(ctx):
     """The capture is finished and kept, where it should be thrown away."""
     s = ctx.fixture("scroll")
@@ -123,7 +134,7 @@ def from_the_top(ctx):
     s.expect_rows()
 
 
-@recipe("scrollbar.mouse-pauses", needs=("scroll",), checks=("scroll.auto-midway",), red=drop_rows, timeout=300)
+@recipe("scrollbar.mouse-pauses", needs=("scroll",), checks=("scroll.auto-midway",), red=hand_lets_be, timeout=300)
 def handoff(ctx):
     s = ctx.fixture("scroll")
     s.open(rows=160)
@@ -295,7 +306,7 @@ def reach(s, state):
     s.picture("the bar when " + state)
 
 
-@recipe("scrollbar.done", needs=("scroll",), checks=("scroll.done",), red=drop_rows, timeout=480)
+@recipe("scrollbar.done", needs=("scroll",), checks=("scroll.done",), red=cancel_instead, timeout=480)
 def done_halfway(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -306,7 +317,8 @@ def done_halfway(ctx):
         place, words = s.state()["y"], s.bar_says()
         if state == "following":
             ctx.break_here()
-        s.press("done")
+        if s.look()["state"] == "capturing":
+            s.press("done")
         s.until(lambda v: v["state"] in ("done", "failed", "cancelled"), 30, "Done ends the capture")
         reason = "lost_track" if state == "lost" else "done"
         problems = [] if STATES[state] in words else [f"the bar said {words!r}"]
@@ -429,7 +441,7 @@ def hotkey_and_drag(ctx):
     s.expect_rows()
 
 
-@recipe(needs=("scroll",), checks=("scroll.finish-key",), red=drop_rows, timeout=300)
+@recipe(needs=("scroll",), checks=("scroll.finish-key",), red=hand_lets_be, timeout=300)
 def finish_keys(ctx):
     s = ctx.fixture("scroll")
     s.open(shortcut=CHORD)
@@ -454,7 +466,7 @@ def finish_keys(ctx):
     s.expect_all(outcomes)
 
 
-@recipe("scrollbar.esc", needs=("scroll",), red=drop_rows, timeout=180)
+@recipe("scrollbar.esc", needs=("scroll",), red=hand_lets_be, timeout=180)
 def esc(ctx):
     if ctx.profile["session"] != "x11":
         ctx.blocked("Esc finishes a scrolling capture on X11 only")

@@ -40,6 +40,7 @@ class Scroll:
     def __init__(self, scope):
         self.scope, self.ctx = scope, scope.ctx
         self.folder = self.log = self.id = self.view = None
+        self.numb = ()   # what a red run's hand no longer does
         self.plans = self.commands = self.shown = 0
         self.windows, self.spec, self.origin = [], {}, (0, 0)
         self.started = 0.0
@@ -293,6 +294,7 @@ t.write_text(TEXT);t.replace(p)
     def hand(self, *steps, limit=90, lost_is_fine=False, wait=True):
         """Let the person do STEPS while the capture is watched. Stops early when the outcome is decided."""
         self.plans += 1
+        steps = [step for step in steps if step[0] not in self.numb]
         self.scope.python(f"from pathlib import Path\nPath({self.folder + '/halt'!r}).unlink(missing_ok=True)")
         self._put("hand.json", {"id": self.plans, "steps": steps})
         if not wait:
