@@ -26,7 +26,7 @@ struct Rig {
     DestinationStatus status{dir.filePath("destination-status.json"), settings};
     SetupService setup{settings, store, {}};
     Rig() { setup.setDestinationStatus(&status); }
-    void use(const QStringList& ids) {
+    void use(const QStringList& ids, const QJsonObject& encrypt = {}) {
         auto document = test::configuration(dir.path(), true);
         const auto model = test::configuration(dir.path())["profiles"].toArray().first().toObject();
         QJsonArray profiles;
@@ -35,6 +35,7 @@ struct Rig {
             profile["id"] = id;
             profile["label"] = "Synthetic " + id;
             profile["credentials"] = keychain(login);
+            if (!encrypt.isEmpty()) profile["encrypt"] = encrypt;
             profiles.append(profile);
         }
         document["profiles"] = profiles;
@@ -71,6 +72,14 @@ private slots:
         rig.use({other});
         QVERIFY(rig.run("forgetCredentials", other)["result"].toObject()["deleted"].toBool());
         QCOMPARE(rig.store.deleted, QStringList{login});
+    }
+    // Older encrypted links need their passphrase, so an entry that holds one stays.
+    void anEncryptedLinksPassphraseStays() {
+        Rig rig;
+        rig.use({"first"}, {{"mode", "off"}, {"passphraseCredentials", keychain(login)}});
+        rig.storeLogin("first");
+        QCOMPARE(rig.run("forgetCredentials", "first")["result"].toObject()["kept"].toString(), QString("shared"));
+        QVERIFY(rig.store.deleted.isEmpty());
     }
     void anEntryPutgdDidNotSaveStays() {
         Rig rig;

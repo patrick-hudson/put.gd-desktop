@@ -288,7 +288,7 @@ private:
  bool loginToForget(const QString& profileId)const;
  bool loginShared(const QString& profileId)const;
  void forgetLoginBeforeRemoving(const QString& profileId);
- QString loginForgetting_,loginRemoving_;
+ QString loginForgetting_,loginRemoving_;std::function<void()> removeShown_;
  // Said when the removal is saved: an accepted save clears what the feedback lines said before.
  void sayOnceRemoved(const QString& profileId,const QString& message);
  void davSignInEvent(const QString& setupId,const QUrl& url);void openDavBrowser();void cancelDavSignIn();

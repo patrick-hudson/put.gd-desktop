@@ -965,7 +965,12 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  if(method=="settings.importUploader") {
   if(!uploaderImport_) {reply({"import_unavailable",putgd::strings::resident::local_server::resident_cannot_import_an_uploader(),{}},{});return;}
-  uploaderImport_(p,std::move(reply));return;
+  // put.gd wrote the keychain entry of an imported login too, so removing the destination deletes it (#3090).
+  uploaderImport_(p,[guarded=QPointer<LocalServer>(this),reply=std::move(reply)](Error error,QJsonObject result) {
+   if(!error&&guarded&&guarded->destinationStatus_&&!result["storedValues"].toArray().isEmpty()&&result["credentials"].toObject()["mode"]=="keychain")
+    for(const auto& profile:guarded->settings_.document()["profiles"].toArray())if(profile.toObject()["id"]==result["profileId"])guarded->destinationStatus_->keychainWritten(profile.toObject()["credentials"].toObject()["reference"].toString());
+   reply(error,result);
+  });return;
  }
  if(method=="settings.importDevelopment") {
   if(!fields(p,{"expectedRevision"})||!p["expectedRevision"].isString()) {reply(invalid(),{});return;}
