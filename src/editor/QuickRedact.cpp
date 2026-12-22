@@ -700,14 +700,20 @@ bool prefixHead(const QString& word) {
  }
  return false;
 }
-// #2825: how many characters the key that starts `word` still misses: a kind of one length, its separator as written and at
-// least eight characters of its body after it, or 0 ("ghp_koft7JctiSv28K" misses 22).
-int unfinishedKey(const QString& word) {
- if(word.size()<12||!hasDigit(word))return 0;
+// What a prefix can follow inside a word (#1820: KEY_ID=AKIA…, "AKIA…", https://ghp_…@host).
+// Curly quotes too: an editor's string literal reads as "“AKIA…" (#1820).
+const QString& keySeparators() {static const QString list=QStringLiteral("=:/@\"'([`\u201C\u201D\u2018\u2019\u00AB\u00BB");return list;}
+// #2825: how many characters the key that `whole` ends in still misses: a kind of one length, its separator as written and at
+// least eight characters of its body after it, or 0 ("ghp_koft7JctiSv28K" misses 22). A word that goes on after the body
+// ("ghp_koft7JctiSv28K,") has ended its key.
+int unfinishedKey(const QString& whole) {
+ qsizetype from=whole.size();while(from>0&&!keySeparators().contains(whole.at(from-1)))--from;
+ const auto word=whole.mid(from);
+ if(!hasDigit(word))return 0;
  for(const auto& prefix:prefixes()){
   if(!prefix.exact||word.size()>=prefix.length)continue;
-  const auto m=prefix.pattern.match(word+QString(96,'A'),0,QRegularExpression::NormalMatch,QRegularExpression::AnchorAtOffsetMatchOption);
-  if(m.hasMatch()&&m.capturedLength(2)>0&&m.capturedLength(1)+m.capturedLength(2)+8<=word.size())return prefix.length-int(word.size());
+  const auto m=prefix.pattern.match(word+QString(96,'0'),0,QRegularExpression::NormalMatch,QRegularExpression::AnchorAtOffsetMatchOption);
+  if(m.hasMatch()&&m.capturedEnd()>word.size()&&m.capturedLength(2)>0&&m.capturedLength(1)+m.capturedLength(2)+8<=word.size())return prefix.length-int(word.size());
  }
  return 0;
 }
@@ -865,10 +871,8 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    const auto candidate=prefix.pattern.match(subject,next,QRegularExpression::NormalMatch,unchecked);
    if(!candidate.hasMatch())break;
    next=candidate.capturedStart()+1;
-   // A prefix starts a piece, or follows a separator inside one (#1820: KEY_ID=AKIA…, "AKIA…", https://ghp_…@host).
+   // A prefix starts a piece, or follows a separator inside one.
    const int at=base+int(candidate.capturedStart());
-   // Curly quotes too: an editor's string literal reads as "“AKIA…" (#1820).
-   static const QString separators=QStringLiteral("=:/@\"'([`\u201C\u201D\u2018\u2019\u00AB\u00BB");
    const bool afterSeparator=!pieceStart(segment,at);
    // #1940: an AWS key ID's prefix read across two words (recognition splits "AK" "IA…" often) is a key,
    // except a card receipt's label and value: the word "AID" alone, then a card AID as printed and a
@@ -917,7 +921,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     for(const auto c:candidate.captured(3).left(bodyEnd-bodyAt)){const int kind=c.isUpper()?0:c.isLower()?1:c.isDigit()?2:-1;if(kind<0)continue;if(previous>=0&&kind!=previous)++changes;previous=kind;}
     return changes>=6;
    };
-   if(afterSeparator&&!payload&&!diffSign&&!(at>0&&separators.contains(segment.text.at(at-1)))&&!labelled())continue;
+   if(afterSeparator&&!payload&&!diffSign&&!(at>0&&keySeparators().contains(segment.text.at(at-1)))&&!labelled())continue;
    // Inside a word, a token's body has a digit and a capital, as real keys do; a URL slug
    // (/glagent-installation-guide, “glagent-installation-guide-v2”) has neither or only a digit.
    // So does a JSON web token read with a stray character before it, which shares a word with
@@ -4522,7 +4526,7 @@ bool inkAcross(const QImage& image,const QRect& left,const QRect& right) {
  for(int y=0;y<band.height();++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<band.width();++x)if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}
  for(int x=0,run=0;x<band.width();++x){
   bool blank=true;
-  for(int y=0;blank&&y<band.height();++y){const QRgb c=reinterpret_cast<const QRgb*>(band.constScanLine(y))[x];blank=std::abs(qRed(c)-qRed(paper))<=24&&std::abs(qGreen(c)-qGreen(paper))<=24&&std::abs(qBlue(c)-qBlue(paper))<=24;}
+  for(int y=0;blank&&y<band.height();++y){const QRgb c=reinterpret_cast<const QRgb*>(band.constScanLine(y))[x];blank=std::abs(qRed(c)-qRed(paper))<=24&&std::abs(qGreen(c)-qGreen(paper))<=24&&std::abs(qBlue(c)-qBlue(paper))<=24&&std::abs(qAlpha(c)-qAlpha(paper))<=24;}
   run=blank?run+1:0;if(run>=widest)return false;
  }
  return true;

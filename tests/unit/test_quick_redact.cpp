@@ -2151,6 +2151,13 @@ private slots:
   const auto head=QString("gh")+"p_aB3dE5fG7hJ9kL1";
   const QList<RecognizedWord> cut{at(head,0,144),at("tU9vW1xY3z5AmN3pQ",240,136)};
   QCOMPARE(found(cut,{"key"}),QStringList{"key: "+head+" tU9vW1xY3z5AmN3pQ"});
+  for(const auto& before:{QString("GITHUB_TOKEN="),QString("\"")}){
+   const int width=int(before.size()+head.size())*8;
+   QCOMPARE(found({at(before+head,0,width),at("tU9vW1xY3z5AmN3pQ",width+96,136)},{"key"}),QStringList{"key: "+before+head+" tU9vW1xY3z5AmN3pQ"});
+  }
+  // A token that ended before its kind's length reaches nothing further along the row.
+  const auto ended=QString("github")+"_pat_11ABCDEF1234567890abcdEF,";
+  QCOMPARE(found({at(ended,0,300),at("x7Kq2Rt9",500,80)},{"key"}),QStringList{"key: "+ended});
   QCOMPARE(found({at(head,0,144),at("Expires",240,56),at("tomorrow",304,64)},{"key"}),QStringList{});
  }
  // Sol on #1846: a side split off from its row keeps the whole margin, since a box can stop short
