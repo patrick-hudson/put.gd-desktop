@@ -26,7 +26,7 @@ import time
 from decimal import Decimal, ROUND_HALF_UP
 
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
-from .breaks import other_clipboard, settings_not_saved
+from .breaks import other_clipboard, server_stops, settings_not_saved, write_clipboard
 
 LIST = '01-history-list'
 GALLERY = '02-history-gallery'
@@ -322,26 +322,44 @@ def _open_categories(ctx):
                                      'name': 'Failed uploads'}), 'the category menu is open')
 
 
-@recipe('history.categories', needs=('app-profile','history_rows'), red=_undone(action='showCategory', category='all'))
+def _listed_names(ctx):
+    """The names of the rows in the visible list, as drawn for a person."""
+    lists = _nodes(ctx, name='History items and upload activity')
+    if len(lists) != 1 or not lists[0].get('rect'):
+        return []
+    return [node.get('name') or '' for node in _nodes(ctx, role='list item', within=lists[0]['rect'])]
+
+
+@recipe('history.categories', needs=('diagnostics-upload',), timeout=300, red=_undone(action='showCategory', category='all'))
 def categories(ctx):
+    """With a picture, a recording, a text, another file and a failed upload, each category lists exactly its own."""
+    from . import settings_effects as effects
+    ctx.fixture('diagnostics-upload')
+    scope = ctx._fixture_manager.scope
+    scope.initialize()
+    effects._upload(ctx, effects._files(ctx, 'kinds', picture__png=1, film__mp4=2, words__txt=3, blob__bin=4))
+    server_stops(ctx)
+    effects._upload(ctx, effects._files(ctx, 'fails', broken__png=5), state='failed')
     _open(ctx)
     _frame(ctx, 'before')
+    kinds = {'': {'picture.png', 'film.mp4', 'words.txt', 'blob.bin', 'broken.png'}, 'images': {'picture.png', 'broken.png'},
+             'videos': {'film.mp4'}, 'links': set(), 'text+other': {'words.txt', 'blob.bin'}, 'failed': {'broken.png'}}
     # The disabled separator is skipped by keyboard navigation.
-    choices = (('', ''), ('images', ''), ('videos', ''), ('links', ''), ('text+other', ''), ('', 'failed'))
-    counts = ctx.fixture('history_rows')['category_counts']
-    for index, (category, upload) in enumerate(choices):
+    for index, (kind, wanted) in enumerate(kinds.items()):
         _open_categories(ctx)
         # Home does nothing in a Qt menu; the first Down goes to the first entry.
         ctx.keys(*(['Down'] * (index + 1)), 'Return')
-        if category:
+        if kind:
             ctx.break_here()
-        ctx.wait(lambda: not _state(ctx)['busy'] and _state(ctx)['query']['category'] == category
-                 and _state(ctx)['query']['uploadStatus'] == upload, 'category menu applies ' + str(index))
-        ctx.expect(_state(ctx)['total'] == counts['failed' if upload else category], 'category total agrees with fixture')
+        def right():
+            state, names = _state(ctx), _listed_names(ctx)
+            return (not state['busy'] and state['total'] == state['rows'] == len(wanted) and
+                    {name for name in kinds[''] if any(name in row for row in names)} == wanted)
+        ctx.wait(right, 'the category ' + (kind or 'all') + ' lists exactly ' + (', '.join(sorted(wanted)) or 'nothing'))
         _frame(ctx, 'category-' + str(index))
     _open_categories(ctx)
     ctx.keys('Down', 'Return')
-    ctx.wait(lambda: _state(ctx)['query']['category'] == '' and _state(ctx)['query']['uploadStatus'] == '', 'All items resets Failed')
+    ctx.wait(lambda: _state(ctx)['total'] == len(kinds['']), 'All items lists everything again')
     _frame(ctx, 'after')
 
 
@@ -388,9 +406,39 @@ def _click_preview(ctx, button=False):
     _click_history_node(ctx, {'name': 'Expand preview', 'states': {'focusable': not button}})
 
 
-@recipe('history.preview', 'history.expand-preview', needs=('history-row',), red=_undone(action='closePreview'))
+def _preview_fails(ctx, path):
+    """put.gd starts again with a saved picture that cannot be read and no kept preview."""
+    def spoil():
+        reply = ctx.shell('cp -- ' + shlex.quote(path) + ' ' + shlex.quote(path + '.good') + ' && printf broken > ' + shlex.quote(path)
+                          + ' && find "${XDG_DATA_HOME:?}/putgd" "${XDG_CACHE_HOME:?}" -path "*preview*" -type f -name "*.png" -delete')
+        ctx.expect(reply['returncode'] == 0, 'the saved picture is spoiled')
+    ctx._fixture_manager.scope.restart({}, before=spoil)
+    ctx.wait(lambda: _result(ctx.call('ui.snapshot')).get('operationsReady'), 'put.gd has started')
+
+
+@recipe('history.preview', 'history.expand-preview', needs=('history-row',), timeout=300, red=_undone(action='closePreview'))
 def preview(ctx):
+    """Click, Space, Enter and the small button enlarge the picture; a preview that failed says so, and Retry preview shows it."""
     _previewed(ctx, ctx.break_here)
+    _click_preview(ctx)
+    ctx.wait(lambda: _state(ctx)['previewExpanded'], 'preview click expands')
+    ctx.focus('historyExpandedPreview', raise_window=False)
+    ctx.keys('Esc')
+    ctx.focus('history', raise_window=False)
+    ctx.wait(lambda: not _state(ctx)['previewExpanded'], 'Escape closes preview')
+    ctx.keys('Return')   # the focus is on the preview after the click
+    ctx.wait(lambda: _state(ctx)['previewExpanded'], 'Enter on the focused preview expands')
+    ctx.focus('historyExpandedPreview', raise_window=False)
+    ctx.keys('Esc')
+    path = _result(ctx.call('history.detail', {'id': ctx.fixture('history-row').row['id']}))['local']['path']
+    _preview_fails(ctx, path)
+    _row(ctx)
+    ctx.wait(lambda: _state(ctx)['canRetryPreview'] and not _state(ctx)['canExpandPreview'], 'the preview failed and offers Retry preview')
+    _frame(ctx, 'failed')
+    ctx.expect(ctx.shell('mv -- ' + shlex.quote(path + '.good') + ' ' + shlex.quote(path))['returncode'] == 0, 'the picture can be read again')
+    _click_history_node(ctx, {'name': 'Retry preview', 'role': 'push button'})
+    ctx.wait(lambda: _state(ctx)['canExpandPreview'], 'Retry preview shows the picture')
+    _frame(ctx, 'retried')
 
 
 def _previewed(ctx, broken=lambda: None):
@@ -465,23 +513,33 @@ def _scroll_details_to_end(ctx, query, anchors):
     ctx.blocked(query['name'] + ' kept moving after repeated wheel input.', issue=820)
 
 
-@recipe('history.receipt-details', needs=('history-row',), red=other_clipboard)
+@recipe('history.receipt-details', needs=('history_delete',), destinations=('local', 's3'), timeout=300, red=lambda ctx: ctx.click('historyReceiptExpanded', window='history'))
 def receipt_details(ctx):
-    row = _row(ctx)
+    """Advanced file details shows the receipt of the item, and after a deletion the link that worked before."""
+    from .history_copy_delete import _delete
+    row = _row(ctx, 'history_delete')
+    link = _result(ctx.call('history.detail', {'id': row['id']}))['receipt']['directUrl']
     _frame(ctx, 'before')
     _scroll_details_to_end(ctx, RECEIPT_TOGGLE, (RECEIPT_TOGGLE, PREVIEW))
     ctx.click('historyReceiptExpanded', window='history')
     _scroll_details_to_end(ctx, RECEIPT_FIELD, (RECEIPT_TOGGLE, PREVIEW))
+    ctx.break_here()
+    ctx.wait(lambda: _nodes(ctx, **RECEIPT_FIELD), 'the receipt shows')
+    write_clipboard(ctx, '{}')
     ctx.click('text:Advanced original receipt details', window='history')
     ctx.keys('Ctrl+A', 'Ctrl+C')
-    ctx.break_here()
     authoritative = _result(ctx.call('history.detail', {'id': row['id']}))
     detail = json.loads(ctx.clipboard_text(expected_json=authoritative))
     ctx.expect(detail['id'] == row['id'], 'displayed advanced receipt has exact history identity')
     ctx.expect(detail['bytes'] == authoritative['bytes'], 'advanced receipt byte count matches history detail')
     _size(ctx, authoritative['bytes'])
     _frame(ctx, 'after', '60-history-previous-link-details')
-    ctx.click('historyReceiptExpanded', window='history')
+    previous = lambda: [node.get('text') or node.get('name') or '' for node in _nodes(ctx, objectName='historyPreviousLink')]
+    ctx.expect(not previous(), 'a link that works is not called a previous link')
+    _delete(ctx)
+    ctx.wait(lambda: _result(ctx.call('history.detail', {'id': row['id']}))['remoteStatus'] == 'removed', 'the upload is deleted', timeout=60)
+    ctx.wait(lambda: any(link in text for text in previous()), 'the details now show the previous link')
+    _frame(ctx, 'previous-link', '60-history-previous-link-details')
 
 
 @recipe('history.multi-select', needs=('history_pair',), red=_undone(action='clearSelection'))
@@ -510,13 +568,26 @@ def paging(ctx):
     before = _state(ctx)
     ctx.expect(before['query']['offset'] == 0 and before['query']['limit'] == 50, 'known first page')
     ctx.expect(before['total'] == ctx.fixture('history_paging')['total'] > 50, 'fixture spans pages')
+    total = before['total']
+
+    def shows(first, last, how):
+        said = 'Items %d–%d of %d' % (first, last, total)
+        ctx.wait(lambda: not _state(ctx)['busy'] and any(said in (node.get('name') or node.get('text') or '') for node in _nodes(ctx, objectName='historyPagePosition')),
+                 how + ' shows ' + said)
+        ctx.expect(_state(ctx)['rows'] == last - first + 1, 'the list holds exactly these items')
+    shows(1, 50, 'History')
     _frame(ctx, 'before')
     ctx.click('text:Next', window='history')
     ctx.break_here()
-    ctx.wait(lambda: not _state(ctx)['busy'] and _state(ctx)['query']['offset'] == 50, 'Next advances one page')
+    shows(51, total, 'Next')
     _frame(ctx, 'next')
     ctx.click('text:Previous', window='history')
-    ctx.wait(lambda: not _state(ctx)['busy'] and _state(ctx)['query']['offset'] == 0, 'Previous restores first page')
+    shows(1, 50, 'Previous')
+    _focus_items(ctx)
+    ctx.keys('Alt+Right')
+    shows(51, total, 'Alt+Right')
+    ctx.keys('Alt+Left')
+    shows(1, 50, 'Alt+Left')
     _frame(ctx, 'after')
 
 
@@ -546,27 +617,35 @@ def key_menu(ctx):
     _frame(ctx, 'after')
 
 
-def _chooser_opens_again(ctx):
-    time.sleep(1)
-    ctx.call('ui.fileDialog', {'dialog': 'historySaveAs', 'action': 'open', 'id': ctx.fixture('history-row').row['id']})
+def _copy_gone(ctx):
+    """The file that Save a copy wrote is not there."""
+    ctx.expect(ctx.shell('rm -- ' + shlex.quote(ctx.copied_to))['returncode'] == 0, 'the copy is removed')
 
 
-@recipe('history.inspector-more', needs=('history-row', 'file-dialog-fallback'), red=_chooser_opens_again)
+@recipe('history.inspector-more', needs=('history-row', 'file-dialog-fallback'), timeout=240, red=_copy_gone)
 def inspector_more(ctx):
+    """More file actions: Save a copy… writes the same bytes where the person says, and Copy image gives the same pixels."""
+    from .history_copy_delete import _copy_image
+    from .settings_input import enter_text
     row = _row(ctx)
+    detail = _result(ctx.call('history.detail', {'id': row['id']}))
+    ctx.copied_to = ctx._fixture_manager.scope.root + '/out/my copy.png'
     _frame(ctx, 'before')
     ctx.click('historyInspectorMore', window='history')
     ctx.frame('menu')
     ctx.click('text:Save a copy…', window='historyInspectorMenu')
-    chooser = _result(ctx.call('ui.fileDialog', {'dialog': 'historySaveAs', 'action': 'inspect', 'id': row['id']}))
-    ctx.expect(chooser['open'] is True, 'More file actions opens Save a copy chooser')
     # The resident reports the chooser request before its native window maps.
     _wait_window(ctx, 'historySaveDialog')
     ctx.focus('historySaveDialog', raise_window=False)
-    ctx.keys('Esc')
+    ctx.keys('Ctrl+L')
+    enter_text(ctx, ctx.copied_to)
+    ctx.keys('Return')
+    ctx.wait(lambda: _state(ctx).get('savedPath') == ctx.copied_to, 'Save a copy finishes', timeout=30)
     ctx.break_here()
+    ctx.expect(ctx.shell('cmp -- ' + shlex.quote(detail['local']['path']) + ' ' + shlex.quote(ctx.copied_to))['returncode'] == 0, 'the copy holds the same bytes')
     ctx.focus('history', raise_window=False)
-    ctx.wait(lambda: _result(ctx.call('ui.fileDialog', {'dialog': 'historySaveAs', 'action': 'inspect', 'id': row['id']}))['open'] is False, 'chooser canceled')
+    _frame(ctx, 'saved')
+    _copy_image(ctx, detail)
     _frame(ctx, 'after')
 
 

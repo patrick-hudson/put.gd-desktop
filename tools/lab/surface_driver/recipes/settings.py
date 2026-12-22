@@ -281,15 +281,23 @@ def version_count_off(ctx):
                                     'expectedRevision': document['metadata']['observedRevision']})
 
 
-@recipe('settings.nav', red=lambda ctx: live_click(ctx, 'settingsSection0'))
+HEADINGS = {'General': 'General', 'Capture': 'Capture', 'Output': 'Save & share', 'Text': 'Text & redaction',
+            'Shortcuts': 'Hotkeys', 'Advanced': 'Advanced', 'Errors': 'Error log'}
+
+
+@recipe('settings.nav', timeout=240, red=lambda ctx: live_click(ctx, 'settingsSection0'))
 def navigation(ctx):
+    """Each entry of the rail opens its page, by the heading of the page on screen."""
     opened(ctx, 0)
-    for section in (1, 4, 5, 2, 3, 0):
-        frame(ctx, 'before-' + str(section), SECTIONS.index(page(ctx)))
+    def heading():
+        names = [key for key in HEADINGS if ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'objectName': 'settingsPageHeading' + key,
+                                                            'pid': ctx.geometry('settings')['pid'], 'name': HEADINGS[key]})]
+        return names[0] if len(names) == 1 else None
+    for section in (1, 4, 5, 2, 3, 6, 0):
         live_click(ctx, 'settingsSection' + str(section))
         ctx.break_here()
-        ctx.wait(lambda: page(ctx) == SECTIONS[section], 'rail changes section')
-        frame(ctx, 'after-' + str(section), section)
+        ctx.wait(lambda: page(ctx) == SECTIONS[section] and heading() == SECTIONS[section], 'the entry opens the page ' + HEADINGS[SECTIONS[section]])
+        ctx.frame('page-' + str(section), window='settings')
     persisted(ctx)
 
 

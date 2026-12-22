@@ -501,12 +501,6 @@ class FakeContext(Context):
 
 
 class HistoryRecipeTests(unittest.TestCase):
-    def test_category_menu_commits_each_choice_and_resets_failed(self):
-        ctx = FakeContext(needs=('app-profile', 'history_rows'))
-        history.categories(ctx)
-        self.assertEqual((ctx.query['category'], ctx.query['uploadStatus']), ('', ''))
-
-
     def test_refused_window_inventory_never_counts_as_absence(self):
         ctx = FakeContext()
         def windows(query):
