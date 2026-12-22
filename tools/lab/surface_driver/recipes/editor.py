@@ -134,9 +134,9 @@ def _extent(shape):
     return x - grow, y - grow, x + w + grow, y + h + grow
 
 
-def _marks_in_picture(ctx, op, what, save=None):
-    """The saved picture carries every mark where the editor says it is, and nothing else changed."""
-    shapes = _inspect(ctx, op)['shapes']
+def _marks_in_picture(ctx, op, what, save=None, shapes=None):
+    """The saved picture carries every mark (SHAPES, or what the editor says it has), and nothing else changed."""
+    shapes = _inspect(ctx, op)['shapes'] if shapes is None else shapes
     ctx.break_here()
     image = _saved(ctx, op, save)
     ctx.expect(image.size == (640, 320), 'the edited picture keeps its size')
@@ -161,6 +161,24 @@ def _marks_in_picture(ctx, op, what, save=None):
     ctx.expect(not outside, 'the rest of the picture is untouched')
     ctx.note(what + ': changed pixels per mark ' + json.dumps(changed))
     return image
+
+
+def _picture_keeps(ctx, op, what, save=None, breaks=_forget_marks):
+    """As _marks_in_picture. A red run spoils the edit first, and must see that these marks are not in its picture."""
+    shapes = _inspect(ctx, op)['shapes']
+    return _broken_and_back(ctx, op, lambda: _marks_in_picture(ctx, op, what, save, shapes), breaks)
+
+
+def _words(ctx, label, value):
+    """Keep what put.gd answered beside the run's pictures, for a person to read. Nothing private goes in."""
+    folder = ctx.out.with_name(ctx.out.name + '-compared')
+    folder.mkdir(mode=0o700, exist_ok=True)
+    (folder / ('%02d-%s.json' % (len(list(folder.iterdir())), label))).write_text(json.dumps(value, indent=1, ensure_ascii=False))
+
+
+def _on_screen(ctx, name):
+    """The control with this object name, if the editor shows it now."""
+    return next(iter(ctx.accessible({'owned': True, 'objectName': name, 'visible': True, 'showing': True})), None)
 
 
 def _colour_on_screen(ctx, op, rect, colour, what):
@@ -530,7 +548,7 @@ def step_numbers(ctx):
         _each(ctx, lambda: typed('47'),   # the step just placed is the selected one
               lambda: ctx.wait(lambda: _step_numbers(ctx, op) == [1, 2, 47] or None, 'the field changes the selected step to 47', timeout=5))
         _frame(ctx, 'steps', '30-editor-step')
-        _broken_and_back(ctx, op, lambda: _marks_in_picture(ctx, op, 'numbered steps'))
+        _picture_keeps(ctx, op, 'numbered steps')
     _tell(ctx)
 
 
@@ -788,7 +806,7 @@ def place_mark(ctx):
         ctx.keys('Ctrl+Z')
         _each(ctx, lambda: ctx.click('placeMark', window='editor'), lambda: placed('the button'))
         _frame(ctx, 'after')
-        _broken_and_back(ctx, op, lambda: _marks_in_picture(ctx, op, 'placed mark'))
+        _picture_keeps(ctx, op, 'placed mark')
     _tell(ctx)
 
 
@@ -866,7 +884,7 @@ def nudge(ctx):
         _nudged(ctx, lambda: _inspect(ctx, op)['shapes'][0]['rect'], 'mark')
         ctx.expect(_inspect(ctx, op)['shapes'][0]['rect'] == [rx+11, ry+11, rw, rh], 'the mark ends 11 pixels to the right and below')
         _frame(ctx, 'after', '26-editor-selected')
-        _broken_and_back(ctx, op, lambda: _marks_in_picture(ctx, op, 'nudged mark'), _undone)
+        _picture_keeps(ctx, op, 'nudged mark', breaks=_undone)
     _tell(ctx)
 
 
@@ -984,7 +1002,7 @@ def marks_on_image(ctx):
         _frame(ctx, 'after', '26-editor-selected')
         ctx.expect(all(s['rect'][0] >= 0 and s['rect'][1] >= 0 and s['rect'][0] + s['rect'][2] <= 640
                        and s['rect'][1] + s['rect'][3] <= 320 for s in _inspect(ctx, op)['shapes']), 'every mark is on the picture')
-        _broken_and_back(ctx, op, lambda: _marks_in_picture(ctx, op, 'marks at the edges'))
+        _picture_keeps(ctx, op, 'marks at the edges')
     with _session(ctx) as op:
         # A crop leaves the mark partly outside: it may come back in, but goes no farther out.
         x, y, w, h = _draw(ctx, op)['rect']
@@ -1008,7 +1026,7 @@ def marks_on_image(ctx):
                                  'the resized corner stops at the edges, and the edge outside the crop stays where it was'))
         _frame(ctx, 'cropped', '26-editor-selected')
         _result(ctx.call('editor.apply', {'id': op, 'commands': [{'op': 'resetCrop'}]}))
-        _broken_and_back(ctx, op, lambda: _marks_in_picture(ctx, op, 'the mark after the crop was taken back'))
+        _picture_keeps(ctx, op, 'the mark after the crop was taken back')
     _tell(ctx)
 
 
@@ -1167,7 +1185,26 @@ def _saved_gone(ctx):
 
 @recipe('editor.destination', needs=IMAGE, destinations=('local',), red=_in_turn)
 def destination(ctx):
-    """The line names the local archive and opens in full; Upload then saves the picture there and nowhere else."""
+    """The line names the destination and how it is shared, and opens in full; with the local archive Upload saves there and nowhere else."""
+    server = ctx.fixture('loopback-s3')
+    def goes_to(edit):
+        current = ctx.call('settings.get')
+        ctx.call('settings.patch', {'expectedRevision': current['metadata']['acceptedRevision'], 'patch': {'actions': {'edit': edit}}})
+    before = {k: v for k, v in ctx.call('settings.get')['document']['actions']['edit'].items() if k in ('destination', 'profileId')}
+    def says():
+        shown = ctx.wait(lambda: _inspect(ctx, op)['view']['destination'], 'the editor has a destination')
+        _words(ctx, 'destination', shown)
+        mode = _on_screen(ctx, 'editorSharingMode')
+        ctx.expect(shown['sharingMode'] == 'Shared link' and mode and mode['name'] == 'Shared link' and _on_screen(ctx, 'editorDestination')
+                   and 'local archive' not in shown['text'], 'the line names the server and says that the link is shared')
+    ctx.break_here()
+    with _session(ctx) as op:
+        _without(ctx, says, 'the server')
+    goes_to({'destination': 'upload', 'profileId': server['profile_id']})
+    with _session(ctx) as op:
+        says()
+        _frame(ctx, 'server')
+    goes_to(before)
     with _session(ctx) as op:
         text = _inspect(ctx, op)['view']['destination']['text']
         ctx.expect('local archive' in text, 'the line says the picture is saved to the local archive')
@@ -1286,7 +1323,7 @@ def discard(ctx):
                   lambda: ctx.wait(lambda: _inspect(ctx, op)['view']['discardConfirmation']['open'], 'Cancel asks before the edit is lost'))
             _discard_ready(ctx)
         def kept(how):
-            ctx.wait(lambda: not _inspect(ctx, op)['view']['discardConfirmation']['open'], how + ' closes the question')
+            ctx.wait(lambda: not _inspect(ctx, op)['view']['discardConfirmation']['open'] and _gone(ctx, 'editorDiscard'), how + ' closes the question')
             ctx.expect(_inspect(ctx, op)['shapes'] == shapes, how + ' keeps the mark')
         ask()
         ctx.frame('question', window='editorDiscard', reference='19-editor-discard-confirm')
@@ -1296,12 +1333,8 @@ def discard(ctx):
         _broken_and_back(ctx, op, lambda: kept('Keep editing'))
         _frame(ctx, 'after')
         ask()
-        def gone():
-            operation = ctx.wait(lambda: (o if (o := _result(ctx.call('operation.inspect', {'id': op})))['state'] == 'cancelled' else None),
-                                 'the edit is discarded')
-            ctx.expect(not operation['items'], 'discard stores no artifact')
-            ctx.wait(lambda: _closed(ctx), 'the editor window is gone after Discard edits')
-        _each(ctx, lambda: ctx.click('confirmDiscard', window='editorDiscard'), gone)
+        stored = _stored(ctx)
+        _each(ctx, lambda: ctx.click('confirmDiscard', window='editorDiscard'), lambda: _dropped(ctx, op, stored, 'the discarded edit'))
         ctx.frame('closed')
     _tell(ctx)
 
@@ -1357,6 +1390,7 @@ def _raise_answers(ctx, ask):
     _without(ctx, in_front, 'the raise')
     raised = ask()
     ctx.expect(raised['raised'] == _has_keyboard(ctx, 'editor'), 'the answer says whether the editor got the keyboard')
+    _words(ctx, 'raise', {k: raised.get(k) for k in ('raised', 'reason')})
     if not raised['raised']:   # Hyprland and Sway leave the keyboard where it is unless told otherwise
         ctx.expect(raised.get('reason')=='activation_refused', 'a refused raise names its reason')
         _each(ctx, lambda: ctx.focus('editor', raise_window=True),
@@ -1385,6 +1419,7 @@ def _asked_edit(ctx, opener, ask, preview, word):
             shapes = ask('inspect', id=op)['shapes']
             ctx.expect([[s.get(k) for k in m] for s, m in zip(shapes, marks)] == [list(m.values()) for m in marks],
                        'the answer lists the six marks as they were asked for')
+            _words(ctx, 'marks', shapes)
         _each(ctx, lambda: ask('apply', id=op, commands=[{'op':'add','shape':m} for m in marks]), there)
         rejected = ask('apply', id=op, refused=True, commands=[{'op':'add','shape':marks[0]}, {'op':'remove','shapeId':9999}])
         ctx.expect(rejected['code'] == 'edit_shape_missing', 'a batch with a wrong mark is refused')
@@ -1398,7 +1433,7 @@ def _asked_edit(ctx, opener, ask, preview, word):
             ctx.expect(ask('saveCopy', id=op, path=path)['saved'] and _inspect(ctx,op)['phase']=='editing', 'the copy is saved, and the edit goes on')
             ctx._last_copy = path
             return path
-        saved = _broken_and_back(ctx, op, lambda: _marks_in_picture(ctx, op, 'marks that were asked for', copied_to))
+        saved = _picture_keeps(ctx, op, 'marks that were asked for', copied_to)
         ctx.expect(ask('saveCopy', id=op, refused=True, path=ctx._last_copy).get('code'), 'a file that exists is not overwritten')
         same = lambda picture, what: ctx.expect(picture.size == saved.size and picture.tobytes() == saved.tobytes(), what)
         _broken_and_back(ctx, op, lambda: same(preview(op), 'the preview is the picture with the marks'))
@@ -1418,14 +1453,34 @@ def _asked_edit(ctx, opener, ask, preview, word):
         def submitted():
             path = _completed(ctx, op)['items'][0]['local']['path']
             same(_saved(ctx, op, lambda: path), 'the picture that was stored has the marks')
+            ctx.wait(lambda: _closed(ctx), 'the editor is gone after the submit')
         _each(ctx, lambda: ask('submit', id=op), submitted)
     with _session(ctx, opener) as op:
-        def dropped():
-            operation = _result(ctx.call('operation.inspect', {'id':op}))
-            ctx.expect(operation['state']=='cancelled' and not operation['items'], 'the cancelled edit stores nothing')
-            ctx.wait(lambda: _closed(ctx), 'the cancelled editor is gone')
-        _each(ctx, lambda: ask('cancel', id=op), dropped)
+        ask('apply', id=op, commands=[{'op':'add','shape':marks[0]}])
+        stored = _stored(ctx)
+        _each(ctx, lambda: ask('cancel', id=op), lambda: _dropped(ctx, op, stored, 'the cancelled edit'))
+        ctx.frame('cancelled')
     _tell(ctx)
+
+
+def _stored(ctx):
+    """How many pictures History has, and every file in the archive with its size."""
+    archive = ctx.call('settings.get')['document']['archive']['root']
+    files = ctx.shell('[ ! -d ' + shlex.quote(archive) + ' ] || find ' + shlex.quote(archive) + " -type f -printf '%s %p\\n' | sort")
+    ctx.expect(files['returncode'] == 0, 'the archive can be read')
+    return [_result(ctx.call('history.list', {'limit': 1})).get('total', 0), files['stdout'].splitlines()]
+
+
+def _dropped(ctx, op, stored, what):
+    """The edit is cancelled, not failed; its window is gone, and History and the archive are as they were."""
+    operation = ctx.wait(lambda: (o if (o := _result(ctx.call('operation.inspect', {'id': op})))['state'] in
+                                  ('cancelled', 'failed', 'completed', 'partial') else None), what + ' has ended')
+    ctx.expect(operation['state'] == 'cancelled' and not operation['items'], what + ' is cancelled and has no picture')
+    ctx.wait(lambda: _closed(ctx), what + ' has no window any more')
+    now = _stored(ctx)
+    _words(ctx, 'ended', {'state': operation['state'], 'pictures of it': len(operation['items']), 'editor window': 'gone',
+                          'History before and after': [stored[0], now[0]], 'files before and after': [len(stored[1]), len(now[1])]})
+    ctx.expect(now == stored, what + ' leaves nothing in History or in the archive')
 
 
 def _gone(ctx, window):
@@ -1683,7 +1738,7 @@ def affected_text(ctx):
     with _session(ctx) as op:
         # Two labels and a mark are only the setting: the warning and its button are what is tested.
         def warned(what):
-            ctx.expect(_inspect(ctx, op)['view']['textOutsideImage'], 'the editor warns that ' + what)
+            ctx.expect(_inspect(ctx, op)['view']['textOutsideImage'] and _on_screen(ctx, 'selectAffectedText'), 'the editor warns that ' + what)
         made = []
         def setting():
             made.extend(_result(ctx.call('editor.apply',{'id':op,'commands':[
@@ -1702,7 +1757,7 @@ def affected_text(ctx):
         _each(ctx, press, lambda: ctx.expect(_inspect(ctx,op)['view']['selectedShapeId']==edge,'the button picks the label beyond the edge'))
         def removed():
             ctx.expect([s['id'] for s in _inspect(ctx, op)['shapes']] == [middle, mask], 'Delete removes the label it picked')
-            ctx.expect(not _inspect(ctx,op)['view']['textOutsideImage'],'the warning goes away with it')
+            ctx.expect(not _inspect(ctx,op)['view']['textOutsideImage'] and not _on_screen(ctx, 'selectAffectedText'), 'the warning goes away with it')
         _each(ctx, lambda: ctx.keys('Delete'), removed)
         select_mask()
         _tool(ctx, op, 'crop', 'C')
@@ -1819,10 +1874,11 @@ def save_feedback(ctx):
     _backend(ctx, 'fallback')
     with _session(ctx) as op:
         view = lambda: _inspect(ctx,op)['view']
+        banner = lambda: _on_screen(ctx, 'dismissEditorSavedCopy')
         dialog = lambda: _result(ctx.call('editor.fileDialog',{'id':op,'action':'inspect'}))
         path=_copy_path(ctx)
         _each(ctx, lambda: ctx.expect(_result(ctx.call('editor.saveCopy',{'id':op,'path':path}))['saved'],'private copy fixture saved'),
-              lambda: ctx.expect(view()['saveFeedbackVisible'] and view()['lastSave']['current'],'current saved copy banner appears'))
+              lambda: ctx.expect(view()['saveFeedbackVisible'] and view()['lastSave']['current'] and banner(),'current saved copy banner appears'))
         _frame(ctx,'saved','27-editor-saved')
         def copy_path():
             # The saved-path row uses its real overflow menu at compact widths.
@@ -1834,11 +1890,11 @@ def save_feedback(ctx):
                 ctx.click('copySavedPath',window='editor')
         _each(ctx, copy_path, lambda: ctx.wait(lambda: ctx.clipboard_text()==path and view()['lastCopiedPath']==path,'Copy path uses exact saved path'))
         _each(ctx, lambda: ctx.click('dismissEditorSavedCopy',window='editor'),
-              lambda: ctx.expect(not view()['saveFeedbackVisible'],'dismiss hides feedback'))
+              lambda: ctx.expect(not view()['saveFeedbackVisible'] and not banner(),'dismiss hides feedback'))
         # A missing private subdirectory deterministically triggers save failure.
         failure=lambda: ctx.expect(ctx.cli('editor.saveCopy',json.dumps({'id':op,'path':path+'/missing.png'}))['returncode']!=0,
                                    'invalid private target fails without upload')
-        _each(ctx, failure, lambda: ctx.expect(view()['saveFeedbackVisible'],'write failure presents recovery banner'))
+        _each(ctx, failure, lambda: ctx.expect(view()['saveFeedbackVisible'] and _on_screen(ctx, 'chooseAnotherLocation'),'write failure presents recovery banner'))
         _frame(ctx,'write-failure','28-editor-save-failed')
         details = lambda: ctx.click('editorSaveDetails',window='editor')
         _each(ctx, details, lambda: ctx.expect(view()['saveDetailsOpen'],'Details reveals save failure'))
@@ -1899,6 +1955,7 @@ def compact(ctx):
             ctx.click('text:Height in image pixels', window='editor')
             ctx.keys('Ctrl+A'); ctx.type_text('80'); ctx.keys('Return')
         _each(ctx, type_height, lambda: ctx.wait(lambda: _inspect(ctx, op)['shapes'][0]['rect'][3] == 80, 'the last field still works'))
+        _each(ctx, lambda: _stepper(ctx, 'Height', True), lambda: ctx.wait(lambda: _inspect(ctx, op)['shapes'][0]['rect'][3] == 81, 'its + still works'))
         _frame(ctx,'compact','26c-editor-1060')
         _broken(ctx, _wide_panel, stacked)
         _resize(ctx,1180,820)
@@ -1940,11 +1997,17 @@ def cancel(ctx):
         ctx.frame('question', window='editorDiscard', reference='19-editor-discard-confirm')
         ctx.keys('Esc')
         ctx.expect(_inspect(ctx, op)['phase'] == 'editing', 'the edit is still open')
+        ctx.focus('editor', raise_window=False)
+        _frame(ctx, 'edited')
     with _session(ctx) as op:
-        def closed():
-            ctx.wait(lambda: _result(ctx.call('operation.inspect', {'id': op}))['state'] == 'cancelled', 'Cancel without edits asks nothing')
-            ctx.wait(lambda: _closed(ctx), 'the editor window is gone after Cancel')
-        _each(ctx, lambda: ctx.click('editorCancel', window='editor'), closed)
+        labelled = lambda edited: ctx.wait(lambda: (_on_screen(ctx, 'editorCancel') or {}).get('name', '').startswith('Discard' if edited else 'Cancel'),
+                                           'with edits the button says Discard' if edited else 'without edits the button says Cancel')
+        labelled(False)
+        _each(ctx, lambda: ctx.click('placeMark', window='editor'), lambda: labelled(True))
+        ctx.keys('Ctrl+Z')
+        labelled(False)
+        stored = _stored(ctx)
+        _each(ctx, lambda: ctx.click('editorCancel', window='editor'), lambda: _dropped(ctx, op, stored, 'the edit without changes'))
         ctx.frame('closed')
     _tell(ctx)
 
