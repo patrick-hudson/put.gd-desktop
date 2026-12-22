@@ -49,12 +49,18 @@ def at(document, path):
     return document
 
 
+# put.gd leaves a setting that is back at its default out of the file (config.schema.json names each default).
+DEFAULTS = {'preferences.linkFormat': 'link', 'preferences.regionSelectionMode': 'live',
+            'preferences.captureDelaySeconds': 0, 'preferences.captureStyle.enabled': False,
+            'preferences.launchAtLogin': False, 'preferences.unlockCredentialsAtStartup': True}
+
+
 def value_is(document, path, value):
     try:
         return at(document, path) == value
     except KeyError:
-        # Optional fields need not exist before the first accepted autosave.
-        return False
+        # Without a known default, a field that isn't there says nothing yet.
+        return path in DEFAULTS and DEFAULTS[path] == value
 
 
 # Read only a private profile, and check it matches the resident's actual path.
