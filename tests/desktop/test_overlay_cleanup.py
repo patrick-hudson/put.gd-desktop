@@ -111,6 +111,30 @@ class ProcessInventory(unittest.TestCase):
                         self.probe()
             (self.process / 'fd/0').unlink()
 
+    def test_a_file_in_another_users_fuse_mount_is_not_the_overlay(self):
+        # A running AppImage keeps files of its own mount open, and not even root may look at them.
+        original = Path.stat
+        device = os.stat(self.disk).st_dev
+
+        def opaque(path, *args, **kwargs):
+            if path == self.process / 'fd/9':
+                raise PermissionError('a FUSE mount of another user')
+            return original(path, *args, **kwargs)
+        (self.process / 'fd/9').touch()
+        (self.process / 'fdinfo').mkdir()
+        (self.process / 'fdinfo/9').write_text('pos:\t0\nflags:\t0100000\nmnt_id:\t77\n')
+        mine = '%d:%d' % (os.major(device), os.minor(device))
+        for kind, where, refused in (('fuse.putgd', '0:4095', False), ('fuse.putgd', mine, True),
+                                     ('ext4', '0:4095', True), (None, None, True)):
+            line = '' if kind is None else '77 1 %s / /tmp/.mount ro,nosuid - %s put.gd ro\n' % (where, kind)
+            (self.process / 'mountinfo').write_text('1 0 8:1 / / rw - ext4 /dev/sda1 rw\n' + line)
+            with self.subTest(kind=kind, where=where), patch.object(Path, 'stat', opaque):
+                scan = lambda: cleanup._scan_processes(self.proc, self.root, device, os.stat(self.disk).st_ino, 0)
+                if refused:
+                    self.assertRaises(PermissionError, scan)
+                else:
+                    scan()
+
     def test_hidepid_and_nested_pid_namespace_never_try_sudo(self):
         with patch.object(cleanup, '_privileged_process_inventory') as privileged:
             for option in ('1', '2', '4', 'invisible', 'ptraceable'):

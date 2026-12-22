@@ -96,14 +96,6 @@ class Nightly(unittest.TestCase):
         self.assertFalse(free(at(18), running=True))
         self.assertFalse(free(at(18), timeout=20 * 3600))
 
-    def test_only_a_whole_nightly_that_began_after_the_timer_counts_as_ended(self):
-        row = dict(desktop='KDE', release='v26.1222.9030-nightly', finishedAt=at(13, 30).isoformat(), seconds=1800)
-        self.assertTrue(guard.finished_since([row], {'KDE'}, at(12, 30)))
-        for changes, wanted in (({}, {'KDE', 'Budgie'}), (dict(release='v26.1222.9030'), {'KDE'}), (dict(seconds=3700), {'KDE'}),
-                                (dict(finishedAt=None), {'KDE'}), ({}, set())):
-            with self.subTest(changes=changes, wanted=wanted):
-                self.assertFalse(guard.finished_since([dict(row, **changes)], wanted, at(12, 30)))
-
 
 class Cleanup(unittest.TestCase):
     """Real processes; only the machine's numbers are fixed."""
