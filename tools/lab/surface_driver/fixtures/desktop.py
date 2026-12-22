@@ -27,9 +27,10 @@ def focus_loss(scope):
     title='putgd external focus '+scope.token[:8]
     role='fixture-external-'+scope.token[:8]
     # It inherits private XDG identity, but is a distinct real process/window.
-    process=scope.launch(['python3','-c','''from PyQt6.QtWidgets import QApplication,QPushButton
+    process=scope.launch(['python3','-c','''from PyQt6.QtWidgets import QApplication,QPushButton,QVBoxLayout,QWidget
 app=QApplication([])
-button=QPushButton('Synthetic external focus target');button.setWindowTitle(TITLE);button.resize(360,120);button.show()
+window=QWidget();window.setWindowTitle(TITLE);window.resize(360,120)
+QVBoxLayout(window).addWidget(QPushButton('Synthetic external focus target'));window.show()
 app.exec()
 '''.replace('TITLE',repr(title))],name='external-focus')
     previous=ctx.profile.get('windows',{})

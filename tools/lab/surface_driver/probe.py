@@ -29,7 +29,8 @@ QUERY_KEYS = {'name', 'text', 'description', 'role', 'pid', 'application', 'wind
 # longer wait for recently registered applications). A walk that cannot
 # finish within WALK_SECONDS of the fresh child's start stops with the
 # slowest application named instead of a bare timeout (#805); budget plus
-# one slow call stays under the 11 s stall dump and the 12 s kill.
+# one slow call stays under the 11 s stall dump and the 12 s kill. A run may
+# ask for a longer walk (target.probe_limits), which moves all of them.
 CALL_TIMEOUT_MS = 3000
 WALK_SECONDS = 7.5
 PROCESS_STARTED = None  # set at a fresh child's start (main() or the server's child): the walk budget counts from there
@@ -621,6 +622,7 @@ for (let i = 0; i < list.length; i++) {
     if (w.internalId.toString() === ACTIVATE) workspace.activeWindow = w;
     windows.push({id: w.internalId.toString(), title: w.caption, pid: w.pid, wm_class: w.resourceClass,
                   frame: rect(w.frameGeometry), content: rect(w.clientGeometry), focus: w.active,
+                  output: w.output ? rect(w.output.geometry) : null,
                   minimized: w.minimized, hidden: !!w.hidden, popup: !!w.popupWindow, dock: !!w.dock,
                   desktop: !!w.desktopWindow, normal: !!w.normalWindow, notification: !!(w.notification || w.criticalNotification),
                   surface_class: w.toString().split("(")[0],
@@ -689,11 +691,20 @@ def kwin_windows(activate=None):
     return document
 
 
+def dim_strip(window):
+    """One of put.gd's see-through strips that dim the screen above or below what is recorded; the pointer goes
+    through it. The selector covers the whole output instead, and the recording bar never reaches its edges."""
+    if window.get('wm_class') != 'putgd-record' or window.get('focus') or not window.get('output'):
+        return False
+    (x, y, w, h), (left, top, width, height) = window['frame'], window['output']
+    return x <= left and x + w >= left + width and (y <= top) != (y + h >= top + height)
+
+
 def kwin_pick(point):
     """Topmost visible KWin window containing the point (panels and notifications included)."""
     x, y = point
     for window in reversed(kwin_windows()['windows']):
-        if window['minimized'] or window['desktop']:
+        if window['minimized'] or window['desktop'] or dim_strip(window):
             continue
         fx, fy, fw, fh = window['frame']
         if fx <= x < fx + fw and fy <= y < fy + fh:
@@ -876,6 +887,15 @@ def hyprland_foreground(target, point, attempts=3):
         return dict(result, ok=True, obscuring_window=None)
     mine = next((w for w in document['windows'] if w['id'] == wid), None)
     shell = window and window.get('layer') in ('top', 'overlay') and not owned(window.get('pid'))
+    if shell and mine and mine.get('layer') and window['wm_class'] == 'omarchy-notifications':
+        # Two layers have no pixels to tell them apart by. This one stays over the whole output when its last card is
+        # gone, and then nothing of it shows or takes input; one card, or no answer, and it is in the way.
+        below = hyprland_pick(point, {'windows': [w for w in document['windows'] if w['id'] != window['id']]})['window']
+        cards = quickshell_cards()
+        if below and below['id'] == wid and cards == 0:
+            return dict(result, ok=True, obscuring_window=None, backend='hyprctl-pick-no-cards')
+        return dict(result, ok=False, obscuring_window='%s (%s notification cards; under it: %s)' % (
+            window['wm_class'], 'unknown number of' if cards is None else cards, (below['wm_class'] or below['title']) if below else 'nothing'))
     if not (shell and mine and not mine.get('layer') and mine.get('stable_id')):
         name = (window['title'] or window['wm_class'] or 'untitled window') if window else 'the desktop'
         return dict(result, ok=False, obscuring_window=name)
@@ -899,6 +919,32 @@ def hyprland_foreground(target, point, attempts=3):
     cards = quickshell_cards()
     return dict(result, ok=False, obscuring_window=window['wm_class'] + ' (shell layer, drawn over the window%s)' % (
         '; %d notification cards' % cards if cards else ''))
+
+
+def hyprland_shell_hit(node, point):
+    """Pointer input to a GTK bar's own item or menu row (Waybar) on Hyprland.
+
+    The bar is a layer surface Hyprland lists; its menus are xdg popups it does not list, drawn above
+    every window. The row's own rectangle, read just before, must hold the point, and no overlay layer
+    of another program may lie over it. put.gd dims the screen around a recording with strips that take
+    no input (Overlays.cpp PassiveSurface); the ones as wide as the bar are not in the way.
+    """
+    pid = node.get('pid')
+    windows = hyprland_windows()['windows']
+    bars = [w['frame'] for w in windows if w.get('layer') and w['pid'] == pid]
+    def dim(w):
+        return (w.get('layer') == 'overlay' and w['wm_class'] == 'putgd-record' and owned(w['pid'])
+                and any(w['frame'][0] <= x and w['frame'][0] + w['frame'][2] >= x + width for x, _, width, _ in bars))
+    window = hyprland_pick(point, {'windows': [w for w in windows if not dim(w)]})['window']
+    name = (window['title'] or window['wm_class'] or 'untitled window') if window else 'the desktop'
+    result = {'backend': 'hyprctl-shell-pick', 'obscuring_window_id': window['id'] if window else None}
+    if node.get('popup'):
+        rect = node.get('rect') or [0, 0, 0, 0]
+        ok = (rect[0] <= point[0] < rect[0] + rect[2] and rect[1] <= point[1] < rect[1] + rect[3]
+              and not (window and window.get('layer') == 'overlay' and window['pid'] != pid))
+    else:
+        ok = bool(window) and bool(window.get('layer')) and window['pid'] == pid
+    return dict(result, ok=ok, obscuring_window=None if ok else name)
 
 
 def window_share(window, screen, rect):
@@ -1687,6 +1733,15 @@ class WaylandPlacement:
                 rect[0] + rect[2] <= frame[0] + frame[2] + 1 and rect[1] + rect[3] <= frame[1] + frame[3] + 1)
 
 
+def submenu_rect(row):
+    """A bar's menu row on the desktop. GTK gives a submenu's rows where they are in the menu they open from."""
+    windows = [a['rect'] for a in row['ancestors'] if a['role'] == 'window' and a.get('rect')]
+    if not windows or sum(a['role'] == 'menu' for a in row['ancestors']) < 2:
+        return row['rect']
+    x, y, width, height = row['rect']
+    return [x + windows[-1][0], y + windows[-1][1], width, height]
+
+
 def shift(rect, placement):
     return [rect[0] + placement['dx'], rect[1] + placement['dy'], rect[2], rect[3]] if rect else rect
 
@@ -1739,6 +1794,8 @@ def accessible(query, toplevel=False, detail=True):
         if placement is None:
             return 'window-relative', 'no compositor window witness for this Wayland profile'
         if placement.absolute(row['application']):
+            if placement.relative_popups:
+                row['rect'] = submenu_rect(row)
             return 'desktop', None
         try:
             if row['popup'] and placement.relative_popups:
@@ -1799,11 +1856,12 @@ def accessible(query, toplevel=False, detail=True):
         visited += 1
         started, pid = time.monotonic(), None
         try:
-            if id(node) in extra_keys:
-                if extra_keys[id(node)] in seen:
+            if extra_keys:
+                # An open submenu is a root of its own and hangs below its menu, which can be another root.
+                key = extra_keys.get(id(node)) or (node.get_process_id(), node.path)
+                if key in seen:
                     continue
-            elif extra_keys:
-                seen.add((node.get_process_id(), node.path))
+                seen.add(key)
             if depth == 1 and (query.get('pid') is not None or query.get('owned')):
                 # Applications are scoped by the bus's pid before any call into
                 # them: a busy or hung foreign application is never contacted.
@@ -2106,8 +2164,16 @@ def x11_focus_owner():
 
 def x11_windows(query):
     options = ['--onlyvisible'] if not query.get('include_hidden') else []
-    search = subprocess.run(['xdotool', 'search', *options, '--name', query.get('title', '.*')],
-                            text=True, capture_output=True)
+    for _ in range(4):
+        search = subprocess.run(['xdotool', 'search', *options, '--name', query.get('title', '.*')],
+                                text=True, capture_output=True, timeout=5)
+        # A window that closes during the search (a menu, just after its click) ends xdotool with an X error and
+        # an empty or short list. That is no answer about the others.
+        if 'X Error' not in search.stderr:
+            break
+        time.sleep(.1)
+    else:
+        raise RuntimeError('xdotool ended with an X error four times, so its list of windows is not complete')
     ids = search.stdout.split()
     if query.get('selector_screens'):
         # Native XCB covers have a PID but no WM_NAME, so xdotool's name
@@ -2981,6 +3047,17 @@ def witness_foreground(query):
     if compositor.get('kind') == 'toplevel-pixels' and str(wid).startswith('layer:'):
         return toplevel_pixels_foreground(compositor, target, None)
     windows = compositor_windows(compositor)['windows']
+    if compositor.get('kind') == 'hyprctl':
+        # Hyprland names a window as active, never a layer surface. put.gd's selector is an overlay
+        # layer that asks for the whole keyboard, and only another program's overlay could take it.
+        selector = next((w for w in windows if w['id'] == wid and w.get('layer') == 'overlay'
+                         and w['wm_class'].startswith('putgd-') and owned(w['pid'])), None)
+        if selector:
+            # Omarchy's notification layer stays when its last card is gone (hyprland_foreground).
+            other = next((w for w in windows if w.get('layer') == 'overlay' and not owned(w['pid'])
+                          and not (w['wm_class'] == 'omarchy-notifications' and quickshell_cards() == 0)), None)
+            return {'ok': not other, 'backend': 'hyprctl-layer', 'target': wid,
+                    'obscuring_window': other and other['wm_class'], 'obscuring_window_id': other and other['id']}
     focused = [w for w in windows if w.get('focus')]
     ok = bool(focused) and (focused[0]['id'] == wid or (focused[0]['pid'] == target.get('pid') and focused[0].get('transient_for') == wid))
     return {'ok': ok, 'backend': compositor['kind'] + '-focus', 'target': wid,
@@ -2998,6 +3075,8 @@ def foreground(query):
         return shell_hit(query)
     if os.environ.get('XDG_SESSION_TYPE') == 'x11':
         return x11_foreground(query)
+    if query.get('desktop_node') and (query.get('compositor') or {}).get('kind') == 'hyprctl':
+        return hyprland_shell_hit(query['desktop_node'], query['point'])
     if query.get('compositor') and query.get('geometry'):
         return witness_foreground(query)
     script = query.get('compositor_script')
@@ -3183,8 +3262,17 @@ def clear_screen(query):
 def windows(query):
     if os.environ.get('XDG_SESSION_TYPE') == 'x11':
         return x11_windows(query)
-    return [row for row in accessible(query, toplevel=True) if row['role'] in WINDOW_ROLES or
-            (row.get('ancestors') and row['ancestors'][-1]['role']=='application')]
+    query, title = dict(query), query.get('title')
+    if title is not None:
+        # The accessibility tree knows no titles, only names. As on X11 a title is a pattern without regard to case, a window counts
+        # while it is on the screen, and 'minimized' says nothing.
+        del query['title']
+        query.pop('minimized', None)
+        if not query.pop('include_hidden', False):
+            query = {'visible': True, 'showing': True, **query}
+    return [row for row in accessible(query, toplevel=True) if (row['role'] in WINDOW_ROLES or
+            (row.get('ancestors') and row['ancestors'][-1]['role']=='application')) and
+            (title is None or re.search(title, row['name'] or '', re.IGNORECASE))]
 
 
 def notifier_item(item):
@@ -3254,6 +3342,7 @@ def tray(query):
 
 
 NOTIFY_INTERFACE = 'org.freedesktop.Notifications'
+NOTIFY_NAMES = 'put.gd', 'putgd'     # the second when put.gd shows Qt's own tray icon; context.parse_notifications has them too
 
 
 class NotificationFilter:
@@ -3276,7 +3365,7 @@ class NotificationFilter:
         if header.startswith('method call') and 'member=Notify' in header:
             serial = re.search(r'\bserial=(\d+)', header)
             app = re.search(r'^\s*string "((?:[^"\\]|\\.)*)"', block, re.M)
-            if serial and sender and app and app[1] == 'put.gd' and self.sender_owned(sender):
+            if serial and sender and app and app[1] in NOTIFY_NAMES and self.sender_owned(sender):
                 if len(self.pending) >= 256:
                     self.pending.pop(next(iter(self.pending)))
                 self.pending[(sender, serial[1])] = True
@@ -3621,7 +3710,7 @@ def live_controls(query):
     if not owned(pid):
         raise RuntimeError('this process does not belong to the private session')
     stack = [(node, 0, None) for node in desktop_root() if node is not None and _runs_in(node, pid)]
-    rows, anchors, visited = [], [], 0
+    rows, anchors, headings, visited = [], [], [], 0
     while stack:
         node, depth, viewport = stack.pop()
         visited += 1
@@ -3642,6 +3731,8 @@ def live_controls(query):
                 viewport = bounds
             if wanted.get('label') == name and role == 'label':
                 anchors.append(list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)))
+            if wanted.get('under') and wanted['under'] == name and role == 'label':
+                headings.append(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)[1])
             if fnmatch.fnmatchcase(name, wanted['name']) and fnmatch.fnmatchcase(normalize_role(role), normalize_role(wanted['role'])):
                 rows.append({'pid': pid, 'name': name, 'role': role, 'rect': list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)),
                              'viewport': viewport, 'enabled': states.contains(pyatspi.STATE_ENABLED),
@@ -3652,6 +3743,10 @@ def live_controls(query):
             if unanswered(error):
                 raise
     if wanted.get('label'):
+        if wanted.get('under'):     # the same row label stands in several sections: the first one below this heading
+            if len(headings) > 1:
+                raise RuntimeError('ambiguous Settings section heading')
+            anchors = sorted((a for a in anchors if headings and a[1] >= headings[0]), key=lambda a: a[1])[:1]
         if len(anchors) > 1:
             raise RuntimeError('ambiguous Settings row label')
         rows = [row for row in rows if any(row['rect'][0] >= x + width and row['rect'][1] <= y + height / 2 < row['rect'][1] + row['rect'][3]

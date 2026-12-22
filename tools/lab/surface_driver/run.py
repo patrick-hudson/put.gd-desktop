@@ -26,6 +26,7 @@ import struct
 import subprocess
 import sys
 import time
+import traceback
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -439,7 +440,7 @@ def keep_window_state(context):
     """Drop the seeded versionCount=false, once the count is proven off another way.
 
     With that setting put.gd refuses its own window state (#2844): ui.viewState stays empty and no
-    window closes. settings.version_count_off keeps reporting the bug. Delete this with #2844.
+    window closes. That is repaired since 26.1222.9186; delete this once no older build is tested.
     """
     def save(change):
         current=context.call('settings.get')
@@ -492,6 +493,19 @@ def _cleanup_fixtures(context, previous, failed):
     except Exception as error:
         return errors,error
     return errors,None
+
+
+def ended_by(_kind, error, _trace):
+    """Python's last words when an error ends the program. They go to a log that nobody scans, so they are the lines of code it
+    came through and its kind, and the same for the errors inside it.
+
+    Never a message: it can hold a signed link, a share key or what a command answered."""
+    said, seen = [], set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        said.insert(0, ''.join(traceback.format_tb(error.__traceback__)) + type(error).__name__ + '\n')
+        error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
+    sys.stderr.write('while handling it:\n'.join(said))
 
 
 def failure_cause(error):
@@ -913,4 +927,5 @@ def main(argv=None):
 
 
 if __name__=='__main__':
+    sys.excepthook=ended_by
     raise SystemExit(main())

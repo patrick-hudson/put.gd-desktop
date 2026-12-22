@@ -26,6 +26,15 @@ class SelectorMapping(unittest.TestCase):
                                  self.directory.name, self.directory.name)
         self.box = dict(x=0, y=0, width=1280, height=800, pid=7, override_redirect=True)
 
+    def test_a_drag_passes_the_points_on_its_way(self):
+        seen = []
+        self.ctx._guard, self.ctx._dimensions = (lambda **query: None), (lambda head: (100, 100))
+        self.ctx.target = SimpleNamespace(physical=None, pointer=lambda x, y, *rest, head=0: seen.append((x, y)))
+        self.ctx._drag_motion((0, 0), (20, 0), 100, 100, 'left', 0, 2, False, False, None, None, [None], ((10, 10),))
+        self.assertEqual(seen, [(5, 5), (10, 10), (15, 5), (20, 0)])
+        with self.assertRaisesRegex(RecipeBlocked, 'outside'):
+            self.ctx.drag((0, 0), (20, 0), through=((10, 200),))
+
     def test_ambiguous_or_unowned_is_never_retried(self):
         for reason in ('geometry: RuntimeError: live window match is missing or ambiguous (2 matches)',
                        'geometry: unowned override-redirect target'):
