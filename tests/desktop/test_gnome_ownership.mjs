@@ -160,6 +160,49 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     print('PASS lock disabling extension mid-countdown answers session_locked');
 }
 
+// A recording's controls that were hidden come back as a new window. It is in its place before Mutter first paints it (#2896).
+{
+    const mapped = new Widget(), windows = [];
+    context.global.window_manager = mapped;
+    context.global.get_window_actors = () => windows.map(window => ({meta_window: window, is_destroyed: () => false}));
+    context.Main.layoutManager.getWorkAreaForMonitor = index => context.Main.layoutManager.monitors[index];
+    const barWindow = () => {
+        const window = new Widget({frame: {x: 800, y: 500, width: 300, height: 60}, above: false});
+        return Object.assign(window, {get_title: () => 'putgd bar', get_pid: () => helperPid, is_hidden: () => false,
+            is_above: () => window.above, make_above() {window.above = true;}, get_frame_rect: () => window.frame,
+            move_frame(_user, x, y) {Object.assign(window.frame, {x, y});}});
+    };
+    const emit = (object, signal, ...values) => {for (const [name, fn] of [...object._s.values()]) if (name === signal) fn(object, ...values);};
+    const {extension} = fixture();
+    Object.assign(extension, {_frameEpoch: 0, _recordingFrame: null, _parentPid: () => residentPid});
+    context.global.stage = {width: 4480, height: 1440};
+    const frame = state => bridge(extension, 'ShowRecordingFrameAsync', [JSON.stringify({rect: [600, 300, 700, 400], kind: 'region', state, pid: helperPid, bar: 'putgd bar'})]);
+    const first = barWindow();
+    windows.push(first);
+    const ready = frame('ready');
+    await flush();
+    tick(100);
+    assert.deepEqual((await ready).bar, {placed: true, outside: true, rect: [600, 710, 300, 60]});
+    windows.pop();
+    emit(first, 'unmanaged');
+    const again = barWindow();
+    windows.push(again);
+    emit(mapped, 'map', {meta_window: again});
+    assert.deepEqual([again.frame.x, again.frame.y, again.above], [600, 710, true]);
+    extension._hideRecordingFrame();
+    assert.equal(mapped._s.size, 0);
+    // Taken down while the controls are hidden, the frame leaves nothing waiting for them.
+    const second = frame('recording');
+    await flush();
+    tick(100);
+    await second;
+    emit(again, 'unmanaged');
+    assert.equal(mapped._s.size, 1);
+    extension._hideRecordingFrame();
+    assert.equal(mapped._s.size, 0);
+    print('PASS recording controls shown again go straight back to their place');
+}
+
 // 3. With animations off, ease() ends at once whatever its delay is. The region hint still shows for its hold time (#2861).
 {
     Main.pushModal = () => ({is_revoked: () => false});
