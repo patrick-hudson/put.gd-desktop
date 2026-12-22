@@ -18,6 +18,7 @@ import sys
 from tools.lab import lab
 from tools.lab.editor_pixels import redactions_black
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.recipes.selectors import _broken, _each, _in_turn, _tell, _without
 
 CORE_ISSUE = 663
 IMAGE = ('image',)
@@ -51,6 +52,11 @@ def _forget_marks(ctx):
     op = ctx._editor
     _result(ctx.call('editor.apply', {'id': op, 'commands': [
         {'op': 'remove', 'shapeId': s['id']} for s in _inspect(ctx, op)['shapes']]}))
+
+
+def _turning(ctx):
+    """In a red run that leaves out one press after the other."""
+    return getattr(ctx, '_missed', None) is not None
 
 
 def _undone(ctx):
@@ -352,7 +358,7 @@ def _actual_size(ctx):
     _view(ctx, ctx._editor, action='zoom', percent=100)
 
 
-@recipe('editor.opens-fit', needs=IMAGE, red=_actual_size)
+@recipe('editor.opens-fit', needs=IMAGE, timeout=240, red=_in_turn)
 def opens_fit(ctx):
     """A picture larger than any canvas opens smaller than 100%, and all of it is on the screen. Nothing here touches the zoom."""
     width, height = 4000, 2400
@@ -369,10 +375,13 @@ def opens_fit(ctx):
             return None if reply.get('ok') is False and reply.get('error', {}).get('code') == 'editor_starting' else _result(reply)
         ctx.expect([ctx.wait(ready, 'the editor is ready')[k] for k in ('width', 'height')] == [width, height], 'the editor has the large picture')
         ctx.focus('editor', raise_window=True)
-        ctx.break_here()
         view, window, canvas = _inspect(ctx, op)['view'], ctx.geometry('editor'), ctx.geometry('editor.canvas')
         ctx.expect(canvas['width'] < width and canvas['height'] < height, 'the picture is larger than the canvas')
-        ctx.expect(view['fitted'] and view['zoomPercent'] < 100, 'the editor opens at Fit, below 100%')
+
+        def fits():
+            now = _inspect(ctx, op)['view']
+            ctx.expect(now['fitted'] and now['zoomPercent'] < 100, 'the editor opens at Fit, below 100%')
+        fits()
         ctx.expect(view['propertiesWidth'] > 0 and
                    canvas['x'] + canvas['width'] <= window['x'] + window['width'] - view['propertiesWidth'],
                    'the canvas ends where the properties panel begins')
@@ -392,6 +401,13 @@ def opens_fit(ctx):
         for index, c in enumerate(colours):
             at = (x0 + (x1 - x0) * (1 + 2 * (index % 2)) // 4, y0 + (y1 - y0) * (1 + 2 * (index // 2)) // 4)
             ctx.expect(near(pixels[at], c), 'each quarter of the picture is where it belongs')
+        # A wider panel leaves the canvas less room.
+        def narrower():
+            ctx.wait(lambda: ctx.geometry('editor.canvas')['width'] <= canvas['width'] - 40, 'a wider properties panel narrows the canvas')
+        _each(ctx, lambda: _view(ctx, op, action='propertiesWidth', pixels=view['propertiesWidth'] + 60), narrower)
+        _frame(ctx, 'wider-panel')
+        _broken(ctx, _actual_size, fits)
+        _tell(ctx)
     finally:
         ctx.call('editor.cancel', {'id': op})
 
@@ -633,26 +649,51 @@ def blur_warning(ctx):
         _marks_in_picture(ctx, op, 'redaction')
 
 
-@recipe('editor.tool-text', 'editor.text-typing', needs=IMAGE, red=_forget_marks)
+@recipe('editor.tool-text', 'editor.text-typing', needs=IMAGE, timeout=240, red=_in_turn)
 def text_entry(ctx):
+    """The button and T choose the tool. Tool letters stay letters while typing, Enter keeps the label, Esc drops it."""
     with _session(ctx) as op:
-        _tool(ctx, op, 'text')
+        labels = lambda: [s['text'] for s in _inspect(ctx, op)['shapes']]
+        committed = lambda: ctx.expect(labels() == ['xtract'], 'typed tool letters committed as text')
+        suspended = lambda: ctx.expect(_inspect(ctx, op)['view']['tool'] == 'text', 'the typed letters chose no other tool')
+
+        def typed(x, words, *end, frame=None):
+            ctx.click_at(*_point(ctx, op, x, 200))
+            ctx.type_text(words)
+            if frame:
+                _frame(ctx, frame, '26i-editor-text-anchor')
+            ctx.keys(*end)
+
+        def dropped():
+            ctx.wait(lambda: not _inspect(ctx, op)['view']['editingText'], 'Escape closes the field', timeout=5)
+            ctx.expect(labels() == ['xtract'], 'Escape drops the label being typed')
+
+        ctx.break_here()
+        _each(ctx, lambda: _tool(ctx, op, 'text'), suspended)
         _tool(ctx, op, 'text', 'T')
-        ctx.click_at(*_point(ctx, op, 20, 200))
-        ctx.type_text('xtract')  # Tool letters remain literal while typing.
-        _frame(ctx, 'text-anchor', '26i-editor-text-anchor')
-        ctx.keys('Return')
-        state = _inspect(ctx, op)
-        ctx.expect(len(state['shapes']) == 1 and state['shapes'][0]['text'] == 'xtract', 'typed tool letters committed as text')
-        ctx.expect(state['view']['tool'] == 'text', 'the typed letters chose no other tool')
+        if _turning(ctx):
+            typed(20, 'xtract', 'Esc')
+            _without(ctx, committed, 'Enter')
+            _tool(ctx, op, 'text')
+            typed(20, 'xtract', 'Return', 'X')   # no field is open any more, so X is a tool key
+            _without(ctx, suspended, 'the open field')
+            _forget_marks(ctx)
+            _tool(ctx, op, 'text')
+        typed(20, 'xtract', 'Return', frame='text-anchor')
+        committed()
+        suspended()
         _tool(ctx, op, 'text')
-        ctx.click_at(*_point(ctx, op, 340, 200))
-        ctx.type_text('left out')
-        ctx.keys('Esc')
-        ctx.wait(lambda: not _inspect(ctx, op)['view']['editingText'], 'Escape closes the field', timeout=5)
-        ctx.expect([s['text'] for s in _inspect(ctx, op)['shapes']] == ['xtract'], 'Escape drops the label being typed')
+        if _turning(ctx):
+            typed(340, 'left out', 'Return')
+            _without(ctx, dropped, 'Escape')
+            _undone(ctx)
+            _tool(ctx, op, 'text')
+        typed(340, 'left out', 'Esc')
+        dropped()
         _frame(ctx, 'after', '26-editor-selected')
         _marks_in_picture(ctx, op, 'typed label')
+        _without(ctx, lambda: _marks_in_picture(ctx, op, 'no label', lambda: (_forget_marks(ctx), _exported(ctx, op))[1]), 'the label')
+        _tell(ctx)
 
 
 @recipe('editor.key-edit-text', needs=IMAGE, red=_undone)
@@ -744,7 +785,7 @@ def remove_mark(ctx):
         _marks_in_picture(ctx, op, 'the picture without the mark')
 
 
-@recipe('editor.mouse-move-mark', needs=IMAGE, red=_undone)
+@recipe('editor.mouse-move-mark', needs=IMAGE, timeout=240, red=_in_turn)
 def move_by_mouse(ctx):
     """A drag moves a mark, also with a drawing tool; a drag on a label's corner scales its text."""
     with _session(ctx) as op:
@@ -754,18 +795,21 @@ def move_by_mouse(ctx):
         _place(ctx, op, 'text', 'resize')
         x, y, w, h = _inspect(ctx, op)['view']['geometry']
         font = _inspect(ctx, op)['shapes'][-1]['fontPixels']
-        ctx.drag(_point(ctx, op, x+w-1, y+h-1), _point(ctx, op, x+w+20, y+h+10))
-        ctx.expect(_inspect(ctx, op)['shapes'][-1]['fontPixels'] > font, 'text corner drag scales the label')
+        _each(ctx, lambda: ctx.drag(_point(ctx, op, x+w-1, y+h-1), _point(ctx, op, x+w+20, y+h+10)),
+              lambda: ctx.expect(_inspect(ctx, op)['shapes'][-1]['fontPixels'] > font, 'text corner drag scales the label'))
         _frame(ctx, 'text-scaled', '26-editor-selected')
         _tool(ctx, op, 'rectangle', 'R')
-        ctx.drag(_point(ctx, op, 470, 60), _point(ctx, op, 500, 80))
-        moved = _inspect(ctx, op)['shapes']
         slack = math.ceil(100 / _inspect(ctx, op)['view']['zoomPercent']) + 1
-        ctx.expect(len(moved) == 2 and moved[0]['rect'][2:] == [rw, rh] and
-                   abs(moved[0]['rect'][0]-rx-30) <= slack and abs(moved[0]['rect'][1]-ry-20) <= slack,
-                   'the drag moves the mark and draws no other')
+
+        def moves():
+            moved = _inspect(ctx, op)['shapes']
+            ctx.expect(len(moved) == 2 and moved[0]['rect'][2:] == [rw, rh] and
+                       abs(moved[0]['rect'][0]-rx-30) <= slack and abs(moved[0]['rect'][1]-ry-20) <= slack,
+                       'the drag moves the mark and draws no other')
+        _each(ctx, lambda: ctx.drag(_point(ctx, op, 470, 60), _point(ctx, op, 500, 80)), moves)
         _frame(ctx, 'after', '26-editor-selected')
         _marks_in_picture(ctx, op, 'moved mark and scaled label')
+        _tell(ctx)
 
 
 ARROWS = (('Right', 1, 0), ('Left', -1, 0), ('Down', 0, 1), ('Up', 0, -1))
@@ -774,6 +818,8 @@ ARROWS = (('Right', 1, 0), ('Left', -1, 0), ('Down', 0, 1), ('Up', 0, -1))
 def _by_arrows(ctx, read, what, change, held=''):
     """All four arrows, alone and with Ctrl, change what READ gives by 1 and by 10; it ends 11 px to the right and below."""
     now = read()
+    # Right by one: a red run that leaves out presses looks for it before the first.
+    _without(ctx, lambda: ctx.expect(read() == change(now, 1, 0), 'an arrow key changes the ' + what))
     for prefix, step in ((held, 1), ('Ctrl+' + held, 10)):
         for key, dx, dy in ARROWS + ARROWS[::2]:
             ctx.keys(prefix + key)
@@ -802,10 +848,11 @@ def nudge(ctx):
         _marks_in_picture(ctx, op, 'nudged mark')
 
 
-@recipe('editor.key-resize', needs=IMAGE, red=_undone)
+@recipe('editor.key-resize', needs=IMAGE, timeout=240, red=_in_turn)
 def resize_by_keys(ctx):
     """Shift+arrows: a label's text size, an arrow's head, a mark's right and bottom edges."""
     with _session(ctx) as op:
+        ctx.break_here()
         rx, ry, rw, rh = _draw(ctx, op)['rect']
         _tool(ctx, op, 'text', 'T')
         _place(ctx, op, 'text', 'resize')
@@ -823,6 +870,7 @@ def resize_by_keys(ctx):
         ctx.expect(mark(0, 'rect')() == [rx, ry, rw+11, rh+11], 'Shift arrows move the right and bottom edges')
         _frame(ctx, 'after', '26-editor-selected')
         _marks_in_picture(ctx, op, 'resized marks')
+        _tell(ctx)
 
 
 def _other_selected(ctx):
@@ -859,25 +907,34 @@ def next_mark(ctx):
         _marks_in_picture(ctx, op, 'the marks that were not selected')
 
 
-@recipe('editor.key-deselect', needs=IMAGE, red=_other_selected)
+@recipe('editor.key-deselect', needs=IMAGE, timeout=240, red=_in_turn)
 def deselect(ctx):
     with _session(ctx) as op:
         ids = _two_marks(ctx, op)
         _tool(ctx, op, 'crop', 'C')
         ctx.drag(_point(ctx, op, 40, 40), _point(ctx, op, 500, 240))
         ctx.expect(_inspect(ctx, op)['view']['cropPending'], 'a crop is drafted')
-        ctx.keys('Esc')
-        state = _inspect(ctx, op)
-        ctx.expect(not state['view']['cropPending'] and state['crop'] == [0, 0, 640, 320], 'Escape cancels the crop')
+
+        def cancelled():
+            state = _inspect(ctx, op)
+            ctx.expect(not state['view']['cropPending'] and state['crop'] == [0, 0, 640, 320], 'Escape cancels the crop')
+        _each(ctx, lambda: ctx.keys('Esc'), cancelled)
         _tool(ctx, op, 'select', 'V')
         ctx.click_at(*_point(ctx, op, 470, 60))
         ctx.expect(_inspect(ctx, op)['view']['selectedShapeId'] == ids[0], 'the mark is selected')
+
+        def kept():
+            ctx.keys('Delete')
+            ctx.expect([s['id'] for s in _inspect(ctx, op)['shapes']] == ids, 'nothing is selected, so Delete removes nothing')
+        if _turning(ctx):
+            _without(ctx, kept, 'Escape')
+            _undone(ctx)
+            ctx.click_at(*_point(ctx, op, 470, 60))
         ctx.keys('Esc')
-        ctx.break_here()
-        ctx.keys('Delete')
-        ctx.expect([s['id'] for s in _inspect(ctx, op)['shapes']] == ids, 'nothing is selected, so Delete removes nothing')
+        kept()
         _frame(ctx, 'after', '26-editor-selected')
         _marks_in_picture(ctx, op, 'both marks')
+        _tell(ctx)
 
 
 @recipe('editor.marks-stay-on-image', needs=IMAGE, red=_undone)
@@ -929,6 +986,10 @@ def marks_on_image(ctx):
 
 def _draft_crop(ctx, op, key=None):
     _tool(ctx, op, 'crop', key)
+    return _crop_drag(ctx, op)
+
+
+def _crop_drag(ctx, op):
     ctx.drag(_point(ctx, op, 40, 40), _point(ctx, op, 600, 280))
     state = _inspect(ctx, op)
     ctx.expect(state['view']['cropPending'] and state['crop'] == [0, 0, 640, 320], 'crop draft does not change output')
@@ -942,25 +1003,34 @@ def _crop_fields(ctx):
     return [int(text.split()[0]) for text in texts]
 
 
-@recipe('editor.tool-crop', 'editor.apply-crop', needs=IMAGE, red=_forget_crop)
+@recipe('editor.tool-crop', 'editor.apply-crop', needs=IMAGE, timeout=240, red=_in_turn)
 def crop(ctx):
+    """The Crop button and C draft an area, Apply crop and Return cut the picture to it."""
     with _session(ctx) as op:
+        def applied():
+            ctx.expect(_inspect(ctx, op)['crop'] == draft, 'the crop is the drafted area')
+
+        def cut(save=None):
+            image = _saved(ctx, op, save)
+            x, y, w, h = draft
+            ctx.expect(image.size == (w, h), 'the saved picture has the cropped size')
+            ctx.expect(all(image.getpixel((a, b)) == _fixture_colour(x + a, y + b)
+                           for a in range(0, w, 7) for b in range(0, h, 7)), 'the saved picture is the cropped part')
+        ctx.break_here()
+        _view(ctx, op, action='tool', tool='select')
+        _without(ctx, lambda: _crop_drag(ctx, op), 'the Crop tool')
         dragged = draft = _draft_crop(ctx, op)
         fields = _crop_fields(ctx)
         _frame(ctx, 'draft', '23-editor-crop')
-        ctx.click('applyCrop', window='editor')
-        ctx.expect(_inspect(ctx, op)['crop'] == draft, 'Apply crop commits draft geometry')
+        _each(ctx, lambda: ctx.click('applyCrop', window='editor'), applied)
         ctx.keys('Ctrl+Z')
         draft = _draft_crop(ctx, op, 'C')
-        ctx.keys('Return')
-        ctx.expect(_inspect(ctx, op)['crop'] == draft, 'Return applies crop without submitting')
+        _each(ctx, lambda: ctx.keys('Return'), applied)
+        ctx.expect(_inspect(ctx, op)['phase'] == 'editing', 'Return applies crop without submitting')
         _frame(ctx, 'after', '23-editor-crop')
-        ctx.break_here()
-        image = _saved(ctx, op)
-        x, y, w, h = draft
-        ctx.expect(image.size == (w, h), 'the saved picture has the cropped size')
-        ctx.expect(all(image.getpixel((a, b)) == _fixture_colour(x + a, y + b)
-                       for a in range(0, w, 7) for b in range(0, h, 7)), 'the saved picture is the cropped part')
+        cut()
+        _broken(ctx, _forget_crop, cut)
+        _tell(ctx)
         ctx.expect(fields == dragged, 'the four Crop fields show the dragged area', issue=2857)
 
 
@@ -1398,7 +1468,7 @@ def _tall(points):
     return max(rows) - min(rows) + 1
 
 
-@recipe('editor.line-width', needs=IMAGE, timeout=240, red=_undone)
+@recipe('editor.line-width', needs=IMAGE, timeout=240, red=_in_turn)
 def style_controls(ctx):
     """Line width, blur strength, font and size: each choice is measured in the picture put.gd saves."""
     with _session(ctx) as op:
@@ -1409,10 +1479,10 @@ def style_controls(ctx):
         # Return closes the popup with focus on the combo. Continue through
         # its native keyboard controls instead of resolving a closing popup.
         lines = []
+        def wide():
+            ctx.expect(_inspect(ctx,op)['view']['style']['width']==width and _shape(ctx, op, mark)['width']==width, 'line width updates style and shape')
         for keys, width in [(('Home','Return'),2),(('Down',),4),(('End',),8)]:
-            ctx.keys(*keys)
-            state = _inspect(ctx,op)
-            ctx.expect(state['view']['style']['width']==width and _shape(ctx, op, mark)['width']==width, 'line width updates style and shape')
+            _each(ctx, lambda: ctx.keys(*keys), wide)
             x, y, _, h = _shape(ctx, op, mark)['rect']
             # Across the left edge, over the blue quarter: the line's colour differs from what is under it.
             lines.append(len(_changed(_saved(ctx, op), [x - 12, y + h * 3 // 4, 24, 1])))
@@ -1424,8 +1494,9 @@ def style_controls(ctx):
         blur = _place(ctx, op, 'blur')
         ctx.use_catalog('editor', '21-editor-blur-warning')
         weak = len(_changed(_saved(ctx, op), _shape(ctx, op, blur)['rect']))
-        ctx.click('blurStrengthValue',window='editor'); ctx.keys('Ctrl+A'); ctx.type_text('24'); ctx.keys('Return')
-        ctx.expect(_shape(ctx, op, blur)['strength']==24,'blur strength control changes mark')
+        def number(control, value):
+            ctx.click(control,window='editor'); ctx.keys('Ctrl+A'); ctx.type_text(value); ctx.keys('Return')
+        _each(ctx, lambda: number('blurStrengthValue', '24'), lambda: ctx.expect(_shape(ctx, op, blur)['strength']==24,'blur strength control changes mark'))
         strong = len(_changed(_saved(ctx, op), _shape(ctx, op, blur)['rect']))
         ctx.note('the blur changes %d pixels at strength 12 and %d at 24' % (weak, strong))
         ctx.expect(strong > 1.3 * weak > 0, 'a stronger blur reaches farther in the saved picture')
@@ -1435,18 +1506,21 @@ def style_controls(ctx):
         ctx.use_catalog('editor', '26e-editor-text-stepper-1060')
         whole = [0, 0, 640, 320]
         small = _changed(_saved(ctx, op), whole)
-        ctx.click('textSize',window='editor'); ctx.keys('Ctrl+A'); ctx.type_text('56'); ctx.keys('Return')
-        ctx.expect(_shape(ctx, op, label)['fontPixels']==56,'font size control changes label')
+        _each(ctx, lambda: number('textSize', '56'), lambda: ctx.expect(_shape(ctx, op, label)['fontPixels']==56,'font size control changes label'))
         large = _changed(_saved(ctx, op), whole)
         ctx.note('the label is %d pixels tall at size 28 and %d at 56' % (_tall(small), _tall(large)))
         ctx.expect(1.7 < _tall(large) / _tall(small) < 2.3, 'twice the size makes the letters twice as tall in the saved picture')
         font = _shape(ctx, op, label)['font']
-        ctx.click('textFont',window='editor'); ctx.keys('Down')   # the next font; a click here only puts a cursor in the name
-        ctx.expect(_shape(ctx, op, label)['font'] not in ('', font),'font family choice changes label')
-        ctx.break_here()
-        other = _changed(_saved(ctx, op), whole)
-        ctx.expect(len(set(large) ^ set(other)) > 200, 'the letters have another shape in the saved picture')
+        def next_font():
+            ctx.click('textFont',window='editor'); ctx.keys('Down')   # the next font; a click here only puts a cursor in the name
+        def redrawn():
+            other = _changed(_saved(ctx, op), whole)
+            ctx.expect(len(set(large) ^ set(other)) > 200, 'the letters have another shape in the saved picture')
+        _each(ctx, next_font, lambda: ctx.expect(_shape(ctx, op, label)['font'] not in ('', font),'font family choice changes label'))
+        redrawn()
         _frame(ctx,'after','26e-editor-text-stepper-1060')
+        _broken(ctx, _undone, redrawn)
+        _tell(ctx)
 
 
 def _unstyled(ctx):
