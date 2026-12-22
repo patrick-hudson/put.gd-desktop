@@ -2892,6 +2892,33 @@ void testExactStepAmongLookAlikes() {
       check("box moved by the wheel is not the page",
             tracker.addFrame(after.view(), {true, step, step * 3 / 8}).position == 0);
     }
+
+  // A pane half as wide as the page, between plain margins. The look-up finds
+  // its step too, and turns it down. Left in the list it was taken after all:
+  // the search had picked a longer step because it was nearer to the estimate.
+  const auto pane = [&](int scrolled) {
+    Buf frame{page.w, 800, std::vector<uint8_t>(size_t(page.w) * 800 * 4, 240)};
+    for (int y = 0; y < frame.h; ++y)
+      for (int x = 0; x < 608; ++x) {
+        const int row = 944 + (y + scrolled) / 32, dy = (y + scrolled) % 32, bar = (x - 16) / 77, tile = (x - 413) / 16;
+        uint8_t* p = &frame.px[size_t(y * frame.w + 672 + x) * 4];
+        std::memset(p, 246, 3);
+        if (x >= 16 && bar < 5 && (x - 16) % 77 < 73 && dy >= 4 && dy < 28 && (row >> bar & 1)) std::memset(p, 25, 3);
+        if (x >= 413 && tile < 2) {
+          const int v = (row * 571 + tile * 941 + row * tile * 47) % 997 * 255 / 997;
+          p[0] = 80, p[1] = uint8_t(255 - v), p[2] = uint8_t(v);
+        }
+      }
+    return frame;
+  };
+  const Buf before = pane(0), after = pane(256);
+  for (int estimate : {256, 281, 300}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(before.view());
+    check("step of a narrow pane is not the page's",
+          tracker.addFrame(after.view(), {true, estimate, estimate * 3 / 8}).position == 0);
+  }
 }
 
 // #2652: a repeating inner pane won at +426 or +393. Even a +400
