@@ -63,8 +63,8 @@ public:
  bool cleanupRequired() const { return cleanupRequired_; }
  qint64 processId() const { return process_?process_->processId():0; }
  QJsonObject diagnostics() const;
- // A drag that began before the selector could take input (kind: press, move
- // or release; logical layout coordinates). Held until the helper has begun,
+ // A drag that began before the selector could take input (kind: enter, press,
+ // move or release; logical layout coordinates). Held until the helper has begun,
  // keeping only the latest of consecutive moves. armPointerRelay() holds it from
  // before the helper is even started; disarm drops what no helper will take.
  void relayPointer(const QString& kind,QPointF logical);

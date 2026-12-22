@@ -20,6 +20,7 @@
 #include <QTimer>
 #include <cmath>
 #include <unistd.h>
+#include "platform/NativeSession.h"
 #include "putgd/strings/record.h"
 #ifdef PUTGD_RECORD_LAYER_SHELL
 #include "platform/wayland/LayerShellRegionOverlay.h"
@@ -824,6 +825,12 @@ void RecordSession::finishPrepare(Reply reply) {
         // A window stream carries only that window's pixels, never the bar.
         overlayExcluded_ = true;
         overlayPlacement_ = QStringLiteral("outside");
+        // Hyprland tiles an ordinary window, and the recorded one shrinks to make
+        // room for it (#2866): there the bar floats above the desktop instead.
+        if (mode == SurfaceMode::LayerShell && desktopNamesHyprland()) {
+            const QRect window = rectFromJson(window_["rect"]);
+            bar_->placeOnLayer(window.isEmpty() ? resolved_.rect : window);
+        }
     } else if (mode == SurfaceMode::LayerShell) {
         // Below or above the recorded area, or on another output; KWin 6.6 and
         // later also leave the requesting client's windows out of its own stream.

@@ -196,7 +196,8 @@ bool splitAddress(const QString& left,const QString& right,const QRect& a,const 
  return left.count('@')==1&&left.indexOf('@')>0&&(!complete.match(left).hasMatch()||country.match(right).hasMatch())&&right.front()=='.'&&right.at(1).isLetterOrNumber();
 }
 // Every character keeps its word owner. Both views retain an unsupported
-// line boundary; only the wrapped view removes a supported boundary entirely.
+// line boundary; only the wrapped view removes a supported boundary entirely. columns: the words as wide as their
+// boxes, to stop at a column gap (columnGap), or null to join across.
 struct Joined {QString text;QList<int> owner;};
 // #1939: two words of one line with more than about two characters between them are two fields, not
 // one number: table and log columns, calendar cells (17 18 19 ...), year headers. A word space, and two
@@ -228,7 +229,7 @@ bool columnGap(const QList<QString>& words,const QList<RecognizedWord>& candidat
  }
  return false;
 }
-Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,bool wrapped,const QString& category,const QSet<int>& full,bool splits=true,bool columns=false) {
+Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,bool wrapped,const QString& category,const QSet<int>& full,bool splits=true,const QList<QString>* columns=nullptr) {
  Joined joined;
  const auto local=category=="email"?localJoins(words,candidates):QList<bool>(words.size()+1,false);
  for(int i=0;i<words.size();++i){
@@ -256,7 +257,7 @@ Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,
   static const QRegularExpression labels(QStringLiteral("^[0-9][A-Za-z0-9-]*\\.[A-Za-z]"));
   const bool label=i>0&&!words.at(i).isEmpty()&&(words.at(i).front().isLetter()||labels.match(words.at(i)).hasMatch());
   const bool dotted=i>0&&!boundary&&category=="email"&&words.at(i-1).indexOf('@')>0&&words.at(i-1).endsWith('.')&&label&&!(local.value(i+1)&&domain.contains('.'));
-  if(i>0&&!wrap&&!colon&&!dotted&&!local.at(i)&&!(splits&&category=="email"&&!boundary&&splitAddress(words.at(i-1),words.at(i),candidates.at(i-1).rect,candidates.at(i).rect))){joined.text+=(boundary&&!evidence)||(columns&&columnGap(words,candidates,i))?'\n':' ';joined.owner.append(-1);}
+  if(i>0&&!wrap&&!colon&&!dotted&&!local.at(i)&&!(splits&&category=="email"&&!boundary&&splitAddress(words.at(i-1),words.at(i),candidates.at(i-1).rect,candidates.at(i).rect))){joined.text+=(boundary&&!evidence)||(columns&&columnGap(*columns,candidates,i))?'\n':' ';joined.owner.append(-1);}
   joined.text+=words.at(i);for(int k=0;k<words.at(i).size();++k)joined.owner.append(i);
  }
  return joined;
@@ -423,6 +424,19 @@ bool repeatedRun(const QString& run) {
  QList<int> sizes=counts.values();std::sort(sizes.begin(),sizes.end(),std::greater<int>());
  int top=0;for(int i=0;i<qMin(3,int(sizes.size()));++i)top+=sizes.at(i);
  return top*100>=characters*85&&sizes.first()*5>=characters*4;
+}
+constexpr std::array digestLabels{QLatin1String("sha"),QLatin1String("md5"),QLatin1String("digest"),QLatin1String("hash"),QLatin1String("checksum"),QLatin1String("fingerprint"),QLatin1String("integrity")};
+// #2877: where the value starts in a run's first word, after a label read into it ("private:3wTb…"), or 0. A digest's
+// label is no such label, so its colon rules the run out: an SSH key's fingerprint (SHA256:…) is public. Neither is a
+// label that is a word of its own ("payload:"), which stays visible, nor a URL's scheme, a host before its port
+// ("localhost:3000/…") or a data: URI's start.
+int valueStart(const QString& word) {
+ const auto colon=word.indexOf(':');
+ if(colon<2||colon>24||colon+1>=word.size()||!std::all_of(word.cbegin(),word.cbegin()+colon,[](QChar c){return (c>='A'&&c<='Z')||(c>='a'&&c<='z')||c=='_'||c=='-';}))return 0;
+ static const QRegularExpression address(QStringLiteral("^(?://|\\d{2,5}/)"));
+ if(address.match(word.sliced(colon+1)).hasMatch()||word.contains(QLatin1String(";base64,")))return 0;
+ const auto label=word.left(colon).toLower();
+ return std::any_of(digestLabels.begin(),digestLabels.end(),[&](QLatin1String name){return label.contains(name);})?0:int(colon)+1;
 }
 bool base64Run(const QString& run) {
  if(run.size()<32)return false;
@@ -622,13 +636,15 @@ QString wholeText(QString text) {
  return text;
 }
 constexpr auto unchecked=QRegularExpression::DontCheckSubjectStringMatchOption;
-// The segment's text as the prefix bodies read it: a misread character as x, and a slash between two
+// The segment's text as the prefix bodies read it: a "|" as l, any other misread character as x, and a slash between two
 // letters or digits (#1839).
 QString bodiesOf(const QString& text) {
  QString bodies=text;
  for(qsizetype i=0;i<bodies.size();++i){
   auto& c=bodies[i];
-  if(!tokenCharacter(c))c='x';
+  // An l is read as "|" in large text ("g|pat-…").
+  if(c=='|')c='l';
+  else if(!tokenCharacter(c))c='x';
   else if(c=='/'&&i>0&&i+1<text.size()&&text.at(i-1).isLetterOrNumber()&&text.at(i+1).isLetterOrNumber())c='x';
  }
  return bodies;
@@ -725,7 +741,22 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    // #1941: a diff's sign at the start of a piece ("-AKIA…", "+ghp_…", "{+AKIA…+}", "[-…-]").
    const bool diffSign=at>0&&((pieceStart(segment,at-1)&&(segment.text.at(at-1)=='+'||segment.text.at(at-1)=='-'))
     ||(at>1&&pieceStart(segment,at-2)&&(segment.text.mid(at-2,2)==QLatin1String("{+")||segment.text.mid(at-2,2)==QLatin1String("[-"))));
-   if(afterSeparator&&!payload&&!diffSign&&!(at>0&&separators.contains(segment.text.at(at-1))))continue;
+   // A label read into the token's word ("Refxoxb-…"), only where nothing but a key fits: one capitalized word before
+   // the prefix, the prefix's own separator as read, and a body that changes between capitals, small letters and
+   // digits six times or more ("Frisk_test_Case12345" changes twice).
+   const auto labelled=[&]{
+    if(!afterSeparator||candidate.capturedLength(2)==0)return false;
+    static const QRegularExpression word(QStringLiteral("^[A-Z][a-z]{1,11}$"));
+    const int piece=segment.starts.at(pieceAt(segment,at));
+    if(!word.match(segment.text.mid(piece,at-piece)).hasMatch())return false;
+    // Counted in its own word: the body pattern runs on through the words after it ("…Report20261124" "Run" "All").
+    const int bodyAt=base+int(candidate.capturedStart(3)),bodyPiece=pieceAt(segment,bodyAt);
+    const int bodyEnd=bodyPiece+1<segment.starts.size()?segment.starts.at(bodyPiece+1):int(segment.text.size());
+    int changes=0,previous=-1;
+    for(const auto c:candidate.captured(3).left(bodyEnd-bodyAt)){const int kind=c.isUpper()?0:c.isLower()?1:c.isDigit()?2:-1;if(kind<0)continue;if(previous>=0&&kind!=previous)++changes;previous=kind;}
+    return changes>=6;
+   };
+   if(afterSeparator&&!payload&&!diffSign&&!(at>0&&separators.contains(segment.text.at(at-1)))&&!labelled())continue;
    // Inside a word, a token's body has a digit and a capital, as real keys do; a URL slug
    // (/glagent-installation-guide, “glagent-installation-guide-v2”) has neither or only a digit.
    // So does a JSON web token read with a stray character before it, which shares a word with
@@ -798,13 +829,12 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    c.hexDigit[i+1]=c.hexDigit[i]+(mapped>='0'&&mapped<='9'?1:0);
   }
  }
- const auto possible=[&](int from,int to){
+ const auto possible=[&](int from,int to,int valueFrom,int valueTo){
   const auto& c=segment.counts;const int size=to-from;
-  const int upper=c.upper[to]-c.upper[from],lower=c.lower[to]-c.lower[from],digits=c.digit[to]-c.digit[from];
-  const bool hex=size>=32&&(c.nonHex[to]-c.nonHex[from])*12<=size&&(c.hexDigit[to]-c.hexDigit[from])*5>=size;
-  const bool base64=size>=32&&upper>0&&lower>0&&digits>0&&upper*5>=size&&digits*5<=size*2;
+    const bool hex=size>=32&&(c.nonHex[to]-c.nonHex[from])*12<=size&&(c.hexDigit[to]-c.hexDigit[from])*5>=size;
+  const auto base64=[&c](int a,int b){const int n=b-a,capitals=c.upper[b]-c.upper[a],numerals=c.digit[b]-c.digit[a];return n>=32&&capitals>0&&c.lower[b]>c.lower[a]&&numerals>0&&capitals*5>=n&&numerals*5<=n*2;};
   const bool repeated=(c.alnum[to]-c.alnum[from])>=24&&(c.alnum[to]-c.alnum[from])*10>=size*9;
-  return hex||base64||repeated;
+  return hex||repeated||base64(from,to)||((valueFrom>from||valueTo<to)&&base64(valueFrom,valueTo));
  };
  // #1897: each piece looks only as far as 256 characters reach (the window's end moves on with it), so
  // a line of thousands of pieces costs about its length, not its square.
@@ -874,14 +904,21 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
  for(int i=first;i<=last;++i){
   reach=qMax(reach,i);
   while(reach<last&&endOf(reach+1)-segment.starts.at(i)<=256)++reach;
+  const int valueFrom=segment.starts.at(i)+valueStart(segment.text.mid(segment.starts.at(i),endOf(i)-segment.starts.at(i)));
   for(int j=reach;j>=i;--j){
   const int from=segment.starts.at(i),to=endOf(j);
   if(to-from>256&&j>i)continue;
   // No run test passes under 24 characters (a repeated run's least), and none beats the best so far.
   if(to-from<=bestLength||to-from<24)break;
-  if(!possible(from,to))continue;
+  // #2877: nor is the punctuation of the sentence or list a value ends in part of it ("H1Kj…Lb0,"). Label and
+  // punctuation are left out of the base64 test alone (the mark covers the whole word), and only from a value of key
+  // characters, so a line of code that ends in a comma is judged as it stands.
+  int valueTo=to;
+  for(int cut=0;cut<4&&valueTo-valueFrom>32&&QLatin1String(".,:").contains(segment.text.at(valueTo-1));++cut)--valueTo;
+  if(!possible(from,to,valueFrom,valueTo))continue;
   const auto run=segment.text.mid(from,to-from);
-  if(((hexRun(run)&&!clockIn(i,j))||(base64Run(run)&&!interfaceText)||repeatedRun(run))&&!noisyRun(i,j)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
+  const auto keyValue=[&](int a,int b){if(a==from&&b==to)return false;const auto value=segment.text.mid(a,b-a);return std::all_of(value.cbegin(),value.cend(),tokenCharacter)&&base64Run(value);};
+  if(((hexRun(run)&&!clockIn(i,j))||((base64Run(run)||keyValue(valueFrom,valueTo))&&!interfaceText)||repeatedRun(run))&&!noisyRun(i,j)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
   }
  }
  if(bestFirst<0)return;
@@ -3483,7 +3520,8 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
  for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));}
  // #2085: the phone rule's own digit view, which keeps an ID's letter prefix (digitView). A bare group
  // of up to four digits before the word on its line ("555", "(555)", "+1"), not a column apart, is a phone's.
- QList<QString> phoneDigits;QList<bool> splitTail(plain.size(),false);
+ // phoneWidths: the same before a label or a "~" is left out, so a word's glyph width stays true (columnGap).
+ QList<QString> phoneDigits,phoneWidths;QList<bool> splitTail(plain.size(),false);
  {static const QRegularExpression group(QStringLiteral("^[(+]?\\d{1,4}\\)?$")),split(QStringLiteral("^[^\\w+]*[SB][0-9OlIi]{1,3}$")),
    tail(QStringLiteral("^\\d{1,3}-\\d{2,4}[,;]?$"));
   // A short S or B word that recognition split off an ID (B6 73-4266, no wider apart than a word space)
@@ -3521,9 +3559,21 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     const auto& a=candidates.at(i).rect;const auto& b=candidates.at(i+1).rect;
     if(b.left()>=a.left()&&b.left()-a.right()<=1.5*double(a.width())/qMax<qsizetype>(1,plain.at(i).size()))next=numbers.at(i+1);
    }
-   phoneDigits.append(digitView(plain.at(i),true,afterGroup,next));
+   phoneDigits.append(digitView(plain.at(i),true,afterGroup,next));phoneWidths.append(phoneDigits.last());
    // The tail is set aside only when reading on is what kept the letter (BI5 555-0143 keeps its phone).
    if(!next.isEmpty()&&phoneDigits.last()!=digitView(plain.at(i),true,afterGroup))splitTail[i+1]=true;
+   // A number's first group read with a "~" for the space after it ("020~ 7946 0958", "020~7946 0958") or with the
+   // label before it in the same word ("Ref020 7946 0958", "Ref+1 202 555 0142"). Only a trunk 0 or a "+" starts
+   // one, and only when the groups after it on the line, up to one that ends in punctuation, make a whole number:
+   // 10 or 11 digits after a 0. Two groups of one length around a "~" are a range (0900~1800, 01024~65535).
+   {static const QRegularExpression first(QStringLiteral("^([A-Z][a-z]{1,11})?(0\\d{2,4}|\\+\\d{1,3})(?:(~)(\\d{3,8})?)?$")),group(QStringLiteral("^\\d{2,8}[,.;:)]?$"));
+    const auto m=first.match(phoneDigits.last());
+    if(m.hasMatch()&&(m.capturedLength(1)>0||m.capturedLength(3)>0)){
+     int count=digits(m.captured());
+     for(qsizetype k=i+1;k<plain.size()&&k<=i+4&&candidates.at(k).line==candidates.at(i).line&&!columnGap(plain,candidates,int(k))&&group.match(plain.at(k)).hasMatch();++k){count+=digits(plain.at(k));if(!plain.at(k).back().isDigit())break;}
+     const bool range=m.capturedView(2).startsWith('0')&&m.capturedLength(4)==m.capturedLength(2);
+     if(!range&&(m.capturedView(2).startsWith('+')?count>=9&&count<=15:count==10||count==11))phoneDigits.last()=m.captured(2)+(m.capturedLength(4)?QStringLiteral("-")+m.captured(4):QString());
+    }}
   }}
  const auto email=emailView(plain,candidates);
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};
@@ -3552,7 +3602,8 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
   struct Pass {bool wrapped;bool columns;};
   const QList<Pass> passes=!number?QList<Pass>{{false,false},{true,false}}:rule.category=="card"?QList<Pass>{{false,true},{true,true},{false,false}}:QList<Pass>{{false,true},{true,true}};
   for(const auto& [wrapped,columns]:passes){
-   const auto joined=join(rule.category=="phone"?phoneDigits:*views[rule.view],candidates,wrapped,rule.category,full,true,columns);
+   const auto& view=rule.category=="phone"?phoneDigits:*views[rule.view];
+   const auto joined=join(view,candidates,wrapped,rule.category,full,true,!columns?nullptr:rule.category=="phone"?&phoneWidths:&view);
    const bool spaced=number&&!columns;
    qsizetype offset=0;
    while(offset<joined.text.size()){

@@ -161,6 +161,8 @@ class Published(unittest.TestCase):
         self.assertEqual((first['key'], second['key']), ('editor.crop', 'editor.save'))
         self.assertIn('interactions', first)
         self.assertNotIn('interactions', second)
+        # Without the field the map would count the actions that each check requires.
+        self.assertEqual([r['interactions'] for r in self.write({'interactions': [], 'checks': ['start.tray', 'editor.crop']})], [[], []])
 
     def test_a_checks_own_name_may_hold_a_word_that_its_reason_may_not(self):
         named = dict(recipe='destinations.add_credentials', interactions=['destinations.add-credentials'])
@@ -224,6 +226,16 @@ class Batch(unittest.TestCase):
                 stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext(mock.Mock())))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             return suite.execute(suite.Run(self.run_.folder), most=most), started
+
+    def test_a_result_names_the_version_of_its_recipe(self):
+        place = mock.Mock()
+        place.session.side_effect = suite.CouldntRun('no room')
+        done = suite.attempt(self.run_, dict(name='editor.undo', interactions=['editor.undo'], checks=[], timeout=1), place, None)
+        self.assertEqual((done['result'], done['reason']), (COULDNT_RUN, 'no room'))
+        self.assertRegex(done['code'], r'^tools/lab/surface_driver/recipes/editor\.py@[0-9a-f]{40}$')
+        # A run may be resumed by code that no longer has the recipe; the others still get their turn.
+        done = suite.attempt(self.run_, dict(name='gone.away', interactions=[], checks=['x.y'], timeout=1), place, None)
+        self.assertEqual((done['result'], 'code' in done), (COULDNT_RUN, False))
 
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')
@@ -318,6 +330,12 @@ class Sweep(unittest.TestCase):
             mine, other = base / 's/1234', base / 'keep'
             for folder in (mine, other):
                 folder.mkdir(parents=True)
+            settings = mine / 'config/putgd'
+            settings.mkdir(parents=True)
+            (settings / 'config.json').write_text('{}')
+            (settings / 'elsewhere').symlink_to(other)
+            settings.chmod(0o500)  # as a check of settings that can't be saved leaves it
+            other.chmod(0o500)
             with mock.patch.multiple(suite, BASE=base, clear_clipboard=lambda: None, path_units=set):
                 before = {'units': []}
                 with self.assertRaises(CouldntRun):
@@ -326,7 +344,7 @@ class Sweep(unittest.TestCase):
                 with self.assertRaises(CouldntRun):
                     suite.sweep(base / 's/link', before)
                 suite.sweep(mine, before)
-            self.assertTrue(other.exists())
+            self.assertEqual(other.stat().st_mode & 0o777, 0o500)
             self.assertFalse(mine.exists())
 
 

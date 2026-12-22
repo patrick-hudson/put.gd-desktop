@@ -36,7 +36,7 @@ HyprlandSourceAdapter::HyprlandSourceAdapter(QObject* parent):WaylandCaptureAdap
    if(region_.busy())region_.cancel();else{++generation_;capture_.cancel();earlyCancel_.start();}
    return;
   }
-  region_.relayPointer(kind==PressCatcher::Press?QStringLiteral("press"):kind==PressCatcher::Move?QStringLiteral("move"):QStringLiteral("release"),logical);
+  region_.relayPointer(PressCatcher::relayName(kind),logical);
  });
  connect(&catcher_,&PressCatcher::key,this,[this](int key,int modifiers){if(region_.grantKeyboard(key,modifiers))catcher_.stop();});
 }

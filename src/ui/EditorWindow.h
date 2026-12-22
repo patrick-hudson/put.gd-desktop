@@ -246,6 +246,7 @@ public:
  // How long Quick redact's result waits for a drag in progress before it gives up and adds nothing; the agent
  // supervisor answers editor_timeout after about this long, so a late result must not add marks nobody asked for.
  void setQuickRedactGestureWaitMs(int ms){quickRedactGestureWaitMs_=ms;}
+ void setQuickRedactBudgetMs(int ms){quickRedactBudgetMs_=ms;}
  // The saved Quick redact words and patterns (Settings), from the bootstrap.
  void setRedactList(QStringList terms,QStringList patterns);
  // #1893: the look saved in Settings → Capture → Capture style, offered as Saved look when it
@@ -381,6 +382,6 @@ private:
  QWidget* quickRedactRow_=nullptr;QToolButton* quickRedact_=nullptr;QLabel* quickRedactResult_=nullptr;bool quickRedacting_=false;
  QuickRedactRun lastQuickRedact_;
  QPushButton* falseAlarm_=nullptr;QLabel* falseAlarmResult_=nullptr;bool falseAlarmOffered_=false;QString falseAlarmState_=QStringLiteral("none"),falseAlarmName_;QBoxLayout* quickRedactButtons_=nullptr;
- QStringList redactTerms_,redactPatterns_;int quickRedactGestureWaitMs_=textjob::maximumDeadlineMs;QAction *quickRedactList_=nullptr,*quickRedactRemove_=nullptr;QLabel* suggested_=nullptr;
+ QStringList redactTerms_,redactPatterns_;int quickRedactGestureWaitMs_=textjob::maximumDeadlineMs,quickRedactBudgetMs_=2000;QAction *quickRedactList_=nullptr,*quickRedactRemove_=nullptr;QLabel* suggested_=nullptr;
 };
 }

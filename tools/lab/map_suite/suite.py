@@ -53,7 +53,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
 from tools.lab.map_suite import guard, results  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, utc  # noqa: E402
 
 REPOSITORY = 'putgd/put.gd-desktop'
 HOME = Path.home().resolve()
@@ -348,7 +348,7 @@ def choose(patterns, desktop, missing_since=None):
     if missing_since is not None:
         newest = results.newest(COVERAGE, desktop)
         since = utc(time.time() - missing_since * 86400)
-        recipes = [r for r in recipes if any(newest.get(i, '') < since for i in r.interactions)]
+        recipes = [r for r in recipes if any(newest.get(i, '') < since for i in r.interactions or r.checks)]
     return recipes
 
 
@@ -481,6 +481,12 @@ def sweep(session_root, before):
         if (root.parent not in (BASE / 's', SHORT) or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
                 or any(m == str(root) or m.startswith(str(root) + '/') for m in mounts)):
             raise CouldntRun('the private session folder can not be removed safely')
+        # A check that makes the settings unwritable, or a driver stopped in the middle of one, leaves a read-only folder.
+        for folder, names, _ in os.walk(root):
+            for name in names:
+                inside = Path(folder, name)
+                if not inside.is_symlink():
+                    inside.chmod(0o700)
         shutil.rmtree(root)
     copied = beside(root, 'entries')
     if copied.exists():
@@ -577,7 +583,8 @@ def desktop_environment():
 # ------------------------------------------------------------------ one run
 
 class Run:
-    """RUN/run.json says what was asked; RUN/results.json holds one entry per finished recipe."""
+    """RUN/run.json says what was asked; RUN/results.json holds one entry per finished recipe. Its `code` names the
+    version of the recipe that gave it, which --resume may find changed."""
 
     def __init__(self, folder):
         self.folder = Path(folder)
@@ -708,8 +715,9 @@ def attempt(run, recipe, place, job):
     out.parent.mkdir(exist_ok=True)
     if out.exists():   # a run killed in the middle of this recipe
         out.rename(out.with_name(out.name + '.' + uuid.uuid4().hex[:6]))
-    started = time.time()
+    started, code = time.time(), {}
     try:
+        code = {'code': recipe_version(name)}   # now, not when the result is written: the file may change meanwhile
         with place.session(run) as (where, environment):
             command = ['python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
                        '--host', plan['host'], *where, '--scroll-into-view', '--package', plan['package'],
@@ -725,7 +733,7 @@ def attempt(run, recipe, place, job):
     except (OSError, subprocess.SubprocessError) as error:
         result, reason = COULDNT_RUN, 'the runner failed: ' + type(error).__name__
     issue = None if result == PASSED else results.known_issue(out, name)
-    return finished(recipe, result, reason, seconds=round(time.time() - started), evidence=out.name,
+    return finished(recipe, result, reason, seconds=round(time.time() - started), evidence=out.name, **code,
                     **({'issue': issue} if issue else {}))
 
 

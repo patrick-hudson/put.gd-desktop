@@ -1,5 +1,6 @@
 """Rounds of the map suite: what runs first, when nothing may run, and what a break or a busy machine costs."""
 import argparse
+import contextlib
 import datetime as dt
 import io
 import json
@@ -9,6 +10,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -75,6 +77,7 @@ class Machines(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.state = Path(folder.name)
+        self.downloads = 0
         self.round = rounds.Round(argparse.Namespace(state=self.state, at=None, ssh_key='/x/key', known_hosts='/x/MACHINE', machines=['k72', 'd69'],
                                                      now=False, days=7, hours=3, wait=30, recipes='*'))
 
@@ -165,19 +168,33 @@ class Machines(unittest.TestCase):
             (self.state / 'results' / ('2026-12-22-round-%s-x.json' % name)).write_text(
                 json.dumps(dict(schemaVersion=2, campaign='x', checks=[dict(good, **change)])))
 
-    def publish(self, really, code=0, scan=0):
+    def publish(self, really, code=0, scan=0, refuses=None, tag=TAG):
         """What evidence.py is asked to do with files that went through the real checks, and the answer."""
         gitleaks = self.state / 'gitleaks'
         gitleaks.write_text('#!/bin/sh\nexit %d\n' % scan)
         gitleaks.chmod(0o755)
         real, asked = subprocess.run, []
         def run(command, *args, **kwargs):
-            if str(command[0]) == str(gitleaks):
+            if str(command[0]) == str(gitleaks) or '-c' in command:   # the scan, and the nightly's reader
                 return real(command, *args, **kwargs)
             self.assertIn('publish', command)   # nothing else may start, least of all a real redraw of the map
             asked.append((sorted(p.name for p in Path(command[3]).glob('2*.json')), '--dry-run' in command))
+            asked[-1][0].extend(r['recipe'] for p in Path(command[3]).glob('2*.json') for r in json.loads(p.read_text())['checks'] if refuses)
             return types.SimpleNamespace(returncode=code)
-        with mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
+        def nightly(tag, _):
+            """This checkout, or the code of a nightly that refuses a file with the word REFUSES in it."""
+            self.downloads += 1
+            if not refuses:
+                return ROOT
+            package = self.state / 'nightly/tools/lab/surface_map'
+            package.mkdir(parents=True, exist_ok=True)
+            (package / 'automated.py').write_text('class ResultError(ValueError):\n    pass\n')
+            (package / 'evidence_results.py').write_text(
+                'from tools.lab.surface_map import automated\ndef parse(data):\n    if %r in data:\n'
+                "        raise automated.ResultError('holds private text')\n    return [1]\n" % refuses.encode())
+            return self.state / 'nightly'
+        with mock.patch.object(rounds, 'code_of', nightly), mock.patch.object(rounds, 'newest_nightly', return_value=tag), \
+                mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
                 mock.patch.object(rounds, 'scanner', return_value=gitleaks), mock.patch.dict(os.environ), \
                 mock.patch('sys.stdout'):
             return (*rounds.publish(self.state, really), asked)
@@ -214,6 +231,56 @@ class Machines(unittest.TestCase):
         self.assertEqual((code, asked), (0, [(['2026-12-22-round-010000-x.json'], False)]))
         self.assertIn("1 results are left out, because the map has no such name: unknown check 'no-such-check'", text)
         self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
+
+    def test_a_result_the_newest_nightly_would_refuse_waits_for_the_next_one(self):
+        name = '2026-12-22-round-010000-x.json'
+        self.results(**{'010000': {}})
+        path = self.state / 'results' / name
+        document = json.loads(path.read_text())
+        document['checks'].append(dict(document['checks'][0], recipe='destinations.add_credentials'))
+        path.write_text(json.dumps(document))
+        code, text, asked = self.publish(True, refuses='credential')
+        self.assertEqual((code, asked), (0, [([name, 'review.trim'], False)]))
+        self.assertIn('1 results wait for a nightly newer than ' + TAG, text)
+        code, text, asked = self.publish(True, refuses='credential')   # the same nightly isn't asked again
+        self.assertEqual((code, asked, self.downloads), (0, [], 1))
+        self.assertIn('1 results wait', text)
+        self.assertEqual(self.publish(True, refuses='credential', tag='v26.1222.9031-nightly')[2], [])   # nor does that one accept it
+        self.results(**{'020000': dict(recipe='destinations.add_credentials')})   # a file of which nothing can go out yet
+        for _ in range(2):
+            code, text, asked = self.publish(True, refuses='credential', tag='v26.1222.9031-nightly')
+            self.assertEqual((code, asked, self.downloads), (0, [], 3))
+            self.assertIn('2 results wait', text)
+        code, text, asked = self.publish(True, refuses='another word', tag='v26.1222.9032-nightly')
+        both = [name, name.replace('010000', '020000'), *['destinations.add_credentials'] * 2]
+        self.assertEqual((code, asked), (0, [(both, False)]))
+        self.assertNotIn('wait', text)
+        self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
+
+    def test_without_the_nightlys_reader_the_batch_is_kept(self):
+        self.results(**{'010000': {}})
+        for answer in (dict(side_effect=OSError('no network')), *(dict(side_effect=lambda *_, reply=reply, **__: io.BytesIO(reply)) for reply in (b'<html>', b'null', b'{"message": "no"}'))):
+            with mock.patch.object(rounds.urllib.request, 'urlopen', **answer):
+                self.assertEqual(rounds.publish(self.state, True)[0], 1)
+        self.assertEqual(self.publish(True)[0], 0)
+
+    def test_the_nightlys_whole_code_reads_results_from_its_archive(self):
+        archive = subprocess.run(['git', '-C', str(ROOT), 'archive', '--format=tar.gz', '--prefix=put.gd-desktop-x/', 'HEAD'],
+                                 check=True, capture_output=True).stdout
+        self.results(**{'010000': {}})
+        good = json.loads((self.state / 'results/2026-12-22-round-010000-x.json').read_text())
+        named, private = (dict(good, checks=[dict(good['checks'][0], recipe=name)]) for name in ('destinations.add_credentials', 'k72'))
+
+        class Broken(io.BytesIO):
+            def read(self, *_):
+                raise rounds.http.client.IncompleteRead(b'')
+        for answer, whole in ((archive[:len(archive) // 2], False), (b'<html>', False), (b'', False), (None, False), (archive, True)):
+            with mock.patch.object(rounds.urllib.request, 'urlopen', return_value=Broken() if answer is None else io.BytesIO(answer)), \
+                    tempfile.TemporaryDirectory() as folder:
+                if whole:
+                    self.assertEqual(rounds.readable([good, named, private], rounds.code_of(TAG, folder)), [True, True, False])
+                else:
+                    self.assertRaises(OSError, rounds.code_of, TAG, folder)
 
 
 class Stopping(unittest.TestCase):
@@ -270,6 +337,79 @@ class Stopping(unittest.TestCase):
             with mock.patch.object(rounds.guard, 'desktop_holder', return_value='nightly-desktops'):
                 worker.wait()
             self.assertEqual(worker.why, 'Tier 1 has the desktop')
+
+    @contextlib.contextmanager
+    def hours(self, worker, holder, run):
+        """A round whose waits cost no time here: `now` holds its seconds. The worker's own watch keeps the real clock."""
+        now, real = [0], worker.stopped.wait
+        def wait(seconds):
+            if threading.current_thread() is not threading.main_thread():
+                return real(seconds)
+            now[0] += seconds
+        with contextlib.ExitStack() as stack:
+            for target, name, value in ((worker.stopped, 'wait', wait), (worker, 'used', lambda: now[0]), (worker, 'plan', lambda: run),
+                                        (worker.suite, 'Run', lambda _: run), (rounds.guard, 'desktop_holder', holder), (rounds.guard, 'look', mock.Mock()),
+                                        (rounds.guard, 'mutex', contextlib.nullcontext), (rounds.guard, 'refusal', lambda *_: None)):
+                stack.enter_context(mock.patch.object(target, name, value))
+            worker.job['wait'] = None
+            yield now
+
+    def test_a_desktop_that_is_taken_is_waited_for_and_the_round_goes_on(self):
+        with tempfile.TemporaryDirectory() as folder:
+            worker = self.worker(folder)
+            left = ['a', 'b']
+            run = types.SimpleNamespace(folder=folder, results=[], left=lambda: left)
+            def turn(_):
+                run.results.append((left.pop(), now[0]))
+                return 'done'
+            # Another agent has the desktop from the first minute until after two hours.
+            with self.hours(worker, lambda _: 'a lane' if 0 < now[0] < 7200 else None, run) as now, \
+                    mock.patch.object(worker, 'turn', side_effect=turn):
+                worker.kept['turns'] = 1
+                self.assertEqual(worker.go(), ('finished', None))
+            self.assertEqual(run.results, [('b', 7210), ('a', 7210 + rounds.GAP)])
+            self.assertFalse(worker.busy)
+
+    def test_a_desktop_that_stays_taken_costs_the_time_and_says_so(self):
+        with tempfile.TemporaryDirectory() as folder:
+            worker = self.worker(folder)
+            with self.hours(worker, lambda _: 'a lane', types.SimpleNamespace(left=lambda: ['a'])) as now:
+                self.assertEqual(worker.go(), ('time', 'its 3 hours are over, and at the end the desktop is in use by a lane'))
+                self.assertTrue(10800 < now[0] < 10900, now)
+                self.assertTrue(worker.report('time', '')['busy'])
+
+    def test_nobody_is_waited_for_once_the_hours_are_over(self):
+        with tempfile.TemporaryDirectory() as folder:
+            worker = self.worker(folder)
+            def turn(_):
+                now[0] = 10815
+                worker.kept['turns'] = 1
+                return 'done'
+            run = types.SimpleNamespace(folder=folder, results=[], left=lambda: ['a'])
+            with self.hours(worker, lambda _: 'a lane' if now[0] else None, run) as now, mock.patch.object(worker, 'turn', side_effect=turn):
+                self.assertEqual(worker.go(), ('time', 'its 3 hours are over'))
+                self.assertEqual((now, worker.busy), ([10815], False))
+
+    def test_a_round_waits_unless_told_how_long(self):
+        for words, wait in (([], None), (['--wait', '0'], 0)):
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(rounds, 'Round') as made:
+                made.return_value.run.return_value = 0
+                self.assertEqual(rounds.main(['--state', folder, 'run', *words]), 0)
+                self.assertEqual(made.call_args.args[0].wait, wait)
+
+    def test_only_a_broken_machine_is_switched_off(self):
+        with tempfile.TemporaryDirectory() as folder:
+            round_ = rounds.Round(argparse.Namespace(state=Path(folder), at=None, ssh_key=None, known_hosts=None))
+            broken = dict(outcome='skipped', reason='it did not answer', results=[])
+            busy = dict(outcome='time', reason='in use', busy=True, results=[])
+            for number, other in enumerate((dict(broken, outcome='time', busy=False), busy, broken)):
+                done = dict(id='20261222T01000%dZ' % number, tag=TAG, started='2026-12-22T01:00:00Z',
+                            machines=dict(k72=dict(busy), m74=dict(other)))
+                with mock.patch.object(rounds, 'summary', return_value=''):
+                    round_.close(done)
+            machines = json.loads((Path(folder) / 'machines.json').read_text())
+            self.assertNotIn('off', machines['k72'])
+            self.assertEqual(machines['m74']['off'], 'it did not answer')
 
 
 class Turns(unittest.TestCase):

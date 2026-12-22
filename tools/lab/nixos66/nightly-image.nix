@@ -1,6 +1,9 @@
 # Evaluate on nixos66 with --impure --file and the builder's guest bootstrap
 # public key. The login key and SSH host private key never enter the Nix store.
-{ bootstrapPublicKey }:
+# `appimage` says how the system runs AppImages: "nix-ld" as in the image,
+# "appimage-run", or "none". tools/lab/map_suite/checks/nixos.py moves a running
+# guest to the other two, as `nixos-rebuild` would.
+{ bootstrapPublicKey, appimage ? "nix-ld" }:
 let
   lock = builtins.fromJSON (builtins.readFile ../../../flake.lock);
   packages = builtins.fetchTree lock.nodes.nixpkgs.locked;
@@ -11,7 +14,14 @@ let
       ./target/vms/desktops/hyprland.nix
       { networking.hostName = "nixos-hyprland"; }
       ./target/autostart.nix
-      ./target/appimage.nix
+      {
+        nix-ld = ./target/appimage.nix;
+        appimage-run = {
+          imports = [ ../../../packaging/nix/appimage-run.nix ];
+          programs.nix-ld.enable = (import (packages.outPath + "/lib")).mkForce false;
+        };
+        none = { programs.nix-ld.enable = (import (packages.outPath + "/lib")).mkForce false; };
+      }.${appimage}
       ({ pkgs, lib, ... }:
         let
           # The moving recording fixture uses GTK's video sink and timeoverlay.

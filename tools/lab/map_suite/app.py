@@ -3,7 +3,7 @@ import re
 import shlex
 import time
 
-from tools.lab import lab
+from tools.lab import lab, nightly_nix
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.guest import Failed
 
@@ -31,7 +31,7 @@ def manager(g, script, what, timeout=600):
 
 def program(g):
     """What the menu entry of an installed put.gd runs; an AppImage is started by its own file."""
-    return g.home + IMAGE if g.package == 'appimage' else '/usr/bin/putgd'
+    return {'appimage': g.home + IMAGE, 'nix': g.home + '/.nix-profile/bin/putgd'}.get(g.package, '/usr/bin/putgd')
 
 
 def checksums(g, tag=None):
@@ -52,6 +52,9 @@ def start(g, **more):
 
 def install_file(g, tag=None):
     """Install a release's own file, as the README says."""
+    if g.package == 'nix':
+        output = nightly_nix.published_path(tag or g.tag, time.monotonic() + 600, stable=True)
+        return output[1], nightly_nix.install(g.run, output, g.commit(tag))
     package = g.artifact(tag)
     g.put(package, package.name)
     if g.package == 'appimage':
@@ -74,7 +77,7 @@ def installed(g):
     """The version the package manager has, or None."""
     if g.package == 'arch':
         code, output = g.ssh('pacman -Q putgd', check=False)
-        return None if code else output.split()[1].rpartition('-')[0]
+        return None if code else re.sub(r'(?<=\d)nightly', '~nightly', output.split()[1].rpartition('-')[0])   # tools/releases/arch.py takes the ~ out
     query = "dpkg-query -W -f '${db:Status-Status} ${Version}' putgd" if g.package == 'deb' else \
             "rpm -q --qf 'installed %{VERSION}' putgd"
     code, output = g.ssh(query, check=False)
@@ -120,6 +123,16 @@ def verify(g):
     return g.ssh('dpkg --verify putgd' if g.package == 'deb' else 'rpm -V putgd', check=False)[1].strip()
 
 
+def left_behind(g, before):
+    """What a removal leaves that was not there BEFORE. On Fedora, PackageKit keeps its copy of the software catalogue of every
+    repository that is gone, and no program shows it any more: that is kept as evidence and is not put.gd's."""
+    left = sorted(set(g.ask('left')) - set(before))
+    ours = [f for f in left if g.package != 'rpm' or not f.startswith('/var/cache/swcatalog/')]
+    if left != ours:
+        g.keep('catalogue-kept-by-packagekit', sorted(set(left) - set(ours)))
+    return ours
+
+
 def add_repository(g):
     """Only the repository file and key the package would install, taken out of it without installing it."""
     package = g.artifact()
@@ -153,7 +166,8 @@ def about(g):
     g.ask('close_window', title='put.gd')
     time.sleep(1)
     g.frame('about')
-    g.expect(any(g.version.partition('-')[0] in text for text in shown), 'About does not show version ' + g.version)
+    wanted = 'Nix build · ' + g.commit()[:12] if g.package == 'nix' else g.version.partition('-')[0]
+    g.expect(any(wanted in text for text in shown), 'About does not show ' + wanted)
     return shown
 
 
