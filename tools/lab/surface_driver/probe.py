@@ -1932,7 +1932,8 @@ def walk_budget_error(spent, visited):
 
 
 def label(value):
-    return (value or '').split('\t')[0].replace('&&', '\0').replace('&', '').replace('\0', '&')
+    # A shortcut mark stands before a letter; "Save & share" in a list keeps its sign.
+    return re.sub(r'&(?=\S)', '', (value or '').split('\t')[0].replace('&&', '\0')).replace('\0', '&')
 
 
 # Qt 6.4 QAccessibleToolButton::role returns CheckBox for a checkable
