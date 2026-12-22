@@ -378,25 +378,25 @@ def says(g, file):
     return code == 1
 
 
-def stale_file(g):
-    """The file is the release before this one, under the same name."""
-    install_file(g, g.earlier(g.channel))
+def swapped(g):
+    """Each of the two files is in the other one's place."""
+    g.ssh('cd "$HOME/Applications" && mv put.gd.AppImage kept && mv older.AppImage put.gd.AppImage && mv kept older.AppImage')
 
 
-@guest_check('update.zsync-check', packages=APPIMAGE, timeout=1200, red=stale_file)
+@guest_check('update.zsync-check', packages=APPIMAGE, timeout=1200, red=swapped)
 def zsync_check(g):
     install_file(g)
     start(g)
     offered(g)
     g.ask('quit')
-    digest = updater(g)
+    digest, old = updater(g), g.earlier(g.channel)
+    g.put(g.artifact(old), 'older')
+    g.ssh('mv "$HOME/map-check/older" "$HOME/Applications/older.AppImage"')
     g.break_here()
-    newest = says(g, program(g))
-    g.keep('newest', dict(tool=digest, updateAvailable=newest))
-    g.expect(not newest, 'appimageupdatetool offers an update for the newest build')
-    old = g.earlier(g.channel)
-    install_file(g, old)
-    g.expect(says(g, program(g)), 'appimageupdatetool finds no update for ' + old[1:])
+    newest, older_one = says(g, program(g)), says(g, program(g).replace('put.gd.AppImage', 'older.AppImage'))
+    g.keep('answers', dict(tool=digest, updateOffered={g.version: newest, old[1:]: older_one}))
+    wrong = ['offers an update for the newest build'] * newest + ['finds no update for ' + old[1:]] * (not older_one)
+    g.expect(not wrong, 'appimageupdatetool ' + ' and '.join(wrong))
     return 'appimageupdatetool finds an update for %s and none for %s, as the server has it.' % (old[1:], g.version)
 
 
