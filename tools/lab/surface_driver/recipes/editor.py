@@ -947,7 +947,8 @@ def custom_colour(ctx):
         ctx.click('text:Custom color', window='editor')
         _mapped_window(ctx, 'editorColour', 'the colour dialog opens')
         ctx.frame('picker', window='editorColour')
-        ctx.click_accessible({'owned': True, 'pid': ctx.geometry('editorColour')['pid'], 'role': 'text', 'name': 'HTML:'})
+        ctx.focus('editorColour', raise_window=False)
+        ctx.keys('Alt+H')   # the HTML field: its label has the same name, so a click by name finds two
         ctx.keys('Ctrl+A')
         ctx.type_text('#12ab34')
         ctx.keys('Return')

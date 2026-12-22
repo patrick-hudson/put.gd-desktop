@@ -11,7 +11,9 @@ from contextlib import contextmanager
 import json
 import glob
 import shlex
+import time
 
+from tools.lab import lab
 from tools.lab.surface_driver import seen
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 
@@ -1201,6 +1203,26 @@ def _action(ctx, notice, action):
     return current
 
 
+@contextmanager
+def _other_windows(ctx):
+    """Yields a function: windows of other programs that opened since. They are closed at the end, on Hyprland only."""
+    hyprland = (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
+    windows = lambda: json.loads(_shell(ctx, 'hyprctl clients -j')) if hyprland else []
+    before = {w['address'] for w in windows()}
+    fresh = lambda: [w for w in windows() if w['address'] not in before and 'putgd' not in w['class'] and w['mapped']]
+    try:
+        yield fresh
+    finally:
+        if hyprland:
+            until = time.monotonic() + 15      # the browser or file manager may still be starting
+            while not fresh() and time.monotonic() < until:
+                ctx.shell('sleep .5')
+            for window in fresh():
+                close = 'hl.dsp.window.close({window="address:%s"})' % window['address']
+                ctx.shell('hyprctl dispatch ' + shlex.quote(close) + ' | grep -qx ok || hyprctl dispatch closewindow address:' + window['address'])
+            ctx.shell('sleep 1')
+
+
 def _host_opened(ctx, target, after=0):
     # Read only our private persistent log; do not export unrelated log records.
     script = """python3 - <<'PYLOG'
@@ -1243,9 +1265,13 @@ def _diagnostics(ctx, *, reveal=False, denied=False, resident=False):
             ctx.break_here()
             # Consume the one banner slot immediately, before inspecting the
             # journal/package or taking a frame. Both shells serialize banners.
-            _action(ctx, result, 'show-in-folder')
-            if reveal:
-                _host_opened(ctx, 'diagnostics-folder', result.get('at', 0))
+            with _other_windows(ctx) as opened:
+                _action(ctx, result, 'show-in-folder')
+                if reveal:
+                    _host_opened(ctx, 'diagnostics-folder', result.get('at', 0))
+                    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+                        ctx.wait(opened, 'a file manager window opens', timeout=20)
+                        _frame(ctx, 'folder')
         op = _settled(ctx, _new_operation(ctx, previous, 'clipboard'))
         ctx.expect(op['state'] == 'failed', 'local obstruction produced the diagnostic source operation')
         if denied:
@@ -1432,10 +1458,56 @@ def upload_complete(ctx):
     _ready(ctx)
     fixture = ctx.fixture('upload')
     notice = _notice(ctx, 'Upload complete')
-    # Click immediately: the server serializes short-lived banners.
-    _action(ctx, notice, 'default')
-    ctx.expect(fixture.state['state'] == 'completed', 'loopback publication completed')
-    _host_opened(ctx, 'notification-link', notice.get('at', 0))
+    with _other_windows(ctx):
+        # Click immediately: the server serializes short-lived banners.
+        _action(ctx, notice, 'default')
+        ctx.expect(fixture.state['state'] == 'completed', 'loopback publication completed')
+        _host_opened(ctx, 'notification-link', notice.get('at', 0))
+        _frame(ctx, 'after')
+
+
+def _picture_gone(ctx):
+    """Red run: the storage server no longer has the picture the banner links to."""
+    _shell(ctx, 'curl -fsS -X DELETE ' + shlex.quote(ctx._tray_link))
+
+
+@recipe('notification.open-in-browser', desktop_drawn=True, timeout=240, checks=('notification.open-browser',), red=_picture_gone)
+def banner_opens_browser(ctx):
+    """A click on the banner shows the uploaded picture in the desktop's own browser."""
+    if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
+        ctx.blocked('links.notification_open does this on the other desktops')
+    _ready(ctx)
+    upload = ctx.fixture('upload')
+    ctx._tray_link = upload.link
+    notice = _notice(ctx, 'Upload complete')
+    ctx.break_here()
+    with _other_windows(ctx) as opened:
+        _action(ctx, notice, 'default')
+        browser = ctx.wait(opened, 'a browser window opens', timeout=30)[0]
+        ctx.note('opened by ' + browser['class'])
+        ctx.shell('sleep 4')
+        def picture():
+            box = next((w for w in opened() if w['address'] == browser['address']), browser)
+            (x, y), (w, h) = box['at'], box['size']
+            page = ctx.target.capture_image(0).convert('RGB').crop((x, y + 90, x + w, y + h))
+            counts = page.getcolors(1 << 24)
+            return all(sum(n for n, c in counts if max(abs(a - b) for a, b in zip(c, wanted)) <= seen.NEAR) >= 5000
+                       for wanted in lab.FIXTURE_RGB)
+        try:
+            ctx.wait(picture, 'the browser shows the uploaded picture', timeout=20)
+        finally:
+            _frame(ctx, 'browser')
+
+
+@recipe('notification.link-copy-result', desktop_drawn=True, red=_banners_gone)
+def banner_link_copied(ctx):
+    """The banner says the link is on the clipboard, and it is."""
+    _ready(ctx)
+    upload = ctx.fixture('upload')
+    notice = _notice(ctx, 'Upload complete')
+    ctx.expect('Link copied to clipboard.' in notice.get('body', ''), 'the banner says the link was copied')
+    _drawn_notice(ctx, notice)
+    ctx.expect((ctx.clipboard_text() or '').strip() == upload.link, 'the clipboard has the link of this upload')
     _frame(ctx, 'after')
 
 

@@ -350,7 +350,7 @@ def mcp_editor_destination(ctx):
     opened = _mcp(ctx, 'open_editor', {'source': 'file', 'path': ctx.fixture('image').path})['operationId']
     ctx.wait(lambda: _mcp(ctx, 'get_editor', {'id': opened})['phase'] == 'editing', 'the editor opens')
     try:
-        _mcp(ctx, 'choose_editor_destination', {'id': opened, 'profile_id': 'no-such-place'}, refused='profile_not_found')
+        _mcp(ctx, 'choose_editor_destination', {'id': opened, 'profile_id': 'no-such-place'}, refused='destination_unavailable')
         _mcp(ctx, 'choose_editor_destination', {'id': opened, 'profile_id': server.profile_id})
         ctx.wait(lambda: _shown(ctx, '*Synthetic loopback S3*'), 'the editor names the destination')
         ctx.frame('editor')
