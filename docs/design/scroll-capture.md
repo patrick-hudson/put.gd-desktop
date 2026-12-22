@@ -412,9 +412,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   what the last placed frame gave, if nothing new is over those rows.
   - Two things tell. The eight rows next to them, blank ones too, must look as they do in the
     image, and every hard edge the fresh frame shows in them must have been in the placed
-    frame too, in the same direction. A glow only makes edges fainter; something new (a tooltip, a link's
-    address, a highlight) brings its own, in those rows or above them. This is judged per
-    block of 8 by 8 pixels, with room for one new faint line across it.
+    frame too, in the same direction. A glow only makes edges fainter; something new (a
+    tooltip, a link's address, a highlight) brings its own, in those rows or above them. This
+    is judged per block of 8 by 8 pixels, with room for one new faint line across it.
   - The edges must also be at least as strong in the fresh frame, all rows together. If they
     are weaker, the glow is in the fresh frame and not in the placed one, and nothing is
     taken. No earlier frame is asked: after auto-scroll has asked for more than was left of
@@ -431,6 +431,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     rows that were clean, which looks like an animation, and rows with an animation are not
     written. Those rows are written from the fresh frame as well, if they look the same
     there.
+  - All of this holds only for the frame placed last, so `clearVeil()` first checks that the
+    fresh frame shows the same, row by row between the side margins. At Done the tracker may
+    have left the fresh frame out for one that waits (`half_drawn`, below). A page's end with
+    the glow over it doesn't wait: the glow is not one colour.
   - Known limits are in [#3072](https://github.com/putgd/put.gd-desktop/issues/3072).
 - A column of the screen that never shows the page (a side pane of a window in several
   panes, the window's own edge, a page's empty margin) is drawn as a taller window would
@@ -1108,6 +1112,13 @@ pad, where a clear spot exists; otherwise it returns to its usual rest (#2717). 
 target window still receives pointer leave between steps and pointer motion on each visit,
 user motion or leaving the watch surface immediately hands control back, and visits stay
 well below KWin's 100-pixel Shake Cursor threshold without changing desktop settings.
+
+Where the desktop may paint the pointer into the frames (Hyprland and Budgie), frames that
+come during a visit or within 60 ms after it are left out, so the pointer never gets into
+the image. A page that redraws once per wheel step shows the step only in such a frame. When
+one was left out and no frame came after it, the session takes one fresh frame of the screen,
+with the pointer at rest, before the step counts as still
+([#2820](https://github.com/putgd/put.gd-desktop/issues/2820)).
 
 **The hint.** Auto-scroll knows how far a step will move the page but not when, since an
 application animates it. Each frame's hint is the share of the movement still owed that
