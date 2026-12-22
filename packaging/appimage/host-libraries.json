@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "purpose": "The libraries the AppImage may take from the system, each with the Ubuntu package that brings it. Every package is in the manifest of the ubuntu-24.04 and ubuntu-26.04 desktop images (https://releases.ubuntu.com/26.04/ubuntu-26.04-desktop-amd64.manifest), so a fresh desktop has it. tools/releases/appimage_host_libraries.py fails the build when a file in the image needs any other library (#2823). Before adding one here, look it up in both manifests.",
+  "libraries": {
+    "ld-linux-x86-64.so.2": "libc6",
+    "libEGL.so.1": "libegl1",
+    "libGL.so.1": "libgl1",
+    "libGLX.so.0": "libglx0",
+    "libGLdispatch.so.0": "libglvnd0",
+    "libX11-xcb.so.1": "libx11-xcb1",
+    "libX11.so.6": "libx11-6",
+    "libc.so.6": "libc6",
+    "libcom_err.so.2": "libcom-err2",
+    "libdl.so.2": "libc6",
+    "libdrm.so.2": "libdrm2",
+    "libfontconfig.so.1": "libfontconfig1",
+    "libfreetype.so.6": "libfreetype6",
+    "libfribidi.so.0": "libfribidi0",
+    "libgbm.so.1": "libgbm1",
+    "libgcc_s.so.1": "libgcc-s1",
+    "libgmp.so.10": "libgmp10",
+    "libgpg-error.so.0": "libgpg-error0",
+    "libharfbuzz.so.0": "libharfbuzz0b",
+    "libm.so.6": "libc6",
+    "libpipewire-0.3.so.0": "libpipewire-0.3-0t64",
+    "libpthread.so.0": "libc6",
+    "libresolv.so.2": "libc6",
+    "libstdc++.so.6": "libstdc++6",
+    "libwayland-client.so.0": "libwayland-client0",
+    "libxcb.so.1": "libxcb1",
+    "libz.so.1": "zlib1g"
+  },
+  "optional": {
+    "usr/lib/gstreamer-1.0/libgstvaapi.so": {
+      "libraries": ["libva-wayland.so.2", "libva-x11.so.2"],
+      "reason": "A fresh Ubuntu has neither. GStreamer then skips this one plugin, and putgd-record encodes with the va plugin, NVENC or the bundled x264."
+    }
+  }
+}
