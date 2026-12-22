@@ -85,8 +85,9 @@ def rows(folder):
     for done in json.loads(kept.read_text())['results'] if kept.exists() else []:
         if plan['red'] and done['result'] != FAILED:
             continue   # it proves nothing
-        row = dict(interactions=done['interactions'], recipe=done['recipe'], desktop=plan['desktop'],
-                   package=plan['package'], placement=plan['mode'], result=done['result'], build=plan['tag'],
+        row = dict(interactions=done['interactions'], recipe=done['recipe'],
+                   # The check on the update servers has neither.
+                   **{k: plan[k] for k in ('desktop', 'package') if k in plan}, placement=plan['mode'], result=done['result'], build=plan['tag'],
                    commit=plan['commit'], at=done['at'], sentence=done['reason'])
         if plan['red']:
             row['red'] = True
@@ -96,7 +97,7 @@ def rows(folder):
             row['issue'] = done['issue']
         # One row for each check it proves; the interactions go with the first.
         for number, key in enumerate(done['checks'] or [None]):
-            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if number == 0 or k != 'interactions'}}
+            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (v and number == 0)}}
 
 
 def write(folders, output):
@@ -107,7 +108,7 @@ def write(folders, output):
             key = tuple(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'scale', 'red'))
             if key not in newest or newest[key]['at'] <= row['at']:
                 newest[key] = row
-    found = sorted(newest.values(), key=lambda r: (r['desktop'], r['recipe'], r.get('key', ''), r.get('red', False)))
+    found = sorted(newest.values(), key=lambda r: (r.get('desktop', ''), r['recipe'], r.get('key', ''), r.get('red', False)))
     head = json.dumps({'schemaVersion': 2, 'campaign': Path(output).stem[11:] or 'map-suite'}, indent=1)[:-2]
     text = head + ',\n "checks": [\n  ' + ',\n  '.join(json.dumps(row, ensure_ascii=False) for row in found) + '\n ]\n}\n'
     if private := sorted({m.group(0) for m in PRIVATE.finditer(text)}):

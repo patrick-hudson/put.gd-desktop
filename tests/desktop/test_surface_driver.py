@@ -5,6 +5,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import subprocess
 import sys
@@ -860,6 +861,51 @@ class EndpointSafety(unittest.TestCase):
             self.assertEqual(main(args),2)
         self.target.require_lock.assert_called_once_with('f44','owned')
         for operation in (self.target.start,self.target.identity,self.target.screenshot):operation.assert_not_called()
+
+
+class ProbeInterpreter(unittest.TestCase):
+    """Each observation has its own interpreter; only on request is the next one started ahead of time."""
+    SOURCE = 'import os, sys\ndef accessible(query):\n    return [os.getpid(), sys.argv]\n'
+
+    def server(self, preload):
+        from tools.lab.surface_driver.target import PROBE_SERVER
+        process = subprocess.Popen([sys.executable, '-c', 'SOURCE=%r\nHELPER_DIGESTS={}\nPRELOAD=%r\n%s' % (self.SOURCE, preload, PROBE_SERVER)],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        def close():
+            process.stdin.close(); process.wait(10); process.stdout.close()
+        self.addCleanup(close)
+        def ask():
+            process.stdin.write('{"probe": "accessible", "query": {}}\n'); process.stdin.flush()
+            reply = json.loads(process.stdout.readline())
+            self.assertTrue(reply['ok'], reply)
+            return reply['result']
+        children = lambda: [int(pid) for pid in Path('/proc/%d/task/%d/children' % (process.pid, process.pid)).read_text().split()]
+        return ask, children
+
+    def test_starts_an_interpreter_for_each_request_by_default(self):
+        ask, children = self.server(False)
+        first, second = ask(), ask()
+        self.assertNotEqual(first[0], second[0])
+        self.assertEqual([first[1], second[1]], [['-'], ['-']])
+        self.assertEqual(children(), [])
+
+    def test_preloaded_interpreter_serves_one_request_and_a_dead_one_is_replaced(self):
+        ask, children = self.server(True)
+        first, second, third = ask(), ask(), ask()
+        self.assertEqual([first[1], second[1], third[1]], [['-'], ['-c'], ['-c']])
+        self.assertEqual(len({first[0], second[0], third[0]}), 3)
+        waiting, = _until(children)
+        os.kill(waiting, signal.SIGKILL)
+        _until(lambda: Path('/proc/%d/stat' % waiting).read_text().split(') ')[1][0] == 'Z')
+        self.assertEqual(ask()[1], ['-'])
+
+
+def _until(ready):
+    for _ in range(100):
+        if value := ready():
+            return value
+        time.sleep(.05)
+    raise AssertionError('not ready in 5 s')
 
 
 if __name__=='__main__':unittest.main()

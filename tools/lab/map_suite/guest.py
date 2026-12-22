@@ -8,15 +8,17 @@
 Run it on a builder. It starts one disposable virtual machine from an image that is already there,
 under guard.py, remembers its clean state, and goes back to that state before each check, so no check
 sees what another one did. The machine is retired at the end. Where the images and their keys are is
-private to the builder: the nightly run's own configuration, and ~/work/map-suite/guests.json for the
-desktops it does not name (same fields). RUN/run.json and RUN/results.json are what results.py reads.
+private to the builder, in ~/work/map-suite/guests.json: desktop, profile, golden, knownHosts and, if the
+image has one of its own, bootstrapKey. Without it the run makes a key, see login.py. RUN/run.json and
+RUN/results.json are what results.py reads.
 """
 import argparse
+import contextlib
 import datetime as dt
 import fnmatch
+import functools
 import importlib
 import json
-import os
 from pathlib import Path
 import pkgutil
 import re
@@ -31,11 +33,12 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import lab, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard, results  # noqa: E402
+from tools.lab.map_suite import guard, login, results  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
 from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
-DISK_GIB, RAM_GIB = 24, 7          # what one guest may still use on the builder
+DISK_GIB, MEMORY_MIB = 18, 4096    # what one guest may still use on the builder, which is not ours alone
+RAM_GIB = MEMORY_MIB / 1024 + .4
 SSH_PORT, VNC_DISPLAY = 22471, 71
 LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (docs/lab/remote-golden-images.md)
 # desktop -> the published package of each kind that fits its system
@@ -82,6 +85,7 @@ class Guest:
         self.desktop, self.package, self.channel = row['desktop'], row['package'], channel(tag)
         self.version = tag[1:]
         self.red, self.broken, self.check_out, self.end = None, False, None, None
+        self.snapshots = []
 
     # --- acting and looking
 
@@ -92,6 +96,8 @@ class Guest:
             timeout = min(timeout, max(1, self.end - time.monotonic()))
         head = ('export XDG_RUNTIME_DIR=/run/user/$(id -u)\nexport DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus\n'
                 'export LC_ALL=C.UTF-8\n')
+        if self.password:
+            head += 'sudo() { [ "$1" != -n ] || shift; printf "%%s\\n" %s | command sudo -S -p "" "$@"; }\n' % LAB_PASSWORD
         try:
             done = lab.command(lab.ssh_args(self.run) + ['sh', '-s'], timeout=timeout, input=head + script + '\n', check=False)
         except subprocess.TimeoutExpired:
@@ -105,6 +111,15 @@ class Guest:
             raise CouldntRun('a step in the guest failed: ' + (done.stderr.strip().splitlines() or ['no message'])[-1])
         return done.stdout
 
+    @functools.cached_property
+    def password(self):
+        """The account becomes root with its password, as on an ordinary computer. Some images allow it apt-get alone, without one."""
+        return 'yes' in lab.ssh(self.run, "printf '%s\n' | sudo -S -k -p '' true 2>/dev/null && echo yes; true" % LAB_PASSWORD, timeout=30)
+
+    @functools.cached_property
+    def home(self):
+        return self.ssh('printf %s "$HOME"')
+
     def json(self, script, timeout=60):
         """The JSON a command prints."""
         try:
@@ -114,7 +129,7 @@ class Guest:
 
     def root(self, script, timeout=300, check=True):
         """The same as root, with the account's password as its owner would type it, or through apt's own hook."""
-        if self.package_manager == 'apt':
+        if not self.password and self.package_manager == 'apt':
             # These images let the account run only apt-get as root; it runs our file before an update of nothing.
             code, output = self.ssh('''f=$(mktemp -d)
 cat > "$f/do" <<'MAP_ROOT'
@@ -126,8 +141,7 @@ sudo -n apt-get -o Debug::NoLocking=1 -o Dir::Etc::sourcelist=/dev/null -o Dir::
  -o "APT::Update::Pre-Invoke::=sh $f/do > $f/out 2>&1; echo \\$? > $f/code; chmod 644 $f/out $f/code; true" update >/dev/null 2>&1
 cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f"; exit "$code"''' % script, timeout, check=False)
         else:
-            code, output = self.ssh("printf '%%s\\n' %s | sudo -S -p '' sh -c %s" % (LAB_PASSWORD, shlex.quote(script)),
-                                    timeout, check=False)
+            code, output = self.ssh('sudo -n sh -c ' + shlex.quote(script), timeout, check=False)
         if check and code:
             raise CouldntRun('a step as root failed: ' + (output.strip().splitlines() or ['no message'])[-1])
         return output if check else (code, output)
@@ -177,15 +191,15 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         """The published package of TAG (this build when left out) for this desktop, checked against its release."""
         return published(tag or self.tag, self.row['asset'])[0]
 
-    def earlier(self, kind):
-        """The newest published release of KIND ('stable' or 'nightly') before this build."""
+    def earlier(self, kind, oldest=False):
+        """The newest (or oldest) published release of KIND ('stable' or 'nightly') before this build."""
         number = lambda tag: [int(n) for n in re.findall(r'\d+', tag)]
         with urllib.request.urlopen('https://api.github.com/repos/%s/releases?per_page=100' % REPOSITORY, timeout=60) as reply:
             tags = [r['tag_name'] for r in json.load(reply) if not r['draft'] and r['published_at']]
         older = [t for t in tags if re.fullmatch(r'v\d+\.\d+\.\d+(-nightly)?', t) and channel(t) == kind and number(t) < number(self.tag)]
         if not older:
             raise CouldntRun('no earlier %s release is published' % kind)
-        return max(older, key=number)
+        return (min if oldest else max)(older, key=number)
 
     def commit(self, tag=None):
         return published(tag or self.tag, self.row['asset'])[1]
@@ -228,6 +242,7 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
     def remember(self, name):
         self.ssh('sync')
         self.machine('savevm ' + name)
+        self.snapshots.append(name)
 
     def go_back(self, name):
         self.machine('loadvm ' + name)
@@ -256,17 +271,9 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
 
 def rows():
     """desktop -> where its image and key are on this builder."""
-    found = {}
-    places = [BASE / 'guests.json', Path.home() / '.config/putgd-nightly/config.json']
-    for place in places:
-        if place.exists():
-            document = json.loads(place.read_text())
-            listed = document if isinstance(document, list) else [r for b in (document['builders'].values() if isinstance(
-                document['builders'], dict) else document['builders']) for r in b['rows']]
-            for row in listed:
-                if row.get('golden') and Path(row['golden']).exists():
-                    found.setdefault(row['desktop'], row)
-    return found
+    place = BASE / 'guests.json'
+    listed = json.loads(place.read_text()) if place.exists() else []
+    return {row['desktop']: row for row in listed if row.get('golden') and Path(row['golden']).exists()}
 
 
 def launch(row, run, out, job):
@@ -277,13 +284,20 @@ def launch(row, run, out, job):
     known.write_text('[127.0.0.1]:%d %s\n' % (SSH_PORT, key))
     job.track(run.parent)
     job.at_end([sys.executable, str(Path(__file__).resolve()), 'retire', str(run), str(out)])
-    with (out / 'launch.log').open('wb') as log:
+    own = None if row.get('bootstrapKey') else login.new_key(out)
+    with (out / 'launch.log').open('wb') as log, login.typed_in(run, row['desktop'], own) if own else contextlib.nullcontext():
         done = job.run([sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
-                        '--run', str(run), '--bootstrap-key', row['bootstrapKey'], '--known-hosts', str(known), '--ssh-port',
-                        str(SSH_PORT), '--vnc-display', str(VNC_DISPLAY), '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
+                        '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), '--known-hosts', str(known), '--ssh-port',
+                        str(SSH_PORT), '--vnc-display', str(VNC_DISPLAY), '--memory-mib', str(MEMORY_MIB),
+                        '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')
     job.register(lab.state(run)['pid'])
+    # The disk is thrown away afterwards, so nothing has to reach it safely: snapshots take seconds, not minutes.
+    with lab.QMP(run / 'qmp.sock') as qmp:
+        said = qmp.execute('human-monitor-command', {'command-line': 'qemu-io virtio0 "reopen -c unsafe"'})
+    if said.strip():
+        raise CouldntRun('the virtual machine refused its disk mode: ' + said.strip().splitlines()[0])
     hold_package_updates(run, out)
     switch_off_version_count(run, out)
 
@@ -307,6 +321,7 @@ def clean(g):
         g.ssh('sudo -n apt-get update && sudo -n apt-get install -y --download-only "$HOME/map-check/%s"' % package.name
               if g.package_manager == 'apt' else
               'sudo -n dnf --color=never install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
+    g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
 
 
@@ -328,6 +343,7 @@ def execute(plan, chosen, folder, keep=0):
         print('%s the guest is ready' % utc(), flush=True)
         for number, check in enumerate(chosen, 1):
             result = attempt(g, check, plan['red'])
+            job.check()     # a run the guard ended says nothing about this check
             done.append(result)
             nightly.save(folder / 'results.json', {'results': done})
             print('%s %d/%d %-11s %4ds %s: %s' % (result['at'], number, len(chosen), result['result'], result['seconds'],
@@ -354,6 +370,8 @@ def attempt(g, check, red):
     g.red, g.broken, started = check.red if red else None, False, time.monotonic()
     g.end = started + check.timeout
     try:
+        if check.needs and (why := check.needs(g.tag)):
+            raise CouldntRun(why)
         g.go_back('clean')
         sentence = check.run(g)
         result, reason = PASSED, sentence
@@ -380,11 +398,20 @@ def attempt(g, check, red):
 
 
 def retire(run, out):
-    """Stop the guest and remove its disk; safe to repeat."""
-    if (run / 'state.json').exists():
-        if (run / 'disk.qcow2').exists():
-            nightly.retire(run, out, {})
-        lab.reset(run)
+    """Stop the guest and remove its disk and keys; safe to repeat. A machine still saving a snapshot answers only after it."""
+    login.forget(out)
+    end = time.monotonic() + 120
+    while (run / 'state.json').exists():
+        try:
+            if (run / 'disk.qcow2').exists():
+                nightly.retire(run, out, {})
+            done = lab.reset(run)
+            (run / 'identity').unlink(missing_ok=True)
+            return done
+        except (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError):
+            if time.monotonic() > end:
+                raise
+            time.sleep(10)
 
 
 def choose(patterns, desktop, package, red=False):

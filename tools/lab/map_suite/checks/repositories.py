@@ -1,0 +1,249 @@
+"""put.gd's own repository, as apt, dnf, Settings and the desktop's updater use it."""
+import json
+import re
+import time
+
+from tools.lab.map_suite.api import CouldntRun
+from tools.lab.map_suite.app import NATIVE, REPOSITORY, binaries, install_file, installed, manager, packaged, ready_to_use, refresh, start
+from tools.lab.map_suite.checks.packages import lost_row, repository_upgrade
+from tools.lab.map_suite.guest import guest_check
+
+
+def offered(g):
+    """Check now names this build; otherwise it is not the newest any more and nothing can be said about it."""
+    status = g.ask('call', method='update.check')
+    found = status.get('result') or {}
+    if found.get('tag') != g.tag:
+        g.blocked('the update server offers %s, not the build under test' % (found.get('latest') or 'nothing'))
+    return status
+
+
+# --- apt and dnf
+
+def other_signature(g):
+    """What the repository serves is signed by somebody the computer does not trust: its file names another key."""
+    other = 'nightly' if g.channel == 'stable' else 'stable'
+    if g.package == 'deb':
+        g.root("f=%s; { sed '/^Signed-By/,$d' $f; sed -n '/^Signed-By/,$p' /usr/share/putgd/repo/putgd-%s.sources; } > /etc/apt/putgd.tmp; "
+               "mv /etc/apt/putgd.tmp $f" % (REPOSITORY['deb'], other))
+    else:
+        g.root('cd /etc/pki/rpm-gpg && cat RPM-GPG-KEY-putgd-%s > RPM-GPG-KEY-putgd-%s' % (other, g.channel))
+
+
+@guest_check('update.apt-dnf', packages=NATIVE, timeout=1200, red=other_signature)
+def apt_dnf(g):
+    old = g.earlier(g.channel)
+    install_file(g, old)
+    g.expect(installed(g) == packaged(old), 'the package manager has %s, not %s' % (installed(g), packaged(old)))
+    shipped = g.ssh('sha256sum < ' + REPOSITORY[g.package])
+    g.expect(shipped == g.ssh('sha256sum < /usr/share/putgd/repo/putgd-%s.%s' % (g.channel, {'deb': 'sources', 'rpm': 'repo'}[g.package])),
+             'the package installed another repository file than its own')
+    g.break_here()
+    offer = refresh(g)
+    if offer != packaged(g.tag) and not g.broken:
+        g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
+    words = manager(g, 'sudo -n ' + ('apt-get install -y --only-upgrade putgd' if g.package == 'deb' else
+                                     'dnf --color=never upgrade -y --refresh putgd'), 'upgrading from the repository', 900)
+    g.expect('conffile' not in words.lower(), 'the upgrade asked about a changed configuration file')
+    g.expect(installed(g) == packaged(g.tag), 'after the upgrade the package manager has %s' % installed(g))
+    hashes = binaries(g, g.artifact())
+    g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == shipped, 'the upgrade changed the repository file')
+    g.keep('upgrade', dict(old=old, programs=hashes, transaction=words.splitlines()[-40:]))
+    return 'The signed repository upgraded %s to %s without a question, and its file stayed as it was.' % (old[1:], g.version)
+
+
+@guest_check('update.keeps-data', packages=NATIVE, timeout=1800, red=lost_row)
+def keeps_data(g):
+    sentence = repository_upgrade(g, g.earlier(g.channel))
+    link = next(row for row in g.ask('state')['history'] if row['link'])
+    g.expect(g.ask('link', url=link['link'])['sha256'] == link['sha256'], 'the link no longer opens the picture')
+    g.ask('store_key')
+    said = g.ask('delete', timeout=120, id=link['id'])
+    gone = g.ask('link', url=link['link'])
+    g.keep('deleted', dict(link=link, said=said, after=gone))
+    g.expect(said['remoteStatus'] == 'removed', 'after Delete from destination History says ' + str(said['remoteStatus']).replace('_', ' '))
+    g.expect(gone.get('status') == 404, 'Delete from destination left the file at its link')
+    return sentence
+
+
+# --- Settings of a repository install
+
+def no_repository(g):
+    """The repository file is switched off, as a distribution upgrade does it."""
+    g.root("printf 'Enabled: no\n' > /etc/apt/putgd.tmp; cat {0} >> /etc/apt/putgd.tmp; mv /etc/apt/putgd.tmp {0}".format(REPOSITORY['deb'])
+           if g.package == 'deb' else "sed -i 's/^enabled=1/enabled=0/' " + REPOSITORY['rpm'])
+
+
+@guest_check('update.repo-settings', packages=NATIVE, timeout=1500, red=no_repository)
+def repo_settings(g):
+    old = g.earlier(g.channel)
+    ready_to_use(g, old)
+    g.break_here()
+    start(g)
+    status = offered(g)
+    g.expect(status['channelSource'] == 'repository' and status['action']['kind'] == 'software-updates',
+             "Settings does not follow put.gd's repository")
+    g.expect(status['channel'] == g.channel and status['result']['updateAvailable'], 'Settings does not offer the newer version')
+    g.expect(status['notifies'] is False, 'put.gd would also announce what the system updater announces')
+    reply = g.ask('refusal')
+    g.expect(reply and reply['code'] == 'update_install_unavailable', 'a package offers to replace itself')
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    shown, opened = g.ask('buttons', title='put.gd'), []
+    g.frame('updates')
+    g.expect('Download and install' not in shown, 'Settings offers a package to download itself')
+    if status['action']['updater']:
+        g.expect('Open software updates' in shown, "Settings does not lead to the system's updater")
+        before = set(g.ask('programs'))
+        g.ask('press', title='put.gd', button='Open software updates')
+        time.sleep(15)
+        opened = [name for name in set(g.ask('programs')) - before if status['action']['updater']['id'] in name]
+        g.frame('updater')
+        g.expect(opened, 'Open software updates opened nothing')
+    else:       # Ubuntu has none that put.gd can open; it gives the command
+        g.expect('Copy the update command' in shown and 'Open software updates' not in shown, 'Settings does not give the command either')
+    g.ask('quit')
+    refresh(g)
+    manager(g, 'sudo -n ' + ('apt-get install -y --only-upgrade putgd' if g.package == 'deb' else
+                             'dnf --color=never upgrade -y --refresh putgd'), 'upgrading from the repository', 900)
+    start(g)
+    after = offered(g)
+    g.expect(after['result']['updateAvailable'] is False, 'Settings still offers the installed version')
+    g.keep('settings', dict(old=old, before=status, buttons=shown, opened=opened, refusal=reply, after=after))
+    return "Settings follows put.gd's repository, %s, and says it is up to date after the upgrade." % (
+        "opens the system's updater" if opened else 'gives the update command')
+
+
+# --- the other channel, with the commands Settings shows
+
+def spoiled_channel_file(g):
+    """The copy of the other channel's repository file that the package carries names the wrong suite."""
+    other = 'nightly' if g.channel == 'stable' else 'stable'
+    ending = {'deb': 'sources', 'rpm': 'repo'}[g.package]
+    g.root('cp /usr/share/putgd/repo/putgd-%s.%s /usr/share/putgd/repo/putgd-%s.%s' % (g.channel, ending, other, ending))
+
+
+def follow(g, commands):
+    """The commands as they are shown, one after the other, with yes given beforehand to the one question."""
+    said = ''
+    for line in commands:
+        line = line.removeprefix('sudo ')
+        if line.startswith(('apt ', 'dnf ')):
+            line = re.sub(r'^apt (\w+)', r'apt-get \1 -y', line) if line.startswith('apt') else 'dnf --color=never -y ' + line[4:]
+            said += manager(g, 'sudo -n ' + line, 'switching the channel', 900)
+        else:
+            said += g.root(line)
+    return said
+
+
+@guest_check('update.repo-channel', packages=NATIVE, timeout=1800, red=spoiled_channel_file)
+def repo_channel(g):
+    other = 'nightly' if g.channel == 'stable' else 'stable'
+    install_file(g)
+    before = g.ssh('sha256sum < ' + REPOSITORY[g.package])
+    start(g)
+    status = g.ask('call', method='update.check')
+    way = status['action']['otherChannel']
+    g.expect(way['channel'] == other, 'Settings shows the way to %s' % way['channel'])
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    time.sleep(3)
+    g.frame('commands')
+    g.ask('quit')
+    g.break_here()
+    there = follow(g, way['commands'])
+    g.expect('conffile' not in there.lower(), 'the switch asked about a changed configuration file')
+    started = start(g)
+    g.expect(started['build']['channel'] == other, 'after the switch to %s, %s is installed' % (other, started['build']['version']))
+    now = g.ask('call', method='update.check')
+    g.expect(now['channel'] == other and now['channelSource'] == 'repository', 'Settings follows %s after the switch' % now['channel'])
+    g.expect(now['result']['updateAvailable'] is False, 'the switch did not install the newest %s build' % other)
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    time.sleep(3)
+    g.frame('switched')
+    g.ask('quit')
+    back = follow(g, now['action']['otherChannel']['commands'])
+    g.expect('conffile' not in back.lower(), 'the way back asked about a changed configuration file')
+    g.expect(installed(g) == packaged(g.tag), 'after the way back the package manager has %s' % installed(g))
+    g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == before, 'the way back left another repository file')
+    g.keep('channels', dict(there=there.splitlines()[-25:], back=back.splitlines()[-25:], other=now))
+    return "Settings' own commands moved the package to %s %s and back, without a question." % (other, started['build']['version'])
+
+
+# --- the desktop's own programs
+
+# desktop -> (program that lists updates, program that finds software), as "Open software updates" and the menu start them
+CENTRES = {
+    'ubuntu-gnome-wayland': ('update-manager', None),
+    'fedora-gnome-wayland': ('gnome-software --mode=updates', 'gnome-software --search=put.gd'),
+    'fedora-budgie-wayland': ('gnome-software --mode=updates', 'gnome-software --search=put.gd'),
+    'kubuntu-kde-wayland': ('plasma-discover --mode update', 'plasma-discover --search putgd'),
+    'mint-cinnamon-x11': ('mintupdate', 'mintinstall search putgd'),
+}
+
+
+def seen_in(g, command, words, seconds=120):
+    """Open COMMAND in the desktop session and wait until its window shows one of WORDS; everything it shows then."""
+    g.ask('open', line=command)
+    end = time.monotonic() + seconds
+    while True:
+        shown = g.ask('shown', program=command.split()[0])
+        if any(word in text for text in shown for word in words) or time.monotonic() > end:
+            return shown
+        time.sleep(4)
+
+
+def packagekit(g, action):
+    """Ask PackageKit as root: a password prompt on the screen is not what these checks are about."""
+    said = json.loads(g.root("python3 %s/map-check/in_guest.py packagekit '%s'" % (g.home, json.dumps({'action': action})), 900,
+                             check=False)[1].strip().splitlines()[-1])
+    if 'error' in said:
+        raise CouldntRun('PackageKit: ' + said['error'])
+    return said['result']
+
+
+def with_update_manager(g):
+    """Ubuntu's Software Updater, used by hand: it selects put.gd alone because every other update is held back."""
+    g.root("apt-mark hold $(apt list --upgradable 2>/dev/null | sed -n 's,/.*,,p' | grep -vx putgd) >/dev/null")
+    g.ask('open', line='update-manager --no-update')
+    g.ask('press_in', timeout=150, program='update-manager', name='Details of updates')
+    time.sleep(4)
+    shown = g.ask('shown', program='update-manager')
+    g.frame('updater')
+    g.keep('shown', shown)
+    g.expect('put.gd' in shown, "the desktop's updater does not list put.gd")
+    g.ask('press_in', program='update-manager', name='Install Now')
+    end = time.monotonic() + 300
+    while installed(g) != packaged(g.tag) and time.monotonic() < end:
+        time.sleep(3)
+    time.sleep(6)
+    g.frame('installed')
+    return "Software Updater"
+
+
+def with_packagekit(g):
+    """The desktop's updater lists put.gd; its back end installs that alone, since the window offers only everything at once."""
+    packagekit(g, 'refresh')
+    shown = seen_in(g, CENTRES[g.desktop][0], ('put.gd', 'putgd'))
+    g.frame('updater')
+    g.keep('shown', shown)
+    g.expect(any('put.gd' in t or 'putgd' in t for t in shown), "the desktop's updater does not list put.gd")
+    packagekit(g, 'update')
+    return CENTRES[g.desktop][0].split()[0]
+
+
+@guest_check('update.desktop-updater', packages=NATIVE, desktops=tuple(CENTRES), timeout=1800, red=no_repository)
+def desktop_updater(g):
+    old = g.earlier(g.channel)
+    install_file(g, old)
+    offer = refresh(g)
+    if offer != packaged(g.tag):
+        g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
+    g.break_here()
+    if g.broken:
+        g.ssh('sudo -n apt-get update' if g.package == 'deb' else 'sudo -n dnf --refresh makecache', 300, check=False)
+    updater = (with_update_manager if CENTRES[g.desktop][0] == 'update-manager' else with_packagekit)(g)
+    g.expect(installed(g) == packaged(g.tag), 'after the update the package manager has %s' % installed(g))
+    binaries(g, g.artifact())
+    started = start(g)
+    g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
+    g.keep('update', dict(old=old, updater=updater))
+    return '%s listed put.gd and updated it from %s to %s.' % (updater, old[1:], g.version)

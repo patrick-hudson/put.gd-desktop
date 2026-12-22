@@ -866,6 +866,8 @@ def launch(args):
     elif args.profile != 'nixos-hyprland' or not overlay_cleanup.nix_image(golden):
         raise LabError('A pinned --known-hosts file is required outside the NixOS store image')
     firmware = uefi_firmware(profile)
+    if getattr(args, 'memory_mib', None):
+        profile = dict(profile, memory_mib=args.memory_mib)
     heads, layout = head_plan(profile, getattr(args, 'heads', None), getattr(args, 'layout', None))
     before = golden.stat()
     golden_identity = (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
@@ -2390,6 +2392,7 @@ def main():
     launch_parser.add_argument('--vnc-display', type=int, default=20)
     launch_parser.add_argument('--acceleration', choices=['kvm', 'tcg'], default='kvm')
     launch_parser.add_argument('--timeout', type=int, default=180)
+    launch_parser.add_argument('--memory-mib', type=int, help="The guest's memory; overrides the profile")
     launch_parser.add_argument('--heads', type=int, help=f'Virtual monitors (1-{MAX_HEADS}); overrides the profile')
     launch_parser.add_argument('--layout', help='Per-head WxH+X+Y list in head order, e.g. 2560x1440+0+0,1920x1080-1920+0')
     for name in ('recover-staging', 'reset', 'cleanup', 'collect', 'screenshot', 'key', 'input', 'install', 'start', 'run', 'cli', 'layout', 'preflight'):
