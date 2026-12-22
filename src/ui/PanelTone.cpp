@@ -5,7 +5,9 @@
 #include <QColor>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <optional>
 #ifdef Q_OS_LINUX
@@ -26,18 +28,29 @@ QString iniValue(const QString& text,const QString& group,const QString& key){
 }
 // Light when white text would be the weaker choice on it.
 bool lightColour(const QColor& colour){return Theme::contrast(colour,Qt::black)>Theme::contrast(colour,Qt::white);}
-// The "#rrggbb" of one key in one [section] of a TOML file ("" before the first). Omarchy's files hold one per line.
-std::optional<bool> lightTomlColour(const QString& text,const QString& section,const QString& key){
- QString inside;
- for(const auto& raw:text.split('\n')){
-  const auto line=raw.trimmed();
-  if(line.startsWith('[')){inside=line.mid(1,line.indexOf(']')-1).trimmed();continue;}
-  const auto equals=line.indexOf('=');if(inside!=section||equals<0||line.left(equals).trimmed()!=key)continue;
-  const auto value=line.mid(equals+1).trimmed();const QColor colour(value.mid(1,7));
-  if(value.size()>=9&&(value[0]=='"'||value[0]=='\'')&&value[1]=='#'&&colour.isValid())return lightColour(colour);
-  return {};
+// One key of one [section] in Omarchy's TOML files ("" before the first), quoted or bare.
+QString tomlValue(const QString& text,const QString& section,const QString& key){
+ static const QRegularExpression heading(R"(^\s*\[([\w-]+)\])"),entry(R"re(^\s*([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+)))re");
+ QString inside,value;
+ for(const auto& line:text.split('\n')){
+  if(const auto match=heading.match(line);match.hasMatch()){inside=match.captured(1);continue;}
+  if(const auto match=entry.match(line);match.hasMatch()&&inside==section&&match.captured(1)==key)value=match.captured(2)+match.captured(3)+match.captured(4);
  }
- return {};
+ return value;
+}
+// Whether Omarchy's bar is light, as its Color.qml reads the files: the user's shell.toml wins over the
+// theme's, and a colour there can be a name from the theme's palette. Without one the bar has the background.
+bool lightOmarchyBar(const QStringList& shells,const QString& palette){
+ QString bar;for(const auto& shell:shells)if(bar.isEmpty())bar=tomlValue(shell,"bar","background");
+ const auto first=[&](const QStringList& keys){for(const auto& key:keys)if(const auto value=tomlValue(palette,{},key);!value.isEmpty())return value;return QString();};
+ const auto name=bar.toLower();
+ if(name=="foreground"||name=="text")bar=first({"foreground","color7"});
+ else if(name=="accent")bar=first({"accent","color4"});
+ else if(name=="urgent")bar=first({"red","color1"});
+ else if(name=="muted")bar=first({"muted","color8","foreground"});
+ else if(!bar.startsWith('#'))bar=first({"background","color0"});
+ const QColor colour(bar.left(7));
+ return colour.isValid()&&lightColour(colour);
 }
 // "r,g,b" as KDE colour schemes write it.
 std::optional<bool> lightColour(const QString& value){
@@ -59,6 +72,8 @@ QString firstSetting(const QString& name,const QString& group,const QString& key
  for(const auto& path:cascade(name)){const auto text=readSmall(path);if(!iniValue(text,group,key).isEmpty())return text;}
  return {};
 }
+// The user's own colours for Omarchy's shell, which it reads again when they change.
+QString omarchyShell(){return QDir::homePath()+"/.config/omarchy/shell.toml";}
 // Omarchy puts the theme in use here, and replaces the "theme" folder in it when another is chosen.
 QString omarchyCurrent(){return QDir::homePath()+"/.local/state/omarchy/current";}
 QStringList desktops(){return qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower().split(':',Qt::SkipEmptyParts);}
@@ -84,9 +99,7 @@ std::pair<bool,QString> PanelTone::decide(const Inputs& in){
   return theme.isEmpty()?std::pair<bool,QString>{false,"default"}:std::pair<bool,QString>{!theme.contains("dark"),"cinnamon-theme"};
  }
  if(names.contains("hyprland")){
-  // As Omarchy's bar reads it: its own colour, or else the theme's background.
-  for(const auto& shell:in.omarchyShell)if(const auto tone=lightTomlColour(shell,"bar","background"))return {*tone,"omarchy-theme"};
-  if(const auto tone=lightTomlColour(in.omarchyColors,{},"background"))return {*tone,"omarchy-theme"};
+  if(!in.omarchyColors.isEmpty())return {lightOmarchyBar(in.omarchyShell,in.omarchyColors),"omarchy-theme"};
  }
  if(names.contains("gnome")||names.contains("ubuntu")||names.contains("unity")||names.contains("pantheon"))return {false,"gnome-shell"};
  return {false,"default"};
@@ -101,8 +114,9 @@ PanelTone::PanelTone(QObject* parent):QObject(parent){
   connect(&watcher_,&QFileSystemWatcher::directoryChanged,&debounce_,qOverload<>(&QTimer::start));
  }
  if(desktops().contains("hyprland")&&QDir(omarchyCurrent()).exists()){
-  watcher_.addPath(omarchyCurrent());
+  watcher_.addPath(omarchyCurrent());watcher_.addPath(QFileInfo(omarchyShell()).path());
   connect(&watcher_,&QFileSystemWatcher::directoryChanged,&debounce_,qOverload<>(&QTimer::start));
+  connect(&watcher_,&QFileSystemWatcher::fileChanged,&debounce_,qOverload<>(&QTimer::start));
  }
 #ifdef Q_OS_LINUX
  // A colour-scheme switch through the desktop's settings reaches the portal;
@@ -128,7 +142,9 @@ void PanelTone::refresh(){
  }
  if(names.contains("hyprland")){
   const auto theme=omarchyCurrent()+"/theme/";
-  in.omarchyShell={readSmall(QDir::homePath()+"/.config/omarchy/shell.toml"),readSmall(theme+"shell.toml")};
+  // The folder's watch doesn't see a write into the file, and a replaced file loses its own watch.
+  if(QFile::exists(omarchyShell())&&!watcher_.files().contains(omarchyShell()))watcher_.addPath(omarchyShell());
+  in.omarchyShell={readSmall(omarchyShell()),readSmall(theme+"shell.toml")};
   in.omarchyColors=readSmall(theme+"colors.toml");
  }
  if(!names.contains("x-cinnamon")&&!names.contains("cinnamon")){settle(in);return;}

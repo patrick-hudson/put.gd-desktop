@@ -38,6 +38,7 @@ private slots:
   qputenv("HOME", home.path().toUtf8());
   qputenv("XDG_CURRENT_DESKTOP", "Hyprland");
   QVERIFY(!PanelTone().light());
+  QVERIFY(QDir().mkpath(home.filePath(".config/omarchy")));
   const auto current = home.filePath(".local/state/omarchy/current/");
   const auto choose = [&](const char* background, const char* bar) {
    QDir(current + "theme").removeRecursively();
@@ -46,7 +47,7 @@ private slots:
     return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
    };
    return QDir().mkpath(current + "next-theme") &&
-          write("colors.toml", QByteArray("mode = \"x\"\nbackground = \"") + background + "\"\nforeground = \"#808080\"\n") &&
+          write("colors.toml", QByteArray("mode = \"x\"\nbackground = \"") + background + "\"\nforeground = \"#404040\"\naccent = '#202020'\n") &&
           write("shell.toml", QByteArray("[menu]\nbackground = \"#808080\"\n[bar]\n# colours\nbackground       = \"") + bar + "\"\n") &&
           QDir().rename(current + "next-theme", current + "theme");
   };
@@ -59,6 +60,24 @@ private slots:
   PUTGD_TRY_VERIFY(!tone.light());
   QVERIFY(choose("#eff1f5", "background"));
   PUTGD_TRY_VERIFY(tone.light());
+  // The user's own file wins, may name a colour of the theme, and is read again when it is written to in place.
+  QFile own(home.filePath(".config/omarchy/shell.toml"));
+  const auto choice = [&](const QByteArray& bar) {
+   const bool written = own.open(QIODevice::WriteOnly) && own.write("[bar]\nbackground = " + bar + "\n") > 0;
+   own.close();
+   return written;
+  };
+  QVERIFY(choice("foreground # like the text"));
+  PUTGD_TRY_VERIFY(!tone.light());
+  QVERIFY(choice("\"#fff\""));
+  PUTGD_TRY_VERIFY(tone.light());
+  QVERIFY(choose("#eff1f5", "#101315"));
+  QVERIFY(choice("\"accent\""));
+  PUTGD_TRY_VERIFY(!tone.light());
+  QVERIFY(choice("\"background\""));
+  PUTGD_TRY_VERIFY(tone.light());
+  QVERIFY(own.remove());
+  PUTGD_TRY_VERIFY(!tone.light());
  }
 };
 
