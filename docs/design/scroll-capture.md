@@ -1048,11 +1048,12 @@ place the pointer had before it. Until the pointer has been seen at its rest, th
 reported on the watch is therefore only noted. A report more than four logical pixels from it
 is the user ([#2826](https://github.com/putgd/put.gd-desktop/issues/2826)).
 
-A mouse on its way to the button's pause sign pauses auto-scroll before it can click. After
-a pause by the mouse the button therefore keeps its pause sign for one second, and for as
-long as a pointer that has reached it by then stays on it. A click on that sign leaves
-auto-scroll off, and the button becomes the start button. It does so too when the pointer
-leaves it, or when the bar shows anything other than this pause
+A mouse on its way to the pause sign on the **Auto-scroll** button pauses auto-scroll before
+it can click. After a pause by the mouse the button therefore keeps its pause sign for one
+second, and for as long as a pointer that has reached it by then stays on it. A click on
+that sign leaves auto-scroll off, and the button becomes the start button. The kept sign
+also ends when the pointer leaves the button, when auto-scroll starts again, or when the bar
+shows another state or another reason for the pause
 ([#2937](https://github.com/putgd/put.gd-desktop/issues/2937)).
 
 On Hyprland the helper also asks the compositor for the cursor position while
