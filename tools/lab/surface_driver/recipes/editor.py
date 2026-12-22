@@ -1462,8 +1462,8 @@ def style_image(ctx):
     """The switch, look and padding are the backdrop the saved picture has, and the field goes on showing the look."""
     paper = (0xef, 0xee, 0xe9)
     def field():
-        node = ctx.wait(lambda: next((n for n in ctx.accessible({'owned': True, 'name': 'Style look', 'visible': True, 'showing': True})
-                                      if n.get('role') == 'combo box'), None), 'the look field is on the screen')
+        node = ctx.wait(lambda: next((n for n in ctx.accessible({'owned': True, 'objectName': 'editorStyleLook', 'visible': True, 'showing': True})
+                                      if n.get('role') == 'combo box'), None), 'the look field is on the screen')   # its name is its value
         x, y, w, h = node['rect']
         ctx.shell('sleep .3')
         # The words only: the frame changes with the focus.
