@@ -420,7 +420,21 @@ void CredentialStore::erase(const QString& profile, const QJsonObject& reference
         reply({});
         return;
     }
-    const auto name = reference["reference"].toString();
+    eraseKeychain(key, reference["reference"].toString(), std::move(reply));
+}
+void CredentialStore::eraseEntry(const QString& profile, const QJsonObject& reference, std::function<void(Error)> reply) {
+    const auto key = cacheKey(profile, reference);
+    if (!key.startsWith("keychain:")) {
+        reply({"credential_setup_required", putgd::strings::core::credential_store::no_keychain_credentials_are_saved(), {}});
+        return;
+    }
+    {
+        QMutexLocker lock(&mutex_);
+        ++pendingErases_[key];
+    }
+    eraseKeychain(key, reference["reference"].toString(), std::move(reply));
+}
+void CredentialStore::eraseKeychain(const QString& key, const QString& name, std::function<void(Error)> reply) {
     enqueueKeychain(key, [this, key, name, reply = std::move(reply)](std::function<void()> done) mutable {
         // REFUSED: the keychain's own error. HIDDEN: it is locked, so the entry is still there.
         auto ended = [this, key, reply = std::move(reply), done = std::move(done)](Error refused, bool hidden) {

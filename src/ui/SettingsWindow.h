@@ -284,6 +284,11 @@ private:
  bool removalWaitsForKeychain(const QJsonObject& job);
  // `message`, and that the login may still be in the keychain when the sign-out didn't finish.
  static QString withLoginLeft(const QString& message,bool inKeychain,const QJsonObject& job);
+ // For the other services (#3090): delete the login put.gd saved, then remove. It stays while something else uses it.
+ bool loginToForget(const QString& profileId)const;
+ bool loginShared(const QString& profileId)const;
+ void forgetLoginBeforeRemoving(const QString& profileId);
+ QString loginForgetting_,loginRemoving_;
  // Said when the removal is saved: an accepted save clears what the feedback lines said before.
  void sayOnceRemoved(const QString& profileId,const QString& message);
  void davSignInEvent(const QString& setupId,const QUrl& url);void openDavBrowser();void cancelDavSignIn();

@@ -49,10 +49,14 @@ public:
     // Removes what save stored: the cached values at once, and the secret-store entry
     // of a keychain reference. An entry that is not there is not an error.
     virtual void erase(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);
+    // For a destination that is being removed (#3090): only the secret-store entry goes. Values already loaded
+    // stay until put.gd quits, so uploads that still run or wait with them finish.
+    virtual void eraseEntry(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);
 protected:
     // What an unlock read, kept as unlock() keeps it: for a stand-in keychain in tests.
     void rememberRead(const QString& profileId, const QJsonObject& reference, Credentials value) { remember(cacheKey(profileId, reference), std::move(value)); }
 private:
+    void eraseKeychain(const QString& key, const QString& name, std::function<void(Error)>);
     static QString cacheKey(const QString&, const QJsonObject&);
     void enqueueKeychain(const QString& key, std::function<void(std::function<void()>)> work);
     void startNextKeychain(const QString& key);
