@@ -5,10 +5,10 @@ import re
 import time
 
 from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, check_now, install_file, installed, letters, manager, packaged, ready_to_use, refresh, start,
-                                     with_companion)
-from tools.lab.map_suite.checks.packages import lost_row, repository_upgrade
-from tools.lab.map_suite.guest import guest_check
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, check_now, in_repository, install_file, installed, letters, manager, packaged,
+                                     ready_to_use, refresh, start, with_companion)
+from tools.lab.map_suite.checks.packages import lost_choice, lost_row, remove, repository_upgrade
+from tools.lab.map_suite.guest import LAB_PASSWORD, guest_check
 
 
 def offered(g):
@@ -32,15 +32,16 @@ def other_signature(g):
         g.root('cd /etc/pki/rpm-gpg && cat RPM-GPG-KEY-putgd-%s > RPM-GPG-KEY-putgd-%s' % (other, g.channel))
 
 
-@guest_check('update.apt-dnf', packages=NATIVE, timeout=1200, red=other_signature)
+@guest_check('update.apt-dnf', packages=NATIVE, timeout=1200, red=(other_signature, remove))
 def apt_dnf(g):
     old = g.earlier(g.channel)
     install_file(g, old)
+    g.break_here(remove)        # as if installing had done nothing
     g.expect(installed(g) == packaged(old), 'the package manager has %s, not %s' % (installed(g), packaged(old)))
     shipped = g.ssh('sha256sum < ' + REPOSITORY[g.package])
     g.expect(shipped == g.ssh('sha256sum < /usr/share/putgd/repo/putgd-%s.%s' % (g.channel, {'deb': 'sources', 'rpm': 'repo'}[g.package])),
              'the package installed another repository file than its own')
-    g.break_here()
+    g.break_here(other_signature)
     offer = refresh(g)
     if offer != packaged(g.tag) and not g.broken:
         g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
@@ -54,7 +55,7 @@ def apt_dnf(g):
     return 'The signed repository upgraded %s to %s without a question, and its file stayed as it was.' % (old[1:], g.version)
 
 
-@guest_check('update.keeps-data', packages=NATIVE, timeout=1800, red=lost_row)
+@guest_check('update.keeps-data', packages=NATIVE, timeout=1800, red=(lost_row, lost_choice))
 def keeps_data(g):
     sentence = repository_upgrade(g, g.earlier(g.channel))
     link = next(row for row in g.ask('state')['history'] if row['link'])
@@ -178,14 +179,15 @@ def repo_channel(g):
     g.expect(started['build']['channel'] == other, 'after the switch to %s, %s is installed' % (other, started['build']['version']))
     now = g.ask('call', method='update.check')
     g.expect(now['channel'] == other and now['channelSource'] == 'repository', 'Settings follows %s after the switch' % now['channel'])
-    g.expect(now['result']['updateAvailable'] is False, 'the switch did not install the newest %s build' % other)
+    newest = refresh(g) and in_repository(g)
+    g.expect(installed(g) == newest and now['result']['updateAvailable'] is False, 'the switch did not install the newest %s build, %s' % (other, newest))
     commands = copied_commands(g, 'commands-back')
     g.ask('quit')
     back = follow(g, commands)
     g.expect('conffile' not in back.lower(), 'the way back asked about a changed configuration file')
     g.expect(installed(g) == packaged(g.tag), 'after the way back the package manager has %s' % installed(g))
     g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == before, 'the way back left another repository file')
-    g.keep('channels', dict(there=there.splitlines()[-25:], back=back.splitlines()[-25:], other=now))
+    g.keep('channels', dict(there=there.splitlines()[-25:], back=back.splitlines()[-25:], other=now, newest=newest))
     return "The commands copied from Settings moved the package to %s %s and back, without a question." % (other, started['build']['version'])
 
 
@@ -232,6 +234,11 @@ def with_update_manager(g):
     g.keep('shown', shown)
     g.expect('put.gd' in shown, "the desktop's updater does not list put.gd")
     g.ask('press_in', program='update-manager', name='Install Now')
+    time.sleep(8)
+    if installed(g) != packaged(g.tag) and 'Authentication' in g.read('password'):
+        for letter in LAB_PASSWORD:
+            g.key({'-': 'minus'}.get(letter, letter))
+        g.key('ret')
     end = time.monotonic() + 300
     while installed(g) != packaged(g.tag) and time.monotonic() < end:
         time.sleep(3)

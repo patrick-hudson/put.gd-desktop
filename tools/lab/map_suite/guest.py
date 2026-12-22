@@ -71,7 +71,8 @@ def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=N
     `interactions` are the app actions (ids of the map's model.json) that a pass shows as well. The map adds none by itself.
 
     red(g) breaks the real thing where the check calls g.break_here(); it touches neither what the check
-    looks at nor what it expects. needs(tag) says why this build can not be checked, or None.
+    looks at nor what it expects. Where a check says several things, `red` has one break for each: the check runs once
+    with every one, and must fail every time. needs(tag) says why this build can not be checked, or None.
     """
     def register(function):
         if name in CHECKS:
@@ -89,8 +90,8 @@ def channel(tag):
 LOG_OUT = {     # what runs while somebody is signed in, the desktop's own log-out, and the login screen's service
     'gnome': ('gnome-shell', 'gnome-session-quit --logout --no-prompt --force',
               'systemctl restart gdm.service 2>/dev/null || systemctl restart gdm3.service'),
-    'kde': ('kwin_wayland', 'busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout', 'systemctl restart sddm.service'),
-    'cinnamon': ('cinnamon', 'cinnamon-session-quit --logout --no-prompt --force', 'systemctl restart lightdm.service'),
+    'kde-wayland': ('kwin_wayland', 'busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout', 'systemctl restart sddm.service'),
+    'cinnamon': ('cinnamon', 'DISPLAY=:0 cinnamon-session-quit --logout --no-prompt --force', 'systemctl restart lightdm.service'),
 }
 
 
@@ -385,8 +386,9 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
     def blocked(self, reason):
         raise CouldntRun(reason)
 
-    def break_here(self):
-        if self.red:
+    def break_here(self, *mine):
+        """The place where the check is broken. A check with several breaks names at each place the ones that belong there."""
+        if self.red and (not mine or self.red in mine):
             self.red(self)
             self.broken = True
 
@@ -467,7 +469,7 @@ def clean(g):
               if g.package_manager == 'apt' else
               'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
     if g.package_manager == 'apt' and g.desktop.endswith('wayland'):     # to read the clipboard as another program does
-        g.ssh('command -v wl-paste >/dev/null || sudo -n apt-get install -y wl-clipboard', 300)
+        g.ssh('command -v wl-paste >/dev/null || { sudo -n apt-get update; sudo -n apt-get install -y wl-clipboard; }', 300, check=False)
     if g.package_manager == 'nix':
         # Its image takes a typed key only until it starts again.
         from tools.lab.map_suite.nixos import other_system
@@ -476,7 +478,7 @@ def clean(g):
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
     if g.package_manager == 'dnf':      # GNOME Software asks about other repositories once, and closes itself after the answer
-        g.root('! command -v fedora-third-party >/dev/null || fedora-third-party disable')
+        g.root('! command -v fedora-third-party >/dev/null || fedora-third-party disable', check=False)
     if 'gnome' in g.desktop:
         g.sign_in_again()
     g.leave_overview()
@@ -499,7 +501,7 @@ def execute(plan, chosen, folder, keep=0):
         g.remember('clean')
         print('%s the guest is ready' % utc(), flush=True)
         for number, check in enumerate(chosen, 1):
-            result = attempt(g, check, plan['red'])
+            result = every_break(g, check) if plan['red'] else attempt(g, check)
             job.check()     # a run the guard ended says nothing about this check
             done.append(result)
             nightly.save(folder / 'results.json', {'results': done})
@@ -520,11 +522,20 @@ def execute(plan, chosen, folder, keep=0):
     return done
 
 
-def attempt(g, check, red):
+def every_break(g, check):
+    """The check once with each of its breaks. It failed as it should only if it noticed them all; otherwise the one it missed counts."""
+    breaks = check.red if isinstance(check.red, tuple) else (check.red,)
+    done = [attempt(g, check, red, '' if number == 1 else '-%d' % number) for number, red in enumerate(breaks, 1)]
+    missed = next((r for r in done if r['result'] != FAILED), None)
+    return dict(missed or done[0], seconds=sum(r['seconds'] for r in done), breaks=[dict(name=red.__name__, **r) for red, r in zip(breaks, done)],
+                reason=missed['reason'] if missed else '; '.join(r['reason'] for r in done))
+
+
+def attempt(g, check, red=None, number=''):
     """Run one check from the clean state; always returns a result."""
-    g.check_out = g.out / (check.name + ('-red' if red else ''))
+    g.check_out = g.out / (check.name + ('-red' + number if red else ''))
     g.check_out.mkdir()
-    g.red, g.broken, started = check.red if red else None, False, time.monotonic()
+    g.red, g.broken, started = red, False, time.monotonic()
     g.end = started + check.timeout
     try:
         if check.needs and (why := check.needs(g.tag)):

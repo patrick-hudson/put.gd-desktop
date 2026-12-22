@@ -291,13 +291,13 @@ def october(program, rows):
                 return None
         try:
             return wait(answers, 'the old put.gd answering', 60)
-        except CannotLook:      # whether that was this system or put.gd: what both say, into the run's log
+        except CannotLook:      # whether that was this system or put.gd: what both say, into the run's log, before the answer
             for command in (['journalctl', '--user', '--no-pager', '-b', '-n', '80', '-u', 'map-old-*'], ['systemctl', '--user', '--no-pager', 'status', 'map-old-*'],
                             ['ps', '-eo', 'pid,etimes,stat,wchan:20,args'], ['ls', '-laR', str(OLD_CONFIG), str(OLD_DATA), str(RUNTIME / 'putgd'), '/var/crash'],
                             ['coredumpctl', '--no-pager', 'list'], ['uptime']):
-                with contextlib.suppress(OSError):
-                    done = subprocess.run(command, capture_output=True, text=True, check=False)
-                    print('$', *command, '\n' + done.stdout[-12000:] + done.stderr[-500:], file=sys.stderr)
+                with contextlib.suppress(OSError, subprocess.SubprocessError):
+                    done = subprocess.run(command, capture_output=True, text=True, check=False, timeout=10)
+                    print('$', *command, '\n' + done.stdout[-12000:] + done.stderr[-500:])
             raise
 
     def credentials():
@@ -683,13 +683,16 @@ def kwin_witness(method, *arguments):
     sys.path.insert(0, str(WORK))
     import probe
     found = probe.kwin_windows()['windows']
-    screen = next(w['frame'] for w in found if w['desktop'])
+    screens = [w['frame'] for w in found if w['desktop']]
+    if not screens:
+        raise CannotLook('Plasma shows no desktop at the moment')
     if method == 'Windows':
-        return dict(windows=[w for w in found if not w['desktop']], monitors=[dict(rect=screen)])
+        return dict(windows=[w for w in found if not w['desktop']], monitors=[dict(rect=screen) for screen in screens])
     if method == 'Pick':
         return dict(probe.kwin_pick((int(arguments[1]), int(arguments[2]))), shell_nodes=[])
-    ours = {p['pid'] for p in processes()}      # the selector: put.gd's own surface over the whole screen, without a title
-    return next((w for w in found if w['pid'] in ours and not w['normal'] and not w['minimized'] and w['frame'] == screen), None)
+    ours = {p['pid'] for p in processes()}      # the selector: put.gd's own surface over a whole screen, which no window of it is
+    return next((w for w in found if w['pid'] in ours and w['surface_class'] == 'KWin::LayerShellV1Window' and not w['title']
+                 and w['frame'] in screens), None)
 
 
 def lab_witness(method, *arguments):
