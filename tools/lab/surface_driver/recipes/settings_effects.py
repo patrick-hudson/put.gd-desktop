@@ -821,9 +821,13 @@ else:
 @recipe('settings.theme', timeout=300, red=no_effect)
 def appearance(ctx):
     """Light and Dark colour the open window, and Match the desktop follows the desktop when that changes."""
+    themes(ctx)
+
+
+def themes(ctx, fixture='settings'):
     if ctx.profile.get('compositor', {}).get('kind') != 'kwin-script':
         ctx.blocked('this check changes the colours of a KDE desktop')
-    opened(ctx, 0)
+    opened(ctx, 0, fixture=fixture)
     scope = ctx._fixture_manager.scope
     scope.initialize()
     spare = scope.root + '/kdeglobals'

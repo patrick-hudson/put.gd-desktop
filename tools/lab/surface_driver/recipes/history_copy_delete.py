@@ -92,7 +92,8 @@ def _technical_details(ctx):
     ctx.click('text:Copy technical details', window=title)
     ctx.frame('technical-details', window=title)
     copied = json.loads(ctx.wait(lambda: (t if (t := settings.clipboard_text(ctx)).lstrip().startswith('{') else None), 'the technical details are copied'))
-    ctx.keys('Esc')
+    ctx.click('text:Close window', window=title)
+    ctx.wait(lambda: not ctx.windows({'name': title, 'showing': True}), 'the technical details close')
     return [target['historyId'] for target in copied['targets']]
 
 

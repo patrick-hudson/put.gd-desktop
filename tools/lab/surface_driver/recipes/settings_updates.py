@@ -5,7 +5,7 @@ import json
 import shlex
 
 from tools.lab.surface_driver.api import recipe
-from . import history, settings
+from . import history, settings, settings_effects
 from .breaks import other_clipboard, write_clipboard
 
 NEEDS = ('settings-update-feed',)
@@ -49,19 +49,17 @@ def _finds(ctx, feed, asked):
     _offered(ctx)
 
 
-@recipe('settings.theme', 'settings.update-status', needs=NEEDS, checks=('settings.theme-updates',), timeout=300, red=feed_gone)
+def _neither(ctx):
+    """Red run: the theme goes back, and the server has no newest version."""
+    feed_gone(ctx)
+    settings_effects.no_effect(ctx)
+
+
+@recipe('settings.theme', 'settings.update-status', needs=NEEDS, checks=('settings.theme-updates',), timeout=420, red=_neither)
 def theme_and_updates(ctx):
-    """Each theme repaints the open window, and Check now asks for the newest version and shows the answer."""
-    settings.opened(ctx, 0, fixture='settings-update-feed')
+    """Each theme colours the open window, Match the desktop follows the desktop, and Check now asks for the newest version and shows the answer."""
     feed = _feed(ctx)
-    for theme in ('light', 'dark', 'system'):
-        settings.live_click(ctx, 'schemeCard_' + theme)
-        settings.saved(ctx, 'preferences.appearance.theme', theme, 0)
-        look = ctx.wait(lambda: (a if (a := settings.state(ctx)['appearance'])['theme'] == theme else None), theme + ' shows at once')
-        if theme != 'system':
-            ctx.expect(look['scheme'] == theme, 'the window is ' + theme)
-        ctx.frame(theme, window='settings')
-    ctx.break_here()
+    settings_effects.themes(ctx, 'settings-update-feed')
     asked = len(feed.ledger())
     settings.live_click(ctx, 'checkForUpdatesNow')
     _finds(ctx, feed, asked)
