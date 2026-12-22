@@ -593,6 +593,31 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   against the way the page was scrolling is carried on to the next placed frames that move
   the same way, up to 8 after each frame it finds, while fewer than half of the pinned
   parts it can follow are found back in place (the bar's opening eases out).
+- A frame whose top or bottom may still be drawn waits for the next one (`half_drawn`,
+  #3037). After a fast drag of the scrollbar, Firefox shows the page at its new place with
+  the upper or the lower part still in the page's background colour, and draws the rest 25
+  to 80 ms later. The part that is drawn can be too small to be found at the right place,
+  and at the right place the blank would be painted. So while a person scrolls, a frame
+  waits when at least 64 rows (`halfDrawnRows`) at its top or bottom, not counting a header
+  or footer that stays, are one colour from side to side, and the last placed frame doesn't
+  show that blank part beside the same rows. The check comes before the tracker does
+  anything else with the frame. It keeps the pixels and writes nothing. What comes next
+  decides:
+  - The next frame shows the same rows elsewhere, with at least 64 blank rows beside them,
+    or 32 if the view ends there: the page is blank there. The waiting frame is placed
+    first, because the next one may match nothing else.
+  - The next frame is the same, or has nothing drawn except a header or footer that stays:
+    the frame goes on waiting.
+  - Any other next frame: the waiting frame is dropped, and counts as one in which the page
+    may have moved. A blank part that was on the screen for a single frame, and of which
+    the next frame shows less than that, is therefore missing from the image.
+  - No other frame comes for 100 ms (`halfDrawnMs`), or the capture ends: it is placed as
+    it is. A page that Firefox leaves half drawn for longer still gets the blank rows.
+
+  Nothing waits longer than 100 ms in a row, and a blank part that waited that long doesn't
+  wait again. Frames without a time and frames while auto-scroll turns the wheel never wait.
+  Not covered: a frame in which only part of the width is still blank, and one next to a
+  side bar that is already drawn.
 - A frame it cannot place is skipped and nothing of it is written. After at least two in a
   row, and 60 ms since the last frame it placed or took as still, it is lost (the bar says
   **Scroll back a little**): the second skipped frame at 30 frames a second, the fourth at 60,
