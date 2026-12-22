@@ -879,8 +879,10 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     after 100 ms without a frame. On a slow desktop the page can still be moving then,
     and an image lost two rows that way
     ([#3071](https://github.com/putgd/put.gd-desktop/issues/3071)).
-  - A shorter accepted match doesn't rule the step out. Rows that look alike let wrong
-    shorter steps be accepted too. Where the shorter step is the right one, a longer
+  - A shorter accepted match rules the step out only if it differs from the reference in
+    less than 80% of its rows (`kLookAlikeRows`). Rows that look alike let wrong shorter
+    steps be accepted too, but those differ in nearly every row. This is a second guard,
+    and no test or recording needs it: where the shorter step is the right one, a longer
     one that matches everything repeats the page, and the check for repeats refuses it.
     Any other step that agrees in at least 90% of the overlap still rules it out.
 
