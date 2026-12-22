@@ -249,9 +249,6 @@ void CredentialStore::save(const QString& profile, const QJsonObject& reference,
         const auto bytes = encode(value);
         write(name, bytes, key, erasedBefore, std::nullopt, true,
               [this, key, value = std::move(value), erasedBefore, reply = std::move(reply), done = std::move(done)](Error error) mutable {
-                  // KWallet answers that it stored the login although it stayed locked and kept nothing (#3123).
-                  if (!error && loginKeyringLocked())
-                      error = {"credential_access_denied", putgd::strings::core::credential_store::couldnt_access_the_system_keychain(), {{"locked", true}}};
                   if (error) {
                       reply(error);
                       done();
@@ -373,6 +370,11 @@ void CredentialStore::write(const QString& name, const QByteArray& bytes, const 
     job->setKey(name);
     job->setBinaryData(bytes);
     connect(job, &QKeychain::Job::finished, this, [this, name, bytes, key, erasedBefore, expectedGeneration, again, reply](QKeychain::Job* base) {
+        // KWallet answers that it stored the login although it stayed locked and kept nothing (#3123).
+        if (!base->error() && loginKeyringLocked()) {
+            reply({"credential_access_denied", putgd::strings::core::credential_store::couldnt_access_the_system_keychain(), {{"locked", true}}});
+            return;
+        }
         // A denied store is the user's answer: never asked again.
         if (!again || base->error() != QKeychain::OtherError) {
             reply(storeError(base));

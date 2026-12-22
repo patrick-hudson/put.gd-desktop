@@ -267,6 +267,15 @@ private slots:
         done = false;
         store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, ended);
         PUTGD_TRY_VERIFY(done);
+        // The same for a login that is loaded and renewed: the one that was kept stays in use.
+        service.locked = true;
+        done = false;
+        store.updateIfGeneration("profile", reference, store.cached("profile", reference)->generation, {"synthetic-key", "renewed", {}},
+                                 [&](Error result, quint64) { ended(result); });
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("credential_access_denied"));
+        QCOMPARE(store.cached("profile", reference)->secretKey, QString("synthetic-secret"));
+        service.locked = false;
         store.forget("profile", reference);
         QCOMPARE(store.notLoaded("profile", reference), locked);
         service.items.clear();
