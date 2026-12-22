@@ -3,7 +3,7 @@ import re
 import shlex
 import time
 
-from tools.lab import lab
+from tools.lab import lab, nightly_nix
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.guest import Failed
 
@@ -31,7 +31,7 @@ def manager(g, script, what, timeout=600):
 
 def program(g):
     """What the menu entry of an installed put.gd runs; an AppImage is started by its own file."""
-    return g.home + IMAGE if g.package == 'appimage' else '/usr/bin/putgd'
+    return {'appimage': g.home + IMAGE, 'nix': g.home + '/.nix-profile/bin/putgd'}.get(g.package, '/usr/bin/putgd')
 
 
 def checksums(g, tag=None):
@@ -52,6 +52,9 @@ def start(g, **more):
 
 def install_file(g, tag=None):
     """Install a release's own file, as the README says."""
+    if g.package == 'nix':
+        output = nightly_nix.published_path(tag or g.tag, time.monotonic() + 600, stable=True)
+        return output[1], nightly_nix.install(g.run, output, g.commit(tag))
     package = g.artifact(tag)
     g.put(package, package.name)
     if g.package == 'appimage':
@@ -153,7 +156,8 @@ def about(g):
     g.ask('close_window', title='put.gd')
     time.sleep(1)
     g.frame('about')
-    g.expect(any(g.version.partition('-')[0] in text for text in shown), 'About does not show version ' + g.version)
+    wanted = 'Nix build · ' + g.commit()[:12] if g.package == 'nix' else g.version.partition('-')[0]
+    g.expect(any(wanted in text for text in shown), 'About does not show ' + wanted)
     return shown
 
 

@@ -6,7 +6,7 @@ import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab import lab
-from tools.lab.map_suite import guest
+from tools.lab.map_suite import guest, login
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED
 
 TAG = 'v26.1221.9027'
@@ -79,3 +79,31 @@ def test_every_check_is_one_of_the_map_and_can_be_broken():
     keys = {row['key'] for row in json.loads((guest.ROOT / 'tools/lab/surface_map/release/checks.json').read_text())['checks']}
     assert found and all(c.red for c in found)
     assert {c.name for c in found} <= keys
+
+
+def test_a_key_typed_on_the_nixos_console_arrives_as_it_is(monkeypatch, tmp_path):
+    typed = []
+
+    class Console:
+        def __init__(self, *_, **__):
+            self.held = set()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def execute(self, _, arguments):
+            for event in arguments['events']:
+                key, down = event['data']['key']['data'], event['data']['down']
+                (self.held.add if down else self.held.discard)(key)
+                if down and key != 'shift' and 'ctrl' not in self.held:
+                    typed.append(({v: k for k, v in login.SHIFTED.items()}.get(key) or key.upper()) if 'shift' in self.held
+                                 else {v: k for k, v in login.PLAIN.items()}.get(key, key))
+    monkeypatch.setattr(login.lab, 'QMP', Console)
+    monkeypatch.setattr(login.time, 'sleep', lambda _: None)
+    login.on_console(tmp_path, 'ssh-ed25519 AAAAC3Nz+a/B')
+    lines = ''.join(typed).split('\n')
+    assert lines[0] == 'lab'
+    assert lines[2] == "printf '\\nssh-ed25519 AAAAC3Nz+a/B\\n' | sudo tee -a /etc/ssh/authorized_keys.d/lab; exit"
