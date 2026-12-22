@@ -1680,7 +1680,7 @@ private slots:
  void aStrayCapitalInASecretsName_data() {
   QTest::addColumn<QString>("name");QTest::addColumn<bool>("secret");
   for(const auto* name:{"wifi_pasSword","wifi_password","DB_PASsWORD","PaSsword","clientSeCret","client_seCret","api_kEy","aPi_key","authToKen","API_T0KEN","db_passw0rd","pa55word","apiKey","clientSecret","dbPassword","DBPassword","wifiPasSwordOld","AP1_KEY","APl_KEY","ap1_key","Ap1Key","apl-key","PR1VATE_KEY","W1FI_KEY","NETW0RK_KEY","MA5TER_KEY","credent1als","api_ key","api _key","pr1vate_ key"})QTest::newRow(name)<<QString(name)<<true;
-  for(const auto* name:{"password_lenGth","passwordLength","T0KEN_TTL","t0ken_count","b0ken","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld","PUBL1C_KEY","PUBLlC_KEY","public_ key","public _key","key5","sort_ key","apple_key","MAP1_KEY","APl_KEY_FlLE","api key_count"})QTest::newRow(name)<<QString(name)<<false;
+  for(const auto* name:{"password_lenGth","passwordLength","T0KEN_TTL","t0ken_count","b0ken","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld","PUBL1C_KEY","PUBLlC_KEY","public_ key","public _key","key5","sort_ key","apple_key","MAP1_KEY","APl_KEY_FlLE","AP1_KEY_TT1","AP1_KEY_PREF1X","AP1_KEY_EXP1RY","APl_KEY_VERSlON","api key_count"})QTest::newRow(name)<<QString(name)<<false;
  }
  void aStrayCapitalInASecretsName() {
   QFETCH(QString,name);QFETCH(bool,secret);
@@ -1688,6 +1688,26 @@ private slots:
   const auto result=found(candidates,QStringList{"key"});
   QCOMPARE(!result.isEmpty(),secret);
   if(secret)QVERIFY2(result.first().contains("hK7mQ2xR9v"),qPrintable(result.first()));
+ }
+ // #2991: a secret's name read in two at its underscore, a split's gap (3 px) or a word space (8 px) apart.
+ void aSecretsNameReadInTwo_data() {
+  QTest::addColumn<QString>("left");QTest::addColumn<QString>("right");QTest::addColumn<int>("gap");QTest::addColumn<bool>("secret");
+  for(const auto& [left,right]:{std::pair{"api_","key="},{"api","_key="},{"ap1_","key="},{"pr1vate_","key:"},{"+api_","key="},{"“api_","key="}})QTest::addRow("%s %s",left,right)<<QString(left)<<QString(right)<<3<<true;
+  for(const auto& [left,right]:{std::pair{"public_","key="},{"sort_","key="},{"api","key_count="}})QTest::addRow("%s %s",left,right)<<QString(left)<<QString(right)<<3<<false;
+  for(const auto& [left,right]:{std::pair{"private","_key="},{"account","\"_key\":"},{"-api","+_key="}})QTest::addRow("%s and %s",left,right)<<QString(left)<<QString(right)<<8<<false;
+  QTest::newRow("a diff's next line")<<"api_"<<"+key="<<3<<false;
+ }
+ void aSecretsNameReadInTwo() {
+  QFETCH(QString,left);QFETCH(QString,right);QFETCH(int,gap);QFETCH(bool,secret);
+  const auto value=right+"hK7mQ2xR9v";
+  const auto row=[&](QPoint at){return QList<RecognizedWord>{{left,QRect(100,0,int(left.size())*8,20),90,0},{value,QRect(at,QSize(int(value.size())*8,20)),90,0}};};
+  const QPoint beside(100+int(left.size())*8+gap,0);
+  QCOMPARE(found(row(beside),QStringList{"key"}).join(' ').contains("hK7mQ2xR9v"),secret);
+  // On another row, read as the same line beside the taller text of another window, it is a name of its own.
+  for(const QPoint at:{QPoint(0,14),beside+QPoint(0,14)}){
+   auto rows=row(at);rows.append({"Draft",QRect(600,0,120,40),90,0});
+   QVERIFY(!found(rows,QStringList{"key"}).join(' ').contains("hK7mQ2xR9v"));
+  }
  }
  // #2955: beside the taller text of another window, two rows of a log can be read as one line. The next row's status then
  // stands between a status and its size (boxes from a Mint desktop picture).

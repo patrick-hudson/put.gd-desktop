@@ -1057,7 +1057,8 @@ bool digestLine(const QList<int>& line,const QList<QString>& plain) {
 // #2991: so are i, l and 1 for each other in such a word (APl_KEY, AP1_KEY, credentia1s).
 void repairSecretWords(QStringList& parts,qsizetype from) {
  static const QSet<QString> inside{"token","tokens","secret","secrets","password","passwords","passwd","passphrase","credential","credentials"};
- static const QSet<QString> alone{"key","keys","pass","pwd","psk","api","access","private","client","auth","public","length","timeout","file","path","type","name","user","wifi","apikey"};
+ static const QSet<QString> alone{"key","keys","pass","pwd","psk","api","access","private","client","auth","public","length","timeout","file","path","type","name","user","wifi","apikey",
+  "ttl","min","expiry","expires","expiration","dir","enabled","enable","disabled","size","prefix","version","field","policy","required","hint","lifetime","endpoint","url","uri","algorithm","provider","label"};
  // Before KEY (API_KEY, PRIVATE_KEY, WIFI_KEY); "app" and the rest have no letter that is misread.
  static const QSet<QString> beforeKey{"signing","encryption","master","account","shared","preshared","network","wireless","security"};
  const auto shape=[](QString word){return word.replace('0','o').replace('1','l').replace('i','l').replace('5','s');};
@@ -1333,12 +1334,14 @@ QList<QList<int>> structuralMatches(const Segment& segment,const QList<QString>&
   const auto m=assignment.match(segment.text.mid(segment.starts.at(p),pieceEnd(p)-segment.starts.at(p)));
   if(!m.hasMatch())continue;
   auto name=m.captured(1);
-  // #2991: a name read in two at its underscore ("api_ key=…", "api _key=…"): both halves name it.
-  if(p>0&&!secretName(name)){
-   static const QRegularExpression half(QStringLiteral("^(?:[+-]|\\{\\+|\\[-)?[\"'`]?([A-Za-z][A-Za-z0-9_.-]{0,62})$"));
+  // #2991: a name read in two at its underscore ("api_ key=…", "api _key=…"): both halves name it. The gap is a split's
+  // (0.12 of the line's height), not a space's (0.3 and more): "private _key=…" is two words.
+  const bool quoted=m.capturedStart(1)!=0;
+  if(p>0&&!quoted&&(name.startsWith('_')||segment.text.at(pieceEnd(p-1)-1)=='_')){
+   static const QRegularExpression half(QStringLiteral("^(?:[+-]|\\{\\+|\\[-)?[\"'`“‘]?([A-Za-z][A-Za-z0-9_.-]{0,62})$"));
    const auto before=half.match(segment.text.mid(segment.starts.at(p-1),pieceEnd(p-1)-segment.starts.at(p-1)));
-   const auto& left=candidates.at(segment.words.at(p-1)).rect;const auto& right=candidates.at(segment.words.at(p)).rect;
-   if(before.hasMatch()&&(before.captured(1).endsWith('_')||name.startsWith('_'))&&right.left()-left.right()<=qMax(left.height(),right.height()))name=before.captured(1)+name;
+   const auto& left=candidates.at(segment.words.at(p-1)).rect;const auto& right=candidates.at(segment.words.at(p)).rect;const int height=qMax(left.height(),right.height());
+   if(before.hasMatch()&&right.left()-(left.right()+1)<=0.2*height&&2*std::abs(left.center().y()-right.center().y())<=height)name=before.captured(1)+name;
   }
   if(!secretName(name))continue;
   // The value in the same piece: that piece and what recognition split off it.
