@@ -270,7 +270,7 @@ def programs(tag, asset, package):
     if lent:   # the app itself never sees these
         for name in list(shims):
             shims[name] = shims[name].replace('#!/bin/sh\n', '#!/bin/sh\nunset %s\n' % ' '.join(lent), 1)
-        shims['python3'] = '#!/bin/bash\n%sexec -a python3 %s "$@"\n' % (''.join(
+        shims['python3'] = '#!/usr/bin/env bash\n%sexec -a python3 %s "$@"\n' % (''.join(
             'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items()), PYTHON)
     if not shutil.which('gnome-keyring-daemon') and shutil.which('dnf'):   # the synthetic destinations' own Secret Service
         root = shlex.quote(str(borrowed('keyring', ['gnome-keyring', 'gcr3-base'])))
@@ -280,7 +280,7 @@ def programs(tag, asset, package):
         shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
     try:
         path = shlex.quote('%s:%s' % (mcp_libraries(), ROOT / 'tools/mcp'))
-        python = '#!/bin/bash\nPYTHONPATH=%s exec -a python3 %s' % (path, PYTHON)
+        python = '#!/usr/bin/env bash\nPYTHONPATH=%s exec -a python3 %s' % (path, PYTHON)
         shims['putgd-mcp-python'] = python + ' "$@"\n'
         shims['putgd-mcp'] = python + ' -c "from share_mcp.server import main; main()" "$@"\n'
     except (OSError, CouldntRun, subprocess.SubprocessError) as error:
