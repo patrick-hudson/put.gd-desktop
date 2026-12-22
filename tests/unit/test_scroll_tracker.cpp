@@ -5796,7 +5796,7 @@ void testSidebars() {
 }
 
 // #3037: after a fast drag of the scrollbar Firefox shows the page with its
-// top still blank, and the whole page 25 to 80 ms later. The person scrolls,
+// top or its bottom still blank, and the whole page 25 to 80 ms later. The person scrolls,
 // so nothing says how far the page went.
 void testHalfDrawnFrames() {
   using namespace putgd::record;
@@ -5812,8 +5812,8 @@ void testHalfDrawnFrames() {
     std::atomic<bool> stop{false}, discard{false};
     int64_t nowMs() override { return time; }
     void sleepMs(int ms) override { time += ms; }
-    bool scroll(int) override { return false; }
-    bool movePointer(int, int) override { return false; }
+    bool scroll(int) override { return true; }
+    bool movePointer(int, int) override { return true; }
     std::optional<RunFrame> nextFrame(int ms) override {
       const int64_t until = time + ms;
       const bool comes = next < shown.size() && shown[next].at <= until;
@@ -5831,9 +5831,10 @@ void testHalfDrawnFrames() {
   };
   constexpr int H = 600;
   Buf page = makePage(800, 3000);
+  // The page at y, with so many rows at the top still blank (less than 0: at the bottom).
   const auto at = [&](int y, int blank = 0) {
     Buf f = cropFrame(page, y, H);
-    fillRect(f, 0, 0, f.w, blank, 255, 255, 255);
+    fillRect(f, 0, blank < 0 ? H + blank : 0, f.w, blank < 0 ? H : blank, 255, 255, 255);
     return f;
   };
   // Whether the image is the page from the highest place shown to the lowest,
@@ -5842,16 +5843,21 @@ void testHalfDrawnFrames() {
     bool exact = false;
     int held = 0;
     long long rows = 0;
+    SessionEnd end = SessionEnd::Finished;
+    long long byUser = 0, byPutgd = 0;
   };
-  const auto capture = [&](std::vector<Shown> shown, int first, int highest, int lowest, int64_t doneAt) {
+  SessionOptions opts;
+  const auto capture = [&](std::vector<Shown> shown, int first, int highest, int lowest, int64_t doneAt, int64_t autoAt = -1) {
     Desktop desktop;
     desktop.shown = std::move(shown);
     desktop.doneAt = doneAt;
     Outcome out;
-    SessionOptions opts;
     opts.onFrame = [&](const TrackResult& r, const TrackerHint&, int64_t) { out.held += r.reason == SkipReason::HalfDrawn; };
+    if (autoAt >= 0) opts.request = [&] { const bool on = desktop.time >= autoAt; return std::pair<unsigned, bool>(on, on); };
     ScrollSession session(desktop, desktop, desktop, desktop, opts);
-    session.run(desktop.stop, desktop.discard);
+    out.end = session.run(desktop.stop, desktop.discard);
+    out.byUser = session.stats().movedByUser;
+    out.byPutgd = session.stats().movedByPutgd;
     const long long top = desktop.canvas.top(), bottom = desktop.canvas.bottom();
     out.rows = bottom - top;
     if (top != highest - first || bottom != lowest + H - first) return out;
@@ -5879,10 +5885,38 @@ void testHalfDrawnFrames() {
     }
     o = capture(shown, 1000, 1000, 1360, 1000);
     check("nor one below a header", o.held == 1 && o.rows == 960);
+    for (const int blank : {-80, -300}) {
+      shown = {{0, at(1000)}, {500, at(1120, blank)}, {545, at(1120)}};
+      o = capture(shown, 1000, 1000, 1120, 1000);
+      check("nor one with its bottom blank", o.exact && o.held == 1);
+      shown = {{0, at(1000)}, {500, at(740, blank)}, {545, at(740)}};
+      o = capture(shown, 1000, 740, 1000, 1000);
+      check("nor above the last place", o.exact && o.held == 1);
+    }
+    // With a view between them in which nothing is drawn yet.
+    shown = {{0, at(1000)}, {500, at(740, 300)}, {525, at(740, H)}, {550, at(740)}};
+    o = capture(shown, 1000, 740, 1000, 1000);
+    check("nor before a view without anything drawn", o.exact && o.held == 2);
     // Nor when the page went on to where nothing says how far it is.
     shown = {{0, at(1000)}, {500, at(740, 300)}, {527, at(2300)}};
     o = capture(shown, 1000, 1000, 1000, 1000);
     check("nor one the page left for good", o.exact && o.held == 1);
+  }
+  const Buf plain = page;
+  {
+    // The page has a gap as high as the part still blank, or begins with one.
+    fillRect(page, 0, 1300, page.w, 1380, 255, 255, 255);
+    check("a gap of the page is not the blank part",
+          capture({{0, at(1000)}, {500, at(880, 80)}, {545, at(880)}}, 1000, 880, 1000, 1000).exact);
+    page = plain;
+    fillRect(page, 0, 1000, page.w, 1080, 255, 255, 255);
+    check("nor is the page's own margin",
+          capture({{0, at(1000)}, {500, at(1120, 144)}, {525, at(1120, 120)}, {550, at(1120)}}, 1000, 1000, 1120, 1000).exact);
+    page = plain;
+    fillRect(page, 0, 970, page.w, 1000, 255, 255, 255);
+    const Outcome o = capture({{0, at(970)}, {500, at(1070, 90)}, {545, at(1070)}}, 970, 970, 1070, 1000);
+    check("a blank part is not the margin the last frame had there", o.exact && o.held == 1);
+    page = plain;
   }
   // The page really is blank there.
   fillRect(page, 0, 700, page.w, 1000, 255, 255, 255);
@@ -5903,6 +5937,30 @@ void testHalfDrawnFrames() {
     const Outcome o = capture(fast, 1200, 560, 1200, 2000);
     check("a blank part passed quickly loses no rows", o.exact && o.held == 1);
   }
+  {
+    // The person rests there, then drags on: that a blank part was real says nothing about the next.
+    const Outcome o = capture({{0, at(1000)}, {500, at(850)}, {1100, at(1300, 200)}, {1130, at(1300)}}, 1000, 850, 1300, 2000);
+    check("after a rest the next blank part waits too", o.exact && o.held == 2);
+    // Without a word from the caller that time went by.
+    MemoryCanvas canvas(800);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(at(1000).view(), {}, 0);
+    tracker.addFrame(at(740).view(), {}, 500);
+    tracker.addFrame(at(1000).view(), {}, 650);
+    tracker.finish();
+    check("a late next frame does not drop it", canvas.top() == -260 && tracker.takeWaited().has_value());
+  }
+  {
+    // Forgotten is a capture in which nothing moved.
+    opts.idleLimitMs = 5000;
+    Outcome o = capture({{0, at(1000)}, {4950, at(740)}}, 1000, 740, 1000, 9000);
+    check("a frame that waits is movement", o.exact && o.end == SessionEnd::Finished && o.byUser == 1);
+    opts = {};
+    // Auto-scroll starts while it waits: the movement was the person's.
+    o = capture({{0, at(1000)}, {500, at(740)}}, 1000, 740, 1000, 600, 520);
+    check("not auto-scroll's", o.byUser == 1 && o.byPutgd == 0);
+    opts = {};
+  }
   for (int step : {-12, -40, -90, 12, 40, 90}) {
     const int first = step < 0 ? 1000 : 600, last = first + 500 / std::abs(step) * step;
     std::vector<Shown> shown;
@@ -5913,6 +5971,29 @@ void testHalfDrawnFrames() {
     // are new, and the second frame shows that they move with the page.
     check("without waiting", o.held == (step == -90));
   }
+  // Whatever waits, a page that really is blank in places comes out as if no frame ever waited.
+  const auto same = [&](const char* name, const std::vector<int>& path, int ms) {
+    std::vector<Shown> shown;
+    for (const int y : path) shown.push_back({int64_t(shown.size()) * ms, at(y)});
+    const auto [low, high] = std::minmax_element(path.begin(), path.end());
+    opts.tracker.halfDrawnRows = 1 << 20;
+    const Outcome without = capture(shown, path[0], *low, *high, 3000);
+    opts = {};
+    const Outcome with = capture(shown, path[0], *low, *high, 3000);
+    check(name, without.exact && with.exact && !without.held && with.held);
+  };
+  page = plain;
+  fillRect(page, 0, 680, page.w, 1010, 255, 255, 255);
+  same("fast up into a blank part", {1240, 940, 680, 500}, 16);
+  same("fast down into one", {100, 330, 560, 760, 1000}, 16);
+  page = plain;
+  fillRect(page, 0, 400, page.w, 1000, 255, 255, 255);
+  same("up into a blank part as high as the view", {1000, 900, 800, 640, 500}, 16);
+  page = plain;
+  for (int y = 1000; y < 1600; y += 40)
+    for (int row = 0; row < 40; ++row) std::memcpy(&page.px[size_t(y + row) * size_t(page.w) * 4], &page.px[size_t(1000 + row) * size_t(page.w) * 4], size_t(page.w) * 4);
+  fillRect(page, 0, 700, page.w, 1000, 255, 255, 255);
+  same("at a steady pace over equal rows", {1270, 1180, 1090, 1000, 910}, 16);
 }
 
 void testLoss() {

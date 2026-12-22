@@ -665,7 +665,7 @@ struct ScrollTracker::Store {
 
 ScrollTracker::ScrollTracker(TrackerCanvas& canvas, TrackerOptions options)
     : canvas_(canvas), opts_(options), last_(std::make_unique<Signature>()), work_(std::make_unique<Signature>()),
-      prev_(std::make_unique<Signature>()), store_(std::make_unique<Store>()) {
+      prev_(std::make_unique<Signature>()), store_(std::make_unique<Store>()), waitingSig_(std::make_unique<Signature>()) {
   opts_.cellPx = std::clamp(opts_.cellPx, 1, 64);
   opts_.blockRows = std::clamp(opts_.blockRows, 1, 64);
   opts_.bands = std::clamp(opts_.bands, 1, 64);
@@ -6041,12 +6041,10 @@ void ScrollTracker::forgetHints() {
   hintKnown_ = true;
 }
 
-std::optional<TrackResult> ScrollTracker::expire(long long nowMs) {
-  std::optional<TrackResult> waited;
-  if (nowMs - halfDrawnSince_ >= opts_.halfDrawnMs) waited = placeWaiting(halfDrawnSince_ + opts_.halfDrawnMs);
-  if (state_ == TrackState::Lost || capped_ || skipRun_ < opts_.lostAfterSkips) return waited;
+void ScrollTracker::expire(long long nowMs) {
+  if (!waiting_.empty() && nowMs - waitingSince_ >= opts_.halfDrawnMs) placeWaiting(waitingSince_ + opts_.halfDrawnMs);
+  if (state_ == TrackState::Lost || capped_ || skipRun_ < opts_.lostAfterSkips) return;
   if (settledAt_ < 0 || nowMs - settledAt_ >= opts_.lostAfterMs) state_ = TrackState::Lost;
-  return waited;
 }
 
 bool ScrollTracker::repeatsAt(int rows) const {
@@ -6099,62 +6097,146 @@ bool ScrollTracker::skipRunLost() const {
   return frameAt_ < 0 || settledAt_ < 0 || frameAt_ - settledAt_ >= opts_.lostAfterMs;
 }
 
-bool ScrollTracker::BlankTop::has(const Signature& s, int y, int cellLo, int cellHi) const {
-  return std::all_of(s.cellRow(y) + cellLo, s.cellRow(y) + cellHi, [&](uint16_t v) { return v == cell; }) &&
-         std::all_of(s.sampleRow(y) + cellLo, s.sampleRow(y) + cellHi, [&](uint32_t v) { return v == sample; });
+namespace {
+// Rows next to a blank part by which another view's same part is known.
+constexpr int kBlankEdgeRows = 48;
+}  // namespace
+
+bool ScrollTracker::blankRow(const Signature& s, int y, const Blank& b) const {
+  return std::all_of(s.cellRow(y) + cellLo_, s.cellRow(y) + cellHi_, [&](uint16_t v) { return v == b.cell; }) &&
+         std::all_of(s.sampleRow(y) + cellLo_, s.sampleRow(y) + cellHi_, [&](uint32_t v) { return v == b.sample; });
 }
 
-// The rows of one colour from side to side (without the margins) a frame
-// begins with: from the top, or below what has not changed since the last
-// placed frame, as a header that stays while the page under it is drawn.
-ScrollTracker::BlankTop ScrollTracker::blankTop(const Signature& cur, const Signature& ref) const {
-  BlankTop top;
-  const auto same = [&](int y) {
+ScrollTracker::Blank ScrollTracker::blankAt(const Signature& cur, const Signature& ref, bool bottom) const {
+  const auto row = [&](int i) { return bottom ? height_ - 1 - i : i; };
+  const auto stays = [&](int y) {
     return std::equal(cur.cellRow(y) + cellLo_, cur.cellRow(y) + cellHi_, ref.cellRow(y) + cellLo_) &&
            std::equal(cur.sampleRow(y) + cellLo_, cur.sampleRow(y) + cellHi_, ref.sampleRow(y) + cellLo_);
   };
-  while (top.from < height_ && same(top.from)) ++top.from;
-  if (top.from == height_) return top;
-  top.cell = cur.cellRow(top.from)[cellLo_];
-  top.sample = cur.sampleRow(top.from)[cellLo_];
-  while (top.from + top.rows < height_ && top.has(cur, top.from + top.rows, cellLo_, cellHi_)) ++top.rows;
-  return top;
+  // What stays may be a header or a footer. Rows of the blank's own colour in it are the blank's.
+  int from = 0;
+  while (from < height_ && stays(row(from))) ++from;
+  if (from == height_) return {};
+  Blank b;
+  b.cell = cur.cellRow(row(from))[cellLo_];
+  b.sample = cur.sampleRow(row(from))[cellLo_];
+  int end = from;
+  while (end < height_ && blankRow(cur, row(end), b)) ++end;
+  // Too little is drawn to place the frame by.
+  if (end == from || height_ - end < kBlankEdgeRows) return {};
+  while (from > 0 && blankRow(cur, row(from - 1), b)) --from;
+  b.rows = end - from;
+  b.edge = row(end);
+  return b;
 }
 
-// Whether a frame shows the blank part of the one that waits with something
-// drawn above it: the page moved on and the blank with it, so it is the page's.
-bool ScrollTracker::showsWaiting(const FrameView& frame) const {
-  if (waiting_.empty() || !frame.data || frame.width != width_ || frame.height != height_) return false;
-  Signature cur;
-  computeSignature(frame, opts_.cellPx, bandLo_, opts_.cellTexture, opts_.bandTexture, cur);
-  const BlankTop top = blankTop(cur, *last_);
-  for (int y = top.rows >= opts_.halfDrawnRows ? top.from + top.rows : 0, run = 0; y < height_; ++y) {
-    run = blank_.has(cur, y, cellLo_, cellHi_) ? run + 1 : 0;
-    if (run >= blank_.rows) return true;
+ScrollTracker::BlankSeen ScrollTracker::blankSeen(const Signature& view, const Signature& of, const Blank& b, bool bottom) const {
+  const int away = bottom ? -1 : 1;
+  int drawn = 0;
+  for (int k = 0; k < kBlankEdgeRows; ++k)
+    drawn += int(cellHi_ - cellLo_ - std::count(of.cellRow(b.edge + away * k) + cellLo_, of.cellRow(b.edge + away * k) + cellHi_, b.cell));
+  const int allowed = drawn / 20;
+  BlankSeen seen;
+  for (int e = bottom ? kBlankEdgeRows - 1 : 0; bottom ? e < height_ : e + kBlankEdgeRows <= height_; ++e) {
+    int differ = 0;
+    for (int k = 0; k < kBlankEdgeRows && differ <= allowed; ++k) {
+      const uint16_t *a = view.cellRow(e + away * k), *c = of.cellRow(b.edge + away * k);
+      for (int x = cellLo_; x < cellHi_; ++x) differ += absDiff(a[x], c[x]) > unsigned(opts_.cellTolerance);
+    }
+    if (differ > allowed) continue;
+    seen.sameRow |= e == b.edge;
+    int y = e - away, rows = 0;
+    for (; y >= 0 && y < height_ && blankRow(view, y, b); y -= away) ++rows;
+    if (rows > seen.rows) {
+      seen.rows = rows;
+      seen.cut = y < 0 || y >= height_;
+    }
   }
-  return false;
+  return seen;
+}
+
+// After a fast drag of the scrollbar Firefox shows the page with its top or its
+// bottom still blank, for 25 to 80 ms (#3037): the rest may match at a wrong
+// place, and at the right one the blank would be painted. A page that really is
+// blank there looks the same, unless the last placed frame, or one that waited
+// long enough, shows that blank beside the same rows.
+bool ScrollTracker::looksHalfDrawn(const Signature& cur) {
+  bool looks = false;
+  for (const bool bottom : {false, true}) {
+    Blank& b = waitingBlank_[bottom] = blankAt(cur, *last_, bottom);
+    if (b.rows >= opts_.halfDrawnRows) {
+      int known = blankSeen(*last_, cur, b, bottom).rows;
+      if (waitingOffered_) known = std::max(known, blankSeen(*waitingSig_, cur, b, bottom).rows);
+      if (known < opts_.halfDrawnRows && b.rows - known >= opts_.halfDrawnRows) {
+        looks = true;
+        continue;
+      }
+    }
+    b.rows = 0;
+  }
+  return looks;
+}
+
+// Whether a frame shows the blank part of the one that waits beside the same
+// rows elsewhere: it moves with the page, so it is the page's.
+bool ScrollTracker::showsWaitingBlank(const Signature& cur) const {
+  bool shows = false;
+  for (const bool bottom : {false, true}) {
+    if (!waitingBlank_[bottom].rows) continue;
+    const BlankSeen seen = blankSeen(cur, *waitingSig_, waitingBlank_[bottom], bottom);
+    if (seen.sameRow || (seen.rows < opts_.halfDrawnRows && !seen.cut)) return false;
+    shows |= seen.rows >= opts_.halfDrawnRows;
+  }
+  return shows;
 }
 
 TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, long long atMs) {
-  // This frame may have nothing else to be placed by than the one that waits.
-  if (showsWaiting(frame)) placeWaiting(atMs);
-  const TrackResult r = place(frame, hint, atMs);
+  bool pagesBlank = false;
+  if (!waiting_.empty() && atMs - waitingSince_ >= opts_.halfDrawnMs) placeWaiting(waitingSince_ + opts_.halfDrawnMs);
+  if (!waiting_.empty() && frame.data && frame.width == width_ && frame.height == height_) {
+    Signature cur;
+    computeSignature(frame, opts_.cellPx, bandLo_, opts_.cellTexture, opts_.bandTexture, cur);
+    // A view without anything drawn says nothing about the one that waits.
+    const Blank& b = waitingBlank_[waitingBlank_[1].rows > 0];
+    int y = 0;
+    while (y < height_ && blankRow(cur, y, b)) ++y;
+    if (y == height_) {
+      TrackResult r;
+      r.reason = SkipReason::HalfDrawn;
+      r.position = lastPos_;
+      r.state = state_;
+      return r;
+    }
+    // It may have nothing else to be placed by than the one that waits.
+    pagesBlank = showsWaitingBlank(cur);
+    if (pagesBlank) placeWaiting(atMs);
+  }
+  if (!waiting_.empty()) {
+    // Dropped: the page may have moved in it too.
+    waiting_ = {};
+    ++framesSincePlaced_;
+    hintKnown_ = false;
+  }
+  const TrackResult r = place(frame, hint, atMs, !pagesBlank && !hint.known && !hint.driven && atMs >= 0);
   if (r.reason == SkipReason::HalfDrawn) {
     waiting_.resize(size_t(width_) * height_ * 4);
     for (int y = 0; y < height_; ++y) std::memcpy(&waiting_[size_t(y) * width_ * 4], frame.row(y), size_t(width_) * 4);
+    if (waitingSince_ < 0) waitingSince_ = atMs;
   } else {
-    waiting_ = {};
+    waitingSince_ = -1;
   }
   return r;
 }
 
-std::optional<TrackResult> ScrollTracker::placeWaiting(long long atMs) {
-  if (waiting_.empty()) return {};
+void ScrollTracker::placeWaiting(long long atMs) {
+  if (waiting_.empty()) return;
   const auto frame = std::exchange(waiting_, {});
-  return place({frame.data(), width_, height_, std::ptrdiff_t(width_) * 4}, {}, atMs, true);
+  waitingSince_ = -1;
+  waitingOffered_ = true;
+  waited_ = place({frame.data(), width_, height_, std::ptrdiff_t(width_) * 4}, {}, atMs, false);
 }
 
-TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long long atMs, bool waited) {
+TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long long atMs, bool mayWait) {
   TrackResult r;
   const bool hadRecovery = pendingRecovery_;
   pendingRecovery_ = false;
@@ -6228,6 +6310,17 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
   }
   newest_ = nullptr;
   computeSignature(frame, opts_.cellPx, bandLo_, opts_.cellTexture, opts_.bandTexture, *work_);
+  if (mayWait && hasFrame_ && looksHalfDrawn(*work_)) {
+    // Until it is placed the frame counts for nothing: what was known before it still is.
+    std::swap(waitingSig_, work_);
+    waitingOffered_ = false;
+    pendingRecovery_ = hadRecovery;
+    --totals_.frames;
+    r.reason = SkipReason::HalfDrawn;
+    r.position = lastPos_;
+    r.state = state_;
+    return r;
+  }
   Signature& cur = *work_;
   noteSteady(cur);
   r.texturedRows = texturedRowCount(cur);
@@ -6263,8 +6356,6 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
   }
   const Signature& ref = *last_;
   computeExcluded(cur, ref, lastPos_);
-  blank_ = blankTop(cur, ref);
-  if (blank_.rows < opts_.halfDrawnRows) halfDrawnSince_ = -1;
   const bool hinted = hintKnown_;
   const int expected = hinted ? int(hintSum_)
                               : int(std::lround(std::clamp(velocity_ * framesSincePlaced_, -double(room), double(room))));
@@ -7639,37 +7730,6 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
     }
     return skip(why);
   }
-  // After a fast drag of the scrollbar Firefox shows the page with its top
-  // still blank, for 25 to 80 ms (#3037): the rest may match at a wrong place,
-  // and at the right one the blank would be painted. Such a frame waits for
-  // the next. A page that really is blank there looks the same, so it waits
-  // halfDrawnMs at most, or until a frame shows the blank moving with the page,
-  // and not again until a frame has no blank top.
-  if (!waited && !hinted && atMs >= 0 && blank_.rows >= opts_.halfDrawnRows &&
-      (halfDrawnSince_ < 0 || atMs - halfDrawnSince_ < opts_.halfDrawnMs)) {
-    int fresh = 0;
-    for (int y = blank_.from; y < blank_.from + blank_.rows; ++y) {
-      const long long was = y + pos - lastPos_;
-      fresh += was < 0 || was >= height_ || !blank_.has(ref, int(was), cellLo_, cellHi_);
-    }
-    const long long end = pos + blank_.from + blank_.rows;
-    if (fresh >= opts_.halfDrawnRows && !waiting_.empty() && pos != waitingPos_ && end == waitingEnd_) {
-      halfDrawnSince_ = atMs - opts_.halfDrawnMs;
-    } else if (fresh >= opts_.halfDrawnRows) {
-      if (halfDrawnSince_ < 0) halfDrawnSince_ = atMs;
-      waitingPos_ = pos;
-      waitingEnd_ = end;
-      // Until it is placed the frame counts for nothing, not as a skipped one
-      // either: what was known before it still is.
-      pendingRecovery_ = hadRecovery;
-      --totals_.frames;
-      r.status = TrackStatus::Skipped;
-      r.reason = SkipReason::HalfDrawn;
-      r.position = lastPos_;
-      r.state = state_;
-      return r;
-    }
-  }
   // A short overlap may match a different copy of a table after a gap.
   // Unless the whole frame is back on known rows, require a second
   // independent placement and check their relative motion (#1847).
@@ -8782,6 +8842,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
 
 TrackTotals ScrollTracker::finish() {
   if (finished_) return totals_;
+  placeWaiting(waitingSince_);
   finished_ = true;
   totals_.top = top_;
   totals_.bottom = bottom_;
