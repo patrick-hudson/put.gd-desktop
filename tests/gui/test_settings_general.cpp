@@ -12,8 +12,25 @@
 #include <QDialog>
 #include <QKeyEvent>
 #include <QRadioButton>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QToolButton>
+namespace {
+// A value the configuration schema allows; an object gets every property it lists.
+QJsonValue schemaSample(const QJsonObject& root,QJsonObject schema){
+ if(schema.contains("$ref"))schema=root["$defs"].toObject()[schema["$ref"].toString().section('/',-1)].toObject();
+ if(schema.contains("default"))return schema["default"];
+ if(schema.contains("enum"))return schema["enum"].toArray().first();
+ if(!schema.contains("type"))return schemaSample(root,schema["anyOf"].toArray().first().toObject());
+ const auto type=schema["type"].isArray()?schema["type"].toArray().first().toString():schema["type"].toString();
+ if(type=="object"){QJsonObject all;const auto properties=schema["properties"].toObject();for(auto it=properties.begin();it!=properties.end();++it)all[it.key()]=schemaSample(root,it.value().toObject());return all;}
+ if(type=="array")return QJsonArray{schemaSample(root,schema["items"].toObject())};
+ if(type=="boolean")return true;
+ if(type=="integer")return schema["minimum"];
+ for(const auto* text:{"/sample","eng","#dc2626"})if(QRegularExpression(schema["pattern"].toString()).match(text).hasMatch())return text;
+ return {};
+}
+}
 class SettingsGui:public QObject {
  Q_OBJECT
 private slots:
@@ -422,6 +439,24 @@ private slots:
   QVERIFY(!reopened.snapshot().unhingedMode);
   QVERIFY(!reopened.document()["preferences"].toObject().contains("silverUi"));
   QVERIFY(!validateUiState({{"schemaVersion",1},{"settings",window.settings()->saveViewState()}}));
+ }
+ // #2844: Settings and the window-state check each list the settings they know. One missing from the
+ // second list kept the window from closing.
+ void theWindowStateTakesEverySettingTheConfigurationDoes(){
+  QFile file(QStringLiteral(PUTGD_SOURCE_DIR "/schemas/config.schema.json"));QVERIFY(file.open(QIODevice::ReadOnly));
+  const auto schema=QJsonDocument::fromJson(file.readAll()).object();
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"));CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);
+  auto state=window.settings()->saveViewState();QStringList refused;
+  for(const auto& section:{"limits","naming","preferences","retention"}){
+   const auto properties=schema["properties"].toObject()[section].toObject()["properties"].toObject();QVERIFY(!properties.isEmpty());
+   for(auto it=properties.begin();it!=properties.end();++it){
+    auto draft=Settings::defaults();auto values=draft[section].toObject();values[it.key()]=schemaSample(schema,it.value().toObject());draft[section]=values;
+    const auto error=Settings::validate(draft,{},{});QVERIFY2(!error,qPrintable(it.key()+": "+error.message));
+    state["draft"]=draft;
+    if(validateUiState({{"schemaVersion",1},{"settings",state}}))refused.append(QString(section)+"."+it.key());
+   }
+  }
+  QVERIFY2(refused.isEmpty(),qPrintable(refused.join(", ")));
  }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){
