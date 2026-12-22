@@ -31,6 +31,7 @@ person is needed, and why. A check that several recipes prove together lists the
 person is needed. Everything else on the page is worked out from the results and the recipes.
 """
 import argparse
+import datetime as dt
 import importlib
 import json
 from pathlib import Path
@@ -46,8 +47,9 @@ from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
 RESULTS = ('passed', 'failed', 'couldnt-run')
 PLACEMENTS = ('guest', 'physical')
 STATES = ('automated', 'script', 'recipe', 'lab', 'manual')
-FIELDS = {'key', 'interactions', 'recipe', 'desktop', 'package', 'placement', 'result', 'build', 'commit', 'at',
-          'sentence', 'issue', 'red', 'scale'}
+FIELDS = {'key': str, 'interactions': list, 'recipe': str, 'desktop': str, 'package': str, 'placement': str, 'result': str,
+          'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int}
+TIME = '%Y-%m-%dT%H:%M:%SZ'
 
 
 class ResultError(ValueError):
@@ -62,47 +64,70 @@ def is_automated(document):
     return 'checks' in document and 'release' not in document
 
 
-def problems(row, model, rules):
-    """What is wrong with one row, in words."""
-    known = {i['id'] for i in model['interactions']}
-    keyed = [r for r in rules if r['key'] == row.get('key')]
-    found = ['unknown field ' + f for f in sorted(set(row) - FIELDS)]
-    if 'key' in row and not keyed:
-        found.append('unknown check %r' % row['key'])
+def malformed(row):
+    """What is wrong with one row in itself, in words."""
+    if not isinstance(row, dict):
+        return ['is not an object']
+    found = ['unknown field %r' % f for f in sorted(set(row) - set(FIELDS))]
+    found += ['%s has the wrong type' % f for f, kind in FIELDS.items() if f in row and type(row[f]) is not kind]
+    if found:
+        return found
+    if any(type(i) is not str for i in row.get('interactions', [])):
+        return ['interactions must be names']
     if not row.get('key') and not row.get('interactions'):
         found.append('needs a key or interactions')
-    found += ['unknown interaction %r' % i for i in row.get('interactions', []) if i not in known]
-    if row.get('desktop') not in {d['id'] for d in model['desktops']} and ('desktop' in row or 'interactions' in row):
-        found.append('unknown desktop %r' % row.get('desktop'))
+    if 'interactions' in row and not row.get('desktop'):
+        found.append('needs a desktop')
     if row.get('package') not in ('deb', 'rpm', 'appimage', 'arch', 'nix') and ('package' in row or 'interactions' in row):
         found.append('unknown package %r' % row.get('package'))
     if row.get('result') not in RESULTS:
         found.append('unknown result %r' % row.get('result'))
     if row.get('placement') not in PLACEMENTS:
         found.append('placement must be guest or physical')
-    if not re.fullmatch(r'v[\d.]+(-nightly)?', str(row.get('build'))):
+    if not re.fullmatch(r'[A-Za-z0-9_.-]{1,120}', row.get('recipe', 'none')):
+        found.append('recipe must be a name')
+    if not re.fullmatch(r'v[0-9.]{1,40}(-nightly)?', row.get('build', '')):
         found.append('build must be a published tag, not %r' % row.get('build'))
-    if not re.fullmatch(r'[0-9a-f]{7,40}', str(row.get('commit'))):
+    if not re.fullmatch(r'[0-9a-f]{7,40}', row.get('commit', '')):
         found.append('commit must be a commit id')
-    if not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', str(row.get('at'))):
+    try:
+        # strptime alone also takes one-digit fields, which would sort wrongly as text.
+        exact = dt.datetime.strptime(row.get('at', ''), TIME).strftime(TIME) == row['at']
+    except ValueError:
+        exact = False
+    if not exact:
         found.append('at must be a UTC time such as 2026-12-22T09:00:00Z')
     if not row.get('sentence') and not row.get('red'):
         found.append('needs a sentence')
+    if len(row.get('sentence', '')) > 300 or not row.get('sentence', '').isprintable():
+        found.append('sentence must be one line of at most 300 characters')
     if row.get('red') and row.get('result') != 'failed':
         found.append('a red run must have failed')
-    if 'issue' in row and type(row['issue']) is not int:
+    if not 0 < row.get('issue', 1) < 10**7:
         found.append('issue must be a number')
-    if 'scale' in row and (type(row['scale']) is not int or not 100 < row['scale'] <= 400):
+    if not 100 < row.get('scale', 125) <= 400:
         found.append('scale must be a percentage above 100, such as 125')
-    private = sorted({m.group(0) for m in PRIVATE.finditer(str(row.get('sentence', '')))})
+    private = sorted({m.group(0) for m in PRIVATE.finditer(row.get('sentence', ''))})
     if private:
         found.append('private text: ' + ', '.join(private))
     return found
 
 
-def load(paths, model):
-    """Every row of the automated runs among the coverage files, oldest first."""
-    rules, rows = read('release/checks.json')['checks'], []
+def unknown(row, model, rules):
+    """The names in a well-formed row that this version of the map doesn't have, in words."""
+    known = {i['id'] for i in model['interactions']}
+    found = []
+    if 'key' in row and row['key'] not in {r['key'] for r in rules}:
+        found.append('unknown check %r' % row['key'])
+    found += ['unknown interaction %r' % i for i in row.get('interactions', []) if i not in known]
+    if 'desktop' in row and row['desktop'] not in {d['id'] for d in model['desktops']}:
+        found.append('unknown desktop %r' % row['desktop'])
+    return found
+
+
+def load(paths, model, recorded=()):
+    """Every row of the automated runs among the coverage files, and `recorded` ones already checked, oldest first."""
+    rules, rows = read('release/checks.json')['checks'], list(recorded)
     for path in map(Path, paths):
         if not path.is_file():
             raise ResultError('%s: no such file' % path)
@@ -110,7 +135,7 @@ def load(paths, model):
         if not is_automated(document):
             continue
         for number, row in enumerate(document['checks'], 1):
-            wrong = problems(row, model, rules)
+            wrong = malformed(row) or unknown(row, model, rules)
             if wrong:
                 raise ResultError('%s: result %d: %s' % (path, number, '; '.join(wrong)))
             rows.append(row)
