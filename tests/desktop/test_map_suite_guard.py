@@ -1,5 +1,6 @@
 """The map suite's machine guard: its start rules as plain numbers, and its cleanup on real processes."""
 import datetime as dt
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -7,6 +8,7 @@ import sys
 import tempfile
 import textwrap
 import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -40,7 +42,7 @@ def at(hour, minute=0):
 
 def seen(**changes):
     return dict(dict(host='k72', now=at(1), disk_free=39.0, disk_usable=True, ram_free=13.0, load=0.2, cpus=4, jobs=0, desktop=None, guests=0,
-                     promised=[0, 0], quiet=False, nightly_running=False, nightly_ended=False), **changes)
+                     promised=[0, 0], quiet=False, nightly_running=False, nightly_ended=False, nightly_locked=False, until=None, note='is not there'), **changes)
 
 
 class Start(unittest.TestCase):
@@ -61,7 +63,7 @@ class Start(unittest.TestCase):
             'running here: 4, the limit is 4': dict(jobs=4), 'running here: 2, the limit is 2': dict(jobs=2, desktop='someone'),
             'machines running here: 1, the limit is 1': dict(guests=1), 'machines running here: 3, the limit is 3': dict(guests=3, host='nixos66'),
             'load': dict(load=4.0), 'quiet lease': dict(quiet=True), 'in memory': dict(disk_usable=False),
-            'nightly': dict(nightly_running=True),
+            'nightly': dict(nightly_running=True), 'holds a lock here': dict(nightly_locked=True),
         }.items():
             with self.subTest(text):
                 self.assertIn(text, self.reason(**needs) or '')
@@ -75,7 +77,7 @@ class Start(unittest.TestCase):
             # Two guests of 6 and 4.5 GiB that use 2 and 1.5 GiB so far: 7 GiB are still to come.
             running = [dict(id='a', disk=0, ram=6, guest=True), dict(id='b', disk=0, ram=4.5, guest=True)]
             used = {'a': [[0, 2]], 'b': [[0, 1.5]]}
-            with mock.patch.multiple(guard, machine=lambda: 'nixos66', nightly_running=lambda: False, records=lambda: running, guests=lambda: {1, 2},
+            with mock.patch.multiple(guard, machine=lambda: 'nixos66', nightly_running=lambda: False, nightly_locked=lambda _: False, records=lambda: running, guests=lambda: {1, 2},
                                      job_processes=lambda job: [({'a': 1, 'b': 2}[job], '0')], lines=lambda job, _: used[job],
                                      desktop_holder=lambda _: 'someone', memory_available=lambda: free), \
                     mock.patch.object(guard.desktop_lock, 'quiet_holder', lambda: None):
@@ -112,6 +114,106 @@ class Nightly(unittest.TestCase):
         self.assertTrue(free(at(18)))
         self.assertFalse(free(at(18), running=True))
         self.assertFalse(free(at(18), timeout=20 * 3600))
+
+
+NOTE = {'machine': 'k72', 'date': '2026-12-22', 'from': '2026-12-22T12:04:00Z', 'until': '2026-12-22T16:45:00Z', 'said_by': 'the Sr Manager',
+        'run': {'tag': 'v26.1222.9554-nightly', 'started': '2026-12-22T11:37:00Z'}}
+
+
+class HandedBack(unittest.TestCase):
+    """The note that gives a builder back before 18:00Z."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.note, self.locks = Path(folder.name) / 'tier1-over.json', Path(folder.name) / 'locks'
+        self.locks.mkdir()
+        self.now = at(13)
+        clock = type('Clock', (dt.datetime,), {'now': classmethod(lambda cls, tz=None: self.now)})
+        for patch in (mock.patch.object(guard, 'NOTE', self.note), mock.patch.object(guard, 'STATE', Path(folder.name) / 'state'),
+                      mock.patch.object(guard.desktop_lock, 'LOCK_DIR', str(self.locks)), mock.patch.object(guard.desktop_lock, 'now_utc', lambda: self.now),
+                      mock.patch.object(guard.desktop_lock, 'quiet_holder', lambda: None), mock.patch.object(guard, 'dt', SimpleNamespace(datetime=clock, timedelta=dt.timedelta, timezone=dt.timezone)),
+                      mock.patch.multiple(guard, machine=lambda: 'k72', guests=set, memory_available=lambda: 1000.0, nightly_running=lambda: self.running)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.running = False
+
+    def why(self, note=NOTE, now=None, timeout=600):
+        """Why Tier 1 lets no job start, or None, as the guard reads this machine."""
+        self.now = now or self.now
+        self.note.unlink(missing_ok=True)
+        if note is not None:
+            self.note.write_text(note if isinstance(note, str) else json.dumps(note))
+        return guard.refusal(dict(guard.look(self.locks), disk_free=1000, disk_usable=True, load=0, jobs=0, desktop=None), 1, 1, timeout, False)
+
+    def test_it_opens_the_window_from_its_start_to_its_end(self):
+        self.assertIsNone(self.why())
+        self.assertIsNone(self.why(now=at(12, 4)))
+        self.assertIn('tier1-over.json counts only from 12:04Z to 16:45Z', self.why(now=at(12, 3)))
+        self.assertIn('tier1-over.json counts only from 12:04Z to 16:45Z', self.why(now=at(16, 45)))
+        self.assertIsNone(self.why(now=at(18)), 'nobody needs it any more')
+
+    def test_the_whole_time_limit_has_to_end_before_it_does(self):
+        self.assertIsNone(self.why(now=at(16, 35), timeout=600))
+        self.assertIn('past 16:45Z, until when the note tier1-over.json', self.why(now=at(16, 35), timeout=601))
+        self.assertEqual(guard.free_until('k72', at(16)), at(16, 45))
+        self.assertEqual(guard.free_until('k72', at(18)), at(12, 15) + dt.timedelta(days=1))
+        # The next day's run keeps its own limit.
+        self.assertIn('past 12:15Z', self.why(now=at(18), timeout=20 * 3600))
+
+    def test_a_missing_broken_old_or_foreign_note_is_no_note(self):
+        def without(*names):
+            return {k: v for k, v in NOTE.items() if k not in names}
+        yesterday = json.loads(json.dumps(NOTE).replace('2026-12-22', '2026-12-21'))
+        for says, notes in {
+            'is not there': [None],
+            'can\'t be read or is not complete': [
+                '', '[]', '1', json.dumps(NOTE)[:-9], *(without(name) for name in NOTE), dict(NOTE, said_by=' '), dict(NOTE, said_by=None),
+                dict(NOTE, run='v26.1222.9554-nightly'), dict(NOTE, run={'tag': 'v26.1222.9554-nightly'}), dict(NOTE, until='16:45'),
+                dict(NOTE, until=NOTE['from']), dict(NOTE, run=dict(NOTE['run'], started=NOTE['until']))],
+            'is not for today': [yesterday, dict(NOTE, date='2026-12-21'), dict(NOTE, until='2026-12-23T16:45:00Z')],
+            'is for another machine': [dict(NOTE, machine='d69')],
+        }.items():
+            for note in notes:
+                with self.subTest(says, note=note):
+                    self.assertIn('until it ends (18:00Z if that can\'t be seen here); the note tier1-over.json ' + says, self.why(note))
+
+    def test_it_counts_for_nothing_while_tier_1_runs_or_holds_a_lock(self):
+        self.running = True
+        self.assertIn('is running here', self.why())
+        self.running = False
+        stamp = '%Y-%m-%dT%H:%M:%SZ'
+
+        def lock(name, owner, expires=at(14), **more):
+            record = dict(owner=owner, session='s', host='k72', purpose='p', acquired=at(12, 50).strftime(stamp),
+                          expires=expires.strftime(stamp), heartbeat=at(12, 55).strftime(stamp), **more)
+            (self.locks / name).write_text(guard.desktop_lock.render_lock(record))
+        for name in 'desktop.lock', 'proton.lock':
+            for more in {}, {'blocked': 'a person has to look'}:
+                with self.subTest(name, **more):
+                    lock(name, 'nightly-desktops', **more)
+                    self.assertIn('still holds a lock here', self.why() or '')
+            lock(name, 'nightly-desktops', expires=at(12, 59))
+            self.assertIsNone(self.why(), 'it ran out')
+            lock(name, 'someone else')
+            self.assertIsNone(self.why())
+            (self.locks / name).write_text('half a lo')
+            os.utime(self.locks / name, (at(12, 59).timestamp(),) * 2)
+            self.assertIn('still holds a lock here', self.why() or '', 'nobody can say whose it is')
+            (self.locks / name).unlink()
+        (self.locks / 'tier1-guest.lock.d').mkdir()
+        self.assertIn('still holds a lock here', self.why())
+        self.assertIn('still holds a lock here', self.why(now=at(19)), 'and after the window too')
+
+    def test_the_status_says_that_it_is_there_and_until_when(self):
+        self.why()
+        with mock.patch.object(guard, 'refusal', lambda *_: None):
+            found = guard.status()
+            self.assertEqual(found['tier1_note'], 'tier1-over.json gives this machine back until 16:45Z, said by the Sr Manager, '
+                                                  'after v26.1222.9554-nightly of 11:37Z')
+            self.assertEqual(found['can_start']['max_seconds'], 225 * 60)
+            self.note.unlink()
+            self.assertEqual(guard.status()['tier1_note'], 'tier1-over.json is not there')
 
 
 class Cleanup(unittest.TestCase):

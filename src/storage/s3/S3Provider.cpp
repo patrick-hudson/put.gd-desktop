@@ -265,12 +265,13 @@ Error settingsError(const QJsonObject& settings, bool current) {
     const auto address=classifyIpAddress(endpoint.host());
     if (!endpoint.isValid() || endpoint.host().isEmpty() || !endpoint.userInfo().isEmpty() || endpoint.hasQuery() || endpoint.hasFragment() ||
         (endpoint.scheme() != "https" && !(endpoint.scheme() == "http" && address.loopback))) return regionProblem.isEmpty() ? bad() : regionError;
+    const Error linkDomainError{"s3_settings_invalid", putgd::strings::storage::s3_provider::settings_link_domain(), {{"field", "publicUrlBase"}}};
     if (settings["publicUrlBase"].isString()) {
         const auto base = QUrl(settings["publicUrlBase"].toString());
         const auto host=classifyIpAddress(base.host());
         if (!base.isValid() || base.host().isEmpty() || !base.userInfo().isEmpty() || base.hasQuery() || base.hasFragment() ||
-            (base.scheme() != "https" && !(base.scheme() == "http" && host.loopback))) return bad();
-    } else if (!settings["publicUrlBase"].isNull()) return bad();
+            (base.scheme() != "https" && !(base.scheme() == "http" && host.loopback))) return linkDomainError;
+    } else if (!settings["publicUrlBase"].isNull()) return linkDomainError;
     if (!QStringList{"public-read", "omit"}.contains(settings["aclMode"].toString()) ||
         !QStringList{"path", "virtual", "auto"}.contains(settings["addressing"].toString()) ||
         !QStringList{"STANDARD", "REDUCED_REDUNDANCY", "STANDARD_IA", "ONEZONE_IA", "INTELLIGENT_TIERING", "GLACIER", "DEEP_ARCHIVE", "GLACIER_IR"}.contains(settings["storageClass"].toString())) return bad();

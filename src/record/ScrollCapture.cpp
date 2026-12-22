@@ -805,6 +805,7 @@ void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {
     lastProgress_ = {};
     watchSeqBase_ = 0;
     haveSeen_ = lastWasArrival_ = false;
+    watchTakeover_.begin();
     arrivedMs_ = -1;
     job_->gate.origin = QPointF(rect_.topLeft());
     // Where the desktop cannot be asked where the pointer is, a pointer pulled
@@ -940,6 +941,7 @@ void ScrollCapture::resumeNow() {
     job_->gate.injector->beginPointerRun();
     watchSeqBase_ = job_->gate.seq.load();
     haveSeen_ = lastWasArrival_ = false;
+    watchTakeover_.begin();
     arrivedMs_ = -1;
     autoOn_ = true;
     // The rest and the watch are up before the gate opens: an off and an on
@@ -1210,9 +1212,10 @@ void ScrollCapture::placeRest() {
 // time. The capture's own: arriving at the rest spot, leaving it for a visit
 // it sent. The user: the pointer anywhere else on the rest once it has
 // arrived there, leaving the rest with no visit sent, on the watch once the
-// capture has moved it, or moved on any of them with nothing sent in between
-// (so a hand is seen before the first arrival too: a Hyprland guest's first
-// rest came 3.2 s into the capture, after the whole gesture).
+// capture has moved it (ScrollWatchTakeover), or moved on any of them with
+// nothing sent in between (so a hand is seen before the first arrival too: a
+// Hyprland guest's first rest came 3.2 s into the capture, after the whole
+// gesture).
 void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint64 stamp) {
     if (!job_ || state_ != State::Capturing || stopRequested_ || cancelRequested_) return;
     auto& gate = job_->gate;
@@ -1251,10 +1254,11 @@ void ScrollCapture::pointerSeen(bool watch, std::optional<QPointF> local, quint6
         }
         return;
     }
+    const bool onWatch = watch && watchTakeover_.taken(gate.detecting.load(), global->x(), global->y(), restTolerance);
     QString why;
     if (movedAlone) why = QStringLiteral("moved with nothing sent");
     else if (!watch && gate.detecting.load()) why = QStringLiteral("not at its rest");
-    else if (watch && seq > watchSeqBase_) why = QStringLiteral("on the watch");
+    else if (onWatch && seq > watchSeqBase_) why = QStringLiteral("on the watch");
     if (why.isEmpty()) return;
     // The gate closes first, before a line is logged, under the worker's send
     // lock: a motion is either out whole before this check or never sent.

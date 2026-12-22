@@ -493,6 +493,8 @@ How this was chosen, on Patrick's 10k secret corpus (test split, 978 images):
   column, then the whole right column, each banded within. Below 4 megapixels a two-column page is
   one panel, read as page segmentation 6 reads it. There is no global multi-column order across
   bands.
+  PaddleOCR puts its copied text in the same order: see
+  [Columns and windows](#columns-and-windows-2852).
 - **Threads.** Recognition may run up to eight engines. Fewer start when the memory budget, the
   number of tasks or the time left allows fewer.
   - The ceiling is the CPUs the process may use: its affinity, or a container's cpuset, not the
@@ -815,6 +817,31 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     The 2026-12-07 figures in the item above, for the 150 scenes and for the 24 MP pictures, were
     measured before #2851 and don't describe full-size reading.
 
+#### Columns and windows (#2852)
+
+`PaddleEngine` reads the whole picture as one panel and sorts its lines into rows from edge to edge.
+On a tall page with two columns, or a screen of windows side by side, that order mixes them. So for a
+picture of 4 megapixels or more, `inPanelOrder()` puts a copy of the words in panel order just before
+the copied text is made:
+
+- The panels come from the same `panels()` cut that Tesseract's pages use, with the median height of
+  the recognized lines. With one panel nothing changes.
+- A word goes to the panel that holds its centre, or to the nearest one, so none is lost. Inside a
+  panel the engine's order stays. Each panel starts after a blank line, and a paragraph gap is
+  measured between the lines of the same panel.
+- A table with wide gaps looks like columns to that cut, but people read it across. Two panels stay
+  together, row by row, when three in four lines of the shorter one share a row with the other and
+  one of them typically holds one or two words a line, such as a size, a date or a name. They stay
+  apart when a panel between them has rows of its own, as an article with a list on each side does.
+
+The copied text, its line positions and its `words` follow this order. The editor's Copy text tool
+selects from `words`, so a selection goes down one column at a time (#3025). `candidates` and codes
+keep the engine's order, which is why the change is not made in `PaddleEngine`: Quick redact and the
+check before uploading work from `candidates`, as before.
+
+A table with wide gaps whose every column holds three or more words a line is still copied column
+by column on such a picture (#3020). The positions of its words don't tell it from text set in columns.
+
 ### What the copy keeps
 
 One job can give two outputs:
@@ -925,7 +952,7 @@ helper finds emoji in the colour plane and names them itself, from templates bui
   emoji is always copied, whatever the copy filter would make of its pixels. Agents get it as a
   word with its glyph's box, the editor shows and selects it as a word, and Quick redact sees
   it. The editor's Copy selection joins words with spaces, so a glued emoji gets one there;
-  Copy all text keeps the join.
+  Copy all text keeps the join, unless it is [rebuilt from its words](#the-editor).
 - **When it runs.** On its own thread, from just after the codes are read, alongside page
   analysis, the engines' start and recognition (#1815). The job joins it before the emoji are
   placed.
@@ -1201,7 +1228,11 @@ other tool active it does not. The user's side is in the
 - **Redacted text can never be copied.** Besides blacking the pixels, any word box or code
   quadrilateral that touches a Redact mark (sharing an edge counts) is dropped from the result
   before anything is shown, selected, copied or returned. A code that still decodes through its
-  error correction is therefore not reported. Copy all text is rebuilt from what is left.
+  error correction is therefore not reported. **Copy all text** gives the result's own text, as
+  Copy text from region does. When a word was dropped, or the word list was cut at a limit before
+  the text, it is rebuilt from the words that are left. They keep the lines they had in the text,
+  so two columns never share a line, but every two words of a line get a space between them and the
+  blank lines between blocks are gone.
 - **Selection.** Like text in a document. A press on a word and a drag to another selects
   every word between them in reading order. Shift+click extends, double-click takes the line,
   Ctrl+A takes everything, Ctrl+C copies while the canvas has focus (a text field keeps its own

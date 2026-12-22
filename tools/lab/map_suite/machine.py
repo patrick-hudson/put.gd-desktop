@@ -74,7 +74,7 @@ class Machine:
         """Start and prepare a guest that can stay for the recipes that are left, or as long as is allowed."""
         now = dt.datetime.now(dt.timezone.utc)
         needed = SETUP + sum(r['timeout'] + suite.SETUP_SECONDS for r in self.owner.left())
-        limit = min(MOST, needed, (guard.next_nightly(now) - now).total_seconds() - 60)
+        limit = min(MOST, needed, (guard.free_until(self.plan['host'], now) - now).total_seconds() - 60)
         if limit < SETUP + wanted:
             raise CouldntRun('too little time is left before the nightly desktop check')
         row = guest.rows().get(self.plan['desktop'])

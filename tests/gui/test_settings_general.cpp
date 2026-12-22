@@ -1,3 +1,5 @@
+#include <QLibraryInfo>
+#include <QVersionNumber>
 #include <QSpinBox>
 #include "SettingsGuiFixture.h"
 #include "ui/Theme.h"
@@ -460,6 +462,34 @@ private slots:
   }
   QVERIFY2(refused.isEmpty(),qPrintable(refused.join(", ")));
  }
+ // #2951: a screen reader calls a button that opens and closes something a button, not a check box that isn't checked.
+ void helpAndDisclosuresAreButtonsThatExpand(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  QAccessible::setActive(true);const auto restore=qScopeGuard([]{QAccessible::setActive(false);});
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  for(const auto& [name,title]:{std::pair{"uploadClipboardBehaviorHelp","Help for After uploading"},{"desktopSupportDetailsToggle","Desktop support details"},{"advancedSettings","Advanced connection settings"}}){
+   auto* button=window.findChild<QToolButton*>(name);QVERIFY2(button,name);auto* spoken=QAccessible::queryAccessibleInterface(button);QVERIFY2(spoken,name);
+   QCOMPARE(spoken->role(),QAccessible::Button);QCOMPARE(spoken->text(QAccessible::Name),QString(title));
+   for(const bool open:{true,false}){
+    spoken->actionInterface()->doAction(QAccessibleActionInterface::pressAction());PUTGD_TRY_COMPARE(button->isChecked(),open);
+    const auto state=spoken->state();QVERIFY(state.expandable&&!state.checkable&&!state.checked);QCOMPARE(bool(state.expanded),open);
+    // Orca says "collapsed" on opening when both states are used.
+    QVERIFY(!state.collapsed);
+   }
+  }
+  // A row with an explanation of its own keeps it when it opens. Qt before 6.12 keeps the change of state to itself, so the word is announced.
+  auto* pattern=window.findChild<QToolButton*>("customFileNamePatternToggle");QVERIFY(pattern);const auto explanation=pattern->accessibleDescription();QVERIFY(!explanation.isEmpty());
+  QVERIFY(window.settings()->showPage("Output"));window.activateWindow();pattern->setFocus();PUTGD_TRY_VERIFY(pattern->hasFocus());
+  static QStringList announced;announced.clear();const auto before=QAccessible::installUpdateHandler([](QAccessibleEvent* event){
+#if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
+   if(event->type()==QAccessible::Announcement)announced.append(static_cast<QAccessibleAnnouncementEvent*>(event)->message());
+#else
+   Q_UNUSED(event);
+#endif
+  });
+  pattern->toggle();pattern->toggle();QAccessible::installUpdateHandler(before);QCOMPARE(pattern->accessibleDescription(),explanation);
+  const bool spoken=QT_VERSION>=QT_VERSION_CHECK(6,8,0)&&QLibraryInfo::version()<QVersionNumber(6,12);QCOMPARE(announced,spoken?QStringList({"Expanded","Collapsed"}):QStringList());
+ }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){
   QTemporaryDir dir;ProviderRegistry providers;auto provider=std::make_shared<test::OpaqueProvider>();providers.add("opaque",provider);
@@ -489,6 +519,12 @@ private slots:
   };
   for(const int days:{30,90,365}){pick("historyRetentionChoice","historyRetentionDays",window.findChild<QComboBox*>("historyRetentionChoice")->findData(QString::number(days)),days);if(QTest::currentTestFailed())return;}
   pick("maxFileBytesChoice","maxFileBytes",1,QJsonValue::Null);
+ }
+ // #2962: the error log's filter has no label a screen reader could find, so its description says what it's for.
+ void errorLogFilterSaysWhatItIsFor(){
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
+  auto* kind=window.findChild<QComboBox*>("errorLogKind");QVERIFY(kind);QCOMPARE(QAccessible::queryAccessibleInterface(kind)->text(QAccessible::Description),QString("Kind of action"));
  }
  // #2862: a text label with a name of its own is read as that name, never as its text.
  void statusLinesAreReadAloudAsTheirText(){

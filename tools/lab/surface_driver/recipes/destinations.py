@@ -259,7 +259,7 @@ def _state(ctx, control, key):
         description = _accessible(ctx, 's3Bucket').get('description', '')
         return description.rsplit('\n', 1)[1] if '\n' in description else ''
     row = _accessible(ctx, control)
-    if key in ('focused', 'checked'):
+    if key in ('focused', 'checked', 'expanded'):
         row = row.get('states', {})
     if key not in row:
         ctx.blocked('Accessible control lacks required non-secret state: ' + control + '/' + key, issue=CORE_ISSUE)
@@ -326,7 +326,7 @@ def service(ctx):
     for index, endpoint in ((1, alternate),
                              (2, profiles[0]['settings']['endpoint'])):
         _choose(ctx, 's3Service', index)
-        if not _state(ctx, 'advancedSettings', 'checked'):
+        if not _state(ctx, 'advancedSettings', 'expanded'):
             _click(ctx, 'advancedSettings')
         ctx.use_catalog('destinations', '62-destination-connection-expanded')
         if not _state(ctx, 'customEndpoint', 'checked'):
@@ -498,10 +498,10 @@ def cli_credentials_refused(ctx):
 def help_toggles(ctx):
     _open(ctx)
     _click(ctx, 's3AclModeHelp', window='destinations')
-    ctx.expect(_state(ctx, 's3AclModeHelp', 'checked') is True, 'bucket explanation expanded')
+    ctx.expect(_state(ctx, 's3AclModeHelp', 'expanded') is True, 'bucket explanation expanded')
     _frame(ctx, 'expanded')
     _click(ctx, 's3AclModeHelp', window='destinations')
-    ctx.expect(_state(ctx, 's3AclModeHelp', 'checked') is False, 'bucket explanation collapsed')
+    ctx.expect(_state(ctx, 's3AclModeHelp', 'expanded') is False, 'bucket explanation collapsed')
     _saved(ctx, lambda doc: len(doc['profiles']) == 1, 'help leaves configuration intact')
     _frame(ctx, 'after')
 

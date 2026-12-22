@@ -29,6 +29,15 @@ exact PID and start time, and those processes' own groups. Nothing is ever looke
 stopped. While a job is open the id is in os.environ, so what the job starts without job.run() carries
 it too; a process that gets a clean environment (systemd, sudo, D-Bus activation) must be registered.
 One process holds one job at a time.
+
+Tier 1, the nightly desktop check, has every builder from 12:15Z until it ends, and only d69 can see its end. On a day
+when the builders are handed back earlier, ~/work/map-suite/tier1-over.json on the builder says so:
+
+  {"machine": "k72", "date": "2026-12-22", "from": "2026-12-22T12:04:00Z", "until": "2026-12-22T16:45:00Z",
+   "said_by": "the Sr Manager", "run": {"tag": "v26.1222.9554-nightly", "started": "2026-12-22T11:37:00Z"}}
+
+Only the lead of the map's checks writes it, on the Sr Manager's word. It counts on that machine and day, between `from`
+and `until`, for jobs whose time limit ends by then. While Tier 1 runs or holds a lock here, it counts for nothing.
 """
 import argparse
 import contextlib
@@ -60,6 +69,8 @@ COULDNT_RUN = 75
 VARIABLE = 'PUTGD_MAP_SUITE_JOB'
 STATE = Path.home() / 'putgd-lab/map-suite'
 NIGHTLY_UNIT = 'putgd-nightly-desktops.service'  # on d69 only; its timer fires at 12:30Z
+NIGHTLY_OWNER, NIGHTLY_SLOT = 'nightly-desktops', 'tier1-guest.lock.d'  # what nightly_desktops.py holds while it uses a builder
+NOTE = Path.home() / 'work/map-suite/tier1-over.json'
 QEMU = re.compile(r'\.?qemu-(system-|kvm)')
 
 
@@ -321,12 +332,52 @@ def nightly_ended(host, now):
     return bool(re.search('ActiveState=(inactive|failed)', shown)) and bool(ended) and int(ended[1]) >= began.timestamp()
 
 
-def nightly_refusal(now, timeout, running, ended):
-    """Tier 1 owns every builder from 12:15Z until its run ends."""
+def nightly_locked(host):
+    """True while Tier 1 holds this builder: its desktop or Proton lock, or the place of its virtual machine, which stays
+    after a run that needs a person. A lock nobody can read may be its."""
+    folder = Path(desktop_lock.LOCK_DIR).expanduser()
+    held = [desktop_lock.Desktop(folder, host, resource=name).state(desktop_lock.now_utc()) for name in ('desktop', 'proton')]
+    return os.path.lexists(folder / NIGHTLY_SLOT) or any(
+        not lock['breakable'] if lock['state'] == 'invalid' else
+        lock['state'] not in ('free', 'expired') and lock['lock']['owner'] == NIGHTLY_OWNER for lock in held)
+
+
+def handed_back(host, now):
+    """(until when the note gives this machine back, or None; what the note says, or why it doesn't count)."""
+    def when(text):
+        return dt.datetime.strptime(text, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
+    try:
+        note = json.loads(NOTE.read_text(encoding='utf-8'))
+        since, until, started = when(note['from']), when(note['until']), when(note['run']['started'])
+        whole = started < since < until and all(isinstance(word, str) and word.strip() for word in (note['said_by'], note['run']['tag']))
+        machine_, day = note['machine'], note['date']
+    except FileNotFoundError:
+        return None, 'is not there'
+    except (OSError, ValueError, KeyError, TypeError):
+        whole = False
+    if not whole:
+        return None, 'can\'t be read or is not complete'
+    if machine_ != host:
+        return None, 'is for another machine'
+    if not day == since.strftime('%Y-%m-%d') == until.strftime('%Y-%m-%d') == now.strftime('%Y-%m-%d'):
+        return None, 'is not for today'
+    if not since <= now < until:
+        return None, f'counts only from {since:%H:%M}Z to {until:%H:%M}Z'
+    return until, f'gives this machine back until {until:%H:%M}Z, said by {note["said_by"]}, after {note["run"]["tag"]} of {started:%H:%M}Z'
+
+
+def nightly_refusal(now, timeout, running, ended, locked=False, until=None, note='is not there'):
+    """Tier 1 owns every builder from 12:15Z until its run ends. Until and note: what handed_back() found."""
     if running:
         return 'the nightly desktop check is running here'
+    if locked:
+        return 'the nightly desktop check still holds a lock here'
     if 12 <= now.hour < 18 and not ended:
-        return 'the nightly desktop check has this machine from 12:00Z until it ends (18:00Z if that can\'t be seen here)'
+        if not until:
+            return ('the nightly desktop check has this machine from 12:00Z until it ends (18:00Z if that can\'t be seen here); '
+                    f'the note {NOTE.name} {note}')
+        if now + dt.timedelta(seconds=timeout) > until:
+            return f'its time limit would run past {until:%H:%M}Z, until when the note {NOTE.name} gives this machine back'
     if now + dt.timedelta(seconds=timeout) > next_nightly(now):
         return 'its time limit would run past 12:15Z, when the nightly desktop check needs this machine'
     return None
@@ -335,6 +386,12 @@ def nightly_refusal(now, timeout, running, ended):
 def next_nightly(now):
     today = now.replace(hour=12, minute=15, second=0, microsecond=0)
     return today if now < today else today + dt.timedelta(days=1)
+
+
+def free_until(host, now):
+    """When a job that may start now has to be over because of Tier 1."""
+    until = 12 <= now.hour < 18 and not nightly_ended(host, now) and handed_back(host, now)[0]
+    return until or next_nightly(now)
 
 
 def room(free, still, floor, what, before=None):
@@ -354,13 +411,14 @@ def look(output):
     disk = storage_preflight.classify_filesystem(storage_preflight.measure_filesystem(output))
     running = nightly_running()
     open_jobs, virtual = records(), guests()
+    until, note = handed_back(host, now)
     return dict(
         host=host, now=now, disk_free=disk['availableBytes'] / GIB, disk_usable=disk['inodeCheckPassed'] and disk['filesystemType'] != 'tmpfs',
         ram_free=memory_available(), load=os.getloadavg()[0], cpus=os.cpu_count(), jobs=len(open_jobs), desktop=desktop_holder(host),
         # A guest job that has no QEMU yet has taken its place all the same.
         guests=len(virtual) + sum(job['guest'] and not virtual & {pid for pid, _ in job_processes(job['id'])} for job in open_jobs),
         promised=[sum(column) for column in zip([0, 0], *map(still_to_use, open_jobs))],
-        quiet=bool(desktop_lock.quiet_holder()), nightly_running=running,
+        quiet=bool(desktop_lock.quiet_holder()), nightly_running=running, nightly_locked=nightly_locked(host), until=until, note=note,
         nightly_ended=not running and 12 <= now.hour < 18 and nightly_ended(host, now))
 
 
@@ -370,7 +428,7 @@ def refusal(seen, disk, ram, timeout, guest):
     slots = MAX_JOBS_LOCKED.get(seen['host'], 2) if seen['desktop'] else MAX_JOBS
     places = MAX_GUESTS.get(seen['host'], 1)
     return (
-        nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'])
+        nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'], seen['nightly_locked'], seen['until'], seen['note'])
         or ('another session is timing something here (quiet lease)' if seen['quiet'] else None)
         or (f'jobs running here: {seen["jobs"]}, the limit is {slots}'
             + (' while another session has the desktop' if seen['desktop'] else '') if seen['jobs'] >= slots else None)
@@ -573,12 +631,13 @@ def status():
         seen, table = look(Path.home()), processes()
         jobs = [dict(name=job['name'], id=job['id'], guest=job['guest'], left_s=round(job['started'] + job['timeout'] - time.time()),
                      **({} if owned(job, table) else {'dead': True})) for job in records()]
-    until = (next_nightly(seen['now']) - seen['now']).total_seconds()
+    until = (free_until(seen['host'], seen['now']) - seen['now']).total_seconds()
     blocked = refusal(seen, 0, 0, 1, False)
     guest_blocked = refusal(seen, 0, 0, 1, True)
     disk_floor, ram_floor = floors()
     return dict(machine=seen['host'], disk_free_gib=round(seen['disk_free'], 1), ram_free_gib=round(seen['ram_free'], 1),
                 load=round(seen['load'], 2), cpus=seen['cpus'], jobs=jobs, guests=seen['guests'], desktop_lock=seen['desktop'],
+                tier1_note=f'{NOTE.name} {seen["note"]}',
                 can_start=dict(job=not blocked, guest=not guest_blocked, max_disk_gib=round(max(0, seen['disk_free'] - seen['promised'][0] - disk_floor), 1),
                                max_ram_gib=round(max(0, seen['ram_free'] - seen['promised'][1] - ram_floor), 1), max_seconds=int(until)),
                 why_not=blocked or guest_blocked)

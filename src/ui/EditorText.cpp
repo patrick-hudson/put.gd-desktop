@@ -11,10 +11,23 @@
 namespace putgd {
 namespace {
 QPolygon polygon(const QList<QPoint>& points,const QPoint& offset){QPolygon quad;for(const auto& point:points)quad<<point+offset;return quad;}
+QString squeezed(QString text){text.removeIf([](QChar c){return c.isSpace();});return text;}
 QList<editor::RecognizedWord> words(const QList<TextWord>& found,const QPoint& offset){
  QList<editor::RecognizedWord> out;out.reserve(found.size());
  for(const auto& word:found)out.append({word.text,word.rect.translated(offset),word.confidence,0,word.second});
  return out;
+}
+// Gives each word its line in the text. From a word the text does not go on with (it was cut), the line stays the same.
+void giveLines(QList<editor::RecognizedWord>& words,const QString& text){
+ qsizetype at=0;int line=0;bool follows=true;
+ for(auto& word:words){
+  for(const QChar c:std::as_const(word.text)){
+   if(!follows||c.isSpace())continue;
+   while(at<text.size()&&text.at(at).isSpace())if(text.at(at++)==QLatin1Char('\n'))++line;
+   follows=at<text.size()&&text.at(at++)==c;
+  }
+  word.line=line;
+ }
 }
 }
 EditorTextRecognition::EditorTextRecognition(editor::EditDocument& doc,QObject* parent):QObject(parent),doc_(doc),signature_(editor::TextLayer::inputSignature(doc)) {
@@ -62,7 +75,7 @@ void EditorTextRecognition::documentChanged() {
  // nothing of the old result is shown, selected, copied or returned.
  signature_=signature;++revision_;
  if(cancel_)cancel_->store(true);
- layer_.clear();candidates_.clear();secretCodes_.clear();lineTops_.clear();truncated_=false;detection_=QJsonValue();state_="idle";error_={};
+ layer_.clear();candidates_.clear();secretCodes_.clear();text_.clear();lineTops_.clear();truncated_=false;detection_=QJsonValue();state_="idle";error_={};
  for(auto& done:std::exchange(waiting_,{}))done({"edit_stale",putgd::strings::editor::editor_text::a_redact_mark_the_crop(),{}});
  if(active_)start();
  emit changed();
@@ -128,20 +141,25 @@ void EditorTextRecognition::finished(quint64 revision,Error error,std::shared_pt
  if(revision!=revision_){if(restart_)run();return;}
  if(error){fail(error.code=="cancelled"?Error{"edit_stale",putgd::strings::editor::editor_text::recognition_was_cancelled(),{}}:error);return;}
  const auto offset=doc_.crop().topLeft();const auto redactions=doc_.redactionRects();
- auto found=words(result->words,offset);auto every=words(result->candidates,offset);
+ auto found=words(result->words,offset);giveLines(found,result->text);auto every=words(result->candidates,offset);
  QList<editor::RecognizedCode> codes;
  for(const auto& code:result->codes)codes.append({code.format,code.binary,code.binary?QString():code.text,code.length,polygon(code.quad,offset)});
  secretCodes_.clear();
  for(qsizetype i=0;i<codes.size()&&i<kinds.size();++i){codes[i].secret=kinds.at(i);if(!kinds.at(i).isEmpty()&&!codes.at(i).quad.isEmpty())secretCodes_.append({kinds.at(i),codes.at(i).quad});}
  QList<editor::RecognizedCode> none;
  editor::TextLayer::exclude(found,codes,redactions);editor::TextLayer::exclude(every,none,redactions);
+ // The result's own text only while the words left are exactly the ones it holds: never one a Redact mark dropped,
+ // nor one the word list was cut before.
+ QString left;for(const auto& word:std::as_const(found))left+=word.text;
+ text_=squeezed(left)==squeezed(result->text)?result->text:QString();
  layer_.set(nextIdentity_++,std::move(found),std::move(codes));candidates_=std::move(every);truncated_=result->truncated;languagesSkipped_=result->languagesSkipped;detection_=textjob::detectionJson(*result);
  {QJsonArray used,skipped;for(const auto& language:result->languagesUsed)used.append(language);for(const auto& language:result->languagesSkipped)skipped.append(language);
   QJsonObject engine{{"name",engine_==QLatin1String("paddle")?QStringLiteral("paddle"):QStringLiteral("tesseract")},{"version",result->engineVersion},{"scale",result->engineScale},{"bands",result->engineBands},{"banded",result->banded}};
   details_={{"engine",engine},{"languagesUsed",used},{"languagesSkipped",skipped},{"detection",detection_},{"truncated",result->truncated},
    {"engineStartMs",double(result->engineStartMs)},{"recognizeMs",double(result->recognizeMs)},{"totalMs",double(result->totalMs)},
    {"cropOffset",QJsonArray{offset.x(),offset.y()}},{"candidates",double(candidates_.size())},{"codes",double(layer_.codes().size())}};}
- lineTops_.clear();for(const auto& word:layer_.words()){if(word.line>=lineTops_.size())lineTops_.append(word.rect.top());else lineTops_[word.line]=qMin(lineTops_[word.line],word.rect.top());}
+ lineTops_.clear();if(!text_.isEmpty())for(const int top:std::as_const(result->lineTops))lineTops_.append(top+offset.y());
+ else for(const auto& word:layer_.words()){if(word.line>=lineTops_.size())lineTops_.append(word.rect.top());else lineTops_[word.line]=qMin(lineTops_[word.line],word.rect.top());}
  state_="completed";error_={};
  for(auto& done:std::exchange(waiting_,{}))done({});
  emit changed();
@@ -153,7 +171,7 @@ void EditorTextRecognition::fail(const Error& error) {
 }
 QString EditorTextRecognition::allText(bool withhold) const {
  TextResult copy;const auto& found=layer_.words();
- copy.text=found.isEmpty()?QString():editor::TextLayer::join(found,0,int(found.size())-1);copy.lineTops=lineTops_;
+ copy.text=!text_.isEmpty()?text_:found.isEmpty()?QString():editor::TextLayer::join(found,0,int(found.size())-1);copy.lineTops=lineTops_;
  for(const auto& code:layer_.codes()){TextCode entry;entry.format=code.format;entry.binary=code.binary;entry.text=withhold&&!code.secret.isEmpty()?editor::quickRedact::withheldText(code.secret):code.text;entry.length=code.length;for(const auto& point:code.quad)entry.quad.append(point);copy.codes.append(entry);}
  return textjob::copyText(copy);
 }
