@@ -34,8 +34,21 @@ def get(path):
         return None
 
 
+# What every page tells the test about itself, and how it takes commands.
+SPY = """const home=location.origin,acts={
+ top(c){scrollTo({top:c.y,behavior:'instant'});top_=scrollY},
+ cut(){const all=[...document.querySelectorAll('p,li,tr')].filter(e=>e.offsetHeight>16);all[all.length>>1].remove()}};
+let wheels=0,keys=0,point=null,seen=0,last='',due=0,top_=0;
+function tell(){const y=scrollY;top_=Math.max(top_,y);const s={y,high:top_,max:document.documentElement.scrollHeight-innerHeight,focus:document.hasFocus(),point,wheels,keys,
+  size:[innerWidth,innerHeight],dpr:devicePixelRatio,seen,ready:document.readyState==='complete'};
+ const t=JSON.stringify(s);if(t===last&&performance.now()<due)return;last=t;due=performance.now()+400;
+ fetch(home+'/state',{method:'POST',body:t}).catch(()=>{})}
+setInterval(tell,50);
+addEventListener('mousemove',e=>{point=[e.clientX,e.clientY]},{passive:true});
+addEventListener('wheel',e=>{wheels++},{passive:true});addEventListener('keydown',e=>{keys++});
+new EventSource(home+'/commands').onmessage=e=>{const c=JSON.parse(e.data);if(c.id<=seen)return;acts[c.do](c);seen=c.id;tell()};"""
 PAGE = """<!doctype html><html><head><meta charset=utf-8><title>put.gd scroll page</title><style>
-html{background:#c219a0;scrollbar-width:BARS}body{margin:0;font:18px sans-serif;color:#0a0f1c}
+html{background:#c219a0;scrollbar-width:BARS;overflow-anchor:none}body{margin:0;font:18px sans-serif;color:#0a0f1c}
 #rows{position:relative;margin-left:LEFTpx;width:WIDTHpx;padding:HEADpx 0 FOOTpx}
 .r{position:relative;height:40px;overflow:hidden}.r b{position:absolute;left:16px;top:9px;font-weight:400;white-space:nowrap;width:184px;overflow:hidden}
 .r i{position:absolute;top:0;height:40px}.bar{position:fixed;left:LEFTpx;width:WIDTHpx;color:#fff;z-index:2}
@@ -51,30 +64,19 @@ const page=S.page.map(r=>row(r.code,r.cells,r.n,r.text,r.colour));rows.append(..
 for(const b of S.fixed){const e=row(b.code,[],b.n,b.text,b.colour);e.className='r bar';e.style.position='fixed';e.style.top=b.top+'px';e.style.height=b.height+'px';document.body.append(e)}
 document.body.style.paddingTop=S.top+'px';
 const tail=()=>{document.body.style.paddingBottom=Math.max(0,innerHeight-S.top-S.height)+'px'};tail();addEventListener('resize',tail);
-let wheels=0,keys=0,point=null,seen=0,last='',due=0,top_=0;
-function tell(){const y=scrollY;top_=Math.max(top_,y);const s={y,high:top_,max:document.documentElement.scrollHeight-innerHeight,focus:document.hasFocus(),point,wheels,keys,
-  size:[innerWidth,innerHeight],dpr:devicePixelRatio,seen,ready:document.readyState==='complete'};
- const t=JSON.stringify(s);if(t===last&&performance.now()<due)return;last=t;due=performance.now()+400;
- fetch('state',{method:'POST',body:t}).catch(()=>{})}
-setInterval(tell,50);
-addEventListener('mousemove',e=>{point=[e.clientX,e.clientY]},{passive:true});
-addEventListener('wheel',e=>{wheels++},{passive:true});addEventListener('keydown',e=>{keys++});
+SPY
 const at=n=>page.find(e=>e.dataset.n==n);
-let shuffling=0;
 function foreign(on){let f=document.getElementById('foreign');if(!on){f&&f.remove();return}
  if(f)return;f=document.createElement('div');f.id='foreign';f.style=`position:fixed;left:${S.left}px;top:${S.top}px;width:${S.width}px;height:${S.height}px;z-index:4;background:#7d5a18;color:#fed;font:60px sans-serif`;
  f.textContent='Another page';document.body.append(f)}
 const act={
- top(c){scrollTo({top:c.y,behavior:'instant'});top_=scrollY},
  drop(c){for(const n of c.rows)at(n).remove()},
  repeat(c){at(c.rows[c.rows.length-1]).after(...c.rows.map(n=>at(n).cloneNode(true)))},
  insert(c){for(let i=0;i<c.count;i++){const e=document.createElement('div');e.className='r';e.style.background=i%2?'#d8c39a':'#f4e6c2';e.textContent='New paragraph '+i;at(c.before).before(e)}},
  freeze(){const y=scrollY;addEventListener('wheel',e=>e.preventDefault(),{passive:false});addEventListener('keydown',e=>e.preventDefault());addEventListener('scroll',()=>scrollTo({top:y,behavior:'instant'}))},
  cover(c){Object.assign(cover.style,{display:'block',left:c.rect[0]+'px',top:c.rect[1]+'px',width:c.rect[2]+'px',height:c.rect[3]+'px'})},
- foreign(c){foreign(c.on)},
- rearrange(c){clearInterval(shuffling);if(c.on)shuffling=setInterval(()=>{for(const e of page)if(Math.random()<.5)rows.insertBefore(e,rows.firstChild)},c.every);
-  else rows.append(...page)}};
-new EventSource('commands').onmessage=e=>{const c=JSON.parse(e.data);if(c.id<=seen)return;act[c.do](c);seen=c.id;tell()};
+ foreign(c){foreign(c.on)}};
+Object.assign(acts,act);
 </script></body></html>"""
 
 
@@ -91,15 +93,28 @@ def page_html(spec):
                        "top": top, "height": height} for n, text, top, height in (
                           (HEADER, "Page header", spec["top"], spec["header"]),
                           (FOOTER, "Page footer", spec["top"] + spec["height"] - spec["footer"], spec["footer"])) if height]}
-    page = PAGE.replace("BARS", "none" if spec.get("bare") else "auto")
+    page = PAGE.replace("SPY", SPY).replace("BARS", "none" if spec.get("bare") else "auto")
     for name, value in (("LEFT", spec["left"]), ("WIDTH", spec["width"]), ("HEAD", spec["header"]), ("FOOT", spec["footer"])):
         page = page.replace(name + "px", f"{value}px")
     return page.replace("SPEC", json.dumps(data), 1).encode()
 
 
+def copied_html(url):
+    """A public page as it is now, without its scripts: it keeps its layout, styles and pictures, and no longer changes."""
+    import re
+    import urllib.request
+    asked = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) page-layout-test"})
+    with urllib.request.urlopen(asked, timeout=30) as reply:
+        text = reply.read(20_000_000).decode(reply.headers.get_content_charset() or "utf-8", "replace")
+    text = re.sub(r"(?is)<script\b.*?</script\s*>|<noscript\b.*?</noscript\s*>|<meta[^>]+http-equiv[^>]*>|<base\b[^>]*>", "", text)
+    text = re.sub(r"(?i)\bloading\s*=\s*[\"']?lazy[\"']?", "", text)
+    text = re.sub(r"(?i)<head\b[^>]*>", lambda m: m.group() + f'<base href="{url}">', text, count=1)
+    return f"{text}<style>html{{overflow-anchor:none;scroll-behavior:auto!important}}</style><script>{SPY}</script>".encode()
+
+
 def serve_page(folder, spec):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-    body = page_html(spec)
+    body = copied_html(spec["copy"]) if spec.get("copy") else page_html(spec)
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"

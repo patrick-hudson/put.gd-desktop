@@ -103,6 +103,34 @@ class Scroll:
         scale = self.state()["dpr"]
         return round(box[0] / scale), round(box[1] / scale)
 
+    def seen(self):
+        """What the desktop itself showed of a page nobody numbered, a third of the region apart: {page px: picture}."""
+        height, end, shown = self.spec["height"], self.state()["max"], {}
+        for y in [*range(0, int(end), height // 3), end]:
+            self.page("top", y=y)
+            time.sleep(.12)
+            shown[round(self.state()["y"])] = self.on_screen()
+        return shown
+
+    def unlike(self, picture, shown):
+        """Where a capture of the whole page differs from what the desktop showed of it, a band at a time.
+
+        Only the middle of each screen is compared: what is pinned to the top or the bottom is there once.
+        """
+        from PIL import ImageChops
+        scale, height = self.state()["dpr"], self.spec["height"]
+        whole, wrong = round((max(shown) + height) * scale), []
+        if picture.height != whole:
+            wrong.append(f"it is {picture.height} px tall instead of {whole}")
+        for y, screen in sorted(shown.items()):
+            for top in range(round(screen.height * .32), round(screen.height * .68), 24):
+                at = (0, round(y * scale) + top, screen.width, round(y * scale) + top + 24)
+                far = ImageChops.difference(picture.crop(at), screen.crop((0, top, screen.width, top + 24))).convert("L")
+                off = sum(far.histogram()[64:])
+                if off > screen.width * 24 * .01:
+                    wrong.append(f"a different band at {at[1]} px")
+        return wrong[:3] + ([f"{len(wrong) - 3} more"] if len(wrong) > 3 else [])
+
     def screen(self):
         """The first screen in the desktop's own units."""
         return self.ctx.target.capture_image().size
@@ -361,6 +389,13 @@ print(json.dumps(out))
         box = ImageChops.difference(plain, self.on_screen()).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
         return bool(box) and box[2] - box[0] > 120 and box[3] - box[1] > 40
 
+    def readable_panel(self):
+        """Have the desktop's own panel say what is on it while this check runs. Panels only do when asked to."""
+        ask = "busctl --user {} org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled{}"
+        if "false" in self.ctx.shell(ask.format("get-property", ""))["stdout"]:
+            self.scope.defer("accessibility switch", lambda: self.ctx.shell(ask.format("set-property", " b false")))
+            self.ctx.shell(ask.format("set-property", " b true"))
+
     def click_row(self, name):
         """A click on a row of the menu that is open."""
         def row():
@@ -468,7 +503,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
     def describe(self, view=None):
         view = view or self.view
-        words = [view["state"], view.get("activity"), view.get("endReason")]
+        words = [view["state"], view.get("activity"), view.get("endReason"), view.get("note")]
         error = (view.get("error") or {}).get("code")
         return ", ".join(str(w) for w in words + [error] if w)
 
@@ -555,7 +590,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         self.page("top", y=y)
         self.settle()
 
-    def whole_page(self, driver):
+    def whole_page(self, driver, read=None):
         """Capture the whole page with one driver; what is wrong with the outcome, or an empty string."""
         self.begin(driver)
         self.ctx.break_here()
@@ -563,7 +598,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             self.by_itself()
             wanted = {"state": "done", "endReason": "end_of_content", "scrolledBy": "putgd"}
         else:
-            self.hand(["to", self.spec["left"] + 500, self.spec["top"] + 300], ["scroll", "end", BURSTS])
+            self.hand(["to", self.spec["left"] + 500, self.spec["top"] + 300], ["scroll", "end", BURSTS], limit=240)
             self.finish()
             wanted = {"state": "done", "endReason": "done", "scrolledBy": "user"}
         if self.view["state"] not in ENDED:
@@ -572,8 +607,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
                  if self.view.get(name) != value]
         if not self.view.get("result"):
             return "no picture, " + self.describe()
-        result = self.rows()
-        return "; ".join(wrong + result.problems)
+        return "; ".join(wrong + (read(self.saved()) if read else self.rows().problems))
 
     def expect_all(self, outcomes, known=None):
         """Every case of one check, told together: {name: what is wrong}."""

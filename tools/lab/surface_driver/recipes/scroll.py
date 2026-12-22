@@ -8,8 +8,10 @@ HANDS = {"by hand": "user", "auto-scroll": "putgd"}
 
 
 def drop_rows(ctx):
-    """The page itself loses three rows."""
-    ctx.fixture("scroll").page("drop", rows=[31, 32, 33])
+    """The page itself loses three rows, just below what was on the screen so far."""
+    s = ctx.fixture("scroll")
+    first = round((s.state()["high"] + s.spec["height"]) / 40) + 5
+    s.page("drop", rows=[first, first + 1, first + 2])
 
 
 def repeat_rows(ctx):
@@ -20,6 +22,11 @@ def repeat_rows(ctx):
 def cover_header(ctx):
     """Something hides the page's fixed header."""
     ctx.fixture("scroll").page("cover", rect=[200, 120, 1000, 40])
+
+
+def cut_paragraph(ctx):
+    """A paragraph half-way down is gone from the page."""
+    ctx.fixture("scroll").page("cut")
 
 
 def freeze(ctx):
@@ -403,17 +410,24 @@ def rearranging_page(ctx):
     s.open("chromium")
     s.begin("putgd")
     s.moves_past(900)
-    s.page("rearrange", on=True, every=120)
+    # Late paragraphs load at the top, as on a pull request: the page it knew is now 4,000 px further down.
+    was = s.page("insert", before=0, count=100)["y"]
     s.until(lambda v: v.get("activity") == "lost" and v.get("pausedBy") == "lost", 60, "auto-scroll says it lost the page")
     s.picture("auto-scroll lost the page")
-    s.page("rearrange", on=False)
     ctx.break_here()
-    s.hand(["to", 700, 480], ["scroll", 300, BURSTS], lost_is_fine=True)
-    s.until(lambda v: v.get("activity") == "paused" and v.get("pausedBy") == "lost", 10, "scrolled back, it finds the page again")
+    s.hand(["to", 700, 480], ["scroll", was + 4000, BURSTS], lost_is_fine=True)
+    s.until(lambda v: v.get("activity") == "paused" and v.get("pausedBy") == "lost", 10, "scrolled to where it was, it finds the page again")
     s.press("autoScroll")
     s.by_itself()
     s.expect_end(state="done", scrolledBy="both", reachedEnd=True)
-    s.expect_rows()
+    # On the way back the late paragraphs right above row 0 came past, so they are at the top of the image.
+    picture = s.saved()
+    late = picture.height - 4000
+    colours = [picture.getpixel((900, late - 20 - 40 * n)) for n in range(late // 40)]
+    ctx.expect(0 <= late <= 720 and colours == [((0xd8, 0xc3, 0x9a), (0xf4, 0xe6, 0xc2))[n % 2] for n in range(len(colours))],
+               "above row 0 the image has only the paragraphs that are there on the page")
+    result = s.read(picture.crop((0, late, picture.width, picture.height)))
+    s.expect(result.ok, "the saved picture is right: " + str(result))
 
 
 @recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.no-notices",), red=drop_rows, timeout=240)
@@ -455,9 +469,11 @@ def drag_out(ctx, ask, *, edit=False):
 
 def tray_row(ctx, submenu, name):
     from tools.lab.surface_driver.recipes import tray
+    ctx.fixture("scroll").readable_panel()
     tray._menu(ctx)
     tray._press(ctx, submenu, "menu item")
     ctx.frame("tray menu")
+    ctx.blocked("NODES " + str([(n["role"], n["rect"], n.get("application"), n.get("window")) for n in ctx.accessible({"name": tray.CONTROLS.get(name, name)})]))
     tray._press(ctx, name, "menu item")
 
 
@@ -492,6 +508,11 @@ def window_edit(ctx):
     drag_out(ctx, lambda: shell_row(ctx, "Capture region*edit", "Capture scrolling region & edit"), edit=True)
 
 
+def accepted(ctx, name, reply):
+    ctx.expect(reply.get("ok"), name + " is accepted" if reply.get("ok") else f"{name} is refused: {reply.get('error')}")
+    return reply["result"]
+
+
 def by_agent(ctx, call, prepare, start, stop, inspect):
     """Both drivers through one of put.gd's own interfaces, with no pointer or key from this side."""
     s = ctx.fixture("scroll")
@@ -520,19 +541,41 @@ def by_agent(ctx, call, prepare, start, stop, inspect):
 @recipe("cli.scroll", needs=("scroll",), red=drop_rows, timeout=300)
 def from_the_command_line(ctx):
     import json
-    by_agent(ctx, lambda method, params: ctx.cli(method, json.dumps(params))["result"],
+    by_agent(ctx, lambda method, params: accepted(ctx, method, json.loads(ctx.cli(method, json.dumps(params))["stdout"])),
              "scroll.prepare", ("scroll.start", {}), ("scroll.stop", {}), "scroll.inspect")
 
 
 @recipe("mcp.scroll", needs=("scroll",), checks=("scroll.agent",), red=drop_rows, timeout=420)
 def from_an_agent(ctx):
-    def tool(name, arguments):
-        reply = ctx.mcp(name, arguments)
-        ctx.expect(reply.get("ok"), name + " is accepted" if reply.get("ok") else f"{name} is refused: {reply.get('error')}")
-        return reply["result"]
     ctx.fixture("scroll").helper()
-    by_agent(ctx, tool, "prepare_scroll_capture", ("control_scroll_capture", {"command": "start"}),
+    by_agent(ctx, lambda tool, arguments: accepted(ctx, tool, ctx.mcp(tool, arguments)), "prepare_scroll_capture", ("control_scroll_capture", {"command": "start"}),
              ("control_scroll_capture", {"command": "stop"}), "get_scroll_capture")
+
+
+PAGES = {"user guide": "https://app.put.gd/userguide", "encyclopedia article": "https://en.wikipedia.org/wiki/Screenshot",
+         "documentation page": "https://docs.python.org/3/tutorial/controlflow.html",
+         "long discussion": "https://news.ycombinator.com/item?id=8863"}
+
+
+@recipe("scrollbar.user-scrolls", "scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.real-pages",), red=cut_paragraph, timeout=1500)
+def real_pages(ctx):
+    s = ctx.fixture("scroll")
+    wrong, count = [], 0
+    for app in ("firefox", "chromium"):
+        for name, url in PAGES.items():
+            look = {"copy": url, "left": 0, "top": 0, "width": 1880, "height": 960}
+            if count:
+                s.show(app, **look)
+                s.settle()
+            else:
+                s.open(app, max_height=60000, **look)
+            count += 1
+            shown = s.seen()
+            for hands, driver in HANDS.items():
+                s.again()
+                end = s.whole_page(driver, read=lambda picture: s.unlike(picture, shown))
+                wrong += [f"{name} in {app} {hands}: {end}"] if end else []
+    s.expect(not wrong, "every page is whole, as copies without scripts of " + ", ".join(PAGES), "; ".join(wrong))
 
 
 @recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.memory",), timeout=420)
