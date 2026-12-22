@@ -667,7 +667,7 @@ def region_hint(ctx):
             ctx.note("%d looks in 3 s; %s" % (len(looks), "the hint is there from %.2f to %.2f s" % (hint[0][0], hint[-1][0]) if hint else "no hint"))
             ctx.expect(len(hint) > 1 and hint[-1][0] > 1, "the hint is drawn for more than a second")
             box = new(hint[0][1])
-            words = " ".join(line["text"] for line in _ocr(ctx, hint[0][1].crop((0, 32, *hint[0][1].size)).crop((box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8))))
+            words = " ".join(line["text"] for line in _ocr(ctx, hint[0][1].crop((box[0] - 8, 0, box[2] + 8, box[3] + 40))))
             ctx.note("the hint says: " + words)
             ctx.expect("Drag to select" in words and "Esc to cancel" in words, "the hint says what to do")
         ctx._selecting = None
