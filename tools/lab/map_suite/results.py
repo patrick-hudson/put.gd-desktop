@@ -100,8 +100,9 @@ def rows(folder):
             yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (v and number == 0)}}
 
 
-def write(folders, output):
-    """One file for these runs; a later result of the same recipe replaces an earlier one."""
+def write(folders, output, refused=None):
+    """One file for these runs; a later result of the same recipe replaces an earlier one. Private text is refused:
+    with a list for `refused` only the rows that hold it, whose recipes are added there, and without it the file."""
     newest = {}
     for folder in folders:
         for row in rows(folder):
@@ -109,6 +110,12 @@ def write(folders, output):
             if key not in newest or newest[key]['at'] <= row['at']:
                 newest[key] = row
     found = sorted(newest.values(), key=lambda r: (r.get('desktop', ''), r['recipe'], r.get('key', ''), r.get('red', False)))
+    if refused is not None:
+        private = [row for row in found if PRIVATE.search(json.dumps(row, ensure_ascii=False))]
+        refused += sorted({row['recipe'] for row in private})
+        found = [row for row in found if row not in private]
+        if not found:
+            return found
     head = json.dumps({'schemaVersion': 2, 'campaign': Path(output).stem[11:] or 'map-suite'}, indent=1)[:-2]
     text = head + ',\n "checks": [\n  ' + ',\n  '.join(json.dumps(row, ensure_ascii=False) for row in found) + '\n ]\n}\n'
     if private := sorted({m.group(0) for m in PRIVATE.finditer(text)}):

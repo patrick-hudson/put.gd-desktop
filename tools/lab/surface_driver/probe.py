@@ -509,9 +509,13 @@ def gnome_witness(method, *args):
         raise RuntimeError('compositor witness (gnome-shell) %s failed: %s' % (method, error.get_dbus_name())) from None
 
 
+# The names put.gd gives its screenshot and its recording selector.
+SELECTORS = ('Capture region', 'Recording region')
+
+
 def gnome_selector(point=None):
     selector = json.loads(str(gnome_witness('Selector', json.dumps({'point': point}))))
-    if (selector.get('name') != 'Capture region' or not selector.get('request_id') or
+    if (selector.get('name') not in SELECTORS or not selector.get('request_id') or
             not owned(selector.get('client_pid')) or not selector.get('rect') or min(selector['rect'][2:]) <= 0):
         return None
     return selector
@@ -2146,10 +2150,10 @@ def own_windows():
 
 
 def geometry(query):
-    if (query.get('selector') and query.get('accessible', {}).get('name') == 'Capture region' and
+    if (query.get('selector') and query.get('accessible', {}).get('name') in SELECTORS and
             (query.get('compositor') or {}).get('kind') == 'gnome-lab-witness'):
         selector = gnome_selector()
-        if selector:
+        if selector and selector['name'] == query['accessible']['name']:
             return dict(zip(('x','y','width','height'), selector['rect'])) | {
                 'pid': selector['client_pid'], 'window_id': selector['request_id'], 'gnome_selector': True,
                 'name': selector['name'], 'scale': 1, 'coordinate_space': 'logical'}
@@ -2558,7 +2562,7 @@ def native_capture_process(pid):
 
 def selector_process(pid):
     """Bind anonymous selector covers to the controller-verified helper inventory."""
-    return verified_helper_process(pid, ('putgd-capture', 'putgd-region', 'putgd-kde-region', 'putgd-ui'))
+    return verified_helper_process(pid, ('putgd-capture', 'putgd-region', 'putgd-kde-region', 'putgd-record', 'putgd-ui'))
 
 
 SHELL_PICKS = ('shell-at-spi', 'gnome-shell-at-spi', 'kwin-shell-at-spi')
