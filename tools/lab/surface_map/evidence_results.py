@@ -75,11 +75,15 @@ def parse(data):
     return rows
 
 
-def check_record(folder):
+def check_record(folder, record=''):
     """Refuse a record that is more than a README.md and good results files; evidence.py asks before it publishes."""
     model, rules, found = automated.read('model.json'), automated.read('release/checks.json')['checks'], {}
+    if PRIVATE.search(record):
+        raise automated.ResultError('the name of the record holds private text')
     for path in sorted(Path(folder).iterdir()):
         try:
+            if PRIVATE.search(path.name):
+                raise automated.ResultError('the file name holds private text')
             if path.name == 'README.md':
                 if PRIVATE.search(path.read_text(encoding='utf-8')):
                     raise automated.ResultError('holds private text')
@@ -118,7 +122,7 @@ def fetch(output, remote=REMOTE):
             meta, _, path = line.partition('\t')
             match = RECORDED.fullmatch(path)
             if match and meta.split()[0] in ('100644', '100755'):
-                found.append(('%s.%s' % match.groups(), meta.split()[2]))
+                found.append(('%s_%s' % match.groups(), meta.split()[2]))
         found.sort(reverse=True)
         if len(found) > MAX_FILES:
             warn('only the newest %d of %d results files are read' % (MAX_FILES, len(found)))

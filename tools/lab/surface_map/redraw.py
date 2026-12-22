@@ -16,7 +16,8 @@ import sys
 
 REPOSITORY = 'repos/putgd/put.gd-desktop'
 NIGHTLY = REPOSITORY + '/actions/workflows/nightly.yml/runs'
-UNFINISHED = ('queued', 'in_progress', 'requested', 'waiting', 'pending')
+# In the order a run goes through them, so one that moves on between two questions is still seen.
+UNFINISHED = ('requested', 'pending', 'waiting', 'queued', 'in_progress')
 
 
 def api(path):
@@ -42,7 +43,7 @@ def plan(get=api):
     if not tag:
         return None, 'There is no published nightly.'
     commit = get('%s/commits/%s' % (REPOSITORY, tag))['sha']
-    for run in get('%s?head_sha=%s&branch=nightly&per_page=50' % (NIGHTLY, commit))['workflow_runs']:
+    for run in get('%s?head_sha=%s&branch=nightly&per_page=100' % (NIGHTLY, commit))['workflow_runs']:
         found = [a for a in get('%s/actions/runs/%d/artifacts?name=ui-catalog' % (REPOSITORY, run['id']))['artifacts'] if not a['expired']]
         if run['head_sha'] == commit and run['event'] in ('schedule', 'workflow_dispatch') and found:
             return {'tag': tag, 'run_id': run['id'], 'artifact_id': max(found, key=lambda a: a['created_at'])['id']}, 'Drawing %s.' % tag
@@ -51,7 +52,7 @@ def plan(get=api):
 
 def clear(tag, get=api):
     """Whether a page of TAG may still be published."""
-    return newest(get) == tag and not running(get)
+    return not running(get) and newest(get) == tag
 
 
 def main(argv=None):

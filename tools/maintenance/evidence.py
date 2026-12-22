@@ -449,7 +449,7 @@ def check_map_results(directory, name):
         sys.path.insert(0, root)
     try:
         from tools.lab.surface_map import automated, evidence_results
-        evidence_results.check_record(directory)
+        evidence_results.check_record(directory, name)
     except ImportError as error:
         raise EvidenceError(f'A record of map results can only be published from a put.gd-desktop checkout ({error}).')
     except automated.ResultError as error:

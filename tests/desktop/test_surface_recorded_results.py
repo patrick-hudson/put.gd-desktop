@@ -66,8 +66,8 @@ def test_bad_files_are_skipped_and_the_good_ones_still_reach_the_map(evidence, t
     assert [r['sentence'] for r in data['automation']['results']] == ['It really works.']
     source = data['automation']['source']
     assert source['commit'] == commit and len(commit) == 40 and source['files'] == 1
-    assert source['skipped'] == ['%s.%s.json' % (OTHER, n) for n in ('release', 'private', 'deep', 'broken')]
-    warnings = capsys.readouterr().err
+    assert source['skipped'] == ['%s_%s.json' % (OTHER, n) for n in ('release', 'private', 'deep', 'broken')]
+    warnings = ''.join(capsys.readouterr())  # on GitHub they are annotations, on stdout
     assert 'large.json is larger' in warnings and "unknown check 'scroll.renamed'" in warnings and 'link.json' not in str(names)
 
 
@@ -76,7 +76,7 @@ def test_without_the_evidence_repository_the_map_is_drawn_from_this_one(tmp_path
         evidence_results.fetch(tmp_path / 'fetched', 'file://%s/missing' % tmp_path)
     alone, without = build(tmp_path / 'a'), build(tmp_path / 'b', '--results', str(tmp_path / 'fetched'))
     assert {**alone, 'generated': None} == {**without, 'generated': None}
-    assert 'could not be fetched' in capsys.readouterr().err
+    assert 'could not be fetched' in ''.join(capsys.readouterr())
 
 
 @pytest.mark.parametrize('change', [
@@ -142,6 +142,10 @@ def test_a_redraw_draws_only_the_newest_nightly_and_never_beside_a_running_one()
     assert redraw.plan(GitHub(expired=True))[0] is None
     for status in redraw.UNFINISHED:
         assert redraw.plan(GitHub(status))[0] is None and not redraw.clear('v26.1222.9030-nightly', GitHub(status))
+    # A run that leaves one state for the next between two questions.
+    moving = GitHub('requested')
+    states = iter(['requested'])
+    assert redraw.running(lambda path: (setattr(moving, 'status', next(states, 'queued')), moving(path))[1])
     assert redraw.clear('v26.1222.9030-nightly', GitHub()) and not redraw.clear('v26.1221.9025-nightly', GitHub())
 
 

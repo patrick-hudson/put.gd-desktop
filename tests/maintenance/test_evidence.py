@@ -185,12 +185,14 @@ class MapResultTests(EvidenceBase):
         # The map shows these files to everyone, whichever command publishes them.
         row = {'key': 'scroll.sticky', 'placement': 'guest', 'result': 'passed', 'build': 'v26.1221.9025-nightly',
                'commit': '0a1b2c3', 'at': '2026-12-21T20:00:00Z', 'sentence': 'It works.'}
-        for name, sentence, expect in (('good', 'It works.', 0), ('private', 'It works on k72.', 1)):
+        for name, file, sentence, expect in (('good', 'mint', 'It works.', 0), ('text', 'mint', 'It works on k72.', 1),
+                                             ('file', 'k72', 'It works.', 1), ('k72', 'mint', 'It works.', 1)):
             text = json.dumps({'schemaVersion': 2, 'campaign': 'test', 'checks': [{**row, 'sentence': sentence}]})
-            source = self.source(f'2026-12-21-map-results-{name}', {'README.md': '# Results\n', 'mint.json': text})
+            source = self.source(f'2026-12-21-map-results-{name}', {'README.md': '# Results\n', file + '.json': text})
             result = self.tool('publish', str(source), expect=expect, script=TOOL)
             self.assertEqual('private text' in result.stderr, bool(expect), result.stderr)
-        self.assertEqual(real_git('ls-tree', '--name-only', 'main', 'records/2026-12-21-map-results-private', cwd=self.bare), '')
+        published = real_git('ls-tree', '--name-only', 'main', 'records/', cwd=self.bare)
+        self.assertEqual([name for name in published.split() if '-map-results-' in name], ['records/2026-12-21-map-results-good'])
 
 
 class SecretScanTests(EvidenceBase):
