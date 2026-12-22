@@ -2014,10 +2014,10 @@ other tool active it does not. The user's side is in the
     a name that is also a word (`live`, `page`, `home`, `test`, `local`, `mail` and others) in one
     case only; a logo's word after an icon read as `@`
     (`cri@Duzz` `Live`, `WViIg@tio` `lieve`) makes no address (#1975). A two-letter word common
-    in a sentence (`to`, `is`, `in`, `on` and the like in a few languages) or a name that is also a
+    in a sentence (`to`, `is`, `in`, `on` and the like in a few languages, but not `de`) or a name that is also a
     word gets no dot when another word follows on its line (`mei@thinkpad` `to` `restart`, #3002),
-    unless it stands closer to the `@` word than to that next word by more than 0.3 of the line's
-    height. An address on a rarer top-level name whose dot was lost (`ops@example` `systems`) is a
+    unless it stands closer to the `@` word than to that next word by more than 0.3 of the `@`
+    word's height. An address on a rarer top-level name whose dot was lost (`ops@example` `systems`) is a
     limit.
   - In a CSV row one word can hold the end of one field and the start of the next
     (`alice@example.com,+1` then `202 555 0143`). A later match keeps its other words instead of
