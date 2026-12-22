@@ -250,12 +250,7 @@ def seed(capture=True):
     patch(dict(profiles=[destination], archive=dict(keepUploads=True, root=str(WORK / 'archive')),
                actions=dict(desktop=dict(destination='local', profileId=None)),
                preferences=dict(appearance=dict(theme='dark'), uploadClipboardBehavior='list')))
-    revision = call('settings.get')['metadata']['acceptedRevision']
-    setup = call('setup.storeCredentials', dict(profileId=PROFILE, expectedRevision=revision,
-                                                credentials=dict(accessKey=ACCESS, secretKey=SECRET)))['setupId']
-    state = wait(lambda: (s := call('setup.inspect', dict(id=setup))['state']) != 'running' and s, 'saving the test key', 30)
-    if state != 'completed':
-        raise CannotLook('the test destination was refused')
+    store_key()
     picture(WORK / 'synthetic.png')
     reply = call('upload.files', dict(paths=[str(WORK / 'synthetic.png')], profileId=PROFILE), timeout=120)
     finished(reply.get('operationId') or reply['operations'][0]['operationId'])
@@ -406,13 +401,25 @@ def link_opens(url):
         return dict(status=error.code, sha256=None)
 
 
+def store_key():
+    """Give put.gd the test server's key, which it keeps for the session only."""
+    revision = call('settings.get')['metadata']['acceptedRevision']
+    setup = call('setup.storeCredentials', dict(profileId=PROFILE, expectedRevision=revision,
+                                                credentials=dict(accessKey=ACCESS, secretKey=SECRET)))['setupId']
+    state = wait(lambda: (s := call('setup.inspect', dict(id=setup))['state']) != 'running' and s, 'saving the test key', 30)
+    if state != 'completed':
+        raise CannotLook('the test destination was refused')
+
+
 def delete(id):
-    """Delete from destination, with the acknowledgement its window asks for."""
+    """Delete from destination, with the acknowledgement its window asks for; what History says about the upload afterwards."""
     prepared = call('delete.prepare', dict(ids=[id]))
     call('delete.confirm', dict(ids=[id], acknowledgement=prepared['acknowledgement']))
-    wait(lambda: all(r['id'] != id or r.get('remoteStatus') == 'deleted' or r['uploadStatus'] == 'deleted'
-                     for r in call('history.list', dict(limit=100))['records']), 'the deletion ending', 40)
-    return {}
+    row = lambda: next(r for r in call('history.list', dict(limit=100))['records'] if r['id'] == id)
+    end = time.monotonic() + 30
+    while row().get('remoteStatus') in (None, 'not_requested', 'removing') and time.monotonic() < end:
+        time.sleep(.5)
+    return dict(remoteStatus=row().get('remoteStatus'))
 
 
 def try_capture(action='desktop'):
@@ -562,7 +569,7 @@ def parts(window):
         if item is None or not item.get_state_set().contains(Atspi.StateType.SHOWING):
             continue
         text = item.get_text_iface()
-        words = text.get_text(0, -1) if text is not None else ''
+        words = Atspi.Text.get_text(text, 0, -1) if text is not None else ''
         found.append((item, item.get_role_name(), words or item.get_name() or ''))
         waiting += [item.get_child_at_index(i) for i in range(item.get_child_count())]
     return found
@@ -591,15 +598,6 @@ def press(title, button):
     if not item.get_action_iface().do_action(0):
         raise CannotLook('the button %r did not take the press' % button)
     return {}
-
-
-def freeze(name):
-    import signal
-    for process in processes():
-        if os.path.basename(process['program']) == name:
-            os.kill(process['pid'], signal.SIGSTOP)
-            return {}
-    raise CannotLook(name + ' is not running')
 
 
 def tray(label=None):
@@ -632,15 +630,15 @@ def tray(label=None):
     return sorted(entries)
 
 
-def open_program(command):
+def open_program(line):
     """Start another program in the desktop session, as its menu entry would."""
-    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-open-%d' % time.time(), *command.split()],
+    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-open-%d' % time.time(), *line.split()],
                    check=True, capture_output=True)
     return {}
 
 
-def shown_by(program):
-    """The words every window of another program shows."""
+def windows_of(program):
+    """The windows of another program."""
     our_windows()       # turns accessibility on
     from gi.repository import Atspi
     desktop, found = Atspi.get_desktop(0), []
@@ -653,9 +651,23 @@ def shown_by(program):
         except OSError:
             continue
         if program in name:
-            for index in range(application.get_child_count()):
-                found += [words for _, _, words in parts(application.get_child_at_index(index)) if words.strip()]
+            found += [application.get_child_at_index(i) for i in range(application.get_child_count())]
     return found
+
+
+def shown_by(program):
+    """The words every window of another program shows."""
+    return [words for window in windows_of(program) for _, _, words in parts(window) if words.strip()]
+
+
+def press_in(program, name):
+    """Use the first control with this name in another program, through the action a screen reader uses."""
+    def look():
+        return next((item for window in windows_of(program) for item, _, words in parts(window) if words == name
+                     and item.get_action_iface() is not None and item.get_action_iface().get_n_actions()), None)
+    if not wait(look, '%r in %s' % (name, program), 60).get_action_iface().do_action(0):
+        raise CannotLook('%r in %s did not take the press' % (name, program))
+    return {}
 
 
 def packagekit(action):
@@ -686,9 +698,9 @@ def close_window(title):
     return {}
 
 
-COMMANDS = dict(open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
+COMMANDS = dict(press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
-                tray=tray, freeze=freeze, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
+                tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,
                 preference=saved_preference, database=database, capture=lambda: finished(call('action.invoke', dict(action='desktop'))['operationId']))
 

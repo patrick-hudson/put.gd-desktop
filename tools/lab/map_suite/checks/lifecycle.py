@@ -1,4 +1,6 @@
 """Starting at login and ending with Quit, for every package."""
+import time
+
 from tools.lab.map_suite.app import program, ready_to_use, start
 from tools.lab.map_suite.guest import guest_check
 
@@ -35,12 +37,13 @@ def login(g):
     return 'After a real restart and login the installed put.gd %s was running in the background.' % g.version
 
 
-def stuck_helper(g):
-    """A helper that can not end when put.gd tells it to."""
-    g.ask('freeze', name='putgd-ui')
+def comes_back(g):
+    """Something in the session starts put.gd again whenever it ends."""
+    g.ssh("systemd-run --user --quiet --collect --unit=map-again sh -c 'while [ -S \"$XDG_RUNTIME_DIR/putgd/session.sock\" ]; do sleep .2; done; "
+          "exec \"%s\" --background'" % program(g))
 
 
-@guest_check('lifecycle.quit', packages=EVERY, red=stuck_helper)
+@guest_check('lifecycle.quit', packages=EVERY, red=comes_back)
 def quit_from_the_tray(g):
     ready_to_use(g)
     start(g)
@@ -52,6 +55,9 @@ def quit_from_the_tray(g):
     g.break_here()
     g.ask('tray', label='Quit put.gd')
     after = g.ask('processes', gone=20)
+    if not after:
+        time.sleep(4)
+        after = g.ask('processes')
     g.keep('quit', dict(before=before, after=after))
     g.expect(not after, 'after Quit this still runs: ' + ', '.join(sorted({p['program'].rpartition('/')[2] for p in after})))
     return 'Quit in the tray menu ended put.gd and its %d helpers.' % (len(before) - 1)

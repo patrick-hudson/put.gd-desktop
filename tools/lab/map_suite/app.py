@@ -25,7 +25,7 @@ def manager(g, script, what, timeout=600):
         raise CouldntRun('the package servers could not be reached')
     if code:
         reason = [line for line in output.splitlines() if re.match(r'(E|Error|Problem|dpkg: error)\b', line.strip())]
-        raise Failed('%s was refused: %s' % (what, (reason or ['exit status %d' % code])[0].strip()))
+        raise Failed('%s was refused: %s' % (what, re.sub(r'https?://([\w.-]+)\S*', r'\1', (reason or ['exit status %d' % code])[0].strip())))
     return output
 
 

@@ -403,11 +403,17 @@ def region(g):
     return g.ask('call', method='capabilities')['recording']['regionSelection']
 
 
+def save_captures(g):
+    g.ask('patch', change={'archive': {'keepUploads': True, 'root': g.home + '/map-check/archive'},
+                           'actions': {'desktop': {'destination': 'local', 'profileId': None}}})
+
+
 def gnome_extension(g):
     seen = {}
     loaded = g.ssh('gnome-extensions info %s 2>/dev/null | sed -n "s/^ *Version: //p"' % UUID).strip()
     install_file(g)
     start(g)
+    save_captures(g)
     if loaded:      # the image's shell still runs an old extension, as after an update
         seen['outdated'] = region(g)
         error = seen['outdated'].get('error') or {}
@@ -446,6 +452,7 @@ def kwin_permission(g):
     g.break_here()
     g.reboot()
     start(g)
+    save_captures(g)
     seen = dict(capture=g.ask('try_capture'))
     g.expect(seen['capture']['state'] == 'completed', 'a capture failed: %s' % seen['capture']['code'])
     seen['recording'] = g.ask('record', timeout=120)

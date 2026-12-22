@@ -1,4 +1,5 @@
 """From the last published build to this one, by every way a user has."""
+import json
 import re
 import shlex
 import time
@@ -356,9 +357,11 @@ def keeps_data(g):
     sentence = repository_upgrade(g, g.earlier(g.channel))
     link = next(row for row in g.ask('state')['history'] if row['link'])
     g.expect(g.ask('link', url=link['link'])['sha256'] == link['sha256'], 'the link no longer opens the picture')
-    g.ask('delete', timeout=120, id=link['id'])
+    g.ask('store_key')
+    said = g.ask('delete', timeout=120, id=link['id'])
     gone = g.ask('link', url=link['link'])
-    g.keep('deleted', dict(link=link, after=gone))
+    g.keep('deleted', dict(link=link, said=said, after=gone))
+    g.expect(said['remoteStatus'] == 'removed', 'after Delete from destination History says ' + str(said['remoteStatus']).replace('_', ' '))
     g.expect(gone.get('status') == 404, 'Delete from destination left the file at its link')
     return sentence
 
@@ -385,16 +388,19 @@ def repo_settings(g):
     reply = g.ask('refusal')
     g.expect(reply and reply['code'] == 'update_install_unavailable', 'a package offers to replace itself')
     g.ask('call', method='ui.show', params={'view': 'updates'})
-    shown = g.ask('buttons', title='put.gd')
-    g.expect('Open software updates' in shown and 'Download and install' not in shown, 'Settings shows the wrong button for a package')
+    shown, opened = g.ask('buttons', title='put.gd'), []
     g.frame('updates')
-    windows = set(g.ask('programs'))
-    g.ask('press', title='put.gd', button='Open software updates')
-    time.sleep(15)
-    opened = [name for name in set(g.ask('programs')) - windows
-              if re.search(r'gnome-software|plasma-discover|mintupdate|update-manager|software-properties|snap-store|dnfdragora', name)]
-    g.frame('updater')
-    g.expect(opened, 'Open software updates opened nothing')
+    g.expect('Download and install' not in shown, 'Settings offers a package to download itself')
+    if status['action']['updater']:
+        g.expect('Open software updates' in shown, "Settings does not lead to the system's updater")
+        before = set(g.ask('programs'))
+        g.ask('press', title='put.gd', button='Open software updates')
+        time.sleep(15)
+        opened = [name for name in set(g.ask('programs')) - before if status['action']['updater']['id'] in name]
+        g.frame('updater')
+        g.expect(opened, 'Open software updates opened nothing')
+    else:       # Ubuntu has none that put.gd can open; it gives the command
+        g.expect('Copy the update command' in shown and 'Open software updates' not in shown, 'Settings does not give the command either')
     g.ask('quit')
     refresh(g)
     manager(g, 'sudo -n ' + ('apt-get install -y --only-upgrade putgd' if g.package == 'deb' else
@@ -403,7 +409,8 @@ def repo_settings(g):
     after = offered(g)
     g.expect(after['result']['updateAvailable'] is False, 'Settings still offers the installed version')
     g.keep('settings', dict(old=old, before=status, buttons=shown, opened=opened, refusal=reply, after=after))
-    return "Settings follows put.gd's repository, opens the system's updater, and says it is up to date after the upgrade."
+    return "Settings follows put.gd's repository, %s, and says it is up to date after the upgrade." % (
+        "opens the system's updater" if opened else 'gives the update command')
 
 
 # --- the other channel, with the commands Settings shows
@@ -416,10 +423,16 @@ def spoiled_channel_file(g):
 
 
 def follow(g, commands):
-    """The commands as they are shown, with yes given beforehand to the one question."""
-    lines = commands if isinstance(commands, str) else '\n'.join(commands)
-    lines = lines.replace('sudo ', 'sudo -n ').replace('apt install', 'apt-get install -y').replace('apt update', 'apt-get update')
-    return manager(g, lines.replace('dnf distro-sync', 'dnf --color=never distro-sync -y'), 'switching the channel', 900)
+    """The commands as they are shown, one after the other, with yes given beforehand to the one question."""
+    said = ''
+    for line in commands:
+        line = line.removeprefix('sudo ')
+        if line.startswith(('apt ', 'dnf ')):
+            line = re.sub(r'^apt (\w+)', r'apt-get \1 -y', line) if line.startswith('apt') else 'dnf --color=never -y ' + line[4:]
+            said += manager(g, 'sudo -n ' + line, 'switching the channel', 900)
+        else:
+            said += g.root(line)
+    return said
 
 
 @guest_check('update.repo-channel', packages=NATIVE, timeout=1800, red=spoiled_channel_file)
@@ -554,6 +567,7 @@ def cleanup(g):
         g.expect(not backups(g), 'the update left files beside the AppImage: ' + ', '.join(backups(g)))
     else:
         remove(g)
+        refresh(g)      # the software catalogue of a repository goes with the next look at the servers
     time.sleep(5)
     g.ssh(g.leave)
     g.reboot()
@@ -629,13 +643,52 @@ CENTRES = {
 
 def seen_in(g, command, words, seconds=120):
     """Open COMMAND in the desktop session and wait until its window shows one of WORDS; everything it shows then."""
-    g.ask('open', command=command)
+    g.ask('open', line=command)
     end = time.monotonic() + seconds
     while True:
         shown = g.ask('shown', program=command.split()[0])
         if any(word in text for text in shown for word in words) or time.monotonic() > end:
             return shown
         time.sleep(4)
+
+
+def packagekit(g, action):
+    """Ask PackageKit as root: a password prompt on the screen is not what these checks are about."""
+    said = json.loads(g.root("python3 %s/map-check/in_guest.py packagekit '%s'" % (g.home, json.dumps({'action': action})), 900,
+                             check=False)[1].strip().splitlines()[-1])
+    if 'error' in said:
+        raise CouldntRun('PackageKit: ' + said['error'])
+    return said['result']
+
+
+def with_update_manager(g):
+    """Ubuntu's Software Updater, used by hand: it selects put.gd alone because every other update is held back."""
+    g.root("apt-mark hold $(apt list --upgradable 2>/dev/null | sed -n 's,/.*,,p' | grep -vx putgd) >/dev/null")
+    g.ask('open', line='update-manager --no-update')
+    g.ask('press_in', timeout=150, program='update-manager', name='Details of updates')
+    time.sleep(4)
+    shown = g.ask('shown', program='update-manager')
+    g.frame('updater')
+    g.keep('shown', shown)
+    g.expect('put.gd' in shown, "the desktop's updater does not list put.gd")
+    g.ask('press_in', program='update-manager', name='Install Now')
+    end = time.monotonic() + 300
+    while installed(g) != packaged(g.tag) and time.monotonic() < end:
+        time.sleep(3)
+    time.sleep(6)
+    g.frame('installed')
+    return "Software Updater"
+
+
+def with_packagekit(g):
+    """The desktop's updater lists put.gd; its back end installs that alone, since the window offers only everything at once."""
+    packagekit(g, 'refresh')
+    shown = seen_in(g, CENTRES[g.desktop][0], ('put.gd', 'putgd'))
+    g.frame('updater')
+    g.keep('shown', shown)
+    g.expect(any('put.gd' in t or 'putgd' in t for t in shown), "the desktop's updater does not list put.gd")
+    packagekit(g, 'update')
+    return CENTRES[g.desktop][0].split()[0]
 
 
 @guest_check('update.desktop-updater', packages=NATIVE, desktops=tuple(CENTRES), timeout=1800, red=no_repository)
@@ -646,21 +699,15 @@ def desktop_updater(g):
     if offer != packaged(g.tag):
         g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
     g.break_here()
-    g.ask('packagekit', timeout=400, action='refresh')
-    command = CENTRES[g.desktop][0]
-    shown = seen_in(g, command, ('put.gd', 'putgd'))
-    g.frame('updater')
-    g.keep('shown', shown)
-    g.expect(any('put.gd' in t or 'putgd' in t for t in shown), "the desktop's updater does not list put.gd")
-    listed = g.ask('packagekit', timeout=400, action='updates')
-    g.expect(any(p['name'] == 'putgd' and p['version'].startswith(packaged(g.tag)) for p in listed),
-             'the back end of the updater does not have ' + g.version)
-    g.root('XDG_RUNTIME_DIR= python3 %s/map-check/in_guest.py packagekit %s' % (g.home, shlex.quote('{"action": "update"}')), 900)
+    if g.broken:
+        g.ssh('sudo -n apt-get update' if g.package == 'deb' else 'sudo -n dnf --refresh makecache', 300, check=False)
+    updater = (with_update_manager if CENTRES[g.desktop][0] == 'update-manager' else with_packagekit)(g)
     g.expect(installed(g) == packaged(g.tag), 'after the update the package manager has %s' % installed(g))
+    binaries(g, g.artifact())
     started = start(g)
     g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
-    g.keep('update', dict(old=old, updater=command.split()[0], listed=[p for p in listed if p['name'] == 'putgd']))
-    return 'The updater of this desktop lists put.gd %s, and its back end installs only that over %s.' % (g.version, old[1:])
+    g.keep('update', dict(old=old, updater=updater))
+    return '%s listed put.gd and updated it from %s to %s.' % (updater, old[1:], g.version)
 
 
 @guest_check('update.discovery', packages=NATIVE, desktops=tuple(d for d, c in CENTRES.items() if c[1]), timeout=1800, red=no_repository)
@@ -671,13 +718,13 @@ def discovery(g):
     if offer != packaged(g.tag):
         g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
     g.break_here()
-    g.ask('packagekit', timeout=400, action='refresh')
+    packagekit(g, 'refresh')
     shown = seen_in(g, CENTRES[g.desktop][1], ('put.gd', 'Putgd'))
     time.sleep(5)
     g.frame('found')
     g.keep('shown', shown)
     g.expect(any(re.search(r'put\.gd|Putgd', t) and 'search' not in t.lower() for t in shown), 'the software centre does not find put.gd')
-    g.root('XDG_RUNTIME_DIR= python3 %s/map-check/in_guest.py packagekit %s' % (g.home, shlex.quote('{"action": "install"}')), 900)
+    packagekit(g, 'install')
     g.expect(installed(g) == packaged(g.tag), 'the installation left %s' % installed(g))
     binaries(g, g.artifact())
     remove(g)

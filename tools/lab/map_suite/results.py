@@ -97,7 +97,7 @@ def rows(folder):
             row['issue'] = done['issue']
         # One row for each check it proves; the interactions go with the first.
         for number, key in enumerate(done['checks'] or [None]):
-            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if number == 0 or k != 'interactions'}}
+            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (v and number == 0)}}
 
 
 def write(folders, output):
