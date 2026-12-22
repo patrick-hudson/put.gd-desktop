@@ -207,7 +207,7 @@ remove_leftovers() {
     remove_commands
     case ${XDG_CACHE_HOME:-} in
         /*) icon=$XDG_CACHE_HOME/putgd/putgd.svg ;;
-        *) icon=${HOME:-}/.cache/putgd/putgd.svg ;;
+        *) icon=${HOME:+$HOME/.cache/putgd/putgd.svg} ;;
     esac
     case $icon in
         /*) ! ours "$icon" || ! cmp -s -- "$own_directory/putgd.svg" "$icon" || rm -f -- "$icon" ;;
