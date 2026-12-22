@@ -64,6 +64,10 @@ struct Result {
 //    \s (or \n) matches across a wrapped line; a literal space does not. A
 //    pair's hit counts only where it crosses the line break: one inside a line
 //    is found in that line, once. Nothing spans three lines.
+//  - each line in which recognition split a dotted name beside a dot
+//    ("node17.corp. invalid", #2941), with such gaps closed. A hit counts only
+//    where it crosses a closed gap, and only where the text beside the gap is
+//    dotted or the pattern holds a word beside it, not at a sentence's end.
 // Each subject is searched once, from its start, as global matching does; a
 // hit marks every word it touches, and an empty hit marks nothing.
 struct PatternHit {int subject=0;qsizetype start=0,length=0;bool operator==(const PatternHit&) const=default;};
@@ -75,16 +79,17 @@ struct PatternOutcome {int pattern=0;bool finished=false;QList<PatternHit> hits;
 // editor's runs one in a child process it kills at the deadline
 // (src/ui/QuickRedactRunner.h), since nothing bounds a regular expression's
 // time in process.
-// `lineBreaks` holds, for each subject, the offset of a pair's line break, or
-// -1 for a single line.
-using PatternMatcher=std::function<QList<PatternOutcome>(const QStringList& subjects,const QList<qsizetype>& lineBreaks,const QStringList& patterns)>;
+// `Breaks` holds, for each subject, the ascending offsets one of which a hit has
+// to reach: a pair's line break, a closed line's gaps (the first character after
+// each), or none for a line as shown.
+using Breaks=QList<QList<qsizetype>>;
+using PatternMatcher=std::function<QList<PatternOutcome>(const QStringList& subjects,const Breaks& breaks,const QStringList& patterns)>;
 // The matching itself, in this process, calling `done` after each pattern in
 // order: what the child runs. Not bounded in time: the editor never calls it on
 // its own threads.
-// With `lineBreaks`, a pair subject's hits that do not cross its break are left
-// out. After a hit, the next search starts on a whole character, even after \C
+// With `breaks`, a subject's hits that reach none of its breaks are left out. After a hit, the next search starts on a whole character, even after \C
 // matched half of one.
-void matchPatterns(const QStringList& subjects,const QStringList& patterns,const std::function<void(PatternOutcome)>& done,const QList<qsizetype>& lineBreaks={});
+void matchPatterns(const QStringList& subjects,const QStringList& patterns,const std::function<void(PatternOutcome)>& done,const Breaks& breaks={});
 // Every match of the chosen categories. A word belongs to one match at most;
 // where kinds overlap the more specific one wins (key, email, card, ip, phone,
 // then name and list).

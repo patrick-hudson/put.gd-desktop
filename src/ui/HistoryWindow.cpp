@@ -1469,7 +1469,7 @@ bar->addWidget(selectionNote_,1);
   status_=Ui::floatingFeedback(this,{errorNotice_,savedCopy_});
  }
  status_->setTextFormat(Qt::PlainText);
- status_->setAccessibleName(strings::history::window::history_status());
+ status_->setObjectName("historyStatus");
  status_->setWordWrap(true);
  Ui::role(status_,"body");
  status_->hide();

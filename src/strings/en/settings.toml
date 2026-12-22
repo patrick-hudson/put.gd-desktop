@@ -2447,10 +2447,6 @@ context = "Short label in Destinations."
 text = "Destination name"
 context = "Short label in Settings and Destinations."
 
-[settings.settings_window.destination_status]
-text = "Destination status"
-context = "Accessible name for a control in Destinations."
-
 [settings.settings_window.destination_uploads_no_destination_to]
 text = "Destination for uploads, or No destination to turn uploads off. Local copies are set separately below. Captures are unavailable if both uploads and local copies are off."
 context = "Text shown to users in Settings."
@@ -3933,10 +3929,6 @@ context = "Error returned to an agent changing a hotkey after closing Settings."
 [settings.settings_window.settings_reloaded_from_file]
 text = "Settings reloaded from file."
 context = "Status after reloading Settings or Destinations from disk."
-
-[settings.settings_window.settings_status]
-text = "Settings status"
-context = "Accessible name for the status line in Settings."
 
 [settings.settings_window.settings_without_credentials]
 text = "settings without credentials"

@@ -1513,10 +1513,6 @@ text = "clip · rec %{playhead}"
 params = {playhead = "string"}
 context = "Short label in the recording review controls."
 
-[record.review_window.clip_time]
-text = "Clip time"
-context = "Accessible name for a control in the recording review window."
-
 [record.review_window.clip_time_label]
 text = "clip time"
 context = "Short label in the recording review window."
@@ -1658,10 +1654,6 @@ context = "Short label in the recording review window."
 [record.review_window.every_cover_is_shown_in]
 text = "Every cover is shown in the lanes"
 context = "Text shown to users in recording review controls and commands."
-
-[record.review_window.excluded_from_output]
-text = ", excluded from output"
-context = "Screen reader description in the recording review controls."
 
 [record.review_window.failed]
 text = "Export failed"

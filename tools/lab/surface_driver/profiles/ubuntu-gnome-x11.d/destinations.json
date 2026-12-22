@@ -138,10 +138,6 @@
       "name": "Help for Upload access request",
       "role": "check box"
     },
-    "destinationStatus": {
-      "name": "Destination status",
-      "role": "label"
-    },
     "destinationsEmpty": {
       "name": "Where should captures go?",
       "role": "label"
@@ -240,10 +236,6 @@
       "s3AclModeHelp": {
         "name": "Help for Upload access request",
         "role": "check box"
-      },
-      "destinationStatus": {
-        "name": "Destination status",
-        "role": "label"
       },
       "text:Show secret access key": {
         "name": "Show secret access key",

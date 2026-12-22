@@ -201,6 +201,30 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     extension._hideRecordingFrame();
     assert.equal(mapped._s.size, 0);
     print('PASS recording controls shown again go straight back to their place');
+
+    // Pausing makes the controls wider while the extension is placing them. They still end inside the screen (#2965).
+    const handle = barWindow();
+    Object.assign(handle.frame, {width: 160});
+    windows[0] = handle;
+    const wholeScreen = state => bridge(extension, 'ShowRecordingFrameAsync', [JSON.stringify({rect: [0, 0, 1920, 1080], kind: 'monitor', state, pid: helperPid, bar: 'putgd bar'})]);
+    context.Main.layoutManager.monitors.splice(1);
+    const recording = wholeScreen('recording');
+    await flush();
+    tick(100);
+    await recording;
+    assert.deepEqual([handle.frame.x, handle.frame.y], [1750, 1010]);
+    let answer = null;
+    wholeScreen('paused').then(value => {answer = value;});
+    await flush();
+    handle.frame.width = 280;
+    emit(handle, 'size-changed');
+    for (let attempt = 0; attempt < 5 && !answer; attempt++) {
+        tick(100);
+        await flush();
+    }
+    assert.deepEqual([handle.frame.x, answer.bar.rect], [1630, [1630, 1010, 280, 60]]);
+    extension._hideRecordingFrame();
+    print('PASS recording controls that grow while they are placed stay on the screen');
 }
 
 // 3. With animations off, ease() ends at once whatever its delay is. The region hint still shows for its hold time (#2861).
