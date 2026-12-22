@@ -130,10 +130,12 @@ DRIVER = 'tools/lab/surface_driver/'
 SUITE = 'tools/lab/map_suite/'
 CHECKS, IN_GUEST = SUITE + 'checks/', SUITE + 'in_guest.py'
 FIXTURES = DRIVER + 'fixtures/__init__.py'
-# What decides a verdict is followed to its end. Of everything else, such as how a key press reaches a guest, only the
-# functions that these files name themselves count: otherwise every change to the driver would end every proof.
-FOLLOWED = (DRIVER + 'recipes/', DRIVER + 'fixtures/', DRIVER + 'marker.py', DRIVER + 'clips.py', DRIVER + 'seen.py',
-            CHECKS, IN_GUEST, SUITE + 'app.py', SUITE + 'nixos.py')
+# Everything of ours that a check uses is followed to its end, except in these files: they bring a key press to a desktop,
+# start a guest or keep files, and only the functions that a check or its helpers name themselves count there. Otherwise
+# every change to the driver would end every proof. A new file is followed unless it is added here.
+PLUMBING = (*(DRIVER + name + '.py' for name in ('api', 'appimage', 'context', 'critical', 'probe', 'profiles', 'receipts', 'redact', 'run', 'target')),
+            *(SUITE + name + '.py' for name in ('api', 'guard', 'guest', 'machine', 'proof', 'suite')), 'tools/lab/surface_map/',
+            *('tools/lab/' + name + '.py' for name in ('desktop_lock', 'lab', 'nightly_nix', 'overlay_cleanup', 'proton_lab', 'provision_live_credentials')))
 # What checks get handed; found by the names of their methods.
 OBJECTS = {'DriverContext': DRIVER + 'context.py', 'Context': DRIVER + 'api.py', 'Target': DRIVER + 'target.py'}
 GUEST = {'Guest': SUITE + 'guest.py'}
@@ -203,14 +205,17 @@ def _dotted(node):
     return node.id if isinstance(node, ast.Name) else None
 
 
-def _file_of(module, node, deep=0):
-    """The path that the expression NODE gives, from the top of this repository, such as HERE.parents[1] / 'clips.py'."""
+def _file_of(module, node, deep=0, local=()):
+    """The path that the expression NODE gives, from the top of this repository, such as HERE.parents[1] / 'clips.py'.
+    LOCAL: the values of the names of the function around it."""
     if deep > 9:
         return None
-    of = lambda part: _file_of(module, part, deep + 1)
+    of = lambda part: _file_of(module, part, deep + 1, local)
     if isinstance(node, ast.Name):
         if node.id == '__file__':
             return Path(module.path)
+        if node.id in local:
+            return of(local[node.id])
         if owner := module.imported.get(node.id):
             return _file_of(_module(owner[0]), ast.Name(owner[1]), deep + 1) if owner[1] is not WHOLE else None
         nodes = module.named.get(node.id, [])
@@ -245,6 +250,8 @@ def _command(module, node):
 def _uses(module, node):
     """The parts of this repository that NODE names: (file, name in it), or (file, WHOLE)."""
     called, inside, owners = [], set(), {id(p.value) for p in ast.walk(node) if isinstance(p, ast.Attribute)}
+    local = {p.targets[0].id: p.value for p in ast.walk(node) if isinstance(p, ast.Assign) and isinstance(p.targets[0], ast.Name)
+             } if isinstance(node, ast.FunctionDef) else {}
     for part in ast.walk(node):
         if isinstance(part, ast.Name):
             if part.id in module.named:
@@ -262,9 +269,12 @@ def _uses(module, node):
             beside = str(Path(module.path).parent / part.value.lstrip('/'))
             if part.value.endswith('.py') and '\n' not in part.value and '..' not in beside and (ROOT / beside).is_file():
                 yield beside, WHOLE
+            elif module.path == IN_GUEST and part.value.endswith('.py'):    # guest.clean() has put it there
+                yield from (sent for sent in _uses(_module(GUEST['Guest']), _module(GUEST['Guest']).named['clean'][0])
+                            if sent[1] is WHOLE and sent[0].endswith('/' + part.value))
             if module.path.startswith(SUITE) and 'in_guest.py ' in part.value:
                 yield IN_GUEST, WHOLE
-        if id(part) not in inside and (path := _file_of(module, part)) and not isinstance(part, ast.Name):
+        if id(part) not in inside and (path := _file_of(module, part, local=local)) and not isinstance(part, ast.Name):
             inside.update(map(id, ast.walk(part)))      # it is one expression: its beginning, often __file__, is not meant
             if '..' not in path.parts and not path.is_absolute() and (ROOT / path).is_file():
                 yield str(path), WHOLE
@@ -284,12 +294,16 @@ def _uses(module, node):
 
 @functools.cache
 def _parts(path, name):
-    """The parts that the function or class NAME in the file PATH uses: {part: its text}. See FOLLOWED."""
+    """The parts that the function or class NAME in the file PATH uses: {part: its text}. See PLUMBING."""
     found, open_ = {}, [(path, name)]
     while open_:
         path, name = open_.pop()
         if name is WHOLE:
-            found[path, ''] = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+            data = (ROOT / path).read_bytes()
+            if (path, '') not in found and path.endswith('.nix'):       # it takes in others by their relative path
+                beside = (os.path.normpath(Path(path).parent / name) for name in re.findall(r'\.\.?/[\w./-]+\.nix\b', data.decode('utf-8')))
+                open_ += [(p, WHOLE) for p in beside if not p.startswith('..') and (ROOT / p).is_file()]
+            found[path, ''] = hashlib.sha256(data).hexdigest()
             continue
         module = _module(path)
         key = path, name if isinstance(name, str) else 'part ' + ast.get_source_segment(module.source, name)
@@ -304,7 +318,7 @@ def _parts(path, name):
             if not nodes and name in module.imported:       # another file's, passed on by this one
                 open_.append(module.imported[name])
         found[key] = '\n'.join(map(module.text, nodes)) if isinstance(name, str) else key[1]
-        for node in nodes if path.startswith(FOLLOWED) else ():
+        for node in () if path.startswith(PLUMBING) else nodes:
             open_ += _uses(module, node)
     return found
 

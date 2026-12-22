@@ -10,8 +10,9 @@ def other_system(g, appimage):
     """Give the guest its image's system with this way to run AppImages and the run's own login key, for its next start,
     as `nixos-rebuild boot` does."""
     public = ' '.join((g.out / 'login.pub').read_text().split()[:2])
-    expression = '(import %s/tools/lab/nixos66/nightly-image.nix { bootstrapPublicKey = "%s"; appimage = "%s"; }).passthru.config.system.build.toplevel' % (
-        ROOT, public, appimage)
+    image = ROOT / 'tools/lab/nixos66/nightly-image.nix'
+    expression = '(import %s { bootstrapPublicKey = "%s"; appimage = "%s"; }).passthru.config.system.build.toplevel' % (
+        image, public, appimage)
     if not shutil.which('nix'):
         raise CouldntRun("this builder has no Nix to build the guest's system with")
     built = subprocess.run(['nix', 'build', '--impure', '--no-link', '--print-out-paths', '--expr', expression], capture_output=True, text=True,

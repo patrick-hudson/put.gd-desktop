@@ -160,6 +160,8 @@ def main(argv=None):
         return 0
     if not args.tried.startswith('nothing found:'):
         parser.error('--tried begins with "nothing found:"; a check in which something was found gets no agreement')
+    if private := automated.private_text(dict(by=args.by, tried=args.tried)):
+        parser.error('this file is public, so leave out: ' + ', '.join(private))
     mine = [r for r in rows if r['result'] == 'passed' and (r.get('recipe'), r.get('desktop')) == (args.recipe, args.desktop)
             and r.get('depends') and args.package in (None, r.get('package')) and args.placement in (None, r['placement'])
             and args.scale == r.get('scale', 100)]

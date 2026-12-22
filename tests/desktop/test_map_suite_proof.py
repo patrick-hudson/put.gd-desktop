@@ -140,6 +140,8 @@ class RecordingTests(unittest.TestCase):
         rows = [run()[1], run()[2], run()[1], dict(run()[1], proof=[dict(name=ACTION, shown_by='another test')])]
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(results, 'rows', return_value=rows):
             self.assertEqual(len(results.write(['one'], Path(folder) / '2026-12-22-x.json')), 3)
+            rows += [dict(row, placement='guest') for row in rows]
+            self.assertEqual(len(results.write(['one'], Path(folder) / '2026-12-22-x.json')), 6, 'a guest says nothing about a real computer')
 
 
 class DependsTests(unittest.TestCase):
@@ -187,11 +189,13 @@ class DependsTests(unittest.TestCase):
         for used, name in (('HERE.parents[4] / "tests/score.py"', 'score.py'), ('HERE.parent.with_name("fixtures") / "window.py"', 'window.py'),
                            ('Path(two.__file__).read_bytes(), two.helper', 'two.py'), ('three.ROOT / "tests" / "score.py"', 'score.py'),
                            ('str(Path(two.__file__))', 'two.py')):
-            more = {'tools/lab/surface_driver/three.py': 'from pathlib import Path\nROOT = Path(__file__).parents[3]\n',
-                    'tools/lab/surface_driver/recipes/one.py': top + 'def check(ctx):\n    return %s\n' % used}
-            with mock.patch.dict(self.FILES, more):
-                old = 'def unused' if name == 'two.py' else 'print('
-                self.assertNotEqual(self.depends(name, old, '# changed\n' + old), self.depends(), used)
+            for body in ('return %s' % used, 'here = %s\n    return here' % used, 'here = HERE.parents[4]\n    return here / "tests/score.py"'):
+                more = {'tools/lab/surface_driver/three.py': 'from pathlib import Path\nROOT = Path(__file__).parents[3]\n',
+                        'tools/lab/surface_driver/recipes/one.py': top + 'def check(ctx):\n    %s\n' % body}
+                changed = 'score.py' if 'here /' in body else name
+                with mock.patch.dict(self.FILES, more):
+                    old = 'def unused' if changed == 'two.py' else 'print('
+                    self.assertNotEqual(self.depends(changed, old, '# changed\n' + old), self.depends(), body)
 
     def test_a_name_that_another_file_passes_on_is_followed(self):
         more = {'tools/lab/surface_driver/recipes/three.py': 'from .two import helper\n'}
@@ -219,8 +223,19 @@ class DependsTests(unittest.TestCase):
         for path, wanted in ((recipes + 'recording.py', proof.DRIVER + 'clips.py'),
                              (recipes + 'scroll.py', proof.DRIVER + 'fixtures/scroll_host.py'),
                              (recipes + 'shorteners.py', 'tests/fixtures/http_uploader_server.py'), (checks + 'updates.py', proof.SUITE + 'mirror.py'),
-                             (checks + 'packages.py', 'tools/lab/native_acceptance.py')):
+                             (checks + 'packages.py', 'tools/lab/native_acceptance.py'), (recipes + 'links.py', proof.DRIVER + 'browser.py')):
             self.assertIn((wanted, ''), proof.parts(path, 'every check of it'), path)
+        for path, name, wanted in ((recipes + 'tray.py', 'menu_open', (proof.DRIVER + 'tray_pixels.py', 'MIN_SCORE')),
+                                   (checks + 'lifecycle.py', 'lifecycle.quit', (proof.DRIVER + 'fixtures/s3_server.py', '')),
+                                   (checks + 'nixos.py', 'nixos.appimage', ('tools/lab/nixos66/nightly-image.nix', '')),
+                                   (checks + 'nixos.py', 'nixos.appimage', ('packaging/nix/appimage-run.nix', ''))):
+            self.assertIn(wanted, proof.parts(path, name), name)
+
+    def test_a_new_helper_of_the_driver_is_followed_without_being_listed(self):
+        more = {'tools/lab/surface_driver/scores.py': 'LEAST = 0.8\n\n\ndef good(score):\n    return score > LEAST\n',
+                'tools/lab/surface_driver/recipes/one.py': 'from .. import scores\n\n\ndef check(ctx):\n    return scores.good(1)\n'}
+        with mock.patch.dict(self.FILES, more):
+            self.assertNotEqual(self.depends('scores.py', '0.8', '0.0'), self.depends())
 
     def test_both_kinds_of_marker_are_seen(self):
         marker = {'tools/lab/surface_driver/marker.py': 'def fresh():\n    pass\n\n\ndef recording():\n    pass\n\n\ndef counter():\n    pass\n'}
@@ -311,12 +326,20 @@ class GateTests(unittest.TestCase):
             shown, _ = evidence_results.load(folder, model)
             self.assertEqual(shown, proven_)
             self.assertEqual(len(surface_map.load_runs([folder / 'a.json'], model)), 3)
-        self.assertEqual(said.getvalue().count('1 results are left out, because they lack a proof, such as review.play'), 2)
+            with mock.patch.object(automated, 'depends_now', return_value='e' * 40):
+                self.assertEqual(surface_map.load_runs([folder / 'a.json'], model), [], 'the check has changed since')
+        self.assertEqual(said.getvalue().count('1 results are left out, because they lack a proof, such as review.play'), 3)
 
     def test_every_result_kept_in_this_repository_is_proven(self):
         """The page would leave the others out, so they don't belong here."""
         files = [json.loads(path.read_text()) for path in (surface_map.HERE / 'coverage').glob('[0-9]*.json')]
         self.assertEqual(proven.sift([row for f in files if automated.is_automated(f) for row in f['checks']], proven.ELSEWHERE)[1], [])
+
+    def test_no_more_automated_results_come_in_the_old_form(self):
+        """Its rows have no room for a proof, so the page can't tell a proven pass from another. Those of October are known."""
+        for path in (surface_map.HERE / 'coverage').glob('[0-9]*.json'):
+            if not path.name.startswith('2026-10-30-surface-driver-'):
+                self.assertEqual([e for e in json.loads(path.read_text()).get('entries', []) if e.get('recipe')], [], path.name)
 
     def test_a_failure_needs_a_fault_that_somebody_confirmed(self):
         failed = dict(run()[0], result='failed', issue=7)
@@ -365,6 +388,9 @@ class GateTests(unittest.TestCase):
             words = ['agree', str(folder / 'a.json'), '--recipe', 'review.trim', '--desktop', 'kubuntu-kde-wayland', '--by', 'x', '--tried']
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 proven.main([*words, 'it looks fine'])
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as said:
+                proven.main([*words, 'nothing found: see /home/someone/run'])
+            self.assertIn('this file is public', said.getvalue())
             for _ in range(2):      # the second time replaces the first
                 proven.main([*words, 'nothing found: a frozen screen'])
             self.assertEqual([(a['depends'], a['names']) for a in proven.agreed()], [(LOOK['depends'], [ACTION]), ('e' * 40, [ACTION])])
@@ -390,9 +416,17 @@ class RunningTests(unittest.TestCase):
                     entry.size = len(PICTURE)
                     archive.addfile(entry, io.BytesIO(PICTURE))
             round_.ask.return_value = buffer.getvalue()
-            rows = [dict(proof=[dict(sha256=DIGEST), dict(sha256=other), dict(name='x')])]
+            rows = [dict(proof=[dict(sha256=DIGEST), dict(sha256=other), dict(sha256='$(true)'), dict(name='x')])]
             rounds.Round.fetch_kept(round_, 'k72', rows)
             self.assertEqual([p.name for p in (Path(folder) / 'kept').iterdir()], [DIGEST + '.png'])
+            self.assertNotIn('$(true)', round_.ask.call_args.args[1])
+            # What it runs there: a file that is gone costs only itself.
+            there = Path(folder) / rounds.THERE / 'kept'
+            there.mkdir(parents=True)
+            (there / (DIGEST + '.png')).write_bytes(PICTURE)
+            sent = subprocess.run(['sh', '-c', round_.ask.call_args.args[1]], cwd=folder, capture_output=True, check=True).stdout
+            with tarfile.open(fileobj=io.BytesIO(sent)) as archive:
+                self.assertEqual(archive.getnames(), [DIGEST + '.png'])
             rounds.Round.fetch_kept(round_, 'k72', [dict(proof=[dict(sha256=DIGEST)])])
             self.assertEqual(round_.ask.call_count, 1, 'nothing is fetched twice')
 

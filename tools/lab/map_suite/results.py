@@ -115,7 +115,7 @@ def write(folders, output, refused=None):
             # A check may have two failures made on purpose: its own, and the one with an older picture.
             # Each stands for what it missed, so none of them replaces another.
             missed = row.get('red') and frozenset((p['name'], p['shown_by']) for p in row.get('proof', ()))
-            key = (*(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'scale', 'red')), missed)
+            key = (*(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'placement', 'scale', 'red')), missed)
             if key not in newest or newest[key]['at'] <= row['at']:
                 newest[key] = row
     found = sorted(newest.values(), key=lambda r: (r.get('desktop', ''), r['recipe'], r.get('key', ''), r.get('red', False)))

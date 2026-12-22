@@ -577,10 +577,12 @@ class Round:
         """Copy the files that prove these results from there. Only one whose content has the hash in its name is taken."""
         folder = self.state / 'kept'
         folder.mkdir(exist_ok=True)
-        wanted = sorted({part['sha256'] for row in rows for part in row.get('proof', ()) if 'sha256' in part}
+        wanted = sorted({part['sha256'] for row in rows for part in row.get('proof', ()) if re.fullmatch('[0-9a-f]{64}', part.get('sha256', ''))}
                         - {path.stem for path in folder.iterdir()})
         for first in range(0, len(wanted), 20):
-            data = self.ask(host, 'cd %s/kept && tar -cf - %s' % (THERE, ' '.join(digest + '*' for digest in wanted[first:first + 20])),
+            # One that is gone there costs only itself.
+            data = self.ask(host, 'cd %s/kept && for f in %s; do [ ! -f "$f" ] || echo "$f"; done | tar -cf - -T -'
+                            % (THERE, ' '.join(digest + '*' for digest in wanted[first:first + 20])),
                             stdin=subprocess.DEVNULL)
             with tarfile.open(fileobj=io.BytesIO(data)) as archive:
                 for member in archive:
