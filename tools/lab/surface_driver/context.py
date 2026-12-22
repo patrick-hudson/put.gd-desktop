@@ -577,7 +577,8 @@ class DriverContext(Context):
         geometry = self.geometry(owner)
         self._current_window = owner
         if self.profile.get('at_spi', {}).get('available'):
-            row = self._scrolled_control(control, window, geometry, candidates)
+            find = self._scrolled_control if self.profile.get('scroll_into_view') else self._live_control
+            row = find(control, window, geometry, candidates)
             x,y,w,h = row['rect']
             if offset is None:
                 dx,dy = w/2,h/2
