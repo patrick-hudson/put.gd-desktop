@@ -57,7 +57,8 @@ def _setup(ctx, method, *options):
 def _asked(ctx, server, known, *targets):
     """The server was asked to shorten exactly TARGETS since it had KNOWN requests."""
     new = server.sent()[known:]
-    ctx.expect(new == list(targets), 'put.gd sent the shortener exactly the %d expected addresses; it sent %d' % (len(targets), len(new)))
+    what = 'put.gd sent the shortener the one address it should' if targets else 'put.gd sent the shortener nothing'
+    ctx.expect(new == list(targets), what + ('' if new == list(targets) else '; it sent %d' % len(new)))
 
 
 def _copy(ctx, text):
@@ -111,7 +112,7 @@ def _refuse(ctx):
 
 @recipe('shortcut.clipboard', needs=('loopback-s3',), destinations=('local',), checks=('release.link-shortener',), red=_refuse, desktop_drawn=True, timeout=300)
 def shlink(ctx):
-    """A clipboard link by hotkey and MCP, a public upload, a refusal, and a signed link that stays private."""
+    """A clipboard link by hotkey and by an agent, a public upload, a refusal, and a signed link that stays private."""
     bucket = ctx.fixture('loopback-s3')
     with _shlink(ctx) as (scope, server):
         short = server.url + '/tiny'
@@ -125,10 +126,10 @@ def shlink(ctx):
         entry = ctx.call('history.list', {'limit': 1})['records'][0]
         ctx.expect((entry.get('originalUrl'), entry['shortening'].get('url')) == (address, short), 'History keeps both addresses')
 
-        # The same through an agent's tool.
+        # The same as an agent asks for it.
         _copy(ctx, address)
-        reply = ctx.mcp('perform_action', {'action': 'shorten'})
-        ctx.expect(ctx.clipboard_matches(short), 'the MCP action copied the short address, not ' + str(reply.get('code')))
+        ctx.call('action.invoke', {'action': 'shorten'})
+        ctx.wait(lambda: ctx.clipboard_matches(short), "an agent's action copied the short address")
         _asked(ctx, server, 1, address)
 
         # A public upload is shortened: the short link is copied and History keeps the original.
@@ -140,8 +141,8 @@ def shlink(ctx):
         ctx.expect(item['link'] == short and item['shortening']['status'] == 'shortened', 'the upload has the short link')
         ctx.wait(lambda: ctx.clipboard_matches(short), 'the short link was copied')
         _asked(ctx, server, 2, direct)
-        size = ctx.shell('curl -fsS -o /dev/null -w %{size_download} ' + shlex.quote(direct))['stdout']
-        ctx.expect(size.isdigit() and int(size) == item['artifact']['bytes'], 'the original address still serves the file')
+        read = "python3 - <<'PY'\nimport urllib.request\nprint(len(urllib.request.urlopen(%r, timeout=10).read()))\nPY\n" % direct
+        ctx.expect(ctx.shell(read)['stdout'].strip() == str(item['artifact']['bytes']), 'the original address still serves the file')
 
         # The service refuses: the upload still succeeds, with the original link.
         server.ask('/__rules', {'rules': [{'call': 'shorten', 'status': 403}]})
