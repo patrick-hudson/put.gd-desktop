@@ -11,9 +11,9 @@ import urllib.request
 CACHE = 'https://putgd.cachix.org'
 
 
-def published_path(tag, deadline):
+def published_path(tag, deadline, stable=False):
     """Wait for the output before taking a desktop lease or booting a VM."""
-    if not re.fullmatch(r'v\d{2}\.\d{3,4}\.\d+-nightly', tag):
+    if not re.fullmatch(r'v\d{2}\.\d{3,4}\.\d+' + ('(-nightly)?' if stable else '-nightly'), tag):
         raise RuntimeError('Nix desktop requires a published nightly tag')
     ref = 'github:putgd/put.gd-desktop/'+tag+'#putgd'
     path = subprocess.check_output([

@@ -275,7 +275,7 @@ def qemu_command(profile, run, overlay, ssh_port, vnc_display, acceleration, fir
     if firmware is not None:
         # Read-only shared code image plus this run's private, writable NVRAM copy.
         args += ['-drive', f"if=pflash,format={firmware['format']},readonly=on,file={firmware['code']}",
-                 '-drive', f"if=pflash,format={firmware['format']},file={firmware['vars']}"]
+                 '-drive', f"if=pflash,format={firmware.get('vars_format', firmware['format'])},file={firmware['vars']}"]
     if profile.get('name') == 'nixos-hyprland':
         # The immutable image contains no private host key. Only this
         # QEMU instance can deliver its generated public key on ttyS1.
@@ -810,6 +810,11 @@ def _launch_machine(args, profile, golden, run, golden_sha256, golden_identity, 
         firmware = {**firmware, 'vars': str(vars_copy),
                     'code_sha256': hash_file(firmware['code']),
                     'vars_template_sha256': hash_file(firmware['vars_template'])}
+        if getattr(args, 'snapshots', False) and firmware['format'] != 'qcow2':
+            command(['qemu-img', 'convert', '-f', firmware['format'], '-O', 'qcow2', vars_copy, run / 'vars.qcow2'])
+            vars_copy.unlink()
+            os.chmod(run / 'vars.qcow2', 0o600)
+            firmware.update(vars=str(run / 'vars.qcow2'), vars_format='qcow2')
     command(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', run / 'identity'])
     known_hosts = run / 'known_hosts'
     known_hosts.write_bytes(Path(args.known_hosts).read_bytes() if args.known_hosts else b'')
@@ -2400,6 +2405,7 @@ def main():
     launch_parser.add_argument('--acceleration', choices=['kvm', 'tcg'], default='kvm')
     launch_parser.add_argument('--timeout', type=int, default=180)
     launch_parser.add_argument('--memory-mib', type=int, help="The guest's memory; overrides the profile")
+    launch_parser.add_argument('--snapshots', action='store_true', help='Keep UEFI variables in a file that QEMU can snapshot (savevm)')
     launch_parser.add_argument('--heads', type=int, help=f'Virtual monitors (1-{MAX_HEADS}); overrides the profile')
     launch_parser.add_argument('--layout', help='Per-head WxH+X+Y list in head order, e.g. 2560x1440+0+0,1920x1080-1920+0')
     for name in ('recover-staging', 'reset', 'cleanup', 'collect', 'screenshot', 'key', 'input', 'install', 'start', 'run', 'cli', 'layout', 'preflight'):
