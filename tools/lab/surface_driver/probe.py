@@ -1483,6 +1483,11 @@ class WaylandPlacement:
                      0 <= w['frame'][2] - width <= 2 * self.MAX_SIDE and 0 <= w['frame'][3] - height <= self.MAX_TOP + self.MAX_SIDE]
             if not found:
                 found = self.recording_bar(pid, title, rect)
+            if not found and title and owned(pid):
+                # Create diagnostics package has an accessible name without the
+                # " — put.gd" that ends its window title.
+                found = [w for w in self.windows() if w['pid'] == pid and w['title'] == title + ' — put.gd'
+                         and w.get('type') not in POPUP_WINDOW_TYPES and w['frame'][2:] == [width, height]]
             # Qt reports a new (modal) window as showing before Mutter maps it:
             # the compositor lists it with an empty frame. Re-observe, bounded.
             unmapped = not found and any(w['pid'] == pid and w['title'] == title and not (w['frame'][2] and w['frame'][3])
