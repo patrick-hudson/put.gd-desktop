@@ -3315,13 +3315,8 @@ protected:
  void resizeEvent(QResizeEvent* event)override{Base::resizeEvent(event);if(event->oldSize().width()!=this->width())this->updateGeometry();}
 };
 }
-void describeChoice(QComboBox* choice,const QString& help){
- const auto description=help.isEmpty()?choice->accessibleName():putgd::strings::ui::ui::setting_description(choice->accessibleName(),help);
- choice->setProperty("settingDescription",description);if(!choice->property("invalid").toBool())choice->setAccessibleDescription(description);
-}
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent){
- // On Linux a drop-down's accessible name is its chosen text, so its description says its title (#2962).
- control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)||qobject_cast<QComboBox*>(control)?putgd::strings::ui::ui::setting_description(title,description):description);control->setProperty("settingDescription",control->accessibleDescription());
+ control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)?putgd::strings::ui::ui::setting_description(title,description):description);control->setProperty("settingDescription",control->accessibleDescription());
  auto* button=new QToolButton(parent);button->setObjectName(control->objectName()+"Help");button->setProperty("settingHelpFor",control->objectName());button->setProperty("visualRole","quiet");button->setCheckable(true);button->setIcon(icon("info"));button->setProperty("uiIconBase",QSize(14,14));button->setIconSize(QSize(Ui::scaled(14),Ui::scaled(14)));
  // A quiet 14 px help glyph inside its 24 px pointer target.
  button->setFixedSize(Ui::scaled(24),Ui::scaled(24));button->setFocusPolicy(Qt::StrongFocus);button->setAccessibleName(putgd::strings::ui::ui::help_for(title));button->setAccessibleDescription(description);button->setToolTip(description);
@@ -3353,7 +3348,6 @@ public:
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent){
  // A text label keeps no name of its own: a name would be read out in place of its text (#2862).
  if(!qobject_cast<QLabel*>(control)){control->setMinimumHeight(qMax(control->minimumHeight(),Ui::scaled(Ui::Metric::control)));control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);}
- if(qobject_cast<QComboBox*>(control))control->setAccessibleDescription(title);
  auto* row=new QWidget(parent);row->setFixedHeight(Ui::scaled(Ui::Metric::control));auto* layout=new QHBoxLayout(row);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));
  auto* label=new FitLabel(QString(title).replace('&',QLatin1String("&&")),row);label->setBuddy(control);label->setProperty("uiFitCaption",true);layout->addWidget(label);
  if(!description.trimmed().isEmpty()&&description.simplified()!=title.simplified())layout->addWidget(helpButton(title,description,control,row));

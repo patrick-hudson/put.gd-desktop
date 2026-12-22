@@ -138,7 +138,6 @@ void GDrivePanel::build(const RowBuilder& row, const RowBuilder& credentialRow) 
     folderCombo_ = Ui::choiceBox(folderBox);
     folderCombo_->setObjectName(QStringLiteral("gdriveFolder"));
     folderCombo_->setAccessibleName(putgd::strings::settings::gdrive_panel::upload_folder());
-    Ui::describeChoice(folderCombo_);
     folderLine->addWidget(folderCombo_, 1);
 
     refreshFolders_ = new QPushButton(folderBox);

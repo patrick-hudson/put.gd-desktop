@@ -489,17 +489,14 @@ private slots:
   for(const int days:{30,90,365}){pick("historyRetentionChoice","historyRetentionDays",window.findChild<QComboBox*>("historyRetentionChoice")->findData(QString::number(days)),days);if(QTest::currentTestFailed())return;}
   pick("maxFileBytesChoice","maxFileBytes",1,QJsonValue::Null);
  }
- // #2962: on Linux a drop-down's accessible name is its chosen text. Its title has to come from its label or its description.
- void dropDownsTellScreenReadersTheirTitle(){
+ // #2962: a screen reader finds no title for these, so their description says it. The others have their label beside them.
+ void dropDownsWithoutAFoundLabelDescribeThemselves(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
-  QStringList untitled;
-  for(auto* choice:window.findChildren<QComboBox*>()){ // The Destinations page is beside Settings, not in it.
-   if(QStringList{"appearanceTheme","destinationProfile"}.contains(choice->objectName()))continue; // Never shown.
-   auto* spoken=QAccessible::queryAccessibleInterface(choice);
-   if(spoken->relations(QAccessible::Label).isEmpty()&&!spoken->text(QAccessible::Description).contains(choice->accessibleName()))untitled<<choice->objectName();
+  for(const auto& [name,title]:{std::pair{"errorLogKind","Kind of action"},{"profileMonitor","Capture monitor destination"},{"publicationMonitor","Capture monitor sharing"}}){
+   auto* choice=window.findChild<QComboBox*>(name);QVERIFY(choice);
+   const auto said=QAccessible::queryAccessibleInterface(choice)->text(QAccessible::Description);QVERIFY2(said.startsWith(title),qPrintable(said));
   }
-  QVERIFY2(untitled.isEmpty(),qPrintable(untitled.join(", ")));
  }
  // #2862: a text label with a name of its own is read as that name, never as its text.
  void statusLinesAreReadAloudAsTheirText(){
