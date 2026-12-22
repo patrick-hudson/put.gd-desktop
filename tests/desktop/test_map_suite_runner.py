@@ -318,6 +318,12 @@ class Sweep(unittest.TestCase):
             mine, other = base / 's/1234', base / 'keep'
             for folder in (mine, other):
                 folder.mkdir(parents=True)
+            settings = mine / 'config/putgd'
+            settings.mkdir(parents=True)
+            (settings / 'config.json').write_text('{}')
+            (settings / 'elsewhere').symlink_to(other)
+            settings.chmod(0o500)  # as a check of settings that can't be saved leaves it
+            other.chmod(0o500)
             with mock.patch.multiple(suite, BASE=base, clear_clipboard=lambda: None, path_units=set):
                 before = {'units': []}
                 with self.assertRaises(CouldntRun):
@@ -326,7 +332,7 @@ class Sweep(unittest.TestCase):
                 with self.assertRaises(CouldntRun):
                     suite.sweep(base / 's/link', before)
                 suite.sweep(mine, before)
-            self.assertTrue(other.exists())
+            self.assertEqual(other.stat().st_mode & 0o777, 0o500)
             self.assertFalse(mine.exists())
 
 
