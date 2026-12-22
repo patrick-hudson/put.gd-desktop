@@ -552,6 +552,8 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
         at = (x + w / 2) * scale, (y + h / 2) * scale
         # A hand arrives, stops, then clicks. Arriving pauses auto-scroll, as it does for a person.
+        # From a little beside: a virtual machine drops a move to the place it was last sent to.
+        self.ctx.click_drawn(at[0] + 4, at[1], 0, drawn, None)
         self.ctx.click_drawn(*at, 0, drawn, None)
         time.sleep(.5)
         self.ctx.click_drawn(*at, 0, drawn)
