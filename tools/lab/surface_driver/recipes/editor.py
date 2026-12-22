@@ -1197,6 +1197,43 @@ def style_controls(ctx):
         _marks_in_picture(ctx, op, 'styled marks')
 
 
+def _unstyled(ctx):
+    """Red run: the style is off again, as if the panel had changed nothing."""
+    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'style', 'enabled': False}]}))
+
+
+@recipe('editor.tool-style', 'editor.style', needs=IMAGE, red=_unstyled)
+def style_image(ctx):
+    """The Style tool's switch, look and padding are the backdrop the saved picture has."""
+    def styled(margin, colour=None):
+        image = _saved(ctx, op)
+        ctx.expect(image.size == (640 + 2 * margin, 320 + 2 * margin), 'the saved picture has %d pixels of backdrop' % margin)
+        for x, y in ((40, 40), (600, 40), (40, 280), (600, 280)):
+            ctx.expect(image.getpixel((x + margin, y + margin)) == _fixture_colour(x, y), 'the captured picture is unchanged inside it')
+        if colour:
+            ctx.expect(image.getpixel((1, 1)) == colour, 'the backdrop has the colour of the chosen look')
+    with _session(ctx) as op:
+        _tool(ctx, op, 'style', 'S')
+        _tool(ctx, op, 'style')
+        ctx.use_catalog('editor', '30q-editor-style')
+        ctx.click('editorStyleEnabled', window='editor')
+        styled(24)
+        ctx.click('editorStyleLook', window='editor')
+        ctx.keys('End', 'Up', 'Return')   # Clear is the last look, Paper the one before it
+        styled(24, (0xef, 0xee, 0xe9))
+        ctx.click('editorStylePaddingSmall', window='editor')
+        styled(16, (0xef, 0xee, 0xe9))
+        ctx.click('editorStylePaddingLarge', window='editor')
+        _frame(ctx, 'styled', '30q-editor-style')
+        ctx.break_here()
+        styled(40, (0xef, 0xee, 0xe9))
+        ctx.click('editorStylePaddingMedium', window='editor')
+        styled(24, (0xef, 0xee, 0xe9))
+        ctx.click('editorStyleEnabled', window='editor')
+        styled(0)
+        _frame(ctx, 'after', '30q-editor-style')
+
+
 @recipe('editor.custom-colour', needs=IMAGE, red=_forget_marks)
 def custom_colour(ctx):
     """A colour typed into the colour dialog is the colour of the mark on the screen and in the saved picture."""

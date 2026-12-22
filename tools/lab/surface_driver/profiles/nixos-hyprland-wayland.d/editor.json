@@ -54,6 +54,21 @@
       "Place rectangle",
       "Place highlight",
       "Place text label"
+    ],
+    "editorStyleEnabled": [
+      "Style this image"
+    ],
+    "editorStyleLook": [
+      "Style look"
+    ],
+    "editorStylePaddingSmall": [
+      "Padding: small"
+    ],
+    "editorStylePaddingMedium": [
+      "Padding: medium"
+    ],
+    "editorStylePaddingLarge": [
+      "Padding: large"
     ]
   },
   "catalog_windows": {
