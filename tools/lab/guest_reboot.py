@@ -53,7 +53,9 @@ fi
 def reboot(run, *, session_timeout=30, timeout=180):
     info = lab.verify_owned_guest(run)
     process = lab.load_profile(info['profile'])['session_process']
-    request = REQUESTS[process]
+    request = REQUESTS.get(process)
+    if request is None:   # Hyprland and labwc have no command for it: reset at once
+        request, session_timeout = 'true', 0
     before = identity(run, process)
     if not before['shell']:
         raise lab.LabError('Guest has no active desktop to reboot')

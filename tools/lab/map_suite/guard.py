@@ -52,8 +52,8 @@ from tools.lab import desktop_lock, storage_preflight  # noqa: E402
 
 GIB = 2**30
 DISK_FLOOR, RAM_FLOOR = 30, 4  # GiB that stay free; the variables below can only raise them
-MAX_JOBS, MAX_JOBS_LOCKED = 4, 2
-MAX_GUESTS = {'nixos66': 2}  # every other builder: 1
+MAX_JOBS, MAX_JOBS_LOCKED = 4, {'nixos66': 4}  # locked: while a session holds the desktop; every other builder: 2
+MAX_GUESTS = {'nixos66': 3}  # every other builder: 1
 EVERY = 5  # seconds between two looks at a running job
 TERM_GRACE, KILL_GRACE, END_TIMEOUT, LOCK_WAIT = 20, 10, 300, 120
 COULDNT_RUN = 75
@@ -94,6 +94,15 @@ def read_proc(pid, name):
         return []
 
 
+def shared(pid):
+    """Podman's own processes serve every container of this user, also other people's builds: never stop one,
+    whoever started it."""
+    try:
+        return Path(f'/proc/{pid}/comm').read_text().strip() in ('catatonit', 'conmon', 'podman')
+    except OSError:  # gone
+        return False
+
+
 def job_processes(job_id):
     """Exactly this job's live processes, as (pid, start time)."""
     table, mark = processes(), f'{VARIABLE}={job_id}'.encode()
@@ -104,6 +113,11 @@ def job_processes(job_id):
 
 def stop(find):
     """TERM what find() returns, then KILL what is left. Returns the processes that survived both."""
+    everything = find
+
+    def find():
+        return [(pid, start) for pid, start in everything() if not shared(pid)]
+
     for number, grace in ((signal.SIGTERM, TERM_GRACE), (signal.SIGKILL, KILL_GRACE)):
         told, end = set(), time.monotonic() + grace
         while left := find():
@@ -296,30 +310,15 @@ def nightly_running():
 
 
 def nightly_ended(host, now):
-    """True once today's Tier 1 run is known to be over here: d69's service has exited since 12:30Z, or a
-    nightly's worker that began after that finished every desktop this builder is configured for."""
-    began = now.replace(hour=12, minute=30, second=0, microsecond=0)
-    if host == 'd69':
-        shown = subprocess.run(['systemctl', '--user', 'show', NIGHTLY_UNIT, '--timestamp=unix', '-p', 'ActiveState,ExecMainExitTimestamp'],
-                               capture_output=True, text=True, timeout=10).stdout
-        ended = re.search(r'ExecMainExitTimestamp=@(\d+)', shown)
-        return 'ActiveState=inactive' in shown and bool(ended) and int(ended[1]) >= began.timestamp()
-    try:
-        config = json.loads((Path.home() / '.config/putgd-nightly/config.json').read_text())
-        wanted = {row['name'] for row in config['builders'][host]['rows']}
-    except (OSError, ValueError, KeyError):
+    """True once today's Tier 1 run is known to be over here: d69's service has exited since 12:30Z. No other
+    builder can tell, so they stay Tier 1's until 18:00Z."""
+    if host != 'd69':
         return False
-    for path in (Path.home() / 'ne').glob('*/results.json'):
-        with contextlib.suppress(OSError, ValueError, KeyError):
-            if path.stat().st_mtime >= began.timestamp() and finished_since(json.loads(path.read_text()), wanted, began):
-                return True
-    return False
-
-
-def finished_since(rows, wanted, began):
-    return bool(wanted) and wanted <= {
-        row['desktop'] for row in rows if row['release'].endswith('-nightly') and row.get('finishedAt')
-        and dt.datetime.fromisoformat(row['finishedAt']) - dt.timedelta(seconds=row['seconds']) >= began}
+    began = now.replace(hour=12, minute=30, second=0, microsecond=0)
+    shown = subprocess.run(['systemctl', '--user', 'show', NIGHTLY_UNIT, '--timestamp=unix', '-p', 'ActiveState,ExecMainExitTimestamp'],
+                           capture_output=True, text=True, timeout=10).stdout
+    ended = re.search(r'ExecMainExitTimestamp=@(\d+)', shown)
+    return bool(re.search('ActiveState=(inactive|failed)', shown)) and bool(ended) and int(ended[1]) >= began.timestamp()
 
 
 def nightly_refusal(now, timeout, running, ended):
@@ -368,7 +367,7 @@ def look(output):
 def refusal(seen, disk, ram, timeout, guest):
     """Why a job with these needs may not start now, or None."""
     disk_floor, ram_floor = floors()
-    slots = MAX_JOBS_LOCKED if seen['desktop'] else MAX_JOBS
+    slots = MAX_JOBS_LOCKED.get(seen['host'], 2) if seen['desktop'] else MAX_JOBS
     places = MAX_GUESTS.get(seen['host'], 1)
     return (
         nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'])

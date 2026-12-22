@@ -1,0 +1,207 @@
+"""The front page of map.put.gd: a tower of squares for each desktop, one square per check.
+
+`page` turns the finished data of the surface map (what `map.json` holds) into index.html. It only
+reads that data. Its fonts, its preview picture and the list of app actions go into captures/ under
+names with a content hash, which the publishing jobs already upload ahead of the page. The preview
+is a picture of the towers without their numbers, so it doesn't go out of date.
+
+It raises when the data can't be drawn or a total doesn't match, and surface_map.py then publishes
+the detailed map as the front page instead.
+"""
+import base64
+from collections import Counter
+import hashlib
+import html
+import json
+from pathlib import Path
+import re
+from struct import unpack
+
+from tools.lab.surface_map import automated
+from tools.lab.surface_map.release_checks import PRIVATE
+
+HERE = Path(__file__).resolve().parent
+ICON = HERE.parents[3] / 'packaging/linux/putgd.svg'
+DESCRIPTION = 'What we test in put.gd, a Linux app for screenshots, screen recording and sharing: every check, on which desktop, and how it went.'
+# Words that a control's name may hold. An address, a home folder or a lab machine never is one.
+HARMLESS = ('credential', '~/')
+
+
+class PageError(ValueError):
+    pass
+
+
+def encode(value):
+    # No "<" at all, so no text can end the script it stands in.
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
+
+
+def store(output, name, data):
+    """Write `data` into captures/ under a name with its content hash, and return that path."""
+    stem, _, suffix = name.rpartition('.')
+    path = 'captures/%s.%s.%s' % (stem, hashlib.sha256(data).hexdigest()[:12], suffix)
+    (output / 'captures').mkdir(parents=True, exist_ok=True)
+    (output / path).write_bytes(data)
+    return path
+
+
+def png_size(path):
+    head = path.read_bytes()[:24]
+    if head[:8] != b'\x89PNG\r\n\x1a\n':
+        raise PageError('%s is not a PNG picture' % path.name)
+    return list(unpack('>II', head[16:]))
+
+
+def notes(tag):
+    """What release/TAG.json says about a stable release, for one that has such a file."""
+    path = HERE.parent / 'release' / (tag + '.json')
+    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+
+
+def pictures(data, output):
+    """Each part of the app with its pictures, and each picture's size and controls."""
+    places, photos = {}, {}
+    for surface in data['surfaces']:
+        files = [c for c in surface['captures'] if c['image']]
+        places[surface['id']] = [surface['label'], [c['image'] for c in files]]
+        for capture in files:
+            if capture['image'] not in photos:
+                photos[capture['image']] = [*png_size(output / capture['image']), {}]
+            for spot in capture['hotspots']:
+                rects = photos[capture['image']][2].setdefault(spot['interaction'], [])
+                if spot['rect'] not in rects:
+                    rects.append(spot['rect'])
+    return places, photos
+
+
+def automated_runs(data, places):
+    """Every automated result once, newest first in each test, with a title and a part of the app.
+
+    A result with a key belongs to a check of the release. One without a key names only the app
+    actions it used. It stays out when it is one part of a check that is already in the list.
+    """
+    known = automated.read('release/checks.json')
+    titles = {r['key']: r['title'] for r in known['checks']}
+    # Some checks are done with a native package and with the AppImage, and are listed once for each.
+    areas = {(r['key'], r['profile'] == 'AppImage'): known['areas'].get(r['profile'], [r['profile']])[0] for r in known['checks']}
+    parts = {recipe: key for key, entry in automated.read('automation.json')['checks'].items() for recipe in entry.get('recipes', ())}
+    desktops = {d['id']: d['label'] for d in data['desktops']}
+    actions = {i['id']: i for i in data['interactions']}
+
+    def subject(row, action=None):
+        return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), 'key' in row)
+
+    def rank(row):  # a real result counts more than a later try that couldn't run
+        return row['result'] != 'couldnt-run', row['at']
+
+    def area(row):
+        appimage = row.get('package') == 'appimage'
+        return areas.get((row['key'], appimage)) or areas[row['key'], not appimage]
+    found = {subject(r): (r, []) for r in data['automation']['results']}
+    for action in data['interactions']:
+        for cell in action['desktops'].values():
+            for row in cell.get('automated', ()):
+                name = subject(row, action['id'])
+                if 'key' not in row and (parts.get(row.get('recipe')), *name[1:4], True) in found:
+                    continue
+                if name not in found or 'key' not in row and rank(row) > rank(found[name][0]):
+                    found[name] = (row, [])
+                if rank(row) == rank(found[name][0]):
+                    found[name][1].append(action['id'])
+    out = []
+    for name, (row, used) in found.items():
+        key, labels = row.get('key'), [re.sub(r'\s*\([^()]*\)', '', actions[i]['label']) for i in used]
+        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'build', 'at', 'placement', 'issue') if k in row}
+        run.update(id=hashlib.sha256(json.dumps(name).encode()).hexdigest()[:10], key=name[0], isCheck=bool(key), interactions=used,
+                   title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
+                   area=area(row) if key else places[actions[used[0]]['surface']][0],
+                   on_desktop=desktops.get(row.get('desktop'), 'No single desktop') + (' at %d%%' % row['scale'] if 'scale' in row else ''),
+                   saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if s and not PRIVATE.search(s)])
+        if 'lastTry' in row:
+            run['lastTry'] = {k: row['lastTry'][k] for k in ('at', 'build')}
+        out.append(run)
+    return sorted(out, key=lambda r: (r['at'], r['id']), reverse=True)
+
+
+def compile_page(data, output):
+    """(what the page needs at once, what it loads when someone opens an app action)"""
+    release = data['release']
+    if not release:
+        raise PageError('there is no stable release to show')
+    places, photos = pictures(data, output)
+    runs = automated_runs(data, places)
+    run_ids = {(r['key'], r.get('desktop'), r.get('package'), r.get('scale'), r['at']): r['id'] for r in runs}
+    fields = ('id', 'desktop', 'area', 'package', 'result', 'build', 'issue', 'on_desktop', 'dropped', 'interactions')
+    checks = [{**{k: c[k] for k in fields if k in c}, 'key': c.get('key') or c['check']} for c in release['checks']]
+    titles = {c.get('key') or c['check']: c['check'] for c in release['checks']}
+    issues = {str(c.get('issue')) for c in checks}
+    how = data['automation']['checks'].values()
+    report = {
+        'desktops': data['desktops'], 'tag': release['tag'], 'at': release['at'], 'waiting': release.get('pendingReleaseDay', 0),
+        'pictures': data['label'], 'titles': titles, 'checks': checks, 'runs': runs, 'places': places,
+        'fixed': {k: v for k, v in notes(release['tag']).get('fixedSince', {}).items() if k in issues},
+        'planned': len(how), 'automated': sum(c['state'] == 'automated' for c in how),
+        'actionCount': len(data['interactions']), 'actionsAuto': sum(i['how']['state'] == 'automated' for i in data['interactions'])}
+    builds = []
+
+    def cell(action, desktop):
+        found = action['desktops'].get(desktop)
+        if found is None:
+            return None
+        built = found.get('builds', [])  # none when a check is listed here but was never run
+        if built not in builds:
+            builds.append(built)
+        ran = [[r['at'], r['build'], r['result'], r.get('package'), run_ids.get(
+            (r.get('key') or r.get('recipe') or action['id'], r.get('desktop'), r.get('package'), r.get('scale'), r['at']))]
+            for r in found.get('automated', ())]
+        return [found['functional'], int(found['old']), builds.index(built), found.get('checks', []), found['packages'], ran, found['issues']]
+    items = [{'id': i['id'], 'name': i['label'], 'place': i['surface'], 'result': i['functional'], 'old': i['old'],
+              'cells': [cell(i, d['id']) for d in data['desktops']]} for i in data['interactions']]
+    return report, {'items': items, 'builds': builds, 'photos': photos}
+
+
+def verify(data, output, text, catalog):
+    """Compare what a reader will get, read back from the finished page, with the map's own totals."""
+    report = json.JSONDecoder().raw_decode(text, text.index('const report = ') + len('const report = '))[0]
+    checks, wrong = report['checks'], []
+
+    def same(what, shown, expected):
+        if +Counter(shown) != +Counter(expected):
+            wrong.append('%s: the page has %s, the data %s' % (what, dict(shown), dict(expected)))
+    same('release checks', Counter(c['result'] for c in checks), data['release']['counts'])
+    for desktop in data['desktops']:
+        same('checks on ' + desktop['label'], Counter(c['result'] for c in checks if c.get('desktop') == desktop['id'] and not c.get('dropped')),
+             Counter(c['result'] for c in data['release']['checks'] if c.get('desktop') == desktop['id']))
+    same('app actions', Counter(i['result'] for i in catalog['items']),
+         {k: v for k, v in data['counts'].items() if k != 'total' and not k.startswith('visual-')})
+    same('automated results of checks', Counter(r['result'] for r in report['runs'] if r['isCheck']),
+         Counter(r['result'] for r in data['automation']['results']))
+    known = {i['id'] for i in catalog['items']}
+    wrong += ['unknown app action %s' % i for row in checks + report['runs'] for i in row.get('interactions', ()) if i not in known]
+    files = set(re.findall(r'captures/[\w.-]+', text)) | set(catalog['photos'])
+    wrong += ['%s is missing' % f for f in sorted(files) if not (output / f).is_file()]
+    private = {m.group(0) for m in PRIVATE.finditer(text + encode(catalog))}
+    wrong += ['private text %r' % p for p in sorted(private) if p.lower() not in HARMLESS]
+    if wrong:
+        raise PageError('; '.join(wrong[:5]))
+
+
+def page(data, output, detailed='details.html'):
+    """The text of index.html, after writing the files it loads into `output`."""
+    output = Path(output)
+
+    def asset(name):
+        return store(output, 'towers-' + name.rpartition('/')[2], (HERE / name).read_bytes())
+    report, catalog = compile_page(data, output)
+    report.update(detailed=detailed, catalog=store(output, 'towers-actions.js', ('window.catalog=%s;\n' % encode(catalog)).encode('utf-8')))
+    style = re.sub(r'url\((fonts/[\w.-]+)\)', lambda m: 'url(%s)' % asset(m.group(1)), (HERE / 'page.css').read_text(encoding='utf-8'))
+    icon = 'data:image/svg+xml;base64,' + base64.b64encode(ICON.read_bytes()).decode('ascii')
+    text = (HERE / 'page.html').read_text(encoding='utf-8')
+    for mark, value in (('__DESCRIPTION__', html.escape(DESCRIPTION)), ('__PREVIEW__', asset('preview.png')), ('__ICON__', icon),
+                        ('__DETAILED__', html.escape(detailed)), ('/*__STYLE__*/', style), ('/*__SCRIPT__*/', (HERE / 'page.js').read_text(encoding='utf-8')),
+                        ('/*__REPORT__*/null', encode(report))):  # the data last, so nothing in it is taken for a mark
+        if mark not in text:
+            raise PageError('page.html has no ' + mark)
+        text = text.replace(mark, value)
+    verify(data, output, text, catalog)
+    return text

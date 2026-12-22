@@ -5,7 +5,7 @@ import time
 from ..api import RecipeBlocked
 from ..critical import armed, critical, entry
 from .base import Fixture, Scope
-from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, multipart, notifications, profile, recordings, resident, settings, tray, updates, uploads
+from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, monitors, multipart, notifications, profile, proof, recordings, resident, settings, tray, updates, uploads
 from .geometry import history_window
 
 
@@ -18,6 +18,9 @@ FACTORIES={
     'app-profile':profile.app_profile,
     'profile':lambda scope,**options:scope.ctx.fixture('app-profile',**options),
     'image':images.image,
+    'two-monitors':monitors.two_monitors,
+    'second-monitor':monitors.second_monitor,
+    'every-monitor':monitors.every_monitor,
     'fake-keyring':destinations.fake_keyring,
     'locked-keyring':destinations.locked_keyring,
     'loopback-s3':destinations.loopback,
@@ -49,6 +52,8 @@ FACTORIES={
     'events.config-change':events.conflict,
     'destinations-empty':partial(destinations.destinations,kind='empty'),
     'destination':destinations.destination,
+    'counter-desktop':recordings.counted,
+    'private-sound':recordings.private_output,
     'recording':recordings.recording,
     'recording-copy':recordings.copy_recording,
     'recording-review':lambda scope:scope.ctx.fixture('recording'),
@@ -95,6 +100,8 @@ FACTORIES={
     'events.recording-source':lifecycle.source,
     'selector-desktop':recordings.pattern,
     'text-desktop':lambda scope,lines:recordings.pattern(scope,text=lines),
+    'proof-page':proof.page,
+    'paste-target':proof.paste_target,
     'events.record-storage':events.storage,
     'events.import-storage':events.storage,
     'events.incomplete-multipart':events.incomplete,

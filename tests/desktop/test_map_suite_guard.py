@@ -12,6 +12,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import guard  # noqa: E402
 
 # A private state folder and a roomy machine that is never busy, whatever machine the tests run on.
@@ -51,13 +52,14 @@ class Start(unittest.TestCase):
         self.assertIsNone(self.reason(jobs=3))
         self.assertIsNone(self.reason(jobs=1, desktop='someone'))
         self.assertIsNone(self.reason(guests=1, guest=False))
-        self.assertIsNone(self.reason(guests=1, host='nixos66'))
+        self.assertIsNone(self.reason(guests=2, host='nixos66'))
+        self.assertIsNone(self.reason(guests=2, jobs=3, desktop='someone', host='nixos66'))
 
     def test_each_limit_refuses_with_its_own_reason(self):
         for text, needs in {
             'too little disk': dict(disk=9.5), 'too little memory': dict(ram=9.5),
             'running here: 4, the limit is 4': dict(jobs=4), 'running here: 2, the limit is 2': dict(jobs=2, desktop='someone'),
-            'machines running here: 1, the limit is 1': dict(guests=1), 'machines running here: 2, the limit is 2': dict(guests=2, host='nixos66'),
+            'machines running here: 1, the limit is 1': dict(guests=1), 'machines running here: 3, the limit is 3': dict(guests=3, host='nixos66'),
             'load': dict(load=4.0), 'quiet lease': dict(quiet=True), 'in memory': dict(disk_usable=False),
             'nightly': dict(nightly_running=True),
         }.items():
@@ -67,6 +69,22 @@ class Start(unittest.TestCase):
     def test_room_promised_to_running_jobs_is_not_given_twice(self):
         self.assertIn('too little disk', self.reason(disk=5, promised=[5, 0]))
         self.assertIn('too little memory', self.reason(ram=5, promised=[0, 5]))
+
+    def test_a_third_guest_starts_only_if_all_fit_at_full_memory(self):
+        def third(free):
+            # Two guests of 6 and 4.5 GiB that use 2 and 1.5 GiB so far: 7 GiB are still to come.
+            running = [dict(id='a', disk=0, ram=6, guest=True), dict(id='b', disk=0, ram=4.5, guest=True)]
+            used = {'a': [[0, 2]], 'b': [[0, 1.5]]}
+            with mock.patch.multiple(guard, machine=lambda: 'nixos66', nightly_running=lambda: False, records=lambda: running, guests=lambda: {1, 2},
+                                     job_processes=lambda job: [({'a': 1, 'b': 2}[job], '0')], lines=lambda job, _: used[job],
+                                     desktop_holder=lambda _: 'someone', memory_available=lambda: free), \
+                    mock.patch.object(guard.desktop_lock, 'quiet_holder', lambda: None):
+                now = guard.look(Path.home())
+            self.assertEqual((now['guests'], now['promised']), (2, [0, 7]))
+            return guard.refusal(dict(now, now=at(1), disk_free=200, disk_usable=True, load=0), 5, 4.5, 1800, True)
+
+        self.assertIsNone(third(free=15.5))  # 7 + 4.5, and 4 stay free
+        self.assertIn('too little memory', third(free=15.4))
 
     def test_the_environment_can_raise_a_floor_but_not_lower_it(self):
         with mock.patch.dict(os.environ, PUTGD_GUARD_DISK_FLOOR_GIB='35', PUTGD_GUARD_RAM_FLOOR_GIB='1'):
@@ -94,14 +112,6 @@ class Nightly(unittest.TestCase):
         self.assertTrue(free(at(18)))
         self.assertFalse(free(at(18), running=True))
         self.assertFalse(free(at(18), timeout=20 * 3600))
-
-    def test_only_a_whole_nightly_that_began_after_the_timer_counts_as_ended(self):
-        row = dict(desktop='KDE', release='v26.1222.9030-nightly', finishedAt=at(13, 30).isoformat(), seconds=1800)
-        self.assertTrue(guard.finished_since([row], {'KDE'}, at(12, 30)))
-        for changes, wanted in (({}, {'KDE', 'Budgie'}), (dict(release='v26.1222.9030'), {'KDE'}), (dict(seconds=3700), {'KDE'}),
-                                (dict(finishedAt=None), {'KDE'}), ({}, set())):
-            with self.subTest(changes=changes, wanted=wanted):
-                self.assertFalse(guard.finished_since([dict(row, **changes)], wanted, at(12, 30)))
 
 
 class Cleanup(unittest.TestCase):
