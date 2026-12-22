@@ -1772,6 +1772,56 @@ private slots:
   QCOMPARE(found(page(8),QStringList{"phone"}),QStringList{});
   QCOMPARE(found(page(300),QStringList{"phone"}),QStringList{"phone: 202 5550143"});
  }
+ // #2921: an address in small type whose domain was read in pieces. "~" stands for a gap of 3 px in a line 20 px high,
+ // a space for one of 8 px.
+ void aDomainReadInPieces_data() {
+  QTest::addColumn<QString>("line");QTest::addColumn<QStringList>("expected");
+  QTest::newRow("two pieces")<<"to nadia@examp~le.org today"<<QStringList{"email: nadia@examp le.org"};
+  QTest::newRow("four pieces")<<"ashgrove@nor~thmail.~examp~le"<<QStringList{"email: ashgrove@nor thmail. examp le"};
+  QTest::newRow("a hyphen of its own")<<"nadia@maple~-~post.com"<<QStringList{"email: nadia@maple - post.com"};
+  QTest::newRow("pieces after a bare @")<<"jonas@~ex~ample.net,"<<QStringList{"email: jonas@ ex ample.net,"};
+  QTest::newRow("an ending in two pieces")<<"wren@tidewa~ter.co~.uk"<<QStringList{"email: wren@tidewa ter.co .uk"};
+  QTest::newRow("an ending that lost its last letter")<<"wren@maple-pos~t.co~m."<<QStringList{"email: wren@maple-pos t.co m."};
+  QTest::newRow("the next word stays out")<<"nadia@examp~le.org~kai.net"<<QStringList{"email: nadia@examp le.org"};
+  QTest::newRow("a whole address stops there")<<"ada@example.org~kai.net"<<QStringList{"email: ada@example.org"};
+  // Neon on #3003.
+  QTest::newRow("a whole address with another ending")<<"support@put.gd~studio.dev"<<QStringList{"email: support@put.gd"};
+  QTest::newRow("a dot put back too early")<<"alice@acmecom~pany.com"<<QStringList{"email: alice@acmecom pany.com"};
+  QTest::newRow("an ending that lost its last letter in two pieces")<<"wren@maple-post.co~m."<<QStringList{"email: wren@maple-post.co m."};
+  QTest::newRow("a country after a dot")<<"wren@tidewa~ter.co.~uk"<<QStringList{"email: wren@tidewa ter.co. uk"};
+  QTest::newRow("capitals")<<"WREN@MAPLE-POS~T.CO~M."<<QStringList{"email: WREN@MAPLE-POS T.CO M."};
+  QTest::newRow("a country in capitals")<<"WREN@TIDEWA~TER.CO.~UK"<<QStringList{"email: WREN@TIDEWA TER.CO. UK"};
+  QTest::newRow("a country's dot of its own")<<"wren@tidewa~ter.~co.~uk"<<QStringList{"email: wren@tidewa ter. co. uk"};
+  QTest::newRow("a piece with a capital")<<"nadia@my~Dev~s.io"<<QStringList{"email: nadia@my Dev s.io"};
+  for(const auto* line:{"nadia@harb~or.in~fo","nadia@harb~or.in~valid","nadia@harb~or.cl~oud","nadia@harb~or.si~te","nadia@north~ern~-post.com","nadia@north~ern~-post.in~fo"})
+   QTest::newRow(line)<<QString(line)<<QStringList{"email: "+QString(line).replace('~',' ')};
+  QTest::newRow("a piece cut at its hyphen")<<"nadia@map~le-~post.com"<<QStringList{"email: nadia@map le- post.com"};
+  for(const auto* line:{"use~deploy@planet~for~go.dev","use~deploy@planet~for~x.com","use~deploy@planet~v1.2~studio.dev","see~deploy@planet~e.g.~studio.dev","copy~deploy@planet~for~.env.example","grep~mei@laptop~for~.pl","ask~mei@laptop~first.~At~noon",
+    "ask~mei@laptop~first.~IT~works","ask~dev@box~first.~EU~rules","ask~mei@laptop~first.~it~works","see~deploy@planet~e.g.~in~docs","see~deploy@planet~e.g.~go.dev","use~deploy@planet~v1.2.~studio.dev","use~deploy@planet~v1.2~go.dev"})
+   QTest::newRow(line)<<QString(line)<<QStringList{};
+  QTest::newRow("a real space")<<"mei@laptop studio.dev"<<QStringList{};
+  QTest::newRow("a host before ordinary words")<<"ask~mei@laptop~about~it."<<QStringList{};
+  QTest::newRow("a mention")<<"ping~@milo~then~see~example.com"<<QStringList{};
+  QTest::newRow("a host, a word and a domain")<<"use~deploy@planet~for~studio.dev"<<QStringList{};
+  QTest::newRow("a host, a word and a domain in pieces")<<"use~deploy@planet~for~studio.~dev"<<QStringList{};
+  QTest::newRow("a host in pieces, a word and a domain")<<"move~noor@~macbook~to~harbor.invalid"<<QStringList{};
+  QTest::newRow("a version, a sentence's end and a domain")<<"run~react@next~first.~studio.dev"<<QStringList{};
+ }
+ void aDomainReadInPieces() {
+  QFETCH(QString,line);QFETCH(QStringList,expected);
+  QList<RecognizedWord> row;int x=20;QString word;
+  const auto put=[&](int gap){row.append({word,QRect(x,0,int(word.size())*8,20),90,0});x+=int(word.size())*8+gap;word.clear();};
+  for(const auto c:std::as_const(line)){if(c=='~')put(3);else if(c==' ')put(8);else word+=c;}
+  put(0);
+  QCOMPARE(found(row,QStringList{"email"}),expected);
+ }
+ // Two rows of a window can share a line; a dash between words stands further off than a hyphen.
+ void aHostAndADomainInTwoRowsOrAtADash() {
+  const QList<RecognizedWord> rows{{"deploy@planet",QRect(20,0,104,20),90,0},{"studio.dev",QRect(40,26,80,20),90,0}};
+  QCOMPARE(found(rows,QStringList{"email"}),QStringList{});
+  const QList<RecognizedWord> dash{{"deploy@planet",QRect(20,0,104,20),90,0},{"-",QRect(128,0,8,20),90,0},{"studio.dev",QRect(140,0,80,20),90,0}};
+  QCOMPARE(found(dash,QStringList{"email"}),QStringList{});
+ }
  // #2954: an address in small type that lost its last dot, or whose "@" was read as "(@".
  void anAddressWithoutItsLastDot_data() {
   QTest::addColumn<QString>("page");QTest::addColumn<QStringList>("expected");
