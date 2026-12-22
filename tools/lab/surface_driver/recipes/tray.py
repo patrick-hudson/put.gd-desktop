@@ -104,20 +104,23 @@ def _nodes(ctx, name, role=None):
 def _rows_drawn(ctx, name, rows):
     """The rows that say NAME on the screen. Waybar's menu library names a row once: when put.gd
     renames it, the drawn text changes and the accessible name does not."""
-    if not rows:
-        return []
-    plain = lambda text: re.sub(r'[\s.…]+', '', text).lower()
+    plain = lambda text: re.sub(r'[\W_]+', '', text).lower()
+    wanted = plain(name)
     from PIL import ImageOps
-    left, top = (min(n['rect'][i] for n in rows) for i in (0, 1))
-    right, bottom = (max(n['rect'][i] + n['rect'][i + 2] for n in rows) for i in (0, 1))
-    screen = ctx.target.capture_image(0).convert('L')
-    for x, y, w, h in (n['rect'] for n in rows):   # a disabled row is pale grey: give each row its full contrast
-        screen.paste(ImageOps.autocontrast(screen.crop((x + 4, y + 3, x + w - 4, y + h - 3))), (x + 4, y + 3))
-    lines = _ocr(ctx, screen.crop((left, top, right, bottom)))
-    wanted = plain(name.rstrip('*'))
-    said = [line for line in lines if (plain(line['text']).startswith(wanted) if name.endswith('*') else plain(line['text']) == wanted)]
-    middles = [top + line['rect'][1] + line['rect'][3] / 2 for line in said]
-    return [dict(n, drawn=name) for n in rows if any(n['rect'][1] <= y < n['rect'][1] + n['rect'][3] for y in middles)]
+    screen = ctx.target.capture_image(0).convert('L') if rows else None
+    menus = {}   # a submenu stands beside its menu: read together, their rows run into one line
+    for n in rows:
+        menus.setdefault((n['rect'][0], n['rect'][2]), []).append(n)
+    found = []
+    for (left, width), menu in menus.items():
+        top, bottom = min(n['rect'][1] for n in menu), max(n['rect'][1] + n['rect'][3] for n in menu)
+        for x, y, w, h in (n['rect'] for n in menu):   # a disabled row is pale grey: give each row its full contrast
+            screen.paste(ImageOps.autocontrast(screen.crop((x + 4, y + 3, x + w - 4, y + h - 3))), (x + 4, y + 3))
+        said = [line for line in _ocr(ctx, screen.crop((left, top, left + width, bottom)))
+                if (plain(line['text']).startswith(wanted) if name.endswith('*') else plain(line['text']) == wanted)]
+        middles = [top + line['rect'][1] + line['rect'][3] / 2 for line in said]
+        found += [dict(n, drawn=name) for n in menu if any(n['rect'][1] <= y < n['rect'][1] + n['rect'][3] for y in middles)]
+    return found
 
 
 def _node(ctx, name, role=None):
