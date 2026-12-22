@@ -361,7 +361,7 @@ natively. Before the image carried `xdg-shell` it answered `region_unavailable`.
 A Wayland compositor takes a window's icon from the desktop entry named by its
 app ID (`putgd-ui` for the views and the editor, `putgd-record` for the
 recorder's bar and review), not from the window; Qt 6.12 sends a window icon
-only to compositors that offer `xdg-toplevel-icon-v1`. So in a Wayland session AppRun writes
+only to compositors that offer `xdg-toplevel-icon-v1`. So in a graphical session AppRun writes
 `putgd-ui.desktop` and `putgd-record.desktop` into the user's applications
 directory while the image runs: NoDisplay entries with `StartupWMClass` set to
 the app ID, `Icon` naming a copy of the image's
@@ -375,7 +375,7 @@ integrated install's own entry (AppImageLauncher, Gear Lever) would restore
 GNOME's icon but not KWin's. AppRun skips an ID the host already has, in
 `XDG_DATA_HOME` or `XDG_DATA_DIRS` (a DEB/RPM install, a user's own entry, or
 another running launch), and publishes each entry with `ln`, so it never
-replaces one. On X11 the windows carry their own icon and nothing is written.
+replaces one.
 Acceptance:
 [2026-10-19 native Wayland](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-native-wayland.md),
 [2026-10-19 window icons](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-19-appimage-wayland-icons.md).
@@ -404,11 +404,11 @@ enabled. A missing/rejected host registration is an explicit startup failure.
 
 Every entry AppRun writes carries `X-PutGD-AppImage-Owner`, the PID and start
 time of the launch that wrote it. On exit or termination AppRun removes the
-entries it wrote (and on Plasma rebuilds the KDE cache), so nothing remains once
-the image stops, and nothing is left to remove when the file is deleted. A
+entries it wrote (and on Plasma rebuilds the KDE cache), so no entry remains once
+the image stops. Only the icon copy in the cache directory stays. A
 killed wrapper cannot clean up; its entries name an unmounted executable and
-cannot grant access to a later mount, and the next launch in a Plasma or
-Wayland session removes every entry whose owner no longer runs. Entries without
+cannot grant access to a later mount, and the next launch in a
+graphical session removes every entry whose owner no longer runs. Entries without
 the key (a user's own, or ones written by older images) are never touched.
 
 AppRun uses a lightweight shell supervisor to keep these entries alive; measure

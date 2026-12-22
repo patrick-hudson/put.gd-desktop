@@ -249,7 +249,8 @@ tint, Uploading the upload fill over the process tint, Upload complete or Saved
 the upload tint alone. At setup the runner reads the panel
 tone the way `PanelTone` does, in the resident's own environment: the KDE
 configuration cascade (`plasmarc`, `kdeglobals`, the Plasma style's `colors`),
-Cinnamon's `org.cinnamon.theme`, or GNOME's dark top bar. It then waits until
+Cinnamon's `org.cinnamon.theme`, Omarchy's bar colour
+([its rules](../design/appearance.md)), or GNOME's dark top bar. It then waits until
 put.gd's own report (`ui.snapshot` `diagnostics.trayTint`) agrees, and saves
 both in `panel-tone.json`. Every read, attention included, is checked
 against that one set. The resident and the reader get the desktop session's
