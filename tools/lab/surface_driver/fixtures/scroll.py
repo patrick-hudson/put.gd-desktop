@@ -108,6 +108,8 @@ class Scroll:
     def seen(self):
         """What the desktop itself showed of a page nobody numbered, most of the region apart: {page px: picture}."""
         height, end, shown = self.spec["height"], self.state()["max"], {}
+        wide, tall = self.state()["size"]
+        self.hand(["to", wide - 40, tall - 60])   # in the page's empty margin: a link under the pointer would change
         for y in [*range(0, int(end), height * 4 // 5), end]:
             self.page("top", y=y)
             time.sleep(.12)
