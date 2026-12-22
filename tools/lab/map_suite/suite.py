@@ -731,7 +731,8 @@ def execute(run, wait=0, most=None):
 
 
 def plan_run(args):
-    if args.guest:
+    guest = getattr(args, 'guest', False)      # round.py's runs are only on real desktops
+    if guest:
         from tools.lab.map_suite.machine import asset
         kind, name = asset(args.desktop, args.package)
     else:
@@ -743,7 +744,7 @@ def plan_run(args):
         recipes = [r for r in recipes if r.red]
     if not recipes:
         raise CouldntRun('nothing to run')
-    return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='guest' if args.guest else 'physical', host=guard.machine(),
+    return dict(tag=args.tag, commit=commit, desktop=args.desktop, mode='guest' if guest else 'physical', host=guard.machine(),
                 package=kind, asset=name, sha256=nightly.digest(package), catalog=str(catalog(args.tag, commit)), red=args.red,
                 parked=args.parked, started=utc(), recipes=[dict(name=r.name, interactions=r.interactions, checks=r.checks,
                                              timeout=r.timeout) for r in recipes])

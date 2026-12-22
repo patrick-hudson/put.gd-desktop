@@ -86,23 +86,11 @@ class Guests(unittest.TestCase):
         self.assertEqual(did, ['new', 'a', 'back', 'b'])
 
 
-class Images(unittest.TestCase):
-    def test_only_an_image_that_is_there_is_used(self):
-        with tempfile.TemporaryDirectory() as base:
-            listed, golden = Path(base) / 'guests.json', Path(base) / 'image.qcow2'
-            listed.write_text(json.dumps([{'desktop': 'fedora-budgie-wayland', 'golden': str(golden)}]))
-            with mock.patch.object(machine, 'IMAGES', listed):
-                with self.assertRaises(CouldntRun):
-                    machine.image('fedora-budgie-wayland')
-                golden.touch()
-                self.assertEqual(machine.image('fedora-budgie-wayland')['golden'], str(golden))
-                with self.assertRaises(CouldntRun):
-                    machine.image('ubuntu-gnome-wayland')
-
+class Packages(unittest.TestCase):
     def test_a_desktop_runs_its_own_kind_of_package(self):
         self.assertEqual(machine.asset('ubuntu-gnome-wayland'), ('deb', 'ubuntu26.04-x86_64.deb'))
         self.assertEqual(machine.asset('fedora-budgie-wayland', 'appimage'), ('appimage', 'x86_64.AppImage'))
-        for wrong in (('ubuntu-gnome-wayland', 'rpm'), ('mint-cinnamon-x11', None)):
+        for wrong in (('ubuntu-gnome-wayland', 'rpm'), ('neon-kde-wayland', None)):
             with self.assertRaises(CouldntRun):
                 machine.asset(*wrong)
 

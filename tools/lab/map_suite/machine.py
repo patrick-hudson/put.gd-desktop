@@ -1,110 +1,36 @@
-#!/usr/bin/env python3
-"""A disposable virtual machine for the map's checks: `suite.py run ... --guest` runs its recipes in one.
+"""One disposable virtual machine for many recipes: what `suite.py run ... --guest` runs them in.
 
-It is a fresh overlay of an image that is already on the builder, started under guard.py and retired at the end,
-also after a crash. ~/work/map-suite/guests.json says where the images are, for each desktop
-  {"desktop": "ubuntu-gnome-wayland", "profile": "gnome-wayland", "golden": ".../image.qcow2", "knownHosts": ".../known_hosts"}
-Without a "bootstrapKey" the run makes a login key of its own and types it into the desktop (login.py).
+It is guest.py's machine, from the image that ~/work/map-suite/guests.json names, prepared the way the nightly
+desktop check prepares its own, and retired at the end, also after a crash.
 """
 import contextlib
 import datetime as dt
 import functools
-import json
 import os
-from pathlib import Path
 import shlex
-import socket
 import subprocess
 import sys
 import time
 import types
 import uuid
 
-ROOT = Path(__file__).resolve().parents[3]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from tools.lab import lab, nightly_desktop_guest, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard, login, suite  # noqa: E402
-from tools.lab.map_suite.api import CouldntRun  # noqa: E402
+from tools.lab import lab, nightly_desktop_guest, nightly_desktops as nightly
+from tools.lab.map_suite import guard, guest, suite
+from tools.lab.map_suite.api import CouldntRun
 
-IMAGES = Path.home() / 'work/map-suite/guests.json'
-MEMORY_MIB = 4096
-# What one guest may still use on the builder, which is not ours alone.
-NEEDS = dict(need_disk_gib=12, need_ram_gib=MEMORY_MIB / 1024 + .4, max_output_gib=4, guest=True)
-SSH_PORT, VNC_DISPLAY = 22471, 71      # or the next free ones
+ROOT = suite.ROOT
+NEEDS = dict(need_disk_gib=12, need_ram_gib=guest.RAM_GIB, max_output_gib=4, guest=True)
 SETUP, MOST = 2400, 5 * 3600           # seconds: preparing a guest, and the longest that one is kept
-# desktop -> the published package of each kind that fits its system, the usual one first
-PACKAGES = {
-    'ubuntu-gnome-wayland': {'deb': 'ubuntu26.04-x86_64.deb'},
-    'fedora-budgie-wayland': {'rpm': 'fedora45-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
-}
 TROUBLE = (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError, ValueError)
 
 
 def asset(desktop, package=None):
-    """(kind, release file) of the package to run in a guest of this desktop."""
-    fitting = PACKAGES.get(desktop, {})
+    """(kind, release file) of the package to run in a guest of this desktop: its own kind when none is named."""
+    fitting = guest.ASSETS.get(desktop, {})
     kind = package or next(iter(fitting), None)
     if kind not in fitting:
         raise CouldntRun('no virtual machine of this desktop runs that package')
     return kind, fitting[kind]
-
-
-def image(desktop):
-    """Where the desktop's image and its pinned host key are on this builder."""
-    listed = json.loads(IMAGES.read_text()) if IMAGES.exists() else []
-    for row in listed:
-        if row['desktop'] == desktop and Path(row['golden']).exists():
-            return row
-    raise CouldntRun('this machine has no image of that desktop')
-
-
-def free(first):
-    """The first port from FIRST that nothing listens on."""
-    for port in range(first, first + 20):
-        with socket.socket() as probe, contextlib.suppress(OSError):
-            probe.bind(('127.0.0.1', port))
-            return port
-    raise CouldntRun('no free port for a virtual machine')
-
-
-def launch(row, run, out, job):
-    """Boot a fresh overlay of the desktop's image; its own package updaters are held."""
-    key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
-    port, display = free(SSH_PORT), free(5900 + VNC_DISPLAY) - 5900
-    known = out / 'known_hosts'
-    known.write_text('[127.0.0.1]:%d %s\n' % (port, key))
-    job.track(run.parent)
-    job.at_end([sys.executable, Path(__file__).resolve(), 'retire', run, out])
-    own = None if row.get('bootstrapKey') else login.new_key(out)
-    with (out / 'launch.log').open('wb') as log, login.typed_in(run, row['desktop'], own) if own else contextlib.nullcontext():
-        done = job.run([sys.executable, ROOT / 'tools/lab/lab.py', 'launch', '--profile', row['profile'], '--golden', row['golden'],
-                        '--run', run, '--bootstrap-key', own or row['bootstrapKey'], '--known-hosts', known, '--ssh-port', port,
-                        '--vnc-display', display, '--memory-mib', MEMORY_MIB, '--timeout', '300'],
-                       timeout=420, stdout=log, stderr=log, cwd=ROOT)
-    if done.returncode:
-        raise CouldntRun('the virtual machine did not start')
-    job.register(lab.state(run)['pid'])
-    # The disk is thrown away afterwards, so nothing has to reach it safely: a snapshot takes seconds, not minutes.
-    monitor(run, 'qemu-io virtio0 "reopen -c unsafe"')
-    nightly_desktop_guest.hold_package_updates(run, out)
-
-
-def retire(run, out):
-    """Stop the guest and remove its disk and keys; safe to repeat. A machine still saving a snapshot answers only after it."""
-    login.forget(out)
-    end = time.monotonic() + 120
-    while (run / 'state.json').exists():
-        try:
-            if (run / 'disk.qcow2').exists():
-                nightly.retire(run, out, {})
-            done = lab.reset(run)
-            (run / 'identity').unlink(missing_ok=True)
-            return done
-        except TROUBLE:
-            if time.monotonic() > end:
-                raise
-            time.sleep(10)
 
 
 def monitor(run, command):
@@ -153,7 +79,9 @@ class Machine:
         limit = min(MOST, needed, (guard.next_nightly(now) - now).total_seconds() - 60)
         if limit < SETUP + wanted:
             raise CouldntRun('too little time is left before the nightly desktop check')
-        row = image(self.plan['desktop'])
+        row = guest.rows().get(self.plan['desktop'])
+        if not row:
+            raise CouldntRun('this machine has no image of that desktop')
         out = self.owner.folder / 'guests' / uuid.uuid4().hex[:4]
         out.mkdir(parents=True, mode=0o700)
         self.run_folder = ROOT / 'work/lab-runs' / ('m' + uuid.uuid4().hex[:7])
@@ -161,7 +89,7 @@ class Machine:
         try:
             self.held = suite.enter_job(self.stack, self.owner, {'timeout': limit - suite.SETUP_SECONDS}, self, **NEEDS)
             print('starting a virtual machine', flush=True)
-            launch(row, self.run_folder, out, self.held)
+            guest.launch(row, self.run_folder, out, self.held)
             self.prepare(row, out)
             monitor(self.run_folder, 'savevm ready')
         except TROUBLE as error:
@@ -252,8 +180,3 @@ class Machine:
     def passed(self):
         self.clean = True
 
-
-if __name__ == '__main__':
-    if sys.argv[1:2] != ['retire'] or len(sys.argv) != 4:
-        raise SystemExit(__doc__)
-    retire(Path(sys.argv[2]), Path(sys.argv[3]))
