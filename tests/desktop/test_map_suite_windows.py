@@ -101,6 +101,25 @@ class Windows(unittest.TestCase):
                 self.assertIs(in_guest.says_gone(DBUS + name, message), gone)
         self.assertIs(in_guest.says_gone(*TIMEOUT), False)
 
+    def test_plasmas_panel_is_found_by_its_size_and_what_closes_is_left_out(self):
+        class Shown(in_guest.Item):
+            def __init__(self, box, places=True):
+                self.place, self.places = box, places
+
+            def can(self, interface):
+                return self.places
+
+            def box(self):
+                if self.place is None:
+                    raise in_guest.Gone('closed')
+                return self.place
+        panel, icon, bare, closed = Shown((0, 0, 1280, 54)), Shown((900, 7, 40, 40)), Shown((0, 0, 1, 1), False), Shown(None)
+        shown = [(icon, 'push button', 'put.gd'), (bare, 'filler', 'nowhere'), (closed, 'menu item', 'Quit')]
+        windows = [dict(wm_class='plasmashell', minimized=False, frame=frame) for frame in ([0, 746, 1280, 54], [0, 0, 1280, 800])]
+        with mock.patch.multiple(in_guest, windows_of=lambda _: [panel], parts=lambda _: shown,
+                                 lab_witness=lambda _: dict(windows=windows, monitors=[dict(rect=[0, 0, 1280, 800])])):
+            self.assertEqual(in_guest.plasma_spots(), [dict(words='put.gd', x=920, y=773, width=1280, height=800)])
+
 
 if __name__ == '__main__':
     unittest.main()

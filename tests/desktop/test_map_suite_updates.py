@@ -1,5 +1,12 @@
 """What the update checks read from a picture of the screen."""
+import json
+from types import SimpleNamespace
+
+import pytest
+
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
+from tools.lab.map_suite.api import CouldntRun
+from tools.lab.map_suite.checks import repositories, updates
 from tools.lab.map_suite.checks.updates import reads
 
 SAYS = 'Updated from 26.1221.9025-nightly to 26.1222.9066-nightly with a zsync update that downloaded'
@@ -19,3 +26,61 @@ def test_another_version_or_another_sentence_is_not_it():
     assert not reads(SAYS, SCREEN.replace('9066', '9025'))
     assert not reads("The update wasn't installed: The folder isn't writable.", SCREEN)
     assert not reads(SAYS, '')
+
+
+def test_a_build_that_is_not_the_newest_any_more_is_named_with_its_own_file(tmp_path, monkeypatch):
+    file = tmp_path / 'putgd-26.1222.9658-nightly-x86_64.AppImage'
+    file.write_bytes(b'image')
+    row = lambda name, **more: dict(name='putgd-26.1222.9760-nightly-' + name, url='https://example.org/v26.1222.9760-nightly/' + name, size=9, sha256='newer', **more)
+    newest = {'channel': 'nightly', 'release': {'tag': 'v26.1222.9760-nightly', 'version': '26.1222.9760-nightly', 'assets': {
+        'appimage': row('x86_64.AppImage'), 'ubuntu24.04': row('ubuntu24.04-x86_64.deb')}}}
+    stable = {'channel': 'stable', 'release': {'tag': 'v26.1216.8716', 'version': '26.1216.8716', 'assets': {}}}
+    served = {}
+    monkeypatch.setattr(updates, 'answer', lambda channel: {'stable': stable, 'nightly': newest}[channel])
+    monkeypatch.setattr(updates, 'checksums', lambda g: {file.name: 'its own'})
+    monkeypatch.setattr(updates, 'serve_feed', lambda g, texts: served.update(texts) or 'http://127.0.0.1:1')
+    g = SimpleNamespace(channel='nightly', tag='v26.1222.9658-nightly', version='26.1222.9658-nightly', artifact=lambda: file,
+                        expect_lab=lambda fine, reason: (_ for _ in ()).throw(AssertionError(reason)) if not fine else None)
+    assert updates.as_newest(g) == {'PUTGD_UPDATE_FEED_URL': 'http://127.0.0.1:1'}
+    release = json.loads(served['nightly'])['release']
+    assert (release['tag'], release['version']) == (g.tag, g.version)
+    assert release['assets'] == {'appimage': {'name': file.name, 'url': 'https://example.org/v26.1222.9658-nightly/x86_64.AppImage', 'size': 5, 'sha256': 'its own'}}
+    assert json.loads(served['stable']) == stable
+    # While it is the newest release, the real update server is asked.
+    served.clear()
+    newest['release'].update(tag=g.tag, version=g.version)
+    assert updates.as_newest(g) == {} and not served
+
+
+@pytest.mark.parametrize('offers, wanted', [('v26.1222.9554-nightly', 'blocked'), ('v26.1221.10000-nightly', 'blocked'), ('v26.1222.9658-nightly', 'real server'),
+                                            ('v26.1222.10001-nightly', 'own answer'), ('v26.1223.7-nightly', 'own answer')])
+def test_an_update_server_that_is_stuck_on_an_older_build_is_never_helped_along(tmp_path, monkeypatch, offers, wanted):
+    def blocked(reason):
+        raise CouldntRun(reason)
+    file, served = tmp_path / 'putgd-26.1222.9658-nightly-x86_64.AppImage', []
+    file.write_bytes(b'image')
+    asset = {'name': 'putgd-%s-x86_64.AppImage' % offers[1:], 'url': 'https://example.org/' + offers, 'size': 9, 'sha256': 'another'}
+    monkeypatch.setattr(updates, 'answer', lambda channel: {'channel': channel, 'release': {'tag': offers, 'version': offers[1:], 'assets': {'appimage': asset}}})
+    monkeypatch.setattr(updates, 'checksums', lambda g: {file.name: 'its own'})
+    monkeypatch.setattr(updates, 'serve_feed', lambda g, texts: served.append(texts) or 'http://127.0.0.1:1')
+    g = SimpleNamespace(channel='nightly', tag='v26.1222.9658-nightly', version='26.1222.9658-nightly', artifact=lambda: file, blocked=blocked,
+                        expect_lab=lambda fine, reason: None if fine else pytest.fail(reason))
+    if wanted == 'blocked':
+        with pytest.raises(CouldntRun, match='^the update server offers %s, not the build under test$' % offers[1:]):
+            updates.as_newest(g)
+    else:
+        assert bool(updates.as_newest(g)) is (wanted == 'own answer')
+    assert bool(served) is (wanted == 'own answer')
+
+
+@pytest.mark.parametrize('package, tag, has', [('deb', 'v26.1222.9658-nightly', '26.1222.9769~nightly'), ('rpm', 'v26.1222.9658-nightly', '')])
+def test_the_way_to_the_other_channel_and_back_is_not_judged_once_a_newer_build_is_out(monkeypatch, package, tag, has):
+    def blocked(reason):
+        raise CouldntRun(reason)
+    g = SimpleNamespace(package=package, channel='nightly', tag=tag, blocked=blocked)
+    monkeypatch.setattr(repositories, 'install_file', lambda g: None)
+    monkeypatch.setattr(repositories, 'refresh', lambda g: has)
+    monkeypatch.setattr(repositories, 'in_repository', lambda g: has)
+    monkeypatch.setattr(repositories, 'with_companion', lambda g: pytest.fail('it went on with another build than the one under test'))
+    with pytest.raises(CouldntRun, match='offers %s, not the build under test' % (has or 'nothing')):
+        repositories.repo_channel(g)

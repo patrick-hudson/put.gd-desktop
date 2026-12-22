@@ -6,8 +6,8 @@ import time
 from PIL import Image
 
 from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, check_now, checksums, image, install_file, installed, left_behind,
-                                     manager, package_files, packaged, program, ready_to_use, refresh, region_upload, same_as_screen, start, verify,
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, check_now, checksums, image, in_repository, install_file, installed,
+                                     left_behind, manager, package_files, packaged, program, ready_to_use, refresh, region_upload, same_as_screen, start, verify,
                                      with_companion)
 from tools.lab.map_suite.guest import ROOT, guest_check
 from tools.lab.map_suite.suite import BASE
@@ -20,11 +20,20 @@ def changed_program(g):
     g.root('printf x >> /usr/bin/putgd-cli')
 
 
+def other_version(g):
+    """put.gd's command line reports another version than the one installed."""
+    if g.package == 'appimage':
+        return install_file(g, g.earlier(g.channel))
+    g.root("""printf '#!/bin/sh\\n/usr/bin/putgd "$@" | sed "s/%s/%s/g; s/%s/26.1.1/g"\\n' > /usr/local/bin/putgd; chmod 755 /usr/local/bin/putgd"""
+           % (g.commit(), '0' * 40, g.version.partition('-')[0]))
+
+
 def appimage_identity(g):
     package, _ = install_file(g)
-    g.break_here()
+    g.break_here(changed_program)
     found, wanted = image(g), checksums(g)[package.name]
     g.expect(found[0] == wanted, 'the file is not the published AppImage')
+    g.break_here(other_version)
     build = g.json('"%s" --version-json' % program(g))
     g.expect(build.get('tag', g.tag) == g.tag and build['gitCommit'] == g.commit(),
              '--version-json names another build: %s' % build.get('version'))
@@ -36,12 +45,12 @@ def appimage_identity(g):
     return 'The file is the published AppImage, and About and the command line say %s.' % g.version
 
 
-@guest_check('package.identity', packages=NATIVE + ('appimage',), red=changed_program)
+@guest_check('package.identity', packages=NATIVE + ('appimage',), red=(changed_program, other_version))
 def identity(g):
     if g.package == 'appimage':
         return appimage_identity(g)
     package, output = install_file(g)
-    g.break_here()
+    g.break_here(changed_program, other_version)
     g.expect(installed(g) == packaged(g.tag), 'the package manager has %s, not %s' % (installed(g), packaged(g.tag)))
     hashes = binaries(g, package)
     changed = verify(g)
@@ -66,6 +75,17 @@ def identity(g):
 
 # --- L. from the repository
 
+def broken_companion(g):
+    """GNOME can not load the extension; KWin no longer finds put.gd's permission; Cinnamon shows no tray icons."""
+    if 'gnome' in g.desktop:
+        g.root('printf "throw new Error();\\n" > /usr/share/gnome-shell/extensions/putgd@put.gd/extension.js')
+    elif 'kde' in g.desktop:
+        g.root("sed -i '/^X-KDE-DBUS-Restricted-Interfaces/d' /usr/share/applications/putgd.desktop /usr/share/applications/putgd-record.desktop")
+        g.ssh('kbuildsycoca6 >/dev/null 2>&1; true')
+    else:
+        g.root('f=$(ls /usr/lib/*/xapps/xapp-sn-watcher /usr/libexec/xapps/xapp-sn-watcher 2>/dev/null | head -1); mv "$f" "$f.gone"')
+
+
 def foreign_signature(g):
     """The repository's file trusts another key, as if somebody else had signed what it serves."""
     other = 'nightly' if g.channel == 'stable' else 'stable'
@@ -78,12 +98,12 @@ mv /etc/apt/putgd.tmp %s''' % (other, REPOSITORY['deb'], g.home, other, REPOSITO
                % (g.home, other, g.channel))
 
 
-@guest_check('package.repo-install', packages=NATIVE, timeout=1200, red=foreign_signature)
+@guest_check('package.repo-install', packages=NATIVE, timeout=1200, red=(foreign_signature, broken_companion))
 def repo_install(g):
     g.expect(installed(g) is None, 'put.gd was installed already')
     add_repository(g)
     before = g.ssh('sha256sum < ' + REPOSITORY[g.package])
-    g.break_here()
+    g.break_here(foreign_signature)
     offered = refresh(g)
     if offered != packaged(g.tag) and not g.broken:
         g.blocked('the repository offers %s, not the build under test' % (offered or 'nothing'))
@@ -94,6 +114,7 @@ def repo_install(g):
     hashes = binaries(g, g.artifact())
     if not g.broken:
         g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == before, 'installing changed the repository file')
+    g.break_here(broken_companion)
     with_companion(g)
     start(g, arguments=[])
     first = g.ask('window', title='put.gd', seconds=30)
@@ -113,6 +134,13 @@ def lost_capture(g):
     g.ssh('f=$(find "$HOME/map-check/archive" -type f | head -1); [ -n "$f" ] && rm -- "$f"')
 
 
+def still_there(g):
+    """Something of put.gd is started at the next login after the removal, as by a start-up entry it forgot."""
+    g.ssh("""cp /usr/bin/bash "$HOME/map-check/putgd"; mkdir -p "$HOME/.config/autostart"
+printf '[Desktop Entry]\\nType=Application\\nName=left\\nExec=%s/map-check/putgd -c "while :; do sleep 9; done"\\n' > "$HOME/.config/autostart/left.desktop"
+""" % g.home)
+
+
 def remove(g):
     if g.package == 'deb':
         manager(g, 'sudo -n apt-get remove -y putgd', 'removing the package')
@@ -123,7 +151,7 @@ def remove(g):
         g.expect(installed(g) is None, 'the package manager still has put.gd')
 
 
-@guest_check('package.remove', packages=NATIVE, timeout=1200, red=lost_capture)
+@guest_check('package.remove', packages=NATIVE, timeout=1200, red=(lost_capture, still_there))
 def removal(g):
     before = g.ask('left')
     ready_to_use(g)
@@ -135,9 +163,10 @@ def removal(g):
     g.expect(len(mine) >= 4, 'put.gd kept no files to look after')
     start(g)      # a removal while it runs, as most people do it
     remove(g)
+    after_removal = g.ask('processes', gone=10)
     g.break_here()
     g.reboot()
-    running = g.ask('processes')
+    running = g.ask('processes', wait=20)       # what a start-up entry starts needs a moment
     g.expect(not running, 'put.gd still runs after the next login: %s' % [p['program'] for p in running])
     still = g.ssh('for f in %s; do [ ! -e "$f" ] || printf "%%s\\n" "$f"; done' % ' '.join(map(shlex.quote, files))).splitlines()
     g.expect(not still, 'files of the package are still there: ' + ', '.join(f.rpartition('/')[2] for f in still[:3]))
@@ -150,7 +179,7 @@ def removal(g):
     g.expect(after[settings] == mine[settings], 'the settings file changed')
     captures = {f: h for f, h in mine.items() if 'map-check/archive/' in f}
     g.expect(captures and all(after[f] == h for f, h in captures.items()), 'a saved capture changed')
-    g.keep('removal', dict(packageFiles=len(files), before=mine, after=after, left=left))
+    g.keep('removal', dict(packageFiles=len(files), before=mine, after=after, left=left, runningAfterRemoval=after_removal, runningAfterLogin=running))
     return 'All %d package files are gone, nothing runs after the next login, and settings, History and captures are unchanged.' % len(files)
 
 
@@ -163,6 +192,17 @@ with sqlite3.connect(os.path.expanduser('~/.local/share/putgd/history.sqlite')) 
     c.execute('PRAGMA foreign_keys=ON')
     c.execute('DELETE FROM history WHERE rowid=(SELECT min(rowid) FROM history)')
 RED''')
+
+
+def lost_choice(g):
+    """A setting the user chose is back at another value."""
+    g.ssh("""grep -q '"dark"' "$HOME/.config/putgd/config.json" && sed -i 's/"dark"/"light"/' "$HOME/.config/putgd/config.json\"""")
+
+
+def mixed_previews(g):
+    """History shows one entry's preview at another entry."""
+    g.ssh('''set -- $(find "$HOME/.local/share/putgd" "$HOME/.local/state/putgd" "$HOME/.cache/putgd" -path "*previews/*" -type f 2>/dev/null)
+[ $# -ge 2 ] && cat "$1" > "$2"''')
 
 
 def nightly_only(tag):
@@ -179,7 +219,7 @@ def same_state(g, before, after):
             g.expect(new[part] == old[part], "a History entry's %s changed" % name)
 
 
-@guest_check('package.upgrade-stable', packages=NATIVE + ('arch', 'appimage'), timeout=1500, red=lost_row)
+@guest_check('package.upgrade-stable', packages=NATIVE + ('arch', 'appimage'), timeout=1500, red=(lost_row, lost_choice, mixed_previews))
 def upgrade_stable(g):
     old = g.earlier('stable')
     ready_to_use(g, old)
@@ -230,12 +270,13 @@ def repository_upgrade(g, old):
     g.expect_lab(before['total'] == 2, 'the older put.gd kept no History')
     repository = g.ssh('sha256sum < ' + REPOSITORY[g.package])
     transaction = upgrade_from_repository(g)
-    g.break_here()
+    g.break_here(lost_row)
     g.expect('conffile' not in transaction.lower(), 'the upgrade asked about a changed configuration file')
     g.expect(installed(g) == packaged(g.tag), 'the package manager has %s, not %s' % (installed(g), packaged(g.tag)))
     hashes = binaries(g, g.artifact())
     g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == repository, 'the upgrade changed the repository file')
     g.ask('quit')
+    g.break_here(lost_choice)
     started = start(g)
     g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
     g.expect(started['processes'][0]['sha256'] == hashes['/usr/bin/putgd'], 'the running program is not the published one')
@@ -325,10 +366,9 @@ systemctl daemon-reload; systemctl enable map-remove.service''' % command)
 # --- J, K. what the package manager says, and Quit
 
 def older_offer(g):
-    """The package manager holds back the newest version, so it offers an older one than Settings knows."""
+    """The package manager knows only an older version than Settings, as from a repository that is behind."""
     if g.package == 'deb':
-        g.root("older=$(apt-cache madison putgd | cut -d'|' -f2 | tr -d ' ' | grep -vx '%s' | head -1); [ -n \"$older\" ] && "
-               "printf 'Package: putgd\nPin: version %%s\nPin-Priority: 1001\n' \"$older\" > /etc/apt/preferences.d/map-check" % packaged(g.tag))
+        g.root("sed -i 's/^Version: %s$/Version: %s/' /var/lib/apt/lists/pkg.put.gd*Packages" % (packaged(g.tag), packaged(g.earlier(g.channel))))
     else:
         g.root("printf 'excludepkgs=putgd-%s*\n' >> %s" % (packaged(g.tag), REPOSITORY['rpm']))
 
@@ -336,15 +376,17 @@ def older_offer(g):
 @guest_check('update.package-manager-view', packages=NATIVE, red=older_offer)
 def package_manager_view(g):
     install_file(g)
-    g.break_here()
-    offered = refresh(g)
-    if not g.broken and offered != packaged(g.tag):
+    refresh(g)
+    offered = in_repository(g)
+    if offered != packaged(g.tag):
         g.blocked('the repository offers %s, not the build under test' % (offered or 'nothing'))
+    g.break_here()
+    offered = in_repository(g)
     with_companion(g)
     start(g)
     said = check_now(g, 'Up to date: %s is the newest %s version.' % (g.version, g.channel))
     g.keep('versions', dict(offered=offered, installed=installed(g), said=said))
-    g.expect(offered == installed(g), 'Settings calls %s the newest, and the package manager offers %s' % (g.version, offered or 'nothing'))
+    g.expect(offered == installed(g), 'Settings calls %s the newest, and the repository has %s' % (g.version, offered or 'nothing'))
     return 'The repository and the package manager have %s, and Settings says it is the newest.' % g.version
 
 
@@ -416,17 +458,6 @@ def upgrade_schema5(g):
 
 
 # --- O. the desktop's side of capturing
-
-def broken_companion(g):
-    """GNOME can not load the extension; KWin no longer finds put.gd's permission; Cinnamon shows no tray icons."""
-    if 'gnome' in g.desktop:
-        g.root('printf "throw new Error();\\n" > /usr/share/gnome-shell/extensions/putgd@put.gd/extension.js')
-    elif 'kde' in g.desktop:
-        g.root("sed -i '/^X-KDE-DBUS-Restricted-Interfaces/d' /usr/share/applications/putgd.desktop /usr/share/applications/putgd-record.desktop")
-        g.ssh('kbuildsycoca6 >/dev/null 2>&1; true')
-    else:
-        g.root('f=$(ls /usr/lib/*/xapps/xapp-sn-watcher /usr/libexec/xapps/xapp-sn-watcher 2>/dev/null | head -1); mv "$f" "$f.gone"')
-
 
 @guest_check('package.companion', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland',
                                                               'mint-cinnamon-x11'), timeout=1500, red=broken_companion)
