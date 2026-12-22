@@ -20,6 +20,13 @@ wrong place has no marker either, so the check would stop there and never try yo
 The deliberate failure: ``red=marker.older``, or ``marker.older(ctx)`` among several. The page then changes once more
 after the capture, so the check holds a picture that is older than the page, and must stop with IS_NEW.
 
+A recording of the counter pattern (fixtures/counter_pattern.py) has its marker already: the counter. Say what the
+screen shows when the recording starts and stops, and compare both ends of the clip with that:
+
+    with marker.recording(ctx, lambda: marker.counter(ctx.target.capture_image(0), rect)) as clock:
+        ... start ...;  clock.started();  ... stop ...;  clock.stopped()
+        clock.check(rows[0][2], rows[-1][2])                # the counters of clips.frames(), before any edit
+
 The pattern is the lab's own and read by its blocks, not by text recognition. A stamp is 9 by 9 blocks: a white edge,
 a black frame and 25 bits, 12 for the number and 13 to check it. Only a whole stamp counts. Blocks of 3 to 30 pixels
 can be read. Any part of a page of at least 117 by 117 (on the two-monitor pictures 181 by 181) shows a whole one.
@@ -32,11 +39,13 @@ from pathlib import Path
 import random
 import re
 
+from . import clips
 from .api import RecipeFailed
 from .fixtures import marker_window
 from .fixtures.base import Fixture, Scope
 
 IS_NEW = 'the picture is new'
+COUNTS = 1 << clips.BITS
 VALUES = range(1, 1 << 12)
 FRAME = 7                       # blocks, without the white edge
 SMALLEST, LARGEST = 3, 30       # pixels to a block
@@ -118,6 +127,11 @@ def older(ctx, on=True):
     ctx.older_pictures = ctx.recipe if on else None
 
 
+def _older_wanted(ctx):
+    turn = ctx.red and getattr(ctx, 'older_pictures', None)
+    return bool(turn) and turn is ctx.recipe
+
+
 class Mark:
     """The number that PAGE shows now, and the test of a picture against it."""
 
@@ -150,10 +164,9 @@ class Mark:
     def check(self, image, value=None, what='it'):
         """IMAGE shows VALUE (the page's last number, unless given) in whole stamps, and no other number."""
         ctx, wanted, self.checked = self.ctx, self.value if value is None else value, True
-        broken = ctx.red and getattr(ctx, 'older_pictures', None)
         if self.unseen:
             self._see()
-        if broken and broken is ctx.recipe:
+        if _older_wanted(ctx):
             wanted = self.change()
         shown = sorted(read(image))
         ctx.expect(shown == [wanted], IS_NEW + ('' if shown == [wanted] else ': %s shows %s, but the page showed %d when it was due' % (
@@ -168,6 +181,66 @@ def fresh(ctx, page):
     yield mark
     if not mark.checked:
         ctx.blocked('the check never compared a picture with the marker')
+
+
+def counter(image, rect):
+    """The number of the counter pattern that lies in RECT (x, y, width, height in pixels) of IMAGE."""
+    x, y, width, height = map(round, rect)
+    return clips.Picture(image.crop((x, y, x + width, y + height)).convert('L').tobytes(), width, height).counter()
+
+
+class Clock:
+    """The counter on the screen, read by NOW, when a recording started and stopped, and the test of the clip against it."""
+
+    def __init__(self, ctx, now, slack):
+        self.ctx, self.now, self.slack, self.ends, self.checked = ctx, now, round(slack * clips.RATE), [], False
+
+    def _read(self):
+        for _ in range(5):
+            if (number := self.now()) is not None:
+                return number
+        self.ctx.blocked('the counter pattern cannot be read from the screen')
+
+    def started(self):
+        self.ends = [self._read()]
+
+    def stopped(self):
+        self.ends = self.ends[:1] + [self._read()]
+
+    def check(self, first, last):
+        """The clip begins and ends with the numbers FIRST and LAST: those of the screen then, give or take SLACK."""
+        ctx, self.checked = self.ctx, True
+        if len(self.ends) < 2:
+            ctx.blocked('the check never read the counter when the recording started and stopped')
+        ends, proved = self.ends, list(ctx.proved)
+        if ends[0] == ends[1]:
+            ctx.blocked('the counter pattern on the screen stood still while the recording ran')
+        if _older_wanted(ctx):
+            # As if the clip were from before: the page has gone on for longer than SLACK, and so has a new recording.
+            length = _after(*ends)
+            try:
+                ctx.wait(lambda: _after(ends[1], self._read()) > 2 * self.slack, 'the counter goes on')
+            except RecipeFailed:
+                ctx.blocked('the counter pattern on the screen stands still')
+            ctx.proved, begins = proved, self._read()
+            ends = [begins, (begins + length) % COUNTS]
+        right = None not in (first, last) and all(
+            min(_after(a, b), _after(b, a)) <= self.slack for a, b in zip((first, last), ends))
+        ctx.expect(right, IS_NEW + ('' if right else ': the clip runs from %s to %s, but the screen went from %d to %d' % (first, last, *ends)))
+
+
+def _after(one, two):
+    """How many steps after ONE the counter shows TWO. It begins again after 65536."""
+    return (two - one) % COUNTS
+
+
+@contextmanager
+def recording(ctx, now, slack=1.0):
+    """The Clock of a recording of the counter pattern. SLACK: how many seconds a start or a stop may take."""
+    clock = Clock(ctx, now, slack)
+    yield clock
+    if not clock.checked:
+        ctx.blocked('the check never compared the recording with the counter')
 
 
 def wall(ctx, scene, heads=(0, 1)):
