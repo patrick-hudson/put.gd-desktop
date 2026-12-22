@@ -300,12 +300,12 @@ def search(ctx):
     _open(ctx)
     _frame(ctx, 'before')
     _search(ctx, _distinct_text(ctx, row))
-    ctx.break_here()
     ctx.expect(_state(ctx)['rows'] == 1, 'unique search finds exactly one row')
     unmatched = 'zq-0'
     ctx.expect(not _result(ctx.call('history.list', {'search': unmatched, 'limit': 1}))['records'],
                'the unmatched text matches no stored name')
     _search(ctx, unmatched)
+    ctx.break_here()   # with a single item in History, only a search that finds nothing shows a difference
     ctx.wait(lambda: _state(ctx)['rows'] == 0, 'unmatched search shows no rows')
     _frame(ctx, 'no-matches', '43-history-no-matches')
     _search(ctx, '')
