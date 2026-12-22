@@ -194,11 +194,11 @@ def lacks(row, rows, kept, agreements, required):
     if wrong := void(row):
         return 'its check was wrong then: ' + wrong
     looks = looks_at(row, agreements, required)
-    failures = [(_made_by(other), p['name'], p['shown_by']) for other in rows if other.get('red') and other['result'] == 'failed' and not undated(other)
-                for p in other.get('proof', ())]
+    reds = [other for other in rows if other.get('red') and other['result'] == 'failed' and not undated(other)]
+    failures = [(_made_by(other), p['name'], p['shown_by']) for other in reds for p in other.get('proof', ())]
     missed = {(name, words) for made_by, name, words in failures if made_by == _made_by(row)}
     files = lambda some, name, words: {p['sha256'] for r in some for p in r.get('proof', ()) if (p['name'], p['shown_by']) == (name, words) and 'sha256' in p}
-    broken = [other for other in rows if other.get('red') and _made_by(other) == _made_by(row)]
+    broken = [other for other in reds if _made_by(other) == _made_by(row)]
     owner, by_hand = {}, any('new' in a for a in looks)     # there the test that refuses an older picture may be that of an action
     # That a picture is new may be shown by another check's failure, in which the same function refused an older one; nothing else may.
     refused = {(MARKER, r['words']) for r in (a['refusedBy'] for a in looks if 'refusedBy' in a)}

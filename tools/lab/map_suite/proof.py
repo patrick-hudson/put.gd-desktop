@@ -111,27 +111,45 @@ def used(out):
 def signed_file(out, frames, named):
     """(path in OUT, None), or (None, why not) of the file that a second agent named: the path of one, or the label of a frame. The
     driver ends with a picture of its own, labelled `after`, when the check has put things back. So a label with several different
-    pictures says nothing. A path that begins with compared/ may lead to the pictures the editor's checks save beside their folder."""
+    pictures says nothing. A path that begins with compared/ may lead to the pictures the editor's checks save beside their folder; older
+    entries call them ../CHECK-compared/, which from a failure's folder would lead to the pass."""
     out = Path(out)
+    older = re.fullmatch(r'\.\./([\w.]+)-(compared/[^/]+)', named)
+    if older and (out.name + '-').startswith(older[1] + '-'):
+        named = older[2]
     labelled = [f['path'] for f in frames if f['label'] == named]
+    for path in labelled or [named]:
+        if Path(path).is_absolute() or '..' in Path(path).parts or not (out / path).resolve().is_relative_to(out.resolve()):
+            return None, 'the path %r leads out of the folder of this check' % path
     if len({(out / path).read_bytes() for path in labelled if (out / path).is_file()}) > 1:
         return None, 'the label %r has several different pictures, so name the path of the right one: %s' % (named, ', '.join(labelled))
     path = labelled[-1] if labelled else named
-    if Path(path).is_absolute() or '..' in Path(path).parts:
-        return None, 'the path %r leads out of the folder of this check' % path
     beside = '../%s-%s' % (out.name, path)
-    return beside if path.startswith('compared/') and not (out / path).is_file() and (out / beside).is_file() else path, None
+    if not path.startswith('compared/') or (out / path).is_file() or not (out / beside).is_file():
+        return path, None
+    if not (out / beside).resolve().is_relative_to(out.resolve().parent / (out.name + '-compared')):
+        return None, 'the path %r leads out of the folder of this check' % path
+    return beside, None
 
 
 def frames_of(out):
-    return json.loads((Path(out) / 'receipt.json').read_text(encoding='utf-8'))['interactions'][0].get('frames', ())
+    try:
+        return json.loads((Path(out) / 'receipt.json').read_text(encoding='utf-8'))['interactions'][0].get('frames', ())
+    except (OSError, ValueError, LookupError):
+        return ()
+
+
+def named_in(entries):
+    """(name, words) -> the file that the newest of these ENTRIES names for this test. It holds for every pass and every failure of this
+    version of the check, whatever file the check has noted, so that the two are always compared by the same one."""
+    return {(name, words): entry['files'][words] for entry in reversed(entries) for name in entry['tests'] if name != MARKER
+            for words in entry['tests'][name] if words in entry['files']}
 
 
 def by_hand(out, red, entries, recipe):
     """(entry, parts): the same as proves() notes, for a check without it. ENTRIES: what second agents signed for this version of it,
     newest first. The driver's receipt in OUT has the words of every test that a pass went through, or of those that said no, and a
-    proves() block notes its own beside it. What failed before anything was broken missed nothing. A part has no file where
-    signed_file() refuses what was named."""
+    proves() block notes its own beside it. What failed before anything was broken missed nothing."""
     try:
         row = json.loads((Path(out) / 'receipt.json').read_text(encoding='utf-8'))['interactions'][0]
     except (OSError, ValueError, LookupError):
@@ -150,22 +168,23 @@ def by_hand(out, red, entries, recipe):
         signed = [(name, words) for name in entry['tests'] for words in entry['tests'][name] if words in entry['files'] or name == MARKER]
         # The words begin a sentence and end with a word. Short ones are a whole one, up to what was measured, or they would fit nearly
         # every test.
-        parts = [dict(name=name, shown_by=words, **({'file': signed_file(out, row.get('frames', ()), entry['files'][words])[0]} if name != MARKER else {}))
-                 for name, words in signed if (name, words) in noted or re.search(joint + re.escape(words) + (r'(?!\w)' if len(words) >= 15 else r'($|: |; | \()'), said)]
+        parts = [dict(name=name, shown_by=words) for name, words in signed if (name, words) in noted
+                 or re.search(joint + re.escape(words) + (r'(?!\w)' if len(words) >= 15 else r'($|: |; | \()'), said)]
         if not red and len(parts) == len(signed):
             return entry, parts
-        known = {(p['name'], p['shown_by']) for p in missed}        # the newest entry says which file
-        missed += [p for p in parts if (p['name'], p['shown_by']) not in known] if red else []
+        missed += [p for p in parts if p not in missed] if red else []
     return None, missed
 
 
-def for_row(out, red, kept, signed=(), opened=False):
+def for_row(out, red, kept, signed=(), named=None):
     """A result's `proof`: what a pass showed, or what a failure missed, also what somebody SIGNED. Its files are copied into the folder
-    KEPT. OPENED: the second agent opened the files of this very run. Then the file they named counts, and not the one the check noted."""
-    test, noted = lambda p: (p['name'], p['shown_by']), read(out)['missed' if red else 'shown']
-    named = {test(p) for p in signed if opened and p.get('file') and (Path(out) / p['file']).is_file()}
-    noted, proof = [p for p in noted if test(p) not in named], []
-    for part in noted + [p for p in signed if test(p) not in {test(n) for n in noted}]:
+    KEPT. NAMED: named_in() the entries. Where a second agent named a file, only that one counts, and never the one the check noted; if
+    it is missing or refused, the part has none."""
+    test, noted, proof = lambda p: (p['name'], p['shown_by']), read(out)['missed' if red else 'shown'], []
+    found = {t: signed_file(out, frames_of(out), file)[0] for t, file in (named or {}).items()}
+    tests = dict.fromkeys(test(p) for p in [*noted, *signed])
+    for part in [p for p in noted if test(p) not in found] + [dict(name=t[0], shown_by=t[1], file=found.get(t)) for t in tests
+                                                             if t in found or t not in {test(n) for n in noted}]:
         part = dict(part)
         if name := part.pop('file', None):
             path = Path(out) / name

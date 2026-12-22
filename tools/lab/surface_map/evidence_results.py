@@ -240,9 +240,9 @@ def current(rows, facts=(), now=None):
     """These rows, as set_apart returns them, as they count today. FACTS: the failures that nobody had explained when they were
     published. A pass ends after DAYS. A failure on its build or a newer one outweighs it, whichever ran first: a fault of put.gd takes
     its actions, and with one that nobody has explained the pass isn't counted and has `newerFailure`. A fault stays, however
-    old it is, until a pass on a newer build that nothing outweighs proves the action. Such a pass also ends it for an action that its
-    check no longer says it shows, because no run of it could ever prove that one again. `olderCheck` only says that the file of the
-    check has changed since."""
+    old it is, until a pass on a newer build that nothing outweighs proves the action. No run could do that for an action that its check no
+    longer says it shows. There a pass of the check ends a fault that is marked as fixed, and a pass of another check in the same place
+    ends any that it proves the action of. `olderCheck` only says that the file of the check has changed since."""
     agreements, required, claims = proven.agreed(), proven.required(), automated.claims()
     faults = [r for r in rows if proven.failed(r)]
     confirmed = [proven.fact(r) for r in faults]
@@ -261,7 +261,10 @@ def current(rows, facts=(), now=None):
             continue
         if proven.failed(row):
             again = {name for p in passes if against(row, [p]) for name in stands(p)}      # on its own build none stands
-            again |= {name for name in proven.names_of(row, required) if again and name not in claims.get(row.get('recipe'), {name})}
+            lost = {name for name in proven.names_of(row, required) if name not in claims.get(row.get('recipe'), {name})}
+            newer = [p for p in passes if lost and automated.order(p['build']) > automated.order(row['build']) and stands(p)
+                     and all(p.get(k) == row.get(k) for k in proven.SUBJECT if k != 'recipe')]
+            again |= {name for name in lost for p in newer if name in stands(p) or 'fixed' in row and p['recipe'] == row.get('recipe')}
             row = only(row, lambda name: name not in again, required) if again else row
         elif row['result'] == 'passed' and against(row, faults):
             row = only(row, stands(row).__contains__, required)

@@ -116,8 +116,9 @@ def rows(folder, looks=proven.signed):
         out, shown, entry = evidence(folder, done), [], None
         if out and done['result'] != COULDNT_RUN:
             missed = done['result'] == FAILED
-            entry, signed = proof.by_hand(out, missed, looks(row), row['recipe'])
-            shown = proof.for_row(out, missed, proven.kept_folder(), signed, opened=missed or bool(entry) and entry.get('run') == folder.name)
+            entries = looks(row)
+            entry, signed = proof.by_hand(out, missed, entries, row['recipe'])
+            shown = proof.for_row(out, missed, proven.kept_folder(), signed, proof.named_in(entries))
         if entry:           # the pass goes out for the names that somebody signed, and for no other
             actions = dict.fromkeys([*row['interactions'], *(i for key in done['checks'] for i in proven.required().get(key, ()))])
             done = dict(done, checks=[key for key in done['checks'] if key in entry['tests']])
