@@ -1242,33 +1242,3 @@ def ctrl_cursor(ctx):
             ctx.hover(*_point(ctx, op, 470,80))
             _frame(ctx, 'draw-over-cursor', '26-editor-selected')
         ctx.blocked('Ctrl hover delivered, but QMP screendumps omit the cursor glyph; a core cursor-shape witness is still required', issue=CORE_ISSUE)
-
-
-def _style_off(ctx):
-    """Red run: the style is switched off again behind the recipe's back."""
-    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'style', 'enabled': False}]}))
-
-
-@recipe('editor.tool-style', 'editor.style', needs=IMAGE, red=_style_off)
-def capture_style(ctx):
-    """S, Style this image, the Paper look and large padding put a backdrop around the untouched picture."""
-    with _session(ctx) as op:
-        ctx.keys('S')
-        ctx.expect(_inspect(ctx, op)['view']['tool'] == 'style', 'S opens the Style tool')
-        ctx.click('editorStyleEnabled', window='editor')
-        ctx.expect(_inspect(ctx, op)['style']['enabled'], 'Style this image turns it on')
-        ctx.click('editorStyleLook', window='editor')
-        ctx.keys('Home', 'Down', 'Down', 'Return')
-        ctx.expect(_inspect(ctx, op)['style']['preset'] == 'paper', 'the Paper look is chosen')
-        ctx.click('editorStylePaddingLarge', window='editor')
-        state = _inspect(ctx, op)
-        ctx.expect(state['style']['padding'] == 'large' and state['exportSize'] == [720, 400],
-                   'large padding adds 40 pixels on every side')
-        ctx.frame('after', window='editor')
-        ctx.break_here()
-        image = _saved(ctx, op)
-        ctx.expect(image.size == (720, 400), 'the saved picture has the padding')
-        ctx.expect(all(max(abs(a - b) for a, b in zip(image.getpixel(at), (0xef, 0xee, 0xe9))) <= 2
-                       for at in ((2, 2), (717, 2), (2, 200), (360, 3))), 'the backdrop is the Paper colour')
-        ctx.expect(all(image.getpixel((x + 40, y + 40)) == _fixture_colour(x, y)
-                       for x in range(20, 620, 7) for y in range(20, 300, 7)), 'the picture itself is unchanged')

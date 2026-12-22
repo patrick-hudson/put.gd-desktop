@@ -951,7 +951,7 @@ def _launcher(ctx, flag):
     # core's params-stdin CLI path. No alternate transport/backend is created.
     import shlex
     ctx.expect(flag in ('--version', '--version-json', '--history', '--activity'), 'supported launcher flag')
-    executable = ctx.fixture('launcher').executable
+    executable = getattr(ctx, '_other_launcher', None) or ctx.fixture('launcher').executable
     return ctx.shell(shlex.quote(executable) + ' ' + flag)
 
 
@@ -959,13 +959,34 @@ def _launcher_identity(ctx):
     return _launcher(ctx, '--version')
 
 
-@recipe('cli.version', needs=('launcher',))
+def _older_launcher(ctx):
+    """Red run: the installed launcher is one of another version."""
+    path = ctx.target.root + '/files/older-launcher'
+    script = '#!/bin/sh\necho \'{"version": "26.101.1"}\'\n'
+    made = ctx.shell('printf %s ' + shlex.quote(script) + ' > ' + path + ' && chmod 700 ' + path)
+    ctx.expect(made['returncode'] == 0, 'another launcher was put in place')
+    ctx._other_launcher = path
+
+
+def _on_settings(ctx):
+    """Red run: put.gd's window is on Settings, whatever was asked for."""
+    ctx.call('ui.show', {'view': 'settings'})
+    ctx.shell('sleep .5')
+
+
+def _saved_text_changed(ctx):
+    """Red run: the file put.gd saved no longer holds the copied text."""
+    ctx.expect(ctx.shell('chmod u+w ' + ctx._saved_text + '; printf changed > ' + ctx._saved_text)['returncode'] == 0, 'the saved file was changed')
+
+
+@recipe('cli.version', needs=('launcher',), red=_older_launcher)
 def cli_version(ctx):
     ctx.view('ui.show', {'view': 'history'})
     ctx.wait(lambda: _result(ctx.call('ui.viewState'))['state'] == 'ready', 'History helper ready')
     _frame(ctx, 'before')
     text = _launcher_identity(ctx)
     ctx.expect(text['returncode'] == 0 and text['stdout'].startswith('putgd '), 'launcher prints version')
+    ctx.break_here()
     reply = _launcher(ctx, '--version-json')
     ctx.expect(reply['returncode'] == 0, 'launcher version JSON succeeds')
     version = json.loads(reply['stdout'])
@@ -974,7 +995,7 @@ def cli_version(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('cli.launcher-history', 'cli.second-launch', needs=('history-row', 'launcher'), timeout=240)
+@recipe('cli.launcher-history', 'cli.second-launch', needs=('history-row', 'launcher'), timeout=240, red=_on_settings)
 def launcher_history(ctx):
     _launcher_identity(ctx)
     _row(ctx)
@@ -989,20 +1010,25 @@ def launcher_history(ctx):
         ctx.expect(reply['returncode'] == 0, 'second launcher forwards ' + flag)
         ctx.wait(lambda: _result(ctx.call('ui.viewState'))['state'] == 'ready', 'existing resident shows History')
         _wait_window(ctx, 'history')
+        ctx.break_here()
         ctx.wait(lambda: _selected_page(ctx, 'History'), 'forwarded launcher selects History')
         ctx.expect(_result(ctx.call('ui.snapshot'))['residentEpoch'] == epoch, 'second launch forwards to the same resident')
         ctx.wait(lambda: not _state(ctx)['busy'] and _state(ctx)['total'] >= 1, 'forwarded launch retains settled history')
     _frame(ctx, 'after')
 
 
-@recipe('mcp.inspect')
+@recipe('mcp.inspect', red=_on_settings)
 def mcp_inspect(ctx):
     ctx.view('ui.show', {'view': 'history'})
     ctx.wait(lambda: _result(ctx.call('ui.viewState'))['state'] == 'ready', 'History helper ready')
     _frame(ctx, 'before')
     inspection = _result(ctx.mcp('inspect'))
     ctx.expect(set(inspection) == {'capabilities', 'diagnostics', 'configuration'}, 'MCP inspect returns three read-only inspections')
+    snapshot = _result(ctx.call('ui.snapshot'))
+    ctx.expect(inspection['diagnostics']['build'] == snapshot['build'], 'MCP inspect names the running build')
     view = _result(ctx.mcp('get_view_state'))
+    ctx.break_here()
+    ctx.expect(_selected_page(ctx, 'History'), 'the window on the screen shows the page MCP was asked about')
     ctx.expect(view == _result(ctx.call('ui.viewState')), 'MCP view-state matches resident')
     _frame(ctx, 'after')
 
@@ -1442,6 +1468,8 @@ def _exercise_command(ctx, action, dispatch, *, external_focus=True):
                 # clipboard payload or arbitrary user file is inspected.
                 import shlex
                 path = state['items'][0]['local']['path']
+                ctx._saved_text = shlex.quote(path)
+                ctx.break_here()
                 script = 'python3 -c ' + shlex.quote('from pathlib import Path;assert Path(' + repr(path) + ').read_text() == ' + repr(source.text))
                 ctx.expect(ctx.shell(script)['returncode'] == 0, 'saved clipboard bytes match the synthetic source')
         ctx.frame('completed-' + action)
@@ -1505,12 +1533,12 @@ def _action_matrix(ctx, dispatch):
     _frame(ctx, 'after')
 
 
-@recipe('cli.action-invoke', needs=('app-profile', 'selector-desktop', 'events.clipboard'), timeout=480)
+@recipe('cli.action-invoke', needs=('app-profile', 'selector-desktop', 'events.clipboard'), timeout=480, red=_saved_text_changed)
 def cli_actions(ctx):
     _action_matrix(ctx, lambda action: _cli(ctx, 'action.invoke', json.dumps({'action': action})))
 
 
-@recipe('mcp.perform-action', needs=('app-profile', 'selector-desktop', 'events.clipboard'), timeout=480)
+@recipe('mcp.perform-action', needs=('app-profile', 'selector-desktop', 'events.clipboard'), timeout=480, red=_saved_text_changed)
 def mcp_actions(ctx):
     _action_matrix(ctx, lambda action: _result(ctx.mcp('perform_action', {'action': action})))
 

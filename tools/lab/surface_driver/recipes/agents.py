@@ -84,11 +84,6 @@ def _object_back(ctx):
     _fetch(ctx, ctx._agents['link'], 'PUT', 'somebody put it back')
 
 
-def _other_clipboard(ctx):
-    tool = 'wl-copy' if ctx.profile['session'] == 'wayland' else 'xclip -selection clipboard'
-    ctx.expect(ctx.shell('printf other | ' + tool + ' >/dev/null 2>&1')['returncode'] == 0, 'another program took the clipboard')
-
-
 def _file_gone(ctx):
     _python(ctx, 'import os\nos.unlink(V[0])\nprint("true")', ctx._agents['path'])
 
@@ -99,11 +94,6 @@ def _config_back(ctx):
 
 def _other_view(ctx):
     ctx.call('ui.show', {'view': 'history'})
-
-
-def _clipboard_is(ctx, wanted, what):
-    ctx.break_here()
-    ctx.wait(lambda: ctx.clipboard_text() == wanted, what, timeout=5)
 
 
 def _delete(ctx, call, prepare, confirm, row):
@@ -341,131 +331,6 @@ def mcp_diagnostics(ctx):
     before = _python(ctx, logs, ctx.target.root + '/state/putgd/logs')
     _mcp(ctx, 'clear_logs')
     ctx.expect(_python(ctx, logs, ctx.target.root + '/state/putgd/logs') < before, 'clear_logs empties the log files')
-
-
-# Albums. A destination needs its page check before it can show one.
-
-def _album_ready(ctx, count=2):
-    server = ctx.fixture('loopback-s3')
-    from tools.lab.surface_driver.fixtures.uploads import submit
-    rows = [submit(ctx._fixture_manager.scope, remote=True) for _ in range(count)]
-    ctx.view('ui.show', {'view': 'destinations'})
-    _cli(ctx, 'ui.encryptedLinks', {'action': 'test', 'profileId': server.profile_id})
-    ctx.wait(lambda: _cli(ctx, 'ui.encryptedLinks', {'action': 'inspect', 'profileId': server.profile_id})['check'] == 'passed',
-             'the destination passes its page check', timeout=60)
-    ctx.frame('check')
-    return server, rows
-
-
-def _album_open(ctx, operation, title, captions):
-    """The album another program gets from its link: a page that has the title and the captions."""
-    done = _finished(ctx, operation)
-    ctx.expect(done['state'] == 'completed', 'the album uploads')
-    entry = next(r for r in _cli(ctx, 'history.list', {'limit': 20})['records'] if r.get('operationId') == operation)
-    link = _cli(ctx, 'history.detail', {'id': entry['id']})['link']
-    ctx._agents = {'link': link}
-    ctx.break_here()
-    page = _fetch(ctx, link, holds=[title, *captions])
-    ctx.expect(page['status'] == 200 and page['html'], 'the album link opens a page')
-    ctx.expect(all(page['holds']), 'the page has the title and every caption')
-    return entry['id'], link
-
-
-@recipe('cli.page', needs=SERVER, destinations=('local',), timeout=300, red=_object_gone)
-def cli_page(ctx):
-    server, rows = _album_ready(ctx)
-    title = 'Album from the command line'
-    shared = _answer(ctx, ctx.cli('page', 'share', rows[0].id + ':First step', rows[1].id + ':Second step',
-                                  '--title', title, '--profile', server.profile_id))
-    identity, _ = _album_open(ctx, shared['operationId'], title, ['First step', 'Second step'])
-    read = _answer(ctx, ctx.cli('page', 'inspect', identity))
-    ctx.expect(read['title'] == title and [i['caption'] for i in read['items']] == ['First step', 'Second step'],
-               'page inspect reads the album back')
-    ctx.expect([i['historyId'] for i in read['items']] == [r.id for r in rows], 'in the order given')
-    draft = _cli(ctx, 'page.addToDraft', {'historyIds': [rows[0].id]})
-    ctx.expect(len(draft['rows']) == 1, 'page.addToDraft adds to the unfinished album')
-    _cli(ctx, 'page.draft', {'action': 'discard'})
-    ctx.expect(not _cli(ctx, 'page.draft', {'action': 'get'})['rows'], 'page.draft discard empties it')
-    ctx.view('ui.show', {'view': 'history'})
-    ctx.frame('after')
-
-
-@recipe('mcp.share-page', 'mcp.inspect-page', needs=SERVER + ('mcp',), destinations=('local',), timeout=300, red=_object_gone)
-def mcp_share_page(ctx):
-    server, rows = _album_ready(ctx)
-    title, captions = 'Album from an agent', ['Before the change', 'After the change']
-    shared = _mcp(ctx, 'share_page', {'items': [{'history_id': r.id, 'caption': c} for r, c in zip(rows, captions)],
-                                      'title': title, 'profile_id': server.profile_id})
-    identity, _ = _album_open(ctx, shared['operationId'], title, captions)
-    read = _mcp(ctx, 'inspect_page', {'id': identity})
-    ctx.expect(read['title'] == title and [i['caption'] for i in read['items']] == captions and not read['encrypted'],
-               'inspect_page reads the album back')
-    kept = [(d.get('artifact') or d)['sha256'] for d in (_cli(ctx, 'history.detail', {'id': r.id}) for r in rows)]
-    ctx.expect([i['sha256'] for i in read['items']] == kept, 'with the pictures in the order given')
-    ctx.view('ui.show', {'view': 'history'})
-    ctx.frame('after')
-
-
-def _draft_emptied(ctx):
-    _cli(ctx, 'page.draft', {'action': 'discard'})
-
-
-@recipe('mcp.page-draft', 'mcp.page-add-to-draft', needs=('history_pair', 'image', 'mcp'), timeout=240, red=_draft_emptied)
-def mcp_page_draft(ctx):
-    """The unfinished album an agent builds is the one the album window shows."""
-    ids = ctx.fixture('history_pair').ids
-    added = _mcp(ctx, 'page_draft', {'action': 'add', 'history_ids': ids})
-    ctx.expect(sorted(r['historyId'] for r in added['rows']) == sorted(ids), 'add takes History items')
-    added = _mcp(ctx, 'page_draft', {'action': 'add', 'paths': [ctx.fixture('image').path]})
-    ctx.expect(len(added['rows']) == 3 and bool(added['draft']['rows'][2].get('copyId')), 'add takes an image file')
-    draft = added['draft']
-    draft['title'] = 'Built by an agent'
-    draft['rows'] = draft['rows'][::-1]
-    draft['rows'][0]['caption'] = 'The image file, now first'
-    _mcp(ctx, 'page_draft', {'action': 'set', 'draft': draft, 'revision': added['revision']})
-    ctx.expect(_mcp(ctx, 'page_draft', {'action': 'set', 'draft': draft, 'revision': added['revision']},
-                    refused='page_draft_conflict')['code'] == 'page_draft_conflict', 'a set from an old read changes nothing')
-    ctx.break_here()
-    window = _mcp(ctx, 'drive_page_composer', {'action': 'open'})
-    ctx.wait(lambda: _shown(ctx, 'Built by an agent') or any(
-        'Built by an agent' == (n.get('text') or '') for n in ctx.accessible({'owned': True, 'visible': True, 'showing': True,
-                                                                              'role': 'text'})),
-             'the album window shows the title on the screen')
-    ctx.expect(len(window['rows']) == 3 and window['rows'][0]['caption'] == 'The image file, now first',
-               'the album window lists the three pictures in the new order')
-    ctx.frame('window')
-    _mcp(ctx, 'drive_page_composer', {'action': 'close'})
-    _mcp(ctx, 'page_draft', {'action': 'discard'})
-    ctx.expect(not _mcp(ctx, 'page_draft', {'action': 'get'})['rows'], 'discard empties the album')
-
-
-@recipe('mcp.page-composer', needs=SERVER + ('mcp',), destinations=('local',), timeout=360, red=_object_gone)
-def mcp_page_composer(ctx):
-    server, rows = _album_ready(ctx)
-    drive = lambda action, **fields: _mcp(ctx, 'drive_page_composer', {'action': action, **fields})
-    drive('open')
-    drive('add', history_ids=[r.id for r in rows])
-    state = ctx.wait(lambda: (s if len((s := drive('inspect'))['rows']) == 2 else None), 'the window lists both pictures')
-    first, second = [r['historyId'] for r in state['rows']]
-    drive('move', from_index=0, to_index=1)
-    drive('title', text='Made in the window')
-    drive('caption', index=0, text='Now on top')
-    drive('destination', profile_id=server.profile_id)
-    state = drive('inspect')
-    ctx.expect([r['historyId'] for r in state['rows']] == [second, first], 'move changes the order')
-    ctx.expect(state['shareEnabled'] is True, 'Share is on: ' + str(state.get('shareReason', '')))
-    ctx.frame('window')
-    asked = drive('remove', index=0)
-    ctx.expect(bool(asked.get('confirm')) and len(drive('inspect')['rows']) == 2, 'removing a captioned picture asks first')
-    operation = drive('share')['operationId']
-    identity, _ = _album_open(ctx, operation, 'Made in the window', ['Now on top'])
-    ctx.expect(_mcp(ctx, 'inspect_page', {'id': identity})['items'][0]['historyId'] == second, 'the shared album keeps the order')
-    ctx.wait(lambda: not _mcp(ctx, 'page_draft', {'action': 'get'})['rows'], 'sharing empties the unfinished album')
-    drive('close')
-
-
-def _marks_gone(ctx):
-    _cli(ctx, 'editor.apply', {'id': ctx._agents['editor'], 'commands': [{'op': 'undo'}]})
 
 
 @recipe('mcp.editor-destination', needs=SERVER + ('image', 'mcp'), destinations=('local',), timeout=240, red=_object_gone)

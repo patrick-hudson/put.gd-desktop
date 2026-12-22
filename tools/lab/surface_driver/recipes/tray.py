@@ -1339,7 +1339,13 @@ def idle(ctx):
         _dismiss_menu(ctx)
 
 
-@recipe('tray.tooltip', desktop_drawn=True)
+def _pointer_away(ctx):
+    """Red run: the pointer leaves the icon."""
+    ctx.hover(960, 700)
+    ctx.shell('sleep 1')
+
+
+@recipe('tray.tooltip', desktop_drawn=True, red=_pointer_away)
 def tooltip(ctx):
     _begin(ctx, show_ui=not _profile(ctx).get('menu_prepare_background'))
     _icon(ctx)
@@ -1611,7 +1617,18 @@ def other_client_menu(ctx):
     ctx.blocked('Native grabbed-popup key targeting is not exposed by this fixture', 670)
 
 
-@recipe('shortcut.ignored-while-recording', desktop_drawn=True)
+def _shortcut_works(ctx):
+    """Red run: the shortcut being recorded still starts its action."""
+    ctx.call('action.invoke', {'action': 'clipboard'})
+
+
+def _grabs_back(ctx):
+    """Red run: Settings stops recording, so the shortcuts work again."""
+    ctx._tray_recorder.cancel()
+    ctx.shell('sleep 1')
+
+
+@recipe('shortcut.ignored-while-recording', desktop_drawn=True, red=_shortcut_works)
 def recorder_ignores_shortcut(ctx):
     recorder = ctx.fixture('shortcut-settings-recorder')
     _patch(ctx, {'actions': {'clipboard': {'shortcut': CHORDS['clipboard']}}})
@@ -1621,6 +1638,7 @@ def recorder_ignores_shortcut(ctx):
     recorder.start('region')
     previous = {o['id'] for o in _recent(ctx)}
     ctx.keys(CHORDS['clipboard'])
+    ctx.break_here()
     ctx.wait(lambda: not ((recorder.recording_status() or {}).get('text') or '').startswith('Press hotkey'), 'recorder consumed the chord')
     ctx.expect({o['id'] for o in _recent(ctx)} == previous, 'recorded chord admitted no operation')
     after = recorder.no_operation_baseline()
@@ -1628,7 +1646,7 @@ def recorder_ignores_shortcut(ctx):
     _frame(ctx, 'recorded')
 
 
-@recipe('shortcut.paused-while-settings-records', desktop_drawn=True)
+@recipe('shortcut.paused-while-settings-records', desktop_drawn=True, red=_grabs_back)
 def recorder_releases_grabs(ctx):
     recorder = ctx.fixture('shortcut-settings-recorder')
     _patch(ctx, {'actions': {name: {'shortcut': chord} for name, chord in CHORDS.items()}})
@@ -1639,6 +1657,8 @@ def recorder_releases_grabs(ctx):
     expected = {k for k,v in before.items() if v.get('bound')}
     ctx.expect(bool(expected), 'native bindings are present before recording')
     recorder.start('region')
+    ctx._tray_recorder = recorder
+    ctx.break_here()
     state = recorder.status()['bindings']
     ctx.expect(all(state[k].get('state') == 'recording' and state[k].get('bound') is False for k in expected), 'native grabs released during recording')
     recorder.cancel()

@@ -610,7 +610,13 @@ def package_upload(ctx):
     package_click(ctx, 'closePackage')
 
 
-@recipe('mcp.configuration', needs=('settings-multi-profile',), timeout=180)
+def _order_kept(ctx):
+    """Red run: the file has the destinations in their old order again."""
+    current = get(ctx)
+    call(ctx, 'settings.reorderProfiles', {'order': ctx._settings_order, 'expectedRevision': current['metadata']['observedRevision']})
+
+
+@recipe('mcp.configuration', needs=('settings-multi-profile',), timeout=180, red=_order_kept)
 def mcp_configuration(ctx):
     ctx.fixture('settings-multi-profile')
     opened(ctx, 0)
@@ -627,6 +633,8 @@ def mcp_configuration(ctx):
         reversed_order = list(reversed(order))
         result(ctx, ctx.mcp('reorder_destinations', {'order': reversed_order,
                            'expected_revision': get(ctx)['metadata']['observedRevision']}))
+        ctx._settings_order = order
+        ctx.break_here()
         ctx.wait(lambda: [p['id'] for p in persisted(ctx)['profiles']] == reversed_order,
                  'MCP reorder persisted exact profile IDs')
         result(ctx, ctx.mcp('move_destination', {'direction': 'up', 'profile_id': order[0]}))

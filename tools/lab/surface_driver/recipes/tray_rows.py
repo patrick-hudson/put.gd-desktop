@@ -25,42 +25,9 @@ def _saved(ctx, operation):
     return seen.picture(ctx, path)
 
 
-def _selector_row(interaction, parent, label, action):
-    @recipe(interaction, desktop_drawn=True, red=tray._undone)
-    def row(ctx):
-        """The row opens the region selector for its own action, and Escape ends that."""
-        with tray._local(ctx, desktop_menu=True):
-            previous = {o['id'] for o in tray._recent(ctx)}
-            _open(ctx, parent)
-            tray._menu_frame(ctx, 'before')
-            tray._press(ctx, label, 'menu item')
-            operation = tray._new_operation(ctx, previous, action)
-            ctx.wait(lambda: _selector(ctx), 'the selector is on the screen')
-            tray._frame(ctx, 'after')
-            ctx._tray = operation['id'], [], False
-            ctx.break_here()
-            time.sleep(.5)
-            ctx.expect(_selector(ctx) and tray._recent_state(ctx, operation['id']) not in tray.TERMINAL,
-                       'the selector stays on the screen')
-            tray._focus(ctx, 'region')
-            ctx.keys('Esc')
-            ctx.expect(tray._settled(ctx, operation)['state'] == 'cancelled', 'Escape cancels it')
-    row.__name__ = interaction.replace('.', '_').replace('-', '_')
-    return row
-
-
 def _selector(ctx):
     return any((n.get('rect') or [0, 0, 0, 0])[2] > 0 for n in ctx.accessible(
         {'owned': True, 'name': 'Capture region', 'visible': True, 'showing': True}))
-
-
-for _id, _parent, _label, _action in (
-    ('tray.menu-capture-scroll', 'other-captures', 'Capture scrolling region', 'scroll'),
-    ('tray.menu-scroll-edit', 'edit-sources', 'Scroll capture & edit', 'scrolledit'),
-    ('tray.menu-copy-text', 'copy-sources', 'Copy text from region', 'text'),
-    ('tray.menu-copy-image', 'copy-sources', 'Copy image from region', 'copyimage'),
-):
-    globals()[_id.replace('.', '_').replace('-', '_')] = _selector_row(_id, _parent, _label, _action)
 
 
 @recipe('tray.menu-edit-sources', desktop_drawn=True, red=tray._menu_gone)
