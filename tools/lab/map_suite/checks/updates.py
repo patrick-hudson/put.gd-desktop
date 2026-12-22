@@ -514,6 +514,18 @@ def loose_tongue(g):
     g.ssh('chmod 755 ' + g.put(file, 'other.AppImage'))
 
 
+def check_now(g, version):
+    """Check now is clicked in Settings; a new look at the server has to follow, and find VERSION."""
+    before = g.ask('call', method='update.status')['checkedAt']
+    updates_page(g)
+    click(g, 'Check now')
+    end = time.monotonic() + 30
+    while (now := g.ask('call', method='update.status'))['checking'] or now['checkedAt'] == before:
+        g.expect(time.monotonic() < end, 'Check now did not look for updates')
+        time.sleep(1)
+    g.expect(version in now['result']['latest'], 'Check now found ' + now['result']['latest'])
+
+
 def about(g, version):
     return [words for words in g.ask('notifications') if any(version in word for word in words)]
 
@@ -541,7 +553,7 @@ def only_once(g):
     g.break_here()
     next_day(g, NEXT)
     g.expect(len(about(g, NEXT)) == 1, 'the day after it notified again about the same version')
-    g.ask('call', method='update.check')
+    check_now(g, NEXT)
     time.sleep(5)
     g.expect(len(about(g, NEXT)) == 1, 'Check now notified about the version already told')
     next_day(g, AFTER)
@@ -563,7 +575,7 @@ def notifications(g):
         return only_once(g)
     g.break_here()
     due = next_day(g, NEXT)
-    g.ask('call', method='update.check')
+    check_now(g, NEXT)
     time.sleep(20)
     # Something else notifies: silence proves nothing unless the listener hears.
     g.ssh("gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications "
