@@ -497,6 +497,8 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     assert chrome.run("""
       $('#onDesktop').value = ''; $('#withResult').value = 'passed'; $('#withResult').onchange();
       return [$('#sheetTitle').textContent, location.hash]""") == ['Passed', '#checks///passed']
+    # A link to results that no longer exist lists everything, and says so.
+    assert chrome.run("checkList('', '', 'couldnt-run'); return [$('#sheetTitle').textContent, $('#withResult').value]") == ['All release checks', '']
     chrome.press('Escape', 27)
     assert chrome.run("return [modal.open, document.activeElement === document.querySelector('.tower')]") == [False, True]
     # Back from a list of release checks, the automated page searches its own results again.

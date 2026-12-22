@@ -218,6 +218,7 @@ const options = (pairs, selected) => pairs.map(([value, name]) => `<option value
 function checkList(area, desktop, result) {
   area = areas().includes(area) ? area : '';
   const results = [['', 'All results'], ...RESULTS.filter(r => count(checks, r)).map(r => [r, LABELS[r]]), ...(checks.some(c => kind(c) === 'earlier') ? [['earlier', LABELS.earlier]] : [])];
+  if (!results.some(([value]) => value === result)) result = '';  // an old link to failures, when none are left
   const title = (desktop, result) => area || column(desktop)?.label || LABELS[result] || (autoView ? 'All automated results' : 'All release checks');
   show(title(desktop, result),
     `<div class="tools">${finder('Find a check…')}<select id="onDesktop" aria-label="Desktop">${options([['', 'All desktops'], ...columns.map(d => [d.id, d.label])], desktop)}</select>
