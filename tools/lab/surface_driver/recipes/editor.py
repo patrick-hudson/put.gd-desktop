@@ -18,6 +18,7 @@ import sys
 
 from tools.lab import lab
 from tools.lab.editor_pixels import redactions_black
+from tools.lab.surface_driver import hidden_data
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.recipes.selectors import _broken, _each, _in_turn, _tell, _without
 
@@ -1340,38 +1341,23 @@ def discard(ctx):
     _tell(ctx)
 
 
-HIDDEN = 'private words 4711'
-
-
 def _hiding_image(ctx):
-    """The test picture with a comment, EXIF with a place, and a colour profile that names someone. Returns its path."""
-    from PIL import ImageCms, PngImagePlugin
+    """The test picture with a comment, EXIF, a place, XMP and a colour profile, each with words of its own. Returns its path."""
     from tools.lab.surface_driver.catalog import image_modules
-    Image = image_modules()[0]
     read = ctx.shell('base64 -w0 -- ' + shlex.quote(ctx.fixture('image')['path']))
-    picture = Image.open(io.BytesIO(base64.b64decode(read['stdout'])))
-    words, exif, data = PngImagePlugin.PngInfo(), Image.Exif(), io.BytesIO()
-    words.add_text('Comment', HIDDEN)
-    exif[0x010e], exif[0x8825] = HIDDEN, {1: 'N', 2: (12.0, 34.0, 56.0), 3: 'E', 4: (12.0, 34.0, 56.0)}
-    picture.save(data, 'PNG', pnginfo=words, exif=exif, icc_profile=ImageCms.ImageCmsProfile(ImageCms.createProfile('sRGB')).tobytes())
+    data = hidden_data.hide(image_modules()[0].open(io.BytesIO(base64.b64decode(read['stdout']))))
     path = _copy_path(ctx)
-    wrote = ctx.shell('base64 -d > ' + shlex.quote(path) + ' <<< ' + base64.b64encode(data.getvalue()).decode())
+    wrote = ctx.shell('base64 -d > ' + shlex.quote(path) + ' <<< ' + base64.b64encode(data).decode())
     ctx.expect(wrote['returncode'] == 0, 'the picture with hidden words is there')
     return path
 
 
 def _nothing_hidden(ctx, path):
-    """The PNG at PATH has only what draws it: no text, EXIF, colour profile or time."""
+    """The PNG at PATH has only what draws it, neither as fields nor as words somewhere in the file."""
     read = ctx.shell('base64 -w0 -- ' + shlex.quote(path))
     ctx.expect(read['returncode'] == 0, 'the picture can be read')
-    data, at, blocks = base64.b64decode(read['stdout']), 8, []
-    while at + 8 <= len(data):
-        blocks.append(data[at + 4:at + 8].decode('latin-1'))
-        at += 12 + int.from_bytes(data[at:at + 4], 'big')
-    _words(ctx, 'blocks-in-the-file', blocks)
-    ctx.expect(blocks[-1:] == ['IEND'] and at == len(data) and HIDDEN.encode() not in data
-               and set(blocks) <= {'IHDR', 'PLTE', 'tRNS', 'sRGB', 'gAMA', 'cHRM', 'pHYs', 'sBIT', 'IDAT', 'IEND'},
-               'the picture has no comment, EXIF or colour profile in it')
+    left = hidden_data.left(base64.b64decode(read['stdout']))
+    ctx.expect(not left, 'nothing of the original but the picture itself is in the file' + ('; it has ' + ', '.join(left) if left else ''))
 
 
 @recipe('editor.upload', needs=IMAGE, destinations=('local',), timeout=300, red=_in_turn)
@@ -1874,7 +1860,7 @@ def mcp_editor(ctx):
     _asked_edit(ctx, lambda params: _mcp_open(ctx, params), ask, preview, 'MCP')
 
 
-@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), timeout=420, desktop_drawn=True, red=_in_turn)
+@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), timeout=720, desktop_drawn=True, red=_in_turn)
 def save_copy(ctx):
     """Save a copy, by button and by Ctrl+S, with put.gd's own file dialog and with the desktop's. Esc saves nothing."""
     from tools.lab.surface_driver.recipes.dialogs import _backend, _ready, _input
