@@ -2212,8 +2212,9 @@ double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int
 // The offset at which every row of the overlap is the same in both frames, if
 // there is exactly one, and 0 otherwise. It looks at every offset that leaves
 // minOverlapRows in common, not only at the ones the search listed: among rows
-// that look alike the search can leave out the right one (#3121).
-int ScrollTracker::onlyExactFit(const Signature& cur, const Signature& ref) const {
+// that look alike the search can leave out the right one (#3121). `picked` is
+// the search's own choice, 0 if it made none.
+int ScrollTracker::onlyExactFit(const Signature& cur, const Signature& ref, int picked) const {
   const int H = cur.h, C = cur.cells, most = H - opts_.minOverlapRows;
   const auto sameCell = [&](int y, int refY, int c) {
     return cur.cellRow(y)[c] == ref.cellRow(refY)[c] && cur.sampleRow(y)[c] == ref.sampleRow(refY)[c];
@@ -2273,21 +2274,37 @@ int ScrollTracker::onlyExactFit(const Signature& cur, const Signature& ref) cons
     only = d;
   }
   if (!only) return 0;
+  // The rows of tiles in [y0, y1) that show something, and how many of them
+  // are the same d rows further on in the reference.
+  const auto sameTiles = [&](int d, int y0, int y1) {
+    std::pair<int, int> n{0, 0};
+    for (int from = y0; from < y1; from += kTileRows) {
+      const int to = std::min(y1, from + kTileRows);
+      if (above[size_t(to)] == above[size_t(from)]) continue;
+      ++n.first;
+      int y = from;
+      while (y < to && sameRow(y, y + d)) ++y;
+      n.second += y == to;
+    }
+    return n;
+  };
   // Enough of the page must show, and most of that must look different from
   // the frame before: what changed in one place only did not move the page.
   const int y0 = std::max(0, -only), y1 = std::min(H, H - only);
-  int tiles = 0, changed = 0;
-  for (int from = y0; from < y1; from += kTileRows) {
-    const int to = std::min(y1, from + kTileRows);
-    if (above[size_t(to)] == above[size_t(from)]) continue;
-    ++tiles;
-    int y = from;
-    while (y < to && sameRow(y, y)) ++y;
-    changed += y < to;
+  const auto [tiles, unchanged] = sameTiles(0, y0, y1);
+  if (above[size_t(y1)] - above[size_t(y0)] < opts_.minEvidenceRows || tiles < kExactFitTiles ||
+      2 * tiles * kTileRows < y1 - y0 || 2 * unchanged >= tiles)
+    return 0;
+  if (only == picked) return only;
+  // Equal lines above a fixed blank strip: the strip spoils every step but one
+  // of a few rows, less than the gap between two lines. Where another step
+  // fits most of the rows, the page repeats, and one exact fit proves nothing.
+  for (int d = -most; d <= most; ++d) {
+    if (d == 0 || d == only) continue;
+    const auto [shows, same] = sameTiles(d, std::max(0, -d), std::min(H, H - d));
+    if (shows >= kExactFitTiles && 2 * same > shows) return 0;
   }
-  const bool enough = above[size_t(y1)] - above[size_t(y0)] >= opts_.minEvidenceRows && tiles >= kExactFitTiles &&
-                      2 * tiles * kTileRows >= y1 - y0;
-  return enough && 2 * changed > tiles ? only : 0;
+  return only;
 }
 
 // How well rows [y0, y1) of a frame repeat elsewhere in it: the best share
@@ -6994,7 +7011,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
   // lines shows a step long before the estimate expects it. Only for more than
   // half a frame, with less than half left to prove it, must the wheel fit.
   if (!mark && share < 1.0) {
-    const int step = onlyExactFit(cur, ref);
+    const int step = onlyExactFit(cur, ref, pick < 0 ? 0 : cands[size_t(pick)].d);
     if (step && (2 * std::abs(step) <= height_ || (hinted && fitsStep(step)))) {
       size_t exact = 0;
       while (exact < cands.size() && cands[exact].d != step) ++exact;

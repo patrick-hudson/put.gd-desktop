@@ -3238,6 +3238,23 @@ void testOnlyExactFit() {
   for (TrackerHint hint : {TrackerHint{true, 46, 20}, TrackerHint{}})
     check("text jumps from rest", capture(text, {1302, 1302, 1575, 1575, 1869, 1869, 2142}, hint));
 
+  // Short equal lines above a fixed blank strip. The strip spoils every step
+  // but 4 px back or 4 px on, less than the gap between two lines. The page
+  // repeats, so the wheel's estimate decides.
+  for (int strip : {30, 100})
+    for (int step : {80, 88}) {
+      MemoryCanvas canvas(text.w);
+      ScrollTracker tracker(canvas);
+      for (int i = 0; i < 7; ++i) {
+        Buf frame{text.w, 714, std::vector<uint8_t>(size_t(text.w) * 714 * 4, 252)};
+        for (int y = 0; y < frame.h - strip; ++y)
+          std::memcpy(&frame.px[size_t(y * text.w + 500) * 4], &text.px[size_t((1008 + (y + i * step) % 21) * text.w + 500) * 4],
+                      size_t(text.w - 500) * 4);
+        check("equal lines follow the wheel",
+              tracker.addFrame(frame.view(), i ? TrackerHint{true, step, step / 2} : TrackerHint{}).position == i * step);
+      }
+    }
+
   // Too little to prove a step. The page stays where it is and nothing is
   // added, whatever the wheel was asked for.
   const auto stays = [](const Buf& a, const Buf& b) {

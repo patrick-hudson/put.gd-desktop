@@ -484,7 +484,7 @@ class ScrollTracker {
   int diagramStep(const Signature& cur, const Signature& ref) const;
   bool verifiedRedraw(const FrameView& frame, const Signature& cur, const Signature& ref, const Candidate& c) const;
   double wholeCells(const Signature& cur, const Signature& ref, int d) const;
-  int onlyExactFit(const Signature& cur, const Signature& ref) const;
+  int onlyExactFit(const Signature& cur, const Signature& ref, int picked) const;
   // With `moved`, only on the tiles that moved with that candidate, whose rows
   // of the incoming frame lie `shift` above those of `sig`.
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos, const Candidate* moved = nullptr,
