@@ -379,9 +379,9 @@ operation is applied to the latest accepted document when it is sent.
   and Bucket, which save together once all three are valid ([r2.md](../user/r2.md)). The accepted
   values stay, and unrelated fields and other destinations still save. A new R2 destination, or
   a switch of a destination to R2 made in the open window, waits as a whole until those three are
-  valid, and route changes to it wait with it; captures meanwhile use the saved settings. A switch
-  restored from a checkpoint is replayed field by field and can be refused until the three are
-  valid.
+  valid, and route changes to it wait with it; captures meanwhile use the saved settings. A
+  switch to another service restored from a checkpoint is sent whole too, and one whose
+  destination was removed elsewhere since stays removed.
 - **Refusals.** A field the resident refuses holds back only its own group. A request the
   resident refuses again unchanged, such as an edit of a destination whose saved Region today's
   rules refuse, stops with its reason while the rest of the queue goes on.
