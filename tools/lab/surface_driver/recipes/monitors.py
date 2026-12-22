@@ -160,7 +160,8 @@ def _pill(ctx, wall, head, label):
     ctx.expect(wall.pill(images[other], other) is None, 'the other monitor shows no countdown')
     _save(ctx, label, images[head])
     text = _read(ctx, images[head], box)
-    ctx.expect('Capturing in' in text and 'cancel' in text, 'the countdown reads "Capturing in N · Click to cancel", not "%s"' % text)
+    right = 'Capturing in' in text and 'cancel' in text
+    ctx.expect(right, 'the countdown reads "Capturing in N · Click to cancel"' + ('' if right else ', not "%s"' % text))
     return box
 
 
@@ -197,7 +198,7 @@ def _leaves_nothing(ctx, before, operation, *codes):
     done = tray._settled(ctx, operation)
     ctx.expect(done['state'] != 'completed' and not done.get('items'), 'no picture was taken')
     seen = done['state'] if done['state'] == 'cancelled' else (done.get('error') or {}).get('code')
-    ctx.expect(seen in codes, 'the capture ended as %s, not %s' % (' or '.join(codes), seen))
+    ctx.expect(seen in codes, 'the capture ended as ' + ' or '.join(codes) + ('' if seen in codes else ', not ' + str(seen)))
     ctx.expect(_saved(ctx) == before, 'no file and no History row was left')
 
 
@@ -408,14 +409,17 @@ def repeat_region(ctx):
               'the region repeated after the screen changed', rect)
         before = _saved(ctx)
         sizes = '%dx%d+0+0,%dx%d' % (a['width'], a['height'], m['width'], m['height'])
+        # The desktop may swap the two full-screen pictures when the monitors move, so from here on
+        # what a monitor shows is read from the monitor itself.
+        def press():
+            wall.move(*AWAY)
+            return _started(ctx, lambda: ctx.key_drawn(wall['keys']['repeat'], 0, lambda image: True))
         wall.place(sizes + '+0+%d' % a['height'])
-        wall.move(*AWAY)
-        _leaves_nothing(ctx, before, _press(ctx, wall, 'repeat'), 'repeat_layout_changed')
+        _leaves_nothing(ctx, before, press(), 'repeat_layout_changed')
         wall.place(sizes + '+%d+%d' % (m['x'], m['y']))
-        wall.settle()
-        wall.move(*AWAY)
-        _same(ctx, _picture(ctx, _press(ctx, wall, 'repeat'), 'repeated-on-the-old-layout'), wall.expected(rect, repaint=True),
-              'the region repeated once the monitors were back', rect)
+        time.sleep(2)
+        again = _picture(ctx, press(), 'repeated-on-the-old-layout')
+        _same(ctx, again, ctx.target.capture_image(1).convert('RGBA').crop((200, 180, 613, 487)), 'the region repeated once the monitors were back')
 
 
 @recipe('region.multi-display', needs=('two-monitors',), red=_shift, desktop_drawn=True, timeout=240)
@@ -518,7 +522,10 @@ class Menu:
             near = near.resize((near.width * 8, near.height * 8), Image.NEAREST).crop((0, 0, *image.size))
             colours = page.crop(box).getcolors(1 << 24)
             page = Image.composite(page, Image.new('RGB', image.size, max(colours)[1]), near)
-        lines = tray._ocr(ctx, page.crop(box), self.layout)
+        # Only what differs from its surroundings: tesseract skips the rows of a submenu on a darker ground.
+        page = page.crop(box).convert('L')
+        page = ImageChops.difference(page, page.filter(ImageFilter.MedianFilter(21))).point(lambda v: max(0, 255 - 2 * v))
+        lines = tray._ocr(ctx, page, self.layout)
         for line in lines:
             line['rect'][0] += box[0]
             line['rect'][1] += box[1]
@@ -854,7 +861,7 @@ def _login(ctx, waiting):
                    'put.gd says to log out and back in, not ' + json.dumps(helper['setup']))
     else:
         ctx.expect(not helper.get('outdated') and loaded == installed and helper['setup'].get('state') == 'ready',
-                   'the installed extension %s is the loaded one after the login, not %s' % (installed, loaded))
+                   'the installed extension %s is the loaded one after the login%s' % (installed, '' if installed == loaded else ', not %s' % loaded))
     # Copy image from region got its hotkey in extension 26. The other two are in both.
     keys = {'desktop': KEYS['desktop'], 'monitor': KEYS['monitor'], **({} if waiting else {'copyimage': 'Ctrl+Shift+F10'})}
     with _keys(ctx, keys) as wall:

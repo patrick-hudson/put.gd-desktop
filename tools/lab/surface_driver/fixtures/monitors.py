@@ -160,6 +160,7 @@ def two_monitors(scope, covered=(0, 1)):
         # From outside, so the app sees the pointer come in.
         move(head, x + 2 * hw, y)
         move(head, x, y)
+        move(head, x + 3, y)   # the first one may only tell the app that the pointer came in
         def lit():
             box = difference(target.capture_image(head), head)[0]
             return box is None or not (box[0] < hx + hw and box[1] < hy + hh and box[2] > hx and box[3] > hy) or (
