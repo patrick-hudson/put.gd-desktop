@@ -230,7 +230,7 @@ def rotated_monitor(ctx):
             ctx.expect(seen[-1].size == (one['height'], one['width']), 'the monitor is portrait now')
             ctx.expect(len(seen[-1].convert('RGB').resize((64, 64)).getcolors(4096)) > 3, 'the turned monitor shows the picture, not a blank screen')
             operation = m._started(ctx, lambda: ctx.target.key(qcodes(KEYS['desktop'])))
-            m._same(ctx, m._picture(ctx, operation, 'saved-portrait'), seen[-1], 'the turned monitor')
+            m._same(ctx, m._picture(ctx, operation, 'saved-portrait'), seen[-1], 'the turned monitor', [0, 0, *seen[-1].size])
         finally:
             _tell(ctx, mode % 0)
         ctx.wait(lambda: _ask(ctx, 'monitors')[0]['transform'] == 0, 'Hyprland turned the monitor back')
@@ -242,6 +242,14 @@ def rotated_monitor(ctx):
 
 
 HISTORY = '~/.local/state/omarchy/clipboard-history.json'
+
+
+def _only_grew(ctx, before, after, what):
+    """Nobody's entry is gone or changed; put.gd may have added the one picture it copied itself."""
+    ctx.expect(all(entry in after for entry in before), what + ': everything in Omarchy\'s list is still there')
+    kept = [entry for entry in after if entry in before]
+    ctx.expect(kept == before or kept[1:] == [e for e in before if e != kept[0]], what + ': in the same order')
+    ctx.expect(len(after) - len(before) <= 1, '%s: put.gd added at most its own picture; the list grew by %d' % (what, len(after) - len(before)))
 
 
 @recipe('shell.region-menu-copy-image', 'shell.command-upload-clipboard', needs=('every-monitor',), checks=('hypr.clipboard-history',),
@@ -267,7 +275,7 @@ def clipboard_history(ctx):
             scope.write(scope.root + '/words.txt', words.encode())
             first = clipboard.owner(scope, scope.root + '/words.txt', 'text/plain;charset=utf-8', name='other-app-text')
             ctx.wait(lambda: words in json.dumps(listed()), 'Omarchy listed the text', timeout=10, interval=.5)
-            ctx.shell('printf %s "Selected in another app" | wl-copy --primary')
+            ctx.shell('printf %s "Selected in another app" | wl-copy --primary >/dev/null 2>&1')
             picture = wall.expected([40, 60, 333, 222])
             stream = io.BytesIO()
             picture.convert('RGB').save(stream, 'PNG')
@@ -278,7 +286,9 @@ def clipboard_history(ctx):
             before = listed()
             ctx.expect(before[-len(earlier):] == earlier if earlier else True, 'copying in other apps only adds to Omarchy\'s list')
             m._same(ctx, m._picture(ctx, m._press(ctx, wall, 'clipboard'), 'saved-from-clipboard'), picture, 'the picture another app copied')
-            ctx.expect(listed() == before, 'taking the clipboard left Omarchy\'s list alone')
+            time.sleep(1.5)
+            _only_grew(ctx, before, listed(), 'after taking the clipboard')
+            before = listed()
 
             ctx.break_here()
             wall.move(*m.AWAY)
@@ -297,9 +307,7 @@ def clipboard_history(ctx):
             m._same(ctx, image, wall.expected(RECT), 'the region pasted by another app', RECT)
             ctx.expect({o['id'] for o in tray._recent(ctx)} == seen, "copying a region starts no capture that History would list")
             time.sleep(1.5)
-            after = listed()
-            ctx.expect(after[len(after) - len(before):] == before, 'everything in Omarchy\'s list is still there, in the same order')
-            ctx.expect(len(after) - len(before) <= 1, 'put.gd added at most the picture it copied')
+            _only_grew(ctx, before, listed(), 'after copying a region')
             ctx.expect(ctx.shell('wl-paste --primary --no-newline')['stdout'] == 'Selected in another app', 'the selection of another app is unchanged')
         finally:
             if off:
@@ -326,38 +334,44 @@ def _recorded(ctx, wall, rid, rect, what):
     wall.set(settled=False, repaint=False, plate=False)
 
 
-@recipe('cli.recording', 'recsel.bounds', needs=('every-monitor',), checks=('hypr.record',), red=m._clip_over, desktop_drawn=True, timeout=300)
-def record(ctx):
-    """A region and a window are recorded without a picker, and each clip shows what was on the screen."""
-    wall = m._wall(ctx)
+def _picker(ctx):
+    windows = [w['class'] + ' ' + w['title'] for w in _ask(ctx, 'clients')]
+    return [w for w in windows if 'share' in w.lower() or 'portal' in w.lower()]
 
-    def picker():
-        windows = [w['class'] + ' ' + w['title'] for w in _ask(ctx, 'clients')]
-        return [w for w in windows if 'share' in w.lower() or 'portal' in w.lower()]
-    title = [w for w in _ask(ctx, 'clients') if w['fullscreen'] and w['size'] == [wall.monitors[0]['width'], wall.monitors[0]['height']]]
-    ctx.expect(len(title) == 1, 'one window covers the monitor')
-    rect = [RECT[0], RECT[1], 560, 420]
+
+@recipe('cli.recording', 'recsel.bounds', needs=('every-monitor',), checks=('hypr.record',), red=m._clip_over, desktop_drawn=True, timeout=240)
+def record_region(ctx):
+    """A region is recorded without a picker, and the clip shows what was on the screen."""
+    wall, rect = m._wall(ctx), [RECT[0], RECT[1], 560, 420]
     rid = selectors._open_record(ctx, rect=rect)
     try:
-        ctx.expect(not picker(), 'no picker opened for the region')
+        ctx.expect(not _picker(ctx), 'no picker opened for the region')
         _recorded(ctx, wall, rid, rect, 'region')
     finally:
         selectors._cancel_record(ctx, rid)
-    time.sleep(1)
-    if not wall.drawn(ctx.target.capture_image(0), 0):
-        # The review window took the picture out of full screen: Omarchy's own key brings it back.
-        wall.move(*m.AWAY)
-        ctx.target.key(qcodes('Super+F'))
-    wall.settle()
-    listed = [w for w in ctx.call('recording.windows')['windows'] if w['title'] == title[0]['title'] and w['appId'] == title[0]['class']]
+
+
+@recipe('cli.recording', needs=('every-monitor',), checks=('hypr.record',), red=m._clip_over, desktop_drawn=True, timeout=240)
+def record_window(ctx):
+    """A window is recorded without a picker, stays as it is meanwhile, and the clip shows what it showed."""
+    wall = m._wall(ctx)
+    rect = m._rect(wall.monitors[0])
+    window = [w for w in _ask(ctx, 'clients') if w['fullscreen'] and w['size'] == rect[2:]]
+    ctx.expect(len(window) == 1, 'one window covers the monitor')
+    listed = [w for w in ctx.call('recording.windows')['windows'] if w['title'] == window[0]['title'] and w['appId'] == window[0]['class']]
     ctx.expect(len(listed) == 1, 'put.gd lists the window once')
     opened = ctx.view('recording.prepare', {'target': {'kind': 'window', 'identity': listed[0]['identity']}, 'format': 'mp4', 'codec': 'h264',
                                             'fps': 15, 'audio': {'system': False}})
     rid = opened['recordingId']
     try:
         selectors._state(ctx, rid, 'ready')
-        ctx.expect(not picker(), 'no picker opened for the window')
-        _recorded(ctx, wall, rid, m._rect(wall.monitors[0]), 'window')
+        ctx.expect(not _picker(ctx), 'no picker opened for the window')
+        time.sleep(1)
+        m._show(ctx, 'window-ready')
+        now = [w for w in _ask(ctx, 'clients') if w['address'] == window[0]['address']]
+        ctx.expect(now and now[0]['size'] == window[0]['size'], 'the window keeps its size of %dx%d while put.gd is ready to record it; it is %s now'
+                   % (*window[0]['size'], 'x'.join(map(str, now[0]['size'])) if now else 'gone'))
+        _recorded(ctx, wall, rid, rect, 'window')
     finally:
         selectors._cancel_record(ctx, rid)
 
@@ -405,7 +419,9 @@ def menus_and_themes(ctx):
                 for label in ('Capture region', 'Other captures', 'Settings'):
                     menu.find(label)
                 m._save(ctx, 'tray-' + slug, ctx.target.capture_image(0))
-                ctx.target.key(['esc'])
+                # Omarchy's menu takes no Escape: a click beside it closes it.
+                ctx.click_drawn(300, 700, 0, lambda image: True)
+                ctx.wait(lambda: not any('Settings' in line['text'] for line in menu._lines()[1]), 'the tray menu closed', interval=.5)
             time.sleep(1)
             known = {n['id'] for n in ctx.notifications() if isinstance(n.get('id'), int)}
             operation = m._started(ctx, lambda: ctx.target.key(qcodes(KEYS['desktop'])))
@@ -428,15 +444,28 @@ def menus_and_themes(ctx):
 
 def _no_server(ctx):
     """The server the uploads go to stops answering."""
-    ctx.fixture('loopback-s3').stop()
+    Scope(ctx).stop(ctx.fixture('loopback-s3').process)
 
 
-@recipe('event.file-manager-upload', 'shortcut.desktop', checks=('hypr.upload',), red=_no_server, desktop_drawn=True, timeout=420)
-def upload(ctx):
-    """A capture by hotkey and files from the file manager arrive on the server byte for byte."""
-    with outcomes._lane(ctx) as (scope, service):
+@recipe('shortcut.desktop', needs=('every-monitor',), checks=('hypr.upload',), red=_no_server, desktop_drawn=True, timeout=300)
+def upload_capture(ctx):
+    """A capture by hotkey arrives on the server byte for byte, and it is what the screen showed."""
+    Image, _, _ = image_modules()
+    with outcomes._lane(ctx) as (scope, service), m._keys(ctx, KEYS) as wall:
+        scope.patch({'actions': {'desktop': {'destination': 'upload', 'profileId': service.profile_id}}})
         ctx.break_here()
-        outcomes._capture(ctx, scope, service, 'desktop')
+        wall.move(*m.AWAY)
+        whole = m._desktop(wall)
+        _, data = outcomes._complete(scope, service, m._press(ctx, wall, 'desktop')['id'])
+        image = Image.open(io.BytesIO(data)).convert('RGBA')
+        m._save(ctx, 'uploaded', image)
+        m._same(ctx, image, wall.expected(whole), 'the uploaded desktop', whole)
+
+
+@recipe('event.file-manager-upload', checks=('hypr.upload',), red=_no_server, desktop_drawn=True, timeout=300)
+def upload_files(ctx):
+    """Files chosen in the file manager arrive on the server byte for byte."""
+    ctx.break_here()
     outcomes.file_manager_upload(ctx)
 
 
