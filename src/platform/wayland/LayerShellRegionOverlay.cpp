@@ -3,6 +3,7 @@
 #include "ui/RegionSelection.h"
 #include "ui/CountdownPill.h"
 #include "LayerShellRegionOverlay.h"
+#include "CaptureExtras.h"
 #include "RegionProtocol.h"
 #include <QGuiApplication>
 #include <QScreen>
@@ -180,7 +181,7 @@ void LayerShellRegionOverlay::takeKeyboard(int qtKey,int qtModifiers){
 void LayerShellRegionOverlay::relayPointer(const QString& kind,QPointF logical){
  // A relayed press off every output (#1487) starts no drag; the selector stays open.
  if(kind=="press"&&std::none_of(frames_.begin(),frames_.end(),[&](const CaptureFrame& frame){return frame.logicalRect.contains(logical);}))return;
- if(kind=="enter"){for(int i=0;i<frames_.size();++i)if(frames_[i].logicalRect.contains(logical)){pointerEntered(i);break;}return;}
+ if(kind=="enter"){if(const auto* output=outputAt(frames_,logical))pointerEntered(int(output-frames_.constData()));return;}
  if(kind=="press")press(logical);else if(kind=="move")move(logical);else if(kind=="release")release(logical);}
 void LayerShellRegionOverlay::select(const QRectF& logical){if(finished_||logical.isEmpty())return;press(logical.topLeft());release(logical.bottomRight());}
 void LayerShellRegionOverlay::pointerEntered(int screen){

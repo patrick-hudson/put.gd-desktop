@@ -6,6 +6,7 @@
 #include <QEnterEvent>
 #include <QScreen>
 #include <QTest>
+#include "fixtures/Waits.h"
 namespace putgd {
 class WaylandRegionOverlayTest:public QObject {
  Q_OBJECT
@@ -46,7 +47,7 @@ private slots:
  void aRelayedPointerAndKeySaveTheMonitorUnderThePointer(){
   const auto screens=QGuiApplication::screens();
   LayerShellRegionOverlay overlay(layout());overlay.setDeferKeyboard(true);overlay.start();
-  overlay.relayPointer("enter",screens[1]->geometry().center());
+  overlay.relayPointer("enter",screens[1]->geometry().topLeft());
   overlay.takeKeyboard(Qt::Key_Return,0);
   QCOMPARE(overlay.selection_,QRectF(screens[1]->geometry()));
  }
@@ -54,10 +55,10 @@ private slots:
  void theHintLeavesTheMonitorItMovesFrom(){
   const auto screens=QGuiApplication::screens();
   LayerShellRegionOverlay overlay(layout());overlay.start();
-  auto* first=surfaceOn(screens[0]);QVERIFY(QTest::qWaitForWindowExposed(first));QCoreApplication::processEvents();
+  auto* first=surfaceOn(screens[0]);QVERIFY(putgd::test::waitForWindowExposed(first));QCoreApplication::processEvents();
   Paints paints;first->installEventFilter(&paints);
   enter(screens[1]);
-  QTRY_VERIFY_WITH_TIMEOUT(paints.count>0,500);
+  PUTGD_TRY_VERIFY(paints.count>0);
  }
 };
 }
