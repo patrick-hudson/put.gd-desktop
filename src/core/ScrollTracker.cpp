@@ -6754,7 +6754,12 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   // the whole overlap and the shorter step
   // matches even plain cells in the voting columns, without any tolerance.
   const auto resolvesWeakMatches = [&](int d, bool includeMargins = false) {
-    if (d <= 0 || !fitsStep(d)) return false;
+    // A page drawn late shows only part of what the wheel has asked for.
+    // Behind the timing such a step looked boxed and was taken as still:
+    // the frame became the reference one step from where it was placed,
+    // and every later row was off by it (#3036).
+    const bool drawnLate = includeMargins && d < expected;
+    if (d <= 0 || !(fitsStep(d) || drawnLate)) return false;
     for (const Candidate& other : cands) {
       if (other.d == d) continue;
       if ((other.accepted && other.d <= d) || wholeCells(cur, ref, other.d) >= kWholeShare) return false;

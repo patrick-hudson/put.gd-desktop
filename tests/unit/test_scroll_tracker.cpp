@@ -2654,17 +2654,24 @@ void testBoxedSnap() {
       check("half-screen seam keeps all rows", canvas.image(totals.top, totals.bottom) == page.px);
     return r.position;
   };
-  check("wheel jump spans both sides", track(before, after, wheel) == 400);
-  check("stationary ruler stays put", track(before, before, wheel) == 0);
+  // The same page drawn late: the wheel is further on than the frame (#3036).
+  // The tracker widens the hint to 480 +- 70, so 400 is behind it.
+  const TrackerHint late{true, 480, 30};
+  for (const TrackerHint& hint : {wheel, late}) {
+    check("wheel jump spans both sides", track(before, after, hint) == 400);
+    check("stationary ruler stays put", track(before, before, hint) == 0);
+  }
   check("off-hint box stays put", track(before, after, {true, 80, 32}) == 0);
   Buf repeated = after;
   std::memcpy(repeated.px.data() + 720 * page.w * 4, before.px.data(), 80 * page.w * 4);
-  check("second overlap stays put", track(before, repeated, wheel) == 0);
+  for (const TrackerHint& hint : {wheel, late})
+    check("second overlap stays put", track(before, repeated, hint) == 0);
   for (int x : {0, 316}) {
     Buf a = before, b = after;
     for (Buf* frame : {&a, &b})
       std::memset(frame->px.data() + 4 * (100 * page.w + x), 0, 32);
-    check("fixed detail stays put", track(a, b, wheel) == 0);
+    for (const TrackerHint& hint : {wheel, late})
+      check("fixed detail stays put", track(a, b, hint) == 0);
   }
 
   // Only the middle pane scrolls. Even margins repeating at the
@@ -2686,7 +2693,75 @@ void testBoxedSnap() {
         std::memcpy(next + x * 4, row + x * 4, side * 4);
       }
     }
-    check("inner pane stays put", track(a, b, wheel) == 0);
+    for (const TrackerHint& hint : {wheel, late})
+      check("inner pane stays put", track(a, b, hint) == 0);
+  }
+}
+
+// #3036: a loaded desktop drew 80 px of the 166 the wheel had asked for. The
+// frame was taken as still and became the reference two rows from where it
+// was placed, so the picture lost those rows.
+void testLateStep() {
+  // The columns are where the ruler page has them: closer together, fewer of
+  // them change, and the step looks boxed.
+  Buf page = numberedRows(28, 1200);
+  for (int y = 0; y < page.h; ++y) {
+    auto* row = page.px.data() + y * page.w * 4;
+    std::memmove(row + 324 * 4, row + 360 * 4, 560 * 4);
+    std::memmove(row + 884 * 4, row + 965 * 4, 304 * 4);
+    for (int x = 1188; x < page.w; ++x) std::memcpy(row + x * 4, row, 4);
+  }
+  for (TrackerHint hint : {TrackerHint{true, 166, 62}, TrackerHint{true, 240, 90}}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, 0, 800).view());
+    for (int y : {80, 160, 240, 320, 400})
+      check("late step placed", tracker.addFrame(cropFrame(page, y, 800).view(), hint).position == y);
+    check("wheel past the page's end adds nothing",
+          tracker.addFrame(cropFrame(page, 400, 800).view(), hint).status == TrackStatus::NoMovement);
+    const auto totals = tracker.finish();
+    check("late steps keep every row", canvas.image(totals.top, totals.bottom) == page.px);
+  }
+
+  // The page stands still while the wheel goes on. One page's rows differ
+  // only in their numbers; the other's are the same again every 320 px, so
+  // any number of repeats fits.
+  Buf same = page;
+  for (int y = 320; y < same.h; ++y)
+    std::memcpy(same.px.data() + y * same.w * 4, same.px.data() + (y - 320) * same.w * 4, same.w * 4);
+  for (const Buf* rows : std::initializer_list<const Buf*>{&page, &same}) {
+    // What changes in place: nothing, a caret, and the top row's highlight,
+    // whose end leaves that row like the ones below it.
+    for (int change : {0, 1, 2}) {
+      MemoryCanvas canvas(rows->w);
+      ScrollTracker tracker(canvas);
+      const auto shown = [&](bool on) {
+        Buf frame = cropFrame(*rows, 200, 800);
+        if (on && change == 1)
+          for (int y = 410; y < 430; ++y) std::memset(frame.px.data() + 4 * (y * frame.w + 600), 0, 8);
+        if (on && change == 2) std::memset(frame.px.data(), 180, 40 * frame.w * 4);
+        return frame;
+      };
+      tracker.addFrame(shown(true).view());
+      bool on = true;
+      for (TrackerHint hint : {TrackerHint{true, 80, 31}, TrackerHint{true, 166, 62}, TrackerHint{true, 240, 90},
+                               TrackerHint{true, 400, 150}, TrackerHint{true, 640, 240}}) {
+        on = !on;
+        const auto r = tracker.addFrame(shown(on).view(), hint);
+        check("wheel alone moves no repeating page", r.position == 0 && r.status != TrackStatus::Placed);
+      }
+      const auto totals = tracker.finish();
+      check("no row added while the page stands", totals.bottom - totals.top == 800);
+    }
+  }
+  // It really moves, by 160, but 480 fits as well. The wheel is a little
+  // ahead of the shorter step, then far ahead of it.
+  for (TrackerHint hint : {TrackerHint{true, 240, 90}, TrackerHint{true, 480, 30}}) {
+    MemoryCanvas canvas(same.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(same, 0, 800).view());
+    check("step that could be another is not placed",
+          tracker.addFrame(cropFrame(same, 160, 800).view(), hint).status != TrackStatus::Placed);
   }
 }
 
@@ -5581,6 +5656,7 @@ void testSnapping() {
   testClampedSnap();
   testSplitSnap();
   testBoxedSnap();
+  testLateStep();
   testPaneMargins();
   testPanelOverlap();
   testPaneGutters();
