@@ -295,6 +295,30 @@ class Machines(unittest.TestCase):
         self.results(**{'050000': passed})
         self.assertEqual(self.publish(True)[2], [([name % '050000'], False)])
 
+    def test_a_failure_that_is_not_public_itself_proves_nothing(self):
+        name, now = '2026-12-22-round-%s-x.json', rounds.recipe_version('review.trim')
+        passed, red = dict(result='passed', code=now), dict(red=True, code=now, sentence='a new word')
+        # The nightly that draws the map refuses the failure: both wait, also a pass that comes later, until one reads both.
+        self.results(**{'010000': passed, '020000': red})
+        for more in ({}, {'030000': passed}):
+            self.results(**more)
+            code, text, asked = self.publish(True, refuses='a new word')
+            self.assertEqual((code, asked), (0, []))
+            self.assertIn('1 results wait for a nightly', text)
+            self.assertIn('%d passed results are kept back' % (1 + len(more)), text)
+        # A waiting file that is gone isn't counted any more.
+        document = (self.state / 'results' / (name % '020000'))
+        away = document.rename(self.state / 'away')
+        self.assertNotIn('wait for a nightly', self.publish(False, refuses='a new word')[1])
+        away.rename(document)
+        self.assertEqual(self.publish(True, tag='v26.1222.9031-nightly')[2], [([name % at for at in ('010000', '020000', '030000')], False)])
+        self.assertEqual(self.publish(True, tag='v26.1222.9031-nightly')[1], 'Nothing new to publish.')
+        # One that is left out, because the map has no such desktop, never becomes public.
+        (self.state / 'published.json').unlink()
+        self.results(**{'020000': dict(red, desktop='no-such-desktop')})
+        for _ in range(2):
+            self.assertEqual(self.publish(True)[2], [])
+
     def test_a_failure_of_a_round_that_goes_on_proves_nothing_yet(self):
         now = rounds.recipe_version('review.trim')
         self.results(**{'010000': dict(result='passed', code=now), '040000': dict(red=True, code=now)})

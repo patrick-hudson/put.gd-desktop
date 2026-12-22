@@ -97,10 +97,15 @@ def newest_rows(folders, desktop):
     return {name: sorted(rows, key=lambda r: r['at']) for name, rows in found.items()}
 
 
-def seen_to_fail(paths):
-    """(recipe, version of its file) of every failure with the thing broken on purpose in these results files."""
-    return {(row['recipe'], row['code']) for path in paths for row in load(path, {}).get('checks', [])
+def seen_to_fail(rows):
+    """(recipe, version of its file) of every failure with the thing broken on purpose among these results."""
+    return {(row['recipe'], row['code']) for row in rows
             if row.get('red') and row['result'] == 'failed' and row.get('recipe') and row.get('code')}
+
+
+def results_in(folders):
+    """Every result in the results files of these folders."""
+    return [row for folder in folders for path in Path(folder).glob('[0-9]*.json') for row in load(path, {}).get('checks', [])]
 
 
 def wanted(names, rows, tag, since, versions, unproven):
@@ -221,7 +226,7 @@ class Worker:
                                                  missing_since=None, red=False, parked=False))
         by_name = {r['name']: r for r in plan['recipes'] if not suite.parked(r['name'], plan['desktop'], plan['mode'])}
         folders = [suite.COVERAGE, self.base / 'results']
-        failed = seen_to_fail(path for folder in folders for path in folder.glob('[0-9]*.json'))
+        failed = seen_to_fail(results_in(folders))
         versions = {name: recipe_version(name) for name in by_name}
         unproven = {name for name, recipe in by_name.items() if recipe['breaks'] and (name, versions[name]) not in failed}
         since = suite.utc(time.time() - job['days'] * 86400)
@@ -751,36 +756,46 @@ def readable(documents, code):
 
 def usable(files, folder, code, numbers, failed):
     """Copy the files to FOLDER without the results that name what this map doesn't have, without those that the
-    nightly whose code CODE() gives would refuse a whole file for, and without the passes whose (recipe, version) is not in
-    FAILED: nobody has seen that version of the check fail. Of a file in NUMBERS only the results listed there are looked at.
+    nightly whose code CODE() gives would refuse a whole file for, and without the passes that nobody can see fail: whose
+    (recipe, version) is neither in FAILED, which is public already, nor among the failures that go out with them.
+    Of a file in NUMBERS only the results listed there are looked at.
     Returns the unknown names, one per result, and by file the numbers of the results that wait for a newer nightly, and
     those of the passes that wait for their failure; then how many passes are of a check that has changed since, which none can prove."""
     from tools.lab.surface_map import automated, evidence_results
     model, rules, names, held, unproven = automated.read('model.json'), automated.read('release/checks.json')['checks'], [], {}, {}
-    gone = 0    # passes that no failure can prove any more
+    gone, known = 0, []    # GONE: passes that no failure can prove any more
     for path in files:
         try:
             rows = evidence_results.parse(path.read_bytes())
         except automated.ResultError as error:
             raise automated.ResultError('%s: %s' % (path.name, error)) from None
-        chosen = []
         for number in numbers.get(path.name, range(len(rows))):
-            row = rows[number]
-            if found := automated.unknown(row, model, rules):
+            if found := automated.unknown(rows[number], model, rules):
                 names.append(', '.join(found))
-            elif row['result'] == 'passed' and (row.get('recipe'), row.get('code')) not in failed:
-                if 'code' in row and not automated.outdated(row):
-                    unproven.setdefault(path.name, []).append(number)
-                else:
-                    gone += 1
             else:
-                chosen.append(number)
-        document = json.loads(path.read_text(encoding='utf-8'))
-        good = readable([dict(document, checks=[rows[number]]) for number in chosen], code()) if chosen else []
-        if late := [number for number, reads in zip(chosen, good) if not reads]:
-            held[path.name] = late
-        if kept := [rows[number] for number, reads in zip(chosen, good) if reads]:
-            nightly.save(Path(folder) / path.name, dict(document, checks=kept))
+                known.append((path, number, rows[number]))
+
+    def without_failure(result, failed):
+        _, _, row = result
+        return row['result'] == 'passed' and (row.get('recipe'), row.get('code')) not in failed
+    hoped = failed | seen_to_fail(row for _, _, row in known)
+    asked = [result for result in known if not without_failure(result, hoped)]
+    documents = {path: json.loads(path.read_text(encoding='utf-8')) for path, _, _ in asked}
+    answers = readable([dict(documents[path], checks=[row]) for path, _, row in asked], code()) if asked else []
+    late = [result for result, reads in zip(asked, answers) if not reads]
+    failed = failed | seen_to_fail(row for path, number, row in asked if (path, number, row) not in late)
+    kept = {}
+    for path, number, row in known:
+        if (path, number, row) in late:
+            held.setdefault(path.name, []).append(number)
+        elif not without_failure((path, number, row), failed):
+            kept.setdefault(path, []).append(row)
+        elif 'code' in row and not automated.outdated(row):
+            unproven.setdefault(path.name, []).append(number)
+        else:
+            gone += 1
+    for path, rows in kept.items():
+        nightly.save(Path(folder) / path.name, dict(documents[path], checks=rows))
     return names, held, unproven, gone
 
 
@@ -795,7 +810,6 @@ def publish(state, really):
     still = file_name(latest) % '' if latest and not latest['closed'] else None
     files, waiting, refuser = {}, done.pop('waiting', {}), done.pop('refuser', None)   # results that REFUSER's code refuses
     unproven = done.pop('unproven', {})     # passes whose check nobody has seen fail
-    ended = list((state / 'public').glob('[0-9]*.json'))
     for path in sorted((state / 'results').glob('[0-9]*.json')):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         if done.get(path.name) != digest:
@@ -803,7 +817,6 @@ def publish(state, really):
             unproven.pop(path.name, None)
         if still and path.name.startswith(still[:-5]):   # that one may still grow
             continue
-        ended.append(path)
         if done.get(path.name) != digest or path.name in waiting or path.name in unproven:
             files[path] = digest
     if not files:
@@ -811,9 +824,10 @@ def publish(state, really):
     try:
         with tempfile.TemporaryDirectory(dir=state) as folder, tempfile.TemporaryDirectory(dir=state) as unpacked:
             tag = newest_nightly()
-            same = waiting if tag == refuser else {}
+            same = {path.name: waiting[path.name] for path in files if path.name in waiting and tag == refuser}
             numbers = {name: ([] if same else waiting.get(name, [])) + unproven.get(name, []) for name in {*waiting, *unproven}}
-            names, held, unproven, gone = usable(files, folder, functools.cache(lambda: code_of(tag, unpacked)), numbers, seen_to_fail(ended))
+            names, held, unproven, gone = usable(files, folder, functools.cache(lambda: code_of(tag, unpacked)), numbers,
+                                                 seen_to_fail(results_in([state / 'public'])))
             held = {name: same.get(name, []) + held.get(name, []) for name in {*same, *held}}
             text = '%d results are left out, because the map has no such name: %s\n' % (
                 len(names), '; '.join(sorted(set(names)))) if names else ''
