@@ -185,16 +185,21 @@ sums = dict(reversed(line.split('  ', 1)) for line in (root / 'assets/SHA256SUMS
 commit = subprocess.check_output(['git', 'rev-parse', tag + '^{commit}'], text=True).strip()
 (root / 'acceptance.json').write_text(json.dumps({
     'tag': tag, 'gitCommit': commit, 'status': 'pending', 'assetSha256': sums,
-    'evidence': 'records/YYYY-MM-DD-' + tag + '-acceptance/README.md', 'rows': []}, indent=2) + '\n')
+    'evidence': 'records/YYYY-MM-DD-' + tag + '-acceptance/README.md', 'counts': {}, 'rows': []}, indent=2) + '\n')
 PY
 ```
 
-Fill in `rows` with each distro, session, asset and result. Set `status` to
-`passed` only when every required row passed on these exact bytes. If any gate
-failed or is blocked, leave it `pending`, report to the user and stop. A failure
-means leaving the draft unpublished, fixing on `nightly` and starting again from
-step 2; the next promotion is a new version. The failed tag stays unreleased, and
-the release notes and CHANGELOG skip it.
+Fill in `rows` with one row per check: a unique `id`, the matrix line as `requirement`,
+the `profile` and `desktop` (distro, session and asset) as named in
+`tools/lab/surface_map/release/checks.json`, and a `status` of `passed`, `failed` or
+`not run or not finished`. Give a failed row the full GitHub URL of its `issue`. Put the
+number of rows with each status in `counts`.
+
+Set the receipt's own `status` to `passed` only when every required row passed on these
+exact bytes. If any gate failed or is blocked, leave it `pending`, report to the user and
+stop. A failure means leaving the draft unpublished, fixing on `nightly` and starting again
+from step 2; the next promotion is a new version. The failed tag stays unreleased, and the
+release notes and CHANGELOG skip it.
 
 ## 5. Publish stable
 
@@ -216,6 +221,24 @@ Latest. Confirm it:
 ```sh
 gh api repos/putgd/put.gd-desktop/releases/latest --jq .tag_name
 ```
+
+Once the release is public, put its acceptance results on [map.put.gd](https://map.put.gd):
+
+```sh
+python3 tools/lab/surface_map/release_checks.py "work/releases/$tag/acceptance.json"
+```
+
+It writes `tools/lab/surface_map/coverage/YYYY-MM-DD-$tag.json`. Before landing it, correct
+two files in `tools/lab/surface_map/release/`, then run the command again:
+
+- `checks.json`: add any check title or desktop the command says is missing.
+- `$tag.json`: record what this release's tests really did. Under `failures`, name the
+  controls each issue broke. Under `exercised`, list checks that used other controls than
+  `checks.json` assumes, such as the command line instead of a button; the command can't
+  notice these, and would mark an untested control as passed. Under `builds`, list checks
+  that ran on another build. `v26.1221.9027.json` shows the format.
+
+Land the files through a pull request into `nightly`. The next nightly updates the page.
 
 ## 6. Sign the stable repositories
 
