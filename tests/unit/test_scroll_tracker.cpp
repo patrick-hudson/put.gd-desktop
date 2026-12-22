@@ -5115,6 +5115,19 @@ void testPointerAndRedraw() {
     check("sample crossed return", !rest.taken(9, 261, 166, 4));
   }
   {
+    // #2826: the new watch surface says where the pointer is, and the report
+    // comes after the run's first motion with the place it had before.
+    putgd::record::ScrollWatchTakeover watch;
+    check("place from before the first motion", !watch.taken(false, 959.941, 59.984, 4));
+    check("the same place again", !watch.taken(false, 959.941, 59.984, 4));
+    check("hand before the first rest", watch.taken(false, 966, 62, 4));
+    watch.begin();
+    check("slow hand begins", !watch.taken(false, 100, 100, 4) && !watch.taken(false, 103, 100, 4));
+    check("slow hand", watch.taken(false, 106, 100, 4));
+    watch.begin();
+    check("hand after the pointer has been at rest", watch.taken(true, 500, 500, 4));
+  }
+  {
     // #2635: two delayed Shell reports on Fedora 44, received after rest.
     putgd::record::ScrollPointerHistory history;
     history.sent(159143, 176, 783);

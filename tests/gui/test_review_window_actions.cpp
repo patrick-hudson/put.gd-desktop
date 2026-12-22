@@ -27,6 +27,7 @@
 #include <QShortcut>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QToolButton>
@@ -1330,6 +1331,83 @@ private slots:
         QCOMPARE(autoScroll->toolTip(), QStringLiteral("Scroll automatically. Move the mouse to pause."));
         QCOMPARE(bar.size(), size);
         QCOMPARE(hint->text(), ScrollBar::words(QStringLiteral("following"), QString(), QStringLiteral("Esc"))[1]);
+    }
+    // #2937: the way to the pause sign moves the mouse, which has paused
+    // auto-scroll before the click lands. The click does what the sign said.
+    void clickOnThePauseSignStaysOff() {
+        ScrollBar bar;
+        bar.setPicture(true);
+        bar.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&bar));
+        auto* button = bar.findChild<QPushButton*>(QStringLiteral("autoScroll"));
+        auto* second = bar.findChild<QTimer*>(QStringLiteral("pauseSign"));
+        QVERIFY(button);
+        const auto enter = [&] { QEnterEvent e(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5)); QApplication::sendEvent(button, &e); };
+        const auto leave = [&] { QEvent e(QEvent::Leave); QApplication::sendEvent(button, &e); };
+        const auto pause = [&](const QString& by, bool onButton = false) {
+            if (onButton) enter(); else leave();
+            bar.setAutoScroll(true);
+            bar.setState(QStringLiteral("autoScrolling"));
+            QVERIFY(button->isChecked());
+            bar.setAutoScroll(false);
+            bar.setPaused(by);
+        };
+        // The clock: a second after the pause.
+        const auto aSecondLater = [&] { if (second && second->isActive()) { second->stop(); QMetaObject::invokeMethod(second, "timeout"); } };
+        QSignalSpy asked(&bar, &ScrollBar::autoScrollRequested);
+        const auto click = [&] { asked.clear(); button->click(); return asked.size() == 1 && asked[0][0].toBool(); };
+        const QString pointer = QStringLiteral("pointer");
+        // On the button within the second: the sign stays, and so does what it does.
+        pause(pointer);
+        enter();
+        QVERIFY(button->isChecked());
+        QCOMPARE(click(), false);
+        QVERIFY(!button->isChecked());
+        QCOMPARE(click(), true);
+        // However long the pointer rests there first.
+        pause(pointer);
+        enter();
+        aSecondLater();
+        QCOMPARE(click(), false);
+        // On the button before the bar has heard of the pause.
+        pause(pointer, true);
+        aSecondLater();
+        QCOMPARE(click(), false);
+        pause(pointer, true);
+        leave();
+        QVERIFY(!button->isChecked());
+        // Left and come back: the button starts.
+        pause(pointer);
+        enter();
+        leave();
+        QVERIFY(!button->isChecked());
+        enter();
+        QCOMPARE(click(), true);
+        // Paused a while ago, or by something else than the mouse: as ever.
+        pause(pointer);
+        aSecondLater();
+        QVERIFY(!button->isChecked());
+        enter();
+        QCOMPARE(click(), true);
+        pause(QStringLiteral("no_movement"));
+        enter();
+        QCOMPARE(click(), true);
+        // Another reason after the mouse's, or the page lost and found again.
+        pause(pointer);
+        enter();
+        bar.setPaused(QStringLiteral("no_movement"));
+        QCOMPARE(click(), true);
+        pause(pointer);
+        enter();
+        bar.setState(QStringLiteral("lost"));
+        bar.setPaused(pointer);
+        QCOMPARE(click(), true);
+        // On again (scroll.auto): nothing is left of the pause.
+        pause(pointer);
+        enter();
+        bar.setAutoScroll(true);
+        bar.setAutoScroll(false);
+        QVERIFY(!button->isChecked());
     }
 };
 
