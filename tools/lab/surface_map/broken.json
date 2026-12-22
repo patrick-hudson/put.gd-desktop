@@ -3,24 +3,34 @@
   "agents.cli_diagnostics",
   "agents.cli_history",
   "agents.mcp_operations",
+  "destinations.autosave_validation",
   "destinations.conflict",
+  "destinations.drag_reorder",
   "destinations.service",
   "dialogs.failure_strip_portal",
   "dialogs.mcp_file_dialogs_fallback",
   "dialogs.mcp_file_dialogs_portal",
+  "events.config_changed",
+  "events.panel_theme_changed",
   "history.cancel_all",
   "history.edit_chooser_failure",
   "history.preview",
   "history_copy_delete.copy_and_delete",
   "history_copy_delete.retry_deletion",
+  "recording.controls_shown_again",
+  "review.annotate",
   "review.arm_covers",
   "review.cover_delete",
+  "review.cover_times",
   "review.cut_flow",
   "review.formats",
   "review.trim",
   "review.trim_reset",
   "review.undo_redo",
   "settings.advanced_debug_logging",
+  "settings.desktop_support",
+  "settings.reset_limits",
+  "settings.shortcut_refresh",
   "settings_effects.package_contents",
   "settings_effects.package_create",
   "settings_effects.package_save",
@@ -31,6 +41,7 @@
   "settings_folders.saved_package",
   "settings_pages.clear_logs",
   "settings_pages.history_kept_30_days",
+  "settings_updates.menu_available",
   "tray.cancel_uploads",
   "tray.keyboard_layout_change"
  ],
@@ -57,7 +68,6 @@
   "capture_routes.no_output",
   "capture_style.capture_style",
   "destinations.add_credentials",
-  "destinations.drag_reorder",
   "destinations.help_toggles",
   "destinations.remove",
   "destinations.rename",
@@ -71,6 +81,8 @@
   "dialogs.editor_save_copy_portal",
   "dialogs.history_save_as_fallback",
   "dialogs.history_save_as_portal",
+  "dialogs.output_folder_fallback",
+  "dialogs.output_folder_portal",
   "dialogs.review_save_copy_fallback",
   "editor.affected_text",
   "editor.blur",
@@ -134,6 +146,8 @@
   "history.close_window",
   "history.command_clipboard",
   "history.command_edit",
+  "history.compact_details",
+  "history.delete_remote",
   "history.edge_resize",
   "history.edit_again",
   "history.enter_details",
@@ -175,9 +189,9 @@
   "monitors.delay_region",
   "monitors.display_changed",
   "monitors.frozen_selector",
+  "monitors.live_selector",
   "monitors.tray_monitor",
   "monitors.window_monitor",
-  "recording.controls_shown_again",
   "recording.engine_appimage",
   "recording.mcp_recording",
   "recording.mcp_recording_review",
@@ -205,6 +219,7 @@
   "selectors.region_mode_screenshot_first",
   "selectors.selector_is_a_layer",
   "settings.about_close",
+  "settings.about_copy_details",
   "settings.about_details",
   "settings.about_key_esc",
   "settings.about_modeless",
@@ -216,7 +231,6 @@
   "settings.default_sharing",
   "settings.navigation",
   "settings.reload_confirmation",
-  "settings.reset_limits",
   "settings.shortcut_field",
   "settings_effects.advanced_history_retention",
   "settings_effects.archive_root",
@@ -241,11 +255,11 @@
   "settings_pages.sensitive_apply_all",
   "settings_pages.sensitive_check",
   "settings_pages.sensitive_kinds",
-  "settings_updates.menu_available",
   "settings_updates.update_commands",
   "shell_menus.capture_delay",
   "shell_menus.copy_region_text",
   "shell_menus.narrow_labels",
+  "shell_menus.recovery_banner",
   "shell_menus.scroll_entries",
   "text.failures",
   "text.keeps_newer_copy",
@@ -262,9 +276,12 @@
   "tray.save_diagnostics",
   "tray.scroll_noop",
   "tray.shortcut_clipboard",
+  "tray.shortcut_desktop",
   "tray.shortcut_edit",
   "tray.shortcut_region",
+  "tray.shortcut_window",
   "tray.tray_menu_capture_region_edit",
+  "tray.tray_menu_change_output",
   "tray.tray_menu_history",
   "tray.tray_menu_settings",
   "tray.tray_menu_upload_clipboard",
@@ -297,7 +314,11 @@
   "albums.one_private_item"
  ],
  "The picture was uploaded without its covers, and then with the check for private text turned off.": [
-  "albums.private_item"
+  "albums.private_item",
+  "albums.redact_and_upload"
+ ],
+ "The agent shared another title and another caption, and encryption was the other way round.": [
+  "albums.shared_by_an_agent"
  ],
  "The question got another answer: Redact instead of Upload anyway, and Upload anyway instead of Cancel.": [
   "albums.upload_or_cancel"
@@ -325,6 +346,9 @@
  "The storage server answered after all.": [
   "events.server_stall"
  ],
+ "The window was closed instead of crashing.": [
+  "events.ui_helper_crash"
+ ],
  "The server offered an older version.": [
   "events.update_found"
  ],
@@ -333,6 +357,9 @@
  ],
  "The storage server stopped answering.": [
   "hyprland.upload_files"
+ ],
+ "The check ran on a computer on the other side of the login.": [
+  "monitors.before_login"
  ],
  "The pages on the two monitors changed places.": [
   "monitors.capture_monitor"
@@ -346,6 +373,9 @@
  "Another region was captured in between.": [
   "monitors.repeat_region",
   "monitors.window_repeat"
+ ],
+ "The output of the recorder was set the other way round.": [
+  "recording.region_output"
  ],
  "Auto-scroll was left unpressed, the page went on by itself, and another page covered it.": [
   "scroll.auto_midway",
@@ -437,6 +467,9 @@
  "The press was left out.": [
   "selectors.recording_selection"
  ],
+ "The setting that saves only on this computer was left out.": [
+  "selectors.region_to_local"
+ ],
  "The settings file was made readable again, and each change was left out.": [
   "settings.mcp_configuration"
  ],
@@ -451,6 +484,9 @@
  ],
  "The server offered another version, and then had no file with the newest version.": [
   "settings_updates.theme_and_updates"
+ ],
+ "Another program asked the update server and told it more, and a test looked before the press.": [
+  "settings_updates.update_privacy"
  ],
  "Two pictures with different codes changed places, and each QR code was taken from another upload.": [
   "text.codes"
@@ -468,7 +504,8 @@
   "text.redact_runaway"
  ],
  "One digit on the page was changed after the test had noted the text.": [
-  "text.three_ways"
+  "text.three_ways",
+  "text.x11_hotkey"
  ],
  "Two pictures changed places, and a part of the large page was left empty.": [
   "text.unusual_pictures"

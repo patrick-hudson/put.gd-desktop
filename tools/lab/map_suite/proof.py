@@ -140,6 +140,8 @@ def by_hand(out, red, entries, recipe):
     if red and recipe.startswith('scroll.') and recipe not in SCROLLS_WITH_ONE_BREAK and not IN_TURN.match(row.get('reason') or ''):
         return None, []
     said, missed = row.get('reason' if red else 'proved') or '', []
+    # What a proves() block has noted has its words in its own file, and not always in the driver's receipt.
+    noted = {(p['name'], p['shown_by']) for p in read(out)['missed' if red else 'shown']}
     # "Expected: A", "Expected: 2 left out or broken in turn, each one missed: A; B", or "Expected: A; and: timeout: B" (Proofs.end)
     said = re.sub(r'^Expected: (\d+ [a-z ]+, each one missed: )?', '', said)
     joint = r'(^|; (?:and: (?:timeout: |(?!timeout: ))|(?!and: )))' if red else r'(^|; )'     # it belongs to no test, whatever the words
@@ -148,7 +150,7 @@ def by_hand(out, red, entries, recipe):
         # The words begin a sentence and end with a word. Short ones are a whole one, up to what was measured, or they would fit nearly
         # every test.
         parts = [dict(name=name, shown_by=words, **({'file': signed_file(out, row.get('frames', ()), entry['files'][words])[0]} if name != MARKER else {}))
-                 for name, words in signed if re.search(joint + re.escape(words) + (r'(?!\w)' if len(words) >= 15 else r'($|: |; | \()'), said)]
+                 for name, words in signed if (name, words) in noted or re.search(joint + re.escape(words) + (r'(?!\w)' if len(words) >= 15 else r'($|: |; | \()'), said)]
         if not red and len(parts) == len(signed):
             return entry, parts
         known = {(p['name'], p['shown_by']) for p in missed}        # the newest entry says which file

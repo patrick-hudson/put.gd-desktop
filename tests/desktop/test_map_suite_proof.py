@@ -373,6 +373,29 @@ class ByHandTests(unittest.TestCase):
                 (folder / 'agreed.json').write_text(json.dumps([dict(entry, **change)]))
                 self.assertEqual([p['sha256'] for p in self.out(folder)[0]['proof']], [sha(kept)], change)
 
+    def note(self, folder, **noted):
+        """What the pass and the failure each noted in a proves() block: words that the driver's receipt does not have."""
+        for name, (half, test) in noted.items():
+            proof._file(folder / name / 'recipes/review.trim').write_text(json.dumps(dict(shown=[], missed=[]) | {half: [dict(name=test, shown_by='the third is there')]}))
+
+    def test_words_that_the_check_noted_itself_can_be_signed(self):
+        with self.runs() as folder:
+            self.assertIsNotNone(self.agree(folder, tests=((ACTION, 'the third is there', 'saved'),)))
+            self.note(folder, **{'pass': ('shown', ACTION), 'red': ('missed', ACTION)})
+            self.assertIsNone(self.agree(folder, tests=((ACTION, 'the third is there', 'saved'),)))
+            self.assertEqual(self.out(folder)[0]['proof'], [dict(name=ACTION, shown_by='the third is there', sha256=DIGEST)])
+
+    def test_words_noted_by_the_other_half_or_for_another_test_cannot_be_signed(self):
+        good = {'pass': ('shown', ACTION), 'red': ('missed', ACTION)}
+        with self.runs() as folder:
+            self.note(folder, **good)
+            self.assertIsNone(self.agree(folder, tests=((ACTION, 'the third is there', 'saved'),)))
+            for change in {'pass': ('missed', ACTION)}, {'pass': ('shown', OTHER)}, {'red': ('shown', ACTION)}, {'red': ('missed', OTHER)}:
+                with self.subTest(change=change):
+                    self.note(folder, **(good | change))
+                    self.assertIsNotNone(self.agree(folder, tests=((ACTION, 'the third is there', 'saved'),)))
+                    self.assertEqual(self.out(folder), [], 'nor for the entry that is there already')
+
     def test_a_file_that_is_the_same_in_the_failure_proves_nothing(self):
         with self.runs() as folder:
             (folder / 'red/recipes/review.trim/saved.png').write_bytes(PICTURE)
