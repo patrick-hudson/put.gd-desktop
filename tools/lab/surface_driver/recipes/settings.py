@@ -257,7 +257,12 @@ checkbox('settings.update-toggle', 'checkForUpdates', 'preferences.updates.check
 checkbox('advanced.debug-logging', 'debugLogging', 'preferences.diagnostics.debugLogging', 3, False)
 
 
-@recipe('settings.update-toggle')
+def _settings_open_again(ctx):
+    ctx.view('ui.show', {'view': 'settings'})
+    ctx.wait(lambda: ctx.windows({'name': 'put.gd', 'role': 'frame'}), 'the window is open again')
+
+
+@recipe('settings.update-toggle', red=_settings_open_again)
 def version_count_off(ctx):
     """Someone who turns the version count off can still close put.gd. Real clicks for both."""
     opened(ctx, 0)
@@ -272,6 +277,7 @@ def version_count_off(ctx):
             break
         time.sleep(.2)
     ctx.frame('closed')
+    ctx.break_here()
     try:
         ctx.expect(closed(), 'the window closes after the anonymous version count was turned off', issue=2844)
         ctx.expect(value_is(persisted(ctx), 'preferences.updates.versionCount', False), 'the count is still off')
