@@ -2,7 +2,6 @@
 """The comparisons behind the text checks must notice what is wrong. No desktop, no put.gd."""
 import base64
 import contextlib
-import inspect
 import json
 import os
 from pathlib import Path
@@ -134,61 +133,17 @@ class Failures(unittest.TestCase):
             self.assertIsNone(text_target.listening(job)['pid'], 'its socket is still there and nobody listens')
 
 
-class Unseen(unittest.TestCase):
-    """While the account's name may be in an open editor, no picture of the screen is taken."""
-    def run_with(self, stop=None, answers=True):
-        edits, pictures, finalizers, late = ['done', 'open'], [], [], dict(answers=answers)
-        ctx, scope = mock.Mock(red=False, _frames_withheld=None), mock.Mock()
+class OwnName(unittest.TestCase):
+    def test_on_a_real_machine_it_stops_before_anything_is_opened(self):
+        ctx = mock.Mock(red=False, placement='native')
+        ctx.target.physical = True
 
-        def call(method, params=None):
-            if not late['answers']:
-                raise RecipeBlocked('the time is over')
-            if method == 'editor.cancel':
-                self.assertEqual(params, {'id': 'open'}, 'a finished edit cannot be cancelled')
-                edits.remove('open')
-            return {'operations': [dict(id=e, action='edit', state='editing' if e == 'open' else 'completed') for e in edits]
-                    + [dict(id='u', action='region', state='uploading')]}
-
-        def wait(predicate, what, **_):
-            if not predicate():
-                raise RecipeBlocked(what)
-        ctx.call.side_effect, ctx.wait.side_effect = call, wait
-        ctx.windows.side_effect = lambda _spec: ['window'] if 'open' in edits else []
-        ctx.frame.side_effect = lambda label, **_: None if ctx._frames_withheld else pictures.append((label, 'open' in edits))
-        scope.defer.side_effect = lambda _label, function, **_: finalizers.append(function)
-
-        def close():
-            late['answers'] = True      # the clean-up has time of its own
-            for function in finalizers:
-                function()
-            return []
-        scope.close.side_effect = close
-        with mock.patch.multiple(text, require_owned_session=mock.DEFAULT, keep_screen_reader=mock.DEFAULT, Scope=lambda _ctx: scope):
-            try:
-                with text.lane(ctx) as lane, text.editor_unseen(ctx, lane, 'a name'):
-                    ctx.frame('while it is open')
-                    if stop:
-                        raise stop
-            except type(stop) if stop else ():
-                pass
-        ctx.frame('after')
-        return pictures
-
-    def test_the_editor_is_closed_before_the_failure_is_pictured(self):
-        self.assertEqual(self.run_with(RecipeBlocked('stopped')), [('failed-before-cleanup', False), ('after', False)])
-
-    def test_there_is_no_picture_until_the_clean_up_has_closed_it(self):
-        self.assertEqual(self.run_with(KeyboardInterrupt(), answers=False), [('after', False)])
-
-    def test_after_a_run_without_a_failure_pictures_are_taken_again(self):
-        self.assertEqual(self.run_with(), [('after', False)])
-
-    def test_the_check_of_the_own_name_is_the_one_that_uses_it(self):
-        source = inspect.getsource(text.redact_own)
-        held = source.index('editor_unseen(')
-        self.assertLess(held, source.index('redacted(ctx'))
-        self.assertLess(held, source.index("'suggestions'"))
-        self.assertGreater(source.index('evidence_frame('), source.index('bundle ='))
+        def blocked(reason, **_):
+            raise RecipeBlocked(reason)
+        ctx.blocked.side_effect = blocked
+        with mock.patch.multiple(text, lane=mock.DEFAULT, on_target=mock.DEFAULT) as used, self.assertRaisesRegex(RecipeBlocked, 'only runs in a virtual machine'):
+            text.redact_own(ctx)
+        self.assertEqual([m.called for m in (used['lane'], used['on_target'], ctx.shell, ctx.call, ctx.fixture, ctx.frame)], [False] * 6)
 
 
 class Accuracy(unittest.TestCase):

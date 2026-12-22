@@ -22,7 +22,7 @@ from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import text_truth as truth
-from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
+from tools.lab.surface_driver.fixtures.base import on_physical_desktop, Scope, require_owned_session
 from tools.lab.surface_driver.recipes import history, selectors, tray
 
 WORDS = ('QUARTZ', 'HARBOR', 'VIOLET', 'MESA', 'LANTERN', 'COPPER', 'MEADOW', 'TIMBER', 'ORCHARD', 'PEBBLE', 'SADDLE', 'WILLOW')
@@ -1163,27 +1163,6 @@ def words_below(row, names):
     return ' '.join(w['text'] for w in row.get('words') or [] if w['rect'][1] >= edge)
 
 
-@contextmanager
-def editor_unseen(ctx, scope, why):
-    """No picture of the screen in here, because of WHY. If an editor is still open at the end it is closed first; when that
-    doesn't work any more, the clean-up closes it with time of its own, and until then there is still no picture."""
-    def closed():
-        for edit in ctx.call('operation.recent')['operations']:
-            if edit['action'] == 'edit' and edit['state'] not in ('completed', 'failed', 'cancelled', 'partial'):
-                ctx.call('editor.cancel', {'id': edit['id']})
-        ctx.wait(lambda: not ctx.windows({'title': '^Edit '}), 'the editor to close')
-        ctx._frames_withheld = None
-    ctx._frames_withheld = why
-    scope.defer('the open editor', closed, priority=900)
-    try:
-        yield
-    finally:
-        try:
-            closed()
-        except Exception as error:
-            ctx.note('no picture before the clean-up: the editor may still be open (%s)' % type(error).__name__)
-
-
 def _shorter_list(ctx):
     """Red: one saved word is taken off the list, as a person would in Settings."""
     ctx.text.scope.patch({'preferences': {'quickRedactTerms': ctx.text.terms[1:]}})
@@ -1192,6 +1171,9 @@ def _shorter_list(ctx):
 @recipe(checks=('text.redact-own',), timeout=420, red=_shorter_list)
 def redact_own(ctx):
     """The account's name, two saved words and three saved patterns are covered; look-alikes stay readable."""
+    if on_physical_desktop(ctx):
+        # put.gd takes the name from the system's list of accounts, so no made-up one can be given to it.
+        ctx.blocked("the machine's own account name stands in the editor and in the kept pictures, so this check only runs in a virtual machine")
     terms = ['Zephyr Harbor', 'maplewort']
     patterns = [r'TICKET-[0-9]{4}', r'\bnode[0-9]+\.corp\.invalid\b', r'quick\sredact']
     with lane(ctx, quickRedactTerms=terms, quickRedactPatterns=patterns) as scope:
@@ -1199,39 +1181,38 @@ def redact_own(ctx):
         page = scope.root + '/own.png'
         places = scope.json(OWN_PAGE.replace('OUT', repr(page)))
         ctx.break_here()
-        with editor_unseen(ctx, scope, "the account's name may be on the screen"):
-            wrong, spaced = [], False
-            for engine in ENGINES:
-                use_engine(ctx, scope, engine)
-                saved_path = scope.root + '/own-' + engine + '.png'
-                item = dict(id='own', path=page, saved=saved_path, categories=KINDS + ['name', 'list'])
-                row, saved, original = redacted(ctx, scope, [item])['own']
-                say = lambda what: wrong.append(engine + ': ' + what)
-                if row.get('error'):
-                    say(row['error'])
-                    continue
-                keep_picture(ctx, engine + '-saved.png', without_name(saved, places['names']))
-                left = truth.visible(saved, original, places['cover'])
-                if left:
-                    say('still readable: ' + ', '.join('%s at %d,%d' % (i['kind'], *i['box'][:2]) for i in left))
-                    read = words_below(on_target(ctx, scope, 'recognize', items=[{'id': 'own', 'path': page, 'words': True}])['own'], places['names'])
-                    ctx.note(engine + ' read below the name: ' + read)
-                    spaced |= engine == 'paddle' and [i['kind'] for i in left] == ['pattern'] and 'corp. invalid' in read
-                untouched = truth.visible(saved, original, places['leave'])
-                if len(untouched) != len(places['leave']):
-                    say('%d look-alikes were covered' % (len(places['leave']) - len(untouched)))
-                if truth.blackened(saved, row['marks']) or truth.outside_changed(saved, original, row['marks']):
-                    say('the saved picture differs from its marks')
-                if row['skippedPatterns']:
-                    say('a saved pattern was skipped')
-                ctx.note('%s: %d places covered, %d look-alikes left alone' % (engine, len(places['cover']) - len(left), len(untouched)))
-            one_proof(ctx, wrong, 'text.redact-own', 'your name, words and patterns are gone from the saved picture and nothing else is',
-                      'compared/paddle-saved.png', issue=2941 if spaced and len(wrong) == 1 else known_gap(wrong))
-            # Suggestions stay the person's: a deleted one isn't added back, and removing them keeps a drawn mark.
-            steps = on_target(ctx, scope, 'suggestions', path=page, categories=KINDS + ['name', 'list'])
-            ctx.expect(steps['again'] == steps['first'] - 1, 'a suggestion deleted by hand is not added back')
-            ctx.expect(steps['undone'] == steps['first'], 'undoing the delete brings it back')
-            ctx.expect(steps['kept'] == ['drawn'], 'Remove suggestions keeps the mark drawn by hand')
+        wrong, spaced = [], False
+        for engine in ENGINES:
+            use_engine(ctx, scope, engine)
+            saved_path = scope.root + '/own-' + engine + '.png'
+            item = dict(id='own', path=page, saved=saved_path, categories=KINDS + ['name', 'list'])
+            row, saved, original = redacted(ctx, scope, [item])['own']
+            say = lambda what: wrong.append(engine + ': ' + what)
+            if row.get('error'):
+                say(row['error'])
+                continue
+            keep_picture(ctx, engine + '-saved.png', without_name(saved, places['names']))
+            left = truth.visible(saved, original, places['cover'])
+            if left:
+                say('still readable: ' + ', '.join('%s at %d,%d' % (i['kind'], *i['box'][:2]) for i in left))
+                read = words_below(on_target(ctx, scope, 'recognize', items=[{'id': 'own', 'path': page, 'words': True}])['own'], places['names'])
+                ctx.note(engine + ' read below the name: ' + read)
+                spaced |= engine == 'paddle' and [i['kind'] for i in left] == ['pattern'] and 'corp. invalid' in read
+            untouched = truth.visible(saved, original, places['leave'])
+            if len(untouched) != len(places['leave']):
+                say('%d look-alikes were covered' % (len(places['leave']) - len(untouched)))
+            if truth.blackened(saved, row['marks']) or truth.outside_changed(saved, original, row['marks']):
+                say('the saved picture differs from its marks')
+            if row['skippedPatterns']:
+                say('a saved pattern was skipped')
+            ctx.note('%s: %d places covered, %d look-alikes left alone' % (engine, len(places['cover']) - len(left), len(untouched)))
+        one_proof(ctx, wrong, 'text.redact-own', 'your name, words and patterns are gone from the saved picture and nothing else is',
+                  'compared/paddle-saved.png', issue=2941 if spaced and len(wrong) == 1 else known_gap(wrong))
+        # Suggestions stay the person's: a deleted one isn't added back, and removing them keeps a drawn mark.
+        steps = on_target(ctx, scope, 'suggestions', path=page, categories=KINDS + ['name', 'list'])
+        ctx.expect(steps['again'] == steps['first'] - 1, 'a suggestion deleted by hand is not added back')
+        ctx.expect(steps['undone'] == steps['first'], 'undoing the delete brings it back')
+        ctx.expect(steps['kept'] == ['drawn'], 'Remove suggestions keeps the mark drawn by hand')
         bundle = scope.root + '/diagnostics.zip'
         ctx.call('diagnostics.bundle', {'since': '1h', 'includeNames': False, 'output': bundle, 'upload': False})
         ctx.wait(lambda: ctx.shell('test -s ' + shlex.quote(bundle))['returncode'] == 0, 'the diagnostics package', timeout=30)
