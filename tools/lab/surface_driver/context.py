@@ -1352,7 +1352,7 @@ SD_CLIPBOARD
         return frame
 
     def expect(self, condition, what, issue=None):
-        super().expect(condition, what, issue)
+        super().expect(condition, what, issue=issue)
         self._prove(what)
 
     def break_here(self):
