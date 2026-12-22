@@ -2730,12 +2730,17 @@ void disclosure(QToolButton* button) {
     button->setFocusPolicy(Qt::StrongFocus);
     const auto sync = [button] {
         button->setIcon(chromeIcon(button->isChecked() ? QStringLiteral("chevron-down") : QStringLiteral("chevron-right")));
-        // Before 6.12 Qt doesn't tell a screen reader that a button was expanded, but it does tell it about this.
-        if (QLibraryInfo::version() < QVersionNumber(6, 12))
-            button->setAccessibleDescription(button->isChecked() ? putgd::strings::ui::ui::expanded() : putgd::strings::ui::ui::collapsed());
     };
     sync();
     QObject::connect(button, &QToolButton::toggled, button, sync);
+    // Before 6.12 Qt doesn't tell a screen reader that a button was expanded, but it does tell it about a new
+    // description. A button that has one of its own keeps it.
+    if (QLibraryInfo::version() < QVersionNumber(6, 12))
+        QObject::connect(button, &QToolButton::toggled, button, [button](bool open) {
+            const auto expanded = putgd::strings::ui::ui::expanded(), collapsed = putgd::strings::ui::ui::collapsed();
+            if (const auto said = button->accessibleDescription(); said.isEmpty() || said == expanded || said == collapsed)
+                button->setAccessibleDescription(open ? expanded : collapsed);
+        });
 }
 
 Segmented::Segmented(QWidget* parent) : QTabBar(parent) {

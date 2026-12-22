@@ -472,6 +472,9 @@ private slots:
     const auto state=spoken->state();QVERIFY(state.expandable&&!state.checkable&&!state.checked);QCOMPARE(bool(state.expanded),open);QCOMPARE(bool(state.collapsed),!open);
    }
   }
+  // A row with an explanation of its own keeps it when it opens.
+  auto* pattern=window.findChild<QToolButton*>("customFileNamePatternToggle");QVERIFY(pattern);const auto explanation=pattern->accessibleDescription();QVERIFY(!explanation.isEmpty());
+  pattern->toggle();QCOMPARE(pattern->accessibleDescription(),explanation);
  }
  // History retention's Forever choice is known by the state the choice leaves, never by the words in the field.
  void retentionForeverFollowsTheChoiceNotItsWords(){
