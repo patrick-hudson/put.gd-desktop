@@ -195,7 +195,7 @@ class ByHandTests(unittest.TestCase):
                     '%d left out or broken in turn, each one missed: ' % len(missed) if len(missed) > 1 else '') + '; '.join(missed)))):
                 out = folder / name / 'recipes' / 'review.trim'
                 out.mkdir(parents=True)
-                (out / 'saved.png').write_bytes(frame)
+                (out / 'saved.png').write_bytes(b'broken' if red else frame)
                 (out / 'receipt.json').write_text(json.dumps(dict(interactions=[dict(said, note=note if red else None, frames=[dict(label='saved', path='saved.png')])])))
                 own = change if red else {}
                 done = dict(recipe='review.trim', interactions=[ACTION, OTHER], checks=[*checks], code=own.get('code', CODE), source=own.get('source', SOURCE), evidence='review.trim',
@@ -321,6 +321,67 @@ class ByHandTests(unittest.TestCase):
                 said = self.agree(folder, tests=tests)
                 self.assertTrue(said is None if why is None else why in (said or '').replace('\n', ' '), said)
                 self.assertEqual(len(proven.agreed()), why is None, 'a refused entry is not written')
+
+    def pictures(self, folder, *paths, noted=None, frame='after'):
+        """Give the pass these pictures, all labelled FRAME, and the failure one of its own."""
+        for name, own in (('pass', True), ('red', False)):
+            out = folder / name / 'recipes/review.trim'
+            receipt = json.loads((out / 'receipt.json').read_text())
+            for path in paths:
+                (out / path).parent.mkdir(parents=True, exist_ok=True)
+                (out / path).write_bytes(path.encode() if own else b'broken')
+            receipt['interactions'][0]['frames'] += [dict(label=frame, path=path) for path in paths]
+            (out / 'receipt.json').write_text(json.dumps(receipt))
+            if noted:
+                proof._file(out).write_text(json.dumps(dict(shown=[], missed=[]) | {'shown' if own else 'missed': [dict(name=ACTION, shown_by='the first is there', file=noted)]}))
+
+    def test_a_label_of_several_different_pictures_is_refused_and_a_path_is_not(self):
+        sha = lambda text: hashlib.sha256(text.encode()).hexdigest()
+        with self.runs() as folder:
+            self.pictures(folder, 'frames/02-after.png', 'frames/03-after.png')
+            said = ' '.join(self.agree(folder, tests=((ACTION, 'the first is there', 'after'),)).split())
+            self.assertIn("the label 'after' has several different pictures, so name the path of the right one: frames/02-after.png, frames/03-after.png", said)
+            self.assertEqual(proven.agreed(), [])
+            self.assertIsNone(self.agree(folder, tests=((ACTION, 'the first is there', 'frames/02-after.png'),)))
+            self.assertEqual(self.out(folder)[0]['proof'][0]['sha256'], sha('frames/02-after.png'))
+            (folder / 'agreed.json').write_text(json.dumps([dict(entry, files={'the first is there': 'after'}) for entry in proven.agreed()]))
+            self.assertEqual(self.out(folder), [], 'nor does an entry from before count')
+            for name in 'pass', 'red':
+                (folder / name / 'recipes/review.trim/frames/02-after.png').write_bytes((folder / name / 'recipes/review.trim/frames/03-after.png').read_bytes())
+            self.assertEqual(len(self.out(folder)), 1, 'one picture kept twice says one thing')
+
+    def test_no_path_leads_out_of_the_folder_of_the_check(self):
+        with self.runs() as folder:
+            for path in '../review.trim/saved.png', '../../run.json', str(folder / 'pass/run.json'), 'frames/../saved.png':
+                self.assertIn('leads out of the folder', ' '.join(self.agree(folder, tests=((ACTION, 'the first is there', path),)).split()))
+            for name in 'pass', 'red':
+                beside = folder / name / 'recipes/review.trim-compared'
+                beside.mkdir()
+                (beside / '00.png').write_bytes(name.encode())
+            self.assertIsNone(self.agree(folder, tests=((ACTION, 'the first is there', 'compared/00.png'),)))
+            passed, failure = [row for name in ('pass', 'red') for row in results.rows(folder / name)]
+            self.assertEqual([r['proof'][0]['sha256'] for r in (passed, failure)], [hashlib.sha256(name).hexdigest() for name in (b'pass', b'red')], 'each its own')
+
+    def test_the_file_that_was_opened_comes_before_the_one_the_check_noted(self):
+        sha = lambda text: hashlib.sha256(text.encode()).hexdigest()
+        with self.runs() as folder:
+            self.pictures(folder, 'one.png', 'two.png', noted='one.png')
+            self.assertIsNone(self.agree(folder, tests=((ACTION, 'the first is there', 'two.png'),)))
+            self.assertEqual([p['sha256'] for p in self.out(folder)[0]['proof']], [sha('two.png')])
+            entry, = proven.agreed()
+            for change, kept in ((dict(run='another'), 'one.png'), (dict(files={'the first is there': 'gone.png'}), 'one.png'), (dict(files={'the first is there': '../two.png'}), 'one.png')):
+                (folder / 'agreed.json').write_text(json.dumps([dict(entry, **change)]))
+                self.assertEqual([p['sha256'] for p in self.out(folder)[0]['proof']], [sha(kept)], change)
+
+    def test_a_file_that_is_the_same_in_the_failure_proves_nothing(self):
+        with self.runs() as folder:
+            (folder / 'red/recipes/review.trim/saved.png').write_bytes(PICTURE)
+            self.assertIn('the same in its failure on purpose', ' '.join(self.agree(folder).split()))
+            self.assertIsNone(self.agree(folder, tests=((ACTION, 'the first is there', 'receipt.json'),)))
+            passed, failure = [row for name in ('pass', 'red') for row in results.rows(folder / name)]
+            older = dict(failure, proof=[dict(p, sha256=passed['proof'][0]['sha256']) for p in failure['proof']])
+            self.assertEqual(len(proven.sift([passed, older, failure])[0]), 3, 'one of the failures left another file')
+            self.assertEqual(proven.sift([passed, older])[0], [])
 
     def test_every_miss_of_a_check_that_tells_them_at_its_end_counts_and_nothing_else(self):
         for joint in '; and: ', '; and: timeout: ':
@@ -620,7 +681,7 @@ class GateTests(unittest.TestCase):
         row, *_ = self.page(run(), LOOK, facts=[later])
         self.assertEqual((row['was'], row['newerFailure']), ('passed', dict(at=later['at'], build=later['build'])))
         self.assertEqual(self.newest(facts=[later], agreements=(LOOK, ours)), ('passed', BUILD, None), 'it was ours: the pass is back')
-        for change in (dict(at='2026-12-23T04:00:01Z'), dict(build='v26.1223.2-nightly'), dict(desktop='mint-cinnamon-x11'), dict(recipe='review.play')):
+        for change in (dict(at='2026-12-23T04:00:01Z'), dict(at='2026-12-23T03:59:59Z'), dict(build='v26.1223.2-nightly'), dict(desktop='mint-cinnamon-x11'), dict(recipe='review.play')):
             entry = dict(ours, **change) if 'at' not in change else ours
             self.assertEqual(self.newest(facts=[dict(later, **change) if 'at' in change else later], agreements=(LOOK, entry))[0], 'no-proof', change)
         for change in (dict(recipe='review.play'), dict(desktop='mint-cinnamon-x11'), dict(package='deb'), dict(scale=125), dict(placement='guest'),
@@ -661,6 +722,20 @@ class GateTests(unittest.TestCase):
         both = [dict(both[0], proof=both[0]['proof'] + more[:1]), dict(both[1], proof=both[1]['proof'] + more[1:]), both[2]]
         self.assertEqual(shown(*both, build=BUILD), [red, ('passed', [OTHER])], 'the fault is not about the other action')
         self.assertEqual([r['result'] for r in self.page([failed], LOOK)], ['no-proof'], 'no fault of put.gd after all')
+
+    def test_a_fault_of_an_action_that_its_check_no_longer_shows_ends_with_the_next_pass_of_that_check(self):
+        failed = {k: v for k, v in run()[0].items() if k != 'proof'} | dict(result='failed', issue=7, build='v26.1222.9000-nightly', interactions=[ACTION, OTHER])
+
+        def shown(*rows, claimed=(ACTION,), **change):
+            return sorted((r['result'], r['interactions']) for r in self.page([dict(failed, **change), *rows], LOOK, FAULT, claims={'review.trim': set(claimed)})
+                          if not r.get('red'))
+        green = ('passed', [ACTION])
+        self.assertEqual(shown(*run()), [green])
+        self.assertEqual(shown(*run(), claimed=(ACTION, OTHER)), [('failed', [OTHER]), green], 'a run of it may still prove that one')
+        self.assertEqual(shown(), [('failed', [ACTION, OTHER])], 'no pass, no end')
+        self.assertEqual(shown(*run(), build=BUILD), [('failed', [ACTION, OTHER])], 'nor on the same build')
+        self.assertEqual(shown(*run(), desktop='mint-cinnamon-x11'), [('failed', [ACTION, OTHER]), green], 'nor in another place')
+        self.assertEqual(shown(*run(), recipe='review.play'), [('failed', [ACTION, OTHER]), green], 'nor by another check')
 
     def test_a_check_that_was_wrong_loses_its_passes_and_its_second_look(self):
         wrong = dict(check='review.trim', before='2026-12-22T06:00:00Z', commit='c' * 40, reason='it read the old picture')
@@ -925,6 +1000,14 @@ class GateTests(unittest.TestCase):
             self.assertEqual(dt.datetime.strptime(entry['before'], automated.TIME).strftime(automated.TIME), entry['before'])
             self.assertFalse(automated.PRIVATE.search(entry['reason']), entry)
 
+    def test_the_page_can_say_how_each_check_was_made_to_fail(self):
+        said, claims = automated.read('broken.json'), automated.claims()
+        listed = [recipe for recipes in said.values() for recipe in recipes]
+        self.assertEqual(len(listed), len(set(listed)), 'one line for each')
+        self.assertEqual([recipe for recipe in listed if recipe not in claims], [])
+        for line in said:
+            self.assertTrue(line.endswith('.') and line.isprintable() and not automated.PRIVATE.search(line), line)
+
     def test_the_page_does_not_get_the_proof(self):
         for row in automated.load([], automated.read('model.json'), run()):
             self.assertFalse({'proof', 'run', 'source'} & set(row))
@@ -960,10 +1043,12 @@ class GateTests(unittest.TestCase):
                 for private, kind in (('k72', 'k72'), ('192.168.1.2', '192.168.1.2'), (old, 'a signed S3 link of the older kind')):
                     for entry in (dict(LOOK, tried='nothing found:' + gap + private), dict(LOOK, tests={'x' + gap + private: ['it is there']}), dict(LOOK, tests={ACTION: ['x' + gap + private]})):
                         self.assertEqual(automated.private_text(entry), [kind])
+            # Two strings that say nothing make no link together.
+            self.assertEqual(automated.private_text(dict(LOOK, tests={ACTION: ['it opens proton.me/urls/ABC', '#2857 is repaired']})), [])
             self.assertEqual(proven.agreed(), [LOOK])
             for _ in range(2):      # the second time replaces the first
                 proven.main([*words, 'nothing found: a frozen screen'])
-            self.assertEqual([a['tests'] for a in proven.agreed()], [{ACTION: [WORDS]}, {ACTION: ['new words']}])
+            self.assertEqual([a['tests'] for a in proven.agreed()], [{ACTION: [WORDS]}, {ACTION: ['new words'], proof.MARKER: ['the picture is new']}], 'also what refused an older picture')
             self.assertEqual(proven.sift([*run(), *(dict(r, at='2026-12-22T05:00:00Z', build='v26.1223.1-nightly') for r in other)])[1], [], 'both passes stand')
 
     def test_the_check_command_narrows_a_partly_confirmed_failure_as_publishing_does(self):

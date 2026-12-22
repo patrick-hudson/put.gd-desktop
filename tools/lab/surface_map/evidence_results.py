@@ -240,9 +240,10 @@ def current(rows, facts=(), now=None):
     """These rows, as set_apart returns them, as they count today. FACTS: the failures that nobody had explained when they were
     published. A pass ends after DAYS. A failure on its build or a newer one outweighs it, whichever ran first: a fault of put.gd takes
     its actions, and with one that nobody has explained the pass isn't counted and has `newerFailure`. A fault stays, however
-    old it is, until a pass on a newer build that nothing outweighs proves the action. `olderCheck` only says that the file of the
+    old it is, until a pass on a newer build that nothing outweighs proves the action. Such a pass also ends it for an action that its
+    check no longer says it shows, because no run of it could ever prove that one again. `olderCheck` only says that the file of the
     check has changed since."""
-    agreements, required = proven.agreed(), proven.required()
+    agreements, required, claims = proven.agreed(), proven.required(), automated.claims()
     faults = [r for r in rows if proven.failed(r)]
     confirmed = [proven.fact(r) for r in faults]
     open_ = [f for f in (*facts, *(proven.fact(r) for r in rows if r.get('was') == 'failed')) if f not in confirmed and proven.unexplained(f, agreements)]
@@ -260,6 +261,7 @@ def current(rows, facts=(), now=None):
             continue
         if proven.failed(row):
             again = {name for p in passes if against(row, [p]) for name in stands(p)}      # on its own build none stands
+            again |= {name for name in proven.names_of(row, required) if again and name not in claims.get(row.get('recipe'), {name})}
             row = only(row, lambda name: name not in again, required) if again else row
         elif row['result'] == 'passed' and against(row, faults):
             row = only(row, stands(row).__contains__, required)

@@ -227,7 +227,6 @@ dd code{font-size:15px}
 .saw{margin:0;padding-left:18px;font-size:15px;color:var(--sub)}
 .saw li{margin-bottom:4px}
 .saw li:first-letter{text-transform:uppercase}
-.unavailable{padding:16px;background:var(--raised);border-radius:6px;margin:24px 0;color:var(--sub)}
 figure{margin:22px 0 16px}
 figcaption{margin-top:8px;font-size:14px;color:var(--muted)}
 .picnav{gap:4px;font-size:14px;color:var(--sub);margin-bottom:8px}
