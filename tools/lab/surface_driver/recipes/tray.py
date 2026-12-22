@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import json
+import re
 import glob
 import shlex
 import time
@@ -1265,7 +1266,7 @@ PYLOG
     ctx.wait(lambda: _shell(ctx, script) == 'opened', 'accepted host open: ' + target)
 
 
-def _diagnostics(ctx, *, reveal=False, denied=False, resident=False):
+def _diagnostics(ctx, *, reveal=False, denied=False, resident=False, read=False):
     with _local(ctx, failure=True, notification_only=True) as root:
         folder = ctx._tray_folder = root + '/diagnostics'
         _shell(ctx, 'mkdir -m ' + ('500' if denied else '700') + ' -- ' + shlex.quote(folder))
@@ -1282,7 +1283,7 @@ def _diagnostics(ctx, *, reveal=False, denied=False, resident=False):
             ctx.break_here()
         _action(ctx, notice, 'save-diagnostics')
         result = _notice(ctx, 'Diagnostics not saved' if denied else 'Diagnostics saved')
-        if denied:
+        if denied or read:
             _drawn_notice(ctx, result)
         else:
             ctx.break_here()
@@ -1305,15 +1306,24 @@ def _diagnostics(ctx, *, reveal=False, denied=False, resident=False):
             name = _shell(ctx, "python3 - <<'PYZIP'\nimport zipfile\nfrom pathlib import Path\nfiles=list(Path(" +
                           repr(folder) + ").glob('*.zip'))\nassert len(files)==1\nwith zipfile.ZipFile(files[0]) as z: assert z.testzip() is None\nprint(files[0].name)\nPYZIP")
             ctx.expect(name.endswith('.zip'), 'one valid diagnostics package exists in the selected private folder')
+            if read:
+                body = ''.join(result['body'].split())
+                ctx.expect(name in body and re.search(r'[KM]B', body) and folder.rsplit('/', 1)[1] in body,
+                           'the banner names the file, its size and its folder')
         if resident:
             ctx.wait(lambda: next((n.get('closed') for n in ctx.notifications() if n.get('id') == notice['id']), None),
                      'used notification closed after the action')
         _frame(ctx, 'after')
 
 
-@recipe('notification.save-diagnostics', 'notification.diagnostics-saved', desktop_drawn=True, red=_package_gone)
+@recipe('notification.save-diagnostics', desktop_drawn=True, red=_package_gone)
 def save_diagnostics(ctx):
     _diagnostics(ctx)
+
+
+@recipe('notification.diagnostics-saved', desktop_drawn=True, red=_banners_gone)
+def diagnostics_saved(ctx):
+    _diagnostics(ctx, read=True)
 
 
 @recipe('notification.show-in-folder', desktop_drawn=True, red=_package_gone)
@@ -1453,7 +1463,24 @@ def shortcut_suffix(ctx):
             _dismiss_menu(ctx, depth=depth)
 
 
-@recipe('tray.icon-uploading', 'tray.menu-upload-status', desktop_drawn=True, red=_uploads_over)
+@recipe('tray.icon-uploading', desktop_drawn=True, timeout=240, red=_uploads_over)
+def uploading_icon(ctx):
+    """The icon differs from the idle one while a file uploads, and is the idle one again afterwards."""
+    _begin(ctx)
+    idle = _icon_signature(ctx)
+    upload = ctx.fixture('tray-offline')
+    ctx._tray_uploads = [upload.operation_id]
+    ctx.break_here()
+    ctx.shell('sleep 1')
+    state = _recent_state(ctx, upload.operation_id)
+    ctx.expect(_icon_signature(ctx) != idle and state not in TERMINAL, 'the icon is another one while the file uploads')
+    _frame(ctx, 'uploading')
+    ctx.call('operation.cancel', {'id': upload.operation_id})
+    ctx.wait(lambda: _icon_signature(ctx) == idle, 'the idle icon is back after the upload')
+    _frame(ctx, 'after')
+
+
+@recipe('tray.menu-upload-status', desktop_drawn=True, red=_uploads_over)
 def uploading(ctx):
     fixture = ctx.fixture('tray-offline')
     ctx.view('ui.show', {'view': 'history'})

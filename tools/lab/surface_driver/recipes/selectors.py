@@ -544,7 +544,7 @@ def _drawn_over(ctx):
     _call(ctx, "editor.apply", {"id": ctx._editing, "commands": [{"op": "add", "shape": {"kind": "redact", "rect": [50, 50, 300, 200]}}]})
 
 
-@recipe("region.to-editor", "region.outcome-line", needs=NEEDS, checks=("capture.all-then-edit",), red=_drawn_over)
+@recipe("region.to-editor", needs=NEEDS, checks=("capture.all-then-edit",), red=_drawn_over)
 def region_editor(ctx):
     with _local(ctx):
         _hold_still(ctx)
@@ -569,11 +569,76 @@ def region_editor(ctx):
             _call(ctx, "editor.cancel", {"id": oid})
 
 
+def _uploads_instead(ctx):
+    """Red run: the action's output changes behind the recipe's back."""
+    current = _call(ctx, "settings.get")
+    _call(ctx, "settings.patch", {"expectedRevision": current["metadata"]["acceptedRevision"],
+                                 "patch": {"actions": {"region": {"destination": "upload"}}}})
+
+
+@recipe("region.outcome-line", needs=NEEDS, destinations=("local",), red=_uploads_instead)
+def region_outcome(ctx):
+    """The selector says what a release will do: save here, upload, or open the editor."""
+    with _local(ctx):
+        service = ctx.fixture("loopback-s3")
+        for number, (route, says) in enumerate((("local", "Saves locally"), ("upload", "Uploads right away"), ("edit", "Opens the image editor"))):
+            if route != "edit":
+                current = _call(ctx, "settings.get")
+                _call(ctx, "settings.patch", {"expectedRevision": current["metadata"]["acceptedRevision"],
+                                             "patch": {"actions": {"region": {"destination": route, "profileId": service["profile_id"]}}}})
+            if not number:
+                ctx.break_here()
+            oid = _open_region(ctx, edit=route == "edit")
+            try:
+                ctx.expect(says in _description(ctx), "the selector says: " + says)
+                _frame(ctx, route, reference="46-region-entire-display")
+            finally:
+                _cancel_region(ctx, oid)
+
+
+def _hint_again(ctx):
+    """Red run: a new selector has a new hint, as if the old one had never faded."""
+    _cancel_region(ctx, ctx._selecting)
+    ctx._selecting = _open_region(ctx)
+
+
+@recipe("region.hint-pill", needs=NEEDS, red=_hint_again)
+def region_hint(ctx):
+    """The hint is there at first and gone two seconds later; a selection shows its size beside it."""
+    from PIL import ImageChops
+    with _local(ctx):
+        _hold_still(ctx)
+        ctx._selecting = _open_region(ctx)
+        try:
+            hinted = seen.screen(ctx)
+            _frame(ctx, "hint", reference="46-region-entire-display")
+            ctx.shell("sleep 2.2")
+            ctx.break_here()
+            later = seen.screen(ctx)
+            _frame(ctx, "faded")
+            # Nothing moves under the bar, so what changed there is the hint.
+            faded = ImageChops.difference(hinted, later).crop((0, 32, later.width, later.height)).getbbox()
+            ctx.note("changed after the hint's time: " + str(faded))
+            ctx.expect(faded is not None and faded[2] - faded[0] > 100 and faded[3] - faded[1] < 100, "the hint was drawn and faded")
+            x, y, w, h = map(int, _half(_screen(ctx)))
+            sizes = []
+            for key in ("Right", "Ctrl+Shift+Left"):
+                ctx.keys(key)
+                ctx.shell("sleep .3")
+                look = seen.screen(ctx)
+                # Above and below the selection's frame: the frame itself moves too.
+                sizes.append([look.crop((x, y - 48, x + w, y - 6)).tobytes(), look.crop((x, y + h + 6, x + w, y + h + 48)).tobytes()])
+                _frame(ctx, "size-" + str(len(sizes)), reference=REGION)
+            ctx.expect(sizes[0] != sizes[1], "the size beside the selection changes with it")
+        finally:
+            _cancel_region(ctx, ctx._selecting)
+
+
 def _pattern_stopped(ctx):
     _env(ctx)["command"]("freeze")
 
 
-@recipe("region.live-mode", "region.screenshot-first", "region.hint-pill", "region.backends", needs=NEEDS, red=_pattern_stopped)
+@recipe("region.live-mode", "region.screenshot-first", needs=NEEDS, red=_pattern_stopped)
 def region_modes(ctx):
     """Behind the selector the desktop goes on in live mode and stands still in screenshot-first mode."""
     for mode in ("live", "screenshot_first"):
@@ -581,8 +646,6 @@ def region_modes(ctx):
             _env(ctx)["command"]("resume")
             oid = _open_region(ctx)
             try:
-                ctx.note("source capabilities: " + str(_call(ctx, "capabilities").get("source")))
-                hinted = seen.screen(ctx)
                 _frame(ctx, mode + "-before", reference="46-region-entire-display")
                 ctx.shell("sleep 2.2")
                 x, y, w, h = map(int, _env(ctx)["rect"])
@@ -595,11 +658,6 @@ def region_modes(ctx):
                 ctx.note(mode + ": %.1f%% of the pattern stayed the same" % (same * 100))
                 ctx.expect(same < .9 if mode == "live" else same > .999,
                            "the desktop goes on behind the selector" if mode == "live" else "the picture stands still from the start")
-                if mode == "screenshot_first":
-                    # Nothing else moves here, so what changed since the selector opened is the hint that faded.
-                    from PIL import ImageChops
-                    faded = ImageChops.difference(hinted, seen.screen(ctx)).crop((0, 60, w * 2, seen.screen(ctx).height)).getbbox()
-                    ctx.expect(faded is not None and faded[2] - faded[0] > 100, "the hint pill was drawn and faded")
                 ctx.keys("Right")
                 _expect_rect(ctx, _half(_screen(ctx)))
                 _frame(ctx, mode + "-after", reference=REGION)

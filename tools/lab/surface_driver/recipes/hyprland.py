@@ -46,7 +46,7 @@ def _exact(ctx, path, origin, inside, what):
     ctx.expect(off == 0, 'every pixel is right: ' + what)
 
 
-@recipe('region.live-mode', 'region.screenshot-first', needs=NEEDS, timeout=300, checks=('hypr.pixel-exact',), red=selectors._spoiled)
+@recipe('region.drag', needs=NEEDS, timeout=300, checks=('hypr.pixel-exact',), red=selectors._spoiled)
 def pixel_exact(ctx):
     """A region in both modes, a window and the whole desktop have exactly the pixels the screen shows."""
     _hyprland(ctx)
@@ -78,6 +78,35 @@ def pixel_exact(ctx):
         ctx.frame('after')
 
 
+def _no_selector(ctx):
+    """Red run: the selector goes away behind the recipe's back."""
+    ctx.call('operation.cancel', {'id': ctx._selecting})
+    ctx.wait(lambda: selectors._op(ctx, ctx._selecting)['state'] == 'cancelled', 'the selector is cancelled')
+
+
+def _put_layers(ctx, pids):
+    """put.gd's own surfaces above all windows, as Hyprland lists them."""
+    screens = json.loads(ctx.shell('hyprctl layers -j')['stdout'])
+    return [s for screen in screens.values() for s in screen['levels'].get('3', []) if s['pid'] in pids]
+
+
+@recipe('region.backends', needs=NEEDS, red=_no_selector)
+def selector_is_a_layer(ctx):
+    """Here the selector is put.gd's own surface above every window, as large as the screen, and gone after Escape."""
+    _hyprland(ctx)
+    with selectors._local(ctx):
+        oid = ctx._selecting = selectors._open_region(ctx)
+        pids = {n['pid'] for n in ctx.accessible({'owned': True, 'name': 'Capture region'})}
+        ctx.break_here()
+        layers = _put_layers(ctx, pids)
+        ctx.expect(len(layers) == 1 and [layers[0]['w'], layers[0]['h']] == selectors._screen(ctx)[2:],
+                   'one surface of put.gd covers the whole screen')
+        ctx.frame('selector')
+        selectors._cancel_region(ctx, oid)
+        ctx.wait(lambda: not _put_layers(ctx, pids), 'the surface is gone after Escape')
+        ctx.frame('after')
+
+
 def _bind(ctx, chord):
     now = selectors._call(ctx, 'settings.get')
     before = now['document']['actions']['region'].get('shortcut')
@@ -98,6 +127,7 @@ def drag_after_hotkey(ctx):
             selectors._hold_still(ctx)
             x, y, w, h = map(int, selectors._half(selectors._screen(ctx)))
             known = {o['id'] for o in selectors._call(ctx, 'operation.recent')['operations']}
+            ctx.focus('trayFixture', raise_window=False)
             pressed = time.monotonic()
             ctx.keys(CHORD)
             ctx.focus('region', raise_window=False)
