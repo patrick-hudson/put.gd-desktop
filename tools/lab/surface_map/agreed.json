@@ -2442,8 +2442,8 @@
   "run": "20261222T154252Z-mint-cinnamon-x11-0e1b",
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T21:42:13Z",
-  "tried": "nothing found: a page that goes on after the mouse moved although put.gd says paused, and a capture that gets none of the rows the person scrolls to afterwards. The tests noticed both. Where the page stands is measured on the page; how tall the capture has become is put.gd's own answer. Neither looks at the saved picture, so this signature says nothing about that.",
-  "shows": "When the mouse moves, the page stands still, and the capture then grows with the person's own scrolling, by put.gd's own count. The saved picture isn't checked here.",
+  "tried": "nothing found: a page that goes on after the mouse moved although put.gd says paused, and a capture that gets none of the rows the person scrolls to afterwards. The tests noticed both. Where the page stands is measured on the page; how tall the capture has become is put.gd's own answer. The saved picture is checked too, by another test that isn't signed here.",
+  "shows": "When the mouse moves, the page stands still, and the capture then grows with the person's own scrolling, by put.gd's own count. The saved picture is checked too, but isn't signed here.",
   "pictures": false,
   "sha256": {
    "the page stands still after the mouse moved": "f7ef5211af1c8640ec98d29c461a66654cca43cc5361d12097dee56b6f072d35",
@@ -17226,22 +17226,6 @@
   }
  },
  {
-  "desktop": "aurora-kde-wayland",
-  "package": "appimage",
-  "placement": "physical",
-  "recipe": "review.cover_times",
-  "tests": {
-   "review.mask-in-out": [
-    "Shift+I sets that end of the cover at the playhead",
-    "Shift+O sets that end of the cover at the playhead",
-    "the exported clip has this edit"
-   ]
-  },
-  "by": "a second agent (Look B), 2026-12-22",
-  "at": "2026-12-22T19:22:46Z",
-  "tried": "nothing found: a key that doesn't move the start or the end of a cover to the playhead, and an exported clip that covers at other times. Shift+I and Shift+O were pressed at a quarter and at three quarters of the clip, and every picture of the exported clip was checked for the cover. In the failure each key was left out once, the times were taken away before the export, and an older recording was handed over; all were missed. The times in the window are put.gd's own answer; the kept pictures show them."
- },
- {
   "recipe": "history.compact_details",
   "desktop": "ubuntu-gnome-wayland",
   "package": "deb",
@@ -27562,9 +27546,9 @@
   },
   "run": "20261222T161352Z-aurora-kde-wayland-3e0d",
   "by": "Look D",
-  "at": "2026-12-22T21:59:34Z",
-  "tried": "nothing found: each time the setting was turned the other way, and both were missed. No picture shows whether the login is locked, so the receipt is kept. put.gd is started again by a command",
-  "shows": "With the setting on, the saved login works after a start and an upload goes through. With it off, the login stays locked. That an upload is refused then passed without a failure of its own.",
+  "at": "2026-12-22T23:24:19Z",
+  "tried": "nothing found: each time the setting was turned the other way, and both were missed, before any upload. Whether the login is unlocked is put.gd's own answer. No picture shows it, so the receipt is kept. put.gd is started again by a command",
+  "shows": "With the setting on, the saved login is unlocked after a start; with it off, it stays locked. That an upload goes through in the first case and is refused in the second passed too, but no failure was tried for either.",
   "pictures": false,
   "sha256": {
    "after the start the saved login is unlocked by itself": "b7c978e1663d96990ba0832a65783bb2e492f95df8d8e6a7e9266cf70926b6c5",
@@ -36091,8 +36075,8 @@
   "run": "20261222T205532Z-kubuntu-kde-wayland-8b54",
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T22:25:06Z",
-  "tried": "nothing found: a page that goes on after the mouse moved although put.gd says paused, and a capture that gets none of the rows the person scrolls to afterwards. The tests noticed both. Where the page stands is measured on the page; how tall the capture has become is put.gd's own answer. Neither looks at the saved picture, so this signature says nothing about that.",
-  "shows": "When the mouse moves, the page stands still, and the capture then grows with the person's own scrolling, by put.gd's own count. The saved picture isn't checked here.",
+  "tried": "nothing found: a page that goes on after the mouse moved although put.gd says paused, and a capture that gets none of the rows the person scrolls to afterwards. The tests noticed both. Where the page stands is measured on the page; how tall the capture has become is put.gd's own answer. The saved picture is checked too, by another test that isn't signed here.",
+  "shows": "When the mouse moves, the page stands still, and the capture then grows with the person's own scrolling, by put.gd's own count. The saved picture is checked too, but isn't signed here.",
   "pictures": false,
   "sha256": {
    "the capture follows the person from there": "5375434a8c39ad24355d744476761a0a3319bc3aea79c12110e6fb86271d4a9f",
@@ -37056,8 +37040,8 @@
   "run": "20261222T175903Z-nixos-hyprland-wayland-035a",
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T18:54:05Z",
-  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here.",
-  "shows": "The redaction drawn in the editor is black in the saved copy. The region, window and screen pictures, the blur, the picture on the server and the link on the clipboard are checked too, but no failure was tried for them.",
+  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here. Which capture lies under the redaction is not shown: no failure hands back an older one with the redaction on it. The rest of the copy is compared with the screen, but the screen stands still during the check, so an older capture of it would look the same.",
+  "shows": "The redaction drawn in the editor is black in the saved copy. Which capture lies under it isn't shown: the screen stands still, so an older one from this check would look the same. The other captures, the blur, the server's picture and the copied link are checked too, but no failure tried them.",
   "sha256": {
    "the redaction is black in the picture in the saved copy": "cd1277acb27439127425c36fdbf13e9e3c49d06301ecaa977399ae06fa0dde5a"
   },
@@ -37067,7 +37051,7 @@
     "2026-12-22T18:33:57Z"
    ]
   },
-  "new": "The copy is saved under a new name after the redaction is drawn. The failure run saves the picture as it was before the redaction, and it is refused."
+  "new": "Only the redaction is shown to be new: the copy is saved under a new name after it is drawn, and the failure run, which saves the picture without it, is refused. An older capture under the redaction is not ruled out."
  },
  {
   "recipe": "tray.capture_then_edit",
@@ -37089,8 +37073,8 @@
   "run": "20261222T192608Z-omarchy-hyprland-wayland-2bae",
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T20:35:22Z",
-  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here.",
-  "shows": "The redaction drawn in the editor is black in the saved copy. The region, window and screen pictures, the blur, the picture on the server and the link on the clipboard are checked too, but no failure was tried for them.",
+  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here. Which capture lies under the redaction is not shown: no failure hands back an older one with the redaction on it. The rest of the copy is compared with the screen, but the screen stands still during the check, so an older capture of it would look the same.",
+  "shows": "The redaction drawn in the editor is black in the saved copy. Which capture lies under it isn't shown: the screen stands still, so an older one from this check would look the same. The other captures, the blur, the server's picture and the copied link are checked too, but no failure tried them.",
   "sha256": {
    "the redaction is black in the picture in the saved copy": "806c8610df4f745c93c409f1b6968820e82e5d60a0885758d3aefb93f01be78b"
   },
@@ -37100,7 +37084,7 @@
     "2026-12-22T20:23:08Z"
    ]
   },
-  "new": "The copy is saved under a new name after the redaction is drawn. The failure run saves the picture as it was before the redaction, and it is refused."
+  "new": "Only the redaction is shown to be new: the copy is saved under a new name after it is drawn, and the failure run, which saves the picture without it, is refused. An older capture under the redaction is not ruled out."
  },
  {
   "recipe": "tray.capture_then_edit",
@@ -37122,8 +37106,8 @@
   "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
   "by": "Look C, a second agent, 2026-12-22",
   "at": "2026-12-22T22:15:09Z",
-  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here.",
-  "shows": "The redaction drawn in the editor is black in the saved copy. The region, window and screen pictures, the blur, the picture on the server and the link on the clipboard are checked too, but no failure was tried for them.",
+  "tried": "nothing found: an edit that loses its blur and its redaction before it is saved. The test noticed the missing redaction in the saved copy. The other pictures are compared with the screen too, but no failure tries them here. Which capture lies under the redaction is not shown: no failure hands back an older one with the redaction on it. The rest of the copy is compared with the screen, but the screen stands still during the check, so an older capture of it would look the same.",
+  "shows": "The redaction drawn in the editor is black in the saved copy. Which capture lies under it isn't shown: the screen stands still, so an older one from this check would look the same. The other captures, the blur, the server's picture and the copied link are checked too, but no failure tried them.",
   "sha256": {
    "the redaction is black in the picture in the saved copy": "bfe0e1fd63e370c378bbbdd3e4d3d239e765679e36d37f4cd8f33b9fa3681a24"
   },
@@ -37133,7 +37117,7 @@
     "2026-12-22T22:13:04Z"
    ]
   },
-  "new": "The copy is saved under a new name after the redaction is drawn. The failure run saves the picture as it was before the redaction, and it is refused."
+  "new": "Only the redaction is shown to be new: the copy is saved under a new name after it is drawn, and the failure run, which saves the picture without it, is refused. An older capture under the redaction is not ruled out."
  },
  {
   "recipe": "dialogs.mcp_file_dialogs_portal",
@@ -37271,9 +37255,9 @@
   },
   "run": "20261222T215502Z-mint-cinnamon-x11-23f7",
   "by": "Look D",
-  "at": "2026-12-22T22:56:51Z",
-  "tried": "nothing found: each time the setting was turned the other way, and both were missed. No picture shows whether the login is locked, so the receipt is kept. put.gd is started again by a command",
-  "shows": "With the setting on, the saved login works after a start and an upload goes through. With it off, the login stays locked. That an upload is refused then passed without a failure of its own.",
+  "at": "2026-12-22T23:24:18Z",
+  "tried": "nothing found: each time the setting was turned the other way, and both were missed, before any upload. Whether the login is unlocked is put.gd's own answer. No picture shows it, so the receipt is kept. put.gd is started again by a command",
+  "shows": "With the setting on, the saved login is unlocked after a start; with it off, it stays locked. That an upload goes through in the first case and is refused in the second passed too, but no failure was tried for either.",
   "pictures": false,
   "sha256": {
    "after the start the saved login is unlocked by itself": "cfc956da96716d708b12f98647294730d6a5f5de3b9914285c4e5afeb0f754e5",
@@ -37308,9 +37292,9 @@
   },
   "run": "20261222T210421Z-ubuntu-gnome-wayland-0c40",
   "by": "Look D",
-  "at": "2026-12-22T22:56:51Z",
-  "tried": "nothing found: each time the setting was turned the other way, and both were missed. No picture shows whether the login is locked, so the receipt is kept. put.gd is started again by a command",
-  "shows": "With the setting on, the saved login works after a start and an upload goes through. With it off, the login stays locked. That an upload is refused then passed without a failure of its own.",
+  "at": "2026-12-22T23:24:19Z",
+  "tried": "nothing found: each time the setting was turned the other way, and both were missed, before any upload. Whether the login is unlocked is put.gd's own answer. No picture shows it, so the receipt is kept. put.gd is started again by a command",
+  "shows": "With the setting on, the saved login is unlocked after a start; with it off, it stays locked. That an upload goes through in the first case and is refused in the second passed too, but no failure was tried for either.",
   "pictures": false,
   "sha256": {
    "after the start the saved login is unlocked by itself": "73bcf4e776536f79a974056f56721141884be728d88ac1ba21c9d9eb335587c0",
