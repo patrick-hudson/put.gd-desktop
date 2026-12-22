@@ -288,12 +288,26 @@ bool columnGap(const QList<QString>& words,const QList<RecognizedWord>& candidat
  }
  return false;
 }
+// #2964: how word i ends its line. In a mail list such a line reaches the right edge like wrapped text, but none of these
+// is the start of an address that goes on in the next row. A time (14:56, 2:56 p.m.) never is. A date, a weekday or a short
+// number in a column of its own (Dec 21, Mon, 12/21/26, 42) still is when the address wraps at a mark (jan / @example.com).
+enum class LineEnd {Text,Time,Date};
+LineEnd lineEnd(const QList<QString>& words,const QList<RecognizedWord>& candidates,int i) {
+ static const QRegularExpression time(QStringLiteral("^\\d{1,2}:\\d{2}(?::\\d{2})?(?:[ap]\\.?m\\.?)?$"),QRegularExpression::CaseInsensitiveOption),half(QStringLiteral("^[ap]\\.?m\\.?$"),QRegularExpression::CaseInsensitiveOption),
+  date(QStringLiteral("^(?:\\d{1,4}[,.]?|\\d{1,4}(?:[/.-]\\d{1,4}){1,2}|today|yesterday|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?[,.]?|(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[,.]?|january|february|march|april|august|september|october|november|december)$"),QRegularExpression::CaseInsensitiveOption);
+ const auto is=[&](const QRegularExpression& shape,int k){return shape.match(words.at(k)).hasMatch();};
+ const auto line=candidates.at(i).line;
+ if(is(time,i)||(is(half,i)&&i>0&&candidates.at(i-1).line==line&&is(time,i-1)))return LineEnd::Time;
+ for(int k=i;k>=0&&k>i-3&&candidates.at(k).line==line&&is(date,k);--k)if(columnGap(words,candidates,k))return LineEnd::Date;
+ return LineEnd::Text;
+}
 Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,bool wrapped,const QString& category,const QSet<int>& full,bool splits=true,const QList<QString>* columns=nullptr) {
  Joined joined;
  const auto local=category=="email"?localJoins(words,candidates):QList<bool>(words.size()+1,false);
  for(int i=0;i<words.size();++i){
   const bool boundary=i>0&&candidates.at(i).line!=candidates.at(i-1).line;
-  const bool evidence=boundary&&wrapEvidence(words.at(i-1),words.at(i),category,full.contains(candidates.at(i-1).line));
+  const auto end=boundary&&category=="email"?lineEnd(words,candidates,i-1):LineEnd::Text;
+  const bool evidence=boundary&&end!=LineEnd::Time&&wrapEvidence(words.at(i-1),words.at(i),category,full.contains(candidates.at(i-1).line)&&end!=LineEnd::Date);
   const bool wrap=wrapped&&evidence;
   // An IPv6 address read as two words split at a colon is one address.
   static const QRegularExpression fragment(QStringLiteral("^[0-9A-Fa-f:]+$")),ending(QStringLiteral("^[0-9A-Fa-f:]+[,;.)]?$"));
