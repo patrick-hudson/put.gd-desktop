@@ -621,7 +621,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
             rows.append(ReceiptRow(identity,environment['desktop'],environment['package'],functional,visual,
                 receipt_name,issue,'; '.join(context.notes) or None,environment['host'],environment['placement'],
                 environment.get('guest'),environment['destination'],bool(context.reviews),'; '.join(context.reviews) or None,
-                frames,recipe.name,environment['build'],stamp(),cause,result_sentence(failure,seen),
+                frames,recipe.name,environment['build'],stamp(),cause,result_sentence(failure,seen if cause=='outcome' else None),
                 proved if functional=='passed' and proved else None))
         write_receipts(out,environment,rows,campaign,coverage,evidence=context.evidence)
         print(json.dumps({'recipe':recipe.name,'functional':functional,'visual':visual,'review':bool(context.reviews)}),flush=True)
