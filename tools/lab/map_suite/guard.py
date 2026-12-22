@@ -303,7 +303,7 @@ def nightly_ended(host, now):
         shown = subprocess.run(['systemctl', '--user', 'show', NIGHTLY_UNIT, '--timestamp=unix', '-p', 'ActiveState,ExecMainExitTimestamp'],
                                capture_output=True, text=True, timeout=10).stdout
         ended = re.search(r'ExecMainExitTimestamp=@(\d+)', shown)
-        return 'ActiveState=inactive' in shown and bool(ended) and int(ended[1]) >= began.timestamp()
+        return bool(re.search('ActiveState=(inactive|failed)', shown)) and bool(ended) and int(ended[1]) >= began.timestamp()
     try:
         config = json.loads((Path.home() / '.config/putgd-nightly/config.json').read_text())
         wanted = {row['name'] for row in config['builders'][host]['rows']}

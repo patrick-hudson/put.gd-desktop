@@ -1,0 +1,709 @@
+#!/usr/bin/env python3
+"""One round of the map's checks: the newest published nightly, on every desktop that is free.
+
+  round.py run [--machines k72,aurora-amd] [--tag TAG] [--now]    start a round, or carry on with a broken one
+  round.py status                                                 the last round, and what is switched off
+  round.py pause [REASON]  |  round.py unpause                    a running round stops cleanly within a minute or so
+  round.py on MACHINE                                             use a machine again that was switched off
+  round.py publish [--from MACHINE] [--really]                    from a machine signed in to GitHub, by hand
+
+`run` is safe to start as often as you like: with nothing to do it says so and ends. It starts one worker
+per machine over SSH, in a clone of its own, and each worker runs suite.py in turns of a few minutes. After
+every turn the desktop is free for a minute and a half, and whoever takes it is waited for. guard.py decides
+whether a check may start.
+
+On a new nightly the checks that failed or could not run come first, then those that never ran, then the
+oldest. What does not fit in --hours is left for the next round, which starts with the next nightly or a day
+later. A machine that is off or stays busy is skipped, with the reason. After two such rounds in a row it is
+switched off until somebody runs `on`.
+
+Nothing starts from 11:45Z until the Tier 1 service on d69 has ended that day, nor while it runs at any
+other hour, and a running round makes way for it. A worker also stops when it no longer hears from here.
+The next `run` then carries on without repeating finished checks. Results are information only.
+"""
+import argparse
+from collections import Counter
+import contextlib
+import datetime as dt
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools.lab import desktop_lock, nightly_desktops as nightly  # noqa: E402
+from tools.lab.map_suite import guard  # noqa: E402
+
+MACHINES = {'m74': 'mint-cinnamon-x11', 'd69': 'debian-kde-wayland', 'k72': 'kubuntu-kde-wayland',
+            'f44': 'fedora-gnome-wayland', 'aurora-amd': 'aurora-kde-wayland', 'nixos66': 'nixos-hyprland-wayland'}
+THERE = 'work/map-suite/schedule'                # on a builder, from its home folder: everything a round makes
+REPOSITORY = 'https://github.com/putgd/put.gd-desktop'
+TIER1_HOST, TIER1_OWNER = 'd69', 'nightly-desktops'
+FREEZE, TIER1_STARTS = dt.time(11, 45), dt.time(12, 30)
+STOPPING = 420      # seconds before 11:45Z at which a round stops, so that the desktops are free by then
+LEAST = 600         # with less than this left before that, a round doesn't start
+BEAT, SILENCE = 30, 180
+TURN, GAP = 8, 90   # minutes of checks, then seconds in which the desktop is free
+IN_A_ROW = 5        # checks that can't run for one reason: the machine is at fault
+KEEP_DAYS = 14      # of evidence on a builder
+
+
+def say(text):
+    print(dt.datetime.now(dt.timezone.utc).strftime('%H:%M:%SZ ') + text, flush=True)
+
+
+def load(path, default):
+    try:
+        return json.loads(Path(path).read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return default
+
+
+# ------------------------------------------------------------------ on a builder
+
+def newest_rows(folders, desktop):
+    """Per recipe, its results on DESKTOP in these folders of results files, oldest first."""
+    found = {}
+    for folder in folders:
+        for path in Path(folder).glob('[0-9]*.json'):
+            for row in load(path, {}).get('checks', []):
+                if (row.get('desktop') == desktop and row.get('recipe') and row.get('package') == 'appimage'
+                        and not row.get('red') and row.get('scale', 100) == 100):
+                    found.setdefault(row['recipe'], []).append(row)
+    return {name: sorted(rows, key=lambda r: r['at']) for name, rows in found.items()}
+
+
+def wanted(names, rows, tag, since):
+    """What to run on TAG, in order: failed, could not run, never ran, then results older than SINCE. A check
+    that has a result on this build is left alone, whatever it was."""
+    ranked = []
+    for place, name in enumerate(names):
+        mine = rows.get(name, [])
+        if any(row['build'] == tag for row in mine):
+            continue
+        last = mine[-1] if mine else {'result': 'never', 'at': ''}
+        if last['result'] != 'passed' or last['at'] < since:
+            ranked.append((('failed', 'couldnt-run', 'never', 'passed').index(last['result']), last['at'], place, name))
+    return [(name, rank == 1) for rank, _, _, name in sorted(ranked)]
+
+
+SETTINGS = ('.config/kglobalshortcutsrc', '.config/kwinrc', '.config/kdeglobals', '.config/mimeapps.list',
+            '.config/hypr/*', '.config/autostart/*', '.config/systemd/user/*', '.local/share/applications/*',
+            '.local/share/dbus-1/services/*')
+OURS = ('.config/putgd', '.local/share/putgd')   # names, sizes and times only: never read
+
+
+def desktop_state(home=None):
+    """What a check could leave behind, as {thing: value}: what the desktop lock looks for, open programs,
+    and the desktop's settings."""
+    home = Path(home or Path.home())
+    items, _ = desktop_lock.collect_inventory(home)
+    state = {i['key']: i['detail'] for i in items}
+    for pattern in SETTINGS:
+        for path in home.glob(pattern):
+            if path.is_file():
+                state['file:%s' % path] = hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+    for folder in OURS:
+        for path in (home / folder).rglob('*'):
+            with contextlib.suppress(FileNotFoundError):
+                state['file:%s' % path] = '%d %d' % (path.lstat().st_size, path.lstat().st_mtime_ns)
+    if shutil.which('dconf'):
+        section = ''
+        for line in subprocess.run(['dconf', 'dump', '/'], capture_output=True, text=True, timeout=20).stdout.splitlines():
+            if line.startswith('['):
+                section = line.strip('[]')
+            elif '=' in line:
+                key, value = line.split('=', 1)
+                state['setting:%s/%s' % (section, key)] = hashlib.sha256(value.encode()).hexdigest()[:12]
+    programs = Counter()
+    for pid in guard.processes():
+        if any(word.startswith((b'WAYLAND_DISPLAY=', b'DISPLAY=')) for word in guard.read_proc(pid, 'environ')):
+            with contextlib.suppress(OSError):
+                programs[Path('/proc/%d/comm' % pid).read_text().strip()] += 1
+    return {**state, **{'program:' + name: str(count) for name, count in programs.items()}}
+
+
+def differences(before, after):
+    return (['new ' + k for k in sorted(set(after) - set(before))] + ['gone ' + k for k in sorted(set(before) - set(after))]
+            + ['changed ' + k for k in sorted(set(before) & set(after)) if before[k] != after[k]])
+
+
+def prune(base, keep):
+    """Delete this folder's own old builds and runs, by exact name: nobody else writes here."""
+    old = time.time() - KEEP_DAYS * 86400
+    builds = sorted((p for p in (base / 'builds').glob('v*') if p.name != keep), key=lambda p: p.stat().st_mtime)
+    for path in builds[:-1] + [p for p in (base / 'runs').glob('2*') if p.stat().st_mtime < old]:
+        if path.is_dir() and not path.is_symlink():
+            subprocess.run(['find', str(path), '-xdev', '-depth', '-delete'], check=True)
+
+
+class Worker:
+    """One machine's part of a round. It runs there, and stops when the round goes silent."""
+
+    def __init__(self, job, lines):
+        from tools.lab.map_suite import suite
+        self.suite, self.job, self.base = suite, job, suite.BASE
+        self.host, self.began, self.heard = guard.machine(), time.monotonic(), time.monotonic()
+        self.stopped = threading.Event()
+        self.why = self.stop_seconds = None
+        self.file = self.base / 'open.json'
+        kept = load(self.file, {})
+        self.kept = kept if kept.get('round') == job['round'] else dict(round=job['round'], run=None, seconds=0, turns=0, left_behind=[])
+        threading.Thread(target=self.listen, args=(lines,), daemon=True).start()
+        threading.Thread(target=self.watch, daemon=True).start()
+
+    def listen(self, lines):
+        for line in lines:
+            self.heard = time.monotonic()
+            if line.strip():
+                self.stop(line.strip())
+        self.stop('the round ended or the connection was lost')
+
+    def watch(self):
+        while not self.stopped.wait(5):
+            if time.monotonic() - self.heard > SILENCE:
+                self.stop('the round went silent')
+            if time.monotonic() - self.began > self.job['seconds']:
+                self.stop('the desktops must be free for Tier 1')
+
+    def stop(self, why):
+        if not self.stopped.is_set():
+            self.why = why
+            self.stopped.set()
+
+    def used(self):
+        return self.kept['seconds'] + time.monotonic() - self.began
+
+    def plan(self):
+        """The run of this round: the one that was broken off, or a new one."""
+        suite, job = self.suite, self.job
+        if self.kept['run']:
+            return suite.Run(self.kept['run'])
+        prune(self.base, job['tag'])
+        plan = suite.plan_run(argparse.Namespace(tag=job['tag'], desktop=MACHINES[self.host], package='appimage', recipes=job['recipes'],
+                                                 missing_since=None, red=False, parked=False))
+        by_name = {r['name']: r for r in plan['recipes'] if not suite.parked(r['name'], plan['desktop'], plan['mode'])}
+        rows = newest_rows([suite.COVERAGE, self.base / 'results'], plan['desktop'])
+        since = suite.utc(time.time() - job['days'] * 86400)
+        plan['recipes'] = [dict(by_name[name], again=again) for name, again in wanted(by_name, rows, job['tag'], since)]
+        run = suite.Run.create(plan)
+        self.kept['run'] = str(run.folder)
+        self.save()
+        return run
+
+    def save(self):
+        nightly.save(self.file, self.kept)
+
+    def blocked(self):
+        """Why no check may start here right now, or None."""
+        holder = guard.desktop_holder(self.host)
+        if holder == TIER1_OWNER:
+            self.stop('Tier 1 has the desktop')
+        if holder:
+            return 'the desktop is in use by %s' % holder
+        with guard.mutex():
+            seen = guard.look(self.base)
+        why = guard.refusal(seen, 1, 2, TURN * 60, False)
+        if why and why.startswith('the nightly desktop check'):
+            self.stop(why)
+        return why
+
+    def wait(self):
+        """Wait until the desktop is free and the machine has room; the reason if that takes too long."""
+        until = time.monotonic() + self.job['wait'] * 60
+        while (why := self.blocked()) and not self.stopped.is_set():
+            if time.monotonic() > until or self.used() > self.job['hours'] * 3600:
+                return why
+            self.stopped.wait(20)
+        return None
+
+    def turn(self, run):
+        """A few minutes of checks with the desktop's lock held; returns the runner's last words."""
+        minutes = min(TURN, max(1, self.job['hours'] * 60 - self.used() / 60))
+        before = desktop_state()
+        process = subprocess.Popen(
+            [sys.executable, str(ROOT / 'tools/lab/map_suite/suite.py'), 'run', '--resume', str(run.folder), '--minutes', str(minutes),
+             '--in-a-row', str(IN_A_ROW)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        last = ['it said nothing']
+        def show():
+            for line in process.stdout:
+                last[0] = line.strip() or last[0]
+                with contextlib.suppress(OSError):   # nobody listens any more
+                    print(line, end='', flush=True)
+        reader = threading.Thread(target=show, daemon=True)
+        reader.start()
+        while process.poll() is None:
+            if self.stopped.wait(.5):
+                asked = time.monotonic()
+                process.terminate()
+                try:
+                    process.wait(STOPPING)
+                except subprocess.TimeoutExpired:   # the guard's own watcher then clears up after it
+                    process.kill()
+                    process.wait()
+                self.stop_seconds = round(time.monotonic() - asked, 1)
+        reader.join(10)
+        self.kept['turns'] += 1
+        self.kept['left_behind'] += [d for d in differences(before, desktop_state()) if d not in self.kept['left_behind']]
+        return 'done' if process.returncode == 0 else last[0]
+
+    def go(self):
+        """(outcome, reason): finished, time, gave-up or skipped; or interrupted, which the next `run` carries on."""
+        run, idle = self.plan(), 0
+        while run.left():
+            if self.kept['turns'] and not self.stopped.is_set():
+                self.stopped.wait(GAP)
+            why = None if self.stopped.is_set() else self.wait()
+            if self.stopped.is_set():
+                return 'interrupted', self.why
+            if self.used() > self.job['hours'] * 3600:
+                return 'time', 'its %g hours are over' % self.job['hours']
+            if why:
+                return 'skipped', why
+            done = len(run.results)
+            last = self.turn(run)
+            run = self.suite.Run(run.folder)
+            if self.stopped.is_set():
+                return 'interrupted', self.why
+            if last.startswith('gave up'):
+                return 'gave-up', last
+            idle = 0 if len(run.results) > done else idle + 1
+            if idle == 3:
+                return 'skipped', last
+        return 'finished', None
+
+    def report(self, outcome, reason):
+        found, document = [], None
+        if self.kept['run']:
+            from tools.lab.map_suite import results
+            run = self.suite.Run(self.kept['run'])
+            found = run.results
+            if found:
+                output = self.base / 'collected' / (self.job['file'] % MACHINES[self.host])
+                output.parent.mkdir(exist_ok=True)
+                results.write([run.folder], output)
+                document = output.read_text(encoding='utf-8')
+        self.kept['seconds'] = round(self.used())
+        self.save()
+        return dict(outcome=outcome, reason=reason, document=document, seconds=self.kept['seconds'], turns=self.kept['turns'],
+                    left=len(run.left()) if self.kept['run'] else None, left_behind=self.kept['left_behind'], stop_seconds=self.stop_seconds,
+                    results=[{k: r.get(k) for k in ('recipe', 'result', 'reason', 'seconds')} for r in found])
+
+
+def work():
+    job = json.loads(sys.stdin.readline())
+    base = Path(os.environ.setdefault('PUTGD_MAP_SUITE_BASE', str(Path.home().resolve() / THERE)))
+    with (base / 'round.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            report = dict(outcome='interrupted', reason='another round is still using this machine')
+        else:
+            worker = Worker(job, sys.stdin)
+            signal.signal(signal.SIGTERM, lambda *_: worker.stop('told to stop'))
+            try:
+                outcome = worker.go()
+            except guard.CouldntRun as error:
+                outcome = 'skipped', str(error)
+            report = worker.report(*outcome)
+    print('@round ' + json.dumps(report), flush=True)
+    return 0
+
+
+# ------------------------------------------------------------------ the round
+
+class Round:
+    def __init__(self, args):
+        self.args, self.state = args, args.state
+        self.offset = args.at - dt.datetime.now(dt.timezone.utc) if args.at else dt.timedelta(0)
+        try:
+            self.here = guard.machine()
+        except guard.CouldntRun:
+            self.here = None
+        self.told = threading.Event()
+        self.blind = 0
+
+    def now(self):
+        return dt.datetime.now(dt.timezone.utc) + self.offset
+
+    # --- the other machines
+
+    def command(self, host, script):
+        if host == self.here:
+            return ['sh', '-c', script]
+        command = desktop_lock.ssh_command(host, self.args.ssh_key, self.args.known_hosts, (script,))
+        return command[:1] + ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4'] + command[1:]
+
+    def ask(self, host, script, timeout=600, **more):
+        return subprocess.run(self.command(host, script), check=True, capture_output=True, timeout=timeout, **more).stdout
+
+    def send(self, host, folders, target):
+        """Unpack these folders' files into one folder there, which is complete or not there at all."""
+        with tempfile.TemporaryFile() as archive:
+            with tarfile.open(fileobj=archive, mode='w') as stream:
+                for folder in folders:
+                    for path in sorted(Path(folder).rglob('*')):
+                        if path.is_file():
+                            stream.add(path, str(path.relative_to(folder)))
+            archive.seek(0)
+            self.ask(host, 'cd %s && mkdir -p %s.part && tar -xf - -C %s.part && mkdir -p %s && cp -r %s.part/. %s/ && '
+                     'find %s.part -depth -delete' % ((THERE,) + (shlex.quote(target),) * 6), stdin=archive)
+
+    # --- Tier 1
+
+    def tier1(self):
+        """Why nothing may run now, or None: from the state of the Tier 1 service on d69."""
+        now = self.now()
+        try:
+            shown = self.ask(TIER1_HOST, 'systemctl --user show %s --timestamp=unix -p LoadState,ActiveState,ExecMainExitTimestamp'
+                             % guard.NIGHTLY_UNIT, timeout=25, stdin=subprocess.DEVNULL).decode()
+            state = dict(line.split('=', 1) for line in shown.splitlines() if '=' in line)
+            if state['LoadState'] != 'loaded':
+                raise ValueError
+        except (subprocess.SubprocessError, OSError, ValueError, KeyError):
+            self.blind += 1
+            return "the Tier 1 service can't be seen"
+        self.blind = 0
+        if state['ActiveState'] not in ('inactive', 'failed'):
+            return 'Tier 1 is running'
+        ended = re.fullmatch(r'@(\d+)', state.get('ExecMainExitTimestamp', ''))
+        today = now.replace(hour=TIER1_STARTS.hour, minute=TIER1_STARTS.minute, second=0, microsecond=0)
+        if now.time() >= FREEZE and not (ended and int(ended[1]) >= today.timestamp()):
+            return 'the desktops are kept free from 11:45Z until Tier 1 has ended, and it has not yet today'
+        return None
+
+    def seconds_left(self):
+        """Until a round has to stop for the next Tier 1."""
+        now = self.now()
+        freeze = now.replace(hour=FREEZE.hour, minute=FREEZE.minute, second=0, microsecond=0)
+        if now >= freeze:
+            freeze += dt.timedelta(days=1)
+        return (freeze - now).total_seconds() - STOPPING
+
+    def must_stop(self):
+        if self.told.is_set():
+            return 'the round was told to stop'
+        if (self.state / 'paused').exists():
+            return 'the round was paused'
+        if self.seconds_left() <= 0:
+            return 'the desktops must be free for Tier 1'
+        why = self.tier1()
+        return None if self.blind and self.blind < 3 else why
+
+    # --- what to run
+
+    def catalog(self, tag):
+        """The build's UI catalog on this machine, or None: a build artifact that needs a GitHub sign-in."""
+        home = Path.home()
+        for found in (*home.glob('putgd-lab/nightly/%s-*/artifacts/catalog/manifest.json' % tag),
+                      home / 'work/map-suite/builds' / tag / 'catalog/manifest.json'):
+            if found.is_file() and load(found, {})['build']['dirty'] is False:
+                return found.parent
+        if self.here is None:
+            from tools.lab.map_suite import suite
+            return suite.fetch_catalog(tag)
+        return None
+
+    def newest(self):
+        """(tag, catalog) of the newest published nightly that can be tested here."""
+        url = 'https://api.github.com/repos/putgd/put.gd-desktop/releases?per_page=60'
+        with urllib.request.urlopen(url, timeout=60) as reply:
+            releases = [r for r in json.load(reply) if not r['draft'] and nightly.TAG.fullmatch(r['tag_name'])]
+        for release in sorted(releases, key=lambda r: r['published_at'], reverse=True):
+            if self.args.tag in (None, release['tag_name']) and (found := self.catalog(release['tag_name'])):
+                return release['tag_name'], found
+        raise SystemExit('no published nightly whose UI catalog is here')
+
+    def current(self, tag):
+        """The round to carry on with or to start, or None."""
+        kept = load(self.state / 'round.json', None)
+        if kept and not kept['closed'] and kept['tag'] != tag and all(kept['machines'].values()):
+            say('a newer nightly is out, so the broken round on %s ends here' % kept['tag'])
+            self.close(kept)
+            print(summary(kept))
+        elif kept and not kept['closed']:
+            say('carrying on with the round of %s on %s' % (kept['started'], kept['tag']))   # its results are still out there
+            return kept
+        elif kept and kept['tag'] == tag and not self.args.now:
+            age = self.now() - dt.datetime.fromisoformat(kept['started'])
+            if age < dt.timedelta(days=1):
+                return None
+        off = load(self.state / 'machines.json', {})
+        chosen = [m for m in self.args.machines if not off.get(m, {}).get('off')]
+        started = self.now()
+        # The driver is this checkout's own commit, as for Tier 1: every machine runs the same checks.
+        driver = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+        return dict(id=started.strftime('%Y%m%dT%H%M%SZ'), started=started.isoformat(timespec='seconds'), tag=tag, driver=driver,
+                    closed=False, machines={m: None for m in chosen})
+
+    def known_results(self):
+        """The results published so far, beside the ones of our own rounds."""
+        from tools.lab.surface_map import automated, evidence_results
+        folder = self.state / 'public'
+        try:
+            _, names = evidence_results.fetch(folder)
+        except (subprocess.SubprocessError, OSError) as error:
+            say('the published results could not be fetched (%s); older copies are used' % type(error).__name__)
+            return
+        for name in names:
+            try:
+                evidence_results.parse((folder / name).read_bytes())
+            except automated.ResultError:
+                (folder / name).unlink()
+
+    def prepare(self, host, round_, catalog):
+        repo, driver = THERE + '/repo', shlex.quote(round_['driver'])
+        self.ask(host, 'mkdir -p {0} && exec 9>>{0}/round.lock && flock -n 9 && {{ [ -d {1}/.git ] || git init -q {1}; }} && cd {1} && '
+                 '{{ [ "$(git rev-parse -q --verify HEAD)" = {2} ] || {{ git fetch -q --depth 1 --no-tags {3} {2} && '
+                 'git checkout -q --detach {2}; }}; }}'.format(THERE, repo, driver, REPOSITORY), stdin=subprocess.DEVNULL)
+        target = 'builds/%s/catalog' % round_['tag']
+        if self.ask(host, 'test -f %s/%s/manifest.json && echo yes || true' % (THERE, target), stdin=subprocess.DEVNULL).strip() != b'yes':
+            self.send(host, [catalog], target)
+        self.send(host, [self.state / 'public', self.state / 'results'], 'results')
+
+    def machine(self, host, round_, catalog, processes):
+        """One machine's part, from its preparation to its report. Whatever goes wrong here costs only this machine."""
+        report = None
+        try:
+            self.prepare(host, round_, catalog)
+            job = dict(round=round_['id'], tag=round_['tag'], days=self.args.days, hours=self.args.hours, wait=self.args.wait,
+                       recipes=self.args.recipes, seconds=max(0, self.seconds_left()), file=self.file(round_))
+            process = subprocess.Popen(self.command(host, 'cd %s/repo && exec python3 tools/lab/map_suite/round.py work' % THERE),
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            process.stdin.write(json.dumps(job) + '\n')
+            process.stdin.flush()
+            processes[host] = process
+            for line in process.stdout:
+                if line.startswith('@round '):
+                    report = json.loads(line[7:])
+                elif line.strip():
+                    say('%s: %s' % (host, line.rstrip()))
+            process.wait()
+            report = report or dict(outcome='skipped', reason='the connection was lost, or its worker broke (exit %d)' % process.returncode)
+        except subprocess.TimeoutExpired:
+            report = dict(outcome='skipped', reason='it did not answer in time')
+        except subprocess.CalledProcessError as error:
+            words = (error.stderr or b'').decode(errors='replace').strip().splitlines()
+            report = (dict(outcome='skipped', reason='it could not be reached or prepared: ' + words[-1]) if words else
+                      dict(outcome='interrupted', reason='another round is still using this machine'))
+        except Exception as error:
+            report = dict(outcome='skipped', reason='it could not be used: %s: %s' % (type(error).__name__, error))
+        if document := report.pop('document', None):
+            (self.state / 'results' / (self.file(round_) % MACHINES[host])).write_text(document, encoding='utf-8')
+        round_['machines'][host] = report
+        say('%s: %s%s' % (host, report['outcome'], ': ' + report['reason'] if report['reason'] else ''))
+
+    def file(self, round_):
+        return '%s-round-%s-%%s.json' % (round_['started'][:10], round_['id'][9:13])
+
+    def run(self):
+        if (self.state / 'paused').exists():
+            say('paused: ' + (self.state / 'paused').read_text().strip())
+            return 0
+        why = self.tier1()
+        if why or self.seconds_left() < LEAST:
+            say('nothing starts: ' + (why or 'the desktops must be free for Tier 1 soon'))
+            return 0
+        tag, catalog = self.newest()
+        round_ = self.current(tag)
+        if round_ is None:
+            say('nothing to do: %s had its round, and the next is a day after it or with the next nightly' % tag)
+            return 0
+        for name in ('results', 'public'):
+            (self.state / name).mkdir(exist_ok=True)
+        self.known_results()
+        nightly.save(self.state / 'round.json', round_)
+        left = [host for host, report in round_['machines'].items() if not report or report['outcome'] == 'interrupted']
+        say('%s on %s' % (round_['tag'], ', '.join(left) or 'no machine'))
+        processes = {}
+        threads = [threading.Thread(target=self.machine, args=(host, round_, catalog, processes)) for host in left]
+        for thread in threads:
+            thread.start()
+        stopping = None
+        while any(thread.is_alive() for thread in threads):
+            if not stopping and (stopping := self.must_stop()):
+                say('stopping: ' + stopping)
+            for process in list(processes.values()):
+                with contextlib.suppress(OSError, ValueError):
+                    process.stdin.write((stopping or '') + '\n')
+                    process.stdin.flush()
+            if stopping:
+                time.sleep(2)
+            else:
+                self.told.wait(BEAT)
+        nightly.save(self.state / 'round.json', round_)
+        if all(report['outcome'] != 'interrupted' for report in round_['machines'].values()):
+            self.close(round_)
+        print(summary(round_))
+        return 0
+
+    def close(self, round_):
+        """The round is over: switch off what couldn't run twice in a row, and keep the summary."""
+        machines = load(self.state / 'machines.json', {})
+        for host, report in round_['machines'].items():
+            if not report or report['outcome'] == 'interrupted':
+                continue
+            entry = machines.setdefault(host, {})
+            real = report['outcome'] == 'finished' or any(r['result'] != 'couldnt-run' for r in report.get('results', []))
+            entry['misses'] = 0 if real else entry.get('misses', 0) + 1
+            if entry['misses'] >= 2:
+                entry['off'] = report['reason']
+                report['switched_off'] = True
+        nightly.save(self.state / 'machines.json', machines)
+        round_['closed'] = True
+        nightly.save(self.state / 'round.json', round_)
+        (self.state / 'summaries').mkdir(exist_ok=True)
+        (self.state / 'summaries' / (round_['id'] + '.txt')).write_text(summary(round_), encoding='utf-8')
+
+
+def summary(round_):
+    lines = ['Map checks of %s, started %s: %s' % (round_['tag'], round_['started'][:16].replace('T', ' ') + 'Z',
+                                                   'finished' if round_['closed'] else 'not finished, the next run carries on')]
+    for host, report in round_['machines'].items():
+        lines.append('')
+        if not report:
+            lines.append('%s (%s): not started' % (MACHINES[host], host))
+            continue
+        rows = report.get('results', [])
+        count = Counter(r['result'] for r in rows)
+        lines.append('%s (%s): %d ran, %d passed, %d failed, %d couldn\'t run; %d min in %d turns; %s' % (
+            MACHINES[host], host, len(rows), count['passed'], count['failed'], count['couldnt-run'], report.get('seconds', 0) // 60,
+            report.get('turns', 0), {'finished': 'nothing left', 'time': 'time over', 'gave-up': 'gave up', 'skipped': 'could not go on',
+                                     'interrupted': 'stopped'}[report['outcome']]
+            + (', %d left' % report['left'] if report.get('left') else '') + (' (%s)' % report['reason'] if report['reason'] else '')))
+        for row in rows:
+            if row['result'] == 'failed':
+                lines.append('  failed: %s: %s' % (row['recipe'], row['reason']))
+        for reason, times in Counter(r['reason'] for r in rows if r['result'] == 'couldnt-run').most_common():
+            lines.append("  couldn't run, %d: %s" % (times, reason))
+        if report.get('stop_seconds') is not None:
+            lines.append('  stopped and freed the desktop in %s s' % report['stop_seconds'])
+        if rows:
+            lines += ['  desktop: ' + d for d in report['left_behind']] or ['  desktop: the same before and after every turn']
+        if report.get('switched_off'):
+            lines.append('  switched off: two rounds in a row could not run here. `round.py on %s` uses it again.' % host)
+    return '\n'.join(lines) + '\n'
+
+
+# ------------------------------------------------------------------ publishing
+
+def publish(round_, source, really):
+    """One record in put.gd-evidence for every results file that is new or grew since the last time."""
+    from tools.lab.surface_map import automated, evidence_results
+    state = round_.state
+    mark = 'cat > %s/state/published.json' % THERE
+    if source:
+        state = state / ('from-' + source)
+        state.mkdir(exist_ok=True)
+        data = round_.ask(source, 'cd %s/state && touch published.json && tar -cf - results published.json' % THERE, stdin=subprocess.DEVNULL)
+        with tempfile.TemporaryFile() as archive:
+            archive.write(data)
+            archive.seek(0)
+            with tarfile.open(fileobj=archive) as stream:
+                stream.extractall(state, filter='data')
+    kept = state / 'published.json'
+    done = json.loads(kept.read_text() or '{}') if kept.exists() else {}
+    files, model = {}, automated.read('model.json')
+    for path in sorted((state / 'results').glob('[0-9]*.json')):
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if done.get(path.name) == digest:
+            continue
+        try:
+            automated.load([path], model)
+        except automated.ResultError as error:
+            print('left out: %s' % error, file=sys.stderr)
+            continue
+        files[path] = digest
+    if not files:
+        print('nothing new to publish')
+        return 0
+    if code := evidence_results.publish(list(files), dry_run=not really):
+        return code
+    if not really:
+        print('dry run of %d files; --really publishes them and redraws the map once' % len(files))
+        return 0
+    done.update({path.name: digest for path, digest in files.items()})
+    nightly.save(kept, done)
+    if source:
+        round_.ask(source, mark, input=kept.read_bytes())
+    return 0
+
+
+def main(argv=None):
+    if (sys.argv[1:] if argv is None else argv) == ['work']:
+        return work()
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--state', type=Path, help='where rounds are kept; default: %s/state on a builder, work/map-round elsewhere' % THERE)
+    parser.add_argument('--ssh-key', type=Path, default=desktop_lock.IDENTITY)
+    parser.add_argument('--known-hosts', type=Path, default=desktop_lock.PINS, help='a folder with MACHINE/known_hosts')
+    actions = parser.add_subparsers(dest='action', required=True)
+    running = actions.add_parser('run')
+    running.add_argument('--machines', type=lambda text: text.split(','), default=list(MACHINES))
+    running.add_argument('--tag', help='this published nightly instead of the newest')
+    running.add_argument('--now', action='store_true', help='a new round although this nightly just had one')
+    running.add_argument('--hours', type=float, default=3, help='the most one round takes on a machine (default 3)')
+    running.add_argument('--days', type=float, default=7, help='how old a passed result may get (default 7)')
+    running.add_argument('--wait', type=float, default=30, help='minutes to wait for a busy machine (default 30)')
+    running.add_argument('--recipes', default='*', help='only these, as for suite.py')
+    running.add_argument('--at', type=dt.datetime.fromisoformat, metavar='TIME',
+                         help='pretend that it is TIME, such as 2026-12-22T11:50:00+00:00, to see what the schedule would do')
+    actions.add_parser('status')
+    actions.add_parser('pause').add_argument('reason', nargs='?', default='no reason given')
+    actions.add_parser('unpause')
+    actions.add_parser('on').add_argument('machine', choices=list(MACHINES))
+    publishing = actions.add_parser('publish')
+    publishing.add_argument('--from', dest='source', choices=list(MACHINES), help='fetch the results from the machine that runs the rounds')
+    publishing.add_argument('--really', action='store_true', help='publish; without it this is a dry run')
+    args = parser.parse_args(argv)
+    if unknown := set(getattr(args, 'machines', ())) - set(MACHINES):
+        parser.error('unknown machine: ' + ', '.join(sorted(unknown)))
+    args.at = getattr(args, 'at', None)
+    round_ = Round(args)
+    args.state = round_.state = args.state or (Path.home() / THERE / 'state' if round_.here else ROOT / 'work/map-round')
+    args.state.mkdir(parents=True, exist_ok=True)
+    if args.action == 'run':
+        with (args.state / 'lock').open('a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                say('a round is running already')
+                return 0
+            for number in (signal.SIGTERM, signal.SIGINT):
+                signal.signal(number, lambda *_: round_.told.set())
+            return round_.run()
+    if args.action == 'publish':
+        return publish(round_, args.source, args.really)
+    if args.action == 'pause':
+        (args.state / 'paused').write_text(args.reason + '\n', encoding='utf-8')
+    elif args.action == 'unpause':
+        (args.state / 'paused').unlink(missing_ok=True)
+    elif args.action == 'on':
+        machines = load(args.state / 'machines.json', {})
+        machines.pop(args.machine, None)
+        nightly.save(args.state / 'machines.json', machines)
+    kept = load(args.state / 'round.json', None)
+    print(summary(kept) if kept else 'no round yet')
+    for host, entry in load(args.state / 'machines.json', {}).items():
+        if entry.get('off'):
+            print('%s is switched off: %s' % (host, entry['off']))
+    if (args.state / 'paused').exists():
+        print('paused: ' + (args.state / 'paused').read_text().strip())
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
