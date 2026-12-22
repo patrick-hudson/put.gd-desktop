@@ -581,6 +581,21 @@ def test_what_the_test_reported_leaves_out_what_a_check_notes_for_its_own_sake(m
         assert shown('passed', **row) == wanted
 
 
+def test_an_opened_pass_says_how_its_check_was_made_to_fail(monkeypatch):
+    parts, key = next((e['recipes'], k) for k, e in automated.read('automation.json')['checks'].items() if len(e.get('recipes', ())) > 1)
+    read = automated.read
+    monkeypatch.setattr(automated, 'read', lambda name: {'The page was changed.': ['x.y', parts[0]], 'A press was left out.': [parts[1]]} if name == 'broken.json' else read(name))
+
+    def broke(result, **more):
+        data = surface_map.build_page_data(MODEL, [], None, '.', rows=[auto(result, interactions=[SCROLL], **more)])
+        run, = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+        return run.get('broke')
+    assert broke('passed', recipe='x.y') == ['The page was changed.']
+    assert broke('passed', recipe='x.z') == [], 'the page then says only that it failed'
+    assert broke('passed', key=key) == ['The page was changed.', 'A press was left out.'], 'each of its parts'
+    assert broke('failed', recipe='x.y') is None
+
+
 def test_no_page_shows_a_link_that_gives_access(tmp_path, monkeypatch, capsys):
     value = 'made' + 'up0' * 7     # put together here, so that no secret scan takes it for one
     signed, proton = 'https://s3.example/a.png?X-Amz-' + 'Signature=' + value, 'https://drive.proton.me/urls/' + value + '#' + value

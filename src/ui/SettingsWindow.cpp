@@ -131,6 +131,7 @@
 #include <QCoreApplication>
 #include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
+#include "putgd/strings/storage.h"
 
 namespace putgd {
 using Ui::Space;
@@ -1818,6 +1819,9 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
   connect(local,&QPushButton::clicked,this,&SettingsWindow::localCopiesRequested);
   buttons->addWidget(local);
   column->addWidget(choices,0,Qt::AlignHCenter);
+  // What the last removal left to say: the status line went away with the last destination.
+  auto* said=Ui::label({},"secondary",panel);said->setObjectName("destinationStartStatus");
+  said->setWordWrap(true);said->setAlignment(Qt::AlignCenter);said->hide();column->addWidget(said);
   surround->addWidget(panel,0,Qt::AlignCenter);
   destinationLayout->addWidget(page,1);
  }
@@ -3226,6 +3230,8 @@ QList<QStringList> fieldGroups(const QString& provider){QList<QStringList> group
  if(provider==dav::webdavId)groups.append(QStringList{"settings/address","settings/linkBase","settings/allowInsecureHttp"});
  return groups;}
 QStringList fieldGroup(const QString& path,const QString& provider){for(const auto& group:fieldGroups(provider))if(group.contains(path))return group;return {path};}
+// A destination's settings were refused, whatever its service: b2_settings_invalid, sftp_settings_invalid and so on (#3105).
+bool settingsInvalid(const QString& code){return code.endsWith(QLatin1String("settings_invalid"));}
 }
 QStringList SettingsWindow::profileOrder()const{QStringList ids;for(const auto& p:draft_["profiles"].toArray())ids.append(p.toObject()["id"].toString());return ids;}
 void SettingsWindow::applyProfileOrder(const QStringList& order){
@@ -3852,6 +3858,13 @@ void SettingsWindow::queueDestinationEdit(QWidget* control,const QString& edited
  if(op.profile["provider"]!=profile["provider"]){op.stripped.clear();op.probing.clear();}
  op.profile=profile;
  const auto group=fieldGroup(path,profile["provider"].toString());
+ // An edit that sends the whole destination is a new value for its own field too: an earlier refusal
+ // no longer holds that field back (#3105).
+ if(path!=edited){const auto own=fieldGroup(edited,profile["provider"].toString()).join('+');notSaved_.remove(id+"|"+own);op.stripped.removeAll(own);}
+ // A service that saves its settings together sends a new value for each of them, also for one refused
+ // by its name (#3105).
+ for(const auto& refused:notSaved_.keys())if(const auto held=refused.section('|',1);!edited.isEmpty()&&refused.startsWith(id+"|")&&held.startsWith(edited+"/")){
+  const auto fields=held.split('+');if(std::all_of(fields.cbegin(),fields.cend(),[&](const QString& field){return within(field,edited);})){notSaved_.remove(refused);op.stripped.removeAll(held);}}
  // A group this edit contains that can't be saved as typed keeps its accepted value: it is never
  // sent, it never blocks another destination, and it is named until it is fixed (#1701).
  bool blocked=false;
@@ -3872,14 +3885,15 @@ void SettingsWindow::queueDestinationEdit(QWidget* control,const QString& edited
  dirty();drainSaves();refreshDestinationList();
  if(updateProviderVisibility_)updateProviderVisibility_();
 }
-void SettingsWindow::queueWholeDestination(const QString& id,QWidget* control){
+// SAVED: the file had this destination when the draft was made, so one removed since stays removed.
+void SettingsWindow::queueWholeDestination(const QString& id,QWidget* control,bool saved){
  QJsonObject profile;const auto profiles=draft_["profiles"].toArray();
  for(int i=0;i<profiles.size();++i)if(profiles[i].toObject()["id"]==id)profile=i==profileIndex_?editedProfile():profiles[i].toObject();
  if(profile.isEmpty())return;
  const QString key="destination:"+id;
  // A removal of the same ID not sent yet is replaced by this; one in flight lands first, so this adds.
  saveQueue_.erase(std::remove_if(saveQueue_.begin(),saveQueue_.end(),[&](const SaveOperation& op){return op.kind==SaveOperation::Kind::Remove&&op.id==id;}),saveQueue_.end());
- SaveOperation op;op.kind=SaveOperation::Kind::Fields;op.key=key;op.id=id;op.adding=!acceptedHas(id)||removalInFlight(id);
+ SaveOperation op;op.kind=SaveOperation::Kind::Fields;op.key=key;op.id=id;op.adding=!saved&&(!acceptedHas(id)||removalInFlight(id));
  for(const auto& queuedOp:std::as_const(saveQueue_))if(queuedOp.key==key)op=queuedOp;
  op.profile=profile;op.values.clear();op.controls.clear();op.probing.clear();op.values[QString()]=profile;op.controls[QString()]=control;
  notSaved_.remove(id+"|*");
@@ -4346,6 +4360,9 @@ void SettingsWindow::queueDraftDifferences(const QJsonObject& base,bool withOrde
    const auto profile=value.toObject();const auto id=profile["id"].toString();drafted.append(id);
    if(!saved.contains(id)){queueWholeDestination(id,nullptr);for(auto& op:saveQueue_)if(op.key=="destination:"+id)op.adding=true;continue;}
    QStringList changed;leaves(profile,saved.value(id),QString(),changed);if(changed.isEmpty())continue;
+   // A switch to another service goes whole, as it does in the window it was made in: field by field, a
+   // refused bucket name would leave the old service's in the new one's settings (#3105).
+   if(changed.contains("/provider")){serviceSwitched_[id]=profile["provider"].toString();queueWholeDestination(id,nullptr,true);continue;}
    SaveOperation op;op.kind=SaveOperation::Kind::Fields;op.key="destination:"+id;op.id=id;
    for(const auto& queuedOp:std::as_const(saveQueue_))if(queuedOp.key==op.key)op=queuedOp;
    SaveOperation edit;edit.kind=op.kind;edit.profile=profile;
@@ -4513,7 +4530,8 @@ void SettingsWindow::saveAnswered(SaveOperation op,const Result& result,const QJ
  // made elsewhere is never undone from here (#1699).
  if(result&&op.kind==SaveOperation::Kind::Fields)for(const auto& value:settings_.document()["profiles"].toArray())if(value.toObject()["id"]==op.id&&serviceSwitched_.contains(op.id)&&value.toObject()["provider"]==serviceSwitched_.value(op.id))serviceSwitched_.remove(op.id);
  if(!result){
-  const auto& error=result.error;const bool refused=error.code=="config_invalid"||error.code=="s3_settings_invalid"||error.code=="webdav_settings_invalid"||error.code=="uguu_settings_invalid"||error.code.startsWith("http_");
+  const auto& error=result.error;// A refused value holds back only itself; anything else is a save that failed, and stops the queue.
+  const bool refused=error.code=="config_invalid"||settingsInvalid(error.code)||error.code.startsWith("http_");
   // An add removed here while it was in flight, and not saved: nothing of it is kept, and the
   // removal queued for it goes too (meetsPreconditions).
   if(op.kind==SaveOperation::Kind::Fields&&!profileOrder().contains(op.id)){
@@ -4567,7 +4585,7 @@ void SettingsWindow::saveRefused(SaveOperation op,const Error& error,const QJson
   const auto id=op.id;const auto submitted=op.profile;
   const SaveOperation* newer=nullptr;for(const auto& queuedOp:std::as_const(saveQueue_))if(queuedOp.key==op.key)newer=&queuedOp;
   const auto edited=[&](const QString& group){if(!newer)return false;for(const auto& part:group.split('+'))for(auto it=newer->values.cbegin();it!=newer->values.cend();++it)if(within(part,it.key())||within(it.key(),part))return true;return false;};
-  QString path=(error.code=="s3_settings_invalid"||error.code=="webdav_settings_invalid"||error.code=="uguu_settings_invalid")&&!field.isEmpty()?"settings/"+field:match.hasMatch()&&!match.captured(1).isEmpty()?match.captured(1):QString();
+  QString path=settingsInvalid(error.code)&&!error.code.startsWith("http_")&&!field.isEmpty()?"settings/"+field:match.hasMatch()&&!match.captured(1).isEmpty()?match.captured(1):QString();
   // While groups are sent one at a time, the one sent is the one refused.
   if(path.isEmpty()&&!op.probing.isEmpty())path=op.probing.first().section('+',0,0);
   bool report=false;QString refusedGroup;
@@ -4952,6 +4970,7 @@ void SettingsWindow::refreshDestinationList(const QJsonObject& document){
    addDestination_->show();
   }
   start->setVisible(empty);
+  if(!empty)Ui::feedback(findControl<QLabel*>("destinationStartStatus"),{});
   destinationRail_->setVisible(!empty);
  }
  // Rows are updated in place: rebuilding them here, which runs when a press changes the
@@ -5031,7 +5050,11 @@ bool SettingsWindow::restoreViewState(const QJsonObject& state){
  // so it isn't kept as unsaved.
  if(restoredDraft_){showFileOrder();
   if(candidate()==settings_.document()&&saveQueue_.isEmpty()&&notSaved_.isEmpty()){restoredDraft_=false;dirty_=false;autosaveBlocked_=false;conflict_=false;for(auto* button:std::as_const(retryAutosave_))button->hide();}}
- configurationChanged();stateSignals.unblock();emit viewStateChanged();return true;
+ configurationChanged();stateSignals.unblock();emit viewStateChanged();
+ // What the closed window held back was refused, not stopped: it is asked about again, so its message
+ // is back beside the value that isn't saved (#3105).
+ if(restoredDraft_&&!conflict_&&!autosaveBlocked_&&!restoredBase_.isEmpty()&&replayRestoredDraft())drainSaves();
+ return true;
 }
 
 void SettingsWindow::switchProvider(){
@@ -5264,6 +5287,28 @@ static QString destinationFeedback(const QLabel* status,const QLabel* receipt){
  if(status&&!status->text().isEmpty())return status->text();
  return receipt&&!receipt->isHidden()?receipt->text():QString{};
 }
+bool SettingsWindow::selectedLoginInKeychain()const{
+ for(const auto& value:acceptedDocument()["profiles"].toArray())if(value.toObject()["id"]==profileId_->text())return value.toObject()["credentials"].toObject()["mode"]=="keychain";
+ return false;
+}
+bool SettingsWindow::removalWaitsForKeychain(const QJsonObject& job){
+ const auto error=job["error"].toObject();
+ if(error["code"]!="credential_access_denied"||!error["details"].toObject()["locked"].toBool())return false;
+ refreshCredentialHint();     // the login isn't loaded any more, so Unlock has to show
+ setupFeedback(putgd::strings::settings::settings_window::not_removed_keychain_locked());
+ return true;
+}
+QString SettingsWindow::withLoginLeft(const QString& message,bool inKeychain,const QJsonObject& job){
+ if(!inKeychain||job["state"]=="completed")return message;
+ return putgd::strings::storage::common::two_sentences(message,putgd::strings::settings::settings_window::login_may_be_in_keychain());
+}
+void SettingsWindow::sayOnceRemoved(const QString& profileId,const QString& message){
+ const auto say=[this,profileId,message](const Error& error){
+  if(error||acceptedHas(profileId))return;
+  setupFeedback(message);if(!destinationList_->count())Ui::feedback(findControl<QLabel*>("destinationStartStatus"),message);
+ };
+ if(savePending())saveWaiters_.append(say);else say({});
+}
 void SettingsWindow::setupFeedback(const QString& message,bool success){
  for(auto* label:{status_,destinationStatus_}){
   plain(label);
@@ -5331,7 +5376,8 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
   // Say what is happening; the confirmed result replaces it. Folder loading is
   // shown beside the folder, so the page status doesn't repeat it.
   static const QHash<QString,QString> progress{{"connectAccount",putgd::strings::settings::settings_window::connecting_account()},{"storeCredentials",putgd::strings::settings::settings_window::storing_credentials()},{"unlockCredentials",putgd::strings::settings::settings_window::unlocking_saved_credentials()},{"createFolder",putgd::strings::settings::settings_window::creating_folder()},{"storeSharePassword",putgd::strings::settings::settings_window::storing_link_password()},{"signOut",putgd::strings::settings::settings_window::signing_out()}};
-  updateSetupButton();if(kind=="inspectAccount")Ui::feedback(plain(destinationStatus_),{});else setupFeedback(kind=="testDestination"?testMessage:progress.value(kind,putgd::strings::settings::settings_window::working()));
+  updateSetupButton();if(kind=="inspectAccount"){if(sftpInspect.isEmpty())Ui::feedback(plain(destinationStatus_),{});}   // SFTP's runs by itself
+  else setupFeedback(kind=="testDestination"?testMessage:progress.value(kind,putgd::strings::settings::settings_window::working()));
   if(kind=="connectAccount"&&profileId==profileId_->text())protonAccount_->setText(putgd::strings::settings::settings_window::connecting_to_proton());
   emit viewStateChanged();setupTimer_->start();pollSetup();answerTest({});
  });

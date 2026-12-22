@@ -194,7 +194,7 @@ private:
  // Unsaved destination groups and settings, "<id>|<group>" or "|<path>", with the reason.
  QMap<QString,QString> refusalsSaid_,notSaved_;
  QPointer<QWidget> typingControl_;
- void queueEdit(QWidget*,QString path={});void queueDestinationEdit(QWidget*,const QString& path);void queueWholeDestination(const QString& id,QWidget*);void queueGlobal(const QString& key,const QStringList& paths,QWidget*);void queueOrder();void queueRemoval(const QString& id);QStringList routingPaths()const;
+ void queueEdit(QWidget*,QString path={});void queueDestinationEdit(QWidget*,const QString& path);void queueWholeDestination(const QString& id,QWidget*,bool saved=false);void queueGlobal(const QString& key,const QStringList& paths,QWidget*);void queueOrder();void queueRemoval(const QString& id);QStringList routingPaths()const;
  void enqueue(SaveOperation);void requeue(SaveOperation);SaveOperation merged(SaveOperation older,const SaveOperation& newer)const;void checkQueue();bool acceptedHas(const QString& id)const;bool waitsForDestination(const SaveOperation&,const QJsonObject& accepted)const;bool meetsPreconditions(SaveOperation&);void renameAddedDestination(const QString& from,const QString& to);void queueRouting(QWidget*,const QString& onlyFor={});static QString routeOf(const QString& path);void strip(SaveOperation&,const QString& group)const;void retrySaving();QStringList removedElsewhere_;QPointer<QWidget> pasting_;bool restoredDraft_=false;QJsonObject restoredBase_;void drainSaves();void operationSettled(const SaveOperation&);void clearDavProblems(const SaveOperation&);void saveAnswered(SaveOperation,const Result&,const QJsonObject& sent,const QJsonObject& restoredSent);void saveRefused(SaveOperation,const Error&,const QJsonObject& sent);void showUnsavedDestinations();void settleDirty();void retryAfterConflict();void queueDraftDifferences(const QJsonObject& base,bool withOrder=true);bool replayRestoredDraft();void reconciled();void dropRoutesTo(const QString& id,const QString& reason={});static bool setsInheritance(const SaveOperation& op);bool refusedAdd(const QString& id)const;bool removalInFlight(const QString& id)const;bool answered_=false;
  QJsonObject acceptedDocument()const;QJsonObject applyOperation(QJsonObject,const SaveOperation&)const;QMap<QString,QJsonValue> sendableValues(const SaveOperation&,const QJsonObject& accepted,QJsonObject* insertion)const;QJsonValue fallbackValue(const SaveOperation&,const QJsonObject& accepted,const QString& path)const;
  QString localProblem(const QJsonObject& profile,const QStringList& group)const;bool savePending()const{return saving_||!saveQueue_.isEmpty();}bool queued(const QString& key)const;void flushTyping();void refreshDestinationList(const QJsonObject& document={});void refreshCredentialHint();void inlineError(QWidget*,const QString&);bool updateRegionFeedback(bool clearOnly=false);void showFileError();bool formOwnsFeedback(QWidget*)const;void showS3SettingsProblems();void autosaveFailure(const Error&);
@@ -278,6 +278,14 @@ private:
  // Remove destination for Nextcloud: sign out (revoke) first, say whether the server confirmed it,
  // then remove.
  void revokeBeforeRemoving(const QString& profileId);
+ // For the services that sign out before a removal. `job` is the finished sign-out, empty when it gave no answer.
+ bool selectedLoginInKeychain()const;
+ // A locked keychain kept the login. The destination stays, since only it can try again (#3080).
+ bool removalWaitsForKeychain(const QJsonObject& job);
+ // `message`, and that the login may still be in the keychain when the sign-out didn't finish.
+ static QString withLoginLeft(const QString& message,bool inKeychain,const QJsonObject& job);
+ // Said when the removal is saved: an accepted save clears what the feedback lines said before.
+ void sayOnceRemoved(const QString& profileId,const QString& message);
  void davSignInEvent(const QString& setupId,const QUrl& url);void openDavBrowser();void cancelDavSignIn();
  // A finished setup job of a Nextcloud or WebDAV destination; true when it was handled whole.
  bool davSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);

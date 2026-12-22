@@ -5,7 +5,10 @@
 #include "ui/SettingsWindow.h"
 #include "core/CommandText.h"
 #include <QComboBox>
+#include <QElapsedTimer>
+#include <QFile>
 #include <QMenu>
+#include <optional>
 #include "ui/AboutWindow.h"
 #include "fixtures/ControlDevice.h"
 #include "fixtures/UiSessionFixture.h"
@@ -89,6 +92,31 @@ private slots:
   // Transparent before they hide: a desktop that fades a closed window has nothing to show (#3076).
   QCOMPARE(mainOpacity,action=="clipboard"?1.0:0.0);QCOMPARE(aboutOpacity,action=="clipboard"?1.0:0.0);
   PUTGD_TRY_VERIFY(window->isVisible()&&about->isVisible());QCOMPARE(window->windowOpacity(),1.0);QCOMPARE(about->windowOpacity(),1.0);
+ }
+ // Plasma fades a closed window, and a closed menu for longer, at the speed set in its settings (#3076).
+ void plasmaCapturesWaitForTheClosedWindowAndMenu_data(){
+  QTest::addColumn<QString>("speed");QTest::addColumn<bool>("menu");QTest::addColumn<int>("least");
+  QTest::newRow("window")<<"1"<<false<<225;
+  QTest::newRow("window, slower animations")<<"2"<<false<<400;
+  QTest::newRow("menu, until nothing of it is left")<<"1"<<true<<500;
+ }
+ void plasmaCapturesWaitForTheClosedWindowAndMenu(){
+  QFETCH(QString,speed);QFETCH(bool,menu);QFETCH(int,least);
+  QTemporaryDir dir;QFile kde(dir.filePath("kdeglobals"));QVERIFY(kde.open(QIODevice::WriteOnly));kde.write("[KDE]\nAnimationDurationFactor="+speed.toUtf8()+"\n");kde.close();
+  // Only these settings, not the ones of the machine it runs on.
+  const QList<QPair<const char*,QByteArray>> environment{{"XDG_CURRENT_DESKTOP","KDE"},{"XDG_CONFIG_HOME",dir.path().toUtf8()},{"XDG_CONFIG_DIRS",dir.path().toUtf8()}};
+  QList<QPair<const char*,std::optional<QByteArray>>> before;for(const auto& [name,value]:environment){before.append({name,qEnvironmentVariableIsSet(name)?std::optional(qgetenv(name)):std::nullopt});qputenv(name,value);}
+  const auto restore=qScopeGuard([&]{for(const auto& [name,value]:before)if(value)qputenv(name,*value);else qunsetenv(name);});
+  SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(settings.save(Settings::developmentTemplate(),{}));CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  ControlDevice device;UiControl control(device);UiApplicationController controller(fixture.session,control,{});device.send("activate",{{"view","history"}});
+  auto* window=mainWindow();QVERIFY(window);
+  QElapsedTimer closed;qint64 waited=-1;
+  fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;waited=closed.elapsed();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
+  // A menu made on demand, as History's row menu is.
+  QMenu rows(window);rows.addAction("Synthetic row");
+  if(menu){rows.popup(window->mapToGlobal(QPoint(40,40)));PUTGD_TRY_VERIFY(rows.isVisible());}
+  closed.start();rows.hide();emit window->actionRequested("monitor");
+  PUTGD_TRY_VERIFY(waited>=0);QVERIFY2(waited>=least,qPrintable(QString("captured %1 ms after closing").arg(waited)));
  }
  void silverMainCaptureFollowsTheSavedChoice(){
   QTemporaryDir dir;

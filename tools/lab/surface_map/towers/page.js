@@ -84,7 +84,7 @@ function thumb(name) {
   const [file, width = 100, left = 0, top = 0] = THUMBS[name] || [];
   const path = file ? Object.values(places).flatMap(p => p[1]).find(p => p.startsWith(`captures/${file}.`))
     : Object.values(places).find(p => p[0] === name)?.[1][0];
-  return `<span class="thumb" aria-hidden="true">${path ? `<img loading="lazy" alt="" src="${esc(path)}" style="width:${width}%;left:${left}%;top:${top}%">` : ''}</span>`;
+  return path ? `<span class="thumb" aria-hidden="true"><img loading="lazy" alt="" src="${esc(path)}" style="width:${width}%;left:${left}%;top:${top}%"></span>` : '';
 }
 
 // ------------------------------------------------------- shared parts of a page
@@ -319,9 +319,10 @@ function check(c) {
     c.voided && `<p class="quiet">This pass isn’t counted, because the check was wrong at that time: ${esc(c.voided)}</p>`,
     aside(c) && !waiting(c) && !c.voided && `<p class="quiet">The run reported a ${c.was === 'failed' ? 'failure' : 'pass'} on ${day(c.at)}, but no proof of it was kept. It isn’t counted with the proven results.</p>`,
     c.saw?.length && `<h3>What the test reported</h3><ul class="saw">${c.saw.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`,
+    c.broke && `<p class="quiet">The same test failed when we made it go wrong on purpose. ${esc(c.broke.join(' '))}</p>`,
     !c.auto && `<p class="quiet">${c.result === 'not-run' ? 'This check has no result for the release.' : c.result === 'no-proof' ? 'The release record says it passed. It holds no proof of it, and gives no separate time.' : 'The release record gives no separate time for this check.'}</p>`];
   show(c.title, `<div class="checkbody"><div class="record"><div class="outcome">${status(c.result, labelOf(c))}${c.issue ? issueLink(c.issue, undefined, 'bad') : ''}</div>${factList(facts)}${more.filter(Boolean).join('')}</div>${
-    pictured ? figure(pictured) : '<p class="unavailable">No picture is linked to this check.</p>'}</div>${
+    pictured ? figure(pictured) : ''}</div>${
     used.length ? `<h3>Actions in put.gd</h3>${used.map(i => `<a class="item sublink" href="#action/${encodeURIComponent(i.id)}"><span>${esc(i.name)}</span><span aria-hidden="true">›</span></a>`).join('')}` : ''}${
     elsewhere.length ? `<h3>Same ${c.auto ? 'test' : 'check'} elsewhere</h3>${elsewhere.map(checkRow).join('')}` : ''}`,
   c.area + (c.auto ? ' · Automated result' : ' · Check ' + c.id));

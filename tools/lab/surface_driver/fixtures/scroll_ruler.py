@@ -145,6 +145,12 @@ def score_lines(lines, layout, *, height, start=0, slack=0):
         runs.append((row, y, size))
         y += size
     hidden = [(top, size) for row, top, size in runs if row is None]
+    # Rows that are left out leave whole bars behind. Pieces shorter than a row mean that the bars
+    # themselves are torn, and then they no longer tell which rows are in the picture.
+    pieces = [top for row, top, size in runs[1:-1] if row is not None and size < layout.row / 2]
+    bars = "the bars of " if len(pieces) > 2 else ""
+    if bars:
+        problems.append(f"the bars it reads are torn, in {len(pieces)} pieces shorter than a row, first at {pieces[0]} px")
     if hidden:
         problems.append(f"{sum(size for _, size in hidden)} px cannot be read, first at {hidden[0][0]} px")
     for bar, tall, name, place in ((HEADER, layout.header, "header", 0), (FOOTER, layout.footer, "footer", -1)):
@@ -152,7 +158,7 @@ def score_lines(lines, layout, *, height, start=0, slack=0):
         if not tall and not seen:
             continue
         if len(seen) != 1:
-            problems.append(f"the {name} is there {len(seen)} times")
+            problems.append(f"{bars}the {name} {'are' if bars else 'is'} there {len(seen)} times")
         elif runs[place] != seen[0]:
             problems.append(f"the {name} is in the middle of the picture, at {seen[0][1]} px")
         elif abs(seen[0][2] - tall) > slack:
@@ -162,19 +168,19 @@ def score_lines(lines, layout, *, height, start=0, slack=0):
         return Score(problems + ["no row can be read"], len(lines))
     ids = [row for row, _, _ in body]
     if ids[0] != first:
-        problems.append(f"it does not start at row {first}")
+        problems.append(f"it does not start with {bars}row {first}")
     if ids[-1] != last:
-        problems.append(f"it does not end at row {last}")
+        problems.append(f"it does not end with {bars}row {last}")
     if missing := set(range(first, last + 1)) - set(ids):
-        problems.append(_span(missing) + " missing")
+        problems.append(bars + _span(missing) + (" not found" if bars else " missing"))
     # A row split by a covered band is one row, not a repeat.
     joined = [run for index, run in enumerate(body) if not index or body[index - 1][0] != run[0]
               or not any(body[index - 1][1] < gap < run[1] for gap, _ in hidden)]
     if twice := {row for row in ids if sum(run[0] == row for run in joined) > 1}:
-        problems.append(_span(twice) + " there more than once")
+        problems.append(bars + _span(twice) + " there more than once")
     if any(b < a for a, b in zip(ids, ids[1:])):
-        problems.append("rows are out of order")
-    if not hidden:
+        problems.append("the bars are out of order" if bars else "rows are out of order")
+    if not hidden and not bars:
         wrong = [row for row, _, size in body
                  if abs(size - (min(end, (row + 1) * layout.row) - max(start, row * layout.row))) > slack]
         if wrong:
