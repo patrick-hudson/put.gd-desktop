@@ -140,7 +140,8 @@ function lead() {
     : `${kinds} different checks. Most are repeated on several desktops and packages. Each square is one result or one still to do.`;
   const unproven = autoView ? checks.filter(c => c.unproven).length : 0;
   const doubt = unproven ? ` ${unproven} of them passed, but nobody has yet shown that ${unproven === 1 ? 'it fails' : 'they fail'} when the feature is broken.` : '';
-  return `<div class="lead"><h1><span>${checks.length}</span> ${autoView ? 'automated result' + (checks.length === 1 ? '' : 's') : 'release checks'}</h1><p class="why">${why}${doubt}</p>${
+  const again = autoView && report.rerunning ? ` ${report.rerunning} earlier ${report.rerunning === 1 ? 'result is' : 'results are'} being run again after a change to ${report.rerunning === 1 ? 'its check' : 'their checks'}.` : '';
+  return `<div class="lead"><h1><span>${checks.length}</span> ${autoView ? 'automated result' + (checks.length === 1 ? '' : 's') : 'release checks'}</h1><p class="why">${why}${doubt}${again}</p>${
     RESULTS.filter(r => count(checks, r)).map(r => `<a class="stat" href="${listLink('', '', r)}">${mark(r)}<b>${count(checks, r)}</b> ${LABELS[r].toLowerCase()}${
       r === 'failed' && repaired ? `<small>${repaired} fixed since</small>` : ''}</a>`).join('')}${
     early ? `<a class="earlierLink" href="${listLink('', '', 'earlier')}">${mark('earlier')}${early} passes are from an earlier build</a>` : ''}</div>`;

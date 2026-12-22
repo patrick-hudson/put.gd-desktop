@@ -25,6 +25,9 @@ A run writes one coverage file, coverage/DATE-NAME.json:
 - `recipe`, `issue` and, on a red row, `sentence` are optional. `desktop` and `package` may be
   left out only by a check that has none, such as the one on the update servers.
 
+Beside `checks`, a file published with evidence_results.py may have `"rerunning": 41`: how many earlier
+results were taken out because their check changed and are being run again. The page adds up all files.
+
 `automation.json` holds what no run can tell: for a check, the group it belongs to and, until
 it is automated, whether a script exists, a recipe is missing, the lab lacks something or a
 person is needed, and why. A check that several recipes prove together lists them under

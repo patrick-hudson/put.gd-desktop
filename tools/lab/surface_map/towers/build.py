@@ -142,6 +142,7 @@ def compile_page(data, output):
         'desktops': data['desktops'], 'tag': release['tag'], 'at': release['at'], 'waiting': release.get('pendingReleaseDay', 0),
         'pictures': data['label'], 'titles': titles, 'checks': checks, 'runs': runs, 'places': places,
         'fixed': {k: v for k, v in notes(release['tag']).get('fixedSince', {}).items() if k in issues},
+        'rerunning': (data['automation']['source'] or {}).get('rerunning', 0),
         'planned': len(how), 'automated': sum(c['state'] == 'automated' for c in how),
         'actionCount': len(data['interactions']), 'actionsAuto': sum(i['how']['state'] == 'automated' for i in data['interactions'])}
     builds = []

@@ -487,6 +487,14 @@ def test_a_pass_that_was_never_seen_to_fail_says_so(site, chrome):
     assert ' %d of them passed, but nobody has yet shown' % sum(doubted for _, doubted in shown) in said
 
 
+def test_the_page_says_how_many_results_are_being_run_again(site, chrome):
+    chrome.open((site[0] / 'index.html').as_uri() + '#automation')
+    said = [chrome.run("report.rerunning = %d; return Object.assign(document.createElement('p'), {innerHTML: lead()}).textContent" % n) for n in (0, 1, 41)]
+    assert 'run again' not in said[0]
+    assert ' 1 earlier result is being run again after a change to its check.' in said[1]
+    assert ' 41 earlier results are being run again after a change to their checks.' in said[2]
+
+
 def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything_by_keyboard(site, chrome):
     folder, record, data = site
     address = (folder / 'index.html').as_uri()

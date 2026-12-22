@@ -57,8 +57,11 @@ def parse(data):
         document = json.loads(data.decode('utf-8'))
     except (ValueError, RecursionError):
         raise automated.ResultError('is not JSON') from None
-    if not isinstance(document, dict) or set(document) != {'schemaVersion', 'campaign', 'checks'} or document['schemaVersion'] != 2:
-        raise automated.ResultError('needs exactly schemaVersion 2, campaign and checks')
+    if (not isinstance(document, dict) or set(document) - {'rerunning'} != {'schemaVersion', 'campaign', 'checks'}
+            or document['schemaVersion'] != 2):
+        raise automated.ResultError('needs exactly schemaVersion 2, campaign and checks, and may have rerunning')
+    if type(document.get('rerunning', 0)) is not int or not 0 <= document.get('rerunning', 0) <= MAX_ROWS:
+        raise automated.ResultError('rerunning must be a number from 0 to %d' % MAX_ROWS)
     if type(document['campaign']) is not str or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}', document['campaign']):
         raise automated.ResultError('campaign must be a name')
     rows = document['checks']
@@ -151,20 +154,23 @@ def load(folder, model):
     except (OSError, ValueError):
         warn('the recorded results could not be fetched; the map shows only those in this repository')
         return [], None
-    rows, skipped = [], []
+    rows, skipped, rerunning = [], [], 0
     for name in fetched['files']:
         try:
-            found = parse((folder / name).read_bytes())
+            data = (folder / name).read_bytes()
+            found = parse(data)
         except (automated.ResultError, OSError) as error:
             warn('%s is left out: %s' % (name, error))
             skipped.append(name)
             continue
+        rerunning += json.loads(data).get('rerunning', 0)
         wrong = [automated.unknown(row, model, rules) for row in found]
         rows += [row for row, names in zip(found, wrong) if not names]
         if any(wrong):
             warn('%s: %d of %d results are left out: %s' % (
                 name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
-    return rows, {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped}
+    return rows, {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped,
+                  **({'rerunning': rerunning} if rerunning else {})}
 
 
 # ---------------------------------------------------------------- publishing
