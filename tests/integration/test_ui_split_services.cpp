@@ -24,7 +24,9 @@ private slots:
   const auto pid=ui.status()["pid"].toInteger();QVERIFY(pid>0);QCOMPARE(::kill(pid_t(pid),SIGKILL),0);PUTGD_TRY_COMPARE(ui.status()["pid"].toInteger(),qint64(0));
   provider->completions.takeFirst()();setupCompletion({});
   PUTGD_TRY_COMPARE(source.copies,1);QCOMPARE(provider->uploads.load(),1);
-  QJsonObject result;operations.inspect(operationId,[&](Error e,QJsonObject value){QVERIFY(!e);result=value;});PUTGD_TRY_VERIFY(!result.isEmpty());QCOMPARE(result["state"].toString(),QString("completed"));
+  // The link is copied as soon as it is known; the operation ends a moment later.
+  QJsonObject result;const auto state=[&]{bool answered=false;operations.inspect(operationId,[&](Error e,QJsonObject value){result=e?QJsonObject{}:value;answered=true;});putgd::test::waitFor([&]{return answered;});return result["state"].toString();};
+  PUTGD_TRY_COMPARE(state(),QString("completed"));
   setup.inspect(setupId,[&](Error e,QJsonObject value){QVERIFY(!e);result=value;});QCOMPARE(result["state"].toString(),QString("completed"));
   shown=false;ui.activate("about",[&](Error e){uiError=e;shown=true;});PUTGD_TRY_VERIFY_WITH_TIMEOUT(shown,10000);QVERIFY2(!uiError,qPrintable(uiError.code));QCOMPARE(provider->uploads.load(),1);
   bool stopped=false;ui.shutdown([&]{stopped=true;});PUTGD_TRY_VERIFY(stopped);QCOMPARE(ui.status()["lastExit"].toObject()["status"].toString(),QString("normal"));QCOMPARE(ui.status()["lastExit"].toObject()["code"].toInt(-1),0);
