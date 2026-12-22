@@ -1967,6 +1967,19 @@ other tool active it does not. The user's side is in the
     matches either holds a comma or a semicolon (a literal check, with no CSV parsing; for any kind
     but email) or, for a card or phone, belongs to a key match. Both apply together, so a phone
     between a glued address and a key keeps its middle.
+  - In small type an address can lose its last dot inside the word (`petra@mailexample`), or have its
+    `@` read as `(@` (#2954): 28 and 23 of 3,300 made-up addresses in inbox lists, 10 to 15 px.
+    `name@word` counts as an address when the word ends in `com`, `org`, `edu`, `gov`, `couk`,
+    `example` or `invalid` after at least three characters, or in `net` when the name has a dot. A
+    shorter ending (`net`, `de`, `io`, `eu` and others) counts only with two whole addresses in the
+    same column, at most seven line heights away. A word followed by a prompt's `~`, `:`, `/`, `%`,
+    `$`, `#` or `>` never counts, and neither do `react@canary` or `root@web01`. A host whose name
+    ends that way (`root@intranet`) can be covered in a list beside addresses. The key rules, which
+    stop at an address, use the text without these repairs. An address broken into several words can
+    still be missed in part (#2921).
+  - In a web server's log line, the status and size right after the request
+    (`"GET / HTTP/1.1" 200 39653`) are not a phone number (#2955). They have to be two bare numbers
+    close to the request, and the request has to show its method or its closing quote.
   - Known limits of these rules (#1939):
     - A card number whose matched text has spaces (a wrap can join two words without one) with more
       than one short group, a one-digit group, or a
@@ -2092,11 +2105,36 @@ other tool active it does not. The user's side is in the
       includes the joining newline; a hit inside one line is found in that line, once. A use of
       the break that is not part of the match, such as `foo(?=\nbar)`, matches the pair but adds no
       mark. So `quick\sredact` matches across a
-      wrapped line, a literal space does not, and nothing spans three lines. Each subject is
+      wrapped line, a literal space does not, and nothing spans three lines. A line in which
+      recognition split a dotted name is one more subject, described in the next item. Each subject is
       searched once, from its start, as global matching does. Examples: `\bJIRA-\d+\b` and
       `(?i)\b[a-z0-9-]+\.corp\.example\b`. A hit marks every word box it touches. An empty hit
       marks nothing. A pattern that matches everything (`.+`) is allowed, and the result says
       how many marks it added.
+    - **A name split at a dot (#2941).** PaddleOCR can read `node17.corp.invalid` as
+      `node17.corp. invalid`, most often in a monospaced font: 44 of 1,452 made-up hostnames in 11
+      fonts from 11 to 24 px. Each line with such a gap is also a subject with its gaps closed. A gap
+      counts when it is at most 0.32 line heights wide (the widest false one measured was 0.29) and a
+      small letter or a digit follows the dot, so "Done. Next" is never joined. A real space in a
+      proportional font can be as narrow, so width alone doesn't decide. A hit in a closed line counts
+      only if it crosses a closed gap. At each gap it crosses, one of these has to hold:
+      - the text before the gap is a longer name already (`node17.corp.`), and not only a version
+        number;
+      - the text after it is one (`.wayne.example`, `lab.example.org`);
+      - the name is split again at its next dot (`node17. corp .invalid`);
+      - the pattern itself contains the whole word on one side (`printer\.lan`). Letters of its
+        syntax, such as a group's name or `[[:lower:]]`, don't count, and neither do words it must not
+        match.
+
+      So a pattern for any dotted name doesn't cover "ok. thanks". Hits that cross no gap are left out
+      in the pattern child, so they don't count toward its limit of 200,000 a pattern. Closed lines
+      come first, so a name found whole is one mark. With a pattern for each name, 1,298 of the 1,452
+      names were covered whole before and 1,342 after. The rest were misread or had lost the space
+      beside the name. A pattern that contains an ordinary word can still join a sentence end in
+      narrow type: `\.service` covers "validation. service". List words and the account's name already
+      allow a space and a dot between their parts. A shell prompt with a split host or login
+      (`user@node17.corp. invalid:~$`) is joined the same way before the login is looked for. Copy
+      text still copies the space.
     - **Limits and the save-time check.** Up to 200 words and up to 50 patterns. A word is 1 to
       100 code points after trimming. A pattern is up to 500 code points as written: it is not
       trimmed when it runs, so its spaces can matter, and trimming only decides whether it is
