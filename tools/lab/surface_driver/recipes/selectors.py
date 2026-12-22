@@ -599,10 +599,10 @@ def region_upload(ctx):
                 _call(ctx, "operation.cancel", {"id": oid})
 
 
-@recipe("recsel.drag", "recsel.key-enter", "recsel.to-bar", needs=NEEDS, timeout=240, red=lambda ctx: ctx.keys("Down"))
+@recipe("recsel.key-enter", "recsel.to-bar", needs=NEEDS, timeout=240, red=lambda ctx: ctx.keys("Down"))
 def recording_selection(ctx):
     with _local(ctx):
-        for gesture in ("drag", "Return", "entire"):
+        for gesture in ("Return", "entire"):
             rid = _open_record(ctx)
             try:
                 _frame(ctx, "before-" + gesture, reference="47-record-entire-display")
@@ -611,17 +611,37 @@ def recording_selection(ctx):
                     ready = _state(ctx, rid, "ready")
                     ctx.expect(ready["target"]["rect"] == _screen(ctx), "Return with no selection chooses full active output")
                 else:
-                    _choose(ctx, rid, _half(_screen(ctx)) if gesture == "drag" else None)
+                    _choose(ctx, rid)
                 _frame(ctx, "after-" + gesture, window="bar", reference=BAR)
             finally:
                 _cancel_record(ctx, rid)
+
+
+def _larger(ctx):
+    """Red: a real area is already chosen when the mouse slips."""
+    _call(ctx, "recording.select", {"id": _call(ctx, "recording.capabilities")["active"], "rect": list(map(int, _half(_screen(ctx))))})
+
+
+@recipe("recsel.drag", needs=NEEDS, timeout=240, red=_larger)
+def recording_drag(ctx):
+    """A drag chooses exactly its area; a slip under 4 px is no area and cancels."""
+    with _local(ctx):
         rid = _open_record(ctx)
         try:
-            _frame(ctx, "before-tiny", reference="47-record-entire-display")
+            _choose(ctx, rid, _half(_screen(ctx)))
+        finally:
+            _cancel_record(ctx, rid)
+        rid = _open_record(ctx)
+        try:
+            ctx.break_here()
             x, y, _, _ = map(int, _half(_screen(ctx)))
             ctx.drag((x, y), (x + 3, y + 3))
-            _state(ctx, rid, "cancelled")
-            _frame(ctx, "after-tiny")
+            ended = ctx.wait(lambda: (o if (o := _op(ctx, rid))["state"] in ("cancelled", "failed") or not _inspect(ctx, rid)["selecting"] else None),
+                             "the selector answers the release")
+            _frame(ctx, "after-slip")
+            seen = {} if ended["state"] in ("cancelled", "failed") else _inspect(ctx, rid)
+            ctx.expect(ended["state"] == "cancelled", "a 3 px drag cancels; it ended as %s %s %s" % (
+                seen.get("state", ended["state"]), (seen.get("target") or {}).get("rect", ""), (ended.get("error") or {}).get("code", "")))
         finally:
             _cancel_record(ctx, rid)
 
@@ -692,15 +712,27 @@ FORMAT_LABELS = {
 }
 
 
+def pick_from_list(ctx, pid, wanted):
+    """Choose an item of the open drop-down list with the arrow keys and Enter.
+
+    The list has the keyboard once it is open. Where the compositor put it is not known on every desktop.
+    """
+    query = {"owned": True, "pid": pid, "role": "list item", "visible": True, "showing": True}
+    def listed():
+        items = [n for n in ctx.accessible(query) if "ComboBox" in n["accessibleId"]]
+        items.sort(key=lambda n: (n["rect"] or n["unclipped_rect"])[1])     # as drawn, top to bottom
+        return items if any(n["name"].startswith(wanted) for n in items) else None
+    items = ctx.wait(listed, "the open list offers " + wanted)
+    at = next(i for i, n in enumerate(items) if n["name"].startswith(wanted))
+    now = next((i for i, n in enumerate(items) if n["states"]["selected"]), None)
+    ctx.expect(now is not None, "the open list marks the current choice")
+    ctx.keys(*["Down" if at > now else "Up"] * abs(at - now), "Return")
+
+
 def _format(ctx, fmt, codec):
-    # The combo popup has its own input focus, outside the unmanaged bar.
-    # Resolve the drawn item in the bar's exact private helper PID, then use
-    # the core's fresh compositor/server hit-test and real pointer input.
     pid = ctx.geometry("bar")["pid"]
     _bar_click(ctx, "format", window="bar-ready")
-    query = {"owned": True, "pid": pid, "role": "list item", "name": FORMAT_LABELS[(fmt, codec)]}
-    ctx.wait(lambda: ctx.accessible(dict(query, visible=True, showing=True)), "recording format popup item")
-    ctx.click_accessible(query)
+    pick_from_list(ctx, pid, FORMAT_LABELS[(fmt, codec)])
 
 
 def _unheard(ctx):
@@ -721,7 +753,9 @@ def bar_options(ctx):
             ctx.wait(lambda: _inspect(ctx, rid)["config"]["audio"]["system"], "system audio enabled")
             for fmt, codec in FORMAT_LABELS:
                 if fmt not in caps["formats"] or (codec and codec not in caps.get("codecs", {}).get(fmt, [])):
-                    ctx.blocked("Required recording format unavailable: " + fmt + "/" + codec)
+                    # Fedora's own packages leave H.265 out. The plain formats are there on every desktop.
+                    ctx.expect(codec == "h265", "this desktop offers " + FORMAT_LABELS[(fmt, codec)])
+                    continue
                 _format(ctx, fmt, codec)
                 info = ctx.wait(lambda: (s if (s := _inspect(ctx, rid))["config"]["format"] == fmt and s["config"]["codec"] == codec else None), "format " + fmt + "/" + codec)
                 ctx.expect(info["config"]["audio"]["system"] == (fmt not in ("gif", "webp")), "animation formats are silent")

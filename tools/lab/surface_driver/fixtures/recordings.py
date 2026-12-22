@@ -293,13 +293,21 @@ def recording(scope, *, automatic=False):
         scope.patch({'limits':{'maxFileBytes':65*1024**2}})
     else:
         scene=ctx.fixture('counter-desktop')
-    identity,_=capture(scope,scene,seconds=6,automatic=automatic)
     source=None
-    if not automatic:
+    for attempt in range(3):
+        identity,_=capture(scope,scene,seconds=6,automatic=automatic)
+        if automatic:break
         source=keep_source(ctx,identity)
         problems,facts=grade(ctx,'source',json.dumps({'path':source,'pauses':[]}))
         ctx.note('recording: '+json.dumps(facts,sort_keys=True))
-        if problems:raise RecipeFailed('the recording itself is wrong: '+'; '.join(problems))
+        if not problems:break
+        # The review recipes need a good clip to edit. A busy virtual machine holds the picture up now and
+        # then; the recipes that judge recording itself never record twice.
+        ctx.note('recorded again: '+'; '.join(problems))
+        ctx.call('recording.cancel',{'id':identity})
+        ctx.wait(lambda:ctx.call('recording.capabilities').get('active')!=identity,'the unusable recording is gone')
+    else:
+        raise RecipeFailed('the recording itself is wrong: '+'; '.join(problems))
     ctx._ids['review']=identity
     ctx.call('recording.review',{'id':identity,'action':'pause'})
     ctx.call('recording.review',{'id':identity,'action':'seek','time':0})
@@ -320,7 +328,7 @@ def copy_recording(scope):
     return ctx.fixture('recording')
 
 
-def _replace_working(scope, identity):
+def break_working(scope, identity):
     """Temporarily replace the owned working file and register its restoration."""
     working=actual_working(scope,identity)
     backup=scope.root+'/decoder-backup.mkv'
@@ -350,7 +358,7 @@ if backup.exists():
 def preview_error(scope):
     """Latch a genuine decoder failure, then restore bytes before real Retry."""
     value=scope.ctx.fixture('recording')
-    restore=_replace_working(scope,value.id)
+    restore=break_working(scope,value.id)
 
     scope.ctx.call('recording.review',{'id':value.id,'action':'seek','time':1_000_000})
     scope.ctx.wait(lambda:scope.ctx.call('recording.review',{'id':value.id,'action':'inspect'})['preview'].get('error'),
@@ -365,7 +373,7 @@ def export_failure(scope):
 
     value=scope.ctx.fixture('recording-copy')
     path=value['output_dir']+'/retry.mp4'
-    restore=_replace_working(scope,value.id)
+    restore=break_working(scope,value.id)
     try:
         # Only a chooser save tells the review to show a failed export banner.
         # Force the worker to fail inside that event, with a valid save path.

@@ -14,9 +14,10 @@ import time
 from pathlib import PurePosixPath
 
 from tools.lab.surface_driver.api import recipe
-from tools.lab.surface_driver.fixtures.recordings import grade, keep_source, take
+from tools.lab.surface_driver.fixtures.recordings import break_working, grade, keep_source, take
 from tools.lab.surface_driver.fixtures.uploads import track
 from tools.lab.surface_driver.recipes.dialogs import choose_review_copy
+from tools.lab.surface_driver.recipes.selectors import pick_from_list
 
 REFERENCE = '30-review'
 # Each native fixture waits for two captures, then the recipe exercises the
@@ -154,12 +155,12 @@ def _select_mask(ctx, rid, mask):
     ctx.expect(_drive(ctx, rid, 'selectEdit', kind='cover', editId=mask['id'])['selectedEdit']['id'] == mask['id'], 'Edits selects the cover')
 
 
-FORMAT_SELECTORS = {
-    ('mp4', 'h264'): 'text:Compatible video — MP4 (H.264) · Recommended',
-    ('mp4', 'h265'): 'text:Smaller video — MP4 (H.265)',
-    ('webm', 'vp9'): 'text:Browser video — WebM (VP9)',
-    ('gif', ''): 'text-glob:Animated GIF · no sound · at most *',
-    ('webp', ''): 'text-glob:Animated WebP · no sound · at most *',
+FORMAT_NAMES = {
+    ('mp4', 'h264'): 'Compatible video — MP4 (H.264)',
+    ('mp4', 'h265'): 'Smaller video — MP4 (H.265)',
+    ('webm', 'vp9'): 'Browser video — WebM (VP9)',
+    ('gif', ''): 'Animated GIF',
+    ('webp', ''): 'Animated WebP',
 }
 
 
@@ -169,8 +170,8 @@ def _menu_choice(ctx, menu, selector):
 
 
 def _choose_format(ctx, rid, fmt, codec=''):
-    ctx.click('text:Output format', window='review')
-    _menu_choice(ctx, 'reviewFormatMenu', FORMAT_SELECTORS[fmt, codec])
+    ctx.click('format', window='review')
+    pick_from_list(ctx, ctx.geometry('review')['pid'], FORMAT_NAMES[fmt, codec])
     choice = {'format': fmt, 'codec': codec}
     ctx.wait(lambda: _state(ctx, rid)['format'] == choice, 'the window accepts the menu selection')
 
@@ -238,6 +239,21 @@ def _export(ctx, rid, name='review-check'):
     return _saved(ctx, rid, path, asked)
 
 
+def _received(ctx, operation, check):
+    """The upload ended well; CHECK the file its link serves, which is also the one History kept."""
+    ended = ctx.wait(lambda: (s if (s := ctx.call('operation.inspect', {'id': operation}))['state'] in ('completed', 'failed', 'cancelled') else None),
+                     'the upload ends', timeout=180)
+    ctx.expect(ended['state'] == 'completed', 'the upload completes')
+    row = next(r for r in ctx.call('history.list', {'limit': 20})['records'] if r.get('operationId') == operation)
+    scope = ctx._fixture_manager.scope
+    received = scope.root + '/received.mp4'
+    scope.python('import urllib.request\nfrom pathlib import Path\nPath(' + repr(received)
+                 + ').write_bytes(urllib.request.urlopen(' + repr(row['receipt']['directUrl']) + ',timeout=20).read())')
+    check(received)
+    kept = ctx.call('history.detail', {'id': row['id']})['local']['path']
+    ctx.expect(not ctx.shell('cmp -- ' + shlex.quote(received) + ' ' + shlex.quote(kept))['returncode'], 'the server holds the bytes History kept')
+
+
 def _playback_sample(ctx, rid):
     request = json.dumps({'id': rid, 'action': 'inspect'})
     result = ctx.shell(f"""python3 - <<'SD_PLAYBACK'
@@ -300,6 +316,16 @@ def _still(ctx):
     ctx.fixture('counter-desktop').command('freeze')
 
 
+def _thrown_away(ctx):
+    """Red: the recording is gone behind the question."""
+    ctx.call('recording.cancel', {'id': ctx.call('recording.capabilities')['active']})
+
+
+def _broken_again(ctx):
+    """Red: the recording still can't be read when the preview is tried again."""
+    break_working(ctx._fixture_manager.scope, ctx.call('recording.capabilities')['active'])
+
+
 def _replaced_frames(ctx):
     """Red: half a second of the finished file shows one held picture."""
     path = ctx._saved_copy
@@ -319,7 +345,7 @@ def playback(ctx):
     ctx.click('play', window='review', offset=(51, 16))
     _menu_choice(ctx, 'reviewSpeedMenu', 'text:2×')
     ctx.wait(lambda: _state(ctx, rid)['speed'] == 2, 'the speed menu selected 2×')
-    ctx.click_at(*_video(ctx, rid, .05, .05))
+    ctx.click_at(*_video(ctx, rid, .05, .95))   # below the note about a saved copy
     ctx.break_here()
     ctx.keys('Space')
 
@@ -407,19 +433,20 @@ def trim(ctx):
     ctx.keys('O')
     ctx.wait(lambda: _inspect(ctx, rid)['edit']['trimEnd'] < info['edit']['trimEnd'], 'O trims the end at the playhead')
     _export(ctx, rid)
-    ctx.click_at(*_video(ctx, rid, .05, .05))
+    ctx.click_at(*_video(ctx, rid, .05, .95))   # below the note about a saved copy
     ctx.wait(lambda: _state(ctx, rid)['frameFocus'], 'the picture has keyboard focus for timeline shortcuts')
     _seek(ctx, rid, .5)
     ctx.keys('Home')
     start = ctx.wait(lambda: (s if abs((s := _state(ctx, rid))['playheadUs'] - s['trim']['start']) < 100_000 else None),
                      'Home jumps to the first kept frame')
-    stepped = start['playheadUs'] + 100_000
+    fps = _inspect(ctx, rid)['config']['fps']
     ctx.keys('Right')
-    ctx.wait(lambda: _state(ctx, rid)['playheadUs'] == stepped, 'Right steps a tenth of a second')
+    stepped = _nominal_frame_time(start['playheadUs'], fps, step=1)
+    ctx.wait(lambda: abs(_state(ctx, rid)['playheadUs'] - stepped) <= 1000, 'Right steps one frame')
+    stepped = _state(ctx, rid)['playheadUs']
     at = max(0, stepped - 1_000_000)
     ctx.keys('Shift+Left')
     ctx.wait(lambda: _state(ctx, rid)['playheadUs'] == at, 'Shift+Left steps one second')
-    fps = _inspect(ctx, rid)['config']['fps']
     after = _drive(ctx, rid, 'frameStep', delta=1)['playhead']['sourceUs']
     ctx.expect(after == _nominal_frame_time(at, fps, step=1), 'frameStep moves one frame')
     ctx.expect(_drive(ctx, rid, 'frameStep', delta=-1)['playhead']['sourceUs'] == _nominal_frame_time(at, fps),
@@ -513,7 +540,10 @@ def masks(ctx):
     ctx.keys('Delete')
     ctx.wait(lambda: len(_inspect(ctx, rid)['edit']['masks']) == count - 1, 'Delete removes the selected cover')
     _add(ctx, rid, centered=True)
-    ctx.click_at(*_video(ctx, rid, .05, .05))
+    # The tool stays on for the next cover, where a click is an unfinished drag: put it away first.
+    ctx.keys('Esc')
+    ctx.wait(lambda: _state(ctx, rid)['armed'] is None, 'Escape puts the tool away')
+    ctx.click_at(*_video(ctx, rid, .05, .95))
     ctx.wait(lambda: _state(ctx, rid)['selectedEdit'] is None, 'an empty frame click clears the selection')
     _frame(ctx, 'after')
 
@@ -558,7 +588,8 @@ def wheel_lanes(ctx):
     ctx.break_here()
     s = _state(ctx, rid)
     ctx.expect(s['timeline']['lanes'] == 2 and s['timeline']['hiddenCovers'] == 3, 'overlapping covers use two lanes and a +3 chip')
-    ctx.expect(_drive(ctx, rid, 'timelineZoom', level=4)['timeline']['zoom'] == 4, 'timelineZoom zooms the strip')
+    level = s['timeline']['zoomLevels'][-1]   # a longer recording offers more of them
+    ctx.expect(level > 1 and _drive(ctx, rid, 'timelineZoom', level=level)['timeline']['zoom'] == level, 'timelineZoom zooms the strip')
     visible = _state(ctx, rid)['timeline']['visible']
     ctx.expect(visible['end'] - visible['start'] < _inspect(ctx, rid)['durationUs'], 'a zoomed strip shows part of the recording')
     ctx.expect(_drive(ctx, rid, 'timelineFit')['timeline']['zoom'] == 1, 'timelineFit shows the whole recording')
@@ -607,7 +638,7 @@ def _check_saved_actions(ctx, rid, path):
     _drive(ctx, rid, 'dismissSavedCopy')
 
 
-@recipe('review.status-actions', needs=('recording-export-failure',), timeout=MULTI_EXPORT_BUDGET)
+@recipe('review.status-actions', needs=('recording-export-failure',), timeout=MULTI_EXPORT_BUDGET, red=_replaced_frames)
 def status_actions(ctx):
     rid = _open(ctx, 'recording-export-failure')
     path = ctx.fixture('recording-export-failure')['retry_path']
@@ -619,38 +650,27 @@ def status_actions(ctx):
     _check_saved_actions(ctx, rid, path)
     ctx.wait(lambda: not _saved_copy_actions(_state(ctx, rid)), 'Dismiss removes the retry result and its actions')
     _frame(ctx, 'after')
-    ctx.blocked('Retry, Copy path and Dismiss passed. Show in folder and size/format recovery still need live checks.', issue=672)
+    ctx.review('Try again, Copy path and Dismiss are checked. Show in folder is offered but not opened, and nothing here is over a limit.')
 
 
-@recipe('review.destination-menu', 'review.upload', needs=('recording', 'destination'),
-        destinations=('local', 's3', 'proton'), timeout=EXPORT_BUDGET, red=_uncut)
+@recipe('review.destination-menu', 'review.upload', needs=('counter-desktop', 'loopback-s3'), timeout=EXPORT_BUDGET, red=_uncut)
 def upload(ctx):
-    if ctx.placement == 'boat' and ctx.destination != 'local':
-        ctx.blocked('Boat forbids S3 credentials and Proton sessions; use a configured builder destination')
+    """Upload from the review window; the server must hold every frame of the edited recording."""
+    service = ctx.fixture('loopback-s3')
+    ctx._fixture_manager.scope.patch({'actions': {'record': {'destination': 'upload', 'profileId': service.profile_id}}})
     rid = _open(ctx)
-    destination = ctx.fixture('destination')
+    # The menu says where this recording goes; it was settled when the recording began.
     ctx.click('uploadDestinationMenu', window='review')
-    # This menu describes the immutable destination snapshot, rather than selecting another one.
-    entries = [e for e in ctx.accessible({'owned': True, 'visible': True, 'showing': True}) if e.get('popup')]
-    if not entries:
-        ctx.blocked('Review destination popup is not exposed by the live accessibility resolver (#672)', issue=672)
-    ctx.expect(any(destination['label'] in e.get('name', '') for e in entries), 'destination menu names configured destination')
+    said = 'Destination: ' + service.profile['label'] + '\n'
+    ctx.wait(lambda: any(said in n.get('name', '') + n.get('text', '') for n in ctx.accessible({'owned': True, 'visible': True, 'showing': True})),
+             'the destination menu names the server')
+    ctx.frame('destination-menu')
     ctx.keys('Esc')
     _cut(ctx, rid)
-    before = _inspect(ctx, rid)
+    asked = _inspect(ctx, rid)
     ctx.break_here()
     ctx.click('upload', window='review')
-    op = ctx.wait(lambda: (s if (s := ctx.call('operation.inspect', {'id': rid}))['state']
-                          in ('completed', 'failed', 'cancelled') else None), 'explicit Upload finishes', timeout=180)
-    ctx.expect(op['state'] == 'completed', 'Upload pipeline completes')
-    # A destination fixture provides the local artifact path for the terminal
-    # operation; live remote verification belongs to the configured fixture.
-    paths = [i['local']['path'] for i in op.get('items', []) if i.get('local', {}).get('status') == 'saved']
-    ctx.expect(bool(paths), 'upload retains an isolated local copy for decoded verification')
-    for path in paths:
-        _verify(ctx, path, before)
-    ctx.expect(op.get('destination', {}).get('id') == destination['id']
-               if ctx.destination != 'local' else True, 'upload uses configured isolated destination')
+    _received(ctx, rid, lambda path: _verify(ctx, path, asked))
     # Upload closes review; frame the terminal surface, retaining a catalog reference.
     ctx.view('ui.history')
     _frame(ctx, 'after', '01-history-list', 'history')
@@ -679,7 +699,7 @@ def discard(ctx):
     _frame(ctx, 'after', '01-history-list', 'history')
 
 
-@recipe('review.window-close', needs=('recording',), timeout=CAPTURE_BUDGET)
+@recipe('review.window-close', needs=('recording',), timeout=CAPTURE_BUDGET, red=_thrown_away)
 def window_close(ctx):
     rid = _open(ctx)
     ctx.click('windowMaximize', window='review')
@@ -693,10 +713,12 @@ def window_close(ctx):
     _frame(ctx, 'after', '41-review-discard-confirm', 'confirmAction')
     ctx.focus('confirmAction')
     ctx.keys('Esc')
-    ctx.expect(_inspect(ctx, rid)['state'] == 'reviewing', 'Escape keeps recording')
+    ctx.break_here()
+    ctx.expect(ctx.call('operation.inspect', {'id': rid})['state'] != 'cancelled' and _inspect(ctx, rid)['state'] == 'reviewing',
+               'Escape keeps the recording')
 
 
-@recipe('review.advice', needs=('recording-export-failure',), timeout=MULTI_EXPORT_BUDGET)
+@recipe('review.advice', needs=('recording-export-failure',), timeout=MULTI_EXPORT_BUDGET, red=_replaced_frames)
 def advice(ctx):
     rid = _open(ctx, 'recording-export-failure')
     path = ctx.fixture('recording-export-failure')['retry_path']
@@ -721,7 +743,7 @@ def advice(ctx):
     _saved(ctx, rid, path, asked, retry=True)
     ctx.view('recording.review', {'id': rid, 'action': 'inspect'})
     _frame(ctx, 'after')
-    ctx.blocked('Export failed Details and Retry passed. The Recording error dialog still needs a live check.', issue=672)
+    ctx.review('Checks the Export failed dialog. The Recording error dialog has the same window and needs a preview that fails.')
 
 
 @recipe('review.notice', needs=('recording-budget-stop',), timeout=240)
@@ -736,12 +758,13 @@ def stop_notice(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('review.preview-error', needs=('recording-preview-error',))
+@recipe('review.preview-error', needs=('recording-preview-error',), timeout=CAPTURE_BUDGET, red=_broken_again)
 def preview_error(ctx):
     rid = _open(ctx, 'recording-preview-error')
     if not _state(ctx, rid)['preview']['error']:
         ctx.blocked('Needs a reversible decoder failure fixture; do not corrupt a shared working clip')
     _frame(ctx, 'error', '40-review-preview-error')
+    ctx.break_here()
     ctx.click('retryPreview', window='review')
     ctx.wait(lambda: not _state(ctx, rid)['preview']['error'], 'Retry preview recovers decoder')
     ctx.expect(_inspect(ctx, rid)['state'] == 'reviewing', 'preview recovery preserves private review')
@@ -933,13 +956,4 @@ def mcp_recording_review(ctx):
     ctx.break_here()
     _graded(ctx, ctx._saved_copy, source, info)
     operation = ask('recording.upload', {'id': rid, 'revision': info['edit']['revision']})['operationId']
-    ended = ctx.wait(lambda: (s if (s := ctx.call('operation.inspect', {'id': operation}))['state'] in ('completed', 'failed', 'cancelled') else None),
-                     'the upload ends', timeout=120)
-    ctx.expect(ended['state'] == 'completed', 'the upload completes')
-    row = next(r for r in ctx.call('history.list', {'limit': 20})['records'] if r.get('operationId') == operation)
-    received = ctx._fixture_manager.scope.root + '/received.mp4'
-    ctx._fixture_manager.scope.python('import urllib.request\nfrom pathlib import Path\nPath(' + repr(received)
-                                      + ').write_bytes(urllib.request.urlopen(' + repr(row['receipt']['directUrl']) + ',timeout=20).read())')
-    _graded(ctx, received, source, info)
-    kept = ctx.call('history.detail', {'id': row['id']})['local']['path']
-    ctx.expect(not ctx.shell('cmp -- ' + shlex.quote(received) + ' ' + shlex.quote(kept))['returncode'], 'the server holds the bytes History kept')
+    _received(ctx, operation, lambda path: _graded(ctx, path, source, info))

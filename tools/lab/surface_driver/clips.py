@@ -265,7 +265,7 @@ def check_export(plan):
         ideal = index * tick
         if abs(start - ideal) > slack or abs(start + duration - ideal - tick) > slack:
             note('not shown at their own time', index)
-        low, high, at = next((s for s in seams if s[0] <= ideal + 1e-6 < s[1]), seams[-1])
+        low, high, at = next((s for s in seams if s[0] <= ideal + .01 < s[1]), seams[-1])   # put.gd keeps whole microseconds
         moment = at + ideal - low                      # the source time this tick must show
         if counter is None:
             note('without a readable counter', index)
