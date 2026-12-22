@@ -1,0 +1,542 @@
+{
+ "What put.gd had made was changed or undone, or the test looked before the press or the command.": [
+  "agents.cli_diagnostics",
+  "agents.cli_history",
+  "agents.mcp_operations",
+  "destinations.autosave_validation",
+  "destinations.conflict",
+  "destinations.drag_reorder",
+  "destinations.service",
+  "dialogs.failure_strip_portal",
+  "dialogs.mcp_file_dialogs_fallback",
+  "dialogs.mcp_file_dialogs_portal",
+  "events.config_changed",
+  "events.panel_theme_changed",
+  "history.cancel_all",
+  "history.edit_chooser_failure",
+  "history.preview",
+  "history_copy_delete.copy_and_delete",
+  "history_copy_delete.retry_deletion",
+  "recording.controls_shown_again",
+  "review.annotate",
+  "review.arm_covers",
+  "review.cover_delete",
+  "review.cover_times",
+  "review.cut_flow",
+  "review.formats",
+  "review.trim",
+  "review.trim_reset",
+  "review.undo_redo",
+  "settings.advanced_debug_logging",
+  "settings.desktop_support",
+  "settings.reset_limits",
+  "settings.shortcut_refresh",
+  "settings_effects.package_contents",
+  "settings_effects.package_create",
+  "settings_effects.package_save",
+  "settings_effects.shortcut_backspace",
+  "settings_effects.shortcut_escape",
+  "settings_effects.shortcut_recording",
+  "settings_folders.config_file",
+  "settings_folders.saved_package",
+  "settings_pages.clear_logs",
+  "settings_pages.history_kept_30_days",
+  "settings_updates.menu_available",
+  "tray.cancel_uploads",
+  "tray.keyboard_layout_change"
+ ],
+ "What put.gd had made was changed or undone.": [
+  "agents.cli_settings",
+  "agents.mcp_diagnostics",
+  "agents.mcp_editor_destination",
+  "agents.mcp_history",
+  "albums.arranged",
+  "albums.back_from_history",
+  "albums.blocking",
+  "albums.discarded",
+  "albums.drafted_by_an_agent",
+  "albums.driven_by_an_agent",
+  "albums.dropped",
+  "albums.from_the_details_menu",
+  "albums.from_this_computer",
+  "albums.into_the_album",
+  "albums.removed",
+  "albums.shared_each_way",
+  "albums.style_in_the_editor",
+  "capture_routes.default_destination",
+  "capture_routes.exceptions",
+  "capture_routes.no_output",
+  "capture_style.capture_style",
+  "destinations.add_credentials",
+  "destinations.help_toggles",
+  "destinations.remove",
+  "destinations.rename",
+  "destinations.select_and_key_reorder",
+  "destinations_effects.link_domain",
+  "destinations_effects.make_default",
+  "dialogs.cancel_fallback",
+  "dialogs.edit_image_fallback",
+  "dialogs.edit_image_portal",
+  "dialogs.editor_save_copy_fallback",
+  "dialogs.editor_save_copy_portal",
+  "dialogs.history_save_as_fallback",
+  "dialogs.history_save_as_portal",
+  "dialogs.output_folder_fallback",
+  "dialogs.output_folder_portal",
+  "dialogs.review_save_copy_fallback",
+  "editor.affected_text",
+  "editor.blur",
+  "editor.blur_warning",
+  "editor.cancel",
+  "editor.cancel_crop",
+  "editor.cli_editor",
+  "editor.compact",
+  "editor.copy_image",
+  "editor.crop",
+  "editor.ctrl_cursor",
+  "editor.custom_colour",
+  "editor.deselect",
+  "editor.destination",
+  "editor.discard",
+  "editor.double_click",
+  "editor.edit_text_key",
+  "editor.held_modifiers",
+  "editor.key_pan",
+  "editor.marks_on_image",
+  "editor.mcp_editor",
+  "editor.mouse_pan",
+  "editor.move_by_mouse",
+  "editor.next_mark",
+  "editor.nudge",
+  "editor.opens_fit",
+  "editor.palette",
+  "editor.pixelate",
+  "editor.place_mark",
+  "editor.properties",
+  "editor.redact",
+  "editor.redo",
+  "editor.remove_mark",
+  "editor.save_copy",
+  "editor.save_feedback",
+  "editor.select_tool",
+  "editor.step_tool",
+  "editor.style_controls",
+  "editor.style_image",
+  "editor.style_tool",
+  "editor.text_entry",
+  "editor.tool_arrow",
+  "editor.tool_ellipse",
+  "editor.tool_highlight",
+  "editor.tool_line",
+  "editor.tool_pen",
+  "editor.tool_rectangle",
+  "editor.undo",
+  "editor.upload",
+  "editor.window_chrome",
+  "editor.zoom_pan",
+  "events.single_instance",
+  "history.active_banner",
+  "history.application_menu",
+  "history.autosave_status",
+  "history.capture_help",
+  "history.capture_help_close",
+  "history.categories",
+  "history.clear_filters",
+  "history.cli_actions",
+  "history.close_window",
+  "history.command_clipboard",
+  "history.command_edit",
+  "history.compact_details",
+  "history.delete_remote",
+  "history.edge_resize",
+  "history.edit_again",
+  "history.enter_details",
+  "history.escape_details",
+  "history.header_context_menu",
+  "history.header_drag",
+  "history.key_menu",
+  "history.launcher_history",
+  "history.list_gestures",
+  "history.local_copy_settings",
+  "history.maximize",
+  "history.mcp_actions",
+  "history.minimum_size",
+  "history.multi_select",
+  "history.navigation",
+  "history.output_summary",
+  "history.output_warning",
+  "history.paging",
+  "history.quit_application",
+  "history.receipt_details",
+  "history.retry_upload",
+  "history.save_diagnostics",
+  "history.search",
+  "history.view_gallery",
+  "history.view_list",
+  "history_copy_delete.copy_image",
+  "history_copy_delete.day_sections",
+  "history_view.copy_link",
+  "history_view.details_toggle",
+  "history_view.empty_states",
+  "history_view.filter_chips",
+  "history_view.filters",
+  "history_view.row_menu",
+  "history_view.selection_header",
+  "hyprland.menus_and_themes",
+  "links.history_link_field",
+  "links.history_open_link",
+  "links.shell_version_link",
+  "monitors.delay_region",
+  "monitors.display_changed",
+  "monitors.frozen_selector",
+  "monitors.live_selector",
+  "monitors.tray_monitor",
+  "monitors.window_monitor",
+  "recording.engine_appimage",
+  "recording.mcp_recording",
+  "recording.mcp_recording_review",
+  "review.advice",
+  "review.cancel_placement",
+  "review.destination_menu",
+  "review.disarm",
+  "review.edit_steps",
+  "review.edits_panel",
+  "review.frame_steps",
+  "review.key_timeline",
+  "review.picture_zoom",
+  "review.save_copy",
+  "review.select_tool",
+  "review.selection_keys",
+  "review.skim_toggle",
+  "review.speeds",
+  "review.timeline",
+  "review.timeline_zoom",
+  "review.upload_instead",
+  "review.window_close",
+  "selectors.region_cancel_esc",
+  "selectors.region_cancel_right",
+  "selectors.region_mode_live",
+  "selectors.region_mode_screenshot_first",
+  "selectors.selector_is_a_layer",
+  "settings.about_close",
+  "settings.about_copy_details",
+  "settings.about_details",
+  "settings.about_key_esc",
+  "settings.about_modeless",
+  "settings.about_version",
+  "settings.about_window_close",
+  "settings.browse",
+  "settings.capture_help",
+  "settings.confirm_escape",
+  "settings.default_sharing",
+  "settings.navigation",
+  "settings.reload_confirmation",
+  "settings.shortcut_field",
+  "settings_effects.advanced_history_retention",
+  "settings_effects.archive_root",
+  "settings_effects.capture_after_upload",
+  "settings_effects.capture_keep_copies",
+  "settings_effects.capture_link_format",
+  "settings_effects.capture_region_mode",
+  "settings_effects.failed_artifact",
+  "settings_effects.launch_at_login",
+  "settings_effects.naming",
+  "settings_effects.notifications",
+  "settings_effects.package_close",
+  "settings_effects.package_names",
+  "settings_effects.shortcut_clear",
+  "settings_effects.unlock_at_startup",
+  "settings_pages.confirm_message",
+  "settings_pages.package_folder",
+  "settings_pages.recording_left",
+  "settings_pages.resource_limits",
+  "settings_pages.retry_saving",
+  "settings_pages.save_share_help",
+  "settings_pages.sensitive_apply_all",
+  "settings_pages.sensitive_check",
+  "settings_pages.sensitive_kinds",
+  "settings_updates.update_commands",
+  "shell_menus.capture_delay",
+  "shell_menus.copy_region_text",
+  "shell_menus.narrow_labels",
+  "shell_menus.recovery_banner",
+  "shell_menus.scroll_entries",
+  "text.failures",
+  "text.keeps_newer_copy",
+  "text.nothing_on_disk",
+  "tray.activate",
+  "tray.capture_then_edit",
+  "tray.context_menu",
+  "tray.edit_clipboard",
+  "tray.icon_complete",
+  "tray.notifications_off",
+  "tray.output_submenu",
+  "tray.quit_resident",
+  "tray.recorder_ignores_shortcut",
+  "tray.save_diagnostics",
+  "tray.scroll_noop",
+  "tray.shortcut_clipboard",
+  "tray.shortcut_desktop",
+  "tray.shortcut_edit",
+  "tray.shortcut_region",
+  "tray.shortcut_window",
+  "tray.tray_menu_capture_region_edit",
+  "tray.tray_menu_change_output",
+  "tray.tray_menu_history",
+  "tray.tray_menu_settings",
+  "tray.tray_menu_upload_clipboard",
+  "tray.uploading_icon",
+  "tray_rows.capture_delay",
+  "tray_rows.capture_monitor",
+  "tray_rows.edit_sources",
+  "tray_rows.recording_status",
+  "tray_rows.repeat_region",
+  "tray_rows.update_row",
+  "update.login",
+  "update.notifications"
+ ],
+ "The question got another answer, and each saved report was thrown away again.": [
+  "albums.edit_and_false_alarm"
+ ],
+ "Encrypt was turned the other way in the saved album right before Share.": [
+  "albums.encrypted"
+ ],
+ "The commands named another title and caption, and encryption was the other way round.": [
+  "albums.from_the_command_line"
+ ],
+ "Albums with other titles and captions were shared, and Edit as new album and Delete were undone.": [
+  "albums.in_the_history"
+ ],
+ "Nothing was left out of the album, no copy was slow, and the uploader could delete.": [
+  "albums.noted"
+ ],
+ "The check for private text was turned off.": [
+  "albums.one_private_item"
+ ],
+ "The picture was uploaded without its covers, and then with the check for private text turned off.": [
+  "albums.private_item",
+  "albums.redact_and_upload"
+ ],
+ "The agent shared another title and another caption, and encryption was the other way round.": [
+  "albums.shared_by_an_agent"
+ ],
+ "The question got another answer: Redact instead of Upload anyway, and Upload anyway instead of Cancel.": [
+  "albums.upload_or_cancel"
+ ],
+ "The storage server changed which requests it accepts, and Test was left unpressed.": [
+  "destinations.test_connection"
+ ],
+ "The storage server expected another secret key, and each setting was put back.": [
+  "destinations_effects.expiring_links"
+ ],
+ "put.gd was started so that it opens the other file dialog, and the save folder was set back.": [
+  "dialogs.fallback_fallback",
+  "dialogs.portal_portal"
+ ],
+ "Another program took the clipboard.": [
+  "events.clipboard_changed"
+ ],
+ "The full disk got its space back.": [
+  "events.disk_full_import",
+  "events.disk_full_record"
+ ],
+ "The recording was stopped by hand before it reached the limit.": [
+  "events.recording_budget_stop"
+ ],
+ "The storage server answered after all.": [
+  "events.server_stall"
+ ],
+ "The window was closed instead of crashing.": [
+  "events.ui_helper_crash"
+ ],
+ "The server offered an older version.": [
+  "events.update_found"
+ ],
+ "Another launcher that names an older version was put in place.": [
+  "history.cli_version"
+ ],
+ "The storage server stopped answering.": [
+  "hyprland.upload_files"
+ ],
+ "The check ran on a computer on the other side of the login.": [
+  "monitors.before_login"
+ ],
+ "The pages on the two monitors changed places.": [
+  "monitors.capture_monitor"
+ ],
+ "Something that looks like the countdown stayed on the page, and the delay was turned off.": [
+  "monitors.delay_desktop"
+ ],
+ "The pages on the two monitors changed places, and another key was pressed.": [
+  "monitors.enter_whole_monitor"
+ ],
+ "Another region was captured in between.": [
+  "monitors.repeat_region",
+  "monitors.window_repeat"
+ ],
+ "The output of the recorder was set the other way round.": [
+  "recording.region_output"
+ ],
+ "Auto-scroll was left unpressed, the page went on by itself, and another page covered it.": [
+  "scroll.auto_midway",
+  "scroll.handoff"
+ ],
+ "The page left out six rows and showed four rows twice.": [
+  "scroll.back_and_forth"
+ ],
+ "The page left out three rows.": [
+  "scroll.browsers",
+  "scroll.fractional"
+ ],
+ "The page left out three rows in each stretch that was scrolled.": [
+  "scroll.by_hand"
+ ],
+ "The page left out three rows, and then stopped scrolling. An older picture was refused too.": [
+  "scroll.by_itself"
+ ],
+ "Cancel was left unpressed.": [
+  "scroll.cancel"
+ ],
+ "The page left out three rows, the hotkey was taken out of Settings, and Finish was left unpressed.": [
+  "scroll.finish_keys",
+  "scroll.hotkey_and_drag"
+ ],
+ "The agent's command was left out.": [
+  "scroll.from_an_agent"
+ ],
+ "The command was left out.": [
+  "scroll.from_the_command_line"
+ ],
+ "The page left out three rows, and then stopped scrolling.": [
+  "scroll.from_the_top",
+  "scroll.long_page"
+ ],
+ "The page left out three rows, and the click in the tray menu was left out.": [
+  "scroll.from_the_tray"
+ ],
+ "The page left out three rows, and the click in the window was left out.": [
+  "scroll.from_the_window"
+ ],
+ "The limit was set so high that the capture did not stop at it, and then the page left out three rows.": [
+  "scroll.height_limit"
+ ],
+ "The page left out three rows, and the hotkey was removed or started another capture.": [
+  "scroll.hotkey_edit"
+ ],
+ "Another page stayed over the first one, and then the page left out three rows.": [
+  "scroll.lost_and_found"
+ ],
+ "Another scrolling capture was still running.": [
+  "scroll.memory"
+ ],
+ "Two notifications of another program stayed on the screen during the capture.": [
+  "scroll.no_notices"
+ ],
+ "The page did not rearrange itself, and then left out three rows.": [
+  "scroll.rearranging_page"
+ ],
+ "The page showed four rows twice.": [
+  "scroll.scrollbar_jump"
+ ],
+ "The page left out three rows, and the click in the tray menu was left out or hit another row.": [
+  "scroll.tray_edit"
+ ],
+ "The page left out three rows, and the click in the window was left out or hit another row.": [
+  "scroll.window_edit"
+ ],
+ "Every press was left out once, one after the other.": [
+  "selectors.bar_cancel",
+  "selectors.bar_discard",
+  "selectors.bar_escape",
+  "selectors.bar_format",
+  "selectors.bar_pause",
+  "selectors.bar_record",
+  "selectors.bar_sound",
+  "selectors.bar_states",
+  "selectors.bar_stop",
+  "selectors.recording_drag",
+  "selectors.recording_escape",
+  "selectors.recording_picker",
+  "selectors.recording_right_click",
+  "selectors.region_enter",
+  "selectors.region_hint",
+  "selectors.region_key_arrows",
+  "selectors.region_key_resize",
+  "selectors.region_outcome"
+ ],
+ "The press was left out.": [
+  "selectors.recording_selection"
+ ],
+ "The setting that saves only on this computer was left out.": [
+  "selectors.region_to_local"
+ ],
+ "The settings file was made readable again, and each change was left out.": [
+  "settings.mcp_configuration"
+ ],
+ "Another program asked the update server, and each choice in Settings was left out.": [
+  "settings_effects.update_toggle"
+ ],
+ "The server no longer had the file with the newest version.": [
+  "settings_updates.menu_check"
+ ],
+ "The server offered another version, and buttons were left unpressed.": [
+  "settings_updates.read_aloud"
+ ],
+ "The server offered another version, and then had no file with the newest version.": [
+  "settings_updates.theme_and_updates"
+ ],
+ "Another program asked the update server and told it more, and a test looked before the press.": [
+  "settings_updates.update_privacy"
+ ],
+ "Two pictures with different codes changed places, and each QR code was taken from another upload.": [
+  "text.codes"
+ ],
+ "One square of the picture on the page got another colour after the test had noted the picture.": [
+  "text.copy_image"
+ ],
+ "The cover was drawn over an empty corner instead of the word.": [
+  "text.redact_final"
+ ],
+ "One saved word was taken off the list in Settings.": [
+  "text.redact_own"
+ ],
+ "The pattern that never finishes was replaced by one that does, and the saved word was taken off the list.": [
+  "text.redact_runaway"
+ ],
+ "One digit on the page was changed after the test had noted the text.": [
+  "text.three_ways",
+  "text.x11_hotkey"
+ ],
+ "Two pictures changed places, and a part of the large page was left empty.": [
+  "text.unusual_pictures"
+ ],
+ "The desktop showed no notifications.": [
+  "tray.action_rejected",
+  "tray.recording_stopped",
+  "tray.saved_locally"
+ ],
+ "The desktop took the notification away, two files were uploaded instead of one, and the clipboard got other text.": [
+  "tray.banner_link_copied"
+ ],
+ "The desktop took the notification away at once.": [
+  "tray.diagnostics_saved"
+ ],
+ "An upload was started, so put.gd was busy.": [
+  "tray.idle"
+ ],
+ "Recording a hotkey in Settings was cancelled.": [
+  "tray.recorder_releases_grabs"
+ ],
+ "The storage server took every file.": [
+  "tray.some_files_refused"
+ ],
+ "The upload was cancelled before the menu was read.": [
+  "tray.uploading"
+ ],
+ "The package source was switched off. The older put.gd was put back, and another package was removed.": [
+  "update.desktop-updater"
+ ],
+ "What put.gd has to refuse was put right: the folder, the file, the image, its signature, its checksums and the full disk. Its messages were lost too.": [
+  "update.refusals"
+ ]
+}
