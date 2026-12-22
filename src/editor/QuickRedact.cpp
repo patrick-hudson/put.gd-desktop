@@ -227,7 +227,9 @@ QList<bool> localJoins(const QList<QString>& words,const QList<RecognizedWord>& 
  QList<bool> local(words.size()+1,false);
  for(int i=int(words.size())-1;i>0;--i){
   const auto& before=candidates.at(i-1);const auto& after=candidates.at(i);
-  if(after.line!=before.line||after.rect.left()>before.rect.right()||!part.match(words.at(i-1)).hasMatch())continue;
+  // #2988: or when an underscore ends or starts one of them ("agnes" "_moreau@…"), at a split's distance.
+  const bool underscore=words.at(i-1).endsWith('_')||words.at(i).startsWith('_');
+  if(after.line!=before.line||after.rect.left()>before.rect.right()+(underscore?0.45*qMax(before.rect.height(),after.rect.height()):0)||!part.match(words.at(i-1)).hasMatch())continue;
   // The last label of a domain whose dot was restored ("alice@example." "com") starts no address.
   static const QRegularExpression restored(QStringLiteral("^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+\\.$"));
   if(i>1&&candidates.at(i-2).line==before.line&&restored.match(words.at(i-2)).hasMatch())continue;
@@ -4383,6 +4385,52 @@ bool joined(const QImage& image,const QRect& box,const QRect& other,int dir,doub
  }
  return false;
 }
+// #2988: whether the picture shows an underscore between two words of a line that recognition read apart ("ansel"
+// "thistledown@…" for ansel_thistledown@…). It is a level stroke low in the gap, about half the line's height long, in the
+// text's own color, with nothing above it. An underlined link, a border or an editor's line under a misspelt word
+// runs on below the letters, or is not level, or has another color.
+bool underscored(const QImage& image,const QRect& left,const QRect& right) {
+ if(image.isNull())return false;
+ const int height=qMax(left.height(),right.height()),middle=(left.right()+right.left())/2;
+ const QRect area=QRect(QPoint(middle-3*height,qMin(left.top(),right.top())),QPoint(middle+3*height,qMax(left.bottom(),right.bottom())+qMax(1,height/4))).intersected(image.rect());
+ if(area.width()<height||!area.contains(QPoint(middle,area.top())))return false;
+ const auto band=image.copy(area).convertToFormat(QImage::Format_ARGB32);
+ const int w=band.width(),h=band.height(),centre=middle-area.left();
+ // The paper is the most common color.
+ QHash<QRgb,int> colors;QRgb paper=0;int most=0;
+ for(int y=0;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){if(qAlpha(line[x])!=255)return false;if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}}
+ const auto off=[&](QRgb c){return std::array<int,3>{qRed(c)-qRed(paper),qGreen(c)-qGreen(paper),qBlue(c)-qBlue(paper)};};
+ const auto size=[](const std::array<int,3>& v){return qMax(std::abs(v[0]),qMax(std::abs(v[1]),std::abs(v[2])));};
+ // The text's color: the strongest ink above the letters' foot.
+ std::array<int,3> text{};
+ for(int y=0;y<h/2;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x)if(const auto v=off(line[x]);size(v)>size(text))text=v;}
+ const int contrast=size(text);if(contrast<40)return false;
+ const auto ink=[&](int x,int y){return size(off(reinterpret_cast<const QRgb*>(band.constScanLine(y))[x]));};
+ // Ink in the text's color: a spelling line crosses an underscore's own rows in another.
+ const double length2=double(text[0])*text[0]+double(text[1])*text[1]+double(text[2])*text[2];
+ QList<bool> own(w*h,false);
+ for(int y=h/2;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){
+  const auto v=off(line[x]);if(size(v)*5<contrast*2)continue;
+  const double dot=double(v[0])*text[0]+double(v[1])*text[1]+double(v[2])*text[2],square=double(v[0])*v[0]+double(v[1])*v[1]+double(v[2])*v[2];
+  own[y*w+x]=dot>0.92*std::sqrt(square*length2);}}
+ // An underscore stands below the letters' feet, where only tails (g, p, y) reach.
+ QList<int> filled(h,0);int feet=0;
+ for(int y=h/2;y<h;++y){for(int x=0;x<w;++x)filled[y]+=own.at(y*w+x);feet=qMax(feet,filled.at(y));}
+ for(int y=h/2;y<h;++y){
+  const auto solid=[&](int x){return x>=0&&x<w&&own.at(y*w+x);};
+  // The stroke that crosses the gap's middle, or stands within a third of the line's height of it.
+  int at=-1;for(int d=0;d<=height/3&&at<0;++d){if(solid(centre+d))at=centre+d;else if(solid(centre-d))at=centre-d;}
+  if(at<0)continue;
+  int a=at,b=at;while(solid(a-1))--a;while(solid(b+1))++b;
+  const int length=b-a+1;
+  if(length*100<22*height||length*100>75*height||a==0||b==w-1||(filled.at(y)-length)*3>feet)continue;
+  // Nothing above its middle half, from the top of the small letters down.
+  bool clear=true;const int quarter=length/4;
+  for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=h/4;clear&&q<y-1;++q)clear=ink(x,q)*4<contrast;
+  if(clear)return true;
+ }
+ return false;
+}
 }
 // One box per visual row of the match, as find groups rows (centres within
 // half the median word height), never by the recognizer's line id: a match
@@ -4478,7 +4526,11 @@ QList<MarkBox> markBoxes(const QList<RecognizedWord>& candidates,const Match& ma
      if(dir>0&&other.left()>grown.right()&&other.left()<=grown.right()+margin+int(std::ceil(g))&&other.left()<=best.left())nearest=int(i);
     }
     const QRect scanned(QPoint(grown.left(),rowBox.top()),QPoint(grown.right(),rowBox.bottom()));
-    if(nearest>=0&&joined(image,scanned,candidates.at(nearest).rect,dir,g,pad)){
+    // Only an address's first part holds an underscore, so only to its left.
+    static const QRegularExpression name(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*$"));
+    static const QRegularExpression rest(QStringLiteral("^[\\p{L}\\p{M}\\p{N}._%+-]+(?:@|$)"));
+    const bool underscore=nearest>=0&&rest.match(candidates.at(edgeWord).text).hasMatch()&&dir<0&&match.category==QLatin1String("email")&&name.match(candidates.at(nearest).text).hasMatch()&&underscored(image,candidates.at(nearest).rect,candidates.at(edgeWord).rect);
+    if(nearest>=0&&(underscore||joined(image,scanned,candidates.at(nearest).rect,dir,g,pad))){
      grown=grown.united(candidates.at(nearest).rect);rowBox=rowBox.united(candidates.at(nearest).rect);taken.insert(nearest);edgeWord=nearest;continue;
     }
     if(taken.isEmpty())break;
