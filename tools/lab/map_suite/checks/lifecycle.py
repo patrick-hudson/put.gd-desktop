@@ -12,7 +12,7 @@ def hidden_entry(g):
     g.ssh('printf "Hidden=true\\n" >> "$HOME/.config/autostart/putgd.desktop"')
 
 
-@guest_check('lifecycle.login', packages=EVERY, red=hidden_entry)
+@guest_check('lifecycle.login', packages=EVERY, red=hidden_entry, interactions=('event.autostart-login',))
 def login(g):
     ready_to_use(g)
     start(g)
@@ -58,7 +58,7 @@ def choose_in_tray(g, words):
     g.click_at(row['x'], row['y'], row['width'], row['height'])
 
 
-@guest_check('lifecycle.quit', packages=EVERY, red=hangs)
+@guest_check('lifecycle.quit', packages=EVERY, red=hangs, interactions=('tray.menu-quit',))
 def quit_from_the_tray(g):
     ready_to_use(g)
     start(g)

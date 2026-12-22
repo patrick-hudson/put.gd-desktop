@@ -779,6 +779,25 @@ def press_in(program, name):
     return {}
 
 
+def spot_in(program, name, seconds=60):
+    """Where to point the mouse for the last button with this name in another program's only window: {x, y, width, height}."""
+    our_windows()
+    from gi.repository import Atspi
+
+    def look():
+        return next((item for window in reversed(windows_of(program)) for item, role, words in reversed(parts(window)) if words == name
+                     and role in ('push button', 'button') and item.get_state_set().contains(Atspi.StateType.SENSITIVE)), None)
+    box = wait(look, '%r in %s' % (name, program), seconds).get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+    seen, number = lab_witness('Windows'), subprocess.run(['pgrep', '-x', program], capture_output=True, text=True, check=False).stdout.split()
+    placed = [w for w in seen['windows'] if str(w['pid']) in number and not w['minimized']]
+    if len(placed) != 1:
+        raise CannotLook('%s has %d windows' % (program, len(placed)))
+    x, y = placed[0]['frame'][0] + box.x + box.width // 2, placed[0]['frame'][1] + box.y + box.height // 2
+    if (lab_witness('Pick', 'ii', str(x), str(y))['window'] or {}).get('id') != placed[0]['id']:
+        raise CannotLook('something covers %r' % name)
+    return dict(x=x, y=y, width=seen['monitors'][0]['rect'][2], height=seen['monitors'][0]['rect'][3])
+
+
 def packagekit(action):
     """PackageKit, the back end of the desktops' software programs: refresh, updates, update or install (putgd alone)."""
     import gi
@@ -909,7 +928,7 @@ def close_window(title, appears=0):
 
 
 COMMANDS = dict(clipboard=clipboard, remains=remains, freeze=freeze, saved_picture=saved_picture, selecting=selecting, newest_upload=newest_upload, panel_spots=panel_spots,
-                menu_spot=menu_spot, spot=spot, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
+                menu_spot=menu_spot, spot=spot, spot_in=spot_in, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,

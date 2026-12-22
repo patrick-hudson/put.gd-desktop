@@ -240,6 +240,46 @@ def with_update_manager(g):
     return 'Software Updater'
 
 
+def with_gnome_software(g):
+    """Fedora's updater by hand, with its own buttons. It installs all updates at once: with the other repositories off, that is put.gd alone."""
+    program = 'gnome-software'
+
+    def click(name):
+        place = g.ask('spot_in', program=program, name=name, timeout=400, seconds=300)
+        g.click_at(place['x'], place['y'], place['width'], place['height'])
+    g.root('for file in /etc/yum.repos.d/*.repo; do [ "$file" = %s ] || sed -i "s/^enabled=1/enabled=0/" "$file"; done' % REPOSITORY['rpm'])
+    packagekit(g, 'refresh')
+    g.ask('open', line=program + ' --quit')
+    time.sleep(5)
+    shown = seen_in(g, CENTRES[g.desktop][0], ('put.gd',), 60)
+    if 'Ignore' in shown:       # Fedora first asks about other repositories
+        click('Ignore')
+        time.sleep(2)
+        shown = g.ask('shown', program=program)
+    g.expect_lab('Ignore' not in shown, 'a question covers the list of updates')
+    g.frame('updater')
+    g.keep('shown', shown)
+    g.expect(any('put.gd' in text and g.version in text for text in shown), "the desktop's updater does not list put.gd")
+    click('Download')           # the last one; the first is Fedora's own upgrade
+    end = time.monotonic() + 300
+    while 'Restart & Update…' not in (shown := g.ask('shown', program=program)):
+        g.expect(time.monotonic() < end, 'the update was not downloaded')
+        if 'Import Key' in shown:       # the first time it asks about put.gd's key
+            g.frame('key')
+            g.keep('key', shown)
+            click('Import Key')
+        time.sleep(3)
+    g.frame('downloaded')
+    before = g.boot()
+    click('Restart & Update…')
+    time.sleep(3)
+    g.frame('restart')
+    place = g.ask('menu_spot', words='Restart & Install', x=g.screen().size[0] * 57 // 100)     # it goes by itself after a minute
+    g.click_at(place['x'], place['y'], place['width'], place['height'])
+    g.wait_for_desktop(before, 600)
+    return 'GNOME Software'
+
+
 def with_packagekit(g):
     """The desktop's updater lists put.gd; its back end installs that alone, since the window offers only everything at once."""
     packagekit(g, 'refresh')
@@ -264,7 +304,8 @@ def desktop_updater(g):
     g.break_here()
     if g.broken:
         g.ssh('sudo -n apt-get update' if g.package == 'deb' else 'sudo -n dnf --refresh makecache', 300, check=False)
-    updater = (with_update_manager if CENTRES[g.desktop][0] == 'update-manager' else with_packagekit)(g)
+    updater = (with_update_manager if CENTRES[g.desktop][0] == 'update-manager' else
+               with_gnome_software if g.desktop == 'fedora-gnome-wayland' else with_packagekit)(g)
     g.expect(installed(g) == packaged(g.tag), 'after the update the package manager has %s' % installed(g))
     binaries(g, g.artifact())
     started = start(g)
