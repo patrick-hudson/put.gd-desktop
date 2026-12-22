@@ -386,6 +386,11 @@ class OverlayCleanup(unittest.TestCase):
             cleanup.cleanup(self.run)
         with self.assertRaisesRegex(cleanup.CleanupError, 'differs'):
             cleanup.follow_moved_golden(self.run, other)
+        self.qemu('rebase', '-u', '-f', 'qcow2', '-F', 'qcow2', '-b', other, disk)
+        with self.assertRaisesRegex(cleanup.CleanupError, 'does not name the recorded'):
+            cleanup.follow_moved_golden(self.run, new)
+        self.assertEqual(cleanup._chain(disk), [disk, other])
+        self.qemu('rebase', '-u', '-f', 'qcow2', '-F', 'qcow2', '-b', old, disk)
         cleanup.follow_moved_golden(self.run, new)
         self.assertEqual(cleanup._chain(disk), [disk, new])
         self.assertEqual(cleanup.cleanup(self.run)['base'], str(new))
