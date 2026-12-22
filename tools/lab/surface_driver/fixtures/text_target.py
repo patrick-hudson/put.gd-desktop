@@ -191,44 +191,137 @@ def worked(pid):
     return sum(map(int, (Path('/proc') / str(pid) / 'stat').read_text().rsplit(') ', 1)[1].split()[11:13]))
 
 
+# What stands where put.gd looks for its text helper. It becomes the real one, once the fault asked for is in place,
+# or answers in the helper's own protocol (one JSON object per line) with something the real one never says.
+STAND_IN = r"""#!/usr/bin/python3 -I
+import ctypes,hashlib,json,os,struct,sys
+real,data,mode=REAL,DATA,open(MODE).read()
+arguments=sys.argv[1:]
+if '--version-json' in arguments or '--ort-probe' in arguments or '--verify-model' in arguments:
+    mode='none'
+def say(kind,number,payload):
+    os.write(1,json.dumps(dict(version=1,type=kind,sequence=str(number),payload=payload)).encode()+b'\n')
+if mode in ('wrong build','junk result','too much'):
+    asked=json.loads(sys.stdin.buffer.readline())['payload']
+    who={k:asked[k] for k in ('role','nonce','generation')}
+    build=dict(asked['build'])
+    if mode=='wrong build':
+        name=next(k for k in sorted(build) if isinstance(build[k],str) and build[k])
+        build[name]=build[name][:-1]+('0' if build[name][-1]!='0' else '1')
+    say('ready',1,dict(who,build=build))
+    if json.loads(sys.stdin.buffer.readline() or b'{}').get('type')!='activate':
+        sys.exit(0)
+    out=b'{"text":7}' if mode=='junk result' else b'x'*(8*1024*1024+1)
+    os.write(4,out) if mode=='junk result' else os.ftruncate(4,len(out))
+    say('checkpoint',2,dict(who,ok=True,bytes=str(len(out)),sha256=hashlib.sha256(out).hexdigest()))
+    sys.stdin.buffer.readline()
+    sys.exit(0)
+if mode=='junk line':
+    os.write(1,b'\xff\xff\xff\xff\n')
+if mode in ('missing data','corrupt data'):
+    os.environ['PUTGD_TEXT_DATA']=data+'/'+mode.split()[0]
+    arguments=['--engine','tesseract']
+if mode=='no confinement':
+    # The three Landlock calls (444 to 446) answer "not permitted", as on a system that forbids them.
+    rows=[(0x20,0,0,0),(0x35,0,2,444),(0x25,1,0,446),(0x06,0,0,0x00050001),(0x06,0,0,0x7fff0000)]
+    program=ctypes.create_string_buffer(b''.join(struct.pack('HBBI',*r) for r in rows))
+    class Filter(ctypes.Structure):
+        _fields_=[('length',ctypes.c_ushort),('rows',ctypes.c_void_p)]
+    libc=ctypes.CDLL(None,use_errno=True)
+    libc.prctl.argtypes=[ctypes.c_int]+[ctypes.c_ulong]*4
+    if libc.prctl(38,1,0,0,0) or libc.prctl(22,2,ctypes.addressof(Filter(len(rows),ctypes.addressof(program))),0,0):
+        sys.exit(9)
+os.execv(real,[real,*arguments])
+"""
+
+
+def filters(pid):
+    return int(next(line.split()[1] for line in (Path('/proc') / str(pid) / 'status').read_text().splitlines()
+                    if line.startswith('Seccomp_filters:')))
+
+
+def stand_in(job):
+    """A copy of put.gd whose text helper can be told to misbehave: only the resident's file is copied, the rest are links."""
+    import shutil
+    bin_dir, root, mode = Path(job['resident']).resolve().parent, Path(job['root']), Path(job['mode'])
+    (root / 'usr/bin').mkdir(parents=True)
+    for entry in bin_dir.parent.iterdir():
+        if entry.name != 'bin':
+            (root / 'usr' / entry.name).symlink_to(entry)
+    resident_file = Path(job['resident']).resolve()
+    for entry in bin_dir.iterdir():
+        if entry.name not in (resident_file.name, 'putgd-ocr'):
+            (root / 'usr/bin' / entry.name).symlink_to(entry)
+    shutil.copy2(resident_file, root / 'usr/bin' / resident_file.name)
+    for kind in ('missing', 'corrupt'):
+        (root / 'data' / kind).mkdir(parents=True)
+    (root / 'data/corrupt/eng.traineddata').write_bytes(b'not a Tesseract language file')
+    mode.write_text('none')
+    helper = root / 'usr/bin/putgd-ocr'
+    helper.write_text(STAND_IN.replace('REAL', repr(str(bin_dir / 'putgd-ocr')), 1).replace('DATA', repr(str(root / 'data')), 1)
+                      .replace('MODE', repr(str(mode)), 1))
+    helper.chmod(0o700)
+    return {'resident': str(root / 'usr/bin' / resident_file.name)}
+
+
+# Faults put into the real helper while it works; every other name is told to the stand-in before the job starts.
+RUNNING = {'crash', 'hang', 'memory', 'processor time', 'file size', 'open files', 'cancel', 'put.gd killed'}
+
+
 def helper_faults(job):
     """Break the running helper in several ways; record how the job ended and whether anything stayed."""
     import resource
+    import select
     rows, parent = {}, resident(job)
     for fault in job['faults']:
         before = helpers(parent)
+        Path(job['mode']).write_text('none' if fault in RUNNING else fault)
         started = time.monotonic()
         identity = call('text.recognize', {'source': 'file', 'path': job['path'], 'copy': False})['operationId']
         row = {}
         try:
-            pid = until(lambda: next(iter(helpers(parent) - before), None), 10, .005)
+            pid = until(lambda: next(iter(helpers(parent) - before), None), 10, .002)
             descriptor = os.pidfd_open(pid)
-            # Past its own start: it has read the picture and is working.
-            until(lambda: worked(pid) >= 15, 10, .01)
-            row['reached'] = True
+            gone = lambda: bool(select.select([descriptor], [], [], 0)[0])
+            limit = lambda which, value: resource.prlimit(pid, which, (value, value))
+            if fault in RUNNING:
+                # Confined first: its own start sets its limits. Then it has read the picture and is working.
+                until(lambda: filters(pid) > filters(parent), 10, .002)
+                if fault not in ('memory', 'open files'):
+                    until(lambda: worked(pid) >= (110 if fault == 'processor time' else 15), 10, .01)
+                row['reached'] = True
             if fault == 'crash':
                 signal.pidfd_send_signal(descriptor, signal.SIGKILL)
             elif fault == 'hang':
                 signal.pidfd_send_signal(descriptor, signal.SIGSTOP)
             elif fault == 'memory':
-                resource.prlimit(pid, resource.RLIMIT_DATA, (1 << 20, 1 << 20))
-            elif fault == 'cpu':
-                resource.prlimit(pid, resource.RLIMIT_CPU, (1, 1))
+                limit(resource.RLIMIT_DATA, 32 << 20)
+            elif fault == 'processor time':
+                limit(resource.RLIMIT_CPU, 1)
+            elif fault == 'file size':
+                limit(resource.RLIMIT_FSIZE, 1)
+            elif fault == 'open files':
+                limit(resource.RLIMIT_NOFILE, 5)
             elif fault == 'cancel':
                 call('text.cancel', {'id': identity})
+            elif fault == 'put.gd killed':
+                owner = os.pidfd_open(parent)
+                signal.pidfd_send_signal(owner, signal.SIGKILL)
+                until(lambda: bool(select.select([owner], [], [], 0)[0]), 10, .05)
+                until(gone, 10, .02)
+                rows[fault] = dict(row, state='failed', error='put.gd is gone', text=False, left_running=0,
+                                   seconds=round(time.monotonic() - started, 2))
+                return rows
             result = finished(identity, 40)
             row.update(state=result['state'], error=(result.get('error') or {}).get('code'),
                        text=bool(result.get('text')), seconds=round(time.monotonic() - started, 2))
-            time.sleep(.5)
+            until(gone, 5, .05)
             row['left_running'] = len(helpers(parent) - before)
         except (TimeoutError, FileNotFoundError, ProcessLookupError, PermissionError) as error:
             row['lab'] = type(error).__name__
         except Refused as error:
             row['error'] = str(error)
         rows[fault] = row
-    # The next ordinary job must work: a fault may not leave the service stuck.
-    after = finished(call('text.recognize', {'source': 'file', 'path': job['good'], 'copy': False})['operationId'])
-    rows['afterwards'] = {'state': after['state'], 'text': after.get('text')}
     return rows
 
 
@@ -433,7 +526,7 @@ def replace(job):
         return {'status': reply.status}
 
 
-JOBS = dict(download=download, replace=replace, fetch=fetch, recognize=recognize, redact=redact, helper_faults=helper_faults, runaway=runaway,
+JOBS = dict(download=download, replace=replace, fetch=fetch, recognize=recognize, redact=redact, helper_faults=helper_faults, runaway=runaway, stand_in=stand_in,
             newer_copy=newer_copy, scan=scan, suggestions=suggestions,
             covered_word=covered_word)
 

@@ -392,7 +392,8 @@ def copy_image(ctx):
                 continue
             wanted = (ctx.text.rect[2] + 2 * EDGE, ctx.text.rect[3] + 2 * EDGE)
             ctx.expect(abs(got.width - wanted[0]) <= 2 and abs(got.height - wanted[1]) <= 2, 'and nothing beyond the selection')
-            ctx.note(way + ': the pasted picture equals the selected pixels')
+            ctx.expect(truth.only_white_around(got, at, ctx.text.picture.size), 'the strip of page around the picture is white, as on screen (' + way + ')')
+            ctx.note(way + ': the pasted picture equals the selected pixels, the strip around it included')
         ctx.expect(not wrong, 'the pasted picture holds the pixels that were on screen, every one of them; it differs from the ' + ', '.join(wrong))
         rows = ctx.call('history.list', {'limit': 20}).get('records', [])
         ctx.expect(not rows, 'Copy image keeps nothing in History')
@@ -1033,32 +1034,86 @@ def nothing_on_disk(ctx):
         ctx.note('%d files, %d log bytes and the diagnostics package searched; the word is nowhere' % (rows['read'], rows['journal_bytes']))
 
 
+# How each fault must end: put.gd's own names for the failure (docs/testing/acceptance-matrix.md, "Helper failures").
+REFUSED = {'text_job_failed', 'text_job_timeout', 'text_job_io', 'input_excessive', 'engine_unavailable', 'language_unavailable'}
+FAULTS = {
+    'crash': {'text_job_failed'}, 'hang': {'text_job_timeout'}, 'cancel': {'cancelled'},
+    'memory': REFUSED, 'processor time': {'text_job_failed'}, 'file size': REFUSED, 'open files': REFUSED,
+    'wrong build': {'text_incompatible'}, 'junk line': {'text_incompatible'}, 'junk result': {'text_incompatible'},
+    'too much': {'text_incompatible'}, 'missing data': {'language_unavailable'},
+    'corrupt data': {'language_unavailable', 'engine_unavailable'}, 'no confinement': {'helper_sandbox_unavailable'},
+}
+
+
 def _spare_the_helper(ctx):
-    """Red: the helper is left alone, so the job that should fail succeeds."""
-    ctx.text.faults[0] = 'none'
+    """Red: two helpers are left alone, so the jobs that should fail succeed."""
+    ctx.text.faults[0] = ctx.text.faults[7] = 'none'
 
 
-@recipe(checks=('text.failures',), timeout=420, red=_spare_the_helper)
+@recipe(checks=('text.failures',), timeout=600, red=_spare_the_helper)
 def failures(ctx):
-    """A crashed, stuck or cancelled helper, or one put.gd died on, ends in put.gd's own error, and the next job works."""
-    with lane(ctx) as scope:
-        path = public_files(ctx, scope, [truth.SYNTHETIC + 'limit-24mp.png'])
-        good = ordinary_lines(ctx, scope, 'good', ['PLAIN WORDS 1234'])
+    """Fifteen ways the text helper can fail each end in put.gd's own error, with the helper gone and nothing on disk."""
+    word = ''.join(random.SystemRandom().choice('BCDFHJKLMNPRTVXZ') for _ in range(14))
+    with lane(ctx, diagnostics={'debugLogging': True}) as scope:
         text_available(ctx)
-        ctx.text.faults = ['crash', 'cancel', 'hang']
+        # Over 16 megapixels, so there is time to break the helper while it works; the word is on every line.
+        page = ordinary_lines(ctx, scope, 'page', ['%s %d' % (word, n) for n in range(100, 280)])
+        good = ordinary_lines(ctx, scope, 'good', ['PLAIN WORDS 1234'])
+        since = scope.json('import json,time\nprint(json.dumps(time.time()-1))')
+        mode, original = scope.root + '/fault', ctx.target.app_executable
+        found = ctx.shell('command -v ' + shlex.quote(original))['stdout'].strip()
+        copy = on_target(ctx, scope, 'stand_in', resident=found, root=scope.root + '/copy', mode=mode)
+
+        def restore():
+            ctx.target.app_executable = original
+            scope.restart({})
+        scope.defer('original resident', restore, priority=500)
+        ctx.target.app_executable = copy['resident']
+        scope.restart({})
+        text_available(ctx)
+        plain = lambda path, name: on_target(ctx, scope, 'recognize', items=[{'id': name, 'path': path}])[name]
+        control = plain(page, 'untouched')
+        ctx.expect(control['state'] == 'completed' and control['text'].count(word) > 150, 'left alone, the page is read')
+
+        ctx.text.faults = list(FAULTS)
         ctx.break_here()
-        rows = on_target(ctx, scope, 'helper_faults', faults=ctx.text.faults, path=path(truth.SYNTHETIC + 'limit-24mp.png'), good=good, timeout=200)
-        for name in ('crash', 'cancel', 'hang'):
-            row = rows.get(name) or {}
+        rows = on_target(ctx, scope, 'helper_faults', faults=ctx.text.faults, path=page, mode=mode, timeout=400)
+        wrong = []
+        for name, asked in zip(FAULTS, ctx.text.faults):
+            row = rows.get(asked) or {}
             if row.get('lab'):
-                ctx.blocked('the helper could not be ' + {'crash': 'stopped', 'hang': 'frozen', 'cancel': 'cancelled'}[name] + ' while it worked: ' + row['lab'])
+                ctx.blocked(name + ': the fault could not be put in place: ' + row['lab'])
             ended = 'cancelled' if name == 'cancel' else 'failed'
-            ctx.expect(row.get('state') == ended and not row.get('text'), '%s: the job ends as %s without text, not %s' % (name, ended, row.get('state')))
-            ctx.expect(bool(row.get('error')) or name == 'cancel', name + ": put.gd names the failure")
-            ctx.expect(row.get('left_running') == 0, name + ': no helper is left running')
-            ctx.note('%s: %s in %.1f s' % (name, row.get('error') or ended, row['seconds']))
-        ctx.expect(rows['afterwards']['text'] == 'PLAIN WORDS 1234', 'the next job reads its picture')
+            error = row.get('error') or row.get('state')
+            if row.get('state') != ended or error not in FAULTS[name] or row.get('text'):
+                wrong.append('%s ended as %s (%s)' % (name, row.get('state'), error))
+            if row.get('left_running') != 0:
+                wrong.append(name + ' left a helper running')
+            ctx.note('%s: %s after %.1f s' % (name, error, row.get('seconds') or 0))
+        scope.python('open(' + repr(mode) + ",'w').write('none')")
+        after = plain(good, 'afterwards')
+        if after.get('text') != 'PLAIN WORDS 1234':
+            wrong.append('the next ordinary job was not read')
+
+        # The last one ends put.gd itself, so its private socket has to go before a new one starts.
+        killed = on_target(ctx, scope, 'helper_faults', faults=['put.gd killed'], path=page, mode=mode, timeout=60)['put.gd killed']
+        if killed.get('lab') or killed.get('error') != 'put.gd is gone':
+            wrong.append('the helper outlived put.gd, or put.gd could not be stopped: ' + str(killed.get('lab')))
+        ctx.shell('rm -f -- ' + shlex.quote(ctx.target.socket))
+        ctx.target.started = False
+        scope._relaunch()
+        after = plain(good, 'after the restart')
+        if after.get('text') != 'PLAIN WORDS 1234':
+            wrong.append('put.gd did not read text after it was killed and started again')
+
+        rows = on_target(ctx, scope, 'scan', roots=[ctx.target.root, '/tmp', '/dev/shm'], since=since,
+                         needles=[word.encode().hex(), word.encode('utf-16-le').hex()], skip=[page, good], bundle='')
+        ctx.expect(rows['read'] > 10 and rows['journal_read'], 'files and the system log were really searched')
+        if rows['holding'] or rows['journal_holding'] or rows['pictures']:
+            wrong.append('%d files or log lines hold the text and %d the picture' % (len(rows['holding']) + rows['journal_holding'], rows['pictures']))
         evidence_frame(ctx, scope)
+        ctx.expect(not wrong, 'every failure ends in its own error with nothing left: ' + '; '.join(wrong))
+        ctx.note('%d files and the system log searched; the text and the picture are nowhere' % rows['read'])
 
 
 # ------------------------------------------------------------------ memory and speed

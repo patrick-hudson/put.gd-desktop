@@ -434,7 +434,8 @@ def from_history(ctx):
         items = in_history(ctx, files(ctx, scope, 3), service)
         select_all(ctx, 3)
         ctx.frame('three-selected')
-        ctx.click('historySharePage', window='history')
+        # The button is in the details beside the list; the name is what a person reads.
+        history._confirm_button(ctx, 'history', 'Make an album')
         appears(ctx, 'album', 'the album window after Make an album')
         state = ctx.wait(lambda: (s if len((s := composer(ctx)).get('rows', [])) == 3 else None), 'the three pictures in the album')
         ctx.expect([r['name'] for r in state['rows']] == [i['name'] for i in items], 'the album starts oldest first')

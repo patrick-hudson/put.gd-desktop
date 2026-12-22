@@ -99,6 +99,13 @@ class Redaction(unittest.TestCase):
         piece.putpixel((0, 0), (254, 255, 255))
         self.assertIsNone(truth.found_in(piece, self.original, (41, 9)))
 
+    def test_one_wrong_pixel_around_the_picture_is_noticed(self):
+        got = Image.new('RGB', (80, 60), 'white')
+        got.paste((1, 2, 3), (10, 10, 70, 50))
+        self.assertTrue(truth.only_white_around(got, (10, 10), (60, 40)))
+        got.putpixel((79, 59), (255, 255, 254))
+        self.assertFalse(truth.only_white_around(got, (10, 10), (60, 40)))
+
 
 if __name__ == '__main__':
     unittest.main()

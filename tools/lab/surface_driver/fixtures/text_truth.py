@@ -170,6 +170,13 @@ def outside_changed(saved, original, marks, margin=1):
     return difference.getbbox() is not None
 
 
+def only_white_around(got, at, size):
+    """Whether everything outside the picture at AT is the page's own white."""
+    rest = got.convert('RGB')
+    rest.paste((255, 255, 255), (*at, at[0] + size[0], at[1] + size[1]))
+    return rest.getcolors(1) == [(rest.width * rest.height, (255, 255, 255))]
+
+
 def found_in(piece, whole, near, reach=3):
     """Where PIECE sits in WHOLE pixel for pixel, within REACH of NEAR; None when nowhere."""
     from PIL import ImageChops
