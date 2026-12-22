@@ -419,9 +419,11 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     are weaker, the glow is in the fresh frame and not in the placed one, and nothing is
     taken. No earlier frame is asked: after auto-scroll has asked for more than was left of
     the page, the tracker may not have one.
-  - The first eight rows of the screen and the last eight rows of the page are not judged,
-    because the glow is solid there and hides the page. A window's own status bar may be
-    below them. Something that lies only in those rows can get into the image.
+  - The first and last eight rows of the screen are not judged, because the glow is solid
+    there and hides the page. Something that lies only in those rows can get into the image.
+    In a window with its own status bar below the page the solid part is higher up, and the
+    glow stays in most of the time. The page's edge is known to eight rows only, so leaving
+    out more rows there would let something new in.
   - The rows show what the screen shows at the end: a last line that disappears leaves
     blank space, and at Done during the fade the lines have what is left of the glow.
   - Something new in a side margin is a scroll bar. Only its own columns are left alone.
