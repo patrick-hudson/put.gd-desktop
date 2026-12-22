@@ -6,8 +6,13 @@ AppImageWatch::AppImageWatch(const QString& image,int quietMs,QObject* parent):Q
  if(image_.isEmpty())return;
  quiet_.setSingleShot(true);quiet_.setInterval(quietMs);
  connect(&quiet_,&QTimer::timeout,this,&AppImageWatch::check);
- // Not restarted by every change: other downloads in the same folder must not hold it up.
- connect(&watcher_,&QFileSystemWatcher::directoryChanged,this,[this]{if(!quiet_.isActive())quiet_.start();});
+ connect(&watcher_,&QFileSystemWatcher::directoryChanged,this,[this]{
+  // Forgotten as soon as it is gone, so a file put back always gets the full wait: a removal
+  // that is still running then finishes before anything is written again.
+  if(state().isEmpty()) {known_.clear();settling_.clear();quiet_.stop();}
+  // Not restarted by every change: other downloads in the same folder must not hold it up.
+  else if(!quiet_.isActive())quiet_.start();
+ });
  watcher_.addPath(QFileInfo(image_).path());
  known_=state();
 }
@@ -19,8 +24,7 @@ QString AppImageWatch::state() const {
 }
 void AppImageWatch::check() {
  const auto now=state();
- if(now.isEmpty()) {known_.clear();return;}
- if(now==known_)return;
+ if(now.isEmpty()||now==known_)return;
  // The folder says nothing while a file in it grows, so look again until it stays the same.
  if(now!=settling_) {settling_=now;quiet_.start();return;}
  known_=now;

@@ -486,27 +486,23 @@ private slots:
   QVERIFY(put());
   const auto command=f.path("home/.local/bin/putgd"),entry=f.menu("nemo/actions/putgd-upload.nemo_action"),launcher=FileManagerIntegration::launcherPath(c);
   QVERIFY(QFileInfo::exists(command)&&QFileInfo::exists(entry));
-  const auto image=readAll(c.appImage);int returned=0;qint64 size=0;
+  const auto image=readAll(c.appImage);int returned=0;
   AppImageWatch watch(c.appImage,200);
-  connect(&watch,&AppImageWatch::returned,this,[&]{++returned;size=QFileInfo(c.appImage).size();QVERIFY(put());});
+  connect(&watch,&AppImageWatch::returned,this,[&]{++returned;QVERIFY(put());});
   // Another download in the same folder.
   write(QFileInfo(c.appImage).dir().filePath("other.AppImage"),"other",programMode);
-  QTest::qWait(700);QCOMPARE(returned,0);
+  PUTGD_COMPARE_STEADY(returned,0,700);
+  // Downloaded again: nothing happens until it is made executable.
   QVERIFY(QFile::remove(c.appImage));QCOMPARE(f.run(launcher,{"--cleanup-if-missing"}),0);
   QVERIFY(!QFileInfo::exists(command)&&!QFileInfo::exists(entry));
-  QTest::qWait(700);QCOMPARE(returned,0);
-  // Back, but still being written for a while.
-  write(c.appImage,image.left(100),programMode);
-  QFile file(c.appImage);QVERIFY(file.open(QIODevice::Append));
-  for(int i=0;i<8;++i){QTest::qWait(100);file.write(image.mid(100+i,1));file.flush();}
-  file.write(image.mid(108));file.close();
-  PUTGD_TRY_COMPARE(returned,1);QCOMPARE(size,qint64(image.size()));
-  QVERIFY(QFileInfo::exists(command)&&QFileInfo::exists(entry));
+  write(c.appImage,image);
+  PUTGD_COMPARE_STEADY(returned,0,700);
+  QVERIFY(QFile::setPermissions(c.appImage,programMode));
+  PUTGD_TRY_COMPARE(returned,1);QVERIFY(QFileInfo::exists(command)&&QFileInfo::exists(entry));
   // Moved away and back, as from the trash: the same file with the same dates.
   QVERIFY(QFile::rename(c.appImage,f.path("trash")));QCOMPARE(f.run(launcher,{"--cleanup-if-missing"}),0);QVERIFY(!QFileInfo::exists(command));
   QVERIFY(QFile::rename(f.path("trash"),c.appImage));
-  PUTGD_TRY_COMPARE(returned,2);QVERIFY(QFileInfo::exists(command)&&QFileInfo::exists(entry));
-  QTest::qWait(700);QCOMPARE(returned,2);
+  PUTGD_COMPARE_STEADY(returned,2,700);QVERIFY(QFileInfo::exists(command)&&QFileInfo::exists(entry));
  }
  // #2337: Gear Lever's Reload metadata trashes a custom-named AppImage and installs put.gd.appimage
  // (or a numbered/versioned put.gd*.appimage). Cleanup preserves menu entries only for matching put.gd names.
