@@ -324,12 +324,13 @@ def full_screen(ctx):
     s.expect_end(state="done", endReason="done", truncated=False)
     # The page's last rows behind the bar were never seen: put.gd fills them in plain, so only there may pixels differ.
     end = s.whole() - height
-    s.expect_rows(ignore=[bar[0] - 24, end + bar[1] - 24, bar[2] + 48, bar[3] + 48])
+    result = s.rows(ignore=[bar[0] - 24, end + bar[1] - 24, bar[2] + 48, bar[3] + 48])
     s.again()
     s.begin("user")
     s.press("cancel")
     s.until(lambda v: v["state"] != "capturing", 15, "Cancel ends the capture")
     s.expect_end(state="cancelled")
+    s.expect(result.ok, "the saved picture is right: " + str(result), known=2821)
 
 
 CHORD = "Ctrl+Alt+7"
@@ -393,6 +394,145 @@ def hotkey_edit(ctx):
     place = s.state()["y"]
     s.hand(["chord", *KEYS])
     s.opens_editor(place + 720)
+
+
+@recipe("scrollbar.auto-scroll", "scrollbar.states", needs=("scroll",), checks=("scroll.rearranging-page",),
+        red=drop_rows, timeout=240)
+def rearranging_page(ctx):
+    s = ctx.fixture("scroll")
+    s.open("chromium")
+    s.begin("putgd")
+    s.moves_past(900)
+    s.page("rearrange", on=True, every=120)
+    s.until(lambda v: v.get("activity") == "lost" and v.get("pausedBy") == "lost", 60, "auto-scroll says it lost the page")
+    s.picture("auto-scroll lost the page")
+    s.page("rearrange", on=False)
+    ctx.break_here()
+    s.hand(["to", 700, 480], ["scroll", 300, BURSTS], lost_is_fine=True)
+    s.until(lambda v: v.get("activity") == "paused" and v.get("pausedBy") == "lost", 10, "scrolled back, it finds the page again")
+    s.press("autoScroll")
+    s.by_itself()
+    s.expect_end(state="done", scrolledBy="both", reachedEnd=True)
+    s.expect_rows()
+
+
+@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.no-notices",), red=drop_rows, timeout=240)
+def no_notices(ctx):
+    s = ctx.fixture("scroll")
+    # An ordinary window: many desktops hold notifications back over a full-screen one.
+    s.open("chromium", window=True, left=60, top=10, width=1800, height=840)
+    plain = s.on_screen()
+    s.begin("putgd", max_height=2000)
+    s.by_itself()
+    s.expect_end(state="done", endReason="height_cap")
+    s.id = None
+    s.page("top", y=0)
+    ctx.wait(lambda: s.covered(plain), "put.gd's notification covers part of the page", timeout=6, interval=.1)
+    s.picture("a notification over the page")
+    ctx.break_here()
+    s.begin("putgd")
+    s.by_itself()
+    s.expect_end(state="done", endReason="end_of_content")
+    s.expect_rows()
+
+
+def drag_out(ctx, ask, *, edit=False):
+    """ASK for a scrolling capture the way a person does, drag the region over a page and scroll it."""
+    s = ctx.fixture("scroll")
+    s.open("chromium", window=True, top=10)
+    ask()
+    s.select()
+    ctx.break_here()
+    s.hand(["to", 700, 480], ["scroll", "end", BURSTS])
+    if edit:
+        s.press("done")
+        s.opens_editor(4000)
+    else:
+        s.finish("done")
+        s.expect_end(state="done", endReason="done", scrolledBy="user")
+        s.expect_rows()
+
+
+def tray_row(ctx, submenu, name):
+    from tools.lab.surface_driver.recipes import tray
+    tray._menu(ctx)
+    tray._press(ctx, submenu, "menu item")
+    ctx.frame("tray menu")
+    tray._press(ctx, name, "menu item")
+
+
+@recipe("tray.menu-capture-scroll", needs=("scroll",), red=drop_rows, desktop_drawn=True, timeout=240)
+def from_the_tray(ctx):
+    drag_out(ctx, lambda: tray_row(ctx, "other-captures", "Capture scrolling region"))
+
+
+@recipe("tray.menu-scroll-edit", needs=("scroll",), red=drop_rows, desktop_drawn=True, timeout=240)
+def tray_edit(ctx):
+    drag_out(ctx, lambda: tray_row(ctx, "edit-sources", "scrolledit"), edit=True)
+
+
+def shell_row(ctx, button, name):
+    """The menu behind the arrow of one of History's capture buttons."""
+    from tools.lab.surface_driver.recipes import history
+    history._open(ctx)
+    history._window_buttons_ready(ctx)
+    box, node, point = history._window_node(ctx, "history", {"name": button})
+    ctx.focus("history", raise_window=False)
+    ctx.click_at(point[0] + node["rect"][2] / 2 - 9, point[1], head=box.get("head", 0))
+    ctx.fixture("scroll").click_row(name)
+
+
+@recipe("shell.command-capture-scroll", needs=("scroll",), red=drop_rows, timeout=300)
+def from_the_window(ctx):
+    drag_out(ctx, lambda: shell_row(ctx, "Capture region", "Capture scrolling region"))
+
+
+@recipe("shell.edit-menu-scroll", needs=("scroll",), red=drop_rows, timeout=300)
+def window_edit(ctx):
+    drag_out(ctx, lambda: shell_row(ctx, "Capture region*edit", "Capture scrolling region & edit"), edit=True)
+
+
+def by_agent(ctx, call, prepare, start, stop, inspect):
+    """Both drivers through one of put.gd's own interfaces, with no pointer or key from this side."""
+    s = ctx.fixture("scroll")
+    s.open()
+    outcomes = {}
+    for name, driver in HANDS.items():
+        s.id = call(prepare, {"rect": s.rect, "driver": driver})["id"]
+        s.until(lambda v: v["state"] == "ready", 15, "a scrolling capture gets ready")
+        call(start[0], {"id": s.id, **start[1]})
+        ctx.break_here()
+        if driver == "putgd":
+            s.by_itself()
+        else:
+            s.until(lambda v: v["state"] == "capturing", 10, "the capture starts")
+            for y in range(120, 3400, 120):   # the page scrolls itself, as an agent's browser would
+                s.page("top", y=y)
+            call(stop[0], {"id": s.id, **stop[1]})
+            s.until(lambda v: v["state"] not in ("capturing", "finishing"), 30, "stop ends the capture")
+        s.view = call(inspect, {"id": s.id})
+        s.expect_end(state="done", scrolledBy=driver)
+        outcomes[name] = "; ".join(s.rows().problems)
+        s.again()
+    s.expect_all(outcomes)
+
+
+@recipe("cli.scroll", needs=("scroll",), red=drop_rows, timeout=300)
+def from_the_command_line(ctx):
+    import json
+    by_agent(ctx, lambda method, params: ctx.cli(method, json.dumps(params))["result"],
+             "scroll.prepare", ("scroll.start", {}), ("scroll.stop", {}), "scroll.inspect")
+
+
+@recipe("mcp.scroll", needs=("scroll",), checks=("scroll.agent",), red=drop_rows, timeout=420)
+def from_an_agent(ctx):
+    def tool(name, arguments):
+        reply = ctx.mcp(name, arguments)
+        ctx.expect(reply.get("ok"), name + " is accepted" if reply.get("ok") else f"{name} is refused: {reply.get('error')}")
+        return reply["result"]
+    ctx.fixture("scroll").helper()
+    by_agent(ctx, tool, "prepare_scroll_capture", ("control_scroll_capture", {"command": "start"}),
+             ("control_scroll_capture", {"command": "stop"}), "get_scroll_capture")
 
 
 @recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.memory",), timeout=420)

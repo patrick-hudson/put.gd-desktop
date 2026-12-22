@@ -60,7 +60,7 @@ setInterval(tell,50);
 addEventListener('mousemove',e=>{point=[e.clientX,e.clientY]},{passive:true});
 addEventListener('wheel',e=>{wheels++},{passive:true});addEventListener('keydown',e=>{keys++});
 const at=n=>page.find(e=>e.dataset.n==n);
-let freed=null;
+let shuffling=0;
 function foreign(on){let f=document.getElementById('foreign');if(!on){f&&f.remove();return}
  if(f)return;f=document.createElement('div');f.id='foreign';f.style=`position:fixed;left:${S.left}px;top:${S.top}px;width:${S.width}px;height:${S.height}px;z-index:4;background:#7d5a18;color:#fed;font:60px sans-serif`;
  f.textContent='Another page';document.body.append(f)}
@@ -72,7 +72,8 @@ const act={
  freeze(){const y=scrollY;addEventListener('wheel',e=>e.preventDefault(),{passive:false});addEventListener('keydown',e=>e.preventDefault());addEventListener('scroll',()=>scrollTo({top:y,behavior:'instant'}))},
  cover(c){Object.assign(cover.style,{display:'block',left:c.rect[0]+'px',top:c.rect[1]+'px',width:c.rect[2]+'px',height:c.rect[3]+'px'})},
  foreign(c){foreign(c.on)},
- rearrange(c){let n=0;const t=setInterval(()=>{for(const e of page)if(Math.random()<.5)rows.insertBefore(e,rows.firstChild);if(++n>c.times)clearInterval(t)},c.every)}};
+ rearrange(c){clearInterval(shuffling);if(c.on)shuffling=setInterval(()=>{for(const e of page)if(Math.random()<.5)rows.insertBefore(e,rows.firstChild)},c.every);
+  else rows.append(...page)}};
 new EventSource('commands').onmessage=e=>{const c=JSON.parse(e.data);if(c.id<=seen)return;act[c.do](c);seen=c.id;tell()};
 </script></body></html>"""
 

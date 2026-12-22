@@ -7,8 +7,11 @@ the image put.gd saved, read back row by row, its end reason and its History row
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import tempfile
 import time
 
@@ -37,7 +40,7 @@ class Scroll:
         self.scope, self.ctx = scope, scope.ctx
         self.folder = self.log = self.id = self.view = None
         self.plans = self.commands = self.shown = 0
-        self.windows, self.spec = [], {}
+        self.windows, self.spec, self.origin = [], {}, (0, 0)
         self.started = 0.0
 
     # --- setup: anything wrong here is the lab's fault, so it blocks at once ---
@@ -59,7 +62,7 @@ class Scroll:
         preferences = {"scrollCaptureFromTop": False, "scrollCaptureAutoScroll": False, **(settings or {})}
         if max_height:
             preferences["scrollCaptureMaxHeight"] = max_height
-        scope.patch({"actions": {"scroll": local}, "preferences": preferences})
+        scope.patch({"actions": {"scroll": local, "edit": {**local, "shortcut": ""}}, "preferences": preferences})
         self.folder = scope.root + "/page"
         for name, path in PROGRAMS.items():
             scope.write(f"{self.folder}/{name}", path.read_bytes())
@@ -82,10 +85,23 @@ class Scroll:
         if app not in VIEWS:
             self.windows.append(self._browser(app, self._soon("address.json", 10, "the page server did not start")["url"]))
         s = self.spec
-        self._soon("state.json", 40, "the page never showed", lambda now: now["ready"] and now["size"][0] >= s["left"] + s["width"])
+        self._soon("state.json", 40, "the page never showed", lambda now: now["ready"]
+                   and now["size"][0] >= s["left"] + s["width"] and now["size"][1] >= s["top"] + s["height"])
         time.sleep(.5)
+        self.origin = self._found() if s.get("window") else (0, 0)
         if app in VIEWS:
             self.spec["height"] = self.state()["tall"]
+
+    def _found(self):
+        """Where a page in an ordinary window starts on the screen: its backdrop has a colour nothing else has."""
+        from PIL import Image, ImageChops
+        image = self.ctx.target.capture_image().convert("RGB")
+        far = ImageChops.difference(image, Image.new("RGB", image.size, (0xc2, 0x19, 0xa0))).convert("L")
+        box = far.point(lambda v: 255 * (v < 4)).getbbox()
+        if not box:
+            raise RecipeBlocked("the page's window is not on the screen")
+        scale = self.state()["dpr"]
+        return round(box[0] / scale), round(box[1] / scale)
 
     def screen(self):
         """The first screen in the desktop's own units."""
@@ -139,7 +155,8 @@ for _ in range(20):
 assert not p.exists()
 '''.replace("FOLDER", repr(folder["folder"])).replace("TOKEN", repr(self.scope.token[:8]))))
         argv = ["--kiosk", "--new-instance", "--profile", folder["folder"], url] if app == "firefox" else [
-            "--kiosk", "--user-data-dir=" + folder["folder"], *CHROMIUM, url]
+            "--user-data-dir=" + folder["folder"], *CHROMIUM,
+            *(["--start-maximized", "--app=" + url] if self.spec.get("window") else ["--kiosk", url])]
         return self.scope.launch(self._native(folder["command"] + argv), name=f"browser{self.shown}")
 
     def _drop_hand(self):
@@ -230,7 +247,7 @@ t.write_text(TEXT);t.replace(p)
     @property
     def rect(self):
         s = self.spec
-        return [s["left"], s["top"], s["width"], s["height"]]
+        return [s["left"] + self.origin[0], s["top"] + self.origin[1], s["width"], s["height"]]
 
     def begin(self, driver="user", *, max_height=None, start=True):
         """Prepare a capture of the page's rows. The page is then watched, or scrolled by put.gd."""
@@ -326,8 +343,44 @@ print(json.dumps(out))
             self.expect(size == [self.spec["width"], height], f"the editor has the whole picture, {size[0]} by {size[1]} px",
                         f"expected {self.spec['width']} by {height}")
             self.picture("the picture in the editor")
+            copy = self.scope.root + "/editor-copy.png"
+            self.ctx.call("editor.saveCopy", {"id": found["id"], "path": copy})
+            result = self.read(self._fetched(copy), height=height)
+            self.expect(result.ok, "a copy saved from the editor is right: " + str(result))
         finally:
             self.ctx.call("editor.cancel", {"id": found["id"]})
+
+    def on_screen(self):
+        """What the desktop shows of the region now."""
+        x, y, w, h = (round(v * self.state()["dpr"]) for v in self.rect)
+        return self.ctx.target.capture_image().convert("RGB").crop((x, y, x + w, y + h))
+
+    def covered(self, plain):
+        """Whether something at least as large as a small card lies over the page seen in PLAIN."""
+        from PIL import ImageChops
+        box = ImageChops.difference(plain, self.on_screen()).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
+        return bool(box) and box[2] - box[0] > 120 and box[3] - box[1] > 40
+
+    def click_row(self, name):
+        """A click on a row of the menu that is open."""
+        def row():
+            found = self.ctx.accessible({"owned": True, "role": "menu item", "name": name, "showing": True})
+            return found[0] if len(found) == 1 and found[0].get("rect") else None
+        x, y, w, h = self.ctx.wait(row, f"the menu row {name} is there", timeout=10)["rect"]
+        self.picture("the open menu")
+        self.ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda _image: bool(row()))
+
+    def helper(self):
+        """The MCP helper of this source tree in its own locked environment, as docs/automation/mcp.md installs it."""
+        root = Path(__file__).resolve().parents[4]
+        home = Path.home() / "work/map-suite/borrowed/mcp"
+        uv = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
+        try:
+            subprocess.run([uv, "sync", "--locked", "--no-editable", "--project", str(root / "tools/mcp")], check=True, timeout=180,
+                           env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(home)}, capture_output=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise RecipeBlocked("the MCP helper could not be installed: " + type(error).__name__) from error
+        self.ctx.profile.update(mcp_python=str(home / "bin/python"), mcp_helper=str(home / "bin/putgd-mcp"))
 
     def leftovers(self):
         """History rows and unfinished files this run's put.gd still has."""
@@ -425,7 +478,6 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
     def saved(self):
         """The image History says was saved, checked against the capture's own checksum."""
-        from PIL import Image
         result = self.view.get("result") or {}
         self.expect(result.get("sha256"), "the capture kept an image", "it is " + self.describe())
         found = {}
@@ -437,18 +489,23 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
                     return True
             return False
         self.ctx.wait(row, "History has the saved picture", timeout=20)
+        self.record = found
+        return self._fetched(found["local"]["path"])
+
+    def _fetched(self, path):
+        """A picture on the desktop, kept as this run's evidence."""
+        from PIL import Image
         with tempfile.TemporaryDirectory(dir=self.ctx.out) as folder:
             local = str(Path(folder) / "saved.png")
             target = self.ctx.target
             if target.physical:
-                target.physical.get(target.run, found["local"]["path"], local)
+                target.physical.get(target.run, path, local)
             else:
                 from tools.lab import lab
-                lab.get(target.run, found["local"]["path"], local)
+                lab.get(target.run, path, local)
             with Image.open(local) as image:
                 image.load()
                 picture = image.convert("RGB")
-        self.record = found
         path = self.ctx.out / "frames" / self.ctx.recipe.name / f"{len(self.ctx.frames):02}-saved.png"
         self.ctx.evidence.frame(picture, path)
         self.ctx.frames.append(Frame("saved", str(path.relative_to(self.ctx.out)), None, None))
@@ -468,12 +525,15 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         row = self.layout().row
         return self.spec["rows"] * row + (self.spec["header"] + self.spec["footer"]) * self.state()["dpr"]
 
-    def rows(self, *, height=None, start=0, ignore=None):
-        """Read the saved image back: every row from START, HEIGHT px of the page, once and in order.
+    def rows(self, **wanted):
+        return self.read(self.saved(), **wanted)
+
+    def read(self, picture, *, height=None, start=0, ignore=None):
+        """Read an image back: every row from START, HEIGHT px of the page, once and in order.
 
         "any" is for a capture ended while the page moved: any whole prefix the person had reached.
         """
-        picture, layout, scale = self.saved(), self.layout(), self.state()["dpr"]
+        layout, scale = self.layout(), self.state()["dpr"]
         if height == "any":
             seen = (self.state()["high"] - start + self.spec["height"]) * scale
             height = min(max(picture.height, self.spec["height"] * scale), seen)
