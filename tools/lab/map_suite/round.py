@@ -5,7 +5,7 @@
   round.py status                                                 the last round, and what is switched off
   round.py pause [REASON]  |  round.py unpause                    a running round stops cleanly within a minute or so
   round.py on MACHINE                                             use a machine again that was switched off
-  round.py publish [--from MACHINE] [--really]                    from a machine signed in to GitHub, by hand
+  round.py publish [--really]                                     by hand; a dry run without --really
 
 `run` is safe to start as often as you like: with nothing to do it says so and ends. It starts one worker
 per machine over SSH, in a clone of its own, and each worker runs suite.py in turns of a few minutes. After
@@ -618,20 +618,9 @@ def summary(round_):
 
 # ------------------------------------------------------------------ publishing
 
-def publish(round_, source, really):
+def publish(state, really):
     """One record in put.gd-evidence for every results file that is new or grew since the last time."""
     from tools.lab.surface_map import automated, evidence_results
-    state = round_.state
-    mark = 'cat > %s/state/published.json' % THERE
-    if source:
-        state = state / ('from-' + source)
-        state.mkdir(exist_ok=True)
-        data = round_.ask(source, 'cd %s/state && touch published.json && tar -cf - results published.json' % THERE, stdin=subprocess.DEVNULL)
-        with tempfile.TemporaryFile() as archive:
-            archive.write(data)
-            archive.seek(0)
-            with tarfile.open(fileobj=archive) as stream:
-                stream.extractall(state, filter='data')
     kept = state / 'published.json'
     done = json.loads(kept.read_text() or '{}') if kept.exists() else {}
     files, model = {}, automated.read('model.json')
@@ -655,8 +644,6 @@ def publish(round_, source, really):
         return 0
     done.update({path.name: digest for path, digest in files.items()})
     nightly.save(kept, done)
-    if source:
-        round_.ask(source, mark, input=kept.read_bytes())
     return 0
 
 
@@ -685,7 +672,6 @@ def main(argv=None):
     actions.add_parser('unpause')
     actions.add_parser('on').add_argument('machine', choices=list(MACHINES))
     publishing = actions.add_parser('publish')
-    publishing.add_argument('--from', dest='source', choices=list(MACHINES), help='fetch the results from the machine that runs the rounds')
     publishing.add_argument('--really', action='store_true', help='publish; without it this is a dry run')
     args = parser.parse_args(argv)
     if unknown := set(getattr(args, 'machines', ())) - set(MACHINES):
@@ -705,7 +691,7 @@ def main(argv=None):
                 signal.signal(number, lambda *_: round_.told.set())
             return round_.run()
     if args.action == 'publish':
-        return publish(round_, args.source, args.really)
+        return publish(args.state, args.really)
     if args.action == 'pause':
         (args.state / 'paused').write_text(args.reason + '\n', encoding='utf-8')
     elif args.action == 'unpause':

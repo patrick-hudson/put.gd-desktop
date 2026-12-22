@@ -129,7 +129,7 @@ class Machines(unittest.TestCase):
         with mock.patch('tools.lab.surface_map.evidence_results.publish', side_effect=lambda files, dry_run: calls.append(
                 ([f.name for f in files], dry_run)) or 0), mock.patch('sys.stdout'), mock.patch('sys.stderr'):
             for really in (False, True, True):
-                rounds.publish(self.round, None, really)
+                rounds.publish(self.state, really)
         self.assertEqual(calls, [(['2026-12-22-good.json'], True), (['2026-12-22-good.json'], False)])
 
 
