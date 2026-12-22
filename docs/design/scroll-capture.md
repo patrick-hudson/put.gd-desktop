@@ -1129,10 +1129,23 @@ the pointer. A wheel event already sent can reach the page after the pause.
 
 On Hyprland the helper checks the position after the pointer settles beside the
 wheel point, again on the point before sending the wheel step, and once more
-after the 30 ms delivery delay before moving back to rest. Each check can take
-up to 250 ms. A movement of more than four logical pixels pauses auto-scroll.
-If the desktop cannot confirm the position, the bar says **Can’t check the
+after the 30 ms delivery delay before moving back to rest. A movement of more
+than four logical pixels pauses auto-scroll. Each check waits up to 2 seconds
+for the answer, because a busy desktop can be slow to give one
+([#3110](https://github.com/putgd/put.gd-desktop/issues/3110)). Until then the
+helper sends nothing. Motion that a surface sees still pauses auto-scroll at
+once, and **Done** and **Cancel** don't wait for the answer. If none comes in
+time, or the connection to Hyprland fails, the bar says **Can’t check the
 pointer** (`pausedBy: pointer_unavailable`).
+
+The page can finish its step while the helper waits for the check after the
+wheel. Frames from that time may show the pointer, so they are left out. Only
+the first 250 ms of the wait count towards the page's response time. If a late
+answer leaves only one movement to see, the step doesn't show how long the
+page's animation takes. Until another step does, the helper expects each
+frame of a step to move no further than the one before. The debug log has a
+line for each check that takes over 250 ms, with the time that passed before
+Hyprland was asked.
 
 Either way, the helper leaves the pointer where it is. It skips the wheel step
 if it has yet to send it. If the step has gone out, the helper counts it and
