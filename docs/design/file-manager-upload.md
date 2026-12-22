@@ -135,7 +135,10 @@ ownership record (`<installation>.owned`), version stamp
 live in `<dataRoot>/file-manager/`. The launcher finds the current AppImage the
 way login startup does, so it survives updates and renamed images. When the
 AppImage is deleted, the integration's own systemd path watch removes the files
-it owns and its COSMIC entry, whether or not Launch at login is on.
+it owns and its COSMIC entry, whether or not Launch at login is on. The watch
+ends at log-out, and put.gd arms it again when it starts. If the AppImage is
+deleted in a session in which put.gd hasn't started, the files stay until
+someone uses one of the menu entries.
 
 The same clean-up removes what else put.gd made for that AppImage (#2939): the
 `putgd` and `putgd-cli` commands in `~/.local/bin`, only while they are exactly
