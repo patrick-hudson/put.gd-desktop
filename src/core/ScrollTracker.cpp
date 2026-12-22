@@ -8627,102 +8627,104 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
 
 // The rows the last movement brought are in one placed frame only, and GTK
 // draws a glow over a page's last lines there that is gone once the page
-// stands (#3047). `f`, the screen at the end, takes their place where it is the
-// same drawing, only clearer: of the steps between neighbouring pixels that `f`
-// draws and that differ in the two, at least half were there before, only
-// fainter. So in every block, except along the screen's edges, where the glow
-// is solid. A page that moves, has something new over it (a pixel that was its
-// bare background is not now) or lost something (a pixel changed by more than a
-// glow does) is left alone. In the side margins that is a scroll bar, and only
-// its own columns are left alone. A glow that starts after that frame leaves its
-// rows as `f` has them, but flushPending() takes them for an animation.
+// stands (#3047). `f`, the screen at the end, takes their place if the page is
+// still where it was placed and nothing new is over it: the eight rows next to
+// them are as in the image, and every edge `f` shows in them was there before.
+// A glow only makes edges fainter, but it hides the page in the screen's last
+// eight rows, so nothing is asked of those. What is new in a side margin is a
+// scroll bar, and only its own columns are left alone. A glow that starts after
+// that frame leaves its rows as `f` has them, but flushPending() takes them for
+// an animation.
 void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area) {
-  // last_ has to be `f`. work_ is the one before it that was placed or stood still, if any.
-  if (newest_ != last_.get() || capped_ || work_->h != height_ || f.width != width_ || f.height != height_) return;
+  if (!newest_ || capped_ || work_->h != height_ || f.width != width_ || f.height != height_) return;
   const size_t W = size_t(store_->words), C = size_t(cells_), cell = size_t(opts_.cellPx) * 4, stride = size_t(width_) * 4;
-  const int line = opts_.cellTexture / 64, across = 3 * opts_.cellPx * line;  // a step the page draws, in one channel; one across a block
+  const int BR = opts_.blockRows, line = opts_.cellTexture / 64;  // an edge the page draws, in one channel
   const auto has = [](const uint64_t* row, size_t c) { return (row[c >> 6] >> (c & 63) & 1ull) != 0; };
-  const auto blockRow = [&](int y) { return size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * W; };
-  const auto voting = [&](size_t c) { return int(c) >= cellLo_ && int(c) < cellHi_; };  // not in the side margins
+  const auto blockRow = [&](int y) { return size_t(std::min(y / BR, blockRowCount_ - 1)) * W; };
+  const auto margin = [&](size_t c) { return int(c) < cellLo_ || int(c) >= cellHi_; };
   Pending* pend = !pending_.empty() && pending_.back().pos == lastPos_ ? &pending_.back() : nullptr;
   std::vector<int> slot(size_t(height_), -1);  // the rows of that frame that still wait
   for (size_t i = 0; pend && i < pend->rows.size(); ++i) slot[size_t(pend->rows[i])] = int(i);
   std::vector<uint64_t> cells(size_t(height_) * W);  // what the last placed frame gave
-  std::vector<uint8_t> placed(stride), above(stride), covered(C, 0), aside(C, 0);  // aside: 1 left alone, 2 changed in a side margin
-  std::vector<int> drawn(C, 0), kept(C, 0);  // per block, as `covered`
-  long long drawnAll = 0, keptAll = 0;
-  bool differs = false, background = true, unlike = false, tinted = false;  // `unlike`: in this row of blocks, `tinted`: in the one above
+  std::vector<uint8_t> asked(size_t(height_), 0);    // those rows and the ones next to them
+  for (int y = 0; y < height_; ++y) {
+    uint64_t some = 0;
+    for (size_t w = 0, i = size_t(y) * W; w < W; ++w, ++i)
+      some |= cells[i] = ((slot[size_t(y)] < 0 ? 0 : pend->open[size_t(slot[size_t(y)]) * W + w]) | gave_[i]) & ~blocked[blockRow(y) + w];
+    if (!some) continue;
+    if (newest_ == prevSig() && !newest_->sameRow(y, *work_, y)) return;  // work_: the frame before it, where that is still known
+    std::fill(&asked[size_t(std::max(0, y - BR))], &asked[size_t(std::min(height_ - 1, y + BR))] + 1, uint8_t(1));
+  }
+  std::vector<uint8_t> placed(stride), above(stride), aside(C, 0);  // aside: 1 left alone, 2 changed in a side margin
+  std::vector<int> fresh(C, 0);  // per block, what only `f` has
+  bool differs = false;
   for (int y = 0; y < height_; ++y) {
     const long long p = lastPos_ + y;
-    const size_t s = size_t(std::max(0, slot[size_t(y)]));
-    const uint64_t* open = slot[size_t(y)] < 0 ? nullptr : &pend->open[s * W];
-    uint64_t* mine = &cells[size_t(y) * W];
-    uint64_t some = 0;
-    for (size_t w = 0; w < W; ++w) some |= mine[w] = ((open ? open[w] : 0) | gave_[size_t(y) * W + w]) & ~blocked[blockRow(y) + w];
-    if (some && !last_->sameRow(y, *work_, y)) return;
     std::swap(placed, above);
-    const bool edge = y < opts_.blockRows || y + opts_.blockRows >= height_;
     if (!store_->has(p) || p < allowLo_ || p >= allowHi_ || !canvas_.readRow(p, placed.data())) std::fill(placed.begin(), placed.end(), uint8_t(0));
+    const uint64_t* mine = &cells[size_t(y) * W];
     const uint8_t* now = f.row(y);
-    for (size_t c = 0; some && c < C; ++c) {
-      if (!has(mine, c)) continue;
-      const size_t from = c * cell, to = std::min(stride, from + cell);
-      if (open && has(open, c)) std::memcpy(&placed[from], &pend->pixels[s * stride + from], to - from);
-      const auto step = [&](int is, int was) {
-        if (std::abs(is - was) < line) return;
-        drawn[c] += std::abs(is);
-        if (is > 0 ? was > 0 && was < is : was < 0 && was > is) kept[c] += std::abs(is);
+    const bool hidden = y < BR || y >= height_ - BR;
+    for (size_t c = 0; asked[size_t(y)] && c < C; ++c) {
+      const size_t from = c * cell, to = std::min(stride, from + cell), s = size_t(std::max(0, slot[size_t(y)]));
+      if (!has(mine, c)) {
+        if (hidden || margin(c) || has(&blocked[blockRow(y)], c) || !store_->level(p, int(c))) continue;
+        for (size_t k = from; k < to; ++k)  // an eighth: at 175% a few pixels of the text are drawn otherwise each time
+          if (const int far = std::abs(now[k] - placed[k]); k % 4 < 3 && far >= line) fresh[c] += far / 8;
+        continue;
+      }
+      if (slot[size_t(y)] >= 0 && has(&pend->open[s * W], c)) std::memcpy(&placed[from], &pend->pixels[s * stride + from], to - from);
+      const auto edge = [&](int is, int was) {
+        if (!hidden && std::abs(is) >= line && is * was <= 0) fresh[c] += std::abs(is);
       };
       const bool left = c > 0 && has(mine, c - 1), up = y > 0 && has(mine - W, c);
-      for (size_t x = from; x < to; x += 4) {
-        int far = 0;
-        for (size_t k = x; k < x + 3; ++k) {
-          far = std::max(far, std::abs(now[k] - placed[k]));
-          if (left || x > from) step(now[k] - now[k - 4], placed[k] - placed[k - 4]);
-          if (up) step(now[k] - f.row(y - 1)[k], placed[k] - above[k]);
-        }
-        if (px(now + x) == px(&placed[x])) continue;
-        if (voting(c)) differs = unlike = true, background = background && pageBackgroundColour(px(now + x));
-        else aside[c] |= 2;
-        covered[c] |= (far > 128 && !edge) || (far >= line && !(edge && tinted) && pageBackgroundColour(px(&placed[x])));
+      for (size_t k = from; k < to; ++k) {
+        if (k % 4 == 3) continue;
+        if (left || k >= from + 4) edge(now[k] - now[k - 4], placed[k] - placed[k - 4]);
+        if (up) edge(now[k] - f.row(y - 1)[k], placed[k] - above[k]);
+        if (now[k] == placed[k]) continue;
+        if (margin(c)) aside[c] |= 2;
+        else differs = true;
       }
     }
-    if ((y + 1) % opts_.blockRows && y + 1 < height_) continue;
+    if ((y + 1) % BR && y + 1 < height_) continue;
     for (size_t c = 0; c < C; ++c) {
-      const bool other = covered[c] || (!edge && drawn[c] - kept[c] > std::max(kept[c], across));
-      if (other && voting(c)) return;
-      aside[c] |= other;
-      if (voting(c)) drawnAll += drawn[c], keptAll += kept[c];
-      drawn[c] = kept[c] = covered[c] = 0;
+      if (fresh[c] > 3 * opts_.cellPx * line) {  // one across the block
+        if (!margin(c)) return;
+        aside[c] |= 1;
+      }
+      fresh[c] = 0;
     }
-    tinted = std::exchange(unlike, false);
   }
-  if (drawnAll ? 2 * keptAll < drawnAll : !background) return;
   for (int y = 0; y < height_; ++y) {
+    if (!asked[size_t(y)]) continue;
     const long long p = lastPos_ + y;
-    const bool fresh = p < extentLo0_ || p >= extentHi0_;
+    const bool first = p < extentLo0_ || p >= extentHi0_;
     const size_t s = size_t(std::max(0, slot[size_t(y)]));
     uint64_t* mine = &cells[size_t(y) * W];
     uint64_t some = 0;
     for (size_t c = 0; c < C; ++c) {
       const uint64_t bit = 1ull << (c & 63);
-      if (differs ? aside[c] & 1 : aside[c]) mine[c >> 6] &= ~bit;
-      if (!has(mine, c)) continue;
       const size_t from = c * cell, bytes = std::min(cell, stride - from);
-      for (FrameCopy* copy : {&topCopy_, &bottomCopy_})  // columns that never change are drawn from these
-        if (copy->pos == lastPos_ && copy->syncedAt == frameSerial_ && !copy->px.empty())
+      if (differs ? aside[c] & 1 : aside[c]) {
+        mine[c >> 6] &= ~bit;
+        continue;
+      }
+      for (FrameCopy* copy : {&topCopy_, &bottomCopy_})  // finish() draws from these too
+        if ((differs || has(mine, c)) && copy->pos == lastPos_ && copy->syncedAt == frameSerial_ && !copy->px.empty())
           std::memcpy(&copy->px[size_t(y) * stride + from], f.row(y) + from, bytes);
+      if (!has(mine, c)) continue;
       if (slot[size_t(y)] >= 0 && has(&pend->open[s * W], c)) {
         uint8_t* was = &pend->pixels[s * stride + from];
-        if (!fresh && (!has(&area[blockRow(y)], c) || !std::memcmp(was, f.row(y) + from, bytes))) mine[c >> 6] &= ~bit;  // left to flushPending()
+        if (!first && (!has(&area[blockRow(y)], c) || !std::memcmp(was, f.row(y) + from, bytes))) mine[c >> 6] &= ~bit;  // left to flushPending()
         std::memcpy(was, f.row(y) + from, bytes);
-        pend->cells[s * C + c] = last_->cellRow(y)[c];
+        pend->cells[s * C + c] = newest_->cellRow(y)[c];
         uint64_t& plain = pend->plain[s * W + (c >> 6)];
-        plain = last_->cellTexRow(y)[c] ? plain & ~bit : plain | bit;
+        plain = newest_->cellTexRow(y)[c] ? plain & ~bit : plain | bit;
       }
       some |= mine[c >> 6] & bit;
     }
-    if (some) writeCells(p, f.row(y), last_->bandRow(y), last_->bandTexRow(y), mine, 1, &blocked[blockRow(y)]);
+    if (some) writeCells(p, f.row(y), newest_->bandRow(y), newest_->bandTexRow(y), mine, 1, &blocked[blockRow(y)]);
   }
 }
 

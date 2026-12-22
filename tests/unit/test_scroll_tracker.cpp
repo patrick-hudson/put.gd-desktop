@@ -405,12 +405,13 @@ void testScreenAtPageEnd() {
   int h = 480;
   enum class Over { Nothing, Label, Bar, Highlight, ScrollBar, Gone, Button };
   Buf page = whitePage(w, 6 * step + h);
-  const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false, bool glow = true) {
+  const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false, bool glow = true, bool asked = false) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     Buf f;
     long long ms = 0;
-    const auto show = [&] { tracker.addFrame(f.view(), {}, ms += 17); };
+    TrackerHint hint;
+    const auto show = [&] { tracker.addFrame(f.view(), hint, ms += 17); };
     for (int at = 0; at <= 4 * step; at += step) {
       f = cropFrame(page, at, h);
       show();
@@ -420,6 +421,7 @@ void testScreenAtPageEnd() {
       f = cropFrame(page, 4 * step + tail, h);
       if (glow) drawGlow(f, left / 12.);
       show();
+      if (asked) hint.known = true, hint.offset = 3 * h / 4;  // auto-scroll asks for more, and there is no more
     }
     const auto fill = [&](int x0, int x1, int y0, int y1, uint8_t v) {
       for (int y = y0; y < y1; ++y) std::fill(&f.px[size_t(y * w + x0) * 4], &f.px[size_t(y * w + x1 - 1) * 4] + 3, v);
@@ -457,10 +459,14 @@ void testScreenAtPageEnd() {
     const std::vector<uint8_t> want(page.px.begin(), page.px.begin() + (4 * step + tail + h) * w * 4);
     check("the glow is in the rows as they were placed", capture(Over::Nothing, tail, false) != want);
     check("the screen at the end takes it out", capture(Over::Nothing, tail, true) == want);
+    check("also after auto-scroll asked for more", capture(Over::Nothing, tail, true, false, true, true) == want);
     check("a label over them: left as they were", capture(Over::Label, tail, true) == capture(Over::Label, tail, false));
     check("a bar over them: left as they were", capture(Over::Bar, tail, true) == capture(Over::Bar, tail, false));
     check("a highlight in them: left as they were", capture(Over::Highlight, tail, true) == capture(Over::Highlight, tail, false));
-    if (tail != 60) check("the last lines go: left as they were", capture(Over::Gone, tail, true) == capture(Over::Gone, tail, false));
+    std::vector<uint8_t> less = want;
+    std::fill(less.end() - 24 * w * 4, less.end(), uint8_t(255));
+    const auto gone = capture(Over::Gone, tail, true);
+    check("the last lines go: as the screen shows them, or as they were", gone == less || gone == capture(Over::Gone, tail, false));
     check("an animation in them: left as they were", capture(Over::Nothing, tail, true, true) == capture(Over::Nothing, tail, false, true));
     // A scroll bar that comes up at the side is not taken in, and keeps nothing else back.
     const auto image = capture(Over::ScrollBar, tail, true), before = capture(Over::ScrollBar, tail, false);
