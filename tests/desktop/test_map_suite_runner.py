@@ -149,6 +149,10 @@ class Published(unittest.TestCase):
             results.write([folder], output, refused)
             return json.loads(output.read_text())['checks']
 
+    def test_a_result_names_the_version_of_its_check_in_public(self):
+        code = 'tools/lab/surface_driver/recipes/keyring.py@' + 'a' * 40
+        self.assertEqual([r.get('code') for r in self.write({'recipe': 'a.one', 'code': code}, {'recipe': 'a.two'})], [code, None])
+
     def test_private_text_costs_one_result_and_not_the_file(self):
         rows, refused = [dict(recipe='a.one'), dict(recipe='a.two', reason='seen', interactions=['x@example.invalid'])], []
         self.assertEqual([r['recipe'] for r in self.write(*rows, refused=refused)], ['a.one'])

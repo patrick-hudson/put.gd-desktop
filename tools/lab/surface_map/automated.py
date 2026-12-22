@@ -50,7 +50,7 @@ RESULTS = ('passed', 'failed', 'couldnt-run')
 PLACEMENTS = ('guest', 'physical')
 STATES = ('automated', 'script', 'recipe', 'lab', 'manual')
 FIELDS = {'key': str, 'interactions': list, 'recipe': str, 'desktop': str, 'package': str, 'placement': str, 'result': str,
-          'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int}
+          'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int, 'code': str}
 TIME = '%Y-%m-%dT%H:%M:%SZ'
 
 
@@ -109,6 +109,8 @@ def malformed(row):
         found.append('issue must be a number')
     if not 100 < row.get('scale', 125) <= 400:
         found.append('scale must be a percentage above 100, such as 125')
+    if not re.fullmatch(r'tools/lab/[a-z0-9_/]+\.py@[0-9a-f]{40}', row.get('code', 'tools/lab/x.py@' + '0' * 40)):
+        found.append('code must be the file of the check and its git blob')
     private = sorted({m.group(0) for m in PRIVATE.finditer(row.get('sentence', ''))})
     if private:
         found.append('private text: ' + ', '.join(private))
@@ -198,7 +200,9 @@ def join(rows, together):
         elif missing and not (worst and worst['result'] == 'failed'):
             worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
                 len(together[key]) - len(missing), len(together[key]))}
-        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry')}
+        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry', 'code')}
+        if all('code' in r for r in parts.values()):
+            whole['code'] = ' '.join(sorted({r['code'] for r in parts.values()}))
         if any(r.get('interactions') == [] for r in parts.values()):   # a part that proves no interaction
             whole['interactions'] = []
         tries = [r['lastTry'] for r in parts.values() if 'lastTry' in r and r['lastTry']['at'] > whole['at']]
@@ -247,8 +251,20 @@ def how(entry, names, ran, red):
 
 
 def seen_to_fail(rows):
-    """The checks and interactions that a run with the thing broken on purpose has shown to fail."""
-    return {name for r in rows if r.get('red') for name in [r.get('key'), *r.get('interactions', [])] if name}
+    """check or interaction -> the runs that failed with the thing broken on purpose, each as [code, build]."""
+    found = {}
+    for row in rows:
+        if row.get('red'):
+            for name in {row.get('key'), *row.get('interactions', [])} - {None}:
+                found.setdefault(name, []).append([row.get('code'), row['build']])
+    return found
+
+
+def can_fail(row, name, failures):
+    """Whether one of these `failures` came from the version of the check that gave `row`: a stricter version says
+    nothing about an older one. Where only one of the two names its version, they must be of one build."""
+    return any(code == row.get('code') if code and row.get('code') else not (code or row.get('code')) or build == row['build']
+               for code, build in failures.get(name, ()))
 
 
 def keep_real(out, key, row):

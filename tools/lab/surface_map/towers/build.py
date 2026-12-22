@@ -86,7 +86,7 @@ def automated_runs(data, places):
     areas = {(r['key'], r['profile'] == 'AppImage'): known['areas'].get(r['profile'], [r['profile']])[0] for r in known['checks']}
     parts = {recipe: key for key, entry in automated.read('automation.json')['checks'].items() for recipe in entry.get('recipes', ())}
     desktops = {d['id']: d['label'] for d in data['desktops']}
-    actions, seen_to_fail = {i['id']: i for i in data['interactions']}, set(data['seenToFail'])
+    actions = {i['id']: i for i in data['interactions']}
 
     def subject(row, action=None):
         return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), 'key' in row)
@@ -117,7 +117,7 @@ def automated_runs(data, places):
                    area=area(row) if key else places[actions[used[0]]['surface']][0],
                    on_desktop=desktops.get(row.get('desktop'), 'No single desktop') + (' at %d%%' % row['scale'] if 'scale' in row else ''),
                    saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if s and not PRIVATE.search(s)])
-        if row['result'] == 'passed' and not ({key} if key else set(used)) <= seen_to_fail:
+        if row['result'] == 'passed' and not all(automated.can_fail(row, name, data['seenToFail']) for name in ([key] if key else used)):
             run['unproven'] = True
         if 'lastTry' in row:
             run['lastTry'] = {k: row['lastTry'][k] for k in ('at', 'build')}

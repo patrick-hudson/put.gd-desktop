@@ -94,8 +94,7 @@ def rows(folder):
             row['red'] = True
         if plan.get('scale', 100) != 100:
             row['scale'] = plan['scale']
-        if done.get('issue'):
-            row['issue'] = done['issue']
+        row.update({k: done[k] for k in ('issue', 'code') if done.get(k)})
         # One row for each check it proves; the interactions go with the first. A check of none says so in every row.
         for number, key in enumerate(done['checks'] or [None]):
             yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (number == 0 if v else 'desktop' in plan)}}
