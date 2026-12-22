@@ -364,9 +364,12 @@ recorder's bar and review), not from the window; Qt 6.12 sends a window icon
 only to compositors that offer `xdg-toplevel-icon-v1`. So in a Wayland session AppRun writes
 `putgd-ui.desktop` and `putgd-record.desktop` into the user's applications
 directory while the image runs: NoDisplay entries with `StartupWMClass` set to
-the app ID, `Icon` naming the mounted
+the app ID, `Icon` naming a copy of the image's
 `usr/share/icons/hicolor/scalable/apps/putgd.svg` (the build rejects an image
-without it) and `Exec` naming the persistent `APPIMAGE`. The file name must be
+without it) and `Exec` naming the persistent `APPIMAGE`. The copy is
+`putgd/putgd.svg` in the user's cache directory: GNOME Shell can keep the icon
+path of an earlier start, and the mount has a new name each time (#2909). If the
+copy can't be written, `Icon` names the mounted file. The file name must be
 the app ID: KWin looks the entry up by name only, so `StartupWMClass` in an
 integrated install's own entry (AppImageLauncher, Gear Lever) would restore
 GNOME's icon but not KWin's. AppRun skips an ID the host already has, in
