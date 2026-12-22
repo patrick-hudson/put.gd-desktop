@@ -687,9 +687,10 @@ preflight, the `putgd-ci` user and JUnit retention are as before.
   `collision_policy_integration` 18 s instead of 9 s, closer to the explicit
   15-second collision bound. Every test that keeps at least half a core busy
   for two seconds or more in that profile declares `RESOURCE_GROUPS`, one `cpu`
-  slot per core it uses, in `cmake/TestPolicy.cmake`: 13 tests with one slot
-  and `export_av_sync_contract` (1.7 cores) with two. `tools/ci/ctest-resources.json`
-  gives the runner three `cpu` slots, so at most three cores' worth of them run
+  slot per core it uses: two for `export_av_sync_contract` (1.7 cores) and one
+  for the others. They are listed in `cmake/TestPolicy.cmake`, and the
+  `scroll_tracker_contract_*` tests in `cmake/TestsScroll.cmake`.
+  `tools/ci/ctest-resources.json` gives the runner three `cpu` slots, so at most three cores' worth of them run
   at once while idle tests use the other slots. Without a resource spec, as in
   a plain local `ctest`, the property has no effect.
   Two tests run alone instead (`RUN_SERIAL`), because the text reader gets 16
