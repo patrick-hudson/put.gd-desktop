@@ -31,10 +31,11 @@ import sys
 HERE = Path(__file__).resolve().parent
 RESULTS = {'passed': 'passed', 'failed': 'failed', 'not run or not finished': 'not-run'}
 ISSUE = re.compile(r'https://github\.com/putgd/put\.gd-desktop/issues/(\d+)')
-PRIVATE = re.compile(r'''\b\d{1,3}(?:\.\d{1,3}){3}\b     # an IPv4 address
+ALWAYS_PRIVATE = re.compile(r'''\b\d{1,3}(?:\.\d{1,3}){3}\b     # an IPv4 address
     |/home/|~/|[\w.+-]+@[\w-]+\.\w                       # a home folder, an email or user@host
     |\b(?:m74|f44|d69|k72|nixos66|aurora-amd)\b          # a lab machine
-    |s3://|\bkey\ set\b|credential''', re.X | re.I)
+    |s3://|\bkey\ set\b''', re.X | re.I)
+PRIVATE = re.compile(ALWAYS_PRIVATE.pattern + '|credential', re.X | re.I)   # a word that only our own names may hold
 NATIVE = {'fedora-gnome-wayland': 'rpm', 'fedora-budgie-wayland': 'rpm', 'debian-kde-wayland': 'deb',
           'kubuntu-kde-wayland': 'deb', 'ubuntu-gnome-wayland': 'deb', 'mint-cinnamon-x11': 'deb'}
 

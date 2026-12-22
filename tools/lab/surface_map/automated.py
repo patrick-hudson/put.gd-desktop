@@ -32,6 +32,7 @@ person is needed. Everything else on the page is worked out from the results and
 """
 import argparse
 import datetime as dt
+import functools
 import importlib
 import json
 from pathlib import Path
@@ -42,7 +43,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(HERE.parents[2]))
-from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
+from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE  # noqa: E402
 
 RESULTS = ('passed', 'failed', 'couldnt-run')
 PLACEMENTS = ('guest', 'physical')
@@ -111,6 +112,29 @@ def malformed(row):
     if private:
         found.append('private text: ' + ', '.join(private))
     return found
+
+
+@functools.cache
+def public_names():
+    """Per field of a row, the names that this public repository gives to checks, controls and recipes."""
+    interactions, checks = recipes()
+    return {'key': {r['key'] for r in read('release/checks.json')['checks']},
+            'interactions': {i['id'] for i in read('model.json')['interactions']},
+            'recipe': {name for names in (*interactions.values(), *checks.values()) for name in names}}
+
+
+def private_text(row):
+    """What looks private in a row. Only a field's whole value that is one of our own names, such as
+    destinations.add_credentials, may hold the word `credential`; everything else in it is still looked for."""
+    names, rest, ours = public_names(), dict(row), []
+    for field in ('key', 'recipe'):
+        if rest.get(field) in names[field]:
+            ours.append(rest.pop(field))
+    if 'interactions' in rest:
+        ours += [i for i in rest['interactions'] if i in names['interactions']]
+        rest['interactions'] = [i for i in rest['interactions'] if i not in names['interactions']]
+    found = PRIVATE.findall(json.dumps(rest, ensure_ascii=False)) + [word for name in ours for word in ALWAYS_PRIVATE.findall(name)]
+    return sorted(set(found))
 
 
 def unknown(row, model, rules):

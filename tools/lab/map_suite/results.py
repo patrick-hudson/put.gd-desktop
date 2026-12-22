@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab.map_suite.api import COULDNT_RUN, FAILED, PASSED, RESULTS  # noqa: E402
+from tools.lab.surface_map import automated  # noqa: E402
 from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
 
 
@@ -110,7 +111,7 @@ def write(folders, output):
     found = sorted(newest.values(), key=lambda r: (r['desktop'], r['recipe'], r.get('key', ''), r.get('red', False)))
     head = json.dumps({'schemaVersion': 2, 'campaign': Path(output).stem[11:] or 'map-suite'}, indent=1)[:-2]
     text = head + ',\n "checks": [\n  ' + ',\n  '.join(json.dumps(row, ensure_ascii=False) for row in found) + '\n ]\n}\n'
-    if private := sorted({m.group(0) for m in PRIVATE.finditer(text)}):
+    if private := sorted({*PRIVATE.findall(head), *(word for row in found for word in automated.private_text(row))}):
         raise ValueError('refusing to write private text: ' + ', '.join(private))
     temporary = Path(str(output) + '.tmp')
     temporary.write_text(text, encoding='utf-8')

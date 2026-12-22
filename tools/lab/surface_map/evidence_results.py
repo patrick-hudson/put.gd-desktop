@@ -70,7 +70,7 @@ def parse(data):
             wrong = ['at is in the future']  # it would stay the newest result
         if wrong:
             raise automated.ResultError('result %d: %s' % (number, '; '.join(wrong)))
-    if PRIVATE.search(json.dumps(document, ensure_ascii=False)):
+    if PRIVATE.search(document['campaign']) or any(map(automated.private_text, rows)):
         raise automated.ResultError('holds private text')
     return rows
 
