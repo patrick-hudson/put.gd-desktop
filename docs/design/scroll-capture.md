@@ -1043,6 +1043,20 @@ injected, the watch and the pad go, the bar says **Paused (mouse moved)**, and t
 capture follows the user. **Auto-scroll** (once the mouse has been still for 500 ms) or
 `scroll.autoScroll {on: true}` turns it on again from wherever the page is.
 
+The watch surface is new each time auto-scroll starts, and the desktop tells it where the
+pointer is. On a busy desktop that report can come after the helper's first motion, with the
+place the pointer had before it. Until the pointer has been seen at its rest, the first place
+reported on the watch is therefore only noted. A report more than four logical pixels from it
+is the user ([#2826](https://github.com/putgd/put.gd-desktop/issues/2826)).
+
+A mouse on its way to the pause sign on the **Auto-scroll** button pauses auto-scroll before
+it can click. After a pause by the mouse the button therefore keeps its pause sign for one
+second, and for as long as a pointer that has reached it by then stays on it. A click on
+that sign leaves auto-scroll off, and the button becomes the start button. The kept sign
+also ends when the pointer leaves the button, when auto-scroll starts again, or when the bar
+shows another state or another reason for the pause
+([#2937](https://github.com/putgd/put.gd-desktop/issues/2937)).
+
 On Hyprland the helper also asks the compositor for the cursor position while
 auto-scroll runs. This can catch motion that misses both surfaces. A reply counts only
 if the helper finished placing the pointer before the request and has not moved it
