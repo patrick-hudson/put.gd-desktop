@@ -637,11 +637,13 @@ struct Prefix {QRegularExpression pattern;int length;bool boundary;bool dotted=f
 const QList<Prefix>& prefixes() {
  static const QList<Prefix> list{
   // #2851: capitals that look like their small letters are read as those in small text (w for W, l for I).
-  {QRegularExpression(R"((A[KA4][Il1|]A|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9cijklmopsuvwxyz]{12,}))"),20,false,false,true},
+  // #2825: its I read as T, or as T and I (AKTA…, AKTIA…): only in a word of a key ID's own length (see segmentMatches).
+  {QRegularExpression(R"((A[KA4][Il1|]A|AKT[Il1|]?A|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9cijklmopsuvwxyz]{12,}))"),20,false,false,true},
   {QRegularExpression(R"(([gaq]h[pousr])([_,.\-]?)([A-Za-z0-9]{24,}))"),40,true,false,true},
   {QRegularExpression(R"((github[_,.]?pat)([_,.]?)([A-Za-z0-9_]{20,}))"),93,true,false,true},
-  // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor).
-  {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent))([-_.,]?)([A-Za-z0-9_-]{15,}))"),26,true},
+  // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor). #2825: in glpat also as i, or as two of them
+  // (gipat-, glipat-); the short kinds would then be words (gift-).
+  {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent)|g[lLiI1|]{1,2}pat)([-_.,]?)([A-Za-z0-9_-]{15,}))"),26,true},
   // #2851: its first x read as X too, or twice (xXOxb-).
   {QRegularExpression(R"(([xX]{1,2}[o0O][xX]{1,2}[abposr])([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
   {QRegularExpression(R"((xapp)([-_.,]?)(\d[-_.,]?[A-Za-z0-9-]{10,}))"),100,true},
@@ -698,6 +700,17 @@ bool prefixHead(const QString& word) {
  }
  return false;
 }
+// #2825: how many characters the key that starts `word` still misses: a kind of one length, its separator as written and at
+// least eight characters of its body after it, or 0 ("ghp_koft7JctiSv28K" misses 22).
+int unfinishedKey(const QString& word) {
+ if(word.size()<12||!hasDigit(word))return 0;
+ for(const auto& prefix:prefixes()){
+  if(!prefix.exact||word.size()>=prefix.length)continue;
+  const auto m=prefix.pattern.match(word+QString(96,'A'),0,QRegularExpression::NormalMatch,QRegularExpression::AnchorAtOffsetMatchOption);
+  if(m.hasMatch()&&m.capturedLength(2)>0&&m.capturedLength(1)+m.capturedLength(2)+8<=word.size())return prefix.length-int(word.size());
+ }
+ return 0;
+}
 // heads (#1897): for each prefix, where its head (the pattern's first group) occurs in the segment's
 // text or its bodies view, sorted; filled once per segment, so a prefix whose head is absent costs nothing.
 // counts (#1897): running totals over the text of capitals, lowercase, digits, letters and digits, and
@@ -724,7 +737,7 @@ bool prefixHead(const QString& word);
 // skip (#1940): words that are public by what the screen shows around them (publicWords()) end a
 // segment as a word outside the token alphabet does.
 QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool loose=false,const QSet<int>* skip=nullptr) {
- QList<Segment> out;Segment current;
+ QList<Segment> out;Segment current;int reached=0;
  const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};};
  // #2331: cap glyph width against box height so ultra-flat photo/ripple texture strips (e.g. 87x10 px
  // read as "eM") cannot inflate the gap threshold and glue distant fragments across hundreds of pixels.
@@ -736,7 +749,8 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
   if((skip&&skip->contains(index))||!tokenPiece(plain.at(index),loose)){close();continue;}
   if(!current.words.isEmpty()){
    const int previous=current.words.last();
-   const int gap=candidates.at(index).rect.left()-candidates.at(previous).rect.right();
+   // #2825: from the edge the segment reaches: recognition can give a token's piece a box that runs on under the next ones.
+   const int gap=candidates.at(index).rect.left()-reached;
    // After a plain label word (letters alone, AWS, Key) three characters already part it from a
    // value; between token pieces six (Sol on #1901).
    const auto& left=plain.at(previous);
@@ -744,8 +758,12 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    // A prefix head after a separator in the word counts too (ID:AKIA; #1914).
    const auto tail=left.mid(qMax(left.lastIndexOf(':'),left.lastIndexOf('='))+1);
    const bool label=left.size()<=12&&std::all_of(left.cbegin(),left.cend(),[](QChar c){return c.isLetter()||c==':';})&&!prefixHead(left)&&!(tail.size()<left.size()&&prefixHead(tail));
-   if(gap>(label?3:6)*qMax(glyph(previous),glyph(index)))close();
+   // #2825: a key that isn't finished runs on over the hole recognition left in it, at most as wide as the characters it
+   // still misses, to a piece that is no word.
+   const auto runsOn=[&]{const auto rest=wordShape(plain.at(index));return rest.odd>rest.ordinary&&gap<=unfinishedKey(left)*glyph(previous);};
+   if(gap>(label?3:6)*qMax(glyph(previous),glyph(index))&&!runsOn())close();
   }
+  reached=current.words.isEmpty()?candidates.at(index).rect.right():qMax(reached,candidates.at(index).rect.right());
   current.starts.append(int(current.text.size()));current.words.append(index);current.text+=plain.at(index);
  }
  close();return out;
@@ -929,6 +947,16 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     const auto judged=prefix.exact?own.left(qMax(8,prefix.length-int(candidate.capturedLength(1)+candidate.capturedLength(2)))):own;
     if(placeholder(judged)||masked(judged))continue;}
    if(prefix.dotted&&!candidate.captured(3).contains('.')&&!candidate.captured(3).contains(','))continue;
+   // #2825: AKTA… starts words too (Turkish and Swedish ones), so its word has to end where a key ID does. The character
+   // a misreading adds or loses is allowed only with a digit, which a word doesn't have.
+   if(index==0&&candidate.captured(1).startsWith(QLatin1String("AKT"))){
+    const int piece=pieceAt(segment,at+int(candidate.capturedLength(1)));
+    int stop=piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size());
+    while(stop>at&&!segment.text.at(stop-1).isLetterOrNumber())--stop;
+    const auto word=QStringView(segment.text).mid(at,stop-at);
+    const bool digit=std::any_of(word.cbegin(),word.cend(),[](QChar c){return c.isDigit();});
+    if(std::abs(stop-at-prefix.length-int(candidate.capturedLength(1)-4))>(digit?1:0))continue;
+   }
    match=candidate;break;
   }
   if(!match.hasMatch())continue;
@@ -1065,6 +1093,9 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   }
  }
  if(bestFirst<0)return;
+ // #2825: a known prefix read as a word of its own right before the run is the key's beginning ("xoxb" before a body the
+ // prefix rule left to the run).
+ if(bestFirst>first&&prefixHead(segment.text.mid(segment.starts.at(bestFirst-1),segment.starts.at(bestFirst)-segment.starts.at(bestFirst-1))))--bestFirst;
  segmentMatches(segment,first,bestFirst-1,found,candidates,hasConfidence);found.append({bestFirst,bestLast,-1,0});segmentMatches(segment,bestLast+1,last,found,candidates,hasConfidence);
 }
 bool otherMatch(const QList<int>& words,const QList<QString>& plain,const QList<RecognizedWord>& candidates,QSet<int>* cards=nullptr);
@@ -4479,6 +4510,23 @@ std::optional<int> reach(const QImage& image,const QRect& box,const QRect& other
  }
  return edge+dir*qMax(0,end-1);
 }
+// #2825: whether a key's text runs on through the hole between two of its words on a row, where recognition dropped some of
+// its characters: at most ten line heights wide, with no blank run in it as wide as the lower of the two words is tall.
+// Windows and table columns stand further apart than that.
+bool inkAcross(const QImage& image,const QRect& left,const QRect& right) {
+ const QRect hole=QRect(QPoint(left.right()+1,qMax(left.top(),right.top())),QPoint(right.left()-1,qMin(left.bottom(),right.bottom()))).intersected(image.rect());
+ const int widest=qMin(left.height(),right.height());
+ if(hole.isEmpty()||hole.width()>10*widest)return false;
+ const auto band=image.copy(hole).convertToFormat(QImage::Format_ARGB32);
+ QHash<QRgb,int> colors;QRgb paper=0;int most=0;
+ for(int y=0;y<band.height();++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<band.width();++x)if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}
+ for(int x=0,run=0;x<band.width();++x){
+  bool blank=true;
+  for(int y=0;blank&&y<band.height();++y){const QRgb c=reinterpret_cast<const QRgb*>(band.constScanLine(y))[x];blank=std::abs(qRed(c)-qRed(paper))<=24&&std::abs(qGreen(c)-qGreen(paper))<=24&&std::abs(qBlue(c)-qBlue(paper))<=24;}
+  run=blank?run+1:0;if(run>=widest)return false;
+ }
+ return true;
+}
 // Whether the unmatched word `other` beside the matched box `box` (direction
 // `dir`, -1 left or +1 right) is part of the same secret, joined to it by
 // punctuation recognition dropped: "jane.doe@example.com" read as "jane" and
@@ -4645,13 +4693,20 @@ QList<MarkBox> markBoxes(const QList<RecognizedWord>& candidates,const Match& ma
   std::stable_sort(row.members.begin(),row.members.end(),[&](int a,int b){return candidates.at(a).rect.left()<candidates.at(b).rect.left();});
   QList<int> rowHeights;for(const int w:std::as_const(row.members))rowHeights.append(candidates.at(w).rect.height());std::sort(rowHeights.begin(),rowHeights.end());
   const int column=3*qMax(1,rowHeights.at(rowHeights.size()/2));
-  Row part;part.centre=row.centre;part.whole=row.whole;int reached=0;
+  // #2825: a hole recognition left in a key is covered with it, unless a word outside the match stands there.
+  const auto hole=[&](const QRect& left,const QRect& right){
+   if(match.category!=QLatin1String("key")||!inkAcross(image,left,right))return false;
+   for(qsizetype i=0;i<candidates.size();++i){const auto& other=candidates.at(i).rect;if(!match.words.contains(int(i))&&std::abs(other.center().y()-row.centre)<=tolerance&&other.right()>left.right()&&other.left()<right.left()&&view.sees(candidates.at(i)))return false;}
+   return true;
+  };
+  Row part;part.centre=row.centre;part.whole=row.whole;int reached=0;QRect previous;
   for(const int w:std::as_const(row.members)){
    const auto& rect=candidates.at(w).rect;
-   if(part.first>=0&&rect.left()-reached>column){part.innerRight=true;rows.append(part);part=Row{};part.centre=row.centre;part.whole=row.whole;part.innerLeft=true;}
+   if(part.first>=0&&rect.left()-reached>column&&!hole(previous,rect)){part.innerRight=true;rows.append(part);part=Row{};part.centre=row.centre;part.whole=row.whole;part.innerLeft=true;}
    part.box=part.box.united(rect);++part.count;
    if(part.first<0||rect.left()<candidates.at(part.first).rect.left())part.first=w;
    if(part.last<0||rect.right()>candidates.at(part.last).rect.right())part.last=w;
+   if(part.first==w||rect.right()>=reached)previous=rect;
    reached=qMax(part.first==w?rect.right():reached,rect.right());
   }
   rows.append(part);
