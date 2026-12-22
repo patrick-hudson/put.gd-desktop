@@ -48,14 +48,23 @@ stops its check, clears up and frees the desktop by itself.
 
 ## Publish
 
-From the workstation, which is signed in to GitHub. Builders have no sign-in for this.
+Results go to [put.gd-evidence](https://github.com/putgd/put.gd-evidence), where the map reads them. d69 has
+a deploy key for that repository alone, so this runs there, in the checkout and state that ran the rounds:
 
 ```sh
 python3 tools/lab/map_suite/round.py publish             # dry run: checks every new file
-python3 tools/lab/map_suite/round.py publish --really    # one record in put.gd-evidence, one redraw
+python3 tools/lab/map_suite/round.py publish --really    # one record for everything that is new
 ```
 
-Failed checks are published like the others. A file that was published isn't sent again unless it grew.
+- Only rounds that have ended are published, failed checks like the others, and each file once.
+- If the checks refuse one file, for example for a machine's name in it, nothing of that batch is published
+  and publishing is switched off. The command then exits with 3 until somebody has looked at the file and
+  run `round.py publishing-on`.
+- After a network error the batch is kept, and the next `publish` sends it.
+- `run --publish` does the same after a round.
+
+The key can't start a workflow. [map-redraw.yml](../../.github/workflows/map-redraw.yml) looks once a day
+for records the published page doesn't have, and draws it again.
 
 The switch for the timer and the place of its logs are in
 [remote builders](../lab/remote-builders.md#rounds-of-the-maps-checks).
