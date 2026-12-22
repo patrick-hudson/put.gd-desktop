@@ -1,6 +1,7 @@
 """Settings-only input checks; core transports remain owned by the core lane."""
 import json
 import shlex
+import time
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
 
@@ -232,7 +233,12 @@ def click(ctx, control, *, after_window=None):
             except RecipeBlocked:
                 return None
         geometry = ctx.wait(ready, 'owned dialog opened by ' + control)
-    witness = observe(ctx, geometry)
+    # The remote pointer can arrive a moment after the click was sent.
+    for _ in range(10):
+        witness = observe(ctx, geometry)
+        if abs(witness['x'] - point[0]) <= 1 and abs(witness['y'] - point[1]) <= 1:
+            break
+        time.sleep(.2)
     ctx.expect(witness['pid'] == owner['pid'], 'input stayed in the owned Settings helper')
     ctx.expect(abs(witness['x'] - point[0]) <= 1 and abs(witness['y'] - point[1]) <= 1,
                'pointer reached the live Settings control')
