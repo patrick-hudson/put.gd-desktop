@@ -12,6 +12,7 @@ Release notes'''
 
 def test_a_sentence_is_found_among_other_words():
     assert reads(SAYS, SCREEN)
+    assert reads('to 26.1222.9066-nightly with', SCREEN.replace('9066-nightly', '9066-nighily'))
 
 
 def test_another_version_or_another_sentence_is_not_it():

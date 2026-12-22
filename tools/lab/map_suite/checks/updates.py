@@ -30,6 +30,9 @@ def reads(words, text):
     wanted, seen = WORD.findall(words.lower()), WORD.findall(text.lower())
     if any(word not in seen for word in wanted if '.' in word):
         return False
+    # One letter read wrong is still that word.
+    near = {word: difflib.get_close_matches(word, wanted, 1, .8) for word in set(seen) if not re.search(r'\d', word)}
+    seen = [(near.get(word) or [word])[0] for word in seen]
     same = difflib.SequenceMatcher(None, wanted, seen, autojunk=False).get_matching_blocks()
     return sum(block.size for block in same) >= .85 * len(wanted)
 
