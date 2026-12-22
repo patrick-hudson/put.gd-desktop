@@ -11,6 +11,7 @@
 A pass goes out when, for every action and check it names:
 - a test of its own showed it (map_suite/proof.py), with a file that is kept in the folder KEPT under its SHA-256;
 - that same test missed in a failure made on purpose: same recipe, commit of ours, build, desktop, package, scale and placement;
+- one of those failures left another file for that test, or the kept file couldn't tell the two apart;
 - both ran from a clean copy of that commit, as each result's `source` says;
 - no other action of the pass has a test with the same words, because one failure would then stand for both;
 - a second agent looked at these tests of the check, word for word, on this desktop, package, scale and placement, and wrote
@@ -19,8 +20,10 @@ A check that looks at a captured picture also needs the marker (surface_driver/m
 
 A check without proves() blocks can be signed by hand, from the run folders of its pass and of its failures on purpose. For each action the
 second agent, who read the check and opened the files, names its test, in WORDS that stand in the failure's `reason` and in the pass, and
-the PICTURE that shows it: the label of a frame, a file in the check's folder, or - for a test that looks at none, whose words are kept
-then. results.py finds these words in the receipts of every run of that version of the check, and everything above holds for them too.
+the PICTURE that shows it: a file in the check's folder, compared/NAME for one that the editor's checks save beside it, the label of a
+frame if only one picture has it, or - for a test that looks at none, whose words are kept then. In the run that was signed, this file
+counts also where the check itself noted another one. results.py finds these words in the receipts of every run of that version of the
+check, and everything above holds for them too.
 The pass goes out for the actions that are signed, and for no other. --shows is a line for the page, for a check that shows less than its
 title says. --new says why the picture is new where the check has no marker, and in which words the failure on purpose refused an older one.
 Where another check's failure did that, by the same function, --refused-by names it. It counts for passes of the same commit only.
@@ -36,7 +39,7 @@ Nobody repeats until green. On one build a failure outweighs every pass of that 
 held.json remembers it for the next batches. While nobody has explained it, it is held back too, and only the fact goes out: which
 check, where, on which build, when. That takes the passes on its build and on older ones out of the page's numbers. If the failure
 was ours and not put.gd's, this entry in agreed.json brings them back: {"recipe", "desktop", "build", "at", "ours": WHY, "by"}. It
-explains the failures on that build up to `at`. A pass also says when its check failed in the same run folder (`failedAt`), and a
+explains the one failure of that time, and no other. A pass also says when its check failed in the same run folder (`failedAt`), and a
 batch that leaves such a failure out is refused.
 
 voided.json has the checks that turned out to be wrong: {"check", "before", "commit", "reason"}, with the commit that repaired it.
@@ -108,7 +111,7 @@ def failed(row):
 
 def unexplained(row, agreements):
     """Whether nobody has said that this failure was ours. ROW: a result, or what fact() leaves of it."""
-    return not any('ours' in a and all(a.get(f) == row.get(f) for f in ('recipe', 'desktop', 'build')) and row['at'] <= a['at'] for a in agreements)
+    return not any('ours' in a and all(a.get(f) == row.get(f) for f in ('recipe', 'desktop', 'build', 'at')) for a in agreements)
 
 
 def fact(row):
@@ -149,7 +152,7 @@ def _same(one, two, fields):
 
 
 UNLIMITED = ('it was signed with a sentence on what it leaves out, and this result does not have that sentence: write this file again, or '
-             'sign with words that stand in the receipt of the run')
+             'sign it again with that sentence')
 
 
 def looks_at(row, agreements, required):
@@ -191,9 +194,11 @@ def lacks(row, rows, kept, agreements, required):
     if wrong := void(row):
         return 'its check was wrong then: ' + wrong
     looks = looks_at(row, agreements, required)
-    failures = [(_made_by(other), p['name'], p['shown_by']) for other in rows if other.get('red') and other['result'] == 'failed' and not undated(other)
-                for p in other.get('proof', ())]
+    reds = [other for other in rows if other.get('red') and other['result'] == 'failed' and not undated(other)]
+    failures = [(_made_by(other), p['name'], p['shown_by']) for other in reds for p in other.get('proof', ())]
     missed = {(name, words) for made_by, name, words in failures if made_by == _made_by(row)}
+    files = lambda some, name, words: {p['sha256'] for r in some for p in r.get('proof', ()) if (p['name'], p['shown_by']) == (name, words) and 'sha256' in p}
+    broken = [other for other in reds if _made_by(other) == _made_by(row)]
     owner, by_hand = {}, any('new' in a for a in looks)     # there the test that refuses an older picture may be that of an action
     # That a picture is new may be shown by another check's failure, in which the same function refused an older one; nothing else may.
     refused = {(MARKER, r['words']) for r in (a['refusedBy'] for a in looks if 'refusedBy' in a)}
@@ -221,6 +226,9 @@ def lacks(row, rows, kept, agreements, required):
             digest = test.get('sha256')
             if name != MARKER and not (digest and is_kept(digest, kept)):
                 return 'the file that shows %s is not kept' % name
+            theirs = files(broken, name, words)
+            if name != MARKER and theirs and theirs <= files([row], name, words):
+                return 'the file that shows %s is the same in its failure on purpose, so it cannot tell them apart: %s' % (name, words)
     if not looks:
         return 'no second agent has looked at these tests of the check on this desktop and package'
     if claims_too_much(row, looks):
@@ -305,7 +313,7 @@ def read(files):
 
 def sign(args, refuse):
     """`agree` for a check without proves() blocks: ARGS.files are run folders. An entry that lets no pass out is refused."""
-    from tools.lab.map_suite import results     # which imports this module
+    from tools.lab.map_suite import proof, results     # results imports this module
     rows = lambda looks=signed: [row for folder in args.files for row in results.rows(folder, looks) if row['recipe'] == args.recipe]
     passes = [r for r in rows(lambda _: ()) if r['result'] == 'passed' and args.desktop in (None, r.get('desktop')) and args.package in (None, r.get('package'))
               and args.placement in (None, r['placement']) and args.scale == r.get('scale', 100)]
@@ -313,6 +321,12 @@ def sign(args, refuse):
         refuse('these folders have %d passes of this check, not one' % len({(r['run'], r['at']) for r in passes}))
     if not args.tried.startswith('nothing found:'):
         refuse('--tried begins with "nothing found:"; a check in which something was found gets no agreement')
+    for folder in map(Path, args.files):
+        for done in json.loads((folder / 'results.json').read_text(encoding='utf-8'))['results'] if folder.name == passes[0]['run'] else ():
+            if (done['recipe'], done['at']) == (args.recipe, passes[0]['at']) and (out := results.evidence(folder, done)):
+                for _, _, picture in args.test:
+                    if why := picture != '-' and proof.signed_file(out, proof.frames_of(out), picture)[1]:
+                        refuse(why)
     if unknown := {name for name, *_ in args.test} - automated.claims().get(args.recipe, set()):
         refuse('the check does not say that it shows ' + ', '.join(sorted(unknown)))
     # What proves() blocks have noted stays in: one entry has to cover the whole pass.
@@ -410,6 +424,8 @@ def main(argv=None):
     subject, tests = json.loads(found.pop())
     if bare := sorted(name for name, words in tests.items() if not words):
         parser.error('no test of its own for ' + ', '.join(bare))
+    if marker := {n: w for r in mine for n, w in tests_of(r, [MARKER]).items() if w}:       # what refused an older picture was looked at too
+        tests.update(marker)
     entry = dict(subject, tests=tests, by=args.by, at=utc(), tried=args.tried, **({'pictures': False} if args.no_pictures else {}))
     if private := automated.private_text(entry):
         parser.error('this file is public, so leave out: ' + ', '.join(private))

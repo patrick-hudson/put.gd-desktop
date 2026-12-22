@@ -2,6 +2,7 @@
 #include "ipc/UiControl.h"
 #include "UiSession.h"
 #include "Appearance.h"
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QTimer>
 #include <QSet>
@@ -38,6 +39,8 @@ private:
  // Upload files… from put.gd's window: settings saved first, as every action waits for them (prepareAction).
  void requestUploadFiles(bool encrypt);
  void clearPendingAction(bool restore);void requestAction(const QString&,const QJsonObject& options={});void requestEdit(const QString& source,const QString& path,bool captureStyle=false);void prepareAction();void invokeAction();
+ // How long the desktop may keep showing the windows just hidden and the menu used.
+ int closingMs()const;
  void requestQuit();void requestClose(QWidget*);void submitClose();void checkpoint();void notify(const Error&);void allowClose();
  UiSession& session_;UiControl& control_;QJsonObject saved_;
  // The colour scheme in use: the appearance setting, or the desktop's (#60).
@@ -53,6 +56,7 @@ private:
  QHash<QString,RecordingRequest> recordingRequests_;
  QTimer recordingDeadline_;
  QTimer checkpointDelay_,closeDeadline_,quitDelay_,actionDelay_,captureDelay_;
+ QElapsedTimer menuClosed_;std::unique_ptr<QObject> popupWatch_;
  QString pendingAction_;QJsonObject pendingOptions_;QList<QPointer<QWidget>> actionWindows_;
  QString checkpointSequence_,closeSequence_,closeCancelSequence_;
  QPointer<QWidget> closing_;

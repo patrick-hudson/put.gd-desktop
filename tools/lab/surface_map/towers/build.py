@@ -100,6 +100,7 @@ def automated_runs(data, places):
     # Some checks are done with a native package and with the AppImage, and are listed once for each.
     areas = {(r['key'], r['profile'] == 'AppImage'): known['areas'].get(r['profile'], [r['profile']])[0] for r in known['checks']}
     parts = {recipe: key for key, entry in automated.read('automation.json')['checks'].items() for recipe in entry.get('recipes', ())}
+    broke = {recipe: how for how, recipes in automated.read('broken.json').items() for recipe in recipes}
     signed = {(a['recipe'], words) for a in proven.agreed() for tests in a.get('tests', {}).values() for words in tests}
     desktops = {d['id']: d['label'] for d in data['desktops']}
     actions = {i['id']: i for i in data['interactions']}
@@ -152,6 +153,9 @@ def automated_runs(data, places):
                    area=area(row) if key else places[actions[used[0]]['surface']][0],
                    on_desktop=desktops.get(row.get('desktop'), 'No single desktop') + (' at %d%%' % row['scale'] if 'scale' in row else ''),
                    saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if says(row, s)])
+        own = [row['recipe']] if 'recipe' in row else [recipe for recipe, check in parts.items() if check == key]
+        if row['result'] == 'passed':       # how the check was made to fail; the page says the rest
+            run['broke'] = list(dict.fromkeys(broke[recipe] for recipe in own if recipe in broke))
         if 'lastTry' in row:
             run['lastTry'] = {k: row['lastTry'][k] for k in ('at', 'build')}
         if 'newerFailure' in row:

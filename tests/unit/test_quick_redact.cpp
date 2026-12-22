@@ -186,6 +186,14 @@ private slots:
   QTest::newRow("AWS key after an equals sign")<<"export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE"<<all<<QStringList{"key: AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE"};
   // The token's whole segment is covered, its identifier-like name too, as for any token (#1618).
   QTest::newRow("AWS key in quotes")<<"AWS_KEY = \"AKIAIOSFODNN7EXAMPLE\""<<all<<QStringList{"key: AWS_KEY = \"AKIAIOSFODNN7EXAMPLE\""};
+  // #2825: a key's beginning as Tesseract misreads it, and words that begin the same way.
+  {const auto id=QString("AK")+"TAQ7XWM2KD9RTP4VBN",wide=QString("AK")+"TIAQ7XWM2KD9RTP4VBN",body=QString("Vq8sTz3Lm_KdW9xRb2Yc");
+   QTest::newRow("AWS key ID with its I read as T")<<"Key "+id+" here"<<all<<QStringList{"key: "+id};
+   QTest::newRow("AWS key ID with its I read as T and I")<<"Key "+wide+" here"<<all<<QStringList{"key: "+wide};
+   QTest::newRow("words that begin as a misread AWS key ID")<<"AKTA BRANDFARLIGT AKTARILAMAMAKTADIR AKTARILAMAMARKTADIR AKTIVITETSRAPPORT"<<all<<QStringList{};
+   for(const auto* head:{"gipat-","glipat-"})QTest::newRow(qPrintable(QString("GitLab token read as ")+head))<<QString(head)+body<<all<<QStringList{"key: "+QString(head)+body};
+   QTest::newRow("names that begin nearly as a GitLab token")<<"gift-wrapping-service-guide-2026 gipatch-Harbor-Lantern-2026"<<all<<QStringList{};
+   QTest::newRow("Slack token of zeros, read in pieces")<<QString("xo")+"xb -000000000000- 000000000000 -"+QString(24,'c')<<all<<QStringList{QString("key: xo")+"xb -000000000000- 000000000000 -"+QString(24,'c')};}
   {const auto token=QString("gh")+"p_"+QString("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3z5A");
    QTest::newRow("GitHub token inside a URL")<<"git clone https://"+token+"@github.com/example/acme-build-7.git"<<QStringList{"key"}<<QStringList{"key: https://"+token+"@github.com/example/acme-build-7.git"};}
   QTest::newRow("dashed cards in a table")<<"Visa 4111-1111-1111-1111 | MC 5555-5555-5555-4444"<<QStringList{"card"}<<QStringList{"card: 4111-1111-1111-1111","card: 5555-5555-5555-4444"};
@@ -2117,6 +2125,40 @@ private slots:
   for(const auto& box:boxes)QVERIFY(!box.mark.intersects(QRect(200,0,480,20)));
   const auto together=quickRedact::markBoxes(row,{"key",{0,1,2,3}},QRect(0,0,1000,100));
   QCOMPARE(together.size(),1);
+ }
+ // #2825: Tesseract can skip some of a key's characters. The hole is covered with the key when the picture shows text
+ // across it, and stays readable when it is blank, too wide or holds a word of its own.
+ void marksCoverAHoleInsideAKey() {
+  const auto marks=[](const QList<QPair<int,int>>& ink,int second,const QList<RecognizedWord>& more={}){
+   QImage image(1000,60,QImage::Format_RGB32);image.fill(Qt::white);
+   {QPainter p(&image);for(const auto& [from,to]:ink)for(int x=from;x<to;x+=8)p.fillRect(QRect(x,22,6,16),Qt::black);}
+   QList<RecognizedWord> row{{"vSWQ9iE8TxIu",QRect(0,20,96,20),90,0},{"GexnNwVvWWYK",QRect(second,20,96,20),90,0}};row+=more;
+   return quickRedact::markBoxes(row,{"key",{0,1}},image.rect(),image).size();
+  };
+  QCOMPARE(marks({{0,272}},176),1);
+  QCOMPARE(marks({{0,96},{176,272}},176),2);
+  QCOMPARE(marks({{0,496}},400),2);
+  QCOMPARE(marks({{0,272}},176,{{"note",QRect(120,20,32,20),90,0}}),2);
+ }
+ // #2825: the pieces of one key, in boxes as Tesseract gave them.
+ void keysKeepTheirPiecesTogether() {
+  const auto at=[](const QString& text,int x,int width){return RecognizedWord{text,QRect(x,20,width,20),90,0};};
+  // The first box runs on under the next two pieces, and the last piece stands where it ends.
+  const QString jwt=QString("ey")+"JhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.";
+  const QList<RecognizedWord> wide{at(jwt,0,700),at("eyJzdWIiOiIxMjM0",300,130),at("NTY3ODkwIn0",440,90),at(".dozjgNryP4J3jVmNHl0w5N",704,190)};
+  QCOMPARE(found(wide,{"key"}),QStringList{"key: "+jwt+" eyJzdWIiOiIxMjM0 NTY3ODkwIn0 .dozjgNryP4J3jVmNHl0w5N"});
+  // Characters missing from the middle of a token whose beginning gives its length.
+  const auto head=QString("gh")+"p_aB3dE5fG7hJ9kL1";
+  const QList<RecognizedWord> cut{at(head,0,144),at("tU9vW1xY3z5AmN3pQ",240,136)};
+  QCOMPARE(found(cut,{"key"}),QStringList{"key: "+head+" tU9vW1xY3z5AmN3pQ"});
+  for(const auto& before:{QString("GITHUB_TOKEN="),QString("\"")}){
+   const int width=int(before.size()+head.size())*8;
+   QCOMPARE(found({at(before+head,0,width),at("tU9vW1xY3z5AmN3pQ",width+96,136)},{"key"}),QStringList{"key: "+before+head+" tU9vW1xY3z5AmN3pQ"});
+  }
+  // A token that ended before its kind's length reaches nothing further along the row.
+  const auto ended=QString("github")+"_pat_11ABCDEF1234567890abcdEF,";
+  QCOMPARE(found({at(ended,0,300),at("x7Kq2Rt9",500,80)},{"key"}),QStringList{"key: "+ended});
+  QCOMPARE(found({at(head,0,144),at("Expires",240,56),at("tomorrow",304,64)},{"key"}),QStringList{});
  }
  // Sol on #1846: a side split off from its row keeps the whole margin, since a box can stop short
  // of its last glyph (ink at x 103-105 past a box ending at 99, a neighbour box from 103 whose ink

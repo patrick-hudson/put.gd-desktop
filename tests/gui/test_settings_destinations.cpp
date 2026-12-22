@@ -3,6 +3,7 @@
 #include "fixtures/WheelProbe.h"
 #include "app/DestinationStatus.h"
 #include "core/DestinationCheck.h"
+#include "storage/b2/B2Common.h"
 #include "storage/sftp/SftpProvider.h"
 #include "storage/dav/DavCommon.h"
 #include "storage/gcs/GcsProvider.h"
@@ -13,6 +14,7 @@
 #include "ui/GDrivePanel.h"
 #include "ui/DropboxPanel.h"
 #include "storage/s3/S3Provider.h"
+#include <atomic>
 #include <QAbstractScrollArea>
 #include <QInputDialog>
 #include <QRadioButton>
@@ -129,6 +131,78 @@ private slots:
   auto* kind=window.findChild<QComboBox*>("storageProvider");auto* footer=window.findChild<QLabel*>("settingsStatus");const int before=kind->currentIndex();
   const int b2=kind->findData("backblaze-b2");QVERIFY(b2>=0);kind->setCurrentIndex(b2);PUTGD_TRY_VERIFY(!footer->property("errorCode").toString().isEmpty());
   kind->setCurrentIndex(before);PUTGD_TRY_COMPARE(footer->text(),QString());QCOMPARE(footer->property("errorCode").toString(),QString());
+ }
+ // #3105: a pause in a bucket name that isn't long enough yet: the finished name saves by itself, and nothing
+ // waits for Retry saving.
+ void aPauseInABucketNameDoesNotStopSaving_data(){
+  QTest::addColumn<QString>("provider");QTest::addColumn<QString>("half");
+  QTest::newRow("Backblaze B2")<<QString("backblaze-b2")<<QString("syn");QTest::newRow("Google Cloud Storage")<<gcs::providerId<<QString("sy");
+ }
+ void aPauseInABucketNameDoesNotStopSaving(){
+  QFETCH(QString,provider);QFETCH(QString,half);
+  QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);std::atomic<bool> tried=false;
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){if(value["bucket"].toString()==half)tried=true;return id=="backblaze-b2"?b2::validateSettings(value):id==gcs::providerId?gcs::validateSettings(value):s3.validateSettings(value);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* kind=window.findChild<QComboBox*>("storageProvider");kind->setCurrentIndex(kind->findData(provider));
+  auto* bucket=window.findChild<QLineEdit*>("s3Bucket");auto* status=window.findChild<QLabel*>("destinationStatus");
+  const auto type=[&](const QString& text){bucket->setFocus();bucket->setText(text);emit bucket->textEdited(text);};
+  type(half);PUTGD_TRY_VERIFY(tried&&window.settings()->flushAutosave()&&!status->text().isEmpty());
+  type("synthetic-shots");
+  const auto saved=[&]{return service.document()["profiles"].toArray()[0].toObject();};
+  PUTGD_TRY_COMPARE(saved()["settings"].toObject()["bucket"].toString(),QString("synthetic-shots"));QCOMPARE(saved()["provider"].toString(),provider);
+  PUTGD_TRY_COMPARE(status->text(),QString());QVERIFY(window.findChild<QPushButton*>("retryDestinationAutosave")->isHidden());
+ }
+ // #3105: Settings closed with a refused value and opened again says why it isn't saved, and the saved destination
+ // stays in use until the rest is typed. The destination was just switched to another service.
+ void aHeldBackValueIsNamedAfterReopening(){
+  QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);std::atomic<bool> tried=false;
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){if(value["bucket"].toString()=="sy")tried=true;return id==gcs::providerId?gcs::validateSettings(value):s3.validateSettings(value);});
+  QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  const auto saved=[&]{return service.document()["profiles"].toArray()[0].toObject();};const auto before=saved();
+  UiSessionFixture fixture(service,secrets);QJsonObject closed;QString message;
+  const auto type=[](MainWindow& window,const QString& text){auto* bucket=window.findChild<QLineEdit*>("s3Bucket");bucket->setFocus();bucket->setText(text);emit bucket->textEdited(text);};
+  {MainWindow window(fixture.session);window.navigate("destinations");window.show();
+   auto* kind=window.findChild<QComboBox*>("storageProvider");kind->setCurrentIndex(kind->findData(gcs::providerId));type(window,"sy");
+   PUTGD_TRY_VERIFY(tried&&window.settings()->flushAutosave());message=window.findChild<QLabel*>("destinationStatus")->text();QVERIFY(!message.isEmpty());
+   closed=window.settings()->saveViewState();QVERIFY2(!closed.contains("stateError"),qPrintable(closed.value("stateError").toString()));}
+  QCOMPARE(saved(),before);
+  MainWindow window(fixture.session);QVERIFY(window.settings()->restoreViewState(closed));window.navigate("destinations");window.show();
+  auto* status=window.findChild<QLabel*>("destinationStatus");QCOMPARE(window.findChild<QLineEdit*>("s3Bucket")->text(),QString("sy"));
+  PUTGD_TRY_COMPARE(status->text(),message);QCOMPARE(saved(),before);
+  type(window,"synthetic-shots");
+  PUTGD_TRY_COMPARE(saved()["settings"].toObject()["bucket"].toString(),QString("synthetic-shots"));QCOMPARE(saved()["provider"].toString(),gcs::providerId);
+  PUTGD_TRY_COMPARE(status->text(),QString());
+ }
+ // #3105: a service that saves its settings together: the resident names the field it refused, and the next
+ // value typed there is saved, not taken for the refused one.
+ void aFieldRefusedByItsNameSavesOnceItIsRight(){
+  QTemporaryDir dir;CredentialStore secrets;ProviderRegistry registry;registry.add("s3",std::make_shared<S3Provider>(secrets));registry.add("sftp",std::make_shared<SftpProvider>(secrets,dir.filePath("known_hosts")));
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto values){return values.value("server").toString()=="refused.example.com"?Error{"sftp_settings_invalid","Refused by this test",{{"field","server"}}}:registry.validate(id,values);},nullptr,[&](auto id,auto reference){return registry.validateCredentials(id,reference);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);fixture.setup.setNamedCredentials(sftp::namedCredentials);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  const auto server=[&]{return service.document()["profiles"].toArray()[0].toObject()["settings"].toObject()["server"].toString();};
+  auto* provider=window.findChild<QComboBox*>("storageProvider");provider->setCurrentIndex(provider->findData("sftp"));
+  auto* address=window.findChild<QLineEdit*>("sftpServer");auto* status=window.findChild<QLabel*>("destinationStatus");QVERIFY(address);
+  const auto type=[&](const QString& text){address->setFocus();address->setText(text);emit address->editingFinished();};
+  type("files.example.com");PUTGD_TRY_COMPARE(server(),QString("files.example.com"));
+  type("refused.example.com");PUTGD_TRY_COMPARE(status->property("errorCode").toString(),QString("sftp_settings_invalid"));QCOMPARE(server(),QString("files.example.com"));
+  type("new.example.com");PUTGD_TRY_COMPARE(server(),QString("new.example.com"));PUTGD_TRY_COMPARE(status->property("errorCode").toString(),QString());
+ }
+ // #3105: a destination switched to another service, then removed elsewhere while Settings is closed, isn't added
+ // again by Retry saving.
+ void aSwitchedDestinationRemovedElsewhereStaysRemoved(){
+  QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);std::atomic<bool> tried=false,refuse=true;
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){if(id==gcs::providerId&&refuse){tried=true;return Error{"gcs_settings_invalid","Refused by this test",{{"field","bucket"}}};}return id==gcs::providerId?gcs::validateSettings(value):s3.validateSettings(value);});
+  auto doc=Settings::developmentTemplate();auto profiles=doc["profiles"].toArray();auto second=profiles[0].toObject();second["id"]="second";second["label"]="Second";profiles.append(second);doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
+  UiSessionFixture fixture(service,secrets);QJsonObject closed;
+  {MainWindow window(fixture.session);window.navigate("destinations");window.show();
+   window.findChild<QComboBox*>("destinationProfile")->setCurrentIndex(1);
+   auto* kind=window.findChild<QComboBox*>("storageProvider");kind->setCurrentIndex(kind->findData(gcs::providerId));
+   auto* bucket=window.findChild<QLineEdit*>("s3Bucket");bucket->setFocus();bucket->setText("synthetic-later");emit bucket->textEdited(bucket->text());
+   PUTGD_TRY_VERIFY(tried&&window.settings()->flushAutosave());closed=window.settings()->saveViewState();QVERIFY2(!closed.contains("stateError"),qPrintable(closed.value("stateError").toString()));}
+  refuse=false;auto without=service.document();profiles=without["profiles"].toArray();QCOMPARE(profiles.size(),2);profiles.removeAt(1);without["profiles"]=profiles;QVERIFY(service.save(without,service.revision()));
+  UiSessionFixture reopened(service,secrets);MainWindow window(reopened.session);QVERIFY(window.settings()->restoreViewState(closed));window.navigate("destinations");window.show();
+  auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");PUTGD_TRY_VERIFY(retry->isVisible());retry->click();
+  PUTGD_TRY_VERIFY(window.settings()->flushAutosave()&&retry->isHidden());QCOMPARE(service.document()["profiles"].toArray().size(),1);
  }
  // The same for the message beside a WebDAV field.
  void refusalBesideAWebdavFieldGoesWithTheSavedValue(){

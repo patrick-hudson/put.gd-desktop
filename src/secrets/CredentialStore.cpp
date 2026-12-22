@@ -27,13 +27,14 @@ void freshSecretSession() {
 #endif
 }
 // Reads one entry. One the store says is missing is read once more on a new session: a session
-// that can't decrypt answers "not found" too (#2305).
+// that can't decrypt answers "not found" too (#2305). A keychain still locked after its password
+// question was cancelled does as well, and another read would only ask again (#3081).
 void readEntry(QObject* parent, const QString& name, std::function<void(QKeychain::ReadPasswordJob*)> done, bool again = true) {
     auto* job = new QKeychain::ReadPasswordJob("putgd", parent);
     job->setInsecureFallback(false);
     job->setKey(name);
     QObject::connect(job, &QKeychain::Job::finished, parent, [parent, name, done = std::move(done), again](QKeychain::Job* base) {
-        if (again && base->error() == QKeychain::EntryNotFound) {
+        if (again && base->error() == QKeychain::EntryNotFound && !loginKeyringLocked()) {
             qCInfo(logApp) << "Keychain entry read as missing; reading it again on a new secret-service session";
             freshSecretSession();
             readEntry(parent, name, done, false);
@@ -180,7 +181,7 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
             // Unlocking it again doesn't help: it has to be entered again. A sign-out meanwhile knows better.
             // A locked keychain says nothing about its entries: GNOME answers "not found", KDE an empty value.
             const auto gone = [this, &key, erasedBefore] {
-                if (defaultKeyringLocked()) return false;
+                if (loginKeyringLocked()) return false;
                 QMutexLocker lock(&mutex_);
                 if (erased_.value(key) == erasedBefore) missing_.insert(key);
                 return true;
@@ -369,6 +370,11 @@ void CredentialStore::write(const QString& name, const QByteArray& bytes, const 
     job->setKey(name);
     job->setBinaryData(bytes);
     connect(job, &QKeychain::Job::finished, this, [this, name, bytes, key, erasedBefore, expectedGeneration, again, reply](QKeychain::Job* base) {
+        // KWallet answers that it stored the login although it stayed locked and kept nothing (#3123).
+        if (!base->error() && loginKeyringLocked()) {
+            reply({"credential_access_denied", putgd::strings::core::credential_store::couldnt_access_the_system_keychain(), {{"locked", true}}});
+            return;
+        }
         // A denied store is the user's answer: never asked again.
         if (!again || base->error() != QKeychain::OtherError) {
             reply(storeError(base));
@@ -416,22 +422,41 @@ void CredentialStore::erase(const QString& profile, const QJsonObject& reference
     }
     const auto name = reference["reference"].toString();
     enqueueKeychain(key, [this, key, name, reply = std::move(reply)](std::function<void()> done) mutable {
-        auto* job = new QKeychain::DeletePasswordJob("putgd", this);
-        job->setInsecureFallback(false);
-        job->setKey(name);
-        connect(job, &QKeychain::Job::finished, this, [this, key, reply = std::move(reply), done = std::move(done)](QKeychain::Job* base) mutable {
-            // A refused deletion leaves the entry. So does a locked keychain that hides it, and that one reports no error.
-            const bool removed = (!base->error() || base->error() == QKeychain::EntryNotFound) && !defaultKeyringLocked();
+        // REFUSED: the keychain's own error. HIDDEN: it is locked, so the entry is still there.
+        auto ended = [this, key, reply = std::move(reply), done = std::move(done)](Error refused, bool hidden) {
             {
                 QMutexLocker lock(&mutex_);
-                if (removed) missing_.insert(key);
+                if (missing_.contains(key)) hidden = false;     // it was gone before
+                if (!refused && !hidden) missing_.insert(key);
                 auto it = pendingErases_.find(key);
                 if (it != pendingErases_.end() && --(*it) <= 0) pendingErases_.erase(it);
             }
-            reply(base->error() == QKeychain::EntryNotFound ? Error{} : storeError(base));
+            if (refused) reply(refused);
+            else if (hidden) reply({"credential_access_denied", putgd::strings::core::credential_store::keychain_locked_not_deleted(), {{"locked", true}}});
+            else reply({});
             done();
+        };
+        auto remove = [this, name, ended] {
+            auto* job = new QKeychain::DeletePasswordJob("putgd", this);
+            job->setInsecureFallback(false);
+            job->setKey(name);
+            connect(job, &QKeychain::Job::finished, this, [ended](QKeychain::Job* base) {
+                // A refused deletion leaves the entry. So does a locked keychain that hides it, and that one reports no error (#3080).
+                const bool refused = base->error() && base->error() != QKeychain::EntryNotFound;
+                ended(refused ? storeError(base) : Error{}, !refused && loginKeyringLocked());
+            });
+            job->start();
+        };
+        if (!loginKeyringLocked()) {
+            remove();
+            return;
+        }
+        // Deleting from a locked KWallet asks for its password. When that is cancelled, KWallet keeps the login but
+        // not its labels, and it can't be read again (#3080). A read asks the same question and changes nothing.
+        readEntry(this, name, [ended, remove](QKeychain::ReadPasswordJob*) {
+            if (loginKeyringLocked()) ended({}, true);
+            else remove();
         });
-        job->start();
     });
 }
 }
