@@ -3021,7 +3021,7 @@ void SettingsWindow::addS3Profile(const QString& defaultLabel,const QString& nam
 }
 void SettingsWindow::resetDraft(bool reloadFile){
  if(resetting_||saving_||setupAccepting_)return;
- typingPause_->stop();typingControl_=nullptr;saveQueue_.clear();notSaved_.clear();refusalsSaid_.clear();clearCredentialInputs();resetting_=true;setEnabled(false);destinationPage_->setEnabled(false);emit viewStateChanged();
+ typingPause_->stop();typingControl_=nullptr;saveQueue_.clear();notSaved_.clear();refusalsSaid_.clear();removedElsewhere_.clear();answered_=false;clearCredentialInputs();resetting_=true;setEnabled(false);destinationPage_->setEnabled(false);emit viewStateChanged();
  endAppearancePreview();
  const auto finish=[g=QPointer<SettingsWindow>(this),reloadFile](Error error){
   if(!g)return;

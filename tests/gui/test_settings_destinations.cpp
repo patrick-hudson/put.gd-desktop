@@ -126,7 +126,7 @@ private slots:
   type(saved);PUTGD_TRY_COMPARE(status->text(),QString());QCOMPARE(status->property("errorCode").toString(),QString());
   // The same when a refused switch to another service is taken back. Settings' own status line shows it too.
   auto* kind=window.findChild<QComboBox*>("storageProvider");auto* footer=window.findChild<QLabel*>("settingsStatus");const int before=kind->currentIndex();
-  kind->setCurrentIndex(kind->findData("b2"));PUTGD_TRY_VERIFY(!footer->property("errorCode").toString().isEmpty());
+  const int b2=kind->findData("backblaze-b2");QVERIFY(b2>=0);kind->setCurrentIndex(b2);PUTGD_TRY_VERIFY(!footer->property("errorCode").toString().isEmpty());
   kind->setCurrentIndex(before);PUTGD_TRY_COMPARE(footer->text(),QString());QCOMPARE(footer->property("errorCode").toString(),QString());
  }
  // #1704: random label, bucket and refused-bucket edits, adds, removes, moves, route changes and a
