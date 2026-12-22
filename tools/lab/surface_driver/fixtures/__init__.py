@@ -52,6 +52,8 @@ FACTORIES={
     'events.config-change':events.conflict,
     'destinations-empty':partial(destinations.destinations,kind='empty'),
     'destination':destinations.destination,
+    'counter-desktop':recordings.counted,
+    'private-sound':recordings.private_output,
     'recording':recordings.recording,
     'recording-copy':recordings.copy_recording,
     'recording-review':lambda scope:scope.ctx.fixture('recording'),
