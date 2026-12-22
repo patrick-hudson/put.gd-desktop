@@ -887,9 +887,9 @@ def _login(ctx, waiting):
                 time.sleep(2)
                 for name, image in _stopped(ctx, rid).items():
                     _save(ctx, 'clip-' + name, image)
-                    ctx.expect(image.size == (m['width'], m['height']), 'the clip is %dx%d, not %dx%d' % (m['width'], m['height'], *image.size))
+                    ctx.expect(image.size == (m['width'], m['height']), 'the clip has the size of monitor 2, %dx%d; it is %dx%d' % (m['width'], m['height'], *image.size))
                     stray = wall.solid(image, 1, 9, 60, wall.expected(_rect(m)))
-                    ctx.expect(stray is None, 'the clip shows what monitor 2 showed; its %s frame differs around %s' % (name, stray))
+                    ctx.expect(stray is None, 'the %s frame of the clip shows what monitor 2 showed' % name + ('' if stray is None else '; it differs around %s' % (stray,)))
             finally:
                 selectors._cancel_record(ctx, rid)
 
@@ -952,7 +952,7 @@ def _stopped(ctx, rid):
     ctx.call('recording.saveCopy', {'id': rid, 'path': path, 'overwrite': False})
     done = ctx.wait(lambda: (e if (e := selectors._inspect(ctx, rid).get('lastExport') or {}).get('path') == path
                              and e.get('status') in ('saved', 'failed') else None), 'the clip was saved', timeout=60)
-    ctx.expect(done['status'] == 'saved', 'the clip was saved, not ' + str(done.get('error')))
+    ctx.expect(done['status'] == 'saved', 'the clip was saved' + (', not ' + str(done['error']) if done.get('error') else ''))
     return _clip_frames(ctx, path)
 
 
@@ -962,9 +962,9 @@ def _clip_over(ctx):
     _wall(ctx).set(settled=False, plate=True)
 
 
-@recipe('bar.placement', 'bar.drag', needs=('two-monitors',), red=_clip_over, desktop_drawn=True, timeout=300)
+@recipe('bar.placement', needs=('two-monitors',), red=_clip_over, desktop_drawn=True, timeout=300)
 def bar_other_monitor(ctx):
-    """Recording all of monitor 2 puts the bar on monitor 1, dragging can't bring it into the area, and the clip never shows it."""
+    """Recording all of monitor 2 puts the bar on monitor 1, and the clip never shows it. On X11 a drag can't bring it over either."""
     wall = _wall(ctx)
     m = wall.monitors[1]
     rect = [m[k] for k in ('x', 'y', 'width', 'height')]
@@ -995,8 +995,8 @@ def bar_other_monitor(ctx):
             _show(ctx, 'recording')
             for name, image in _stopped(ctx, rid).items():
                 _save(ctx, 'clip-' + name, image)
-                ctx.expect(image.size == (m['width'], m['height']), 'the clip is %dx%d, not %dx%d' % (m['width'], m['height'], *image.size))
+                ctx.expect(image.size == (m['width'], m['height']), 'the clip has the size of monitor 2, %dx%d; it is %dx%d' % (m['width'], m['height'], *image.size))
                 stray = wall.solid(image, 1, 9, 60, wall.expected(rect))
-                ctx.expect(stray is None, 'the clip shows only what monitor 2 showed; its %s frame differs around %s' % (name, stray))
+                ctx.expect(stray is None, 'the %s frame of the clip shows only what monitor 2 showed' % name + ('' if stray is None else '; it differs around %s' % (stray,)))
         finally:
             selectors._cancel_record(ctx, rid)

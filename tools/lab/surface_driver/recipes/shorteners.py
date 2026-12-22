@@ -25,10 +25,10 @@ class Shlink:
     def __init__(self, ctx, scope):
         self.ctx, self.scope = ctx, scope
         scope.initialize()
-        script, port = scope.root + '/shlink.py', scope.root + '/shlink.port'
-        scope.write(script, SERVER.read_bytes())
-        scope.launch(['python3', script, port], name='shlink')
-        found = ctx.wait(lambda: ctx.shell('cat ' + shlex.quote(port) + ' 2>/dev/null')['stdout'].strip(), 'the Shlink server started')
+        scope.write(scope.root + '/shlink.py', SERVER.read_bytes())
+        scope.launch(['python3', scope.root + '/shlink.py'], name='shlink')
+        # It prints its port first.
+        found = ctx.wait(lambda: ctx.shell('head -n 1 ' + shlex.quote(scope.root + '/shlink.log'))['stdout'].strip(), 'the Shlink server started')
         self.url = 'http://127.0.0.1:' + found
 
     def ask(self, path, body=None):
