@@ -170,6 +170,7 @@ private:
   }
   const bool kept=object.size()==6&&object["keep"]==true;
   if(type!="activate"||!ready_||active_||(object.size()!=5&&!kept)||!object["method"].isString()||!object["request"].isObject()||!s3wire::validateRequest(object["method"].toString(),object["request"].toObject())){fail();return;}
+  control_.startRequest();
   active_=true;keep_=kept;heartbeat_.start();if(object["method"]=="upload")progressTimer_.start();
   auto acknowledged=envelope();acknowledged["kind"]="activated";acknowledged["data"]=QJsonObject{{"method",object["method"].toString()}};
   if(control_.send("observed",acknowledged).isEmpty()){fail();return;}
