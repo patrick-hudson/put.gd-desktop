@@ -1428,6 +1428,84 @@ private slots:
         bar.setAutoScroll(false);
         QVERIFY(!button->isChecked());
     }
+
+    // #3117: selecting a cover shows a hint above the picture, which pushes the picture down under the pointer in
+    // a small window. A click still never moves a cover, and a drag moves it by the pointer's own travel.
+    void clickNeverMovesACover_data() {
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<QString>("zoom");
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<bool>("pictureMoves");
+        for (const QString zoom : {"fit", "actual"})
+            for (const QString kind : {"solid", "blur"}) {
+                const auto row = [&](const char* name, QSize size, bool moves) {
+                    QTest::addRow("%s, %s, %s", name, qPrintable(zoom), qPrintable(kind)) << size << zoom << kind << moves;
+                };
+                row("smallest", QSize(), true);
+                row("small", {1000, 700}, true);
+                row("default", ReviewWindow::defaultSize(), false);
+                row("large", {1800, 1000}, false);
+            }
+    }
+    void clickNeverMovesACover() {
+        QFETCH(QSize, size);
+        QFETCH(QString, zoom);
+        QFETCH(QString, kind);
+        QFETCH(bool, pictureMoves);
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        Ui::setScreenRoomOverride({1896, 1032});
+        QTemporaryDir dir;
+        auto o = options();
+        o.workingClip = dir.filePath("click.mkv");  // without a clip, the preview's error takes the hint's row
+        o.durationUs = 1000000;
+        QVERIFY(test::gopclip::write(o.workingClip, 1, o.canvas.width(), o.canvas.height()));
+        for (const QPointF& travel : {QPointF(), QPointF(30, 20)}) {
+            ReviewWindow window(o, config());
+            QSignalSpy edits(&window, &ReviewWindow::editProposed);
+            window.show();
+            QVERIFY(putgd::test::waitForWindowExposed(&window));
+            window.activateWindow();
+            PUTGD_TRY_VERIFY(window.isActiveWindow());
+            PUTGD_TRY_VERIFY(!window.inspect()["preview"].toObject()["shownUs"].isNull());
+            window.resize(size.isValid() ? size : QSize(1, 1));
+            QVERIFY(window.drive({{"action", "viewerZoom"}, {"mode", zoom}}).code.isEmpty());
+            RecordingEdit edit;
+            edit.revision = 2;
+            edit.masks = {mask("cover", kind, 0, o.durationUs), mask("other", "solid", 0, o.durationUs)};
+            edit.masks[0].rect = QRect(540, 300, 200, 120);
+            edit.masks[1].rect = QRect(40, 40, 100, 60);
+            window.setEdit(edit);
+            QVERIFY(window.drive({{"action", "selectMask"}, {"maskId", "other"}}).code.isEmpty());
+            QCoreApplication::processEvents();
+            auto* view = window.findChild<FrameView*>("frame");
+            QVERIFY(view);
+            QCOMPARE(window.inspect()["selectedMaskId"].toString(), QString("other"));
+
+            // The pointer keeps its place on the screen while the window lays itself out.
+            const auto send = [&](QEvent::Type type, QPointF global, Qt::MouseButton button, Qt::MouseButtons held) {
+                QMouseEvent event(type, view->mapFromGlobal(global), global, button, held, Qt::NoModifier);
+                QApplication::sendEvent(view, &event);
+                QCoreApplication::processEvents();
+            };
+            const QPointF at = view->mapToGlobal(QPointF(view->textPosition(QRect(640, 360, 1, 1))));
+            const int top = view->mapToGlobal(QPoint(0, 0)).y();
+            view->setFocus(Qt::MouseFocusReason);
+            send(QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton);
+            QCOMPARE(window.inspect()["selectedMaskId"].toString(), QString("cover"));
+            if (pictureMoves) QVERIFY(view->mapToGlobal(QPoint(0, 0)).y() - top > 8);
+            send(QEvent::MouseMove, at + travel, Qt::NoButton, Qt::LeftButton);
+            send(QEvent::MouseButtonRelease, at + travel, Qt::LeftButton, Qt::NoButton);
+            if (travel.isNull()) {
+                QCOMPARE(edits.size(), 0);
+                continue;
+            }
+            QCOMPARE(edits.size(), 1);
+            const double scale = double(o.canvas.width()) / view->imageRect().width();
+            const auto rect = proposed(edits)["mask"].toObject()["rect"].toArray();
+            QVERIFY(std::abs(rect[0].toInt() - 540 - travel.x() * scale) <= 1);
+            QVERIFY(std::abs(rect[1].toInt() - 300 - travel.y() * scale) <= 1);
+        }
+    }
 };
 
 QTEST_MAIN(ReviewWindowTest)

@@ -200,6 +200,7 @@ private:
     const QImage& livePicture();
     void applyDrag(const QPointF&);
     bool pastDeadZone(const QPointF&) const;
+    QPointF gesturePoint(const QMouseEvent*) const;
     QRect placementAt(const QPointF& p) const;
     void claimArrows(bool);
     QImage frame_, skim_;
@@ -212,7 +213,7 @@ private:
     int rightInset_ = 0;
     QPointF pan_;  // at 100 %: the source point at the area's centre, minus the source centre
     enum class Drag { None, Create, Move, Resize, Pan } drag_ = Drag::None;
-    QPointF anchor_, current_, panFrom_, pressAt_, lastHover_;
+    QPointF anchor_, current_, panFrom_, pressAt_, pressGlobal_, lastHover_;
     bool hasLastHover_ = false;
     QRect original_;
     RecordingMask originalMask_, nudgeMask_;

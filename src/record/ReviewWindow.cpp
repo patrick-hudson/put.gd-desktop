@@ -1033,6 +1033,7 @@ void FrameView::mousePressEvent(QMouseEvent* e) {
     moved_ = false;
     panFrom_ = pan_;
     pressAt_ = p;
+    pressGlobal_ = e->globalPosition();
     const bool forceDraw = !armed_.isEmpty() && (e->modifiers() & Qt::ControlModifier);
     if (!armed_.isEmpty() && placeWaiting_) return;
     Target target;
@@ -1131,6 +1132,12 @@ void FrameView::applyDrag(const QPointF& p) {
     announce();
     update();
 }
+// Where the pointer is, as if this view still lay where it did at the press. Selecting a cover shows a hint
+// above the picture, which pushes the view down under a pointer that didn't move (#3117). A drawn box starts
+// and ends on the picture itself.
+QPointF FrameView::gesturePoint(const QMouseEvent* e) const {
+    return drag_ == Drag::Create ? e->position() : pressAt_ + (e->globalPosition() - pressGlobal_);
+}
 // Nothing moves until the pointer passes the dead zone: 4 px, or 8 px when the
 // press landed on a cover that wasn't selected (its first press selects, W2).
 bool FrameView::pastDeadZone(const QPointF& p) const {
@@ -1140,9 +1147,9 @@ bool FrameView::pastDeadZone(const QPointF& p) const {
     return std::max(std::abs(p.x() - pressAt_.x()), std::abs(p.y() - pressAt_.y())) >= zone;
 }
 void FrameView::mouseMoveEvent(QMouseEvent* e) {
-    const auto p = e->position();
-    updateHover(p, e->modifiers());
+    updateHover(e->position(), e->modifiers());
     if (drag_ == Drag::None) return;
+    const auto p = gesturePoint(e);
     if (!moved_ && !pastDeadZone(p)) return;
     const bool started = !moved_;
     moved_ = true;
@@ -1151,11 +1158,11 @@ void FrameView::mouseMoveEvent(QMouseEvent* e) {
 }
 void FrameView::mouseReleaseEvent(QMouseEvent* e) {
     if (e->button() != Qt::LeftButton || drag_ == Drag::None) return;
-    const auto p = e->position();
+    const auto p = e->position(), at = gesturePoint(e);
     const bool previewed = moved_;  // a drawn area was shown (Q14)
-    const bool moved = moved_ || pastDeadZone(p);
+    const bool moved = moved_ || pastDeadZone(at);
     moved_ = false;
-    if (moved) applyDrag(p);
+    if (moved) applyDrag(at);
     if (drag_ == Drag::Pan) {
         drag_ = Drag::None;
         unsetCursor();
