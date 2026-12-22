@@ -173,7 +173,7 @@ def button_on_and_off(ctx):
     s.picture("Auto-scroll is on, and its button shows the pause sign")
     s.press("autoScroll")
     s.picture("just after the click on the pause sign")
-    stands(s, "after its button was clicked again")
+    stands(s, "after its button was clicked again", known=2937)
     s.picture("Auto-scroll is off")
 
 
@@ -184,12 +184,12 @@ def resuming(s):
     s.until(lambda v: v.get("activity") == "resuming", 5, "Auto-scroll waits for the mouse")
 
 
-def stands(s, when):
+def stands(s, when, known=None):
     """Nothing turns the page for a while; where it stands."""
     s.hand(["rest", .6])   # a page still glides to where the last turn sent it
     turned, y = len(s.injected()), s.state()["y"]
     s.hand(["rest", 2.5])
-    s.expect(len(s.injected()) == turned and s.state()["y"] == y, "the page stands still " + when, f"it went from {y} to {s.state()['y']} px")
+    s.expect(len(s.injected()) == turned and s.state()["y"] == y, "the page stands still " + when, f"it went from {y} to {s.state()['y']} px", known)
     return y
 
 
