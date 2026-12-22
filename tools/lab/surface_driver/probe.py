@@ -2129,9 +2129,10 @@ def own_windows():
     """What the app does show, so that a missing window says why."""
     try:
         rows = accessible({'owned': True, 'visible': True, 'showing': True}, toplevel=True)
+        shown = ["%s '%s'" % (row['role'], row['name'][:40]) for row in rows[:8]]
     except Exception:  # only words for an error that is raised anyway
         return ''
-    return '; the app shows: ' + (', '.join("%s '%s'" % (row['role'], row['name'][:40]) for row in rows[:8]) or 'no window')
+    return '; the app shows: ' + (', '.join(shown) or 'no window')
 
 
 def geometry(query):
