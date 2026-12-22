@@ -349,7 +349,8 @@ jobs:
           # five minutes may name them. The set is small and changes only with the UI.
           aws s3 sync build/surface-map/captures "s3://$MAP_BUCKET/captures" \
             --cache-control "public, max-age=31536000, immutable"
-          for file in index.html 404.html; do
+          # The front page links to details.html, so that one goes first.
+          for file in details.html index.html 404.html; do
             aws s3 cp "build/surface-map/$file" "s3://$MAP_BUCKET/$file" \
               --cache-control "public, max-age=300" --content-type "text/html; charset=utf-8"
           done

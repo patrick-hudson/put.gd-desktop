@@ -17,6 +17,7 @@
   "2830": ["tray.menu-quit"],
   "2831": ["scrollbar.user-scrolls"]
  },
+ "fixedSince": {"2816": 2817},
  "exercised": [
   {"checks": [2, 68], "on": [], "why": "Started, but nobody clicked the tray icon"},
   {"checks": [85], "on": ["tray.icon-idle"], "why": "The tray icon was there; its menu was opened in another check"},
