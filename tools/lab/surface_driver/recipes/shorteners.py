@@ -44,9 +44,11 @@ class Shlink:
 
 
 def _setup(ctx, method, *options):
+    """One step of the shortener's setup, typed as a putgd-cli command."""
     revision = ctx.call('settings.get')['metadata']['observedRevision']
-    reply = json.loads(ctx.cli(*options, method, json.dumps({'profileId': SHORT, 'expectedRevision': revision}))['stdout'])
-    ctx.expect(reply.get('ok'), method + ' starts')
+    typed = ctx.shell(shlex.join(['putgd-cli', '--socket', ctx.target.socket, *options, method, json.dumps({'profileId': SHORT, 'expectedRevision': revision})]))
+    reply = json.loads(typed['stdout'] or '{}')
+    ctx.expect(reply.get('ok'), method + ' starts' + ('' if reply.get('ok') else ', not ' + (typed['stdout'] or typed['stderr'])[:300]))
     job = reply['result']['setupId']
     done = ctx.wait(lambda: (s if (s := ctx.call('setup.inspect', {'id': job}))['state'] != 'running' else None), method + ' finished', timeout=30)
     ctx.expect(done['state'] == 'completed', '%s works, not %s' % (method, done.get('error')))
