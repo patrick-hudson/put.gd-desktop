@@ -8,8 +8,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from itertools import groupby
+import math
 
-from PIL import Image, ImageChops, ImageDraw
+try:
+    from PIL import Image, ImageChops, ImageDraw
+except ImportError:  # the machine that only shows the page needs no pictures
+    Image = ImageChops = ImageDraw = None
 
 BITS = 13
 HEADER, FOOTER = 8001, 8002  # rows stop well below these
@@ -107,9 +111,9 @@ def _span(rows):
 @dataclass
 class Score:
     problems: list
+    height: int = 0
     first: int | None = None
     last: int | None = None
-    height: int = 0
 
     @property
     def ok(self):
@@ -121,15 +125,18 @@ class Score:
         return f"rows {self.first}-{self.last} are there once, in order, in an image {self.height} px tall"
 
 
-def score_lines(lines, layout, *, first=0, last=None, cut=False, slack=0):
+def score_lines(lines, layout, *, height, start=0, slack=0):
     """Judge the row under every line of pixels.
 
-    ``first`` and ``last`` are the rows the capture must begin and end with.
-    ``last=None`` accepts any later end (Done halfway). ``cut`` allows the last
-    row to be cut off (a height limit). ``slack`` is for rows whose real height
-    is not a whole number of pixels.
+    The page is wanted from ``start`` px down, in an image ``height`` px tall:
+    that fixes which rows must be there and where the first and last are cut.
+    ``slack`` is for rows whose real height is not a whole number of pixels.
     """
     problems = []
+    if abs(len(lines) - height) > slack:
+        problems.append(f"it is {len(lines)} px tall instead of {round(height)}")
+    end = start + height - layout.header - layout.footer
+    first, last = math.floor(start / layout.row), math.ceil(end / layout.row) - 1
     runs, y = [], 0
     for row, group in groupby(lines):
         size = len(list(group))
@@ -138,73 +145,67 @@ def score_lines(lines, layout, *, first=0, last=None, cut=False, slack=0):
     hidden = [(top, size) for row, top, size in runs if row is None]
     if hidden:
         problems.append(f"{sum(size for _, size in hidden)} px cannot be read, first at {hidden[0][0]} px")
-    for bar, height, name, place in ((HEADER, layout.header, "header", 0), (FOOTER, layout.footer, "footer", -1)):
+    for bar, tall, name, place in ((HEADER, layout.header, "header", 0), (FOOTER, layout.footer, "footer", -1)):
         seen = [run for run in runs if run[0] == bar]
-        if not height and not seen:
+        if not tall and not seen:
             continue
         if len(seen) != 1:
             problems.append(f"the {name} is there {len(seen)} times")
         elif runs[place] != seen[0]:
             problems.append(f"the {name} is in the middle of the picture, at {seen[0][1]} px")
-        elif abs(seen[0][2] - height) > slack:
-            problems.append(f"the {name} is {seen[0][2]} px tall instead of {round(height)}")
+        elif abs(seen[0][2] - tall) > slack:
+            problems.append(f"the {name} is {seen[0][2]} px tall instead of {round(tall)}")
     body = [run for run in runs if run[0] not in (None, HEADER, FOOTER)]
     if not body:
-        return Score(problems + ["no row can be read"], height=len(lines))
+        return Score(problems + ["no row can be read"], len(lines))
     ids = [row for row, _, _ in body]
-    top, bottom = ids[0], max(ids)
-    if top != first:
-        problems.append(f"it starts at row {top} instead of row {first}")
-    if last is not None and ids[-1] != last:
+    if ids[0] != first:
+        problems.append(f"it starts at row {ids[0]} instead of row {first}")
+    if ids[-1] != last:
         problems.append(f"it ends at row {ids[-1]} instead of row {last}")
-    missing = set(range(first, (bottom if last is None else last) + 1)) - set(ids)
-    if missing:
+    if missing := set(range(first, last + 1)) - set(ids):
         problems.append(_span(missing) + " missing")
     # A row split by a covered band is one row, not a repeat.
     joined = [run for index, run in enumerate(body) if not index or body[index - 1][0] != run[0]
               or not any(body[index - 1][1] < gap < run[1] for gap, _ in hidden)]
-    twice = {row for row in ids if sum(run[0] == row for run in joined) > 1}
-    if twice:
+    if twice := {row for row in ids if sum(run[0] == row for run in joined) > 1}:
         problems.append(_span(twice) + " there more than once")
     if any(b < a for a, b in zip(ids, ids[1:])):
         problems.append("rows are out of order")
     if not hidden:
-        wrong = [row for index, (row, _, size) in enumerate(body)
-                 if abs(size - layout.row) > slack
-                 and not (cut and index == len(body) - 1 and size < layout.row)]
+        wrong = [row for row, _, size in body
+                 if abs(size - (min(end, (row + 1) * layout.row) - max(start, row * layout.row))) > slack]
         if wrong:
             problems.append(_span(wrong) + " not the height of a row")
-    return Score(problems, top, ids[-1], len(lines))
+    return Score(problems, len(lines), ids[0], ids[-1])
 
 
-def score(image, layout, *, pixels=True, slack=0, **expected):
+def score(image, layout, *, height, start=0, slack=0, pixels=True):
     """Read a saved capture back row by row, then compare it with the page."""
     if image.width != round(layout.width):
-        return Score([f"it is {image.width} px wide instead of {round(layout.width)}"], height=image.height)
-    result = score_lines(read(image, layout), layout, slack=slack, **expected)
+        return Score([f"it is {image.width} px wide instead of {round(layout.width)}"], image.height)
+    result = score_lines(read(image, layout), layout, height=height, start=start, slack=slack)
     if not pixels or not result.ok:
         return result
-    rows = [HEADER] * bool(layout.header) + list(range(result.first, result.last + 1)) + [FOOTER] * bool(layout.footer)
-    wanted = paint(layout, rows)
-    if expected.get("cut"):
-        # The limit cuts the page, never the footer that is laid over its end.
-        keep = image.height - round(layout.footer)
-        foot = wanted.crop((0, wanted.height - round(layout.footer), wanted.width, wanted.height))
-        wanted = wanted.crop((0, 0, wanted.width, image.height))
-        if layout.footer:
-            wanted.paste(foot, (0, keep))
+    page = paint(layout, range(result.first, result.last + 1))
+    cut, header, footer = start - result.first * layout.row, round(layout.header), round(layout.footer)
+    wanted = Image.new("RGB", image.size)
+    wanted.paste(page, (0, round(header - cut)))
+    if header:
+        wanted.paste(paint(layout, [HEADER]), (0, 0))
+    if footer:
+        wanted.paste(paint(layout, [FOOTER]), (0, image.height - footer))
     difference = ImageChops.difference(image.convert("RGB"), wanted).convert("L").point(lambda v: 255 * (v > 16))
     # The label's font is the machine's, so only its presence is checked.
-    grey = image.convert("L")
     difference.paste(0, (0, 0, round(layout.code_x), image.height))
-    box = difference.getbbox()
-    if box:
+    if box := difference.getbbox():
         result.problems.append(f"something else is painted at {box[0]},{box[1]} to {box[2]},{box[3]} px")
-    blank, y = [], round(layout.header)
-    for row in range(result.first, result.last):
-        if grey.crop((round(layout.row * .4), y, round(layout.code_x), round(y + layout.row))).getextrema()[0] > 130:
+    grey, blank = image.convert("L"), []
+    for row in range(result.first + 1, result.last):
+        y = header + row * layout.row - start
+        label = grey.crop((round(layout.row * .4), round(y), round(layout.code_x), round(y + layout.row)))
+        if label.getextrema()[0] > 130:
             blank.append(row)
-        y += round(layout.row)
     if blank:
         result.problems.append("the text is gone from " + _span(blank))
     return result

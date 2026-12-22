@@ -1,0 +1,460 @@
+#!/usr/bin/env python3
+"""The numbered page and the person who scrolls it. Runs on the desktop under test.
+
+  scroll_host.py page DIR SPEC     serve the page to a browser on loopback
+  scroll_host.py gtk|qt DIR SPEC   the same rows in a real toolkit text view
+  scroll_host.py hand DIR          a real mouse and keyboard, driven by DIR/hand.json
+
+DIR/state.json always says what the page shows and which input reached it.
+DIR/command.json changes the page. Files are replaced whole, never appended.
+"""
+import json
+import os
+from pathlib import Path
+import signal
+import sys
+import threading
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from scroll_ruler import BACKGROUND, BAR_COLOUR, BITS, FOOTER, HEADER, cell, code  # noqa: E402
+
+
+def put(path, value):
+    path = Path(path)
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(value))
+    part.replace(path)
+
+
+def get(path):
+    try:
+        return json.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return None
+
+
+PAGE = """<!doctype html><html><head><meta charset=utf-8><title>put.gd scroll page</title><style>
+html{background:#c219a0;scrollbar-width:auto}body{margin:0;font:18px sans-serif;color:#0a0f1c}
+#rows{position:relative;margin-left:LEFTpx;width:WIDTHpx;padding:HEADpx 0 FOOTpx}
+.r{position:relative;height:40px;overflow:hidden}.r b{position:absolute;left:16px;top:9px;font-weight:400;white-space:nowrap;width:184px;overflow:hidden}
+.r i{position:absolute;top:0;height:40px}.bar{position:fixed;left:LEFTpx;width:WIDTHpx;color:#fff;z-index:2}
+#cover{position:fixed;background:#777;z-index:3;display:none}
+</style></head><body><div id=rows></div><div id=cover></div><script>
+const S=SPEC,rows=document.getElementById('rows'),cover=document.getElementById('cover');
+function row(bars,cells,n,text,colour){const e=document.createElement('div');e.className='r';e.dataset.n=n;e.style.background=colour;
+ let h='<b>'+text+'</b><i style="left:208px;width:312px;background:#fff"></i>';
+ for(let i=0;i<S.bits;i++)if(bars>>i&1)h+=`<i style="left:${208+24*i}px;width:24px;background:#000"></i>`;
+ cells.forEach((c,i)=>{const x=528+16*i;h+=`<i style="left:${x}px;width:${Math.min(16,S.width-x)}px;background:rgb(${c})"></i>`});
+ e.innerHTML=h;return e}
+const page=S.page.map(r=>row(r.code,r.cells,r.n,r.text,r.colour));rows.append(...page);
+for(const b of S.fixed){const e=row(b.code,[],b.n,b.text,b.colour);e.className='r bar';e.style.position='fixed';e.style.top=b.top+'px';e.style.height=b.height+'px';document.body.append(e)}
+document.body.style.paddingTop=S.top+'px';
+const tail=()=>{document.body.style.paddingBottom=Math.max(0,innerHeight-S.top-S.height)+'px'};tail();addEventListener('resize',tail);
+let wheels=0,keys=0,point=null,seen=0,last='',due=0,top_=0;
+function tell(){const y=scrollY;top_=Math.max(top_,y);const s={y,high:top_,max:document.documentElement.scrollHeight-innerHeight,focus:document.hasFocus(),point,wheels,keys,
+  size:[innerWidth,innerHeight],dpr:devicePixelRatio,seen,ready:document.readyState==='complete'};
+ const t=JSON.stringify(s);if(t===last&&performance.now()<due)return;last=t;due=performance.now()+400;
+ fetch('state',{method:'POST',body:t}).catch(()=>{})}
+setInterval(tell,50);
+addEventListener('mousemove',e=>{point=[e.clientX,e.clientY]},{passive:true});
+addEventListener('wheel',e=>{wheels++},{passive:true});addEventListener('keydown',e=>{keys++});
+const at=n=>page.find(e=>e.dataset.n==n);
+let freed=null;
+function foreign(on){let f=document.getElementById('foreign');if(!on){f&&f.remove();return}
+ if(f)return;f=document.createElement('div');f.id='foreign';f.style=`position:fixed;left:${S.left}px;top:${S.top}px;width:${S.width}px;height:${S.height}px;z-index:4;background:#7d5a18;color:#fed;font:60px sans-serif`;
+ f.textContent='Another page';document.body.append(f)}
+const act={
+ top(c){scrollTo({top:c.y,behavior:'instant'})},
+ drop(c){for(const n of c.rows)at(n).remove()},
+ repeat(c){at(c.rows[c.rows.length-1]).after(...c.rows.map(n=>at(n).cloneNode(true)))},
+ insert(c){for(let i=0;i<c.count;i++){const e=document.createElement('div');e.className='r';e.style.background=i%2?'#d8c39a':'#f4e6c2';e.textContent='New paragraph '+i;at(c.before).before(e)}},
+ freeze(){const y=scrollY;addEventListener('wheel',e=>e.preventDefault(),{passive:false});addEventListener('keydown',e=>e.preventDefault());addEventListener('scroll',()=>scrollTo({top:y,behavior:'instant'}))},
+ cover(c){Object.assign(cover.style,{display:'block',left:c.rect[0]+'px',top:c.rect[1]+'px',width:c.rect[2]+'px',height:c.rect[3]+'px'})},
+ foreign(c){foreign(c.on)},
+ rearrange(c){let n=0;const t=setInterval(()=>{for(const e of page)if(Math.random()<.5)rows.insertBefore(e,rows.firstChild);if(++n>c.times)clearInterval(t)},c.every)}};
+new EventSource('commands').onmessage=e=>{const c=JSON.parse(e.data);if(c.id<=seen)return;act[c.do](c);seen=c.id;tell()};
+</script></body></html>"""
+
+
+def label(row):
+    return f"Row {row:04} " + ("saved picture", "numbered line", "plain sample", "test content")[row % 4]
+
+
+def page_html(spec):
+    cells = max(0, -(-(spec["width"] - 528) // 16))
+    data = {**spec, "bits": BITS,
+            "page": [{"n": n, "code": code(n), "text": label(n), "colour": "rgb%s" % (BACKGROUND[n % 2],),
+                      "cells": ["%d,%d,%d" % cell(n, c) for c in range(cells)]} for n in range(spec["rows"])],
+            "fixed": [{"n": n, "code": code(n), "text": text, "colour": "rgb%s" % (BAR_COLOUR[n],),
+                       "top": top, "height": height} for n, text, top, height in (
+                          (HEADER, "Page header", spec["top"], spec["header"]),
+                          (FOOTER, "Page footer", spec["top"] + spec["height"] - spec["footer"], spec["footer"])) if height]}
+    page = PAGE
+    for name, value in (("LEFT", spec["left"]), ("WIDTH", spec["width"]), ("HEAD", spec["header"]), ("FOOT", spec["footer"])):
+        page = page.replace(name + "px", f"{value}px")
+    return page.replace("SPEC", json.dumps(data), 1).encode()
+
+
+def serve_page(folder, spec):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    body = page_html(spec)
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *_):
+            pass
+
+        def reply(self, content, kind):
+            self.send_response(200)
+            self.send_header("Content-Type", kind)
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def do_GET(self):
+            if self.path == "/commands":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                sent = 0
+                try:
+                    while True:
+                        command = get(folder / "command.json")
+                        if command and command["id"] != sent:
+                            sent = command["id"]
+                            self.wfile.write(f"data: {json.dumps(command)}\n\n".encode())
+                            self.wfile.flush()
+                        time.sleep(.03)
+                except OSError:
+                    return
+            elif self.path == "/":
+                self.reply(body, "text/html")
+            else:
+                self.send_error(404)
+
+        def do_POST(self):
+            state = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            with lock:
+                put(folder / "state.json", {**state, "at": time.time()})
+            self.reply(b"", "text/plain")
+
+    lock = threading.Lock()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server.daemon_threads = True
+    put(folder / "address.json", {"url": f"http://127.0.0.1:{server.server_port}/"})
+    server.serve_forever()
+
+
+# --- text views: 8 columns of number, then two characters per bar, then coloured text ---
+
+TEXT_LEAD, TEXT_TAIL = 9, 24
+MONO = "DejaVu Sans Mono"
+
+
+def text_line(row):
+    return f"{row:07}  " + "  " * BITS + " " + f"line {row} of a long text ".ljust(TEXT_TAIL)
+
+
+def text_spans(row):
+    """(first column, last column, background) of each bar."""
+    value = code(row)
+    for bit in range(BITS):
+        yield TEXT_LEAD + 2 * bit, TEXT_LEAD + 2 * bit + 2, "#000000" if value >> bit & 1 else "#ffffff"
+
+
+def gtk_view(folder, spec):
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+    from gi.repository import Gdk, GLib, Gtk
+    state = {"wheels": 0, "keys": 0, "point": None, "high": 0}
+    style = Gtk.CssProvider()
+    style.load_from_data(b"window{background:#c219a0} textview{font:15px 'DejaVu Sans Mono'}")
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), style, 800)
+    window = Gtk.Window(title="put.gd scroll page")
+    view = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.NONE)
+    buffer = view.get_buffer()
+    buffer.set_text("\n".join(map(text_line, range(spec["rows"]))))
+    tags = {c: buffer.create_tag(None, background=c) for c in ("#000000", "#ffffff")}
+    for row in range(spec["rows"]):
+        for first, last, colour in text_spans(row):
+            buffer.apply_tag(tags[colour], buffer.get_iter_at_line_offset(row, first)[1],
+                             buffer.get_iter_at_line_offset(row, last)[1])
+    scroller = Gtk.ScrolledWindow(overlay_scrolling=False, vscrollbar_policy=Gtk.PolicyType.EXTERNAL,
+                                  hscrollbar_policy=Gtk.PolicyType.EXTERNAL, child=view,
+                                  halign=Gtk.Align.START, valign=Gtk.Align.START,
+                                  margin_start=spec["left"], margin_top=spec["top"])
+    scroller.set_size_request(spec["width"], spec["height"])
+    window.set_child(scroller)
+    window.fullscreen()
+    moved = Gtk.EventControllerMotion()
+    moved.connect("motion", lambda _c, x, y: state.update(point=[x, y]))
+    window.add_controller(moved)
+    wheel = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+    wheel.connect("scroll", lambda *_: state.update(wheels=state["wheels"] + 1) and False)
+    window.add_controller(wheel)
+
+    def tell():
+        adjustment = scroller.get_vadjustment()
+        first, second = (view.get_iter_location(buffer.get_iter_at_line(n)[1]) for n in (0, 1))
+        bar = [view.get_iter_location(buffer.get_iter_at_line_offset(0, TEXT_LEAD + 2 * n)[1]).x for n in (0, BITS)]
+        y = adjustment.get_value()
+        whole = spec["height"] // max(1, second.y - first.y) * (second.y - first.y)
+        if second.y > first.y and scroller.get_height() != whole:
+            scroller.set_size_request(spec["width"], whole)
+        state["high"] = max(state["high"], y)
+        put(folder / "state.json", {**state, "y": y, "max": adjustment.get_upper() - adjustment.get_page_size(),
+            "focus": window.is_active(), "size": [window.get_width(), window.get_height()], "dpr": window.get_scale_factor(),
+            "seen": 0, "ready": first.height > 0, "at": time.time(),
+            "row": second.y - first.y, "tall": scroller.get_height(), "code_x": bar[0], "pitch": (bar[1] - bar[0]) / BITS})
+        return True
+
+    GLib.timeout_add(50, tell)
+    window.present()
+    GLib.MainLoop().run()
+
+
+def qt_view(folder, spec):
+    from PyQt6.QtCore import QEvent, QObject, Qt, QTimer
+    from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
+    from PyQt6.QtWidgets import QApplication, QPlainTextEdit, QWidget
+    state = {"wheels": 0, "keys": 0, "point": None, "high": 0}
+    app = QApplication(["putgd-scroll-page"])
+    window = QWidget()
+    window.setWindowTitle("put.gd scroll page")
+    window.setStyleSheet("QWidget{background:#c219a0} QPlainTextEdit{background:#fbfbfb;color:#111;border:0}")
+    view = QPlainTextEdit(window)
+    font = QFont(MONO)
+    font.setPixelSize(15)
+    view.setFont(font)
+    view.setReadOnly(True)
+    view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+    for which in ("setVerticalScrollBarPolicy", "setHorizontalScrollBarPolicy"):
+        getattr(view, which)(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    view.setPlainText("\n".join(map(text_line, range(spec["rows"]))))
+    cursor = QTextCursor(view.document())
+    cursor.beginEditBlock()
+    for row in range(spec["rows"]):
+        start = view.document().findBlockByNumber(row).position()
+        for first, last, colour in text_spans(row):
+            shape = QTextCharFormat()
+            shape.setBackground(QColor(colour))
+            cursor.setPosition(start + first)
+            cursor.setPosition(start + last, QTextCursor.MoveMode.KeepAnchor)
+            cursor.mergeCharFormat(shape)
+    cursor.endEditBlock()
+    view.setGeometry(spec["left"], spec["top"], spec["width"], spec["height"])
+    view.document().setDocumentMargin(0)
+    view.setMouseTracking(True)
+
+    class Watch(QObject):
+        def eventFilter(self, _object, event):
+            if event.type() == QEvent.Type.Wheel:
+                state["wheels"] += 1
+            elif event.type() == QEvent.Type.MouseMove:
+                point = window.mapFromGlobal(event.globalPosition())
+                state["point"] = [point.x(), point.y()]
+            return False
+
+    watch = Watch()
+    app.installEventFilter(watch)
+
+    def place(row, column):
+        at = QTextCursor(view.document().findBlockByNumber(row))
+        at.setPosition(at.position() + column)
+        return view.cursorRect(at)
+
+    def tell():
+        bar = view.verticalScrollBar()
+        top = view.firstVisibleBlock().blockNumber()
+        row = view.blockBoundingRect(view.document().findBlockByNumber(0)).height()
+        whole = int(spec["height"] // row * row)
+        if view.height() != whole:
+            view.resize(spec["width"], whole)
+        state["high"] = max(state["high"], bar.value() * row)
+        put(folder / "state.json", {**state, "y": bar.value() * row, "max": bar.maximum() * row, "focus": window.isActiveWindow(),
+            "size": [window.width(), window.height()], "dpr": window.devicePixelRatioF(), "seen": 0, "ready": True, "at": time.time(),
+            "row": row, "tall": view.height(), "offset": view.contentOffset().y(), "code_x": place(top, TEXT_LEAD).x(),
+            "pitch": (place(top, TEXT_LEAD + 2 * BITS).x() - place(top, TEXT_LEAD).x()) / BITS})
+
+    timer = QTimer()
+    timer.timeout.connect(tell)
+    timer.start(50)
+    window.showFullScreen()
+    app.exec()
+
+
+# --- the person's hand ---
+
+class Stuck(Exception):
+    """The input did not do on the page what it does for a person."""
+
+
+class Hand:
+    """A real mouse and keyboard, steered by what the page says it received."""
+
+    def __init__(self, folder):
+        from uinput import Devices
+        self.folder = folder
+        self.devices = Devices("putgd-scroll")
+
+    def state(self):
+        value = get(self.folder / "state.json")
+        if not value or time.time() - value["at"] > 3:
+            raise Stuck("the page stopped answering")
+        return value
+
+    def halt(self):
+        return (self.folder / "halt").exists()
+
+    def rest(self, seconds):
+        end = time.time() + seconds
+        while time.time() < end and not self.halt():
+            time.sleep(.02)
+
+    def to(self, x, y, near=12):
+        """Move there the way a hand does: look, correct, look again."""
+        self.devices.rel(3, 2)
+        for _ in range(60):
+            time.sleep(.06)
+            point = self.state()["point"]
+            if point is None:
+                self.devices.rel(-9, -9)
+                continue
+            dx, dy = x - point[0], y - point[1]
+            if abs(dx) <= near and abs(dy) <= near:
+                return
+            # Acceleration makes a long push overshoot, so push less than the way left.
+            self.devices.rel(round(max(-90, min(90, dx * .6))) or (dx > 0) - (dx < 0),
+                             round(max(-90, min(90, dy * .6))) or (dy > 0) - (dy < 0))
+        raise Stuck("the pointer never reached the page")
+
+    def notch(self, step):
+        before = self.state()
+        if not before["focus"]:
+            raise Stuck("the page lost the keyboard focus")
+        self.devices.wheel(step)
+        return before
+
+    def scroll(self, to, bursts, pause=.23, between=.34):
+        """Wheel until the page is at ``to`` ("end", "start" or px), in uneven bursts."""
+        turn, quiet = 0, 0
+        while not self.halt():
+            for _ in range(abs(bursts[turn % len(bursts)])):
+                now = self.state()
+                goal = now["max"] if to == "end" else 0 if to == "start" else min(to, now["max"])
+                if self.halt() or abs(now["y"] - goal) < 1 or (to not in ("end", "start") and self.passed(now["y"], goal)):
+                    self.rest(.5)
+                    return
+                direction = 1 if goal > now["y"] else -1
+                self.passed = (lambda y, g: y >= g) if direction > 0 else (lambda y, g: y <= g)
+                before = self.notch(-direction)
+                self.rest(pause)
+                after = self.state()
+                if after["wheels"] == before["wheels"]:
+                    quiet += 1
+                    if quiet > 5:
+                        raise Stuck("the wheel never reached the page")
+                elif after["y"] == before["y"]:
+                    quiet += 1
+                    if quiet > 5:
+                        raise Stuck("the page did not move with the wheel")
+                else:
+                    quiet = 0
+            turn += 1
+            self.rest(between)
+
+    passed = staticmethod(lambda _y, _goal: False)
+
+    def wheel(self, notches, pause=.23):
+        for _ in range(abs(notches)):
+            if self.halt():
+                return
+            self.notch(1 if notches > 0 else -1)
+            self.rest(pause)
+
+    def key(self, name, times=1, pause=.5):
+        for _ in range(times):
+            if self.halt():
+                return
+            if not self.state()["focus"]:
+                raise Stuck("the page lost the keyboard focus")
+            self.devices.key(name, True)
+            time.sleep(.04)
+            self.devices.key(name, False)
+            self.rest(pause)
+
+    def nudge(self, dx, dy):
+        for _ in range(6):
+            self.devices.rel(dx / 6, dy / 6)
+            time.sleep(.02)
+
+    def drag(self, start, to):
+        """Take the page's own scrollbar at ``start`` and pull until the page is at ``to`` px."""
+        self.to(*start, near=3)
+        self.devices.button("left", True)
+        try:
+            for _ in range(200):
+                now = self.state()
+                goal = now["max"] if to == "end" else to
+                if self.halt() or abs(goal - now["y"]) < 60:
+                    break
+                gap = (goal - now["y"]) * now["size"][1] / (now["max"] + now["size"][1])
+                self.devices.rel(0, round(max(-25, min(25, gap * .5))) or (1 if gap > 0 else -1))
+                time.sleep(.03)
+            else:
+                raise Stuck("the scrollbar could not be dragged there")
+        finally:
+            self.devices.button("left", False)
+        self.rest(.4)
+
+    def run(self):
+        done = 0
+        started = time.time()
+        while not (self.folder / "stop").exists() and time.time() - started < 1200:
+            plan = get(self.folder / "hand.json")
+            if not plan or plan["id"] == done:
+                time.sleep(.03)
+                continue
+            result = {"id": plan["id"], "steps": 0}
+            try:
+                for name, *values in plan["steps"]:
+                    if self.halt():
+                        break
+                    getattr(self, name)(*values)
+                    result["steps"] += 1
+            except Stuck as error:
+                result["stuck"] = str(error)
+            done = plan["id"]
+            put(self.folder / "hand-done.json", result)
+
+
+def hand(folder):
+    if not os.access("/dev/uinput", os.W_OK):
+        if os.geteuid() == 0:
+            raise SystemExit("no /dev/uinput")
+        os.execvp("sudo", ["sudo", "-n", sys.executable, os.path.abspath(__file__), "hand", str(folder)])
+    person = Hand(folder)  # opened as root where the device needs it, used as the desktop's user
+    if os.geteuid() == 0:
+        owner = folder.stat()
+        os.setgroups([])
+        os.setresgid(owner.st_gid, owner.st_gid, owner.st_gid)
+        os.setresuid(owner.st_uid, owner.st_uid, owner.st_uid)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    put(folder / "hand-done.json", {"id": 0})
+    try:
+        person.run()
+    finally:
+        person.devices.close()
+        put(folder / "hand-gone.json", {})
+
+
+if __name__ == "__main__":
+    kind, where = sys.argv[1], Path(sys.argv[2])
+    if kind == "hand":
+        hand(where)
+    else:
+        {"page": serve_page, "gtk": gtk_view, "qt": qt_view}[kind](where, json.loads(sys.argv[3]))

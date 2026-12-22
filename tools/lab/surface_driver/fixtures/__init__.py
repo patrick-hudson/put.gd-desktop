@@ -5,7 +5,7 @@ import time
 from ..api import RecipeBlocked
 from ..critical import armed, critical, entry
 from .base import Fixture, Scope
-from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, multipart, notifications, profile, recordings, resident, settings, tray, updates, uploads
+from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, multipart, notifications, profile, recordings, resident, scroll, settings, tray, updates, uploads
 from .geometry import history_window
 
 
@@ -94,6 +94,7 @@ FACTORIES={
     'events.update-lifecycle':lambda scope:scope.ctx.fixture('settings-update-lifecycle'),
     'events.recording-source':lifecycle.source,
     'selector-desktop':recordings.pattern,
+    'scroll':scroll.scroll,
     'text-desktop':lambda scope,lines:recordings.pattern(scope,text=lines),
     'events.record-storage':events.storage,
     'events.import-storage':events.storage,

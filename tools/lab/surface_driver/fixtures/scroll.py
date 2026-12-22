@@ -1,0 +1,372 @@
+"""One scrolling capture on a real desktop: the page, the person's hand, the capture and its saved image.
+
+The page is a window this run opened (a browser, or a GTK or Qt text view) with
+numbered rows. The hand is a real mouse and keyboard. What counts in the end is
+the image put.gd saved, read back row by row, its end reason and its History row.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import tempfile
+import time
+
+from ..api import Frame, RecipeBlocked
+from .scroll_ruler import Layout, score
+
+HERE = Path(__file__).resolve().parent
+PROGRAMS = {"scroll_host.py": HERE / "scroll_host.py", "scroll_ruler.py": HERE / "scroll_ruler.py",
+            "uinput.py": HERE.parents[1] / "gui_fuzz" / "uinput.py"}
+BURSTS = (6, 2, 5, 4, 6, 5, 4, 3, 2)     # notches a person turns before the finger goes back
+ENDED = ("done", "failed", "cancelled")
+FIREFOX = '''user_pref("browser.aboutwelcome.enabled",false);user_pref("browser.shell.checkDefaultBrowser",false);
+user_pref("datareporting.policy.dataSubmissionEnabled",false);user_pref("toolkit.telemetry.reportingpolicy.firstRun",false);
+user_pref("browser.startup.homepage_override.mstone","ignore");user_pref("app.normandy.enabled",false);
+user_pref("widget.gtk.overlay-scrollbars.enabled",false);user_pref("browser.translations.enable",false);
+user_pref("termsofuse.bypassNotification",true);user_pref("browser.sessionstore.resume_from_crash",false);
+'''
+CHROMIUM = ["--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-session-crashed-bubble",
+            "--disable-features=Translate,OverlayScrollbar", "--disable-component-update", "--disable-sync"]
+
+
+class Scroll:
+    def __init__(self, scope):
+        self.scope, self.ctx = scope, scope.ctx
+        self.folder = self.log = self.id = self.view = self.spec = None
+        self.plans = self.commands = 0
+        self.started = 0.0
+
+    # --- setup: anything wrong here is the lab's fault, so it blocks at once ---
+
+    def open(self, app="firefox", *, rows=100, width=1000, height=720, header=0, footer=0, left=200, top=120,
+             settings=None, max_height=None):
+        scope = self.scope
+        scope.ctx.fixture("app-profile")
+        self.log = scope.root + "/record.log"
+        scope.restart({"PUTGD_RECORD_DEBUG_LOG": self.log})
+        local = {"destination": "local", "profileId": None}
+        preferences = {"scrollCaptureFromTop": False, "scrollCaptureAutoScroll": False, **(settings or {})}
+        if max_height:
+            preferences["scrollCaptureMaxHeight"] = max_height
+        scope.patch({"actions": {"scroll": local, "scrolledit": local}, "preferences": preferences})
+        able = self.ctx.call("scroll.capabilities")
+        if not able.get("available", True):
+            self.ctx.expect(False, "scrolling capture is available on this desktop: " + str(able.get("reason")))
+        self.folder = scope.root + "/page"
+        for name, path in PROGRAMS.items():
+            scope.write(f"{self.folder}/{name}", path.read_bytes())
+        self.spec = {"rows": rows, "width": width, "height": height, "header": header, "footer": footer,
+                     "left": left, "top": top}
+        self.app = app
+        if app in ("gtk", "qt"):
+            scope.launch(self._native(["python3", self.folder + "/scroll_host.py", app, self.folder, json.dumps(self.spec)]),
+                         name="view")
+        else:
+            scope.launch(["python3", self.folder + "/scroll_host.py", "page", self.folder, json.dumps(self.spec)], name="server")
+            self._browser(app, self._soon("address.json", 10, "the page server did not start")["url"])
+        self._soon("state.json", 40, "the page never showed", lambda s: s["ready"] and s["size"][0] >= left + width)
+        scope.launch(["python3", self.folder + "/scroll_host.py", "hand", self.folder], name="hand")
+        scope.defer("the hand", lambda: self._drop_hand(), priority=50)
+        self._soon("hand-done.json", 10, "the test mouse could not be created")
+        self.ctx.clear_screen()
+        # A click-free look: the hand rests beside the region, where a still pointer changes nothing.
+        self.hand(["to", left - 60, top + height // 2])
+        state = self.state()
+        if not state["focus"]:
+            raise RecipeBlocked("the page window did not get the keyboard focus")
+        if app in ("gtk", "qt"):
+            whole = int(height // state["row"] * state["row"])
+            self.spec["height"] = state.get("tall", whole)
+        return state
+
+    def _native(self, argv):
+        """The desktop's own folders instead of the run's private ones: other apps are not under test."""
+        return ["sh", "-c", 'exec env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME '
+                'XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" "$@"', "sh", *argv]
+
+    def _browser(self, app, url):
+        profile = self.ctx.profile.get("scroll_browsers", {}).get(app, {})
+        command = profile.get("command")
+        folder = self.scope.json('''import json,os,shutil
+from pathlib import Path
+command=COMMAND
+if command is None:
+ names={'firefox':['firefox'],'chromium':['chromium','chromium-browser','google-chrome','google-chrome-stable']}[APP]
+ found=next((p for p in map(shutil.which,names) if p),None)
+ command=[found] if found else []
+snap=bool(command) and (command[:2]==['snap','run'] or os.path.realpath(command[0])=='/usr/bin/snap' or
+ (Path('/snap')/APP).is_dir() and APP in command[0])
+if snap:command=['snap','run',APP]
+root=Path.home()/'snap'/APP/'common' if snap else Path(ROOT)
+folder=root/('putgd-scroll-'+TOKEN)
+if command:
+ folder.mkdir(mode=0o700,parents=True)
+ if APP=='firefox':(folder/'user.js').write_text(PREFS)
+print(json.dumps({'command':command,'folder':str(folder)}))
+'''.replace("COMMAND", repr(command)).replace("APP", repr(app)).replace("ROOT", repr(self.scope.root))
+            .replace("TOKEN", repr(self.scope.token[:8])).replace("PREFS", repr(FIREFOX)))
+        if not folder["command"]:
+            raise RecipeBlocked(app + " is not installed on this desktop")
+        self.scope.defer("browser profile", priority=-900, function=lambda: self.scope.python('''import shutil,time
+from pathlib import Path
+p=Path(FOLDER)
+assert p.name=='putgd-scroll-'+TOKEN and not p.is_symlink()
+for _ in range(20):
+ shutil.rmtree(p,ignore_errors=True)
+ if not p.exists():break
+ time.sleep(.25)
+assert not p.exists()
+'''.replace("FOLDER", repr(folder["folder"])).replace("TOKEN", repr(self.scope.token[:8]))))
+        argv = ["--kiosk", "--new-instance", "--profile", folder["folder"], url] if app == "firefox" else [
+            "--kiosk", "--user-data-dir=" + folder["folder"], *CHROMIUM, url]
+        self.scope.launch(self._native(folder["command"] + argv), name="browser")
+
+    def _drop_hand(self):
+        self.scope.python('''import time
+from pathlib import Path
+p=Path(FOLDER)
+(p/'halt').touch();(p/'stop').touch()
+for _ in range(60):
+ if (p/'hand-gone.json').exists() or not (p/'hand-done.json').exists():break
+ time.sleep(.05)
+else:raise SystemExit('the test mouse did not go away')
+'''.replace("FOLDER", repr(self.folder)))
+
+    # --- the page and the hand ---
+
+    def poll(self):
+        """Everything the desktop side says now, in one trip."""
+        return self.scope.json('''import json
+from pathlib import Path
+p=Path(FOLDER);out={}
+for name in ('state','hand-done','address'):
+ try:out[name]=json.loads((p/(name+'.json')).read_text())
+ except (OSError,ValueError):out[name]=None
+try:out['log']=[l for l in Path(LOG).read_text().splitlines() if 'scroll: bar at' in l or 'the Shell put the bar' in l or 'scroll inject' in l]
+except OSError:out['log']=[]
+print(json.dumps(out))
+'''.replace("FOLDER", repr(self.folder)).replace("LOG", repr(self.log)))
+
+    def _soon(self, name, seconds, otherwise, good=bool):
+        deadline = time.monotonic() + seconds
+        while True:
+            value = self.poll()[name.removesuffix(".json")]
+            if value is not None and good(value):
+                return value
+            if time.monotonic() > deadline:
+                raise RecipeBlocked(otherwise)
+            time.sleep(.2)
+
+    def state(self):
+        value = self.poll()["state"]
+        if not value or time.time() - value["at"] > 30:
+            raise RecipeBlocked("the page stopped answering")
+        return value
+
+    def page(self, do, **values):
+        """Change the page under the capture (drop rows, freeze, cover, ...)."""
+        self.commands += 1
+        self._put("command.json", {"id": self.commands, "do": do, **values})
+        return self._soon("state.json", 5, "the page did not take a change", lambda s: s["seen"] >= self.commands)
+
+    def _put(self, name, value):
+        self.scope.python('''import json
+from pathlib import Path
+p=Path(FOLDER)/NAME;t=p.with_suffix('.part')
+t.write_text(TEXT);t.replace(p)
+'''.replace("FOLDER", repr(self.folder)).replace("NAME", repr(name)).replace("TEXT", repr(json.dumps(value))))
+
+    def hand(self, *steps, limit=90, lost_is_fine=False):
+        """Let the person do STEPS while the capture is watched. Stops early when the outcome is decided."""
+        self.plans += 1
+        self.scope.python(f"from pathlib import Path\nPath({self.folder + '/halt'!r}).unlink(missing_ok=True)")
+        self._put("hand.json", {"id": self.plans, "steps": steps})
+        deadline, lost = time.monotonic() + limit, 0
+        while True:
+            now = self.poll()
+            done = now["hand-done"]
+            if done and done["id"] == self.plans:
+                if done.get("stuck") and not getattr(self.ctx, "broken", False):
+                    raise RecipeBlocked(done["stuck"])
+                return now["state"]
+            if self.id:
+                view = self.look()
+                lost = lost + 1 if view.get("activity") == "lost" else 0
+                if view["state"] in ENDED or (lost > 3 and not lost_is_fine):
+                    self.halt()
+                    return self.state()
+            if time.monotonic() > deadline:
+                self.halt()
+                raise RecipeBlocked("the person did not finish scrolling in time")
+            time.sleep(.15)
+
+    def halt(self):
+        self.scope.python(f"from pathlib import Path\nPath({self.folder + '/halt'!r}).touch()")
+        self._soon("hand-done.json", 5, "the test mouse did not stop", lambda d: d["id"] == self.plans)
+
+    # --- the capture ---
+
+    @property
+    def rect(self):
+        s = self.spec
+        return {"x": s["left"], "y": s["top"], "width": s["width"], "height": s["height"]}
+
+    def begin(self, driver="user", *, max_height=None, start=True):
+        """Prepare a capture of the page's rows. The page is then watched, or scrolled by put.gd."""
+        options = {"rect": self.rect, "driver": driver, **({"maxHeight": max_height} if max_height else {})}
+        view = self.ctx.call("scroll.prepare", options)
+        self.id = view["id"]
+        self.started = time.monotonic()
+        self.until(lambda v: v["state"] in ("ready", "capturing") + ENDED, 15, "a scrolling capture gets ready")
+        if start and self.view["state"] == "ready":
+            self.ctx.call("scroll.start", {"id": self.id})
+            self.until(lambda v: v["state"] != "ready", 10, "the scrolling capture starts")
+        return self.view
+
+    def look(self):
+        reply = self.ctx.call("scroll.inspect", {"id": self.id} if self.id else {})
+        self.view = reply.get("session", reply) if "state" not in reply else reply
+        return self.view
+
+    def until(self, good, seconds, what):
+        """Watch the capture until GOOD; an end it did not ask for, or time, is the app's outcome."""
+        deadline = time.monotonic() + seconds
+        while True:
+            view = self.look()
+            if good(view):
+                return view
+            if view["state"] in ENDED or time.monotonic() > deadline:
+                self.ctx.expect(False, what + " (it is " + self.describe(view) + ")")
+            time.sleep(.15)
+
+    def by_itself(self, *, quiet=12, limit=150):
+        """put.gd scrolls alone. Returns when the capture ended, or stopped getting anywhere."""
+        deadline, tall, since = time.monotonic() + limit, -1, time.monotonic()
+        while True:
+            view = self.look()
+            if view["state"] in ENDED:
+                return view
+            height = (view.get("result") or {}).get("height") or view.get("height") or 0
+            place = (height, self.poll()["state"]["y"], view["state"], view.get("activity"))
+            if place != tall:
+                tall, since = place, time.monotonic()
+            if view.get("activity") in ("lost", "paused") and time.monotonic() - since > 2:
+                return view
+            if time.monotonic() - since > quiet or time.monotonic() > deadline:
+                return view
+            time.sleep(.2)
+
+    def buttons(self):
+        """The bar and its buttons on the screen, as the capture itself placed them."""
+        for line in reversed(self.poll()["log"]):
+            if " bar at " in line:
+                found = {name: tuple(map(int, numbers)) for name, *numbers in re.findall(
+                    r"(bar at|autoScroll|done|cancel) (-?\d+),(-?\d+) (\d+)x(\d+)", line)}
+                found["bar"] = found.pop("bar at", None)
+                return found
+        raise RecipeBlocked("the capture did not say where its bar is")
+
+    def injected(self):
+        return [line for line in self.poll()["log"] if "scroll inject" in line]
+
+    def press(self, button):
+        """A real click on a button of the bar, given only while the bar is drawn there."""
+        places = self.buttons()
+        x, y, w, h = places[button]
+        bx, by, bw, bh = places["bar"]
+        scale = self.state()["dpr"] if self.ctx.profile["session"] == "wayland" else 1
+
+        def drawn(image):
+            bar = image.crop([round(v * scale) for v in (bx + 2, by + 2, bx + bw - 2, by + bh - 2)])
+            count, colour = max(bar.getcolors(bar.width * bar.height))
+            # The bar is one flat colour for the most part, and never the page's own.
+            return count > bar.width * bar.height * .4 and max(colour) - min(colour) < 40
+
+        self.ctx.click_drawn((x + w / 2) * scale, (y + h / 2) * scale, 0, drawn)
+
+    def finish(self, how="stop"):
+        """Done, then the ended capture."""
+        if self.look()["state"] not in ENDED:
+            if how == "stop":
+                self.ctx.call("scroll.stop", {"id": self.id})
+            else:
+                self.press("done")
+            self.until(lambda v: v["state"] in ENDED, 30, "Done ends the capture")
+        return self.view
+
+    # --- the outcome ---
+
+    def describe(self, view=None):
+        view = view or self.view
+        words = [view["state"], view.get("activity"), view.get("endReason")]
+        error = (view.get("error") or {}).get("code")
+        return ", ".join(str(w) for w in words + [error] if w)
+
+    def picture(self, label="desktop"):
+        """The whole screen now, as evidence."""
+        return self.ctx.frame(label)
+
+    def saved(self):
+        """The image History says was saved, checked against the capture's own checksum."""
+        from PIL import Image
+        result = self.view.get("result") or {}
+        self.ctx.expect(result.get("sha256"), "the capture kept an image (it is " + self.describe() + ")")
+        found = {}
+
+        def row():
+            for record in self.ctx.call("history.list", {"limit": 5}).get("records", []):
+                if record.get("sha256") == result["sha256"] and record["local"]["status"] == "saved":
+                    found.update(record)
+                    return True
+            return False
+        self.ctx.wait(row, "History has the saved picture", timeout=20)
+        with tempfile.TemporaryDirectory(dir=self.ctx.out) as folder:
+            local = str(Path(folder) / "saved.png")
+            target = self.ctx.target
+            if target.physical:
+                target.physical.get(target.run, found["local"]["path"], local)
+            else:
+                from tools.lab import lab
+                lab.get(target.run, found["local"]["path"], local)
+            with Image.open(local) as image:
+                image.load()
+                picture = image.convert("RGB")
+        self.record = found
+        path = self.ctx.out / "frames" / self.ctx.recipe.name / f"{len(self.ctx.frames):02}-saved.png"
+        self.ctx.evidence.frame(picture, path)
+        self.ctx.frames.append(Frame("saved", str(path.relative_to(self.ctx.out)), None, None))
+        return picture
+
+    def layout(self):
+        spec, scale = self.spec, self.state()["dpr"]
+        if self.app in ("gtk", "qt"):
+            now = self.state()
+            layout = Layout(spec["width"], row=now["row"], code_x=now["code_x"], pitch=now["pitch"], cells_x=spec["width"])
+        else:
+            layout = Layout(spec["width"], header=spec["header"], footer=spec["footer"])
+        return layout if scale == 1 else layout.scaled(scale)
+
+    def whole(self):
+        """Height of the page's rows with its header and footer, before anything was broken."""
+        row = self.layout().row
+        return self.spec["rows"] * row + (self.spec["header"] + self.spec["footer"]) * self.state()["dpr"]
+
+    def expect_rows(self, *, height=None, start=0):
+        """The saved image holds every row from START, HEIGHT px of the page, once and in order."""
+        picture = self.saved()
+        layout = self.layout()
+        result = score(picture, layout, height=height or self.whole(), start=start, pixels=self.app not in ("gtk", "qt"),
+                       slack=0 if float(layout.row).is_integer() else 1)
+        self.ctx.expect(result.ok, "the saved picture is right: " + str(result))
+        return picture
+
+    def expect_end(self, **wanted):
+        """End reason, who scrolled, and the rest of what the capture says about itself."""
+        view = self.view
+        for name, value in wanted.items():
+            self.ctx.expect(view.get(name) == value, f"{name} is {value} (it is {view.get(name)}, {self.describe()})")
+
+
+def scroll(scope):
+    return Scroll(scope)
