@@ -951,6 +951,11 @@ private slots:
    QTest::newRow("most pairs of digits read as one word")<<"Backup codes | Keep these somewhere safe. | 1234 5678 | 90344821 | 77201946 | 3305 8812 | 61920485 | 44018293"<<key<<QStringList{"key: 1234 5678","key: 90344821","key: 77201946","key: 3305 8812","key: 61920485","key: 44018293"};
    for(const auto* text:{"Two-step verification","Third-party apps","Order number Date Total"})
     QTest::newRow(text)<<QString("Recovery codes | You have used all of your codes. | ")+text+" | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
+   // A code of small letters alone beside a word.
+   const QString plainCode="abcd-"+QString("efgh");
+   QTest::newRow("recovery codes with their state after a sentence")<<"Recovery codes | Each code works once | "+plainCode+" Unused | e2qz-swey Unused | 7r2p-b93p Unused | 65kq-hsww Unused"<<key<<QStringList{"key: "+plainCode,"key: e2qz-swey","key: 7r2p-b93p","key: 65kq-hsww"};
+   QTest::newRow("numbered recovery codes with their state")<<"Here are your new recovery codes | 1. "+plainCode+" unused | 2. e2qz-swey unused | 3. 7r2p-b93p unused"<<key<<QStringList{"key: "+plainCode,"key: e2qz-swey","key: 7r2p-b93p"};
+   QTest::newRow("recovery codes under a heading with 2FA before it")<<"Your 2FA backup codes | e2qz-swey 7r2p-b93p"<<key<<QStringList{"key: e2qz-swey 7r2p-b93p"};
    QTest::newRow("a button and a table after a recovery sentence")<<"Recovery codes | You have not generated any recovery codes yet | Enable | Hardware inventory | Part Number | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
    QTest::newRow("a command after a recovery sentence")<<"Recovery codes | Run the command below to rotate them. | sudo putgd-admin-rotate-backup-codes"<<key<<QStringList{};
    // What only stands further down is no code.
@@ -1325,6 +1330,14 @@ private slots:
  void recoveryCodesAfterASentenceWithANumber() {
   for(const auto* text:{"Keep these 10 codes | in a safe place.","Use a 2FA code | if you lose your phone.","You have 8 unused | recovery codes left."})
    QCOMPARE(found(words(QString("Recovery codes | ")+text+" | e2qz-swey 7r2p-b93p | 65kq-hsww 5k4g-6pfz"),QStringList{"key"}).mid(1),(QStringList{"key: e2qz-swey 7r2p-b93p","key: 65kq-hsww 5k4g-6pfz"}));
+ }
+ // Neon on #3000: a table's head has wide gaps between its columns, a sentence has none.
+ void aTableAfterARecoverySentence() {
+  auto out=words("Recovery codes | You have used all of your codes.");int line=out.last().line;
+  const auto row=[&](const QList<QPair<QString,int>>& row){++line;for(const auto& [text,x]:row)out.append({text,QRect(x,line*30,int(text.size())*8,20),90,line});};
+  row({{"Part",0},{"number",40},{"Serial",176},{"number",232}});
+  for(const auto* text:{"SKU-4821","SKU-9034","SKU-7720"})row({{text,0},{"Adapter",176}});
+  QCOMPARE(found(out,QStringList{"key"}),QStringList{});
  }
  // #1941: a value a column away from its label, in a form's or router's row, and a value under its label
  // (a password manager's field). A tiled window's word beside a label is not its value.
