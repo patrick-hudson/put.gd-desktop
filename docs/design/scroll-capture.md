@@ -875,13 +875,14 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     ([#3036](https://github.com/putgd/put.gd-desktop/issues/3036)).
   - It may also go past the wheel's estimate, by at most 40% of the frame, which is one
     wheel step of auto-scroll (`kWheelStepShare`), and only if the page moved in the
-    frame before. Auto-scroll calls a step over after 100 ms without a frame. On a
-    slow desktop the page can still be moving then, and an image lost two rows that
-    way ([#3071](https://github.com/putgd/put.gd-desktop/issues/3071)).
-  - A shorter accepted match rules the step out only if it differs in fewer than 80%
-    of the overlap's rows of 32 px (`kLookAlikeRows`) or agrees in at least 90% of its
-    cells. Rows that merely look alike differ in nearly every row. The right step
-    under a caret, a spinner or a panel that changes in place does not.
+    very last frame and the wheel hasn't turned back. Auto-scroll calls a step over
+    after 100 ms without a frame. On a slow desktop the page can still be moving then,
+    and an image lost two rows that way
+    ([#3071](https://github.com/putgd/put.gd-desktop/issues/3071)).
+  - A shorter accepted match doesn't rule the step out. Rows that look alike let wrong
+    shorter steps be accepted too. Where the shorter step is the right one, a longer
+    one that matches everything repeats the page, and the check for repeats refuses it.
+    Any other step that agrees in at least 90% of the overlap still rules it out.
 
   Weak matches and ties still refuse a step that comes late or goes past the estimate.
   Cell means and sampled colours must also match in the side margins.
