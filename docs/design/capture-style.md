@@ -122,12 +122,13 @@ export for every path, and the editor canvas draws its frame with the same backd
 geometry:
 
 1. Fill the canvas with the backdrop (colour, gradient, the covering picture, or transparent).
-2. Draw the shadow. A small blurred rounded square, whose size depends only on the sigma and the
-   radius, is drawn as nine slices: its corners as they are, its edges stretched along the
-   capture. The tile's size follows the blur and the corner radius, which grow with the
-   capture's shorter edge up to their limits, never with its length: with the shorter edge and the
-   padding size fixed, a longer capture needs no bigger tile. Filling, drawing and encoding the canvas still
-   grow with its size.
+2. Draw the shadow. A blurred rounded square is drawn as nine slices: its corners as they are, its
+   edges stretched along the capture. It is large enough for the corner and the whole reach of the
+   blur, so the shadow is as dark as a blur of the full capture. A capture narrower or lower than
+   that square gets a tile of its own width or height instead (#3030). The tile's size follows the
+   blur and the corner radius, which grow with the capture's shorter edge up to their limits, never
+   with its length: with the shorter edge and the padding size fixed, a longer capture needs no
+   bigger tile. Filling, drawing and encoding the canvas still grow with its size.
 3. Fill the capture's rounded outline with the capture as a texture at an integer offset, with
    antialiasing. Every fully opaque pixel inside the outline, away from its antialiased edge, is
    copied unchanged; a translucent pixel (a window's transparent corner, an edited image with
