@@ -341,7 +341,8 @@ def image_on_clipboard():
     tool = ['xclip', '-selection', 'clipboard', '-t', 'image/png', '-i', str(WORK / 'synthetic.png')] if os.environ.get('DISPLAY') and \
         subprocess.run(['which', 'xclip'], capture_output=True).returncode == 0 else ['wl-copy', '--type', 'image/png']
     with open(WORK / 'synthetic.png', 'rb') as stream:
-        done = subprocess.run(tool, stdin=stream, check=False, capture_output=True)
+        # Both leave a copy of themselves behind that serves the picture: with a pipe this would wait for it.
+        done = subprocess.run(tool, stdin=stream, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
     if done.returncode:
         raise CannotLook('no picture could be put on the clipboard')
 

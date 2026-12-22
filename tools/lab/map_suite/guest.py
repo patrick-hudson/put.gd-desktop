@@ -233,8 +233,15 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
                 continue
             if boot != before and running.strip():
                 time.sleep(8)   # start-up programs begin after the shell
+                self.leave_overview()
                 return
         raise CouldntRun('the desktop did not come back after the restart')
+
+    def leave_overview(self):
+        """Most GNOME desktops start in the overview, where no window has the keyboard: a user's first click ends it."""
+        if 'gnome' in self.desktop:
+            self.ssh('busctl --user set-property org.gnome.Shell /org/gnome/Shell org.gnome.Shell OverviewActive b false', check=False)
+            time.sleep(1)
 
     def machine(self, command):
         with lab.QMP(self.run / 'qmp.sock', timeout=240) as qmp:
@@ -326,6 +333,7 @@ def clean(g):
               'sudo -n dnf --color=never install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
+    g.leave_overview()
 
 
 def execute(plan, chosen, folder, keep=0):
