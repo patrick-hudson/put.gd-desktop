@@ -611,8 +611,6 @@ def gnome_outdated(ctx):
         ctx.blocked('needs an older extension loaded: tools/lab/old_gnome_extension.py RUN')
     ctx.break_here()
     wall, before = _wall(ctx), _saved(ctx)[0]
-    # The message is read from the window; a notification would cover the button that is pressed next.
-    ctx._fixture_manager.scope.patch({'preferences': {'notifications': False}})
     with _window_menu(ctx) as menu:
         menu.press('Capture monitor', 'menu')
     shown = Menu(ctx, layout=11)
@@ -626,15 +624,17 @@ def gnome_outdated(ctx):
         words = read[0].lower().replace('.', ' ').replace(',', ' ').split()
         return sum(word in words for word in wanted) >= .9 * len(wanted)
     try:
-        ctx.wait(said, 'the window says what is unavailable', timeout=15, interval=1)
+        ctx.wait(said, 'put.gd says what is unavailable', timeout=15, interval=1)
     except RecipeFailed:
         _save(ctx, 'message', read[1])
-        raise RecipeFailed('the window says that one monitor needs the new extension; it reads: ' + read[0][:400])
+        raise RecipeFailed('put.gd says that one monitor needs the new extension; it reads: ' + read[0][:400])
     _save(ctx, 'message', read[1])
     ctx.expect(_saved(ctx)[0] == before, 'no file was saved')
     m = wall.monitors[1]
     rect = [m['x'], m['y'], m['width'], m['height']]
-    with _window_menu(ctx) as menu:
+    # From the tray: the notification covers the window's button.
+    with _tray(ctx) as menu:
+        menu.press('Other captures')
         operation = _started(ctx, lambda: menu.press('Capture desktop'))
     picture = _picture(ctx, operation, 'saved-desktop')
     left, top = m['x'] - min(o['x'] for o in wall.monitors), m['y'] - min(o['y'] for o in wall.monitors)
