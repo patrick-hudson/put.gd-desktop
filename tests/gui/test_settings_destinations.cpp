@@ -177,7 +177,7 @@ private slots:
  // value typed there is saved, not taken for the refused one.
  void aFieldRefusedByItsNameSavesOnceItIsRight(){
   QTemporaryDir dir;CredentialStore secrets;ProviderRegistry registry;registry.add("s3",std::make_shared<S3Provider>(secrets));registry.add("sftp",std::make_shared<SftpProvider>(secrets,dir.filePath("known_hosts")));
-  SettingsService service(dir.filePath("config.json"),[&](auto id,auto values){return values["server"].toString()=="refused.example.com"?Error{"sftp_settings_invalid","Refused by this test",{{"field","server"}}}:registry.validate(id,values);},nullptr,[&](auto id,auto reference){return registry.validateCredentials(id,reference);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto values){return values.value("server").toString()=="refused.example.com"?Error{"sftp_settings_invalid","Refused by this test",{{"field","server"}}}:registry.validate(id,values);},nullptr,[&](auto id,auto reference){return registry.validateCredentials(id,reference);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
   UiSessionFixture fixture(service,secrets);fixture.setup.setNamedCredentials(sftp::namedCredentials);MainWindow window(fixture.session);window.navigate("destinations");window.show();
   const auto server=[&]{return service.document()["profiles"].toArray()[0].toObject()["settings"].toObject()["server"].toString();};
   auto* provider=window.findChild<QComboBox*>("storageProvider");provider->setCurrentIndex(provider->findData("sftp"));
@@ -190,17 +190,17 @@ private slots:
  // #3105: a destination switched to another service, then removed elsewhere while Settings is closed, isn't added
  // again by Retry saving.
  void aSwitchedDestinationRemovedElsewhereStaysRemoved(){
-  QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);std::atomic<bool> tried=false;
-  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){if(value["bucket"].toString()=="sy")tried=true;return id==gcs::providerId?gcs::validateSettings(value):s3.validateSettings(value);});
+  QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);std::atomic<bool> tried=false,refuse=true;
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){if(id==gcs::providerId&&refuse){tried=true;return Error{"gcs_settings_invalid","Refused by this test",{{"field","bucket"}}};}return id==gcs::providerId?gcs::validateSettings(value):s3.validateSettings(value);});
   auto doc=Settings::developmentTemplate();auto profiles=doc["profiles"].toArray();auto second=profiles[0].toObject();second["id"]="second";second["label"]="Second";profiles.append(second);doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
   UiSessionFixture fixture(service,secrets);QJsonObject closed;
   {MainWindow window(fixture.session);window.navigate("destinations");window.show();
    window.findChild<QComboBox*>("destinationProfile")->setCurrentIndex(1);
    auto* kind=window.findChild<QComboBox*>("storageProvider");kind->setCurrentIndex(kind->findData(gcs::providerId));
-   auto* bucket=window.findChild<QLineEdit*>("s3Bucket");bucket->setFocus();bucket->setText("sy");emit bucket->textEdited("sy");
+   auto* bucket=window.findChild<QLineEdit*>("s3Bucket");bucket->setFocus();bucket->setText("synthetic-later");emit bucket->textEdited(bucket->text());
    PUTGD_TRY_VERIFY(tried&&window.settings()->flushAutosave());closed=window.settings()->saveViewState();QVERIFY2(!closed.contains("stateError"),qPrintable(closed.value("stateError").toString()));}
-  auto without=service.document();profiles=without["profiles"].toArray();QCOMPARE(profiles.size(),2);profiles.removeAt(1);without["profiles"]=profiles;QVERIFY(service.save(without,service.revision()));
-  MainWindow window(fixture.session);QVERIFY(window.settings()->restoreViewState(closed));window.navigate("destinations");window.show();
+  refuse=false;auto without=service.document();profiles=without["profiles"].toArray();QCOMPARE(profiles.size(),2);profiles.removeAt(1);without["profiles"]=profiles;QVERIFY(service.save(without,service.revision()));
+  UiSessionFixture reopened(service,secrets);MainWindow window(reopened.session);QVERIFY(window.settings()->restoreViewState(closed));window.navigate("destinations");window.show();
   auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");PUTGD_TRY_VERIFY(retry->isVisible());retry->click();
   PUTGD_TRY_VERIFY(window.settings()->flushAutosave()&&retry->isHidden());QCOMPARE(service.document()["profiles"].toArray().size(),1);
  }
