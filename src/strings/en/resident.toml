@@ -2227,6 +2227,10 @@ context = "User feedback and command results for scrolling capture requests."
 text = "Lost track of the page before finishing. The image ends where it last matched."
 context = "User feedback and command results for scrolling capture requests."
 
+[resident.scroll_capture_service.mismatch]
+text = "Parts of this image may be missing or repeated, so check it against the page."
+context = "Note on a scrolling capture whose image did not show what the page showed at the same place."
+
 [resident.scroll_capture_service.no_scrolling_capture_has_id]
 text = "No scrolling capture has this ID"
 context = "User feedback and command results for scrolling capture requests."

@@ -1,4 +1,5 @@
 """Results kept in put.gd-evidence: a bad file never stops the map, and a redraw never disturbs a nightly."""
+import datetime as dt
 import json
 import os
 from pathlib import Path
@@ -147,23 +148,17 @@ def test_the_page_gets_the_sum_of_the_results_that_are_being_run_again(number, s
     assert '"rerunning":%d,' % (shown or 0) in (tmp_path / 'map/index.html').read_text(encoding='utf-8')
 
 
-def test_a_changed_check_takes_its_results_off_and_they_count_as_being_run_again(tmp_path, monkeypatch):
+def test_what_nobody_explained_reaches_the_page_beside_the_pass(tmp_path, monkeypatch):
     monkeypatch.setattr(evidence_results.proven, 'sift', lambda rows, *_: (rows, []))     # as if all of them were proven
-    folder = tmp_path / 'fetched'
-    folder.mkdir()
-    now = automated.version(ROOT / 'tools/lab/surface_driver/recipes/editor.py')
-    old, gone = now[:-3] + 'abc', now.replace('editor.py', 'no_such_file.py')
-    rows = [dict(ROW, recipe='editor.a', code=now), dict(ROW, recipe='editor.a', code=old, at='2026-12-20T20:00:00Z'),   # it ran again already
-            dict(ROW, recipe='editor.b', code=old), dict(ROW, recipe='editor.b', code=old, at='2026-12-20T20:00:00Z'),
-            dict(ROW, recipe='editor.b', code=old, result='failed', red=True), dict(ROW, recipe='editor.c', code=old, result='couldnt-run'),
-            dict(ROW, recipe='editor.d', code=gone, result='failed'), dict(ROW, recipe='editor.e'),
-            dict(ROW, recipe='editor.undo', code=now, depends=automated.depends_now(now.partition('@')[0], 'editor.undo')),
-            dict(ROW, recipe='editor.redo', code=now, depends='0' * 40)]        # only something it uses has changed
-    (folder / 'a.json').write_text(results(*rows, rerunning=3), encoding='utf-8')
-    (folder / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json']}), encoding='utf-8')
-    shown, source = evidence_results.load(folder, MODEL)
-    assert [(r['recipe'], r.get('olderCheck')) for r in shown] == [('editor.a', None), ('editor.d', True), ('editor.e', None), ('editor.undo', None)]
-    assert source['rerunning'] == 3 + 2     # a confirmed failure is still shown
+    at = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime(automated.TIME)
+    later = {'at': at[:-3] + '59Z', 'build': 'v99.1.1-nightly'}
+    fact = {'recipe': 'editor.a', **{k: ROW[k] for k in ('desktop', 'package', 'placement')}, **later}
+    (tmp_path / 'a.json').write_text(results({**ROW, 'recipe': 'editor.a', 'at': at[:-3] + '00Z'}), encoding='utf-8')
+    document = json.loads(results(unexplained=[fact]))
+    (tmp_path / 'b.json').write_text(json.dumps({**document, 'checks': []}), encoding='utf-8')
+    (tmp_path / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json', 'b.json']}), encoding='utf-8')
+    row, = evidence_results.load(tmp_path, MODEL)[0]
+    assert (row['result'], row['was'], row['newerFailure']) == ('no-proof', 'passed', later)
 
 
 @pytest.mark.parametrize('number', [-1, True, '41', 1.5, None, evidence_results.MAX_ROWS + 1])

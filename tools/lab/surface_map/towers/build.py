@@ -17,16 +17,23 @@ from pathlib import Path
 import re
 from struct import unpack
 
-from tools.lab.surface_map import automated
+from tools.lab.surface_map import automated, link_keys
 from tools.lab.surface_map.release_checks import PRIVATE
 
 HERE = Path(__file__).resolve().parent
+# What a check notes for its own sake: how it cleaned up, and lists with nothing in them.
+INTERNAL = re.compile(r"""\bcleanup\ (?:cancelled|succeeded|registered|unavailable)\b | :\ *(?:\[\]|\{\})$
+    | ^(?:no\ put\.gd\ window\ is\ left\ open | no\ scrolling\ capture\ is\ still\ open | the\ check\ put\ back\ what\ it\ changed
+        | the\ desktop\ took\ the\ window\ command | retained\ functional\ artifact\ hash\ matches | fixture\ row\ is\ selected\ with\ real\ input
+        | real\ delegate\ click\ establishes\ the\ exact\ selected\ current\ keyboard\ row | one\ enabled\ History\ child\ acquires\ live\ bounds
+        | (?:recovery\ )?chooser\ (?:accepted|cancelled|prepared) | private\ fixture\ resident\ ready | (?:History|editor)\ helper\ (?:is\ )?ready
+        | owned\ .*\ has\ live\ geometry | \w+\ owned\ selector\ geometry | live\ .*\ window\ settles | History\ settles\ after\ .*)$""", re.I | re.X)
 ICON = HERE.parents[3] / 'packaging/linux/putgd.svg'
 DESCRIPTION = 'What we test in put.gd, a Linux app for screenshots, screen recording and sharing: every check, on which desktop, and how it went.'
 # Words that a control's name may hold. An address, a home folder or a lab machine never is one.
 HARMLESS = ('credential', '~/')
 # With the name of its check, recipe or app action, what tells one line of the list from another.
-SAME_RUN = 'desktop', 'package', 'scale', 'at', 'result', 'issue'
+SAME_RUN = 'desktop', 'package', 'scale', 'placement', 'at', 'result', 'issue'
 
 
 class PageError(ValueError):
@@ -91,14 +98,11 @@ def automated_runs(data, places):
     actions = {i['id']: i for i in data['interactions']}
 
     def subject(row, action=None):
-        return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), 'key' in row,
+        return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), row.get('placement'), 'key' in row,
                 *([row['result'], row.get('issue')] if row['result'] in ('failed', 'no-proof') and 'key' not in row else []))    # each for other actions
 
     def fault(row):
         return row['result'], row.get('issue')
-
-    def rank(row):
-        return row['result'] != 'couldnt-run', row['at']
 
     def area(row):
         appimage = row.get('package') == 'appimage'
@@ -111,16 +115,16 @@ def automated_runs(data, places):
                 if name in found and 'key' in row and row['result'] == 'failed' and fault(row) != fault(found[name][0]):
                     # What the check says today is about something else, and this action is still red: it gets a line of its own,
                     # unless the part of the check that failed has one already.
-                    if any('key' not in r and fault(r) == fault(row) and subject(r)[1:4] == name[1:4] for r in cell['automated']):
+                    if any('key' not in r and fault(r) == fault(row) and subject(r)[1:5] == name[1:5] for r in cell['automated']):
                         continue
                     row = {k: v for k, v in row.items() if k != 'key'}
                     name = subject(row, action['id'])
-                whole = found.get((parts.get(row.get('recipe')), *name[1:4], True))
+                whole = found.get((parts.get(row.get('recipe')), *name[1:5], True))
                 if 'key' not in row and whole and (row['result'] != 'failed' or fault(row) == fault(whole[0])):
                     continue
-                if name not in found or 'key' not in row and rank(row) > rank(found[name][0]):
+                if name not in found or 'key' not in row and automated.rank(row) > automated.rank(found[name][0]):
                     found[name] = (row, [])
-                if rank(row) == rank(found[name][0]):
+                if automated.rank(row) == automated.rank(found[name][0]):
                     first, used = found[name]
                     later = {k: max((r[k] for r in (first, row) if k in r), key=lambda n: n['at'])
                              for k in ('lastTry', 'newerFailure') if k in first or k in row}
@@ -128,12 +132,12 @@ def automated_runs(data, places):
     out = []
     for name, (row, used) in found.items():
         key, labels = row.get('key'), [re.sub(r'\s*\([^()]*\)', '', actions[i]['label']) for i in used]
-        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'was', 'fixed', 'olderCheck', 'unrecorded', 'build', 'at', 'placement', 'issue') if k in row}
+        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'was', 'fixed', 'olderCheck', 'unrecorded', 'voided', 'build', 'at', 'placement', 'issue', 'shows') if k in row}
         run.update(id=hashlib.sha256(json.dumps(name).encode()).hexdigest()[:10], key=name[0], isCheck=bool(key), interactions=used,
                    title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
                    area=area(row) if key else places[actions[used[0]]['surface']][0],
                    on_desktop=desktops.get(row.get('desktop'), 'No single desktop') + (' at %d%%' % row['scale'] if 'scale' in row else ''),
-                   saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if s and not PRIVATE.search(s)])
+                   saw=[s for s in map(str.strip, row.get('sentence', '').split(';')) if s and not PRIVATE.search(s) and not (row['result'] == 'passed' and INTERNAL.search(s))])
         if 'lastTry' in row:
             run['lastTry'] = {k: row['lastTry'][k] for k in ('at', 'build')}
         if 'newerFailure' in row:
@@ -207,7 +211,7 @@ def verify(data, output, text, catalog):
     files = set(re.findall(r'captures/[\w.-]+', text)) | set(catalog['photos'])
     wrong += ['%s is missing' % f for f in sorted(files) if not (output / f).is_file()]
     private = {m.group(0) for m in PRIVATE.finditer(text + encode(catalog))}
-    wrong += ['private text %r' % p for p in sorted(private) if p.lower() not in HARMLESS]
+    wrong += ['private text %r' % p for p in sorted(private) if p.lower() not in HARMLESS] + link_keys.find(text + encode(catalog))
     if wrong:
         raise PageError('; '.join(wrong[:5]))
 

@@ -61,8 +61,8 @@ from tools.lab import desktop_lock, storage_preflight  # noqa: E402
 
 GIB = 2**30
 DISK_FLOOR, RAM_FLOOR = 30, 4  # GiB that stay free; the variables below can only raise them
-MAX_JOBS, MAX_JOBS_LOCKED = 4, {'nixos66': 4}  # locked: while a session holds the desktop; every other builder: 2
-MAX_GUESTS = {'nixos66': 3}  # every other builder: 1
+MAX_JOBS, MAX_JOBS_LOCKED = {'nixos66': 7}, {'nixos66': 7}  # every other builder: 4, and 2 while a session holds the desktop
+MAX_GUESTS = {'nixos66': 5}  # every other builder: 1
 EVERY = 5  # seconds between two looks at a running job
 TERM_GRACE, KILL_GRACE, END_TIMEOUT, LOCK_WAIT = 20, 10, 300, 120
 COULDNT_RUN = 75
@@ -425,7 +425,7 @@ def look(output):
 def refusal(seen, disk, ram, timeout, guest):
     """Why a job with these needs may not start now, or None."""
     disk_floor, ram_floor = floors()
-    slots = MAX_JOBS_LOCKED.get(seen['host'], 2) if seen['desktop'] else MAX_JOBS
+    slots = MAX_JOBS_LOCKED.get(seen['host'], 2) if seen['desktop'] else MAX_JOBS.get(seen['host'], 4)
     places = MAX_GUESTS.get(seen['host'], 1)
     return (
         nightly_refusal(seen['now'], timeout, seen['nightly_running'], seen['nightly_ended'], seen['nightly_locked'], seen['until'], seen['note'])
@@ -528,10 +528,10 @@ class Job:
         stop(lambda: job_processes(self.id))
 
     def track(self, path):
-        """Count this folder's growth against need_disk_gib too (a guest's overlay, say)."""
+        """Count this folder's growth against need_disk_gib too (a guest's overlay, say). It may not be there yet."""
         path = Path(path).absolute()
-        path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        if path.stat().st_dev != self.output.stat().st_dev:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if (path if path.exists() else path.parent).stat().st_dev != self.output.stat().st_dev:
             raise ValueError('a tracked folder must be on the output folder\'s disk')
         self._tracked.append((path, size(path)))
 

@@ -203,6 +203,19 @@ class CheckTests(unittest.TestCase):
         with self.assertRaisesRegex(RecipeBlocked, 'never compared'), fresh():
             pass
 
+    def test_the_page_is_white_while_text_is_read_and_has_its_marker_again(self):
+        for shown in ([], marker.stamp(7)):
+            seen, ctx = [], SimpleNamespace(proved=['before'])
+            page = SimpleNamespace(shown=shown, show=lambda blocks: (seen.append(blocks), ctx.proved.append('the marker window drew')))
+            with self.assertRaises(RecipeFailed), marker.plain(ctx, page):
+                self.assertEqual(seen, [[]] if shown else [], 'a page without a marker is left alone')
+                ctx.proved.append('the menu shows a row')
+                raise RecipeFailed('the row is not there')
+            self.assertEqual(seen, [[], shown] if shown else [])
+            self.assertEqual(ctx.proved, ['before', 'the menu shows a row'], 'only what the check itself saw')
+        with marker.plain(ctx, None):
+            pass
+
 
 class RecordingTests(unittest.TestCase):
     """A clip of the counter pattern, whose counter was START and STOP on the screen."""

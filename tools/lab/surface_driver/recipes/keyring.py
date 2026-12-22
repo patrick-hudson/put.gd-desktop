@@ -162,7 +162,7 @@ def locked_keyring(ctx):
         error = _upload(ctx)
         right = error.get('code') == 'keychain_unavailable' and error['message'].startswith(LOCKED)
         ctx.expect(right, 'put.gd says that the keyring is locked' + ('' if right else ', not ' + json.dumps({key: error.get(key) for key in ('code', 'message')})))
-        monitors._says(ctx, "couldn't read the saved credentials from the keyring")
+        monitors._says(ctx, 'the keyring is locked')
         ctx.view('ui.show', {'view': 'settings'})
         window = monitors.Menu(ctx, layout=11)
         window.before = None

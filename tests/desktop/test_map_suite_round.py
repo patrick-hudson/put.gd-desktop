@@ -21,41 +21,49 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import round as rounds, suite  # noqa: E402
 from tools.lab.surface_map import automated, evidence_results, proven  # noqa: E402
-from tests.desktop.test_map_suite_proof import DIGEST, FAULT, LOOK, PICTURE, run  # noqa: E402
+from tests.desktop.test_map_suite_proof import ACTION, DIGEST, FAULT, LOOK, PICTURE, run  # noqa: E402
 
 TAG = 'v26.1222.9030-nightly'
 
 
 def row(recipe, result, at, build='v26.1220.8990-nightly', **more):
-    return dict(recipe=recipe, result=result, at=at, build=build, desktop='kubuntu-kde-wayland', package='appimage', **more)
+    return dict(recipe=recipe, result=result, at=at, build=build, desktop='kubuntu-kde-wayland', package='appimage', **{'placement': 'physical', **more})
 
 
 class Order(unittest.TestCase):
-    def test_news_first_and_nothing_twice_on_one_build(self):
-        with tempfile.TemporaryDirectory() as folder:
-            rows = [row('old', 'passed', '2026-12-01T00:00:00Z'), row('older', 'passed', '2026-11-01T00:00:00Z'),
-                    row('fresh', 'passed', '2026-12-21T00:00:00Z'), row('red', 'passed', '2026-12-21T00:00:00Z'),
-                    row('blocked', 'couldnt-run', '2026-12-21T00:00:00Z'), row('broken', 'passed', '2026-12-01T00:00:00Z'),
-                    row('broken', 'failed', '2026-12-21T00:00:00Z'), row('here', 'failed', '2026-12-22T00:00:00Z', TAG),
-                    row('new', 'failed', '2026-12-21T00:00:00Z', red=True), row('new', 'passed', '2026-12-21T00:00:00Z', scale=125),
-                    dict(row('new', 'passed', '2026-12-21T00:00:00Z'), desktop='debian-kde-wayland')]
-            Path(folder, '2026-12-21-x.json').write_text(json.dumps({'checks': rows}))
-            found = rounds.newest_rows([folder], 'kubuntu-kde-wayland')
-        names = ['fresh', 'old', 'here', 'new', 'older', 'blocked', 'broken']
-        versions = dict.fromkeys(names, ('x@1', 'd1'))
-        self.assertEqual(rounds.wanted(names, found, TAG, '2026-12-15T00:00:00Z', versions, ()),
-                         [('broken', False), ('blocked', True), ('new', False), ('older', False), ('old', False)])
+    def test_what_has_no_pass_on_this_build_runs_and_the_oldest_comes_first(self):
+        source, other = dict(commit='a' * 40), dict(commit='b' * 40)
+        rows = [row('old', 'passed', '2026-12-01T00:00:00Z'), row('older', 'failed', '2026-11-01T00:00:00Z'), row('fresh', 'passed', '2026-12-21T00:00:00Z'),
+                row('blocked', 'couldnt-run', '2026-12-20T00:00:00Z'), row('failed-here', 'failed', '2026-12-22T00:00:00Z', TAG),
+                row('here', 'passed', '2026-12-22T00:00:00Z', TAG), row('unproven', 'passed', '2026-12-22T01:00:00Z', TAG, source=source),
+                row('unproven', 'failed', '2026-12-22T02:00:00Z', TAG, source=other, red=True), row('proven', 'passed', '2026-12-22T00:00:00Z', TAG, source=source),
+                row('proven', 'failed', '2026-12-22T00:00:00Z', TAG, source=source, red=True),
+                row('new', 'failed', '2026-12-21T00:00:00Z', red=True), row('new', 'passed', '2026-12-21T00:00:00Z', TAG, scale=125),
+                dict(row('new', 'passed', '2026-12-21T00:00:00Z', TAG), desktop='debian-kde-wayland'), dict(row('new', 'passed', '2026-12-21T00:00:00Z', TAG), package='deb')]
+        rows.append(row('new', 'passed', '2026-12-21T00:00:00Z', TAG, placement='guest'))
+        names = ['fresh', 'old', 'here', 'new', 'older', 'blocked', 'failed-here', 'unproven', 'proven', 'never']
+        recipes = {name: dict(breaks=name in ('unproven', 'proven')) for name in names}
+        self.assertEqual(rounds.wanted(recipes, rows, 'kubuntu-kde-wayland', TAG),
+                         ([('new', False), ('never', False), ('older', False), ('old', False), ('blocked', True), ('fresh', False), ('unproven', False)], ['failed-here']))
 
-    def test_a_changed_check_runs_again_and_so_does_a_pass_without_its_failure(self):
-        day = '2026-12-21T00:00:00Z'
-        found = {'same': [row('same', 'passed', day, code='x@2')], 'changed': [row('changed', 'passed', day, code='x@1')],
-                 'unproven': [row('unproven', 'passed', day, code='x@2')], 'broken': [row('broken', 'failed', day, code='x@1')],
-                 'here': [row('here', 'passed', day, TAG, code='x@2')], 'changed-here': [row('changed-here', 'passed', day, TAG, code='x@1')],
-                 'other-fixture': [row('other-fixture', 'passed', day, TAG, code='x@2', depends='d1')]}
-        names = ['never', 'other-fixture', 'never-proven', 'same', 'here', 'unproven', 'changed', 'changed-here', 'broken']
-        self.assertEqual([name for name, _ in rounds.wanted(names, found, TAG, '2026-12-15T00:00:00Z', dict.fromkeys(names, ('x@2', 'd2')),
-                                                            {'unproven', 'here', 'never-proven'})],
-                         ['broken', 'unproven', 'other-fixture', 'changed', 'changed-here', 'never-proven', 'never'])
+    def test_nobody_repeats_until_green(self):
+        failed, passed = row('a', 'failed', '2026-12-22T01:00:00Z', TAG), row('a', 'passed', '2026-12-22T02:00:00Z', TAG)
+        ours = dict(recipe='a', desktop='kubuntu-kde-wayland', build=TAG, at=failed['at'], ours='the lab', by='x')
+        cannot = [row('a', 'couldnt-run', '2026-12-22T0%d:00:00Z' % at, TAG, key=key) for at in (3, 4) for key in 'xy']
+
+        def wanted(*rows, agreements=()):
+            run, look = rounds.wanted({'a': dict(breaks=False)}, rows, 'kubuntu-kde-wayland', TAG, agreements)
+            return bool(run), look
+        for rows in ([failed], [failed, passed], [failed, dict(passed, at='2026-12-22T00:00:00Z')]):
+            self.assertEqual(wanted(*rows), (False, ['a']))
+        self.assertEqual(wanted(failed, agreements=[ours]), (True, []), 'it was ours, so it may run again')
+        self.assertEqual(wanted(dict(failed, at='2026-12-22T01:00:01Z'), agreements=[ours]), (False, ['a']))
+        self.assertEqual(wanted(dict(failed, issue=7), agreements=[dict(FAULT, recipe='a')]), (False, []), 'everybody knows what it is')
+        self.assertEqual(wanted(dict(failed, build='v26.1220.1-nightly')), (True, []), 'on the next build it runs anyway')
+        self.assertEqual(wanted(*cannot[:2]), (True, []), 'one try with two names')
+        self.assertEqual(wanted(*cannot), (False, ['a']))
+        self.assertEqual(wanted(*cannot, passed), (False, []))
+        self.assertEqual(wanted(*cannot, agreements=[dict(ours, at=cannot[-1]['at'])]), (True, []))
 
 
 class Tier1(unittest.TestCase):
@@ -215,6 +223,7 @@ class Machines(unittest.TestCase):
                 mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
                 mock.patch.object(rounds, 'scanner', return_value=gitleaks), mock.patch.dict(os.environ), \
                 mock.patch.object(proven, 'AGREED', self.state / 'agreed.json'), \
+                mock.patch.object(automated, 'claims', lambda: {'review.trim': {ACTION}}), \
                 mock.patch('sys.stdout'):
             return (*rounds.publish(self.state, really), asked)
 
@@ -277,22 +286,48 @@ class Machines(unittest.TestCase):
         self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
 
     def test_what_is_held_back_is_listed_and_looked_at_again_until_it_can_go_out(self):
-        name, now = '2026-12-22-round-%s-x.json', rounds.recipe_version('review.trim')
-        other = now[:-1] + ('0' if now[-1] != '0' else '1')
+        name = '2026-12-22-round-%s-x.json'
         passed, own, older = run()
-        self.results(**{'010000': passed, '020000': dict(passed, code=other, issue=None), '030000': dict(issue=9)})
+        self.results(**{'010000': passed, '020000': dict(passed, at='2026-01-01T00:00:00Z', issue=None),
+                        '030000': dict(issue=9, build='v26.1222.9000-nightly')})
         code, text, asked = self.publish(True)
-        self.assertEqual((code, asked), (0, []))
+        self.assertEqual((code, asked), (0, [([name % '030000'], False)]), 'only that this one failed')
         self.assertIn('3 results are held back: 2 passed, 1 failed', text)
-        self.assertIn('1 of them are not looked at again, because their check has changed', text)
+        self.assertIn('1 of them are not looked at again', text)
         self.assertEqual(len(json.loads((self.state / 'kept/held.json').read_text())), 3)
-        self.assertIn('2 results are held back: 1 passed, 1 failed', self.publish(True)[1])
+        code, text, asked = self.publish(True)
+        self.assertIn('2 results are held back: 1 passed, 1 failed', text)
+        self.assertEqual(asked, [], 'the failure is known')
         self.results(**{'040000': own, '050000': older})      # its failures come later
         self.agreed.append(LOOK)
         three = [name % at for at in ('010000', '040000', '050000')]
         self.assertEqual(self.publish(False)[2], [(three, True)])
         self.assertEqual(self.publish(True)[2], [(three, False)])
         self.assertIn('1 results are held back: 0 passed, 1 failed', self.publish(True)[1])
+        failed = json.loads((self.state / 'results' / (name % '030000')).read_text())['checks'][0]
+        self.agreed.append({**{f: failed[f] for f in ('recipe', 'desktop', 'build', 'at')}, 'ours': 'the lab', 'by': 'x'})
+        self.assertIn('1 of them are not looked at again', self.publish(True)[1])
+        self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
+
+    def test_a_confirmed_failure_goes_out_for_the_actions_of_its_issue(self):
+        self.agreed = [dict(FAULT, names=[ACTION])]
+        self.results(**{'030000': dict(interactions=[ACTION, 'history.search'])})
+        code, text, asked = self.publish(True, refuses='another word')     # so that the recipes of what goes out are named
+        self.assertEqual((code, asked), (0, [(['2026-12-22-round-030000-x.json', 'review.trim'], False)]))
+        self.assertNotIn('held back', text)
+        self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
+
+    def test_the_fact_of_a_failure_waits_for_a_nightly_that_can_read_it_and_is_sent_again_when_that_failed(self):
+        self.results(**{'030000': dict(issue=9)})
+        self.assertIn('1 results wait for a nightly', self.publish(True, refuses='unexplained')[1])
+        self.assertEqual(self.publish(True, code=1, tag='v26.1222.9031-nightly')[0], 1)
+        self.assertEqual(len(self.publish(True, tag='v26.1222.9031-nightly')[2]), 1)
+        self.assertEqual(self.publish(True, tag='v26.1222.9031-nightly')[2], [])
+
+    def test_a_pass_from_a_changed_copy_is_not_looked_at_again(self):
+        passed = run()[0]
+        self.results(**{'010000': dict(passed, source=dict(passed['source'], changed=True)), '020000': dict(passed, source=None)})
+        self.assertIn('2 of them are not looked at again', self.publish(True)[1])
 
     def test_a_pass_waits_with_a_failure_that_the_nightly_refuses(self):
         passed, own, older = run()
@@ -305,6 +340,23 @@ class Machines(unittest.TestCase):
         self.assertEqual(len(self.publish(True, tag='v26.1222.9031-nightly')[2][0][0]), 3)
         self.assertEqual(self.publish(True, tag='v26.1222.9031-nightly')[1], 'Nothing new to publish.')
 
+    def test_a_failure_on_the_same_build_keeps_the_pass_here_also_when_it_can_not_go_out_itself(self):
+        passed, own, older = run()
+        self.agreed.append(LOOK)
+        failed = dict(issue=9, sentence='a new word', at='2026-12-22T03:00:00Z')
+        self.results(**{'010000': passed, '020000': own, '030000': older, '040000': failed})
+        code, text, asked = self.publish(True, refuses='a new word')
+        self.assertEqual((code, asked), (0, []))
+        self.assertIn('3 results are held back: 1 passed', text)
+        self.agreed.append(dict(recipe='review.trim', desktop='kubuntu-kde-wayland', build=TAG, at=failed['at'], ours='the lab', by='x'))
+        self.assertEqual(len(self.publish(True, refuses='a new word')[2][0][0]), 6)
+
+    def test_a_batch_that_leaves_out_a_failure_of_the_same_run_switches_publishing_off(self):
+        self.results(**{'010000': dict(run()[0], failedAt=['2026-12-22T03:00:00Z'])})
+        code, text, asked = self.publish(True)
+        self.assertEqual((code, asked), (rounds.REFUSED, []))
+        self.assertIn('review.trim failed in the same run', text)
+
     def test_a_failure_of_a_round_that_goes_on_proves_nothing_yet(self):
         passed, own, older = run()
         self.agreed.append(LOOK)
@@ -315,7 +367,8 @@ class Machines(unittest.TestCase):
     def test_the_summary_starts_with_a_check_that_cannot_fail(self):
         rows = [dict(recipe='a', result='passed', reason=''), dict(recipe='a', result='passed', reason='', red=True),
                 dict(recipe='b', result='passed', reason=''), dict(recipe='b', result='failed', reason='gone', red=True)]
-        text = self.finish(k72=dict(outcome='finished', reason=None, results=rows, left_behind=[]))
+        text = self.finish(k72=dict(outcome='finished', reason=None, results=rows, left_behind=[], look=['c', 'd']))
+        self.assertIn('needs a look before it runs again on this build: c, d', text)
         self.assertIn('BROKEN ON PURPOSE, so its pass says nothing: a on kubuntu-kde-wayland', text.splitlines()[1])
         self.assertIn('2 ran, 2 passed, 0 failed', text)
         self.assertIn('broken on purpose right after it passed, 2: 1 failed as they must', text)
@@ -377,21 +430,19 @@ class Stopping(unittest.TestCase):
             self.write.close()
             self.assertTrue(worker.stopped.wait(5))
 
-    def test_a_check_without_a_failure_of_its_version_is_marked_for_one(self):
+    def test_every_check_that_can_be_broken_is_marked_for_it(self):
         with tempfile.TemporaryDirectory() as folder:
-            worker = self.worker(folder, tag=TAG, days=7, recipes='*', file='x-%s')
-            now, depends = rounds.version_of('editor.shown')
+            worker = self.worker(folder, tag=TAG, recipes='*', file='x-%s')
             (Path(folder) / 'results').mkdir()
             (Path(folder) / 'results/2026-12-21-other-desktop.json').write_text(json.dumps({'checks': [
-                dict(row('editor.shown', 'failed', '2026-12-21T00:00:00Z', red=True, code=now, depends=depends), desktop='debian-kde-wayland'),
-                row('editor.other', 'failed', '2026-12-21T00:00:00Z', red=True, code=now, depends='0' * 40),
-                row('editor.old', 'failed', '2026-12-21T00:00:00Z', red=True, code=now[:-3] + 'abc')]}))
-            recipes = [dict(name='editor.' + name, breaks=name != 'plain') for name in ('shown', 'old', 'other', 'plain')]
+                row('editor.shown', 'passed', '2026-12-21T00:00:00Z'), row('editor.plain', 'passed', '2026-12-21T00:00:00Z', TAG)],
+                'unexplained': [{k: v for k, v in row('editor.' + name, '', '2026-12-21T00:00:00Z', TAG).items() if k != 'result'} for name in ('seen', 'gone')]}))
+            recipes = [dict(name='editor.' + name, breaks=name != 'plain') for name in ('shown', 'old', 'plain', 'seen')]
             plan = dict(recipes=recipes, desktop='kubuntu-kde-wayland', mode='physical')
             with mock.patch.multiple(suite, BASE=Path(folder), COVERAGE=Path(folder) / 'none', plan_run=lambda _: plan, parked=lambda *_: None):
                 run = worker.plan()
-            self.assertEqual([(r['name'], r['prove']) for r in run.plan['recipes']],
-                             [('editor.old', True), ('editor.other', True), ('editor.shown', False), ('editor.plain', False)])
+            self.assertEqual([(r['name'], r['prove']) for r in run.plan['recipes']], [('editor.old', True), ('editor.shown', True)])
+            self.assertEqual(worker.report('finished', None)['look'], ['editor.seen'], 'its failure is known only from the public files')
 
     def test_what_differs_on_a_desktop_stays_in_the_local_summary(self):
         with tempfile.TemporaryDirectory() as folder:

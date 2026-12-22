@@ -482,7 +482,7 @@ def apply_automated(checks, rows, since, until, summary):
     by_id = {c['id']: c for c in checks}
     facts = automated.newest(
         [{**row, 'interaction': iid} for row in rows if since <= row['at'] < until for iid in row.get('interactions', [])],
-        lambda r: (r['interaction'], r['desktop'], r['package'], r.get('key') or r.get('recipe'), r.get('scale')))
+        lambda r: (r['interaction'], r['desktop'], r['package'], r.get('key') or r.get('recipe'), r.get('scale'), r.get('placement')))
     cells = {}
     for (iid, desktop, *_), fact in facts.items():
         cells.setdefault((iid, desktop), []).append(fact)
@@ -687,7 +687,7 @@ def automation(model, entries, releases, rows):
     red = automated.seen_to_fail(rows)
     ran = {i for r in rows if r['result'] != 'couldnt-run' and not r.get('red') for i in r.get('interactions', [])} | {
         e['interaction'] for e in entries if e.get('recipe') and e.get('functional') in ('passed', 'failed')}
-    latest = automated.newest(real, lambda r: tuple(r.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))).values()
+    latest = automated.newest(real, lambda r: tuple(r.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale', 'placement'))).values()
     shown = {i for r in latest for i in r.get('interactions', []) if automated.can_fail(r, i, red)}
 
     def answer(state, why):
@@ -713,7 +713,7 @@ def automation(model, entries, releases, rows):
         if mine and not here:
             state, why = 'script', 'It runs by itself on another desktop, package or display scale, not yet here.'
         checks[check['id']] = {**answer(state, why), 'group': entry['group']}
-    results = automated.newest([r for r in rows if 'key' in r], lambda r: (r['key'], r.get('desktop'), r.get('package'), r.get('scale')))
+    results = automated.newest([r for r in rows if 'key' in r], lambda r: (r['key'], r.get('desktop'), r.get('package'), r.get('scale'), r.get('placement')))
     last = {}
     for row in rows:
         if not row.get('red') and 'desktop' in row:  # a check of the update servers has none

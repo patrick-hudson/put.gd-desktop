@@ -33,8 +33,11 @@ const count = (rows, result) => rows.filter(c => c.result === result).length;
 const mark = state => `<span class="tile ${state}" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="${SHAPES[state] || 'M5 8h6'}"/></svg></span>`;
 const status = (state, text = LABELS[state] || state) => `<span class="status ${state}">${mark(state)}${esc(text)}</span>`;
 const PASSED_BARE = 'Passed, no proof kept';
-const labelOf = c => c.result === 'no-proof' && !c.auto ? PASSED_BARE : LABELS[c.result];
+// A proven pass that isn't counted: a newer run failed and is being looked into, or the check was wrong.
+const waiting = c => c.result === 'no-proof' && c.was === 'passed' && !!c.newerFailure && !c.voided;
+const labelOf = c => c.result === 'no-proof' && !c.auto ? PASSED_BARE : waiting(c) ? 'Being looked into' : c.voided ? 'Check was wrong' : LABELS[c.result];
 const nameOf = result => result === 'no-proof' && !autoView ? PASSED_BARE : LABELS[result];   // in the view that is open
+const newerRun = c => c.newerFailure.at > c.at ? 'A newer run' : 'Another run';
 const month = at => new Date(at).toLocaleDateString('en-GB', {month: 'long', timeZone: 'UTC'});
 // Automated results without a kept proof stand beside the others and are in none of their numbers.
 const aside = c => !!c.auto && c.result === 'no-proof';
@@ -139,7 +142,7 @@ function tower(d) {
   return `<a class="tower ${d.live ? '' : 'extra'}" href="${listLink('', d.id)}" aria-label="${esc(d.label + ': ' + (summary(all) || 'nothing yet'))}">
     <strong>${rows.length}${bare.length ? `<em>+${bare.length}</em>` : ''}</strong>${bare.length ? stack(bare, 'bare') : ''}${stack(rows)}
     <span class="phoneName">${esc(d.first + ' ' + d.rest)}</span>
-    <span class="phoneCount">${rows.length ? `${passes(rows)} of ${rows.length} passed` : bare.length ? '' : 'No results yet'}${failed ? ` · <span class="bad">${failed} failed</span>` : ''}${bare.length ? `${rows.length ? ' · ' : ''}${bare.length} no proof kept` : ''}</span>
+    <span class="phoneCount">${rows.length ? `${passes(rows)} of ${rows.length} passed${count(rows, 'no-proof') ? ', no proof kept' : ''}` : bare.length ? '' : 'No results yet'}${failed ? ` · <span class="bad">${failed} failed</span>` : ''}${bare.length ? `${rows.length ? ' · ' : ''}${bare.length} no proof kept` : ''}</span>
     ${bar(rows)}${bare.length ? bar(bare) : ''}<span class="tip">${tip.filter(Boolean).map(t => `<span>${t}</span>`).join('')}</span></a>`;
 }
 
@@ -147,11 +150,12 @@ const stat = (rows, r, list, more = '') => `<a class="stat" href="#${list}///${r
 
 // The number of the page: proven passes only, whatever else is shown. The rest has its own numbers under it.
 function proven() {
-  const n = count(automatic, 'passed'), bare = apart(automatic).length, actions = report.actionsNoProof, repaired = automatic.filter(isFixed).length;
+  const passed = automatic.filter(c => c.result === 'passed'), n = passed.length, covered = unique(passed.flatMap(c => c.interactions)).length;
+  const bare = apart(automatic).length, actions = report.actionsNoProof, repaired = automatic.filter(isFixed).length;
   const again = report.rerunning ? ` ${report.rerunning} earlier ${report.rerunning === 1 ? 'result is' : 'results are'} being run again after a change to ${report.rerunning === 1 ? 'its check' : 'their checks'}.` : '';
-  return `<div class="lead proven"><h1><span>${n}</span> proven ${n === 1 ? 'pass' : 'passes'}</h1><p class="why">Each comes from a test that ran by itself. We kept the file that shows it, the same test failed with the feature broken on purpose, and a second agent checked it.${again}</p>${
+  return `<div class="lead proven"><h1><span>${n}</span> proven ${n === 1 ? 'pass' : 'passes'}</h1><p class="why">${n ? `<b>${n === 1 ? 'It covers' : 'They cover'} ${covered} of ${report.actionCount} app actions.</b>` : ''}Each comes from a test that ran by itself. We kept the file that shows it, the same test failed with the feature broken on purpose, and a second agent checked it.${again}</p>${
     ['failed', 'couldnt-run'].filter(r => count(automatic, r)).map(r => stat(automatic, r, 'runs', r === 'failed' && repaired ? repaired + ' fixed since' : '')).join('')}${
-    bare || actions ? `<div class="apart"><b>No proof kept, not counted</b>${bare ? `<a href="#runs///no-proof">${mark('no-proof')}${plural(bare, 'automated result')}</a>` : ''}${
+    bare || actions ? `<div class="apart"><b>Not counted</b>${bare ? `<a href="#runs///no-proof">${mark('no-proof')}${plural(bare, 'automated result')}</a>` : ''}${
       actions ? `<a href="#actions">${mark('no-proof')}${plural(actions, 'app action')}, most of them checked in October or for the release</a>` : ''}</div>` : ''}</div>`;
 }
 
@@ -213,8 +217,8 @@ function matches(c, term) {
 }
 
 function checkRow(c) {
-  const facts = [c.on_desktop, packageName(c.package), c.auto && `${c.build}, ${day(c.at)}`, c.issue && 'Issue #' + c.issue, isFixed(c) && 'Fixed since',
-    c.newerFailure && 'A newer run failed, not looked into yet: ' + c.newerFailure.build];
+  const facts = [c.shows, c.on_desktop, packageName(c.package), c.auto && `${c.build}, ${day(c.at)}`, c.issue && 'Issue #' + c.issue, isFixed(c) && 'Fixed since',
+    c.newerFailure && `${newerRun(c)} failed, being looked into: ${c.newerFailure.build}, ${day(c.newerFailure.at)}`];
   return `<a class="item" href="${c.link}"><span><strong>${esc(c.title)}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small></span>${status(c.result, labelOf(c))}<span aria-hidden="true">›</span></a>`;
 }
 
@@ -305,12 +309,15 @@ function check(c) {
     c.auto ? ['Ran', time(c.at)] : ['For release', `<code>${esc(tag)}</code> · ${day(report.at)}`],
     c.auto && ['Machine', c.placement === 'physical' ? 'A physical computer' : 'A virtual machine'],
     c.lastTry && ['Later try', `Couldn’t run on ${time(c.lastTry.at)}, <code>${esc(c.lastTry.build)}</code>`],
-    c.newerFailure && ['Newer run', `Failed on ${time(c.newerFailure.at)}, not looked into yet, <code>${esc(c.newerFailure.build)}</code>`]];
+    c.newerFailure && [newerRun(c), `Failed on ${time(c.newerFailure.at)}, being looked into, <code>${esc(c.newerFailure.build)}</code>`]];
   const more = [
+    c.shows && `<p>${esc(c.shows)}</p>`,
     isFixed(c) && `<p class="fixed"><b>Fixed since, ${c.auto ? 'in a later build' : 'in the next release'}.</b> <a class="link" href="${REPOSITORY}pull/${Number(isFixed(c))}" target="_blank" rel="noopener">See the fix, #${Number(isFixed(c))} ↗</a></p>`,
-    c.olderCheck && '<p class="quiet">Found with an older version of this check. No newer run has proven that it works.</p>',
+    c.olderCheck && `<p class="quiet">${c.result === 'failed' ? 'Found with an older version of this check. No newer run has proven that it works.' : 'This check was changed after this run. The result is for the build named above.'}</p>`,
     c.unrecorded && '<p class="quiet">The version of the check that found this wasn’t recorded. No newer run has proven that it works.</p>',
-    aside(c) && `<p class="quiet">The run reported a ${c.was === 'failed' ? 'failure' : 'pass'} on ${day(c.at)}, but no proof of it was kept. It isn’t counted with the proven results.</p>`,
+    waiting(c) && '<p class="quiet">This pass was proven. It isn’t counted while a failure of the same check is being looked into.</p>',
+    c.voided && `<p class="quiet">This pass isn’t counted, because the check was wrong at that time: ${esc(c.voided)}</p>`,
+    aside(c) && !waiting(c) && !c.voided && `<p class="quiet">The run reported a ${c.was === 'failed' ? 'failure' : 'pass'} on ${day(c.at)}, but no proof of it was kept. It isn’t counted with the proven results.</p>`,
     c.saw?.length && `<h3>What the test reported</h3><ul class="saw">${c.saw.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`,
     !c.auto && `<p class="quiet">${c.result === 'not-run' ? 'This check has no result for the release.' : c.result === 'no-proof' ? 'The release record says it passed. It holds no proof of it, and gives no separate time.' : 'The release record gives no separate time for this check.'}</p>`];
   show(c.title, `<div class="checkbody"><div class="record"><div class="outcome">${status(c.result, labelOf(c))}${c.issue ? issueLink(c.issue, undefined, 'bad') : ''}</div>${factList(facts)}${more.filter(Boolean).join('')}</div>${
@@ -385,7 +392,7 @@ function desktopRow(label, cell) {
   const facts = [wasOld && builds.length && 'Earlier build', ...builds.map(b => b.join(', ')), packages.map(packageName).join(', '), ...issues.map(n => 'Issue #' + n)];
   const line = `<span><strong>${name}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small></span>${state ? status(state, state === 'no-proof' && wasOld ? october : undefined) : '<small>No result</small>'}`;
   const rows = runs.map(([at, build, result, format, id, newer]) => {
-    const text = `<span>${esc(build)} · ${esc(packageName(format))}<small>Automated run · ${time(at)}</small>${newer ? `<small>A newer run failed, not looked into yet: ${esc(newer)}</small>` : ''}</span>${status(result)}`;
+    const text = `<span>${esc(build)} · ${esc(packageName(format))}<small>Automated run · ${time(at)}</small>${newer ? `<small>A run failed, being looked into: ${esc(newer)}</small>` : ''}</span>${status(result)}`;
     return automatic.some(c => c.id === id) ? `<a class="item" href="#run/${id}">${text}<span aria-hidden="true">›</span></a>` : `<div class="item">${text}</div>`;
   }).concat(ids.map(id => released.find(c => c.id === id)).filter(Boolean).map(checkRow));
   if (before) rows.push(`<div class="item"><span>${esc(packageName(before.package))}<small>${day(before.at)}</small></span>${status('no-proof', october)}</div>`);

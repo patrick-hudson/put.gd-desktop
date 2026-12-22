@@ -307,8 +307,10 @@ def test_a_result_can_prove_its_check_and_no_app_action(tmp_path):
         assert (run['key'], run['result']) == ('start.tray', 'passed')
         return found[0]['interactions'], sorted(run['interactions'])
     required = ['tray.icon-idle', 'tray.context-menu']
-    assert load(auto('passed', key='start.tray')) == (required, sorted(required))
-    assert load(auto('passed', key='start.tray', interactions=[])) == ([], [])
+    def tray(**more):
+        return [auto('passed', key='start.tray', recipe=recipe, **more) for recipe in ('tray.idle', 'tray.context_menu')]
+    assert load(*tray()) == (required, sorted(required))
+    assert load(*tray(interactions=[])) == ([], [])
     # A check of several recipes proves no action either when one of them says so.
     parts = [auto('passed', key=STICKY, recipe=r, interactions=[]) for r in ('a.one', 'a.two')]
     assert [r['interactions'] for r in automated.join(parts, {STICKY: ['a.one', 'a.two']})] == [[]]
@@ -432,15 +434,24 @@ def test_a_confirmed_failure_stays_on_the_front_page_beside_whatever_covers_only
     for whole, red in ((auto('no-proof', was='failed', key=key), [7]), (auto('failed', key=key, issue=8), [7, 8]), (auto('failed', key=key, issue=7), [7])):
         runs = front([whole, auto('failed', recipe=recipe, interactions=[SCROLL], issue=7)])
         assert sorted(r['issue'] for r in runs if r['result'] == 'failed') == red
-    # The note of one action belongs to the run, whichever of its actions comes first.
-    for action in both:
-        run, = front([auto('passed', recipe='x.y', interactions=both), auto('no-proof', was='failed', recipe='x.y', interactions=[action], **later)])
-        assert run['result'] == 'passed' and run['newerFailure'] == later
-    # Each action has its own later failure: the run says the newest, in whatever order the actions come.
-    for first, second in (both, both[::-1]):
-        run, = front([auto('passed', recipe='x.y', interactions=both), auto('no-proof', was='failed', recipe='x.y', interactions=[first], **later),
-                      auto('no-proof', was='failed', recipe='x.y', interactions=[second], at='2026-12-22T23:00:00Z', build='v26.1222.9-nightly')])
-        assert run['newerFailure'] == later
+    # A proven pass that waits for a look at a newer failure stays in sight beside a newer result without a proof.
+    run, = front([auto('no-proof', was='passed', recipe='x.y', interactions=both, newerFailure=later), auto('no-proof', was='failed', recipe='x.y', interactions=both, **later)])
+    assert run['was'] == 'passed' and run['newerFailure'] == later
+
+
+def test_a_virtual_machine_and_a_real_one_say_nothing_about_each_other():
+    later = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}
+    for name in ({'recipe': 'x.y'}, {'recipe': 'x.y', 'key': STICKY}):
+        rows = [auto('failed', placement='physical', interactions=[SCROLL], issue=7, **name), auto('passed', placement='guest', interactions=[SCROLL], **name, **later)]
+        assert sorted((r['result'], r['placement']) for r in front(rows)) == [('failed', 'physical'), ('passed', 'guest')]
+    parts = [auto('passed', key=STICKY, recipe='a', placement='guest', interactions=[SCROLL]), auto('passed', key=STICKY, recipe='b', placement='physical', interactions=[SCROLL])]
+    assert {r['result'] for r in automated.join(parts, {STICKY: ['a', 'b']}) if 'key' in r} == {'couldnt-run'}
+
+
+def test_a_check_of_several_parts_proves_only_what_its_parts_showed():
+    parts = [auto('passed', key=STICKY, recipe=n, interactions=[i]) for n, i in (('a', SCROLL), ('b', THEME))]
+    whole, = [r for r in automated.join(parts, {STICKY: ['a', 'b']}) if 'key' in r]
+    assert whole['interactions'] == sorted([SCROLL, THEME])
 
 
 def test_two_confirmed_failures_of_one_check_are_both_on_the_front_page():
@@ -462,19 +473,22 @@ def test_two_confirmed_failures_of_one_check_are_both_on_the_front_page():
     assert red(*automated.load([], MODEL, [window, region])) == [(7, ['cli.recording'], False), (8, [], True)]
 
 
-def test_a_newer_failure_of_one_part_is_said_beside_the_check_although_its_other_part_did_not_run():
-    at, build = '2026-12-23T03:00:00Z', 'v26.1223.1-nightly'
-    rows = [auto('passed', key='k', recipe='a'), auto('passed', key='k', recipe='b'), auto('passed', key='k', recipe='a', at='2026-12-23T02:00:00Z', build=build),
-            auto('no-proof', was='failed', key='k', recipe='a', at=at, build=build)]
-    for other in ([], [auto('couldnt-run', key='k', recipe='b', at='2026-12-23T02:00:00Z', build=build)],
-                  [auto('no-proof', was='passed', key='k', recipe='b', at='2026-12-23T02:00:00Z', build=build)]):
+def test_a_newer_failure_of_one_part_takes_the_whole_check_out_of_the_numbers():
+    later, build = {'at': '2026-12-23T03:00:00Z', 'build': 'v26.1223.1-nightly'}, 'v26.1223.1-nightly'
+    rows = [auto('no-proof', was='passed', key='k', recipe='a', newerFailure=later), auto('passed', key='k', recipe='b')]
+    for other in ([], [auto('couldnt-run', key='k', recipe='b', at='2026-12-23T02:00:00Z', build=build)], [auto('passed', key='k', recipe='b', at='2026-12-23T02:00:00Z', build=build)]):
         shown, = automated.newest(automated.join(rows + other, {'k': ['a', 'b']}), lambda r: r['key']).values()
-        assert (shown['result'], shown['build'], shown['newerFailure']) == ('passed', AUTO['build'], {'at': at, 'build': build}), other
-    known = {**auto('passed', key='k'), 'newerFailure': {'at': at, 'build': build}}
-    older = auto('couldnt-run', key='k', at='2026-12-23T04:00:00Z', newerFailure={'at': '2026-12-23T01:00:00Z', 'build': 'older'})
-    assert automated.newest([known, older], lambda r: r['key'])['k']['newerFailure'] == known['newerFailure']
+        assert (shown['result'], shown['was'], shown['build'], shown['newerFailure']) == ('no-proof', 'passed', AUTO['build'], later), other
     failed = [auto('failed', key='k', recipe='a', issue=7, olderCheck=True), auto('failed', key='k', recipe='b', issue=8)]
     assert [(r['issue'], r.get('olderCheck')) for r in automated.join(failed, {'k': ['a', 'b']})] == [(8, None)]
+
+
+def test_the_page_keeps_a_failure_beside_an_older_build_s_pass_of_another_check_for_the_same_key():
+    failed = auto('failed', key=STICKY, recipe='x.y', interactions=[SCROLL], issue=7, build='v26.1223.1-nightly', at='2026-12-23T04:00:00Z')
+    passed = auto('passed', key=STICKY, recipe='y.z', interactions=[SCROLL, THEME], at='2026-12-23T05:00:00Z')
+    assert [(r['result'], r.get('issue')) for r in front([failed, passed]) if r['isCheck']] == [('failed', 7)]
+    data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable()], rows=[failed, passed])
+    assert [r['result'] for r in data['automation']['results']] == ['failed']
 
 
 def test_one_run_can_be_red_for_one_action_and_open_for_another():
@@ -486,7 +500,7 @@ def test_one_run_can_be_red_for_one_action_and_open_for_another():
 
 def test_the_front_page_shows_each_automated_result_once_and_no_run_that_was_broken_on_purpose():
     recipe = {'interactions': [SCROLL], 'recipe': 'x.y'}
-    rows = [auto('failed', **recipe, at='2026-12-21T10:00:00Z'), auto('passed', recipe='x.y', interactions=[SCROLL, THEME]),
+    rows = [auto('failed', **recipe, build='v26.1221.1-nightly', at='2026-12-21T10:00:00Z'), auto('passed', recipe='x.y', interactions=[SCROLL, THEME]),
             auto('failed', **recipe, red=True, at='2026-12-23T00:00:00Z'), auto('failed', key=STICKY, interactions=[SCROLL]),
             auto('couldnt-run', **recipe, desktop=FEDORA, package='rpm', sentence='The window opened; it was read on m74'),
             # One recipe, two actions: a try that couldn't run doesn't hide the result of the other action.
@@ -501,6 +515,22 @@ def test_the_front_page_shows_each_automated_result_once_and_no_run_that_was_bro
     assert {r['package']: r['area'] for r in runs if r['key'] == 'package.identity'} == {'deb': 'Native packages', 'appimage': 'AppImage'}
     assert [r['saw'] for r in runs if r['desktop'] == FEDORA] == [['The window opened']]
     assert len({r['id'] for r in runs}) == len(runs)
+
+
+def test_what_the_test_reported_leaves_out_what_a_check_notes_for_its_own_sake():
+    kept = ['the saved picture is the cropped part', 'cache cleanup preserves history records', 'desktop control is enabled: Capture monitor',
+            "selector consent monitor cleanup: ['it is still running']"]
+    kept += ["the capture's bar and frame are off the screen", 'no work files are left', 'after Discard no put.gd window is left open']
+    notes = ['editor cleanup cancelled', 'selector consent monitor cleanup: []', 'outcome scope cleanup succeeded', 'no put.gd window is left open',
+             'no scrolling capture is still open', 'the check put back what it changed', 'retained functional artifact hash matches',
+             'owned Settings window has live geometry', 'live history window settles', 'chooser accepted', 'History helper ready']
+
+    def shown(result):
+        data = surface_map.build_page_data(MODEL, [], None, '.', rows=[auto(result, recipe='x.y', interactions=[SCROLL], sentence='; '.join([*notes, *kept]))])
+        run, = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+        return run['saw']
+    assert shown('passed') == kept
+    assert shown('failed') == notes + kept, 'a failure keeps every line'
 
 
 @pytest.mark.parametrize('path', RECORDS, ids=lambda p: p.stem)
@@ -609,9 +639,9 @@ def test_a_result_without_a_kept_proof_says_so_and_is_in_no_number_with_the_prov
         chrome.run("actionDetail({id: 'x', name: 'x', place: %s, result: '%s', old: false, cells: []})" % (json.dumps(MODEL['surfaces'][0]['id']), result))
         assert chrome.run("return $('.outcome').textContent") == {'passed': 'Passed', 'failed': 'Failed', 'no-proof': 'No proof kept'}[result]
     newer, = [text for key, _, state, text in shown if key == 'x.y']
-    assert 'Failed on 22 Dec 2099, 11:00 UTC, not looked into yet, v99.1222.2-nightly' in newer
+    assert 'Failed on 22 Dec 2099, 11:00 UTC, being looked into, v99.1222.2-nightly' in newer
     chrome.run("actionDetail(action(%s))" % json.dumps(SCROLL))
-    assert 'A newer run failed, not looked into yet: v99.1222.2-nightly' in chrome.run("return sheet.textContent")
+    assert 'A run failed, being looked into: v99.1222.2-nightly' in chrome.run("return sheet.textContent")
     failed = next(text for key, _, state, text in shown if key == STICKY and state.startswith('Failed'))
     assert 'The version of the check that found this wasn’t recorded.' in failed and 'wasn’t recorded' not in ''.join(t for *_, s, t in shown if not s.startswith('Failed'))
     assert 'Fixed since, in a later build. See the fix, #88' in failed and chrome.run("return $('main .proven').textContent.includes('1 failed1 fixed since')")
@@ -628,6 +658,36 @@ def test_the_page_says_how_many_results_are_being_run_again(site, chrome):
     assert 'run again' not in said[0]
     assert ' 1 earlier result is being run again after a change to its check.' in said[1]
     assert ' 41 earlier results are being run again after a change to their checks.' in said[2]
+
+
+def test_under_the_number_of_proven_passes_stands_how_many_app_actions_they_cover(site, chrome):
+    runs = towers.automated_runs(site[2], {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    several = sum(r['result'] == 'passed' for r in runs) > 1
+    covered, total = len({i for r in runs if r['result'] == 'passed' for i in r['interactions']}), len(MODEL['interactions'])
+    for width in (1440, 390):
+        chrome.open((site[0] / 'index.html').as_uri(), width)
+        assert chrome.run("const b = document.querySelector('.proven .why b'); return [b.textContent, b.offsetHeight > 0]") == [
+            '%s %d of %d app actions.' % ('They cover' if several else 'It covers', covered, total), True]
+    # Two more passes that share an action, and a failure, which covers none.
+    said = chrome.run("""
+      const one = automatic.find(c => c.result === 'passed');
+      automatic.length = 0;
+      automatic.push({...one, interactions: ['a', 'b']});
+      const alone = proven();
+      automatic.push({...one, interactions: ['b', 'c']}, {...one, result: 'failed', interactions: ['d']});
+      return [alone, proven()]""")
+    assert 'It covers 2 of %d app actions.' % total in said[0] and 'They cover 3 of %d app actions.' % total in said[1]
+
+
+def test_a_phone_says_too_that_no_proof_was_kept_of_what_a_release_record_says_passed(site, chrome):
+    address = (site[0] / 'index.html').as_uri()
+    chrome.open(address, 390)
+    assert chrome.run("return innerWidth < 700 && getComputedStyle(document.querySelector('.phoneCount')).display !== 'none'")
+    said = [t for t in chrome.run("return [...document.querySelectorAll('.phoneCount')].map(e => e.textContent)") if ' passed' in t]
+    assert said and all(', no proof kept' in t for t in said if not t.startswith('0 of ')), said
+    chrome.open(address + '#automation', 390)
+    said = chrome.run("return [...document.querySelectorAll('.phoneCount')].map(e => e.textContent)")
+    assert any(' passed' in t for t in said) and not any(' passed, no proof kept' in t for t in said), said
 
 
 def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything_by_keyboard(site, chrome):

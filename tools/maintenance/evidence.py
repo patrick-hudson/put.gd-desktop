@@ -440,13 +440,35 @@ def check_record(clone, directory, name):
                             'Nothing was committed. Fix the source directory and run again.')
 
 
+def checkout_first():
+    root = str(Path(__file__).resolve().parents[2])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+
+
+def check_links(source, wanted):
+    """Refuse a text file with a link that gives access by itself. gitleaks doesn't know most of them."""
+    checkout_first()
+    try:
+        from tools.lab.surface_map import link_keys
+    except ImportError as error:
+        raise EvidenceError(f'A record can only be published from a put.gd-desktop checkout ({error}).')
+    found = []
+    for relative in wanted:
+        data = (source / relative).read_bytes()
+        if b'\0' not in data or data[:2] in (b'\xff\xfe', b'\xfe\xff'):
+            text = data.decode('utf-16' if data[:2] in (b'\xff\xfe', b'\xfe\xff') else 'utf-8', errors='replace')
+            found += [f'{relative}: {kind}' for kind in link_keys.find(text)]
+    if found:
+        raise EvidenceError('These files hold links that give access by themselves:\n' + listed(sorted(found))
+                            + '\nNothing was committed. Take them out, make the links useless, and run again.')
+
+
 def check_map_results(directory, name):
     """Records of map results are shown on map.put.gd: check their format and that no text looks private."""
     if '-map-results-' not in name:
         return
-    root = str(Path(__file__).resolve().parents[2])
-    if root not in sys.path:
-        sys.path.insert(0, root)
+    checkout_first()
     try:
         from tools.lab.surface_map import automated, evidence_results
         evidence_results.check_record(directory, name)
@@ -605,6 +627,7 @@ def publish(args):
             target = clone.path / record
             place_files(source, target, [(path[len(record) + 1:], wanted[path][0]) for path in added + changed])
             check_record(clone, target, name)
+            check_links(target, [path[len(record) + 1:] for path in added + changed])
             check_map_results(target, name)
             scan_secrets(clone, target)
             clone.git('add', '-A', '-f', '--', record)

@@ -80,43 +80,61 @@ def sentence(text):
     return text if len(text) <= 240 else text[:237].rsplit(' ', 1)[0] + '…'
 
 
-def rows(folder):
+def rows(folder, looks=proven.signed):
+    """LOOKS: row -> what is signed for it by hand."""
     folder = Path(folder)
     plan = json.loads((folder / 'run.json').read_text())
     kept = folder / 'results.json'
-    for done in json.loads(kept.read_text())['results'] if kept.exists() else []:
+    found = json.loads(kept.read_text())['results'] if kept.exists() else []
+    found = [done for done in found if done['result'] == FAILED or not (plan['red'] or done.get('red'))]    # another red run proves nothing
+    failed = {}         # a pass says when its check failed in the same folder, so that nobody can leave that out unseen
+    for done in found:
+        if done['result'] == FAILED and not (plan['red'] or done.get('red')):
+            failed.setdefault(done['recipe'], []).append(done['at'])
+    # A check with several breaks missed something else with each: a row for every one.
+    for done in (part for whole in found for part in whole.get('breaks') or [whole]):
         red = plan['red'] or done.get('red')
-        if red and done['result'] != FAILED:
-            continue   # it proves nothing
         row = dict(interactions=done['interactions'], recipe=done['recipe'],
                    # The check on the update servers has neither.
                    **{k: plan[k] for k in ('desktop', 'package') if k in plan}, placement=plan['mode'], result=done['result'], build=plan['tag'],
                    commit=plan['commit'], at=done['at'], sentence=done['reason'], run=folder.name)
         if red:
             row['red'] = True
+        elif done['result'] == PASSED:
+            row['failedAt'] = failed.get(done['recipe'], [])
         if plan.get('scale', 100) != 100:
             row['scale'] = plan['scale']
-        row.update({k: done[k] for k in ('issue', 'code', 'depends') if done.get(k)})
-        out = next((f for f in (folder / 'recipes' / done.get('evidence', ''), folder / done.get('evidence', ''))
-                    if proof._file(f).is_file()), None)
-        shown = proof.for_row(out, done['result'] == FAILED, proven.kept_folder()) if out and done['result'] != COULDNT_RUN else []
+        row.update({k: done[k] for k in ('issue', 'code') if done.get(k)})
         if done.get('source', {}).get('commit'):      # the names of changed files stay in the receipt
             row['source'] = dict(done['source'], changed=bool(done['source']['changed']))
+        out = next((f for f in (folder / 'recipes' / done.get('evidence', ''), folder / done.get('evidence', ''))
+                    if proof._file(f).is_file() or (f / 'receipt.json').is_file() and done.get('evidence')), None)
+        shown, entry = [], None
+        if out and done['result'] != COULDNT_RUN:
+            entry, signed = proof.by_hand(out, done['result'] == FAILED, looks(row), row['recipe'])
+            shown = proof.for_row(out, done['result'] == FAILED, proven.kept_folder(), signed)
+        if entry:           # the pass goes out for the names that somebody signed, and for no other
+            actions = dict.fromkeys([*row['interactions'], *(i for key in done['checks'] for i in proven.required().get(key, ()))])
+            done = dict(done, checks=[key for key in done['checks'] if key in entry['tests']])
+            row['interactions'] = [i for i in actions if i in entry['tests']]
+            row.update({'shows': entry['shows']} if 'shows' in entry else {})
         # One row for each check it proves; the interactions go with the first. A check of none says so in every row.
         for number, key in enumerate(done['checks'] or [None]):
-            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (number == 0 if v else 'desktop' in plan)},
+            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (number == 0 if v else 'desktop' in plan)}, **({'interactions': []} if entry and number else {}),
                    **({'proof': shown} if shown else {})}
 
 
 def write(folders, output, refused=None):
-    """One file for these runs; a later result of the same recipe replaces an earlier one. Private text is refused:
+    """One file for these runs; a later pass of the same recipe replaces an earlier one, and nothing replaces a failure. Private text is refused:
     with a list for `refused` only the rows that hold it, whose recipes are added there, and without it the file."""
     newest = {}
     for folder in folders:
         for row in rows(folder):
             # A check may have two failures made on purpose: its own, and the one with an older picture.
             # Each stands for what it missed, so none of them replaces another.
-            missed = row.get('red') and frozenset((p['name'], p['shown_by']) for p in row.get('proof', ()))
+            # Nor does anything replace a failure that nobody made: a check that failed once and then passed has done both.
+            missed = (frozenset((p['name'], p['shown_by']) for p in row.get('proof', ())) if row.get('red') else
+                      (row['build'], row['at']) if row['result'] == FAILED else None)
             key = (*(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'placement', 'scale', 'red')), missed)
             if key not in newest or newest[key]['at'] <= row['at']:
                 newest[key] = row
@@ -155,7 +173,10 @@ def main(argv=None):
     parser.add_argument('runs', nargs='+', type=Path)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args(argv)
-    found = write(args.runs, args.output)
+    found, agreements, required = write(args.runs, args.output), proven.agreed(), proven.required()
+    for row in found:
+        if row['result'] == 'passed' and proven.claims_too_much(row, proven.looks_at(row, agreements, required)):
+            print('HELD BACK %s on %s: %s' % (row['recipe'], row.get('desktop'), proven.UNLIMITED), file=sys.stderr)
     for name in RESULTS:
         print('%-11s %d' % (name, sum(r['result'] == name and not r.get('red') for r in found)))
     print('%-11s %d' % ('red runs', sum(bool(r.get('red')) for r in found)))

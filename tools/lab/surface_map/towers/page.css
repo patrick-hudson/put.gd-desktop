@@ -88,6 +88,7 @@ em{font-style:normal;color:var(--muted)}
 .lead h1{display:flex;align-items:baseline;font-size:26px;gap:12px;margin-bottom:14px}
 .lead h1 span{font-size:72px;letter-spacing:-.05em;line-height:1.1}
 .why{max-width:34ch;color:var(--sub);font-size:15px;margin:-4px 0 12px}
+.why b{display:block;color:var(--ink);margin-bottom:4px}
 .lead h3{display:flex;align-items:baseline;gap:10px;font-size:20px;margin-bottom:14px}
 .lead h3 span{font-size:34px;letter-spacing:-.03em}
 .headline{border-bottom:1px solid var(--line);padding:8px 0 4px}

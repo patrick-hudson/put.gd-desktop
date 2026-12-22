@@ -12,9 +12,9 @@ per machine over SSH, in a clone of its own, and each worker runs suite.py in tu
 every turn the desktop is free for a minute and a half, and whoever takes it is waited for. guard.py decides
 whether a check may start.
 
-On a new nightly the checks that failed or could not run come first, then those that changed, then those
-that never ran, then the oldest. A check whose file changed runs again, and right after it passes it runs with
-the thing broken on purpose. surface_map/proven.py decides what `publish` may send; the rest is listed in
+A round runs every check that has no pass on this build yet: first those that never ran, then the one whose last result is the
+oldest. A check that failed on this build is left alone until somebody has looked at it, and so is one that had two tries there and got
+nowhere; the summary lists them. On the next build they run again. Right after a check passes it runs with the thing broken on purpose. surface_map/proven.py decides what `publish` may send; the rest is listed in
 STATE/kept/held.json with its run and its pictures. What does not fit in --hours is left for the next round, which
 starts with the next nightly or a day later. While somebody else has a desktop, its machine waits, at most until --hours are over, and goes on once
 the desktop is free; the other machines do not wait for it. A machine that is off or broken is skipped, with the reason. After two such
@@ -53,8 +53,7 @@ ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, nightly_desktops as nightly  # noqa: E402
-from tools.lab.map_suite import guard, proof  # noqa: E402
-from tools.lab.map_suite.api import recipe_version  # noqa: E402
+from tools.lab.map_suite import guard  # noqa: E402
 
 MACHINES = {'m74': 'mint-cinnamon-x11', 'd69': 'debian-kde-wayland', 'k72': 'kubuntu-kde-wayland',
             'f44': 'fedora-gnome-wayland', 'aurora-amd': 'aurora-kde-wayland', 'nixos66': 'nixos-hyprland-wayland'}
@@ -87,49 +86,28 @@ def load(path, default):
 
 # ------------------------------------------------------------------ on a builder
 
-def newest_rows(folders, desktop):
-    """Per recipe, its results on DESKTOP in these folders of results files, oldest first."""
-    found = {}
-    for folder in folders:
-        for path in Path(folder).glob('[0-9]*.json'):
-            for row in load(path, {}).get('checks', []):
-                if (row.get('desktop') == desktop and row.get('recipe') and row.get('package') == 'appimage'
-                        and not row.get('red') and row.get('scale', 100) == 100):
-                    found.setdefault(row['recipe'], []).append(row)
-    return {name: sorted(rows, key=lambda r: r['at']) for name, rows in found.items()}
-
-
-def seen_to_fail(rows):
-    """(recipe, its version) of every failure with the thing broken on purpose among these results. See version_of."""
-    return {(row['recipe'], (row['code'], row.get('depends'))) for row in rows
-            if row.get('red') and row['result'] == 'failed' and row.get('recipe') and row.get('code')}
-
-
-def results_in(folders):
-    """Every result in the results files of these folders."""
-    return [row for folder in folders for path in Path(folder).glob('[0-9]*.json') for row in load(path, {}).get('checks', [])]
-
-
-def version_of(name):
-    """(version of the check's file, version of everything of ours that it uses), as its results have them."""
-    code = recipe_version(name)
-    return code, proof.version(code, proof.name_in(code, name)).get('depends')
-
-
-def wanted(names, rows, tag, since, versions, unproven):
-    """What to run on TAG, in order: failed, could not run, changed since it passed or UNPROVEN, never ran, then
-    results older than SINCE. A check that has a result of this version on this build is left alone, whatever it was."""
-    ranked = []
-    for place, name in enumerate(names):
-        mine = rows.get(name, [])
-        changed = [(row.get('code', versions[name][0]), row.get('depends', versions[name][1])) != versions[name] for row in mine]
-        if any(row['build'] == tag and not old for row, old in zip(mine, changed)):
-            continue
-        last = mine[-1] if mine else {'result': 'never', 'at': ''}
-        result = 'changed' if last['result'] == 'passed' and (changed[-1] or name in unproven) else last['result']
-        if result != 'passed' or last['at'] < since:
-            ranked.append((('failed', 'couldnt-run', 'changed', 'never', 'passed').index(result), last['at'], name not in unproven, place, name))
-    return [(name, rank == 1) for rank, _, _, _, name in sorted(ranked)]
+def wanted(recipes, rows, desktop, tag, agreements=()):
+    """What to run on TAG, as (name, whether it could not run the last time): every check without a pass on this build, and one that
+    passed there without its failures on purpose. What never ran comes first, then the oldest result. Then the names that need a look
+    first: nobody repeats until green. They failed on this build, or had two tries there without a proven pass. What somebody has
+    explained as ours counts for neither, and a confirmed fault needs no look."""
+    from tools.lab.surface_map import proven
+    mine = [row for row in rows if (row.get('desktop'), row.get('package'), row.get('scale', 100), row.get('placement')) == (
+        desktop, 'appimage', 100, 'physical') and (row['result'] == 'passed' or row.get('red') or proven.unexplained(row, agreements))
+        and not (row['result'] == 'passed' and proven.void(row))]
+    commit = lambda row: (row.get('source') or {}).get('commit')
+    failed = {(row.get('recipe'), commit(row)) for row in mine if row.get('red') and row['build'] == tag and row['result'] == 'failed'}
+    done = {row.get('recipe') for row in mine if row['result'] == 'passed' and row['build'] == tag
+            and (not recipes.get(row.get('recipe'), {}).get('breaks') or (row['recipe'], commit(row)) in failed)}
+    last = {row.get('recipe'): row for row in sorted(mine, key=lambda r: r['at']) if not row.get('red')}
+    here = [row for row in mine if row['build'] == tag and not row.get('red')]
+    faults = {row.get('recipe') for row in here if proven.failed(row) and proven.fault(row, agreements)}
+    # A check has a row for each of its names, so a try is a time.
+    tries = Counter(recipe for recipe, _ in {(row.get('recipe'), row['at']) for row in here})
+    look = {row.get('recipe') for row in here if proven.failed(row)} | {name for name in tries if tries[name] > 1 and name not in done}
+    return [(name, name in last and last[name]['result'] == 'couldnt-run')
+            for name in sorted(set(recipes) - done - look, key=lambda n: (last.get(n, {}).get('at', ''), list(recipes).index(n)))
+            ], sorted((look - faults) & set(recipes))
 
 
 SETTINGS = ('.config/kglobalshortcutsrc', '.config/kwinrc', '.config/kdeglobals', '.config/mimeapps.list',
@@ -229,6 +207,7 @@ class Worker:
 
     def plan(self):
         """The run of this round: the one that was broken off, or a new one."""
+        from tools.lab.surface_map import proven
         suite, job = self.suite, self.job
         if self.kept['run']:
             return suite.Run(self.kept['run'])
@@ -236,15 +215,13 @@ class Worker:
         plan = suite.plan_run(argparse.Namespace(tag=job['tag'], desktop=MACHINES[self.host], package='appimage', recipes=job['recipes'],
                                                  missing_since=None, red=False, parked=False))
         by_name = {r['name']: r for r in plan['recipes'] if not suite.parked(r['name'], plan['desktop'], plan['mode'])}
-        folders = [suite.COVERAGE, self.base / 'results']
-        failed = seen_to_fail(results_in(folders))
-        versions = {name: version_of(name) for name in by_name}
-        unproven = {name for name, recipe in by_name.items() if recipe['breaks'] and (name, versions[name]) not in failed}
-        # A pass goes out only with its failures on the same build, so a check that can prove something fails every time.
-        proving = {name for name in by_name if proof.gives_proof(versions[name][0], name.partition('.')[2])}
-        since = suite.utc(time.time() - job['days'] * 86400)
-        plan['recipes'] = [dict(by_name[name], again=again, prove=name in unproven | proving) for name, again in
-                           wanted(by_name, newest_rows(folders, plan['desktop']), job['tag'], since, versions, unproven)]
+        files = [load(path, {}) for folder in (suite.COVERAGE, self.base / 'results') for path in Path(folder).glob('[0-9]*.json')]
+        # The public files have only the fact of a failure that nobody has explained.
+        rows = [row for file in files for row in (*file.get('checks', []), *(dict(f, result='failed') for f in file.get('unexplained', [])))]
+        names, self.kept['look'] = wanted(by_name, rows, plan['desktop'], job['tag'], proven.agreed())
+        # A pass goes out only with its failures on the same build, so a check that can be broken fails every time.
+        plan['recipes'] = [dict(by_name[name], again=again, prove=bool(by_name[name]['breaks']))
+                           for name, again in names]
         run = suite.Run.create(plan)
         self.kept['run'] = str(run.folder)
         self.save()
@@ -349,7 +326,7 @@ class Worker:
         self.kept['seconds'] = round(self.used())
         self.save()
         return dict(outcome=outcome, reason=reason, busy=self.busy, document=document, seconds=self.kept['seconds'], turns=self.kept['turns'],
-                    left=len(run.left()) if self.kept['run'] else None, left_behind=self.kept['left_behind'], stop_seconds=self.stop_seconds, refused=refused, commit=subprocess.run(
+                    left=len(run.left()) if self.kept['run'] else None, left_behind=self.kept['left_behind'], look=self.kept.get('look', []), stop_seconds=self.stop_seconds, refused=refused, commit=subprocess.run(
                         ['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip(),
                     results=[{k: r.get(k) for k in ('recipe', 'result', 'reason', 'seconds', 'red')} for r in found])
 
@@ -539,7 +516,7 @@ class Round:
         report = None
         try:
             self.prepare(host, round_, catalog)
-            job = dict(round=round_['id'], tag=round_['tag'], days=self.args.days, hours=self.args.hours, wait=self.args.wait,
+            job = dict(round=round_['id'], tag=round_['tag'], hours=self.args.hours, wait=self.args.wait,
                        recipes=self.args.recipes, seconds=max(0, self.seconds_left()), file=file_name(round_))
             process = subprocess.Popen(self.command(host, 'cd %s/repo && exec python3 tools/lab/map_suite/round.py work' % THERE),
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -689,6 +666,8 @@ def summary(round_):
         for row in rows:
             if row['result'] == 'failed':
                 lines.append('  failed: %s: %s' % (row['recipe'], row['reason']))
+        if report.get('look'):
+            lines.append('  needs a look before it runs again on this build: ' + ', '.join(report['look']))
         for reason, times in Counter(r['reason'] for r in rows + broken if r['result'] == 'couldnt-run').most_common():
             lines.append("  couldn't run, %d: %s" % (times, reason))
         if report.get('refused'):
@@ -747,7 +726,8 @@ sys.path.insert(0, '.')
 from tools.lab.surface_map import automated, evidence_results
 def reads(document):
     try:
-        return bool(evidence_results.parse(json.dumps(document).encode()))
+        evidence_results.parse(json.dumps(document).encode())
+        return True
     except automated.ResultError:
         return False
 print(json.dumps([reads(document) for document in json.load(sys.stdin)]))"""
@@ -789,43 +769,52 @@ def readable(documents, code):
                                      capture_output=True, text=True, timeout=300).stdout)
 
 
-def usable(files, folder, code, numbers):
+def usable(files, folder, code, numbers, told):
     """Copy to FOLDER what may go out of these files: not the results that name what this map doesn't have, nor those that
     the nightly whose code CODE() gives would refuse a whole file for, nor those that proven.py holds back.
-    Of a file in NUMBERS only the results listed there are looked at.
+    Of a file in NUMBERS only the results listed there are looked at. Of a failure that nobody has explained only the fact goes out,
+    once: those in TOLD are known.
     Returns the unknown names, one per result, and by file the numbers of the results that wait for a newer nightly, and
-    those that are held back and may still go out; then how many can't any more, because their check has changed, and
+    those that are held back and may still go out; then how many can't any more, and
     everything that is held back with the reason."""
     from tools.lab.surface_map import automated, evidence_results, proven
-    model, rules, names, known = automated.read('model.json'), automated.read('release/checks.json')['checks'], [], []
+    model, rules, names, known, everything = automated.read('model.json'), automated.read('release/checks.json')['checks'], [], [], []
     for path in files:
         try:
             rows = evidence_results.parse(path.read_bytes())
         except automated.ResultError as error:
             raise automated.ResultError('%s: %s' % (path.name, error)) from None
+        everything += rows
         for number in numbers.get(path.name, range(len(rows))):
             if found := automated.unknown(rows[number], model, rules):
                 names.append(', '.join(found))
             else:
                 known.append((path, number, rows[number]))
-    documents = {path: json.loads(path.read_text(encoding='utf-8')) for path, _, _ in known}
-    answers = readable([dict(documents[path], checks=[proven.public(row)]) for path, _, row in known], code()) if known else []
-    late, held, kept, gone = {}, {}, {}, 0
+    if wrong := proven.left_out(everything):
+        raise automated.ResultError(wrong)
+    agreements = proven.agreed()
+    known = [(path, number, evidence_results.about_its_issue(row, agreements)) for path, number, row in known]
+    documents, failed = {path: json.loads(path.read_text(encoding='utf-8')) for path, _, _ in known}, proven.failed
+    answers = readable([dict(documents[path], checks=[proven.public(row)], **({'unexplained': [proven.fact(row)]} if failed(row) else {}))
+                        for path, _, row in known], code()) if known else []
+    late, held, kept, facts, gone, oldest = {}, {}, {}, {}, 0, evidence_results.oldest()
     for (path, number, _), reads in zip(known, answers):
         if not reads:
             late.setdefault(path.name, []).append(number)
     read = [(path, number, row) for (path, number, row), reads in zip(known, answers) if reads]
-    out, back = proven.sift([row for _, _, row in read])
+    out, back = proven.sift([row for _, _, row in read], None, agreements, everything)
     out = {id(row) for row in out}
     for path, number, row in read:
         if id(row) in out:
-            kept.setdefault(path, []).append(proven.public(row))
-        elif ('code' in row and not automated.outdated(row)) or row['result'] == 'failed' and not row.get('red'):
+            kept.setdefault(path, []).append(row)      # evidence_results.publish takes out what is only for us
+        elif proven.unexplained(row, agreements) if failed(row) else not proven.undated(row) and row['at'] >= oldest:
             held.setdefault(path.name, []).append(number)
+            if failed(row) and number not in told.get(path.name, ()):
+                facts.setdefault(path, []).append(proven.fact(row))
         else:
             gone += 1
-    for path, rows in kept.items():
-        nightly.save(Path(folder) / path.name, dict(documents[path], checks=rows))
+    for path in {**kept, **facts}:
+        nightly.save(Path(folder) / path.name, dict(documents[path], checks=kept.get(path, []), **({'unexplained': facts[path]} if path in facts else {})))
     return names, late, held, gone, back
 
 
@@ -857,19 +846,19 @@ def publish(state, really):
             tag = newest_nightly()
             same = {path.name: waiting[path.name] for path in files if path.name in waiting and tag == refuser}
             numbers = {name: ([] if same else waiting.get(name, [])) + unproven.get(name, []) for name in {*waiting, *unproven}}
-            names, held, unproven, gone, back = usable(files, folder, functools.cache(lambda: code_of(tag, unpacked)), numbers)
+            names, held, unproven, gone, back = usable(files, folder, functools.cache(lambda: code_of(tag, unpacked)), numbers, unproven)
             held = {name: same.get(name, []) + held.get(name, []) for name in {*same, *held}}
             text = '%d results are left out, because the map has no such name: %s\n' % (
                 len(names), '; '.join(sorted(set(names)))) if names else ''
             if held:
                 text += '%d results wait for a nightly newer than %s, which draws the map and would refuse them\n' % (
                     sum(map(len, held.values())), tag)
-            if said := proven.hold(back):
+            batch = sorted(Path(folder).iterdir())
+            if said := proven.hold(back, None, not really):
                 text += said + '\n'
             if gone:
-                text += '%d of them are not looked at again, because their check has changed since or its version is not known\n' % gone
+                text += '%d of them are not looked at again: they are too old, or nobody can say which commit made them, or the failure was ours\n' % gone
             kept_back = {'waiting': held, 'refuser': tag, 'unproven': unproven}
-            batch = sorted(Path(folder).iterdir())
             if not batch:
                 if really:   # so that the same results aren't looked at and counted every time
                     nightly.save(kept, {**done, **{path.name: digest for path, digest in files.items()}, **kept_back})
@@ -920,7 +909,6 @@ def main(argv=None):
     running.add_argument('--tag', help='this published nightly instead of the newest')
     running.add_argument('--now', action='store_true', help='a new round although this nightly just had one')
     running.add_argument('--hours', type=float, default=3, help='the most one round takes on a machine (default 3)')
-    running.add_argument('--days', type=float, default=7, help='how old a passed result may get (default 7)')
     running.add_argument('--wait', type=float, help='minutes to wait for a busy machine (default: as long as --hours lasts)')
     running.add_argument('--recipes', default='*', help='only these, as for suite.py')
     running.add_argument('--publish', action='store_true', help='publish the results of every round that has ended, as `publish --really` does')

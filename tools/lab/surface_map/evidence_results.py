@@ -14,6 +14,11 @@ are data: nothing of the evidence repository is run or checked out. A file that 
 is too large or holds private text is left out with a warning, and so is a single result that names
 a check, control or desktop this version of the map doesn't have. A result that proven.py wouldn't let out
 today is shown apart, as one without a kept proof. The page says which commit of the evidence repository it shows.
+
+A pass was judged when it was published. It stays, with its build and date, until it is DAYS old, or a newer pass or a confirmed failure
+on its build or a newer one, of the same check in the same place, replaces it. Such a failure that nobody has explained yet takes it out
+of the numbers, and it says so (current). A pass also ends when the check is gone, or no longer says that it shows the action (still_claimed), or
+when the check turns out to be wrong (voided.json, see proven.py).
 """
 import argparse
 import datetime as dt
@@ -37,6 +42,7 @@ REMOTE = 'https://github.com/putgd/put.gd-evidence.git'
 NAME = '[a-z0-9][a-z0-9.-]{0,99}'
 RECORDED = re.compile(r'records/([0-9]{4}-[0-9]{2}-[0-9]{2}-map-results-%s)/(%s\.json)' % (NAME, NAME))
 MAX_BYTES, MAX_ROWS, MAX_FILES = 1 << 20, 2000, 400
+DAYS = 14       # how old a pass may be when the page is drawn
 
 
 def warn(text):
@@ -58,24 +64,26 @@ def parse(data):
         document = json.loads(data.decode('utf-8'))
     except (ValueError, RecursionError):
         raise automated.ResultError('is not JSON') from None
-    if (not isinstance(document, dict) or set(document) - {'rerunning'} != {'schemaVersion', 'campaign', 'checks'}
+    if (not isinstance(document, dict) or set(document) - {'rerunning', 'unexplained'} != {'schemaVersion', 'campaign', 'checks'}
             or document['schemaVersion'] != 2):
-        raise automated.ResultError('needs exactly schemaVersion 2, campaign and checks, and may have rerunning')
+        raise automated.ResultError('needs exactly schemaVersion 2, campaign and checks, and may have rerunning and unexplained')
     if type(document.get('rerunning', 0)) is not int or not 0 <= document.get('rerunning', 0) <= MAX_ROWS:
         raise automated.ResultError('rerunning must be a number from 0 to %d' % MAX_ROWS)
     if type(document['campaign']) is not str or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _.-]{0,99}', document['campaign']):
         raise automated.ResultError('campaign must be a name')
-    rows = document['checks']
-    if type(rows) is not list or not 0 < len(rows) <= MAX_ROWS:
+    rows, facts = document['checks'], document.get('unexplained', [])
+    if type(rows) is not list or type(facts) is not list or not 0 < len(rows) + len(facts) <= MAX_ROWS:
         raise automated.ResultError('needs 1 to %d results' % MAX_ROWS)
+    if any(type(f) is not dict or not {'recipe', 'placement', 'build', 'at'} <= set(f) or proven.fact(f) != f for f in facts):
+        raise automated.ResultError('unexplained says only which check failed, where, on which build and when')
     latest = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)).strftime(automated.TIME)
-    for number, row in enumerate(rows, 1):
+    for number, row in enumerate([*rows, *(dict(f, key='x', result='failed', commit='0' * 7, sentence='x') for f in facts)], 1):
         wrong = automated.malformed(row)
         if not wrong and row['at'] > latest:
             wrong = ['at is in the future']  # it would stay the newest result
         if wrong:
             raise automated.ResultError('result %d: %s' % (number, '; '.join(wrong)))
-    if PRIVATE.search(document['campaign']) or any(map(automated.private_text, rows)):
+    if PRIVATE.search(document['campaign']) or any(map(automated.private_text, rows + facts)):
         raise automated.ResultError('holds private text')
     return rows
 
@@ -167,12 +175,38 @@ def only(row, wanted, required):
     return left if left.get('key') or left['interactions'] else None
 
 
+def about_its_issue(row, agreements):
+    """This row, and of a confirmed failure whose issue is about only some of its names no more than those. The others stay as they
+    were: nobody has said that they failed. A failure whose issue is about none of its names stays whole, and is held back."""
+    names = (proven.fault(row, agreements) or {}).get('names') if proven.failed(row) else None
+    return names and only(row, names.__contains__, proven.required()) or row
+
+
+def still_claimed(row, claims, required):
+    """This pass for what its check still says it shows and what the run showed, or None. So a check that the release list
+    gives another action today doesn't turn that one green either."""
+    shown = {p['name'] for p in row['proof']} & claims.get(row['recipe'], set())
+    return only(row, shown.__contains__, required)
+
+
+def not_in_this_code(rows):
+    """The passes among ROWS that the page of this version of the code doesn't show, or not for all they prove, in words:
+    their check isn't in it, or doesn't claim that action."""
+    claims, required, found = automated.claims(), proven.required(), []
+    for row in rows:
+        if row['result'] == 'passed' and row.get('proof') and row.get('recipe'):
+            lost = {p['name'] for p in row['proof'] if p['name'] in proven.names_of(row, required)} - claims.get(row['recipe'], set())
+            if lost:
+                found.append('%s on %s (%s)' % (row['recipe'], row.get('desktop', 'no desktop'), ', '.join(sorted(lost))))
+    return found
+
+
 def set_apart(rows):
     """What the page may show of ROWS, wherever they were read. A result that proven.py would hold back gets the result
     `no-proof`, and what the run said moves to `was`; automated.keep_real lets it replace no proven pass and no confirmed failure.
     A confirmed failure whose issue is about only some of its names is split. One that was repaired later gets `fixed`, the
     pull request. An unproven failure made on purpose shows nothing and is left out. This never stops a nightly."""
-    agreements, required, parts = proven.agreed(), proven.required(), []
+    agreements, required, claims, parts = proven.agreed(), proven.required(), automated.claims(), []
     for row in rows:
         confirmed = proven.fault(row, agreements) if row['result'] == 'failed' and not row.get('red') else {}
         if confirmed:
@@ -181,32 +215,64 @@ def set_apart(rows):
             if about:
                 parts.append({**about, 'fixed': confirmed['fixed']} if 'fixed' in confirmed else about)
             row = only({k: v for k, v in row.items() if k != 'issue'}, lambda n: n not in names, required)
+        elif row['result'] == 'passed' and row.get('proof') and row.get('recipe'):
+            row = still_claimed(row, claims, required)
         if row:
             parts.append(row)
+    if unseen := not_in_this_code(rows):
+        warn('%d passes are not shown, or not in full, because their check or action is not in this version of the code: %s' % (len(unseen), '; '.join(unseen)))
     out, held = proven.sift(parts, proven.ELSEWHERE, agreements)
     if held:
         warn('%d results have no kept proof, such as %s: %s' % (len(held), held[0][0].get('recipe'), held[0][1]))
-    return out + [{**row, 'result': 'no-proof', 'was': row['result']} for row, _ in held if not row.get('red')]
+    apart = []
+    for row, _ in held:
+        if not row.get('red'):
+            wrong = row['result'] == 'passed' and row.get('proof') and proven.void(row)
+            apart.append({**row, 'result': 'no-proof', 'was': row['result'], **({'voided': wrong} if wrong else {})})
+    return out + apart
 
 
-def current(rows):
-    """These rows, as set_apart returns them, without the results of a check that has changed since: they say nothing about
-    today's check. A fault of put.gd that somebody confirmed is one whatever happens to the check. It stays, with `olderCheck`,
-    until a newer run of the same check proves the action, or until its entry is taken out of agreed.json because put.gd
-    isn't at fault after all. A result without a proof stays too, and counts for nothing."""
-    out, required = [], proven.required()
-    passes = [r for r in rows if r['result'] == 'passed']
+def oldest(now=None):
+    return ((now or dt.datetime.now(dt.timezone.utc)) - dt.timedelta(days=DAYS)).strftime(automated.TIME)
+
+
+def current(rows, facts=(), now=None):
+    """These rows, as set_apart returns them, as they count today. FACTS: the failures that nobody had explained when they were
+    published. A pass ends after DAYS. A failure on its build or a newer one outweighs it, whichever ran first: a fault of put.gd takes
+    its actions, and with one that nobody has explained the pass isn't counted and has `newerFailure`. A fault stays, however
+    old it is, until a pass on a newer build that nothing outweighs proves the action. `olderCheck` only says that the file of the
+    check has changed since."""
+    agreements, required = proven.agreed(), proven.required()
+    faults = [r for r in rows if proven.failed(r)]
+    confirmed = [proven.fact(r) for r in faults]
+    open_ = [f for f in (*facts, *(proven.fact(r) for r in rows if r.get('was') == 'failed')) if f not in confirmed and proven.unexplained(f, agreements)]
+
+    def against(row, failures):
+        return [f for f in failures if all(f.get(k) == row.get(k) for k in proven.SUBJECT) and automated.order(f['build']) >= automated.order(row['build'])]
+
+    def stands(row):
+        """The names of this pass that no fault takes."""
+        return set(proven.names_of(row, required)) - {n for f in against(row, faults) for n in proven.names_of(f, required)}
+    out, passes = [], [r for r in rows if r['result'] == 'passed' and not against(r, open_)]
     for row in rows:
-        if row['result'] == 'failed' and not row.get('red'):
-            again = {name for p in passes if p['at'] > row['at'] and all(p.get(f) == row.get(f) for f in ('recipe', 'desktop', 'package', 'scale'))
-                     for name in proven.names_of(p, required)}
-            row = only(row, lambda name: name not in again, required) if again else row
-            if row and automated.outdated(row):
-                row = {**row, 'olderCheck': True}
-        elif row['result'] != 'no-proof' and automated.outdated(row):
+        proof = row['result'] == 'passed' or row.get('red')
+        if proof and row['at'] < oldest(now):
             continue
-        if row:
-            out.append(row)
+        if proven.failed(row):
+            again = {name for p in passes if against(row, [p]) for name in stands(p)}      # on its own build none stands
+            row = only(row, lambda name: name not in again, required) if again else row
+        elif row['result'] == 'passed' and against(row, faults):
+            row = only(row, stands(row).__contains__, required)
+        if not row:
+            continue
+        if row['result'] in ('passed', 'failed') and not row.get('red'):
+            if automated.outdated(row):
+                row = {**row, 'olderCheck': True}
+            if later := [f for f in against(row, open_) if row['result'] == 'passed' or f['at'] > row['at']]:
+                row = {**row, 'newerFailure': {k: max(later, key=lambda f: f['at'])[k] for k in ('at', 'build')}}
+                if row['result'] == 'passed':
+                    row.update(result='no-proof', was='passed')
+        out.append(row)
     return out
 
 
@@ -218,7 +284,7 @@ def load(folder, model):
     except (OSError, ValueError):
         warn('the recorded results could not be fetched; the map shows only those in this repository')
         return [], None
-    rows, skipped, rerunning = [], [], 0
+    rows, facts, skipped, rerunning = [], [], [], 0
     for name in fetched['files']:
         try:
             data = (folder / name).read_bytes()
@@ -228,24 +294,20 @@ def load(folder, model):
             skipped.append(name)
             continue
         rerunning += json.loads(data).get('rerunning', 0)
+        facts += json.loads(data).get('unexplained', [])
         wrong = [automated.unknown(row, model, rules) for row in found]
         rows += [row for row, names in zip(found, wrong) if not names]
         if any(wrong):
             warn('%s: %d of %d results are left out: %s' % (
                 name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
-    rows = set_apart(rows)
-
-    def subject(row):
-        return tuple(row.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))
-    passed, rows = {subject(row) for row in rows if row['result'] == 'passed'}, current(rows)
-    rerunning += len(passed - {subject(row) for row in rows if row['result'] in ('passed', 'failed') and not row.get('red')})
+    rows = current(set_apart(rows), facts)
     return rows, {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped,
                   **({'rerunning': rerunning} if rerunning else {})}
 
 
 # ---------------------------------------------------------------- publishing
 
-def readme(found, day):
+def readme(found, day, unexplained=0):
     lines = ['# Results of automated runs for map.put.gd, ' + day, '',
              'Written by `tools/lab/surface_map/evidence_results.py` in put.gd-desktop. The map at',
              'https://map.put.gd/ reads the JSON files here; their format is described in `automated.py` beside it.', '',
@@ -255,6 +317,8 @@ def readme(found, day):
             mine = [r for r in rows if (r.get('desktop', 'none'), r['build']) == (desktop, build)]
             counts = [sum(r['result'] == state and not r.get('red') for r in mine) for state in automated.RESULTS]
             lines.append('| %s | %s | %s | %s | %d |' % (name, desktop, build, ' | '.join(map(str, counts)), sum(bool(r.get('red')) for r in mine)))
+    if unexplained:
+        lines += ['', 'Failures that nobody has explained yet, of which only the check, the place, the build and the time are here: %d' % unexplained]
     return '\n'.join(lines) + '\n'
 
 
@@ -268,14 +332,27 @@ def publish(files, dry_run=False, redraw=True, listed=False):
     with tempfile.TemporaryDirectory(prefix='putgd-map-results-') as folder:
         for name, data in contents.items():
             (Path(folder) / name).write_bytes(data)
-        out, held = proven.sift([row for rows in read_record(folder).values() for row in rows])
-        if not listed and (said := proven.hold(held)):
+        agreements, facts = proven.agreed(), []
+        rows = {name: [about_its_issue(row, agreements) for row in mine] for name, mine in read_record(folder).items()}
+        everything = [row for mine in rows.values() for row in mine]
+        if wrong := proven.left_out(everything, None, agreements):
+            raise automated.ResultError(wrong)
+        out, held = proven.sift(everything, None, agreements)
+        if unseen := not_in_this_code(out):
+            raise automated.ResultError('the page would not show %d of these passes, or not in full, because their check or action is not in this version of the code: %s' % (
+                len(unseen), '; '.join(unseen)))
+        if not listed and (said := proven.hold(held, None, dry_run)):
             print(said)
         for name in contents:
             document = json.loads(contents[name])
-            document['checks'] = [proven.public(row) for row in document['checks'] if row in out]
+            document['checks'] = [proven.public(row) for row in rows[name] if row in out]
+            unexplained = document.pop('unexplained', []) + [proven.fact(row) for row, _ in held if row in rows[name]
+                                                             and proven.failed(row) and proven.unexplained(row, agreements)]
+            if unexplained:
+                document['unexplained'] = unexplained
+                facts += unexplained
             contents[name] = (json.dumps(document, indent=1, ensure_ascii=False) + '\n').encode()
-            if document['checks']:
+            if document['checks'] or unexplained:
                 (Path(folder) / name).write_bytes(contents[name])
             else:
                 (Path(folder) / name).unlink()
@@ -284,13 +361,15 @@ def publish(files, dry_run=False, redraw=True, listed=False):
             print('Nothing is left to publish.')
             return 0
         found = check_record(folder)
-        day = max(row['at'] for rows in found.values() for row in rows)[:10]
+        day = max(row['at'] for rows in (*found.values(), facts) for row in rows)[:10]
         digest = hashlib.sha256(b''.join(hashlib.sha256(name.encode() + b'\0' + contents[name]).digest() for name in sorted(contents)))
-        (Path(folder) / 'README.md').write_text(readme(found, day), encoding='utf-8')
+        (Path(folder) / 'README.md').write_text(readme(found, day, len(facts)), encoding='utf-8')
         command = [sys.executable, str(ROOT / 'tools/maintenance/evidence.py'), 'publish', folder,
                    '--name', '%s-map-results-%s' % (day, digest.hexdigest()[:10])]
         if subprocess.run(command + ['--dry-run'] * dry_run).returncode:
             return 1
+        if not dry_run:
+            proven.published(out)
     if dry_run or not redraw:
         return 0
     command = ['gh', 'workflow', 'run', 'map-redraw.yml', '--repo', 'putgd/put.gd-desktop', '--ref', 'nightly']

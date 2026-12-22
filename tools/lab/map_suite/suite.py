@@ -53,7 +53,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
 from tools.lab.map_suite import guard, proof, results, source  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, utc  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, DRIVER, FAILED, PASSED, recipe_version, utc  # noqa: E402
 
 REPOSITORY = 'putgd/put.gd-desktop'
 HOME = Path.home().resolve()
@@ -341,10 +341,11 @@ def never_passes(recipe):
                and getattr(s.value.func, 'attr', '') == 'blocked' for s in body)
 
 
-def choose(patterns, desktop, missing_since=None):
+def choose(patterns, desktop, missing_since=None, package='appimage'):
     from tools.lab.surface_driver.run import discover, validate_recipes
     recipes = [r for r in discover(patterns) if 'local' in r.destinations and not never_passes(r)
-               and not r.name.startswith('outcomes.')]   # Tier 1's own flows: they run every night, in guests
+               and not r.name.startswith('outcomes.')   # Tier 1's own flows: they run every night, in guests
+               and getattr(r.function, 'made_for', lambda *_: True)(desktop, package)]
     validate_recipes(recipes)
     if missing_since is not None:
         newest = results.newest(COVERAGE, desktop)
@@ -686,9 +687,14 @@ class Run:
             current.unlink()
 
 
+def marked(name):
+    """Whether a run of this check here has shown that its picture is new. Then it must also refuse an older one."""
+    return any(p['name'] == proof.MARKER for path in (BASE / 'runs').glob('*/recipes/%s-proof.json' % name) for p in read(path)['shown'])
+
+
 def failures(recipe):
     """The runs in which it must fail: with the thing it checks broken, and with a picture from before the page changed."""
-    return [dict(recipe, red=True)] * recipe.get('breaks', True) + [dict(recipe, red=True, older=True)] * recipe.get('marker', False)
+    return [dict(recipe, red=True)] * recipe.get('breaks', True) + [dict(recipe, red=True, older=True)] * marked(recipe['name'])
 
 
 def finished(recipe, result, reason, **more):
@@ -771,7 +777,6 @@ def attempt(run, recipe, place, job):
     started, code = time.time(), {}
     try:
         code = {'code': recipe_version(name), 'source': source.now()}   # now, not when the result is written: the file may change meanwhile
-        code.update(proof.version(code['code'], name.partition('.')[2]))
         proof.forget(out)
         with place.session(run) as (where, environment):
             command = ['python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
@@ -781,7 +786,7 @@ def attempt(run, recipe, place, job):
                        '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
             with open(str(out) + '.log', 'ab') as log:
                 job.run(command + (['--red'] if red else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
-                        stderr=log, env={**environment, proof.OLDER: '1'} if older else environment)
+                        stderr=log, env={**environment, **DRIVER, **({proof.OLDER: '1'} if older else {})})
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
         result, reason = COULDNT_RUN, str(error)
@@ -872,8 +877,8 @@ def plan_run(args):
         name = asset_name(kind)
     package, commit = published(args.tag, name)
     recipes = [dict(name=r.name, interactions=r.interactions, checks=r.checks, timeout=r.timeout, breaks=bool(r.red),
-                    marker=proof.has_marker(recipe_version(r.name), r.name.partition('.')[2]))
-               for r in choose(args.recipes, args.desktop, args.missing_since)]
+                    **({'monitors': 2} if {'two-monitors', 'second-monitor'} & set(r.needs) else {}))
+               for r in choose(args.recipes, args.desktop, args.missing_since, kind)]
     if args.red:
         recipes = [failure for r in recipes for failure in failures(r)]
     if not recipes:
@@ -937,7 +942,7 @@ def main(argv=None):
     if bool(args.resume) == bool(args.tag and args.desktop):
         parser.error('give a TAG and --desktop, or --resume RUN')
     if args.list:
-        for recipe in choose(args.recipes, args.desktop, args.missing_since):
+        for recipe in choose(args.recipes, args.desktop, args.missing_since, args.package or 'appimage'):
             if args.red and not recipe.red:
                 continue
             print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'guest' if args.guest else 'physical')]), sep=': ')

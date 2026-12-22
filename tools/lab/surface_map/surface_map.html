@@ -209,12 +209,14 @@ function receiptLink(r){ const href = safeHref(r), text = esc(String(r).split('/
 const PKG = {appimage:'AppImage', arch:'Arch package', nix:'Nix'};
 function pkg(p){ return PKG[p] || p; }
 function lastTry(c){ return c.lastTry ? '<div class="late">' + mark('couldnt-run') + "The last try, " + esc(longDate(c.lastTry.at) + ' on ' + c.lastTry.build) + ", couldn't run: " + esc(c.lastTry.sentence) + '</div>' : ''; }
-function newerFailure(c){ return c.newerFailure ? '<div class="late">' + mark('no-proof') + 'A newer run failed, not looked into yet: ' + esc(c.newerFailure.build + ', ' + longDate(c.newerFailure.at)) + '</div>' : ''; }
+function newerFailure(c){ return c.newerFailure ? '<div class="late">' + mark('no-proof') + (c.newerFailure.at > c.at ? 'A newer' : 'Another') + ' run failed, being looked into: ' + esc(c.newerFailure.build + ', ' + longDate(c.newerFailure.at)) + '</div>' : ''; }
 function mark(result){ return result==='couldnt-run' ? '<span class="d cannot" style="cursor:default"></span> ' : swatch(F[result]); }
 // An automated run's result: always with its own build, date and kind of machine, never merged into the release's.
+// What stands instead of the result where a proven pass isn't counted now.
+function apartWord(c){ return c.result!=='no-proof' ? word(c.result) : c.voided ? 'not counted, the check was wrong: ' + c.voided : c.was==='passed' && c.newerFailure ? 'passed, not counted for now' : word(c.result); }
 function runLine(c, place){
- return mark(c.result) + (place ? esc(place) + ' ' : '') + '<b>' + esc(word(c.result)) + '</b>: ' + esc(c.sentence) + (c.issue ? ' ' + issueLink(c.issue) + (c.fixed ? ', fixed since' : '') + (c.olderCheck ? ', found with an older version of this check' : c.unrecorded ? ', the version of the check wasn\'t recorded' : '') : '') +
-  ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + '</small>' + lastTry(c) + newerFailure(c);
+ return mark(c.result) + (place ? esc(place) + ' ' : '') + '<b>' + esc(apartWord(c)) + '</b>: ' + esc(c.sentence) + (c.issue ? ' ' + issueLink(c.issue) + (c.fixed ? ', fixed since' : '') + (c.olderCheck ? ', found with an older version of this check' : c.unrecorded ? ', the version of the check wasn\'t recorded' : '') : '') +
+  ' <small>' + esc([c.package && !place ? pkg(c.package) : null, c.scale && !place ? c.scale + '%' : null, 'on ' + c.build, longDate(c.at), WHERE[c.placement]].filter(Boolean).join(', ')) + (c.olderCheck && c.result!=='failed' ? '. The check has changed since' : '') + '</small>' + lastTry(c) + newerFailure(c);
 }
 const checkById = {}; if(REL) REL.checks.forEach(c => checkById[c.id] = c);
 function checkLine(c){

@@ -12,10 +12,11 @@ With a delay, call ``mark.change()`` during the countdown: the picture must have
 "Screenshot first" keep ``frozen = mark.value`` from the moment the screen was frozen, change it again with
 ``mark.change(on_screen=False)`` while the selector shows the frozen picture, and use ``mark.check(picture, frozen)``.
 
-Two things to mind. ``change()`` waits until the screen shows the number, about half a second in a guest, and otherwise
+Three things to mind. ``change()`` waits until the screen shows the number, about half a second in a guest, and otherwise
 says that the lab is at fault: where the check is about what the screen shows, such as a selector that must stay live,
 use ``on_screen=False`` and compare the screen yourself. And test your own behaviour before ``check()``: a picture of the
-wrong place has no marker either, so the check would stop there and never try your test.
+wrong place has no marker either, so the check would stop there and never try your test. And a text reader
+takes the blocks for letters: look for words beside a ``window`` inside ``with marker.plain(ctx, page):``.
 
 The deliberate failure needs nothing in the check: suite.py runs every check that uses a marker once more with
 PUTGD_MAP_OLDER set. The page then changes again after the capture, so the check holds a picture that is older than the
@@ -252,6 +253,24 @@ def wall(ctx, scene, heads=(0, 1)):
 
 
 @contextmanager
+def plain(ctx, page):
+    """PAGE, a window() or None, is white meanwhile: a text reader takes its blocks for letters and misses the words beside them."""
+    def show(blocks):
+        proved = list(ctx.proved)       # as in Mark.change()
+        page.show(blocks)
+        ctx.proved = proved
+    blocks = page and list(page.shown)
+    if not blocks:
+        yield
+        return
+    show([])
+    try:
+        yield
+    finally:
+        show(blocks)
+
+
+@contextmanager
 def window(ctx, head=0, full=False, size=(400, 280)):
     """A page of its own on monitor HEAD: all of it (FULL), or a small window that stays on top of the others.
 
@@ -259,7 +278,7 @@ def window(ctx, head=0, full=False, size=(400, 280)):
     """
     scope = Scope(ctx)
     script, wanted, drawn = (scope.root + '/' + name for name in ('marker_window.py', 'marker.json', 'marker-drawn.json'))
-    serial = [0]
+    serial, shown = [0], []
 
     def show(blocks):
         serial[0] += 1
@@ -269,12 +288,13 @@ def window(ctx, head=0, full=False, size=(400, 280)):
             ctx.wait(lambda: ctx.shell('cat ' + drawn)['stdout'].strip() == str(serial[0]), 'the marker window drew', interval=.1)
         except RecipeFailed:
             ctx.blocked('the marker window did not draw')
+        shown[:] = blocks
     try:
         scope.initialize()
         scope.write(script, Path(marker_window.__file__).read_bytes())
         scope.launch(['python3', script, wanted, drawn, str(head), *(['full'] if full else map(str, size))], name='marker',
                      environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
-        yield Fixture(show=show, heads=(head,))
+        yield Fixture(show=show, heads=(head,), shown=shown)
     finally:
         errors = scope.close()
         if errors:
