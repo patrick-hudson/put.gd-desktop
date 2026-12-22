@@ -9,6 +9,7 @@
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QPainter>
+#include <QRegularExpression>
 #include <QJsonObject>
 #include <QTest>
 #include <ctime>
@@ -310,6 +311,9 @@ private slots:
   QTest::newRow("an international phone with counted groups is a phone")<<"Call +44 20 21 22 23 24"<<QStringList{"phone"}<<QStringList{"phone: +44 20 21 22 23 24"};
   QTest::newRow("a phone with its area code in parentheses is a phone")<<"Tel. (030) 123 234"<<QStringList{"phone"}<<QStringList{"phone: (030) 123 234"};
   QTest::newRow("a wrapped card after a row number")<<"18 4111 1111 | 1111 1111 xx | xxxxxxxxxxxx"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
+  QTest::newRow("status and size in a web server's log are no phone")<<"10.0.0.7 - - [21/Dec/2026:23:14:05 +0000] \"GET /login HTTP/1.1\" 200 39653 \"-\" | \"GET /a HTTP/2\" 304 1163765 | GET /b HTTP/1.0\u201d 404 12345678"<<QStringList{"phone"}<<QStringList{};
+  QTest::newRow("a phone after a request is a phone")<<"\"GET /call HTTP/1.1\" 202 555 0143"<<QStringList{"phone"}<<QStringList{"phone: 202 555 0143"};
+  QTest::newRow("a number like a status and a size elsewhere is a phone")<<"Call 200 3965312"<<QStringList{"phone"}<<QStringList{"phone: 200 3965312"};
   QTest::newRow("a file size in ls -l is no phone")<<"-rw-r--r-- 1 alice alice 12345678 Nov 22 12:00 big.iso"<<all<<QStringList{};
   QTest::newRow("a phone in a pane beside a free row is a phone")<<"Swap: 5953869 Telefon: +49 151 2083 0585"<<QStringList{"phone"}<<QStringList{"phone: 5953869","phone: +49 151 2083 0585"};
   // #2085: order IDs and SKUs with a letter prefix, CSV cells and spreadsheet amounts on real screens
@@ -1575,6 +1579,51 @@ private slots:
  void namesAndListsMatchTheirSpellings() {
   QFETCH(QString,page);QFETCH(QStringList,categories);QFETCH(quickRedact::Sources,sources);QFETCH(QStringList,expected);
   const auto candidates=words(page);
+  const auto result=quickRedact::find(candidates,categories,sources);
+  QCOMPARE(found(candidates,result),expected);QCOMPARE(result.skippedPatterns,QList<int>{});
+ }
+ // #2941: recognition splits a dotted name beside a dot. "~" in a page is such a gap, 2 px in a line 20 px high, as
+ // measured; a space is 8 px.
+ void aNameSplitAtADotIsFoundWhole_data() {
+  QTest::addColumn<QString>("page");QTest::addColumn<QStringList>("categories");QTest::addColumn<quickRedact::Sources>("sources");QTest::addColumn<QStringList>("expected");
+  const QStringList list{"list"},name{"name"};
+  const auto host=patterns({R"(\bnode\d+\.corp\.invalid\b)"}),dotted=patterns({R"((?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b)"});
+  QTest::newRow("after a dot")<<"Copy from node17.corp.~invalid tonight"<<list<<host<<QStringList{"list: node17.corp. invalid"};
+  QTest::newRow("before a dot")<<"Copy from node17~.corp.invalid tonight"<<list<<host<<QStringList{"list: node17 .corp.invalid"};
+  QTest::newRow("at both dots")<<"Copy from node17.~corp~.invalid tonight"<<list<<host<<QStringList{"list: node17. corp .invalid"};
+  QTest::newRow("two names on a line")<<"node17.corp.~invalid and node18~.corp.invalid"<<list<<host<<QStringList{"list: node17.corp. invalid","list: node18 .corp.invalid"};
+  QTest::newRow("inside an address")<<"ssh admin@node17.corp.~invalid:22"<<list<<host<<QStringList{"list: admin@node17.corp. invalid:22"};
+  QTest::newRow("a digit follows")<<"see build7.~2fa.example here"<<list<<patterns({R"(build7\.2fa\.example)"})<<QStringList{"list: build7. 2fa.example"};
+  QTest::newRow("the part before the gap matches too")<<"to node17.corp.~invalid now"<<list<<patterns({R"(node17\S*)"})<<QStringList{"list: node17.corp. invalid"};
+  QTest::newRow("a pattern written for the gap")<<"to node17.corp.~invalid now"<<list<<patterns({R"(corp\. invalid)"})<<QStringList{"list: node17.corp. invalid"};
+  QTest::newRow("a real space stays")<<"Copy from node17.corp. invalid tonight"<<list<<host<<QStringList{};
+  QTest::newRow("a sentence ends")<<"All Done.~Next page"<<list<<dotted<<QStringList{};
+  QTest::newRow("a sentence ends in a name")<<"open node17.corp.~Then wait"<<list<<dotted<<QStringList{"list: node17.corp."};
+  QTest::newRow("a sentence ends before a small letter")<<"ok.~thanks, it runs.~then we wait"<<list<<dotted<<QStringList{};
+  QTest::newRow("a sentence ends before a short name")<<"install it.~put.gd starts"<<list<<dotted<<QStringList{"list: put.gd"};
+  QTest::newRow("a sentence ends in a name before one letter")<<"we use put.gd.~a new tool"<<list<<dotted<<QStringList{"list: put.gd."};
+  QTest::newRow("a longer name after the gap")<<"Copy from build.~lab.example.org tonight"<<list<<dotted<<QStringList{"list: build. lab.example.org"};
+  QTest::newRow("an abbreviation")<<"use e.g.~printers or a~.deb file"<<list<<dotted<<QStringList{"list: e.g."};
+  QTest::newRow("any dotted name, dotted before the gap")<<"Copy from node17.corp.~invalid tonight"<<list<<dotted<<QStringList{"list: node17.corp. invalid"};
+  QTest::newRow("any dotted name, dotted after the gap")<<"Copy from files~.wayne.example tonight"<<list<<dotted<<QStringList{"list: files .wayne.example"};
+  QTest::newRow("two labels the pattern holds")<<"ping printer.~lan and nas~.local now"<<list<<patterns({R"(\bprinter\.[a-z]+)",R"([a-z]+\.local\b)"})<<QStringList{"list: printer. lan","list: nas .local"};
+  QTest::newRow("a row of dots")<<"wait ..~now"<<list<<dotted<<QStringList{};
+  QTest::newRow("another line")<<"see node17.corp. | invalid"<<list<<host<<QStringList{};
+  QTest::newRow("a name beside a gap is one match")<<"node18.corp.invalid node19.~corp.example"<<list<<patterns({R"(node\d+\.corp\.\w+)"})<<QStringList{"list: node18.corp.invalid","list: node19. corp.example"};
+  QTest::newRow("a list word after a dot")<<"Copy from node17.corp.~invalid tonight"<<list<<terms({"node17.corp.invalid"})<<QStringList{"list: node17.corp. invalid"};
+  QTest::newRow("a list word before a dot")<<"Copy from node17~.corp.invalid tonight"<<list<<terms({"node17.corp.invalid"})<<QStringList{"list: node17 .corp.invalid"};
+  QTest::newRow("a login after a dot")<<"owner jane.~doe here"<<name<<account("jane.doe",{})<<QStringList{"name: jane. doe"};
+  QTest::newRow("a login before a dot")<<"owner jane~.doe here"<<name<<account("jane.doe",{})<<QStringList{"name: jane .doe"};
+  QTest::newRow("a prompt with a split host")<<"mriveraPnode17.corp.~invalid:~$ ls"<<name<<account("mrivera",{})<<QStringList{"name: mriveraPnode17.corp."};
+ }
+ void aNameSplitAtADotIsFoundWhole() {
+  QFETCH(QString,page);QFETCH(QStringList,categories);QFETCH(quickRedact::Sources,sources);QFETCH(QStringList,expected);
+  // A "~" between a dot and a letter, on either side; the one of a prompt (":~$") is text.
+  QList<RecognizedWord> candidates;static const QRegularExpression gap(QStringLiteral("(?<=\\.)~(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])~(?=\\.)"));
+  for(const auto& word:words(page)){
+   auto left=word.rect.left();
+   for(const auto& piece:word.text.split(gap)){candidates.append({piece,QRect(left,word.rect.top(),int(piece.size())*8,20),90,word.line});left+=int(piece.size())*8+2;}
+  }
   const auto result=quickRedact::find(candidates,categories,sources);
   QCOMPARE(found(candidates,result),expected);QCOMPARE(result.skippedPatterns,QList<int>{});
  }

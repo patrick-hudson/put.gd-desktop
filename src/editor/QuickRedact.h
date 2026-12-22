@@ -64,6 +64,10 @@ struct Result {
 //    \s (or \n) matches across a wrapped line; a literal space does not. A
 //    pair's hit counts only where it crosses the line break: one inside a line
 //    is found in that line, once. Nothing spans three lines.
+//  - each line in which recognition split a dotted name beside a dot
+//    ("node17.corp. invalid", #2941), with such gaps closed. A hit counts only
+//    where it crosses a closed gap, and only where the text beside the gap is
+//    dotted or the pattern holds a word beside it, not at a sentence's end.
 // Each subject is searched once, from its start, as global matching does; a
 // hit marks every word it touches, and an empty hit marks nothing.
 struct PatternHit {int subject=0;qsizetype start=0,length=0;bool operator==(const PatternHit&) const=default;};
