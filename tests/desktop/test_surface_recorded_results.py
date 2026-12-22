@@ -2,12 +2,15 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
-from tools.lab.surface_map import evidence_results, redraw, surface_map
+from tests.desktop.test_surface_release_checks import draw_catalog
+from tools.lab.surface_map import automated, evidence_results, redraw, surface_map
+from tools.lab.surface_map.towers import build as towers
 
 ROOT = Path(__file__).resolve().parents[2]
 MODEL = surface_map.load_model()
@@ -78,6 +81,41 @@ def test_without_the_evidence_repository_the_map_is_drawn_from_this_one(tmp_path
     alone, without = build(tmp_path / 'a'), build(tmp_path / 'b', '--results', str(tmp_path / 'fetched'))
     assert {**alone, 'generated': None} == {**without, 'generated': None}
     assert 'could not be fetched' in ''.join(capsys.readouterr())
+
+
+
+@pytest.mark.parametrize('broken', ['a wrong total', 'a bad picture', 'a missing file', 'private text', 'its code'])
+def test_when_the_front_page_cannot_be_drawn_the_detailed_map_takes_its_place(broken, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv('GITHUB_ACTIONS', 'true')
+    record = json.loads(max((surface_map.HERE / 'coverage').glob('*-v[0-9]*.json')).read_text(encoding='utf-8'))
+    catalog = tmp_path / 'catalog'
+    draw_catalog(catalog)
+
+    def drawn(output):
+        path = tmp_path / 'record.json'
+        path.write_text(json.dumps(record), encoding='utf-8')
+        assert surface_map.main(['build', '--catalog', str(catalog), '--coverage', str(path), '--output', str(output), '--index']) == 0
+        front, detailed = ((output / name).read_text(encoding='utf-8') for name in ('index.html', 'details.html'))
+        assert detailed.startswith('<!DOCTYPE html>') and '<title>put.gd surface map</title>' in detailed
+        return front == detailed, capsys.readouterr().out
+    fell_back, said = drawn(tmp_path / 'good')
+    assert not fell_back and '::warning' not in said
+    if broken == 'a wrong total':
+        record['release']['counts']['passed'] += 1
+    elif broken == 'a bad picture':
+        next(iter(sorted(catalog.glob('*.png')))).write_bytes(b'not a picture')
+    elif broken == 'private text':
+        record['checks'][0]['on_desktop'] = 'Mint on m74'
+    else:
+        copy = tmp_path / 'towers'
+        shutil.copytree(towers.HERE, copy)
+        monkeypatch.setattr(towers, 'HERE', copy)
+        if broken == 'a missing file':
+            (copy / 'page.js').unlink()
+        else:
+            monkeypatch.delattr(towers, 'page')
+    fell_back, said = drawn(tmp_path / 'bad')
+    assert fell_back and said.count('::warning') == 1 and 'the detailed map takes its place' in said
 
 
 @pytest.mark.parametrize('change', [
@@ -176,3 +214,37 @@ def test_the_daily_redraw_draws_only_when_the_page_lacks_a_record():
         raise KeyError('source')
     wanted, why = redraw.new_results(None, unreadable)
     assert not wanted and why.startswith('::warning')
+
+
+def test_only_our_own_whole_names_may_hold_the_word_credential():
+    named = [(name, iid) for iid, names in automated.recipes()[0].items() for name in names if 'credential' in name + iid]
+    assert {name for name, _ in named} == {'destinations.' + n for n in (
+        'add_credentials', 'cli_credentials_refused', 'credential_fields', 'credential_mode', 'store_credentials', 'unlock_credentials')}
+    for name, iid in named:
+        assert evidence_results.parse(results({**ROW, 'recipe': name, 'interactions': [iid]}).encode())
+    name, iid = named[0]
+    refused = [{'sentence': 'It read %s.' % name}, {'sentence': name}, {'sentence': 'It shows the credential.'}, {'key': name}, {'key': iid},
+               {'recipe': iid}, {'interactions': [name]}, {'recipe': 'destinations.lost_credentials'}, {'interactions': ['destinations.lost-credentials']},
+               {'recipe': name + '.x'}, {'recipe': 'x' + name}, {'interactions': [iid + ' ']}, {'interactions': [iid, iid + '2']},
+               {'recipe': name.upper()}]
+    for change in refused:
+        with pytest.raises(automated.ResultError, match='private text'):
+            evidence_results.parse(results({**ROW, **change}).encode())
+    with pytest.raises(automated.ResultError, match='private text'):
+        evidence_results.parse(results(campaign='credential run').encode())
+
+
+def test_every_other_private_text_is_still_refused_in_our_own_names(monkeypatch):
+    for text in ('on.k72', 'at.192.0.2.7', 'x@y.z'):
+        names = {'key': set(), 'recipe': {text}, 'interactions': {text}}
+        monkeypatch.setattr(automated, 'public_names', lambda: names)
+        assert automated.private_text({**ROW, 'recipe': text}) and automated.private_text({**ROW, 'interactions': [text]})
+
+
+@pytest.mark.parametrize('private', ['on k72', '/home/someone/x', '192.0.2.7', 'credential'])
+def test_a_field_of_the_wrong_type_hides_nothing(private):
+    for field in ('interactions', 'key', 'recipe'):
+        for value in (private, {'x': private}, {private: 1}, [private], [[private]], [{'x': private}], [None, 1, private]):
+            assert automated.private_text({**ROW, field: value}), (field, value)
+        for value in (None, 7, [], {}, [None, 1]):
+            assert not automated.private_text({**ROW, field: value})

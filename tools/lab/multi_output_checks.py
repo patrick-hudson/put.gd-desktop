@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the two-monitor and Hyprland checks in a disposable guest, on the builder that has its image.
+"""Run the two-monitor, Hyprland, keyring and shortener checks in a disposable guest, on the builder that has its image.
 
   hold NAME --profile gnome-wayland --golden IMAGE.qcow2 --known-hosts FILE --desktop ubuntu-gnome-wayland
             --package deb --artifact FILE.deb [--heads 2 --layout 1280x800+0+0,1024x768+1280+0]
@@ -30,6 +30,7 @@ from tools.lab import lab, nightly_desktop_guest  # noqa: E402
 from tools.lab.map_suite import api, guard, results  # noqa: E402
 from tools.lab.surface_driver.api import REGISTRY  # noqa: E402
 
+GUEST_PASSWORD = 'putgd-lab'  # the disposable guests' published login
 TWO = '1280x800+0+0,1024x768+1280+0'
 CODES = {' ': 'spc', '-': 'minus', '=': 'equal', '/': 'slash', '.': 'dot', ';': 'semicolon', "'": 'apostrophe', '\\': 'backslash', '\n': 'ret'}
 SHIFTED = {'_': 'minus', '+': 'equal', '>': 'dot', '<': 'comma', '"': 'apostrophe', '~': 'grave_accent', '|': 'backslash', ':': 'semicolon',
@@ -72,9 +73,30 @@ def type_key(run, public, terminal, done):
         done.wait(25)
 
 
+# What a user types on a guest whose sudo asks for the password: put.gd and the tools the checks read the screen with.
+DEB_INSTALL = r'''printf '%s\n' PASSWORD | sudo -S -p '' -v
+tools='TOOLS python3-gi-cairo'
+plan=$(LC_ALL=C sudo -n apt-get -s install --no-install-recommends "$HOME/putgd.deb" $tools) || exit 1
+if printf '%s\n' "$plan" | grep -E '^Inst (mutter|gnome-shell|cinnamon|muffin|kwin|plasma|xorg|mesa|pipewire|xdg-desktop-portal)'; then exit 3; fi
+sudo -n install -d -m 0755 /etc/putgd && sudo -n install -m 0644 /dev/null /etc/putgd/version-count-off
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$HOME/putgd.deb" $tools
+'''
+
+
 def install(run, args, out):
     if args.package == 'rpm':
-        nightly_desktop_guest.install_rpm(run, args.artifact, out)
+        nightly_desktop_guest.install_rpm(run, args.artifact, out, password=GUEST_PASSWORD if args.sudo_password else '')
+        return
+    if args.package == 'deb' and args.sudo_password:
+        (run / 'package.json').unlink(missing_ok=True)
+        lab.put(run, str(args.artifact), 'putgd.deb')
+        done = lab.command(lab.ssh_args(run) + ['sh', '-s'], check=False, timeout=900,
+                           input=DEB_INSTALL.replace('PASSWORD', GUEST_PASSWORD).replace('TOOLS', nightly_desktop_guest.DEB_TOOLS))
+        (out / 'install.log').write_text(done.stdout + '\n' + done.stderr)
+        if done.returncode:
+            raise RuntimeError('apt did not install the package; install.log has its words')
+        lab.write_json(run / 'package.json', dict(sha256=lab.hash_file(args.artifact), filename=args.artifact.name, format='deb',
+                                                  installedBinarySha256=lab.verify_installed_binaries(run, args.artifact)))
         return
     with (out / 'install.log').open('w') as log:
         subprocess.run([sys.executable, 'tools/lab/lab.py', 'install', '--run', str(run), '--appimage' if args.package == 'appimage' else '--deb',
@@ -84,7 +106,7 @@ def install(run, args, out):
 def prepare(run, args, out):
     row = {'desktop': args.desktop, 'package': args.package, 'profile': args.profile}
     if args.package == 'deb':
-        row['probePackageManager'] = 'deb'
+        row['probePackageManager'] = 'installed' if args.sudo_password else 'deb'
     nightly_desktop_guest.hold_package_updates(run, out)
     install(run, args, out)
     nightly_desktop_guest.prepare(run, row, out)
@@ -95,7 +117,7 @@ def prepare(run, args, out):
 
 
 def hold(args, run, out):
-    with guard.job('monitors-' + args.name, 25, 6.5, args.hours * 3600, out, 6, guest=True) as job:
+    with guard.job('monitors-' + args.name, 25, args.memory_mib / 1024 + .5, args.hours * 3600, out, 6, guest=True) as job:
         job.track(run.parent)
         lab.write_json(out / 'guest.json', {k: getattr(args, k) for k in ('desktop', 'profile', 'package')})
         key = out / 'boot'
@@ -110,7 +132,8 @@ def hold(args, run, out):
             with (out / 'launch.log').open('w') as log:
                 launched = job.run([str(part) for part in (sys.executable, 'tools/lab/lab.py', 'launch', '--profile', args.profile, '--golden', args.golden, '--run', run,
                                     '--bootstrap-key', key, '--known-hosts', out / 'known_hosts', '--ssh-port', args.ssh_port,
-                                    '--vnc-display', args.vnc_display, '--heads', args.heads, '--layout', args.layout, '--timeout', 300)],
+                                    '--vnc-display', args.vnc_display, '--heads', args.heads, '--layout', args.layout, '--memory-mib', args.memory_mib,
+                                    '--timeout', 300)],
                                    cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT, timeout=600)
         finally:
             done.set()
@@ -152,15 +175,17 @@ def check(args, run, out):
 
 
 def collect(args, runs):
-    """The newest green and red run of each recipe of the module, one folder in the map suite's own form for each guest."""
-    importlib.import_module('tools.lab.surface_driver.recipes.' + args.recipes)
+    """The newest green and red run of each recipe of the modules, one folder in the map suite's own form for each guest."""
+    modules = args.recipes.split()
+    for module in modules:
+        importlib.import_module('tools.lab.surface_driver.recipes.' + module)
     known, issues, folders = {recipe.name: recipe for recipe in REGISTRY}, dict(pair.split('=') for pair in args.issue), []
     for out in runs:
         guest, found = json.loads((out / 'guest.json').read_text()), {}
         for receipt in sorted(out.glob('*/receipt.json')):
             row = next(iter(json.loads(receipt.read_text())['interactions']), {})
             name, red = row.get('recipe', ''), receipt.parent.name.endswith('-red')
-            if name.partition('.')[0] != args.recipes or name not in known:
+            if name.partition('.')[0] not in modules or name not in known:
                 continue
             result, reason = results.verdict(receipt.parent, name, args.build)
             if result == api.PASSED and known[name].function.__doc__:   # what a pass means, not its last assertion
@@ -200,9 +225,11 @@ def main():
         keep.add_argument('--' + name, type=Path, required=True)
     keep.add_argument('--package', choices=('deb', 'rpm', 'appimage'), required=True)
     keep.add_argument('--terminal', choices=('ctrl-alt-t', 'super-return', 'run'), default='ctrl-alt-t', help='how a terminal opens there')
+    keep.add_argument('--sudo-password', action='store_true', help="the guest's sudo asks for the lab login's password")
     keep.add_argument('--ssh-port', type=int, default=22601)
     keep.add_argument('--vnc-display', type=int, default=41)
     keep.add_argument('--hours', type=float, default=5)
+    keep.add_argument('--memory-mib', type=int, default=4096)
     keep.add_argument('--heads', type=int, default=2)
     keep.add_argument('--layout', default=TWO)
     run = commands.add_parser('run')
@@ -213,7 +240,7 @@ def main():
     run.add_argument('--build', required=True)
     file = commands.add_parser('results')
     file.add_argument('names')
-    file.add_argument('--recipes', required=True, choices=('monitors', 'hyprland'))
+    file.add_argument('--recipes', required=True, help="the recipe modules, as in 'monitors keyring'")
     file.add_argument('--issue', action='append', default=[], help='RECIPE=NUMBER of the app issue that a failure is')
     file.add_argument('--output', type=Path, required=True)
     for name in ('tag', 'build'):
