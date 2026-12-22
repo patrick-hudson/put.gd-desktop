@@ -1,0 +1,179 @@
+"""One disposable virtual machine for many recipes: what `suite.py run ... --guest` runs them in.
+
+It is guest.py's machine, from the image that ~/work/map-suite/guests.json names, prepared the way the nightly
+desktop check prepares its own, and retired at the end, also after a crash.
+"""
+import contextlib
+import datetime as dt
+import functools
+import os
+import shlex
+import subprocess
+import sys
+import time
+import types
+import uuid
+
+from tools.lab import lab, nightly_desktop_guest, nightly_desktops as nightly
+from tools.lab.map_suite import guard, guest, suite
+from tools.lab.map_suite.api import CouldntRun
+
+ROOT = suite.ROOT
+NEEDS = dict(need_disk_gib=12, need_ram_gib=guest.RAM_GIB, max_output_gib=4, guest=True)
+SETUP, MOST = 2400, 5 * 3600           # seconds: preparing a guest, and the longest that one is kept
+# Two code readers that are not put.gd's, and two more languages for Tesseract: the text checks compare with them.
+READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-cpp-tools tesseract-ocr-deu tesseract-ocr-fra',
+           'dnf': 'dnf --color=never install -y zbar zxing-cpp-tools tesseract-langpack-deu tesseract-langpack-fra'}
+TROUBLE = (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError, ValueError)
+
+
+def asset(desktop, package=None):
+    """(kind, release file) of the package to run in a guest of this desktop: its own kind when none is named."""
+    fitting = guest.ASSETS.get(desktop, {})
+    kind = package or next(iter(fitting), None)
+    if kind not in fitting:
+        raise CouldntRun('no virtual machine of this desktop runs that package')
+    return kind, fitting[kind]
+
+
+def monitor(run, command):
+    with lab.QMP(run / 'qmp.sock', timeout=240) as qmp:
+        said = qmp.execute('human-monitor-command', {'command-line': command})
+    if said.strip():
+        raise CouldntRun('the virtual machine refused a command: ' + said.strip().splitlines()[0])
+
+
+class Machine:
+    """The guest that a run's recipes share. A recipe that did not pass may have left something behind, so the next
+    one starts from the state right after the setup; a guest that no longer answers is replaced by a new one."""
+    lost = None
+
+    def __init__(self, run, package):
+        self.plan, self.owner, self.package = run.plan, run, package
+        self.held = self.run_folder = self.profiles = self.guest = None
+        self.clean = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+    def close(self):
+        if self.held:
+            self.held = None
+            with contextlib.suppress(CouldntRun):   # why the guard ended it is in the recipe's result already
+                self.stack.close()
+
+    def open(self, wanted):
+        """Start and prepare a guest that can stay for the recipes that are left, or as long as is allowed."""
+        now = dt.datetime.now(dt.timezone.utc)
+        needed = SETUP + sum(r['timeout'] + suite.SETUP_SECONDS for r in self.owner.left())
+        limit = min(MOST, needed, (guard.next_nightly(now) - now).total_seconds() - 60)
+        if limit < SETUP + wanted:
+            raise CouldntRun('too little time is left before the nightly desktop check')
+        row = guest.rows().get(self.plan['desktop'])
+        if not row:
+            raise CouldntRun('this machine has no image of that desktop')
+        out = self.owner.folder / 'guests' / uuid.uuid4().hex[:4]
+        out.mkdir(parents=True, mode=0o700)
+        self.run_folder = ROOT / 'work/lab-runs' / ('m' + uuid.uuid4().hex[:7])
+        self.stack = contextlib.ExitStack()
+        try:
+            self.held = suite.enter_job(self.stack, self.owner, {'timeout': limit - suite.SETUP_SECONDS}, self, **NEEDS)
+            print('starting a virtual machine', flush=True)
+            guest.launch(row, self.run_folder, out, self.held)
+            self.prepare(row, out)
+            monitor(self.run_folder, 'savevm ready')
+        except TROUBLE as error:
+            # Its own words are only for the log: they may name addresses and folders.
+            print('the virtual machine could not be prepared: %s' % error, file=sys.stderr, flush=True)
+            why = self.held and self.held.reason
+            self.close()
+            raise CouldntRun(why or 'the virtual machine could not be prepared (%s)' % type(error).__name__) from error
+        except BaseException:
+            self.close()
+            raise
+        self.profile, self.clean = row['profile'], True
+        print('the virtual machine is ready', flush=True)
+
+    def prepare(self, row, out):
+        """What the nightly desktop check does to its guests, and put.gd's MCP helper."""
+        run, kind = self.run_folder, self.plan['package']
+        if kind == 'rpm':
+            nightly_desktop_guest.install_rpm(run, self.package, out)
+        else:
+            with (out / 'install.log').open('wb') as log:
+                if self.held.run([sys.executable, ROOT / 'tools/lab/lab.py', 'install', '--run', run, '--' + kind, self.package],
+                                 stdout=log, stderr=log, cwd=ROOT, timeout=1200).returncode:
+                    raise CouldntRun('put.gd could not be installed in the virtual machine')
+        self.profiles = nightly_desktop_guest.prepare(run, dict(row, package=kind), out)
+        self.guest = guest.Guest(run, dict(row, package=kind), self.plan['tag'], out, self.held)
+        # Without them those checks say so themselves.
+        self.guest.ssh('sudo -n ' + READERS.get(self.guest.package_manager, 'true'), timeout=600, check=False)
+        self.guest.root('modprobe uinput; chmod 666 /dev/uinput')   # some checks have a mouse and a keyboard of their own
+        folder = lab.ssh(run, 'mkdir -p "$HOME/putgd-lab/mcp"; cd "$HOME/putgd-lab/mcp"; pwd').strip()
+        version = int(lab.ssh(run, 'python3 -c "import sys; print(\'%d%d\' % sys.version_info[:2])"'))
+        for source in (suite.mcp_libraries(version), ROOT / 'tools/mcp'):
+            with subprocess.Popen(['tar', '-C', str(source), '--exclude=.venv', '-cf', '-', '.'], stdout=subprocess.PIPE) as archive:
+                subprocess.run([*map(str, lab.ssh_args(run)), 'tar -xf - -C ' + shlex.quote(folder)], stdin=archive.stdout,
+                               check=True, timeout=120)
+        python = '#!/bin/sh\nPYTHONPATH=%s exec python3 ' % shlex.quote(folder)
+        for name, words in {'python': '', 'helper': '-c "from share_mcp.server import main; main()" '}.items():
+            lab.ssh(run, "cat > {0} <<'MAP_END'\n{1}\nMAP_END\nchmod 755 {0}\n".format(
+                shlex.quote('%s/map-%s' % (folder, name)), python + words + '"$@"'))
+        nightly.save(self.profiles / (self.plan['desktop'] + '.d') / 'zz-map.json',
+                     dict(mcp_python=folder + '/map-python', mcp_helper=folder + '/map-helper'))
+
+    def answers(self):
+        try:
+            lab.verify_owned_guest(self.run_folder)
+            lab.guest_session(self.run_folder, 'true', timeout=30)
+            return True
+        except TROUBLE:
+            return False
+
+    def go_back(self):
+        """To the state right after the setup."""
+        try:
+            # The connection that the driver's logins shared ends here for the guest, but this side would wait on it.
+            if (self.run_folder / 'ssh.sock').exists():
+                subprocess.run([*map(str, lab.ssh_args(self.run_folder)), '-O', 'exit', '-S', str(self.run_folder / 'ssh.sock')],
+                               capture_output=True, timeout=20)
+            monitor(self.run_folder, 'loadvm ready')
+            self.guest.root('date -s @%d' % time.time(), timeout=60)
+            self.clean = self.answers()
+        except (CouldntRun, *TROUBLE):
+            self.clean = False
+
+    @contextlib.contextmanager
+    def job(self, recipe):
+        limit = recipe['timeout'] + suite.SETUP_SECONDS
+        if self.held and (self.held.reason or self.held.remaining() < limit + 60):
+            self.close()
+        if self.held and not self.clean:
+            self.go_back()
+            if not self.clean:
+                print('the virtual machine no longer answers', flush=True)
+                self.close()
+        if not self.held:
+            self.open(limit)
+        self.clean = False
+        yield types.SimpleNamespace(run=functools.partial(self.drive, limit))
+
+    def drive(self, limit, command, **popen):
+        try:
+            return self.held.run(command, timeout=limit, **popen)
+        except subprocess.TimeoutExpired:
+            raise CouldntRun('the time limit of %d s passed' % limit) from None
+
+    @contextlib.contextmanager
+    def session(self, _run):
+        """What the driver must know to work in this guest, and its environment."""
+        yield (['--placement', 'guest', '--guest', self.profile, '--run', str(self.run_folder), '--profiles', str(self.profiles),
+                '--session-root', '/dev/shm/m' + uuid.uuid4().hex[:8]],
+               dict(os.environ, PUTGD_LAB_SSH_SHARE='1', PUTGD_PROBE_PRELOAD='1'))
+
+    def passed(self):
+        self.clean = True
+

@@ -537,7 +537,10 @@ def state(run):
 
 def ssh_args(run, bootstrap=False):
     info = state(run)
-    return ['ssh', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+    # Opt-in: a login takes a third of a second, and the map's checks make hundreds; let them share one.
+    share = (['-o', 'ControlMaster=auto', '-o', 'ControlPersist=60', '-o', 'ControlPath=' + str(Path(run) / 'ssh.sock')]
+             if os.environ.get('PUTGD_LAB_SSH_SHARE') and not bootstrap else [])
+    return ['ssh', *share, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
             '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=5',
             '-o', 'UserKnownHostsFile=' + info['known_hosts'],
             '-i', info['bootstrap_key'] if bootstrap else str(Path(run) / 'identity'),
@@ -1181,6 +1184,10 @@ def guest_outputs(run, backend):
 
 def parse_wlr_randr(document):
     outputs = []
+    # The compositor lists its outputs in any order; QEMU's head N is the connector Virtual-N+1.
+    numbers = [re.fullmatch(r'Virtual-(\d+)', item['name']) for item in document]
+    if all(numbers):
+        document = [item for _, item in sorted(zip(numbers, document), key=lambda pair: int(pair[0][1]))]
     for index, item in enumerate(document):
         modes = item.get('modes', [])
         current = next((mode for mode in modes if mode.get('current')), None)
