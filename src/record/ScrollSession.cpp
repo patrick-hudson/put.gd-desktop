@@ -988,18 +988,16 @@ void ScrollSession::autoTick() {
     if (now - stepSentAt_ < int64_t(responseWaitMs()) * patience_) return;
     // A page that redraws once per step has shown the step only in a frame
     // left out as the visit's (#2820). The pointer is off the page now: one
-    // look at the screen before the step counts as still.
+    // look at the screen before the step counts as still. Done, Cancel or the
+    // mouse may have come meanwhile, so the loop goes round first.
     if (leftOutAt_ >= 0 && now <= blindUntil_) return;
     if (const int64_t leftOutAt = std::exchange(leftOutAt_, -1); leftOutAt >= 0) {
         if (auto fresh = source_.freshFrame(2000)) feed(*fresh);
-        if (!auto_ || sizeChanged_ || capped_) return;
-        if (stepFirstMoveAt_ >= 0) {
-            // It moved in the frame left out, not now: the wait is no answer time.
-            stepFirstMoveAt_ = lastMoveAt_ = std::max(leftOutAt, stepSentAt_);
-            return;
-        }
+        // It moved in the frame left out, not now: the wait is no answer time.
+        if (stepFirstMoveAt_ >= 0) stepFirstMoveAt_ = lastMoveAt_ = std::max(leftOutAt, stepSentAt_);
+        return;
     }
-    stillStep(clock_.nowMs());
+    stillStep(now);
 }
 
 void ScrollSession::startRecover() {
