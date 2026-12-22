@@ -869,7 +869,7 @@ class DriverContext(Context):
 async def main():
     async with helper_session(HELPER,['--cli','putgd-cli','--socket',SOCKET,'--timeout','60']) as session:
         reply=await session.call_tool(TOOL,ARGS)
-        print(json.dumps(reply.structured_content if reply.structured_content is not None else {'content':[v.model_dump(mode='json') for v in reply.content],'isError':reply.is_error}))
+        print(json.dumps(reply.structuredContent if reply.structuredContent is not None else {'content':[v.model_dump(mode='json') for v in reply.content],'isError':reply.isError}))
 asyncio.run(main())
 '''
         code = 'HELPER='+repr(helper)+'\nSOCKET='+repr(self.target.socket)+'\nTOOL='+repr(tool)+'\nARGS='+repr(arguments or {})+'\n'+code
