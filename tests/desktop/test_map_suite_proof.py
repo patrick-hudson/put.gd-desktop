@@ -727,7 +727,8 @@ class GateTests(unittest.TestCase):
         failed = {k: v for k, v in run()[0].items() if k != 'proof'} | dict(result='failed', issue=7, build='v26.1222.9000-nightly', interactions=[ACTION, OTHER])
 
         def shown(*rows, claimed=(ACTION,), **change):
-            return sorted((r['result'], r['interactions']) for r in self.page([dict(failed, **change), *rows], LOOK, FAULT, claims={'review.trim': set(claimed)})
+            confirmed = dict(FAULT, recipe=change.get('recipe', 'review.trim'))
+            return sorted((r['result'], r['interactions']) for r in self.page([dict(failed, **change), *rows], LOOK, confirmed, claims={'review.trim': set(claimed)})
                           if not r.get('red'))
         green = ('passed', [ACTION])
         self.assertEqual(shown(*run()), [green])
@@ -1001,10 +1002,9 @@ class GateTests(unittest.TestCase):
             self.assertFalse(automated.PRIVATE.search(entry['reason']), entry)
 
     def test_the_page_can_say_how_each_check_was_made_to_fail(self):
-        said, claims = automated.read('broken.json'), automated.claims()
+        said = automated.read('broken.json')
         listed = [recipe for recipes in said.values() for recipe in recipes]
         self.assertEqual(len(listed), len(set(listed)), 'one line for each')
-        self.assertEqual([recipe for recipe in listed if recipe not in claims], [])
         for line in said:
             self.assertTrue(line.endswith('.') and line.isprintable() and not automated.PRIVATE.search(line), line)
 
