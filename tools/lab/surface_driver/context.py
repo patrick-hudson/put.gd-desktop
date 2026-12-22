@@ -159,7 +159,9 @@ class DriverContext(Context):
                 self._prove(what)
                 return value
             if time.monotonic() >= deadline:
-                raise RecipeFailed('timeout: '+what)
+                error = RecipeFailed('timeout: '+what)
+                error.expected = True
+                raise error
             time.sleep(min(interval,max(0,deadline-time.monotonic())))
 
     def _single_guest_display(self):

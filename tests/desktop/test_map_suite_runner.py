@@ -17,7 +17,7 @@ from tools.lab.map_suite import results, suite  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED  # noqa: E402
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
-from tools.lab.surface_driver.run import failure_cause  # noqa: E402
+from tools.lab.surface_driver.run import failure_cause, result_sentence  # noqa: E402
 
 COMMIT = 'b1a45d2eb0b22da9b4b5c2067f5098c54309cdd2'
 
@@ -306,6 +306,16 @@ class Driver(unittest.TestCase):
             context.expect(False, 'the window closes', issue=2844)
         self.assertEqual((failure_cause(caught.exception), caught.exception.issue), ('outcome', 2844))
         self.assertEqual(context.proved, ['the window opens'])
+        self.assertEqual(result_sentence(str(caught.exception), caught.exception), 'Expected: the window closes')
+
+    def test_a_failure_that_says_what_went_wrong_keeps_its_words(self):
+        context = self.context(False, None)
+        context._deadline, context._check_time = float('inf'), lambda: None
+        with self.assertRaises(RecipeFailed) as caught:
+            context.wait(lambda: False, 'the file is saved', timeout=0)
+        self.assertEqual(result_sentence(str(caught.exception), caught.exception), 'Expected: the file is saved')
+        self.assertEqual(result_sentence('the picture is empty', RecipeFailed('the picture is empty')), 'the picture is empty')
+        self.assertIsNone(result_sentence(None, None))
 
     def test_a_local_command_can_be_told_to_stop(self):
         """The driver blocks SIGTERM in critical steps; the app it starts must not inherit that."""
