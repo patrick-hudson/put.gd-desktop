@@ -421,6 +421,61 @@ def _hold_still(ctx):
     ctx.shell("sleep .3")
 
 
+def _in_turn(ctx):
+    """Red: every press is left out once, and what is missing then is noted. It is made after that, so that the next one gets its turn."""
+    ctx._missed = []
+
+
+def _without(ctx, seen, what="the press"):
+    """In a red run SEEN must fail here, where WHAT is left out."""
+    missed = getattr(ctx, "_missed", None)
+    if missed is None:
+        return
+    wait = ctx.wait
+    ctx.wait = lambda predicate, about, timeout=10.0, interval=0.2: wait(predicate, about, min(timeout, 3), interval)
+    try:
+        seen()
+    except RecipeFailed as error:
+        if not getattr(error, "expected", False):
+            raise
+        missed.append(str(error).removeprefix("timeout: "))
+    else:
+        raise RecipeBlocked("the check says yes without %s, after %d that were missed%s" % (what, len(missed), ", the last one: " + missed[-1] if missed else ""))
+    finally:
+        ctx.wait = wait
+
+
+def _each(ctx, act, seen):
+    """ACT, and then SEEN holds. A red run looks without ACT first."""
+    ctx.break_here()
+    _without(ctx, seen)
+    act()
+    return seen()
+
+
+def _broken(ctx, breaks, seen):
+    """SEEN holds for what was made. A red run lets BREAKS spoil that first, and nothing after this may need it."""
+    ctx.break_here()
+    if getattr(ctx, "_missed", None) is None:
+        return seen()
+    breaks(ctx)
+    try:
+        seen()
+    except RecipeFailed as error:
+        if not getattr(error, "expected", False):
+            raise
+        ctx._missed.append(str(error).removeprefix("timeout: "))
+    else:
+        raise RecipeBlocked("the check says yes to what was broken")
+
+
+def _tell(ctx):
+    """The end of such a recipe: a red run fails here, with all it missed."""
+    missed = getattr(ctx, "_missed", None)
+    if missed:
+        ctx.expect(False, "%d left out or broken in turn, each one missed: %s" % (len(missed), "; ".join(missed)))
+
+
 def _spoiled(ctx):
     """Red run: the saved picture is another one, as if put.gd had captured something else."""
     seen.spoil(ctx, *ctx._captured)
@@ -452,12 +507,7 @@ def _history_count(ctx):
 
 def _region_key(part, prefixes, changes):
     """PART of the arrow keys' work: each arrow with each of PREFIXES changes the selection by 1 or 10 px, and the picture is that part."""
-    def key_takes_nothing(ctx):
-        """Red run: the last key is taken back, as if it had done nothing."""
-        prefix, key = ctx._last
-        ctx.keys(prefix + {"Right": "Left", "Down": "Up", "Left": "Right", "Up": "Down"}[key])
-
-    @recipe("region.key-" + part, needs=NEEDS, red=key_takes_nothing)
+    @recipe("region.key-" + part, needs=NEEDS, timeout=240, red=_in_turn)
     def region_key(ctx):
         with _local(ctx):
             _hold_still(ctx)
@@ -465,22 +515,23 @@ def _region_key(part, prefixes, changes):
             done = False
             try:
                 _frame(ctx, "before", reference="46-region-entire-display")
-                ctx.keys("Right")   # the first arrow makes a selection in the middle
                 rect = _half(_screen(ctx))
-                _expect_rect(ctx, rect)
+                # The first arrow makes a selection in the middle.
+                _each(ctx, lambda: ctx.keys("Right"), lambda: _expect_rect(ctx, rect))
                 _frame(ctx, "centred", reference=REGION)
                 # Ends away from where it started, so the picture shows what the keys did.
                 for prefix, step in zip(prefixes, (1, 10)):
-                    for key, by in (*changes.items(), *list(changes.items())[:2]):
-                        ctx.keys(prefix + key)
-                        ctx._last = prefix, key
-                        ctx.break_here()
+                    for number, (key, by) in enumerate((*changes.items(), *list(changes.items())[:2])):
                         rect = [r + c * step for r, c in zip(rect, by)]
+                        if not number:
+                            _without(ctx, lambda: _expect_rect(ctx, rect))
+                        ctx.keys(prefix + key)
                         _expect_rect(ctx, rect)
                 _frame(ctx, "after", reference=REGION)
                 ctx.keys("Return")
                 done = True
                 _picture_is(ctx, oid, rect)
+                _tell(ctx)
             finally:
                 if not done:
                     _cancel_region(ctx, oid)
@@ -525,32 +576,33 @@ def _capture(ctx, gesture):
     oid = _open_region(ctx, accessible=False)
     try:
         _frame(ctx, "before-" + gesture, reference="46-region-entire-display")
-        rect = _screen(ctx)
-        if gesture == "drag":
-            rect = _half(rect)
-            x, y, w, h = map(int, rect)
-            ctx.drag((x, y), (x + w, y + h))
-        elif gesture == "selection":
+        rect = _screen(ctx) if gesture == "Return" else _half(_screen(ctx))
+        x, y, w, h = map(int, rect)
+        if gesture == "selection":
             for key in ("Right", "Ctrl+Down"):
                 ctx.keys(key)
-            rect = _half(rect)
             rect[1] += 10
-            ctx.keys("Return")
+        _without(ctx, lambda: _picture_is(ctx, oid, rect))
+        if gesture == "drag":
+            ctx.drag((x, y), (x + w, y + h))
         else:
             ctx.keys("Return")
         _picture_is(ctx, oid, rect)
         _frame(ctx, "after-" + gesture)
+        return oid, rect
     finally:
         if _op(ctx, oid)["state"] in ("accepted", "acquiring"):
             _call(ctx, "operation.cancel", {"id": oid})
 
 
-@recipe("region.key-enter", needs=NEEDS, red=_spoiled)
+@recipe("region.key-enter", needs=NEEDS, timeout=240, red=_in_turn)
 def region_enter(ctx):
     """Return takes the selection; with nothing selected it takes the whole display."""
     with _local(ctx):
+        ctx.break_here()
         _capture(ctx, "Return")
         _capture(ctx, "selection")
+        _tell(ctx)
 
 
 @recipe("region.to-local", needs=NEEDS, red=_spoiled)
@@ -564,18 +616,22 @@ def region_to_local(ctx):
                    "History has one new picture that was only saved here")
 
 
-@recipe("region.drag", needs=NEEDS, red=_spoiled)
+@recipe("region.drag", needs=NEEDS, timeout=240, red=_in_turn)
 def region_capture(ctx):
+    """A drag captures exactly its area; a click cancels and saves nothing."""
     with _local(ctx):
-        _capture(ctx, "drag")
+        ctx.break_here()
+        taken = _capture(ctx, "drag")
+        _broken(ctx, _spoiled, lambda: _picture_is(ctx, *taken))
         # A click (zero-size drag) must cancel rather than capture a pixel.
         oid = _open_region(ctx, accessible=False)
         x, y, _, _ = map(int, _half(_screen(ctx)))
         _frame(ctx, "before-tiny", reference="46-region-entire-display")
-        ctx.click_at(x, y)
-        ctx.wait(lambda: _op(ctx, oid)["state"] in ("cancelled", "failed"), "zero-size region cancelled")
+        _each(ctx, lambda: ctx.click_at(x, y),
+              lambda: ctx.wait(lambda: _op(ctx, oid)["state"] in ("cancelled", "failed"), "zero-size region cancelled"))
         ctx.expect(not _op(ctx, oid)["items"], "zero-size region creates no image")
         _frame(ctx, "after-tiny")
+        _tell(ctx)
 
 
 def _drawn_over(ctx):
@@ -607,56 +663,57 @@ def region_editor(ctx):
             _call(ctx, "editor.cancel", {"id": oid})
 
 
-def _uploads_instead(ctx):
-    """Red run: the action's output changes behind the recipe's back."""
-    current = _call(ctx, "settings.get")
-    _call(ctx, "settings.patch", {"expectedRevision": current["metadata"]["acceptedRevision"],
-                                 "patch": {"actions": {"region": {"destination": "upload"}}}})
-
-
-@recipe("region.outcome-line", needs=NEEDS, destinations=("local",), red=_uploads_instead)
+@recipe("region.outcome-line", needs=NEEDS, timeout=240, destinations=("local",), red=_in_turn)
 def region_outcome(ctx):
     """The selector tells a screen reader what a release will do: save here, upload and where to, or open the editor.
     It is not drawn: since #629 the screen shows only the short hint."""
     with _local(ctx):
         service = ctx.fixture("loopback-s3")
-        for number, (route, says) in enumerate((
-                ("local", "Saves locally"), ("upload", "Uploads right away to Synthetic loopback S3"), ("edit", "Opens the image editor"))):
+        ctx.break_here()
+
+        def read(edit, says, label=None):
+            oid = _open_region(ctx, edit=edit)
+            try:
+                ctx.expect(says in _description(ctx), "the selector says: " + says)
+                if label:
+                    _frame(ctx, label, reference="46-region-entire-display")
+            finally:
+                _cancel_region(ctx, oid)
+
+        # Saving here is how it starts, so uploading goes first: each text is a new one.
+        for route, says in (("upload", "Uploads right away to Synthetic loopback S3"), ("local", "Saves locally"), ("edit", "Opens the image editor")):
+            _without(ctx, lambda: read(False, says), "the change to " + route)
             if route != "edit":
                 current = _call(ctx, "settings.get")
                 _call(ctx, "settings.patch", {"expectedRevision": current["metadata"]["acceptedRevision"],
                                              "patch": {"actions": {"region": {"destination": route, "profileId": service["profile_id"]}}}})
-            if not number:
-                ctx.break_here()
-            oid = _open_region(ctx, edit=route == "edit")
-            try:
-                ctx.expect(says in _description(ctx), "the selector says: " + says)
-                _frame(ctx, route, reference="46-region-entire-display")
-            finally:
-                _cancel_region(ctx, oid)
+            read(route == "edit", says, route)
+        _tell(ctx)
 
 
-def _hint_cut_short(ctx):
-    """Red run: the selector goes away with its hint as soon as it is there, as it did without animations (#2861)."""
-    _call(ctx, "operation.cancel", {"id": ctx._selecting})
-
-
-@recipe("region.hint-pill", needs=NEEDS, red=_hint_cut_short)
+@recipe("region.hint-pill", needs=NEEDS, timeout=240, red=_in_turn)
 def region_hint(ctx):
     """The hint is there at first and gone two seconds later; a selection shows its size beside it."""
     from PIL import ImageChops
     from tools.lab.surface_driver.recipes.tray import _ocr
     with _local(ctx):
         _hold_still(ctx)
-        without, looks = seen.screen(ctx), []
+        without = seen.screen(ctx)
         # Nothing moves under the bar, so what is new there is the hint.
         new = lambda image: ImageChops.difference(without, image).crop((0, 32, image.width, image.height)).getbbox()
+
+        def faded(look):
+            ctx.expect(new(look) is None, "the hint has faded")
+
+        def cut_short(oid):
+            """Red: the selector goes away with its hint as soon as it is there, as it did without animations (#2861)."""
+            _call(ctx, "operation.cancel", {"id": oid})
+            hint_shows(oid)
 
         def hint_shows(oid):
             """Looked at from the first moment on: by the time a slow desktop has named the selector, the hint has gone."""
             ctx._selecting = oid
-            ctx.break_here()
-            began = time.monotonic()
+            looks, began = [], time.monotonic()
             while time.monotonic() - began < 3:
                 looks.append((time.monotonic() - began, seen.screen(ctx)))
             hint = [look for look in looks if (box := new(look[1])) and box[2] - box[0] > 100 and box[3] - box[1] < 100]
@@ -670,29 +727,35 @@ def region_hint(ctx):
             words = " ".join(line["text"] for line in _ocr(ctx, hint[0][1].crop((box[0] - 8, 0, box[2] + 8, box[3] + 40))))
             ctx.note("the hint says: " + words)
             ctx.expect("Drag to select" in words and "Esc to cancel" in words, "the hint says what to do")
+            # Red: as if the hint stayed.
+            _without(ctx, lambda: faded(hint[-1][1]), "fading")
         ctx._selecting = None
         try:
+            ctx.break_here()
+            _without(ctx, lambda: _open_region(ctx, at_once=cut_short), "the hint")
             _open_region(ctx, at_once=hint_shows)
             later = seen.screen(ctx)
             _frame(ctx, "faded", reference="46-region-entire-display")
-            ctx.expect(new(later) is None, "the hint has faded")
+            faded(later)
             x, y, w, h = map(int, _half(_screen(ctx)))
             for number, (key, size) in enumerate((("Right", (w, h)), ("Ctrl+Shift+Left", (w - 10, h))), 1):
-                ctx.keys(key)
-                ctx.shell("sleep .3")
-                look = seen.screen(ctx)
-                # What is new above or below the selection; small text needs to be enlarged to be read.
-                read = ""
-                for top in (y - 60, y + h + 4):
-                    strip = (x, top, x + w, top + 56)
-                    label = look.crop(strip)
-                    if box := ImageChops.difference(without.crop(strip), label).getbbox():
-                        label = label.crop((box[0] + 4, box[1] + 3, box[2] - 4, box[3] - 3))
-                        read += " ".join(line["text"] for line in _ocr(ctx, label.resize((label.width * 2, label.height * 2)), 6))
-                ctx.note("beside the selection: " + read)
-                ctx.expect(re.search(r"\b%d\W*[x×X]?\W*%d\b" % size, read), "the size beside the selection is its size: %d × %d" % size)
+                def sized():
+                    ctx.shell("sleep .3")
+                    look = seen.screen(ctx)
+                    # What is new above or below the selection; small text needs to be enlarged to be read.
+                    read = ""
+                    for top in (y - 60, y + h + 4):
+                        strip = (x, top, x + w, top + 56)
+                        label = look.crop(strip)
+                        if box := ImageChops.difference(without.crop(strip), label).getbbox():
+                            label = label.crop((box[0] + 4, box[1] + 3, box[2] - 4, box[3] - 3))
+                            read += " ".join(line["text"] for line in _ocr(ctx, label.resize((label.width * 2, label.height * 2)), 6))
+                    ctx.note("beside the selection: " + read)
+                    ctx.expect(re.search(r"\b%d\W*[x×X]?\W*%d\b" % size, read), "the size beside the selection is its size: %d × %d" % size)
+                _each(ctx, lambda: ctx.keys(key), sized)
                 _frame(ctx, "size-" + str(number), reference=REGION)
             _cancel_region(ctx, ctx._selecting)
+            _tell(ctx)
         finally:
             if ctx._selecting and _op(ctx, ctx._selecting)["state"] == "acquiring":
                 _call(ctx, "operation.cancel", {"id": ctx._selecting})
@@ -834,13 +897,19 @@ def _heads(ctx, recording):
         ctx.review("Completed output proves Tab/Shift+Tab monitor choice. Selected-rectangle transfer/clamping and both covers still require live readback/full two-head visual review (#664/#942).")
 
 
+def _copied_over(ctx):
+    """Red run: another program takes the clipboard."""
+    from tools.lab.surface_driver.recipes.editor import _copy_something_else
+    _copy_something_else(ctx)
+
+
 def _link_dead(ctx):
     """Red run: the picture is gone from the S3 server, so the link opens nothing."""
     from tools.lab.surface_driver.recipes import agents
     agents._object_gone(ctx)
 
 
-@recipe("region.to-upload", needs=NEEDS, destinations=("local",), red=_link_dead)
+@recipe("region.to-upload", needs=NEEDS, timeout=240, destinations=("local",), red=_in_turn)
 def region_upload(ctx):
     """Releasing the mouse uploads that part of the screen at once: a banner says so and its link is on the clipboard."""
     from tools.lab.surface_driver.recipes import agents, tray
@@ -857,9 +926,11 @@ def region_upload(ctx):
         try:
             _frame(ctx, "before-upload", reference="46-region-entire-display")
             x, y, w, h = map(int, _half(_screen(ctx)))
-            ctx.drag((x, y), (x + w, y + h))
-            result = ctx.wait(lambda: (o if (o := _op(ctx, oid))["state"] in ("completed", "failed", "partial") else None),
-                              "synthetic region upload completed", timeout=40)
+            ended = lambda: ctx.wait(lambda: (o if (o := _op(ctx, oid))["state"] in ("completed", "failed", "partial") else None),
+                                     "synthetic region upload completed", timeout=40)
+            ctx.break_here()
+            _without(ctx, lambda: tray._notice(ctx, "Upload complete"), "the drag")
+            result = _each(ctx, lambda: ctx.drag((x, y), (x + w, y + h)), ended)
             ctx.expect(result["state"] == "completed" and bool(result["items"]), "capture upload completes")
             ctx.expect(all(item["uploadStatus"] == "uploaded" for item in result["items"]), "every captured item was uploaded")
             _env(ctx)["command"]("quit")   # Hyprland draws no banner over a full-screen window
@@ -867,10 +938,7 @@ def region_upload(ctx):
             _frame(ctx, "after-upload")
             row = next(r for r in _call(ctx, "history.list", {"limit": 5})["records"] if r.get("operationId") == oid)
             ctx._agents = {"link": _call(ctx, "history.detail", {"id": row["id"]})["link"]}
-            ctx.expect((ctx.clipboard_text() or "").strip() == ctx._agents["link"], "the clipboard has the link")
-            ctx.break_here()
-            served = agents._fetch(ctx, ctx._agents["link"])
-            ctx.expect(served["status"] == 200, "the link works")
+            _broken(ctx, _copied_over, lambda: ctx.expect((ctx.clipboard_text() or "").strip() == ctx._agents["link"], "the clipboard has the link"))
             path = _env(ctx)["output_dir"] + "/served.png"
             ctx.shell("python3 -c " + shlex.quote("import sys,urllib.request;open(sys.argv[2],'wb').write(urllib.request.urlopen(sys.argv[1],timeout=10).read())")
                       + " " + shlex.quote(ctx._agents["link"]) + " " + shlex.quote(path))
@@ -878,6 +946,8 @@ def region_upload(ctx):
             seen.keep(ctx, picture, "served")
             ctx.expect(picture.size == (w, h), "the picture has the size of the drag")
             seen.shows(ctx, picture, shown, (x, y), "the link serves that part of the screen")
+            _broken(ctx, _link_dead, lambda: ctx.expect(agents._fetch(ctx, ctx._agents["link"])["status"] == 200, "the link works"))
+            _tell(ctx)
         finally:
             if _op(ctx, oid)["state"] in ("accepted", "acquiring"):
                 _call(ctx, "operation.cancel", {"id": oid})
