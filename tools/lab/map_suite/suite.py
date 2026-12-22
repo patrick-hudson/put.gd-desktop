@@ -195,10 +195,18 @@ def programs(tag, asset, package):
             shims[name] = shims[name].replace('#!/bin/sh\n', '#!/bin/sh\nunset %s\n' % ' '.join(lent), 1)
         shims['python3'] = '#!/bin/bash\n%sexec -a python3 /usr/bin/python3 "$@"\n' % ''.join(
             'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items())
-    if not shutil.which('gnome-keyring-daemon'):   # the synthetic destinations' own Secret Service
+    if not shutil.which('gnome-keyring-daemon') and shutil.which('dnf'):   # the synthetic destinations' own Secret Service
         root = shlex.quote(str(borrowed('keyring', ['gnome-keyring', 'gcr3-base'])))
         shims['gnome-keyring-daemon'] = ('#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib64 exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
                                          % (root, root))
+    if shutil.which('kbuildsycoca6'):
+        # KWin gives screen capture to programs named in the session's own service cache. AppRun writes that
+        # entry into the run's private folder and calls this before the app starts: copy it to where KWin looks
+        # and rebuild the real cache with the session's settings. sweep() removes the copies.
+        shims['kbuildsycoca6'] = ('#!/bin/sh\nfor entry in "${XDG_DATA_HOME:-/nowhere}"/applications/putgd-*.desktop; do\n'
+                                  '  [ -f "$entry" ] && cp -- "$entry" "$HOME/.local/share/applications/"\ndone\n'
+                                  'exec env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH XDG_RUNTIME_DIR="/run/user/$(id -u)" \\\n'
+                                  '  systemd-run --user --wait --collect --quiet /usr/bin/kbuildsycoca6 --noincremental\n')
     for name, body in shims.items():
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)
