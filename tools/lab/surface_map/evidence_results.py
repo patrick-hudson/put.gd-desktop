@@ -169,6 +169,11 @@ def load(folder, model):
         if any(wrong):
             warn('%s: %d of %d results are left out: %s' % (
                 name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
+    def subject(row):
+        return tuple(row.get(k) for k in ('key', 'recipe', 'desktop', 'package', 'scale'))
+    real = [row for row in rows if not row.get('red') and row['result'] != 'couldnt-run']
+    old, rows = {subject(row) for row in real if automated.outdated(row)}, [row for row in rows if not automated.outdated(row)]
+    rerunning += len(old - {subject(row) for row in real if not automated.outdated(row)})
     return rows, {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped,
                   **({'rerunning': rerunning} if rerunning else {})}
 

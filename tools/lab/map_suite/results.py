@@ -84,13 +84,14 @@ def rows(folder):
     plan = json.loads((folder / 'run.json').read_text())
     kept = folder / 'results.json'
     for done in json.loads(kept.read_text())['results'] if kept.exists() else []:
-        if plan['red'] and done['result'] != FAILED:
+        red = plan['red'] or done.get('red')
+        if red and done['result'] != FAILED:
             continue   # it proves nothing
         row = dict(interactions=done['interactions'], recipe=done['recipe'],
                    # The check on the update servers has neither.
                    **{k: plan[k] for k in ('desktop', 'package') if k in plan}, placement=plan['mode'], result=done['result'], build=plan['tag'],
                    commit=plan['commit'], at=done['at'], sentence=done['reason'])
-        if plan['red']:
+        if red:
             row['red'] = True
         if plan.get('scale', 100) != 100:
             row['scale'] = plan['scale']

@@ -142,6 +142,21 @@ def test_the_page_gets_the_sum_of_the_results_that_are_being_run_again(number, s
     assert '"rerunning":%d,' % (shown or 0) in (tmp_path / 'map/index.html').read_text(encoding='utf-8')
 
 
+def test_a_changed_check_takes_its_results_off_and_they_count_as_being_run_again(tmp_path):
+    folder = tmp_path / 'fetched'
+    folder.mkdir()
+    now = automated.version(ROOT / 'tools/lab/surface_driver/recipes/editor.py')
+    old, gone = now[:-3] + 'abc', now.replace('editor.py', 'no_such_file.py')
+    rows = [dict(ROW, recipe='editor.a', code=now), dict(ROW, recipe='editor.a', code=old, at='2026-12-20T20:00:00Z'),   # it ran again already
+            dict(ROW, recipe='editor.b', code=old), dict(ROW, recipe='editor.b', code=old, at='2026-12-20T20:00:00Z'),
+            dict(ROW, recipe='editor.b', code=old, result='failed', red=True), dict(ROW, recipe='editor.c', code=old, result='couldnt-run'),
+            dict(ROW, recipe='editor.d', code=gone, result='failed'), dict(ROW, recipe='editor.e')]
+    (folder / 'a.json').write_text(results(*rows, rerunning=3), encoding='utf-8')
+    (folder / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json']}), encoding='utf-8')
+    shown, source = evidence_results.load(folder, MODEL)
+    assert [r['recipe'] for r in shown] == ['editor.a', 'editor.e'] and source['rerunning'] == 3 + 2
+
+
 @pytest.mark.parametrize('number', [-1, True, '41', 1.5, None, evidence_results.MAX_ROWS + 1])
 def test_what_is_being_run_again_must_be_a_number(number):
     with pytest.raises(evidence_results.automated.ResultError):

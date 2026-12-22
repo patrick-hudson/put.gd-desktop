@@ -47,6 +47,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(HERE.parents[2]))
+from tools.lab.map_suite.api import version  # noqa: E402
 from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE  # noqa: E402
 
 RESULTS = ('passed', 'failed', 'couldnt-run')
@@ -251,6 +252,20 @@ def how(entry, names, ran, red):
         return entry.get('state') if entry.get('state') in ('script', 'lab', 'manual') else 'recipe', \
             entry.get('why') or 'A recipe is written, but it has not given a result yet.'
     return entry.get('state', 'recipe'), entry.get('why')
+
+
+@functools.cache
+def now(path):
+    """The version of this file in this checkout, or None."""
+    try:
+        return version(HERE.parents[2] / path)
+    except OSError:
+        return None
+
+
+def outdated(row):
+    """Whether the check that gave this row has changed since, or is gone: its result says nothing about today's check."""
+    return 'code' in row and row['code'] != now(row['code'].partition('@')[0])
 
 
 def seen_to_fail(rows):
