@@ -22,6 +22,58 @@ from tools.lab.surface_driver.run import failure_cause  # noqa: E402
 COMMIT = 'b1a45d2eb0b22da9b4b5c2067f5098c54309cdd2'
 
 
+class Waiting(unittest.TestCase):
+    """Several sessions share a desktop, so a run may wait for it, but only for as long as it was told."""
+
+    def enter(self, wait, *replies):
+        lock, clock = suite.Lock('aurora-amd', 'map-x', 'test', wait), [0.0]
+        replies = iter(replies)
+        with mock.patch.object(lock, 'ask', side_effect=lambda *_, **__: next(replies)), \
+                mock.patch.object(lock, 'renew'), mock.patch.dict(suite.os.environ), \
+                mock.patch.object(suite.time, 'monotonic', side_effect=lambda: clock[0]), \
+                mock.patch.object(suite.time, 'sleep', side_effect=lambda s: clock.__setitem__(0, clock[0] + s)):
+            lock.__enter__()
+        return clock[0]
+
+    def test_it_waits_only_for_a_held_lock_and_only_so_long(self):
+        held, free = {'ok': False, 'message': 'aurora-amd is already locked by x'}, {'ok': True}
+        self.assertEqual(self.enter(60, held, held, free), 40)
+        for wait, replies in ((0, [held]), (30, [held] * 3), (60, [{'ok': False, 'message': 'the desktop is not clean'}])):
+            with self.assertRaises(CouldntRun):
+                self.enter(wait, *replies)
+
+
+    def test_a_release_excuses_only_processes_of_another_guarded_job(self):
+        lock, asked = suite.Lock('aurora-amd', 'map-x', 'test'), []
+        def ask(_action, verified_clean, not_mine):
+            asked.append(not_mine)
+            return {'ok': False, 'message': 'x', 'check': {'left': [
+                {'kind': 'process', 'id': '7'}, {'kind': 'process', 'id': '8'}, {'kind': 'file', 'id': '9'}]}}
+        with mock.patch.object(lock, 'ask', side_effect=ask), mock.patch.object(suite.time, 'sleep'), \
+                mock.patch.object(suite.guard, 'records', return_value=[{'id': 'theirs', 'owner': [1, 1]},
+                                                                        {'id': 'mine', 'owner': [suite.os.getpid(), 1]}]), \
+                mock.patch.object(suite.guard, 'job_processes', side_effect=lambda i: {'theirs': [(7, 1), (9, 1)],
+                                                                                       'mine': [(8, 1)]}[i]), \
+                mock.patch('sys.stderr'):
+            lock.release()
+        self.assertEqual((asked[0], asked[-1]), ([], ['7']))
+
+    def test_a_recipe_waits_out_the_load_but_no_other_limit(self):
+        job, clock = contextlib.nullcontext('job'), [0.0]
+        run, lock = types.SimpleNamespace(folder='x'), types.SimpleNamespace(lost=None)
+        def start(*outcomes):
+            with mock.patch.object(suite.guard, 'job', side_effect=list(outcomes)), \
+                    mock.patch.object(suite.time, 'monotonic', side_effect=lambda: clock[0]), \
+                    mock.patch.object(suite.time, 'sleep', side_effect=lambda s: clock.__setitem__(0, clock[0] + s)), \
+                    contextlib.ExitStack() as stack:
+                return suite.enter_job(stack, run, {'timeout': 60}, lock)
+        busy, full = CouldntRun('the load is 4.2 on 4 CPUs'), CouldntRun('too little memory: 5 GiB free')
+        self.assertEqual(start(busy, full, job), 'job')
+        for refusals in ([CouldntRun('too little disk: 31 GiB free')], [busy] * 200):
+            with self.assertRaises(CouldntRun):
+                start(*refusals)
+
+
 class Verdict(unittest.TestCase):
     """`failed` says the app is wrong, so only an outcome the recipe saw may say it."""
 
@@ -52,6 +104,12 @@ class Verdict(unittest.TestCase):
         self.assertEqual(self.judge(frames=[])[0], COULDNT_RUN)
         (self.out / 'receipt.json').unlink()
         self.assertEqual(results.verdict(self.out, 'a.one', COMMIT)[0], COULDNT_RUN)
+
+    def test_a_failure_keeps_the_number_of_its_open_issue(self):
+        self.judge('failed', cause='outcome', issue=2844)
+        self.assertEqual(results.known_issue(self.out, 'a.one'), 2844)
+        self.judge('passed', issue=2844)
+        self.assertIsNone(results.known_issue(self.out, 'a.one'))
 
     def test_the_drivers_own_faults_are_not_outcomes(self):
         fixture = RecipeFailed('the server never started')
@@ -102,12 +160,12 @@ class Batch(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name).resolve()
         recipes = [dict(name=name, interactions=[], checks=[], timeout=1) for name in ('a.one', 'a.two', 'a.three', 'a.four')]
-        plan = dict(tag='v1', commit=COMMIT, desktop='aurora-kde-wayland', mode='physical', host='aurora', package='appimage',
+        plan = dict(tag='v1', commit=COMMIT, desktop='aurora-kde-wayland', mode='physical', host='aurora-amd', package='appimage',
                     asset='x', red=False, parked=False, recipes=recipes)
         with mock.patch.object(suite, 'BASE', self.base):
             self.run_ = suite.Run.create(plan)
 
-    def execute(self, answers, parked=(), run=None):
+    def execute(self, answers, parked=(), guarded=False):
         """Run the batch with these recipe results; returns (exit code, recipes started)."""
         started = []
 
@@ -128,9 +186,10 @@ class Batch(unittest.TestCase):
             for name, value in dict(attempt=attempt, Lock=Desktop, published=lambda *_: (None, COMMIT), programs=lambda *_: (None, {}),
                                     tidy_desktop=lambda *_: None, parked=lambda name, *_: name in parked).items():
                 stack.enter_context(mock.patch.object(suite, name, value))
-            stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext()))
+            if not guarded:
+                stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext(mock.Mock())))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
-            return suite.execute(run or suite.Run(self.run_.folder)), started
+            return suite.execute(suite.Run(self.run_.folder)), started
 
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')
@@ -152,10 +211,9 @@ class Batch(unittest.TestCase):
         self.assertEqual(self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))[1], ['a.two', 'a.three', 'a.four'])
 
     def test_a_machine_without_room_is_no_result(self):
-        with mock.patch.object(suite.guard, 'job', side_effect=CouldntRun('too little disk')) as job:
-            code, started = self.execute({}) if job is None else (None, None)
-        self.assertIsNone(code)
-        self.assertEqual(suite.Run(self.run_.folder).results, [])
+        with mock.patch.object(suite.guard, 'job', side_effect=CouldntRun('too little disk')):
+            code, started = self.execute({}, guarded=True)
+        self.assertEqual((code, started, suite.Run(self.run_.folder).results), (75, [], []))
 
 
 class Package(unittest.TestCase):
@@ -177,8 +235,8 @@ class Sweep(unittest.TestCase):
             mine, other = base / 's/1234', base / 'keep'
             for folder in (mine, other):
                 folder.mkdir(parents=True)
-            with mock.patch.multiple(suite, BASE=base, clear_clipboard=lambda: None, app_entries=set, path_units=set):
-                before = {'entries': [], 'units': []}
+            with mock.patch.multiple(suite, BASE=base, clear_clipboard=lambda: None, path_units=set):
+                before = {'units': []}
                 with self.assertRaises(CouldntRun):
                     suite.sweep(other, before)
                 (base / 's/link').symlink_to(other)
@@ -189,12 +247,40 @@ class Sweep(unittest.TestCase):
             self.assertFalse(mine.exists())
 
 
+class DesktopEntries(unittest.TestCase):
+    def test_a_machines_own_entry_is_neither_replaced_nor_removed(self):
+        with tempfile.TemporaryDirectory() as home:
+            home = Path(home).resolve()
+            sessions, applications = home / 'work/map-suite/s', home / '.local/share/applications'
+            private, tools = sessions / '1234/fx-1/data/applications', home / 'tools'
+            for folder in (applications, private, tools):
+                folder.mkdir(parents=True)
+            (applications / 'putgd-own.desktop').write_text('own')
+            for name in ('putgd-own.desktop', 'putgd-new.desktop'):
+                (private / name).write_text('copy')
+            (tools / 'systemd-run').write_text('#!/bin/sh\n')
+            (tools / 'systemd-run').chmod(0o755)
+            wrapper = suite.KWIN_ENTRIES.replace('SESSIONS', str(sessions))
+            environment = dict(HOME=str(home), XDG_DATA_HOME=str(private.parent), PATH='%s:/usr/bin:/bin' % tools)
+            for _ in range(2):   # the app may ask again
+                subprocess.run(['sh', '-c', wrapper], env=environment, check=True)
+            self.assertEqual((applications / 'putgd-own.desktop').read_text(), 'own')
+            self.assertEqual((applications / 'putgd-new.desktop').read_text(), 'copy')
+            self.assertTrue((sessions / '1234.refused').exists())
+            with (mock.patch.multiple(suite, BASE=home / 'work/map-suite', HOME=home, clear_clipboard=lambda: None, path_units=set),
+                  mock.patch.object(suite.subprocess, 'run')):
+                suite.sweep(sessions / '1234', {'units': []})
+            self.assertEqual([p.name for p in applications.iterdir()], ['putgd-own.desktop'])
+            self.assertEqual(list(sessions.iterdir()), [])
+
+
 class Driver(unittest.TestCase):
     def context(self, red, action):
         context = object.__new__(DriverContext)
         context.red, context.broken = red, False
         context.recipe = types.SimpleNamespace(name='a.one', red=action)
         context.notes = []
+        context.evidence = types.SimpleNamespace(redactor=types.SimpleNamespace(exception=str))
         context.note = context.notes.append
         return context
 
@@ -211,6 +297,15 @@ class Driver(unittest.TestCase):
             raise RecipeFailed('nothing to break')
         with self.assertRaises(RecipeBlocked):
             self.context(True, action).break_here()
+
+    def test_a_known_app_bug_fails_as_an_outcome_and_keeps_its_issue(self):
+        context = self.context(False, None)
+        context.proved, context.evidence.redactor.text = [], str
+        context.expect(True, 'the window opens', issue=2844)
+        with self.assertRaises(RecipeFailed) as caught:
+            context.expect(False, 'the window closes', issue=2844)
+        self.assertEqual((failure_cause(caught.exception), caught.exception.issue), ('outcome', 2844))
+        self.assertEqual(context.proved, ['the window opens'])
 
     def test_a_local_command_can_be_told_to_stop(self):
         """The driver blocks SIGTERM in critical steps; the app it starts must not inherit that."""

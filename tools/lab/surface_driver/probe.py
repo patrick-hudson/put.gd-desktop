@@ -1932,7 +1932,8 @@ def walk_budget_error(spent, visited):
 
 
 def label(value):
-    return (value or '').split('\t')[0].replace('&&', '\0').replace('&', '').replace('\0', '&')
+    # A shortcut mark stands before a letter; "Save & share" in a list keeps its sign.
+    return re.sub(r'&(?=\S)', '', (value or '').split('\t')[0].replace('&&', '\0')).replace('\0', '&')
 
 
 # Qt 6.4 QAccessibleToolButton::role returns CheckBox for a checkable
@@ -2129,9 +2130,10 @@ def own_windows():
     """What the app does show, so that a missing window says why."""
     try:
         rows = accessible({'owned': True, 'visible': True, 'showing': True}, toplevel=True)
+        shown = ["%s '%s'" % (row['role'], row['name'][:40]) for row in rows[:8]]
     except Exception:  # only words for an error that is raised anyway
         return ''
-    return '; the app shows: ' + (', '.join("%s '%s'" % (row['role'], row['name'][:40]) for row in rows[:8]) or 'no window')
+    return '; the app shows: ' + (', '.join(shown) or 'no window')
 
 
 def geometry(query):

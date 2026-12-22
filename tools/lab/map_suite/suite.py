@@ -20,6 +20,7 @@ recipes in a row can't run for the same reason the batch stops, and --resume sta
 Nothing here gates a release.
 """
 import argparse
+import contextlib
 import ast
 from contextlib import contextmanager
 import datetime as dt
@@ -46,7 +47,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
 from tools.lab.map_suite import guard, results  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, utc  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
 
 REPOSITORY = 'putgd/put.gd-desktop'
 HOME = Path.home().resolve()
@@ -54,8 +55,11 @@ BASE = HOME / 'work/map-suite'
 VNC_PORTS = {'f44': 5901}                    # docs/lab/remote-builders.md; 5900 everywhere else
 APPIMAGE = 'x86_64.AppImage'
 NEEDS = dict(need_disk_gib=1, need_ram_gib=2, max_output_gib=1)   # of one recipe; guard.py keeps the rest free
+LOAD_WAIT = 1200                             # how long a recipe waits for a busy machine to calm down
 SETUP_SECONDS = 180                          # a recipe's own limit covers neither its session's start nor its end
 PARKED = Path(__file__).with_name('parked.json')
+PYTHON = shutil.which('python3')              # before the suite puts its own first; NixOS has none in /usr/bin
+SHORT = Path('/var/tmp/ms')                  # Hyprland's socket path must fit in 107 bytes with the folder before it
 COVERAGE = ROOT / 'tools/lab/surface_map/coverage'
 
 
@@ -137,8 +141,30 @@ def borrowed(name, packages):
     return root
 
 
+# KWin gives screen capture to programs named in the session's own service cache. AppRun writes that entry into
+# the run's private folder and calls this before the app starts: copy it to where KWin looks and rebuild the real
+# cache with the session's settings. A copy is written down first, beside the private folder, because only what is
+# listed there is removed again. A file that is already there belongs to this machine and stays.
+KWIN_ENTRIES = '''#!/bin/sh
+case "$XDG_DATA_HOME" in SESSIONS/*) ;; *) exec /usr/bin/kbuildsycoca6 "$@" ;; esac
+session=${XDG_DATA_HOME#SESSIONS/}   # a fixture's own data folder is deeper inside it
+root=SESSIONS/${session%%/*}
+mkdir -p "$HOME/.local/share/applications"
+for entry in "$XDG_DATA_HOME"/applications/putgd-*.desktop; do
+  [ -f "$entry" ] || continue
+  copy="$HOME/.local/share/applications/${entry##*/}"
+  if grep -qxF -- "${entry##*/}" "$root.entries" 2>/dev/null; then cp -- "$entry" "$copy"; continue; fi
+  if [ -e "$copy" ] || [ -L "$copy" ]; then echo "${entry##*/}" >> "$root.refused"; continue; fi
+  echo "${entry##*/}" >> "$root.entries"
+  (set -C; cat -- "$entry" > "$copy")
+done
+exec env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH XDG_RUNTIME_DIR="/run/user/$(id -u)" \\
+  systemd-run --user --wait --collect --quiet /usr/bin/kbuildsycoca6 --noincremental
+'''
+
+
 def found(code):
-    return subprocess.run(['/usr/bin/python3', '-c', code], capture_output=True).returncode == 0
+    return subprocess.run([PYTHON, '-c', code], capture_output=True).returncode == 0
 
 
 def asset_name(package):
@@ -193,12 +219,14 @@ def programs(tag, asset, package):
     if lent:   # the app itself never sees these
         for name in list(shims):
             shims[name] = shims[name].replace('#!/bin/sh\n', '#!/bin/sh\nunset %s\n' % ' '.join(lent), 1)
-        shims['python3'] = '#!/bin/bash\n%sexec -a python3 /usr/bin/python3 "$@"\n' % ''.join(
-            'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items())
-    if not shutil.which('gnome-keyring-daemon'):   # the synthetic destinations' own Secret Service
+        shims['python3'] = '#!/bin/bash\n%sexec -a python3 %s "$@"\n' % (''.join(
+            'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items()), PYTHON)
+    if not shutil.which('gnome-keyring-daemon') and shutil.which('dnf'):   # the synthetic destinations' own Secret Service
         root = shlex.quote(str(borrowed('keyring', ['gnome-keyring', 'gcr3-base'])))
         shims['gnome-keyring-daemon'] = ('#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib64 exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
                                          % (root, root))
+    if shims and shutil.which('kbuildsycoca6'):
+        shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
     for name, body in shims.items():
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)
@@ -243,11 +271,17 @@ def same_reason(one, two):
 
 # ------------------------------------------------------------------ the desktop
 
+def others_processes():
+    """The PIDs that the guard's records give to other sessions' jobs on this machine, as text."""
+    return {str(pid) for job in guard.records() if job['owner'][0] != os.getpid()
+            for pid, _ in guard.job_processes(job['id'])}
+
+
 class Lock:
     """This machine's desktop lock, renewed while the suite runs."""
 
-    def __init__(self, host, session, purpose):
-        self.host, self.session, self.purpose = host, session, purpose
+    def __init__(self, host, session, purpose, wait=0):
+        self.host, self.session, self.purpose, self.wait = host, session, purpose, wait
         self.lost, self.done = None, threading.Event()
 
     def ask(self, action, **more):
@@ -257,7 +291,12 @@ class Lock:
         return desktop_lock.call(self.host, payload, command=['python3', '-'])
 
     def __enter__(self):
-        reply = self.ask('acquire', owner='map-suite', purpose=self.purpose, minutes=desktop_lock.MAX_MINUTES)
+        until = time.monotonic() + self.wait
+        while True:
+            reply = self.ask('acquire', owner='map-suite', purpose=self.purpose, minutes=desktop_lock.MAX_MINUTES)
+            if reply['ok'] or 'already locked' not in reply['message'] or time.monotonic() >= until:
+                break
+            time.sleep(min(20, max(1, until - time.monotonic())))
         if not reply['ok']:
             raise CouldntRun('the desktop is in use: ' + reply['message'])
         os.environ[desktop_lock.SESSION_VARIABLE] = self.session   # so the guard knows whose desktop it is
@@ -273,7 +312,17 @@ class Lock:
 
     def __exit__(self, *_):
         self.done.set()
-        reply = self.ask('release', verified_clean=True)
+        self.release()
+
+    def release(self):
+        others = set()
+        for wait in (3, 5, 10, 0):   # a process we just ended may take a moment to be gone
+            reply = self.ask('release', verified_clean=True, not_mine=sorted(others))
+            left = reply.get('check', {}).get('left')
+            if reply['ok'] or not left:
+                break
+            others |= others_processes() & {item['id'] for item in left if item['kind'] == 'process'}
+            time.sleep(wait)
         if not reply['ok']:
             left = [i['kind'] + ' ' + i['id'] for i in reply.get('check', {}).get('left', [])]
             print('desktop lock kept: %s %s' % (reply['message'], left), file=sys.stderr)
@@ -285,8 +334,9 @@ def path_units():
     return {line.split()[0] for line in reply.stdout.splitlines() if line.strip()}
 
 
-def app_entries():
-    return set((HOME / '.local/share/applications').glob('putgd-*'))
+def beside(root, kind):
+    """What the kbuildsycoca6 wrapper wrote about this private folder: entries it copied, or refused to."""
+    return root.with_name(root.name + '.' + kind)
 
 
 def session_processes(root):
@@ -315,7 +365,7 @@ def stop(pid, sig):
 
 
 def sweep(session_root, before):
-    """Remove what one recipe left behind: its processes, private folder, desktop entries and path units."""
+    """Remove what one recipe left behind: its processes, private folder, copied desktop entries and path units."""
     root = Path(session_root)
     for sig in (signal.SIGTERM, signal.SIGKILL):
         deadline = time.monotonic() + 8
@@ -326,12 +376,19 @@ def sweep(session_root, before):
     if root.exists():
         info = root.lstat()
         mounts = [line.split()[4] for line in Path('/proc/self/mountinfo').read_text().splitlines()]
-        if (root.parent != BASE / 's' or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+        if (root.parent not in (BASE / 's', SHORT) or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
                 or any(m == str(root) or m.startswith(str(root) + '/') for m in mounts)):
             raise CouldntRun('the private session folder can not be removed safely')
         shutil.rmtree(root)
-    for entry in app_entries() - {Path(p) for p in before['entries']}:
-        entry.unlink(missing_ok=True)
+    copied = beside(root, 'entries')
+    if copied.exists():
+        for name in copied.read_text().splitlines():
+            if re.fullmatch(r'putgd-[\w.-]+\.desktop', name):
+                (HOME / '.local/share/applications' / name).unlink(missing_ok=True)
+        subprocess.run(['systemd-run', '--user', '--wait', '--collect', '--quiet', '/usr/bin/kbuildsycoca6', '--noincremental'],
+                       capture_output=True, timeout=60)
+        copied.unlink()
+    beside(root, 'refused').unlink(missing_ok=True)
     for unit in path_units() - set(before['units']):
         subprocess.run(['systemctl', '--user', 'stop', unit], capture_output=True)
     clear_clipboard()
@@ -389,14 +446,14 @@ def tidy_desktop():
     """Close old notifications and turn Caps Lock off: with it on, every letter the driver types is a capital."""
     environment, _ = desktop_environment()
     def look():
-        return subprocess.run(['/usr/bin/python3', '-c', TIDY], env=environment, capture_output=True, text=True,
+        return subprocess.run([PYTHON, '-c', TIDY], env=environment, capture_output=True, text=True,
                               timeout=20).stdout.strip()
     state = look()
     if not state:
         print('could not see whether Caps Lock is on', flush=True)
     if state == 'caps':
         # A key of its own from the kernel: the desktop's VNC server drops lock keys when it can't see the lights.
-        subprocess.run(['sudo', '-n', '/usr/bin/python3', '-c', CAPS_LOCK, str(ROOT)], capture_output=True, timeout=20)
+        subprocess.run(['sudo', '-n', PYTHON, '-c', CAPS_LOCK, str(ROOT)], capture_output=True, timeout=20)
         if look() == 'caps':
             raise CouldntRun('Caps Lock is on and could not be turned off')
 
@@ -446,9 +503,13 @@ class Run:
         """One private session: written down before it starts, so the next start can clear up after a crash."""
         current = self.folder / 'current.json'
         self.clear()
-        root = BASE / 's' / uuid.uuid4().hex[:8]
-        root.parent.mkdir(exist_ok=True)
-        nightly.save(current, {'root': str(root), 'entries': [str(p) for p in app_entries()], 'units': sorted(path_units())})
+        short = 'HYPRLAND_INSTANCE_SIGNATURE' in desktop_environment()[0]
+        root = SHORT / uuid.uuid4().hex[:4] if short else BASE / 's' / uuid.uuid4().hex[:8]
+        root.parent.mkdir(mode=0o700, exist_ok=True)
+        info = root.parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise CouldntRun('the folder for private sessions belongs to somebody else')
+        nightly.save(current, {'root': str(root), 'units': sorted(path_units())})
         clear_clipboard()
         try:
             yield root
@@ -466,6 +527,20 @@ class Run:
 def finished(recipe, result, reason, **more):
     return dict(recipe=recipe['name'], interactions=recipe['interactions'], checks=recipe['checks'], result=result,
                 reason=reason, at=utc(), **more)
+
+
+def enter_job(stack, run, recipe, lock):
+    """Start the recipe's job. Load and memory come and go with others' work, and with our own last recipe, so
+    they are waited out; every other refusal ends the run. The guard checks all its limits again each time."""
+    until = time.monotonic() + LOAD_WAIT
+    while True:
+        try:
+            return stack.enter_context(guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS,
+                                                 output=run.folder, **NEEDS))
+        except CouldntRun as error:
+            if not str(error).startswith(('the load is', 'too little memory')) or lock.lost or time.monotonic() >= until:
+                raise
+        time.sleep(15)
 
 
 def attempt(run, recipe, tools, lock, job):
@@ -487,15 +562,19 @@ def attempt(run, recipe, tools, lock, job):
             with open(str(out) + '.log', 'ab') as log:
                 job.run(command + (['--red'] if plan['red'] else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
                         stderr=log, env=dict(os.environ, PATH='%s:%s' % (tools, os.environ['PATH'])))
+            if beside(root, 'refused').exists():
+                raise CouldntRun('this machine has its own put.gd AppImage entry, which the check will not replace')
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
         result, reason = COULDNT_RUN, str(error)
     except (OSError, subprocess.SubprocessError) as error:
         result, reason = COULDNT_RUN, 'the runner failed: ' + type(error).__name__
-    return finished(recipe, result, reason, seconds=round(time.time() - started), evidence=out.name)
+    issue = None if result == PASSED else results.known_issue(out, name)
+    return finished(recipe, result, reason, seconds=round(time.time() - started), evidence=out.name,
+                    **({'issue': issue} if issue else {}))
 
 
-def execute(run):
+def execute(run, wait=0):
     plan = run.plan
     package, commit = published(plan['tag'], plan['asset'])
     if commit != plan['commit']:
@@ -508,7 +587,7 @@ def execute(run):
         'name': plan['host'], 'run': str(run.folder / 'host'), 'transport': 'local', 'user': desktop_lock.USER,
         'host': desktop_lock.HOSTS[plan['host']][0], 'vnc_port': VNC_PORTS.get(plan['host'], 5900),
         'profile': {'name': plan['desktop']}})
-    with Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag']) as lock:
+    with Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag'], wait) as lock:
         try:
             tidy_desktop()
             left, previous = run.left(), None
@@ -518,7 +597,9 @@ def execute(run):
                 result, problem = None, lock.lost
                 try:
                     if not problem:
-                        with guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS, output=run.folder, **NEEDS) as job:
+                        with contextlib.ExitStack() as stack:
+                            job = enter_job(stack, run, recipe, lock)
+                            job.at_end([sys.executable, Path(__file__).resolve(), 'clear', run.folder])
                             result = attempt(run, recipe, tools, lock, job)
                 except CouldntRun as error:
                     problem = str(error)
@@ -568,18 +649,30 @@ def main(argv=None):
     running.add_argument('--resume', type=Path, metavar='RUN')
     running.add_argument('--red', action='store_true')
     running.add_argument('--parked', action='store_true', help='also start the recipes parked.json lists')
+    running.add_argument('--wait-lock', type=float, default=0, metavar='SECONDS',
+                         help='how long to wait while another session holds the desktop')
     running.add_argument('--list', action='store_true', help='only say what would run')
     sending = actions.add_parser('send-catalog')
     sending.add_argument('tag')
     sending.add_argument('host', choices=sorted(desktop_lock.HOSTS))
+    clearing = actions.add_parser('clear', help='what the guard calls after a crash')
+    clearing.add_argument('run', type=Path)
     args = parser.parse_args(argv)
     if args.action == 'send-catalog':
         send_catalog(args.tag, args.host)
+        return 0
+    if args.action == 'clear':
+        run = Run(args.run)
+        if (run.folder / 'current.json').exists():   # its owner is gone, or it would have done this itself
+            run.clear()
+            Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
         return 0
     if bool(args.resume) == bool(args.tag and args.desktop):
         parser.error('give a TAG and --desktop, or --resume RUN')
     if args.list:
         for recipe in choose(args.recipes, args.desktop, args.missing_since):
+            if args.red and not recipe.red:
+                continue
             print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'physical')]), sep=': ')
         return 0
 
@@ -591,7 +684,7 @@ def main(argv=None):
     try:
         run = Run(args.resume) if args.resume else Run.create(plan_run(args))
         print(run.folder, flush=True)
-        return execute(run)
+        return execute(run, args.wait_lock)
     except KeyboardInterrupt:
         print('stopped; carry on with --resume')
         return 75

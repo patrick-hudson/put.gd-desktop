@@ -50,6 +50,16 @@ def verdict(out, recipe, commit):
     return PASSED, sentence(last_words(row.get('proved') or 'every step of the check worked'))
 
 
+def known_issue(out, recipe):
+    """The open issue the driver named for a check that did not pass, or None."""
+    try:
+        found = [r.get('issue') for r in json.loads((Path(out) / 'receipt.json').read_text())['interactions']
+                 if r['recipe'] == recipe and r['functional'] != 'passed']
+    except (OSError, ValueError, KeyError):
+        return None
+    return next((n for n in found if isinstance(n, int)), None)
+
+
 def last_words(proved):
     """What a check saw at its end says more than how it got there."""
     kept = []
