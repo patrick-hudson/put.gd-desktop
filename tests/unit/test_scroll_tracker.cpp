@@ -3583,6 +3583,93 @@ void testWheelPointerCheck() {
   }
 }
 
+// #2820: a page that redraws once per wheel step, where the desktop paints the
+// pointer into the frames. The one frame of a step comes during the visit.
+void testOneRedrawPerStep() {
+  using namespace putgd::record;
+  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+    Buf page = makePage(1280, 2400), shot;
+    MemoryCanvas canvas{page.w};
+    int64_t time = 0, paintAt = 0, paintAgain = -1;
+    int offset = 0, notch = 0, looks = 0, stopAt = 0;  // stopAt: Done comes during that look at the page's end
+    bool redraws = true, caret = false;
+    std::atomic<bool> stop{false};
+    RunPoint pointer{16, -34};
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool movePointer(int x, int y) override { pointer = {x, y}; return true; }
+    bool scroll(int n) override {
+      offset = std::clamp(offset + notch * n, 0, page.h - 800);
+      if (redraws) paintAt = time + 30;
+      if (caret) paintAgain = time + 300;
+      return true;
+    }
+    RunFrame frame() {
+      shot = cropFrame(page, offset, 800);
+      if (!paintedPointerClear(pointer.x, pointer.y, page.w, 800))
+        for (int y = std::max(0, pointer.y); y < std::min(800, pointer.y + 32); ++y)
+          std::memset(shot.px.data() + (y * page.w + pointer.x) * 4, 0, 24 * 4);
+      return {shot.view(), time};
+    }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      if (paintAt < 0 || paintAt > time + ms) { time += ms; return {}; }
+      time = std::max(time, paintAt);
+      paintAt = std::exchange(paintAgain, -1);
+      return frame();
+    }
+    std::optional<RunFrame> freshFrame(int) override {
+      ++looks;
+      time += 20;
+      if (offset == page.h - 800 && --stopAt == 0) stop = true;
+      return frame();
+    }
+    void clear() override { canvas = MemoryCanvas(page.w); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  HandBack reason = HandBack::None;
+  SessionStats stats;
+  const auto run = [&](Page& page) {
+    std::atomic<bool> discard{false};
+    SessionOptions opts;
+    opts.autoScroll = opts.pointer = opts.blindVisits = true;
+    opts.away = page.pointer;
+    reason = HandBack::None;
+    opts.onProgress = [&](const SessionProgress& p) {
+      if (p.pausedBy != HandBack::None) reason = p.pausedBy;
+      if (p.pausedBy != HandBack::None || page.time > 60000) page.stop = true;
+    };
+    ScrollSession session(page, page, page, page, opts);
+    const auto end = session.run(page.stop, discard);
+    stats = session.stats();
+    return end;
+  };
+  Page scrolls;
+  scrolls.notch = 80;
+  check("one redraw per step is followed to the end", run(scrolls) == SessionEnd::PageEnd && stats.reachedEnd && reason == HandBack::None);
+  check("one redraw per step keeps every row and no pointer",
+        scrolls.bottom() - scrolls.top() == scrolls.page.h && scrolls.canvas.image(scrolls.top(), scrolls.bottom()) == scrolls.page.px);
+  check("a step found by a fresh look does not slow the next ones", stats.maxResponseMs < 300 && scrolls.time < 1000 * (stats.steps + 1));
+  // The fifth look at the page's end is the last still step's; the sixth proves the end.
+  Page done;
+  done.page = makePage(1280, 1000);
+  done.notch = 80;
+  done.stopAt = 5;
+  check("Done during the look at the end is Done", run(done) == SessionEnd::Finished);
+  // Nothing scrolls under the wheel: given back as before, and as soon as
+  // where no frame was dropped.
+  Page hover, silent, caret;
+  silent.redraws = false;
+  caret.caret = true;
+  check("nothing scrolls, one redraw a step", run(hover) == SessionEnd::Finished && reason == HandBack::NoMovement && stats.steps == 8);
+  check("nothing scrolls, no redraw", run(silent) == SessionEnd::Finished && reason == HandBack::NoMovement && stats.steps == 8);
+  check("a page that does not scroll is given back as soon", hover.time - silent.time <= 8 * 40);
+  check("nothing scrolls, a caret blinks", run(caret) == SessionEnd::Finished && reason == HandBack::NoMovement && stats.steps == 8);
+  check("a page seen after the visit gets no second look", caret.looks == silent.looks);
+}
+
 // #2717: Plasma Wayland watch-rest selection and short-hop fallback visits
 // keep pointer motion below KWin's 100 logical px Shake Cursor floor while
 // preserving short entryPoint visits, user takeover, non-KWin defaults, and
@@ -5926,6 +6013,7 @@ void testJumpToLookAlikeRows() {
 
 void testPointerAndRedraw() {
   testWheelPointerCheck();
+  testOneRedrawPerStep();
   {
     using putgd::record::PointerCorrection;
     using putgd::record::pointerCorrection;
