@@ -1416,7 +1416,17 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
    if (!w.emoji && w.confidence < backendOut.minCopyConfidence) w.kept = false;
   }
  }
- result.text = copiedText(result.recognition, &result.lineTops);
+ // #2852: PaddleOCR reads a screen in rows across its columns. Only the copied text is put in panel order,
+ // from a copy: the candidates, and with them Quick redact and the check before uploading, keep the engine's order.
+ QList<QRect> columns;
+ if (options.panels && activeBackend->name() == QLatin1String("paddle") && result.recognition.panels == 1 &&
+     !result.recognition.lines.isEmpty() && qint64(image.width) * image.height >= options.limits.largeInputPixels) {
+  QList<int> heights;
+  for (const auto& line : std::as_const(result.recognition.lines)) heights.append(line.rect.height());
+  std::nth_element(heights.begin(), heights.begin() + heights.size() / 2, heights.end());
+  columns = panels(image, areas, heights[heights.size() / 2]);
+ }
+ result.text = copiedText(columns.size() > 1 ? inPanelOrder(result.recognition, columns) : result.recognition, &result.lineTops);
 
  // Quick-redact-only rereads join after copiedText() so they never enter the
  // copied text (kept=false, reread=true).
