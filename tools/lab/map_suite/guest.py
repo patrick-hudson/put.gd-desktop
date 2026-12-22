@@ -1,0 +1,443 @@
+#!/usr/bin/env python3
+"""Run the map's checks that need a whole desktop: install, upgrade, removal, logout and reboot.
+
+  guest.py run TAG --desktop ubuntu-gnome-wayland --package deb --checks 'package.*'
+  guest.py run ... --red                 break the real thing first: every check must fail
+  guest.py run ... --list                only say what would run
+
+Run it on a builder. It starts one disposable virtual machine from an image that is already there,
+under guard.py, remembers its clean state, and goes back to that state before each check, so no check
+sees what another one did. The machine is retired at the end. Where the images and their keys are is
+private to the builder: the nightly run's own configuration, and ~/work/map-suite/guests.json for the
+desktops it does not name (same fields). RUN/run.json and RUN/results.json are what results.py reads.
+"""
+import argparse
+import datetime as dt
+import fnmatch
+import importlib
+import json
+import os
+from pathlib import Path
+import pkgutil
+import re
+import shlex
+import subprocess
+import sys
+import time
+import urllib.request
+import uuid
+
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from tools.lab import lab, nightly_desktops as nightly  # noqa: E402
+from tools.lab.map_suite import guard, results  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
+from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
+
+DISK_GIB, RAM_GIB = 24, 7          # what one guest may still use on the builder
+SSH_PORT, VNC_DISPLAY = 22471, 71
+LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (docs/lab/remote-golden-images.md)
+# desktop -> the published package of each kind that fits its system
+ASSETS = {
+    'ubuntu-gnome-wayland': {'deb': 'ubuntu26.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
+    'kubuntu-kde-wayland': {'deb': 'ubuntu26.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
+    'mint-cinnamon-x11': {'deb': 'ubuntu24.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
+    'fedora-gnome-wayland': {'rpm': 'fedora44-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
+    'fedora-budgie-wayland': {'rpm': 'fedora45-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
+    'aurora-kde-wayland': {'appimage': 'x86_64.AppImage'},
+    'omarchy-hyprland-wayland': {'arch': 'archlinux-x86_64.pkg.tar.zst', 'appimage': 'x86_64.AppImage'},
+}
+CHECKS = {}
+
+
+class Failed(Exception):
+    """An outcome that was seen and is wrong."""
+
+
+def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title=''):
+    """Register a check. It gets `g`, and its return value is the sentence of a pass.
+
+    red(g) breaks the real thing where the check calls g.break_here(); it touches neither what the check
+    looks at nor what it expects. needs(tag) says why this build can not be checked, or None.
+    """
+    def register(function):
+        if name in CHECKS:
+            raise ValueError('two checks are named ' + name)
+        CHECKS[name] = argparse.Namespace(name=name, run=function, packages=packages, desktops=desktops, timeout=timeout,
+                                          red=red, needs=needs)
+        return function
+    return register
+
+
+def channel(tag):
+    return 'nightly' if tag.endswith('-nightly') else 'stable'
+
+
+class Guest:
+    """What a check may use of the running guest."""
+
+    def __init__(self, run, row, tag, out, job):
+        self.run, self.row, self.tag, self.out, self.job = run, row, tag, out, job
+        self.desktop, self.package, self.channel = row['desktop'], row['package'], channel(tag)
+        self.version = tag[1:]
+        self.red, self.broken, self.check_out, self.end = None, False, None, None
+
+    # --- acting and looking
+
+    def ssh(self, script, timeout=60, check=True):
+        """Run a shell script as the desktop user. check=False returns (exit status, output) instead of insisting."""
+        self.job.check()
+        if self.end:
+            timeout = min(timeout, max(1, self.end - time.monotonic()))
+        head = ('export XDG_RUNTIME_DIR=/run/user/$(id -u)\nexport DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus\n'
+                'export LC_ALL=C.UTF-8\n')
+        try:
+            done = lab.command(lab.ssh_args(self.run) + ['sh', '-s'], timeout=timeout, input=head + script + '\n', check=False)
+        except subprocess.TimeoutExpired:
+            raise CouldntRun('a step in the guest did not end in time') from None
+        self.log(script, done)
+        if done.returncode == 255:
+            raise CouldntRun('the connection to the guest was lost')
+        if not check:
+            return done.returncode, done.stdout + done.stderr
+        if done.returncode:
+            raise CouldntRun('a step in the guest failed: ' + (done.stderr.strip().splitlines() or ['no message'])[-1])
+        return done.stdout
+
+    def json(self, script, timeout=60):
+        """The JSON a command prints."""
+        try:
+            return json.loads(self.ssh(script, timeout))
+        except ValueError:
+            raise CouldntRun('a step in the guest printed no JSON') from None
+
+    def root(self, script, timeout=300, check=True):
+        """The same as root, with the account's password as its owner would type it, or through apt's own hook."""
+        if self.package_manager == 'apt':
+            # These images let the account run only apt-get as root; it runs our file before an update of nothing.
+            code, output = self.ssh('''f=$(mktemp -d)
+cat > "$f/do" <<'MAP_ROOT'
+%s
+MAP_ROOT
+chmod 644 "$f/do"; chmod 755 "$f"
+sudo -n apt-get -o Debug::NoLocking=1 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- \\
+ -o APT::Get::List-Cleanup=0 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= \\
+ -o "APT::Update::Pre-Invoke::=sh $f/do > $f/out 2>&1; echo \\$? > $f/code; chmod 644 $f/out $f/code; true" update >/dev/null 2>&1
+cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f"; exit "$code"''' % script, timeout, check=False)
+        else:
+            code, output = self.ssh("printf '%%s\\n' %s | sudo -S -p '' sh -c %s" % (LAB_PASSWORD, shlex.quote(script)),
+                                    timeout, check=False)
+        if check and code:
+            raise CouldntRun('a step as root failed: ' + (output.strip().splitlines() or ['no message'])[-1])
+        return output if check else (code, output)
+
+    def ask(self, command, timeout=120, **arguments):
+        """One command of in_guest.py; its answer."""
+        script = 'python3 "$HOME/map-check/in_guest.py" %s %s' % (command, shlex.quote(json.dumps(arguments)))
+        code, output = self.ssh(script, timeout, check=False)
+        try:
+            reply = json.loads(output.strip().splitlines()[-1])
+        except (IndexError, ValueError):
+            raise CouldntRun('looking inside the guest gave no answer') from None
+        if 'error' in reply:
+            raise CouldntRun(reply['error'])
+        return reply['result']
+
+    def put(self, path, name=None):
+        name = name or Path(path).name
+        lab.command(lab.scp_connection(self.run)[0] + [str(path), lab.scp_connection(self.run)[1] + 'map-check/' + name], timeout=300)
+        return '$HOME/map-check/' + name
+
+    def frame(self, name):
+        """A picture of the whole desktop, kept as evidence."""
+        from PIL import Image
+        shot = Path(lab.screenshot(self.run, 'map-' + uuid.uuid4().hex[:8])['path'])
+        with Image.open(shot) as image:
+            image.save(self.check_out / (name + '.png'))
+        shot.unlink()
+
+    def keep(self, name, value):
+        """Keep something that was observed, as evidence."""
+        nightly.save(self.check_out / (name + '.json'), value)
+        return value
+
+    def log(self, script, done):
+        with (self.check_out or self.out).joinpath('steps.log').open('a') as stream:
+            stream.write('%s $ %s\n[%s] %s%s\n' % (utc(), script, done.returncode, done.stdout, done.stderr))
+
+    # --- the published packages
+
+    @property
+    def package_manager(self):
+        profile = lab.state(self.run)['profile']
+        return {'fedora': 'dnf', 'aurora': 'dnf', 'omarchy': 'pacman'}.get(profile.split('-')[0].rstrip('0123456789'), 'apt')
+
+    def artifact(self, tag=None):
+        """The published package of TAG (this build when left out) for this desktop, checked against its release."""
+        return published(tag or self.tag, self.row['asset'])[0]
+
+    def earlier(self, kind):
+        """The newest published release of KIND ('stable' or 'nightly') before this build."""
+        number = lambda tag: [int(n) for n in re.findall(r'\d+', tag)]
+        with urllib.request.urlopen('https://api.github.com/repos/%s/releases?per_page=100' % REPOSITORY, timeout=60) as reply:
+            tags = [r['tag_name'] for r in json.load(reply) if not r['draft'] and r['published_at']]
+        older = [t for t in tags if re.fullmatch(r'v\d+\.\d+\.\d+(-nightly)?', t) and channel(t) == kind and number(t) < number(self.tag)]
+        if not older:
+            raise CouldntRun('no earlier %s release is published' % kind)
+        return max(older, key=number)
+
+    def commit(self, tag=None):
+        return published(tag or self.tag, self.row['asset'])[1]
+
+    # --- the desktop
+
+    def reboot(self):
+        """Restart the guest's system and wait for its desktop: a real logout and login."""
+        before = self.boot()
+        self.ssh('sync')
+        with lab.QMP(self.run / 'qmp.sock') as qmp:
+            qmp.execute('system_reset')
+        self.wait_for_desktop(before)
+
+    def boot(self):
+        return self.ssh('cat /proc/sys/kernel/random/boot_id').strip()
+
+    def wait_for_desktop(self, before=None, seconds=240):
+        shell = lab.load_profile(lab.state(self.run)['profile'])['session_process']
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            time.sleep(2)
+            self.job.check()
+            try:
+                boot, _, running = lab.ssh(self.run, 'cat /proc/sys/kernel/random/boot_id; pgrep -u "$(id -u)" -x %s | head -1'
+                                           % shlex.quote(shell), timeout=10).partition('\n')
+            except (lab.LabError, subprocess.TimeoutExpired):
+                continue
+            if boot != before and running.strip():
+                time.sleep(8)   # start-up programs begin after the shell
+                return
+        raise CouldntRun('the desktop did not come back after the restart')
+
+    def machine(self, command):
+        with lab.QMP(self.run / 'qmp.sock', timeout=240) as qmp:
+            said = qmp.execute('human-monitor-command', {'command-line': command})
+        if said.strip():
+            raise CouldntRun('the virtual machine refused: ' + said.strip().splitlines()[0])
+
+    def remember(self, name):
+        self.ssh('sync')
+        self.machine('savevm ' + name)
+
+    def go_back(self, name):
+        self.machine('loadvm ' + name)
+        # The guest's clock stood still with it; signatures and TLS need the real time.
+        self.root('date -s @%d' % time.time())
+
+    # --- the verdict
+
+    def expect(self, condition, text):
+        if not condition:
+            raise Failed(text)
+
+    def expect_lab(self, condition, reason):
+        """Something this check needs from the guest, which says nothing about put.gd."""
+        if not condition:
+            raise CouldntRun(reason)
+
+    def blocked(self, reason):
+        raise CouldntRun(reason)
+
+    def break_here(self):
+        if self.red:
+            self.red(self)
+            self.broken = True
+
+
+def rows():
+    """desktop -> where its image and key are on this builder."""
+    found = {}
+    places = [BASE / 'guests.json', Path.home() / '.config/putgd-nightly/config.json']
+    for place in places:
+        if place.exists():
+            document = json.loads(place.read_text())
+            listed = document if isinstance(document, list) else [r for b in (document['builders'].values() if isinstance(
+                document['builders'], dict) else document['builders']) for r in b['rows']]
+            for row in listed:
+                if row.get('golden') and Path(row['golden']).exists():
+                    found.setdefault(row['desktop'], row)
+    return found
+
+
+def launch(row, run, out, job):
+    """Boot a fresh overlay of the desktop's image and leave it clean: no put.gd, no package updater."""
+    from tools.lab.nightly_desktop_guest import hold_package_updates, switch_off_version_count
+    key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
+    known = out / 'known_hosts'
+    known.write_text('[127.0.0.1]:%d %s\n' % (SSH_PORT, key))
+    job.track(run.parent)
+    job.at_end([sys.executable, str(Path(__file__).resolve()), 'retire', str(run), str(out)])
+    with (out / 'launch.log').open('wb') as log:
+        done = job.run([sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
+                        '--run', str(run), '--bootstrap-key', row['bootstrapKey'], '--known-hosts', str(known), '--ssh-port',
+                        str(SSH_PORT), '--vnc-display', str(VNC_DISPLAY), '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
+    if done.returncode:
+        raise CouldntRun('the virtual machine did not start')
+    job.register(lab.state(run)['pid'])
+    hold_package_updates(run, out)
+    switch_off_version_count(run, out)
+
+
+def clean(g):
+    """Take off what the image itself carries of put.gd, so that every check starts as a new user does."""
+    here = Path(__file__).parent
+    g.ssh('mkdir -p "$HOME/map-check"')
+    g.put(here / 'in_guest.py')
+    g.put(here.parent / 'surface_driver/fixtures/s3_server.py')
+    if g.package_manager == 'apt':
+        g.ssh('! dpkg-query -W putgd 2>/dev/null || sudo -n apt-get purge -y putgd', 300)
+        g.ssh('rm -rf -- "$HOME/.local/share/gnome-shell/extensions/putgd@put.gd"')
+    elif g.package_manager == 'dnf':
+        g.ssh('! rpm -q putgd || sudo -n dnf remove -y putgd', 300)
+    g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
+    # The image's package lists are old, and every check would fetch put.gd's dependencies again.
+    if g.row['package'] in ('deb', 'rpm'):
+        package = g.artifact()
+        g.put(package)
+        g.ssh('sudo -n apt-get update && sudo -n apt-get install -y --download-only "$HOME/map-check/%s"' % package.name
+              if g.package_manager == 'apt' else
+              'sudo -n dnf --color=never install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
+    g.keep('image-leftovers', g.ask('left'))
+
+
+def execute(plan, chosen, folder, keep=0):
+    row = dict(rows().get(plan['desktop']) or {})
+    if not row:
+        raise CouldntRun('this machine has no image of that desktop')
+    row.update(package=plan['package'], asset=ASSETS[plan['desktop']][plan['package']])
+    done = []
+    run = ROOT / 'work/lab-runs' / ('m' + uuid.uuid4().hex[:7])
+    limit = 1200 + sum(c.timeout for c in chosen) + keep * 60
+    with guard.job('install-checks', need_disk_gib=DISK_GIB, need_ram_gib=RAM_GIB, timeout=limit, output=folder,
+                   max_output_gib=2, guest=True) as job:
+        launch(row, run, folder, job)
+        g = Guest(run, row, plan['tag'], folder, job)
+        g.check_out = folder
+        clean(g)
+        g.remember('clean')
+        print('%s the guest is ready' % utc(), flush=True)
+        for number, check in enumerate(chosen, 1):
+            result = attempt(g, check, plan['red'])
+            done.append(result)
+            nightly.save(folder / 'results.json', {'results': done})
+            print('%s %d/%d %-11s %4ds %s: %s' % (result['at'], number, len(chosen), result['result'], result['seconds'],
+                                                  check.name, result['reason']), flush=True)
+            if len(done) > 1 and done[-1]['result'] == done[-2]['result'] == COULDNT_RUN and done[-1]['reason'] == done[-2]['reason']:
+                print('stopped: two in a row could not run for the same reason', flush=True)
+                break
+        if keep:
+            # For looking around by hand: `lab.py` commands and SSH work on this run until the file is gone.
+            hold = folder / 'keep'
+            hold.write_text(str(run))
+            print('the guest stays up while %s exists, at most %d minutes' % (hold, keep), flush=True)
+            end = time.monotonic() + keep * 60
+            while hold.exists() and time.monotonic() < end:
+                time.sleep(2)
+                job.check()
+    return done
+
+
+def attempt(g, check, red):
+    """Run one check from the clean state; always returns a result."""
+    g.check_out = g.out / (check.name + ('-red' if red else ''))
+    g.check_out.mkdir()
+    g.red, g.broken, started = check.red if red else None, False, time.monotonic()
+    g.end = started + check.timeout
+    try:
+        g.go_back('clean')
+        sentence = check.run(g)
+        result, reason = PASSED, sentence
+        if not any(g.check_out.glob('*.json')):
+            result, reason = COULDNT_RUN, 'it left no evidence'
+        if red and not g.broken:
+            result, reason = COULDNT_RUN, 'the check never reached the point where it is broken'
+    except Failed as error:
+        result, reason = FAILED, str(error)
+        if red and not g.broken:
+            result, reason = COULDNT_RUN, 'it failed before it was broken: ' + reason
+    except (CouldntRun, guard.CouldntRun) as error:
+        result, reason = COULDNT_RUN, str(error)
+    except (lab.LabError, OSError, subprocess.SubprocessError, RuntimeError) as error:
+        result, reason = COULDNT_RUN, 'the runner failed: %s' % type(error).__name__
+        (g.check_out / 'error.txt').write_text(repr(error))
+    g.end = None
+    try:
+        g.frame('end')
+    except (lab.LabError, OSError, ValueError):
+        pass
+    return dict(recipe=check.name, interactions=[], checks=[check.name], result=result, reason=results.sentence(reason), at=utc(),
+                seconds=round(time.monotonic() - started), evidence=g.check_out.name)
+
+
+def retire(run, out):
+    """Stop the guest and remove its disk; safe to repeat."""
+    if (run / 'state.json').exists():
+        if (run / 'disk.qcow2').exists():
+            nightly.retire(run, out, {})
+        lab.reset(run)
+
+
+def choose(patterns, desktop, package, red=False):
+    from tools.lab.map_suite import checks
+    for module in pkgutil.iter_modules(checks.__path__):
+        importlib.import_module(checks.__name__ + '.' + module.name)
+    return [c for c in CHECKS.values() if any(fnmatch.fnmatchcase(c.name, p) for p in patterns.split(','))
+            and package in c.packages and desktop in (c.desktops or [desktop]) and (c.red or not red)]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    actions = parser.add_subparsers(dest='action', required=True)
+    running = actions.add_parser('run')
+    running.add_argument('tag')
+    running.add_argument('--desktop', required=True, choices=sorted(ASSETS))
+    running.add_argument('--package', required=True, choices=('deb', 'rpm', 'arch', 'appimage'))
+    running.add_argument('--checks', default='*')
+    running.add_argument('--red', action='store_true')
+    running.add_argument('--keep', type=int, default=0, metavar='MINUTES', help='leave the guest up afterwards, to look around by hand')
+    running.add_argument('--list', action='store_true')
+    ending = actions.add_parser('retire', help=argparse.SUPPRESS)
+    ending.add_argument('run', type=Path)
+    ending.add_argument('out', type=Path)
+    args = parser.parse_args(argv)
+    if args.action == 'retire':
+        retire(args.run, args.out)
+        return 0
+    if args.package not in ASSETS[args.desktop]:
+        parser.error('put.gd has no such package for this desktop')
+    chosen = choose(args.checks, args.desktop, args.package, args.red)
+    if args.list or not chosen:
+        print('\n'.join(c.name for c in chosen) or 'nothing to run')
+        return 0 if chosen else 75
+    try:
+        _, commit = published(args.tag, ASSETS[args.desktop][args.package])
+        folder = BASE / 'runs' / ('%s-%s-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), args.desktop,
+                                                uuid.uuid4().hex[:4]))
+        folder.mkdir(parents=True, mode=0o700)
+        plan = dict(tag=args.tag, commit=commit, desktop=args.desktop, package=args.package, mode='guest', red=args.red, started=utc())
+        nightly.save(folder / 'run.json', plan)
+        print(folder, flush=True)
+        done = execute(plan, chosen, folder, args.keep)
+    except (CouldntRun, guard.CouldntRun) as error:
+        print(json.dumps({'result': COULDNT_RUN, 'reason': str(error)}))
+        return 75
+    results.write([folder], folder / 'coverage.json')
+    if args.red:
+        return 0 if all(r['result'] == FAILED for r in done) else 1
+    return 0
+
+
+if __name__ == '__main__':
+    # The checks import this file by its package name: register them there, not in a second copy of it.
+    from tools.lab.map_suite import guest
+    raise SystemExit(guest.main())
