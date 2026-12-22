@@ -6882,7 +6882,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     if (2 * step <= height_ && fitsStep(step) && resolvesWeakMatches(step, true)) {
       size_t exact = 0;
       while (exact < cands.size() && cands[exact].d != step) ++exact;
-      if (exact == cands.size()) {
+      const bool listed = exact < cands.size();
+      if (!listed) {
         Tally bands, cells;
         bandTally(cur, ref, step, bands);
         cellTally(cur, ref, step, cells);
@@ -6895,6 +6896,9 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         pick = int(exact);
         byExp = false;
         why = SkipReason::None;
+      } else if (!listed) {
+        // Not left in the list: the checks below take an accepted step from it.
+        cands.pop_back();
       }
     }
   }
