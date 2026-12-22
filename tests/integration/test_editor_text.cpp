@@ -404,6 +404,40 @@ private slots:
   // Quick redact is free to run again.
   QCOMPARE(run(window,{"email"})["created"].toArray().size(),1);
  }
+ // #2880: reading or matching that stopped at its limit is said, with marks or without, and to an agent too.
+ void quickRedactSaysThatItStoppedEarly_data() {
+  QTest::addColumn<QString>("cut");QTest::addColumn<QString>("kind");QTest::addColumn<QString>("first");
+  const auto added=QStringLiteral("Added 1 suggested redaction"),none=QStringLiteral("No matches found in the part that was checked.");
+  QTest::newRow("reading stopped, something found")<<"truncated"<<"email"<<added;
+  QTest::newRow("reading stopped, nothing found")<<"truncated"<<"card"<<none;
+  QTest::newRow("matching stopped, nothing found")<<"unfinished"<<"name"<<none;
+  QTest::newRow("whole picture, something found")<<QString()<<"email"<<added;
+  QTest::newRow("whole picture, nothing found")<<QString()<<"card"<<"No matches found. Check the image manually.";
+ }
+ void quickRedactSaysThatItStoppedEarly() {
+  QFETCH(QString,cut);QFETCH(QString,kind);QFETCH(QString,first);
+  editor::EditDocument doc(capture());EditorWindow window(doc);
+  window.text().setRunner([cut](const QImage&,const textjob::Options&,Error&,TextJob::Cancel){
+   auto result=found();result.candidates=terminal(QStringLiteral("someone"));result.truncated=cut=="truncated";
+   return result;});
+  // Matching waits for an account lookup that is held until the test ends, so its answer is due first.
+  const auto release=std::make_shared<std::atomic_bool>(false);
+  const auto restore=qScopeGuard([release]{
+   *release=true;
+   const bool stopped=ui::stopQuickRedactWorkers(QDeadlineTimer(test::scaled(5000))),idle=test::waitFor([]{return !ui::quickRedactAccountLookupRunning();});
+   ui::setQuickRedactAccountLookup({});
+   if(!stopped||!idle)QTest::qFail("the held lookup or a worker did not end",__FILE__,__LINE__);
+  });
+  if(cut=="unfinished"){
+   ui::setQuickRedactAccountLookup([release](const std::function<bool()>&){while(!release->load())QThread::msleep(5);return ui::Account{QStringLiteral("someone"),{}};});
+   window.setQuickRedactBudgetMs(-ui::quickRedactGraceMs);
+  }
+  const auto result=run(window,{kind});
+  const auto text=window.findChild<QLabel*>("quickRedactResult")->text();
+  const auto warning=QStringLiteral("This picture is large, so Quick redact stopped before checking every line. Check the whole picture by hand.");
+  QCOMPARE(text,cut.isEmpty()?first:first+"\n"+warning);
+  QCOMPARE(result["truncated"].toBool(),cut=="truncated");QCOMPARE(result["unfinished"].toBool(),cut=="unfinished");
+ }
  // CodeRabbit 4613753607: a pattern the matcher could not run is not reported as having taken too long.
  void aPatternThatDidNotFinishIsReportedNeutrally() {
   editor::EditDocument doc(capture());EditorWindow window(doc);useTerminal(window);

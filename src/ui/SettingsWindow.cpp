@@ -1477,7 +1477,7 @@ SettingsWindow::SettingsWindow(UiSession& settings,QWidget* parent):RetainedWind
  // text recognition is available (showSensitiveCheck); hiding resets nothing.
  auto* sensitiveForm=sensitiveForm_=section(textPage,putgd::strings::settings::settings_window::sensitive_text());
  sensitiveCheck_=new PreferenceCheck(putgd::strings::settings::settings_window::check_captures_sensitive_text_before());sensitiveCheck_->setObjectName("sensitiveTextCheck");
- {auto* row=setting(sensitiveForm,putgd::strings::settings::settings_window::before_uploading(),sensitiveCheck_,"/preferences/sensitiveTextCheck",putgd::strings::settings::settings_window::takes_about_1_second_per());
+ {auto* row=setting(sensitiveForm,putgd::strings::settings::settings_window::before_uploading(),sensitiveCheck_,"/preferences/sensitiveTextCheck",putgd::strings::settings::settings_window::takes_a_second_or_two());
   // The one line about an unavailable recognizer, inside the checkbox's row (the full reason is in
   // Text recognition): a warning while the check is on, a muted status line set apart from the note while off.
   sensitiveUnavailable_=Ui::warningLabel(putgd::strings::settings::settings_window::text_recognition_is_unavailable_so());sensitiveUnavailable_->setObjectName("sensitiveTextUnavailable");sensitiveUnavailable_->setProperty("uiWarningTop",space(Space::s));sensitiveUnavailable_->setProperty("preferenceNote",true);sensitiveUnavailable_->hide();qobject_cast<QVBoxLayout*>(row->layout())->addWidget(sensitiveUnavailable_);
