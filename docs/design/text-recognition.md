@@ -1431,7 +1431,16 @@ other tool active it does not. The user's side is in the
         single-use codes or keys), on the heading's own row after it up to the first other word, and on
         the rows below in the heading's column, at most 24 rows, until a row there holds no codes or more
         other words than codes, or more than three rows in a row have nothing there. A
-        grouped code with one character misread as `/`, `|` or `!` is still a code;
+        grouped code with one character misread as `/`, `|` or `!` is still a code. The column starts at
+        the words the heading stands in ("Your backup codes"). Up to six rows of sentences may stand
+        between the heading and the codes ("Each code works once. Keep them in a safe place."), #2987. A
+        sentence is a row of five words or more, a shorter one that ends in a full stop or the like, or
+        the rest of a sentence from the row above. The codes then start within twelve heights of the
+        heading and have to look like a list by themselves: three codes or more, more than half of them
+        with groups of the same lengths, and three in four that mix letters and digits, are in capitals
+        or have six digits or more, or four rows or more that hold only pairs of four-digit groups. A list
+        whose rows all start with a year is none. One or two codes are enough when each has a group that
+        mixes letters and digits (`e2qz-swey`) or is a long key of five groups or more;
       - a seed phrase written as numbered words, 1 to 12 (or up to 24), each a lowercase word of three
         to eight letters as BIP39's are, with list numbers ("1.") or several to a row, at least eight of
         the numbers there, in the label's column (from its words' left edge to where its row goes on in
@@ -1472,7 +1481,9 @@ other tool active it does not. The user's side is in the
     Key matches that share a word are one match.
   - Limits (#1941): short-lived sign-in codes from an authenticator app or a text message (any six
     digits look alike; a list under a one-time or single-use codes heading is read as recovery codes),
-    licence keys, a card's CVC and share-link paths are not looked for. A value with no digit far from its
+    licence keys, a card's CVC and share-link paths are not looked for. Three plain numbers or more of one
+    length, six digits or longer, right after a sentence under a recovery codes heading are read as codes.
+    A value with no digit far from its
     label, a password whose label recognition reads too far from it, and a seed phrase with no label above
     it can stay visible. A secret shaped like a public key, a password hash, a digest or a version can
     stay visible under a label of this section; after a token or secret flag with its value in the next
