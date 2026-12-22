@@ -10,10 +10,12 @@ import hashlib
 import io
 import json
 import random
+import shlex
 from collections import Counter
+from pathlib import Path
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
-from tools.lab.surface_driver.fixtures import album_truth
+from tools.lab.surface_driver.fixtures import album_truth, text_pages
 from tools.lab.surface_driver.recipes import history, settings
 from tools.lab.surface_driver.recipes import text
 
@@ -228,6 +230,23 @@ def edit_and_false_alarm(ctx):
 PAGE_SIZES = ((2200, 1400), (1920, 1080))
 
 
+def _checked_upload(ctx, scope, service, page, items):
+    """Upload PAGE with the check on, answering Redact and upload: (whether it asked, the ITEMS still readable on the server)."""
+    operation = ctx.call('upload.files', {'paths': [page], 'profileId': service.profile_id, 'sensitiveText': 'report'})['operationId']
+
+    def checked():
+        state = ctx.call('operation.inspect', {'id': operation})
+        return state if state.get('phase') == 'sensitive_text_found' or state['state'] in ('completed', 'failed', 'cancelled') else None
+    state = ctx.wait(checked, 'the check of one page to finish', timeout=60)
+    asked = state.get('phase') == 'sensitive_text_found'
+    if asked:
+        ctx.call('operation.decide', {'id': operation, 'choice': 'redact_upload', 'prompt': state['sensitive']['prompt']})
+        state = history._settle(ctx, operation)
+    ctx.expect(state['state'] == 'completed', 'the page is uploaded')
+    row = next(r for r in ctx.call('history.list', {'limit': 5})['records'] if r.get('operationId') == operation)
+    return asked, text.truth.visible(text.pixels(download(ctx, scope, link_of(row))), text.pixels(text.read_file(ctx, page)), items)
+
+
 @recipe('sensitive.redact', timeout=2400, red=_turn_check_off)
 def known_pages(ctx):
     """The published pages of made-up private text, whole and cut to 1920x1080: the check asks, and Redact and upload leaves nothing.
@@ -248,19 +267,8 @@ def known_pages(ctx):
                 for name in names:
                     page = '%s/page-%dx%d-%s.png' % (scope.root, *size, name)
                     scope.python('from PIL import Image\nImage.open(%r).convert("RGB").crop((0,0,%d,%d)).save(%r)' % (path(truth.REDACT + name + '.png'), *size, page))
-                    operation = ctx.call('upload.files', {'paths': [page], 'profileId': service.profile_id, 'sensitiveText': 'report'})['operationId']
-
-                    def checked():
-                        state = ctx.call('operation.inspect', {'id': operation})
-                        return state if state.get('phase') == 'sensitive_text_found' or state['state'] in ('completed', 'failed', 'cancelled') else None
-                    state = ctx.wait(checked, 'the check of one page to finish', timeout=60)
-                    if state.get('phase') == 'sensitive_text_found':
-                        asked += 1
-                        ctx.call('operation.decide', {'id': operation, 'choice': 'redact_upload', 'prompt': state['sensitive']['prompt']})
-                        state = history._settle(ctx, operation)
-                    ctx.expect(state['state'] == 'completed', 'the page is uploaded')
-                    row = next(r for r in ctx.call('history.list', {'limit': 5})['records'] if r.get('operationId') == operation)
-                    left = truth.visible(text.pixels(download(ctx, scope, link_of(row))), text.pixels(text.read_file(ctx, page)), known[name])
+                    was_asked, left = _checked_upload(ctx, scope, service, page, known[name])
+                    asked += was_asked
                     present.update(w['category'] for w in known[name])
                     covered.update(w['category'] for w in known[name])
                     covered.subtract(item['kind'] for item in left)
@@ -272,6 +280,38 @@ def known_pages(ctx):
                     ', '.join('%s %d/%d' % (kind, covered[kind], present[kind]) for kind in sorted(present))))
         ctx.expect(not wrong, 'Redact and upload leaves nothing private in the picture on the server: ' + '; '.join(wrong),
                    issue=text.known_gap(wrong))
+
+
+@recipe('sensitive.redact', timeout=2400, red=_turn_check_off)
+def one_private_item(ctx):
+    """Pages of ordinary text with one private item each (fixtures/text_pages.py): none goes up without a question or readable."""
+    kinds = {'enabled': True, 'kinds': {kind: 'warn' for kind in text.KINDS}}
+    with text.lane(ctx, sensitiveTextCheck=kinds) as scope:
+        service = server(ctx, scope)
+        maker, folder = scope.root + '/text_pages.py', scope.root + '/pages'
+        scope.write(maker, (Path(text_pages.__file__)).read_bytes())
+        if ctx.shell('python3 -I %s %s' % (shlex.quote(maker), shlex.quote(folder)), timeout=120)['returncode']:
+            ctx.blocked('the pages could not be made on this machine')
+        made = text.document(ctx, folder + '/pages.json')
+        ctx.note('%d pages, seed %d, %s' % (len(made['pages']), made['seed'], made['font']))
+        ctx.break_here()
+        wrong = []
+        for engine in text.ENGINES:
+            text.use_engine(ctx, scope, engine)
+            ends = {}
+            for page in made['pages']:
+                item = [dict(category=page['kind'], box=page['box'])]
+                asked, left = _checked_upload(ctx, scope, service, folder + '/' + page['name'] + '.png', item)
+                end = 'not asked' if not asked else 'asked but still readable' if left else 'asked and covered'
+                if not asked and not left:
+                    raise RecipeFailed('a page went up changed without a question: ' + page['name'])
+                ends.setdefault('%dx%d' % tuple(page['size']), Counter())[end] += 1
+                if end != 'asked and covered':
+                    wrong.append('%s %s: %s, still readable' % (engine, page['name'], end))
+            for size, count in ends.items():
+                ctx.note('%s %s: %s' % (engine, size, ', '.join('%s %d of %d' % (end, count[end], count.total())
+                                        for end in ('asked and covered', 'asked but still readable', 'not asked'))))
+        ctx.expect(not wrong, 'every page with a private item is asked about and covered: ' + '; '.join(wrong), issue=text.known_gap(wrong))
 
 
 # ------------------------------------------------------------------ albums
