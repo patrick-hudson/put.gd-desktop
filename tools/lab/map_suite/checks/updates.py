@@ -10,7 +10,7 @@ import urllib.request
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import (IMAGE, NATIVE, add_repository, binaries, checksums, image, install_file, installed, manager, packaged, program,
                                      ready_to_use, refresh, start)
-from tools.lab.map_suite.checks.lifecycle import full, idle
+from tools.lab.map_suite.checks.lifecycle import full, hidden_entry, idle
 from tools.lab.map_suite.checks.packages import remove, same_state
 from tools.lab.map_suite.checks.repositories import CENTRES, no_repository, offered, packagekit, seen_in
 from tools.lab.map_suite.guest import ASSETS, guest_check
@@ -209,7 +209,7 @@ def old_file_back(g):
     g.ssh('cd "$HOME/Applications" && mv .putgd-update-backup-*.AppImage put.gd.AppImage')
 
 
-@guest_check('update.login', packages=APPIMAGE, timeout=1800, red=old_file_back)
+@guest_check('update.login', packages=APPIMAGE, timeout=1800, red=hidden_entry)
 def login_after_update(g):
     old, data = older(g, login=True)
     offered(g)
@@ -584,16 +584,15 @@ def notifications(g):
 # --- nothing left behind
 
 def start_up_left(g):
-    """The start-up entry stays behind, with nothing to take it away."""
+    """Both ways put.gd takes its start-up entry away are gone: the session's watch, and the script that looks at the next login."""
     g.ssh("systemctl --user stop 'putgd-login-startup-*.path' 'putgd-login-startup-*.service'; "
-          'cp "$HOME/.config/autostart/putgd.desktop" "$HOME/map-check/entry"')
-    g.leave = 'cp "$HOME/map-check/entry" "$HOME/.config/autostart/putgd.desktop"'
+          'rm -- "$HOME/.local/share/putgd/login/start.sh"')
 
 
 @guest_check('update.cleanup', packages=('deb', 'rpm', 'appimage'), timeout=2100, red=start_up_left)
 def cleanup(g):
     own = g.package == 'appimage'
-    before, g.leave = g.ask('left', own=own), 'true'
+    before = g.ask('left', own=own)
     old = updated(g)
     g.ask('launch_at_login')
     made = sorted(set(g.ask('left', own=own)) - set(before))
@@ -610,7 +609,6 @@ def cleanup(g):
         remove(g)
         refresh(g)      # the software catalogue of a repository goes with the next look at the servers
     time.sleep(5)
-    g.ssh(g.leave)
     g.reboot()
     g.expect(not g.ask('processes'), 'put.gd still runs after the next login')
     left = sorted(set(g.ask('left', own=own)) - set(before))
