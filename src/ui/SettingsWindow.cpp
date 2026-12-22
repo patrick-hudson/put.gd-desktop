@@ -131,6 +131,7 @@
 #include <QCoreApplication>
 #include "putgd/strings/core.h"
 #include "putgd/strings/settings.h"
+#include "putgd/strings/storage.h"
 
 namespace putgd {
 using Ui::Space;
@@ -1818,6 +1819,9 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
   connect(local,&QPushButton::clicked,this,&SettingsWindow::localCopiesRequested);
   buttons->addWidget(local);
   column->addWidget(choices,0,Qt::AlignHCenter);
+  // What the last removal left to say: the status line went away with the last destination.
+  auto* said=Ui::label({},"secondary",panel);said->setObjectName("destinationStartStatus");
+  said->setWordWrap(true);said->setAlignment(Qt::AlignCenter);said->hide();column->addWidget(said);
   surround->addWidget(panel,0,Qt::AlignCenter);
   destinationLayout->addWidget(page,1);
  }
@@ -4966,6 +4970,7 @@ void SettingsWindow::refreshDestinationList(const QJsonObject& document){
    addDestination_->show();
   }
   start->setVisible(empty);
+  if(!empty)Ui::feedback(findControl<QLabel*>("destinationStartStatus"),{});
   destinationRail_->setVisible(!empty);
  }
  // Rows are updated in place: rebuilding them here, which runs when a press changes the
@@ -5282,6 +5287,28 @@ static QString destinationFeedback(const QLabel* status,const QLabel* receipt){
  if(status&&!status->text().isEmpty())return status->text();
  return receipt&&!receipt->isHidden()?receipt->text():QString{};
 }
+bool SettingsWindow::selectedLoginInKeychain()const{
+ for(const auto& value:acceptedDocument()["profiles"].toArray())if(value.toObject()["id"]==profileId_->text())return value.toObject()["credentials"].toObject()["mode"]=="keychain";
+ return false;
+}
+bool SettingsWindow::removalWaitsForKeychain(const QJsonObject& job){
+ const auto error=job["error"].toObject();
+ if(error["code"]!="credential_access_denied"||!error["details"].toObject()["locked"].toBool())return false;
+ refreshCredentialHint();     // the login isn't loaded any more, so Unlock has to show
+ setupFeedback(putgd::strings::settings::settings_window::not_removed_keychain_locked());
+ return true;
+}
+QString SettingsWindow::withLoginLeft(const QString& message,bool inKeychain,const QJsonObject& job){
+ if(!inKeychain||job["state"]=="completed")return message;
+ return putgd::strings::storage::common::two_sentences(message,putgd::strings::settings::settings_window::login_may_be_in_keychain());
+}
+void SettingsWindow::sayOnceRemoved(const QString& profileId,const QString& message){
+ const auto say=[this,profileId,message](const Error& error){
+  if(error||acceptedHas(profileId))return;
+  setupFeedback(message);if(!destinationList_->count())Ui::feedback(findControl<QLabel*>("destinationStartStatus"),message);
+ };
+ if(savePending())saveWaiters_.append(say);else say({});
+}
 void SettingsWindow::setupFeedback(const QString& message,bool success){
  for(auto* label:{status_,destinationStatus_}){
   plain(label);
@@ -5349,7 +5376,8 @@ void SettingsWindow::beginSetup(const QString& kind,const QJsonObject& input){
   // Say what is happening; the confirmed result replaces it. Folder loading is
   // shown beside the folder, so the page status doesn't repeat it.
   static const QHash<QString,QString> progress{{"connectAccount",putgd::strings::settings::settings_window::connecting_account()},{"storeCredentials",putgd::strings::settings::settings_window::storing_credentials()},{"unlockCredentials",putgd::strings::settings::settings_window::unlocking_saved_credentials()},{"createFolder",putgd::strings::settings::settings_window::creating_folder()},{"storeSharePassword",putgd::strings::settings::settings_window::storing_link_password()},{"signOut",putgd::strings::settings::settings_window::signing_out()}};
-  updateSetupButton();if(kind=="inspectAccount")Ui::feedback(plain(destinationStatus_),{});else setupFeedback(kind=="testDestination"?testMessage:progress.value(kind,putgd::strings::settings::settings_window::working()));
+  updateSetupButton();if(kind=="inspectAccount"){if(sftpInspect.isEmpty())Ui::feedback(plain(destinationStatus_),{});}   // SFTP's runs by itself
+  else setupFeedback(kind=="testDestination"?testMessage:progress.value(kind,putgd::strings::settings::settings_window::working()));
   if(kind=="connectAccount"&&profileId==profileId_->text())protonAccount_->setText(putgd::strings::settings::settings_window::connecting_to_proton());
   emit viewStateChanged();setupTimer_->start();pollSetup();answerTest({});
  });

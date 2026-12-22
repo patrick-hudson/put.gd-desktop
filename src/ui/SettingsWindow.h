@@ -278,6 +278,14 @@ private:
  // Remove destination for Nextcloud: sign out (revoke) first, say whether the server confirmed it,
  // then remove.
  void revokeBeforeRemoving(const QString& profileId);
+ // For the services that sign out before a removal. `job` is the finished sign-out, empty when it gave no answer.
+ bool selectedLoginInKeychain()const;
+ // A locked keychain kept the login. The destination stays, since only it can try again (#3080).
+ bool removalWaitsForKeychain(const QJsonObject& job);
+ // `message`, and that the login may still be in the keychain when the sign-out didn't finish.
+ static QString withLoginLeft(const QString& message,bool inKeychain,const QJsonObject& job);
+ // Said when the removal is saved: an accepted save clears what the feedback lines said before.
+ void sayOnceRemoved(const QString& profileId,const QString& message);
  void davSignInEvent(const QString& setupId,const QUrl& url);void openDavBrowser();void cancelDavSignIn();
  // A finished setup job of a Nextcloud or WebDAV destination; true when it was handled whole.
  bool davSetupFinished(const QJsonObject& job,const QJsonObject& data,const Error& error,bool currentTest);

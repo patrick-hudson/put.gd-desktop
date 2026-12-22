@@ -71,30 +71,30 @@ void SettingsWindow::cancelGDriveSignIn() {
 }
 
 void SettingsWindow::revokeGDriveBeforeRemoving(const QString& profileId) {
-    const auto proceed = [guard = QPointer<SettingsWindow>(this), profileId](bool confirmed, bool sharedPreserved) {
+    const auto proceed = [guard = QPointer<SettingsWindow>(this), profileId, keychain = selectedLoginInKeychain()](bool confirmed, bool sharedPreserved, const QJsonObject& job) {
         if (!guard) return;
         const int index = guard->profile_->findData(profileId);
         if (index < 0) return;
         if (guard->profile_->currentIndex() != index) guard->profile_->setCurrentIndex(index);
-        if (guard->profileId_->text() != profileId) return;
+        if (guard->profileId_->text() != profileId || guard->removalWaitsForKeychain(job)) return;
         guard->gdriveRemoving_ = profileId;
         if (auto* remove = guard->findControl<QPushButton*>("removeDestination")) remove->click();
         if (!confirmed && !sharedPreserved) {
-            guard->setupFeedback(putgd::strings::settings::settings_gdrive::removed_locally_but_couldnt_confirm());
+            guard->sayOnceRemoved(profileId, withLoginLeft(putgd::strings::settings::settings_gdrive::removed_locally_but_couldnt_confirm(), keychain, job));
         }
     };
     setupFeedback(putgd::strings::settings::settings_gdrive::signing_out_of_google_drive());
     settings_.request("setup.signOut",
                       {{"profileId", profileId}, {"expectedRevision", settings_.revision()}, {"input", QJsonObject{{"eraseAll", true}}}},
                       this, [this, proceed](Error e, QJsonObject data) {
-        if (e) { proceed(false, false); return; }
+        if (e) { proceed(false, false, {}); return; }
         const auto id = data["setupId"].toString();
         QPointer<QTimer> timer = new QTimer(this);
         auto polls = std::make_shared<int>(0);
         auto inFlight = std::make_shared<bool>(false);
         connect(timer, &QTimer::timeout, this, [this, timer, id, polls, inFlight, proceed] {
             if (*inFlight || !timer) return;
-            if (++*polls > 400) { timer->stop(); timer->deleteLater(); proceed(false, false); return; }
+            if (++*polls > 400) { timer->stop(); timer->deleteLater(); proceed(false, false, {}); return; }
             *inFlight = true;
             settings_.request("setup.inspect", {{"id", id}}, this, [this, timer, inFlight, proceed](Error e, QJsonObject job) {
                 *inFlight = false;
@@ -106,12 +106,12 @@ void SettingsWindow::revokeGDriveBeforeRemoving(const QString& profileId) {
                 const bool confirmed = !e && job["state"] == QLatin1String("completed") && res["revoked"].toBool();
                 const bool sharedPreserved = res["sharedGrantPreserved"].toBool();
                 if (!e && res["credentialReferenceDetached"].toBool()) {
-                    settings_.refreshSnapshot([proceed, confirmed, sharedPreserved](Error) {
-                        proceed(confirmed, sharedPreserved);
+                    settings_.refreshSnapshot([proceed, confirmed, sharedPreserved, job](Error) {
+                        proceed(confirmed, sharedPreserved, job);
                     });
                     return;
                 }
-                proceed(confirmed, sharedPreserved);
+                proceed(confirmed, sharedPreserved, job);
             });
         });
         timer->start(300);
