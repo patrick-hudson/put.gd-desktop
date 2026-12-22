@@ -196,8 +196,9 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         stream = io.BytesIO()
         with Image.open(self.check_out / (name + '.png')) as image:
             image.convert('L').resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
-        try:
-            done = subprocess.run(['tesseract', '-', '-', '--psm', '11'], input=stream.getvalue(), capture_output=True, timeout=60, check=True)
+        try:        # on a busy machine tesseract's own threads wait for each other: 46 s with four, 2 s with one
+            done = subprocess.run(['nice', 'tesseract', '-', '-', '--psm', '11'], input=stream.getvalue(), capture_output=True, timeout=60,
+                                  check=True, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
         except (OSError, subprocess.SubprocessError):
             raise CouldntRun('this machine can not read the words of a picture') from None
         return done.stdout.decode()
