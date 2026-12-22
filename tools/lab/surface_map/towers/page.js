@@ -309,6 +309,7 @@ function check(c) {
   const more = [
     isFixed(c) && `<p class="fixed"><b>Fixed since, ${c.auto ? 'in a later build' : 'in the next release'}.</b> <a class="link" href="${REPOSITORY}pull/${Number(isFixed(c))}" target="_blank" rel="noopener">See the fix, #${Number(isFixed(c))} ↗</a></p>`,
     c.olderCheck && '<p class="quiet">Found with an older version of this check. No newer run has proven that it works.</p>',
+    c.unrecorded && '<p class="quiet">The version of the check that found this wasn’t recorded. No newer run has proven that it works.</p>',
     aside(c) && `<p class="quiet">The run reported a ${c.was === 'failed' ? 'failure' : 'pass'} on ${day(c.at)}, but no proof of it was kept. It isn’t counted with the proven results.</p>`,
     c.saw?.length && `<h3>What the test reported</h3><ul class="saw">${c.saw.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`,
     !c.auto && `<p class="quiet">${c.result === 'not-run' ? 'This check has no result for the release.' : c.result === 'no-proof' ? 'The release record says it passed. It holds no proof of it, and gives no separate time.' : 'The release record gives no separate time for this check.'}</p>`];

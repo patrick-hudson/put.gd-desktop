@@ -134,7 +134,7 @@ FIXTURES = DRIVER + 'fixtures/__init__.py'
 # start a guest or keep files, and only the functions that a check or its helpers name themselves count there. Otherwise
 # every change to the driver would end every proof. A new file is followed unless it is added here.
 PLUMBING = (*(DRIVER + name + '.py' for name in ('api', 'appimage', 'context', 'critical', 'probe', 'profiles', 'receipts', 'redact', 'run', 'target')),
-            *(SUITE + name + '.py' for name in ('api', 'guard', 'guest', 'machine', 'proof', 'suite')), 'tools/lab/surface_map/',
+            *(SUITE + name + '.py' for name in ('api', 'guard', 'guest', 'machine', 'suite')), 'tools/lab/surface_map/',
             *('tools/lab/' + name + '.py' for name in ('desktop_lock', 'lab', 'nightly_nix', 'overlay_cleanup', 'proton_lab', 'provision_live_credentials')))
 # What checks get handed; found by the names of their methods.
 OBJECTS = {'DriverContext': DRIVER + 'context.py', 'Context': DRIVER + 'api.py', 'Target': DRIVER + 'target.py'}

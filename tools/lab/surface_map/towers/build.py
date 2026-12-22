@@ -109,7 +109,10 @@ def automated_runs(data, places):
             for row in cell.get('automated', ()):
                 name = subject(row, action['id'])
                 if name in found and 'key' in row and row['result'] == 'failed' and fault(row) != fault(found[name][0]):
-                    # What the check says today is about something else, and this action is still red: it gets a line of its own.
+                    # What the check says today is about something else, and this action is still red: it gets a line of its own,
+                    # unless the part of the check that failed has one already.
+                    if any('key' not in r and fault(r) == fault(row) and subject(r)[1:4] == name[1:4] for r in cell['automated']):
+                        continue
                     row = {k: v for k, v in row.items() if k != 'key'}
                     name = subject(row, action['id'])
                 whole = found.get((parts.get(row.get('recipe')), *name[1:4], True))
@@ -125,7 +128,7 @@ def automated_runs(data, places):
     out = []
     for name, (row, used) in found.items():
         key, labels = row.get('key'), [re.sub(r'\s*\([^()]*\)', '', actions[i]['label']) for i in used]
-        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'was', 'fixed', 'olderCheck', 'build', 'at', 'placement', 'issue') if k in row}
+        run = {k: row[k] for k in ('desktop', 'package', 'scale', 'result', 'was', 'fixed', 'olderCheck', 'unrecorded', 'build', 'at', 'placement', 'issue') if k in row}
         run.update(id=hashlib.sha256(json.dumps(name).encode()).hexdigest()[:10], key=name[0], isCheck=bool(key), interactions=used,
                    title=titles[key] if key else ' · '.join(labels[:2]) + (' and %d more' % (len(labels) - 2) if labels[2:] else ''),
                    area=area(row) if key else places[actions[used[0]]['surface']][0],

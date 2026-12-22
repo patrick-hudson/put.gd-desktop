@@ -226,6 +226,7 @@ class DependsTests(unittest.TestCase):
                              (checks + 'packages.py', 'tools/lab/native_acceptance.py'), (recipes + 'links.py', proof.DRIVER + 'browser.py')):
             self.assertIn((wanted, ''), proof.parts(path, 'every check of it'), path)
         for path, name, wanted in ((recipes + 'tray.py', 'menu_open', (proof.DRIVER + 'tray_pixels.py', 'MIN_SCORE')),
+                                   (proof.DRIVER + 'marker.py', 'fresh', (proof.SUITE + 'proof.py', '_on_purpose')),
                                    (checks + 'lifecycle.py', 'lifecycle.quit', (proof.DRIVER + 'fixtures/s3_server.py', '')),
                                    (checks + 'nixos.py', 'nixos.appimage', ('tools/lab/nixos66/nightly-image.nix', '')),
                                    (checks + 'nixos.py', 'nixos.appimage', ('packaging/nix/appimage-run.nix', ''))):
@@ -390,6 +391,26 @@ class GateTests(unittest.TestCase):
             self.assertEqual(shown(*run()), [], 'it was repaired, although that pass is of an older check too')
             self.assertEqual(shown(*run(at='2026-12-20T04:00:00Z')), [('failed', True)], 'that pass came before it')
         self.assertEqual([r['result'] for r in self.page([failed], LOOK)], ['no-proof'], 'no fault of put.gd after all')
+
+    def test_a_confirmed_failure_of_a_check_without_a_version_stays_red_and_says_so_and_a_pass_does_not_go_out(self):
+        bare = {k: v for k, v in run()[0].items() if k not in ('proof', 'depends', 'code')}
+        failed = dict(bare, result='failed', issue=7)
+
+        def shown(row, *agreements):
+            return [(r['result'], r.get('unrecorded')) for r in self.page([row], *agreements)]
+        self.assertEqual(shown(failed, FAULT), [('failed', True)])
+        for known in 'code', 'depends':
+            self.assertEqual(shown(dict(failed, **{known: run()[0][known]}), FAULT), [('failed', None)], known)
+        self.assertEqual(shown(failed), [('no-proof', None)], 'nobody confirmed it')
+        self.assertEqual(shown({k: v for k, v in failed.items() if k != 'issue'}, FAULT), [('no-proof', None)], 'it names no issue')
+        self.assertEqual(shown(bare, LOOK, FAULT), [('no-proof', None)])
+        self.assertEqual(self.lacks([bare, failed], LOOK, FAULT), ['it has no proof'], 'only the pass is held back')
+        # The part of a check that failed names its version, and the other part doesn't.
+        file, names = 'tools/lab/surface_driver/recipes/hyprland.py', ('hyprland.record_window', 'hyprland.record_region')
+        parts = [dict(bare, key='hypr.record', recipe=name) for name in names]
+        parts[0].update(result='failed', issue=7, code=automated.now(file))
+        rows = self.page(parts, dict(FAULT, recipe=names[0]))
+        self.assertEqual([r.get('unrecorded') for r in rows if r['result'] == 'failed'], [None, None], 'the part, and the check')
 
     def test_the_issue_of_one_action_leaves_the_check_and_its_other_actions_open(self):
         rule = next(r for r in automated.read('release/checks.json')['checks'] if len(r.get('on', ())) > 1)
