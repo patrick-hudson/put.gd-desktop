@@ -2009,6 +2009,12 @@ private slots:
   // Words that a picture's top edge cuts off have no feet to look below.
   auto cut=row;for(auto& word:cut)word.rect.translate(0,-48);
   QVERIFY(!quickRedact::markBoxes(cut,{"email",{1}},image.rect(),image).isEmpty());
+  // Boxes that end at the letters' feet, and the next line's "T" as low as a stroke may stand.
+  if(ink=="nothing"){
+   auto tight=row;for(auto& word:tight)word.rect.setHeight(16);
+   for(const int y:{49,48}){auto next=image;{QPainter t(&next);t.fillRect(62,y,8,2,text);t.fillRect(65,y,2,10,text);}
+    QVERIFY(quickRedact::markBoxes(tight,{"email",{1}},next.rect(),next).first().mark.left()>55);}
+  }
   // Only an address holds one, and only a word that can be its first part joins.
   QVERIFY(quickRedact::markBoxes(row,{"key",{1}},image.rect(),image).first().mark.left()>55);
   auto label=row;label.first().text="email:";

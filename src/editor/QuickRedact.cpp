@@ -4394,10 +4394,13 @@ bool joined(const QImage& image,const QRect& box,const QRect& other,int dir,doub
 bool underscored(const QImage& image,const QRect& left,const QRect& right) {
  if(image.isNull())return false;
  const int height=qMax(left.height(),right.height()),middle=(left.right()+right.left())/2;
- const QRect area=QRect(QPoint(middle-3*height,qMin(left.top(),right.top())),QPoint(middle+3*height,qMax(left.bottom(),right.bottom())+qMax(1,height/4))).intersected(image.rect());
+ // Below the words: how far down a stroke can stand, its own rows and the rows that have to be empty under it.
+ const int reach=qMax(2,3*height/10),empty=qMax(1,height/8);
+ const QRect area=QRect(QPoint(middle-3*height,qMin(left.top(),right.top())),QPoint(middle+3*height,qMax(left.bottom(),right.bottom())+reach+2*empty+1)).intersected(image.rect());
  if(area.width()<height||!area.contains(QPoint(middle,area.top())))return false;
  const auto band=image.copy(area).convertToFormat(QImage::Format_ARGB32);
- const int w=band.width(),h=band.height(),centre=middle-area.left();
+ const int w=band.width(),h=band.height(),centre=middle-area.left(),bottom=qMin(h-1,qMax(left.bottom(),right.bottom())-area.top()),half=(bottom+1+qMax(1,height/4))/2;
+ if(bottom<half)return false;
  // The paper is the most common color.
  QHash<QRgb,int> colors;QRgb paper=0;int most=0;
  for(int y=0;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){if(qAlpha(line[x])!=255)return false;if(const int n=++colors[line[x]];n>most){most=n;paper=line[x];}}}
@@ -4407,7 +4410,7 @@ bool underscored(const QImage& image,const QRect& left,const QRect& right) {
  // the strong ink, since single pixels of thin letters can be tinted.
  const int from=qBound(0,right.left()-area.left(),w-1);
  int contrast=0;std::array<double,3> text{};
- const auto letters=[&](auto&& visit){for(int y=0;y<h/2;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=from;x<w;++x)visit(off(line[x]));}};
+ const auto letters=[&](auto&& visit){for(int y=0;y<half;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=from;x<w;++x)visit(off(line[x]));}};
  letters([&](const std::array<int,3>& v){contrast=qMax(contrast,size(v));});
  if(contrast<40)return false;
  letters([&](const std::array<int,3>& v){if(size(v)*2>contrast)for(int c=0;c<3;++c)text[c]+=v[c];});
@@ -4415,18 +4418,17 @@ bool underscored(const QImage& image,const QRect& left,const QRect& right) {
  // Ink in the text's color: a spelling line crosses an underscore's own rows in another.
  const double length2=text[0]*text[0]+text[1]*text[1]+text[2]*text[2];
  QList<bool> own(w*h,false);
- for(int y=h/2;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){
+ for(int y=half;y<h;++y){const auto* line=reinterpret_cast<const QRgb*>(band.constScanLine(y));for(int x=0;x<w;++x){
   const auto v=off(line[x]);if(size(v)*5<contrast*2)continue;
   const double dot=v[0]*text[0]+v[1]*text[1]+v[2]*text[2],square=double(v[0])*v[0]+double(v[1])*v[1]+double(v[2])*v[2];
   own[y*w+x]=dot>0.92*std::sqrt(square*length2);}}
  // An underscore stands just below the letters' feet, where only tails (g, p, y) reach. The feet are the lowest row of the
  // words that is nearly as full as the fullest (an underline or a border there leaves nothing below to find).
- const int bottom=qMin(h-1,qMax(left.bottom(),right.bottom())-area.top());
- if(bottom<h/2)return false;
- QList<int> filled(h,0);for(int y=h/2;y<h;++y)for(int x=0;x<w;++x)filled[y]+=own.at(y*w+x);
- const int fullest=*std::max_element(filled.cbegin()+h/2,filled.cbegin()+bottom+1);
- int foot=bottom;while(foot>h/2&&filled.at(foot)*10<fullest*7)--foot;
- for(int y=foot+1;y<h&&y<=foot+qMax(2,3*height/10);++y){
+ QList<int> filled(h,0);for(int y=half;y<h;++y)for(int x=0;x<w;++x)filled[y]+=own.at(y*w+x);
+ const int fullest=*std::max_element(filled.cbegin()+half,filled.cbegin()+bottom+1);
+ if(fullest==0)return false;
+ int foot=bottom;while(foot>half&&filled.at(foot)*10<fullest*7)--foot;
+ for(int y=foot+1;y<h&&y<=foot+reach;++y){
   const auto solidAt=[&](int x,int row){return x>=0&&x<w&&own.at(row*w+x);};
   const auto solid=[&](int x){return solidAt(x,y);};
   // The stroke that crosses the gap's middle, or stands within a third of the line's height of it.
@@ -4437,11 +4439,11 @@ bool underscored(const QImage& image,const QRect& left,const QRect& right) {
   if(length*100<22*height||length*100>75*height||a==0||b==w-1||(filled.at(y)-length)*3>fullest*2)continue;
   // Nothing above its middle half, from the top of the small letters down.
   bool clear=true;const int quarter=length/4;
-  for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=h/4;clear&&q<y-1;++q)clear=ink(x,q)*4<contrast;
+  for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=half/2;clear&&q<y-1;++q)clear=ink(x,q)*4<contrast;
   // Nor below it: a letter of the next line has its stem there ("T").
   const auto level=[&](int row){for(int x=a+quarter;x<=b-quarter;++x)if(!solidAt(x,row))return false;return true;};
   int under=y;while(under<h&&level(under))++under;
-  for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=under;clear&&q<h&&q<=under+qMax(1,height/8);++q)clear=!own.at(q*w+x);
+  for(int x=a+quarter;clear&&x<=b-quarter;++x)for(int q=under;clear&&q<h&&q<=under+empty;++q)clear=!own.at(q*w+x);
   if(clear)return true;
  }
  return false;
