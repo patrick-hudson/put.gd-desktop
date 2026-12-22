@@ -967,13 +967,6 @@ constexpr double kLookAlikeMargin = 0.14;
 // quite all pinned leaves the whole overlap at 0.95).
 constexpr double kWholeCells = 0.99;
 constexpr double kWholeShare = 0.90;
-// A shorter step that differs from the reference in this share of the rows of
-// tiles is a look-alike, not the page with something changing in place. In 36
-// captures of a ruler page the wrong ones differed in 96% or more; a real step
-// under a caret, a spinner or a 200x40 bar in at most 30%, under a panel of
-// 300x160 in 67%. Their cells don't tell them apart: 29 to 87% of them agree at
-// the wrong steps, 60 to 91% under the panel (#3071).
-constexpr double kLookAlikeRows = 0.80;
 // Auto-scroll's wheel step asks for at most this share of the frame
 // (SessionOptions::stepFraction).
 constexpr double kWheelStepShare = 0.40;
@@ -2191,14 +2184,11 @@ bool ScrollTracker::verifiedRedraw(const FrameView& frame, const Signature& cur,
 // The share of textured cells outside what is pinned, excluded or dynamic,
 // over the whole overlap, that agree between the frame and the reference at d
 // (the still lanes included).
-double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int d, double* rowsDiffer) const {
+double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int d) const {
   const int H = cur.h, C = cur.cells, B = cur.bands;
   const unsigned tol = unsigned(opts_.cellTolerance);
   unsigned agree = 0, inf = 0;
-  int compared = 0, differing = 0;
-  unsigned rowAgree = 0, rowInf = 0;
-  const int first = std::max(0, -d), end = std::min(H, H - d);
-  for (int y = first; y < end; ++y) {
+  for (int y = std::max(0, -d); y < std::min(H, H - d); ++y) {
     const uint16_t* pa = &closed16_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * C];
     const uint16_t* pb = &closed16_[size_t(std::min((y + d) / opts_.blockRows, blockRowCount_ - 1)) * C];
     const uint16_t *a = cur.cellRow(y), *b = ref.cellRow(y + d), *ta = cur.cellTexRow(y), *tb = ref.cellTexRow(y + d);
@@ -2212,14 +2202,7 @@ double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int
         agree += absDiff(a[c], b[c]) <= tol;
       }
     }
-    if ((y - first + 1) % kTileRows == 0 || y + 1 == end) {
-      compared += inf > rowInf;
-      differing += inf - agree > rowInf - rowAgree;
-      rowAgree = agree;
-      rowInf = inf;
-    }
   }
-  if (rowsDiffer) *rowsDiffer = compared ? double(differing) / compared : 0.0;
   return inf ? double(agree) / inf : 0.0;
 }
 
@@ -6780,18 +6763,19 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // and every later row was off by it (#3036).
     // Ahead of the timing the rows were lost the same way: with 100 ms or more
     // between two frames the wheel step was called over while the page still
-    // moved (#3071). Accepted only while the last frame moved, and by no more
-    // than one wheel step of auto-scroll.
+    // moved (#3071). Accepted only if the page moved in the very last frame,
+    // and by no more than one wheel step of auto-scroll.
+    const bool movesOn = velocity_ > 0 && framesSincePlaced_ == 1 && expected >= 0;
     const bool offTiming =
-        includeMargins && (d < expected || (velocity_ > 0 && d - expected <= kWheelStepShare * height_));
+        includeMargins && (d < expected || (movesOn && d - expected <= kWheelStepShare * height_));
     if (d <= 0 || !(fitsStep(d) || offTiming)) return false;
     for (const Candidate& other : cands) {
       if (other.d == d) continue;
-      double rowsDiffer = 0.0;
-      if (wholeCells(cur, ref, other.d, &rowsDiffer) >= kWholeShare) return false;
-      // A shorter step may be the page's with something that changes in
-      // place. That differs in a few rows, a look-alike in nearly all.
-      if (other.accepted && other.d <= d && !(includeMargins && rowsDiffer >= kLookAlikeRows)) return false;
+      // Rows that look alike let wrong shorter steps be accepted too (#3071).
+      // Where the shorter step is the right one, a longer one that matches
+      // everything repeats the page, and the check for repeats below refuses it.
+      if (!includeMargins && other.accepted && other.d <= d) return false;
+      if (wholeCells(cur, ref, other.d) >= kWholeShare) return false;
     }
     if (!matches(0, d, height_ - d, true, includeMargins)) return false;
     // Check for repeats even at shifts the coarse search didn't retain.

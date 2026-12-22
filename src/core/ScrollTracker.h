@@ -465,8 +465,7 @@ class ScrollTracker {
   bool lookAlike(const Signature& cur, long long pos, const std::vector<long long>& known) const;
   int diagramStep(const Signature& cur, const Signature& ref) const;
   bool verifiedRedraw(const FrameView& frame, const Signature& cur, const Signature& ref, const Candidate& c) const;
-  // rowsDiffer: the share of its rows of tiles in which some cell disagrees.
-  double wholeCells(const Signature& cur, const Signature& ref, int d, double* rowsDiffer = nullptr) const;
+  double wholeCells(const Signature& cur, const Signature& ref, int d) const;
   // With `moved`, only on the tiles that moved with that candidate, whose rows
   // of the incoming frame lie `shift` above those of `sig`.
   double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos, const Candidate* moved = nullptr,

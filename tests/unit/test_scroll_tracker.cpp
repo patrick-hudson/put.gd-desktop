@@ -2794,18 +2794,23 @@ void testStepAfterTheWheel() {
           canvas.image(totals.top, totals.bottom) == cropFrame(page, start, 800 + moved + rest).px);
   }
 
-  // Not once the page has been seen at rest, and not further than a wheel
+  // Not once the page has been seen at rest, not after a frame that couldn't be
+  // placed, not against a wheel that turned back, and not further than a wheel
   // step of auto-scroll goes (40% of the frame).
-  for (bool rested : {true, false}) {
+  const auto next = [&](const Buf* between, int step, TrackerHint hint) {
     MemoryCanvas canvas(page.w);
     ScrollTracker tracker(canvas);
     tracker.addFrame(cropFrame(page, 0, 800).view());
     tracker.addFrame(cropFrame(page, 49, 800).view(), {true, 49, 20});
-    if (rested) tracker.addFrame(cropFrame(page, 49, 800).view(), over);
-    const int jump = rested ? 80 : 400;
-    check(rested ? "no step from rest without the wheel" : "no jump past a wheel step",
-          tracker.addFrame(cropFrame(page, 49 + jump, 800).view(), over).position == 49);
-  }
+    if (between) tracker.addFrame(between->view(), over);
+    return tracker.addFrame(cropFrame(page, 49 + step, 800).view(), hint).position;
+  };
+  const Buf rest = cropFrame(page, 49, 800), other = makePage(page.w, 800);
+  check("moving page goes on", next(nullptr, 80, over) == 129);
+  check("no step from rest without the wheel", next(&rest, 80, over) == 49);
+  check("no step after a frame that was not placed", next(&other, 80, over) == 49);
+  check("no step against the wheel", next(nullptr, 80, {true, -40, 4}) == 49);
+  check("no jump past a wheel step", next(nullptr, 400, over) == 49);
 
   // A box in the page scrolls on by itself right after the page moved, with
   // the page above it, below it, or on both sides of it.
@@ -2828,8 +2833,7 @@ void testStepAfterTheWheel() {
   }
 
   // Rows that are the same again every 160 px, and a short step while something
-  // changes in place. The longer step that fits by the repeat is never taken:
-  // the short one disagrees in one place, not all over the picture.
+  // changes in place. The longer step that fits by the repeat is never taken.
   Buf same = page;
   for (int y = 160; y < same.h; ++y)
     std::memcpy(same.px.data() + y * same.w * 4, same.px.data() + (y - 160) * same.w * 4, same.w * 4);
