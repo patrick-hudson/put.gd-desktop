@@ -6857,6 +6857,47 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     }
     return noMovement(true);
   }
+  const auto spansPage = [&](const Candidate& c) {
+    const int bands = int(bandLo_.size()) - 1;
+    int first = bands, last = -1;
+    for (size_t i = 0; i < c.moving.size(); ++i) {
+      if (c.moving[i] != 1) continue;
+      const int column = int(i % size_t(bands));
+      first = std::min(first, column);
+      last = std::max(last, column);
+    }
+    return 4 * (last - first) >= 3 * bands;
+  };
+  // Among rows that look alike the search may not list the exact step, only one
+  // a row beside it, or a wrong one wins on the few tiles that moved with it.
+  // Either way the frame was taken as still although the page moved just as far
+  // as the wheel asked (#3063). The frame's first rows find the exact step in
+  // the reference. It needs the proof of a boxed match: side margins included,
+  // and three quarters of the width. Only where most of the frame looks still:
+  // elsewhere a weak pick is refused, not taken for a page at rest.
+  if (hinted && !wholeMove && share >= opts_.stillFallback && share < kWholeCells &&
+      (pick < 0 || wholeCells(cur, ref, cands[size_t(pick)].d) < kWholeShare)) {
+    int step = 1;
+    while (2 * step <= height_ && !matches(0, step, std::min(16, height_ - step), false)) ++step;
+    if (2 * step <= height_ && fitsStep(step) && resolvesWeakMatches(step, true)) {
+      size_t exact = 0;
+      while (exact < cands.size() && cands[exact].d != step) ++exact;
+      if (exact == cands.size()) {
+        Tally bands, cells;
+        bandTally(cur, ref, step, bands);
+        cellTally(cur, ref, step, cells);
+        Candidate c;
+        c.d = step;
+        judge(c, bands, cells, 0, height_ - step);
+        cands.push_back(std::move(c));
+      }
+      if (cands[exact].rows >= opts_.minEvidenceRows && spansPage(cands[exact])) {
+        pick = int(exact);
+        byExp = false;
+        why = SkipReason::None;
+      }
+    }
+  }
   // High-confidence narrow-overlap fallback for unhinted fast single-frame snap
   // steps leaving [minOverlapRows, max(sliverRows, 128)] rows of overlap (#2510).
   // Runs after wholeRescue so a small repeating overlap cannot overwrite a
@@ -6984,19 +7025,8 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     // the voting bands: a narrower pane between blank or repeating
     // margins can also match exactly. A fixed margin detail vetoes it.
     const Candidate& c = cands[size_t(pick)];
-    const auto spansPage = [&] {
-      const int bands = int(bandLo_.size()) - 1;
-      int first = bands, last = -1;
-      for (size_t i = 0; i < c.moving.size(); ++i) {
-        if (c.moving[i] != 1) continue;
-        const int column = int(i % size_t(bands));
-        first = std::min(first, column);
-        last = std::max(last, column);
-      }
-      return 4 * (last - first) >= 3 * bands;
-    };
     if (!hinted || c.d <= 0 || 2 * c.d > height_ || c.cells != 1.0 || c.bands != 1.0 ||
-        !spansPage() || !resolvesWeakMatches(c.d, true))
+        !spansPage(c) || !resolvesWeakMatches(c.d, true))
       return noMovement(true);
   }
   // The image's say on a place. Lenient while following (what changes in
