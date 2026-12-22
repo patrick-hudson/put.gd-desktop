@@ -4,13 +4,16 @@
   hold NAME --profile gnome-wayland --golden IMAGE.qcow2 --known-hosts FILE --desktop ubuntu-gnome-wayland
             --package deb --artifact FILE.deb [--heads 2 --layout 1280x800+0+0,1024x768+1280+0]
   run NAME 'monitors.capture_monitor monitors.menus' [--red] --catalog DIR --build COMMIT
+  results 'NAME NAME' --recipes monitors --tag v26.1221.9027 --build COMMIT --output FILE.json [--issue monitors.menus=1234]
 
 `hold` starts the guest under the map suite's guard, types a key of this run's own into a terminal of the
 golden (which accepts no key that a builder may hold), installs the published build and prepares the desktop.
 The guest stays until `out/NAME/STOP` appears or its hours are over. `run` adds one result folder for every
-recipe, which map_suite/results.py reads. Exit 75 means the machine has no room now. Both work under --root (default ~/work/map-suite/multi-output).
+recipe; exit 75 means the machine has no room now. `results` writes the newest green and red run of every
+recipe in the map's format. All work under --root (default ~/work/map-suite/multi-output).
 """
 import argparse
+import importlib
 import json
 import os
 from pathlib import Path
@@ -24,7 +27,8 @@ import uuid
 REPOSITORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY))
 from tools.lab import lab, nightly_desktop_guest  # noqa: E402
-from tools.lab.map_suite import guard  # noqa: E402
+from tools.lab.map_suite import api, guard, results  # noqa: E402
+from tools.lab.surface_driver.api import REGISTRY  # noqa: E402
 
 TWO = '1280x800+0+0,1024x768+1280+0'
 CODES = {' ': 'spc', '-': 'minus', '=': 'equal', '/': 'slash', '.': 'dot', ';': 'semicolon', "'": 'apostrophe', '\\': 'backslash', '\n': 'ret'}
@@ -148,6 +152,41 @@ def check(args, run, out):
     return 1 if failed else 0
 
 
+def collect(args, runs):
+    """The newest green and red run of each recipe of the module, one folder in the map suite's own form for each guest."""
+    importlib.import_module('tools.lab.surface_driver.recipes.' + args.recipes)
+    known, issues, folders = {recipe.name: recipe for recipe in REGISTRY}, dict(pair.split('=') for pair in args.issue), []
+    for out in runs:
+        guest, found = json.loads((out / 'guest.json').read_text()), {}
+        for receipt in sorted(out.glob('*/receipt.json')):
+            row = next(iter(json.loads(receipt.read_text())['interactions']), {})
+            name, red = row.get('recipe', ''), receipt.parent.name.endswith('-red')
+            if name.partition('.')[0] != args.recipes or name not in known:
+                continue
+            result, reason = results.verdict(receipt.parent, name, args.build)
+            kept = found.get((name, red))
+            # A run that saw something real is not replaced by one that couldn't.
+            if kept and (result == api.COULDNT_RUN) != (kept['result'] == api.COULDNT_RUN):
+                if result == api.COULDNT_RUN:
+                    continue
+            elif kept and kept['at'] > row['at']:
+                continue
+            found[name, red] = dict(recipe=name, interactions=list(known[name].interactions), checks=list(known[name].checks),
+                                    result=result, reason=reason, at=row['at'])
+            if name in issues and not red and result == api.FAILED:
+                found[name, red]['issue'] = int(issues[name])
+        for red in (False, True):
+            folder = out / ('results-red' if red else 'results')
+            folder.mkdir(exist_ok=True)
+            lab.write_json(folder / 'run.json', dict(red=red, desktop=guest['desktop'], package=guest['package'], mode='guest',
+                                                     tag=args.tag, commit=args.build))
+            lab.write_json(folder / 'results.json', dict(results=[row for key, row in found.items() if key[1] == red]))
+            folders.append(folder)
+    for row in results.write(folders, args.output):
+        say(' | '.join((row['desktop'], row['recipe'], 'red' if row.get('red') else row['result'], row['sentence'][-160:])))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--root', type=Path, default=Path.home() / 'work/map-suite/multi-output')
@@ -172,7 +211,16 @@ def main():
     run.add_argument('--red', action='store_true')
     run.add_argument('--catalog', type=Path, required=True)
     run.add_argument('--build', required=True)
+    file = commands.add_parser('results')
+    file.add_argument('names')
+    file.add_argument('--recipes', required=True, choices=('monitors', 'hyprland'))
+    file.add_argument('--issue', action='append', default=[], help='RECIPE=NUMBER of the app issue that a failure is')
+    file.add_argument('--output', type=Path, required=True)
+    for name in ('tag', 'build'):
+        file.add_argument('--' + name, required=True)
     args = parser.parse_args()
+    if args.command == 'results':
+        return collect(args, [args.root.absolute() / 'out' / name for name in args.names.split()])
     out, folder = args.root.absolute() / 'out' / args.name, REPOSITORY / 'work/lab-runs' / args.name
     out.mkdir(parents=True, exist_ok=True, mode=0o700)
     folder.parent.mkdir(parents=True, exist_ok=True)
