@@ -1,5 +1,5 @@
 """Starting at login and ending with Quit, for every package."""
-from tools.lab.map_suite.app import install_file, program, start, with_companion
+from tools.lab.map_suite.app import program, ready_to_use, start
 from tools.lab.map_suite.guest import guest_check
 
 EVERY = ('deb', 'rpm', 'arch', 'appimage')
@@ -12,8 +12,7 @@ def hidden_entry(g):
 
 @guest_check('lifecycle.login', packages=EVERY, red=hidden_entry)
 def login(g):
-    install_file(g)
-    with_companion(g)
+    ready_to_use(g)
     start(g)
     made = g.ask('launch_at_login')
     entry, script = made['entryKeys'], made['scriptKeys']
@@ -43,8 +42,7 @@ def stuck_helper(g):
 
 @guest_check('lifecycle.quit', packages=EVERY, red=stuck_helper)
 def quit_from_the_tray(g):
-    install_file(g)
-    with_companion(g)
+    ready_to_use(g)
     start(g)
     g.ask('seed', timeout=180)
     g.ask('call', method='ui.show', params={'view': 'history'})
@@ -79,8 +77,7 @@ def idle(g, settle):
 
 @guest_check('idle.memory', packages=EVERY, timeout=1200, red=full)
 def idle_memory(g):
-    install_file(g)
-    with_companion(g)
+    ready_to_use(g)
     start(g)
     g.break_here()
     used = idle(g, 180)

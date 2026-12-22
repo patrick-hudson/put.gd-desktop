@@ -5,10 +5,11 @@
   feeds.py TAG --red    one byte of what the servers hand out is changed on the way: it must fail
 
 It reads the public addresses only, as apt, dnf, pacman, an AppImage and a browser do, and checks each
-signature with the channel's own public key from this repository. Needs minisign, gpgv, rpmkeys and zstd.
+signature with the channel's own public key from this repository. Needs gpgv, rpmkeys, zstd and Python's cryptography.
 RUN/results.json is what results.py reads.
 """
 import argparse
+import base64
 import datetime as dt
 import gzip
 import hashlib
@@ -42,6 +43,24 @@ def sha(data, kind='sha256'):
     return hashlib.new(kind, data).hexdigest()
 
 
+def minisigned(data, signature, key):
+    """The trusted comment of a minisign signature over DATA, or None when KEY did not make it."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    _, first, comment, second = signature.decode().splitlines()
+    packet, public = base64.b64decode(first), base64.b64decode(key.splitlines()[1])
+    trusted = comment.removeprefix('trusted comment: ')
+    try:
+        if packet[:2] != b'ED' or packet[2:10] != public[2:10]:
+            return None
+        check = Ed25519PublicKey.from_public_bytes(public[10:])
+        check.verify(packet[10:], hashlib.blake2b(data).digest())
+        check.verify(base64.b64decode(second), packet[10:] + trusted.encode())
+    except InvalidSignature:
+        return None
+    return trusted
+
+
 class Servers:
     def __init__(self, tag, spoil=None):
         self.tag, self.channel, self.spoil, self.asked = tag, channel(tag), spoil, []
@@ -67,14 +86,10 @@ class Servers:
     def signed(self, url):
         """The bytes, once the channel's release key has signed them for this release."""
         data, signature = self.get(url), self.get(url + '.minisig')
-        with tempfile.TemporaryDirectory(dir=BASE) as folder:
-            Path(folder, 'data').write_bytes(data)
-            Path(folder, 'data.minisig').write_bytes(signature)
-            said = subprocess.run(['minisign', '-V', '-p', str(KEYS / ('putgd-%s.minisign.pub' % self.channel)), '-m', folder + '/data'],
-                                  capture_output=True, text=True)
         name = url.rpartition('/')[2]
-        expect(said.returncode == 0, 'the signature of %s is not by the %s key' % (name, self.channel))
-        expect('put.gd %s %s' % (self.tag, self.channel) in said.stdout, 'the signature of %s is for another release' % name)
+        comment = minisigned(data, signature, (KEYS / ('putgd-%s.minisign.pub' % self.channel)).read_text())
+        expect(comment is not None, 'the signature of %s is not by the %s key' % (name, self.channel))
+        expect(comment == 'put.gd %s %s' % (self.tag, self.channel), 'the signature of %s is for another release' % name)
         return data
 
     def gpg(self, data):

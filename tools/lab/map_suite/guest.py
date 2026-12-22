@@ -36,7 +36,7 @@ from tools.lab.map_suite import guard, results  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
 from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
-DISK_GIB, RAM_GIB = 24, 7          # what one guest may still use on the builder
+DISK_GIB, RAM_GIB = 18, 6.3        # what one guest may still use on the builder
 SSH_PORT, VNC_DISPLAY = 22471, 71
 LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (docs/lab/remote-golden-images.md)
 # desktop -> the published package of each kind that fits its system
@@ -83,6 +83,7 @@ class Guest:
         self.desktop, self.package, self.channel = row['desktop'], row['package'], channel(tag)
         self.version = tag[1:]
         self.red, self.broken, self.check_out, self.end = None, False, None, None
+        self.snapshots = []
 
     # --- acting and looking
 
@@ -233,6 +234,7 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
     def remember(self, name):
         self.ssh('sync')
         self.machine('savevm ' + name)
+        self.snapshots.append(name)
 
     def go_back(self, name):
         self.machine('loadvm ' + name)
@@ -289,6 +291,11 @@ def launch(row, run, out, job):
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')
     job.register(lab.state(run)['pid'])
+    # The disk is thrown away afterwards, so nothing has to reach it safely: snapshots take seconds, not minutes.
+    with lab.QMP(run / 'qmp.sock') as qmp:
+        said = qmp.execute('human-monitor-command', {'command-line': 'qemu-io virtio0 "reopen -c unsafe"'})
+    if said.strip():
+        raise CouldntRun('the virtual machine refused its disk mode: ' + said.strip().splitlines()[0])
     hold_package_updates(run, out)
     switch_off_version_count(run, out)
 
@@ -387,11 +394,17 @@ def attempt(g, check, red):
 
 
 def retire(run, out):
-    """Stop the guest and remove its disk; safe to repeat."""
-    if (run / 'state.json').exists():
-        if (run / 'disk.qcow2').exists():
-            nightly.retire(run, out, {})
-        lab.reset(run)
+    """Stop the guest and remove its disk; safe to repeat. A machine that is still saving a snapshot answers only after it."""
+    end = time.monotonic() + 120
+    while (run / 'state.json').exists():
+        try:
+            if (run / 'disk.qcow2').exists():
+                nightly.retire(run, out, {})
+            return lab.reset(run)
+        except (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError):
+            if time.monotonic() > end:
+                raise
+            time.sleep(10)
 
 
 def choose(patterns, desktop, package, red=False):

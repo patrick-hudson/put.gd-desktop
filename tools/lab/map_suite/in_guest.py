@@ -58,7 +58,18 @@ def wait(look, what, seconds):
 
 
 def call(method, params=None, timeout=60):
-    """One request to the running put.gd, over its own socket."""
+    """One request to the running put.gd. While it is still starting up it says so; its own client asks again as well."""
+    end = time.monotonic() + 30
+    while True:
+        try:
+            return ask(method, params, timeout)
+        except Refused as error:
+            if error.code != 'initializing' or time.monotonic() > end:
+                raise
+        time.sleep(.5)
+
+
+def ask(method, params, timeout):
     with socket.socket(socket.AF_UNIX) as connection:
         connection.settimeout(timeout)
         connection.connect(str(SOCKET))
@@ -251,6 +262,91 @@ def seed(capture=True):
     if capture:
         finished(call('action.invoke', dict(action='desktop'))['operationId'])
     return state_of_user()
+
+
+OLD_CONFIG, OLD_DATA = CONFIG / 'putgd', DATA / 'putgd'     # where put.gd kept its files until October 2026
+
+
+def october(program):
+    """Use put.gd of October 2026: its own settings, two uploads, one of them deleted, one that failed, and one cleared."""
+    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-old-%d' % time.time(), program], check=True, capture_output=True)
+
+    def answers():
+        try:
+            return SOCKET.exists() and call('settings.get')
+        except (OSError, ValueError, CannotLook):
+            return None
+    settings = wait(answers, 'the old put.gd answering', 40)
+    endpoint, actions = s3(), settings['document']['actions']
+    for action in actions.values():
+        action.update(destination='upload', profileId=PROFILE)
+    actions['region']['shortcut'] = 'Ctrl+Shift+9'
+    destination = dict(id=PROFILE, label='Test server', provider='s3', credentials=dict(mode='session', reference=None),
+                       settings=dict(aclMode='public-read', addressing='path', bucket='fixture', connectTimeoutMs=5000, endpoint=endpoint,
+                                     lowSpeedBytesPerSecond=1, lowSpeedTimeSeconds=60, objectPrefix='october/',
+                                     publicUrlBase=endpoint + '/fixture', region='us-east-1', requestTimeoutMs=60000, storageClass='STANDARD'))
+    call('settings.patch', dict(expectedRevision=settings['metadata']['acceptedRevision'], patch=dict(
+        profiles=[destination], actions=actions, archive=dict(keepUploads=True, root=str(WORK / 'archive')),
+        preferences=dict(notifications=False))))
+    setup = call('setup.storeCredentials', dict(profileId=PROFILE, expectedRevision=call('settings.get')['metadata']['acceptedRevision'],
+                                                credentials=dict(accessKey=ACCESS, secretKey=SECRET)))['setupId']
+    wait(lambda: call('setup.inspect', dict(id=setup))['state'] == 'completed', 'saving the test key', 30)
+
+    def upload(expected='completed'):
+        operation = call('action.invoke', dict(action='clipboard'))['operationId']
+        found = wait(lambda: (s := call('operation.inspect', dict(id=operation)))['state'] in ('completed', 'failed', 'partial') and s,
+                     'the old upload ending', 40)
+        if found['state'] not in expected:
+            raise CannotLook('the old upload ended %s: %s' % (found['state'], (found.get('error') or {}).get('code')))
+    image_on_clipboard()
+    upload()
+    call('history.clear')
+    upload()
+    upload()
+    (WORK / 's3/control.json').write_text(json.dumps(dict(failWrites=True)))
+    upload(('failed', 'partial'))
+    (WORK / 's3/control.json').write_text('{}')
+    row = next(r['id'] for r in call('history.list', dict(limit=25))['records'] if r['uploadStatus'] == 'uploaded')
+    prepared = call('delete.prepare', dict(ids=[row]))
+    call('delete.confirm', dict(ids=[row], acknowledgement=prepared['acknowledgement']))
+    time.sleep(4)
+    call('ui.quit')
+    wait(lambda: not SOCKET.exists(), 'the old put.gd ending', 25)
+    return {}
+
+
+def image_on_clipboard():
+    picture(WORK / 'synthetic.png')
+    tool = ['xclip', '-selection', 'clipboard', '-t', 'image/png', '-i', str(WORK / 'synthetic.png')] if os.environ.get('DISPLAY') and \
+        subprocess.run(['which', 'xclip'], capture_output=True).returncode == 0 else ['wl-copy', '--type', 'image/png']
+    with open(WORK / 'synthetic.png', 'rb') as stream:
+        done = subprocess.run(tool, stdin=stream, check=False, capture_output=True)
+    if done.returncode:
+        raise CannotLook('no picture could be put on the clipboard')
+
+
+def grow(rows):
+    """History as large as an old one gets: ROWS entries, copied from the real ones with identities of their own."""
+    sys.path.insert(0, str(WORK))
+    import native_acceptance
+    return native_acceptance.grow_database(OLD_DATA / 'history.sqlite', rows)
+
+
+def counted(old=False):
+    """What History holds, counted in its own file while put.gd is not running."""
+    data, config = (OLD_DATA, OLD_CONFIG) if old else (DATA, CONFIG)
+    path = data / 'history.sqlite'
+    with sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) as connection:
+        columns = {row[1] for row in connection.execute('PRAGMA table_info(history)')}
+        return dict(version=connection.execute('PRAGMA user_version').fetchone()[0],
+                    integrity=connection.execute('PRAGMA integrity_check').fetchone()[0],
+                    rows=connection.execute('SELECT count(*) FROM history').fetchone()[0],
+                    ids=hashlib.sha256('\n'.join(r[0] for r in connection.execute('SELECT id FROM history ORDER BY id')).encode()).hexdigest(),
+                    states={c: dict(connection.execute('SELECT %s, count(*) FROM history GROUP BY 1' % c))
+                            for c in ('upload_status', 'local_status', 'remote_status') if c in columns},
+                    settings=digest(config / 'config.json'), document=json.loads((config / 'config.json').read_text()),
+                    outputs={p.name: digest(p) for p in sorted((WORK / 'archive').rglob('*')) if p.is_file()},
+                    oldFolders=[str(p.relative_to(HOME)) for p in (OLD_CONFIG, OLD_DATA) if p.exists()])
 
 
 def database():
@@ -494,12 +590,12 @@ def tray(label=None):
 
 def close_window(title):
     if title in our_windows():
-        press(title, 'Close')
+        press(title, 'Close window')
         wait(lambda: title not in our_windows(), 'the window closing', 10)
     return {}
 
 
-COMMANDS = dict(memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
+COMMANDS = dict(october=october, grow=grow, counted=counted, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, freeze=freeze, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,

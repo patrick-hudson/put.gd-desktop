@@ -6,7 +6,7 @@ import urllib.request
 
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, checksums, image, install_file, installed, manager, packaged, program,
-                                     refresh, start, with_companion)
+                                     ready_to_use, refresh, start, with_companion)
 from tools.lab.map_suite.checks.lifecycle import EVERY, full, idle
 from tools.lab.map_suite.checks.packages import lost_row, remove, repository_upgrade, same_state
 from tools.lab.map_suite.guest import guest_check
@@ -28,8 +28,7 @@ def offered(g):
 def older(g, use=True):
     """The build before this one, installed, running and used a little."""
     old = g.earlier(g.channel)
-    install_file(g, old)
-    with_companion(g)
+    ready_to_use(g, old)
     started = start(g)
     g.expect_lab(started['build']['version'] == old[1:], 'the older put.gd did not start')
     return old, g.ask('seed', timeout=180, capture=False) if use else None
@@ -375,9 +374,8 @@ def no_repository(g):
 @guest_check('update.repo-settings', packages=NATIVE, timeout=1500, red=no_repository)
 def repo_settings(g):
     old = g.earlier(g.channel)
-    install_file(g, old)
+    ready_to_use(g, old)
     g.break_here()
-    with_companion(g)
     start(g)
     status = offered(g)
     g.expect(status['channelSource'] == 'repository' and status['action']['kind'] == 'software-updates',
@@ -464,8 +462,7 @@ def updated(g):
         started = g.ask('restart_update')
     else:
         old = g.earlier(g.channel)
-        install_file(g, old)
-        with_companion(g)
+        ready_to_use(g, old)
         offer = refresh(g)
         if offer != packaged(g.tag):
             g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
@@ -479,8 +476,7 @@ def updated(g):
 @guest_check('update.idle', packages=('deb', 'rpm', 'appimage'), timeout=2100, red=full)
 def idle_after_update(g):
     old = g.earlier(g.channel)
-    install_file(g, old)
-    with_companion(g)
+    ready_to_use(g, old)
     start(g)
     before = g.ask('memory', timeout=300, settle=30, seconds=180)
     g.ask('quit')
@@ -507,8 +503,7 @@ def forgetful(g):
 
 @guest_check('update.notifications', packages=('deb', 'rpm', 'appimage'), timeout=2700, red=forgetful)
 def notifications(g):
-    install_file(g, old := g.earlier(g.channel))
-    with_companion(g)
+    ready_to_use(g, old := g.earlier(g.channel))
     g.ask('listen')
     start(g)
     first = g.ask('call', method='update.status')

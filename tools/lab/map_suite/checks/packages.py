@@ -3,7 +3,7 @@ import shlex
 import time
 
 from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, install_file, installed, manager, package_files,
-                                     packaged, refresh, start, verify, with_companion)
+                                     packaged, ready_to_use, refresh, start, verify, with_companion)
 from tools.lab.map_suite.guest import guest_check
 
 # --- A. identity
@@ -97,8 +97,7 @@ def remove(g):
 @guest_check('package.remove', packages=NATIVE, timeout=1200, red=lost_capture)
 def removal(g):
     before = g.ask('left')
-    install_file(g)
-    with_companion(g)
+    ready_to_use(g)
     start(g)
     g.ask('seed', timeout=180)
     g.ask('launch_at_login')
@@ -154,8 +153,7 @@ def same_state(g, before, after):
 @guest_check('package.upgrade-stable', packages=NATIVE, timeout=1500, red=lost_row)
 def upgrade_stable(g):
     old = g.earlier('stable')
-    install_file(g, old)
-    with_companion(g)
+    ready_to_use(g, old)
     started = start(g)
     g.expect(started['build']['version'] == old[1:], 'the last stable release did not start')
     before = g.ask('seed', timeout=180)
@@ -246,8 +244,7 @@ def found_when(when):
 
 @guest_check('package.remove-autostart', packages=NATIVE, timeout=1200, red=no_watch)
 def remove_autostart(g):
-    install_file(g)
-    with_companion(g)
+    ready_to_use(g)
     start(g)
     made = g.keep('startup-on', g.ask('launch_at_login'))
     keys, script = made['entryKeys'], made['scriptKeys']

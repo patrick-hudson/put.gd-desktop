@@ -141,3 +141,15 @@ def about(g):
     g.frame('about')
     g.expect(any(g.version.partition('-')[0] in text for text in shown), 'About does not show version ' + g.version)
     return shown
+
+
+def ready_to_use(g, tag=None):
+    """A release installed and, on GNOME, logged in again: once in a run, then from a snapshot of it.
+
+    Only at the start of a check, and not where the installation itself is what is looked at."""
+    name = 'with-' + (tag or g.tag)
+    if name in g.snapshots:
+        return g.go_back(name)
+    install_file(g, tag)
+    with_companion(g)
+    g.remember(name)
