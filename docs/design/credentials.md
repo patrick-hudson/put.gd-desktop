@@ -22,7 +22,9 @@ keychain entry, so a passed test made with the earlier keys no longer counts
 
 **Remove destination** deletes the destination's keychain entry before it removes the profile (#3090).
 Settings runs `setup.forgetCredentials`; Nextcloud, Google Drive and Dropbox go through
-`setup.signOut` instead, except a Nextcloud destination whose entry another destination names. The entry stays
+`setup.signOut` instead, except a Nextcloud destination whose entry another destination names.
+Proton Drive and Imgur skip both: Proton Drive's helper keeps its own keychain session, which stays,
+and Imgur keeps its sign-in in a browser profile. The entry stays
 when another profile names it, and when put.gd didn't write it: `DestinationStatus` keeps the
 names of the entries put.gd wrote (`keychainWritten`, also called for an imported custom
 uploader) and reports the answer as `savedLogin`. `CredentialStore::eraseEntry` deletes only the
@@ -85,8 +87,9 @@ not an app password, or already revoked) gives `revoked` false with no error, so
 signed out; after the Server's origin changed, the binding check stops the old app password
 from being sent to revoke it, so users sign out first and remove leftovers under Devices &
 sessions; a keychain entry not read yet is read first so
-it can be revoked. Removing a Nextcloud destination in Destinations waits for that sign-out and says
-when the server didn't confirm the revocation, then removes it. Sign-in and sign-out run one at a
+it can be revoked. Removing a Nextcloud destination in Destinations waits for that sign-out, unless
+another destination names the same entry. A locked keychain keeps the destination; otherwise put.gd
+removes it and says when the server didn't confirm the revocation. Sign-in and sign-out run one at a
 time per destination. A sign-in that finishes after it was cancelled, after the destination was
 removed or changed its server, or whose account lookup or keychain save fails, revokes the new
 app password instead of keeping it, in a helper of its own, and says when the server didn't
