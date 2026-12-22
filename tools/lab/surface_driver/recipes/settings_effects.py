@@ -135,9 +135,9 @@ def capture_link_format(ctx):
         choose(ctx, 'linkFormat', index)
         saved(ctx, 'preferences.linkFormat', form, 4)
         _changed(ctx, {'preferences': {'linkFormat': 'link'}})
-        item = _upload(ctx, _files(ctx, form, **{form + '__png': index + 1}))['items'][0]
+        item = _upload(ctx, _files(ctx, 'form%d' % index, **{'picture%d__png' % index: index + 1}))['items'][0]
         _clipboard_is(ctx, forms[form].format(item['artifact']['name'], item['link']), 'the clipboard holds the link as ' + form)
-        ctx.frame('copied-' + form, window='settings')
+        ctx.frame('format-%d' % index, window='settings')
 
 
 # --- Where the copies go
