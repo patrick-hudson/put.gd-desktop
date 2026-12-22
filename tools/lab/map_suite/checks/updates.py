@@ -762,6 +762,25 @@ def through_menu(g, old, listed):
     return dict(entry=entry, record=record, install=done)
 
 
+def by_gear_lever(g, old):
+    """A new copy of OLD, updated by Gear Lever itself: the published file, and the menu entry starts it."""
+    g.ssh('%s --remove "%s" --delete -y' % (GEAR_LEVER, g.entry['appimage']), 180)
+    install_file(g, old)
+    g.ssh('mv "%s" "$HOME/map-check/put.gd.AppImage"; %s --integrate "$HOME/map-check/put.gd.AppImage" -y' % (program(g), GEAR_LEVER), 180)
+    entries = g.ask('entries')
+    g.expect_lab(len(entries) == 1, 'Gear Lever made %d menu entries' % len(entries))
+    path = entries[0]['appimage']
+    g.expect_lab(image(g, path)[0] == checksums(g, old)[g.artifact(old).name], 'Gear Lever did not take the older put.gd')
+    code, words = g.ssh('%s --update "%s" -y' % (GEAR_LEVER, path), 900, check=False)
+    now = g.ask('entries')
+    g.expect(image(g, path)[0] == checksums(g)[g.artifact().name], 'Gear Lever did not update put.gd: ' + words.strip()[-80:])
+    g.expect(len(now) == 1 and now[0]['appimage'] == path, 'Gear Lever left %d menu entries' % len(now))
+    started = g.ask('launch', file=now[0]['file'])
+    g.expect(started['build']['version'] == g.version, 'the menu entry starts ' + started['build']['version'])
+    g.ask('quit')
+    return dict(status=code, words=words.splitlines()[-6:], entry=now[0])
+
+
 @guest_check('update.integrators', packages=APPIMAGE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'mint-cinnamon-x11',
                                                                 'kubuntu-kde-wayland'), timeout=3600, red=old_file_in_menu)
 def integrators(g):
@@ -786,8 +805,10 @@ def integrators(g):
     seen['gearlever'] = through_menu(g, old, GEAR_LEVER + ' --list-installed')
     words = g.ssh(GEAR_LEVER + ' --list-updates', 180)
     g.expect('put.gd' not in words and 'No updates' in words, 'Gear Lever still offers an update: ' + words.strip()[-80:])
+    seen['by gear lever'] = by_gear_lever(g, old)
     g.keep('integrators', dict(old=old, launcher=package.name, **seen))
-    return "Updated from the menu entries of AppImageLauncher and Gear Lever, each entry and record stayed and starts %s." % g.version
+    return ('Updated from the menu entries of AppImageLauncher and Gear Lever, each entry and record stayed and starts %s; '
+            "Gear Lever's own Update did the same." % g.version)
 
 
 # --- the software centre
