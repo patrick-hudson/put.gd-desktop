@@ -4083,7 +4083,8 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      {static const QRegularExpression status(QStringLiteral("^[1-5]\\d\\d$")),size(QStringLiteral("^\\d+[\"',;.]*$")),protocol(QStringLiteral("HTTP/\\d(?:[.,]?\\d)?([\"'\\x{201c}\\x{201d}]*)$")),method(QStringLiteral("(?:GET|POST|HEAD|PUT|PATCH|DELETE|OPTIONS)$"));
       static const QRegularExpression both(QStringLiteral("^[1-5]\\d{3,8}$"));
       const auto otherRow=[&](int w){const auto& a=candidates.at(first).rect;const auto& b=candidates.at(w).rect;return 2*std::abs(a.center().y()-b.center().y())>qMin(a.height(),b.height())&&status.match(plain.at(w)).hasMatch();};
-      const auto bare=[&](int w){return size.match(plain.at(w)).hasMatch();};
+      // On the status's own line: a phone number can wrap right after a request (202 | 555 0143).
+      const auto bare=[&](int w){return candidates.at(w).line==line&&size.match(plain.at(w)).hasMatch();};
       const bool counts=words.size()==1?both.match(plain.at(first)).hasMatch():status.match(plain.at(first)).hasMatch()&&((words.size()==2&&bare(words.at(1)))||(words.size()==3&&((bare(words.at(1))&&otherRow(words.at(2)))||(otherRow(words.at(1))&&bare(words.at(2))))));
       if(first>0&&counts&&candidates.at(first-1).line==line&&!columnGap(plain,candidates,first))
        if(const auto end=protocol.match(plain.at(first-1));end.hasMatch()&&(end.capturedLength(1)>0||(first>2&&candidates.at(first-3).line==line&&method.match(plain.at(first-3)).hasMatch())))continue;}

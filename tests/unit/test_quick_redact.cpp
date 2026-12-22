@@ -1687,6 +1687,10 @@ private slots:
    {"\"GET",QRect(1265,252,22,16),99,0},{"/index",QRect(1294,252,36,16),99,0},{"HTTP/1.1\"",QRect(1337,252,54,16),99,0},{"200",QRect(1396,252,19,16),99,0},{"55639",QRect(1420,252,30,16),99,0},{"200",QRect(1414,265,17,16),99,0},{"Brackwater",QRect(192,279,64,21),99,0}};
   QCOMPARE(found(page,QStringList{"phone"}),QStringList{});
  }
+ // Neon on #2961: a phone number that wraps right after a request.
+ void aPhoneThatWrapsAfterARequest() {
+  QCOMPARE(found(words("\"GET /call HTTP/1.1\" 202 | 555 0143 was our number. | called on Friday nights."),QStringList{"phone"}),QStringList{"phone: 202 555 0143"});
+ }
  // Neon on #2961: a request in one pane, a phone number on the same row of the next.
  void aPhoneInThePaneBesideARequest() {
   const auto page=[](int gap){return QList<RecognizedWord>{{"\"GET",QRect(0,0,32,20),90,0},{"/a",QRect(40,0,16,20),90,0},{"HTTP/1.1\"",QRect(64,0,72,20),90,0},{"202",QRect(136+gap,0,24,20),90,0},{"5550143",QRect(168+gap,0,56,20),90,0}};};
