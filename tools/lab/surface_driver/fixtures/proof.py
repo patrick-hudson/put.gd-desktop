@@ -1,0 +1,96 @@
+"""A page of known content on screen, and a separate application to paste into (proof_windows.py)."""
+import json
+from pathlib import Path
+import shlex
+
+from ..api import RecipeBlocked
+from .base import Fixture, require_owned_session
+
+ROLES = {'page': 'proof-page', 'paste': 'proof-paste'}
+TITLES = {'page': '^putgd synthetic fixture$', 'paste': '^putgd paste target$'}
+
+
+def _window(scope, mode):
+    ctx = scope.ctx
+    ctx.fixture('app-profile')
+    require_owned_session(ctx, 'proof windows')
+    scope.initialize()
+    folder = scope.root + '/proof-' + mode
+    script, fifo, log = folder + '/proof_windows.py', folder + '/commands', scope.root + '/proof-' + mode + '.log'
+    scope.write(script, Path(__file__).with_name('proof_windows.py').read_bytes())
+    scope.python('import os\nos.mkfifo(' + repr(fifo) + ',0o600)')
+    if ctx.shell("python3 -c 'import gi; gi.require_version(\"Gtk\",\"3.0\"); from gi.repository import Gtk'")['returncode']:
+        raise RecipeBlocked('the target has no GTK 3 for Python, which the proof windows need')
+    scope.launch(['python3', script, mode, fifo, folder], name='proof-' + mode, environment={'GTK_USE_PORTAL': '0'})
+    ctx.profile['windows'] = {**ctx.profile.get('windows', {}), ROLES[mode]: {'title': TITLES[mode]}}
+
+    def rows(state=None):
+        found = []
+        for line in ctx.shell('cat ' + shlex.quote(log))['stdout'].splitlines():
+            try:
+                found.append(json.loads(line))
+            except ValueError:
+                continue
+        return [r for r in found if state is None or r.get('state') == state]
+
+    def send(**command):
+        scope.python('import os\nfd=os.open(' + repr(fifo) + ',os.O_WRONLY|os.O_NONBLOCK)\nos.write(fd,'
+                     + repr((json.dumps(command) + '\n').encode()) + ');os.close(fd)')
+
+    try:
+        ctx.wait(lambda: rows('ready'), 'proof ' + mode + ' window running', timeout=10)
+    except Exception as error:
+        raise RecipeBlocked('the proof ' + mode + ' window did not start') from error
+    return folder, rows, send
+
+
+def page(scope):
+    """``show(lines=...)`` or ``show(png=...)`` returns the content's place on screen once it is drawn."""
+    folder, rows, send = _window(scope, 'page')
+    shown = [0]
+
+    def show(*, lines=None, png=None, font=None):
+        shown[0] += 1
+        command = {'do': 'show', 'lines': lines or []}
+        if font:
+            command['font'] = font
+        if png is not None:
+            command['image'] = folder + '/shown-%d.png' % shown[0]
+            scope.write(command['image'], png)
+        send(**command)
+        drawn = scope.ctx.wait(lambda: next((r for r in rows('drawn') if r['serial'] == shown[0]
+                                             and r['window'] == r['monitor'][2:]), None),
+                               'the page to be drawn over the whole first monitor', timeout=10)
+        x, y, w, h = drawn['rect']
+        if x < drawn['monitor'][0] or y < drawn['monitor'][1] or w <= 0 or h <= 0:
+            raise RecipeBlocked('the page content does not fit on the first monitor')
+        return drawn['rect']
+
+    return Fixture(show=show, up=lambda: send(do='raise'), quit=lambda: send(do='quit'), role=ROLES['page'])
+
+
+def paste_target(scope):
+    """``paste()`` presses Ctrl+V in the window and returns exactly what it received."""
+    folder, rows, send = _window(scope, 'paste')
+    ctx = scope.ctx
+
+    def paste(kind='txt'):
+        before = len(rows('pasted'))
+        send(do='clear')
+        send(do='raise')
+        box = ctx.focus(ROLES['paste'], raise_window=ctx.profile.get('session') != 'wayland') and ctx.geometry(ROLES['paste'])
+        ctx.click_at(round(box['x'] + box['width'] / 2), round(box['y'] + box['height'] / 2))
+        ctx.keys('Ctrl+V')
+        got = ctx.wait(lambda: (r[before] if len(r := rows('pasted')) > before else None),
+                       'the paste to arrive in the other application', timeout=10)
+        if got['kind'] != kind:
+            return None
+        import base64
+        # Straight over the target's own transport: what was pasted never enters command evidence.
+        reply = ctx.target.execute('base64 -w0 -- ' + shlex.quote(got['path']), timeout=20)
+        if reply['returncode']:
+            raise RecipeBlocked('the pasted content could not be read back')
+        data = base64.b64decode(reply['stdout'].strip())
+        return data.decode('utf-8') if kind == 'txt' else data
+
+    return Fixture(paste=paste, quit=lambda: send(do='quit'), role=ROLES['paste'])
