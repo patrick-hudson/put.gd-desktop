@@ -6201,6 +6201,7 @@ bool ScrollTracker::showsWaitingBlank(const Signature& cur) const {
 
 TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, long long atMs) {
   bool pagesBlank = false;
+  leftOut_ = false;
   if (!waiting_.empty() && atMs - waitingSince_ >= opts_.halfDrawnMs) placeWaiting(waitingSince_ + opts_.halfDrawnMs);
   if (!waiting_.empty() && frame.data && frame.width == width_ && frame.height == height_) {
     Signature cur;
@@ -6216,6 +6217,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       int y = 0;
       while (y < height_ && (blankRow(cur, y, b) || rowStays(cur, *waitingSig_, y))) ++y;
       if (y == height_) {
+        leftOut_ = true;
         TrackResult r;
         r.reason = SkipReason::HalfDrawn;
         r.position = lastPos_;
@@ -8863,7 +8865,7 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
 // is new in a side margin is a scroll bar: its own columns are left alone. Rows
 // a later glow came over are as `f` has them, but look animated to flushPending().
 void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area) {
-  if (!newest_ || capped_ || f.width != width_ || f.height != height_) return;
+  if (!newest_ || leftOut_ || capped_ || f.width != width_ || f.height != height_) return;
   const size_t W = size_t(store_->words), C = size_t(cells_), cell = size_t(opts_.cellPx) * 4, stride = size_t(width_) * 4;
   const int BR = opts_.blockRows, line = opts_.cellTexture / 64;  // an edge the page draws, in one channel
   const auto has = [](const uint64_t* row, size_t c) { return (row[c >> 6] >> (c & 63) & 1ull) != 0; };

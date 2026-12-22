@@ -382,8 +382,8 @@ class ScrollTracker {
   TrackerRect excluded() const { return excludedRect_; }
   // Writes what is pinned once (at the top as the first screen showed it, at
   // the bottom as the last), fills what no frame showed clear, and returns
-  // the extent. No frame is taken after it. `screen` is the last frame it
-  // took, where the caller still has it: see clearVeil().
+  // the extent. No frame is taken after it. `screen` is the frame given last,
+  // where the caller still has it: see clearVeil().
   TrackTotals finish(const FrameView* screen = nullptr);
 
   TrackState state() const { return state_; }
@@ -761,13 +761,15 @@ class ScrollTracker {
   bool showsWaitingBlank(const Signature& cur) const;
   // SkipReason::HalfDrawn: the pixels of the frame that waits for the next one
   // (empty: none), its blank parts at the top and at the bottom, the last such
-  // frame's signatures, whether it was placed in the end, and when the first
-  // of those in a row came (-1: none).
+  // frame's signatures, whether it was placed in the end, when the first of
+  // those in a row came (-1: none), and whether the frame given last was left
+  // out for it.
   std::vector<uint8_t> waiting_;
   Blank waitingBlank_[2];
   std::unique_ptr<Signature> waitingSig_;
   bool waitingOffered_ = false;
   long long waitingSince_ = -1;
+  bool leftOut_ = false;
   std::optional<TrackResult> waited_;
   // The pinned mask, per block: steps it stayed, steps it moved, pinned.
   std::vector<uint8_t> stayed_, wandering_, pinned_, closed_, stillNow_;

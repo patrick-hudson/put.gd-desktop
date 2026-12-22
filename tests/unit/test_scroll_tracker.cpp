@@ -307,8 +307,8 @@ void testForwardAndStaticAndScrollBack() {
 // GTK's glow over the last rows of a page that is asked to go further: a tint
 // under an arc, solid under a flat one in the last rows. In a dark theme the
 // tint is light and the solid part is nearly black and has a soft edge.
-void drawGlow(Buf& frame, double left, bool dark = false) {
-  const int rows = int(48 * left);
+void drawGlow(Buf& frame, double left, bool dark = false, int tall = 48) {
+  const int rows = int(tall * left);
   for (int y = frame.h - rows; y < frame.h; ++y)
     for (int x = 0; x < frame.w; ++x) {
       const double off = 2. * x / frame.w - 1, up = double(frame.h - y) / rows;
@@ -349,17 +349,18 @@ Buf darkPage(int w, int rows) {
 void testGlowAtPageEnd() {
   using namespace putgd::record;
   // blank: the last step brings this many blank rows, for which a frame waits
-  // (SkipReason::HalfDrawn), but not if the glow is over them. white: Done comes
-  // while that frame waits, and the look at the screen then finds nothing drawn.
-  struct Case { bool automatic; int late; bool dark; int blank = 0; int doneAfter = 1000; bool white = false; };
-  for (const auto [automatic, late, dark, blank, doneAfter, white] :
-       {Case{true, 0, true}, {false, 0, false}, {true, 60, false}, {false, 60, true}, {false, 0, false, 100}, {false, 60, false, 100}, {false, 500, false, 100, 0}, {false, 500, false, 100, 0, true}}) {
+  // (SkipReason::HalfDrawn), but not if the glow is over them. lookAfter: how
+  // long the look at the screen takes at Done; -1: it finds nothing drawn. In
+  // the last case that look is the first to show the blank rows, and waits.
+  struct Case { bool automatic; int late; bool dark; int blank = 0; int doneAfter = 1000; int lookAfter = 0; int tall = 48; };
+  for (const auto [automatic, late, dark, blank, doneAfter, lookAfter, tall] :
+       {Case{true, 0, true}, {false, 0, false}, {true, 60, false}, {false, 60, true}, {false, 0, false, 100}, {false, 60, false, 100}, {false, 500, false, 100, 0}, {false, 500, false, 100, 0, -1}, {false, 0, false, 100, 0, 500, 96}}) {
     struct Sim : RunFrames, RunClock, RunInjector, SessionCanvas {
       Buf page = whitePage(320, 1000), shown;
       MemoryCanvas canvas{320};
-      int offset = 0, late = 0, doneAfter = 0;
+      int offset = 0, late = 0, doneAfter = 0, lookAfter = 0, tall = 0;
       int64_t time = 0, pushedAt = -1000;
-      bool person = false, dark = false, white = false;
+      bool person = false, dark = false;
       std::atomic<bool> stop{false};
       int64_t nowMs() override { return time; }
       void sleepMs(int ms) override { time += ms; }
@@ -376,10 +377,11 @@ void testGlowAtPageEnd() {
         return freshFrame(0);
       }
       std::optional<RunFrame> freshFrame(int ms) override {
+        if (ms > 0) time += std::max(0, lookAfter);
         shown = cropFrame(page, offset, 480);
-        if (white && ms > 0) std::fill(shown.px.begin(), shown.px.end(), uint8_t(255));
+        if (ms > 0 && lookAfter < 0) std::fill(shown.px.begin(), shown.px.end(), uint8_t(255));
         const int64_t since = time - pushedAt - late;
-        if (since >= 0 && since < 400) drawGlow(shown, 1 - double(since) / 400, dark);
+        if (since >= 0 && since < 400) drawGlow(shown, 1 - double(since) / 400, dark, tall);
         return RunFrame{shown.view(), time};
       }
       void clear() override { canvas = MemoryCanvas(320); }
@@ -392,9 +394,10 @@ void testGlowAtPageEnd() {
     sim.late = late;
     sim.dark = dark;
     sim.doneAfter = doneAfter;
-    sim.white = white;
+    sim.lookAfter = lookAfter;
+    sim.tall = tall;
     if (dark) sim.page = darkPage(320, 1000);
-    if (blank) sim.page = whitePage(320, white ? 600 : 1064);
+    if (blank) sim.page = whitePage(320, lookAfter < 0 ? 600 : 1064);
     std::fill(sim.page.px.end() - blank * 320 * 4, sim.page.px.end(), uint8_t(255));
     int waited = 0;
     SessionOptions opts;
@@ -403,7 +406,7 @@ void testGlowAtPageEnd() {
     std::atomic<bool> discard{false};
     ScrollSession session(sim, sim, sim, sim, opts);
     const auto end = session.run(sim.stop, discard);
-    check("glow: a frame waits for blank rows, not for a glow", (waited > 0) == (blank && late));
+    check("glow: a frame waits for blank rows, not for a glow", (waited > 0) == (blank && (late || lookAfter)));
     check("glow: the capture ends with the page", end == (automatic ? SessionEnd::PageEnd : SessionEnd::Finished) && session.tracker().height() == sim.page.h);
     check(automatic ? late ? "a later glow: auto-scroll saves the page" : "glow: auto-scroll saves the page"
                     : late ? "a later glow: Done saves the page" : "glow: Done saves the page",
