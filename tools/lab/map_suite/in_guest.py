@@ -674,6 +674,10 @@ def press(title, button):
     return {}
 
 
+def on_plasma():
+    return subprocess.run(['pgrep', '-u', str(os.getuid()), '-x', 'kwin_wayland'], capture_output=True, check=False).returncode == 0
+
+
 def kwin_witness(method, *arguments):
     """The same answers from KWin's own list of windows: what a panel's own rows say it can not tell."""
     sys.path.insert(0, str(WORK))
@@ -690,7 +694,7 @@ def kwin_witness(method, *arguments):
 
 def lab_witness(method, *arguments):
     """What the lab's extension in GNOME's shell knows, or KWin: no Wayland window knows where it is on the screen."""
-    if subprocess.run(['pgrep', '-u', str(os.getuid()), '-x', 'kwin_wayland'], capture_output=True, check=False).returncode == 0:
+    if on_plasma():
         return kwin_witness(method, *arguments)
     reply = subprocess.run(['busctl', '--user', '--json=short', '--timeout=5', 'call', 'org.gnome.Shell', '/org/putgd/LabWitness',
                             'org.putgd.LabWitness', method, *arguments], capture_output=True, text=True, check=False)
@@ -923,8 +927,28 @@ def saved_picture():
     return str(files[-1])
 
 
+def plasma_spots():
+    """What Plasma's panel and its open menus say they show, each at its place on the screen: {words, x, y, width, height}."""
+    our_windows()
+    from gi.repository import Atspi
+    seen, found = lab_witness('Windows'), []
+    screen = seen['monitors'][0]['rect']
+    for window in windows_of('plasmashell'):
+        box = window.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+        # KWin alone knows where the panel is: its window of that size.
+        placed = [w['frame'] for w in seen['windows'] if w['wm_class'] == 'plasmashell' and not w['minimized'] and w['frame'][2:] == [box.width, box.height]]
+        if len(placed) == 1:
+            for item, _, words in parts(window):
+                part = item.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+                found.append(dict(words=words, x=placed[0][0] + part.x + part.width // 2, y=placed[0][1] + part.y + part.height // 2,
+                                  width=screen[2], height=screen[3]))
+    return found
+
+
 def panel_spots():
-    """What GNOME's shell itself says is in its top bar, from right to left: {words, x, y, width, height}."""
+    """What the desktop itself says is in its panel: {words, x, y, width, height}."""
+    if on_plasma():
+        return plasma_spots()
     seen = lab_witness('Windows')
     screen, found = seen['monitors'][0]['rect'], {}
     for x in range(screen[2] - 4, 0, -6):
@@ -936,7 +960,9 @@ def panel_spots():
 
 
 def menu_spot(words, x):
-    """The row of the shell menu under X that says WORDS: {x, y, width, height}."""
+    """The row of the open menu at X that says WORDS: {x, y, width, height}."""
+    if on_plasma():
+        return wait(lambda: next((spot for spot in plasma_spots() if spot['words'] == words), None), 'the menu row %r' % words, 10)
     screen = lab_witness('Windows')['monitors'][0]['rect']
     for y in range(30, screen[3], 8):
         for left in (x, x - 60, x + 60):

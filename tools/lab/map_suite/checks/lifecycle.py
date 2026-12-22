@@ -47,11 +47,11 @@ def hangs(g):
 
 def choose_in_tray(g, words):
     """Open put.gd's menu in the desktop's bar and choose an entry, both with the mouse."""
-    if 'gnome' not in g.desktop:
+    if 'gnome' not in g.desktop and 'kde' not in g.desktop:
         g.blocked('no way yet to find the tray icon on this desktop')
     icon = next((spot for spot in g.ask('panel_spots') if spot['words'].startswith('put.gd')), None)
-    g.expect(icon, 'there is no icon of put.gd in the top bar')
-    g.click_at(icon['x'], icon['y'], icon['width'], icon['height'])
+    g.expect(icon, 'there is no icon of put.gd in the panel')
+    g.click_at(icon['x'], icon['y'], icon['width'], icon['height'], button='right' if 'kde' in g.desktop else 'left')
     time.sleep(1.5)
     g.frame('menu')
     row = g.ask('menu_spot', words=words, x=icon['x'])
@@ -76,7 +76,7 @@ def quit_from_the_tray(g):
         after = g.ask('remains')
     g.keep('quit', dict(before=before, after=after))
     g.expect(not after, 'after Quit this still runs: ' + ', '.join(sorted({name.rpartition('/')[2] for name, _ in after})))
-    return 'Quit put.gd, clicked in the menu in the top bar, ended all %d processes of put.gd.' % len([1 for _, number in before if number])
+    return 'Quit put.gd, clicked in the menu of its icon in the panel, ended all %d processes of put.gd.' % len([1 for _, number in before if number])
 
 
 BUDGET = 40     # MiB, docs/design/memory-strategy.md

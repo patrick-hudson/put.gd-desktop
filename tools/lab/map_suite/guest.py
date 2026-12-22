@@ -187,9 +187,9 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         place = self.ask('spot', title=title, name=name, **more)
         self.click_at(place['x'], place['y'], place['width'], place['height'])
 
-    def click_at(self, *place):
+    def click_at(self, *place, button='left'):
         for down in (None, True, False):
-            lab.pointer(self.run, *place, down=down)
+            lab.pointer(self.run, *place, down=down, button=button)
             time.sleep(.15)
 
     def key(self, *names):
