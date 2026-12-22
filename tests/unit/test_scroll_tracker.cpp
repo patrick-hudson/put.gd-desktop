@@ -5941,6 +5941,10 @@ void testHalfDrawnFrames() {
     // The person rests there, then drags on: that a blank part was real says nothing about the next.
     const Outcome o = capture({{0, at(1000)}, {500, at(850)}, {1100, at(1300, 200)}, {1130, at(1300)}}, 1000, 850, 1300, 2000);
     check("after a rest the next blank part waits too", o.exact && o.held == 2);
+    // Nor does it wait again and again where it can't be placed.
+    std::vector<Shown> far{{0, at(1000)}};
+    for (int n = 0; n < 12; ++n) far.push_back({500 + n * 33, at(2300, 200)});
+    check("a blank part waits once", capture(far, 1000, 1000, 1000, 1000).held == 4);
     // Without a word from the caller that time went by.
     MemoryCanvas canvas(800);
     ScrollTracker tracker(canvas);
@@ -5948,6 +5952,13 @@ void testHalfDrawnFrames() {
     tracker.addFrame(at(740).view(), {}, 500);
     tracker.addFrame(at(1000).view(), {}, 650);
     tracker.finish();
+    // Auto-scroll turns the wheel itself and waits for the page.
+    MemoryCanvas other(800);
+    ScrollTracker driven(other);
+    TrackerHint hint;
+    hint.driven = true;
+    driven.addFrame(at(1000).view(), hint, 0);
+    check("auto-scroll's frames never wait", driven.addFrame(at(740).view(), hint, 500).status == TrackStatus::Placed);
     check("a late next frame does not drop it", canvas.top() == -260 && tracker.takeWaited().has_value());
   }
   {
@@ -5992,6 +6003,9 @@ void testHalfDrawnFrames() {
   page = plain;
   for (int y = 1000; y < 1600; y += 40)
     for (int row = 0; row < 40; ++row) std::memcpy(&page.px[size_t(y + row) * size_t(page.w) * 4], &page.px[size_t(1000 + row) * size_t(page.w) * 4], size_t(page.w) * 4);
+  // The page went on in the dropped frame too: two steps, not one.
+  check("a dropped frame's step is not forgotten",
+        capture({{0, at(1270)}, {16, at(1180)}, {32, at(1090)}, {48, at(1000, 100)}, {64, at(910)}}, 1270, 1090, 1270, 3000).exact);
   fillRect(page, 0, 700, page.w, 1000, 255, 255, 255);
   same("at a steady pace over equal rows", {1270, 1180, 1090, 1000, 910}, 16);
 }
