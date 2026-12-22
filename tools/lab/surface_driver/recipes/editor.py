@@ -793,7 +793,7 @@ BREAK''')
     ctx.expect(broken['returncode'] == 0, 'a mask pixel was uncovered')
 
 
-@recipe('editor.upload', needs=IMAGE, destinations=('local',), red=_unredact_saved)
+@recipe('editor.upload', needs=IMAGE, destinations=('local',), checks=('capture.all-then-edit',), red=_unredact_saved)
 def upload(ctx):
     with _session(ctx) as op:
         _draw(ctx, op)
@@ -1067,7 +1067,7 @@ def mcp_editor(ctx):
         ctx.expect(operation['state']=='cancelled' and not operation['items'],'MCP cancel stores nothing')
 
 
-@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), red=_forget_marks)
+@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), checks=('capture.all-then-edit',), red=_forget_marks)
 def save_copy(ctx):
     from tools.lab.surface_driver.recipes.dialogs import _backend, _ready, _input
     _backend(ctx, 'fallback')

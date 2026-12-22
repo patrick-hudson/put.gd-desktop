@@ -828,7 +828,7 @@ def activate(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('tray.context-menu', desktop_drawn=True, red=_menu_gone)
+@recipe('tray.context-menu', desktop_drawn=True, checks=('start.tray',), red=_menu_gone)
 def context_menu(ctx):
     background = _profile(ctx).get('menu_prepare_background', False)
     _begin(ctx, show_ui=not background)
@@ -955,7 +955,9 @@ def _saved_paths(ctx, settled):
 
 
 def _action_recipe(interaction, action, shortcut=False, menu_open=False):
-    @recipe(interaction, desktop_drawn=True, timeout=300 if action == 'record' and shortcut else 120, red=_undone)
+    @recipe(interaction, desktop_drawn=True, timeout=300 if action == 'record' and shortcut else 120, red=_undone,
+            checks=() if menu_open or not shortcut else ('hypr.hotkeys', 'capture.all-then-edit')
+            if action in ('window', 'desktop') else ('hypr.hotkeys',))
     def action_recipe(ctx):
         with _local(ctx, desktop_menu=not shortcut):
             if shortcut:
@@ -1362,7 +1364,7 @@ def scroll_noop(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('tray.icon-idle', desktop_drawn=True, red=_upload_starts)
+@recipe('tray.icon-idle', desktop_drawn=True, checks=('start.tray',), red=_upload_starts)
 def idle(ctx):
     _begin(ctx, show_ui=not _profile(ctx).get('menu_prepare_background'))
     # app-profile starts a fresh private resident; there is no prior attention
@@ -1546,19 +1548,9 @@ def upload_complete(ctx):
         _frame(ctx, 'after')
 
 
-def _picture_gone(ctx):
-    """Red run: the storage server no longer has the picture the banner links to."""
-    _shell(ctx, 'curl -fsS -X DELETE ' + shlex.quote(ctx._tray_link))
-
-
-@recipe('notification.open-in-browser', desktop_drawn=True, timeout=240, checks=('notification.open-browser',), red=_picture_gone)
 def banner_opens_browser(ctx):
-    """A click on the banner shows the uploaded picture in the desktop's own browser."""
-    if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
-        ctx.blocked('links.notification_open does this on the other desktops')
+    """A click on the Mako banner shows the uploaded picture in the desktop's own browser."""
     _ready(ctx)
-    upload = ctx.fixture('upload')
-    ctx._tray_link = upload.link
     notice = _notice(ctx, 'Upload complete')
     ctx.break_here()
     with _other_windows(ctx) as opened:
@@ -1742,7 +1734,7 @@ def update_available(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('tray.menu-quit', desktop_drawn=True, red=_menu_gone)
+@recipe('tray.menu-quit', desktop_drawn=True, checks=('lifecycle.quit',), red=_menu_gone)
 def quit_resident(ctx):
     lifecycle = ctx.fixture('resident-lifecycle')
     _begin(ctx, show_ui=False)
@@ -1750,6 +1742,14 @@ def quit_resident(ctx):
     ctx.break_here()
     _press(ctx, 'trayQuit', 'menu item')
     ctx.wait(lifecycle.stopped, 'real Quit releases the private socket')
+    left = """import os,glob
+root=ROOT.encode();found=[]
+for p in glob.glob('/proc/[0-9]*'):
+    try:
+        if root in open(p+'/environ','rb').read() and 'putgd' in os.readlink(p+'/exe'): found.append(open(p+'/comm').read().strip())
+    except OSError: pass
+print(' '.join(found))""".replace('ROOT', repr(ctx.target.root))
+    ctx.wait(lambda: _shell(ctx, 'python3 -c ' + shlex.quote(left)) == '', 'no process of put.gd is left', timeout=15)
     _frame(ctx, 'quit')
     restarted = lifecycle.launch()
     ctx.expect(restarted != lifecycle.initial, 'fresh authenticated resident PID/start identity')

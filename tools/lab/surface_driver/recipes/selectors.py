@@ -526,7 +526,7 @@ def region_enter(ctx):
         _capture(ctx, "Return")
 
 
-@recipe("region.drag", needs=NEEDS, red=_spoiled)
+@recipe("region.drag", needs=NEEDS, checks=("capture.all-then-edit",), red=_spoiled)
 def region_capture(ctx):
     with _local(ctx):
         _capture(ctx, "drag")
@@ -544,7 +544,7 @@ def _drawn_over(ctx):
     _call(ctx, "editor.apply", {"id": ctx._editing, "commands": [{"op": "add", "shape": {"kind": "redact", "rect": [50, 50, 300, 200]}}]})
 
 
-@recipe("region.to-editor", "region.outcome-line", needs=NEEDS, red=_drawn_over)
+@recipe("region.to-editor", "region.outcome-line", needs=NEEDS, checks=("capture.all-then-edit",), red=_drawn_over)
 def region_editor(ctx):
     with _local(ctx):
         _hold_still(ctx)

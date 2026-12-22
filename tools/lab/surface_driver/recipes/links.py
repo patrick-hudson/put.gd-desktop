@@ -8,6 +8,8 @@ All desktop-specific selectors belong in profile fragments.
 """
 from __future__ import annotations
 
+import shlex
+
 from ..api import recipe
 from ..browser import default_browser, open_and_verify
 
@@ -70,9 +72,20 @@ def _paste(ctx):
     ctx.keys('Ctrl+L', 'Ctrl+V', 'Return')
 
 
-@recipe('notification.open-in-browser', needs=('notification_upload',),
-        destinations=_DESTINATIONS, desktop_drawn=True)
+def _picture_gone(ctx):
+    """Red run: the storage server no longer has the picture the banner links to."""
+    ctx.expect(ctx.shell('curl -fsS -X DELETE ' + shlex.quote(ctx._link))['returncode'] == 0, 'the picture was deleted')
+
+
+@recipe('notification.open-in-browser', needs=('notification_upload',), timeout=240,
+        destinations=_DESTINATIONS, desktop_drawn=True, checks=('notification.open-browser',), red=_picture_gone)
 def notification_open(ctx):
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        from .tray import banner_opens_browser
+        upload = _upload_fixture(ctx, 'notification_upload')
+        ctx._link = _value(upload, 'link')
+        banner_opens_browser(ctx)
+        return
     _guest(ctx)
     with default_browser(ctx, 'firefox'):
         upload = _upload_fixture(ctx, 'notification_upload')
