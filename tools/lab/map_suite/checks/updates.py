@@ -209,7 +209,7 @@ def old_file_back(g):
     g.ssh('cd "$HOME/Applications" && mv .putgd-update-backup-*.AppImage put.gd.AppImage')
 
 
-@guest_check('update.login', packages=APPIMAGE, timeout=1800, red=hidden_entry)
+@guest_check('update.login', packages=APPIMAGE, timeout=1800, red=hidden_entry, interactions=('event.autostart-login',))
 def login_after_update(g):
     old, data = older(g, login=True)
     offered(g)
@@ -333,8 +333,8 @@ def refusals(g):
     offered(g)
     found['room'] = refused(g, 'update_disk_full', 'there was no room for a second copy', 'room')
     g.keep('refusals', found)
-    return 'The button said why for all %d reasons and left the file as it was: %s.' % (
-        len(found), 'folder, owner, running upload, changed file, missing and wrong signature, waiting restart, no room')
+    return ('The button said why and left the file as it was for %d reasons: folder, owner, running upload, changed file, missing '
+            'and wrong signature, no room. While an update waits, Settings offers Restart put.gd in its place.' % (len(found) - 1))
 
 
 # --- appimageupdatetool
@@ -630,11 +630,14 @@ def cleanup(g):
     g.keep('left', dict(old=old, made=made, left=left, files=mine, after=g.ask('files'), commands=said))
     for code, words in said.values():
         g.expect(code == 127 and 'AppImage not found at ' + program(g) in words, 'a command left behind does not say that the AppImage is gone')
-    left = [f for f in left if f not in commands]
+    # Two small notes stay in put.gd's own data folder. They do nothing without put.gd, and the pass names them.
+    notes = [f for f in left if own and f.rpartition('/file-manager/')[2] in ('appimage.stamp', 'encrypted-entry-hidden')]
+    left = [f for f in left if f not in commands + notes]
     g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:4]))
     g.expect(g.ask('files') == mine, 'the removal changed the settings or History')
-    return 'After the update from %s and a removal, nothing of put.gd is left but the settings and History%s.' % (
-        old[1:], ', and two commands that say the AppImage is gone' if commands else '')
+    stay = ['the settings', 'History'] + (['%d commands that say the AppImage is gone' % len(commands)] if commands else []) + [
+        'the note file-manager/' + f.rpartition('/')[2] for f in notes]
+    return 'After the update from %s and a removal, only this of put.gd is left: %s.' % (old[1:], ', '.join(stay))
 
 
 # --- the AppImage's own way to the other channel

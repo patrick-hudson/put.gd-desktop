@@ -572,8 +572,7 @@ def left_behind(own=False):
     for top in (HOME / '.local/share', HOME / '.local/bin') if own else ():
         for path in top.rglob('*'):
             if DATA in path.parents:
-                ours = (path.is_file() and {LOGIN_SCRIPT.parent, MENU} & set(path.parents)
-                        and path.suffix != '.stamp' and path.name != 'encrypted-entry-hidden')       # its own notes
+                ours = path.is_file() and {LOGIN_SCRIPT.parent, MENU} & set(path.parents)
             else:
                 ours = path != DATA and 'putgd-lab' not in str(path) and re.search(r'putgd|put\.gd', path.name, re.I)
             if ours:
