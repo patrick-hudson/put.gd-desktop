@@ -170,3 +170,17 @@ def recording_status(ctx):
     ctx.expect(active.inspect().get('state') == 'paused', 'the same recording is still paused')
     tray._frame(ctx, 'after')
     active.stop()
+
+
+@recipe('tray.menu-update-available', needs=('events.update-feed',), desktop_drawn=True, timeout=240, red=tray._menu_gone)
+def update_row(ctx):
+    """When the (loopback) feed has a newer version, the menu names it and the row opens the Updates settings."""
+    feed = ctx.fixture('events.update-feed')
+    ctx.call('update.check')
+    ctx.wait(lambda: (ctx.call('update.status').get('result') or {}).get('updateAvailable'), 'the feed offers a newer version')
+    tray._menu(ctx)
+    ctx.break_here()
+    tray._menu_frame(ctx, 'before')
+    tray._press(ctx, 'Update: ' + feed['version'], 'menu item')
+    ctx.wait(lambda: ctx.call('ui.viewState').get('settings', {}).get('section') == 'General', 'the row opens the page with the updates')
+    tray._frame(ctx, 'after')

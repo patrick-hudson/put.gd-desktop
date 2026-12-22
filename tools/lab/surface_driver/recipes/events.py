@@ -53,6 +53,12 @@ def _guest(ctx: Context):
         ctx.blocked('Disruptive events run only in an isolated disposable guest')
 
 
+def _private(ctx: Context):
+    """Events that stay inside the run's own session: its settings, processes, clipboard and loopback servers."""
+    if ctx.placement not in ('guest', 'boat', 'native'):
+        ctx.blocked('This event needs a session of its own')
+
+
 def _notice(ctx: Context, text):
     return ctx.wait(lambda: next((n for n in ctx.notifications()
                                  if text.casefold() in (n.get('summary', '') + ' ' + n.get('body', '')).casefold()), None),
@@ -97,7 +103,7 @@ def _upload(ctx: Context):
     The core retains its payload/fixture request receipts and cleans up that exact
     operation and synthetic object after the recipe.
     """
-    _guest(ctx)
+    _private(ctx)
     f = _fixture(ctx, 'events.slow-upload')
     ctx.expect(f['destination'] == ctx.destination, 'fixture uses the selected destination')
     if ctx.host == 'boat' and (ctx.destination not in ('local', 's3') or f['address'] != '127.0.0.1'):
@@ -109,10 +115,18 @@ def _upload(ctx: Context):
     return f
 
 
-@recipe('event.config-changed')
+def _edit_reverted(ctx):
+    """Red run: the edit is undone again, as if put.gd had never read it."""
+    ctx.shell('sleep 2')
+    current = _result(ctx, 'settings.get')
+    _result(ctx, 'settings.patch', {'expectedRevision': current['metadata']['observedRevision'], 'patch': {
+        'preferences': {'launchAtLogin': not ctx._events['enabled']}}})
+
+
+@recipe('event.config-changed', red=_edit_reverted)
 def config_changed(ctx: Context):
     """Exercise the file watcher, not settings.reload or settings.patch."""
-    _guest(ctx)
+    _private(ctx)
     _show_window(ctx, 'settings')
     before = _result(ctx, 'settings.get')
     metadata = before['metadata']
@@ -159,6 +173,8 @@ PYCONFIG'''
     script = script.replace('PATH', repr(metadata['path'])).replace('REVISION', repr(metadata['observedRevision'])).replace('ENABLED', repr(enabled)).replace('__SHORTCUT__', repr(shortcut))
     try:
         _shell(ctx, script, 'external atomic config edit in private profile')
+        ctx._events = {'enabled': enabled}
+        ctx.break_here()
         after = ctx.wait(lambda: (s if (s := _result(ctx, 'settings.get'))['document'].get('preferences', {}).get('launchAtLogin') == enabled else None),
                          'watcher accepts external edit')
         ctx.expect(after['metadata']['validation']['ok'], 'external document validates')
@@ -179,20 +195,31 @@ PYCONFIG'''
                                                'actions': {'clipboard': {'shortcut': old_shortcut}}}})
 
 
-@recipe('event.single-instance')
+def _restarted(ctx):
+    """Red run: the running put.gd is replaced by a new one."""
+    ctx.fixture('resident-lifecycle').restart()
+
+
+@recipe('event.single-instance', red=_restarted)
 def single_instance(ctx: Context):
-    _guest(ctx)
+    _private(ctx)
     before = _result(ctx, 'ui.snapshot')
     _show_window(ctx, 'history')
     _shell(ctx, 'putgd-launcher --background', 'second installed launcher hands off', timeout=15)
+    ctx.break_here()
     after = _result(ctx, 'ui.snapshot')
     ctx.expect(after['residentEpoch'] == before['residentEpoch'], 'second launch preserves the original resident epoch')
     ctx.expect(after['operationsReady'], 'original resident remains available')
 
 
-@recipe('event.ui-helper-crash', desktop_drawn=True)
+def _window_back(ctx):
+    """Red run: a new window process is started at once."""
+    _show_window(ctx, 'history')
+
+
+@recipe('event.ui-helper-crash', desktop_drawn=True, red=_window_back)
 def ui_helper_crash(ctx: Context):
-    _guest(ctx)
+    _private(ctx)
     _show_window(ctx, 'history')
     before = _result(ctx, 'ui.snapshot')
     pid = before['diagnostics']['ui']['pid']
@@ -216,6 +243,7 @@ finally:
     os.close(fd)
 PYKILL'''.replace('PID', str(pid))
     _shell(ctx, script, 'kill the inspected UI helper only')
+    ctx.break_here()
     try:
         ctx.wait(lambda: _result(ctx, 'ui.snapshot')['diagnostics']['ui']['pid'] == 0, 'resident observes helper death')
         ctx.expect(_result(ctx, 'ui.snapshot')['residentEpoch'] == before['residentEpoch'], 'resident survives helper crash')
@@ -231,7 +259,14 @@ PYKILL'''.replace('PID', str(pid))
     ctx.frame('recovered', window='history')
 
 
-@recipe('event.clipboard-changed', needs=('events.slow-upload',), destinations=('local', 's3', 'proton'), desktop_drawn=True)
+def _clipboard_lost(ctx):
+    """Red run: the text the person copied is no longer on the clipboard."""
+    tool = 'wl-copy' if ctx.profile['session'] == 'wayland' else 'xclip -selection clipboard'
+    _shell(ctx, 'printf other | ' + tool + ' >/dev/null 2>&1', 'another program took the clipboard')
+
+
+@recipe('event.clipboard-changed', needs=('events.slow-upload',), destinations=('local', 's3', 'proton'), desktop_drawn=True,
+        red=_clipboard_lost)
 def clipboard_changed(ctx: Context):
     f = _upload(ctx)
     _show_window(ctx, 'history')
@@ -242,6 +277,7 @@ def clipboard_changed(ctx: Context):
     op = ctx.wait(lambda: (o if (o := _operation(ctx, f['operationId'])).get('copyStatus') == 'suppressed' else None),
                   'automatic link copy suppressed', timeout=f['timeoutSeconds'])
     ctx.expect(op['items'] and all(i['uploadStatus'] == 'uploaded' for i in op['items']), 'upload succeeds despite clipboard change')
+    ctx.break_here()
     ctx.expect(ctx.clipboard_text() == text, 'automatic copy preserves the newer clipboard')
     _notice(ctx, 'clipboard changed')
     ctx.frame('after', window='history')
@@ -291,7 +327,7 @@ def _feed(ctx: Context, fixture_name='events.update-feed'):
     A guest-local HTTP server serves root; the fixture owns/cleans its PID and
     verifies request receipts. Tagged package bytes are required, never relabelled.
     """
-    _guest(ctx)
+    _private(ctx)
     f = _fixture(ctx, fixture_name)
     url = urlsplit(f['url'])
     ctx.expect(url.scheme == 'http' and url.hostname == '127.0.0.1' and url.port is not None
@@ -334,11 +370,19 @@ def _available(ctx: Context, f):
     return status
 
 
-@recipe('event.update-found', needs=('events.update-feed',), desktop_drawn=True)
+def _update_withdrawn(ctx):
+    """Red run: the feed offers an old version."""
+    f = ctx._events
+    f['publish']({'schema': 1, 'channel': f['channel'], 'release': {'version': '26.101.1', 'tag': 'v26.101.1', 'assets': {}}})
+
+
+@recipe('event.update-found', needs=('events.update-feed',), desktop_drawn=True, red=_update_withdrawn)
 def update_found(ctx: Context):
     f = _feed(ctx)
     _show_window(ctx, 'history')
     ctx.frame('before', window='history')
+    ctx._events = f
+    ctx.break_here()
     _result(ctx, 'update.check')
     _available(ctx, f)
     ctx.view('ui.show', {'view': 'updates'})
@@ -669,10 +713,15 @@ def disk_full_record(ctx: Context):
         _shell(ctx, cleanup, 'release only this recipe fill file')
 
 
-@recipe('event.recording-budget-stop', desktop_drawn=True, timeout=240)
+def _stopped_by_hand(ctx):
+    """Red run: the recording is stopped before it reaches the limit."""
+    _result(ctx, 'recording.stop', {'id': ctx._events['id']})
+
+
+@recipe('event.recording-budget-stop', desktop_drawn=True, timeout=240, red=_stopped_by_hand)
 def recording_budget_stop(ctx: Context):
     """The helper must reach a real byte budget; never issue recording.stop."""
-    _guest(ctx)
+    _private(ctx)
     try:
         f = _fixture(ctx, 'events.recording-source')
     except RecipeFailed as error:
@@ -697,6 +746,9 @@ def recording_budget_stop(ctx: Context):
         ctx.wait(lambda: _result(ctx, 'recording.inspect', {'id': identity})['state'] == 'ready', 'recording is ready', timeout=45)
         ctx.frame('before')
         _result(ctx, 'recording.start', {'id': identity})
+        ctx._events = {'id': identity}
+        ctx.shell('sleep 1')
+        ctx.break_here()
         state = ctx.wait(lambda: (s if (s := _result(ctx, 'recording.inspect', {'id': identity}))['state'] == 'reviewing' else None),
                          'real capture reaches file budget and opens review', timeout=150)
         ctx.expect(state['stopReason'] == 'budget' and state['stopDetails']['reason'] == 'max_file_bytes', 'helper reports byte-budget stop rather than user stop')

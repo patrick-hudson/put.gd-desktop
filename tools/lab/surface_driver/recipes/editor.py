@@ -164,8 +164,25 @@ def _view_on_screen(ctx, op, what):
     ctx.expect(seen >= 2, 'the visible part of the picture has points to compare')
 
 
+def _forget_fit(ctx):
+    """Red run: the canvas is zoomed in instead of fitting the smaller window."""
+    _view(ctx, ctx._editor, action='zoom', percent=400)
+
+
 def _resize(ctx, width, height):
     rect = ctx.geometry('editor')
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        # A tiled window has no edges to drag: the desktop's own float and resize, as its key bindings do.
+        window = 'address:' + rect['window_id']
+        floating = ctx.shell('hyprctl clients -j | python3 -c ' + shlex.quote(
+            'import json,sys;print([c["floating"] for c in json.load(sys.stdin) if c["address"]=="%s"][0])' % rect['window_id']))
+        steps = ([] if floating['stdout'].strip() == 'True' else ['togglefloating ' + window]) + [
+            'resizewindowpixel exact %d %d,%s' % (width, height, window)]
+        for step in steps:
+            ctx.shell('hyprctl dispatch ' + step)
+        ctx.wait(lambda: [ctx.geometry('editor')[k] for k in ('width', 'height')] == [width, height],
+                 'the desktop resized the editor')
+        return
     if [rect['width'],rect['height']] != [width,height]:
         # Ui::WindowEdges owns a 10px corner on every custom-framed window.
         # Dragging it is real compositor input, not a geometry mutation.
@@ -643,8 +660,14 @@ def keyboard_help(ctx):
         _frame(ctx, 'after', '26-editor-selected')
 
 
-@recipe('editor.destination', needs=IMAGE)
+def _saved_gone(ctx):
+    """Red run: the picture is no longer where the editor said it would go."""
+    ctx.expect(ctx.shell('rm -- ' + shlex.quote(ctx._saved_at))['returncode'] == 0, 'the saved picture was removed')
+
+
+@recipe('editor.destination', needs=IMAGE, destinations=('local',), red=_saved_gone)
 def destination(ctx):
+    """The line names the local archive, and Upload then saves the picture there and nowhere else."""
     with _session(ctx) as op:
         text = _inspect(ctx, op)['view']['destination']['text']
         ctx.expect(bool(text), 'destination identifies the isolated local output')
@@ -652,7 +675,16 @@ def destination(ctx):
         # reports the same QAccessible::Button as "button".
         _click_editor_text(ctx, text, ('push button', 'button'))
         ctx.expect(_inspect(ctx, op)['view']['destination']['text']==text, 'destination remains visible after real pointer input')
+        ctx.expect('local archive' in text, 'the line says the picture is saved to the local archive')
         _frame(ctx, 'after')
+        ctx.click('editorUpload', window='editor')
+        item = _completed(ctx, op)['items'][0]
+        archive = ctx.call('settings.get')['document']['archive']['root']
+        ctx._saved_at = item['local']['path']
+        ctx.break_here()
+        ctx.expect(item['uploadStatus'] == 'local_only' and ctx._saved_at.startswith(archive + '/')
+                   and ctx.shell('test -s ' + shlex.quote(ctx._saved_at))['returncode'] == 0,
+                   'the picture is in the local archive and was not uploaded')
 
 
 @recipe('editor.zoom', needs=IMAGE, red=_forget_view)
@@ -762,7 +794,6 @@ def upload(ctx):
         _draw(ctx, op)
         final = _inspect(ctx, op)
         _frame(ctx, 'after')
-        ctx.break_here()
         ctx.click('editorUpload', window='editor')
         operation = ctx.wait(lambda: (lambda o: o if o['state'] in ('completed','failed','cancelled','partial') else None)(_result(ctx.call('operation.inspect', {'id':op}))), 'local sanitized output', timeout=60)
         ctx.expect(operation['state']=='completed' and len(operation['items'])==1, 'explicit Upload completes one item')
@@ -902,18 +933,28 @@ def style_controls(ctx):
         _marks_in_picture(ctx, op, 'styled marks')
 
 
-@recipe('editor.custom-colour', needs=IMAGE)
+@recipe('editor.custom-colour', needs=IMAGE, red=_forget_marks)
 def custom_colour(ctx):
+    """A colour typed into the colour dialog is the colour of the mark on the screen and in the saved picture."""
     with _session(ctx) as op:
-        _tool(ctx,op,'rectangle','R')
-        ctx.click('text:Custom color',window='editor')
-        ctx.frame('picker',window='editorColour')
-        ctx.focus('editorColour', raise_window=False)
-        ctx.keys('Esc')
+        ctx.click('text:Rectangle', window='editor')
+        ctx.click('placeMark', window='editor')
+        ctx.click('text:Custom color', window='editor')
+        _mapped_window(ctx, 'editorColour', 'the colour dialog opens')
+        ctx.frame('picker', window='editorColour')
+        ctx.click('text:HTML:', window='editorColour')
+        ctx.keys('Ctrl+A')
+        ctx.type_text('#12ab34')
+        ctx.keys('Return')
         ctx.focus('editor', raise_window=False)
-        ctx.expect(_inspect(ctx,op)['phase']=='editing','custom picker cancel keeps editor private')
-        _frame(ctx,'after','22-editor-arrow-style')
-        ctx.blocked('Custom picker opened/cancelled; choosing a custom colour and recent swatch still needs native QColorDialog selectors',issue=CORE_ISSUE)
+        ctx.wait(lambda: _inspect(ctx, op)['shapes'][0].get('color') == '#12ab34', 'the mark takes the typed colour')
+        _colour_on_screen(ctx, op, _inspect(ctx, op)['shapes'][0]['rect'], '#12ab34', 'the screen shows the typed colour')
+        ctx.frame('after', window='editor')
+        shape = _inspect(ctx, op)['shapes'][0]
+        image = _marks_in_picture(ctx, op, 'typed colour')
+        x, y, _, h = shape['rect']
+        ctx.expect(any(image.getpixel((x + dx, y + h // 4)) == (0x12, 0xab, 0x34) for dx in range(-3, 4)),
+                   'the saved picture has the typed colour')
 
 
 @recipe('editor.affected-text', needs=IMAGE, red=_forget_marks)
@@ -1048,7 +1089,12 @@ def save_copy(ctx):
         _frame(ctx,'after','27-editor-saved')
 
 
-@recipe('editor.save-feedback', needs=IMAGE)
+def _all_windows(ctx):
+    """Every window on this Hyprland desktop, other programs' too."""
+    return json.loads(ctx.shell('hyprctl clients -j')['stdout'])
+
+
+@recipe('editor.save-feedback', needs=IMAGE, red=_copy_something_else)
 def save_feedback(ctx):
     with _session(ctx) as op:
         path=_copy_path(ctx)
@@ -1065,6 +1111,8 @@ def save_feedback(ctx):
             ctx.click('text:Copy path',window='editorSavedMenu')
         else:
             ctx.click('copySavedPath',window='editor')
+        ctx.shell('sleep .3')
+        ctx.break_here()
         ctx.wait(lambda: ctx.clipboard_text()==path and _inspect(ctx,op)['view']['lastCopiedPath']==path,'Copy path uses exact saved path')
         ctx.click('dismissEditorSavedCopy',window='editor')
         ctx.expect(not _inspect(ctx,op)['view']['saveFeedbackVisible'],'dismiss hides feedback')
@@ -1085,13 +1133,27 @@ def save_feedback(ctx):
         ctx.focus('editor', raise_window=False)
         ctx.wait(lambda: not _result(ctx.call('editor.fileDialog',{'id':op,'action':'inspect'}))['open'],'recovery chooser cancelled')
         _frame(ctx,'after','28-editor-save-failed')
-        ctx.blocked('Saved banner/copy/overflow/dismiss/failure/details/recovery checked; Show in folder needs a bounded file-manager/window fixture',issue=CORE_ISSUE)
+        if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
+            ctx.blocked('Saved banner/copy/overflow/dismiss/failure/details/recovery checked; Show in folder needs a bounded file-manager/window fixture',issue=CORE_ISSUE)
+        ctx.expect(_result(ctx.call('editor.saveCopy',{'id':op,'path':_copy_path(ctx)}))['saved'],'another copy is saved')
+        before = {w['address'] for w in _all_windows(ctx)}
+        ctx.click('text:Show in folder',window='editor')
+        opened = ctx.wait(lambda: [w for w in _all_windows(ctx) if w['address'] not in before],
+                          'Show in folder opens a file manager window', timeout=20)
+        try:
+            ctx.frame('folder')
+            ctx.expect(all('putgd' not in w['class'] for w in opened), 'the window belongs to the file manager')
+            ctx.note('Show in folder opened ' + ', '.join(sorted({w['class'] for w in opened})))
+        finally:
+            for window in opened:
+                ctx.shell('hyprctl dispatch closewindow address:' + window['address'])
 
 
-@recipe('editor.compact',needs=IMAGE)
+@recipe('editor.compact',needs=IMAGE,red=_forget_fit)
 def compact(ctx):
     with _session(ctx) as op:
         _resize(ctx,1060,820)
+        ctx.break_here()
         view=_inspect(ctx,op)['view']
         ctx.expect(view['fitted'] and view['propertiesWidth']>0,'compact resize retains Fit and properties')
         _frame(ctx,'compact','26c-editor-1060')
@@ -1180,3 +1242,33 @@ def ctrl_cursor(ctx):
             ctx.hover(*_point(ctx, op, 470,80))
             _frame(ctx, 'draw-over-cursor', '26-editor-selected')
         ctx.blocked('Ctrl hover delivered, but QMP screendumps omit the cursor glyph; a core cursor-shape witness is still required', issue=CORE_ISSUE)
+
+
+def _style_off(ctx):
+    """Red run: the style is switched off again behind the recipe's back."""
+    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'style', 'enabled': False}]}))
+
+
+@recipe('editor.tool-style', 'editor.style', needs=IMAGE, red=_style_off)
+def capture_style(ctx):
+    """S, Style this image, the Paper look and large padding put a backdrop around the untouched picture."""
+    with _session(ctx) as op:
+        ctx.keys('S')
+        ctx.expect(_inspect(ctx, op)['view']['tool'] == 'style', 'S opens the Style tool')
+        ctx.click('editorStyleEnabled', window='editor')
+        ctx.expect(_inspect(ctx, op)['style']['enabled'], 'Style this image turns it on')
+        ctx.click('editorStyleLook', window='editor')
+        ctx.keys('Home', 'Down', 'Down', 'Return')
+        ctx.expect(_inspect(ctx, op)['style']['preset'] == 'paper', 'the Paper look is chosen')
+        ctx.click('editorStylePaddingLarge', window='editor')
+        state = _inspect(ctx, op)
+        ctx.expect(state['style']['padding'] == 'large' and state['exportSize'] == [720, 400],
+                   'large padding adds 40 pixels on every side')
+        ctx.frame('after', window='editor')
+        ctx.break_here()
+        image = _saved(ctx, op)
+        ctx.expect(image.size == (720, 400), 'the saved picture has the padding')
+        ctx.expect(all(max(abs(a - b) for a, b in zip(image.getpixel(at), (0xef, 0xee, 0xe9))) <= 2
+                       for at in ((2, 2), (717, 2), (2, 200), (360, 3))), 'the backdrop is the Paper colour')
+        ctx.expect(all(image.getpixel((x + 40, y + 40)) == _fixture_colour(x, y)
+                       for x in range(20, 620, 7) for y in range(20, 300, 7)), 'the picture itself is unchanged')

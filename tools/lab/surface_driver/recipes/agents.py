@@ -127,7 +127,7 @@ def cli_history(ctx):
     listed = _cli(ctx, 'history.list', {'limit': 10})['records']
     ctx.expect(row.id in [r['id'] for r in listed], 'history.list has the upload')
     detail = _cli(ctx, 'history.detail', {'id': row.id})
-    ctx.expect(_fetch(ctx, row.link)['sha256'] == detail['artifact']['sha256'],
+    ctx.expect(_fetch(ctx, row.link)['sha256'] == (detail.get('artifact') or detail)['sha256'],
                'history.detail names the picture the server has')
     ctx.expect(_cli(ctx, 'history.counts', {})['total'] >= 1, 'history.counts counts it')
     ctx.expect(_cli(ctx, 'operation.inspect', {'id': row.operation_id})['state'] == 'completed', 'operation.inspect knows its upload')
@@ -145,7 +145,7 @@ def mcp_history(ctx):
     row = ctx.fixture('upload')
     ctx.expect(row.id in [r['id'] for r in _mcp(ctx, 'list_history', {'limit': 10})['records']], 'list_history has the upload')
     detail = _mcp(ctx, 'get_history_entry', {'id': row.id})
-    ctx.expect(_fetch(ctx, row.link)['sha256'] == detail['artifact']['sha256'],
+    ctx.expect(_fetch(ctx, row.link)['sha256'] == (detail.get('artifact') or detail)['sha256'],
                'get_history_entry names the picture the server has')
     preview = _mcp(ctx, 'make_history_preview', {'id': row.id})
     ctx.expect((_file(ctx, preview['previewPath']) or {}).get('bytes', 0) > 0, 'make_history_preview made a picture file')
@@ -400,7 +400,7 @@ def mcp_share_page(ctx):
     read = _mcp(ctx, 'inspect_page', {'id': identity})
     ctx.expect(read['title'] == title and [i['caption'] for i in read['items']] == captions and not read['encrypted'],
                'inspect_page reads the album back')
-    kept = [_cli(ctx, 'history.detail', {'id': r.id})['artifact']['sha256'] for r in rows]
+    kept = [(d.get('artifact') or d)['sha256'] for d in (_cli(ctx, 'history.detail', {'id': r.id}) for r in rows)]
     ctx.expect([i['sha256'] for i in read['items']] == kept, 'with the pictures in the order given')
     ctx.view('ui.show', {'view': 'history'})
     ctx.frame('after')
@@ -493,7 +493,7 @@ def mcp_editor_destination(ctx):
     ctx._agents = {'link': detail['link']}
     ctx.break_here()
     served = _fetch(ctx, detail['link'])
-    ctx.expect(served['status'] == 200 and served['sha256'] == detail['artifact']['sha256'],
+    ctx.expect(served['status'] == 200 and served['sha256'] == (detail.get('artifact') or detail)['sha256'],
                'the chosen destination serves the edited picture')
     ctx.view('ui.show', {'view': 'history'})
     ctx.frame('after')
