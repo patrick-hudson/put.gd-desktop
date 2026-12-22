@@ -537,7 +537,10 @@ def state(run):
 
 def ssh_args(run, bootstrap=False):
     info = state(run)
-    return ['ssh', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+    # Opt-in: a login takes a third of a second, and the map's checks make hundreds; let them share one.
+    share = (['-o', 'ControlMaster=auto', '-o', 'ControlPersist=60', '-o', 'ControlPath=' + str(Path(run) / 'ssh.sock')]
+             if os.environ.get('PUTGD_LAB_SSH_SHARE') and not bootstrap else [])
+    return ['ssh', *share, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
             '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=5',
             '-o', 'UserKnownHostsFile=' + info['known_hosts'],
             '-i', info['bootstrap_key'] if bootstrap else str(Path(run) / 'identity'),
