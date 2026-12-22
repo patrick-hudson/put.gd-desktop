@@ -74,6 +74,7 @@ def full(g):
     g.expect_lab(found, 'this guest has no large library to load')
     g.ask('quit')
     start(g, environment={'LD_PRELOAD': ':'.join(found), 'LD_BIND_NOW': '1'})
+    g.ask('close_window', title='put.gd', appears=40)       # without a destination it opens Settings again
 
 
 def idle(g, settle, seconds):
