@@ -5,7 +5,7 @@ import shlex
 
 from tools.lab.surface_driver.api import recipe
 from . import history
-from .breaks import other_clipboard, write_clipboard
+from .breaks import other_clipboard, server_stops, write_clipboard
 
 SAME_PICTURE = '''import io, subprocess, sys
 from PIL import Image
@@ -45,6 +45,15 @@ def copy_image(ctx):
     ctx.frame('copied', window='history')
 
 
+def _delete(ctx):
+    """Delete from destination…, confirmed."""
+    history._scroll_details_to_end(ctx, history.DELETE_BUTTON, (history.DELETE_BUTTON, history.RECEIPT_TOGGLE, history.PREVIEW))
+    ctx.click('text:Delete from destination…', window='history')
+    history._wait_window(ctx, 'historyConfirmAction')
+    ctx.frame('question', window='historyConfirmAction')
+    history._confirm_button(ctx, 'historyConfirmAction', 'Delete * file*')
+
+
 @recipe('history.delete-remote', 'confirm.history-delete', needs=('history_delete',), destinations=('local', 's3'),
         checks=('history.copy-delete',), timeout=300, red=history._object_comes_back)
 def copy_and_delete(ctx):
@@ -55,13 +64,32 @@ def copy_and_delete(ctx):
     ctx.expect(before['uploadStatus'] == 'uploaded' and history._object(ctx, before) == 'same', 'the server holds the uploaded picture')
     ctx.frame('preview', window='history')
     _copy_image(ctx, before)
-    history._scroll_details_to_end(ctx, history.DELETE_BUTTON, (history.DELETE_BUTTON, history.RECEIPT_TOGGLE, history.PREVIEW))
-    ctx.click('text:Delete from destination…', window='history')
-    history._wait_window(ctx, 'historyConfirmAction')
-    ctx.frame('question', window='historyConfirmAction')
-    history._confirm_button(ctx, 'historyConfirmAction', 'Delete * file*')
+    _delete(ctx)
     after = ctx.wait(lambda: (d if (d := detail())['remoteStatus'] == 'removed' else None), 'History says the file was deleted', timeout=60)
     ctx.break_here()
     ctx.expect(history._object(ctx, before) == 'gone', 'the file is gone from the server')
     ctx.expect(after['local'] == before['local'], 'the copy on this computer is kept')
+    ctx.frame('deleted', window='history')
+
+
+@recipe('history.retry-deletion', needs=('history_delete',), destinations=('local', 's3'), timeout=300, red=server_stops)
+def retry_deletion(ctx):
+    """The server refuses to delete, History says so, and Retry deletion deletes once the server allows it."""
+    row = history._row(ctx, 'history_delete')
+    server = ctx.fixture('loopback-s3')
+    detail = lambda: history._result(ctx.call('history.detail', {'id': row['id']}))
+    before = detail()
+    server.control(failDeletes=True)
+    _delete(ctx)
+    ctx.wait(lambda: detail()['remoteStatus'] in ('failed', 'unknown'), 'History says the file was not deleted', timeout=60)
+    ctx.wait(lambda: history._nodes(ctx, objectName='retryHistoryDeletion'), 'Retry deletion is offered')
+    ctx.expect(history._object(ctx, before) == 'same', 'the server still has the file')
+    ctx.frame('refused', window='history')
+    server.control()
+    ctx.break_here()
+    retry = {'name': 'Retry deletion*', 'role': 'push button'}
+    history._scroll_details_to_end(ctx, retry, (retry, history.RECEIPT_TOGGLE, history.PREVIEW))
+    history._click_history_node(ctx, retry)
+    ctx.wait(lambda: detail()['remoteStatus'] in ('removed', 'already_missing'), 'History says the file is gone', timeout=60)
+    ctx.expect(history._object(ctx, before) == 'gone', 'the file is gone from the server')
     ctx.frame('deleted', window='history')

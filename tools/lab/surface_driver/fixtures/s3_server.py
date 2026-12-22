@@ -99,6 +99,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.objects[key]=(body,self.metadata())
                 return self.reply(200,headers={'ETag':'"'+hashlib.md5(body).hexdigest()+'"'})
             if command=='DELETE':
+                if ctl.get('failDeletes'):return self.error(403,'AccessDenied')
                 self.server.objects.pop(key,None);return self.reply(204)
             if not obj:return self.error(404,'NoSuchKey')
             data,headers=obj
