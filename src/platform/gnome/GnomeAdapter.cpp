@@ -89,6 +89,7 @@ void GnomeAdapter::setDiscoveryRetryForTesting(int firstMs,int capMs){
 GnomeAdapter::~GnomeAdapter(){
  stopping_=true;discoveryRetry_.stop();uiProcessRetry_.stop();cancelAll("source_unavailable",putgd::strings::platform::gnome_adapter::gnome_adapter_closed());
  auto pending=std::move(pending_);pending_.clear();for(auto& reply:pending)reply({"source_unavailable",putgd::strings::platform::gnome_adapter::gnome_adapter_closed(),{}},{});
+ for(auto* worker:workers_)worker->requestInterruption();
  for(auto* worker:workers_){worker->wait();delete worker;}
  if(ownsName_)bus_.unregisterService(client);
 }
