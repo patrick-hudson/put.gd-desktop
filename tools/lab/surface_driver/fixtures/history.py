@@ -23,8 +23,13 @@ def grow_history(scope, total):
           '--runtime',scope.ctx.target.root+'/runtime','--to',str(total)]
     result={}
     def grow():
-        raw=scope.python('import subprocess\np=subprocess.run('+repr(argv)+',capture_output=True,text=True,timeout=30)\nassert p.returncode==0\nprint(p.stdout)')
-        result.update(json.loads(raw)['result'])
+        reply=json.loads(scope.python('import json,subprocess\np=subprocess.run('+repr(argv)+',capture_output=True,text=True,timeout=30)\n'
+                                      'print(json.dumps([p.returncode,p.stdout]))'))
+        if reply[0]:
+            from ..api import RecipeBlocked
+            # The helper prints a fixed sentence, never a path or a row.
+            raise RecipeBlocked('the history rows could not be copied: '+str(json.loads(reply[1]).get('error')))
+        result.update(json.loads(reply[1])['result'])
     scope.restart({'PUTGD_RECORD_KEEP_WORKING':scope.root+'/working'},before=grow)
     return result
 
@@ -80,8 +85,15 @@ def saved_copy(scope):
     import re
     ctx.profile.setdefault('windows',{}).setdefault('historySaveDialog',{'title':'^'+re.escape(chooser['title'])+'$'})
     ctx.wait(lambda:_mapped(ctx,'historySaveDialog'),'fixture chooser window maps',timeout=15)
-    ctx.focus('historySaveDialog',raise_window=False)
-    ctx.keys('Ctrl+L');ctx.type_text(path);ctx.keys('Return')
+    from ..api import DriverFailed
+    def in_front():
+        try: return ctx.focus('historySaveDialog',raise_window=False)
+        except DriverFailed: return None
+    # KWin puts it in front of History a moment after it appears.
+    ctx.wait(in_front,'fixture chooser comes to the front',timeout=10)
+    from ..recipes.settings_input import enter_text
+    # In one go where the desktop allows it: typed letter by letter, Qt lists each folder over the field.
+    ctx.keys('Ctrl+L');enter_text(ctx,path);ctx.keys('Return')
     state=ctx.wait(lambda:(s if (s:=ctx.call('ui.history',{'action':'inspect'})).get('copyJob',{}).get('status')=='saved' else None),
                    'production Save a copy completes',timeout=30)
     if state.get('savedPath')!=path:

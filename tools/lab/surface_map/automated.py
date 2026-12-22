@@ -183,8 +183,9 @@ def private_text(row):
                          if type(p) is dict else p for p in rest['proof']]
     if type(rest.get('tests')) is dict:          # an entry of agreed.json: name -> the words of its tests
         rest['tests'] = [[name * (name not in names['key'] | names['interactions']), words] for name, words in rest['tests'].items()]
-    # As it is written, and each string by itself: written, a line break before a name is the letter n.
-    texts = json.dumps(rest, ensure_ascii=False), '\0'.join(strings(rest))
+    # As it is written, and each string by itself: written, a line break before a name is the letter n. Between two strings stands a
+    # line break and no zero byte, which a link's key would go on over.
+    texts = json.dumps(rest, ensure_ascii=False), '\n'.join(strings(rest))
     found = [hit for text in texts for hit in PRIVATE.findall(text) + link_keys.find(text)] + [word for name in ours for word in ALWAYS_PRIVATE.findall(name)]
     return sorted(set(found))
 

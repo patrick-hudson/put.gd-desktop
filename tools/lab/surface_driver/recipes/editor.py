@@ -7,17 +7,25 @@ never substitutes for the mouse/keyboard actions being tested.
 from __future__ import annotations
 
 import base64
+import contextlib
 from contextlib import contextmanager
+import fnmatch
+import glob
 import json
 import inspect
 import io
 import math
+import random
+import re
 import shlex
 import sys
 
 from tools.lab import lab
 from tools.lab.editor_pixels import redactions_black
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from tools.lab.map_suite.proof import proves
+from tools.lab.surface_driver import hidden_data
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.recipes.selectors import _broken, _each, _in_turn, _proof, _tell, _turning, _without, recipe
 
 CORE_ISSUE = 663
 IMAGE = ('image',)
@@ -53,14 +61,54 @@ def _forget_marks(ctx):
         {'op': 'remove', 'shapeId': s['id']} for s in _inspect(ctx, op)['shapes']]}))
 
 
+@contextmanager
+def _claim(ctx, names, shown_by, picture):
+    """proves(), for checks that break several things in turn: only what is broken at that moment may be missed."""
+    with proves(ctx, names, shown_by, picture):
+        try:
+            yield
+        except RecipeFailed as error:
+            if _turning(ctx) and not getattr(ctx, '_breaking', False):
+                raise RecipeBlocked('nothing was broken at this moment, and still the check says no: ' + str(error)) from error
+            raise
+
+
+@contextmanager
+def _whole(ctx):
+    """A step that is not what a red run has broken, such as saving a picture whose marks are gone. It has to work."""
+    before, ctx._breaking = getattr(ctx, '_breaking', False), False
+    try:
+        yield
+    except RecipeFailed as error:
+        if _turning(ctx):
+            raise RecipeBlocked('this step was not broken, and still it failed: ' + str(error)) from error
+        raise
+    finally:
+        ctx._breaking = before
+
+
 def _undone(ctx):
     """Red run: the last change is taken back behind the recipe's back, as if the key or drag had done nothing."""
     _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'undo'}]}))
 
 
 def _redone(ctx):
-    """Red run: the mark that Undo took away is back."""
+    """Red run: what Undo took away is back."""
     _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'redo'}]}))
+
+
+def _broken_and_back(ctx, op, seen, breaks=_forget_marks):
+    """As _broken, and then Undo takes the break back, or Redo one that was an Undo itself, so that the steps after this have the edit as it was."""
+    if ctx.red:
+        edit = lambda: [_inspect(ctx, op).get(k) for k in ('shapes', 'style', 'crop')]
+        whole = edit()
+        _broken(ctx, breaks, seen)
+        for _ in range(12):   # each change is a step of its own
+            if edit() == whole:
+                break
+            (_redone if breaks is _undone else _undone)(ctx)
+        ctx.expect(edit() == whole, 'Undo or Redo gives the edit back')
+    return seen()
 
 
 def _forget_view(ctx):
@@ -81,9 +129,10 @@ def _exported(ctx, op):
 
 def _saved(ctx, op, save=None):
     """The picture this edit gives a person, decoded here. SAVE: another way to write it, giving its path."""
-    path = save() if save else _exported(ctx, op)
-    read = ctx.shell('base64 -w0 -- ' + shlex.quote(path))
-    ctx.expect(read['returncode'] == 0, 'the edited picture is on disk')
+    with _whole(ctx):
+        path = save() if save else _exported(ctx, op)
+        read = ctx.shell('base64 -w0 -- ' + shlex.quote(path))
+        ctx.expect(read['returncode'] == 0, 'the edited picture is on disk')
     return _picture(ctx, base64.b64decode(read['stdout']))
 
 
@@ -113,11 +162,13 @@ def _extent(shape):
     return x - grow, y - grow, x + w + grow, y + h + grow
 
 
-def _marks_in_picture(ctx, op, what, save=None):
-    """The saved picture carries every mark where the editor says it is, and nothing else changed."""
-    shapes = _inspect(ctx, op)['shapes']
+def _marks_in_picture(ctx, op, what, save=None, shapes=None, keep=None):
+    """The saved picture carries every mark (SHAPES, or what the editor says it has), and nothing else changed. KEEP: a file for it."""
+    shapes = _inspect(ctx, op)['shapes'] if shapes is None else shapes
     ctx.break_here()
     image = _saved(ctx, op, save)
+    if keep:
+        ctx.evidence.frame(image, ctx.out / keep)
     ctx.expect(image.size == (640, 320), 'the edited picture keeps its size')
     pixels, changed, outside = image.load(), [0] * len(shapes), 0
     boxes = [_extent(s) for s in shapes]
@@ -142,6 +193,62 @@ def _marks_in_picture(ctx, op, what, save=None):
     return image
 
 
+def _picture_keeps(ctx, op, what, save=None, breaks=_forget_marks):
+    """As _marks_in_picture. A red run spoils the edit first, and must see that these marks are not in its picture."""
+    shapes = _inspect(ctx, op)['shapes']
+    return _broken_and_back(ctx, op, lambda: _marks_in_picture(ctx, op, what, save, shapes), breaks)
+
+
+def _kept(ctx, name, image):
+    """IMAGE as the file compared/NAME of this run, for a person to look at."""
+    ctx.evidence.frame(image, ctx.out / 'compared' / name)
+    return image
+
+
+def _shows(ctx, op, name, words, file, more=None, save=None):
+    """A look at the saved picture: it has the marks of this moment and passes the test MORE. Proves NAME.
+    The picture is kept as FILE; what was broken on purpose gets a file of its own."""
+    shapes = _inspect(ctx, op)['shapes']
+
+    def look():
+        keep = 'compared/' + ('broken-%d-' % len(ctx._missed) if getattr(ctx, '_breaking', False) else '') + file
+        with _claim(ctx, name, words, keep):
+            image = _marks_in_picture(ctx, op, words, save, shapes, keep)
+            if more:
+                more(image)
+    return look
+
+
+def _cut_out(image, shape, box=None):
+    """The part of a saved picture where SHAPE is, or BOX of it."""
+    x0, y0, x1, y1 = box or _extent(shape)
+    return image.crop((round(x0), round(y0), round(x1), round(y1)))
+
+
+def _apart(one, other):
+    """Whether two cuttings show something else, as another word or number does: many pixels, and each one clearly."""
+    return sum(max(abs(a - b) for a, b in zip(p, q)) > 60 for p, q in zip(one.getdata(), other.getdata())) >= 10
+
+
+def _words(ctx, label, value):
+    """Keep what put.gd answered beside the run's pictures, for a person to read. Nothing private goes in."""
+    folder = ctx.out.with_name(ctx.out.name + '-compared')
+    folder.mkdir(mode=0o700, exist_ok=True)
+    (folder / ('%02d-%s.json' % (len(list(folder.iterdir())), label))).write_text(ctx.evidence.redactor.text(json.dumps(value, indent=1, ensure_ascii=False)))
+
+
+_SAYS = {'editorSharingMode': ('Shared link',), 'selectAffectedText': ('Select affected text',), 'dismissEditorSavedCopy': ('Dismiss save feedback',),
+         'editorPreparationReason': ('Edited image is *',), 'chooseAnotherLocation': ('Choose another location*',), 'editorCancel': ('Discard*', 'Cancel')}
+
+
+def _on_screen(ctx, name, says=None):
+    """The control with this object name, if the editor shows it now. Mint's Qt gives no object names: there it is what the control SAYS."""
+    shown = ctx.accessible({'owned': True, 'visible': True, 'showing': True})
+    if any(n.get('objectName') for n in shown):
+        return next((n for n in shown if n.get('objectName') == name), None)
+    return next((n for n in shown for words in (says or _SAYS[name]) if fnmatch.fnmatchcase(n.get('name') or '', words)), None)
+
+
 def _colour_on_screen(ctx, op, rect, colour, what):
     """The left edge of a rectangle mark is drawn in this colour on the screen."""
     x, y, w, h = rect
@@ -160,6 +267,12 @@ def _close_help(ctx):
 def _forget_crop(ctx):
     """Red run: the crop is undone behind the recipe's back."""
     _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'resetCrop'}]}))
+
+
+def _crop_aside(ctx):
+    """Red run: the picture is cut two pixels beside the marked area."""
+    x, y, w, h = _inspect(ctx, ctx._editor)['crop']
+    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'resetCrop'}, {'op': 'crop', 'rect': [x + 2, y + 2, w, h]}]}))
 
 
 def _view_on_screen(ctx, op, what, breaks=True):
@@ -227,9 +340,9 @@ def _resize(ctx, width, height):
 
 
 @contextmanager
-def _session(ctx, opener=None, recent_colours=None):
+def _session(ctx, opener=None, recent_colours=None, path=None):
     image = ctx.fixture('image')
-    path = image['path'] if isinstance(image, dict) else image
+    path = path or (image['path'] if isinstance(image, dict) else image)
     if recent_colours:
         current = ctx.call('settings.get')
         ctx.call('settings.patch', {'expectedRevision':current['metadata']['observedRevision'],
@@ -330,10 +443,12 @@ def _draw(ctx, op, kind='redact', key=None):
     return _drag_mark(ctx, op, kind)
 
 
-def _drag_mark(ctx, op, kind):
-    """Draw with the tool that is active now."""
+def _drag_mark(ctx, op, kind, words=None):
+    """Draw with the tool that is active now. WORDS: draw loosely around this box; a highlight takes their line then."""
     # A blur of one flat colour changes nothing, so it goes across the fixture's middle.
     x, y, w, h = (250, 100, 140, 120) if kind == 'blur' else (340, 20, 260, 120)
+    if words:
+        x, y, w, h = words[0] - 12, words[1] - 6, words[2] + 24, words[3] + 12
     ctx.drag(_point(ctx, op, x, y), _point(ctx, op, x + w, y + h))
     state = ctx.wait(lambda: (lambda s: s if len(s['shapes']) == 1 else None)(_inspect(ctx, op)), 'one mouse-drawn mark')
     shape = state['shapes'][0]
@@ -341,6 +456,10 @@ def _drag_mark(ctx, op, kind):
     slack = math.ceil(100 / state['view']['zoomPercent']) + 1
     if kind in ('arrow', 'line'):
         ctx.expect(all(abs(a-b) <= slack for a,b in zip(shape['from']+shape['to'], [x, y, x+w, y+h])), kind+' endpoints follow mouse drag')
+    elif words:
+        (a, b, c, d), (left, top, width, height) = words, shape['rect']
+        ctx.expect(a - 30 < left <= a and b - 30 < top <= b and a + c <= left + width < a + c + 30 and b + d <= top + height < b + d + 30,
+                   'the mark covers the words and little else')
     else:
         ctx.expect(all(abs(a-b) <= slack for a,b in zip(shape['rect'], [x, y, w, h])), 'mouse mark image geometry')
     ctx.expect(state['canUndo'], 'drawing adds undo history')
@@ -352,7 +471,7 @@ def _actual_size(ctx):
     _view(ctx, ctx._editor, action='zoom', percent=100)
 
 
-@recipe('editor.opens-fit', needs=IMAGE, red=_actual_size)
+@recipe('editor.opens-fit', needs=IMAGE, timeout=240, red=_in_turn)
 def opens_fit(ctx):
     """A picture larger than any canvas opens smaller than 100%, and all of it is on the screen. Nothing here touches the zoom."""
     width, height = 4000, 2400
@@ -369,10 +488,13 @@ def opens_fit(ctx):
             return None if reply.get('ok') is False and reply.get('error', {}).get('code') == 'editor_starting' else _result(reply)
         ctx.expect([ctx.wait(ready, 'the editor is ready')[k] for k in ('width', 'height')] == [width, height], 'the editor has the large picture')
         ctx.focus('editor', raise_window=True)
-        ctx.break_here()
         view, window, canvas = _inspect(ctx, op)['view'], ctx.geometry('editor'), ctx.geometry('editor.canvas')
         ctx.expect(canvas['width'] < width and canvas['height'] < height, 'the picture is larger than the canvas')
-        ctx.expect(view['fitted'] and view['zoomPercent'] < 100, 'the editor opens at Fit, below 100%')
+
+        def fits():
+            now = _inspect(ctx, op)['view']
+            ctx.expect(now['fitted'] and now['zoomPercent'] < 100, 'the editor opens at Fit, below 100%')
+        fits()
         ctx.expect(view['propertiesWidth'] > 0 and
                    canvas['x'] + canvas['width'] <= window['x'] + window['width'] - view['propertiesWidth'],
                    'the canvas ends where the properties panel begins')
@@ -392,19 +514,40 @@ def opens_fit(ctx):
         for index, c in enumerate(colours):
             at = (x0 + (x1 - x0) * (1 + 2 * (index % 2)) // 4, y0 + (y1 - y0) * (1 + 2 * (index // 2)) // 4)
             ctx.expect(near(pixels[at], c), 'each quarter of the picture is where it belongs')
+        # A wider panel leaves the canvas less room.
+        def narrower():
+            ctx.wait(lambda: ctx.geometry('editor.canvas')['width'] <= canvas['width'] - 40, 'a wider properties panel narrows the canvas')
+        _each(ctx, lambda: _view(ctx, op, action='propertiesWidth', pixels=view['propertiesWidth'] + 60), narrower)
+        _frame(ctx, 'wider-panel')
+        _broken(ctx, _actual_size, fits)
+        _tell(ctx)
     finally:
         ctx.call('editor.cancel', {'id': op})
 
 
-@recipe('editor.tool-redact', needs=IMAGE, red=_forget_marks)
+@recipe('editor.tool-redact', needs=IMAGE, timeout=240, red=_in_turn)
 def redact(ctx):
-    """A drag draws the mark. Drawing over another mark needs Ctrl held: held_modifiers."""
-    with _session(ctx) as op:
-        _draw(ctx, op)
-        _frame(ctx, 'after')
-        _marks_in_picture(ctx, op, 'redaction')
-        ctx.keys('Ctrl+Z')
-        _draw(ctx, op, key='X')
+    """A drag draws the mark, and nothing of what it covers is in the file. Drawing over another mark needs Ctrl held: held_modifiers."""
+    original = _hiding_image(ctx)
+    with _session(ctx, path=original) as op:
+        for label, key in (('after', None), ('after-the-key', 'X')):
+            _draw(ctx, op, key=key)
+            _frame(ctx, label)
+            files = []
+
+            def export():
+                files.append(_exported(ctx, op))
+                return files[-1]
+
+            def clean():
+                with _claim(ctx, 'editor.tool-redact', 'the saved file holds nothing of the original but the picture', label):
+                    _nothing_hidden(ctx, files[-1])
+            _broken_and_back(ctx, op, _shows(ctx, op, 'editor.tool-redact', 'the saved picture has the drawn area in solid black and nothing else changed',
+                                             label + '.png', save=export))
+            # Red: the file is the original, as if put.gd had passed on what came with it.
+            _broken(ctx, lambda ctx: files.append(original), clean)
+            ctx.keys('Ctrl+Z')
+    _tell(ctx)
 
 
 def _select_instead(ctx):
@@ -412,30 +555,236 @@ def _select_instead(ctx):
     _view(ctx, ctx._editor, action='tool', tool='select')
 
 
+def _covered(ctx):
+    """Red run: black lies on what the mark goes round or over, as if the tool had drawn a filled shape."""
+    x, y, w, h = _inspect(ctx, ctx._editor)['shapes'][0]['rect']
+    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [
+        {'op': 'add', 'shape': {'kind': 'redact', 'rect': [x + w // 8, y + h // 8, w - w // 4, h - h // 4]}}]}))
+
+
+def _another_shape(ctx, change):
+    """Red run: the mark is another one, with what CHANGE gives for it."""
+    shape = _inspect(ctx, ctx._editor)['shapes'][0]
+    other = {k: v for k, v in shape.items() if k in ('kind', 'color', 'width', 'from', 'to', 'points')} | change(shape)
+    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'remove', 'shapeId': shape['id']}, {'op': 'add', 'shape': other}]}))
+
+
+def _turned_round(ctx):
+    """Red run: the arrow lies where it was drawn and points the other way."""
+    _another_shape(ctx, lambda shape: {'from': shape['to'], 'to': shape['from']})
+
+
+def _with_a_head(ctx):
+    """Red run: the line is an arrow."""
+    _another_shape(ctx, lambda shape: {'kind': 'arrow'})
+
+
+def _straightened(ctx):
+    """Red run: the stroke goes straight from where it began to where it ended."""
+    _another_shape(ctx, lambda shape: {'points': [shape['points'][0], shape['points'][-1]]})
+
+
+def _girth(image, end, other, reach):
+    """How far a line's paint goes to its side, in pixels, over the last REACH pixels before END."""
+    (x, y), length = end, math.dist(end, other)
+    ux, uy = (other[0] - x) / length, (other[1] - y) / length
+    return max((abs((a - x) * uy - (b - y) * ux) for a in range(x - reach, x + reach + 1) for b in range(y - reach, y + reach + 1)
+                if 0 <= a < image.width and 0 <= b < image.height and 0 <= (a - x) * ux + (b - y) * uy <= reach and image.getpixel((a, b)) != _fixture_colour(a, b)), default=0)
+
+
+def _painted(image, x, y, near=0):
+    """Whether the saved picture has paint here, or up to NEAR pixels beside."""
+    return any(image.getpixel((a, b)) != _fixture_colour(a, b) for a in range(round(x) - near, round(x) + near + 1) for b in range(round(y) - near, round(y) + near + 1))
+
+
+def _still_there(ctx, kind, shape, image):
+    """What a rectangle or an ellipse is drawn round can still be seen. An arrow has its head where the drag ended, a line has none."""
+    if kind in ('arrow', 'line'):
+        reach = max(12, shape['width'] * 4)
+        head, tail = (_girth(image, shape[one], shape[other], reach) for one, other in (('to', 'from'), ('from', 'to')))
+        ctx.note('the %s is %.1f px wide to each side where the drag ended, %.1f where it began' % (kind, head, tail))
+        if kind == 'arrow':
+            ctx.expect(tail and head >= tail * 1.8, 'the arrow has its head where the drag ended')
+        else:
+            ctx.expect(tail and head and max(head, tail) < min(head, tail) * 1.5, 'the line has the same width at both ends')
+            ctx.expect(all(_painted(image, *(a + (b - a) * n / 10 for a, b in zip(shape['from'], shape['to']))) for n in range(1, 10)), 'the line has no gap')
+    if kind in ('rectangle', 'ellipse'):
+        x, y, w, h = shape['rect']
+        corner = any(image.getpixel((a, b)) != _fixture_colour(a, b) for a in range(x, x + 4) for b in range(y, y + 4))
+        ctx.expect(corner == (kind == 'rectangle'), 'a rectangle has corners, an ellipse has none')
+        ctx.expect(all(image.getpixel((a, b)) == _fixture_colour(a, b) for a in range(x + w // 4, x + w * 3 // 4) for b in range(y + h // 4, y + h * 3 // 4)),
+                   'the picture inside the %s is untouched' % kind)
+
+
+def _line_with_shift(ctx, op, key):
+    """A slanting drag with Shift held makes a line of exactly 45 degrees. Holding a key needs a guest."""
+    words = 'with Shift the line in the saved picture runs at exactly 45 degrees'
+
+    def drawn():
+        _tool(ctx, op, 'line', key)
+        with contextlib.nullcontext() if getattr(ctx, '_no_shift', False) else ctx.held_keys('Shift'):
+            ctx.drag(_point(ctx, op, 340, 20), _point(ctx, op, 600, 140))
+        ctx.wait(lambda: len(_inspect(ctx, op)['shapes']) == 1, 'one line drawn')
+
+    def seen(file='with-shift.png'):
+        _shows(ctx, op, 'editor.tool-line', words, file, lambda image: ctx.expect(
+            all(_painted(image, 340 + n, 20 + n) for n in range(6, 186, 6)), words))()
+    if _turning(ctx):
+        ctx._no_shift = True
+        drawn()
+        ctx._no_shift = False
+        _without(ctx, seen, 'Shift')
+        ctx.keys('Ctrl+Z')
+        ctx.wait(lambda: not _inspect(ctx, op)['shapes'], 'undo takes that line away')
+    drawn()
+    _frame(ctx, 'with-shift', '30e-editor-line-selected')
+    seen()
+
+
 def _mark_tool(kind, key, reference):
-    @recipe('editor.tool-' + kind, needs=IMAGE, red=_select_instead)
+    name, words = 'editor.tool-' + kind, (
+        'the saved picture has the arrow where it was drawn, with its head where the drag ended, and nothing else changed' if kind == 'arrow' else
+        'the saved picture has the line where it was drawn, without a head, and nothing else changed' if kind == 'line' else
+        'the saved picture has the outline where it was drawn, and nothing inside or outside it changed')
+
+    @recipe(name, needs=IMAGE, timeout=240, red=_in_turn)
     def draw(ctx):
         """Chosen by its button and again by its key, the tool draws its mark with a drag, and the picture has it."""
         with _session(ctx) as op:
+            ctx.break_here()
             for chosen_by in (None, key):
+                label = 'by-key' if chosen_by else 'by-button'
+                if _turning(ctx):
+                    _select_instead(ctx)
+                    _without(ctx, lambda: _drag_mark(ctx, op, kind), 'the tool')
                 _tool(ctx, op, kind, chosen_by)
-                ctx.break_here()
                 shape = _drag_mark(ctx, op, kind)
-                _frame(ctx, 'by-key' if chosen_by else 'by-button', reference)
-                image = _marks_in_picture(ctx, op, kind)
-                if kind in ('rectangle', 'ellipse'):
-                    x, y = shape['rect'][:2]
-                    corner = any(image.getpixel((a, b)) != _fixture_colour(a, b) for a in range(x, x + 4) for b in range(y, y + 4))
-                    ctx.expect(corner == (kind == 'rectangle'), 'a rectangle has corners, an ellipse has none')
+                _frame(ctx, label, reference)
+                seen = _shows(ctx, op, name, words, label + '.png', lambda image: _still_there(ctx, kind, shape, image))
+                _broken_and_back(ctx, op, seen)
+                if ctx.red:
+                    _broken_and_back(ctx, op, seen, {'arrow': _turned_round, 'line': _with_a_head}.get(kind, _covered))
                 ctx.keys('Ctrl+Z')
                 ctx.expect(not _inspect(ctx, op)['shapes'], 'undo restores the empty document')
+            if kind == 'line':
+                _line_with_shift(ctx, op, key)
+        _tell(ctx)
     draw.__name__ = 'tool_' + kind
     return draw
 
 
 for _kind, _key, _reference in (('arrow', 'A', '22-editor-arrow-style'), ('rectangle', 'R', '26-editor-selected'),
-                                ('highlight', 'H', '26-editor-selected'), ('ellipse', 'E', '30d-editor-ellipse')):
+                                ('ellipse', 'E', '30d-editor-ellipse'), ('line', 'L', '30e-editor-line-selected')):
     globals()['tool_' + _kind] = _mark_tool(_kind, _key, _reference)
+
+
+def _followed(ctx, image, way):
+    """The paint goes from point to point of WAY, a triangle without its long side."""
+    for start, end in zip(way, way[1:]):
+        for part in (.1, .3, .5, .7, .9):
+            ctx.expect(_painted(image, *(a + (b - a) * part for a, b in zip(start, end)), near=2), 'the line follows the pointer')
+    ctx.expect(_painted(image, *way[1], near=6), 'the line goes round the corner')
+    ctx.expect(not _painted(image, *((a + b) / 2 for a, b in zip(way[0], way[-1])), near=20), 'the line takes no short cut')
+
+
+@recipe('editor.tool-pen', needs=IMAGE, timeout=300, red=_in_turn)
+def tool_pen(ctx):
+    """Chosen by its button and again by its key, the pen draws the way the pointer went: down to a corner and up again."""
+    words, way = 'the saved picture has a line along the way of the pointer, and nothing else changed', ((340, 30), (470, 140), (600, 30))
+    with _session(ctx) as op:
+        def stroke():
+            start, corner, end = (_point(ctx, op, *point) for point in way)
+            # The pen averages each point with its neighbours, so a corner gets rounder the fewer points of the way the desktop passes on.
+            ctx.drag(start, end, steps=28, through=(corner,))
+            shape = ctx.wait(lambda: next(iter(_inspect(ctx, op)['shapes']), None), 'one stroke drawn')
+            ctx.expect(shape['kind'] == 'pen' and len(shape['points']) > 5, 'the stroke is a pen mark')
+        ctx.break_here()
+        for key in (None, 'P'):
+            label = 'by-key' if key else 'by-button'
+            if _turning(ctx):
+                _select_instead(ctx)
+                _without(ctx, stroke, 'the tool')
+            _tool(ctx, op, 'pen', key)
+            stroke()
+            _frame(ctx, label, '30b-editor-pen')
+            seen = _shows(ctx, op, 'editor.tool-pen', words, label + '.png', lambda image: _followed(ctx, image, way))
+            _broken_and_back(ctx, op, seen)
+            if ctx.red:
+                _broken_and_back(ctx, op, seen, _straightened)
+            ctx.keys('Ctrl+Z')
+            ctx.expect(not _inspect(ctx, op)['shapes'], 'undo restores the empty document')
+    _tell(ctx)
+
+
+# "THE FILE" in strokes of 5 pixels, each letter 20 by 32: no font is needed, and no edge is softened.
+_LETTERS = {'T': ((0, 0, 20, 5), (8, 0, 5, 32)), 'H': ((0, 0, 5, 32), (15, 0, 5, 32), (0, 14, 20, 5)), 'I': ((8, 0, 5, 32),),
+            'E': ((0, 0, 5, 32), (0, 0, 20, 5), (0, 14, 16, 5), (0, 27, 20, 5)), 'F': ((0, 0, 5, 32), (0, 0, 20, 5), (0, 14, 16, 5)),
+            'L': ((0, 0, 5, 32), (0, 27, 20, 5))}
+
+
+def _lettering(left, top, text='THE FILE'):
+    """The strokes of TEXT, as rectangles (x, y, w, h), and the box around them."""
+    strokes = [(left + 28 * n + x, top + y, w, h) for n, letter in enumerate(text) for x, y, w, h in _LETTERS.get(letter, ())]
+    return strokes, (left, top, 28 * len(text) - 8, 32)
+
+
+def _with_words(ctx, strokes, ink):
+    """The test picture with these STROKES in the colour INK, in a new file. Returns its path."""
+    from tools.lab.surface_driver.catalog import image_modules
+    read = ctx.shell('base64 -w0 -- ' + shlex.quote(ctx.fixture('image')['path']))
+    image = image_modules()[0].open(io.BytesIO(base64.b64decode(read['stdout']))).convert('RGB')
+    for x, y, w, h in strokes:
+        image.paste(ink, (x, y, x + w, y + h))
+    out, path = io.BytesIO(), _copy_path(ctx)
+    image.save(out, 'PNG')
+    wrote = ctx.shell('base64 -d > ' + shlex.quote(path) + " <<'PUTGD_PICTURE'\n" + base64.b64encode(out.getvalue()).decode() + '\nPUTGD_PICTURE\n')
+    ctx.expect(wrote['returncode'] == 0, 'the picture with the words is there')
+    return path
+
+
+def _luminance(colour):
+    """WCAG's relative luminance."""
+    parts = [c / 255 / 12.92 if c <= 10 else ((c / 255 + .055) / 1.055) ** 2.4 for c in colour]
+    return .2126 * parts[0] + .7152 * parts[1] + .0722 * parts[2]
+
+
+def _readable(ctx, image, strokes, box):
+    """The page around the words has another colour now, and the words stand out from it as text has to: 4.5 to 1."""
+    x, y, w, h = box
+    def usual(spots):
+        colours = [image.getpixel(spot) for spot in spots]
+        return max(set(colours), key=colours.count)
+    ink = usual([(a + c // 2, b + d // 2) for a, b, c, d in strokes])
+    spots = [(a, b) for a in range(x, x + w) for b in range(y, y + h) if not any(p - 2 <= a < p + r + 2 and q - 2 <= b < q + s + 2 for p, q, r, s in strokes)]
+    page, plain = usual(spots), _fixture_colour(x, y)
+    light, dark = sorted((_luminance(page), _luminance(ink)), reverse=True)
+    contrast = (light + .05) / (dark + .05)
+    ctx.note('under the highlight: page %s, words %s, contrast %.1f' % (page, ink, contrast))
+    ctx.expect(max(abs(a - b) for a, b in zip(page, plain)) > 60, 'the page around the words has the colour of the highlight')
+    ctx.expect(contrast >= 4.5, 'the words under the highlight can still be read')
+
+
+@recipe('editor.tool-highlight', needs=IMAGE, timeout=300, red=_in_turn)
+def tool_highlight(ctx):
+    """Chosen by its button and again by its key, it marks the words that a drag goes round, and they stay readable: dark words on a light page, white ones on a dark page."""
+    words = 'the saved picture has the highlight round the words, they can still be read, and nothing else changed'
+    for label, key, corner, ink in (('by-button', None, (350, 60), (17, 17, 17)), ('by-key', 'H', (40, 220), (255, 255, 255))):
+        strokes, box = _lettering(*corner)
+        with _session(ctx, path=_with_words(ctx, strokes, ink)) as op:
+            ctx.break_here()
+            if _turning(ctx):
+                _select_instead(ctx)
+                _without(ctx, lambda: _drag_mark(ctx, op, 'highlight', box), 'the tool')
+            _tool(ctx, op, 'highlight', key)
+            _drag_mark(ctx, op, 'highlight', box)
+            _frame(ctx, label, '26-editor-selected')
+            seen = _shows(ctx, op, 'editor.tool-highlight', words, label + '.png', lambda image: _readable(ctx, image, strokes, box))
+            _broken_and_back(ctx, op, seen)
+            if ctx.red:
+                _broken_and_back(ctx, op, seen, _covered)
+            ctx.keys('Ctrl+Z')
+            ctx.expect(not _inspect(ctx, op)['shapes'], 'undo restores the empty document')
+    _tell(ctx)
 
 
 def _drawing_tool(ctx):
@@ -470,7 +819,15 @@ def _two_steps(ctx, op):
     ctx.wait(lambda: _step_numbers(ctx, op) == [1, 2] or None, 'two clicks place steps 1 and 2')
 
 
-@recipe('editor.tool-step', needs=IMAGE, red=_forget_marks)
+def _same_number(ctx):
+    """Red run: the last step mark shows the number of the first one."""
+    first, last = [s for s in _inspect(ctx, ctx._editor)['shapes'] if s['kind'] == 'step'][:2]
+    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [
+        {'op': 'remove', 'shapeId': last['id']},
+        {'op': 'add', 'shape': {'kind': 'step', 'at': last['at'], 'size': last['size'], 'number': first['number']}}]}))
+
+
+@recipe('editor.tool-step', needs=IMAGE, timeout=240, red=_in_turn)
 def step_tool(ctx):
     """#1362: the tool, by button and by key, drops 1 and then 2."""
     with _session(ctx) as op:
@@ -478,29 +835,54 @@ def step_tool(ctx):
         _two_steps(ctx, op)
         ctx.expect(_inspect(ctx, op)['view']['nextStepNumber'] == 3, 'Next number follows the highest step')
         _frame(ctx, 'steps', '30-editor-step')
-        _marks_in_picture(ctx, op, 'numbered steps')
+        marks = _inspect(ctx, op)['shapes']
+        seen = _shows(ctx, op, 'editor.tool-step', 'the saved picture has two step marks, and each has a number of its own', 'steps.png',
+                      lambda image: ctx.expect(_apart(*(_cut_out(image, mark) for mark in marks)), 'the two marks have different numbers'))
+        _broken_and_back(ctx, op, seen)
+        if ctx.red:
+            _broken_and_back(ctx, op, seen, _same_number)
+    _tell(ctx)
 
 
-@recipe('editor.step-number', needs=IMAGE, red=_undone)
+def _old_number(ctx):
+    """Red run: the last step mark is still 10. Undo doesn't give that: a click in the field can hit its minus button on the way."""
+    last = [s for s in _inspect(ctx, ctx._editor)['shapes'] if s['kind'] == 'step'][-1]
+    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [
+        {'op': 'remove', 'shapeId': last['id']},
+        {'op': 'add', 'shape': {'kind': 'step', 'at': last['at'], 'size': last['size'], 'number': 10}}]}))
+
+
+@recipe('editor.step-number', needs=IMAGE, timeout=240, red=_in_turn)
 def step_numbers(ctx):
     """#1362: the field restarts counting at 10, and changes the number of the step that is selected."""
     with _session(ctx) as op:
         def typed(number):
-            ctx.click('stepNumber', window='editor')
+            # Its name for screen readers changes with the selection, and Qt 6.4 doesn't give the name it has in the code.
+            ctx.click('class:QSpinBox', window='editor')
             ctx.keys('Ctrl+A')
             ctx.type_text(number)
             ctx.keys('Return')
         _two_steps(ctx, op)
         ctx.keys('Escape')
-        typed('10')
-        ctx.wait(lambda: _inspect(ctx, op)['view']['nextStepNumber'] == 10 or None, 'typed Next number applies')
-        ctx.click_at(*_point(ctx, op, 340, 200))
-        ctx.wait(lambda: _step_numbers(ctx, op) == [1, 2, 10] or None, 'the next click places step 10')
-        typed('47')   # the step just placed is the selected one
-        ctx.break_here()
-        ctx.wait(lambda: _step_numbers(ctx, op) == [1, 2, 47] or None, 'the field changes the selected step to 47', timeout=5)
+        _each(ctx, lambda: typed('10'),
+              lambda: ctx.wait(lambda: _inspect(ctx, op)['view']['nextStepNumber'] == 10 or None, 'typed Next number applies'))
+        _each(ctx, lambda: ctx.click_at(*_point(ctx, op, 340, 200)),
+              lambda: ctx.wait(lambda: _step_numbers(ctx, op) == [1, 2, 10] or None, 'the next click places step 10'))
+        before = _saved(ctx, op)
+        _each(ctx, lambda: typed('47'),   # the step just placed is the selected one
+              lambda: ctx.wait(lambda: _step_numbers(ctx, op) == [1, 2, 47] or None, 'the field changes the selected step to 47', timeout=5))
         _frame(ctx, 'steps', '30-editor-step')
-        _marks_in_picture(ctx, op, 'numbered steps')
+        marks = _inspect(ctx, op)['shapes']
+
+        def renumbered(image):
+            for mark in marks:
+                ctx.expect(_apart(_cut_out(before, mark), _cut_out(image, mark)) == (mark['number'] == 47),
+                           'the selected mark has another number in the picture, and the others have theirs still')
+        seen = _shows(ctx, op, 'editor.step-number', 'in the saved picture the selected mark has another number than before, and only that one', 'steps.png', renumbered)
+        _broken_and_back(ctx, op, seen)
+        if ctx.red:
+            _broken_and_back(ctx, op, seen, _old_number)
+    _tell(ctx)
 
 
 def _colours(image, shape):
@@ -571,7 +953,7 @@ def _paste_tool(ctx):
 
 def _copy_something_else(ctx):
     """Red run: another program takes the clipboard after put.gd said it had copied."""
-    tool = 'wl-copy' if ctx.profile['session'] == 'wayland' else 'xclip -selection clipboard'
+    tool = 'wl-copy --type text/plain' if ctx.profile['session'] == 'wayland' else 'xclip -selection clipboard'
     taken = ctx.shell('printf other | ' + tool + ' >/dev/null 2>&1')
     ctx.expect(taken['returncode'] == 0, 'another program took the clipboard')
 
@@ -633,45 +1015,78 @@ def blur_warning(ctx):
         _marks_in_picture(ctx, op, 'redaction')
 
 
-@recipe('editor.tool-text', 'editor.text-typing', needs=IMAGE, red=_forget_marks)
+@recipe('editor.tool-text', 'editor.text-typing', needs=IMAGE, timeout=240, red=_in_turn)
 def text_entry(ctx):
+    """The button and T choose the tool. Tool letters stay letters while typing, Enter keeps the label, Esc drops it."""
     with _session(ctx) as op:
-        _tool(ctx, op, 'text')
+        labels = lambda: [s['text'] for s in _inspect(ctx, op)['shapes']]
+        committed = lambda: ctx.expect(labels() == ['xtract'], 'typed tool letters committed as text')
+        suspended = lambda: ctx.expect(_inspect(ctx, op)['view']['tool'] == 'text', 'the typed letters chose no other tool')
+
+        def typed(x, words, *end, frame=None):
+            ctx.click_at(*_point(ctx, op, x, 200))
+            ctx.type_text(words)
+            if frame:
+                _frame(ctx, frame, '26i-editor-text-anchor')
+            ctx.keys(*end)
+
+        def dropped():
+            ctx.wait(lambda: not _inspect(ctx, op)['view']['editingText'], 'Escape closes the field', timeout=5)
+            ctx.expect(labels() == ['xtract'], 'Escape drops the label being typed')
+
+        ctx.break_here()
+        _each(ctx, lambda: _tool(ctx, op, 'text'), suspended)
         _tool(ctx, op, 'text', 'T')
-        ctx.click_at(*_point(ctx, op, 20, 200))
-        ctx.type_text('xtract')  # Tool letters remain literal while typing.
-        _frame(ctx, 'text-anchor', '26i-editor-text-anchor')
-        ctx.keys('Return')
-        state = _inspect(ctx, op)
-        ctx.expect(len(state['shapes']) == 1 and state['shapes'][0]['text'] == 'xtract', 'typed tool letters committed as text')
-        ctx.expect(state['view']['tool'] == 'text', 'the typed letters chose no other tool')
+        if _turning(ctx):
+            typed(20, 'xtract', 'Esc')
+            _without(ctx, committed, 'Enter')
+            _tool(ctx, op, 'text')
+            typed(20, 'xtract', 'Return', 'X')   # no field is open any more, so X is a tool key
+            _without(ctx, suspended, 'the open field')
+            _forget_marks(ctx)
+            _tool(ctx, op, 'text')
+        typed(20, 'xtract', 'Return', frame='text-anchor')
+        committed()
+        suspended()
         _tool(ctx, op, 'text')
-        ctx.click_at(*_point(ctx, op, 340, 200))
-        ctx.type_text('left out')
-        ctx.keys('Esc')
-        ctx.wait(lambda: not _inspect(ctx, op)['view']['editingText'], 'Escape closes the field', timeout=5)
-        ctx.expect([s['text'] for s in _inspect(ctx, op)['shapes']] == ['xtract'], 'Escape drops the label being typed')
+        if _turning(ctx):
+            typed(340, 'left out', 'Return')
+            _without(ctx, dropped, 'Escape')
+            _undone(ctx)
+            _tool(ctx, op, 'text')
+        typed(340, 'left out', 'Esc')
+        dropped()
         _frame(ctx, 'after', '26-editor-selected')
         _marks_in_picture(ctx, op, 'typed label')
+        _without(ctx, lambda: _marks_in_picture(ctx, op, 'no label', lambda: (_forget_marks(ctx), _exported(ctx, op))[1]), 'the label')
+        _tell(ctx)
 
 
-@recipe('editor.key-edit-text', needs=IMAGE, red=_undone)
+def _relabelled(ctx, op, name, before, file):
+    """The saved picture has other words in the label than the picture BEFORE."""
+    label = _inspect(ctx, op)['shapes'][0]
+    seen = _shows(ctx, op, name, 'the saved picture has the new words in the label, not the old ones', file,
+                  lambda image: ctx.expect(_apart(_cut_out(before, label), _cut_out(image, label)), 'the label in the picture has other words than before'))
+    return _broken_and_back(ctx, op, seen, _undone)
+
+
+@recipe('editor.key-edit-text', needs=IMAGE, timeout=240, red=_in_turn)
 def edit_text_key(ctx):
     """Enter opens the selected label for editing; it never uploads."""
     with _session(ctx) as op:
         _tool(ctx, op, 'text')
         _place(ctx, op, 'text', 'first words')
-        ctx.keys('Return')
-        ctx.expect(_inspect(ctx, op)['view']['editingText'], 'Enter edits the selected label')
+        before = _saved(ctx, op)
+        _each(ctx, lambda: ctx.keys('Return'),
+              lambda: ctx.expect(_inspect(ctx, op)['view']['editingText'], 'Enter edits the selected label'))
         ctx.keys('Ctrl+A')
         ctx.type_text('other words')
         ctx.keys('Return')
-        ctx.break_here()
         state = _inspect(ctx, op)
         ctx.expect([s['text'] for s in state['shapes']] == ['other words'], 'the label has the new words')
         ctx.expect(state['phase'] == 'editing', 'Enter did not upload')
         _frame(ctx, 'after', '26-editor-selected')
-        _marks_in_picture(ctx, op, 'edited label')
+        _relabelled(ctx, op, 'editor.key-edit-text', before, 'edited.png')
         # With nothing selected, and with another mark selected, Enter does nothing at all.
         before = _history_total(ctx)
         ctx.keys('Esc', 'Return')
@@ -682,6 +1097,7 @@ def edit_text_key(ctx):
         ctx.shell('sleep .5')
         ctx.expect(len(_inspect(ctx, op)['shapes']) == 2 and not _inspect(ctx, op)['view']['editingText'], 'Enter leaves the redaction alone')
         _sent_nothing(ctx, op, before)
+    _tell(ctx)
 
 
 @recipe('editor.undo', needs=IMAGE, red=_redone)
@@ -711,24 +1127,29 @@ def redo(ctx):
         _marks_in_picture(ctx, op, 'redone mark')
 
 
-@recipe('editor.place-mark', needs=IMAGE, red=_forget_marks)
+@recipe('editor.place-mark', needs=IMAGE, red=_in_turn)
 def place_mark(ctx):
     """The button, and Insert, put a mark in the middle; with Text the button starts a label."""
     with _session(ctx) as op:
+        def placed(how):
+            shapes = _inspect(ctx, op)['shapes']
+            ctx.expect(len(shapes) == 1, how + ' places a mark')
+            x, y, w, h = shapes[0]['rect']
+            ctx.expect(abs(x + w / 2 - 320) <= 1 and abs(y + h / 2 - 160) <= 1, 'the mark is in the middle of the picture')
         _tool(ctx, op, 'text')
-        _place(ctx, op, 'text', 'placed')
+        _each(ctx, lambda: ctx.click('placeMark', window='editor'),
+              lambda: ctx.wait(lambda: _inspect(ctx, op)['view']['editingText'], 'the button starts a label'))
+        ctx.type_text('placed')
+        ctx.keys('Return')
+        ctx.expect([s.get('text') for s in _inspect(ctx, op)['shapes']] == ['placed'], 'the label has the typed word')
         ctx.keys('Ctrl+Z')
         _tool(ctx, op, 'redact', 'X')
-        ctx.keys('Insert')
-        ctx.expect(len(_inspect(ctx, op)['shapes']) == 1, 'Insert places a mark')
+        _each(ctx, lambda: ctx.keys('Insert'), lambda: placed('Insert'))
         ctx.keys('Ctrl+Z')
-        ctx.click('placeMark', window='editor')
-        shapes = _inspect(ctx, op)['shapes']
-        ctx.expect(len(shapes) == 1, 'the button places a mark')
-        x, y, w, h = shapes[0]['rect']
-        ctx.expect(abs(x + w / 2 - 320) <= 1 and abs(y + h / 2 - 160) <= 1, 'the mark is in the middle of the picture')
+        _each(ctx, lambda: ctx.click('placeMark', window='editor'), lambda: placed('the button'))
         _frame(ctx, 'after')
-        _marks_in_picture(ctx, op, 'placed mark')
+        _picture_keeps(ctx, op, 'placed mark')
+    _tell(ctx)
 
 
 @recipe('editor.remove-mark', needs=IMAGE, red=_undone)
@@ -744,7 +1165,7 @@ def remove_mark(ctx):
         _marks_in_picture(ctx, op, 'the picture without the mark')
 
 
-@recipe('editor.mouse-move-mark', needs=IMAGE, red=_undone)
+@recipe('editor.mouse-move-mark', needs=IMAGE, timeout=240, red=_in_turn)
 def move_by_mouse(ctx):
     """A drag moves a mark, also with a drawing tool; a drag on a label's corner scales its text."""
     with _session(ctx) as op:
@@ -754,18 +1175,21 @@ def move_by_mouse(ctx):
         _place(ctx, op, 'text', 'resize')
         x, y, w, h = _inspect(ctx, op)['view']['geometry']
         font = _inspect(ctx, op)['shapes'][-1]['fontPixels']
-        ctx.drag(_point(ctx, op, x+w-1, y+h-1), _point(ctx, op, x+w+20, y+h+10))
-        ctx.expect(_inspect(ctx, op)['shapes'][-1]['fontPixels'] > font, 'text corner drag scales the label')
+        _each(ctx, lambda: ctx.drag(_point(ctx, op, x+w-1, y+h-1), _point(ctx, op, x+w+20, y+h+10)),
+              lambda: ctx.expect(_inspect(ctx, op)['shapes'][-1]['fontPixels'] > font, 'text corner drag scales the label'))
         _frame(ctx, 'text-scaled', '26-editor-selected')
         _tool(ctx, op, 'rectangle', 'R')
-        ctx.drag(_point(ctx, op, 470, 60), _point(ctx, op, 500, 80))
-        moved = _inspect(ctx, op)['shapes']
         slack = math.ceil(100 / _inspect(ctx, op)['view']['zoomPercent']) + 1
-        ctx.expect(len(moved) == 2 and moved[0]['rect'][2:] == [rw, rh] and
-                   abs(moved[0]['rect'][0]-rx-30) <= slack and abs(moved[0]['rect'][1]-ry-20) <= slack,
-                   'the drag moves the mark and draws no other')
+
+        def moves():
+            moved = _inspect(ctx, op)['shapes']
+            ctx.expect(len(moved) == 2 and moved[0]['rect'][2:] == [rw, rh] and
+                       abs(moved[0]['rect'][0]-rx-30) <= slack and abs(moved[0]['rect'][1]-ry-20) <= slack,
+                       'the drag moves the mark and draws no other')
+        _each(ctx, lambda: ctx.drag(_point(ctx, op, 470, 60), _point(ctx, op, 500, 80)), moves)
         _frame(ctx, 'after', '26-editor-selected')
         _marks_in_picture(ctx, op, 'moved mark and scaled label')
+        _tell(ctx)
 
 
 ARROWS = (('Right', 1, 0), ('Left', -1, 0), ('Down', 0, 1), ('Up', 0, -1))
@@ -774,21 +1198,25 @@ ARROWS = (('Right', 1, 0), ('Left', -1, 0), ('Down', 0, 1), ('Up', 0, -1))
 def _by_arrows(ctx, read, what, change, held=''):
     """All four arrows, alone and with Ctrl, change what READ gives by 1 and by 10; it ends 11 px to the right and below."""
     now = read()
+    # Right by one: a red run that leaves out presses looks for it before the first.
+    says = '%s%s changes the %s by %d'
+    _without(ctx, lambda: ctx.expect(read() == change(now, 1, 0), says % (held, 'Right', what, 1)))
     for prefix, step in ((held, 1), ('Ctrl+' + held, 10)):
         for key, dx, dy in ARROWS + ARROWS[::2]:
             ctx.keys(prefix + key)
             now = change(now, dx * step, dy * step)
-            ctx.expect(read() == now, '%s%s changes the %s by %d' % (prefix, key, what, step))
+            ctx.expect(read() == now, says % (prefix, key, what, step))
 
 
 def _nudged(ctx, read, what):
     _by_arrows(ctx, read, what, lambda r, dx, dy: [r[0] + dx, r[1] + dy, *r[2:]])
 
 
-@recipe('editor.key-nudge', needs=IMAGE, red=_undone)
+@recipe('editor.key-nudge', needs=IMAGE, timeout=240, red=_in_turn)
 def nudge(ctx):
     """Arrows move the crop or the selected mark by 1 px, with Ctrl by 10 px."""
     with _session(ctx) as op:
+        ctx.break_here()
         rx, ry, rw, rh = _draw(ctx, op)['rect']
         _tool(ctx, op, 'crop', 'C')
         ctx.drag(_point(ctx, op, 40, 40), _point(ctx, op, 500, 240))
@@ -799,13 +1227,15 @@ def nudge(ctx):
         _nudged(ctx, lambda: _inspect(ctx, op)['shapes'][0]['rect'], 'mark')
         ctx.expect(_inspect(ctx, op)['shapes'][0]['rect'] == [rx+11, ry+11, rw, rh], 'the mark ends 11 pixels to the right and below')
         _frame(ctx, 'after', '26-editor-selected')
-        _marks_in_picture(ctx, op, 'nudged mark')
+        _picture_keeps(ctx, op, 'nudged mark', breaks=_undone)
+    _tell(ctx)
 
 
-@recipe('editor.key-resize', needs=IMAGE, red=_undone)
+@recipe('editor.key-resize', needs=IMAGE, timeout=240, red=_in_turn)
 def resize_by_keys(ctx):
     """Shift+arrows: a label's text size, an arrow's head, a mark's right and bottom edges."""
     with _session(ctx) as op:
+        ctx.break_here()
         rx, ry, rw, rh = _draw(ctx, op)['rect']
         _tool(ctx, op, 'text', 'T')
         _place(ctx, op, 'text', 'resize')
@@ -823,6 +1253,7 @@ def resize_by_keys(ctx):
         ctx.expect(mark(0, 'rect')() == [rx, ry, rw+11, rh+11], 'Shift arrows move the right and bottom edges')
         _frame(ctx, 'after', '26-editor-selected')
         _marks_in_picture(ctx, op, 'resized marks')
+        _tell(ctx)
 
 
 def _other_selected(ctx):
@@ -859,46 +1290,62 @@ def next_mark(ctx):
         _marks_in_picture(ctx, op, 'the marks that were not selected')
 
 
-@recipe('editor.key-deselect', needs=IMAGE, red=_other_selected)
+@recipe('editor.key-deselect', needs=IMAGE, timeout=240, red=_in_turn)
 def deselect(ctx):
     with _session(ctx) as op:
         ids = _two_marks(ctx, op)
         _tool(ctx, op, 'crop', 'C')
         ctx.drag(_point(ctx, op, 40, 40), _point(ctx, op, 500, 240))
         ctx.expect(_inspect(ctx, op)['view']['cropPending'], 'a crop is drafted')
-        ctx.keys('Esc')
-        state = _inspect(ctx, op)
-        ctx.expect(not state['view']['cropPending'] and state['crop'] == [0, 0, 640, 320], 'Escape cancels the crop')
+
+        def cancelled():
+            state = _inspect(ctx, op)
+            ctx.expect(not state['view']['cropPending'] and state['crop'] == [0, 0, 640, 320], 'Escape cancels the crop')
+        _each(ctx, lambda: ctx.keys('Esc'), cancelled)
         _tool(ctx, op, 'select', 'V')
         ctx.click_at(*_point(ctx, op, 470, 60))
         ctx.expect(_inspect(ctx, op)['view']['selectedShapeId'] == ids[0], 'the mark is selected')
+
+        def kept():
+            ctx.keys('Delete')
+            ctx.expect([s['id'] for s in _inspect(ctx, op)['shapes']] == ids, 'nothing is selected, so Delete removes nothing')
+        if _turning(ctx):
+            _without(ctx, kept, 'Escape')
+            _undone(ctx)
+            ctx.click_at(*_point(ctx, op, 470, 60))
         ctx.keys('Esc')
-        ctx.break_here()
-        ctx.keys('Delete')
-        ctx.expect([s['id'] for s in _inspect(ctx, op)['shapes']] == ids, 'nothing is selected, so Delete removes nothing')
+        kept()
         _frame(ctx, 'after', '26-editor-selected')
         _marks_in_picture(ctx, op, 'both marks')
+        _tell(ctx)
 
 
-@recipe('editor.marks-stay-on-image', needs=IMAGE, red=_undone)
+@recipe('editor.marks-stay-on-image', needs=IMAGE, timeout=300, red=_in_turn)
 def marks_on_image(ctx):
-    """A mark dragged or drawn far past the edge stops at the edge."""
+    """A mark dragged, resized or drawn far past the edge stops at the edge; the edge a crop left outside stays where it was."""
     with _session(ctx) as op:
         _, _, w, h = _draw(ctx, op)['rect']
         canvas = ctx.geometry('editor.canvas')
         bottom = canvas['y'] + canvas['height'] - 3
-        ctx.drag(_point(ctx, op, 470, 80), (canvas['x'] + canvas['width'] - 3, bottom))
-        ctx.break_here()
-        ctx.expect(_inspect(ctx, op)['shapes'][0]['rect'] == [640 - w, 320 - h, w, h], 'the dragged mark stops in the corner')
+        first = lambda: _inspect(ctx, op)['shapes'][0]['rect']
+        _each(ctx, lambda: ctx.drag(_point(ctx, op, 470, 80), (canvas['x'] + canvas['width'] - 3, bottom)),
+              lambda: ctx.expect(first() == [640 - w, 320 - h, w, h], 'the dragged mark stops in the corner'))
+        corner = _point(ctx, op, 640 - w, 320 - h)
+        _each(ctx, lambda: ctx.drag(corner, (canvas['x'] + 3, canvas['y'] + 3)),
+              lambda: ctx.expect(first() == [0, 0, 640, 320], 'the resized mark stops at the edges'))
+        _frame(ctx, 'resized', '26-editor-selected')
+        ctx.drag(_point(ctx, op, 0, 0), corner)
+        ctx.expect(all(abs(a - b) <= 1 for a, b in zip(first(), [640 - w, 320 - h, w, h])), 'its corner comes back in')
         _tool(ctx, op, 'rectangle', 'R')
-        ctx.drag(_point(ctx, op, 60, 250), (canvas['x'] + 3, bottom))
-        drawn = _inspect(ctx, op)['shapes'][-1]
-        ctx.expect(drawn['kind'] == 'rectangle' and drawn['rect'][0] == 0 and drawn['rect'][1] + drawn['rect'][3] == 320,
-                   'the drawn mark stops at the edges')
+        def drawn():
+            mark = _inspect(ctx, op)['shapes'][-1]
+            ctx.expect(mark['kind'] == 'rectangle' and mark['rect'][0] == 0 and mark['rect'][1] + mark['rect'][3] == 320,
+                       'the drawn mark stops at the edges')
+        _each(ctx, lambda: ctx.drag(_point(ctx, op, 60, 250), (canvas['x'] + 3, bottom)), drawn)
         _frame(ctx, 'after', '26-editor-selected')
         ctx.expect(all(s['rect'][0] >= 0 and s['rect'][1] >= 0 and s['rect'][0] + s['rect'][2] <= 640
                        and s['rect'][1] + s['rect'][3] <= 320 for s in _inspect(ctx, op)['shapes']), 'every mark is on the picture')
-        _marks_in_picture(ctx, op, 'marks at the edges')
+        _picture_keeps(ctx, op, 'marks at the edges')
     with _session(ctx) as op:
         # A crop leaves the mark partly outside: it may come back in, but goes no farther out.
         x, y, w, h = _draw(ctx, op)['rect']
@@ -908,17 +1355,30 @@ def marks_on_image(ctx):
         rect = lambda: _inspect(ctx, op)['shapes'][0]['rect']
         canvas = ctx.geometry('editor.canvas')
         start = _point(ctx, op, x + 60, y + 60)
+        def farther_out(ctx):
+            mark = _inspect(ctx, op)['shapes'][0]['id']
+            _result(ctx.call('editor.apply', {'id': op, 'commands': [{'op': 'update', 'shapeId': mark, 'shape': {'rect': [x + 20, y, w, h]}}]}))
         ctx.drag(start, (canvas['x'] + canvas['width'] - 3, start[1]))
-        ctx.expect(rect() == [x, y, w, h], 'a drag to the outside leaves the mark where it was')
-        ctx.drag(start, (start[0] - 60, start[1]))
-        ctx.expect(rect()[0] < x and rect()[1:] == [y, w, h], 'a drag to the inside moves it, and it keeps its size')
+        _broken_and_back(ctx, op, lambda: ctx.expect(rect() == [x, y, w, h], 'a drag to the outside leaves the mark where it was'), farther_out)
+        _each(ctx, lambda: ctx.drag(start, (start[0] - 60, start[1])),
+              lambda: ctx.expect(rect()[0] < x and rect()[1:] == [y, w, h], 'a drag to the inside moves it, and it keeps its size'))
+        left, top, wide, high = rect()
+        ctx.expect(left + wide > x + w // 2, 'the mark is still partly outside the crop')
+        _each(ctx, lambda: ctx.drag(_point(ctx, op, left, top + high - 1), (canvas['x'] + 3, canvas['y'] + canvas['height'] - 3)),
+              lambda: ctx.expect(rect() == [0, top, left + wide, 320 - top],
+                                 'the resized corner stops at the edges, and the edge outside the crop stays where it was'))
         _frame(ctx, 'cropped', '26-editor-selected')
         _result(ctx.call('editor.apply', {'id': op, 'commands': [{'op': 'resetCrop'}]}))
-        _marks_in_picture(ctx, op, 'the mark after the crop was taken back')
+        _picture_keeps(ctx, op, 'the mark after the crop was taken back')
+    _tell(ctx)
 
 
 def _draft_crop(ctx, op, key=None):
     _tool(ctx, op, 'crop', key)
+    return _crop_drag(ctx, op)
+
+
+def _crop_drag(ctx, op):
     ctx.drag(_point(ctx, op, 40, 40), _point(ctx, op, 600, 280))
     state = _inspect(ctx, op)
     ctx.expect(state['view']['cropPending'] and state['crop'] == [0, 0, 640, 320], 'crop draft does not change output')
@@ -932,25 +1392,45 @@ def _crop_fields(ctx):
     return [int(text.split()[0]) for text in texts]
 
 
-@recipe('editor.tool-crop', 'editor.apply-crop', needs=IMAGE, red=_forget_crop)
+@recipe('editor.tool-crop', 'editor.apply-crop', needs=IMAGE, timeout=240, red=_in_turn)
 def crop(ctx):
+    """The Crop button and C draft an area, Apply crop and Return cut the picture to it."""
     with _session(ctx) as op:
-        dragged = draft = _draft_crop(ctx, op)
-        fields = _crop_fields(ctx)
-        _frame(ctx, 'draft', '23-editor-crop')
-        ctx.click('applyCrop', window='editor')
-        ctx.expect(_inspect(ctx, op)['crop'] == draft, 'Apply crop commits draft geometry')
-        ctx.keys('Ctrl+Z')
-        draft = _draft_crop(ctx, op, 'C')
-        ctx.keys('Return')
-        ctx.expect(_inspect(ctx, op)['crop'] == draft, 'Return applies crop without submitting')
-        _frame(ctx, 'after', '23-editor-crop')
+        def drafted():
+            with _claim(ctx, 'editor.tool-crop', 'a drag marks an area to keep, and the picture stays whole for now', 'draft'):
+                area = _crop_drag(ctx, op)
+                _frame(ctx, 'draft', '23-editor-crop')
+                return area
+
+        def applied():
+            with _claim(ctx, 'editor.apply-crop', 'the picture is cut to the marked area', 'applied'):
+                ctx.expect(_inspect(ctx, op)['crop'] == draft, 'the crop is the drafted area')
+                ctx.frame('applied', window='editor')
+
+        def cut(save=None):
+            with _claim(ctx, 'editor.apply-crop', 'the saved picture is the marked area, pixel for pixel', 'after'):
+                image = _saved(ctx, op, save)
+                x, y, w, h = draft
+                ctx.expect(image.size == (w, h), 'the saved picture has the cropped size')
+                ctx.expect(all(image.getpixel((a, b)) == _fixture_colour(x + a, y + b)
+                               for a in range(w) for b in range(h)), 'the saved picture is the cropped part')
         ctx.break_here()
-        image = _saved(ctx, op)
-        x, y, w, h = draft
-        ctx.expect(image.size == (w, h), 'the saved picture has the cropped size')
-        ctx.expect(all(image.getpixel((a, b)) == _fixture_colour(x + a, y + b)
-                       for a in range(0, w, 7) for b in range(0, h, 7)), 'the saved picture is the cropped part')
+        _view(ctx, op, action='tool', tool='select')
+        _without(ctx, drafted, 'the Crop tool')
+        _tool(ctx, op, 'crop')
+        dragged = draft = drafted()
+        fields = _crop_fields(ctx)
+        _each(ctx, lambda: ctx.click('applyCrop', window='editor'), applied)
+        ctx.keys('Ctrl+Z')
+        _tool(ctx, op, 'crop', 'C')
+        draft = drafted()
+        _each(ctx, lambda: ctx.keys('Return'), applied)
+        ctx.expect(_inspect(ctx, op)['phase'] == 'editing', 'Return applies crop without submitting')
+        _frame(ctx, 'after', '23-editor-crop')
+        cut()
+        _broken(ctx, _crop_aside, cut)
+        _broken(ctx, _forget_crop, cut)
+        _tell(ctx)
         ctx.expect(fields == dragged, 'the four Crop fields show the dragged area', issue=2857)
 
 
@@ -975,10 +1455,12 @@ def _click_editor_text(ctx, name, roles):
     # owned interactive node, then use the editor's guarded pointer API.
     owner = ctx.geometry('editor')
     nodes = ctx.accessible({'owned':True, 'name':name, 'visible':True, 'showing':True})
+    seen = sorted('%s%s' % (n.get('role'), '' if n.get('enabled') else ', disabled') for n in nodes)
     nodes = [n for n in nodes if n.get('enabled') and n.get('role') in roles and
              not n.get('popup') and n.get('rect') and min(n['rect'][2:]) > 0 and
              (not owner.get('pid') or n.get('pid')==owner['pid'])]
     if len(nodes) != 1:
+        ctx.note('With the name %s there is: %s' % (name, '; '.join(seen) or 'nothing'))
         ctx.blocked('Editor control '+name+' needs one owned enabled '+str(roles)+' node, without tooltip duplicates', issue=CORE_ISSUE)
     x,y,w,h = nodes[0]['rect']
     x,y = x+w/2,y+h/2
@@ -990,7 +1472,7 @@ def _click_editor_text(ctx, name, roles):
 
 
 def _click_keyboard_help(ctx):
-    _click_editor_text(ctx, 'Keyboard help', ('push button','toggle button','check box'))
+    _click_editor_text(ctx, 'Keyboard help', ('push button', 'button', 'toggle button', 'check box'))
 
 
 GEOMETRY = ('X position', 'Y position', 'Width', 'Height')
@@ -1057,27 +1539,52 @@ def _saved_gone(ctx):
     ctx.expect(ctx.shell('rm -- ' + shlex.quote(ctx._saved_at))['returncode'] == 0, 'the saved picture was removed')
 
 
-@recipe('editor.destination', needs=IMAGE, destinations=('local',), red=_saved_gone)
+@recipe('editor.destination', needs=IMAGE, destinations=('local',), red=_in_turn)
 def destination(ctx):
-    """The line names the local archive, and Upload then saves the picture there and nowhere else."""
+    """The line names the destination and how it is shared, and opens in full; with the local archive Upload saves there and nowhere else."""
+    server = ctx.fixture('loopback-s3')
+    def goes_to(edit):
+        current = ctx.call('settings.get')
+        ctx.call('settings.patch', {'expectedRevision': current['metadata']['acceptedRevision'], 'patch': {'actions': {'edit': edit}}})
+    before = {k: v for k, v in ctx.call('settings.get')['document']['actions']['edit'].items() if k in ('destination', 'profileId')}
+    def says():
+        shown = ctx.wait(lambda: _inspect(ctx, op)['view']['destination'], 'the editor has a destination')
+        _words(ctx, 'destination', shown)
+        mode = _on_screen(ctx, 'editorSharingMode')
+        ctx.expect(shown['sharingMode'] == 'Shared link' and mode and mode['name'] == 'Shared link' and _on_screen(ctx, 'editorDestination', (glob.escape(shown['text'][:12]) + '*',))
+                   and 'local archive' not in shown['text'], 'the line names the server and says that the link is shared')
+    ctx.break_here()
+    with _session(ctx) as op:
+        _without(ctx, says, 'the server')
+    goes_to({'destination': 'upload', 'profileId': server['profile_id']})
+    with _session(ctx) as op:
+        says()
+        _frame(ctx, 'server')
+    goes_to(before)
     with _session(ctx) as op:
         text = _inspect(ctx, op)['view']['destination']['text']
-        ctx.expect(bool(text), 'destination identifies the isolated local output')
+        ctx.expect('local archive' in text, 'the line says the picture is saved to the local archive')
+        shown = lambda: len(ctx.accessible({'owned': True, 'name': text, 'visible': True, 'showing': True}))
+        before = shown()
         # Qt 6.4 exposes the revealable label as "push button"; Qt 6.10
         # reports the same QAccessible::Button as "button".
-        _click_editor_text(ctx, text, ('push button', 'button'))
-        ctx.expect(_inspect(ctx, op)['view']['destination']['text']==text, 'destination remains visible after real pointer input')
-        ctx.expect('local archive' in text, 'the line says the picture is saved to the local archive')
+        _each(ctx, lambda: _click_editor_text(ctx, text, ('push button', 'button')),
+              lambda: ctx.wait(lambda: shown() > before, 'a click opens the line in full'))
+        ctx.frame('in-full')
+        ctx.keys('Esc')   # a click elsewhere would only close the full line
+        ctx.wait(lambda: shown() == before, 'Escape closes the full line')
+        ctx.focus('editor', raise_window=False)
         _frame(ctx, 'after')
-        ctx.keys('Esc')   # the click opened the line in full; a click elsewhere would only close that
-        ctx.click('editorUpload', window='editor')
-        item = _completed(ctx, op)['items'][0]
-        archive = ctx.call('settings.get')['document']['archive']['root']
-        ctx._saved_at = item['local']['path']
-        ctx.break_here()
-        ctx.expect(item['uploadStatus'] == 'local_only' and ctx._saved_at.startswith(archive + '/')
-                   and ctx.shell('test -s ' + shlex.quote(ctx._saved_at))['returncode'] == 0,
-                   'the picture is in the local archive and was not uploaded')
+        def archived():
+            item = _completed(ctx, op)['items'][0]
+            archive = ctx.call('settings.get')['document']['archive']['root']
+            ctx._saved_at = item['local']['path']
+            ctx.expect(item['uploadStatus'] == 'local_only' and ctx._saved_at.startswith(archive + '/')
+                       and ctx.shell('test -s ' + shlex.quote(ctx._saved_at))['returncode'] == 0,
+                       'the picture is in the local archive and was not uploaded')
+        _each(ctx, lambda: ctx.click('editorUpload', window='editor'), archived)
+        _broken(ctx, _saved_gone, archived)
+    _tell(ctx)
 
 
 def _shown(ctx, op, what, breaks=False):
@@ -1138,6 +1645,42 @@ def key_pan(ctx):
         _view_on_screen(ctx, op, 'the screen shows the canvas moved by the Alt arrows')
 
 
+@recipe('editor.mouse-pan', needs=IMAGE, timeout=300, red=_in_turn)
+def mouse_pan(ctx):
+    """The middle button drags the picture along; the wheel moves it up and down, and with Shift held to the side. Nothing is drawn."""
+    with _session(ctx) as op:
+        _tool(ctx, op, 'rectangle', 'R')
+        _view(ctx, op, action='zoom', percent=400)
+        x, y = _point(ctx, op, 320, 160)
+
+        def shift_wheel():
+            with ctx.held_keys('Shift'):
+                ctx.scroll(x, y, clicks=-2)
+        rect = lambda: _inspect(ctx, op)['view']['visibleRect']
+        for words, act, right, down in (
+                ('the picture goes along with the middle button', lambda: ctx.drag((x, y), (x + 80, y + 60), button='middle'), -20, -15),
+                ('the wheel turned down shows what is below', lambda: ctx.scroll(x, y, clicks=-2), 0, 1),
+                ('the wheel turned up shows what is above', lambda: ctx.scroll(x, y, clicks=3), 0, -1),
+                ('Shift and the wheel move the picture to the side', shift_wheel, 1, 0)):
+            before = rect()
+
+            def moved():
+                now = rect()
+                if abs(right) > 1:       # it follows the pointer: 80 and 60 screen pixels at 400%
+                    return abs(now[0] - before[0] - right) <= 1 and abs(now[1] - before[1] - down) <= 1
+                return (now[0] - before[0]) * right > 4 * abs(right) - 1 and (now[1] - before[1]) * down > 4 * abs(down) - 1 \
+                    and (right or now[0] == before[0]) and (down or now[1] == before[1])
+
+            def seen():
+                ctx.wait(moved, words, timeout=5)
+                ctx.shell('sleep .3')
+                _view_on_screen(ctx, op, words, breaks=False)
+            _each(ctx, act, lambda: _proof(ctx, 'editor.mouse-pan', words, seen))
+        ctx.expect(not _inspect(ctx, op)['shapes'], 'nothing was drawn')
+        _frame(ctx, 'after', '26-editor-selected')
+    _tell(ctx)
+
+
 def _mapped_window(ctx, role, description):
     def mapped():
         try:
@@ -1160,45 +1703,72 @@ def _closed(ctx):
     return False
 
 
-@recipe('confirm.editor-discard', needs=IMAGE, red=_forget_marks)
+@recipe('confirm.editor-discard', needs=IMAGE, red=_in_turn)
 def discard(ctx):
+    """With edits, Cancel asks. Escape and Keep editing keep the edit; Discard edits closes it and stores nothing."""
     with _session(ctx) as op:
         ctx.click('placeMark', window='editor')
         shapes = _inspect(ctx, op)['shapes']
-        ctx.click('editorCancel', window='editor')
-        ctx.expect(_inspect(ctx, op)['view']['discardConfirmation']['open'], 'dirty Cancel asks before discard')
-        _discard_ready(ctx)
+        ctx.expect(len(shapes) == 1, 'there is an edit to lose')
+        def ask():
+            _each(ctx, lambda: ctx.click('editorCancel', window='editor'),
+                  lambda: ctx.wait(lambda: _inspect(ctx, op)['view']['discardConfirmation']['open'], 'Cancel asks before the edit is lost'))
+            _discard_ready(ctx)
+        def kept(how):
+            ctx.wait(lambda: not _inspect(ctx, op)['view']['discardConfirmation']['open'] and _gone(ctx, 'editorDiscard'), how + ' closes the question')
+            ctx.expect(_inspect(ctx, op)['shapes'] == shapes, how + ' keeps the mark')
+        ask()
         ctx.frame('question', window='editorDiscard', reference='19-editor-discard-confirm')
-        ctx.keys('Esc')
-        ctx.break_here()
-        ctx.expect(_inspect(ctx, op)['shapes'] == shapes and not _inspect(ctx, op)['view']['discardConfirmation']['open'], 'Escape keeps edits')
-        ctx.click('editorCancel', window='editor')
-        _discard_ready(ctx)
-        ctx.click('text:Keep editing', window='editorDiscard')
-        ctx.expect(_inspect(ctx, op)['shapes'] == shapes, 'Keep editing preserves marks')
+        _each(ctx, lambda: ctx.keys('Esc'), lambda: kept('Escape'))
+        ask()
+        _each(ctx, lambda: ctx.click('text:Keep editing', window='editorDiscard'), lambda: kept('Keep editing'))
+        _broken_and_back(ctx, op, lambda: kept('Keep editing'))
         _frame(ctx, 'after')
-        ctx.click('editorCancel', window='editor')
-        _discard_ready(ctx)
-        ctx.click('confirmDiscard', window='editorDiscard')
-        operation = ctx.wait(lambda: (lambda o: o if o['state']=='cancelled' else None)(_result(ctx.call('operation.inspect', {'id':op}))), 'discard completes')
-        ctx.expect(not operation['items'], 'discard stores no artifact')
-        ctx.wait(lambda: _closed(ctx), 'the editor window is gone after Discard edits')
+        ask()
+        stored = _stored(ctx)
+        _each(ctx, lambda: ctx.click('confirmDiscard', window='editorDiscard'), lambda: _dropped(ctx, op, stored, 'the discarded edit'))
         ctx.frame('closed')
+    _tell(ctx)
 
 
-@recipe('editor.upload', needs=IMAGE, destinations=('local',), red=_forget_marks)
-def upload(ctx):
-    """The button, and Ctrl+Return, send one picture; what the server has carries the redaction."""
+def _hiding_image(ctx):
+    """The test picture with a comment, EXIF, a place, XMP and a colour profile, each with words of its own. Returns its path."""
     from tools.lab.surface_driver.catalog import image_modules
+    read = ctx.shell('base64 -w0 -- ' + shlex.quote(ctx.fixture('image')['path']))
+    return _on_disk(ctx, hidden_data.hide(image_modules()[0].open(io.BytesIO(base64.b64decode(read['stdout'])))))
+
+
+def _on_disk(ctx, data):
+    """A new private file with DATA; its path."""
+    path = _copy_path(ctx)
+    # sh is dash on Debian, Ubuntu and Mint, which has no <<<.
+    wrote = ctx.shell('base64 -d > ' + shlex.quote(path) + " <<'PUTGD_PICTURE'\n" + base64.b64encode(data).decode() + '\nPUTGD_PICTURE\n')
+    ctx.expect(wrote['returncode'] == 0, 'the picture of this check is there')
+    return path
+
+
+def _nothing_hidden(ctx, path):
+    """The PNG at PATH has only what draws it, neither as fields nor as words somewhere in the file."""
+    read = ctx.shell('base64 -w0 -- ' + shlex.quote(path))
+    ctx.expect(read['returncode'] == 0, 'the picture can be read')
+    left = hidden_data.left(base64.b64decode(read['stdout']))
+    ctx.expect(not left, 'nothing of the original but the picture itself is in the file' + ('; it has ' + ', '.join(left) if left else ''))
+
+
+@recipe('editor.upload', needs=IMAGE, destinations=('local',), timeout=300, red=_in_turn)
+def upload(ctx):
+    """The button, and Ctrl+Return, send one picture; what the server has carries the redaction and none of the original's hidden words."""
     server = ctx.fixture('loopback-s3')
     current = ctx.call('settings.get')
     ctx.call('settings.patch', {'expectedRevision': current['metadata']['acceptedRevision'],
                                 'patch': {'actions': {'edit': {'destination': 'upload', 'profileId': server['profile_id']}}}})
+    original = _hiding_image(ctx)
+    ctx.break_here()
     for way in ('editorUpload', 'Ctrl+Return'):
-        with _session(ctx) as op:
+        with _session(ctx, path=original) as op:
             _draw(ctx, op)
             _frame(ctx, 'marked')
-            sent = _written(ctx, server)
+            marks, sent, got = _inspect(ctx, op)['shapes'], _written(ctx, server), []
             def send():
                 ctx.click(way, window='editor') if way.startswith('editor') else ctx.keys(way)
                 item = _completed(ctx, op)['items'][0]
@@ -1206,22 +1776,63 @@ def upload(ctx):
                 row = next(r for r in _result(ctx.call('history.list', {'limit': 5}))['records'] if r.get('operationId') == op)
                 link = _result(ctx.call('history.detail', {'id': row['id']}))['link']
                 path = _copy_path(ctx)
-                got = ctx.shell('python3 -c ' + shlex.quote('import sys,urllib.request;open(sys.argv[2],"wb").write(urllib.request.urlopen(sys.argv[1],timeout=10).read())')
-                                + ' ' + shlex.quote(link) + ' ' + shlex.quote(path))
-                ctx.expect(got['returncode'] == 0, 'the link gives the picture the server has')
+                read = ctx.shell('python3 -c ' + shlex.quote('import sys,urllib.request;open(sys.argv[2],"wb").write(urllib.request.urlopen(sys.argv[1],timeout=10).read())')
+                                 + ' ' + shlex.quote(link) + ' ' + shlex.quote(path))
+                ctx.expect(read['returncode'] == 0, 'the link gives the picture the server has')
+                got.append(path)
                 return path
-            _marks_in_picture(ctx, op, 'the picture on the server', send)
-            ctx.expect(_written(ctx, server) == sent + 1, 'one file was sent, nothing else')
+            name = 'on-the-server-%s.png' % way.replace('+', '-')
+
+            def one():
+                asked = _asked_to_keep(ctx, server)
+                with _claim(ctx, 'editor.upload', 'the server gets one file, nothing else', _list(ctx, way, asked[sent:])):
+                    ctx.expect(len(asked) == sent + 1, 'one file was sent, nothing else')
+
+            def carried():
+                with _claim(ctx, 'editor.upload', 'the picture on the server has the redaction and nothing else changed', 'compared/' + name):
+                    _kept(ctx, name, _marks_in_picture(ctx, op, 'the picture on the server', send, marks))
+
+            def clean():
+                with _claim(ctx, 'editor.upload', 'the file on the server holds nothing of the original but the picture', 'compared/' + name):
+                    _nothing_hidden(ctx, got[-1])
+            _without(ctx, one, 'the upload')
+            _broken(ctx, _forget_marks, carried)
+            one()
+            _broken(ctx, lambda ctx: _another_file(ctx, server), one)
+            # Red: the server's picture is the original, as if put.gd had passed it on.
+            _broken(ctx, lambda ctx: got.append(original), clean)
             ctx.wait(lambda: _closed(ctx), 'the editor window is gone')
             ctx.frame('after')
+    _tell(ctx)
+
+
+def _asked_to_keep(ctx, server):
+    """The files the storage server was sent."""
+    read = ctx.shell('python3 -c ' + shlex.quote('import sys,urllib.request;print(urllib.request.urlopen(sys.argv[1],timeout=10).read().decode())')
+                     + ' ' + shlex.quote('http://127.0.0.1:%d/__events' % server['port']))
+    ctx.expect(read['returncode'] == 0, 'the storage server answers')
+    return [e for e in json.loads(read['stdout']) if e['method'] in ('PUT', 'POST')]
 
 
 def _written(ctx, server):
     """How many files the storage server was sent."""
-    read = ctx.shell('python3 -c ' + shlex.quote('import json,sys,urllib.request;print(sum(e["method"] in ("PUT","POST") for e in json.load(urllib.request.urlopen(sys.argv[1],timeout=10))))')
-                     + ' ' + shlex.quote('http://127.0.0.1:%d/__events' % server['port']))
-    ctx.expect(read['returncode'] == 0, 'the storage server answers')
-    return int(read['stdout'])
+    return len(_asked_to_keep(ctx, server))
+
+
+def _list(ctx, way, asked):
+    """The server's own list of what this upload sent, as a file of the run."""
+    folder = ctx.out / 'compared'
+    folder.mkdir(mode=0o700, exist_ok=True)
+    name = 'sent-%02d-%s.json' % (len(list(folder.iterdir())), way.replace('+', '-'))
+    (folder / name).write_text(ctx.evidence.redactor.text(json.dumps([{k: e[k] for k in ('method', 'object', 'bytes')} for e in asked], indent=1)))
+    return 'compared/' + name
+
+
+def _another_file(ctx, server):
+    """Red run: the server gets a second file, as if put.gd had sent the original along."""
+    sent = ctx.shell('python3 -c ' + shlex.quote('import sys,urllib.request;urllib.request.urlopen(urllib.request.Request(sys.argv[1],b"another file",method="PUT"),timeout=10)')
+                     + ' ' + shlex.quote('http://127.0.0.1:%d/surface-fixture/another.txt' % server['port']))
+    ctx.expect(sent['returncode'] == 0, 'the server took the second file')
 
 
 def _has_keyboard(ctx, window):
@@ -1233,134 +1844,272 @@ def _raise_answers(ctx, ask):
     """ASK for the editor while Settings has the keyboard; the answer matches the screen. Leaves the editor in front."""
     ctx.call('ui.show', {'view': 'settings'})
     ctx.focus('settings', raise_window=False)
+    in_front = lambda: ctx.expect(_has_keyboard(ctx, 'editor'), 'the editor has the keyboard')
+    _without(ctx, in_front, 'the raise')
     raised = ask()
     ctx.expect(raised['raised'] == _has_keyboard(ctx, 'editor'), 'the answer says whether the editor got the keyboard')
+    _words(ctx, 'raise', {k: raised.get(k) for k in ('raised', 'reason')})
     if not raised['raised']:   # Hyprland and Sway leave the keyboard where it is unless told otherwise
         ctx.expect(raised.get('reason')=='activation_refused', 'a refused raise names its reason')
-        ctx.focus('editor', raise_window=True)
-        ctx.expect(ask()['raised'], 'with the keyboard on the editor the answer says so')
+        _each(ctx, lambda: ctx.focus('editor', raise_window=True),
+              lambda: ctx.expect(ask()['raised'], 'with the keyboard on the editor the answer says so'))
+    in_front()
     ctx.focus('editor', raise_window=False)
 
 
-@recipe('cli.editor', needs=IMAGE, red=_forget_marks)
-def cli_editor(ctx):
-    def cli(method, params):
-        reply = ctx.cli(method, json.dumps(params))
-        ctx.expect(reply['returncode']==0, method+' CLI succeeds')
-        return _result(json.loads(reply['stdout']))
-    with _session(ctx, lambda params: cli('editor.open', params)) as op:
-        def command(method, **params):
-            return cli(method, {'id':op, **params})
-        _raise_answers(ctx, lambda: command('editor.raise'))
-        before = command('editor.inspect')
-        commands = [{'op':'add','shape':{'kind':'redact','rect':[10,10,60,30]}},
-                    {'op':'add','shape':{'kind':'blur','rect':[260,110,120,100],'strength':24}},
-                    {'op':'add','shape':{'kind':'arrow','from':[100,300],'to':[200,230],'color':'#ffffff','width':6}},
-                    {'op':'add','shape':{'kind':'highlight','rect':[500,290,120,20]}},
-                    {'op':'add','shape':{'kind':'rectangle','rect':[480,175,140,100],'color':'#111317','width':4}},
-                    {'op':'add','shape':{'kind':'text','at':[20,200],'text':'ok'}}]
-        applied = command('editor.apply', commands=commands)
-        ctx.expect(len(applied['created'])==6 and not before['shapes'], 'CLI all six shape kinds appear live')
-        rejected = ctx.cli('editor.apply', json.dumps({'id':op,'commands':[commands[0], {'op':'remove','shapeId':9999}]}))
-        error = json.loads(rejected['stdout'])
-        ctx.expect(rejected['returncode']!=0 and error.get('error',{}).get('code')=='edit_shape_missing' and len(_inspect(ctx,op)['shapes'])==6, 'CLI batch rejects atomically')
-        preview = command('editor.preview', maxEdge=640)
-        drawn = _picture(ctx, base64.b64decode(preview['png']))
-        command('editor.view', action='tool', tool='select')
-        ctx.expect(_inspect(ctx,op)['view']['tool']=='select', 'CLI view updates visible editor')
+def _clipboard_picture(ctx):
+    read = ctx.shell(_paste_tool(ctx) + 'base64 -w0')
+    ctx.expect(read['returncode'] == 0 and read['stdout'].strip(), 'the clipboard has a picture')
+    return _picture(ctx, base64.b64decode(read['stdout']))
+
+
+def _dialog_window(ctx, dialog):
+    """How the file dialog that DIALOG describes is found on the screen."""
+    window = {'title': '^' + re.escape(dialog['title']) + '$'}
+    if dialog.get('backend') == 'portal':
+        window['owned'] = False
+        # Wayland windows are found by their accessible name, among put.gd's own unless this says otherwise.
+        if ctx.profile.get('dialogs', {}).get('backends', {}).get('portal', {}).get('geometry_accessible', True):
+            window['accessible'] = {'name': dialog['title'], 'owned': False}
+    return window
+
+
+def _asked_edit(ctx, opener, ask, preview, word, edits, leaves):
+    """One edit made only by asking: ASK(what, **arguments) is the command or the agent tool, PREVIEW(op) its picture.
+    EDITS is the name whose marks come out right, LEAVES the one that gives the picture to somebody."""
+    with _session(ctx, opener) as op:
+        ctx.break_here()
+        _raise_answers(ctx, lambda: ask('raise', id=op))
+        marks = [{'kind':'redact','rect':[10,10,60,30]}, {'kind':'blur','rect':[260,110,120,100],'strength':24},
+                 {'kind':'arrow','from':[100,300],'to':[200,230],'color':'#ffffff','width':6},
+                 {'kind':'highlight','rect':[500,290,120,20]},
+                 {'kind':'rectangle','rect':[480,175,140,100],'color':'#111317','width':4},
+                 {'kind':'text','at':[20,200],'text':word}]
+        def there():
+            shapes = ask('inspect', id=op)['shapes']
+            ctx.expect([[s.get(k) for k in m] for s, m in zip(shapes, marks)] == [list(m.values()) for m in marks],
+                       'the answer lists the six marks as they were asked for')
+            _words(ctx, 'marks', shapes)
+        _each(ctx, lambda: ask('apply', id=op, commands=[{'op':'add','shape':m} for m in marks]), there)
+        rejected = ask('apply', id=op, refused=True, commands=[{'op':'add','shape':marks[0]}, {'op':'remove','shapeId':9999}])
+        ctx.expect(rejected['code'] == 'edit_shape_missing', 'a batch with a wrong mark is refused')
+        there()
+        ctx.expect(len(_inspect(ctx, op)['shapes']) == 6, 'nothing of the refused batch is done')
+        _each(ctx, lambda: ask('view', id=op, action='tool', tool='select'),
+              lambda: ctx.expect(_inspect(ctx,op)['view']['tool']=='select', 'the window has the asked tool'))
         _frame(ctx, 'after', '26-editor-selected')
-        dialog = command('editor.fileDialog', action='inspect')
-        ctx.expect(not dialog['open'], 'CLI file-dialog inspection reports closed')
-        command('editor.fileDialog', action='open')
-        ctx.wait(lambda: command('editor.fileDialog', action='inspect')['open'], 'the command opens the save dialog')
-        _mapped_window(ctx, 'putgdFileDialog', 'the save dialog is on the screen')
-        command('editor.fileDialog', action='cancel')
-        ctx.wait(lambda: not command('editor.fileDialog', action='inspect')['open'], 'the command closes it again')
-        _copy_something_else(ctx)
-        command('editor.copy')
-        _sanitized(ctx, _inspect(ctx, op)['shapes'], (_paste_tool(ctx), '-'))
-        path = _copy_path(ctx)
-        def save():
-            saved = command('editor.saveCopy', path=path)
-            ctx.expect(saved['saved'] and _inspect(ctx,op)['phase']=='editing', 'CLI saves private copy without submitting')
+        def copied_to():
+            path = _copy_path(ctx)
+            ctx.expect(ask('saveCopy', id=op, path=path)['saved'] and _inspect(ctx,op)['phase']=='editing', 'the copy is saved, and the edit goes on')
+            ctx._last_copy = path
             return path
-        saved = _marks_in_picture(ctx, op, 'marks added from the command line', save)
-        ctx.expect(drawn.size == saved.size and drawn.tobytes() == saved.tobytes(), 'the preview is the same picture')
-        command('editor.submit')
-        submitted = _completed(ctx,op)['items'][0]['local']['path']
-        ctx.expect(_saved(ctx, op, lambda: submitted).tobytes() == saved.tobytes(), 'the submitted picture is the same')
-    with _session(ctx, lambda params: cli('editor.open', params)) as op:
-        cli('editor.cancel', {'id':op})
-        operation = _result(ctx.call('operation.inspect', {'id':op}))
-        ctx.expect(operation['state']=='cancelled' and not operation['items'], 'CLI cancellation stores nothing')
-        ctx.wait(lambda: _closed(ctx), 'the cancelled editor is gone')
+        whole = []
+        _broken_and_back(ctx, op, _shows(ctx, op, leaves, 'the saved copy has the marks that were asked for, and nothing else changed', 'copy.png', whole.append, copied_to))
+        saved = whole[-1]
+        ctx.expect(ask('saveCopy', id=op, refused=True, path=ctx._last_copy).get('code'), 'a file that exists is not overwritten')
+        def same(name, words, file, picture):
+            file = 'compared/' + ('broken-%d-' % len(ctx._missed) if getattr(ctx, '_breaking', False) else '') + file
+            with _claim(ctx, name, words, file):
+                image = _kept(ctx, file.removeprefix('compared/'), picture())
+                ctx.expect(image.size == saved.size and image.tobytes() == saved.tobytes(), words)
+        _broken_and_back(ctx, op, lambda: same(edits, 'the preview is the picture with the marks', 'preview.png', lambda: preview(op)))
+        def dialog_shown():
+            dialog = ctx.wait(lambda: (d if (d := ask('fileDialog', id=op, action='inspect'))['open'] and d.get('title') else None), 'the save dialog is open')
+            # By the title it says it has: the desktop's own dialog (the portal's) belongs to another program.
+            ctx.profile.setdefault('windows', {})['askedDialog'] = _dialog_window(ctx, dialog)
+            _mapped_window(ctx, 'askedDialog', 'the save dialog is on the screen')
+        _each(ctx, lambda: ask('fileDialog', id=op, action='open'), dialog_shown)
+        ctx.frame('save-dialog')
+        def dialog_gone():
+            ctx.wait(lambda: not ask('fileDialog', id=op, action='inspect')['open'], 'the save dialog is closed')
+            ctx.wait(lambda: _gone(ctx, 'askedDialog'), 'the save dialog is off the screen')
+        _each(ctx, lambda: ask('fileDialog', id=op, action='cancel'), dialog_gone)
+        _copy_something_else(ctx)
+        _each(ctx, lambda: ask('copy', id=op), lambda: same(leaves, 'the clipboard has the picture with the marks', 'clipboard.png', lambda: _clipboard_picture(ctx)))
+        def submitted():
+            same(leaves, 'the picture that was stored has the marks', 'stored.png',
+                 lambda: (path := _completed(ctx, op)['items'][0]['local']['path']) and _saved(ctx, op, lambda: path))
+            ctx.wait(lambda: _closed(ctx), 'the editor is gone after the submit')
+        _each(ctx, lambda: ask('submit', id=op), submitted)
+    with _session(ctx, opener) as op:
+        ask('apply', id=op, commands=[{'op':'add','shape':marks[0]}])
+        stored = _stored(ctx)
+        _each(ctx, lambda: ask('cancel', id=op), lambda: _dropped(ctx, op, stored, 'the cancelled edit'))
+        ctx.frame('cancelled')
+    _tell(ctx)
 
 
-# These declarations intentionally stay blocked: the contract cannot express
-# their real input or fixture yet. No review-only declaration pretends to prove it.
-def _blocked_recipe(name, ids, reason):
-    @recipe(*ids, needs=IMAGE)
-    def pending(ctx):
-        with _session(ctx):
-            _frame(ctx, 'after')
-            ctx.blocked(reason, issue=CORE_ISSUE)
-    pending.__name__ = name
-    globals()[name] = pending
+def _stored(ctx):
+    """How many pictures History has, and every file in the archive with its size."""
+    archive = ctx.call('settings.get')['document']['archive']['root']
+    files = ctx.shell('[ ! -d ' + shlex.quote(archive) + ' ] || find ' + shlex.quote(archive) + " -type f -printf '%s %p\\n' | sort")
+    ctx.expect(files['returncode'] == 0, 'the archive can be read')
+    return [_result(ctx.call('history.list', {'limit': 1})).get('total', 0), files['stdout'].splitlines()]
 
 
-def _label_elsewhere(ctx):
-    """Red run: the label is not under the pointer, so the double click opens nothing."""
-    label = _inspect(ctx, ctx._editor)['shapes'][0]
-    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [
-        {'op': 'remove', 'shapeId': label['id']},
-        {'op': 'add', 'shape': {'kind': 'text', 'at': [20, 20], 'text': 'double click', 'fontPixels': 32}}]}))
+def _dropped(ctx, op, stored, what):
+    """The edit is cancelled, not failed; its window is gone, and History and the archive are as they were."""
+    operation = ctx.wait(lambda: (o if (o := _result(ctx.call('operation.inspect', {'id': op})))['state'] in
+                                  ('cancelled', 'failed', 'completed', 'partial') else None), what + ' has ended')
+    ctx.expect(operation['state'] == 'cancelled' and not operation['items'], what + ' is cancelled and has no picture')
+    ctx.wait(lambda: _closed(ctx), what + ' has no window any more')
+    now = _stored(ctx)
+    _words(ctx, 'ended', {'state': operation['state'], 'pictures of it': len(operation['items']), 'editor window': 'gone',
+                          'History before and after': [stored[0], now[0]], 'files before and after': [len(stored[1]), len(now[1])]})
+    ctx.expect(now == stored, what + ' leaves nothing in History or in the archive')
 
 
-@recipe('editor.double-click-text', needs=IMAGE, red=_label_elsewhere)
+def _gone(ctx, window):
+    try:
+        ctx.geometry(window)
+    except RecipeBlocked:
+        return True
+    return False
+
+
+@recipe('cli.editor', needs=IMAGE, timeout=300, red=_in_turn)
+def cli_editor(ctx):
+    """An edit from open to submit with putgd-cli editor.* alone, and one that is cancelled."""
+    def ask(what, refused=False, **params):
+        reply = ctx.cli('editor.' + what, json.dumps(params))
+        ctx.expect((reply['returncode'] != 0) == refused, 'editor.%s %s' % (what, 'is refused' if refused else 'succeeds'))
+        reply = json.loads(reply['stdout'])
+        return reply['error'] if refused else _result(reply)
+    _asked_edit(ctx, lambda params: ask('open', **params), ask,
+                lambda op: _picture(ctx, base64.b64decode(ask('preview', id=op, maxEdge=640)['png'])), 'ok', 'cli.editor', 'cli.editor')
+
+
+@recipe('editor.double-click-text', needs=IMAGE, timeout=240, red=_in_turn)
 def double_click(ctx):
     with _session(ctx) as op:
         # Put text across the canvas centre, where double_click resolves the
         # actual canvas bounds in one gesture (no second SSH probe between taps).
         ctx.call('editor.apply', {'id':op, 'commands':[{'op':'add','shape':{
             'kind':'text','at':[300,150],'text':'double click','fontPixels':32}}]})
+        before = _saved(ctx, op)
         _tool(ctx, op, 'select', 'V')
-        ctx.break_here()
-        ctx.double_click('text:Image being edited', window='editor')
-        ctx.expect(_inspect(ctx, op)['view']['editingText'], 'double click edits the existing label')
+        _each(ctx, lambda: ctx.double_click('text:Image being edited', window='editor'),
+              lambda: ctx.expect(_inspect(ctx, op)['view']['editingText'], 'double click edits the existing label'))
         ctx.keys('Ctrl+A'); ctx.type_text('edited twice'); ctx.keys('Return')
         ctx.expect(_inspect(ctx, op)['shapes'][0]['text'] == 'edited twice', 'double-click draft commits')
         _frame(ctx, 'after', '26-editor-selected')
-        _marks_in_picture(ctx, op, 'edited label')
+        _relabelled(ctx, op, 'editor.double-click-text', before, 'edited.png')
+    _tell(ctx)
 
 
-_blocked_recipe('preparation_failure', ('editor.preparation-failed',), 'Needs deterministic output-limit failure fixture; normal small image cannot exercise this banner')
+SMALL = 120000      # bytes: Largest file for the check below
 
 
-@recipe('editor.colours', needs=IMAGE, red=_undone)
+def _noise(ctx):
+    """640 x 320, the left half coloured noise: a small file as a JPEG, and several times as large once put.gd saves it as a PNG. Its path."""
+    from tools.lab.surface_driver.catalog import image_modules
+    Image, made = image_modules()[0], io.BytesIO()
+    picture = Image.new('RGB', (640, 320), (90, 140, 190))
+    picture.paste(Image.frombytes('RGB', (320, 320), random.Random(3084).randbytes(320 * 320 * 3)), (0, 0))
+    picture.save(made, 'JPEG', quality=20)
+    ctx.expect(len(made.getvalue()) < SMALL, 'the picture itself is below the limit')
+    return _on_disk(ctx, made.getvalue())
+
+
+@recipe('editor.preparation-failed', needs=IMAGE+('file-dialog-fallback',), timeout=300, red=_in_turn)
+def preparation_failure(ctx):
+    """The edited picture is over the Largest file limit: a banner says so and nothing is sent. Keep editing and Save a copy… both work."""
+    from tools.lab.surface_driver.recipes.dialogs import _backend, _input, _ready
+    _backend(ctx, 'fallback')
+    current = ctx.call('settings.get')
+    limit = lambda now, value: ctx.call('settings.patch', {'expectedRevision': now['metadata']['observedRevision'], 'patch': {'limits': {'maxFileBytes': value}}})
+    path = _noise(ctx)
+    limit(current, SMALL)
+    try:
+        with _session(ctx, path=path) as op:
+            shape = _draw(ctx, op)
+            banner = lambda: _on_screen(ctx, 'editorPreparationReason')
+            def refused(label):
+                try:
+                    ctx.wait(banner, 'the banner is in the editor', timeout=15)
+                    with _whole(ctx):
+                        state = _inspect(ctx, op)
+                        said = (state['view'].get('preparationFailure') or {}).get('text', '')
+                        ctx.note('the banner says: ' + said)
+                        ctx.expect('over the 117.2 KB limit' in said and state['preparation']['code'] == 'input_excessive', 'the banner names the limit')
+                        ctx.expect(state['phase'] == 'editing' and state['shapes'] == [shape], 'the edit is as it was')
+                        ctx.expect(not _result(ctx.call('operation.inspect', {'id': op}))['items'], 'nothing was handed on')
+                finally:
+                    _frame(ctx, label)
+
+            def told():
+                with _claim(ctx, 'editor.preparation-failed', 'a banner says that the edited picture is too large, and the edit stays open', 'too-large'):
+                    refused('too-large')
+            submit = lambda: ctx.click('editorUpload', window='editor')
+            _each(ctx, submit, told)
+
+            def closed():
+                with _claim(ctx, 'editor.preparation-failed', 'Keep editing closes the banner and keeps the edit', 'keeps-editing'):
+                    try:
+                        ctx.wait(lambda: not banner(), 'the banner is gone', timeout=5)
+                    finally:
+                        _frame(ctx, 'keeps-editing')
+                    with _whole(ctx):
+                        state = _inspect(ctx, op)
+                        ctx.expect(state['phase'] == 'editing' and state['shapes'] == [shape], 'the edit is as it was')
+            _each(ctx, lambda: _click_editor_text(ctx, 'Keep editing', ('push button', 'button')), closed)
+            ctx.focus('editor', raise_window=False)
+            submit()
+            refused('too-large-again')
+            copy = _copy_path(ctx)
+            dialog = lambda: _result(ctx.call('editor.fileDialog', {'id': op, 'action': 'inspect'}))
+            last = lambda: _inspect(ctx, op)['view']['lastSave'] or {}
+
+            def save():
+                _click_editor_text(ctx, 'Save a copy…', ('push button', 'button'))
+                _ready(ctx, dialog, 'fallback', 'save')
+                _input(ctx, 'fallback', copy, 'save', dialog)
+
+            def saved():
+                with _claim(ctx, 'editor.preparation-failed', 'Save a copy… in the banner writes the edited picture, too large as it is', 'compared/saved.png'):
+                    # A frame of its own for the run in which nobody saved: there is no file then.
+                    _kept(ctx, 'saved.png', ctx.target.capture_image(0).convert('RGB'))
+                    ctx.wait(lambda: last().get('status') == 'saved' and last().get('path') == copy, 'the copy is saved where the dialog said')
+                    with _whole(ctx):
+                        read = ctx.shell('base64 -w0 -- ' + shlex.quote(copy))
+                        data = base64.b64decode(read['stdout'])
+                        image = _kept(ctx, 'saved.png', _picture(ctx, data))
+                        x, y, w, h = shape['rect']
+                        ctx.expect(len(data) > SMALL and image.size == (640, 320), 'the copy is over the limit and has the whole picture')
+                        ctx.expect(set(image.crop((x, y, x + w, y + h)).getdata()) == {(0, 0, 0)}, 'every redacted pixel is black')
+                        ctx.expect(len(set(image.crop((0, 0, 320, 320)).getdata())) > 1000, 'the rest of the picture is still the noise')
+            _each(ctx, save, saved)
+            _frame(ctx, 'after')
+    finally:
+        limit(ctx.call('settings.get'), current['document']['limits'].get('maxFileBytes', 'auto'))
+    _tell(ctx)
+
+
+@recipe('editor.colours', needs=IMAGE, timeout=240, red=_in_turn)
 def palette(ctx):
     with _session(ctx, recent_colours=['#123456', '#654321']) as op:
         _tool(ctx, op, 'rectangle')
         mark = _place(ctx, op, 'rectangle')
         ctx.use_catalog('editor', '22-editor-arrow-style')
-        colours = [('Red','#dc2626'),('Orange','#f59e0b'),('Yellow','#facc15'),('Green','#22c55e'),
-                   ('Blue','#3b82f6'),('White','#ffffff'),('Black','#111317')]
+        def coloured(colour, name):
+            state = _inspect(ctx, op)
+            ctx.expect(state['view']['style']['color'] == colour and _shape(ctx, op, mark)['color'] == colour,
+                       'the swatch changes the style and the selected mark')
+            _colour_on_screen(ctx, op, _shape(ctx, op, mark)['rect'], colour, 'the mark is drawn in ' + name)
+        # Red comes last: a new mark is red already.
+        colours = [('Orange','#f59e0b'),('Yellow','#facc15'),('Green','#22c55e'),
+                   ('Blue','#3b82f6'),('White','#ffffff'),('Black','#111317'),('Red','#dc2626')]
         for name, colour in colours:
-            ctx.click('colorSwatch'+name, window='editor')
-            if name == 'Orange':   # a new mark is red already
-                ctx.break_here()
-            state = _inspect(ctx,op)
-            ctx.expect(state['view']['style']['color']==colour and _shape(ctx, op, mark)['color']==colour, 'palette updates style and selected shape')
-            _colour_on_screen(ctx, op, _shape(ctx, op, mark)['rect'], colour, 'the mark is drawn in ' + name.lower())
+            _each(ctx, lambda: ctx.click('colorSwatch'+name, window='editor'), lambda: coloured(colour, name.lower()))
         _frame(ctx,'after','22-editor-arrow-style')
         for colour in ('#123456', '#654321'):
-            ctx.click('recentColorSwatch_'+colour[1:], window='editor')
-            state = _inspect(ctx, op)
-            ctx.expect(state['view']['style']['color']==colour and _shape(ctx, op, mark)['color']==colour,
-                       'recent-colour swatch updates selected shape')
-            _colour_on_screen(ctx, op, _shape(ctx, op, mark)['rect'], colour, 'the mark is drawn in the recent colour')
+            _each(ctx, lambda: ctx.click('recentColorSwatch_'+colour[1:], window='editor'), lambda: coloured(colour, 'the recent colour'))
         _frame(ctx, 'recent-colours', '22-editor-arrow-style')
-        image = _marks_in_picture(ctx, op, 'recoloured mark')
-        ctx.expect((0x65, 0x43, 0x21) in set(image.getdata()), 'the saved picture has the last chosen colour')
+        def saved():
+            image = _marks_in_picture(ctx, op, 'recoloured mark')
+            ctx.expect((0x65, 0x43, 0x21) in set(image.getdata()), 'the saved picture has the last chosen colour')
+        _broken_and_back(ctx, op, saved, _undone)
+    _tell(ctx)
 
 
 def _changed(image, rect):
@@ -1376,7 +2125,7 @@ def _tall(points):
     return max(rows) - min(rows) + 1
 
 
-@recipe('editor.line-width', needs=IMAGE, timeout=240, red=_undone)
+@recipe('editor.line-width', needs=IMAGE, timeout=240, red=_in_turn)
 def style_controls(ctx):
     """Line width, blur strength, font and size: each choice is measured in the picture put.gd saves."""
     with _session(ctx) as op:
@@ -1387,10 +2136,10 @@ def style_controls(ctx):
         # Return closes the popup with focus on the combo. Continue through
         # its native keyboard controls instead of resolving a closing popup.
         lines = []
+        def wide():
+            ctx.expect(_inspect(ctx,op)['view']['style']['width']==width and _shape(ctx, op, mark)['width']==width, 'line width updates style and shape')
         for keys, width in [(('Home','Return'),2),(('Down',),4),(('End',),8)]:
-            ctx.keys(*keys)
-            state = _inspect(ctx,op)
-            ctx.expect(state['view']['style']['width']==width and _shape(ctx, op, mark)['width']==width, 'line width updates style and shape')
+            _each(ctx, lambda: ctx.keys(*keys), wide)
             x, y, _, h = _shape(ctx, op, mark)['rect']
             # Across the left edge, over the blue quarter: the line's colour differs from what is under it.
             lines.append(len(_changed(_saved(ctx, op), [x - 12, y + h * 3 // 4, 24, 1])))
@@ -1402,8 +2151,9 @@ def style_controls(ctx):
         blur = _place(ctx, op, 'blur')
         ctx.use_catalog('editor', '21-editor-blur-warning')
         weak = len(_changed(_saved(ctx, op), _shape(ctx, op, blur)['rect']))
-        ctx.click('blurStrengthValue',window='editor'); ctx.keys('Ctrl+A'); ctx.type_text('24'); ctx.keys('Return')
-        ctx.expect(_shape(ctx, op, blur)['strength']==24,'blur strength control changes mark')
+        def number(control, value):
+            ctx.click(control,window='editor'); ctx.keys('Ctrl+A'); ctx.type_text(value); ctx.keys('Return')
+        _each(ctx, lambda: number('blurStrengthValue', '24'), lambda: ctx.expect(_shape(ctx, op, blur)['strength']==24,'blur strength control changes mark'))
         strong = len(_changed(_saved(ctx, op), _shape(ctx, op, blur)['rect']))
         ctx.note('the blur changes %d pixels at strength 12 and %d at 24' % (weak, strong))
         ctx.expect(strong > 1.3 * weak > 0, 'a stronger blur reaches farther in the saved picture')
@@ -1413,18 +2163,21 @@ def style_controls(ctx):
         ctx.use_catalog('editor', '26e-editor-text-stepper-1060')
         whole = [0, 0, 640, 320]
         small = _changed(_saved(ctx, op), whole)
-        ctx.click('textSize',window='editor'); ctx.keys('Ctrl+A'); ctx.type_text('56'); ctx.keys('Return')
-        ctx.expect(_shape(ctx, op, label)['fontPixels']==56,'font size control changes label')
+        _each(ctx, lambda: number('textSize', '56'), lambda: ctx.expect(_shape(ctx, op, label)['fontPixels']==56,'font size control changes label'))
         large = _changed(_saved(ctx, op), whole)
         ctx.note('the label is %d pixels tall at size 28 and %d at 56' % (_tall(small), _tall(large)))
         ctx.expect(1.7 < _tall(large) / _tall(small) < 2.3, 'twice the size makes the letters twice as tall in the saved picture')
         font = _shape(ctx, op, label)['font']
-        ctx.click('textFont',window='editor'); ctx.keys('Down')   # the next font; a click here only puts a cursor in the name
-        ctx.expect(_shape(ctx, op, label)['font'] not in ('', font),'font family choice changes label')
-        ctx.break_here()
-        other = _changed(_saved(ctx, op), whole)
-        ctx.expect(len(set(large) ^ set(other)) > 200, 'the letters have another shape in the saved picture')
+        def next_font():
+            ctx.click('textFont',window='editor'); ctx.keys('Down')   # the next font; a click here only puts a cursor in the name
+        def redrawn():
+            other = _changed(_saved(ctx, op), whole)
+            ctx.expect(len(set(large) ^ set(other)) > 200, 'the letters have another shape in the saved picture')
+        _each(ctx, next_font, lambda: ctx.expect(_shape(ctx, op, label)['font'] not in ('', font),'font family choice changes label'))
+        redrawn()
         _frame(ctx,'after','26e-editor-text-stepper-1060')
+        _broken(ctx, _undone, redrawn)
+        _tell(ctx)
 
 
 def _unstyled(ctx):
@@ -1432,13 +2185,29 @@ def _unstyled(ctx):
     _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'style', 'enabled': False}]}))
 
 
+def _ink(image):
+    """Where the words are in this picture of a field, on a light or a dark theme: every pixel that isn't its background."""
+    grey = image.convert('L')
+    background = max(range(256), key=grey.histogram().__getitem__)
+    return {(n % grey.width, n // grey.width) for n, v in enumerate(grey.tobytes()) if abs(v - background) > 48}
+
+
+def _same_words(before, now):
+    """Whether two _ink() are the same words. The field may lie one pixel further when the panel was drawn again."""
+    apart = min(len(before ^ {(x + dx, y + dy) for x, y in now}) for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+    return len(before) > 20 and apart <= len(before) // 5
+
+
 def _styled(ctx, op, margin, colour=None):
     image = _saved(ctx, op)
     ctx.expect(image.size == (640 + 2 * margin, 320 + 2 * margin), 'the saved picture has %d pixels of backdrop' % margin)
     for x, y in ((40, 40), (600, 40), (40, 280), (600, 280)):
         ctx.expect(image.getpixel((x + margin, y + margin)) == _fixture_colour(x, y), 'the captured picture is unchanged inside it')
+    # Its edges, away from the rounded corners, and the place where its four colours meet: it is all there, and in the middle.
+    for x, y in [(x, y) for x in (0, 639) for y in (80, 240)] + [(x, y) for x in (160, 480) for y in (0, 319)] + [(x, y) for x in (319, 320) for y in (159, 160)]:
+        ctx.expect(image.getpixel((x + margin, y + margin)) == _fixture_colour(x, y), 'the captured picture lies in the middle of its backdrop')
     if colour:
-        ctx.expect(image.getpixel((1, 1)) == colour, 'the backdrop has the colour of the chosen look')
+        ctx.expect(max(abs(a - b) for a, b in zip(image.getpixel((1, 1)), colour)) <= 3, 'the backdrop has the colour of the chosen look')
 
 
 @recipe('editor.tool-style', needs=IMAGE, red=_unstyled)
@@ -1457,42 +2226,57 @@ def style_tool(ctx):
         _frame(ctx, 'after', '30q-editor-style')
 
 
-@recipe('editor.style', needs=IMAGE, timeout=240, red=_unstyled)
+@recipe('editor.style', needs=IMAGE, timeout=300, red=_in_turn)
 def style_image(ctx):
     """The switch, look and padding are the backdrop the saved picture has, and the field goes on showing the look."""
-    paper = (0xef, 0xee, 0xe9)
-    def field():
-        node = ctx.wait(lambda: next((n for n in ctx.accessible({'owned': True, 'name': 'Style look', 'visible': True, 'showing': True})
-                                      if n.get('role') == 'combo box'), None), 'the look field is on the screen')
+    paper, amber = (0xef, 0xee, 0xe9), (0xf2, 0xc9, 0x8a)   # amber runs into a darker one, away from this corner
+    def words():
+        def field():
+            # Its name is its value, and Mint's Qt gives no object names; there it is the only list on the panel.
+            lists = ctx.accessible({'owned': True, 'role': 'combo box', 'visible': True, 'showing': True})
+            named = [n for n in lists if n.get('objectName') == 'editorStyleLook']
+            return (named or lists)[0] if len(named or lists) == 1 else None
+        node = ctx.wait(field, 'the look field is on the screen')
         x, y, w, h = node['rect']
         ctx.shell('sleep .3')
         # The words only: the frame changes with the focus.
-        return ctx.target.capture_image(0).convert('L').crop((x + 8, y + 6, x + w * 2 // 3, y + h - 6))
-    dark = lambda image: sum(image.histogram()[:128])
+        return _ink(ctx.target.capture_image(0).convert('RGB').crop((x + 8, y + 6, x + w * 2 // 3, y + h - 6)))
+    def styled(margin, colour=None):
+        with _claim(ctx, 'editor.style', 'the saved picture has the backdrop and padding that were chosen', 'backdrop'):
+            _styled(ctx, op, margin, colour)
+            ctx.frame('backdrop', window='editor')
+    def padding(name, margin):
+        _each(ctx, lambda: ctx.click('editorStylePadding' + name, window='editor'), lambda: styled(margin, paper))
+    def another_look(ctx):
+        _result(ctx.call('editor.apply', {'id': op, 'commands': [{'op': 'style', 'backdrop': {'kind': 'color', 'color': '#123456'}}]}))
     with _session(ctx) as op:
         _tool(ctx, op, 'style', 'S')
         ctx.use_catalog('editor', '30q-editor-style')
-        ctx.click('editorStyleEnabled', window='editor')
-        _styled(ctx, op, 24)
-        ctx.click('editorStyleLook', window='editor')
-        ctx.keys('End', 'Up', 'Return')   # Clear is the last look, Paper the one before it
-        _styled(ctx, op, 24, paper)
-        chosen = dark(field())
-        ctx.expect(chosen > 20, 'the field shows a word')
-        ctx.click('editorStylePaddingSmall', window='editor')
-        _styled(ctx, op, 16, paper)
-        ctx.click('editorStylePaddingLarge', window='editor')
+        _each(ctx, lambda: ctx.click('editorStyleEnabled', window='editor'), lambda: styled(24))
+        def choose():
+            ctx.click('editorStyleLook', window='editor')
+            ctx.keys('End', 'Up', 'Return')   # Clear is the last look, Paper the one before it
+        first = words()
+        _each(ctx, choose, lambda: styled(24, paper))
+        chosen = words()
+        ctx.expect(len(chosen) > 20 and not _same_words(first, chosen), 'the field shows another word after the choice')
+        padding('Small', 16)
+        padding('Large', 40)
         _frame(ctx, 'styled', '30q-editor-style')
-        ctx.break_here()
-        _styled(ctx, op, 40, paper)
-        left = dark(field())
-        ctx.click('editorStylePaddingMedium', window='editor')
-        _styled(ctx, op, 24, paper)
-        ctx.click('editorStyleEnabled', window='editor')
-        _styled(ctx, op, 0)
+        def named():
+            left = words()
+            ctx.note('pixels of the word in the Look field: %d after the choice, %d after a padding, %d differ' % (len(chosen), len(left), len(chosen ^ left)))
+            with _claim(ctx, 'editor.style', 'the Look field shows the look that was chosen', 'styled'):
+                ctx.expect(_same_words(chosen, left), 'the Look field still shows the chosen look', issue=2887)
+        _broken_and_back(ctx, op, named, another_look)
+        padding('Medium', 24)
+        def amber_too():
+            ctx.click('editorStyleLook', window='editor')
+            ctx.keys('End', 'Up', 'Up', 'Return')
+        _each(ctx, amber_too, lambda: styled(24, amber))
+        _each(ctx, lambda: ctx.click('editorStyleEnabled', window='editor'), lambda: styled(0))
         _frame(ctx, 'after', '30q-editor-style')
-        ctx.note('dark pixels in the Look field: %d after the choice, %d after a padding' % (chosen, left))
-        ctx.expect(abs(left - chosen) <= chosen // 5, 'the Look field still shows the chosen look', issue=2887)
+    _tell(ctx)
 
 
 @recipe('editor.custom-colour', needs=IMAGE, red=_undone)
@@ -1520,44 +2304,43 @@ def custom_colour(ctx):
                    'the saved picture has the typed colour')
 
 
-def _redaction_selected(ctx):
-    """Red run: the redaction is selected again, as if the button had picked nothing."""
-    mask = next(s['id'] for s in _inspect(ctx, ctx._editor)['shapes'] if s['kind'] == 'redact')
-    _view(ctx, ctx._editor, action='select', shapeId=mask)
-
-
-@recipe('editor.affected-text', needs=IMAGE, red=_redaction_selected)
+@recipe('editor.affected-text', needs=IMAGE, red=_in_turn)
 def affected_text(ctx):
     """Text that the edge of the picture or a crop cuts brings a warning; its button picks that label."""
     with _session(ctx) as op:
-        # Two labels and a mark are only the setting: the warning's button is what is tested.
-        applied = _result(ctx.call('editor.apply',{'id':op,'commands':[
-            {'op':'add','shape':{'kind':'text','at':[620,300],'text':'Label beyond the edge'}},
-            {'op':'add','shape':{'kind':'text','at':[200,60],'text':'Label in the middle'}},
-            {'op':'add','shape':{'kind':'redact','rect':[20,220,60,40]}}]}))
-        edge, middle, mask = applied['created']
+        # Two labels and a mark are only the setting: the warning and its button are what is tested.
+        def warned(what):
+            ctx.expect(_inspect(ctx, op)['view']['textOutsideImage'] and _on_screen(ctx, 'selectAffectedText'), 'the editor warns that ' + what)
+        made = []
+        def setting():
+            made.extend(_result(ctx.call('editor.apply',{'id':op,'commands':[
+                {'op':'add','shape':{'kind':'text','at':[620,300],'text':'Label beyond the edge'}},
+                {'op':'add','shape':{'kind':'text','at':[200,60],'text':'Label in the middle'}},
+                {'op':'add','shape':{'kind':'redact','rect':[20,220,60,40]}}]}))['created'])
+        _each(ctx, setting, lambda: warned('the edge cuts a label'))
+        edge, middle, mask = made
         def select_mask():
             _tool(ctx, op, 'select', 'V')
             ctx.click_at(*_point(ctx, op, 50, 240))
             ctx.expect(_inspect(ctx, op)['view']['selectedShapeId'] == mask, 'another mark is selected')
         select_mask()
-        ctx.expect(_inspect(ctx,op)['view']['textOutsideImage'],'the editor warns about the cut label')
         _frame(ctx,'warning','26b-editor-text-edge')
-        ctx.click('selectAffectedText',window='editor')
-        ctx.break_here()
-        ctx.expect(_inspect(ctx,op)['view']['selectedShapeId']==edge,'the button picks the label beyond the edge')
-        ctx.keys('Delete')
-        ctx.expect([s['id'] for s in _inspect(ctx, op)['shapes']] == [middle, mask], 'Delete removes the label it picked')
-        ctx.expect(not _inspect(ctx,op)['view']['textOutsideImage'],'the warning goes away with it')
+        press = lambda: ctx.click('selectAffectedText',window='editor')
+        _each(ctx, press, lambda: ctx.expect(_inspect(ctx,op)['view']['selectedShapeId']==edge,'the button picks the label beyond the edge'))
+        def removed():
+            ctx.expect([s['id'] for s in _inspect(ctx, op)['shapes']] == [middle, mask], 'Delete removes the label it picked')
+            ctx.expect(not _inspect(ctx,op)['view']['textOutsideImage'] and not _on_screen(ctx, 'selectAffectedText'), 'the warning goes away with it')
+        _each(ctx, lambda: ctx.keys('Delete'), removed)
         select_mask()
         _tool(ctx, op, 'crop', 'C')
-        ctx.drag(_point(ctx, op, 10, 10), _point(ctx, op, 260, 300))
-        ctx.expect(_inspect(ctx,op)['view']['textOutsideImage'],'the editor warns that the crop cuts the other label')
+        _each(ctx, lambda: ctx.drag(_point(ctx, op, 10, 10), _point(ctx, op, 260, 300)), lambda: warned('the crop cuts the other label'))
         _frame(ctx,'crop-warning','26b-editor-text-edge')
-        ctx.click('selectAffectedText',window='editor')
-        view = _inspect(ctx,op)['view']
-        ctx.expect(view['selectedShapeId']==middle and view['cropPending'],'the button picks the label the crop cuts and keeps the crop')
+        def picked():
+            view = _inspect(ctx,op)['view']
+            ctx.expect(view['selectedShapeId']==middle and view['cropPending'],'the button picks the label the crop cuts and keeps the crop')
+        _each(ctx, press, picked)
         _frame(ctx,'after','26j-editor-affected-text')
+    _tell(ctx)
 
 
 def _copy_path(ctx):
@@ -1599,84 +2382,66 @@ def _mcp_open(ctx, params):
     return opened
 
 
-@recipe('mcp.editor', 'mcp.editor-output', needs=IMAGE, red=_forget_marks)
+@recipe('mcp.editor', 'mcp.editor-output', needs=IMAGE, timeout=300, red=_in_turn)
 def mcp_editor(ctx):
-    def open_editor(params): return _mcp_open(ctx, params)
-    with _session(ctx, open_editor) as op:
-        def tool(name, **args): return _result(_mcp(ctx,name,{'id':op, **args}))
-        _raise_answers(ctx, lambda: tool('raise_editor'))
-        state = tool('get_editor')
-        ctx.expect(state['phase']=='editing' and not state['shapes'],'MCP reads fresh editor')
-        applied = tool('edit_image',commands=[
-            {'op':'add','shape':{'kind':'redact','rect':[10,10,60,30]}},
-            {'op':'add','shape':{'kind':'blur','rect':[260,110,120,100],'strength':24}},
-            {'op':'add','shape':{'kind':'arrow','from':[100,300],'to':[200,230],'color':'#ffffff','width':6}},
-            {'op':'add','shape':{'kind':'highlight','rect':[500,290,120,20]}},
-            {'op':'add','shape':{'kind':'rectangle','rect':[480,175,140,100],'color':'#111317','width':4}},
-            {'op':'add','shape':{'kind':'text','at':[20,200],'text':'MCP'}}])
-        ctx.expect(len(applied['created'])==6 and len(_inspect(ctx,op)['shapes'])==6,'MCP applies every shape kind live')
-        rejected = _mcp(ctx,'edit_image',{'id':op,'commands':[{'op':'remove','shapeId':9999}]})
-        ctx.expect(rejected.get('ok') is False and len(_inspect(ctx,op)['shapes'])==6,'invalid MCP edit rejected without mutation')
-        tool('drive_editor',action='tool',tool='select')
-        ctx.expect(_inspect(ctx,op)['view']['tool']=='select','MCP drive_editor visible selection tool')
-        preview = _mcp(ctx,'preview_editor',{'id':op,'max_edge':640})
+    """An edit from open to submit with the agent tools alone, and one that is cancelled."""
+    names = {'raise': 'raise_editor', 'inspect': 'get_editor', 'apply': 'edit_image', 'view': 'drive_editor', 'saveCopy': 'save_editor_copy',
+             'fileDialog': 'editor_file_dialog', 'copy': 'copy_editor_image', 'submit': 'submit_editor', 'cancel': 'cancel_editor'}
+    def ask(what, refused=False, **arguments):
+        reply = _mcp(ctx, names[what], arguments)
+        if not refused:
+            return _result(reply)
+        ctx.expect(reply.get('ok') is False, names[what] + ' is refused')
+        return reply['error']
+    def preview(op):
         # Same official SDK image + metadata contract as mcp_editor_e2e.py.
-        content = preview.get('content', [])
+        content = _mcp(ctx, 'preview_editor', {'id':op, 'max_edge':640}).get('content', [])
         ctx.expect(len(content)==2 and content[0]['type']=='image' and content[0]['mimeType']=='image/png',
                    'MCP preview transports one PNG image and metadata')
-        png = base64.b64decode(content[0]['data'])
         meta = _result(json.loads(content[1]['text']))
-        ctx.expect(png.startswith(b'\x89PNG\r\n\x1a\n') and [meta['sourceWidth'],meta['sourceHeight']]==[640,320],
-                   'MCP preview metadata matches the synthetic image')
-        tool('editor_file_dialog',action='open')
-        ctx.expect(tool('editor_file_dialog',action='inspect')['open'],'MCP opens real save chooser')
-        tool('editor_file_dialog',action='cancel')
-        ctx.wait(lambda: not tool('editor_file_dialog',action='inspect')['open'],'MCP cancels save chooser')
-        path=_copy_path(ctx)
-        def save():
-            saved=tool('save_editor_copy',path=path)
-            ctx.expect(saved['saved'] and _inspect(ctx,op)['phase']=='editing','MCP saves private PNG without submitting')
-            return path
-        _marks_in_picture(ctx, op, 'marks added by an agent', save)
-        overwrite=_mcp(ctx,'save_editor_copy',{'id':op,'path':path})
-        ctx.expect(overwrite.get('ok') is False,'MCP refuses overwrite by default')
-        _frame(ctx,'after','27-editor-saved')
-        tool('submit_editor')
-        _completed(ctx,op)
-    with _session(ctx,open_editor) as op:
-        _result(_mcp(ctx,'cancel_editor',{'id':op}))
-        operation=_result(ctx.call('operation.inspect',{'id':op}))
-        ctx.expect(operation['state']=='cancelled' and not operation['items'],'MCP cancel stores nothing')
+        ctx.expect([meta['sourceWidth'],meta['sourceHeight']]==[640,320], 'MCP preview metadata matches the synthetic image')
+        return _picture(ctx, base64.b64decode(content[0]['data']))
+    _asked_edit(ctx, lambda params: _mcp_open(ctx, params), ask, preview, 'MCP', 'mcp.editor', 'mcp.editor-output')
 
 
-@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), red=_forget_marks)
+@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), timeout=720, desktop_drawn=True, red=_in_turn)
 def save_copy(ctx):
+    """Save a copy, by button and by Ctrl+S, with put.gd's own file dialog and with the desktop's. Esc saves nothing."""
     from tools.lab.surface_driver.recipes.dialogs import _backend, _ready, _input
-    _backend(ctx, 'fallback')
-    with _session(ctx) as op:
-        inspect_dialog = lambda: _result(ctx.call('editor.fileDialog', {'id':op,'action':'inspect'}))
-        _draw(ctx, op)
-        for way in ('editorSaveCopy', 'Ctrl+S'):
-            def save():
-                ctx.focus('editor', raise_window=False)
-                ctx.click(way, window='editor') if way.startswith('editor') else ctx.keys(way)
-                _ready(ctx, inspect_dialog, 'fallback', 'save')
-                path = _copy_path(ctx)
-                _input(ctx, 'fallback', path, 'save', inspect_dialog)
-                ctx.wait(lambda: (last if (last := _inspect(ctx,op)['view']['lastSave']) and
-                                 last.get('status') == 'saved' and last.get('path') == path else None),
-                         'chooser saves exactly the private selected copy')
-                return path
-            _marks_in_picture(ctx, op, 'the file chosen in the dialog', save)
-        ctx.focus('editor', raise_window=False)
-        ctx.keys('Ctrl+S')
-        _ready(ctx, inspect_dialog, 'fallback', 'save')
-        ctx.keys('Esc')
-        ctx.wait(lambda: not inspect_dialog()['open'], 'shortcut chooser cancels')
-        ctx.focus('editor', raise_window=False)
-        ctx.expect(_inspect(ctx,op)['phase']=='editing', 'save and chooser cancel keep the private editor open')
-        ctx.expect(not _result(ctx.call('operation.inspect',{'id':op}))['items'], 'saving a copy never submits')
-        _frame(ctx,'after','27-editor-saved')
+    ctx.break_here()
+    for backend in ('fallback', 'portal'):
+        _backend(ctx, backend)
+        with _session(ctx) as op:
+            inspect_dialog = lambda: _result(ctx.call('editor.fileDialog', {'id':op,'action':'inspect'}))
+            last_save = lambda: _inspect(ctx, op)['view']['lastSave'] or {}
+            _draw(ctx, op)
+            for way in ('editorSaveCopy', 'Ctrl+S'):
+                def save():
+                    ctx.focus('editor', raise_window=False)
+                    ctx.click(way, window='editor') if way.startswith('editor') else ctx.keys(way)
+                    _ready(ctx, inspect_dialog, backend, 'save')
+                    path = _copy_path(ctx)
+                    _input(ctx, backend, path, 'save', inspect_dialog)
+                    ctx.wait(lambda: last_save().get('status') == 'saved' and last_save().get('path') == path,
+                             'chooser saves exactly the private selected copy')
+                    return path
+                name, shapes = '%s-%s.png' % (backend, way.replace('+', '-')), _inspect(ctx, op)['shapes']
+
+                def kept():
+                    with _claim(ctx, 'editor.save-copy', 'the file named in the dialog has the redaction and nothing else changed', 'compared/' + name):
+                        _kept(ctx, name, _marks_in_picture(ctx, op, 'the file chosen in the dialog', save, shapes))
+                _broken_and_back(ctx, op, kept)
+            saved = last_save()
+            ctx.focus('editor', raise_window=False)
+            ctx.keys('Ctrl+S')
+            _ready(ctx, inspect_dialog, backend, 'save')
+            ctx.keys('Esc')
+            ctx.wait(lambda: not inspect_dialog()['open'], 'shortcut chooser cancels')
+            ctx.focus('editor', raise_window=False)
+            ctx.expect(_inspect(ctx,op)['phase']=='editing' and last_save().get('path') == saved.get('path'), 'Esc saves nothing and keeps the editor open')
+            ctx.expect(not _result(ctx.call('operation.inspect',{'id':op}))['items'], 'saving a copy never submits')
+            _frame(ctx,'after','27-editor-saved')
+    _tell(ctx)
 
 
 def _all_windows(ctx):
@@ -1684,60 +2449,76 @@ def _all_windows(ctx):
     return json.loads(ctx.shell('hyprctl clients -j')['stdout'])
 
 
-@recipe('editor.save-feedback', needs=IMAGE+('file-dialog-fallback',), red=_copy_something_else)
+def _shown_by_hyprland(ctx, show):
+    """Show in folder opens a file manager, which is closed again."""
+    before = {w['address'] for w in _all_windows(ctx)}
+    opened = lambda: ctx.wait(lambda: [w for w in _all_windows(ctx) if w['address'] not in before],
+                              'Show in folder opens a file manager window', timeout=20)
+    windows = _each(ctx, show, opened)
+    try:
+        ctx.frame('folder')
+        ctx.expect(all('putgd' not in w['class'] for w in windows), 'the window belongs to the file manager')
+        ctx.note('Show in folder opened ' + ', '.join(sorted({w['class'] for w in windows})))
+    finally:
+        for window in windows:
+            _hyprland(ctx, 'close({window="address:%s"})' % window['address'], 'closewindow address:' + window['address'])
+
+
+@recipe('editor.save-feedback', needs=IMAGE+('file-dialog-fallback',), timeout=300, red=_in_turn)
 def save_feedback(ctx):
+    """The banner after a copy is saved or can't be: Copy path, dismiss, Details, Choose another location and Show in folder."""
     from tools.lab.surface_driver.recipes.dialogs import _backend, _ready
     _backend(ctx, 'fallback')
     with _session(ctx) as op:
+        view = lambda: _inspect(ctx,op)['view']
+        banner = lambda: _on_screen(ctx, 'dismissEditorSavedCopy')
+        dialog = lambda: _result(ctx.call('editor.fileDialog',{'id':op,'action':'inspect'}))
         path=_copy_path(ctx)
-        saved=_result(ctx.call('editor.saveCopy',{'id':op,'path':path}))
-        ctx.expect(saved['saved'],'private copy fixture saved')
-        view=_inspect(ctx,op)['view']
-        ctx.expect(view['saveFeedbackVisible'] and view['lastSave']['current'],'current saved copy banner appears')
+        _each(ctx, lambda: ctx.expect(_result(ctx.call('editor.saveCopy',{'id':op,'path':path}))['saved'],'private copy fixture saved'),
+              lambda: ctx.expect(view()['saveFeedbackVisible'] and view()['lastSave']['current'] and banner(),'current saved copy banner appears'))
         _frame(ctx,'saved','27-editor-saved')
-        # The saved-path row uses its real overflow menu at compact widths.
-        # The run observer resolves its runtime QMenu; no catalog coordinates.
-        overflow = ctx.accessible({'owned':True,'name':'Saved copy actions','visible':True,'showing':True})
-        if overflow:
-            ctx.click('editorSavedMore',window='editor')
-            ctx.click('text:Copy path',window='editorSavedMenu')
-        else:
-            ctx.click('copySavedPath',window='editor')
-        ctx.shell('sleep .3')
-        ctx.break_here()
-        ctx.wait(lambda: ctx.clipboard_text()==path and _inspect(ctx,op)['view']['lastCopiedPath']==path,'Copy path uses exact saved path')
-        ctx.click('dismissEditorSavedCopy',window='editor')
-        ctx.expect(not _inspect(ctx,op)['view']['saveFeedbackVisible'],'dismiss hides feedback')
+        def copy_path():
+            # The saved-path row uses its real overflow menu at compact widths.
+            # The run observer resolves its runtime QMenu; no catalog coordinates.
+            if ctx.accessible({'owned':True,'name':'Saved copy actions','visible':True,'showing':True}):
+                ctx.click('editorSavedMore',window='editor')
+                ctx.click('text:Copy path',window='editorSavedMenu')
+            else:
+                ctx.click('copySavedPath',window='editor')
+        _copy_something_else(ctx)   # an empty clipboard can't be read, and would end the check instead of failing it
+        _each(ctx, copy_path, lambda: ctx.wait(lambda: ctx.clipboard_text()==path and view()['lastCopiedPath']==path,'Copy path uses exact saved path'))
+        _each(ctx, lambda: ctx.click('dismissEditorSavedCopy',window='editor'),
+              lambda: ctx.expect(not view()['saveFeedbackVisible'] and not banner(),'dismiss hides feedback'))
         # A missing private subdirectory deterministically triggers save failure.
-        failure=ctx.cli('editor.saveCopy',json.dumps({'id':op,'path':path+'/missing.png'}))
-        ctx.expect(failure['returncode']!=0,'invalid private target fails without upload')
-        ctx.expect(_inspect(ctx,op)['view']['saveFeedbackVisible'],'write failure presents recovery banner')
+        failure=lambda: ctx.expect(ctx.cli('editor.saveCopy',json.dumps({'id':op,'path':path+'/missing.png'}))['returncode']!=0,
+                                   'invalid private target fails without upload')
+        _each(ctx, failure, lambda: ctx.expect(view()['saveFeedbackVisible'] and _on_screen(ctx, 'chooseAnotherLocation'),'write failure presents recovery banner'))
         _frame(ctx,'write-failure','28-editor-save-failed')
-        ctx.click('editorSaveDetails',window='editor')
-        ctx.expect(_inspect(ctx,op)['view']['saveDetailsOpen'],'Details reveals save failure')
+        details = lambda: ctx.click('editorSaveDetails',window='editor')
+        _each(ctx, details, lambda: ctx.expect(view()['saveDetailsOpen'],'Details reveals save failure'))
         _frame(ctx,'details','28a-editor-save-path')
-        ctx.click('editorSaveDetails',window='editor')
-        ctx.expect(not _inspect(ctx,op)['view']['saveDetailsOpen'],'Details toggles closed')
-        ctx.click('chooseAnotherLocation',window='editor')
-        _ready(ctx, lambda: _result(ctx.call('editor.fileDialog',{'id':op,'action':'inspect'})), 'fallback', 'save')
+        _each(ctx, details, lambda: ctx.expect(not view()['saveDetailsOpen'],'Details toggles closed'))
+        _each(ctx, lambda: ctx.click('chooseAnotherLocation',window='editor'),
+              lambda: ctx.wait(lambda: dialog()['open'], 'Choose another location opens the save dialog'))
+        _ready(ctx, dialog, 'fallback', 'save')
         ctx.keys('Esc')
         ctx.focus('editor', raise_window=False)
-        ctx.wait(lambda: not _result(ctx.call('editor.fileDialog',{'id':op,'action':'inspect'}))['open'],'recovery chooser cancelled')
+        ctx.wait(lambda: not dialog()['open'],'recovery chooser cancelled')
         _frame(ctx,'after','28-editor-save-failed')
+        copy = _copy_path(ctx)
+        ctx.expect(_result(ctx.call('editor.saveCopy',{'id':op,'path':copy}))['saved'],'another copy is saved')
+        show = lambda: ctx.click('text:Show in folder',window='editor')
         if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
-            ctx.blocked('Saved banner/copy/overflow/dismiss/failure/details/recovery checked; Show in folder needs a bounded file-manager/window fixture',issue=CORE_ISSUE)
-        ctx.expect(_result(ctx.call('editor.saveCopy',{'id':op,'path':_copy_path(ctx)}))['saved'],'another copy is saved')
-        before = {w['address'] for w in _all_windows(ctx)}
-        ctx.click('text:Show in folder',window='editor')
-        opened = ctx.wait(lambda: [w for w in _all_windows(ctx) if w['address'] not in before],
-                          'Show in folder opens a file manager window', timeout=20)
-        try:
-            ctx.frame('folder')
-            ctx.expect(all('putgd' not in w['class'] for w in opened), 'the window belongs to the file manager')
-            ctx.note('Show in folder opened ' + ', '.join(sorted({w['class'] for w in opened})))
-        finally:
-            for window in opened:
-                _hyprland(ctx, 'close({window="address:%s"})' % window['address'], 'closewindow address:' + window['address'])
+            from tools.lab.surface_driver.recipes.settings_folders import Folder
+            folder = Folder(ctx)
+            try:
+                _each(ctx, show, lambda: folder.shown(copy.split('/')[-2]))
+                ctx.frame('folder')
+            finally:
+                folder.close()   # only the window that this click opened
+        else:
+            _shown_by_hyprland(ctx, show)
+    _tell(ctx)
 
 
 def _wide_panel(ctx):
@@ -1745,18 +2526,13 @@ def _wide_panel(ctx):
     _view(ctx, ctx._editor, action='propertiesWidth', pixels=600)
 
 
-@recipe('editor.compact',needs=IMAGE,red=_wide_panel)
+@recipe('editor.compact',needs=IMAGE,red=_in_turn)
 def compact(ctx):
     """1060 px wide: tool icons without words, and Position and size fields below each other, whole and usable."""
     fields = ('X position', 'Y position', 'Width', 'Height')
     def rects(names):
         return [ctx.accessible({'owned': True, 'name': name, 'visible': True, 'showing': True})[0]['rect'] for name in names]
-    with _session(ctx) as op:
-        _resize(ctx,1060,820)
-        ctx.click('placeMark', window='editor')
-        ctx.click('text:Position and size', window='editor')
-        ctx.wait(lambda: _inspect(ctx, op)['view']['geometryDetails']['open'], 'geometry disclosure opens')
-        ctx.break_here()
+    def stacked():
         view=_inspect(ctx,op)['view']
         ctx.expect(view['fitted'] and view['propertiesWidth']>0,'compact resize retains Fit and properties')
         places = rects([name + ' in image pixels' for name in fields])
@@ -1765,30 +2541,39 @@ def compact(ctx):
         ctx.expect(all(r[2] > 0 and r[3] > 0 for r in places) and
                    max(r[0] + r[2] for r in places) - min(r[0] for r in places) <= view['propertiesWidth'],
                    'the fields fit in the panel')
-        ctx.expect(all(r[2] <= 60 for r in rects(['Arrow', 'Rectangle', 'Highlight'])), 'the tools show only their icons')
-        ctx.click('text:Height in image pixels', window='editor')
-        ctx.keys('Ctrl+A'); ctx.type_text('80'); ctx.keys('Return')
-        ctx.wait(lambda: _inspect(ctx, op)['shapes'][0]['rect'][3] == 80, 'the last field still works')
+    icons = lambda: ctx.expect(all(r[2] <= 60 for r in rects(['Arrow', 'Rectangle', 'Highlight'])), 'the tools show only their icons')
+    with _session(ctx) as op:
+        _each(ctx, lambda: _resize(ctx,1060,820), icons)
+        ctx.click('placeMark', window='editor')
+        ctx.click('text:Position and size', window='editor')
+        ctx.wait(lambda: _inspect(ctx, op)['view']['geometryDetails']['open'], 'geometry disclosure opens')
+        stacked()
+        def type_height():
+            ctx.click('text:Height in image pixels', window='editor')
+            ctx.keys('Ctrl+A'); ctx.type_text('80'); ctx.keys('Return')
+        _each(ctx, type_height, lambda: ctx.wait(lambda: _inspect(ctx, op)['shapes'][0]['rect'][3] == 80, 'the last field still works'))
+        _each(ctx, lambda: _stepper(ctx, 'Height', True), lambda: ctx.wait(lambda: _inspect(ctx, op)['shapes'][0]['rect'][3] == 81, 'its + still works'))
         _frame(ctx,'compact','26c-editor-1060')
+        _broken(ctx, _wide_panel, stacked)
         _resize(ctx,1180,820)
         _frame(ctx,'restored','26-editor-selected')
+    _tell(ctx)
 
 
 def _resized_and_back(ctx, op, before):
-    ctx.click('windowMaximize',window='editor')
-    ctx.wait(lambda: ctx.geometry('editor')['width']>before['width'],'maximize enlarges editor')
+    _each(ctx, lambda: ctx.click('windowMaximize',window='editor'),
+          lambda: ctx.wait(lambda: ctx.geometry('editor')['width']>before['width'],'maximize enlarges editor'))
     ctx.expect(_inspect(ctx,op)['phase']=='editing','maximize preserves private edit')
     # Resolve the same stable chrome object live at its maximized position.
-    ctx.click('windowMaximize',window='editor')
-    ctx.wait(lambda: ctx.geometry('editor')['width']==before['width'],'restore original window')
-    ctx.click('windowMinimize',window='editor')
+    _each(ctx, lambda: ctx.click('windowMaximize',window='editor'),
+          lambda: ctx.wait(lambda: ctx.geometry('editor')['width']==before['width'],'restore original window'))
     def minimized():
         try: state = ctx.geometry('editor').get('states', {})
         except RecipeBlocked: return True
         # X11 may retain geometry for an iconified client; the WM state
         # proves minimize even while the old rectangle remains queryable.
         return state.get('minimized') or state.get('iconified')
-    ctx.wait(minimized,'minimize hides live editor window')
+    _each(ctx, lambda: ctx.click('windowMinimize',window='editor'), lambda: ctx.wait(minimized,'minimize hides live editor window'))
     raised = ctx.call('editor.raise',{'id':op})
     # #911: without a token from user input a compositor may keep the editor
     # minimised (GNOME shows "… is ready"); raise now says so instead of lying.
@@ -1798,33 +2583,33 @@ def _resized_and_back(ctx, op, before):
     _mapped_window(ctx, 'editor', 'raise restores minimized editor')
 
 
-def _question_closed(ctx):
-    """Red run: nothing asks before the edits are thrown away."""
-    _discard_ready(ctx)
-    ctx.keys('Esc')
-    ctx.shell('sleep .3')
-
-
-@recipe('editor.cancel', needs=IMAGE, red=_question_closed)
+@recipe('editor.cancel', needs=IMAGE, red=_in_turn)
 def cancel(ctx):
     """Cancel asks when there are edits, and closes the editor at once when there are none."""
     with _session(ctx) as op:
         ctx.click('placeMark', window='editor')
-        ctx.click('editorCancel', window='editor')
-        ctx.break_here()
-        ctx.expect(_inspect(ctx, op)['view']['discardConfirmation']['open'], 'Cancel with edits asks before it discards them')
+        _each(ctx, lambda: ctx.click('editorCancel', window='editor'),
+              lambda: ctx.wait(lambda: _inspect(ctx, op)['view']['discardConfirmation']['open'], 'Cancel with edits asks before it discards them'))
         _discard_ready(ctx)
         ctx.frame('question', window='editorDiscard', reference='19-editor-discard-confirm')
         ctx.keys('Esc')
         ctx.expect(_inspect(ctx, op)['phase'] == 'editing', 'the edit is still open')
+        ctx.focus('editor', raise_window=False)
+        _frame(ctx, 'edited')
     with _session(ctx) as op:
-        ctx.click('editorCancel', window='editor')
-        ctx.wait(lambda: _result(ctx.call('operation.inspect', {'id': op}))['state'] == 'cancelled', 'Cancel without edits asks nothing')
-        ctx.wait(lambda: _closed(ctx), 'the editor window is gone after Cancel')
+        labelled = lambda edited: ctx.wait(lambda: (_on_screen(ctx, 'editorCancel') or {}).get('name', '').startswith('Discard' if edited else 'Cancel'),
+                                           'with edits the button says Discard' if edited else 'without edits the button says Cancel')
+        labelled(False)
+        _each(ctx, lambda: ctx.click('placeMark', window='editor'), lambda: labelled(True))
+        ctx.keys('Ctrl+Z')
+        labelled(False)
+        stored = _stored(ctx)
+        _each(ctx, lambda: ctx.click('editorCancel', window='editor'), lambda: _dropped(ctx, op, stored, 'the edit without changes'))
         ctx.frame('closed')
+    _tell(ctx)
 
 
-@recipe('editor.window-close', needs=IMAGE, red=_question_closed)
+@recipe('editor.window-close', needs=IMAGE, red=_in_turn)
 def window_chrome(ctx):
     with _session(ctx) as op:
         before=ctx.geometry('editor')
@@ -1839,59 +2624,174 @@ def window_chrome(ctx):
         else:
             _resized_and_back(ctx, op, before)
         ctx.click('placeMark',window='editor')
-        ctx.click('windowClose',window='editor')
-        ctx.break_here()
-        ctx.expect(_inspect(ctx,op)['view']['discardConfirmation']['open'],'window Close asks before discarding')
+        asks = lambda: _inspect(ctx,op)['view']['discardConfirmation']['open']
+        _each(ctx, lambda: ctx.click('windowClose',window='editor'), lambda: ctx.wait(asks, 'window Close asks before discarding'))
         _discard_ready(ctx)
         ctx.frame('close-question',window='editorDiscard',reference='19-editor-discard-confirm')
-        ctx.keys('Esc')
+        def kept():
+            ctx.wait(lambda: not asks(), 'Escape closes the question')
+            ctx.expect(_inspect(ctx,op)['phase']=='editing','Escape keeps editor after window Close')
+        _each(ctx, lambda: ctx.keys('Esc'), kept)
         ctx.focus('editor', raise_window=False)
-        ctx.expect(_inspect(ctx,op)['phase']=='editing','Escape keeps editor after window Close')
         _frame(ctx,'after','26-editor-selected')
+    _tell(ctx)
 
 
-@recipe('editor.mouse-square', 'editor.key-pan-space', 'editor.mouse-zoom', 'editor.mouse-draw', needs=IMAGE, timeout=240)
+def _held(ctx, op, key, start, gesture, seen):
+    """GESTURE with KEY held down does what SEEN looks for. A red run first makes it without the key, as if put.gd didn't notice the key,
+    and takes back what it drew or moved. START puts the view in its place and gives GESTURE and SEEN what they need."""
+    ctx.break_here()
+    if _turning(ctx):
+        whole = _inspect(ctx, op)['shapes']
+        at = start()
+        gesture(at)
+        _without(ctx, lambda: seen(at), 'the key')
+        for _ in range(3):
+            if _inspect(ctx, op)['shapes'] == whole:
+                break
+            _undone(ctx)
+        ctx.expect(_inspect(ctx, op)['shapes'] == whole, 'Undo gives the marks back')
+    at = start()
+    with ctx.held_keys(key):
+        gesture(at)
+    seen(at)
+
+
+@recipe('editor.mouse-square', 'editor.key-pan-space', 'editor.mouse-zoom', 'editor.mouse-draw', needs=IMAGE, timeout=400, red=_in_turn)
 def held_modifiers(ctx):
+    """Ctrl and the wheel zoom at the pointer, Space and a drag pan, Shift and a drag draw a square, Ctrl and a drag draw over a mark."""
     with _session(ctx) as op:
-        for kind in ('redact','blur','rectangle','highlight'):
-            _tool(ctx, op, kind)
-            with ctx.held_keys('Shift'):
-                ctx.drag(_point(ctx, op, 80, 40), _point(ctx, op, 200, 100))
-            state = _inspect(ctx, op)
-            ctx.expect(len(state['shapes']) == 1 and state['shapes'][0]['kind']==kind and
-                       abs(state['shapes'][0]['rect'][2]-state['shapes'][0]['rect'][3]) <= 1,
-                       'Shift drag constrains '+kind+' square')
-            _frame(ctx, 'square-'+kind, '26-editor-selected')
-            if kind!='highlight': ctx.keys('Delete')
         _tool(ctx, op, 'rectangle', 'R')
-        # Ctrl must draw through an existing mark rather than select/move it.
-        with ctx.held_keys('Ctrl'):
-            ctx.hover(*_point(ctx, op, 100, 60))
-            _frame(ctx, 'ctrl-cursor', '26-editor-selected')
-            ctx.drag(_point(ctx, op, 100, 60), _point(ctx, op, 180, 90))
-        ctx.expect(len(_inspect(ctx, op)['shapes']) == 2, 'Ctrl drag draws over the existing mark')
-        centre = _point(ctx, op, 320, 160)
-        before = _inspect(ctx, op)['view']['zoomPercent']
-        with ctx.held_keys('Ctrl'):
-            ctx.scroll(*centre, clicks=2)
-        ctx.expect(_inspect(ctx, op)['view']['zoomPercent'] > before, 'Ctrl wheel zooms at pointer')
-        _view(ctx, op, action='zoom', percent=400)
-        before = _inspect(ctx, op)['view']['visibleRect']
-        centre = _point(ctx, op, 320, 160)
-        with ctx.held_keys('Space'):
-            ctx.drag(centre, (centre[0]+60, centre[1]+30))
-        ctx.expect(_inspect(ctx, op)['view']['visibleRect'] != before, 'Space drag pans without drawing')
-        ctx.expect(len(_inspect(ctx, op)['shapes']) == 2, 'held gestures preserve mark count')
-        _frame(ctx, 'after', '26-editor-selected')
+
+        def close_up(at):
+            _view(ctx, op, action='fit')
+            _view(ctx, op, action='zoom', percent=400)
+            return {'point': _point(ctx, op, *at), **_inspect(ctx, op)['view']}
+
+        def zoomed(before):
+            with _claim(ctx, 'editor.mouse-zoom', 'the wheel with Ctrl held zooms in, and what is under the pointer stays there', 'zoomed'):
+                # One turn of the wheel makes it 1.197 times as large. On Mint only one of the two arrives
+                # when nothing was wheeled before; in the failure run, which wheels without Ctrl first, both do.
+                try:
+                    ctx.wait(lambda: _inspect(ctx, op)['view']['zoomPercent'] > before['zoomPercent'] * 1.15, 'the wheel with Ctrl held zooms in', timeout=5)
+                    ctx.shell('sleep .3')
+                finally:
+                    _frame(ctx, 'zoomed')
+                percent, now = _inspect(ctx, op)['view']['zoomPercent'], _point(ctx, op, 260, 130)
+                ctx.note('%s%% became %s%%; the pixel under the pointer went from %s to %s' % (before['zoomPercent'], percent, before['point'], now))
+                # The editor tells its view in whole pixels of the picture.
+                ctx.expect(all(abs(a - b) <= 2.5 * percent / 100 for a, b in zip(now, before['point'])), 'what is under the pointer stays there')
+                _view_on_screen(ctx, op, 'the screen shows the picture at that zoom', breaks=False)
+        _held(ctx, op, 'Ctrl', lambda: close_up((260, 130)), lambda before: ctx.scroll(*before['point'], clicks=2), zoomed)
+
+        def panned(before):
+            with _claim(ctx, 'editor.key-pan-space', 'a drag with Space held moves the picture with the pointer and draws nothing', 'panned'):
+                _frame(ctx, 'panned')
+                state = _inspect(ctx, op)
+                moved = [b - a for a, b in zip(before['visibleRect'][:2], state['view']['visibleRect'][:2])]
+                ctx.note('the visible part of the picture moved by %s' % moved)
+                ctx.expect(abs(moved[0] + 15) <= 1.5 and abs(moved[1] + 10) <= 1.5, 'the picture moved with the pointer')
+                ctx.expect(not state['shapes'], 'nothing was drawn')
+                _view_on_screen(ctx, op, 'the screen shows the picture where the drag left it', breaks=False)
+        _held(ctx, op, 'Space', lambda: close_up((320, 160)),
+              lambda before: ctx.drag(before['point'], (before['point'][0] + 60, before['point'][1] + 40)), panned)
+
+        _view(ctx, op, action='fit')
+        for kind in ('redact', 'blur', 'rectangle', 'highlight'):
+            _tool(ctx, op, kind)
+
+            def square(_):
+                label = 'square-' + kind
+                with _claim(ctx, 'editor.mouse-square', 'a drag of 120 by 60 with Shift held makes a square where it began: ' + kind, label):
+                    _frame(ctx, label)
+                    shapes = _inspect(ctx, op)['shapes']
+                    ctx.note('%s: %s' % (kind, [s['rect'] for s in shapes]))
+                    ctx.expect(len(shapes) == 1 and shapes[0]['kind'] == kind, 'one mark is drawn')
+                    x, y, w, h = shapes[0]['rect']
+                    ctx.expect(abs(w - h) <= 1 and abs(w - 120) <= 3 and abs(x - 290) <= 2 and abs(y - 130) <= 2, 'the mark is a square where the drag began')
+                    _marks_in_picture(ctx, op, 'the square ' + kind)
+            # Across the middle of the picture: a blur of one flat colour changes nothing.
+            _held(ctx, op, 'Shift', lambda: None, lambda _: ctx.drag(_point(ctx, op, 290, 130), _point(ctx, op, 410, 190)), square)
+            if kind != 'highlight':
+                ctx.keys('Delete')
+                ctx.expect(not _inspect(ctx, op)['shapes'], 'the square is gone again')
+        first = _inspect(ctx, op)['shapes'][0]
+        _tool(ctx, op, 'rectangle', 'R')
+
+        def over(_):
+            with _claim(ctx, 'editor.mouse-draw', 'a drag with Ctrl held that begins on a mark draws another one and leaves the first', 'drawn-over'):
+                _frame(ctx, 'drawn-over')
+                shapes = _inspect(ctx, op)['shapes']
+                ctx.expect(len(shapes) == 2 and shapes[0] == first, 'there is a second mark, and the first is as it was')
+                x, y, w, h = shapes[1]['rect']
+                ctx.expect(shapes[1]['kind'] == 'rectangle' and all(abs(a - b) <= 2 for a, b in zip((x, y, w, h), (320, 160, 80, 40))), 'the second mark is what the drag drew')
+                _marks_in_picture(ctx, op, 'two marks, one over the other')
+        _held(ctx, op, 'Ctrl', lambda: None, lambda _: ctx.drag(_point(ctx, op, 320, 160), _point(ctx, op, 400, 200)), over)
+        _frame(ctx, 'after')
+    _tell(ctx)
 
 
-@recipe('editor.key-ctrl-cursor', needs=IMAGE)
+# The pointer isn't in any picture of the guest's screen. X11 tells every program what it looks like now.
+POINTER = """python3 - <<'PUTGD_POINTER'
+import ctypes, json
+class Image(ctypes.Structure):
+    _fields_ = [('x', ctypes.c_short), ('y', ctypes.c_short), *((n, ctypes.c_ushort) for n in ('width', 'height', 'xhot', 'yhot')),
+                ('serial', ctypes.c_ulong), ('pixels', ctypes.POINTER(ctypes.c_ulong)), ('atom', ctypes.c_ulong), ('name', ctypes.c_char_p)]
+x11, fixes = ctypes.CDLL('libX11.so.6'), ctypes.CDLL('libXfixes.so.3')
+x11.XOpenDisplay.restype, x11.XOpenDisplay.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+display = x11.XOpenDisplay(None)
+a, b = ctypes.c_int(), ctypes.c_int()
+fixes.XFixesQueryExtension.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int)]
+fixes.XFixesQueryVersion.argtypes = fixes.XFixesQueryExtension.argtypes
+assert display and fixes.XFixesQueryExtension(display, a, b)
+a.value = 4
+fixes.XFixesQueryVersion(display, a, b)
+fixes.XFixesGetCursorImage.restype, fixes.XFixesGetCursorImage.argtypes = ctypes.POINTER(Image), [ctypes.c_void_p]
+seen = fixes.XFixesGetCursorImage(display).contents
+print(json.dumps({'size': [seen.width, seen.height], 'argb': [seen.pixels[i] & 0xffffffff for i in range(seen.width * seen.height)]}))
+PUTGD_POINTER
+"""
+
+
+def _pointer(ctx, name):
+    """What the pointer looks like on the screen now, kept four times as large as compared/NAME."""
+    from tools.lab.surface_driver.catalog import image_modules
+    ctx.shell('sleep .5')
+    read = ctx.shell(POINTER)
+    if read['returncode']:
+        ctx.blocked('this desktop does not say what the pointer looks like')
+    seen = json.loads(read['stdout'])
+    Image = image_modules()[0]
+    shape = Image.new('RGBA', seen['size'])
+    shape.putdata([(v >> 16 & 255, v >> 8 & 255, v & 255, v >> 24) for v in seen['argb']])
+    ground = Image.new('RGB', shape.size, (128, 128, 128))
+    ground.paste(shape, (0, 0), shape)
+    _kept(ctx, name, ground.resize((shape.width * 4, shape.height * 4), Image.NEAREST))
+    return seen
+
+
+@recipe('editor.key-ctrl-cursor', needs=IMAGE, red=_in_turn)
 def ctrl_cursor(ctx):
+    """Over a mark the pointer says that a drag moves it. With Ctrl held it is the one that draws, as beside the mark."""
+    if ctx.profile.get('session') != 'x11':
+        ctx.blocked('only X11 tells a program what the pointer looks like, and the pictures of the guest leave it out', issue=CORE_ISSUE)
     with _session(ctx) as op:
-        _draw(ctx, op, 'rectangle')
-        ctx.hover(*_point(ctx, op, 470,80))
-        _frame(ctx, 'move-cursor', '26-editor-selected')
+        _draw(ctx, op)
+        on_the_mark = _point(ctx, op, 470, 80)
+        ctx.hover(*_point(ctx, op, 100, 240))
+        draws = _pointer(ctx, 'pointer-beside-the-mark.png')
+        ctx.hover(*on_the_mark)
+        moves = _pointer(ctx, 'pointer-on-the-mark.png')
+        ctx.expect(moves != draws, 'on the mark the pointer looks different than beside it')
+
+        def drawing():
+            with _claim(ctx, 'editor.key-ctrl-cursor', 'with Ctrl held on the mark the pointer looks as it does beside it', 'compared/pointer-with-ctrl.png'):
+                ctx.expect(_pointer(ctx, 'pointer-with-ctrl.png') == draws, 'with Ctrl held on the mark the pointer looks as it does beside it')
+        ctx.break_here()
+        if _turning(ctx):
+            _without(ctx, drawing, 'Ctrl')
         with ctx.held_keys('Ctrl'):
-            ctx.hover(*_point(ctx, op, 470,80))
-            _frame(ctx, 'draw-over-cursor', '26-editor-selected')
-        ctx.blocked('Ctrl hover delivered, but QMP screendumps omit the cursor glyph; a core cursor-shape witness is still required', issue=CORE_ISSUE)
+            drawing()
+        ctx.expect(_pointer(ctx, 'pointer-after-ctrl.png') == moves, 'without Ctrl it is the other one again')
+        _frame(ctx, 'after')
+    _tell(ctx)

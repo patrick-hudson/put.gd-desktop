@@ -14,7 +14,8 @@
 namespace putgd::host {
 using Opened=std::function<void(const QJsonObject&)>;
 // An http(s) link in the default browser. Anything else is refused.
-void openLink(const QUrl& link,Opened done={});
+// activationToken: the desktop's permission, from the click that asked for this, to bring the browser forward (#3109).
+void openLink(const QUrl& link,Opened done={},const QString& activationToken={});
 // A local file selected in its folder: ShowItems, then the portal's
 // OpenDirectory, then `gio open` on the folder.
 void showInFolder(const QString& path,Opened done={});

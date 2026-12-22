@@ -24,6 +24,19 @@ def say(**row):
     print(json.dumps(row), flush=True)
 
 
+def stays_behind():
+    """GNOME and Budgie on Wayland let no program raise its own open window, only one that is new on the screen."""
+    desktop = os.environ.get('XDG_CURRENT_DESKTOP', '')
+    return ('GNOME' in desktop or 'Budgie' in desktop) and 'Wayland' in type(Gdk.Display.get_default()).__name__
+
+
+def bring_up(window):
+    if stays_behind():
+        window.hide()
+        window.show()
+    window.present()
+
+
 class Page:
     """White, one image pixel to one screen pixel.
 
@@ -51,7 +64,7 @@ class Page:
             self.pixbuf = GdkPixbuf.Pixbuf.new_from_file(command['image']) if command.get('image') else None
             self.area.queue_draw()
         elif command['do'] == 'raise':
-            self.window.present()
+            bring_up(self.window)
 
     def draw(self, area, cr):
         box, scale = self.monitor.get_geometry(), area.get_scale_factor()
@@ -89,10 +102,16 @@ class Paste:
         self.window = Gtk.Window(title=PASTE_TITLE)
         self.window.set_default_size(560, 220)
         self.window.set_position(Gtk.WindowPosition.CENTER)
+        if stays_behind():
+            self.window.set_decorated(False)    # shown a second time, a window with a shadow reports the wrong size
         self.view = Gtk.TextView()
         self.view.connect('paste-clipboard', self.pasted)
         self.view.connect('key-press-event', self.key)
-        self.window.add(self.view)
+        # Budgie says where no window is: the driver finds this one by its pixels, and an empty page has none.
+        both = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        both.pack_start(Gtk.Label(label='Paste into the page below this line'), False, False, 6)
+        both.pack_start(self.view, True, True, 0)
+        self.window.add(both)
         self.window.connect('focus-in-event', lambda *_: say(state='focused'))
         self.window.show_all()
         self.view.grab_focus()
@@ -103,7 +122,7 @@ class Paste:
             self.view.get_buffer().set_text('')
             say(state='cleared')
         elif command['do'] == 'raise':
-            self.window.present()
+            bring_up(self.window)
 
     def key(self, _view, event):
         paste = event.state & Gdk.ModifierType.CONTROL_MASK and Gdk.keyval_to_lower(event.keyval) == Gdk.KEY_v

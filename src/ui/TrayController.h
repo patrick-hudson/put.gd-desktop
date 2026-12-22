@@ -130,7 +130,7 @@ public:
  // unless savedHere: diagnostics.bundle wrote that path in this resident (#223).
  static Error revealPackage(const QString& path,bool savedHere=false);
  // An http(s) link in the default browser by host::openLink, logged as target (#326).
- static void openLink(const QUrl& link,const QString& target,std::function<void(const QJsonObject&)> done={});
+ static void openLink(const QUrl& link,const QString& target,std::function<void(const QJsonObject&)> done={},const QString& activationToken={});
 
 signals:
  void availabilityResolved();
@@ -140,7 +140,7 @@ private:
  bool albumRefused();
  void invokeAction(const QString&, bool fromShortcut = false, const QJsonObject& options = {});
 #ifdef Q_OS_LINUX
- void openNotificationLink(const QUrl&);
+ void openNotificationLink(const QUrl&,const QString& activationToken);
  // The graphical resident's toast, sent without waiting for the server (#597).
  void showTrayMessage(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions);
  void askCapabilities(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions, bool transient);

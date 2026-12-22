@@ -2,6 +2,7 @@
 #include "core/Log.h"
 #include "Theme.h"
 #include <QSettings>
+#include "ClosingFade.h"
 #include "Dialog.h"
 #include "FileDialog.h"
 #include "SettingsWindow.h"
@@ -24,9 +25,20 @@
 #include "putgd/strings/core.h"
 #include "putgd/strings/ui.h"
 namespace putgd {
+namespace {
+// Starts the clock when a menu or list of the interface closes, whenever it was created (#3076).
+struct PopupWatch final:QObject {
+ explicit PopupWatch(QElapsedTimer& closed):closed(closed){qApp->installEventFilter(this);}
+ bool eventFilter(QObject* object,QEvent* event)override{
+  if(event->type()==QEvent::Hide&&object->isWidgetType()&&static_cast<QWidget*>(object)->windowType()==Qt::Popup)closed.start();
+  return false;
+ }
+ QElapsedTimer& closed;
+};
+}
 UiApplicationController::UiApplicationController(UiSession& session,UiControl& control,QJsonObject state,QObject* parent)
- :QObject(parent),session_(session),control_(control),saved_(std::move(state)) {
- captureDelay_.setSingleShot(true);captureDelay_.setInterval(200);connect(&captureDelay_,&QTimer::timeout,this,&UiApplicationController::invokeAction);
+ :QObject(parent),session_(session),control_(control),saved_(std::move(state)),popupWatch_(std::make_unique<PopupWatch>(menuClosed_)) {
+ captureDelay_.setSingleShot(true);captureDelay_.setTimerType(Qt::PreciseTimer);connect(&captureDelay_,&QTimer::timeout,this,&UiApplicationController::invokeAction);
  actionDelay_.setSingleShot(true);actionDelay_.setInterval(40);connect(&actionDelay_,&QTimer::timeout,this,&UiApplicationController::prepareAction);
  quitDelay_.setSingleShot(true);quitDelay_.setInterval(40);connect(&quitDelay_,&QTimer::timeout,this,&UiApplicationController::requestQuit);
  recordingDeadline_.setSingleShot(true);recordingDeadline_.setInterval(12000);
@@ -495,7 +507,13 @@ void UiApplicationController::prepareAction(){
   window->hide();
  }
  // Let the compositor unmap our windows and restore the external focus.
- captureDelay_.start();
+ captureDelay_.start(closingMs());
+}
+int UiApplicationController::closingMs()const{
+ const auto desktop=closingfade::readInputs();
+ int wait=qMax(200,closingfade::windowFade(desktop).ms);
+ if(menuClosed_.isValid())wait=qMax(wait,closingfade::remainingMs(closingfade::fade(desktop),menuClosed_.elapsed()));
+ return wait;
 }
 void UiApplicationController::invokeAction(){
  if(exiting_||quitting_||closing_||pendingAction_.isEmpty()||actionDispatching_)return;

@@ -1285,13 +1285,13 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
   }
  }, effective);
 }
-void TrayController::openLink(const QUrl& link,const QString& target,std::function<void(const QJsonObject&)> done) {
- host::openLink(link,[target,done=std::move(done)](const QJsonObject& result){logOpened(target,result);if(done)done(result);});
+void TrayController::openLink(const QUrl& link,const QString& target,std::function<void(const QJsonObject&)> done,const QString& activationToken) {
+ host::openLink(link,[target,done=std::move(done)](const QJsonObject& result){logOpened(target,result);if(done)done(result);},activationToken);
 }
 #ifdef Q_OS_LINUX
-void TrayController::openNotificationLink(const QUrl& link) {
+void TrayController::openNotificationLink(const QUrl& link,const QString& activationToken) {
  if(!link.isValid()||(link.scheme()!="https"&&link.scheme()!="http"))return;
- openLink(link,"notification-link");
+ openLink(link,"notification-link",{},activationToken);
 }
 #endif
 int TrayController::closeOwnNotifications(std::function<void()> gone) {

@@ -3,6 +3,7 @@
 
 Fast host tests: no app, desktop, credentials, network or VM required.
 """
+import fnmatch
 from pathlib import Path
 import sys
 import tempfile
@@ -126,6 +127,38 @@ class RawAccessibility(unittest.TestCase):
         self.assertFalse([c for c in self.bus.calls if c[2] == 'org.a11y.atspi.Cache'])
         with self.assertRaisesRegex(RuntimeError, 'private session'):
             probe.live_controls({'pid': 40, 'query': {'name': '*', 'role': '*'}})
+
+    @REQUIRES_DBUS
+    def test_a_row_that_every_section_has_is_found_under_its_heading(self):
+        # Qt 6.4 names a drop-down list by its choice, and "Destination" stands in the defaults and in each exception.
+        def put(path, role, name, y):
+            self.bus.nodes[(':1.5', path)] = dict(role=role, name=name, extents=(200 if role == 'combo box' else 20, y, 90, 20))
+            self.bus.nodes[(':1.5', '/w')]['children'].append((':1.5', path))
+        # The bus lists the lower section first.
+        for path, heading, y, choice in (('/2', 'Capture desktop', 300, 'The second one'), ('/1', 'Capture output', 100, 'No destination')):
+            put(path + 'h', 'label', heading, y)
+            put(path + 'l', 'label', 'Destination', y + 40)
+            put(path + 'c', 'combo box', choice, y + 40)
+        ask = lambda **query: [r['name'] for r in probe.live_controls({'pid': 7, 'query': {'name': '*', 'role': 'combo box', 'label': 'Destination', **query}})]
+        self.assertEqual(ask(under='Capture output'), ['No destination'])
+        self.assertEqual(ask(under='Capture desktop'), ['The second one'])
+        self.assertEqual(ask(under='Capture window'), [])
+        with self.assertRaisesRegex(RuntimeError, 'ambiguous Settings row label'):
+            ask()
+        put('/3h', 'label', 'Capture output', 500)
+        with self.assertRaisesRegex(RuntimeError, 'ambiguous Settings section heading'):
+            ask(under='Capture output')
+
+    def test_mint_tells_a_keycap_from_its_clear_button_in_every_state(self):
+        # Neither has an id there. While a keycap records it is called "Recording ...".
+        known = load_profile('mint-cinnamon-x11')['settings']['live_controls']
+        names = {'Region': 'Capture region', 'Window': 'Capture window', 'Desktop': 'Capture desktop', 'Edit': 'Capture region & edit',
+                 'Record': 'Record screen', 'Clipboard': 'Upload clipboard'}
+        shown = [text % name for name in names.values() for text in ('%s hotkey: Not set', 'Recording %s hotkey', 'Clear %s hotkey')]
+        for action, name in names.items():
+            found = lambda control: [s for s in shown if fnmatch.fnmatchcase(s, known[control + action + 'Shortcut']['name'])]
+            self.assertEqual(found('record'), [name + ' hotkey: Not set', 'Recording ' + name + ' hotkey'])
+            self.assertEqual(found('clear'), ['Clear ' + name + ' hotkey'])
 
     @REQUIRES_DBUS
     def test_matching_shell_observation_failure_still_refuses(self):
