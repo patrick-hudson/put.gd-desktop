@@ -473,7 +473,7 @@ def rearranging_page(ctx):
 def no_notices(ctx):
     s = ctx.fixture("scroll")
     # An ordinary window: many desktops hold notifications back over a full-screen one.
-    s.open("any", window=True, left=60, top=10, width=1800, height=840)
+    s.open("any", window=True, left=90, top=10, width=1750, height=840)
     plain = s.on_screen()
     s.begin("putgd", max_height=2000)
     s.by_itself()
