@@ -46,7 +46,11 @@ def unlock(ctx, scope):
     """Unlock it with the guest login's password, as a login with a password does."""
     if ctx.placement != 'guest':
         ctx.blocked("only a disposable guest's own keyring is unlocked")
-    ctx.shell("printf %s putgd-lab | gnome-keyring-daemon --unlock --control-directory=\"$XDG_RUNTIME_DIR/keyring\" >/dev/null 2>&1")
+    scope.python(SECRETS + '''_, session = ask(root, 'org.freedesktop.Secret.Service', 'OpenSession', GLib.Variant('(sv)', ('plain', GLib.Variant('s', ''))), '(vo)')
+name = ask(root, 'org.freedesktop.Secret.Service', 'ReadAlias', GLib.Variant('(s)', ('default',)), '(o)')[0]
+ask(root, 'org.gnome.keyring.InternalUnsupportedGuiltRiddenInterface', 'UnlockWithMasterPassword',
+    GLib.Variant('(o(oayays))', (name, (session, b'', b'putgd-lab', 'text/plain'))), '()')
+''')
     ctx.wait(lambda: not locked(ctx, scope), "the desktop's keyring is unlocked")
 
 
@@ -73,8 +77,8 @@ def locked_keyring(ctx):
     try:
         lock(ctx, scope)
         profile = {'id': 'surface-proton', 'label': 'Proton Drive', 'provider': 'proton-drive',
-                   'settings': {'accountRootUid': '', 'folderUid': '', 'shareByDefault': False, 'linkExpirationDays': 0,
-                                'sharePasswordReference': None, 'requestTimeoutMs': 30000},
+                   'settings': {'accountRootUid': 'A' * 22 + '~' + 'B' * 22, 'folderUid': 'A' * 22 + '~' + 'C' * 22, 'shareByDefault': False,
+                                'linkExpirationDays': 0, 'sharePasswordReference': None, 'requestTimeoutMs': 30000},
                    'credentials': {'mode': 'keychain', 'reference': 'surface-nobody-' + uuid.uuid4().hex}}
         scope.patch({'profiles': [profile], 'actions': {'desktop': {'destination': 'upload', 'profileId': profile['id'], 'shortcut': KEY}}})
         ctx.wait(lambda: ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings'].get('desktop', {}).get('bound'), 'the desktop bound the hotkey')
