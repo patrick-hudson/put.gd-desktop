@@ -97,6 +97,8 @@ def _ready(ctx, inspect, backend, mode):
             # GTK can expose the title label before its window enters AT-SPI.
             # Readiness requires the unique input target, not any named child.
             top = [node for node in nodes if node.get('role') in ('dialog', 'file chooser', 'frame')]
+            # KDE's folder chooser is listed twice: the window, and Qt's own empty one that is never on screen.
+            top = [node for node in top if node.get('rect')] or top
             return top if len(top) == 1 else None
         top = ctx.wait(drawn, 'desktop chooser top-level is accessible and drawn')
         # Desktop-owned portal windows are outside the private app family.
@@ -172,7 +174,10 @@ def _input(ctx, backend, path, mode, inspect):
         ctx.click('class:QLineEdit', window='putgdFileDialog')
         ctx.keys('Ctrl+A')
     else:
-        ctx.keys(*settings['location_keys'])
+        # KDE's chooser opens with the cursor in its Name field, which takes a whole path. Its location
+        # bar only goes to the file's folder on Return.
+        if mode not in settings.get('name_field_modes', ()):
+            ctx.keys(*settings['location_keys'])
         # SaveFile selects only the old basename; replace the extension too.
         ctx.keys('Ctrl+A')
         if mode == 'save' and settings.get('save_name_button'):

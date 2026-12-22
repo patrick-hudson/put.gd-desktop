@@ -6,7 +6,7 @@ import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab import lab
-from tools.lab.map_suite import guest, login
+from tools.lab.map_suite import feeds, guest, login, results
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED
 
 TAG = 'v26.1221.9027'
@@ -62,7 +62,7 @@ def test_a_red_run_fails_only_after_the_thing_was_broken(tmp_path):
         assert attempt(tmp_path / str(number), run, spoil, broken=True)['result'] == COULDNT_RUN
 
 
-@pytest.mark.parametrize('error', [CouldntRun('no network'), lab.LabError('ssh failed'), OSError('gone')])
+@pytest.mark.parametrize('error', [CouldntRun('no network'), lab.LabError('ssh failed'), OSError('gone'), KeyError('Exec')])
 def test_trouble_in_the_lab_is_never_a_failure_of_the_app(tmp_path, error):
     def run(g):
         raise error
@@ -107,3 +107,19 @@ def test_a_key_typed_on_the_nixos_console_arrives_as_it_is(monkeypatch, tmp_path
     lines = ''.join(typed).split('\n')
     assert lines[0] == 'lab'
     assert lines[2] == "printf '\\nssh-ed25519 AAAAC3Nz+a/B\\n' | sudo tee -a /etc/ssh/authorized_keys.d/lab; exit"
+
+
+def test_a_result_of_the_update_servers_names_no_desktop(tmp_path):
+    (tmp_path / 'run.json').write_text(json.dumps(dict(tag=TAG, commit='0dddb5d091ae', mode='guest', red=False)))
+    (tmp_path / 'results.json').write_text(json.dumps({'results': [dict(
+        recipe='update.feeds-agree', checks=['update.feeds-agree'], interactions=[], result=PASSED, reason='All agree.', at='2026-12-22T00:00:00Z')]}))
+    row, = results.rows(tmp_path)
+    assert row['key'] == 'update.feeds-agree' and not {'desktop', 'package', 'interactions'} & set(row)
+
+
+def test_the_update_servers_check_leaves_no_folder_without_its_release(tmp_path, monkeypatch):
+    def unreachable(*_):
+        raise CouldntRun('GitHub does not answer')
+    monkeypatch.setattr(feeds, 'published', unreachable)
+    monkeypatch.setattr(feeds, 'BASE', tmp_path)
+    assert feeds.main([TAG]) == 75 and not list(tmp_path.iterdir())

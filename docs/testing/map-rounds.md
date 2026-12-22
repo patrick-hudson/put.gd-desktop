@@ -70,6 +70,8 @@ python3 tools/lab/map_suite/round.py publish --really    # one record for everyt
   run `round.py publishing-on`.
 - A result that names a check or control the map doesn't have is left out. The command and the round's
   summary say how many were.
+- The map is drawn with the newest published nightly's code. A result that this nightly would refuse waits on
+  the publishing machine, the command says how many do, and it goes out once a newer nightly accepts it.
 - After a network error the batch is kept, and the next `publish` sends it.
 - `run --publish` does the same after a round.
 

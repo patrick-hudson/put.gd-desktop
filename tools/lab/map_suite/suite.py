@@ -869,6 +869,7 @@ def main(argv=None):
         return 0
 
     def terminated(*_):
+        signal.signal(signal.SIGTERM, lambda *_: None)   # systemd sends it twice; the desktop lock is still to be given back
         raise KeyboardInterrupt   # unlike CouldntRun it is no result: the recipe runs again on --resume
     signal.signal(signal.SIGTERM, terminated)
     guard.machine()
