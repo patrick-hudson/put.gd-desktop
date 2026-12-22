@@ -124,7 +124,7 @@ def from_the_top(ctx):
     s.expect_rows()
 
 
-@recipe("scrollbar.auto-scroll", "scrollbar.mouse-pauses", needs=("scroll",), checks=("scroll.auto-midway",), red=drop_rows, timeout=300)
+@recipe("scrollbar.mouse-pauses", needs=("scroll",), checks=("scroll.auto-midway",), red=drop_rows, timeout=300)
 def handoff(ctx):
     s = ctx.fixture("scroll")
     s.open(rows=160)
@@ -136,12 +136,8 @@ def handoff(ctx):
     s.says(STATES["resuming"])
     time.sleep(1.5)
     s.expect(s.state()["y"] == y and not s.injected(), "Auto-scroll waits while the mouse still moves", f"the page went from {y} to {s.state()['y']} px")
-    # put.gd takes the pointer to turn the wheel, so this is the only time a hand can click the button again.
-    s.press("autoScroll")
-    s.until(lambda v: v.get("activity") == "following", 5, "Auto-scroll clicked again hands the page back")
     s.halt()   # the hand lets go of the mouse
-    stands(s, "after Auto-scroll was turned off")
-    s.press("autoScroll")
+    s.until(lambda v: v.get("activity") == "autoScrolling", 10, "Auto-scroll on the bar takes over")
     s.moves_past(s.state()["y"] + 500)
     s.hand(["nudge", 90, 40])
     s.until(lambda v: v.get("activity") == "paused", 5, "moving the mouse pauses auto-scroll")
@@ -154,6 +150,21 @@ def handoff(ctx):
     s.by_itself()
     s.expect_end(state="done", endReason="end_of_content", scrolledBy="both")
     s.expect_rows()
+
+
+@recipe("scrollbar.auto-scroll", needs=("scroll",), red=freeze, timeout=240)
+def button_on_and_off(ctx):
+    s = ctx.fixture("scroll")
+    s.open(rows=160)
+    s.begin("user")
+    ctx.break_here()
+    s.press("autoScroll")
+    s.moves_past(700)
+    s.picture("Auto-scroll is on, and its button shows the pause sign")
+    s.press("autoScroll")
+    s.picture("just after the click on the pause sign")
+    stands(s, "after its button was clicked again")
+    s.picture("Auto-scroll is off")
 
 
 def resuming(s):
