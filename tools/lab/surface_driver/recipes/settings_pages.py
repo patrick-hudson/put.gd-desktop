@@ -287,7 +287,7 @@ def history_kept_30_days(ctx):
     ctx.note('logged: ' + json.dumps(logged))
     ctx.fixture('resident-lifecycle').restart()
     ctx.expect(get(ctx)['document']['retention']['historyRetentionDays'] == 30, '30 days is still set after put.gd starts again')
-    ctx.expect(not logged, 'no error is logged for a choice from the list')
+    ctx.expect(not logged, 'no error is logged for a choice from the list', issue=2855)
 
 
 def _says(ctx, control):
