@@ -1,111 +1,10 @@
-"""Installing, upgrading and removing the DEB and RPM the way a user does, on a clean desktop."""
-import re
+"""Installing, upgrading and removing put.gd the way a user does, on a clean desktop."""
 import shlex
-import subprocess
 import time
 
-from tools.lab import lab
-from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.guest import Failed, guest_check
-
-NATIVE = ('deb', 'rpm')
-NETWORK = re.compile(r'Could not resolve|Failed to fetch|Temporary failure|Cannot download|Curl error|Connection (?:failed|timed)|'
-                     r'Could not get lock|Unable to locate a mirror', re.I)
-REPOSITORY = {'deb': '/etc/apt/sources.list.d/putgd.sources', 'rpm': '/etc/yum.repos.d/putgd.repo'}
-
-
-# --- package managers
-
-def manager(g, script, what, timeout=600):
-    """Run apt or dnf. A refusal is the package's fault, a missing network is not."""
-    code, output = g.ssh('export DEBIAN_FRONTEND=noninteractive\n' + script, timeout, check=False)
-    if code and NETWORK.search(output):
-        raise CouldntRun('the package servers could not be reached')
-    if code:
-        reason = [line for line in output.splitlines() if re.match(r'(E|Error|Problem|dpkg: error)\b', line.strip())]
-        raise Failed('%s was refused: %s' % (what, (reason or ['exit status %d' % code])[0].strip()))
-    return output
-
-
-def install_file(g, tag=None):
-    """Install a release's own file, as the README says."""
-    package = g.artifact(tag)
-    g.put(package, package.name)
-    file = '"$HOME/map-check/%s"' % package.name
-    command = 'apt-get install -y' if g.package == 'deb' else 'dnf --color=never install -y'
-    output = manager(g, 'sudo -n %s %s' % (command, file), 'installing the package')
-    return package, output
-
-
-def installed(g):
-    """The version the package manager has, or None."""
-    query = "dpkg-query -W -f '${db:Status-Status} ${Version}' putgd" if g.package == 'deb' else \
-            "rpm -q --qf 'installed %{VERSION}' putgd"
-    code, output = g.ssh(query, check=False)
-    status, _, version = output.strip().partition(' ')
-    return version if not code and status == 'installed' else None
-
-
-def packaged(tag):
-    """v26.1221.9025-nightly is 26.1221.9025~nightly to apt and dnf."""
-    return tag[1:].replace('-', '~')
-
-
-def refresh(g):
-    """Read the repositories again; the version put.gd's own one offers."""
-    if g.package == 'deb':
-        output = manager(g, 'sudo -n apt-get update', 'reading the package repositories', 180)
-        if refused := re.search(r'^(?:W|E|Err).*pkg\.put\.gd.*$', output, re.M):
-            raise Failed("put.gd's repository was refused: " + refused[0])
-        offered = g.ssh("apt-cache policy putgd | sed -n 's/^ *Candidate: //p'").strip()
-    else:
-        output = manager(g, "sudo -n dnf --color=never --refresh repoquery --latest-limit=1 --qf '%{version}\\n' --repo='putgd-*' putgd",
-                         'reading the package repositories', 180)
-        offered = (output.strip().splitlines() or [''])[-1]
-    return offered
-
-
-def binaries(g, package):
-    """The installed programs are byte for byte the ones in the published package."""
-    try:
-        return lab.verify_installed_binaries(g.run, package)
-    except lab.LabError as error:
-        if 'differ' in str(error) or 'ssh failed' in str(error):
-            raise Failed('an installed program is not the one in the published package') from error
-        raise
-
-
-def package_files(g):
-    query = 'dpkg -L putgd' if g.package == 'deb' else 'rpm -ql putgd'
-    return g.ssh(query + ' | while IFS= read -r f; do [ -d "$f" ] && [ ! -L "$f" ] || printf "%s\\n" "$f"; done').splitlines()
-
-
-def verify(g):
-    return g.ssh('dpkg --verify putgd' if g.package == 'deb' else 'rpm -V putgd', check=False)[1].strip()
-
-
-def add_repository(g):
-    """Only the repository file and key the package would install, taken out of it without installing it."""
-    package = g.artifact()
-    g.put(package, package.name)
-    extract = 'dpkg-deb -x' if g.package == 'deb' else 'unpack() { rpm2cpio "$1" | (cd "$2" && cpio -idm --quiet); }; unpack'
-    g.ssh('rm -rf -- "$HOME/map-check/unpacked"; mkdir "$HOME/map-check/unpacked"; %s "$HOME/map-check/%s" "$HOME/map-check/unpacked"'
-          % (extract, package.name), 180)
-    home = g.ssh('printf %s "$HOME"')
-    unpacked = home + '/map-check/unpacked'
-    if g.package == 'deb':
-        g.root('install -m 644 %s/usr/share/putgd/repo/putgd-%s.sources %s' % (unpacked, g.channel, REPOSITORY['deb']))
-    else:
-        key = 'etc/pki/rpm-gpg/RPM-GPG-KEY-putgd-' + g.channel
-        g.root('install -m 644 %s/%s /%s; install -m 644 %s/usr/share/putgd/repo/putgd-%s.repo %s'
-               % (unpacked, key, key, unpacked, g.channel, REPOSITORY['rpm']))
-
-
-def with_companion(g):
-    """GNOME reads a new extension only when its shell starts, so its users log in again after installing."""
-    if 'gnome' in g.desktop:
-        g.reboot()
-
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, install_file, installed, manager, package_files,
+                                     packaged, refresh, start, verify, with_companion)
+from tools.lab.map_suite.guest import guest_check
 
 # --- A. identity
 
@@ -128,16 +27,14 @@ def identity(g):
     for wanted in ('/usr/share/applications/putgd.desktop', '/usr/share/applications/putgd-record.desktop',
                    '/usr/share/metainfo/gd.put.Putgd.metainfo.xml', REPOSITORY[g.package]):
         g.expect(wanted in files, 'the package does not install ' + wanted.rpartition('/')[2])
-    started = g.ask('start')
+    started = start(g)
     running = started['processes'][0]
     g.expect(running['program'] == '/usr/bin/putgd' and not running['deleted'], 'another program than the installed one runs')
     g.expect(running['sha256'] == hashes['/usr/bin/putgd'], 'the running program is not the published one')
     g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
-    g.ask('call', method='ui.show', params={'view': 'about'})
-    time.sleep(3)
-    g.frame('about')
+    shown = about(g)
     g.keep('identity', dict(package=package.name, installed=installed(g), programs=hashes, versionJson=build, build=started['build'],
-                            files=len(files)))
+                            about=shown, files=len(files)))
     return 'The installed programs are the published ones, and About and the command line say %s.' % g.version
 
 
@@ -149,10 +46,10 @@ def foreign_signature(g):
     if g.package == 'deb':
         g.root('''other="$HOME/map-check/unpacked/usr/share/putgd/repo/putgd-%s.sources"
 { sed '/^Signed-By/,$d' %s; sed -n '/^Signed-By/,$p' %s/map-check/unpacked/usr/share/putgd/repo/putgd-%s.sources; } > /etc/apt/putgd.tmp
-mv /etc/apt/putgd.tmp %s''' % (other, REPOSITORY['deb'], g.ssh('printf %s "$HOME"'), other, REPOSITORY['deb']))
+mv /etc/apt/putgd.tmp %s''' % (other, REPOSITORY['deb'], g.home, other, REPOSITORY['deb']))
     else:
         g.root('install -m 644 %s/map-check/unpacked/etc/pki/rpm-gpg/RPM-GPG-KEY-putgd-%s /etc/pki/rpm-gpg/RPM-GPG-KEY-putgd-%s'
-               % (g.ssh('printf %s "$HOME"'), other, g.channel))
+               % (g.home, other, g.channel))
 
 
 @guest_check('package.repo-install', packages=NATIVE, timeout=1200, red=foreign_signature)
@@ -172,7 +69,7 @@ def repo_install(g):
     if not g.broken:
         g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == before, 'installing changed the repository file')
     with_companion(g)
-    g.ask('start', arguments=[])
+    start(g, arguments=[])
     time.sleep(4)
     g.frame('first-start')
     used = g.ask('seed', timeout=180)
@@ -202,13 +99,13 @@ def removal(g):
     before = g.ask('left')
     install_file(g)
     with_companion(g)
-    g.ask('start')
+    start(g)
     g.ask('seed', timeout=180)
     g.ask('launch_at_login')
     g.ask('quit')
     files, mine = package_files(g), g.ask('files')
     g.expect(len(mine) >= 4, 'put.gd kept no files to look after')
-    g.ask('start')      # a removal while it runs, as most people do it
+    start(g)      # a removal while it runs, as most people do it
     remove(g)
     g.break_here()
     g.reboot()
@@ -240,6 +137,10 @@ with sqlite3.connect(os.path.expanduser('~/.local/share/putgd/history.sqlite')) 
 RED''')
 
 
+def nightly_only(tag):
+    return None if tag.endswith('-nightly') else 'an old nightly is upgraded to a nightly, and this is a stable build'
+
+
 def same_state(g, before, after):
     g.expect(after['settings'] == before['settings'], 'the settings file changed')
     g.expect(after['total'] == before['total'], 'History had %d entries and now has %d' % (before['total'], after['total']))
@@ -255,7 +156,7 @@ def upgrade_stable(g):
     old = g.earlier('stable')
     install_file(g, old)
     with_companion(g)
-    started = g.ask('start')
+    started = start(g)
     g.expect(started['build']['version'] == old[1:], 'the last stable release did not start')
     before = g.ask('seed', timeout=180)
     g.expect(before['total'] == 2, 'the last stable release kept no History')
@@ -264,7 +165,7 @@ def upgrade_stable(g):
     install_file(g)
     g.break_here()
     g.expect(installed(g) == packaged(g.tag), 'the package manager has %s, not %s' % (installed(g), packaged(g.tag)))
-    started = g.ask('start')
+    started = start(g)
     g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
     g.expect(all(not p['deleted'] for p in started['processes']), 'the old program still runs')
     after = g.ask('state', timeout=120)
@@ -278,6 +179,48 @@ def upgrade_stable(g):
     g.frame('after')
     g.keep('upgrade', dict(old=old, before=before, after=after, database=data))
     return 'Settings, both History entries, their previews and the link are the same after the upgrade from %s.' % old[1:]
+
+
+def upgrade_from_repository(g):
+    """What the README says for an update; the transaction."""
+    offered = refresh(g)
+    if offered != packaged(g.tag):
+        g.blocked('the repository offers %s, not the build under test' % (offered or 'nothing'))
+    return manager(g, 'sudo -n ' + ('apt-get install -y --only-upgrade putgd' if g.package == 'deb' else
+                                    'dnf --color=never upgrade -y --refresh putgd'), 'upgrading from the repository', 900)
+
+
+def repository_upgrade(g, old):
+    """OLD installed and used, then the repository's version over it while put.gd runs, as people have it."""
+    install_file(g, old)
+    g.expect(installed(g) == packaged(old), 'the package manager has %s, not %s' % (installed(g), packaged(old)))
+    with_companion(g)
+    start(g)
+    before = g.ask('seed', timeout=180)
+    g.expect_lab(before['total'] == 2, 'the older put.gd kept no History')
+    repository = g.ssh('sha256sum < ' + REPOSITORY[g.package])
+    transaction = upgrade_from_repository(g)
+    g.break_here()
+    g.expect('conffile' not in transaction.lower(), 'the upgrade asked about a changed configuration file')
+    g.expect(installed(g) == packaged(g.tag), 'the package manager has %s, not %s' % (installed(g), packaged(g.tag)))
+    hashes = binaries(g, g.artifact())
+    g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == repository, 'the upgrade changed the repository file')
+    g.ask('quit')
+    started = start(g)
+    g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
+    g.expect(started['processes'][0]['sha256'] == hashes['/usr/bin/putgd'], 'the running program is not the published one')
+    after = g.ask('state', timeout=120)
+    same_state(g, before, after)
+    g.ask('call', method='ui.show', params={'view': 'history'})
+    time.sleep(3)
+    g.frame('after')
+    g.keep('upgrade', dict(old=old, before=before, after=after, transaction=transaction.splitlines()[-40:]))
+    return 'The repository upgraded %s to %s; settings, History, previews and the link are the same.' % (old[1:], g.version)
+
+
+@guest_check('package.upgrade-old-nightly', packages=NATIVE, timeout=1500, red=lost_row, needs=nightly_only)
+def upgrade_old_nightly(g):
+    return repository_upgrade(g, g.earlier('nightly', oldest=True))
 
 
 # --- Q. launch at login after an uninstall
@@ -305,7 +248,7 @@ def found_when(when):
 def remove_autostart(g):
     install_file(g)
     with_companion(g)
-    g.ask('start')
+    start(g)
     made = g.keep('startup-on', g.ask('launch_at_login'))
     keys, script = made['entryKeys'], made['scriptKeys']
     g.expect(keys.get('X-putgd-Managed') == script.get('X-putgd-Managed') == 'true', 'the start-up files are not marked as managed')
@@ -319,7 +262,7 @@ def remove_autostart(g):
 
     # The same with nobody signed in: the package goes before the desktop starts again.
     install_file(g)
-    g.ask('start')
+    start(g)
     end = time.monotonic() + 20
     while not (back := g.ask('startup'))['entry']:
         g.expect(time.monotonic() < end, 'the first start after installing again did not restore launch at login')
@@ -367,11 +310,11 @@ def package_manager_view(g):
     if not g.broken and offered != packaged(g.tag):
         g.blocked('the repository offers %s, not the build under test' % (offered or 'nothing'))
     g.expect(offered == installed(g), 'the repository offers %s and %s is installed' % (offered, installed(g)))
-    g.ask('start')
+    start(g)
     status = g.ask('call', method='update.check')
     g.expect(status['channel'] == g.channel, 'Settings follows %s' % status['channel'])
-    g.expect((status.get('result') or {}).get('state') == 'current' or status.get('state') == 'current',
-             'Settings does not say that put.gd is up to date')
+    found = status.get('result') or {}
+    g.expect(found.get('tag') == g.tag and found['updateAvailable'] is False, 'Settings does not say that put.gd is up to date')
     g.ask('call', method='ui.show', params={'view': 'updates'})
     time.sleep(3)
     g.frame('updates')

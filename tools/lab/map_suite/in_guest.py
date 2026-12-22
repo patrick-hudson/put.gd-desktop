@@ -16,6 +16,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 import zlib
 
@@ -32,6 +33,12 @@ PROFILE = 'map-suite'
 
 class CannotLook(RuntimeError):
     pass
+
+
+class Refused(CannotLook):
+    def __init__(self, method, error):
+        super().__init__('%s was refused: %s' % (method, error['code']))
+        self.code, self.message = error['code'], error['message']
 
 
 def digest(path):
@@ -59,12 +66,21 @@ def call(method, params=None, timeout=60):
                                            params=params or {})).encode() + b'\n')
         reply = json.loads(connection.makefile('rb').readline())
     if not reply['ok']:
-        raise CannotLook('%s was refused: %s' % (method, reply['error']['code']))
+        raise Refused(method, reply['error'])
     return reply['result']
 
 
-def processes():
-    """Every process of put.gd that this user runs, by its program file."""
+def processes(wait=0, gone=0):
+    """Every process of put.gd that this user runs, by its program file: at once, or up to WAIT s for one, or GONE s for none."""
+    end = time.monotonic() + (wait or gone)
+    while True:
+        found = running_now()
+        if time.monotonic() > end or (found and wait) or (not found and gone):
+            return found
+        time.sleep(.25)
+
+
+def running_now():
     found = []
     for entry in Path('/proc').glob('[0-9]*'):
         try:
@@ -87,12 +103,13 @@ def user_units(*arguments):
     return subprocess.run(['systemctl', '--user', *arguments], capture_output=True, text=True, check=False).stdout
 
 
-def start(program='/usr/bin/putgd', arguments=('--background',)):
+def start(program='/usr/bin/putgd', arguments=('--background',), environment=None):
     """Start put.gd in the desktop session, as a menu entry would, and wait until it answers."""
     if processes():
         raise CannotLook('put.gd is running already')
     subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-app-%d' % time.time(),
-                    '--setenv=PUTGD_VERSION_COUNT=0', program, *arguments], check=True, capture_output=True)
+                    '--setenv=PUTGD_VERSION_COUNT=0', *['--setenv=%s=%s' % pair for pair in (environment or {}).items()], program,
+                    *arguments], check=True, capture_output=True)
     return ready()
 
 
@@ -104,6 +121,67 @@ def ready(seconds=60):
             return False
     wait(answers, 'put.gd answering after its start', seconds)
     return dict(build=call('update.status')['build'], processes=processes())
+
+
+def mounts():
+    """The running AppImages' own mounts of this user."""
+    return sorted(line.split()[4] for line in Path('/proc/self/mountinfo').read_text().splitlines() if '/.mount_' in line)
+
+
+def install_update(**parameters):
+    """Download and install, followed to its end; put.gd's own account of it."""
+    call('update.install', dict(confirm=True, **parameters))
+    return wait(lambda: (s := call('update.status')['install']) and not s['running'] and s, 'the update ending', 900)
+
+
+def refusal(show=False, **parameters):
+    """The code and words put.gd refuses an update with, at once or at its end; None when it installed it."""
+    try:
+        done = install_update(**parameters)
+    except Refused as error:
+        return dict(code=error.code, message=error.message)
+    if done['state'] == 'installed':
+        return None
+    found = dict(code=done['error']['code'], message=done['error']['message'], details=done['error'].get('details'))
+    if show:
+        call('ui.show', dict(view='updates'))
+        found['shown'] = window('put.gd')
+    return found
+
+
+def slow_upload(seconds):
+    """An upload that is still running: the test server keeps it waiting."""
+    s3()
+    (WORK / 's3/control.json').write_text(json.dumps(dict(stallSeconds=seconds)))
+    if seconds:
+        call('upload.files', dict(paths=[str(WORK / 'synthetic.png')], profileId=PROFILE))
+        time.sleep(2)
+    return {}
+
+
+def restart_update():
+    """Restart put.gd after an update: the new program answers and the old one is gone."""
+    old = {p['pid'] for p in processes()}
+    call('update.restart', dict(confirm=True))
+    wait(lambda: (now := {p['pid'] for p in processes()}) and not now & old, 'the old put.gd ending', 40)
+    return ready()
+
+
+def mirror(folder, mode):
+    """The loopback mirror's address, serving FOLDER in MODE."""
+    folder = WORK / folder
+    (folder / 'mode').write_text(mode)
+    if 'active' not in user_units('is-active', 'map-mirror.service').split():
+        (folder / 'port').unlink(missing_ok=True)
+        subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-mirror', 'python3', str(WORK / 'mirror.py'),
+                        str(folder)], check=True, capture_output=True)
+    wait(lambda: (folder / 'port').exists() and (folder / 'port').read_text(), 'the test mirror starting', 15)
+    return 'http://127.0.0.1:' + (folder / 'port').read_text()
+
+
+def requests(folder):
+    path = WORK / folder / 'requests.jsonl'
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
 def quit_app():
@@ -212,8 +290,32 @@ def files_of_user():
 
 
 def link_opens(url):
-    with urllib.request.urlopen(url, timeout=10) as reply:
-        return dict(sha256=hashlib.sha256(reply.read()).hexdigest())
+    try:
+        with urllib.request.urlopen(url, timeout=10) as reply:
+            return dict(status=reply.status, sha256=hashlib.sha256(reply.read()).hexdigest())
+    except urllib.error.HTTPError as error:
+        return dict(status=error.code, sha256=None)
+
+
+def delete(id):
+    """Delete from destination, with the acknowledgement its window asks for."""
+    prepared = call('delete.prepare', dict(ids=[id]))
+    call('delete.confirm', dict(ids=[id], acknowledgement=prepared['acknowledgement']))
+    wait(lambda: all(r['id'] != id or r.get('remoteStatus') == 'deleted' or r['uploadStatus'] == 'deleted'
+                     for r in call('history.list', dict(limit=100))['records']), 'the deletion ending', 40)
+    return {}
+
+
+def programs():
+    """The names of every program this user runs."""
+    found = set()
+    for entry in Path('/proc').glob('[0-9]*'):
+        try:
+            if entry.stat().st_uid == os.getuid():
+                found.add(' '.join(os.path.basename(os.fsdecode(a)) for a in (entry / 'cmdline').read_bytes().split(b'\0')[:2]))
+        except OSError:
+            continue
+    return sorted(found)
 
 
 def startup():
@@ -245,7 +347,118 @@ def left_behind():
     return sorted(line for line in reply.stdout.splitlines() if '/putgd-lab-witness' not in line)
 
 
-COMMANDS = dict(call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
+def our_windows():
+    """title -> the accessible object of every window put.gd shows. Asking for it turns accessibility on, as a screen reader does."""
+    subprocess.run(['busctl', '--user', 'set-property', 'org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Status', 'IsEnabled', 'b', 'true'],
+                   check=False, capture_output=True)
+    try:
+        import gi
+        gi.require_version('Atspi', '2.0')
+        from gi.repository import Atspi
+    except (ImportError, ValueError):
+        raise CannotLook('this guest has nothing to read windows with') from None
+    ours, found = {p['pid'] for p in processes()}, {}
+    desktop = Atspi.get_desktop(0)
+    for number in range(desktop.get_child_count()):
+        application = desktop.get_child_at_index(number)
+        if application is None or application.get_process_id() not in ours:
+            continue
+        for index in range(application.get_child_count()):
+            window = application.get_child_at_index(index)
+            if window is not None and window.get_state_set().contains(Atspi.StateType.SHOWING):
+                found[window.get_name()] = window
+    return found
+
+
+def parts(window):
+    """Everything showing in a window: (object, role, words)."""
+    from gi.repository import Atspi
+    waiting, found = [window], []
+    while waiting and len(found) < 3000:
+        item = waiting.pop(0)
+        if item is None or not item.get_state_set().contains(Atspi.StateType.SHOWING):
+            continue
+        text = item.get_text_iface()
+        words = text.get_text(0, -1) if text is not None else ''
+        found.append((item, item.get_role_name(), words or item.get_name() or ''))
+        waiting += [item.get_child_at_index(i) for i in range(item.get_child_count())]
+    return found
+
+
+def window(title, seconds=20):
+    """The words a window of put.gd shows, top to bottom."""
+    found = wait(lambda: our_windows().get(title), 'the window %r opening' % title, seconds)
+    time.sleep(1)   # its contents are filled after it opens
+    return [words for _, _, words in parts(found) if words.strip()]
+
+
+def buttons(title):
+    found = wait(lambda: our_windows().get(title), 'the window %r opening' % title, 20)
+    time.sleep(1)
+    return [item.get_name() for item, role, _ in parts(found) if role in ('push button', 'button')]
+
+
+def press(title, button):
+    """Press a button by its name, through the same action a screen reader uses."""
+    def look():
+        opened = our_windows().get(title)
+        return opened is not None and next((item for item, role, words in parts(opened) if role in ('push button', 'button')
+                                            and item.get_name() == button), None)
+    item = wait(look, 'the button %r in %r' % (button, title), 20)
+    if not item.get_action_iface().do_action(0):
+        raise CannotLook('the button %r did not take the press' % button)
+    return {}
+
+
+def freeze(name):
+    import signal
+    for process in processes():
+        if os.path.basename(process['program']) == name:
+            os.kill(process['pid'], signal.SIGSTOP)
+            return {}
+    raise CannotLook(name + ' is not running')
+
+
+def tray(label=None):
+    """put.gd's tray menu as its host asks for it; with LABEL, choose that entry the way the host does."""
+    def bus(*arguments):
+        reply = subprocess.run(['busctl', '--user', '--json=short', '--timeout=10', *arguments], capture_output=True, text=True, check=False)
+        return json.loads(reply.stdout)['data'] if reply.returncode == 0 and reply.stdout.strip() else None
+
+    def item():
+        for name in bus('get-property', 'org.kde.StatusNotifierWatcher', '/StatusNotifierWatcher', 'org.kde.StatusNotifierWatcher',
+                        'RegisteredStatusNotifierItems') or []:
+            service, _, path = name.partition('/')
+            service, path = service.rstrip('@'), '/' + path if path else '/StatusNotifierItem'
+            owner = bus('call', 'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetConnectionUnixProcessID', 's', service)
+            if owner and owner[0] in {p['pid'] for p in processes()}:
+                return service, bus('get-property', service, path, 'org.kde.StatusNotifierItem', 'Menu')
+        return None
+    service, menu = wait(item, 'the tray icon showing', 20)
+    entries, waiting = {}, [bus('call', service, menu, 'com.canonical.dbusmenu', 'GetLayout', 'iias', '--', '0', '-1', '0')[1]]
+    while waiting:
+        number, properties, children = waiting.pop(0)
+        value = lambda key, default: properties.get(key, {}).get('data', default)
+        if value('visible', True) and value('label', ''):
+            entries[value('label', '').replace('_', '')] = dict(id=number, enabled=value('enabled', True))
+        waiting += [child['data'] for child in children]
+    if label:
+        if not entries.get(label, {}).get('enabled'):
+            raise CannotLook('the tray menu has no usable %r' % label)
+        bus('call', service, menu, 'com.canonical.dbusmenu', 'Event', 'isvu', str(entries[label]['id']), 'clicked', 's', '', '0')
+    return sorted(entries)
+
+
+def close_window(title):
+    if title in our_windows():
+        press(title, 'Close')
+        wait(lambda: title not in our_windows(), 'the window closing', 10)
+    return {}
+
+
+COMMANDS = dict(delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
+                slow_upload=slow_upload, mirror=mirror, requests=requests,
+                tray=tray, freeze=freeze, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,
                 preference=saved_preference, database=database, capture=lambda: finished(call('action.invoke', dict(action='desktop'))['operationId']))
 
@@ -259,7 +472,7 @@ def main():
     try:
         print(json.dumps(dict(result=COMMANDS[sys.argv[1]](**arguments))))
     except (CannotLook, OSError, KeyError, ValueError, subprocess.SubprocessError, sqlite3.Error) as error:
-        print(json.dumps(dict(error='%s: %s' % (type(error).__name__, error) if type(error) is not CannotLook else str(error))))
+        print(json.dumps(dict(error='%s: %s' % (type(error).__name__, error) if not isinstance(error, CannotLook) else str(error))))
         return 3
 
 

@@ -14,6 +14,7 @@ desktops it does not name (same fields). RUN/run.json and RUN/results.json are w
 import argparse
 import datetime as dt
 import fnmatch
+import functools
 import importlib
 import json
 import os
@@ -105,6 +106,10 @@ class Guest:
             raise CouldntRun('a step in the guest failed: ' + (done.stderr.strip().splitlines() or ['no message'])[-1])
         return done.stdout
 
+    @functools.cached_property
+    def home(self):
+        return self.ssh('printf %s "$HOME"')
+
     def json(self, script, timeout=60):
         """The JSON a command prints."""
         try:
@@ -177,15 +182,15 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         """The published package of TAG (this build when left out) for this desktop, checked against its release."""
         return published(tag or self.tag, self.row['asset'])[0]
 
-    def earlier(self, kind):
-        """The newest published release of KIND ('stable' or 'nightly') before this build."""
+    def earlier(self, kind, oldest=False):
+        """The newest (or oldest) published release of KIND ('stable' or 'nightly') before this build."""
         number = lambda tag: [int(n) for n in re.findall(r'\d+', tag)]
         with urllib.request.urlopen('https://api.github.com/repos/%s/releases?per_page=100' % REPOSITORY, timeout=60) as reply:
             tags = [r['tag_name'] for r in json.load(reply) if not r['draft'] and r['published_at']]
         older = [t for t in tags if re.fullmatch(r'v\d+\.\d+\.\d+(-nightly)?', t) and channel(t) == kind and number(t) < number(self.tag)]
         if not older:
             raise CouldntRun('no earlier %s release is published' % kind)
-        return max(older, key=number)
+        return (min if oldest else max)(older, key=number)
 
     def commit(self, tag=None):
         return published(tag or self.tag, self.row['asset'])[1]
@@ -354,6 +359,8 @@ def attempt(g, check, red):
     g.red, g.broken, started = check.red if red else None, False, time.monotonic()
     g.end = started + check.timeout
     try:
+        if check.needs and (why := check.needs(g.tag)):
+            raise CouldntRun(why)
         g.go_back('clean')
         sentence = check.run(g)
         result, reason = PASSED, sentence
