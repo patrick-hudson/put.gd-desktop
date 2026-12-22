@@ -12,12 +12,16 @@ RESULTS = (PASSED, FAILED, COULDNT_RUN)
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def blob(data):
+    """What git calls a file with these bytes."""
+    return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+
+
 def version(source):
     """The file a check is in and its git blob: `git log --find-object=BLOB` names the commits that have it. A copy
     of the code without git says the same, and changes nobody committed have a blob no commit knows."""
     source = Path(source).resolve()
-    data = source.read_bytes()
-    return '%s@%s' % (source.relative_to(ROOT), hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest())
+    return '%s@%s' % (source.relative_to(ROOT), blob(source.read_bytes()))
 
 
 def recipe_version(name):

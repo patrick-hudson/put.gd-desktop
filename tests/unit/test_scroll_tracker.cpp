@@ -2800,17 +2800,24 @@ void testBoxedSnap() {
       check("half-screen seam keeps all rows", canvas.image(totals.top, totals.bottom) == page.px);
     return r.position;
   };
-  check("wheel jump spans both sides", track(before, after, wheel) == 400);
-  check("stationary ruler stays put", track(before, before, wheel) == 0);
+  // The same page drawn late: the wheel is further on than the frame (#3036).
+  // The tracker widens the hint to 480 +- 70, so 400 is behind it.
+  const TrackerHint late{true, 480, 30};
+  for (const TrackerHint& hint : {wheel, late}) {
+    check("wheel jump spans both sides", track(before, after, hint) == 400);
+    check("stationary ruler stays put", track(before, before, hint) == 0);
+  }
   check("off-hint box stays put", track(before, after, {true, 80, 32}) == 0);
   Buf repeated = after;
   std::memcpy(repeated.px.data() + 720 * page.w * 4, before.px.data(), 80 * page.w * 4);
-  check("second overlap stays put", track(before, repeated, wheel) == 0);
+  for (const TrackerHint& hint : {wheel, late})
+    check("second overlap stays put", track(before, repeated, hint) == 0);
   for (int x : {0, 316}) {
     Buf a = before, b = after;
     for (Buf* frame : {&a, &b})
       std::memset(frame->px.data() + 4 * (100 * page.w + x), 0, 32);
-    check("fixed detail stays put", track(a, b, wheel) == 0);
+    for (const TrackerHint& hint : {wheel, late})
+      check("fixed detail stays put", track(a, b, hint) == 0);
   }
 
   // Only the middle pane scrolls. Even margins repeating at the
@@ -2832,7 +2839,75 @@ void testBoxedSnap() {
         std::memcpy(next + x * 4, row + x * 4, side * 4);
       }
     }
-    check("inner pane stays put", track(a, b, wheel) == 0);
+    for (const TrackerHint& hint : {wheel, late})
+      check("inner pane stays put", track(a, b, hint) == 0);
+  }
+}
+
+// #3036: a loaded desktop drew 80 px of the 166 the wheel had asked for. The
+// frame was taken as still and became the reference two rows from where it
+// was placed, so the picture lost those rows.
+void testLateStep() {
+  // The columns are where the ruler page has them: closer together, fewer of
+  // them change, and the step looks boxed.
+  Buf page = numberedRows(28, 1200);
+  for (int y = 0; y < page.h; ++y) {
+    auto* row = page.px.data() + y * page.w * 4;
+    std::memmove(row + 324 * 4, row + 360 * 4, 560 * 4);
+    std::memmove(row + 884 * 4, row + 965 * 4, 304 * 4);
+    for (int x = 1188; x < page.w; ++x) std::memcpy(row + x * 4, row, 4);
+  }
+  for (TrackerHint hint : {TrackerHint{true, 166, 62}, TrackerHint{true, 240, 90}}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, 0, 800).view());
+    for (int y : {80, 160, 240, 320, 400})
+      check("late step placed", tracker.addFrame(cropFrame(page, y, 800).view(), hint).position == y);
+    check("wheel past the page's end adds nothing",
+          tracker.addFrame(cropFrame(page, 400, 800).view(), hint).status == TrackStatus::NoMovement);
+    const auto totals = tracker.finish();
+    check("late steps keep every row", canvas.image(totals.top, totals.bottom) == page.px);
+  }
+
+  // The page stands still while the wheel goes on. One page's rows differ
+  // only in their numbers; the other's are the same again every 320 px, so
+  // any number of repeats fits.
+  Buf same = page;
+  for (int y = 320; y < same.h; ++y)
+    std::memcpy(same.px.data() + y * same.w * 4, same.px.data() + (y - 320) * same.w * 4, same.w * 4);
+  for (const Buf* rows : std::initializer_list<const Buf*>{&page, &same}) {
+    // What changes in place: nothing, a caret, and the top row's highlight,
+    // whose end leaves that row like the ones below it.
+    for (int change : {0, 1, 2}) {
+      MemoryCanvas canvas(rows->w);
+      ScrollTracker tracker(canvas);
+      const auto shown = [&](bool on) {
+        Buf frame = cropFrame(*rows, 200, 800);
+        if (on && change == 1)
+          for (int y = 410; y < 430; ++y) std::memset(frame.px.data() + 4 * (y * frame.w + 600), 0, 8);
+        if (on && change == 2) std::memset(frame.px.data(), 180, 40 * frame.w * 4);
+        return frame;
+      };
+      tracker.addFrame(shown(true).view());
+      bool on = true;
+      for (TrackerHint hint : {TrackerHint{true, 80, 31}, TrackerHint{true, 166, 62}, TrackerHint{true, 240, 90},
+                               TrackerHint{true, 400, 150}, TrackerHint{true, 640, 240}}) {
+        on = !on;
+        const auto r = tracker.addFrame(shown(on).view(), hint);
+        check("wheel alone moves no repeating page", r.position == 0 && r.status != TrackStatus::Placed);
+      }
+      const auto totals = tracker.finish();
+      check("no row added while the page stands", totals.bottom - totals.top == 800);
+    }
+  }
+  // It really moves, by 160, but 480 fits as well. The wheel is a little
+  // ahead of the shorter step, then far ahead of it.
+  for (TrackerHint hint : {TrackerHint{true, 240, 90}, TrackerHint{true, 480, 30}}) {
+    MemoryCanvas canvas(same.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(same, 0, 800).view());
+    check("step that could be another is not placed",
+          tracker.addFrame(cropFrame(same, 160, 800).view(), hint).status != TrackStatus::Placed);
   }
 }
 
@@ -3550,6 +3625,84 @@ void drawSparseText(uint8_t* dst, int w, int ry, int yTop, int xStart, int xEnd,
       dst[4 * x + 2] = r;
     }
   }
+}
+
+// Lines of sparse text over [x0, x1), one every `pitch` rows, none in rows blank0 to blank1.
+void drawLines(Buf& page, int x0, int x1, int y0, int y1, int pitch, int blank0, int blank1, uint32_t seed) {
+  for (int y = y0; y < y1; ++y) {
+    const int line = (y - y0) / pitch, ly = (y - y0) % pitch;
+    if (ly >= 14 || (y >= blank0 && y < blank1)) continue;
+    drawSparseText(&page.px[size_t(y) * size_t(page.w) * 4], page.w, ly / 2, 0, x0, x1,
+                   seed ^ (uint32_t(line + 1) * 2654435761u), 40, 30, 20);
+  }
+}
+
+// An article between two side bars, all of them under a header (#2819, MDN):
+// above row 90 everything moves with the page, then the header and the bars
+// have reached their place and only the article goes on. In the frame between
+// they move by less than the article, over more of the height, because the
+// article shows little below its first lines.
+void testBarsReachTheirPlace() {
+  constexpr int w = 1500, h = 860, stick = 90, left = 338, right = 1140;
+  Buf page{w, 2400, std::vector<uint8_t>(size_t(w) * 2400 * 4, 255)};
+  drawLines(page, 60, 460, 40, 80, 26, 0, 0, 7u);             // a line above the header
+  drawLines(page, 60, 1130, 98, 124, 26, 0, 0, 5u);           // the header
+  drawLines(page, 60, 220, 135, 2400, 40, 0, 0, 11u);         // left bar
+  drawLines(page, 1190, 1310, 135, 520, 32, 0, 0, 13u);       // right bar
+  drawLines(page, 370, 820, 140, 2400, 26, 480, 890, 17u);    // the article's left part
+  drawLines(page, 820, 1130, 270, 2400, 26, 410, 1000, 19u);  // and its right part
+  const auto frame = [&](int y) {
+    Buf f = cropFrame(page, y, h);
+    if (y <= stick) return f;
+    for (int r = 0; r < h; ++r) {
+      uint8_t* dst = &f.px[size_t(r) * w * 4];
+      const uint8_t* fixed = &page.px[size_t(stick + r) * w * 4];
+      std::memcpy(dst, fixed, size_t(r < 40 ? w : left) * 4);
+      std::memcpy(dst + right * 4, fixed + right * 4, size_t(w - right) * 4);
+    }
+    return f;
+  };
+  // Where the page stood in frames of real captures: after a fast step, after
+  // a slow one whose pace the bars' shorter step happens to keep, and in one
+  // where the bars stop almost at once.
+  const std::vector<std::vector<int>> captures = {
+      {0, 28, 75, 102, 111, 124, 135, 138, 151, 174, 201, 230, 268},
+      {0, 13, 45, 60, 72, 96, 113, 129, 137, 139, 145, 153, 180, 214},
+      {0, 14, 40, 70, 98, 138, 159, 192, 217, 243, 274},
+      {0, 19, 76, 102, 120, 134, 146, 171, 195, 224, 250}};
+  for (const std::vector<int>& at : captures) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    int followed = 0;
+    for (size_t i = 0; i < at.size(); ++i)
+      followed += tracker.addFrame(frame(at[i]).view(), {}, long(i) * 27).position == at[i];
+    check("the page is followed while its header and side bars reach their place", followed == int(at.size()));
+    check("nothing is missing from it", tracker.finish().bottom == at.back() + h);
+  }
+}
+
+// A box as wide as the article scrolls on by itself while the page moves the
+// same way: the page shows above it, and below it where it ends inside the
+// frame, so the page is followed.
+void testBoxScrollsOnInAMovingPage(int top) {
+  constexpr int w = 1200, h = 720, boxH = 420, left = 100, right = 1100;
+  Buf page{w, 2000, std::vector<uint8_t>(size_t(w) * 2000 * 4, 255)};
+  drawLines(page, left, right, 20, 2000, 26, 0, 0, 23u);
+  Buf inside{w, 2400, std::vector<uint8_t>(size_t(w) * 2400 * 4, 244)};
+  drawLines(inside, left + 8, right - 8, 0, 2400, 26, 0, 0, 29u);
+  MemoryCanvas canvas(w);
+  ScrollTracker tracker(canvas);
+  int y = 0, scrolled = 0, followed = 0, frames = 0;
+  for (int i = 0; i < 5; ++i) {
+    if (i) y += 20, scrolled += i >= 4 ? 14 : 0;
+    Buf f = cropFrame(page, y, h);
+    for (int r = 0; r < std::min(boxH, h - top + y); ++r)
+      std::memcpy(&f.px[(size_t(top - y + r) * w + left) * 4], &inside.px[(size_t(scrolled + r) * w + left) * 4],
+                  size_t(right - left) * 4);
+    followed += tracker.addFrame(f.view(), {}, long(i) * 27).position == y;
+    ++frames;
+  }
+  check("a box that scrolls on inside a moving page is not taken for the page", followed == frames);
 }
 
 // Wide alternating-stripe pages (#2705 Qt ruler 992x590, #2704 Chromium dark
@@ -4923,6 +5076,320 @@ std::vector<TrackResult> trackRepeat(const std::vector<RepeatStep>& steps, bool 
   return results;
 }
 
+// The warning at the end (#2828, #2819): how often a frame did not show what
+// the image holds at the place the tracker gave it (TrackTotals::mismatched).
+// The pictures themselves stay as they were.
+
+// The numbered GTK page of #2828 and #2819: rows of 40 pixels on two
+// backgrounds in turn, a label, the number as ten bars and nineteen blocks of
+// colour, all as in the recorded frames. A step of 80 pixels leaves more than
+// half of the screen looking the same.
+Buf makeStripedRows(int w, int rows) {
+  constexpr int rowH = 40;
+  Buf page{w, rows * rowH, std::vector<uint8_t>(size_t(w) * size_t(rows * rowH) * 4, 255)};
+  for (int n = 0; n < rows; ++n) {
+    char label[32];
+    std::snprintf(label, sizeof label, "Synthetic row %03d", n);
+    const int letters = int(std::strlen(label));
+    for (int y = 0; y < rowH; ++y)
+      for (int x = 0; x < w; ++x) {
+        int r = n % 2 ? 235 : 194, g = 212, b = 248;
+        const int letter = (x - 24) / 11, lx = (x - 24) % 11, ly = y - 12;
+        const int bit = (x - 360) / 56, column = (x - 965) / 16;
+        if (x >= 965 && column < 19) {
+          const int v = (n * 571 + column * 941 + n * column * 47) % 997;
+          r = v * 255 / 996;
+          g = 255 - r;
+          b = 79;
+        } else if (x >= 360 && bit < 10 && (x - 360) % 56 < 52 && y >= 3 && y < 37) {
+          r = g = b = n >> bit & 1 ? 20 : 248;
+        } else if (x >= 24 && letter < letters && label[letter] != ' ' && lx < 9 && ly >= 0 && ly < 16) {
+          uint32_t dots = (uint32_t(uint8_t(label[letter])) * 16 + uint32_t(ly / 4)) * 2654435761u;
+          dots = (dots ^ (dots >> 15)) * 2246822519u;
+          if ((dots >> (20 + lx / 3)) & 1u) r = 10, g = 15, b = 28;
+        }
+        uint8_t* px = &page.px[(size_t(n * rowH + y) * size_t(w) + size_t(x)) * 4];
+        px[0] = uint8_t(b);
+        px[1] = uint8_t(g);
+        px[2] = uint8_t(r);
+      }
+  }
+  return page;
+}
+
+// Prose: lines of 22 pixels, every ninth one empty.
+Buf makeProse(int w, int h) {
+  Buf page{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)};
+  for (int n = 0; n * 22 < h; ++n) {
+    if (n % 9 == 8) continue;
+    const int top = n * 22 + 5;
+    for (int y = top; y < std::min(h, top + 12); ++y)
+      for (int x = 32; x < w - 32; ++x) {
+        const uint32_t which = (uint32_t(n) * 2654435761u ^ uint32_t(x / 9) * 2246822519u) * 3266489917u;
+        if (x % 9 >= 7 || (which >> 28) < 3) continue;  // between letters and words
+        const uint32_t dots = ((which >> 5) % 26 * 2654435761u) ^ (uint32_t((y - top) / 2) * 2246822519u);
+        if (((dots * 3266489917u) >> (12 + x % 9 / 2)) & 1u)
+          for (int c = 0; c < 3; ++c) page.px[(size_t(y) * size_t(w) + size_t(x)) * 4 + size_t(c)] = 40;
+      }
+  }
+  return page;
+}
+
+void fillRect(Buf& f, int x0, int y0, int x1, int y1, int r, int g, int b) {
+  for (int y = std::max(0, y0); y < std::min(f.h, y1); ++y)
+    for (int x = std::max(0, x0); x < std::min(f.w, x1); ++x) {
+      uint8_t* px = &f.px[(size_t(y) * size_t(f.w) + size_t(x)) * 4];
+      px[0] = uint8_t(b);
+      px[1] = uint8_t(g);
+      px[2] = uint8_t(r);
+    }
+}
+
+// Pixels of its own at every spot, another picture for each number.
+void fillNoise(Buf& f, int x0, int y0, int x1, int y1, uint32_t picture) {
+  for (int y = std::max(0, y0); y < std::min(f.h, y1); ++y)
+    for (int x = std::max(0, x0); x < std::min(f.w, x1); ++x) {
+      uint32_t v = (uint32_t(x / 8) * 2654435761u) ^ (uint32_t(y / 3) * 2246822519u) ^ (picture * 3266489917u);
+      v = (v ^ (v >> 15)) * 2654435761u;
+      uint8_t* px = &f.px[(size_t(y) * size_t(f.w) + size_t(x)) * 4];
+      px[0] = uint8_t(v >> 8);
+      px[1] = uint8_t(v >> 16);
+      px[2] = uint8_t(v >> 24);
+    }
+}
+
+// One picture of a film: shapes that drift a little from picture to picture.
+void fillFilm(Buf& f, int x0, int y0, int x1, int y1, int picture) {
+  for (int y = std::max(0, y0); y < std::min(f.h, y1); ++y)
+    for (int x = std::max(0, x0); x < std::min(f.w, x1); ++x) {
+      uint8_t* px = &f.px[(size_t(y) * size_t(f.w) + size_t(x)) * 4];
+      const int u = x - x0 + 9 * picture, v = y - y0 - 5 * picture;
+      const uint32_t part = (uint32_t(u / 48) * 2654435761u ^ uint32_t(v / 36 + 64) * 2246822519u) * 3266489917u;
+      const int shade = int((part >> 24) & 127) + 40 + ((u / 6 + v / 5 + 64) % 2) * int((part >> 16) & 63);
+      px[0] = uint8_t(shade);
+      px[1] = uint8_t(shade * 3 / 4 + 20);
+      px[2] = uint8_t(255 - shade);
+    }
+}
+
+struct Captured {
+  TrackTotals totals;
+  std::vector<TrackResult> results;
+};
+
+// firstLate: the first frame's time is that much later than its turn.
+Captured captureAll(const std::vector<Buf>& frames, const std::vector<TrackerHint>& hints = {}, TrackerRect excluded = {}, bool atRest = true,
+                    long long firstLate = 0) {
+  MemoryCanvas canvas(frames.front().w);
+  ScrollTracker tracker(canvas);
+  tracker.setExcluded(excluded);
+  Captured c;
+  long long at = 0;
+  for (size_t i = 0; i < frames.size(); ++i)
+    c.results.push_back(tracker.addFrame(frames[i].view(), i < hints.size() ? hints[i] : TrackerHint{}, (at += 100) + (i ? 0 : firstLate)));
+  // Done takes the screen once more, a second later.
+  if (atRest) c.results.push_back(tracker.addFrame(frames.back().view(), {}, at + 1000));
+  c.totals = tracker.finish();
+  return c;
+}
+
+void checkNoMismatch(const char* name, const Captured& c, int placedAtLeast) {
+  check(name, c.totals.mismatched == 0);
+  if (c.totals.mismatched) std::fprintf(stderr, "  mismatched %d\n", c.totals.mismatched);
+  // The control says nothing when the frames were not followed.
+  const auto last = c.results.back().status;
+  check((std::string(name) + ": followed").c_str(),
+        c.totals.placed >= placedAtLeast && (last == TrackStatus::Placed || last == TrackStatus::NoMovement));
+}
+
+void testImageMismatch() {
+  {
+    // #2828: a notification card over the page's corner, steps of 80 pixels.
+    // Every frame looks half still, so none is placed, and the image keeps
+    // the first screen only.
+    const Buf page = makeStripedRows(1280, 40);
+    std::vector<Buf> frames;
+    for (int y = 0; y <= 800; y += 80) {
+      frames.push_back(cropFrame(page, y, 800));
+      fillRect(frames.back(), 975, 0, 1280, 92, 24, 24, 37);
+      fillNoise(frames.back(), 990, 20, 1270, 60, 7);
+    }
+    const Captured c = captureAll(frames);
+    check("#2828 the image kept its first screen", c.totals.bottom - c.totals.top == 800);
+    check("#2828 the last screen is not in the image", c.totals.mismatched >= 1);
+    // A live capture gives its first frame the time at which it starts to
+    // follow; the second can have come before that.
+    const Captured early = captureAll({frames[0], frames[1]}, {}, {}, true, 400);
+    check("one step taken for standing still", early.totals.bottom - early.totals.top == 800);
+    check("a first frame with a later time than the second hides nothing", early.totals.mismatched >= 1);
+  }
+  {
+    // #2819: the same rows between a header and a footer that stay.
+    const Buf page = makeStripedRows(1280, 40);
+    std::vector<Buf> frames;
+    for (int y : {0, 80, 160, 240, 320, 240, 160, 240, 320, 400, 480, 560, 640, 720, 800, 880}) {
+      Buf f = cropFrame(page, y, 720);
+      const Buf body = cropFrame(page, y, 640);
+      std::memcpy(&f.px[size_t(40) * size_t(f.w) * 4], body.px.data(), body.px.size());
+      fillRect(f, 0, 0, f.w, 40, 41, 64, 99);
+      fillRect(f, 0, 680, f.w, 720, 43, 99, 64);
+      fillNoise(f, 24, 10, 180, 30, 1);
+      fillNoise(f, 24, 690, 180, 710, 2);
+      frames.push_back(std::move(f));
+    }
+    const Captured c = captureAll(frames);
+    check("#2819 the image is short", c.totals.bottom - c.totals.top < 1600);
+    check("#2819 the last screen is not in the image", c.totals.mismatched >= 1);
+  }
+
+  constexpr int W = 800, H = 600;
+  const Buf prose = makeProse(W, 4400);
+  const auto at = [&](double y) { return cropFrameFractional(prose, y, H); };
+  using Hints = std::vector<TrackerHint>;
+  {
+    // Rows 2700 to 3300 look like rows 1200 to 1800. The page jumps from the
+    // first to the second while the wheel told of 120 pixels, and everything
+    // on the screen agrees; only on the way back up do other rows come. The
+    // last frame shows rows the image has not, so Done finds nothing.
+    Buf page = prose;
+    std::memcpy(&page.px[size_t(2700) * W * 4], &page.px[size_t(1200) * W * 4], size_t(600) * W * 4);
+    std::vector<Buf> frames;
+    Hints hints;
+    int y = 0;
+    const auto go = [&](int step, int told) {
+      y += step;
+      frames.push_back(cropFrame(page, y, H));
+      hints.push_back({true, told, 4});
+    };
+    go(0, 0);
+    for (int i = 0; i < 10; ++i) go(120, 120);
+    go(1620, 120);
+    for (int i = 0; i < 8; ++i) go(-120, -120);
+    const Captured c = captureAll(frames, hints);
+    check("a jump to rows that look alike is joined 1,500 pixels short", c.results[11].position == 1320);
+    check("a wrong join shows on the way back", c.totals.mismatched >= 1);
+  }
+
+  // Good captures say nothing.
+  {
+    std::vector<Buf> f;
+    for (int y = 0; y <= 1200; y += 120) f.push_back(at(y));
+    for (int y = 1080; y >= 240; y -= 120) f.push_back(at(y));
+    for (int y = 360; y <= 1560; y += 120) f.push_back(at(y));
+    checkNoMismatch("text scrolled down, up and down again", captureAll(f), 30);
+  }
+  for (const bool fractional : {false, true}) {
+    // The second time over, the text is drawn with other smoothing (#1764);
+    // GTK at 125% scrolls by parts of a pixel too.
+    std::vector<Buf> f;
+    for (int i = 0; i <= 8; ++i) f.push_back(at(fractional ? 66.4963534661658 * i : 80 * i));
+    for (int i = 8; i >= 2; --i) f.push_back(rerasterizeGtkFractional(at(fractional ? 66.4963534661658 * i : 80 * i)));
+    checkNoMismatch(fractional ? "text at 125%, drawn with other smoothing" : "text drawn with other smoothing", captureAll(f),
+                    fractional ? 7 : 14);
+  }
+  {
+    std::vector<Buf> f(3, at(0));
+    checkNoMismatch("one screen, nothing moved", captureAll(f), 1);
+    for (size_t i = 0; i < f.size(); ++i) fillRect(f[i], 400, 300, 402, 320, i % 2 ? 0 : 255, i % 2 ? 0 : 255, i % 2 ? 0 : 255);
+    checkNoMismatch("a caret that blinks", captureAll(f), 1);
+  }
+  // A film that plays on while the page rests (#1537): over 60 % of the
+  // screen, and over four fifths of its height (short films, #2510).
+  for (const bool tall : {false, true}) {
+    std::vector<Buf> f;
+    Hints told;
+    const auto shot = [&](int y, int step) {
+      told.push_back({true, step, 4});
+      f.push_back(at(y));
+      fillFilm(f.back(), tall ? 200 : 60, 40 - y, tall ? 600 : 740, (tall ? 525 : 460) - y, int(f.size()));
+    };
+    for (int i = 0; i < 10; ++i) shot(0, 0);
+    checkNoMismatch(tall ? "a tall film, one screen" : "a film, one screen", captureAll(f, told, {}, false), 1);
+    if (tall) continue;  // scrolled, it is lost: nothing to compare
+    for (int y = 40; y <= 200; y += 40) shot(y, 40);
+    for (int i = 0; i < 10; ++i) shot(200, 0);
+    checkNoMismatch("a film, several screens", captureAll(f, told, {}, false), 2);
+  }
+  // Copies `h` rows of the page from y1 on over the frame at (x, y0).
+  const auto paste = [&](Buf& f, int x, int y0, int w, int h, int y1) {
+    for (int r = 0; r < h; ++r)
+      std::memcpy(&f.px[(size_t(y0 + r) * W + size_t(x)) * 4], &prose.px[(size_t(y1 + r) * W + size_t(x)) * 4], size_t(w) * 4);
+  };
+  {
+    std::vector<Buf> f;
+    for (int i = 0; i < 6; ++i) {
+      f.push_back(at(0));
+      paste(f.back(), 120, 100, 460, 400, 2000 + 30 * i);
+    }
+    checkNoMismatch("an area that scrolls inside the page", captureAll(f), 1);
+  }
+  {
+    // A side bar half as fast as the page, and one that stays while the page
+    // has moved only once.
+    std::vector<Buf> f;
+    Hints told;
+    for (int i = 0; i <= 16; ++i) {
+      const int y = 80 * (i <= 8 ? i : 16 - i);
+      f.push_back(at(y));
+      paste(f.back(), 0, 0, 120, H, 2000 + y / 2);
+      told.push_back({true, i == 0 ? 0 : i <= 8 ? 80 : -80, 4});
+    }
+    checkNoMismatch("a side bar at its own pace", captureAll(f, told), 9);
+    f.assign({at(0), at(120), at(120)});
+    for (Buf& b : f) paste(b, 0, 0, 120, H, 2000);
+    checkNoMismatch("a side bar that stays, after one step", captureAll(f, {{true, 0, 4}, {true, 120, 4}, {true, 0, 4}}), 2);
+    // One that jumps to another place after the page has come to rest.
+    f.clear();
+    told.clear();
+    for (int i = 0; i <= 8; ++i) {
+      f.push_back(at(120 * std::min(i, 6)));
+      paste(f.back(), 0, 0, 240, H, i <= 7 ? 2000 + 40 * i : 2900);
+      told.push_back({true, i == 0 || i > 6 ? 0 : 120, 4});
+    }
+    checkNoMismatch("a side bar that jumps on alone", captureAll(f, told), 6);
+  }
+  {
+    // A picture that loads after its rows were passed.
+    std::vector<Buf> f;
+    const auto shot = [&](int y, bool loaded) {
+      f.push_back(at(y));
+      if (loaded) fillNoise(f.back(), 100, 700 - y, 500, 880 - y, 3);
+      else fillRect(f.back(), 100, 700 - y, 500, 880 - y, 235, 235, 235);
+    };
+    for (int y = 0; y <= 1080; y += 120) shot(y, false);
+    for (int y = 960; y >= 240; y -= 120) shot(y, true);
+    checkNoMismatch("a picture that loads late", captureAll(f), 16);
+  }
+  {
+    // A header that shrinks once the page has moved.
+    std::vector<Buf> f;
+    for (int i = 0; i <= 14; ++i) {
+      const int y = 80 * (i <= 9 ? i : 18 - i), h = i <= 9 ? std::max(48, 128 - y) : 48;
+      f.push_back(at(y));
+      fillRect(f.back(), 0, 0, W, h, 30, 40, 60);
+      fillNoise(f.back(), 40, h - 36, 400, h - 12, 5);
+    }
+    checkNoMismatch("a header that shrinks", captureAll(f), 13);
+  }
+  {
+    // The page's end shows nothing.
+    Buf page = prose;
+    fillRect(page, 0, 1100, W, page.h, 255, 255, 255);
+    std::vector<Buf> f;
+    for (int y = 0; y <= 1000; y += 100) f.push_back(cropFrame(page, y, H));
+    checkNoMismatch("a blank end", captureAll(f), 10);
+  }
+  {
+    // put.gd's own bar inside the region, its counter running.
+    std::vector<Buf> f;
+    for (const int y : {0, 120, 240, 360, 480, 360, 240, 360, 360}) {
+      f.push_back(at(y));
+      fillNoise(f.back(), 480, 0, W, H, uint32_t(f.size()));
+    }
+    checkNoMismatch("the bar inside the region", captureAll(f, {}, {480, 0, W - 480, H}), 7);
+  }
+}
+
 // #2708: repeat.html in Firefox at 100% on Fedora 44 GNOME. Each case is a
 // recorded stretch of a live capture (true page rows, hints and times), its
 // frames composed from the recorded rows. Page rows 80 pixels apart differ
@@ -5301,6 +5768,9 @@ void testPointerAndRedraw() {
 }
 
 void testSidebars() {
+  testBarsReachTheirPlace();
+  testBoxScrollsOnInAMovingPage(150);
+  testBoxScrollsOnInAMovingPage(380);
   testChatHighlight(true);
   testChatHighlight(false);
   testSidebarMarkerAndBarcodeBoundary();
@@ -5334,6 +5804,7 @@ void testSnapping() {
   testClampedSnap();
   testSplitSnap();
   testBoxedSnap();
+  testLateStep();
   testPaneMargins();
   testPanelOverlap();
   testPaneGutters();
@@ -5349,6 +5820,7 @@ void testSnapping() {
 void testAliases() {
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
+  testImageMismatch();
 }
 
 struct Group {

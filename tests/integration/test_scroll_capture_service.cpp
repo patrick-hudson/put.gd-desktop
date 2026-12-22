@@ -4,6 +4,8 @@
 #include "app/ScrollCaptureService.h"
 #include "ui/ScrollNotice.h"
 #include "fixtures/Waits.h"
+#include <QCryptographicHash>
+#include <QImage>
 #include <QJsonArray>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -92,13 +94,96 @@ private slots:
     // Settings (#2708): with them off it showed anyway, and on Plasma it stood
     // still inside the next captures' region.
     void warningsFollowTheNotificationsSetting() {
-        for (const auto* reason : {"height_cap", "top_not_reached", "lost_track", "done", "found_again"}) {
+        for (const auto* reason : {"height_cap", "top_not_reached", "lost_track", "done", "found_again", "mismatch"}) {
             QVERIFY2(!scrollnotice::forWarning(QString::fromLatin1(reason), false), reason);
             QVERIFY2(scrollnotice::forWarning(QString::fromLatin1(reason), true), reason);
         }
         QCOMPARE(scrollnotice::forWarning(QStringLiteral("lost_track"), true)->code, QStringLiteral("scroll_lost_track"));
         QCOMPARE(scrollnotice::forWarning(QStringLiteral("lost_track"), true)->title, QStringLiteral("Scrolling capture incomplete"));
         QCOMPARE(scrollnotice::forWarning(QStringLiteral("height_cap"), true)->code, QStringLiteral("scroll_height_cap"));
+        QCOMPARE(scrollnotice::forWarning(QStringLiteral("mismatch"), true)->code, QStringLiteral("scroll_mismatch"));
+        QCOMPARE(scrollnotice::forWarning(QStringLiteral("mismatch"), true)->title, QStringLiteral("Scrolling capture may have gaps"));
+    }
+    // An image that did not show what the page showed at the same place
+    // (#2828, #2819) is kept as it is, and the person is asked to check it.
+    void anImageThatDoesNotFitThePageSaysSo_data() {
+        QTest::addColumn<QJsonObject>("extra");
+        QTest::addColumn<QString>("note");  // "" for none, "refused" for no image
+        QTest::addColumn<QString>("reason");
+        const QString check = QStringLiteral("Parts of this image may be missing or repeated, so check it against the page.");
+        const QString lost = QStringLiteral("Lost track of the page before finishing. The image ends where it last matched.");
+        const QString again = QStringLiteral("Lost track of the page once while scrolling. Check the image for missing sections.");
+        const QString cap = QStringLiteral("Stopped at 30,000 px. The page continues below.");
+        const QString idle = QStringLiteral("Finished by itself after 10 minutes without scrolling.");
+        QTest::newRow("missing") << QJsonObject{} << QString() << QString();
+        QTest::newRow("none") << QJsonObject{{"mismatched", 0}} << QString() << QString();
+        QTest::newRow("one") << QJsonObject{{"mismatched", 1}} << check << QStringLiteral("mismatch");
+        QTest::newRow("at the idle bound") << QJsonObject{{"mismatched", 1}, {"noteCode", "idle"}} << idle + ' ' + check << QStringLiteral("mismatch");
+        QTest::newRow("lost at the end") << QJsonObject{{"mismatched", 2}, {"endReason", "lost_track"}, {"endedLost", true}, {"truncated", true}}
+                                         << lost + ' ' + check << QStringLiteral("lost_track");
+        QTest::newRow("height cap") << QJsonObject{{"mismatched", 1}, {"endReason", "height_cap"}, {"truncated", true}} << cap + ' ' + check << QStringLiteral("height_cap");
+        QTest::newRow("found again") << QJsonObject{{"mismatched", 1}, {"foundAgain", 1}} << again << QStringLiteral("found_again");
+        for (const QJsonValue bad : {QJsonValue(-1), QJsonValue(1.5), QJsonValue("1"), QJsonValue(true), QJsonValue(1e12)})
+            QTest::newRow(qPrintable("refused " + bad.toVariant().toString())) << QJsonObject{{"mismatched", bad}} << QStringLiteral("refused") << QString();
+    }
+    void anImageThatDoesNotFitThePageSaysSo() {
+        QFETCH(QJsonObject, extra);
+        QFETCH(QString, note);
+        QFETCH(QString, reason);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Settings settings;
+        settings.archive.keepUploads = true;
+        ScrollCaptureService::Host host;
+        std::optional<Operation> admitted, finished;
+        host.settings = [&] { return settings; };
+        host.accept = [&](Operation& op) { op.id = QStringLiteral("scroll-2828"); op.settings = settings; return Error{}; };
+        host.persist = [](const Operation&, std::function<void(Error)> done) { done({}); };
+        host.observe = [](const Operation&) {};
+        host.finish = [&](Operation op) { finished = op; };
+        host.admit = [&](Operation op, ClipboardPayload, std::function<void()> done) { admitted = op; done(); };
+        ScrollCaptureService service(dir.path(), host);
+        auto backend = std::make_unique<FakeBackend>();
+        FakeBackend* fake = backend.get();
+        service.setBackend(std::move(backend));
+        QStringList warnings;
+        connect(&service, &ScrollCaptureService::warning, &service, [&](const QString&, const QString& message, const QString& why) { warnings = {message, why}; });
+        QJsonObject view;
+        bool started = false;
+        service.command("prepare", {{"rect", QJsonArray{0, 0, 64, 64}}, {"driver", "user"}, {"maxHeight", 30000}}, [&](Error, QJsonObject r) {
+            view = r;
+            service.command("start", {{"id", r["id"]}}, [&](Error e, QJsonObject) { started = !e; });
+        });
+        QVERIFY(putgd::test::waitFor([&] { return started; }));
+        QImage image(64, 128, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        const QString path = dir.path() + '/' + view["id"].toString() + "/scroll.png";
+        QVERIFY(image.save(path));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray bytes = file.readAll();
+        QJsonObject result{{"id", view["id"]}, {"event", "finished"}, {"path", path}, {"bytes", double(bytes.size())},
+                           {"sha256", QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex())},
+                           {"width", 64}, {"height", 128}, {"endReason", "done"}, {"truncated", false}, {"appliedMaxHeight", 30000},
+                           {"scrolledBy", "user"}, {"framesPlaced", 3}, {"framesSkipped", 0}, {"endedLost", false}, {"reachedEnd", false}, {"foundAgain", 0}};
+        for (auto i = extra.begin(); i != extra.end(); ++i) result[i.key()] = i.value();
+        fake->send(result);
+        QVERIFY(putgd::test::waitFor([&] { return admitted || finished; }));
+        QJsonObject after;
+        service.command("inspect", {{"id", view["id"]}}, [&](Error, QJsonObject r) { after = r; });
+        QVERIFY(putgd::test::waitFor([&] { return !after.isEmpty(); }));
+        if (note == QLatin1String("refused")) {
+            QVERIFY(!admitted);
+            QCOMPARE(finished->error.code, QStringLiteral("scroll_output_invalid"));
+            return;
+        }
+        QVERIFY2(admitted, qPrintable(finished ? finished->error.code : QString()));
+        QCOMPARE(admitted->note, note);
+        QCOMPARE(after["note"].toString(), note);
+        QCOMPARE(after["mismatched"].toInt(-1), extra["mismatched"].toInt());
+        QCOMPARE(after["endReason"], result["endReason"]);
+        QCOMPARE(after["truncated"], result["truncated"]);
+        QCOMPARE(warnings, note.isEmpty() ? QStringList{} : (QStringList{note, reason}));
     }
 };
 

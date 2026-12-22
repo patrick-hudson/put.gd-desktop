@@ -132,6 +132,10 @@ struct SessionStats {
     // Cells under the excluded rectangle no frame showed clear, filled with
     // their column's plain colour, and the rows that hold them.
     long long hiddenCells = 0, hiddenRows = 0;
+    // Frames that do not show what the image holds at their place, and cells
+    // no frame gave (TrackTotals).
+    int mismatched = 0;
+    long long filledCells = 0;
     // Placed frames that moved, by who drove at the time.
     int movedByUser = 0, movedByPutgd = 0;
     // Every frame the source delivered, and how long the session read them:
