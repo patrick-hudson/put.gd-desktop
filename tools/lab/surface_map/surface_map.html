@@ -508,6 +508,13 @@ function automationLine(){
  return '<b>' + n(checks) + ' of ' + checks.length + ' checks</b> and <b>' + n(DATA.interactions.map(i => i.how)) + ' of ' + DATA.interactions.length + ' interactions</b> are automated. ' +
   (last ? 'The last automated run was on ' + esc(longDate(last.at)) + ', with ' + esc(last.build) + '.' : 'No automated run has put a result here yet.') + ' See Automation for what is still done by hand, and why.';
 }
+// Where the results came from: files in put.gd-evidence at one commit, beside those in this repository.
+function sourceLine(){
+ const s = RUNS.source; if(!s) return '';
+ const files = n => n + (n===1 ? ' results file' : ' results files');
+ return '<p>Includes ' + files(s.files) + ' of <a href="https://github.com/putgd/put.gd-evidence/tree/' + encodeURIComponent(s.commit) + '/records" rel="noopener noreferrer">put.gd-evidence at ' + esc(s.commit.slice(0, 9)) + '</a>.' +
+  (s.skipped.length ? ' ' + files(s.skipped.length) + ' could not be used: ' + esc(s.skipped.join(', ')) + '.' : '') + '</p>';
+}
 function renderAutomation(main){
  const wrap = document.createElement('div'); wrap.className = 'card checks'; wrap.style.gridColumn = '1 / -1';
  const states = Object.keys(HOW), lines = REL ? REL.checks.filter(c => RUNS.checks[c.id] && (!desktop || c.desktop===desktop)) : [], hows = lines.map(c => RUNS.checks[c.id]), all = DATA.interactions.map(i => i.how);
@@ -527,7 +534,7 @@ function renderAutomation(main){
  const ran = DATA.desktops.filter(d => RUNS.lastRuns[d.id] && (!desktop || d.id===desktop));
  wrap.innerHTML = '<h3>What runs by itself</h3><p>Automated means that a run with nobody at the keyboard gave a result, and that the same check failed when the feature was broken on purpose. A check counts once for each desktop and package' + (REL ? ', so the ' + REL.checks.length + ' checks of ' + esc(REL.tag) + ' are ' + Object.keys(RUNS.checks).length + ' here: desktops that are no longer tested and second machines of the same desktop are left out' : '') + '.</p>' +
   '<table class="totals">' + head('') + row('Checks' + (desktop ? ' on ' + desktopLabel[desktop] : ''), hows) + (desktop ? '' : row('Interactions', all)) + '</table>' +
-  '<h4>Last automated run</h4>' + (ran.length ? '<table>' + ran.map(d => { const l = RUNS.lastRuns[d.id]; return '<tr><td>' + esc(d.label) + '</td><td>' + esc(longDate(l.at)) + '</td><td>' + esc(l.build) + '</td><td>' + esc(WHERE[l.placement]) + '</td></tr>'; }).join('') + '</table>' : '<p>None yet' + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '.</p>') +
+  '<h4>Last automated run</h4>' + (ran.length ? '<table>' + ran.map(d => { const l = RUNS.lastRuns[d.id]; return '<tr><td>' + esc(d.label) + '</td><td>' + esc(longDate(l.at)) + '</td><td>' + esc(l.build) + '</td><td>' + esc(WHERE[l.placement]) + '</td></tr>'; }).join('') + '</table>' : '<p>None yet' + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '.</p>') + sourceLine() +
   '<h4>Checks by subject</h4><table class="totals">' + head('') + groups.map(([g, list]) => row(g, list)).join('') + '</table>' +
   waiting('Needs a person, or something the lab lacks', ['manual','lab']) + waiting('Needs a script', ['recipe']) + waiting('A script exists', ['script']);
  main.appendChild(wrap);
