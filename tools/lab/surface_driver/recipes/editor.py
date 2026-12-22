@@ -1790,39 +1790,136 @@ def window_chrome(ctx):
         _frame(ctx,'after','26-editor-selected')
 
 
-@recipe('editor.mouse-square', 'editor.key-pan-space', 'editor.mouse-zoom', 'editor.mouse-draw', needs=IMAGE, timeout=240)
-def held_modifiers(ctx):
+def _unsquared(ctx):
+    """Red run: the last mark has the size of the drag, as if Shift had done nothing."""
+    op = ctx._editor
+    shape = _inspect(ctx, op)['shapes'][-1]
+    x, y, w, h = shape['rect']
+    _result(ctx.call('editor.apply', {'id': op, 'commands': [
+        {'op': 'remove', 'shapeId': shape['id']}, {'op': 'add', 'shape': {'kind': shape['kind'], 'rect': [x, y, w, h // 2]}}]}))
+
+
+@recipe('editor.mouse-square', needs=IMAGE, timeout=300, red=_unsquared)
+def mouse_square(ctx):
+    """A drag twice as wide as high, with Shift down, makes a square from the pressed pixel, in the saved picture too."""
     with _session(ctx) as op:
-        for kind in ('redact','blur','rectangle','highlight'):
+        for kind in ('redact', 'blur', 'rectangle', 'highlight'):
             _tool(ctx, op, kind)
-            with ctx.held_keys('Shift'):
-                ctx.drag(_point(ctx, op, 80, 40), _point(ctx, op, 200, 100))
-            state = _inspect(ctx, op)
-            ctx.expect(len(state['shapes']) == 1 and state['shapes'][0]['kind']==kind and
-                       abs(state['shapes'][0]['rect'][2]-state['shapes'][0]['rect'][3]) <= 1,
-                       'Shift drag constrains '+kind+' square')
-            _frame(ctx, 'square-'+kind, '26-editor-selected')
-            if kind!='highlight': ctx.keys('Delete')
-        _tool(ctx, op, 'rectangle', 'R')
-        # Ctrl must draw through an existing mark rather than select/move it.
-        with ctx.held_keys('Ctrl'):
-            ctx.hover(*_point(ctx, op, 100, 60))
-            _frame(ctx, 'ctrl-cursor', '26-editor-selected')
-            ctx.drag(_point(ctx, op, 100, 60), _point(ctx, op, 180, 90))
-        ctx.expect(len(_inspect(ctx, op)['shapes']) == 2, 'Ctrl drag draws over the existing mark')
-        centre = _point(ctx, op, 320, 160)
-        before = _inspect(ctx, op)['view']['zoomPercent']
-        with ctx.held_keys('Ctrl'):
-            ctx.scroll(*centre, clicks=2)
-        ctx.expect(_inspect(ctx, op)['view']['zoomPercent'] > before, 'Ctrl wheel zooms at pointer')
-        _view(ctx, op, action='zoom', percent=400)
-        before = _inspect(ctx, op)['view']['visibleRect']
-        centre = _point(ctx, op, 320, 160)
-        with ctx.held_keys('Space'):
-            ctx.drag(centre, (centre[0]+60, centre[1]+30))
-        ctx.expect(_inspect(ctx, op)['view']['visibleRect'] != before, 'Space drag pans without drawing')
-        ctx.expect(len(_inspect(ctx, op)['shapes']) == 2, 'held gestures preserve mark count')
+            start, end = _point(ctx, op, 270, 110), _point(ctx, op, 390, 170)   # across the middle: a blur of one colour changes nothing
+            with ctx.hold('Shift'):
+                ctx.drag(start, end, steps=6)
+            ctx.wait(lambda: len(_inspect(ctx, op)['shapes']) == 1, 'the drag draws a ' + kind)
+            ctx.break_here()
+            x, y, w, h = _inspect(ctx, op)['shapes'][0]['rect']
+            ctx.expect(abs(w - h) <= 1 and w >= 55 and abs(x - 270) <= 1 and abs(y - 110) <= 1, 'the %s is square and begins where the button went down' % kind)
+            _frame(ctx, 'square-' + kind, '26-editor-selected')
+            _marks_in_picture(ctx, op, 'square ' + kind)
+            ctx.keys('Delete')
+            ctx.expect(not _inspect(ctx, op)['shapes'], 'the mark is gone before the next one')
+
+
+@recipe('editor.mouse-draw', needs=IMAGE, red=_undone)
+def mouse_draw(ctx):
+    """A drag draws a mark. The same drag on that mark, with Ctrl down, draws a second one over it."""
+    with _session(ctx) as op:
+        under = _draw(ctx, op, 'rectangle')
+        start, end = _point(ctx, op, 400, 50), _point(ctx, op, 500, 110)
+        with ctx.hold('Ctrl'):
+            ctx.drag(start, end, steps=6)
+        ctx.break_here()
+        shapes = ctx.wait(lambda: (lambda all: all if len(all) == 2 else None)(_inspect(ctx, op)['shapes']), 'Ctrl draws a second mark over the first', timeout=5)
+        ctx.expect(shapes[0] == under, 'the first mark stays as it was')
         _frame(ctx, 'after', '26-editor-selected')
+        _marks_in_picture(ctx, op, 'a mark over a mark')
+
+
+@recipe('editor.mouse-zoom', needs=IMAGE, red=_forget_view)
+def mouse_zoom(ctx):
+    """Ctrl and the wheel zoom in and out, and the picture's point under the pointer stays there."""
+    with _session(ctx) as op:
+        _tool(ctx, op, 'select')
+        _view(ctx, op, action='zoom', percent=200)
+        for clicks, larger in ((2, True), (-1, False)):
+            before, point = _inspect(ctx, op)['view']['zoomPercent'], _point(ctx, op, 350, 175)
+            with ctx.hold('Ctrl'):
+                ctx.scroll(*point, clicks=clicks)
+            ctx.wait(lambda: (lambda now: now != before and (now > before) is larger)(_inspect(ctx, op)['view']['zoomPercent']),
+                     'Ctrl and the wheel zoom ' + ('in' if larger else 'out'))
+            now = _point(ctx, op, 350, 175)
+            ctx.expect(max(abs(a - b) for a, b in zip(point, now)) <= 8, 'the point under the pointer stays there')
+            _view_on_screen(ctx, op, 'the screen shows the picture at that zoom')
+        _frame(ctx, 'after', '26-editor-selected')
+
+
+@recipe('editor.mouse-pan', needs=IMAGE, red=_forget_view)
+def mouse_pan(ctx):
+    """The middle button drags the enlarged picture, the wheel moves it up and down, and with Shift sideways."""
+    with _session(ctx) as op:
+        _tool(ctx, op, 'select')
+        _view(ctx, op, action='zoom', percent=400)
+        where = lambda: _inspect(ctx, op)['view']['visibleRect']
+        middle = _point(ctx, op, 320, 160)
+        def moved(gesture, sideways, down, what):
+            x, y = where()[:2]
+            gesture()
+            ctx.wait(lambda: (lambda now: (now[0] - x > 3) - (now[0] - x < -3) == sideways and (now[1] - y > 3) - (now[1] - y < -3) == down)(where()),
+                     what, timeout=5)
+        moved(lambda: ctx.drag(middle, (middle[0] + 80, middle[1] + 60), button='middle'), -1, -1, 'the middle button drags the picture')
+        moved(lambda: ctx.scroll(*middle, clicks=-2), 0, 1, 'the wheel moves down the picture')
+        moved(lambda: ctx.scroll(*middle, clicks=1), 0, -1, 'the wheel moves up the picture')
+        def sideways(clicks):
+            with ctx.hold('Shift'):
+                ctx.scroll(*middle, clicks=clicks)
+        moved(lambda: sideways(-2), 1, 0, 'Shift and the wheel move to the right')
+        moved(lambda: sideways(1), -1, 0, 'Shift and the wheel move to the left')
+        ctx.expect(not _inspect(ctx, op)['shapes'], 'nothing was drawn')
+        _frame(ctx, 'after', '26-editor-selected')
+        _view_on_screen(ctx, op, 'the screen shows the part that the editor names')
+
+
+@recipe('editor.tool-line', needs=IMAGE, red=_select_instead)
+def tool_line(ctx):
+    """The Line tool, by button and by key, draws a line as dragged; with Shift it is level, upright or at 45 degrees."""
+    with _session(ctx) as op:
+        def line(start, end, held=None):
+            a, b = _point(ctx, op, *start), _point(ctx, op, *end)
+            if held:
+                with ctx.hold(held):
+                    ctx.drag(a, b, steps=6)
+            else:
+                ctx.drag(a, b, steps=6)
+            shape = ctx.wait(lambda: next(iter(_inspect(ctx, op)['shapes']), None), 'the drag draws a line', timeout=5)
+            _marks_in_picture(ctx, op, 'line')
+            return [round(b - a) for a, b in zip(shape['from'], shape['to'])]
+        for key in (None, 'L'):
+            _tool(ctx, op, 'line', key)
+            ctx.break_here()
+            dx, dy = line((100, 60), (300, 95))
+            ctx.expect(abs(dx - 200) <= 2 and abs(dy - 35) <= 2, 'without Shift the line ends where the button was let go')
+            _frame(ctx, 'by-key' if key else 'by-button', '26-editor-selected')
+            ctx.keys('Delete')
+        for end, right in (((300, 95), lambda dx, dy: dx > 150 and dy == 0), ((125, 200), lambda dx, dy: dy > 100 and dx == 0),
+                           ((220, 150), lambda dx, dy: dx > 70 and abs(dx - dy) <= 1)):
+            dx, dy = line((100, 60), end, held='Shift')
+            ctx.expect(right(dx, dy), 'with Shift the line snaps to 45 degrees (%d, %d)' % (dx, dy))
+            _frame(ctx, 'snapped', '26-editor-selected')
+            ctx.keys('Delete')
+
+
+@recipe('editor.key-pan-space', needs=IMAGE, red=_forget_view)
+def space_pan(ctx):
+    """Space held with a drag moves the enlarged picture and draws nothing. Guests only: no real desktop holds Space."""
+    with _session(ctx) as op:
+        _tool(ctx, op, 'redact')
+        _view(ctx, op, action='zoom', percent=400)
+        before, centre = _inspect(ctx, op)['view']['visibleRect'], _point(ctx, op, 320, 160)
+        with ctx.held_keys('Space'):
+            ctx.drag(centre, (centre[0] + 80, centre[1] + 60))
+        ctx.expect(not _inspect(ctx, op)['shapes'], 'nothing was drawn')
+        _frame(ctx, 'after', '26-editor-selected')
+        _view_on_screen(ctx, op, 'the screen shows the part that the editor names')
+        now = _inspect(ctx, op)['view']['visibleRect']
+        ctx.expect(now[0] < before[0] - 3 and now[1] < before[1] - 3, 'the picture moved with the pointer')
 
 
 @recipe('editor.key-ctrl-cursor', needs=IMAGE)
