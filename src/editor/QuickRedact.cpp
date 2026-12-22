@@ -2276,7 +2276,8 @@ QList<QList<int>> commandMatches(const QList<int>& line,const QList<QString>& pl
 //    its wrapped remainder on the row below;
 //  - recovery or backup codes, under a row that says so: each code-shaped word (groups of letters and
 //    digits joined by dashes, four digits or more, eight letters and digits or more with both) on the
-//    rows below, until a row holds more other words than codes;
+//    rows below, until a row holds more other words than codes. A few rows of sentences may stand
+//    between the two when what follows looks like codes by itself;
 //  - a seed phrase written as numbered words: 1. to 12. (or up to 24.), each a lowercase word of three
 //    to eight letters as BIP39's are, nearly all of the numbers there (eight under a heading about a
 //    recovery, seed or secret phrase).
@@ -2366,13 +2367,50 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
   const auto code=[&](QString t){
    if(std::count_if(t.cbegin(),t.cend(),[](QChar c){return c=='/'||c=='|'||c=='!';})==1&&t.contains('-')){static const QRegularExpression misread(QStringLiteral("(?<=[A-Za-z0-9])[/|!](?=[A-Za-z0-9-])|(?<=-)[/|!](?=[A-Za-z0-9])"));t.replace(misread,QStringLiteral("x"));}
    return grouped.match(t).hasMatch()||digitsOnly.match(t).hasMatch()||(mixed.match(t).hasMatch()&&hasDigit(t)&&std::any_of(t.cbegin(),t.cend(),[](QChar c){return c.isLetter();}));};
+  static const QRegularExpression longKey(QStringLiteral("^[A-Za-z0-9]{4,8}(?:-[A-Za-z0-9]{4,8}){4,9}$"));
+  // Letters in capitals or beside a digit, not a word with dashes ("two-factor", "read-only-access").
+  const auto coded=[&](const QString& t){return hasDigit(t)||(t==t.toUpper()&&std::any_of(t.cbegin(),t.cend(),[](QChar c){return c.isLetter();}));};
+  const auto isLongKey=[&](const QString& t){return coded(t)&&longKey.match(t).hasMatch();};
+  // Whether rows of codes are a list by themselves: at least three codes, most of them with groups of the same lengths,
+  // and either letters and digits mixed or capitals only in the groups (not "well-known"), or digits only as sites print
+  // them: six or more in a code, or two groups of four in every row of four rows or more (but no list of years).
+  const auto alike=[&](const QList<QList<int>>& rows){
+   if(rows.isEmpty())return false;
+   static const QRegularExpression year(QStringLiteral("^(?:19|20)\\d\\d$"));
+   if(std::all_of(rows.cbegin(),rows.cend(),[&](const QList<int>& row){return year.match(plain.at(row.first())).hasMatch();}))return false;
+   QMap<QString,int> shapes;int count=0,likely=0;bool pairs=rows.size()>=4;
+   for(const auto& row:rows){
+    int fours=0;
+    for(const int w:row){
+     auto t=plain.at(w);while(t.endsWith(',')||t.endsWith(';'))t.chop(1);
+     QList<qsizetype> sizes;for(const auto& part:t.split('-'))sizes.append(part.size());
+     // Two codes read as one word (57y2-xs97c4jx-bpf3) have the shape of one.
+     const bool two=sizes.size()==3&&sizes.at(1)==sizes.at(0)+sizes.at(2);if(two)sizes.removeAt(1);
+     QStringList lengths;for(const auto size:std::as_const(sizes))lengths.append(QString::number(size));
+     const int codes=two?2:1;count+=codes;shapes[lengths.join('-')]+=codes;
+     const bool letters=std::any_of(t.cbegin(),t.cend(),[](QChar c){return c.isLetter();});
+     if(letters?coded(t):digits(t)>=6)likely+=codes;
+     // A pair of four digits can be read as one word too (77201946).
+     if(!letters&&(t.size()==4||t.size()==8)&&digits(t)==t.size())fours+=int(t.size()/4);else pairs=false;
+    }
+    pairs&=fours%2==0;
+   }
+   // One or two are enough when nothing else looks like them: a group that mixes letters and digits
+   // (e2qz-swey), or a long key (five groups or more).
+   if(count<3)return std::all_of(rows.cbegin(),rows.cend(),[&](const QList<int>& row){return std::all_of(row.cbegin(),row.cend(),[&](int w){
+    const auto parts=plain.at(w).split('-');return isLongKey(plain.at(w))||(parts.size()>=2&&std::any_of(parts.cbegin(),parts.cend(),[](const QString& part){return hasDigit(part)&&std::any_of(part.cbegin(),part.cend(),[](QChar c){return c.isLetter();});}));});});
+   if(pairs)return true;
+   return 2*std::max_element(shapes.cbegin(),shapes.cend()).value()>count&&4*likely>=3*count;};
   for(int k=0;k<keys.size();++k){
-   QRect title;
+   QRect title;int left=0; // the left edge of the words the heading stands in ("Your backup codes")
    {const auto& row=lines[keys.at(k)];
     // The heading's own words: those of its row within six characters of each other around the match.
     QString text;QList<int> starts;for(const int w:row){starts.append(int(text.size()));text+=plain.at(w)+' ';}
     const auto m=heading.match(text);if(!m.hasMatch())continue;
-    for(int i=0;i<row.size();++i)if(starts.at(i)<=m.capturedEnd()&&starts.at(i)+plain.at(row.at(i)).size()>=m.capturedStart())title=title.united(candidates.at(row.at(i)).rect);
+    int head=-1;for(int i=0;i<row.size();++i)if(starts.at(i)<=m.capturedEnd()&&starts.at(i)+plain.at(row.at(i)).size()>=m.capturedStart()){if(head<0)head=i;title=title.united(candidates.at(row.at(i)).rect);}
+    // Up to three words, not what stands before a path's separator ("Settings / Security / Recovery codes").
+    static const QRegularExpression word(QStringLiteral("^(?=.*\\p{L})[\\p{L}\\p{M}\\d'\\x{2019}-]+$"));
+    left=title.left();for(int i=head;i>0&&i>head-3&&gapOf(row.at(i-1),row.at(i))<=2&&word.match(plain.at(row.at(i-1))).hasMatch();--i)left=qMin(left,candidates.at(row.at(i-1)).rect.left());
     // Codes on the heading's own row after it ("Recovery codes: MTAX-CKAP GHRQ-PLKD"; Sol on #1952).
     // ...up to the first other word ("Recovery codes: MTAX-CKAP Phone: 212 555 0100" stops at "Phone:").
     QList<int> same;for(int i=0;i<row.size();++i){if(starts.at(i)<m.capturedEnd())continue;const auto& t=plain.at(row.at(i));if(t==QLatin1String(":")||t==QLatin1String("-")||marker.match(t).hasMatch())continue;if(!code(t))break;same.append(row.at(i));}
@@ -2380,15 +2418,42 @@ QList<QList<int>> twoFactorMatches(const QMap<int,QList<int>>& lines,const QList
    // The rows below in the heading's column: from its left edge to a page's width right of it, so a window
    // beside it neither adds codes nor ends them.
    const double glyph=title.width()/12.0;
-   const auto inColumn=[&](int w){const auto& r=candidates.at(w).rect;return r.left()>=title.left()-3*glyph&&r.left()<=title.left()+qMax(60*glyph,3.0*title.width());};
-   int rowsAbove=0;
+   const auto inColumn=[&](int w){const auto& r=candidates.at(w).rect;return r.left()>=left-3*glyph&&r.left()<=title.left()+qMax(60*glyph,3.0*title.width());};
+   // #2987: most sites explain the codes between the heading and the codes ("Each code works once. Keep them in a safe
+   // place."). Up to six rows of sentences are passed over, within twelve heights of the heading. What follows them
+   // has to look like a list of codes by itself (alike()), since ordinary numbers can stand there as well.
+   // A sentence's row ends in a mark, has three words or more with two after the first in lowercase or with a digit, or goes
+   // on from the row above, in lowercase or to its full stop ("SMS."). A button or a table's head is none ("Enable",
+   // "Part Number", "Order number   Date   Total"): what a wide gap parts is read by itself.
+   bool open=false; // the last sentence goes on in the next row
+   // A code of small letters alone has no word's place in it (abcd-efgh).
+   static const QRegularExpression smallCode(QStringLiteral("^([a-z]{4}-[a-z]{4}|[a-z]{5}-[a-z]{5}|[a-z]{6}-[a-z]{6})(?:-[a-z]{4,6})*$"));
+   const auto sentence=[&](const QList<int>& row){
+    static const QRegularExpression end(QStringLiteral("[A-Za-z\\x{00c0}-\\x{024f}0-9)][.!?:][)\"'\\x{201d}]?$"));
+    static const QSet<QString> polite{"Sie","Ihr","Ihre","Ihren","Ihrer","I"};
+    const auto small=[&](int w){const auto& t=plain.at(w);return !smallCode.match(t).hasMatch()&&(t.front().isDigit()||(t.front().isLetter()&&!t.front().isUpper())||polite.contains(t));};
+    for(qsizetype from=0,to=0;from<row.size();from=to){
+     to=from+1;while(to<row.size()&&gapOf(row.at(to-1),row.at(to))<=2.5)++to;
+     const auto size=to-from,count=qsizetype(std::count_if(row.cbegin()+from+1,row.cbegin()+to,small));
+     const auto& last=plain.at(row.at(to-1));const bool ends=end.match(last).hasMatch();
+     if((from==0&&open&&(small(row.first())||(ends&&!last.contains(':'))))||(size>=3&&count>=2)||(size>=2&&ends)){open=!ends;return true;}
+    }
+    return false;};
+   int rowsAbove=0,passed=0;QList<QList<int>> found;
    for(int b=k+1;b<keys.size()&&b<=k+24;++b){
-    QList<int> codes;int other=0;bool any=false;
-    for(const int w:lines[keys.at(b)]){if(!inColumn(w))continue;any=true;const auto& t=plain.at(w);if(code(t))codes.append(w);else if(!marker.match(t).hasMatch())++other;}
+    QList<int> codes;int other=0;bool any=false;QList<int> row;QRect box;
+    for(const int w:lines[keys.at(b)]){if(!inColumn(w))continue;any=true;const auto& t=plain.at(w);row.append(w);box=box.united(candidates.at(w).rect);if(code(t)||isLongKey(t))codes.append(w);else if(!marker.match(t).hasMatch())++other;}
     if(!any){if(++rowsAbove>3)break;continue;}
-    if(codes.isEmpty()||other>int(codes.size()))break;
-    rowsAbove=0;out.append(codes);
+    const bool words=codes.isEmpty()||other>int(codes.size());
+    // "two-factor authentication." has the shape of a code and a word, but goes on with a sentence.
+    if(words||(other>0&&std::none_of(codes.cbegin(),codes.cend(),[&](int w){return coded(plain.at(w));}))){
+     if(found.isEmpty()&&sentence(row)){if(++passed>6)break;rowsAbove=0;continue;}
+     // Any other such row after a sentence is a heading ("Two-step verification"), but "abcd-efgh Unused" is a code.
+     if(words||(passed>0&&found.isEmpty()&&!std::all_of(codes.cbegin(),codes.cend(),[&](int w){return smallCode.match(plain.at(w)).hasMatch();})))break;}
+    if(passed>0&&found.isEmpty()&&box.top()-title.bottom()>12*title.height())break;
+    rowsAbove=0;found.append(codes);
    }
+   if(passed==0||alike(found))out.append(found);
   }}
  // Numbered seed phrases.
  {static const QRegularExpression number(QStringLiteral("^(\\d{1,2})[.):,]?$")),word(QStringLiteral("^[a-z]{3,8}$")),glued(QStringLiteral("^(\\d{1,2})[.):]([a-z]{3,8})$"));

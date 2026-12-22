@@ -923,6 +923,49 @@ private slots:
    QTest::newRow("a TOTP setup key under its label")<<"Can't scan it? Enter this key: | "+totp+" "+totp<<key<<QStringList{"key: "+totp+" "+totp};
    QTest::newRow("capitals with no key label stay visible")<<"Status | "+totp+" "+totp<<key<<QStringList{};
    QTest::newRow("recovery codes under their heading")<<"Recovery codes | 9f3k2-x7m1q ab4c5-dd8e2 | 4821 9034 | Download"<<key<<QStringList{"key: 9f3k2-x7m1q ab4c5-dd8e2","key: 4821 9034"};
+   // #2987: a site's sentences between the heading and the codes.
+   QTest::newRow("recovery codes after a sentence")<<"Recovery codes | Each code works once. Keep them in a safe place. | e2qz-swey 7r2p-b93p | 65kq-hsww 5k4g-6pfz | Download"<<key<<QStringList{"key: e2qz-swey 7r2p-b93p","key: 65kq-hsww 5k4g-6pfz"};
+   QTest::newRow("recovery codes after two wrapped sentences")<<"Backup codes | Use a backup code to sign in when you don't have your | phone with you. | Each code works once, so cross it out after you use | it. | 1. 9f3k2-x7m1q | 2. ab4c5-dd8e2 | 3. k7p2m-3vw9z | Print"<<key<<QStringList{"key: 9f3k2-x7m1q","key: ab4c5-dd8e2","key: k7p2m-3vw9z"};
+   QTest::newRow("recovery codes of digits after a sentence")<<"Backup codes | Keep these somewhere safe. | 1234 5678 | 9034 4821 | 7720 1946 | 3305 8812"<<key<<QStringList{"key: 1234 5678","key: 9034 4821","key: 7720 1946","key: 3305 8812"};
+   QTest::newRow("long recovery codes of digits after a sentence")<<"Recovery codes | Keep these somewhere safe. | 48213907 | 90341128 | 77201946"<<key<<QStringList{"key: 48213907","key: 90341128","key: 77201946"};
+   const auto joined=QString("57y2-xs97")+"c4jx-bpf3";
+   QTest::newRow("two recovery codes read as one word")<<"Recovery codes | Each code works once. | "+joined+" | r3gs-7zjt hszm-j87j | 4pd3-2x7m pv3c-72by"<<key<<QStringList{"key: "+joined,"key: r3gs-7zjt hszm-j87j","key: 4pd3-2x7m pv3c-72by"};
+   QTest::newRow("recovery codes under a heading with a word before it")<<"Your backup codes | Save these codes. They will not be shown again. | a1b2c3d4 e5f6a7b8 | c9d0e1f2 a3b4c5d6"<<key<<QStringList{"key: a1b2c3d4 e5f6a7b8","key: c9d0e1f2 a3b4c5d6"};
+   QTest::newRow("recovery codes right under a heading with a word before it")<<"Your backup codes | a1b2c3d4 e5f6a7b8"<<key<<QStringList{"key: a1b2c3d4 e5f6a7b8"};
+   QTest::newRow("the last recovery code after a sentence")<<"Recovery codes | One code is left. | e2qz-swey"<<key<<QStringList{"key: e2qz-swey"};
+   const auto longKey=QString("482139-903411-772019-330588")+"-120455-661032-904417-285306";
+   QTest::newRow("a long recovery key after a sentence")<<"Recovery key | Use this key to unlock the drive. | "+longKey<<key<<QStringList{"key: "+longKey};
+   // Neon on #3000.
+   const QString pair="e2qz-swey 7r2p-b93p | 65kq-hsww 5k4g-6pfz";const QStringList pairs{"key: e2qz-swey 7r2p-b93p","key: 65kq-hsww 5k4g-6pfz"};
+   QTest::newRow("a sentence that goes on with two-factor")<<"Recovery codes | Use a recovery code to sign in with | two-factor authentication. | Keep these codes in a safe place. | "+pair<<key<<pairs;
+   QTest::newRow("two-factor in the last row of a sentence")<<"Recovery codes | Use a recovery code to sign in with | two-factor authentication. | "+pair<<key<<pairs;
+   QTest::newRow("a sentence that wraps after four words")<<"Recovery codes | Save these backup codes | in a safe place. | "+pair<<key<<pairs;
+   QTest::newRow("a short sentence without its full stop")<<"Recovery codes | Each code works once | "+pair<<key<<pairs;
+   QTest::newRow("half of the recovery codes read as one word each")<<"Recovery codes | Each code works once. | "+joined+" | r3gs-7zjthszm-j87j | 4pd3-2x7m pv3c-72by"<<key<<QStringList{"key: "+joined,"key: r3gs-7zjthszm-j87j","key: 4pd3-2x7m pv3c-72by"};
+   QTest::newRow("a pair of digits read as one word")<<"Backup codes | Keep these somewhere safe. | 1234 5678 | 9034 4821 | 77201946 | 3305 8812"<<key<<QStringList{"key: 1234 5678","key: 9034 4821","key: 77201946","key: 3305 8812"};
+   QTest::newRow("a long recovery key right under its heading")<<"Your recovery key | "+longKey<<key<<QStringList{"key: "+longKey};
+   for(const auto* text:{"Use one of these codes when you cannot receive | SMS.","Use one of these codes to sign in without | 2FA."})
+    QTest::newRow(text)<<QString("Recovery codes | ")+text+" | "+pair<<key<<pairs;
+   for(const auto* text:{"Jeder Code gilt für eine | Anmeldung.","Bewahren Sie diese Codes | an einem sicheren Ort auf."})
+    QTest::newRow(text)<<QString("Wiederherstellungscodes | ")+QString::fromUtf8(text)+" | "+pair<<key<<pairs;
+   QTest::newRow("most pairs of digits read as one word")<<"Backup codes | Keep these somewhere safe. | 1234 5678 | 90344821 | 77201946 | 3305 8812 | 61920485 | 44018293"<<key<<QStringList{"key: 1234 5678","key: 90344821","key: 77201946","key: 3305 8812","key: 61920485","key: 44018293"};
+   for(const auto* text:{"Two-step verification","Third-party apps","Order number Date Total"})
+    QTest::newRow(text)<<QString("Recovery codes | You have used all of your codes. | ")+text+" | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
+   // A code of small letters alone beside a word.
+   const QString plainCode="abcd-"+QString("efgh");
+   QTest::newRow("recovery codes with their state after a sentence")<<"Recovery codes | Each code works once | "+plainCode+" Unused | e2qz-swey Unused | 7r2p-b93p Unused | 65kq-hsww Unused"<<key<<QStringList{"key: "+plainCode,"key: e2qz-swey","key: 7r2p-b93p","key: 65kq-hsww"};
+   QTest::newRow("numbered recovery codes with their state")<<"Here are your new recovery codes | 1. "+plainCode+" unused | 2. e2qz-swey unused | 3. 7r2p-b93p unused"<<key<<QStringList{"key: "+plainCode,"key: e2qz-swey","key: 7r2p-b93p"};
+   QTest::newRow("recovery codes under a heading with 2FA before it")<<"Your 2FA backup codes | e2qz-swey 7r2p-b93p"<<key<<QStringList{"key: e2qz-swey 7r2p-b93p"};
+   QTest::newRow("a button and a table after a recovery sentence")<<"Recovery codes | You have not generated any recovery codes yet | Enable | Hardware inventory | Part Number | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
+   QTest::newRow("a command after a recovery sentence")<<"Recovery codes | Run the command below to rotate them. | sudo putgd-admin-rotate-backup-codes"<<key<<QStringList{};
+   // What only stands further down is no code.
+   QTest::newRow("a number and an order number after a recovery sentence")<<"Recovery codes | You have used all of your codes. | 48213907 | INV-2026"<<key<<QStringList{};
+   QTest::newRow("numbers of a table after a recovery heading")<<"Recovery codes | You have used all of your codes. | Part Number | SKU-4821 | SKU-9034 | SKU-7720"<<key<<QStringList{};
+   QTest::newRow("years after a recovery sentence")<<"Recovery codes | You have used all of your codes. | 2024 1200 | 2025 1400 | 2026 1550 | 2027 1700"<<key<<QStringList{};
+   QTest::newRow("numbers right after a recovery sentence")<<"Recovery codes | You have used three of your codes this year. | 4821 1200 | 9034 1400"<<key<<QStringList{};
+   QTest::newRow("amounts of different lengths after a recovery sentence")<<"Recovery codes | You have used all of your codes. | 120450 | 7200123 | 98114502 | 155099881"<<key<<QStringList{};
+   QTest::newRow("words with a dash after a recovery sentence")<<"Recovery codes | They are the last way into your account. | well-known high-tech | read-only long-term | full-time part-time"<<key<<QStringList{};
+   QTest::newRow("codes far below a recovery heading")<<"Recovery codes | Keep these somewhere safe. | They work once each. | Ask for new ones here. | We never send them by mail. | Nobody else should see them. | Write to us for help. | Part numbers follow below. | e2qz-swey 7r2p-b93p | 65kq-hsww 5k4g-6pfz"<<key<<QStringList{};
    QTest::newRow("prose after a recovery heading stays visible")<<"Recovery codes | Store them somewhere safe."<<key<<QStringList{};
    QStringList seed,expected;const QStringList phrase{"abandon","ability","able","about","above","absent","absorb","abstract","absurd","abuse","access","accident"};
    for(int i=0;i<phrase.size();++i){seed<<QString::number(i+1)+". "+phrase.at(i);expected<<"key: "+QString::number(i+1)+". "+phrase.at(i);if(i%3==2&&i+1<phrase.size())seed<<"|";}
@@ -1283,6 +1326,19 @@ private slots:
   QFETCH(QString,page);QFETCH(QStringList,categories);QFETCH(QStringList,expected);
   QCOMPARE(found(words(page),categories),expected);
  }
+ // Neon on #3000: a number in a short sentence. The row right under the heading is covered as well, as a label's value is (#2994).
+ void recoveryCodesAfterASentenceWithANumber() {
+  for(const auto* text:{"Keep these 10 codes | in a safe place.","Use a 2FA code | if you lose your phone.","You have 8 unused | recovery codes left."})
+   QCOMPARE(found(words(QString("Recovery codes | ")+text+" | e2qz-swey 7r2p-b93p | 65kq-hsww 5k4g-6pfz"),QStringList{"key"}).mid(1),(QStringList{"key: e2qz-swey 7r2p-b93p","key: 65kq-hsww 5k4g-6pfz"}));
+ }
+ // Neon on #3000: a table's head has wide gaps between its columns, a sentence has none.
+ void aTableAfterARecoverySentence() {
+  auto out=words("Recovery codes | You have used all of your codes.");int line=out.last().line;
+  const auto row=[&](const QList<QPair<QString,int>>& row){++line;for(const auto& [text,x]:row)out.append({text,QRect(x,line*30,int(text.size())*8,20),90,line});};
+  row({{"Part",0},{"number",40},{"Serial",176},{"number",232}});
+  for(const auto* text:{"SKU-4821","SKU-9034","SKU-7720"})row({{text,0},{"Adapter",176}});
+  QCOMPARE(found(out,QStringList{"key"}),QStringList{});
+ }
  // #1941: a value a column away from its label, in a form's or router's row, and a value under its label
  // (a password manager's field). A tiled window's word beside a label is not its value.
  void labelledValuesBesideAndBelow() {
@@ -1299,6 +1355,16 @@ private slots:
   // Not a value a column away or far below.
   field.last().rect.translate(400,0);QCOMPARE(found(field,QStringList{"key"}),QStringList{});
   auto far=placed({{"Password",28}},0)+placed({{strong,38}},4);QCOMPARE(found(far,QStringList{"key"}),QStringList{});
+  // #2987: recovery codes below a sentence, but not a list that starts much further down.
+  const auto codes=[&](int line){return placed({{"Recovery",28},{"codes",100}},0)+placed({{"Each",28},{"code",68},{"works",108},{"once.",156}},1)
+    +placed({{"ABCD-1234",28},{"EFGH-5678",120}},line)+placed({{"JKLM-9012",28},{"NPQR-3456",120}},line+1);};
+  QCOMPARE(found(codes(2),QStringList{"key"}),(QStringList{"key: ABCD-1234 EFGH-5678","key: JKLM-9012 NPQR-3456"}));
+  QCOMPARE(found(codes(8),QStringList{"key"}),QStringList{});
+  // Neon on #3000: a path before the heading does not widen its column to a list at the window's left.
+  const auto path=placed({{"Settings",20},{"/",92},{"Security",108},{"/",180},{"Recovery",196},{"codes",268}},0);
+  QCOMPARE(found(path+placed({{"Billing",20},{"history",84},{"9f3k2-x7m1q",196}},1),QStringList{"key"}),QStringList{"key: 9f3k2-x7m1q"});
+  const auto dashes=placed({{"Settings",20},{"-",92},{"Security",108},{"-",180},{"Recovery",196},{"codes",268}},0);
+  QCOMPARE(found(dashes+placed({{"Profile",108},{"Keys",164},{"9f3k2-x7m1q",212}},1),QStringList{"key"}),QStringList{"key: 9f3k2-x7m1q"});
   // A translated label above its value (Sol on #1952).
   QCOMPARE(found(placed({{QString::fromUtf8("Hasło:"),28}},0)+placed({{strong,38}},1),QStringList{"key"}),QStringList{"key: "+strong});
   QCOMPARE(found(placed({{QString::fromUtf8("Mật"),28},{QString::fromUtf8("khẩu"),64}},0)+placed({{strong,38}},1),QStringList{"key"}),QStringList{"key: "+strong});
