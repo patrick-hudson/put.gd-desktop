@@ -27,6 +27,9 @@ public:
     void setSession(const QString& profileId, Credentials credentials);
     void forget(const QString& profileId, const QJsonObject& reference);
     virtual std::optional<Credentials> cached(const QString& profileId, const QJsonObject& reference) const;
+    // Error details for a destination whose credentials aren't in cached(): {"reason":"unlock_required"} when
+    // they are saved in the keychain and only have to be unlocked, empty when they have to be entered (again).
+    QJsonObject notLoaded(const QString& profileId, const QJsonObject& reference) const;
     virtual void unlock(const QString& profileId, const QJsonObject& reference, std::function<void(Error)>);
     // save and erase can wait on the secret store for as long as its prompt stays open.
     // Virtual so a test can stand in a store that never answers.
@@ -60,6 +63,8 @@ private:
     QHash<QString, Credentials> cache_;
     // Erasures per cache key: a keychain read that started before one never fills the cache after it.
     QHash<QString, quint64> erased_;
+    // Keychain entries that aren't there: the last read of an open keychain found none (or an unusable one), or erase() removed it.
+    QSet<QString> missing_;
     // In-flight/queued keychain DeletePasswordJob counts per cache key (under mutex_).
     QHash<QString, int> pendingErases_;
     quint64 generation_ = 0;
