@@ -253,6 +253,12 @@ class Context:
         VNC-only AltGr chords are blocked before dispatch."""
         raise NotImplementedError
 
+    def hold(self, key: str):
+        """Context manager holding Shift, Ctrl or Alt across a drag, click or scroll.
+
+        Works on guests and on real desktops whose profile has held_key_proof; there for 5 seconds at most."""
+        raise NotImplementedError
+
     def click_accessible(self, query: dict, button: str = 'left') -> dict:
         """Real pointer click on one live desktop node with explicit ownership.
 
