@@ -6,10 +6,13 @@ from . import monitors as m
 
 
 def active_monitors(ctx):
-    """The monitors whose test window says it is the active one."""
+    """The monitors whose test window the desktop itself calls the active one."""
     title = 'put.gd geometry head '
-    return [int(w['name'].removeprefix(title)) + 1 for w in ctx.windows({'owned': False})
-            if (w.get('name') or '').startswith(title) and w['states'].get('active')]
+    if ctx.profile['session'] == 'x11':
+        active = [w['name'] for w in ctx.windows({'owned': False}) if w['states'].get('active')]
+    else:
+        active = [w['title'] for w in ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows'] if w.get('focus')]
+    return [int(name.removeprefix(title)) + 1 for name in active if (name or '').startswith(title)]
 
 
 @recipe(needs=('two-monitors',), checks=('two.countdown-monitor',), red=m._no_delay, desktop_drawn=True,
