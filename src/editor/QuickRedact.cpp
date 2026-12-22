@@ -160,7 +160,7 @@ QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>
   static const QSet<QString> words{"name","me","cloud","online","site","tech","email","mail","page","blog","shop","store","news","club","space","host","test","local","lan","home","live"};
   const auto& tld=plain.at(i+1);
   const bool single=tld==tld.toLower()||tld==tld.toUpper();
-  if(at>0&&!out.at(i).mid(at).contains('.')&&beside&&wide&&candidates.at(i+1).line==candidates.at(i).line&&letters.match(tld).hasMatch()&&((single&&(tld.size()==2||words.contains(tld.toLower())))||common.contains(tld.toLower())))out[i]+='.';
+  if(at>0&&at+1<out.at(i).size()&&!out.at(i).mid(at).contains('.')&&beside&&wide&&candidates.at(i+1).line==candidates.at(i).line&&letters.match(tld).hasMatch()&&((single&&(tld.size()==2||words.contains(tld.toLower())))||common.contains(tld.toLower())))out[i]+='.';
  }
  QList<qsizetype> whole;
  if(guess)for(qsizetype i=0;i<plain.size();++i)if(wholeAddress(plain.at(i)))whole.append(i);
@@ -254,6 +254,37 @@ bool splitAddress(const QString& left,const QString& right,const QRect& a,const 
  // A country code may still follow a whole domain ("alice@example.co" ".uk", Sol on #1956).
  return left.count('@')==1&&left.indexOf('@')>0&&(!complete.match(left).hasMatch()||country.match(right).hasMatch())&&right.front()=='.'&&right.at(1).isLetterOrNumber();
 }
+// #2921: small type can be read with an address's domain in pieces, at any letter ("nadia@examp" "le.org"). While the part
+// after the "@" has no known ending, the next words of its line go on with it, each at most 0.28 line heights away (real
+// spaces are 0.3 and more in most fonts). Nothing joins unless the pieces together end in a known domain ending, so a
+// host or a mention before ordinary words stays as read ("ask mei@laptop about it"). In small proportional type a real
+// space is as narrow as a false one, so a word between a host and a whole domain also keeps them apart ("deploy@planet for
+// studio.dev"). Entry i is true when word i joins word i - 1.
+QList<bool> domainJoins(const QList<QString>& words,const QList<RecognizedWord>& candidates) {
+ static const QRegularExpression start(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9.-]*$")),between(QStringLiteral("^(?=.*[A-Za-z0-9])[A-Za-z0-9-]+[.]?$")),
+  domain(QStringLiteral("^[A-Za-z0-9-]{3,}(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}[.,;:)>\"'\\x{201d}]*$")),rest(QStringLiteral("^(?:\\.[A-Za-z]{2}|[mv])[.,;:)>\"'\\x{201d}]*$")),piece(QStringLiteral("^[A-Za-z0-9.-]+[.,;:)>\"'\\x{201d}]*$")),
+  ended(QStringLiteral("@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\\.(?:com|net|org|edu|gov|mil|int|info|biz|io|ai|app|dev|co|eu|uk|de|fr|nl|es|it|pl|se|ch|at|be|ca|au|us|example|invalid)[.,;:)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption);
+ QList<bool> joins(words.size(),false);
+ for(int i=0;i+1<words.size();++i){
+  if(!words.at(i).contains('@')||words.at(i).count('@')!=1||!start.match(words.at(i)).hasMatch()||ended.match(words.at(i)).hasMatch())continue;
+  auto text=words.at(i);int last=i;
+  for(int k=i+1;k<words.size()&&k<=i+8;++k){
+   const auto& a=candidates.at(k-1).rect;const auto& b=candidates.at(k).rect;
+   if(candidates.at(k).line!=candidates.at(i).line||b.left()<=a.left()||b.left()-(a.right()+1)>0.28*qMax(a.height(),b.height())||!piece.match(words.at(k)).hasMatch())break;
+   // An ending may itself be in two pieces (".co" ".uk", ".co" "m"): only such a short rest follows it.
+   if(last>i&&!rest.match(words.at(k)).hasMatch())break;
+   text+=words.at(k);
+   if(ended.match(text).hasMatch())last=k;else if(last>i)break;
+  }
+  // The word after a bare "@" is the domain's first piece, not a word after a host ("jonas@" "ex" "ample.net").
+  bool apart=false;QString tail;
+  for(int j=last;j>i+(words.at(i).endsWith('@')?2:1)&&!apart;--j){tail.prepend(words.at(j));apart=between.match(words.at(j-1)).hasMatch()&&domain.match(tail).hasMatch();}
+  if(apart)continue;
+  for(int j=i+1;j<=last;++j)joins[j]=true;
+  i=last;
+ }
+ return joins;
+}
 // Every character keeps its word owner. Both views retain an unsupported
 // line boundary; only the wrapped view removes a supported boundary entirely. columns: the words as wide as their
 // boxes, to stop at a column gap (columnGap), or null to join across.
@@ -304,6 +335,7 @@ LineEnd lineEnd(const QList<QString>& words,const QList<RecognizedWord>& candida
 Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,bool wrapped,const QString& category,const QSet<int>& full,bool splits=true,const QList<QString>* columns=nullptr) {
  Joined joined;
  const auto local=category=="email"?localJoins(words,candidates):QList<bool>(words.size()+1,false);
+ const auto pieces=category=="email"&&splits?domainJoins(words,candidates):QList<bool>(words.size(),false);
  for(int i=0;i<words.size();++i){
   const bool boundary=i>0&&candidates.at(i).line!=candidates.at(i-1).line;
   const auto end=boundary&&category=="email"?lineEnd(words,candidates,i-1):LineEnd::Text;
@@ -330,7 +362,7 @@ Joined join(const QList<QString>& words,const QList<RecognizedWord>& candidates,
   static const QRegularExpression labels(QStringLiteral("^[0-9][A-Za-z0-9-]*\\.[A-Za-z]"));
   const bool label=i>0&&!words.at(i).isEmpty()&&(words.at(i).front().isLetter()||labels.match(words.at(i)).hasMatch());
   const bool dotted=i>0&&!boundary&&category=="email"&&words.at(i-1).indexOf('@')>0&&words.at(i-1).endsWith('.')&&label&&!(local.value(i+1)&&domain.contains('.'));
-  if(i>0&&!wrap&&!colon&&!dotted&&!local.at(i)&&!(splits&&category=="email"&&!boundary&&splitAddress(words.at(i-1),words.at(i),candidates.at(i-1).rect,candidates.at(i).rect))){joined.text+=(boundary&&!evidence)||(columns&&columnGap(*columns,candidates,i))?'\n':' ';joined.owner.append(-1);}
+  if(i>0&&!wrap&&!colon&&!dotted&&!local.at(i)&&!pieces.at(i)&&!(splits&&category=="email"&&!boundary&&splitAddress(words.at(i-1),words.at(i),candidates.at(i-1).rect,candidates.at(i).rect))){joined.text+=(boundary&&!evidence)||(columns&&columnGap(*columns,candidates,i))?'\n':' ';joined.owner.append(-1);}
   joined.text+=words.at(i);for(int k=0;k<words.at(i).size();++k)joined.owner.append(i);
  }
  return joined;
