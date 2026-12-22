@@ -180,7 +180,7 @@ window_icon() {
     [ -f "$mounted" ] || return 0
     case ${XDG_CACHE_HOME:-} in
         /*) kept=$XDG_CACHE_HOME/putgd/putgd.svg ;;
-        *) kept=${HOME:-}/.cache/putgd/putgd.svg ;;
+        *) kept=${HOME:+$HOME/.cache/putgd/putgd.svg} ;;
     esac
     if (
         case $kept in /*) ;; *) exit 1 ;; esac

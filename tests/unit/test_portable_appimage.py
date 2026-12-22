@@ -199,7 +199,7 @@ while :; do sleep 0.05; done
         self.env["XDG_CACHE_HOME"] = str(self.receipt)
         self.assertEqual(start("mount 4", "<svg/>\n"), self.app / portable.WINDOW_ICON)
         self.env["XDG_CACHE_HOME"] = "relative"
-        self.env.pop("HOME")
+        self.env.pop("HOME", None)
         self.assertEqual(start("mount 5", "<svg/>\n"), self.app / portable.WINDOW_ICON)
 
     def test_wayland_keeps_host_and_foreign_entries_and_skips_supervisor(self):
