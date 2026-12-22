@@ -1,8 +1,9 @@
-"""Two small GTK windows for the text recipes, run on the target by its own Python.
+"""Small GTK windows for the text recipes, run on the target by its own Python.
 
 ``page`` covers the first monitor with known text or a known picture, at a place it reports.
-``paste`` is an ordinary application to paste into; it saves what it was given. Neither uses any
-put.gd code, so what the page shows and what the paste received are independent of the app.
+``paste`` is an ordinary application to paste into; it saves what it was given. ``files`` offers files to
+drag, as a file manager does. None uses any put.gd code, so what the page shows and what the paste
+received are independent of the app.
 
 Commands arrive as JSON lines on a FIFO; reports leave as JSON lines on standard output.
 """
@@ -18,6 +19,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
 PAGE_TITLE = 'putgd synthetic fixture'
 PASTE_TITLE = 'putgd paste target'
+FILES_TITLE = 'putgd files'
 
 
 def say(**row):
@@ -141,10 +143,34 @@ class Paste:
         say(state='pasted', kind=kind, path=path, count=self.count)
 
 
+class Files:
+    """One label to drag files from, in the top left corner."""
+
+    def __init__(self):
+        self.window = Gtk.Window(title=FILES_TITLE)
+        self.window.set_default_size(220, 120)
+        self.window.move(24, 24)
+        self.source, self.uris = Gtk.EventBox(), []
+        self.source.add(Gtk.Label(label='files to drag'))
+        self.source.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, [], Gdk.DragAction.COPY)
+        self.source.drag_source_add_uri_targets()
+        self.source.connect('drag-data-get', lambda _w, _c, data, _i, _t: data.set_uris(self.uris))
+        self.window.add(self.source)
+        self.window.show_all()
+        self.window.present()
+
+    def do(self, command):
+        if command['do'] == 'offer':
+            self.uris = [GLib.filename_to_uri(path) for path in command['paths']]
+            say(state='offered', count=len(self.uris))
+        elif command['do'] == 'raise':
+            self.window.present()
+
+
 def main():
     mode, fifo, folder = sys.argv[1:4]
     GLib.set_prgname('putgd-proof-' + mode)
-    window = Page() if mode == 'page' else Paste(folder)
+    window = {'page': Page, 'files': Files}.get(mode, lambda: Paste(folder))()
     descriptor = os.open(fifo, os.O_RDWR | os.O_NONBLOCK)
     pending = [b'']
 

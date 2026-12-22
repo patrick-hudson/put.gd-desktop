@@ -3,6 +3,7 @@
 ``python3 text_target.py JOB.json`` reads one job and writes its answer to the job's ``out`` file;
 standard output only says how many items were handled. It decides nothing: the recipe compares.
 """
+import base64
 import concurrent.futures
 import json
 import os
@@ -414,7 +415,23 @@ def scan(job):
     return rows
 
 
-JOBS = dict(fetch=fetch, recognize=recognize, redact=redact, helper_faults=helper_faults, runaway=runaway,
+def download(job):
+    """What a visitor gets from the local server, in base64."""
+    request = urllib.request.Request(job['url'])
+    with urllib.request.urlopen(request, timeout=30) as reply:
+        return {'status': reply.status, 'data': base64.b64encode(reply.read()).decode()}
+
+
+def replace(job):
+    """Put other bytes at an address of the local server, for a run that must fail."""
+    if not job['url'].startswith('http://127.0.0.1:'):
+        raise ValueError('only the local server')
+    request = urllib.request.Request(job['url'], data=base64.b64decode(job['data']), method='PUT', headers={'Content-Type': 'text/html'})
+    with urllib.request.urlopen(request, timeout=30) as reply:
+        return {'status': reply.status}
+
+
+JOBS = dict(download=download, replace=replace, fetch=fetch, recognize=recognize, redact=redact, helper_faults=helper_faults, runaway=runaway,
             newer_copy=newer_copy, scan=scan, suggestions=suggestions,
             covered_word=covered_word)
 

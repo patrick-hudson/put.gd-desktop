@@ -97,6 +97,7 @@ FACTORIES={
     'text-desktop':lambda scope,lines:recordings.pattern(scope,text=lines),
     'proof-page':proof.page,
     'paste-target':proof.paste_target,
+    'drag-source':proof.drag_source,
     'events.record-storage':events.storage,
     'events.import-storage':events.storage,
     'events.incomplete-multipart':events.incomplete,

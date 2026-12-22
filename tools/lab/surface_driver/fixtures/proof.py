@@ -1,4 +1,4 @@
-"""A page of known content on screen, and a separate application to paste into (proof_windows.py)."""
+"""A page of known content on screen, and separate applications to paste into and to drag files from (proof_windows.py)."""
 import json
 from pathlib import Path
 import shlex
@@ -6,8 +6,8 @@ import shlex
 from ..api import RecipeBlocked
 from .base import Fixture, require_owned_session
 
-ROLES = {'page': 'proof-page', 'paste': 'proof-paste'}
-TITLES = {'page': '^putgd synthetic fixture$', 'paste': '^putgd paste target$'}
+ROLES = {'page': 'proof-page', 'paste': 'proof-paste', 'files': 'proof-files'}
+TITLES = {'page': '^putgd synthetic fixture$', 'paste': '^putgd paste target$', 'files': '^putgd files$'}
 
 
 def _window(scope, mode):
@@ -94,3 +94,18 @@ def paste_target(scope):
         return data.decode('utf-8') if kind == 'txt' else data
 
     return Fixture(paste=paste, up=lambda: send(do='raise'), quit=lambda: send(do='quit'), role=ROLES['paste'])
+
+
+def drag_source(scope):
+    """``offer(paths)`` returns the place on screen to start dragging PATHS from."""
+    _, rows, send = _window(scope, 'files')
+    ctx = scope.ctx
+
+    def offer(paths):
+        send(do='offer', paths=list(paths))
+        send(do='raise')
+        ctx.wait(lambda: rows('offered'), 'the files window to offer the files', timeout=10)
+        box = ctx.geometry(ROLES['files'])
+        return round(box['x'] + box['width'] / 2), round(box['y'] + box['height'] / 2)
+
+    return Fixture(offer=offer, up=lambda: send(do='raise'), quit=lambda: send(do='quit'), role=ROLES['files'])
