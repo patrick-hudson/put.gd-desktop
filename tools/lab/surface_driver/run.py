@@ -801,6 +801,8 @@ def main(argv=None):
     evidence=Evidence(args.out)
     try:
         profile=load_profile(args.desktop,args.profiles)
+        if args.bin_dir and (Path(args.bin_dir)/'putgd-mcp-python').exists():   # the map suite brings its own
+            profile.update(mcp_python='putgd-mcp-python',mcp_helper='putgd-mcp')
         recipes=discover(args.recipes);validate_recipes(recipes)
         if args.red and (unbreakable := [r.name for r in recipes if not r.red]):
             raise RecipeBlocked('no red= function, so a red run proves nothing: '+', '.join(unbreakable))

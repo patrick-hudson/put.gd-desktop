@@ -25,7 +25,9 @@ import ast
 from contextlib import contextmanager
 import datetime as dt
 import fnmatch
+import hashlib
 import inspect
+import io
 import json
 import os
 from pathlib import Path
@@ -39,8 +41,10 @@ import sys
 import textwrap
 import threading
 import time
+import tomllib
 import urllib.request
 import uuid
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -141,6 +145,42 @@ def borrowed(name, packages):
     return root
 
 
+def wheel_for(package, version):
+    """The wheel of a uv.lock package that this Linux x86_64 Python (312 for 3.12) can load."""
+    def fits(name):
+        python, abi, platform = name.removesuffix('.whl').split('-')[-3:]
+        if platform == 'any':
+            return 'py3' in python.split('.')
+        if 'manylinux' not in platform or 'x86_64' not in platform:
+            return False
+        return (python, abi) == ('cp%d' % version,) * 2 or abi == 'abi3' and int(python[2:]) <= version
+    return next((w for w in package.get('wheels', []) if fits(w['url'].rsplit('/', 1)[1])), None)
+
+
+def mcp_libraries():
+    """put.gd's MCP helper needs libraries no desktop has: exactly the ones its uv.lock names, hashes checked."""
+    lock = ROOT / 'tools/mcp/uv.lock'
+    version = int(subprocess.run([PYTHON, '-c', 'import sys; print("%d%d" % sys.version_info[:2])'],
+                                 check=True, capture_output=True, text=True).stdout)
+    root = BASE / 'borrowed' / ('mcp-%d-%s' % (version, nightly.digest(lock)[:12]))
+    if not root.exists():
+        fresh = root.with_name(root.name + '.' + uuid.uuid4().hex[:8])
+        fresh.mkdir(parents=True)
+        for package in tomllib.loads(lock.read_text())['package']:
+            if package['name'] in ('putgd-mcp', 'pywin32', 'httpx2-jsfetch'):   # ourselves, Windows and browsers
+                continue
+            wheel = wheel_for(package, version)
+            if not wheel:
+                raise CouldntRun('no %s for this Python' % package['name'])
+            with urllib.request.urlopen(wheel['url'], timeout=60) as reply:
+                data = reply.read()
+            if 'sha256:' + hashlib.sha256(data).hexdigest() != wheel['hash']:
+                raise CouldntRun('%s is not the file uv.lock names' % package['name'])
+            zipfile.ZipFile(io.BytesIO(data)).extractall(fresh)
+        fresh.rename(root)
+    return root
+
+
 # KWin gives screen capture to programs named in the session's own service cache. AppRun writes that entry into
 # the run's private folder and calls this before the app starts: copy it to where KWin looks and rebuild the real
 # cache with the session's settings. A copy is written down first, beside the private folder, because only what is
@@ -227,6 +267,13 @@ def programs(tag, asset, package):
                                          % (root, root))
     if shims and shutil.which('kbuildsycoca6'):
         shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
+    try:
+        path = shlex.quote('%s:%s' % (mcp_libraries(), ROOT / 'tools/mcp'))
+        python = '#!/bin/bash\nPYTHONPATH=%s exec -a python3 %s' % (path, PYTHON)
+        shims['putgd-mcp-python'] = python + ' "$@"\n'
+        shims['putgd-mcp'] = python + ' -c "from share_mcp.server import main; main()" "$@"\n'
+    except (OSError, CouldntRun, subprocess.SubprocessError) as error:
+        print('checks of the MCP helper will not run: %s' % error, file=sys.stderr)
     for name, body in shims.items():
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)

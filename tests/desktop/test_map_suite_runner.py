@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import types
 import unittest
 from unittest import mock
@@ -234,6 +235,17 @@ class Package(unittest.TestCase):
             (kept / 'release-builds.json').write_text('{}')
             with self.assertRaises(CouldntRun):
                 suite.published('v1', 'x86_64.AppImage')
+
+
+class McpLibraries(unittest.TestCase):
+    def test_the_lock_file_has_a_wheel_of_everything_for_each_desktops_python(self):
+        packages = tomllib.loads((ROOT / 'tools/mcp/uv.lock').read_text())['package']
+        names = {p['name']: p for p in packages}
+        for version in (312, 313, 314, 315):
+            for name, package in names.items():
+                if name not in ('putgd-mcp', 'pywin32'):
+                    self.assertIsNotNone(suite.wheel_for(package, version), (name, version))
+            self.assertIn('-cp%d-cp%d-manylinux' % (version, version), suite.wheel_for(names['pydantic-core'], version)['url'])
 
 
 class Sweep(unittest.TestCase):

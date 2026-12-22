@@ -871,7 +871,8 @@ class DriverContext(Context):
 async def main():
     async with helper_session(HELPER,['--cli','putgd-cli','--socket',SOCKET,'--timeout','60']) as session:
         reply=await session.call_tool(TOOL,ARGS)
-        print(json.dumps(reply.structuredContent if reply.structuredContent is not None else {'content':[v.model_dump(mode='json') for v in reply.content],'isError':reply.isError}))
+        reply=reply.model_dump(mode='json',by_alias=True)   # version 2 of the library renamed the attributes, not the wire names
+        print(json.dumps(reply['structuredContent'] if reply.get('structuredContent') is not None else {'content':reply['content'],'isError':reply['isError']}))
 asyncio.run(main())
 '''
         code = 'HELPER='+repr(helper)+'\nSOCKET='+repr(self.target.socket)+'\nTOOL='+repr(tool)+'\nARGS='+repr(arguments or {})+'\n'+code
