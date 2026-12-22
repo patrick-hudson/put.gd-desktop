@@ -23,6 +23,7 @@ from tools.lab.surface_driver.recipes import history, selectors, tray
 
 WORDS = ('QUARTZ', 'HARBOR', 'VIOLET', 'MESA', 'LANTERN', 'COPPER', 'MEADOW', 'TIMBER', 'ORCHARD', 'PEBBLE', 'SADDLE', 'WILLOW')
 CHORD = 'Ctrl+Shift+7'
+CODE_TEXT = 'https://example.invalid/corpus'     # What the published code pictures of version 10 hold.
 EDGE = 24     # Drawn around the content on every side.
 
 
@@ -446,17 +447,27 @@ def accuracy(ctx):
     with lane(ctx) as scope:
         path = public_files(ctx, scope, [truth.CORPUS + 'manifest.json'])
         captures = truth.corpus_captures(document(ctx, path(truth.CORPUS + 'manifest.json')))
-        names = [c[k] for c in captures for k in ('image', 'transcript')]
+        synthetic = public_files(ctx, scope, [truth.SYNTHETIC + 'manifest.json'])
+        german = next(c for c in document(ctx, synthetic(truth.SYNTHETIC + 'manifest.json'))['captures'] if c['class'] == 'german')
+        german.update({k: truth.SYNTHETIC + german[v] for k, v in (('image', 'image'), ('transcript', 'transcript_codepoints'))})
+        names = [c[k] for c in captures + [german] for k in ('image', 'transcript')]
         path = public_files(ctx, scope, names)
         texts = documents(ctx, scope, sorted({path(c['transcript']) for c in captures}))
         transcripts = {c['id']: texts[path(c['transcript'])] for c in captures}
+        transcripts[german['id']] = ''.join(map(chr, document(ctx, path(german['transcript']))))
         wrong = []
         for engine in ENGINES:
-            use_engine(ctx, scope, engine)
+            state = use_engine(ctx, scope, engine)
             ctx.text.items = [{'id': c['id'], 'path': path(c['image'])} for c in captures]
+            pages = list(captures)
+            if engine == 'tesseract':
+                if 'deu' not in [l['id'] for l in state.get('languages', [])]:
+                    ctx.blocked('this machine lacks the distribution\'s German data for Tesseract')
+                ctx.text.items.append({'id': german['id'], 'path': path(german['image']), 'languages': ['deu']})
+                pages.append(german)
             ctx.break_here()
             results = on_target(ctx, scope, 'recognize', items=ctx.text.items, timeout=700)
-            classes, bad = truth.accuracy(captures, transcripts, results)
+            classes, bad = truth.accuracy(pages, transcripts, results)
             ctx.note(engine + ' ' + '; '.join('%s %s' % (name, ('%.2f%%' % (100 * row['median_cer'])) if 'median_cer' in row
                                                           else '%d/%d exact' % (row['exact'], row['total']))
                                              for name, row in sorted(classes.items())))
@@ -467,10 +478,14 @@ def accuracy(ctx):
 
 @recipe(checks=('text.hidden',), timeout=300, red=_other_transcript)
 def hidden(ctx):
-    """Near-white and 3 px text give no characters; a hostile page gives no control characters."""
+    """Near-white and 3 px text give no characters; a hostile page gives no control characters; a small code in a page is read."""
     with lane(ctx) as scope:
-        names = {n: truth.SYNTHETIC + n + '.png' for n in ('clean-prose', 'hidden-near-white', 'hidden-tiny', 'hostile')}
+        names = {n: truth.SYNTHETIC + n + '.png' for n in ('clean-prose', 'hidden-near-white', 'hidden-tiny', 'hostile', 'code-qr-url-v10-m3')}
         path = public_files(ctx, scope, list(names.values()))
+        with_code = scope.root + '/page-with-code.png'
+        scope.python('from PIL import Image\np=Image.open(' + repr(path(names['clean-prose'])) + ").convert('RGB')\nc=Image.open("
+                     + repr(path(names['code-qr-url-v10-m3'])) + ").convert('RGB')\n"
+                     'p.paste(c,(p.width-c.width-40,p.height-c.height-40))\np.save(' + repr(with_code) + ')')
         wrong = []
         for engine in ENGINES:
             use_engine(ctx, scope, engine)
@@ -478,7 +493,7 @@ def hidden(ctx):
             ctx.text.items = [{'id': 'hidden-near-white', 'path': path(names['hidden-near-white'])},
                               {'id': 'control', 'path': path(names['clean-prose'])}]
             ctx.break_here()
-            ctx.text.items += [{'id': n, 'path': path(names[n])} for n in ('hidden-tiny', 'hostile')]
+            ctx.text.items += [{'id': n, 'path': path(names[n])} for n in ('hidden-tiny', 'hostile')] + [{'id': 'code', 'path': with_code}]
             rows = on_target(ctx, scope, 'recognize', items=ctx.text.items)
             for name, row in rows.items():
                 if row['state'] != 'completed':
@@ -487,11 +502,13 @@ def hidden(ctx):
                     wrong.append('%s: %s gave %d characters' % (engine, name, len(row['text'].strip())))
                 elif name == 'hostile' and truth.forbidden(row['text']):
                     wrong.append(engine + ': the hostile page gave ' + ', '.join(truth.forbidden(row['text'])))
+                elif name == 'code' and [c.get('text') for c in row['codes'] or []] != [CODE_TEXT]:
+                    wrong.append(engine + ': the small code in the page was not read')
                 elif name in ('control', 'hostile') and not row['text'].strip():
                     wrong.append(engine + ': no text at all from the ' + name + ' page')
         evidence_frame(ctx, scope)
         ctx.expect(not wrong, 'nobody gets text they could not see: ' + '; '.join(wrong))
-        ctx.note('both engines: hidden pages gave no characters, the hostile page no control characters')
+        ctx.note('both engines: hidden pages gave no characters, the hostile page no control characters, the small code was read')
 
 
 def generated(ctx, scope):
@@ -533,6 +550,10 @@ def unusual_pictures(ctx):
             ctx.break_here()
             ctx.text.items += [{'id': 'large', 'path': path(names['large'])}, {'id': 'wide', 'path': path(names['wide'])},
                                {'id': 'over', 'path': path(names['over'])}, {'id': 'tall-code', 'path': tall}]
+            if engine == 'tesseract':
+                if len(installed) < 3:
+                    ctx.blocked('this machine has data for %d languages, not three' % len(installed))
+                ctx.text.items.append({'id': 'large in three languages', 'path': path(names['large']), 'languages': ['eng', 'deu', 'fra']})
             rows = on_target(ctx, scope, 'recognize', items=ctx.text.items, timeout=400)
             say = lambda what: wrong.append(engine + ': ' + what)
             bad = truth.numbered_rows(rows['no-blank'].get('text') or '', r'ALPHA\s+BRAVO', 101, 370)
@@ -541,15 +562,16 @@ def unusual_pictures(ctx):
             bad = truth.two_columns(rows['columns'].get('words'), columns)
             if bad:
                 say('two columns: ' + bad)
-            read = rows['large'].get('text') or ''
-            missing = [w['text'] for w in large['words'] if read.count(w['text']) != 1]
-            if rows['large']['state'] != 'completed' or (missing and not rows['large'].get('truncated')):
-                say('24-megapixel page: %s, %d of %d pieces not read exactly once' % (rows['large']['state'], len(missing), len(large['words'])))
+            for name in [n for n in rows if n.startswith('large')]:
+                read = rows[name].get('text') or ''
+                missing = [w['text'] for w in large['words'] if read.count(w['text']) != 1]
+                if rows[name]['state'] != 'completed' or (missing and not rows[name].get('truncated')):
+                    say('24-megapixel page (%s): %s, %d of %d pieces not read exactly once' % (name, rows[name]['state'], len(missing), len(large['words'])))
             for name in ('wide', 'over'):
                 if rows[name].get('error') != 'input_excessive':
                     say('the too ' + name + ' picture: ' + str(rows[name].get('error') or rows[name]['state']) + ' instead of too large')
             codes = [c.get('text') for c in rows['tall-code'].get('codes') or []]
-            if codes != ['https://example.invalid/corpus']:
+            if codes != [CODE_TEXT]:
                 say('the code taller than one strip gave %d codes' % len(codes))
             ctx.note('%s: large page in %.1f s, truncated %s, languages %s' % (engine, (rows['large'].get('timings') or {}).get('totalMs', 0) / 1000,
                                                                             rows['large'].get('truncated'), len(installed)))
@@ -670,8 +692,8 @@ def redacted(ctx, scope, items, timeout=600):
 def redact_known(ctx):
     """24 pages of made-up emails, numbers, addresses and tokens: nothing of them is left in the saved picture."""
     with lane(ctx) as scope:
-        path = public_files(ctx, scope, [truth.REDACT + 'hashes.json'])
-        names = sorted(n[:-4] for n in document(ctx, path(truth.REDACT + 'hashes.json')) if n.endswith('.png'))
+        path = public_files(ctx, scope, [truth.PAGES])
+        names = sorted(row['page'][:-4] for row in document(ctx, path(truth.PAGES))['rows'])
         path = public_files(ctx, scope, [truth.REDACT + n + end for n in names for end in ('.png', '.truth.json')])
         known = documents(ctx, scope, [path(truth.REDACT + n + '.truth.json') for n in names])
         known = {n: json.loads(known[path(truth.REDACT + n + '.truth.json')])['words'] for n in names}

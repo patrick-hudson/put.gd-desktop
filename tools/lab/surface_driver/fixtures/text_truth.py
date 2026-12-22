@@ -14,6 +14,7 @@ RECORDS = ('https://raw.githubusercontent.com/putgd/put.gd-evidence/'
 SYNTHETIC = '2026-11-13-issue-1428-synthetic/'
 CORPUS = '2026-11-13-issue-1428-corpus-index/'
 REDACT = '2026-11-13-issue-1428-final-357210d2-measurement/quick-28/sources/'
+PAGES = '2026-11-13-issue-1428-final-357210d2-measurement/quick-28/receipt.json'
 COLUMNS = '2026-11-13-issue-1428-final-357210d2-measurement/columns/'
 
 BODY_LIMIT, SMALL_LIMIT, EXACT_LIMIT = .02, .05, .90
