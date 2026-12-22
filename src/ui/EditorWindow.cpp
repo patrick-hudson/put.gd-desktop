@@ -254,10 +254,10 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  });
  textRow_=column(panel,layout);auto* fontLabel=fieldLabel(putgd::strings::editor::editor_window::font(),textRow_);layout->addWidget(fontLabel);
  font_=Ui::wheelSafe<QFontComboBox>(textRow_);fontLabel->setBuddy(font_);font_->setObjectName("textFont");font_->setAccessibleName(putgd::strings::editor::editor_window::font());font_->setCurrentFont(QFont());font_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);font_->setMinimumContentsLength(8);layout->addWidget(font_);
- auto* sizeLabel=fieldLabel(putgd::strings::editor::editor_window::size_in_image_pixels(),textRow_);layout->addWidget(sizeLabel);
+ layout->addWidget(fieldLabel(putgd::strings::editor::editor_window::size_in_image_pixels(),textRow_));
  // Image pixels; applied when typing finishes (Enter or leaving the field) or on each step.
  textSize_=Ui::wheelSafe<QSpinBox>(textRow_);textSize_->setObjectName("textSize");textSize_->setRange(editor::minimumFontPixels,editor::maximumFontPixels);textSize_->setValue(28);textSize_->setSuffix(QLatin1Char(' ')+putgd::strings::editor::editor_window::px_unit());
- sizeLabel->setBuddy(textSize_);textSize_->setKeyboardTracking(false);textSize_->setAccessibleName(putgd::strings::editor::editor_window::text_size_in_image_pixels());layout->addWidget(textSize_);
+ textSize_->setKeyboardTracking(false);textSize_->setAccessibleName(putgd::strings::editor::editor_window::text_size_in_image_pixels());layout->addWidget(textSize_);
  properties->addWidget(textRow_);
  // Copy text (#1428): what recognition found, the two copies, what it reads, codes.
  copyTextRow_=column(panel,layout);copyTextRow_->setObjectName("editorCopyText");
