@@ -12,6 +12,7 @@
 #include "ui/Fonts.h"
 #include "ui/Theme.h"
 #include "fixtures/Waits.h"
+#include <QComboBox>
 #include <QAction>
 #include <QApplication>
 #include <QFileDialog>
