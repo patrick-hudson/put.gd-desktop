@@ -21,6 +21,9 @@ from tools.lab.map_suite.api import CouldntRun
 ROOT = suite.ROOT
 NEEDS = dict(need_disk_gib=12, need_ram_gib=guest.RAM_GIB, max_output_gib=4, guest=True)
 SETUP, MOST = 2400, 5 * 3600           # seconds: preparing a guest, and the longest that one is kept
+# Two code readers that are not put.gd's, and two more languages for Tesseract: the text checks compare with them.
+READERS = {'apt': 'apt-get install -y --no-install-recommends zbar-tools zxing-cpp-tools tesseract-ocr-deu tesseract-ocr-fra',
+           'dnf': 'dnf --color=never install -y zbar zxing-cpp-tools tesseract-langpack-deu tesseract-langpack-fra'}
 TROUBLE = (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError, ValueError)
 
 
@@ -106,6 +109,7 @@ class Machine:
                     raise CouldntRun('put.gd could not be installed in the virtual machine')
         self.profiles = nightly_desktop_guest.prepare(run, dict(row, package=kind), out)
         self.guest = guest.Guest(run, dict(row, package=kind), self.plan['tag'], out, self.held)
+        self.guest.ssh('sudo -n ' + READERS[self.guest.package_manager], timeout=600)
         self.guest.root('modprobe uinput; chmod 666 /dev/uinput')   # some checks have a mouse and a keyboard of their own
         folder = lab.ssh(run, 'mkdir -p "$HOME/putgd-lab/mcp"; cd "$HOME/putgd-lab/mcp"; pwd').strip()
         version = int(lab.ssh(run, 'python3 -c "import sys; print(\'%d%d\' % sys.version_info[:2])"'))
