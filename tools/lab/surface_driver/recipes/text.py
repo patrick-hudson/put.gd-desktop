@@ -245,6 +245,14 @@ def _change_page(ctx):
     show.rect = show.page.show(lines=[truth.swap_character(show.lines[0]), *show.lines[1:]], font='Sans 24')
 
 
+def break_each(ctx):
+    """In a red run every route is broken, not only the first: each one is a claim of its own."""
+    if ctx.broken:
+        ctx.recipe.red(ctx)
+    else:
+        ctx.break_here()
+
+
 def tray_reachable(ctx, page_rect, paste):
     """The page is full screen, so the panel shows only behind a smaller window that leaves the content alone."""
     x, y, w, h = page_rect
@@ -257,6 +265,7 @@ def tray_reachable(ctx, page_rect, paste):
 
 
 def _copy_and_paste(ctx, scope, way):
+    """True when another application pastes exactly what was on screen."""
     page, paste = ctx.fixture('proof-page'), ctx.fixture('paste-target')
     lines = fresh_lines()
     page.up()
@@ -264,7 +273,7 @@ def _copy_and_paste(ctx, scope, way):
     ctx.text.rect = page.show(lines=lines, font='Sans 24')
     click_page(ctx, page, ctx.text.rect)
     before = sentinel(scope)
-    ctx.break_here()
+    break_each(ctx)
     ctx.frame(way + '-page')
     if way == 'tray':
         tray_reachable(ctx, ctx.text.rect, paste)
@@ -274,8 +283,9 @@ def _copy_and_paste(ctx, scope, way):
         ctx.wait(lambda: clipboard(scope) != before, 'put.gd copied something (' + way + ')', timeout=30, interval=.3)
     got = paste.paste()
     ctx.frame(way + '-pasted')
-    ctx.expect(got == '\n'.join(lines), 'another application pastes exactly the text on screen, started from the ' + way)
-    ctx.note(way + ': pasted text equals the two lines on screen')
+    same = got == '\n'.join(lines)
+    ctx.note(way + (': pasted text equals the two lines on screen' if same else ': pasted text differs from the screen'))
+    return same
 
 
 @recipe('tray.menu-copy-text', 'shell.command-copy-text', desktop_drawn=True, timeout=360,
@@ -285,8 +295,8 @@ def three_ways(ctx):
         text_available(ctx)
         tray._begin(ctx, show_ui=False)
         bind(ctx, scope, 'text', CHORD)
-        for way in ('hotkey', 'window', 'tray'):
-            _copy_and_paste(ctx, scope, way)
+        wrong = [way for way in ('hotkey', 'window', 'tray') if not _copy_and_paste(ctx, scope, way)]
+        ctx.expect(not wrong, 'another application pastes exactly the text on screen; it differs from the ' + ', '.join(wrong))
 
 
 @recipe('shell.command-copy-text', desktop_drawn=True, timeout=180, checks=('text.x11',), red=_change_page)
@@ -297,7 +307,7 @@ def x11_hotkey(ctx):
         text_available(ctx)
         bind(ctx, scope, 'text', CHORD)
         exited = watch_helper(ctx, scope)
-        _copy_and_paste(ctx, scope, 'hotkey')
+        ctx.expect(_copy_and_paste(ctx, scope, 'hotkey'), 'another application pastes exactly the text on screen, started from the hotkey')
         exited()
 
 
@@ -330,13 +340,14 @@ def copy_image(ctx):
     with lane(ctx) as scope:
         tray._begin(ctx, show_ui=False)
         page, paste = ctx.fixture('proof-page'), ctx.fixture('paste-target')
+        wrong = []
         for way in ('window', 'tray'):
             page.up()
             ctx.text.page, ctx.text.picture = page, fresh_picture()
             ctx.text.rect = page.show(png=png(ctx.text.picture), top=True)
             click_page(ctx, page, ctx.text.rect)
             before = sentinel(scope)
-            ctx.break_here()
+            break_each(ctx)
             ctx.frame(way + '-picture')
             if way == 'tray':
                 tray_reachable(ctx, ctx.text.rect, paste)
@@ -349,9 +360,13 @@ def copy_image(ctx):
             ctx.expect(got is not None, 'another application can paste a picture (' + way + ')')
             got = pixels(got)
             at = truth.found_in(ctx.text.picture, got, (EDGE, EDGE))
-            ctx.expect(at is not None, 'the pasted picture holds the pixels that were on screen, every one of them (' + way + ')')
+            if at is None:
+                wrong.append(way)
+                ctx.note(way + ': the pasted picture differs from the screen')
+                continue
             wanted = (ctx.text.rect[2] + 2 * EDGE, ctx.text.rect[3] + 2 * EDGE)
             ctx.expect(abs(got.width - wanted[0]) <= 2 and abs(got.height - wanted[1]) <= 2, 'and nothing beyond the selection')
             ctx.note(way + ': the pasted picture equals the selected pixels')
+        ctx.expect(not wrong, 'the pasted picture holds the pixels that were on screen, every one of them; it differs from the ' + ', '.join(wrong))
         rows = ctx.call('history.list', {'limit': 20}).get('records', [])
         ctx.expect(not rows, 'Copy image keeps nothing in History')
