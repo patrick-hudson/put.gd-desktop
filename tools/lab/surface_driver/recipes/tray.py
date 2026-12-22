@@ -661,8 +661,10 @@ def _patch(ctx, patch):
 
 
 def _menu_gone(ctx):
-    """Red run: the menu closes again before it is read."""
-    ctx.keys('Esc', 'Esc')
+    """Red run: a click beside the menu closes it before it is read."""
+    width, height = ctx.target.capture_image(0).size
+    ctx.click_drawn(width // 2, height - 40, 0, lambda image: True)
+    ctx.shell('sleep .5')
 
 
 def _somewhere_else(ctx):
