@@ -153,8 +153,26 @@ def test_a_redraw_draws_only_the_newest_nightly_and_never_beside_a_running_one()
 def test_the_redraw_workflow_shares_nothing_with_the_nightly_and_uploads_as_it_does():
     workflow, nightly = ((ROOT / '.github/workflows' / name).read_text(encoding='utf-8') for name in ('map-redraw.yml', 'nightly.yml'))
     assert 'group: nightly-publication' in nightly and 'group: map-redraw\n  cancel-in-progress: false' in workflow
-    assert 'secrets.' not in workflow and 'write' not in workflow.replace('id-token: write', '') and 'schedule:' not in workflow
+    assert 'secrets.' not in workflow and 'write' not in workflow.replace('id-token: write', '')
+    # Its one daily start draws only what is new; a start by hand always draws.
+    assert workflow.count('- cron:') == 1 and "github.event_name == 'schedule' && '--if-new-results' || ''" in workflow
     # A failed step in front of `tee` must stop the job, or a page without the results would be published.
     assert 'shell: bash' in workflow
     uploads = [line.strip() for line in workflow.split('- name: Publish to map.put.gd', 1)[1].splitlines() if '--cache-control' in line or 'aws cloudfront' in line]
     assert len(uploads) == 4 and all(line in nightly for line in uploads)
+
+
+def test_the_daily_redraw_draws_only_when_the_page_lacks_a_record():
+    def trees(**records):
+        def get(path):
+            commit = path.removeprefix(redraw.EVIDENCE).removesuffix(':records')
+            return {'truncated': False, 'tree': [{'path': p, 'sha': s} for p, s in records[commit].items()]}
+        return get
+    old, page = {GOOD: '1', '2026-12-21-other-evidence': '2'}, lambda: 'a' * 40
+    # Evidence that is no map result doesn't count; a new record and a record that grew do.
+    for main, new in ((old, False), ({**old, '2026-12-22-other-evidence': '3'}, False), ({**old, OTHER: '3'}, True), ({**old, GOOD: '4'}, True)):
+        assert redraw.new_results(trees(**{'a' * 40: old, 'main': main}), page)[0] is new
+    def unreadable():
+        raise KeyError('source')
+    wanted, why = redraw.new_results(None, unreadable)
+    assert not wanted and why.startswith('::warning')
