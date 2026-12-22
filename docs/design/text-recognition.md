@@ -952,7 +952,7 @@ helper finds emoji in the colour plane and names them itself, from templates bui
   emoji is always copied, whatever the copy filter would make of its pixels. Agents get it as a
   word with its glyph's box, the editor shows and selects it as a word, and Quick redact sees
   it. The editor's Copy selection joins words with spaces, so a glued emoji gets one there;
-  Copy all text keeps the join.
+  Copy all text keeps the join, unless it is [rebuilt from its words](#the-editor).
 - **When it runs.** On its own thread, from just after the codes are read, alongside page
   analysis, the engines' start and recognition (#1815). The job joins it before the emoji are
   placed.
@@ -1229,8 +1229,10 @@ other tool active it does not. The user's side is in the
   quadrilateral that touches a Redact mark (sharing an edge counts) is dropped from the result
   before anything is shown, selected, copied or returned. A code that still decodes through its
   error correction is therefore not reported. **Copy all text** gives the result's own text, as
-  Copy text from region does. When a word was dropped it is rebuilt from the words that are left,
-  without the blank lines between blocks.
+  Copy text from region does. When a word was dropped, or the word list was cut at a limit before
+  the text, it is rebuilt from the words that are left. They keep the lines they had in the text,
+  so two columns never share a line, but every two words of a line get a space between them and the
+  blank lines between blocks are gone.
 - **Selection.** Like text in a document. A press on a word and a drag to another selects
   every word between them in reading order. Shift+click extends, double-click takes the line,
   Ctrl+A takes everything, Ctrl+C copies while the canvas has focus (a text field keeps its own
