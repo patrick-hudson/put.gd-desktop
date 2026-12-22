@@ -1724,8 +1724,14 @@ private slots:
   QTest::newRow("an ending that lost its last letter in two pieces")<<"wren@maple-post.co~m."<<QStringList{"email: wren@maple-post.co m."};
   QTest::newRow("a country after a dot")<<"wren@tidewa~ter.co.~uk"<<QStringList{"email: wren@tidewa ter.co. uk"};
   QTest::newRow("capitals")<<"WREN@MAPLE-POS~T.CO~M."<<QStringList{"email: WREN@MAPLE-POS T.CO M."};
+  QTest::newRow("a country in capitals")<<"WREN@TIDEWA~TER.CO.~UK"<<QStringList{"email: WREN@TIDEWA TER.CO. UK"};
+  QTest::newRow("a country's dot of its own")<<"wren@tidewa~ter.~co.~uk"<<QStringList{"email: wren@tidewa ter. co. uk"};
+  QTest::newRow("a piece with a capital")<<"nadia@my~Dev~s.io"<<QStringList{"email: nadia@my Dev s.io"};
+  for(const auto* line:{"nadia@harb~or.in~fo","nadia@harb~or.in~valid","nadia@harb~or.cl~oud","nadia@harb~or.si~te","nadia@north~ern~-post.com","nadia@north~ern~-post.in~fo"})
+   QTest::newRow(line)<<QString(line)<<QStringList{"email: "+QString(line).replace('~',' ')};
   QTest::newRow("a piece cut at its hyphen")<<"nadia@map~le-~post.com"<<QStringList{"email: nadia@map le- post.com"};
-  for(const auto* line:{"use~deploy@planet~for~go.dev","use~deploy@planet~for~x.com","use~deploy@planet~v1.2~studio.dev","see~deploy@planet~e.g.~studio.dev","copy~deploy@planet~for~.env.example","grep~mei@laptop~for~.pl","ask~mei@laptop~first.~At~noon"})
+  for(const auto* line:{"use~deploy@planet~for~go.dev","use~deploy@planet~for~x.com","use~deploy@planet~v1.2~studio.dev","see~deploy@planet~e.g.~studio.dev","copy~deploy@planet~for~.env.example","grep~mei@laptop~for~.pl","ask~mei@laptop~first.~At~noon",
+    "ask~mei@laptop~first.~IT~works","ask~dev@box~first.~EU~rules","ask~mei@laptop~first.~it~works","see~deploy@planet~e.g.~in~docs","see~deploy@planet~e.g.~go.dev","use~deploy@planet~v1.2.~studio.dev","use~deploy@planet~v1.2~go.dev"})
    QTest::newRow(line)<<QString(line)<<QStringList{};
   QTest::newRow("a real space")<<"mei@laptop studio.dev"<<QStringList{};
   QTest::newRow("a host before ordinary words")<<"ask~mei@laptop~about~it."<<QStringList{};
