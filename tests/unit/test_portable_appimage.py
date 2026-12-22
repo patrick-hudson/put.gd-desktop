@@ -36,7 +36,7 @@ class AppRunTest(unittest.TestCase):
         self.receipt = self.root / "receipt"
         self.host_data = self.root / "host-data"
         self.env = dict(os.environ, APPDIR=str(self.app), XDG_DATA_HOME=str(self.data),
-                        XDG_DATA_DIRS=str(self.host_data),
+                        XDG_DATA_DIRS=str(self.host_data), XDG_CACHE_HOME=str(self.root / "cache"),
                         XDG_CURRENT_DESKTOP="KDE", PATH=str(self.root / "bin") + ":" + os.environ["PATH"],
                         PG_TEST_RECEIPT=str(self.receipt))
         for name in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE", "APPIMAGE"):
@@ -171,6 +171,27 @@ while :; do sleep 0.05; done
 
     RECORD_TOOL = "#!/bin/sh\nprintf '%s\\n' \"$LD_LIBRARY_PATH\" \"$QT_PLUGIN_PATH\" \"$@\" >> \"$PG_HOST_RECEIPT\"\nexit {}\n"
 
+
+    def test_window_icon_keeps_its_path_when_the_mount_moves(self):
+        # GNOME Shell can keep the icon path of an earlier start, and that start's mount is gone (#2909).
+        self.mount_windowed_helpers()
+        self.env.update(XDG_CURRENT_DESKTOP="GNOME", WAYLAND_DISPLAY="wayland-0")
+        self.write(self.app / "usr/bin/putgd-launcher",
+                   "#!/bin/sh\nsed -n 's/^Icon=//p' \"$XDG_DATA_HOME\"/applications/putgd-ui.desktop > \"$PG_TEST_RECEIPT\"\n")
+
+        def start(mount, picture):
+            self.app = self.app.rename(self.root / mount)
+            (self.app / portable.WINDOW_ICON).write_text(picture)
+            subprocess.run([str(APP_RUN)], env=dict(self.env, APPDIR=str(self.app)), check=True, timeout=10)
+            return Path(self.receipt.read_text().rstrip("\n"))
+
+        first = start("mount 1", "<svg/>\n")
+        self.assertEqual(start("mount 2", "<svg>new</svg>\n"), first)
+        self.assertEqual(first.read_text(), "<svg>new</svg>\n")
+        self.assertEqual([path.name for path in first.parent.iterdir()], [first.name])
+        # Without a place to keep it, the mounted file still gives this start its icon.
+        self.env["XDG_CACHE_HOME"] = str(self.receipt)
+        self.assertEqual(start("mount 3", "<svg/>\n"), self.app / portable.WINDOW_ICON)
 
     def test_wayland_keeps_host_and_foreign_entries_and_skips_supervisor(self):
         self.mount_windowed_helpers()
