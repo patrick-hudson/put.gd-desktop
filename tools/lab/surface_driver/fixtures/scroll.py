@@ -45,14 +45,11 @@ class Scroll:
         scope.ctx.fixture("app-profile")
         self.log = scope.root + "/record.log"
         scope.restart({"PUTGD_RECORD_DEBUG_LOG": self.log})
-        local = {"destination": "local", "profileId": None}
+        local = {"destination": "local", "profileId": None, "shortcut": ""}
         preferences = {"scrollCaptureFromTop": False, "scrollCaptureAutoScroll": False, **(settings or {})}
         if max_height:
             preferences["scrollCaptureMaxHeight"] = max_height
-        scope.patch({"actions": {"scroll": local, "scrolledit": local}, "preferences": preferences})
-        able = self.ctx.call("scroll.capabilities")
-        if not able.get("available", True):
-            self.ctx.expect(False, "scrolling capture is available on this desktop: " + str(able.get("reason")))
+        scope.patch({"actions": {"scroll": local}, "preferences": preferences})
         self.folder = scope.root + "/page"
         for name, path in PROGRAMS.items():
             scope.write(f"{self.folder}/{name}", path.read_bytes())
@@ -210,11 +207,13 @@ t.write_text(TEXT);t.replace(p)
     @property
     def rect(self):
         s = self.spec
-        return {"x": s["left"], "y": s["top"], "width": s["width"], "height": s["height"]}
+        return [s["left"], s["top"], s["width"], s["height"]]
 
     def begin(self, driver="user", *, max_height=None, start=True):
         """Prepare a capture of the page's rows. The page is then watched, or scrolled by put.gd."""
         options = {"rect": self.rect, "driver": driver, **({"maxHeight": max_height} if max_height else {})}
+        able = self.ctx.call("scroll.capabilities")
+        self.ctx.expect(able.get("available"), f"scrolling capture is available here ({able.get('reason')}: {able.get('message')})")
         view = self.ctx.call("scroll.prepare", options)
         self.id = view["id"]
         self.started = time.monotonic()
