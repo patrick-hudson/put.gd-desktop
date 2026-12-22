@@ -1596,7 +1596,8 @@ void EditorWindow::quickRedact(const QStringList& categories,TextDone done,QStri
      if(categories.contains(QLatin1String("key")))for(const auto& code:codes)run.codes.append({code.kind,code.quad.boundingRect()});
      g->lastQuickRedact_=std::move(run);}
     const auto added=created.size();
-    // #2880: reading or matching that stopped at its limit is said, whatever was found: the rest of the picture was not checked.
+    // #2880: reading or matching that stopped at its limit is said, whatever was found. Wide lines are read first, so
+    // the lines left out can be anywhere in the picture, not only at its end.
     const bool truncated=g->text_->truncated(),partial=truncated||found.unfinished;
     QStringList lines{added?putgd::strings::editor::editor_window::added_suggested_redactions(added):partial?putgd::strings::editor::editor_window::no_matches_in_checked_part():putgd::strings::editor::editor_window::no_matches_found_check_the()};
     if(partial)lines<<putgd::strings::editor::editor_window::quick_redact_stopped_early();

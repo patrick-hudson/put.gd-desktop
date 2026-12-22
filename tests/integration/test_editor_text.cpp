@@ -425,7 +425,7 @@ private slots:
   if(cut=="unfinished")window.setQuickRedactBudgetMs(-ui::quickRedactGraceMs);
   const auto result=run(window,{kind});
   const auto text=window.findChild<QLabel*>("quickRedactResult")->text();
-  const auto warning=QStringLiteral("This picture is large, so Quick redact stopped before the end. Check the rest by hand.");
+  const auto warning=QStringLiteral("This picture is large, so Quick redact stopped before checking every line. Check the whole picture by hand.");
   QCOMPARE(text,cut.isEmpty()?first:first+"\n"+warning);
   QCOMPARE(result["truncated"].toBool(),cut=="truncated");QCOMPARE(result["unfinished"].toBool(),cut=="unfinished");
  }
