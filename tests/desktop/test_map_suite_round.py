@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import round as rounds, suite  # noqa: E402
+from tools.lab.surface_map import automated, evidence_results  # noqa: E402
 
 TAG = 'v26.1222.9030-nightly'
 
@@ -217,6 +218,29 @@ class Stopping(unittest.TestCase):
             os.close(self.write)
             self.closed = True
             self.assertTrue(worker.stopped.wait(5))
+
+    def test_what_differs_on_a_desktop_stays_in_the_local_summary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            run, difference = Path(folder, 'run'), 'new file:/home/someone/.config/kwinrc'
+            run.mkdir()
+            (run / 'run.json').write_text(json.dumps(dict(
+                desktop='kubuntu-kde-wayland', package='appimage', mode='physical', tag=TAG, commit='0a1b2c3d4e5f', red=False,
+                recipes=[dict(name='history.search')])))
+            (run / 'results.json').write_text(json.dumps({'results': [dict(
+                recipe='history.search', interactions=['history.search'], checks=[], result='passed', reason='seen', seconds=1,
+                at='2026-12-21T04:00:00Z')]}))
+            worker = self.worker(folder, file='2026-12-22-round-0100-%s.json')
+            worker.kept.update(run=str(run), left_behind=[difference])
+            report = worker.report('finished', None)
+            self.assertEqual(report['left_behind'], [difference])
+            self.assertIn('history.search', report['document'])
+            self.assertNotIn('someone', report['document'])
+            # And if a path ever got into a result, its row would be refused.
+            for change in (dict(sentence=difference), dict(left_behind=[difference])):
+                document = json.loads(report['document'])
+                document['checks'][0].update(change)
+                with self.assertRaises(automated.ResultError):
+                    evidence_results.parse(json.dumps(document).encode())
 
     def test_it_makes_way_for_a_holder_and_for_tier_1_at_once(self):
         with tempfile.TemporaryDirectory() as folder:
