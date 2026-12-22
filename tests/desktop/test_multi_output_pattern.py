@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab import lab, multi_output_fixture as pattern  # noqa: E402
 
 LEFT, RIGHT = {'x': 0, 'y': 0, 'width': 1280, 'height': 800}, {'x': 1280, 'y': 32, 'width': 1024, 'height': 768}
