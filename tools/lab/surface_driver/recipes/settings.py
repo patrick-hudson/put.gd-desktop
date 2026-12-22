@@ -235,6 +235,8 @@ def checkbox(identifier, control, path, section, default):
                 ctx.wait(lambda: call(ctx, 'ui.diagnostics', {'action': 'inspect'})['debugLogging'].get('expiresAt'),
                          '24-hour debug logging expiry reported')
             frame(ctx, 'after', section)
+            live_click(ctx, control)
+            saved(ctx, path, initial, section)
         finally:
             values = leaf = {}
             parts = path.split('.')

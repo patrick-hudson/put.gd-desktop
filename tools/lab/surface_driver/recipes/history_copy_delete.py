@@ -88,7 +88,6 @@ def retry_deletion(ctx):
     server.control()
     ctx.break_here()
     retry = {'name': 'Retry deletion*', 'role': 'push button'}
-    history._scroll_details_to_end(ctx, retry, (retry, history.RECEIPT_TOGGLE, history.PREVIEW))
     history._click_history_node(ctx, retry)
     ctx.wait(lambda: detail()['remoteStatus'] in ('removed', 'already_missing'), 'History says the file is gone', timeout=60)
     ctx.expect(history._object(ctx, before) == 'gone', 'the file is gone from the server')

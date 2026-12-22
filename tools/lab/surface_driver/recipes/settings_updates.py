@@ -36,7 +36,7 @@ def _feed(ctx):
 
 
 def _offered(ctx):
-    """The page offers the new version. The sentence itself has no accessible text (#ISSUE), so read a button that only then shows."""
+    """The page offers the new version. The sentence itself has no accessible text (#2862), so read a button that only then shows."""
     ctx.wait(lambda: _text(ctx, 'updateReleaseNotes'), 'Updates offers the new version')
 
 

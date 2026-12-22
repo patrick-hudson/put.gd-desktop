@@ -80,6 +80,8 @@ def config_file(ctx):
     """Show in folder beside the configuration file. Open in editor would start an office suite here, so it isn't pressed."""
     settings.opened(ctx, 3)
     path = settings.get(ctx)['metadata']['path']
+    if not settings.call(ctx, 'ui.diagnostics', {'action': 'inspect'})['desktopSupport']['expanded']:
+        settings.live_click(ctx, 'desktopSupportDetailsToggle')
     _shows(ctx, lambda: settings.live_click(ctx, 'showConfigInFolder'), path)
 
 
