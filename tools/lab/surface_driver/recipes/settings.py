@@ -10,6 +10,7 @@ import shlex
 import time
 
 from tools.lab.surface_driver.api import recipe, RecipeBlocked, RecipeFailed
+from .breaks import mend_settings, other_clipboard, settings_not_saved, window_dies
 from .settings_input import (click as live_click, observe as input_witness,
                              prepare as prepare_input, ensure_accessible, collapse, field_click)
 
@@ -85,6 +86,7 @@ def persisted(ctx):
 
 
 def patch(ctx, values):
+    mend_settings(ctx)
     metadata = get(ctx)['metadata']
     call(ctx, 'settings.patch', {'patch': values,
                                'expectedRevision': metadata['observedRevision']})
@@ -92,6 +94,11 @@ def patch(ctx, values):
 
 def state(ctx):
     return call(ctx, 'ui.viewState')
+
+
+def page(ctx):
+    """The Settings page that is open, or None when put.gd's window is gone."""
+    return state(ctx).get('settings', {}).get('section')
 
 
 def opened(ctx, section, *, fixture='settings', keep_output=True):
@@ -134,7 +141,7 @@ def opened(ctx, section, *, fixture='settings', keep_output=True):
     ensure_accessible(ctx)
     ctx.use_catalog('settings', REFERENCES[section])
     live_click(ctx, 'settingsSection' + str(section))
-    ctx.wait(lambda: state(ctx).get('settings', {}).get('section') == SECTIONS[section],
+    ctx.wait(lambda: page(ctx) == SECTIONS[section],
              'Settings section ' + SECTIONS[section])
 
 
@@ -146,7 +153,7 @@ def saved(ctx, path, value, section):
     ctx.wait(lambda: value_is(get(ctx)['document'], path, value),
              path + ' accepted by resident')
     ctx.wait(lambda: value_is(persisted(ctx), path, value), path + ' persisted')
-    ctx.expect(state(ctx)['settings']['section'] == SECTIONS[section], 'expected Settings page remains active')
+    ctx.expect(page(ctx) == SECTIONS[section], 'expected Settings page remains active')
 
 
 def scroll_click(ctx, control, window='settings', *, after_window=None):
@@ -211,7 +218,7 @@ def replace(ctx, control, text):
 
 
 def checkbox(identifier, control, path, section, default):
-    @recipe(identifier)
+    @recipe(identifier, red=settings_not_saved)
     def toggle(ctx):
         opened(ctx, section)
         # Optional preferences can be absent. Use their documented effective
@@ -220,6 +227,7 @@ def checkbox(identifier, control, path, section, default):
         for key in path.split('.'):
             initial = initial.get(key, default) if isinstance(initial, dict) else default
         frame(ctx, 'before', section)
+        ctx.break_here()
         try:
             live_click(ctx, control)
             saved(ctx, path, not initial, section)
@@ -278,22 +286,24 @@ def version_count_off(ctx):
                                     'expectedRevision': document['metadata']['observedRevision']})
 
 
-@recipe('settings.nav')
+@recipe('settings.nav', red=lambda ctx: live_click(ctx, 'settingsSection0'))
 def navigation(ctx):
     opened(ctx, 0)
     for section in (1, 4, 5, 2, 3, 0):
-        frame(ctx, 'before-' + str(section), SECTIONS.index(state(ctx)['settings']['section']))
+        frame(ctx, 'before-' + str(section), SECTIONS.index(page(ctx)))
         live_click(ctx, 'settingsSection' + str(section))
-        ctx.wait(lambda: state(ctx)['settings']['section'] == SECTIONS[section], 'rail changes section')
+        ctx.break_here()
+        ctx.wait(lambda: page(ctx) == SECTIONS[section], 'rail changes section')
         frame(ctx, 'after-' + str(section), section)
     persisted(ctx)
 
 
-@recipe('settings.theme')
+@recipe('settings.theme', red=settings_not_saved)
 def appearance(ctx):
     opened(ctx, 0)
     original = get(ctx)['document']['preferences'].get('appearance', {}).get('theme', 'system')
     frame(ctx, 'before', 0)
+    ctx.break_here()
     try:
         for theme in ('light', 'dark', 'system'):
             live_click(ctx, 'schemeCard_' + theme)
@@ -313,10 +323,11 @@ def appearance(ctx):
 
 
 def combo(identifier, control, path, section, values):
-    @recipe(identifier)
+    @recipe(identifier, red=settings_not_saved)
     def change(ctx):
         opened(ctx, section)
         frame(ctx, 'before', section)
+        ctx.break_here()
         for index, value in values:
             choose(ctx, control, index)
             saved(ctx, path, value, section)
@@ -337,31 +348,32 @@ combo('advanced.failed-artifact', 'failedArtifactChoice', 'retention.failedArtif
       3, ((0, 0), (1, 1), (4, 14), (3, 7)))
 
 
-@recipe('advanced.recent-limit')
+@recipe('advanced.recent-limit', red=settings_not_saved)
 def recent_limit(ctx):
     opened(ctx, 3)
     frame(ctx, 'before', 3)
+    ctx.break_here()
     for value in (37, 100):
         replace(ctx, 'recentActivityLimit', str(value))
         saved(ctx, 'retention.recentActivityLimit', value, 3)
     frame(ctx, 'after', 3)
 
 
-@recipe('capture.archive-root')
+@recipe('capture.archive-root', red=settings_not_saved)
 def archive_root(ctx):
     opened(ctx, 4)
     original = get(ctx)['document']['archive']['root']
     frame(ctx, 'before', 4)
+    ctx.break_here()
     try:
         replace(ctx, 'archiveRoot', original.rstrip('/') + '/surface-settings')
         saved(ctx, 'archive.root', original.rstrip('/') + '/surface-settings', 4)
         frame(ctx, 'after', 4)
     finally:
-        replace(ctx, 'archiveRoot', original)
-        saved(ctx, 'archive.root', original, 4)
+        patch(ctx, {'archive': {'root': original}})
 
 
-@recipe('capture.category-folders', timeout=240)
+@recipe('capture.category-folders', timeout=240, red=settings_not_saved)
 def category_folders(ctx):
     opened(ctx, 4)
     original = get(ctx)['document']['archive']['folders']
@@ -371,6 +383,7 @@ def category_folders(ctx):
     patch(ctx, {'archive': {'folders': {k: None for k in ('images', 'videos', 'text', 'other')}}})
     live_click(ctx, 'categoryFoldersToggle')
     ctx.use_catalog('settings', 'settings-category-folders')
+    ctx.break_here()
     try:
         for category in ('images', 'videos', 'text', 'other'):
             target = root.rstrip('/') + '/surface-' + category
@@ -382,7 +395,7 @@ def category_folders(ctx):
         collapse(ctx, 'categoryFoldersToggle')
 
 
-@recipe('capture.naming', timeout=240)
+@recipe('capture.naming', timeout=240, red=settings_not_saved)
 def naming(ctx):
     opened(ctx, 4)
     # Both this disclosure and the template editor contain a Clipboard text
@@ -390,6 +403,7 @@ def naming(ctx):
     collapse(ctx, 'categoryFoldersToggle')
     original = get(ctx)['document']['naming']
     frame(ctx, 'before', 4)
+    ctx.break_here()
     try:
         for index, mode in ((1, 'generated'), (2, 'template'), (0, 'original')):
             choose(ctx, 'namingMode', index)
@@ -442,6 +456,8 @@ def shortcut_campaign(ctx, check):
     opened(ctx, 2)
     original = get(ctx)['document']['actions']
     frame(ctx, 'before', 2)
+    if check != 'escape':
+        ctx.break_here()
     try:
         for action in ('region', 'window', 'desktop', 'clipboard', 'edit', 'record'):
             control = 'record' + action.title() + 'Shortcut'
@@ -458,6 +474,7 @@ def shortcut_campaign(ctx, check):
             ctx.wait(lambda: recording(ctx, action), 'shortcut recorder pauses the desktop channel')
             if check == 'escape':
                 ctx.keys('Esc')
+                ctx.break_here()
                 ctx.wait(lambda: not recording(ctx, action), 'Escape ends shortcut recording')
                 saved(ctx, 'actions.' + action + '.shortcut', original[action]['shortcut'], 2)
             else:
@@ -486,36 +503,37 @@ def shortcut_campaign(ctx, check):
             frame(ctx, 'after-' + action, 2)
             patch(ctx, {'actions': {action: original[action]}})
     finally:
-        ctx.keys('Esc')
+        if not getattr(ctx, 'broken', False):
+            ctx.keys('Esc')
         patch(ctx, {'actions': original})
 
 
-@recipe('shortcuts-page.field', timeout=360)
+@recipe('shortcuts-page.field', timeout=360, red=settings_not_saved)
 def shortcut_field(ctx):
     shortcut_campaign(ctx, 'field')
 
 
-@recipe('shortcuts-page.record', timeout=600)
+@recipe('shortcuts-page.record', timeout=600, red=settings_not_saved)
 def shortcut_recording(ctx):
     shortcut_campaign(ctx, 'record')
 
 
-@recipe('shortcuts-page.clear', timeout=360)
+@recipe('shortcuts-page.clear', timeout=360, red=settings_not_saved)
 def shortcut_clear(ctx):
     shortcut_campaign(ctx, 'clear')
 
 
-@recipe('shortcuts-page.key-esc', timeout=360)
+@recipe('shortcuts-page.key-esc', timeout=360, red=lambda ctx: live_click(ctx, 'recordRegionShortcut'))
 def shortcut_escape(ctx):
     shortcut_campaign(ctx, 'escape')
 
 
-@recipe('shortcuts-page.key-backspace', timeout=360)
+@recipe('shortcuts-page.key-backspace', timeout=360, red=settings_not_saved)
 def shortcut_backspace(ctx):
     shortcut_campaign(ctx, 'backspace')
 
 
-@recipe('advanced.desktop-support')
+@recipe('advanced.desktop-support', red=other_clipboard)
 def desktop_support(ctx):
     opened(ctx, 3)
     call(ctx, 'ui.diagnostics', {'action': 'setDesktopDetails', 'enabled': False})
@@ -526,6 +544,7 @@ def desktop_support(ctx):
     ctx.use_catalog('settings', 'settings-desktop-support-expanded')
     scroll_click(ctx, 'refreshDesktopSupport')
     scroll_click(ctx, 'copyDesktopDetails')
+    ctx.break_here()
     ctx.wait(lambda: 'capabilities' in clipboard_text(ctx), 'copied desktop diagnostics')
     ctx.expect(persisted(ctx) == get(ctx)['document'], 'support inspection preserves configuration')
     frame(ctx, 'after', 3)
@@ -562,7 +581,7 @@ def package_frame(ctx, label):
     ctx.frame(label, window='diagnostics', reference='58-diagnostics-package')
 
 
-@recipe('advanced.create-package', 'diagnostics.include-names', 'diagnostics.contents', 'diagnostics.close')
+@recipe('advanced.create-package', 'diagnostics.include-names', 'diagnostics.contents', 'diagnostics.close', red=lambda ctx: package_click(ctx, 'includeFileNames'))
 def package_options(ctx):
     opened(ctx, 3)
     frame(ctx, 'before', 3)
@@ -572,7 +591,8 @@ def package_options(ctx):
     package_frame(ctx, 'before-options')
     ctx.expect(package(ctx)['includeNames'] is False, 'names initially excluded')
     package_click(ctx, 'includeFileNames')
-    ctx.wait(lambda: package(ctx)['includeNames'] and not package(ctx)['previewing'], 'names included in preview')
+    ctx.break_here()
+    ctx.wait(lambda: package(ctx).get('includeNames') and not package(ctx).get('previewing'), 'names included in preview')
     package_click(ctx, 'packageContentsToggle')
     ctx.expect(bool(package(ctx)['contents']) and bool(package(ctx)['redaction']), 'preview lists package contents and redaction')
     package_frame(ctx, 'after-options')
@@ -585,7 +605,13 @@ def package_options(ctx):
     persisted(ctx)
 
 
-@recipe('diagnostics.save')
+def _spoil_package(ctx):
+    """The package on disk is not a ZIP any more."""
+    reply = ctx.shell('printf broken > ' + shlex.quote(package(ctx)['saved']['path']))
+    ctx.expect(reply['returncode'] == 0, 'saved package replaced')
+
+
+@recipe('diagnostics.save', red=_spoil_package)
 def package_save(ctx):
     open_package(ctx)
     ctx.wait(lambda: not package(ctx)['uploadTarget']['checking'], 'upload-target check finishes', timeout=90)
@@ -596,6 +622,7 @@ def package_save(ctx):
     saved_package = ctx.wait(lambda: package(ctx).get('saved'), 'package saved locally')
     ctx.expect(not saved_package.get('uploadError'), 'local save has no upload error')
     path = saved_package['path']
+    ctx.break_here()
     verify = "import pathlib,zipfile; p=pathlib.Path(" + repr(path) + "); assert p.is_file(); z=zipfile.ZipFile(p); assert z.testzip() is None; assert z.namelist()"
     response = ctx.shell('python3 -c ' + shlex.quote(verify))
     ctx.expect(response['returncode'] == 0, 'saved package is a readable nonempty ZIP')
@@ -604,7 +631,7 @@ def package_save(ctx):
     package_click(ctx, 'closePackage')
 
 
-@recipe('diagnostics.upload', needs=('diagnostics-upload',), destinations=('local', 's3'))
+@recipe('diagnostics.upload', needs=('diagnostics-upload',), destinations=('local', 's3'), red=other_clipboard)
 def package_upload(ctx):
     """Fixture: isolated working S3 default, synthetic inputs; no live creds on Boat."""
     if ctx.host == 'boat' and ctx.destination != 'local':
@@ -631,6 +658,7 @@ def package_upload(ctx):
                        'diagnostics saved and uploaded', timeout=90)
     ctx.expect(not outcome.get('uploadError'), 'diagnostics upload succeeded')
     ctx.expect(bool(outcome.get('link')) and outcome.get('linkCopied') is True, 'upload returned and copied link')
+    ctx.break_here()
     ctx.expect(clipboard_text(ctx) == outcome['link'], 'clipboard contains exact returned link')
     ctx.expect(persisted(ctx) == get(ctx)['document'], 'diagnostics upload preserves configuration')
     package_frame(ctx, 'after')
@@ -748,7 +776,7 @@ def about_open(ctx):
     ctx.frame('about-before', window='about', reference='about')
 
 
-@recipe('about.build-details', 'about.copy-build-details')
+@recipe('about.build-details', 'about.copy-build-details', red=other_clipboard)
 def about_details(ctx):
     about_open(ctx)
     expected = call(ctx, 'ui.snapshot')['build']
@@ -763,6 +791,7 @@ def about_details(ctx):
         ctx.expect(any(row.get('description') == commit or row.get('text') == commit[:12]
                        for row in facts), 'About displays this resident build commit')
         ctx.click('copyBuildDetails', window='about')
+        ctx.break_here()
         ctx.wait(lambda: clipboard_text(ctx).startswith('{'), 'build JSON copied')
         ctx.expect(json.loads(clipboard_text(ctx)) == expected, 'copied build details exactly match resident')
         ctx.frame('about-expanded', window='about', reference='about-build-details')
@@ -777,7 +806,7 @@ def about_details(ctx):
 
 
 def about_close_recipe(identifier, key, control='closeAbout'):
-    @recipe(identifier)
+    @recipe(identifier, red=window_dies('settings'))
     def close(ctx):
         about_open(ctx)
         ctx.note('About close foreground: ' + json.dumps(ctx.focus('about', raise_window=True), sort_keys=True))
@@ -790,6 +819,7 @@ def about_close_recipe(identifier, key, control='closeAbout'):
         else:
             ctx.click(control, window='about')
         ctx.frame('about-after-close')
+        ctx.break_here()
         consecutive = 0
         def settled():
             nonlocal consecutive
@@ -806,13 +836,14 @@ about_close_recipe('about.key-esc', 'Esc')
 about_close_recipe('about.window-close', None, 'windowClose')
 
 
-@recipe('about.modeless')
+@recipe('about.modeless', red=lambda ctx: live_click(ctx, 'settingsSection0'))
 def about_modeless(ctx):
     about_open(ctx)
     try:
         result(ctx, ctx.view('ui.show', {'view': 'settings'}))
         live_click(ctx, 'settingsSection1')
-        ctx.wait(lambda: state(ctx)['settings']['section'] == 'Capture', 'main window remains usable with About open')
+        ctx.break_here()
+        ctx.wait(lambda: page(ctx) == 'Capture', 'main window remains usable with About open')
         ctx.expect(bool(visible(ctx, '^About put.gd$')), 'About remains open during main-window input')
         ctx.frame('modeless-after')
     finally:
@@ -820,7 +851,7 @@ def about_modeless(ctx):
         ctx.keys('Esc')
 
 
-@recipe('about.version')
+@recipe('about.version', red=other_clipboard)
 def about_version(ctx):
     about_open(ctx)
     try:
@@ -831,6 +862,7 @@ def about_version(ctx):
         ctx.expect(len(rows) == 1, 'About version label matches build')
         ctx.click('text:' + expected, window='about')
         ctx.keys('Ctrl+A', 'Ctrl+C')
+        ctx.break_here()
         ctx.wait(lambda: clipboard_text(ctx) == expected, 'version text can be selected and copied')
         ctx.frame('about-version-selected', window='about', reference='about')
     finally:
@@ -838,7 +870,7 @@ def about_version(ctx):
         ctx.keys('Esc')
 
 
-@recipe('advanced.reset-limits', 'confirm.reset-limits', 'confirm.key-esc', needs=('settings',), timeout=180)
+@recipe('advanced.reset-limits', 'confirm.reset-limits', 'confirm.key-esc', needs=('settings',), timeout=240, red=settings_not_saved)
 def reset_limits(ctx):
     opened(ctx, 3)
     defaults = {'limits': {'maxFiles': 100, 'pendingOperations': 8, 'concurrentUploads': 3,
@@ -865,6 +897,7 @@ def reset_limits(ctx):
         if answer:
             ctx.keys(answer)
         else:
+            ctx.break_here()
             ctx.click('text:Reset limits', window='settingsConfirm')
         ctx.wait(lambda: not visible(ctx, '^Reset limits to defaults — put.gd$'), 'reset confirmation closes')
         result(ctx, ctx.view('ui.show', {'view': 'settings'}))
@@ -881,7 +914,13 @@ def reset_limits(ctx):
     # Fixture teardown restores the complete starting document, including absent keys.
 
 
-@recipe('confirm.settings-reload', needs=('settings-conflict',), timeout=180)
+def _file_changes_back(ctx):
+    """The settings file gets its old contents again just before it is reloaded."""
+    now = json.loads(ctx.shell('python3 -c ' + shlex.quote(PRIVATE_CONFIG))['stdout'])['document']['preferences']['notifications']
+    ctx.fixture('settings-conflict')['external_change']({'preferences': {'notifications': not now}})
+
+
+@recipe('confirm.settings-reload', needs=('settings-conflict',), timeout=240, red=_file_changes_back)
 def reload_confirmation(ctx):
     fixture = ctx.fixture('settings-conflict')
     opened(ctx, 3)
@@ -904,6 +943,7 @@ def reload_confirmation(ctx):
     result(ctx, ctx.view('ui.show', {'view': 'settings'}))
     scroll_click(ctx, 'reloadSettings', after_window='settingsConfirm')
     ctx.focus('settingsConfirm')
+    ctx.break_here()
     ctx.click('text:Reload from file', window='settingsConfirm')
     ctx.wait(lambda: not visible(ctx, '^Reload settings from file — put.gd$'), 'reload accepted')
     saved(ctx, 'preferences.notifications', not original, 3)
@@ -915,10 +955,11 @@ def routing(ctx):
     return state(ctx)['settings']['captureRouting']
 
 
-@recipe('capture.default-destination')
+@recipe('capture.default-destination', red=settings_not_saved)
 def default_destination(ctx):
     fixture = ctx.fixture('settings-destinations')
     opened(ctx, 4)
+    ctx.break_here()
     for index, profile_id in enumerate(fixture.profile_ids, 1):
         choose(ctx, 'defaultCaptureDestination', index)
         saved(ctx, 'captureDefaults.profileId', profile_id, 4)
@@ -931,10 +972,11 @@ def default_destination(ctx):
     frame(ctx, 'destinations-after', 4)
 
 
-@recipe('capture.default-sharing')
+@recipe('capture.default-sharing', red=settings_not_saved)
 def default_sharing(ctx):
     fixture = ctx.fixture('settings-share-destination')
     opened(ctx, 4)
+    ctx.break_here()
     for index, mode in ((1, 'share'), (0, 'default')):
         choose(ctx, 'defaultCaptureSharing', index)
         saved(ctx, 'captureDefaults.publicationMode', mode, 4)
@@ -950,7 +992,7 @@ def default_sharing(ctx):
         ctx.blocked('Default and share proved with settings-share-destination; Keep private requires a private-capable synthetic provider, which loopback S3 does not supply.', issue=681)
 
 
-@recipe('capture.no-output')
+@recipe('capture.no-output', red=settings_not_saved)
 def no_output(ctx):
     # Keep the owned choices while removing every output, so both recovery
     # controls can be exercised without uploading or acquiring a source.
@@ -958,6 +1000,7 @@ def no_output(ctx):
     opened(ctx, 4, fixture='settings-no-output', keep_output=False)
     notice = lambda: ctx.accessible({'owned': True, 'name': 'New captures have no output.*', 'visible': True, 'showing': True})
     ctx.wait(notice, 'no-output warning is drawn before source acquisition')
+    ctx.break_here()
     live_click(ctx, 'chooseCaptureDestination')
     ctx.keys('Home', 'Down', 'Return', 'Tab')
     saved(ctx, 'captureDefaults.profileId', fixture.profile_ids[0], 4)
@@ -971,10 +1014,11 @@ def no_output(ctx):
     frame(ctx, 'local-recovery', 4)
 
 
-@recipe('capture.exceptions', timeout=480)
+@recipe('capture.exceptions', timeout=480, red=settings_not_saved)
 def capture_exceptions(ctx):
     fixture = ctx.fixture('settings-action-routes')
     opened(ctx, 4)
+    ctx.break_here()
     live_click(ctx, 'captureExceptionsToggle')
     for action, label in (('region', 'Capture region'), ('window', 'Capture window'),
                           ('desktop', 'Capture desktop'), ('edit', 'Capture region & edit'),
@@ -1024,6 +1068,7 @@ def exercise_disclosure(ctx, control, section):
     expanded_count = sum(needle in text for text in opened_state.text)
     frame(ctx, control + '-expanded', section)
     live_click(ctx, control)
+    ctx.break_here()
     def collapsed():
         current = observe(control)
         return not current.expanded and sum(needle in text for text in current.text) < expanded_count
@@ -1031,11 +1076,19 @@ def exercise_disclosure(ctx, control, section):
     frame(ctx, control + '-collapsed', section)
 
 
-@recipe('capture.help-toggles', timeout=480)
+def _capture_helps(ctx):
+    controls = ctx.catalog.candidates('glob:*Help', 'settings', REFERENCES[1])
+    return sorted({c['name'] for c in controls if c.get('visible', True) and c.get('class') == 'QToolButton'})
+
+
+def _help_opens_again(ctx):
+    live_click(ctx, _capture_helps(ctx)[0])
+
+
+@recipe('capture.help-toggles', timeout=480, red=_help_opens_again)
 def capture_help(ctx):
     opened(ctx, 1)
-    controls = ctx.catalog.candidates('glob:*Help', 'settings', REFERENCES[1])
-    names = sorted({c['name'] for c in controls if c.get('visible', True) and c.get('class') == 'QToolButton'})
+    names = _capture_helps(ctx)
     ctx.expect(bool(names), 'capture catalog declares visible per-setting help')
     for name in names:
         exercise_disclosure(ctx, name, 1)

@@ -18,6 +18,7 @@ from pathlib import PurePosixPath
 from uuid import uuid4
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from .breaks import settings_not_saved
 
 
 BACKENDS = ('portal', 'fallback')
@@ -394,11 +395,13 @@ def _output(ctx, backend, files, *, mcp=False, cancel_only=False, single=False):
                 state = ctx.wait(lambda: (s if not s['open'] else None)
                                  if (s := ctx.call(request[0], dict(request[1], action='inspect'))) else None,
                                  'folder chooser cancelled')
+                ctx.break_here()
                 ctx.expect(state['last']['status'] == 'cancelled', 'resident reports cancellation')
                 ctx.expect(_settings(ctx) == before, 'cancel preserves accepted settings')
             finally:
                 ctx.call(request[0], dict(request[1], action='cancel'))
         else:
+            ctx.break_here()
             _exercise(ctx, backend, 'folder', _ui_request('outputFolder', field=field),
                       lambda: _settings(ctx), files['folder'], mcp=mcp)
             def accepted():
@@ -430,6 +433,7 @@ def _run(ctx, backend, scenario):
             return ctx.call('ui.diagnostics', {'action': 'inspect'})['package']['folder']
         try:
             _exercise(ctx, backend, 'folder', _ui_request('diagnosticsFolder'), consumer, files['folder'])
+            ctx.break_here()
             ctx.wait(lambda: _same_path(consumer(), files['folder'], 'folder'), 'diagnostics package uses chosen folder')
             _frame(ctx, 'after', backend)
         finally:
@@ -447,6 +451,8 @@ def _run(ctx, backend, scenario):
         ctx.wait(lambda: ctx.call('ui.history', {'action': 'inspect'}).get('copyJob', {}).get('status') == 'saved',
                  'resident finished saving original')
         ctx.expect(ctx.call('ui.history', {'action': 'inspect'})['savedPath'] == path, 'history saved path')
+        ctx.saved_file = path
+        ctx.break_here()
         _shell(ctx, 'cmp -- ' + shlex.quote(fixture.path) + ' ' + shlex.quote(path))
         ctx.note('Saved original: ' + _shell(ctx, 'sha256sum -- ' + shlex.quote(path)))
         _frame(ctx, 'after', backend)
@@ -463,6 +469,8 @@ def _run(ctx, backend, scenario):
             _exercise(ctx, backend, 'save', ('editor.fileDialog', {'id': op}), consumer, path)
             ctx.wait(lambda: (consumer()['lastSave'] or {}).get('status') == 'saved', 'resident finished saving edit')
             ctx.expect(consumer()['lastSave']['path'] == path, 'editor saved path')
+            ctx.saved_file = path
+            ctx.break_here()
             _png(ctx, path)
             _frame(ctx, 'after', backend)
         finally:
@@ -475,6 +483,8 @@ def _run(ctx, backend, scenario):
         choose_review_copy(ctx, op, path, output_dir=fixture['output_dir'], check_cancel=True)
         ctx.wait(lambda: ctx.call('recording.review', {'id': op, 'action': 'inspect'})['savedCopy']['path'] == path,
                  'review reports the chosen saved copy')
+        ctx.saved_file = path
+        ctx.break_here()
         _shell(ctx, 'test -s ' + shlex.quote(path))
         _frame(ctx, 'after', backend)
     elif scenario == 'edit-image':
@@ -487,6 +497,7 @@ def _run(ctx, backend, scenario):
                          if op['id'] not in before_ids and op['action'] == 'edit'), None)
         op = ctx.wait(opened, 'chosen image created an edit operation')['id']
         try:
+            ctx.break_here()
             state = _editor_ready(ctx, op)
             ctx.expect(state['phase'] == 'editing', 'selected image is open for editing')
             _frame(ctx, 'after', backend)
@@ -501,6 +512,30 @@ def _png(ctx, path):
     ctx.note('Saved PNG: ' + _shell(ctx, 'sha256sum -- ' + shlex.quote(path)))
 
 
+def _folder_changes(ctx):
+    """Red run: the folder is another one although the person cancelled."""
+    current = ctx.call('settings.get')
+    ctx.call('settings.patch', {'expectedRevision': current['metadata']['observedRevision'],
+                                'patch': {'archive': {'root': _settings(ctx)['archive']['root'] + '/other'}}})
+
+
+def _saved_file_lost(ctx):
+    """Red run: the saved file is empty."""
+    _shell(ctx, ': > ' + shlex.quote(ctx.saved_file))
+
+
+def _editor_closes(ctx):
+    for operation in ctx.call('operation.recent')['operations']:
+        if operation['action'] == 'edit':
+            ctx.call('editor.cancel', {'id': operation['id']})
+
+
+RED = {'edit-image': _editor_closes, 'history-save-as': _saved_file_lost, 'editor-save-copy': _saved_file_lost,
+       'review-save-copy': _saved_file_lost, 'output-folder': settings_not_saved, 'portal': settings_not_saved,
+       'fallback': settings_not_saved, 'cancel': _folder_changes,
+       'diagnostics-folder': lambda ctx: ctx.call('ui.diagnostics', {'action': 'closePackage'})}
+
+
 def _register(scenario, backend):
     needs = ['chooser-failure'] if scenario == 'failure-strip' else ['file-dialog-' + backend]
     if scenario == 'history-save-as':
@@ -512,7 +547,7 @@ def _register(scenario, backend):
     # Five independent folder fields require ten guarded chooser lifecycles.
     # AT-SPI ownership checks run before every typed character, so give this
     # composite row its measured workload budget without changing core limits.
-    @recipe(interaction, needs=needs, destinations=('local',), desktop_drawn=backend == 'portal',
+    @recipe(interaction, needs=needs, destinations=('local',), desktop_drawn=backend == 'portal', red=RED.get(scenario),
             timeout=900 if scenario == 'output-folder' else 600 if scenario == 'review-save-copy' else 300)
     def run(ctx):
         _run(ctx, backend, scenario)

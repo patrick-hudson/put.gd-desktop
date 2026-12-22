@@ -11,10 +11,12 @@ from functools import wraps
 import hashlib
 import ipaddress
 import json
+import time
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
 from tools.lab.surface_driver.api import RecipeBlocked, recipe
+from .breaks import server_stops, settings_not_saved
 
 REFERENCE = '04-destinations-s3'
 CORE_ISSUE = 666
@@ -266,21 +268,23 @@ def _state(ctx, control, key):
     return row[key]
 
 
-@recipe('destinations.add-credentials', needs=NEEDS, destinations=('local',))
+@recipe('destinations.add-credentials', needs=NEEDS, destinations=('local',), red=lambda ctx: _click(ctx, 's3Bucket'))
 @_failure_frame
 def add_credentials(ctx):
     _open(ctx)
     ctx.wait(lambda: _state(ctx, 'addDestinationCredentials', 'visible'), 'missing credential action appears')
     _click(ctx, 'addDestinationCredentials', window='destinations')
+    ctx.break_here()
     ctx.expect(_state(ctx, 'credentialAccessKey', 'focused') is True, 'Add credentials focuses access key entry')
     _saved(ctx, lambda doc: doc['profiles'][0]['credentials'] == {'mode': 'session', 'reference': None}, 'focus action preserves credential reference')
     _frame(ctx, 'after', '18-destination-credentials-compact')
 
 
-@recipe('destinations.rename', 'destinations.actions-menu', needs=NEEDS, destinations=('local',))
+@recipe('destinations.rename', 'destinations.actions-menu', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def rename(ctx):
     _, profiles = _open(ctx)
+    ctx.break_here()
     _click(ctx, 'destinationActions', window='destinations')
     _click(ctx, 'text:Rename destination', window='destinationActionsMenu')
     _edit(ctx, 'destinationLabel', 'Renamed surface destination')
@@ -290,10 +294,11 @@ def rename(ctx):
 
 
 @recipe('destinations.s3-bucket', 'destinations.s3-region', 'destinations.s3-prefix',
-        'destinations.s3-public-url', needs=NEEDS, destinations=('local',))
+        'destinations.s3-public-url', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def s3_fields(ctx):
     _, profiles = _open(ctx)
+    ctx.break_here()
     bucket = ('surface-edited-bucket' if profiles[0]['settings']['bucket'] != 'surface-edited-bucket'
               else 'surface-alternate-bucket')
     values = {'bucket': bucket, 'region': 'us-west-2',
@@ -305,20 +310,22 @@ def s3_fields(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.s3-acl', needs=NEEDS, destinations=('local',))
+@recipe('destinations.s3-acl', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def acl(ctx):
     _open(ctx)
+    ctx.break_here()
     for index, value in ((1, 'public-read'), (0, 'omit')):
         _choose(ctx, 's3AclMode', index)
         _saved(ctx, lambda doc: doc['profiles'][0]['settings']['aclMode'] == value, 'access request autosaved')
     _frame(ctx, 'after')
 
 
-@recipe('destinations.s3-service', needs=NEEDS, destinations=('local',))
+@recipe('destinations.s3-service', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def service(ctx):
     _, profiles = _open(ctx)
+    ctx.break_here()
     # Exercise the R2/custom editing affordance with loopback addresses only.
     # Selecting a service never invokes its test/upload action.
     original = urlsplit(profiles[0]['settings']['endpoint'])
@@ -337,10 +344,11 @@ def service(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.advanced-connection', needs=NEEDS, destinations=('local',))
+@recipe('destinations.advanced-connection', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def advanced_connection(ctx):
     _, profiles = _open(ctx)
+    ctx.break_here()
     _click(ctx, 'advancedSettings', window='destinations')
     ctx.use_catalog('destinations', '62-destination-connection-expanded')
     _edit(ctx, 's3StorageClass', 'STANDARD_IA')
@@ -355,7 +363,7 @@ def advanced_connection(ctx):
     _frame(ctx, 'after', '62-destination-connection-expanded')
 
 
-@recipe('destinations.autosave', needs=NEEDS, destinations=('local',))
+@recipe('destinations.autosave', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def autosave_validation(ctx):
     _open(ctx)
@@ -365,17 +373,19 @@ def autosave_validation(ctx):
     ctx.wait(lambda: _state(ctx, 's3BucketError', 'text'), 'invalid bucket has an inline error')
     _saved(ctx, lambda doc: doc['profiles'][0]['settings']['bucket'] != 'invalid bucket with spaces', 'invalid edit stayed local')
     _frame(ctx, 'invalid')
+    ctx.break_here()
     _edit(ctx, 's3Bucket', 'surface-valid-bucket')
     _saved(ctx, lambda doc: doc['profiles'][0]['settings']['bucket'] == 'surface-valid-bucket', 'corrected field autosaved')
     _frame(ctx, 'after')
 
 
-@recipe('destinations.list', 'destinations.key-move', needs=NEEDS, destinations=('local',))
+@recipe('destinations.list', 'destinations.key-move', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def select_and_key_reorder(ctx):
     _, profiles = _open(ctx, 3)
     _selected(ctx, 1)
     ctx.expect(_state(ctx, 'destinationLabel', 'text') == profiles[1]['label'], 'rail selection changes editor')
+    ctx.break_here()
     ctx.keys('Alt+Up')
     _saved(ctx, lambda doc: [p['id'] for p in doc['profiles']] ==
            [profiles[i]['id'] for i in (1, 0, 2)], 'Alt+Up persists order')
@@ -384,10 +394,11 @@ def select_and_key_reorder(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.drag-reorder', needs=NEEDS, destinations=('local',))
+@recipe('destinations.drag-reorder', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def drag_reorder(ctx):
     _, profiles = _open(ctx, 3)
+    ctx.break_here()
     # Resolve actual rendered row bounds, never scale invented row heights.
     rail = _accessible(ctx, 'destinationList')
     rows = ctx.accessible({'owned': True, 'role': 'list item', 'within': rail['rect'],
@@ -403,11 +414,12 @@ def drag_reorder(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.add', 'confirm.add-destination-name', needs=NEEDS, destinations=('local',))
+@recipe('destinations.add', 'confirm.add-destination-name', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def add(ctx):
     _open(ctx)
     _confirmation_capture(ctx, 'confirmDestinationName')
+    ctx.break_here()
     for menu_label, provider, label in (('Amazon S3 / S3-compatible', 's3', 'Added S3'),
                                         ('Backblaze B2', 'backblaze-b2', 'Added B2')):
         _click(ctx, 'addS3Destination', window='destinations')
@@ -432,7 +444,7 @@ def add(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.make-default', 'confirm.make-default-untested', needs=NEEDS, destinations=('local',))
+@recipe('destinations.make-default', 'confirm.make-default-untested', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def make_default(ctx):
     _, profiles = _open(ctx)
@@ -442,6 +454,7 @@ def make_default(ctx):
     # Target the modal itself; foreground guards must never type through it.
     _click(ctx, 'text:Cancel', window='confirmDestinationDefault')
     _saved(ctx, lambda doc: doc['captureDefaults']['destination'] == 'local', 'cancel untested default preserves routing')
+    ctx.break_here()
     _click(ctx, 'makeDefaultDestination', window='destinations')
     _click(ctx, 'confirmDiscard', window='confirmDestinationDefault')
     _saved(ctx, lambda doc: doc['captureDefaults']['profileId'] == profiles[0]['id']
@@ -449,7 +462,7 @@ def make_default(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.remove', 'confirm.remove-destination', 'destinations.empty', needs=NEEDS, destinations=('local',))
+@recipe('destinations.remove', 'confirm.remove-destination', 'destinations.empty', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def remove(ctx):
     _, profiles = _open(ctx)
@@ -462,6 +475,7 @@ def remove(ctx):
     _confirmation_frame(ctx, 'confirmDestinationRemove')
     _click(ctx, 'text:Cancel', window='confirmDestinationRemove')
     _saved(ctx, lambda doc: doc['profiles'] == profiles, 'cancel removal retains destination')
+    ctx.break_here()
     request()
     _click(ctx, 'confirmDiscard', window='confirmDestinationRemove')
     _saved(ctx, lambda doc: doc['profiles'] == [], 'confirm removal leaves no profiles')
@@ -469,10 +483,11 @@ def remove(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.credential-mode', needs=NEEDS, destinations=('local',))
+@recipe('destinations.credential-mode', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def credential_mode(ctx):
     _open(ctx)
+    ctx.break_here()
     for index, mode in ((0, 'keychain'), (1, 'session')):
         _choose(ctx, 'credentialMode', index)
         _saved(ctx, lambda doc: doc['profiles'][0]['credentials']['mode'] == mode
@@ -493,7 +508,7 @@ def cli_credentials_refused(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.help-toggles', needs=NEEDS, destinations=('local',))
+@recipe('destinations.help-toggles', needs=NEEDS, destinations=('local',), red=lambda ctx: _click(ctx, 's3AclModeHelp'))
 @_failure_frame
 def help_toggles(ctx):
     _open(ctx)
@@ -501,6 +516,7 @@ def help_toggles(ctx):
     ctx.expect(_state(ctx, 's3AclModeHelp', 'checked') is True, 'bucket explanation expanded')
     _frame(ctx, 'expanded')
     _click(ctx, 's3AclModeHelp', window='destinations')
+    ctx.break_here()
     ctx.expect(_state(ctx, 's3AclModeHelp', 'checked') is False, 'bucket explanation collapsed')
     _saved(ctx, lambda doc: len(doc['profiles']) == 1, 'help leaves configuration intact')
     _frame(ctx, 'after')
@@ -552,37 +568,46 @@ def _enter_credentials(ctx):
     return profiles
 
 
+def _forget_credentials(ctx):
+    """put.gd restarts, so what it was given for this session is gone."""
+    time.sleep(2)
+    ctx.fixture('destinations').reset_credentials()
+
+
 def _hint(ctx, identity):
     return ctx.call('setup.credentialHint', {'profileId': identity,
                     'expectedRevision': _get(ctx)['metadata']['observedRevision']})
 
 
-@recipe('destinations.credential-fields', needs=NEEDS, destinations=('local',), timeout=180)
+@recipe('destinations.credential-fields', needs=NEEDS, destinations=('local',), timeout=180, red=lambda ctx: _click(ctx, 'storeCredentials'))
 @_failure_frame
 def credential_fields(ctx):
     profiles = _enter_credentials(ctx)
+    ctx.break_here()
     ctx.expect(not _hint(ctx, profiles[0]['id'])['available'], 'typing alone does not apply credentials')
     _frame(ctx, 'after', '09-stored-credential-hint')
 
 
-@recipe('destinations.store-credentials', needs=NEEDS, destinations=('local',), timeout=180)
+@recipe('destinations.store-credentials', needs=NEEDS, destinations=('local',), timeout=180, red=_forget_credentials)
 @_failure_frame
 def store_credentials(ctx):
     profiles = _enter_credentials(ctx)
     ctx.expect(not _hint(ctx, profiles[0]['id'])['available'], 'session cache starts empty')
     _click(ctx, 'storeCredentials')
+    ctx.break_here()
     ctx.wait(lambda: _hint(ctx, profiles[0]['id']).get('available'), 'explicit credential store fills session cache')
     ctx.expect(_hint(ctx, profiles[0]['id']).get('tokenStored') is True, 'optional session token was applied')
     _saved(ctx, lambda doc: doc['profiles'] == profiles, 'stored credentials leave only references on disk')
     _frame(ctx, 'after', '09-stored-credential-hint')
 
 
-@recipe('destinations.show-secret', needs=NEEDS, destinations=('local',))
+@recipe('destinations.show-secret', needs=NEEDS, destinations=('local',), red=lambda ctx: _click(ctx, 'text:Hide secret access key'))
 @_failure_frame
 def show_secret(ctx):
     _open(ctx, saved_credentials=True)
     ctx.use_catalog('destinations', '09-stored-credential-hint')
     _click(ctx, 'text:Show secret access key')
+    ctx.break_here()
     ctx.wait(lambda: ctx.accessible({'owned': True, 'name': 'Hide secret access key',
                                     'visible': True, 'showing': True}), 'secret reveal toggled on')
     _frame(ctx, 'revealed-masked', '09-stored-credential-hint')
@@ -592,7 +617,7 @@ def show_secret(ctx):
     _frame(ctx, 'after', '09-stored-credential-hint')
 
 
-@recipe('destinations.unlock-credentials', needs=NEEDS, destinations=('local',))
+@recipe('destinations.unlock-credentials', needs=NEEDS, destinations=('local',), red=_forget_credentials)
 @_failure_frame
 def unlock_credentials(ctx):
     _, profiles = _open(ctx, saved_credentials=True, fixture='destinations-uncached')
@@ -608,12 +633,13 @@ def unlock_credentials(ctx):
                geometry['y'] + geometry['height']//2, -30)
     ctx.use_catalog('destinations', '09-stored-credential-hint')
     _click(ctx, 'text:Unlock saved credentials', window='destinations')
+    ctx.break_here()
     ctx.wait(available, 'explicit unlock loads the owned fake keyring item')
     _saved(ctx, lambda doc: doc['profiles'] == profiles, 'unlock preserves credential references')
     _frame(ctx, 'after', '09-stored-credential-hint')
 
 
-@recipe('destinations.test', needs=NEEDS, destinations=('local',))
+@recipe('destinations.test', needs=NEEDS, destinations=('local',), red=server_stops)
 @_failure_frame
 def test_connection(ctx):
     # The fixture pre-unlocks the owned reference. That setup is never
@@ -628,6 +654,7 @@ def test_connection(ctx):
     ctx.expect(ctx.call('setup.credentialHint', {'profileId': profiles[0]['id'],
                'expectedRevision': _get(ctx)['metadata']['observedRevision']})['available'],
                'loopback fixture supplied cached fake credentials')
+    ctx.break_here()
     _click(ctx, 'testDestination', window='destinations')
     # The status QLabel has an explicit accessible name; older Qt exposes no
     # Text interface for its message. The rendered rail's Connected state is
@@ -641,7 +668,14 @@ def test_connection(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('destinations.conflict', needs=NEEDS, destinations=('local',))
+def _other_change(ctx):
+    """Another program renames the destination after the reload."""
+    time.sleep(1)
+    profiles = _get(ctx)['document']['profiles']
+    _patch(ctx, {'profiles': [dict(profiles[0], label='Renamed elsewhere')]})
+
+
+@recipe('destinations.conflict', needs=NEEDS, destinations=('local',), red=_other_change)
 @_failure_frame
 def conflict(ctx):
     _, profiles = _open(ctx)
@@ -659,5 +693,6 @@ def conflict(ctx):
     _click(ctx, 'reloadDestinationConflict', window='destinations')
     _click(ctx, 'confirmDiscard', window='confirmDestinationReload')
     ctx.wait(lambda: not _state(ctx, 'destinationConflictBanner', 'visible'), 'confirmed reload clears conflict')
+    ctx.break_here()
     _saved(ctx, lambda doc: doc['profiles'] == profiles, 'reload discards invalid draft and preserves accepted settings')
     _frame(ctx, 'after')

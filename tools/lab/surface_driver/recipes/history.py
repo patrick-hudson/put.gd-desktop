@@ -22,9 +22,11 @@ from __future__ import annotations
 import json
 import html
 import shlex
+import time
 from decimal import Decimal, ROUND_HALF_UP
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from .breaks import other_clipboard, settings_not_saved
 
 LIST = '01-history-list'
 GALLERY = '02-history-gallery'
@@ -48,6 +50,20 @@ def _frame(ctx, label, reference=LIST, window='history'):
     if window:
         _wait_window(ctx, window)
     ctx.frame(label, window=window, reference=reference)
+
+
+def _undone(**command):
+    """Red run: History ends up in another state than the one the person asked for."""
+    def broken(ctx):
+        time.sleep(1)
+        ctx.view('ui.history', command)
+    return broken
+
+
+def _history_shown(ctx):
+    """Red run: put.gd's window is on History, whatever the click asked for."""
+    time.sleep(1)
+    ctx.view('ui.show', {'view': 'history'})
 
 
 def _settled(ctx, what):
@@ -278,12 +294,13 @@ def _cli(ctx, *args):
     return _result(json.loads(reply['stdout']))
 
 
-@recipe('history.search', needs=('history-row',))
+@recipe('history.search', needs=('history-row',), red=_undone(action='clearFilters', scope='all'))
 def search(ctx):
     row = ctx.fixture('history-row').row
     _open(ctx)
     _frame(ctx, 'before')
     _search(ctx, _distinct_text(ctx, row))
+    ctx.break_here()
     ctx.expect(_state(ctx)['rows'] == 1, 'unique search finds exactly one row')
     unmatched = 'zq-0'
     ctx.expect(not _result(ctx.call('history.list', {'search': unmatched, 'limit': 1}))['records'],
@@ -296,7 +313,7 @@ def search(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.categories', needs=('app-profile','history_rows'))
+@recipe('history.categories', needs=('app-profile','history_rows'), red=_undone(action='showCategory', category='all'))
 def categories(ctx):
     _open(ctx)
     _frame(ctx, 'before')
@@ -306,6 +323,8 @@ def categories(ctx):
     for index, (category, upload) in enumerate(choices):
         ctx.click('historyCategoryMenu', window='history')
         ctx.keys('Home', *(['Down'] * index), 'Return')
+        if category:
+            ctx.break_here()
         ctx.wait(lambda: not _state(ctx)['busy'] and _state(ctx)['query']['category'] == category
                  and _state(ctx)['query']['uploadStatus'] == upload, 'category menu applies ' + str(index))
         ctx.expect(_state(ctx)['total'] == counts['failed' if upload else category], 'category total agrees with fixture')
@@ -316,7 +335,7 @@ def categories(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.clear-filters', needs=('history_rows',))
+@recipe('history.clear-filters', needs=('history_rows',), red=_undone(action='setFilter', key='uploadStatus', value='failed'))
 def clear_filters(ctx):
     row = _row(ctx, 'history_rows')
     # _row searched a distinctive part of the fixture name by real typing.
@@ -340,6 +359,7 @@ def clear_filters(ctx):
     clear = _click_history_node(ctx, {'name': 'Clear filters', 'role': 'push button'})
     ctx.note('Clear filters clicked through owned native bounds: ' + json.dumps(clear['rect']))
     _frame(ctx, 'clear-click', None)
+    ctx.break_here()
     ctx.wait(lambda: not _state(ctx)['activeFilters'], 'advanced filters cleared')
     ctx.expect(_state(ctx)['query']['search'] == searched, 'Clear filters preserves search')
     _frame(ctx, 'after')
@@ -355,12 +375,17 @@ def _click_preview(ctx, button=False):
     _click_history_node(ctx, {'name': 'Expand preview', 'states': {'focusable': not button}})
 
 
-@recipe('history.preview', 'history.expand-preview', needs=('history-row',))
+@recipe('history.preview', 'history.expand-preview', needs=('history-row',), red=_undone(action='closePreview'))
 def preview(ctx):
+    _previewed(ctx, ctx.break_here)
+
+
+def _previewed(ctx, broken=lambda: None):
     _row(ctx)
     ctx.wait(lambda: _state(ctx)['canExpandPreview'], 'retained image preview loads')
     _frame(ctx, 'before')
     _click_preview(ctx)
+    broken()
     ctx.wait(lambda: _state(ctx)['previewExpanded'], 'preview click expands')
     _frame(ctx, 'expanded-click', '68-history-expanded-preview', 'historyExpandedPreview')
     ctx.focus('historyExpandedPreview', raise_window=False)
@@ -425,7 +450,7 @@ def _scroll_details_to_end(ctx, query, anchors):
     ctx.blocked(query['name'] + ' kept moving after repeated wheel input.', issue=820)
 
 
-@recipe('history.receipt-details', needs=('history-row',))
+@recipe('history.receipt-details', needs=('history-row',), red=other_clipboard)
 def receipt_details(ctx):
     row = _row(ctx)
     _frame(ctx, 'before')
@@ -434,6 +459,7 @@ def receipt_details(ctx):
     _scroll_details_to_end(ctx, RECEIPT_FIELD, (RECEIPT_TOGGLE, PREVIEW))
     ctx.click('text:Advanced original receipt details', window='history')
     ctx.keys('Ctrl+A', 'Ctrl+C')
+    ctx.break_here()
     authoritative = _result(ctx.call('history.detail', {'id': row['id']}))
     detail = json.loads(ctx.clipboard_text(expected_json=authoritative))
     ctx.expect(detail['id'] == row['id'], 'displayed advanced receipt has exact history identity')
@@ -443,7 +469,7 @@ def receipt_details(ctx):
     ctx.click('historyReceiptExpanded', window='history')
 
 
-@recipe('history.multi-select', needs=('history_pair',))
+@recipe('history.multi-select', needs=('history_pair',), red=_undone(action='clearSelection'))
 def multi_select(ctx):
     data = ctx.fixture('history_pair')
     _open(ctx)
@@ -451,6 +477,7 @@ def multi_select(ctx):
     _frame(ctx, 'before')
     _focus_items(ctx)
     ctx.keys('Home', 'Shift+Down')
+    ctx.break_here()
     state = ctx.wait(lambda: _state(ctx) if _state(ctx)['selectedRows'] == 2 else None, 'Shift selects both rows')
     ctx.expect(set(state['selectedIds']) == set(data['ids']), 'only exact two fixture IDs selected')
     ctx.expect(state['selectionSummary']['bytes'] == data['bytes'], 'selection summary adds bytes exactly')
@@ -462,7 +489,7 @@ def multi_select(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.paging', needs=('history_paging',))
+@recipe('history.paging', needs=('history_paging',), red=_undone(action='goToPage', page=1))
 def paging(ctx):
     _open(ctx)
     before = _state(ctx)
@@ -470,6 +497,7 @@ def paging(ctx):
     ctx.expect(before['total'] == ctx.fixture('history_paging')['total'] > 50, 'fixture spans pages')
     _frame(ctx, 'before')
     ctx.click('text:Next', window='history')
+    ctx.break_here()
     ctx.wait(lambda: not _state(ctx)['busy'] and _state(ctx)['query']['offset'] == 50, 'Next advances one page')
     _frame(ctx, 'next')
     ctx.click('text:Previous', window='history')
@@ -477,7 +505,7 @@ def paging(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.key-menu', needs=('history-row',))
+@recipe('history.key-menu', needs=('history-row',), red=other_clipboard)
 def key_menu(ctx):
     row = _row(ctx)
     _frame(ctx, 'before')
@@ -502,7 +530,12 @@ def key_menu(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.inspector-more', needs=('history-row', 'file-dialog-fallback'))
+def _chooser_opens_again(ctx):
+    time.sleep(1)
+    ctx.call('ui.fileDialog', {'dialog': 'historySaveAs', 'action': 'open', 'id': ctx.fixture('history-row').row['id']})
+
+
+@recipe('history.inspector-more', needs=('history-row', 'file-dialog-fallback'), red=_chooser_opens_again)
 def inspector_more(ctx):
     row = _row(ctx)
     _frame(ctx, 'before')
@@ -515,18 +548,20 @@ def inspector_more(ctx):
     _wait_window(ctx, 'historySaveDialog')
     ctx.focus('historySaveDialog', raise_window=False)
     ctx.keys('Esc')
+    ctx.break_here()
     ctx.focus('history', raise_window=False)
     ctx.wait(lambda: _result(ctx.call('ui.fileDialog', {'dialog': 'historySaveAs', 'action': 'inspect', 'id': row['id']}))['open'] is False, 'chooser canceled')
     _frame(ctx, 'after')
 
 
-@recipe('history.saved-copy-strip', needs=('history_saved_copy',))
+@recipe('history.saved-copy-strip', needs=('history_saved_copy',), red=other_clipboard)
 def saved_copy_strip(ctx):
     data = _row(ctx, 'history_saved_copy')
     state = _state(ctx)
     ctx.expect(state['savedCopyVisible'] and state['savedPath'] == data['path'], 'known completed saved copy')
     _frame(ctx, 'before', '69-history-saved-copy')
     ctx.click('copyHistorySavedPath', window='history')
+    ctx.break_here()
     ctx.expect(ctx.clipboard_text() == data['path'], 'Copy path copies exact local path')
     ctx.click('showHistorySavedCopy', window='history')
     ctx.wait(lambda: _state(ctx)['savedCopyFolder'].get('opened'), 'saved copy folder opens')
@@ -561,19 +596,24 @@ def _retry(ctx, fixture, local=False):
 
 def _object(ctx, detail, *, replace=False):
     """Read what the loopback server really holds for this row, without asking put.gd: 'same' as the saved
-    file, or 'different'. replace=True puts other bytes there first."""
+    file, 'different' or 'gone'. replace=True puts other bytes there first."""
     result = ctx.shell('python3 - %s %s %d <<\'OBJECT\'\n' % (
         shlex.quote(detail['receipt']['directUrl']), shlex.quote(detail['local']['path']), replace) + '''import sys
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 url, path, replace = sys.argv[1:]
 assert urlsplit(url).hostname == '127.0.0.1'
 if replace == '1':
     urlopen(Request(url, data=b'other bytes', method='PUT'), timeout=10).close()
-with urlopen(url, timeout=10) as reply, open(path, 'rb') as saved:
-    print('same' if reply.read() == saved.read() else 'different')
+try:
+    with urlopen(url, timeout=10) as reply, open(path, 'rb') as saved:
+        print('same' if reply.read() == saved.read() else 'different')
+except HTTPError as error:
+    assert error.code == 404
+    print('gone')
 OBJECT''')
-    ctx.expect(result['returncode'] == 0, 'the loopback server still holds the object')
+    ctx.expect(result['returncode'] == 0, 'the loopback server answers for the object')
     return result['stdout'].strip()
 
 
@@ -590,13 +630,14 @@ def retry_upload(ctx):
     _retry(ctx, 'history_retry_local', local=True)
 
 
-@recipe('history.active-banner', needs=('history_active_uploads',), destinations=('local', 's3'), timeout=180)
+@recipe('history.active-banner', needs=('history_active_uploads',), destinations=('local', 's3'), timeout=180, red=_undone(action='clearFilters', scope='all'))
 def active_banner(ctx):
     data = ctx.fixture('history_active_uploads')
     _open(ctx)
     ctx.expect(_state(ctx)['activeOperationCount'] == len(data['operation_ids']) >= 2, 'known stalled loopback operations')
     _frame(ctx, 'before', 'history-many-active')
     ctx.click('text-glob:* more active', window='history')
+    ctx.break_here()
     ctx.wait(lambda: _state(ctx)['query']['uploadStatus'] == 'uploading', 'More active filters running uploads')
     ctx.click('text-glob:Cancel this upload:*', window='history')
     ctx.wait(lambda: _state(ctx)['activeOperationCount'] < len(data['operation_ids']), 'Cancel this upload stops an active operation', timeout=75)
@@ -605,7 +646,14 @@ def active_banner(ctx):
     _frame(ctx, 'after', 'history-many-active')
 
 
-@recipe('history.cancel-all-dialog', 'confirm.history-cancel-all', needs=('history_active_uploads',), destinations=('local', 's3'), timeout=240)
+def _one_upload_stops(ctx):
+    """An upload is cancelled although the person chose Keep uploading."""
+    identity = ctx.fixture('history_active_uploads')['operation_ids'][0]
+    ctx.call('operation.cancel', {'id': identity})
+    ctx.wait(lambda: _result(ctx.call('operation.inspect', {'id': identity}))['state'] == 'cancelled', 'one upload cancelled', timeout=60)
+
+
+@recipe('history.cancel-all-dialog', 'confirm.history-cancel-all', needs=('history_active_uploads',), destinations=('local', 's3'), timeout=240, red=_one_upload_stops)
 def cancel_all(ctx):
     ids = ctx.fixture('history_active_uploads')['operation_ids']
     _open(ctx)
@@ -617,6 +665,7 @@ def cancel_all(ctx):
     ctx.expect(state['open'] and set(state['operationIds']) == set(ids), 'confirmation captures exact active identities')
     _confirm_button(ctx, 'historyCancelAllConfirmation', 'Keep uploading')
     ctx.wait(lambda: not _state(ctx)['cancelAllConfirmation']['open'], 'Keep uploading dismisses confirmation')
+    ctx.break_here()
     ctx.expect(_state(ctx)['activeOperationCount'] == len(ids), 'Keep uploading leaves all operations active')
     ctx.click('text-glob:Cancel all (*)…', window='history')
     second = ctx.wait(lambda: (s if (s := _state(ctx))['cancelAllConfirmation']['open'] else None), 'second cancel-all confirmation opens')
@@ -630,7 +679,12 @@ def cancel_all(ctx):
 DELETE_BUTTON = {'name': 'Delete from destination…', 'role': 'push button'}
 
 
-@recipe('history.delete-remote', 'confirm.history-delete', needs=('history_delete',), destinations=('local', 's3'))
+def _object_comes_back(ctx):
+    """Red run: the server still has the object."""
+    _object(ctx, _result(ctx.call('history.detail', {'id': ctx.fixture('history_delete')['id']})), replace=True)
+
+
+@recipe('history.delete-remote', 'confirm.history-delete', needs=('history_delete',), destinations=('local', 's3'), red=_object_comes_back)
 def delete_remote(ctx):
     row = _row(ctx, 'history_delete')
     original = _result(ctx.call('history.detail', {'id': row['id']}))
@@ -655,10 +709,18 @@ def delete_remote(ctx):
     _confirm_button(ctx, 'historyConfirmAction', 'Delete * file*')
     final = ctx.wait(lambda: (d if (d := _result(ctx.call('history.detail', {'id': row['id']})))['remoteStatus'] in ('removed', 'already_missing') else None), 'recorded loopback object deleted', timeout=60)
     ctx.expect(final['id'] == original['id'] and final['local'] == original['local'], 'deletion preserves history and local copy')
+    ctx.break_here()
+    ctx.expect(_object(ctx, original) == 'gone', 'the object is gone from the server')
     _frame(ctx, 'after', '48-history-deletion-recovery')
 
 
-@recipe('history.more-menu', 'confirm.history-clear', needs=('history_rows',), timeout=240)
+def _history_cleared(ctx):
+    """Red run: the records are gone although the person chose Cancel."""
+    ctx.call('history.clear')
+    time.sleep(2)
+
+
+@recipe('history.more-menu', 'confirm.history-clear', needs=('history_rows',), timeout=240, red=_history_cleared)
 def clear_history(ctx):
     _open(ctx)
     before = _state(ctx)['total']
@@ -672,6 +734,7 @@ def clear_history(ctx):
         _wait_window(ctx, 'historyConfirmAction')
         ctx.frame('question-' + ('cache' if 'temporary' in action else 'records'), window='historyConfirmAction')
         _confirm_button(ctx, 'historyConfirmAction', 'Cancel')
+        ctx.break_here()
         ctx.expect(_state(ctx)['total'] == before, 'Cancel preserves history')
     ctx.click('historyManagementExpanded', window='history')
     ctx.click('text:Clear temporary files…', window='historyManagementMenu')
@@ -736,6 +799,7 @@ def _wait_menu(ctx, *names):
 
 def _copied_row_details(ctx, row):
     ctx.click('text:Copy details', window='historyRowMenu')
+    ctx.break_here()
     def copied():
         try:
             value = json.loads(ctx.clipboard_text())
@@ -751,20 +815,27 @@ def _application_menu(ctx):
     ctx.wait(lambda: expected <= _menu_names(ctx), 'application menu exposes all four commands')
 
 
-@recipe('shell.app-menu', needs=('history-row',))
+@recipe('shell.app-menu', needs=('history-row',), red=lambda ctx: ctx.click('applicationMenu', window='history'))
 def application_menu(ctx):
     row = _row(ctx)
     _frame(ctx, 'before')
     _application_menu(ctx)
     ctx.frame('menu')
     ctx.keys('Esc')
+    ctx.break_here()
     ctx.wait(lambda: 'Quit put.gd' not in _menu_names(ctx), 'Escape dismisses application menu')
     ctx.expect(_result(ctx.call('history.detail', {'id': row['id']}))['id'] == row['id'],
                'dismissing menu preserves history and resident')
     _frame(ctx, 'after')
 
 
-@recipe('shell.app-menu-capture-help', needs=('history-row',))
+def _help_opens_again(ctx):
+    _application_menu(ctx)
+    ctx.click('text:How capture actions work', window='applicationMenuPopup')
+    time.sleep(1)
+
+
+@recipe('shell.app-menu-capture-help', needs=('history-row',), red=_help_opens_again)
 def capture_help(ctx):
     _row(ctx)
     _frame(ctx, 'before')
@@ -774,13 +845,14 @@ def capture_help(ctx):
              'How capture actions work help is visible')
     ctx.frame('help', window='captureHelp')
     ctx.click('text:Close', window='captureHelp')
+    ctx.break_here()
     ctx.wait(lambda: not ctx.accessible({'owned': True, 'visible': True, 'name': 'Help'}),
              'Close dismisses capture help')
     ctx.call('ui.viewState')
     _frame(ctx, 'after')
 
 
-@recipe('shell.header-context-menu', needs=('history-row',))
+@recipe('shell.header-context-menu', needs=('history-row',), red=lambda ctx: ctx.click_at(*_header_point(ctx, ctx.geometry('history')), button='right'))
 def header_context_menu(ctx):
     _row(ctx)
     _frame(ctx, 'before')
@@ -789,6 +861,7 @@ def header_context_menu(ctx):
              'header context menu exposes the native window commands')
     ctx.frame('menu')
     ctx.keys('Esc')
+    ctx.break_here()
     ctx.wait(lambda: 'Minimize' not in _menu_names(ctx), 'Escape dismisses header menu')
     ctx.call('ui.viewState')
     _frame(ctx, 'after')
@@ -812,6 +885,11 @@ def header_drag(ctx):
     ctx.blocked('Header movement and restoration are verified; the composite also requires double-click maximize/restore at this blank span, but Context has no atomic point double-click.', issue=904)
 
 
+def _dragged_back(ctx):
+    """Red run: the window is dragged back to where it was."""
+    ctx.drag(ctx.dragged[1], ctx.dragged[0])
+
+
 def _resize_point(ctx, box):
     # Ui::WindowEdges has 10x10 corner grips. Their center is inside the live
     # client even when the outermost corner pixel is rounded/transparent.
@@ -820,13 +898,15 @@ def _resize_point(ctx, box):
                  for axis, extent, origin in (('x', 'width', 'screen_x'), ('y', 'height', 'screen_y')))
 
 
-@recipe('shell.edge-resize', 'shell.minimum-size', needs=('history-row',), timeout=180)
+@recipe('shell.edge-resize', 'shell.minimum-size', needs=('history-row',), timeout=180, red=_dragged_back)
 def edge_resize(ctx):
     _row(ctx)
     box = ctx.geometry('history')
     _frame(ctx, 'before')
     edge = _resize_point(ctx, box)
     ctx.drag(edge, (edge[0] - 600, edge[1] - 500))
+    ctx.dragged = edge, (edge[0] - 600, edge[1] - 500)
+    ctx.break_here()
     resized = ctx.wait(lambda: (g if ((g := ctx.geometry('history'))['width'], g['height']) != (box['width'], box['height']) else None), 'edge drag resizes shell')
     scale = box.get('scale', 1)
     ctx.expect(resized['width'] == round(1060 * scale) and resized['height'] == round(680 * scale), 'shell respects 1060 by 680 logical minimum')
@@ -859,13 +939,14 @@ def _window_buttons_ready(ctx):
 
 
 
-@recipe('shell.window-maximize', needs=('history-row',))
+@recipe('shell.window-maximize', needs=('history-row',), red=lambda ctx: _click_history_node(ctx, {'name': 'Restore', 'role': 'push button'}))
 def maximize(ctx):
     _row(ctx)
     _window_buttons_ready(ctx)
     original = ctx.geometry('history')
     _frame(ctx, 'before')
     _click_history_node(ctx, {'name': 'Maximize', 'role': 'push button'})
+    ctx.break_here()
     enlarged = ctx.wait(lambda: (g if (g := ctx.geometry('history'))['width'] > original['width'] else None), 'Maximize enlarges shell')
     ctx.expect(enlarged['height'] >= original['height'], 'maximized height grows')
     ctx.call('ui.viewState')
@@ -907,13 +988,14 @@ def _minimized(window):
     return bool(states.get('minimized') or states.get('iconified'))
 
 
-@recipe('shell.window-minimize', needs=('history-row',))
+@recipe('shell.window-minimize', needs=('history-row',), red=_history_shown)
 def minimize(ctx):
     """Minimize with the chrome button and observe the compositor state."""
     row = _row(ctx)
     _window_buttons_ready(ctx)
     _frame(ctx, 'before')
     _click_history_node(ctx, {'name': 'Minimize', 'role': 'push button'})
+    ctx.break_here()
     try:
         ctx.wait(lambda: any(_minimized(w) for w in _main_windows(ctx, True)),
                  'window manager confirms minimized shell')
@@ -927,13 +1009,14 @@ def minimize(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('shell.window-close', needs=('history-row',))
+@recipe('shell.window-close', needs=('history-row',), red=_history_shown)
 def close_window(ctx):
     """Close the shell and prove the resident still serves its original row."""
     row = _row(ctx)
     _window_buttons_ready(ctx)
     _frame(ctx, 'before')
     _click_history_node(ctx, {'name': 'Close window', 'role': 'push button'})
+    ctx.break_here()
     try:
         ctx.wait(lambda: not _main_windows(ctx), 'closed shell has no visible main window')
         ctx.expect(_result(ctx.call('history.detail', {'id': row['id']}))['id'] == row['id'],
@@ -1008,7 +1091,7 @@ def mcp_inspect(ctx):
 
 
 # Gallery observation runs last so a failed native probe cannot hide unrelated window/menu results.
-@recipe('history.view-gallery', 'history.view-list', needs=('history-row',), timeout=240)
+@recipe('history.view-gallery', 'history.view-list', needs=('history-row',), timeout=240, red=_undone(action='setView', view='gallery'))
 def view_modes(ctx):
     row = _row(ctx)
     _frame(ctx, 'before')
@@ -1020,12 +1103,13 @@ def view_modes(ctx):
     ctx.keys('Esc')
     ctx.wait(lambda: not _state(ctx)['detailsOpen'], 'Escape returns to gallery')
     ctx.click('historyListMode', window='history')
+    ctx.break_here()
     ctx.wait(lambda: not _state(ctx)['gridMode'], 'List button restores list')
     _frame(ctx, 'after')
 
 
 
-@recipe('history.key-enter', needs=('history-row',), timeout=180)
+@recipe('history.key-enter', needs=('history-row',), timeout=180, red=_undone(action='closeDetails'))
 def enter_details(ctx):
     row = _row(ctx)
     _gallery(ctx)
@@ -1034,6 +1118,7 @@ def enter_details(ctx):
     ctx.keys('Home', 'Ctrl+A')
     ctx.wait(lambda: _state(ctx)['selectedRows'] == 1, 'keyboard selects the unique gallery row')
     ctx.keys('Return')
+    ctx.break_here()
     ctx.wait(lambda: _state(ctx)['detailsOpen'], 'Return opens single selected row details')
     ctx.expect(row['id'] in _state(ctx)['selectedIds'], 'details belong to selected history ID')
     _frame(ctx, 'after', '55-history-gallery-details')
@@ -1041,11 +1126,12 @@ def enter_details(ctx):
 
 
 
-@recipe('history.key-esc', needs=('history-row',), timeout=180)
+@recipe('history.key-esc', needs=('history-row',), timeout=180, red=_undone(action='openDetails'))
 def escape_details(ctx):
-    preview(ctx)
+    _previewed(ctx)
     _details(ctx)
     ctx.keys('Esc')
+    ctx.break_here()
     ctx.wait(lambda: not _state(ctx)['detailsOpen'], 'Escape without expanded preview closes details')
     _frame(ctx, 'after', GALLERY)
 
@@ -1053,7 +1139,7 @@ def escape_details(ctx):
 
 
 
-@recipe('shell.autosave-status', needs=('settings-save-failure',), timeout=240)
+@recipe('shell.autosave-status', needs=('settings-save-failure',), timeout=240, red=settings_not_saved)
 def autosave_status(ctx):
     fault = ctx.fixture('settings-save-failure')
     ctx.view('ui.show', {'view': 'settings'})
@@ -1071,6 +1157,7 @@ def autosave_status(ctx):
                'refused write preserves the accepted configuration')
     ctx.frame('changes-not-saved')
     fault.restore()
+    ctx.break_here()
     _click_history_node(ctx, {'name': 'Retry saving', 'role': 'push button'})
     ctx.wait(lambda: _result(ctx.call('settings.get'))['document']['preferences']['notifications'] != enabled,
              'real Retry saving commits the pending edit')
@@ -1133,12 +1220,19 @@ def command_tooltips(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.save-diagnostics', needs=('history_retry_upload', 'app-profile'), timeout=240)
+def _package_spoiled(ctx):
+    folder = ctx.fixture('app-profile').output_dir + '/diagnostics'
+    ctx.expect(ctx.shell('sleep 5; for f in ' + shlex.quote(folder) + '/putgd-diagnostics-*.zip; do printf broken > "$f"; done')['returncode'] == 0,
+               'saved package replaced')
+
+
+@recipe('history.save-diagnostics', needs=('history_retry_upload', 'app-profile'), timeout=240, red=_package_spoiled)
 def save_diagnostics(ctx):
     row = _row(ctx, 'history_retry_upload')
     root = ctx.fixture('app-profile').output_dir
     _frame(ctx, 'before')
     _click_history_node(ctx, {'name': 'Save diagnostics for this upload', 'role': 'push button'})
+    ctx.break_here()
     import shlex
     code = """import hashlib,json,zipfile
 from pathlib import Path
@@ -1166,18 +1260,19 @@ else:print('{}')
     _frame(ctx, 'after')
 
 
-@recipe('history.local-copy-settings', needs=('history_retry_local',), timeout=240)
+@recipe('history.local-copy-settings', needs=('history_retry_local',), timeout=240, red=_history_shown)
 def local_copy_settings(ctx):
     row = _row(ctx, 'history_retry_local')
     detail = _result(ctx.call('history.detail', {'id': row['id']}))
     ctx.expect(detail['local']['status'] != 'saved', 'fixture has no successfully retained local copy')
     _frame(ctx, 'before')
     _click_history_node(ctx, {'name': 'Local-copy settings', 'role': 'push button'})
+    ctx.break_here()
     _capture_settings(ctx)
     _frame(ctx, 'after', None)
 
 
-@recipe('history.compact', needs=('history-row',), timeout=180)
+@recipe('history.compact', needs=('history-row',), timeout=180, red=_undone(action='openDetails'))
 def compact_details(ctx):
     row = _row(ctx)
     box = ctx.geometry('history')
@@ -1195,6 +1290,7 @@ def compact_details(ctx):
             ctx.expect(not _nodes(ctx, name='History items and upload activity'), 'details hide the compact list')
             _frame(ctx, 'compact-' + str(grid), None)
             ctx.click('text:' + back, window='history')
+            ctx.break_here()
             ctx.wait(lambda: not _state(ctx)['detailsOpen'], back + ' restores browsing')
             ctx.expect(bool(_nodes(ctx, name='History items and upload activity')), 'Back restores the native list')
     finally:
@@ -1229,12 +1325,13 @@ def _capture_settings(ctx):
              'resident reports Settings Save & share section')
 
 
-@recipe('shell.nav', needs=('app-profile',), timeout=240)
+@recipe('shell.nav', needs=('app-profile',), timeout=240, red=_history_shown)
 def navigation(ctx):
     _open(ctx)
     _frame(ctx, 'before')
     for page in ('Destinations', 'Settings', 'History'):
         _click_history_node(ctx, {'role': 'page tab', 'name': page})
+        ctx.break_here()
         # Preserve the actual transition when a desktop omits a page witness.
         # Only fixed public landmark names, states and rectangles are logged.
         tabs = _nodes(ctx, role='page tab', name=page)
@@ -1256,7 +1353,7 @@ def navigation(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('shell.app-menu-quit', needs=('resident-lifecycle',), timeout=240)
+@recipe('shell.app-menu-quit', needs=('resident-lifecycle',), timeout=240, red=lambda ctx: (time.sleep(3), ctx.fixture('resident-lifecycle').launch()))
 def quit_application(ctx):
     lifecycle = ctx.fixture('resident-lifecycle')
     _open(ctx)
@@ -1264,6 +1361,7 @@ def quit_application(ctx):
     ctx.click('applicationMenu', window='history')
     _wait_menu(ctx, 'Quit put.gd')
     ctx.click('text:Quit put.gd', window='applicationMenuPopup')
+    ctx.break_here()
     ctx.wait(lifecycle.stopped, 'private resident socket removed after real Quit')
     ctx.frame('quit')
     new = lifecycle.launch()
@@ -1272,7 +1370,7 @@ def quit_application(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('shell.output-summary', needs=('app-profile','settings-action-routes'), timeout=240)
+@recipe('shell.output-summary', needs=('app-profile','settings-action-routes'), timeout=240, red=_history_shown)
 def output_summary(ctx):
     routes = ctx.fixture('settings-action-routes')
     routes.add('clipboard', routes.profile_ids[1])
@@ -1321,11 +1419,12 @@ def output_summary(ctx):
                'popup exposes the exact clipboard exception destination')
     ctx.frame('output-popup')
     ctx.click('text:Change output', window='captureOutputMenu')
+    ctx.break_here()
     _capture_settings(ctx)
     _frame(ctx, 'after', None)
 
 
-@recipe('shell.output-warning', needs=('settings-no-output',), timeout=240)
+@recipe('shell.output-warning', needs=('settings-no-output',), timeout=240, red=_history_shown)
 def output_warning(ctx):
     ctx.fixture('settings-no-output')
     _open(ctx)
@@ -1333,12 +1432,13 @@ def output_warning(ctx):
     ctx.expect(bool(_nodes(ctx, name='New captures have no output. Choose a destination or turn on Keep a local copy.')),
                'accepted no-output configuration produces the actual warning strip')
     _click_history_node(ctx, {'name': 'Change output', 'role': 'push button'})
+    ctx.break_here()
     _capture_settings(ctx)
     ctx.expect(not _nodes(ctx, objectName='chooseCommandOutput'), 'Capture page owns recovery after navigation')
     _frame(ctx, 'after', None)
 
 
-@recipe('shell.first-launch', timeout=240)
+@recipe('shell.first-launch', timeout=240, red=_history_shown)
 def first_launch(ctx):
     profile = ctx.fixture('app-profile', first_launch=True)
     ctx.expect(profile.first_launch, 'core restarted without a configuration file')
@@ -1348,11 +1448,12 @@ def first_launch(ctx):
     ctx.expect(bool(_nodes(ctx, name='New captures have no output. Choose a destination or turn on Keep a local copy.')),
                'first launch explains that no output is configured')
     _click_history_node(ctx, {'name': 'Change output', 'role': 'push button'})
+    ctx.break_here()
     _capture_settings(ctx)
     _frame(ctx, 'after', None)
 
 
-@recipe('history.list', needs=('history_rows',), timeout=240)
+@recipe('history.list', needs=('history_rows',), timeout=240, red=other_clipboard)
 def list_gestures(ctx):
     data = ctx.fixture('history_rows')
     row = _row(ctx, 'history_rows')
@@ -1524,7 +1625,12 @@ def _local_digest(ctx, path):
     return json.loads(result['stdout'])['sha256']
 
 
-@recipe('history.edit-again', needs=('history-row',), timeout=240)
+def _saved_copy_changes(ctx):
+    path = _result(ctx.call('history.detail', {'id': ctx.fixture('history-row').row['id']}))['local']['path']
+    ctx.expect(ctx.shell('printf x >> ' + shlex.quote(path))['returncode'] == 0, 'saved copy changed')
+
+
+@recipe('history.edit-again', needs=('history-row',), timeout=240, red=_saved_copy_changes)
 def edit_again(ctx):
     row = _row(ctx)
     detail = _result(ctx.call('history.detail', {'id': row['id']}))
@@ -1546,6 +1652,7 @@ def edit_again(ctx):
         ctx.frame('editor')
     finally:
         ctx.call('editor.cancel', {'id': identity})
+    ctx.break_here()
     ctx.expect(_local_digest(ctx, path) == before, 'editing and cancelling preserve immutable history source bytes')
     ctx.expect(_result(ctx.call('history.detail', {'id': row['id']}))['id'] == row['id'], 'original receipt survives Edit')
     _open(ctx)
