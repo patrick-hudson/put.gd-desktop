@@ -285,8 +285,8 @@ STATES = {"waiting": "Scroll the page", "following": "Following", "autoScrolling
 
 
 def reach(s, state):
-    """Bring a new capture into one state of the bar; the page's place when it is told apart from the end."""
-    s.again(2400 if state == "scrollingToTop" else 0)
+    """Bring a new capture into one state of the bar."""
+    s.again(18000 if state == "scrollingToTop" else 0)   # so far down that the hand gets to the bar before put.gd is at the top
     if state in ("waiting", "following", "lost", "resuming"):
         s.begin("user")
         if state != "waiting":
@@ -309,7 +309,7 @@ def reach(s, state):
 @recipe("scrollbar.done", needs=("scroll",), checks=("scroll.done",), red=cancel_instead, timeout=480)
 def done_halfway(ctx):
     s = ctx.fixture("scroll")
-    s.open()
+    s.open(rows=500)
     outcomes = {}
     for state in STATES:
         s.scope.patch({"preferences": {"scrollCaptureFromTop": state == "scrollingToTop"}})
@@ -339,7 +339,7 @@ def done_halfway(ctx):
 @recipe("scrollbar.cancel", needs=("scroll",), checks=("scroll.cancel",), red=finish_instead, timeout=480)
 def cancel(ctx):
     s = ctx.fixture("scroll")
-    s.open()
+    s.open(rows=500)
     outcomes = {}
     for state in STATES:
         s.scope.patch({"preferences": {"scrollCaptureFromTop": state == "scrollingToTop"}})
