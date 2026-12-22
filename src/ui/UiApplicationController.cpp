@@ -2,6 +2,7 @@
 #include "core/Log.h"
 #include "Theme.h"
 #include <QSettings>
+#include "ClosingFade.h"
 #include "Dialog.h"
 #include "FileDialog.h"
 #include "SettingsWindow.h"
@@ -15,6 +16,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QCloseEvent>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QWindow>
@@ -26,7 +28,7 @@
 namespace putgd {
 UiApplicationController::UiApplicationController(UiSession& session,UiControl& control,QJsonObject state,QObject* parent)
  :QObject(parent),session_(session),control_(control),saved_(std::move(state)) {
- captureDelay_.setSingleShot(true);captureDelay_.setInterval(200);connect(&captureDelay_,&QTimer::timeout,this,&UiApplicationController::invokeAction);
+ captureDelay_.setSingleShot(true);captureDelay_.setTimerType(Qt::PreciseTimer);connect(&captureDelay_,&QTimer::timeout,this,&UiApplicationController::invokeAction);
  actionDelay_.setSingleShot(true);actionDelay_.setInterval(40);connect(&actionDelay_,&QTimer::timeout,this,&UiApplicationController::prepareAction);
  quitDelay_.setSingleShot(true);quitDelay_.setInterval(40);connect(&quitDelay_,&QTimer::timeout,this,&UiApplicationController::requestQuit);
  recordingDeadline_.setSingleShot(true);recordingDeadline_.setInterval(12000);
@@ -179,6 +181,7 @@ QWidget* UiApplicationController::view(const QString& name){
    }
    if(saved_.contains("history")&&!main_->history()->restoreViewState(saved_["history"].toObject()))notify({"ui_state_invalid",putgd::strings::ui::ui_application_controller::couldnt_restore_your_saved_history(),{}});
    if(saved_.contains("main"))main_->restoreViewState(saved_["main"].toObject(),name=="editFile");
+   for(auto* menu:main_->findChildren<QMenu*>())connect(menu,&QMenu::aboutToHide,this,[this]{menuClosed_.start();});
    main_->installEventFilter(this);connect(main_.get(),&MainWindow::viewStateChanged,this,[this]{dirtyCheckpoint_=true;checkpointDelay_.start();});
    // A Wayland window may never report a move: checkpoint once it exists, so
    // ui.viewState carries the appearance in use (#60).
@@ -495,7 +498,13 @@ void UiApplicationController::prepareAction(){
   window->hide();
  }
  // Let the compositor unmap our windows and restore the external focus.
- captureDelay_.start();
+ captureDelay_.start(closingMs());
+}
+int UiApplicationController::closingMs()const{
+ const auto desktop=closingfade::readInputs();
+ int wait=qMax(200,closingfade::windowFade(desktop).ms);
+ if(menuClosed_.isValid())wait=qMax(wait,closingfade::remainingMs(closingfade::fade(desktop),menuClosed_.elapsed()));
+ return wait;
 }
 void UiApplicationController::invokeAction(){
  if(exiting_||quitting_||closing_||pendingAction_.isEmpty()||actionDispatching_)return;
