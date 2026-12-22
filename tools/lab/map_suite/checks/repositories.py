@@ -1,10 +1,12 @@
 """put.gd's own repository, as apt, dnf, Settings and the desktop's updater use it."""
+import difflib
 import json
 import re
 import time
 
 from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.app import NATIVE, REPOSITORY, binaries, install_file, installed, manager, packaged, ready_to_use, refresh, start
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, check_now, install_file, installed, letters, manager, packaged, ready_to_use, refresh, start,
+                                     with_companion)
 from tools.lab.map_suite.checks.packages import lost_row, repository_upgrade
 from tools.lab.map_suite.guest import guest_check
 
@@ -87,7 +89,7 @@ def repo_settings(g):
     g.expect(status['notifies'] is False, 'put.gd would also announce what the system updater announces')
     reply = g.ask('refusal')
     g.expect(reply and reply['code'] == 'update_install_unavailable', 'a package offers to replace itself')
-    g.ask('call', method='ui.show', params={'view': 'updates'})
+    said = check_now(g, "put.gd %s is available from put.gd's %s repository. This is %s." % (g.version, g.channel, old[1:]))
     shown, opened = g.ask('buttons', title='put.gd'), []
     g.frame('updates')
     g.expect('Download and install' not in shown, 'Settings offers a package to download itself')
@@ -95,7 +97,8 @@ def repo_settings(g):
         g.expect('Open software updates' in shown, "Settings does not lead to the system's updater")
         updater = status['action']['updater']['program'].rpartition('/')[2]
         g.expect_lab(not g.ask('shown', program=updater), "the system's updater was open already")
-        g.ask('press', title='put.gd', button='Open software updates')
+        g.scroll_to('put.gd', 'Open software updates')
+        g.click('put.gd', 'Open software updates')
         end = time.monotonic() + 40
         while not (opened := g.ask('shown', program=updater)) and time.monotonic() < end:
             time.sleep(2)
@@ -109,10 +112,9 @@ def repo_settings(g):
     manager(g, 'sudo -n ' + ('apt-get install -y --only-upgrade putgd' if g.package == 'deb' else
                              'dnf --color=never upgrade -y --refresh putgd'), 'upgrading from the repository', 900)
     start(g)
-    after = offered(g)
-    g.expect(after['result']['updateAvailable'] is False, 'Settings still offers the installed version')
-    g.keep('settings', dict(old=old, before=status, buttons=shown, opened=opened, refusal=reply, after=after))
-    return "Settings follows put.gd's repository, %s, and says it is up to date after the upgrade." % (
+    after = check_now(g, 'Up to date: %s is the newest %s version.' % (g.version, g.channel))
+    g.keep('settings', dict(old=old, before=status, said=said, buttons=shown, opened=opened, refusal=reply, after=after))
+    return "Check now says what put.gd's repository has, before and after the upgrade, and Settings %s." % (
         "opens the system's updater" if opened else 'gives the update command')
 
 
@@ -123,6 +125,25 @@ def spoiled_channel_file(g):
     other = 'nightly' if g.channel == 'stable' else 'stable'
     ending = {'deb': 'sources', 'rpm': 'repo'}[g.package]
     g.root('cp /usr/share/putgd/repo/putgd-%s.%s /usr/share/putgd/repo/putgd-%s.%s' % (g.channel, ending, other, ending))
+
+
+def copied_commands(g, picture):
+    """The commands for the other channel, as Settings shows them and its Copy button gives them."""
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    g.ask('clipboard', text='nothing yet')
+    button = 'Copy the commands that move to the other channel'
+    g.scroll_to('put.gd', button)
+    place = g.ask('spot', title='put.gd', name=button)
+    below = g.ask('spot', title='put.gd', name='How switching channels works')
+    shown = g.read(picture, (place['x'] - 640, place['y'] - 18, place['x'] - 38, below['y'] - 14))
+    g.click('put.gd', button)
+    time.sleep(1)
+    copied = g.ask('clipboard')
+    g.keep(picture, dict(shown=shown, copied=copied))
+    g.expect(copied != 'nothing yet', 'Copy put nothing on the clipboard')
+    # A letter misread from the picture is allowed; "nightly" for "stable" is far more than that.
+    g.expect(difflib.SequenceMatcher(None, letters(copied), letters(shown)).ratio() > .97, 'Copy gives other commands than Settings shows')
+    return [' '.join(command.split()) for command in copied.split('&&')]
 
 
 def follow(g, commands):
@@ -142,33 +163,30 @@ def follow(g, commands):
 def repo_channel(g):
     other = 'nightly' if g.channel == 'stable' else 'stable'
     install_file(g)
+    with_companion(g)
     before = g.ssh('sha256sum < ' + REPOSITORY[g.package])
     start(g)
     status = g.ask('call', method='update.check')
     way = status['action']['otherChannel']
     g.expect(way['channel'] == other, 'Settings shows the way to %s' % way['channel'])
-    g.ask('call', method='ui.show', params={'view': 'updates'})
-    time.sleep(3)
-    g.frame('commands')
+    commands = copied_commands(g, 'commands')
     g.ask('quit')
     g.break_here()
-    there = follow(g, way['commands'])
+    there = follow(g, commands)
     g.expect('conffile' not in there.lower(), 'the switch asked about a changed configuration file')
     started = start(g)
     g.expect(started['build']['channel'] == other, 'after the switch to %s, %s is installed' % (other, started['build']['version']))
     now = g.ask('call', method='update.check')
     g.expect(now['channel'] == other and now['channelSource'] == 'repository', 'Settings follows %s after the switch' % now['channel'])
     g.expect(now['result']['updateAvailable'] is False, 'the switch did not install the newest %s build' % other)
-    g.ask('call', method='ui.show', params={'view': 'updates'})
-    time.sleep(3)
-    g.frame('switched')
+    commands = copied_commands(g, 'commands-back')
     g.ask('quit')
-    back = follow(g, now['action']['otherChannel']['commands'])
+    back = follow(g, commands)
     g.expect('conffile' not in back.lower(), 'the way back asked about a changed configuration file')
     g.expect(installed(g) == packaged(g.tag), 'after the way back the package manager has %s' % installed(g))
     g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == before, 'the way back left another repository file')
     g.keep('channels', dict(there=there.splitlines()[-25:], back=back.splitlines()[-25:], other=now))
-    return "Settings' own commands moved the package to %s %s and back, without a question." % (other, started['build']['version'])
+    return "The commands copied from Settings moved the package to %s %s and back, without a question." % (other, started['build']['version'])
 
 
 # --- the desktop's own programs
@@ -222,6 +240,46 @@ def with_update_manager(g):
     return 'Software Updater'
 
 
+def with_gnome_software(g):
+    """Fedora's updater by hand, with its own buttons. It installs all updates at once: with the other repositories off, that is put.gd alone."""
+    program = 'gnome-software'
+
+    def click(name):
+        place = g.ask('spot_in', program=program, name=name, timeout=400, seconds=300)
+        g.click_at(place['x'], place['y'], place['width'], place['height'])
+    g.root('for file in /etc/yum.repos.d/*.repo; do [ "$file" = %s ] || sed -i "s/^enabled=1/enabled=0/" "$file"; done' % REPOSITORY['rpm'])
+    packagekit(g, 'refresh')
+    g.ask('open', line=program + ' --quit')
+    time.sleep(5)
+    shown = seen_in(g, CENTRES[g.desktop][0], ('put.gd',), 60)
+    if 'Ignore' in shown:       # Fedora first asks about other repositories
+        click('Ignore')
+        time.sleep(2)
+        shown = g.ask('shown', program=program)
+    g.expect_lab('Ignore' not in shown, 'a question covers the list of updates')
+    g.frame('updater')
+    g.keep('shown', shown)
+    g.expect(any('put.gd' in text and g.version in text for text in shown), "the desktop's updater does not list put.gd")
+    click('Download')           # the last one; the first is Fedora's own upgrade
+    end = time.monotonic() + 300
+    while 'Restart & Update…' not in (shown := g.ask('shown', program=program)):
+        g.expect(time.monotonic() < end, 'the update was not downloaded')
+        if 'Import Key' in shown:       # the first time it asks about put.gd's key
+            g.frame('key')
+            g.keep('key', shown)
+            click('Import Key')
+        time.sleep(3)
+    g.frame('downloaded')
+    before = g.boot()
+    click('Restart & Update…')
+    time.sleep(3)
+    g.frame('restart')
+    place = g.ask('menu_spot', words='Restart & Install', x=g.screen().size[0] * 57 // 100)     # it goes by itself after a minute
+    g.click_at(place['x'], place['y'], place['width'], place['height'])
+    g.wait_for_desktop(before, 600)
+    return 'GNOME Software'
+
+
 def with_packagekit(g):
     """The desktop's updater lists put.gd; its back end installs that alone, since the window offers only everything at once."""
     packagekit(g, 'refresh')
@@ -246,7 +304,8 @@ def desktop_updater(g):
     g.break_here()
     if g.broken:
         g.ssh('sudo -n apt-get update' if g.package == 'deb' else 'sudo -n dnf --refresh makecache', 300, check=False)
-    updater = (with_update_manager if CENTRES[g.desktop][0] == 'update-manager' else with_packagekit)(g)
+    updater = (with_update_manager if CENTRES[g.desktop][0] == 'update-manager' else
+               with_gnome_software if g.desktop == 'fedora-gnome-wayland' else with_packagekit)(g)
     g.expect(installed(g) == packaged(g.tag), 'after the update the package manager has %s' % installed(g))
     binaries(g, g.artifact())
     started = start(g)

@@ -187,23 +187,72 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
     def key(self, *names):
         lab.key(self.run, list(names))
 
-    def frame(self, name):
-        """A picture of the whole desktop, kept as evidence."""
+    def scroll_to(self, title, name, **more):
+        """Turn the mouse wheel over put.gd's window until this control is in sight."""
+        for _ in range(25):
+            try:
+                return self.ask('spot', title=title, name=name, seconds=2, **more)
+            except CouldntRun:
+                place = self.screen().size
+                lab.pointer(self.run, place[0] * 6 // 10, place[1] // 2, *place)
+                for down in (True, False) * 2:
+                    lab.pointer(self.run, place[0] * 6 // 10, place[1] // 2, *place, down=down, button='wheel-down')
+                time.sleep(.4)
+        raise CouldntRun('%r did not come into sight' % name)
+
+    def drag(self, box):
+        """Draw a rectangle (left, top, right, bottom) with the mouse button held."""
+        size = self.screen().size
+        lab.pointer(self.run, *box[:2], *size)
+        time.sleep(.2)
+        lab.pointer(self.run, *box[:2], *size, down=True)
+        for step in range(1, 9):
+            lab.pointer(self.run, *(a + (b - a) * step // 8 for a, b in zip(box[:2], box[2:])), *size)
+            time.sleep(.05)
+        lab.pointer(self.run, *box[2:], *size, down=False)
+
+    def screen(self):
+        """The picture on the display now, as the machine's own graphics card has it."""
         from PIL import Image
         shot = Path(lab.screenshot(self.run, 'map-' + uuid.uuid4().hex[:8])['path'])
         with Image.open(shot) as image:
-            image.save(self.check_out / (name + '.png'))
+            image = image.convert('RGB')
         shot.unlink()
+        return image
 
-    def read(self, name):
-        """The words on the whole desktop, read from its picture NAME: some of put.gd's texts reach no accessibility service (#2862)."""
+    def fetch(self, path, name):
+        """Copy a file of the guest into the evidence."""
+        kept = self.check_out / name
+        source = lab.scp_connection(self.run)
+        lab.command(source[0] + [source[1] + str(path), str(kept)], timeout=300)
+        return kept
+
+    def expect_same(self, picture, screen, what, allowed=.005):
+        """PICTURE is what SCREEN showed, but for a clock and the mouse pointer. An empty screen would prove nothing."""
+        from PIL import ImageChops
+        picture = picture.convert('RGB')
+        colours = screen.resize((160, 100)).getcolors(20000)
+        self.expect_lab(colours is None or len(colours) > 40, 'the screen shows too little to compare a picture with')
+        self.expect(picture.size == screen.size, '%s is %dx%d, not %dx%d' % (what, *picture.size, *screen.size))
+        changed = ImageChops.difference(picture, screen).convert('L').point(lambda v: 255 if v > 24 else 0)
+        share = changed.histogram()[255] / (screen.width * screen.height)
+        self.expect(share <= allowed, '%s is not what the screen showed: %.1f%% of it differs' % (what, 100 * share))
+        return round(share, 5)
+
+    def frame(self, name):
+        """A picture of the whole desktop, kept as evidence."""
+        self.screen().save(self.check_out / (name + '.png'))
+
+    def read(self, name, box=None):
+        """The words on the whole desktop or in BOX, read from its picture NAME: some of put.gd's texts reach no accessibility service (#2862)."""
         from PIL import Image
         self.frame(name)
         stream = io.BytesIO()
         with Image.open(self.check_out / (name + '.png')) as image:
-            image.convert('L').resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
+            image = image.convert('L').crop(box or (0, 0, *image.size))
+            image.resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
         try:        # on a busy machine tesseract's own threads wait for each other: 46 s with four, 2 s with one
-            done = subprocess.run(['nice', 'tesseract', '-', '-', '--psm', '11'], input=stream.getvalue(), capture_output=True, timeout=60,
+            done = subprocess.run(['nice', 'tesseract', '-', '-', '--psm', '6' if box else '11'], input=stream.getvalue(), capture_output=True, timeout=60,
                                   check=True, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
         except (OSError, subprocess.SubprocessError):
             raise CouldntRun('this machine can not read the words of a picture') from None
@@ -251,6 +300,24 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         with lab.QMP(self.run / 'qmp.sock') as qmp:
             qmp.execute('system_reset')
         self.wait_for_desktop(before)
+
+    def sign_in_again(self):
+        """Log out of the desktop and let it sign in again by itself, as it does on this image; the system stays up."""
+        if 'gnome' not in self.desktop:
+            raise CouldntRun('no way yet to log out of this desktop')
+        running = 'pgrep -u "$(id -u)" -x gnome-shell; true'
+        self.expect_lab(self.ssh(running).strip(), 'nobody is signed in')
+        self.ssh('gnome-session-quit --logout --no-prompt --force')
+        end = time.monotonic() + 60
+        while self.ssh(running).strip():
+            self.expect_lab(time.monotonic() < end, 'the desktop did not end its session')
+            time.sleep(1)
+        time.sleep(3)
+        left = self.ask('processes')
+        self.frame('signed-out')
+        self.root('systemctl restart gdm.service 2>/dev/null || systemctl restart gdm3.service')
+        self.wait_for_desktop()
+        return left
 
     def boot(self):
         return self.ssh('cat /proc/sys/kernel/random/boot_id').strip()
@@ -376,7 +443,7 @@ def clean(g):
         g.ssh('rm -rf -- "$HOME/.local/share/gnome-shell/extensions/putgd@put.gd"')
     elif g.package_manager == 'dnf':
         g.ssh('! rpm -q putgd || sudo -n dnf remove -y putgd', 300)
-    if 'gnome' in g.desktop:    # from its next login the shell says where windows are, for real mouse clicks
+    if 'gnome' in g.desktop:    # from its next login, below, the shell says where windows are, for real mouse clicks
         from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
         stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
@@ -386,7 +453,7 @@ def clean(g):
         g.put(package)
         g.ssh('sudo -n apt-get update && sudo -n apt-get install -y --download-only "$HOME/map-check/%s"' % package.name
               if g.package_manager == 'apt' else
-              'sudo -n dnf --color=never install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
+              'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
     if g.package_manager == 'nix':
         # Its image takes a typed key only until it starts again.
         from tools.lab.map_suite.nixos import other_system
@@ -394,6 +461,8 @@ def clean(g):
         g.reboot()
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
+    if 'gnome' in g.desktop:
+        g.sign_in_again()
     g.leave_overview()
 
 
