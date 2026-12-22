@@ -30,7 +30,7 @@ KdeSourceAdapter::KdeSourceAdapter(QObject* parent):QObject(parent),core_(!qobje
   catcher_=std::make_unique<PressCatcher>();
   connect(catcher_.get(),&PressCatcher::pointer,this,[this](int kind,QPointF logical){
    if(kind==PressCatcher::Cancel){catcher_->stop();if(region_.busy())region_.cancel();return;}
-   region_.relayPointer(kind==PressCatcher::Press?QStringLiteral("press"):kind==PressCatcher::Move?QStringLiteral("move"):QStringLiteral("release"),logical);
+   region_.relayPointer(PressCatcher::relayName(kind),logical);
   });
   connect(&region_,&WaylandRegionProcess::ended,this,[this]{catcher_->stop();});
  }
