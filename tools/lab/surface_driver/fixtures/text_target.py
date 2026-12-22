@@ -72,7 +72,7 @@ def recognize(job):
     for item in job['items']:
         row = {}
         try:
-            params = {'source': 'file', 'path': item['path'], 'copy': False}
+            params = {'source': 'file', 'path': item['path'], 'copy': bool(item.get('copy'))}
             if item.get('languages'):
                 params['languages'] = item['languages']
             result = finished(call('text.recognize', params)['operationId'])
@@ -137,32 +137,71 @@ def redact(job):
     return rows
 
 
-def helpers():
-    """put.gd's recognition helpers running now, by the exact file they were started from."""
-    found = {}
+def suggestions(job):
+    """Delete one suggested mark, run Quick redact again, undo, then remove all suggestions."""
+    identity = open_editor(job['path'])
+    command = {'op': 'redactText', 'categories': job['categories']}
+    apply = lambda **c: call('editor.apply', {'id': identity, 'commands': [c]})
+    marks = lambda: [s for s in call('editor.inspect', {'id': identity})['shapes'] if s['kind'] == 'redact']
+    suggested = lambda: [s for s in marks() if s.get('suggested')]
+    try:
+        apply(**command)
+        first = suggested()
+        apply(op='remove', shapeId=first[0]['id'])
+        apply(**command)
+        again = len(suggested())
+        apply(op='undo')
+        undone = len(suggested())
+        apply(op='add', shape={'kind': 'redact', 'rect': [700, 500, 60, 30]})
+        call('editor.view', {'id': identity, 'action': 'removeSuggestions'})
+        kept = ['suggested' if s.get('suggested') else 'drawn' for s in marks()]
+        return {'first': len(first), 'again': again, 'undone': undone, 'kept': kept}
+    finally:
+        call('editor.cancel', {'id': identity})
+
+
+def resident(job):
+    """The process that owns this run's private socket."""
+    import socket
+    import struct
+    with socket.socket(socket.AF_UNIX) as peer:
+        peer.connect(job['socket'])
+        return struct.unpack('3i', peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+
+
+def helpers(parent):
+    """The resident's recognition helpers. Name and parent stay readable when the helper has locked itself away."""
+    found = set()
     for entry in Path('/proc').glob('[0-9]*'):
         try:
-            if (entry / 'exe').readlink().name == 'putgd-ocr' and entry.stat().st_uid == os.getuid():
-                found[int(entry.name)] = (entry / 'stat').read_text().rsplit(') ', 1)[1].split()[19]
-        except (FileNotFoundError, PermissionError, ProcessLookupError):
+            head, tail = (entry / 'stat').read_text().rsplit(') ', 1)
+        except (FileNotFoundError, ProcessLookupError):
             continue
+        fields = tail.split()
+        if head.split('(', 1)[1] == 'putgd-ocr' and int(fields[1]) == parent and fields[0] != 'Z':
+            found.add(int(entry.name))
     return found
+
+
+def worked(pid):
+    """Processor time PID has used, in clock ticks."""
+    return sum(map(int, (Path('/proc') / str(pid) / 'stat').read_text().rsplit(') ', 1)[1].split()[11:13]))
 
 
 def helper_faults(job):
     """Break the running helper in several ways; record how the job ended and whether anything stayed."""
     import resource
-    rows = {}
+    rows, parent = {}, resident(job)
     for fault in job['faults']:
-        before = set(helpers())
+        before = helpers(parent)
         started = time.monotonic()
         identity = call('text.recognize', {'source': 'file', 'path': job['path'], 'copy': False})['operationId']
         row = {}
         try:
-            pid = until(lambda: next(iter(set(helpers()) - before), None), 10, .005)
+            pid = until(lambda: next(iter(helpers(parent) - before), None), 10, .005)
             descriptor = os.pidfd_open(pid)
             # Past its own start: it has read the picture and is working.
-            until(lambda: float((Path('/proc') / str(pid) / 'schedstat').read_text().split()[0]) > 150e6, 10, .01)
+            until(lambda: worked(pid) >= 15, 10, .01)
             row['reached'] = True
             if fault == 'crash':
                 signal.pidfd_send_signal(descriptor, signal.SIGKILL)
@@ -178,8 +217,8 @@ def helper_faults(job):
             row.update(state=result['state'], error=(result.get('error') or {}).get('code'),
                        text=bool(result.get('text')), seconds=round(time.monotonic() - started, 2))
             time.sleep(.5)
-            row['left_running'] = len(set(helpers()) - before)
-        except (TimeoutError, FileNotFoundError, ProcessLookupError) as error:
+            row['left_running'] = len(helpers(parent) - before)
+        except (TimeoutError, FileNotFoundError, ProcessLookupError, PermissionError) as error:
             row['lab'] = type(error).__name__
         except Refused as error:
             row['error'] = str(error)
@@ -252,30 +291,91 @@ def runaway(job):
 
 
 def newer_copy(job):
-    """A person copies something else while recognition is still running."""
-    identity = call('text.recognize', {'source': 'file', 'path': job['path'], 'copy': True})['operationId']
-    owner = subprocess.Popen(job['owner'], stdin=open(job['newer'], 'rb'), stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
+    """A person copies something else while recognition is still running (or, for the red run, just before)."""
     newer = Path(job['newer']).read_bytes()
+
+    def copy():
+        return subprocess.Popen(job['owner'], stdin=open(job['newer'], 'rb'), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, start_new_session=True)
 
     def holds():
         read = subprocess.run(job['reader'], capture_output=True, timeout=3)
         return read.returncode == 0 and read.stdout == newer
-    try:
+    owner = None
+    if job['first']:
+        owner = copy()
         until(holds, 5, .02)
-        in_time = call('text.inspect', {'id': identity})['state'] not in ENDED
-        done = finished(identity)
-        return {'copied_while_reading': in_time, 'state': done['state'], 'copyStatus': done.get('copyStatus'),
-                'text': bool(done.get('text')), 'owner': owner.pid}
-    except TimeoutError:
-        return {'copied_while_reading': False, 'state': 'the other copy was not taken', 'owner': owner.pid}
+    identity = call('text.recognize', {'source': 'file', 'path': job['path'], 'copy': True})['operationId']
+    if not owner:
+        owner = copy()
+        until(holds, 5, .02)
+    in_time = call('text.inspect', {'id': identity})['state'] not in ENDED
+    done = finished(identity)
+    time.sleep(.5)
+    return {'copied_while_reading': in_time, 'state': done['state'], 'copyStatus': done.get('copyStatus'),
+            'text': bool(done.get('text')), 'owner': owner.pid}
+
+
+def covered_word(job):
+    """Read a page in the editor, cover WORD (add, move or redo a mark), read again and copy everything."""
+    identity = open_editor(job['path'])
+
+    def apply(**command):
+        return call('editor.apply', {'id': identity, 'commands': [command]})
+
+    def read(before=None):
+        call('editor.recognize', {'id': identity})
+        return until(lambda: (t if (t := call('editor.inspect', {'id': identity}).get('text') or {}).get('result')
+                              and t['result'] != before else None), 30)
+
+    def refused(method, result):
+        try:
+            call(method, {'id': identity, 'result': result, 'all': True})
+            return 'accepted'
+        except Refused as error:
+            return str(error)
+    has = lambda state: any(job['word'] in w['text'] for w in state.get('words') or [])
+    try:
+        first = read()
+        word = next((w for w in first.get('words') or [] if job['word'] in w['text']), None)
+        if not word:
+            return {'before': False}
+        x, y, w, h = word['rect']
+        over = [x - 3, y - 3, w + 6, h + 6]
+        if job['mark']:
+            if job['moment'] == 'moved':
+                apply(op='add', shape={'kind': 'redact', 'rect': [1100, 10, 60, 30]})
+                mark = next(s['id'] for s in call('editor.inspect', {'id': identity})['shapes'] if s['kind'] == 'redact')
+                first = read(first['result'])
+                apply(op='update', shapeId=mark, shape={'rect': over})
+            else:
+                apply(op='add', shape={'kind': 'redact', 'rect': over})
+                if job['moment'] == 'redone':
+                    apply(op='undo')
+                    first = read(first['result'])
+                    apply(op='redo')
+        old = first['result']
+        now = read(old)
+        call('editor.selectText', {'id': identity, 'result': now['result'], 'all': True})
+        call('editor.copyText', {'id': identity, 'result': now['result'], 'all': True})
+        time.sleep(.5)
+        everything = json.dumps(call('editor.inspect', {'id': identity}))
+        return {'before': True, 'inspect': has(now) or job['word'] in everything,
+                'stale_select': refused('editor.selectText', old), 'stale_copy': refused('editor.copyText', old)}
+    finally:
+        call('editor.cancel', {'id': identity})
+
+
+PICTURES = (b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'BM', b'PGTJ')
 
 
 def scan(job):
-    """Which files hold any of the needles. Nothing but paths and counts leaves this function."""
+    """Which files hold any of the needles. Nothing but counts and paths inside this run leaves this function."""
+    import io
+    import zipfile
     needles = [bytes.fromhex(value) for value in job['needles']]
-    skip, own = [Path(p) for p in job['skip']], os.getuid()
-    rows = {'read': 0, 'unread': [], 'holding': []}
+    skip, own = {Path(p) for p in job['skip']}, os.getuid()
+    rows = {'read': 0, 'unread': 0, 'holding': [], 'databases': 0, 'logs': 0, 'pictures': 0}
     for root in job['roots']:
         for folder, names, files in os.walk(root, followlinks=False):
             here = Path(folder)
@@ -286,34 +386,37 @@ def scan(job):
                     info = path.lstat()
                     if path in skip or info.st_uid != own or (info.st_mode & 0o170000) != 0o100000:
                         continue
-                    if root == '/tmp' and info.st_mtime < job['since']:
+                    if root != job['roots'][0] and info.st_mtime < job['since']:
                         continue
                     if info.st_size > 256 << 20:
-                        rows['unread'].append(str(path))
+                        rows['unread'] += 1
                         continue
                     data = path.read_bytes()
                 except FileNotFoundError:
                     continue
                 except OSError:
-                    rows['unread'].append(str(path))
+                    rows['unread'] += 1
                     continue
                 rows['read'] += 1
-                if path.suffix == '.zip':
-                    import io
-                    import zipfile
+                ours = root == job['roots'][0] and not any(part.startswith('fx-') for part in path.parts)
+                rows['databases'] += ours and data.startswith(b'SQLite format 3')
+                rows['logs'] += ours and path.suffix == '.jsonl'
+                rows['pictures'] += ours and data.startswith(PICTURES)
+                if str(path) == job['bundle']:
                     with zipfile.ZipFile(io.BytesIO(data)) as bundle:
-                        data = b'\0'.join([data] + [bundle.read(n) for n in bundle.namelist()])
+                        data = b'\0'.join(bundle.read(n) for n in bundle.namelist())
                 if any(needle in data for needle in needles):
-                    rows['holding'].append(str(path))
-    journal = subprocess.run(['journalctl', '--user', '--no-pager', '--since', '@%d' % int(job['since']), '--output=cat',
-                              '_UID=%d' % own], capture_output=True, timeout=30)
+                    rows['holding'].append(path.name)
+    journal = subprocess.run(['journalctl', '--no-pager', '--since', '@%d' % int(job['since']), '--output=cat', '_UID=%d' % own],
+                             capture_output=True, timeout=30)
     rows.update(journal_read=journal.returncode == 0, journal_bytes=len(journal.stdout),
                 journal_holding=any(needle in journal.stdout for needle in needles))
     return rows
 
 
 JOBS = dict(fetch=fetch, recognize=recognize, redact=redact, helper_faults=helper_faults, runaway=runaway,
-            newer_copy=newer_copy, scan=scan)
+            newer_copy=newer_copy, scan=scan, suggestions=suggestions,
+            covered_word=covered_word)
 
 
 def main():

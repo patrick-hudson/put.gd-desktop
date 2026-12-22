@@ -67,7 +67,7 @@ def on_target(ctx, scope, do, timeout=300, **job):
         ctx.text.sent, ctx.text.jobs = True, 0
     ctx.text.jobs += 1
     path = scope.root + '/job-%d.json' % ctx.text.jobs
-    scope.write(path, json.dumps({**job, 'do': do, 'out': path + '.out'}).encode())
+    scope.write(path, json.dumps({**job, 'do': do, 'out': path + '.out', 'socket': ctx.target.socket}).encode())
     ran = ctx.shell('python3 -I ' + shlex.quote(script) + ' ' + shlex.quote(path), timeout=timeout)
     if ran['returncode']:
         ctx.blocked('the ' + do + ' batch did not finish on this machine: ' + (ran['stderr'].strip().splitlines() or ['no message'])[-1][:200])
@@ -394,11 +394,15 @@ def use_engine(ctx, scope, engine):
 
 def public_files(ctx, scope, names):
     """The published pictures and transcripts in this lab's cache; NAME -> its path on the target."""
-    home = scope.python('import os,pwd\nprint(pwd.getpwuid(os.getuid()).pw_dir,end="")')
-    cache = home + '/work/map-suite/cache/text-' + truth.RECORDS.split('/')[-3][:12]
-    got = on_target(ctx, scope, 'fetch', cache=cache, base=truth.RECORDS, names=sorted(set(names)), timeout=600)
+    link = scope.root + '/public'
+    if not getattr(ctx.text, 'cache', False):
+        # Through a link: the machine's own folder names never leave it.
+        scope.python('import os,pwd\nfolder=pwd.getpwuid(os.getuid()).pw_dir+' + repr('/work/map-suite/cache/text-'
+                     + truth.RECORDS.split('/')[-3][:12]) + '\nos.makedirs(folder,exist_ok=True)\nos.symlink(folder,' + repr(link) + ')')
+        ctx.text.cache = True
+    got = on_target(ctx, scope, 'fetch', cache=link, base=truth.RECORDS, names=sorted(set(names)), timeout=600)
     ctx.note('%d public files used, %d downloaded now' % (len(set(names)), got['downloaded']))
-    return lambda name: cache + '/' + name
+    return lambda name: link + '/' + name
 
 
 def document(ctx, path):
@@ -639,3 +643,352 @@ def codes(ctx):
             return link in (r := other_decoders(ctx, shown))['zbar'] or link in r['zxing']
         ctx.wait(on_screen, 'another decoder reads the link from the QR code on screen', timeout=30, interval=1)
         ctx.frame('qr-on-screen')
+
+
+# ------------------------------------------------------------------ Quick redact
+
+KINDS = ['email', 'phone', 'ip', 'card', 'key']
+
+
+def _leave_phones(ctx):
+    """Red: phone numbers stay unchosen on the first page, so they stay in its saved picture."""
+    first = ctx.text.items[0]
+    first['categories'] = [k for k in first['categories'] if k != 'phone']
+
+
+def redacted(ctx, scope, items, timeout=600):
+    """ITEMS through the real editor; id -> (its row, the saved copy, the original)."""
+    rows = on_target(ctx, scope, 'redact', items=items, timeout=timeout)
+    out = {}
+    for item in items:
+        row = rows[item['id']]
+        out[item['id']] = (row, None if row.get('error') else pixels(read_file(ctx, item['saved'])), pixels(read_file(ctx, item['path'])))
+    return out
+
+
+@recipe('editor.tool-redact', checks=('text.redact-known',), timeout=1200, red=_leave_phones)
+def redact_known(ctx):
+    """24 pages of made-up emails, numbers, addresses and tokens: nothing of them is left in the saved picture."""
+    with lane(ctx) as scope:
+        path = public_files(ctx, scope, [truth.REDACT + 'hashes.json'])
+        names = sorted(n[:-4] for n in document(ctx, path(truth.REDACT + 'hashes.json')) if n.endswith('.png'))
+        path = public_files(ctx, scope, [truth.REDACT + n + end for n in names for end in ('.png', '.truth.json')])
+        known = documents(ctx, scope, [path(truth.REDACT + n + '.truth.json') for n in names])
+        known = {n: json.loads(known[path(truth.REDACT + n + '.truth.json')])['words'] for n in names}
+        # One dark page of ordinary size first: the red run leaves its phone numbers out.
+        names.sort(key=lambda n: (not n.startswith('redact-'), n))
+        wrong = []
+        for engine in ENGINES:
+            use_engine(ctx, scope, engine)
+            ctx.text.items = [dict(id=n, path=path(truth.REDACT + n + '.png'), categories=list(KINDS),
+                                   saved=scope.root + '/saved-' + engine + '-' + n + '.png') for n in names]
+            ctx.break_here()
+            covered = total = 0
+            for name, (row, saved, original) in redacted(ctx, scope, ctx.text.items).items():
+                private = [w for w in known[name] if w['category'] not in ('clean', 'control')]
+                total += len(private)
+                if row.get('error'):
+                    wrong.append('%s %s: %s' % (engine, name, row['error']))
+                    continue
+                left = truth.visible(saved, original, private)
+                covered += len(private) - len(left)
+                say = lambda what: wrong.append('%s %s: %s' % (engine, name, what))
+                if left:
+                    say('still readable: ' + ', '.join('%s (%d px)' % (i['kind'], i['pixels']) for i in left))
+                if truth.blackened(saved, row['marks']):
+                    say('a mark is not solid black')
+                if truth.outside_changed(saved, original, row['marks']):
+                    say('something outside the marks changed')
+                if not private and len(row['marks']) > 1:
+                    say('%d marks on a page with nothing private' % len(row['marks']))
+            ctx.note('%s: %d of %d private items gone from the saved pictures' % (engine, covered, total))
+        evidence_frame(ctx, scope)
+        known_bug = ' (known: #2825)' if wrong and all(w.startswith('tesseract') and 'still readable' in w for w in wrong) else ''
+        ctx.expect(not wrong, 'nothing private is left in the saved picture%s: %s' % (known_bug, '; '.join(wrong)))
+
+
+OWN_PAGE = r"""import getpass,json,os,pwd,subprocess
+from PIL import Image,ImageDraw,ImageFont
+# The account's own name is written and measured here and never leaves this machine; only places do.
+user=pwd.getpwuid(os.getuid()).pw_name
+name=subprocess.run(['fc-match','-f','%{file}','DejaVu Sans Mono'],capture_output=True,text=True).stdout
+font=ImageFont.truetype(name,18)
+im=Image.new('RGB',(1000,560),'white');d=ImageDraw.Draw(im)
+cover,leave,y=[],[],20
+def line(*parts):
+ global y
+ x=20
+ for text,kind in parts:
+  d.text((x,y),text,font=font,fill='black')
+  l,t,r,b=d.textbbox((x,y),text,font=font)
+  if kind:(cover if kind!='leave' else leave).append({'category':kind,'box':[l,t,r,b]})
+  x+=d.textlength(text+' ',font=font)
+ y+=40
+line((user+'@lab:~$','name'),('ls',''))
+line(('cd',''),('/home/'+user+'/notes','name'))
+line((user+'zz','leave'),('works in another building','leave'))
+line(('The',''),('Zephyr Harbor','list'),('plan starts on Monday','leave'))
+line(('Send it to',''),('MAPLEWORT','list'),('before lunch','leave'))
+line(('maplewortish','leave'),('is another word','leave'))
+line(('Open',''),('TICKET-4821','pattern'),('and then','leave'),('TICKET-ABCD','leave'))
+line(('Copy from',''),('node17.corp.invalid','pattern'),('tonight','leave'))
+line(('Nothing private is on this row at all','leave'))
+line(('words with no meaning before',''),('quick','pattern'))
+y-=14
+line(('redact','pattern'),('and ordinary words again','leave'))
+im.save(OUT)
+print(json.dumps({'cover':cover,'leave':leave}))
+"""
+
+
+def _shorter_list(ctx):
+    """Red: one saved word is taken off the list, as a person would in Settings."""
+    ctx.text.scope.patch({'preferences': {'quickRedactTerms': ctx.text.terms[1:]}})
+
+
+@recipe('editor.tool-redact', checks=('text.redact-own',), timeout=420, red=_shorter_list)
+def redact_own(ctx):
+    """The account's name, two saved words and three saved patterns are covered; look-alikes stay readable."""
+    terms = ['Zephyr Harbor', 'maplewort']
+    patterns = [r'TICKET-[0-9]{4}', r'\bnode[0-9]+\.corp\.invalid\b', r'quick\sredact']
+    with lane(ctx, quickRedactTerms=terms, quickRedactPatterns=patterns) as scope:
+        ctx.text.terms = terms
+        page = scope.root + '/own.png'
+        places = scope.json(OWN_PAGE.replace('OUT', repr(page)))
+        ctx.break_here()
+        wrong = []
+        for engine in ENGINES:
+            use_engine(ctx, scope, engine)
+            saved_path = scope.root + '/own-' + engine + '.png'
+            item = dict(id='own', path=page, saved=saved_path, categories=KINDS + ['name', 'list'])
+            row, saved, original = redacted(ctx, scope, [item])['own']
+            say = lambda what: wrong.append(engine + ': ' + what)
+            if row.get('error'):
+                say(row['error'])
+                continue
+            left = truth.visible(saved, original, places['cover'])
+            if left:
+                say('still readable: ' + ', '.join(i['kind'] for i in left))
+            untouched = truth.visible(saved, original, places['leave'])
+            if len(untouched) != len(places['leave']):
+                say('%d look-alikes were covered' % (len(places['leave']) - len(untouched)))
+            if truth.blackened(saved, row['marks']) or truth.outside_changed(saved, original, row['marks']):
+                say('the saved picture differs from its marks')
+            if row['skippedPatterns']:
+                say('a saved pattern was skipped')
+            ctx.note('%s: %d places covered, %d look-alikes left alone' % (engine, len(places['cover']) - len(left), len(untouched)))
+        ctx.expect(not wrong, 'your name, words and patterns are gone from the saved picture and nothing else is: ' + '; '.join(wrong))
+        # Suggestions stay the person's: a deleted one isn't added back, and removing them keeps a drawn mark.
+        steps = on_target(ctx, scope, 'suggestions', path=page, categories=KINDS + ['name', 'list'])
+        ctx.expect(steps['again'] == steps['first'] - 1, 'a suggestion deleted by hand is not added back')
+        ctx.expect(steps['undone'] == steps['first'], 'undoing the delete brings it back')
+        ctx.expect(steps['kept'] == ['drawn'], 'Remove suggestions keeps the mark drawn by hand')
+        bundle = scope.root + '/diagnostics.zip'
+        ctx.call('diagnostics.bundle', {'since': '1h', 'includeNames': False, 'output': bundle, 'upload': False})
+        ctx.wait(lambda: ctx.shell('test -s ' + shlex.quote(bundle))['returncode'] == 0, 'the diagnostics package', timeout=30)
+        needles = [t.encode().hex() for t in terms] + [p.encode().hex() for p in (r'corp\.invalid', r'TICKET-[0-9]')]
+        held = scope.json('import json,zipfile\nz=zipfile.ZipFile(' + repr(bundle) + ')\nd=[z.read(n) for n in z.namelist()]\n'
+                          'print(json.dumps({"files":len(d),"held":sum(bytes.fromhex(n) in x for n in ' + repr(needles) + ' for x in d)}))')
+        ctx.expect(held['files'] > 0 and held['held'] == 0, 'a diagnostics package holds none of the words or patterns')
+        evidence_frame(ctx, scope)
+
+
+def ordinary_lines(ctx, scope, name, lines, size=34):
+    """A picture of LINES made on the target. Returns its path."""
+    path = scope.root + '/' + name + '.png'
+    scope.python('import subprocess\nfrom PIL import Image,ImageDraw,ImageFont\nlines=' + repr(lines) + '\n'
+                 "name=subprocess.run(['fc-match','-f','%{file}','DejaVu Sans'],capture_output=True,text=True).stdout\n"
+                 'f=ImageFont.truetype(name,' + str(size) + ")\nim=Image.new('RGB',(1500,60*len(lines)+80),'white');d=ImageDraw.Draw(im)\n"
+                 "for n,l in enumerate(lines):d.text((40,40+60*n),l,font=f,fill='black')\nim.save(" + repr(path) + ')')
+    return path
+
+
+def _patient_pattern(ctx):
+    """Red: the pattern that never finishes is replaced by one that does, so nothing is stopped or named."""
+    for item in ctx.text.items:
+        if item['id'].startswith('runaway'):
+            item['patterns'][0] = 'TICKET-[0-9]{4}'
+
+
+@recipe('editor.tool-redact', checks=('text.redact-runaway-pattern',), timeout=300, red=_patient_pattern)
+def redact_runaway(ctx):
+    """A pattern that never finishes is stopped and named; everything else is still covered; nothing keeps running."""
+    from_name = [r'(?:(?=.*+)){3000}\w{12}', r'(a+)+$']
+    with lane(ctx) as scope:
+        page = ordinary_lines(ctx, scope, 'runaway', [
+            'Write to someone@example.invalid today', 'TICKET-4821 waits', 'maplewort grows', 'a' * 48 + ' b', 'words ' * 12, 'x' * 40])
+        text_available(ctx)
+        kinds = KINDS + ['list']
+        ctx.text.items = [dict(id='runaway', path=page, categories=kinds, terms=['maplewort'], patterns=[from_name[0], 'TICKET-[0-9]{4}']),
+                          dict(id='runaway-ends-early', path=page, categories=kinds, terms=['maplewort'], patterns=[from_name[1], 'TICKET-[0-9]{4}'])]
+        ctx.break_here()
+        rows = on_target(ctx, scope, 'runaway', items=ctx.text.items + [
+            dict(id='closed', path=page, categories=kinds, patterns=[from_name[0]], close_early=True),
+            dict(id='no-patterns', path=page, categories=kinds, terms=['maplewort']),
+            dict(id='no-list', path=page, categories=KINDS)], timeout=200)
+        for name in ('runaway', 'runaway-ends-early'):
+            row = rows[name]
+            ctx.expect(not row.get('error') and row['skipped'] == [0], name + ': the pattern that never finishes is skipped and named')
+            ctx.expect({'email', 'list'} <= set(row['kinds']) and (row['counts'] or {}).get('list', 0) >= 2,
+                       name + ': the email address, the saved word and the other pattern are still covered')
+        # Reading the picture comes on top of the two seconds a pattern may take, plus one for the answer.
+        ctx.expect(rows['runaway']['seconds'] < rows['no-patterns']['seconds'] + 3.5, 'the stop comes in time')
+        ctx.expect(rows['runaway']['matchers'] >= 1, 'the pattern ran in its own process')
+        ctx.expect(rows['closed'].get('closed_while_matching'), 'the editor was closed while the pattern ran')
+        for name, row in rows.items():
+            ctx.expect(row['left_running'] == 0, name + ': no pattern process is left')
+        ctx.expect(rows['no-patterns']['matchers'] == rows['no-list']['matchers'] == 0, 'without patterns no such process ever starts')
+        ctx.note('stopped after %.1f s; without patterns %.1f s' % (rows['runaway']['seconds'], rows['no-patterns']['seconds']))
+        evidence_frame(ctx, scope)
+
+
+def _uncover_word(ctx):
+    """Red: the mark over the word is taken away again before the text is read."""
+    ctx.text.mark = False
+
+
+@recipe('editor.tool-redact', 'editor.tool-text', checks=('text.redact-final',), timeout=300, red=_uncover_word)
+def redact_final(ctx):
+    """A word under a Redact mark can't be selected, copied or read back, and an old result is refused."""
+    word = 'ORANGE%d' % random.SystemRandom().randrange(1000, 10000)
+    with lane(ctx) as scope:
+        page = ordinary_lines(ctx, scope, 'final', ['Bright lemons grow in summer.', 'Keep this ' + word + ' kettle visible.', 'The hillside is green.'], size=40)
+        text_available(ctx)
+        sentinel(scope)
+        ctx.text.mark = True
+        ctx.break_here()
+        for moment in ('added', 'moved', 'redone'):
+            row = on_target(ctx, scope, 'covered_word', path=page, word=word, moment=moment, mark=ctx.text.mark)
+            ctx.expect(row['before'], 'the word is read while nothing covers it (' + moment + ')')
+            ctx.expect(not row['inspect'], 'the covered word is in nothing the editor reports (' + moment + ')')
+            copied = (clipboard(scope) or b'').decode('utf-8', 'replace')
+            ctx.expect('kettle' in copied, 'the rest of the page is copied (' + moment + ')')
+            ctx.expect(word not in copied, 'the covered word is not copied (' + moment + ')')
+            ctx.expect(row['stale_select'] == row['stale_copy'] == 'edit_stale', 'the result from before the mark is refused (' + moment + ')')
+        ctx.note('added, moved and redone marks: the word is gone from the editor and the clipboard')
+        evidence_frame(ctx, scope)
+
+
+# ------------------------------------------------------------------ the clipboard, the disk, failures
+
+def _keep_no_newer(ctx):
+    """Red: the other copy happens before the reading starts, so put.gd's copy must win over it."""
+    ctx.text.newer_first = True
+
+
+@recipe(checks=('text.keeps-newer-copy',), timeout=420, red=_keep_no_newer)
+def keeps_newer_copy(ctx):
+    """What a person copies while text is being read stays; copy off leaves the clipboard alone; text outlives put.gd."""
+    from tools.lab.surface_driver.fixtures import uploads
+    from tools.lab.surface_driver.fixtures.clipboard import tool
+    from tools.lab.surface_driver.fixtures.destinations import control
+    with lane(ctx) as scope:
+        path = public_files(ctx, scope, [truth.SYNTHETIC + 'limit-24mp.png'])
+        lines = fresh_lines() + ['Grüße aus Köln']
+        small = ordinary_lines(ctx, scope, 'copy', lines)
+        text_available(ctx)
+        ctx.text.newer_first = False
+        newer = b'copied by a person ' + str(random.SystemRandom().randrange(10**9)).encode()
+        scope.write(scope.root + '/newer', newer)
+        write = [tool(scope, 'xclip'), '-selection', 'clipboard', '-in', '-target', 'UTF8_STRING'] if ctx.profile['session'] == 'x11' \
+            else [tool(scope, 'wl-copy'), '--foreground', '--type', 'text/plain;charset=utf-8']
+        before = sentinel(scope)
+        primary = clipboard(scope, selection='primary')
+        ctx.break_here()
+        row = on_target(ctx, scope, 'newer_copy', path=path(truth.SYNTHETIC + 'limit-24mp.png'), newer=scope.root + '/newer',
+                        owner=write, reader=reader(scope), first=ctx.text.newer_first)
+        ctx.expect(row['state'] == 'completed' and row['text'], 'the text was read')
+        ctx.expect(clipboard(scope) == newer, 'what a person copied while the text was being read is still on the clipboard')
+        if not row['copied_while_reading']:
+            ctx.blocked('the reading ended before the other copy was made')
+
+        def read(copy):
+            return on_target(ctx, scope, 'recognize', items=[{'id': 'one', 'path': small, 'copy': copy}])['one']
+        ctx.expect(read(False)['state'] == 'completed' and clipboard(scope) == newer, 'with copying off the clipboard stays as it is')
+        # An upload that is still running must not put its link over text copied since.
+        upload = uploads.submit(scope, remote=True, active=True)
+        ctx.expect(read(True)['state'] == 'completed', 'text copied while an upload runs')
+        text = '\n'.join(lines).encode()
+        ctx.wait(lambda: clipboard(scope) == text, 'the text with its umlauts on the clipboard, line for line', timeout=10)
+        control(scope)
+        ctx.wait(lambda: ctx.call('operation.inspect', {'id': upload.operationId})['state'] == 'completed', 'the upload finished', timeout=40)
+        ctx.expect(clipboard(scope) == text, "the finished upload's link did not replace the copied text")
+        ctx.expect(clipboard(scope, selection='primary') == primary, 'the selection clipboard was never touched')
+        read(True)
+        paste = ctx.fixture('paste-target')
+        seen = []
+        scope.restart(before=lambda: seen.append(paste.paste()))
+        ctx.expect(seen == [text.decode()], 'another application still pastes the text after put.gd has quit')
+        ctx.frame('pasted-after-quit')
+
+
+def _leave_canary(ctx):
+    """Red: one word of the page is written into put.gd's own log."""
+    ctx.text.scope.python('import glob,os\np=sorted(glob.glob(os.environ["XDG_STATE_HOME"]+"/putgd/logs/*.jsonl"))[-1]\n'
+                          'with open(p,"a") as f:f.write(' + repr('{"red":"' + ctx.text.canary + '"}\n') + ')')
+
+
+@recipe(checks=('text.nothing-on-disk',), timeout=300, red=_leave_canary)
+def nothing_on_disk(ctx):
+    """With debug logging on, a made-up word read off the screen is in no file, log, history or diagnostics package."""
+    letters = ''.join(random.SystemRandom().choice('BCDFHJKLMNPRTVXZ') for _ in range(14))
+    with lane(ctx, notifications=True, diagnostics={'debugLogging': True}) as scope:
+        text_available(ctx)
+        page = ctx.fixture('proof-page')
+        page.up()
+        ctx.text.canary = letters
+        since = scope.json('import json,time\nprint(json.dumps(time.time()-1))')
+        rect = page.show(lines=['Marker ' + letters], font='Sans 28')
+        bind(ctx, scope, 'text', CHORD)
+        click_page(ctx, page, rect)
+        before = sentinel(scope)
+        ctx.frame('canary-on-screen')
+        with selectors._portal_scope(ctx):
+            ctx.keys(CHORD)
+            select(ctx, rect)
+            ctx.wait(lambda: clipboard(scope) != before, 'put.gd copied something', timeout=30, interval=.3)
+        ctx.expect(letters.encode() in clipboard(scope), 'the made-up word was read off the screen')
+        page.quit()
+        bundle = scope.root + '/after.zip'
+        ctx.call('diagnostics.bundle', {'since': '1h', 'includeNames': False, 'output': bundle, 'upload': False})
+        ctx.wait(lambda: ctx.shell('test -s ' + shlex.quote(bundle))['returncode'] == 0, 'the diagnostics package', timeout=30)
+        ctx.break_here()
+        # The page's own command file and the clipboard owners are this check's, not put.gd's.
+        rows = on_target(ctx, scope, 'scan', roots=[ctx.target.root, '/tmp', '/dev/shm'], since=since,
+                         needles=[letters.encode().hex(), letters.encode('utf-16-le').hex()],
+                         skip=[scope.root + '/proof-page', scope.root + '/proof-page.log'], bundle=bundle)
+        ctx.expect(rows['read'] > 10 and rows['journal_read'], 'files and the system log were really searched')
+        ctx.expect(rows['databases'] > 0 and rows['logs'] > 0, "put.gd's own database and log were among them")
+        ctx.expect(not rows['holding'] and not rows['journal_holding'],
+                   'the word is in no file and not in the system log (found in %d)' % (len(rows['holding']) + rows['journal_holding']))
+        ctx.expect(not rows['pictures'], 'no picture of the screen is left in put.gd\'s folders')
+        ctx.expect(not ctx.call('history.list', {'limit': 20}).get('records'), 'Copy text leaves nothing in History')
+        ctx.note('%d files, %d log bytes and the diagnostics package searched; the word is nowhere' % (rows['read'], rows['journal_bytes']))
+
+
+def _spare_the_helper(ctx):
+    """Red: the helper is left alone, so the job that should fail succeeds."""
+    ctx.text.faults[0] = 'none'
+
+
+@recipe(checks=('text.failures',), timeout=420, red=_spare_the_helper)
+def failures(ctx):
+    """A crashed, stuck or cancelled helper, or one put.gd died on, ends in put.gd's own error, and the next job works."""
+    with lane(ctx) as scope:
+        path = public_files(ctx, scope, [truth.SYNTHETIC + 'limit-24mp.png'])
+        good = ordinary_lines(ctx, scope, 'good', ['PLAIN WORDS 1234'])
+        text_available(ctx)
+        ctx.text.faults = ['crash', 'cancel', 'hang']
+        ctx.break_here()
+        rows = on_target(ctx, scope, 'helper_faults', faults=ctx.text.faults, path=path(truth.SYNTHETIC + 'limit-24mp.png'), good=good, timeout=200)
+        for name in ('crash', 'cancel', 'hang'):
+            row = rows.get(name) or {}
+            if row.get('lab'):
+                ctx.blocked('the helper could not be ' + {'crash': 'stopped', 'hang': 'frozen', 'cancel': 'cancelled'}[name] + ' while it worked: ' + row['lab'])
+            ended = 'cancelled' if name == 'cancel' else 'failed'
+            ctx.expect(row.get('state') == ended and not row.get('text'), '%s: the job ends as %s without text, not %s' % (name, ended, row.get('state')))
+            ctx.expect(bool(row.get('error')) or name == 'cancel', name + ": put.gd names the failure")
+            ctx.expect(row.get('left_running') == 0, name + ': no helper is left running')
+            ctx.note('%s: %s in %.1f s' % (name, row.get('error') or ended, row['seconds']))
+        ctx.expect(rows['afterwards']['text'] == 'PLAIN WORDS 1234', 'the next job reads its picture')
+        evidence_frame(ctx, scope)
