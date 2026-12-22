@@ -27,6 +27,7 @@
 #include "SettingsWindow.h"
 #include "HistoryWindow.h"
 #include "UiSession.h"
+#include "ScreenFit.h"
 #include "Ui.h"
 #include <QPainter>
 #include <QMenu>
@@ -193,7 +194,7 @@ QString unavailableSource(const QJsonObject& diagnostics,const QString& action){
 MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),session_(session){
  chooser_=new FileDialog(this);uploadChooser_=new FileDialog(this);albumChooser_=new FileDialog(this);
  setObjectName("putgdMainWindow");setWindowTitle("put.gd");setWindowIcon(Ui::icon("brand"));
- resize(1440,880);setMinimumSize(1060,680);
+ resize(1440,880);setMinimumSize(1060,680);Ui::fitToScreen(this);
  const QHash<QString,QString> glyphs{{"region","region"},{"window","window"},{"monitor","monitor"},{"desktop","desktop"},{"clipboard","clipboard"},{"edit","edit"},{"scroll","scroll"},{"record","record"},{"text","copy-text"},{"album","page-stack"}};
  // Keep help, updates, the release link, About and Quit in the application menu.
  auto* menu=new QMenu(this);menu->setObjectName("applicationMenuPopup");
