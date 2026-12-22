@@ -1,203 +1,26 @@
 {
  "schemaVersion": 1,
- "notes": "Inventory of every surface and interaction of put.gd for acceptance coverage. Kinds: button, menu-item, field, key, shortcut, gesture, state, cli, mcp, event, edge. `control` names an objectName (or text:LABEL, text-glob:PATTERN, glob:NAME-PATTERN, class:QtClass; one or a list) in the interaction's `capture` state (a name or list of names), falling back to the surface's catalog capture; `keys` are Qt portable key names; `method` is the resident method; `to` is the surface the interaction leads to. Visual applies unless `visual` is false (cli and mcp default to false). Desktop rows name every planned builder placement, not a single inferred host. Hostless v1 coverage stays unspecified. Cinnamon guests use the Mint cinnamon-x11 golden. Ubuntu GNOME VM rows on k72/aurora-amd include both session profiles; provision/verify the selected profile before acceptance.",
+ "notes": "Inventory of every surface and interaction of put.gd for acceptance coverage. Kinds: button, menu-item, field, key, shortcut, gesture, state, cli, mcp, event, edge. `control` names an objectName (or text:LABEL, text-glob:PATTERN, glob:NAME-PATTERN, class:QtClass; one or a list) in the interaction's `capture` state (a name or list of names), falling back to the surface's catalog capture; `keys` are Qt portable key names; `method` is the resident method; `to` is the surface the interaction leads to. Visual applies unless `visual` is false (cli and mcp default to false). `desktops` are the nine this lab has: each runs in one place, its own machine or, where no machine runs it, one virtual machine. `droppedDesktops` are no longer tested; a release record may still name them. Hostless v1 coverage stays unspecified.",
  "builds": {
   "cc9d9410d6e982dd93d58bcfda82f112c44a82f6": "v26.1030.3203-nightly",
   "b5613bfc3a6c": "v26.1030.2516-nightly"
  },
  "desktops": [
-  {
-   "id": "mint-cinnamon-x11",
-   "label": "Mint Cinnamon/X11",
-   "required": true,
-   "rows": [
-    {
-     "host": "m74",
-     "placement": "native"
-    },
-    {
-     "host": "f44",
-     "placement": "guest"
-    },
-    {
-     "host": "d69",
-     "placement": "guest"
-    },
-    {
-     "host": "k72",
-     "placement": "guest"
-    },
-    {
-     "host": "aurora-amd",
-     "placement": "guest"
-    }
-   ],
-   "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability. The cinnamon-x11 golden is Linux Mint 22.3 (docs/lab/vm-lab.md, First Cinnamon golden disk)."
-  },
-  {
-   "id": "ubuntu-gnome-wayland",
-   "label": "Ubuntu GNOME/Wayland",
-   "required": true,
-   "rows": [
-    {
-     "host": "m74",
-     "placement": "guest"
-    },
-    {
-     "host": "f44",
-     "placement": "guest"
-    },
-    {
-     "host": "d69",
-     "placement": "guest"
-    },
-    {
-     "host": "k72",
-     "placement": "guest"
-    },
-    {
-     "host": "aurora-amd",
-     "placement": "guest"
-    }
-   ],
-   "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability."
-  },
-  {
-   "id": "ubuntu-gnome-x11",
-   "label": "Ubuntu GNOME/X11",
-   "required": true,
-   "rows": [
-    {
-     "host": "m74",
-     "placement": "guest"
-    },
-    {
-     "host": "f44",
-     "placement": "guest"
-    },
-    {
-     "host": "d69",
-     "placement": "guest"
-    },
-    {
-     "host": "k72",
-     "placement": "guest"
-    },
-    {
-     "host": "aurora-amd",
-     "placement": "guest"
-    }
-   ],
-   "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability."
-  },
-  {
-   "id": "kubuntu-kde-wayland",
-   "label": "Kubuntu KDE/Wayland",
-   "required": true,
-   "rows": [
-    {
-     "host": "k72",
-     "placement": "native"
-    },
-    {
-     "host": "f44",
-     "placement": "guest"
-    },
-    {
-     "host": "d69",
-     "placement": "guest"
-    }
-   ],
-   "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability."
-  },
-  {
-   "id": "kubuntu-kde-x11",
-   "label": "Kubuntu KDE/X11",
-   "required": true,
-   "rows": [
-    {
-     "host": "k72",
-     "placement": "native"
-    }
-   ],
-   "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability."
-  },
-  {
-   "id": "fedora-gnome-wayland",
-   "label": "Fedora GNOME/Wayland",
-   "required": true,
-   "rows": [
-    {
-     "host": "f44",
-     "placement": "native"
-    }
-   ],
-   "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability."
-  },
-  {
-   "id": "debian-kde-wayland",
-   "label": "Debian KDE/Wayland",
-   "required": true,
-   "rows": [
-    {
-     "host": "d69",
-     "placement": "native"
-    }
-   ],
-   "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability."
-  },
-  {
-   "id": "aurora-kde-wayland",
-   "label": "Aurora KDE/Wayland",
-   "required": true,
-   "rows": [
-    {
-     "host": "aurora-amd",
-     "placement": "native"
-    },
-    {
-     "host": "f44",
-     "placement": "guest"
-    },
-    {
-     "host": "d69",
-     "placement": "guest"
-    }
-   ],
-   "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability. Native source build on aurora-amd; Fedora 45 guests on f44/d69."
-  },
-  {
-   "id": "neon-kde-wayland",
-   "label": "KDE neon (Unstable/User)",
-   "required": false,
-   "rows": [
-    {
-     "host": "d69",
-     "placement": "guest"
-    }
-   ],
-   "notes": "Planned native/VM placements; inventory does not establish acceptance or golden availability."
-  },
-  {
-   "id": "fedora-budgie-wayland",
-   "label": "Fedora Budgie/Wayland",
-   "required": false
-  },
-  {
-   "id": "omarchy-hyprland-wayland",
-   "label": "Omarchy Hyprland/Wayland",
-   "required": false
-  },
-  {
-   "id": "nixos-hyprland-wayland",
-   "label": "NixOS Hyprland/Wayland",
-   "required": false
-  },
-  {
-   "id": "nixos-kde-wayland",
-   "label": "NixOS KDE/Wayland",
-   "required": false
-  }
+  {"id": "mint-cinnamon-x11", "label": "Mint Cinnamon/X11", "required": true, "rows": [{"host": "m74", "placement": "native"}]},
+  {"id": "ubuntu-gnome-wayland", "label": "Ubuntu GNOME/Wayland", "required": true, "rows": [{"host": "d69", "placement": "guest"}]},
+  {"id": "kubuntu-kde-wayland", "label": "Kubuntu KDE/Wayland", "required": true, "rows": [{"host": "k72", "placement": "native"}]},
+  {"id": "fedora-gnome-wayland", "label": "Fedora GNOME/Wayland", "required": true, "rows": [{"host": "f44", "placement": "native"}]},
+  {"id": "debian-kde-wayland", "label": "Debian KDE/Wayland", "required": true, "rows": [{"host": "d69", "placement": "native"}]},
+  {"id": "aurora-kde-wayland", "label": "Aurora KDE/Wayland", "required": true, "rows": [{"host": "aurora-amd", "placement": "native"}]},
+  {"id": "fedora-budgie-wayland", "label": "Fedora Budgie/Wayland", "required": false, "rows": [{"host": "d69", "placement": "guest"}]},
+  {"id": "omarchy-hyprland-wayland", "label": "Omarchy Hyprland/Wayland", "required": false, "rows": [{"host": "m74", "placement": "guest"}]},
+  {"id": "nixos-hyprland-wayland", "label": "NixOS Hyprland/Wayland", "required": false, "rows": [{"host": "nixos66", "placement": "native"}]}
+ ],
+ "droppedDesktops": [
+  {"id": "ubuntu-gnome-x11", "label": "Ubuntu GNOME/X11"},
+  {"id": "kubuntu-kde-x11", "label": "Kubuntu KDE/X11"},
+  {"id": "neon-kde-wayland", "label": "KDE neon (Unstable/User)"},
+  {"id": "nixos-kde-wayland", "label": "NixOS KDE/Wayland"}
  ],
  "surfaces": [
   {"id": "shortcuts", "label": "Hotkeys", "kind": "channel", "notes": "X11 key grabs, KDE KGlobalAccel, GNOME Shell extension. No portal GlobalShortcuts: other Wayland desktops get none."},

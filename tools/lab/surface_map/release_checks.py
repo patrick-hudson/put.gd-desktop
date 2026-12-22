@@ -50,7 +50,7 @@ def plain(text):
 
 def convert(record, known, notes, model, warn=lambda text: None):
     interactions = {i['id'] for i in model['interactions']}
-    desktops = {d['id'] for d in model['desktops']}
+    desktops = {d['id'] for d in model['desktops'] + model.get('droppedDesktops', [])}
     exercised, builds = {}, {}
     for note in notes.get('exercised', []):
         exercised.update({i: note['on'] for i in note['checks']})

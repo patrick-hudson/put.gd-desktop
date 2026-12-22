@@ -79,7 +79,7 @@
   "GNOME 50 and Plasma": ["GNOME and Plasma", null, null],
   "Cinnamon, GNOME and Plasma": ["Cinnamon, GNOME and Plasma", null, null],
   "Disposable GNOME and Plasma profiles": ["GNOME and Plasma", null, null],
-  "KDE neon User and Unstable": ["KDE neon", null, null],
+  "KDE neon User and Unstable": ["KDE neon", "neon-kde-wayland", null],
   "Standard draft guests": ["The nightly test machines", null, null],
   "All delivered installers": ["Every installer", null, null]
  },

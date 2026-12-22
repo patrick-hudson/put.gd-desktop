@@ -119,6 +119,18 @@ def test_committed_records_add_up_and_hold_only_public_fields(path):
     assert surface_map.load_releases([path], MODEL)
 
 
+def test_a_dropped_desktop_stays_in_the_release_but_colours_nothing(tmp_path):
+    dropped = sorted(surface_map.dropped_desktops(MODEL))[0]
+    path = tmp_path / 'release.json'
+    path.write_text(json.dumps({'schemaVersion': 2, 'release': {'tag': TAG, 'at': '2026-12-21T00:00:00Z'}, 'checks': [
+        {'id': 1, 'result': 'failed', 'desktop': dropped, 'package': 'deb', 'interactions': [THEME]},
+        {'id': 2, 'result': 'passed', 'desktop': MINT, 'package': 'deb', 'interactions': [THEME]}]}), encoding='utf-8')
+    releases = surface_map.load_releases([path], MODEL)
+    assert [(c['id'], c.get('dropped', False)) for c in releases[0]['checks']] == [(1, True), (2, False)]
+    summary = surface_map.summarise(MODEL, [], releases)[THEME]
+    assert set(summary['desktops']) == {MINT} and summary['functional'] == 'partial'
+
+
 def test_mark_never_overwrites_a_release_record(tmp_path):
     path = tmp_path / 'release.json'
     path.write_text(json.dumps({'schemaVersion': 2, 'release': {}, 'checks': []}), encoding='utf-8')

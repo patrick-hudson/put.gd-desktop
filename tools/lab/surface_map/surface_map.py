@@ -46,7 +46,7 @@ FUNCTIONAL = ('passed', 'failed', 'blocked')
 VISUAL = ('frames', 'reviewed-ok', 'reviewed-wrong')
 PACKAGES = ('deb', 'rpm', 'appimage', 'arch', 'nix', 'source')
 CHECK_RESULTS = ('passed', 'failed', 'not-run')
-HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'boat')
+HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'nixos66', 'boat')
 PLACEMENTS = ('native', 'guest', 'boat')
 DESTINATIONS = ('local', 's3', 'b2', 'proton')
 ROW_FIELDS = ('host', 'placement', 'guest', 'destination', 'review', 'review_reason',
@@ -81,6 +81,8 @@ def validate_model(model):
             validate_row(row)
             if not row.get('host') or not row.get('placement'):
                 problems.append(desktop['id'] + ': rows need host and placement')
+    if desktops & dropped_desktops(model):
+        problems.append('desktops and droppedDesktops overlap')
     surfaces = {}
     for surface in model.get('surfaces', []):
         if surface['id'] in surfaces:
@@ -123,6 +125,10 @@ def validate_model(model):
         problems.append('no desktops')
     if problems:
         raise ModelError('\n'.join(problems))
+
+
+def dropped_desktops(model):
+    return {d['id'] for d in model.get('droppedDesktops', [])}
 
 
 def drivers_by_interaction(model):
@@ -179,9 +185,14 @@ def load_coverage(paths, model=None):
 
 
 def load_releases(paths, model):
-    """Stable releases' acceptance records among the coverage files, oldest first."""
+    """Stable releases' acceptance records among the coverage files, oldest first.
+
+    A check on a desktop that is no longer tested stays in its release's list and totals,
+    marked `dropped`, and colours nothing on the map.
+    """
     interactions = {i['id'] for i in model['interactions']}
-    desktops = {d['id'] for d in model['desktops']}
+    dropped = dropped_desktops(model)
+    desktops = {d['id'] for d in model['desktops']} | dropped
     releases = []
     for path in map(Path, paths):
         doc = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
@@ -193,7 +204,9 @@ def load_releases(paths, model):
                     or check.get('desktop', model['desktops'][0]['id']) not in desktops
                     or ('interactions' in check and not {'desktop', 'package'} <= set(check))):
                 raise ModelError('%s: check %s does not fit the model' % (path, check['id']))
-        releases.append({**doc['release'], 'checks': doc['checks']})
+        checks = [{**{k: v for k, v in c.items() if k != 'interactions'}, 'dropped': True}
+                  if c.get('desktop') in dropped else c for c in doc['checks']]
+        releases.append({**doc['release'], 'checks': checks})
     return sorted(releases, key=lambda r: r['at'])
 
 
