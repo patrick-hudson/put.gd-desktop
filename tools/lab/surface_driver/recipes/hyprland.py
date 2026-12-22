@@ -49,10 +49,10 @@ def _changed(ctx):
 
 
 def _omarchy(ctx, command):
-    """Run one of Omarchy's own commands as its session does."""
-    return ctx.shell('export OMARCHY_PATH=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p"); '
-                     # Its shell names its socket after the display's short name.
-                     'export WAYLAND_DISPLAY=${WAYLAND_DISPLAY##*/}; [ -n "$OMARCHY_PATH" ] && ' + command, timeout=60)
+    """Run one of Omarchy's own commands as its session does, not with this run's private folders."""
+    return ctx.shell('export OMARCHY_PATH=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p") '
+                     'XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=${WAYLAND_DISPLAY##*/}; '
+                     'unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME; [ -n "$OMARCHY_PATH" ] && ' + command, timeout=60)
 
 
 def _needs_omarchy(ctx):
@@ -98,7 +98,9 @@ def pixel_exact(ctx):
                 rect = m._rect(wall.monitors[0])
                 m._same(ctx, m._picture(ctx, operation, 'saved-window'), wall.expected(rect), 'the window under a notification', rect)
             finally:
-                _omarchy(ctx, 'omarchy-notification-dismiss "Another app"')
+                gone = _omarchy(ctx, 'omarchy-notification-dismiss "Another app"')
+            if gone['returncode']:
+                ctx.blocked('the other app\'s notification could not be dismissed')
             wall.settle()
 
 
