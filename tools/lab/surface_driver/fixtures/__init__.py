@@ -20,6 +20,7 @@ FACTORIES={
     'image':images.image,
     'two-monitors':monitors.two_monitors,
     'second-monitor':monitors.second_monitor,
+    'every-monitor':monitors.every_monitor,
     'fake-keyring':destinations.fake_keyring,
     'locked-keyring':destinations.locked_keyring,
     'loopback-s3':destinations.loopback,

@@ -16,24 +16,36 @@ def second_monitor(scope):
     return two_monitors(scope, (1,))
 
 
+def every_monitor(scope):
+    """two_monitors() on however many monitors a guest or a Hyprland desktop has, each with its own picture."""
+    return two_monitors(scope, None)
+
+
 def two_monitors(scope, covered=(0, 1)):
     """monitors, settle(), set(**scene), drawn(image, head), solid(image, head, size), pill(image, head), expected(rect, **scene),
-    move(head, x, y), place(spec).
+    move(head, x, y), point_at_square(head), place(spec).
 
-    Guests only: the second monitor belongs to the VM, and place() moves it.
+    place() needs a guest, whose monitors belong to the VM.
     """
     ctx = scope.ctx
     target = ctx.target
-    if target.physical or len(target.info.get('heads', [])) != 2:
+    heads = target.info.get('heads', [])
+    if covered is not None and (target.physical or len(heads) != 2):
         raise RecipeBlocked('needs a guest started with two monitors (lab.py launch --heads 2 --layout ...)')
-    backend = lab.layout_backend(lab.load_profile(target.info['profile']))
+    hyprland = 'hyprland' in ctx.environment['desktop']
+    if target.physical and not hyprland:
+        raise RecipeBlocked('only a Hyprland desktop tells its monitors here')
     wall = Fixture(scene={**pattern.SCENE}, hover=())
     screens = ctx.profile.get('screens')
 
     def read_layout():
-        outputs = [o for o in lab.guest_outputs(target.run, backend)['outputs'] if o.get('enabled')]
-        if len(outputs) != 2 or any(o.get('scale', 1) != 1 for o in outputs):
-            raise RecipeBlocked('needs exactly two enabled monitors at scale 1')
+        if hyprland:
+            found = lab.parse_hyprctl(json.loads(ctx.shell('hyprctl -i 0 -j monitors all')['stdout']))
+        else:
+            found = lab.guest_outputs(target.run, lab.layout_backend(lab.load_profile(target.info['profile'])))
+        outputs = [o for o in found['outputs'] if o.get('enabled')]
+        if (covered is not None and len(outputs) != 2) or not outputs or any(o.get('scale', 1) != 1 for o in outputs):
+            raise RecipeBlocked('needs ' + ('exactly two' if covered is not None else 'its') + ' enabled monitors at scale 1')
         wall['monitors'] = [{k: o[k] for k in ('x', 'y', 'width', 'height')} for o in outputs]
         ctx.profile['screens'] = [dict(m, head=head, scale=1) for head, m in enumerate(wall.monitors)]
         # Input is scaled to the whole desktop, whose size this layout sets.
@@ -45,18 +57,21 @@ def two_monitors(scope, covered=(0, 1)):
             raise RecipeBlocked('the guest did not take the monitor layout ' + spec)
         read_layout()
 
-    original = lab.format_layout(lab.parse_layout(target.info['head_layout']))
-    scope.defer('monitor layout', lambda: place(original) if wall.get('moved') else None, priority=-100)
+    if target.info.get('head_layout'):
+        original = lab.format_layout(lab.parse_layout(target.info['head_layout']))
+        scope.defer('monitor layout', lambda: place(original) if wall.get('moved') else None, priority=-100)
     scope.defer('screens', lambda: ctx.profile.__setitem__('screens', screens) if screens else ctx.profile.pop('screens', None),
                 priority=-200)
     read_layout()
+    only = [] if covered is None or len(covered) == 2 else ['--monitor', str(covered[0] + 1)]
+    covered = tuple(range(len(wall.monitors))) if covered is None else covered
     # An idle guest may have put its displays to sleep; a key press wakes them.
     target.key(['shift'])
 
     scope.initialize()
     script, output = scope.root + '/pattern.py', scope.root + '/pattern'
     scope.write(script, SOURCE.read_bytes())
-    scope.launch(['python3', script, '--output', output, '--named', *([] if len(covered) == 2 else ['--monitor', str(covered[0] + 1)])],
+    scope.launch(['python3', script, '--output', output, '--named', *only],
                  name='pattern',
                  environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
 
@@ -133,10 +148,23 @@ def two_monitors(scope, covered=(0, 1)):
         Hyprland draws the pointer into the screen where there is no hardware one, as in a VM, and then
         gives it to every capture tool (grim too). Only there, only this box may differ from the screen.
         """
-        if 'hyprland' not in target.info['profile'] or not wall.get('pointer'):
+        if not hyprland or not wall.get('pointer'):
             return None
         x, y = wall['pointer'][0] - rect[0], wall['pointer'][1] - rect[1]
         return (x - 3, y - 3, x + 17, y + 26)
+
+    def point_at_square(head):
+        """Point at the square that lights up while it is pointed at, and see it light up."""
+        hx, hy, hw, hh = pattern.HOVER
+        x, y = hx + hw // 2, hy + hh // 2
+        # From outside, so the app sees the pointer come in.
+        move(head, x + 2 * hw, y)
+        move(head, x, y)
+        def lit():
+            box = difference(target.capture_image(head), head)[0]
+            return box is None or not (box[0] < hx + hw and box[1] < hy + hh and box[2] > hx and box[3] > hy) or (
+                hyprland and box[2] - box[0] < 24 and box[3] - box[1] < 30)
+        ctx.wait(lit, 'the square under the pointer lights up', timeout=8, interval=.4)
 
     def moved(spec):
         wall['moved'] = True
@@ -146,6 +174,6 @@ def two_monitors(scope, covered=(0, 1)):
         """The picture of RECT, a rectangle of the whole desktop, with this scene instead of the usual one."""
         return pattern.expected_picture(wall.monitors, rect, wall.hover, {**pattern.SCENE, **changes})
 
-    wall.update(settle=settle, set=scene, drawn=drawn, solid=solid, pill=pill, difference=difference, expected=expected, move=move, drawn_pointer=drawn_pointer, place=moved)
+    wall.update(settle=settle, set=scene, drawn=drawn, solid=solid, pill=pill, difference=difference, expected=expected, move=move, point_at_square=point_at_square, drawn_pointer=drawn_pointer, place=moved)
     settle()
     return wall

@@ -25,14 +25,14 @@ AWAY = (0, 600, 560)   # head, x, y: a place for the pointer that no picture mar
 
 
 def _wall(ctx):
-    return ctx.fixture('second-monitor' if 'second-monitor' in ctx.recipe.needs else 'two-monitors')
+    return ctx.fixture(next(name for name in ('second-monitor', 'every-monitor', 'two-monitors') if name in ctx.recipe.needs))
 
 
 def _show(ctx, label):
-    """Evidence: both monitors as they look now, side by side as they are arranged."""
+    """Evidence: the monitors as they look now, arranged as they are on the desktop."""
     wall = _wall(ctx)
     Image, _, _ = image_modules()
-    heads = [ctx.target.capture_image(head) for head in (0, 1)]
+    heads = [ctx.target.capture_image(head) for head in range(len(wall.monitors))]
     left, top = min(m['x'] for m in wall.monitors), min(m['y'] for m in wall.monitors)
     both = Image.new('RGB', (max(m['x'] + m['width'] for m in wall.monitors) - left,
                              max(m['y'] + m['height'] for m in wall.monitors) - top))
@@ -165,7 +165,7 @@ def _selecting(ctx, wall, operation):
     """
     ctx.wait(lambda: _op(ctx, operation)['state'] == 'acquiring', 'the region selector opened', timeout=12, interval=.1)
     for _ in range(4):
-        if any(wall.pill(ctx.target.capture_image(head), head) for head in (0, 1)):
+        if any(wall.pill(ctx.target.capture_image(head), head) for head in range(len(wall.monitors))):
             break
         time.sleep(.25)
 
@@ -233,8 +233,7 @@ def delay_desktop(ctx):
     with _keys(ctx, captureDelaySeconds=3, captureDelayShortcuts=True) as wall:
         ctx.break_here()
         for head in (0, 1):
-            wall.move(head, 112, 112)   # over the square that lights up while it is pointed at
-            wall.settle()
+            wall.point_at_square(head)
             operation = _press(ctx, wall, 'desktop', head)
             _pill(ctx, wall, head, 'countdown-monitor-%d' % (head + 1))
             _same(ctx, _picture(ctx, operation, 'saved-desktop-%d' % (head + 1)), wall.expected(_desktop(wall)),
@@ -675,6 +674,18 @@ def _clip_frames(ctx, path):
     return frames
 
 
+def _stopped(ctx, rid):
+    """Stop recording RID, save the clip and return its first and last picture."""
+    ctx.view('recording.stop', {'id': rid})
+    selectors._state(ctx, rid, 'reviewing')
+    path = ctx.target.root + '/files/' + rid + '.mp4'
+    ctx.call('recording.saveCopy', {'id': rid, 'path': path, 'overwrite': False})
+    done = ctx.wait(lambda: (e if (e := selectors._inspect(ctx, rid).get('lastExport') or {}).get('path') == path
+                             and e.get('status') in ('saved', 'failed') else None), 'the clip was saved', timeout=60)
+    ctx.expect(done['status'] == 'saved', 'the clip was saved, not ' + str(done.get('error')))
+    return _clip_frames(ctx, path)
+
+
 def _clip_over(ctx):
     """Something else is on top of the monitor while it is recorded."""
     # put.gd dims monitor 1 now, so the usual picture isn't waited for.
@@ -712,14 +723,7 @@ def bar_other_monitor(ctx):
             ctx.break_here()
             time.sleep(2)
             _show(ctx, 'recording')
-            ctx.view('recording.stop', {'id': rid})
-            selectors._state(ctx, rid, 'reviewing')
-            path = ctx.target.root + '/files/' + rid + '.mp4'
-            ctx.call('recording.saveCopy', {'id': rid, 'path': path, 'overwrite': False})
-            done = ctx.wait(lambda: (e if (e := selectors._inspect(ctx, rid).get('lastExport') or {}).get('path') == path
-                                     and e.get('status') in ('saved', 'failed') else None), 'the clip was saved', timeout=60)
-            ctx.expect(done['status'] == 'saved', 'the clip was saved, not ' + str(done.get('error')))
-            for name, image in _clip_frames(ctx, path).items():
+            for name, image in _stopped(ctx, rid).items():
                 _save(ctx, 'clip-' + name, image)
                 ctx.expect(image.size == (m['width'], m['height']), 'the clip is %dx%d, not %dx%d' % (m['width'], m['height'], *image.size))
                 stray = wall.solid(image, 1, 9, 60, wall.expected(rect))

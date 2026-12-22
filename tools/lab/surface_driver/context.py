@@ -1184,10 +1184,11 @@ asyncio.run(main())
         else:
             self._pointer_click(x, y, button, head, guarded=True)
 
-    def drag_drawn(self, start, end, head, still_drawn, steps=12):
+    def drag_drawn(self, start, end, head, still_drawn, steps=12, *, after_key=None):
         """One real left drag over content known only by its pixels, such as a region selector.
 
         START and END are pixels of HEAD. END may lie past its edge, on a neighbouring monitor.
+        AFTER_KEY is a chord pressed with the pointer already at START, about 0.1 s before the button.
         """
         if self._input_poisoned or self._press_open:
             raise RecipeBlocked('input release was not confirmed; further input is withheld for this run')
@@ -1204,6 +1205,10 @@ asyncio.run(main())
             try:
                 self.target.pointer(*start, w, h, head=head)
                 time.sleep(.1)
+                if after_key:
+                    with input_release(self.review, label='a key chord'):
+                        self.target.key(qcodes(after_key))
+                    time.sleep(.1)
                 self._press(*start, w, h, 'left', head)
                 self._drawn_motion(start, end, w, h, head, steps, last)
             finally:
