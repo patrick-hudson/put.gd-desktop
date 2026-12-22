@@ -481,7 +481,16 @@ def _colours(image, shape):
     return len(set(image.crop((x, y, x + w, y + h)).getdata()))
 
 
-@recipe('editor.blur-style', needs=IMAGE, red=_forget_marks)
+def _smooth_again(ctx):
+    """Red run: the mark is an ordinary blur, as if the Pixelate button had done nothing."""
+    op = ctx._editor
+    shape = _inspect(ctx, op)['shapes'][0]
+    _result(ctx.call('editor.apply', {'id': op, 'commands': [
+        {'op': 'remove', 'shapeId': shape['id']},
+        {'op': 'add', 'shape': {'kind': 'blur', 'rect': shape['rect'], 'strength': shape['strength']}}]}))
+
+
+@recipe('editor.blur-style', needs=IMAGE, red=_smooth_again)
 def pixelate(ctx):
     """#1362: Pixelate is a style of Blur, with the same reversibility warning. Each style is in the saved picture."""
     with _session(ctx) as op:
@@ -969,7 +978,7 @@ def _stepper(ctx, name, up):
                  round((y + h / 2 - owner.get('screen_y', 0)) * scale), head=owner.get('head', 0))
 
 
-@recipe('editor.geometry', needs=IMAGE, red=_forget_marks)
+@recipe('editor.geometry', needs=IMAGE, red=_undone)
 def properties(ctx):
     """The four fields take a typed number, and their + and - change it by one."""
     with _session(ctx) as op:
@@ -980,6 +989,7 @@ def properties(ctx):
         for control, value in zip(GEOMETRY, ('30', '40', '100', '80')):
             ctx.click('text:'+control+' in image pixels', window='editor')
             ctx.keys('Ctrl+A'); ctx.type_text(value); ctx.keys('Return')
+        ctx.break_here()
         ctx.wait(lambda: rect() == [30,40,100,80], 'the typed numbers move and size the mark')
         wanted = [30, 40, 100, 80]
         for index, control in enumerate(GEOMETRY):
@@ -1121,7 +1131,7 @@ def _closed(ctx):
     return False
 
 
-@recipe('editor.cancel', 'confirm.editor-discard', needs=IMAGE, red=_forget_marks)
+@recipe('confirm.editor-discard', needs=IMAGE, red=_forget_marks)
 def discard(ctx):
     with _session(ctx) as op:
         ctx.click('placeMark', window='editor')
@@ -1144,10 +1154,6 @@ def discard(ctx):
         operation = ctx.wait(lambda: (lambda o: o if o['state']=='cancelled' else None)(_result(ctx.call('operation.inspect', {'id':op}))), 'discard completes')
         ctx.expect(not operation['items'], 'discard stores no artifact')
         ctx.wait(lambda: _closed(ctx), 'the editor window is gone after Discard edits')
-    with _session(ctx) as op:
-        ctx.click('editorCancel', window='editor')
-        ctx.wait(lambda: _result(ctx.call('operation.inspect', {'id': op}))['state'] == 'cancelled', 'Cancel without edits asks nothing')
-        ctx.wait(lambda: _closed(ctx), 'the editor window is gone after Cancel')
         ctx.frame('closed')
 
 
@@ -1460,7 +1466,7 @@ def style_image(ctx):
         ctx.expect(abs(left - chosen) <= chosen // 5, 'the Look field still shows the chosen look', issue=2887)
 
 
-@recipe('editor.custom-colour', needs=IMAGE, red=_forget_marks)
+@recipe('editor.custom-colour', needs=IMAGE, red=_undone)
 def custom_colour(ctx):
     """A colour typed into the colour dialog is the colour of the mark on the screen and in the saved picture."""
     with _session(ctx) as op:
@@ -1485,7 +1491,13 @@ def custom_colour(ctx):
                    'the saved picture has the typed colour')
 
 
-@recipe('editor.affected-text', needs=IMAGE, red=_forget_marks)
+def _redaction_selected(ctx):
+    """Red run: the redaction is selected again, as if the button had picked nothing."""
+    mask = next(s['id'] for s in _inspect(ctx, ctx._editor)['shapes'] if s['kind'] == 'redact')
+    _view(ctx, ctx._editor, action='select', shapeId=mask)
+
+
+@recipe('editor.affected-text', needs=IMAGE, red=_redaction_selected)
 def affected_text(ctx):
     """Text that the edge of the picture or a crop cuts brings a warning; its button picks that label."""
     with _session(ctx) as op:
@@ -1503,6 +1515,7 @@ def affected_text(ctx):
         ctx.expect(_inspect(ctx,op)['view']['textOutsideImage'],'the editor warns about the cut label')
         _frame(ctx,'warning','26b-editor-text-edge')
         ctx.click('selectAffectedText',window='editor')
+        ctx.break_here()
         ctx.expect(_inspect(ctx,op)['view']['selectedShapeId']==edge,'the button picks the label beyond the edge')
         ctx.keys('Delete')
         ctx.expect([s['id'] for s in _inspect(ctx, op)['shapes']] == [middle, mask], 'Delete removes the label it picked')
@@ -1513,7 +1526,6 @@ def affected_text(ctx):
         ctx.expect(_inspect(ctx,op)['view']['textOutsideImage'],'the editor warns that the crop cuts the other label')
         _frame(ctx,'crop-warning','26b-editor-text-edge')
         ctx.click('selectAffectedText',window='editor')
-        ctx.break_here()
         view = _inspect(ctx,op)['view']
         ctx.expect(view['selectedShapeId']==middle and view['cropPending'],'the button picks the label the crop cuts and keeps the crop')
         _frame(ctx,'after','26j-editor-affected-text')
@@ -1762,6 +1774,25 @@ def _question_closed(ctx):
     _discard_ready(ctx)
     ctx.keys('Esc')
     ctx.shell('sleep .3')
+
+
+@recipe('editor.cancel', needs=IMAGE, red=_question_closed)
+def cancel(ctx):
+    """Cancel asks when there are edits, and closes the editor at once when there are none."""
+    with _session(ctx) as op:
+        ctx.click('placeMark', window='editor')
+        ctx.click('editorCancel', window='editor')
+        ctx.break_here()
+        ctx.expect(_inspect(ctx, op)['view']['discardConfirmation']['open'], 'Cancel with edits asks before it discards them')
+        _discard_ready(ctx)
+        ctx.frame('question', window='editorDiscard', reference='19-editor-discard-confirm')
+        ctx.keys('Esc')
+        ctx.expect(_inspect(ctx, op)['phase'] == 'editing', 'the edit is still open')
+    with _session(ctx) as op:
+        ctx.click('editorCancel', window='editor')
+        ctx.wait(lambda: _result(ctx.call('operation.inspect', {'id': op}))['state'] == 'cancelled', 'Cancel without edits asks nothing')
+        ctx.wait(lambda: _closed(ctx), 'the editor window is gone after Cancel')
+        ctx.frame('closed')
 
 
 @recipe('editor.window-close', needs=IMAGE, red=_question_closed)
