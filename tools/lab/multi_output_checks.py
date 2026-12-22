@@ -27,7 +27,7 @@ import uuid
 REPOSITORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY))
 from tools.lab import lab, nightly_desktop_guest  # noqa: E402
-from tools.lab.map_suite import api, guard, results  # noqa: E402
+from tools.lab.map_suite import api, guard, results, source  # noqa: E402
 from tools.lab.surface_driver.api import REGISTRY  # noqa: E402
 
 GUEST_PASSWORD = 'putgd-lab'  # the disposable guests' published login
@@ -164,6 +164,7 @@ def check(args, run, out):
                    '--session-root', '/dev/shm/m' + uuid.uuid4().hex[:8], '--out', folder, '--campaign', 'map-suite',
                    '--coverage', str(folder) + '-coverage.json', *(['--red'] if args.red else [])]
         Path(str(folder) + '.code').write_text(api.recipe_version(recipe))
+        lab.write_json(Path(str(folder) + '.source'), source.now())
         with Path(str(folder) + '.log').open('w') as log:
             subprocess.run(['nice', '-n', '5', *map(str, command)], cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -203,6 +204,9 @@ def collect(args, runs):
             code = Path(str(receipt.parent) + '.code')
             if code.exists():
                 found[name, red]['code'] = code.read_text()
+            made_by = code.with_suffix('.source')
+            if made_by.exists():
+                found[name, red]['source'] = json.loads(made_by.read_text())
             if name in issues and not red and result == api.FAILED:
                 found[name, red]['issue'] = int(issues[name])
         for red in (False, True):

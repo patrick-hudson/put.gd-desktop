@@ -26,6 +26,8 @@ A run writes one coverage file, coverage/DATE-NAME.json:
 - `proof` says how each name was shown: [{"name", "shown_by", "sha256"}], with the words of the test and the hash of
   the file that shows it. On a red row it has the tests that missed. `depends` names the version of the check with
   everything of ours that it uses. `proven.py` asks for both before a pass is published; the page doesn't show them.
+- `source` is the version of our own code that made the result: its `commit`, whether something was `changed` on top
+  of it, and `files`, a checksum of the code as it was used. The page doesn't get it.
 - `recipe`, `issue` and, on a red row, `sentence` are optional. `desktop` and `package` may be
   left out only by a check that has none, such as the one on the update servers.
 
@@ -60,8 +62,8 @@ PLACEMENTS = ('guest', 'physical')
 STATES = ('automated', 'script', 'recipe', 'lab', 'manual')
 FIELDS = {'key': str, 'interactions': list, 'recipe': str, 'desktop': str, 'package': str, 'placement': str, 'result': str,
           'build': str, 'commit': str, 'at': str, 'sentence': str, 'issue': int, 'red': bool, 'scale': int, 'code': str,
-          'depends': str, 'proof': list, 'run': str}
-NOT_SHOWN = 'depends', 'proof', 'run'
+          'depends': str, 'proof': list, 'run': str, 'source': dict}
+NOT_SHOWN = 'depends', 'proof', 'run', 'source'
 TIME = '%Y-%m-%dT%H:%M:%SZ'
 
 
@@ -132,6 +134,10 @@ def malformed(row):
                 or not re.fullmatch(r'[0-9a-f]{64}', part.get('sha256', '0' * 64))):
             found.append('proof needs a name, the words of its test and a SHA-256')
             break
+    source = row.get('source', dict(commit='0' * 40, changed=False, files='0' * 64))
+    if (set(source) != {'commit', 'changed', 'files'} or type(source['changed']) is not bool
+            or not re.fullmatch(r"'[0-9a-f]{40}' '[0-9a-f]{64}'", '%r %r' % (source['commit'], source['files']))):
+        found.append('source must be a commit, whether something was changed, and a checksum')
     private = sorted({m.group(0) for m in PRIVATE.finditer(row.get('sentence', ''))})
     if private:
         found.append('private text: ' + ', '.join(private))

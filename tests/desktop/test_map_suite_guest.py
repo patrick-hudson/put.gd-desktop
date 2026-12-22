@@ -158,7 +158,9 @@ def test_a_result_of_a_two_monitor_guest_has_the_version_that_ran(tmp_path, monk
         row = dict(recipe='monitors.menus', functional='passed', at='2026-12-22T00:00:00Z')
         (folder / 'receipt.json').write_text(json.dumps(dict(interactions=[row])))
         (folder / 'coverage.json').write_text(json.dumps(dict(entries=[row])))
+    made_by = dict(commit='a' * 40, changed=[], files='b' * 64)
     monkeypatch.setattr(multi_output_checks.subprocess, 'run', driver)
+    monkeypatch.setattr(multi_output_checks.source, 'now', lambda: made_by)
     monkeypatch.setattr(multi_output_checks.results, 'verdict', lambda *_: (PASSED, 'Fine.'))
     monkeypatch.setattr(multi_output_checks.results, 'write', lambda *_: [])
     args = argparse.Namespace(recipes='monitors.menus', red=False, catalog='c', build='b')
@@ -167,4 +169,4 @@ def test_a_result_of_a_two_monitor_guest_has_the_version_that_ran(tmp_path, monk
     monkeypatch.setattr(multi_output_checks.api, 'recipe_version', lambda name: 'a newer one')
     multi_output_checks.collect(argparse.Namespace(recipes='monitors', issue=[], build='b', tag=TAG, output='x'), [tmp_path])
     done, = json.loads((tmp_path / 'results/results.json').read_text())['results']
-    assert done['code'] == ran
+    assert (done['code'], done['source']) == (ran, made_by)

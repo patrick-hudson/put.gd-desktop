@@ -92,7 +92,10 @@
       add_dependencies(test_sensitive_check putgd-ocr)
     endif()
     add_test(NAME sensitive_check_integration COMMAND test_sensitive_check)
-    set_tests_properties(sensitive_check_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 240)
+    # The large capture has a test of its own, which runs alone (cmake/TestPolicy.cmake).
+    set_tests_properties(sensitive_check_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PUTGD_SKIP_LARGE_CAPTURE=1" TIMEOUT 240)
+    add_test(NAME sensitive_check_large_capture_integration COMMAND test_sensitive_check oneSmallKeyOnALargeCaptureAsksAndIsCovered)
+    set_tests_properties(sensitive_check_large_capture_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
     set_tests_properties(editor_job_integration edit_operations_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 180)
   endif()
   add_executable(test_ui_endpoints tests/integration/test_ui_endpoints.cpp)

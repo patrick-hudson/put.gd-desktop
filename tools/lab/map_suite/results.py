@@ -100,6 +100,8 @@ def rows(folder):
         out = next((f for f in (folder / 'recipes' / done.get('evidence', ''), folder / done.get('evidence', ''))
                     if proof._file(f).is_file()), None)
         shown = proof.for_row(out, done['result'] == FAILED, proven.kept_folder()) if out and done['result'] != COULDNT_RUN else []
+        if done.get('source', {}).get('commit'):      # the names of changed files stay in the receipt
+            row['source'] = dict(done['source'], changed=bool(done['source']['changed']))
         # One row for each check it proves; the interactions go with the first. A check of none says so in every row.
         for number, key in enumerate(done['checks'] or [None]):
             yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (number == 0 if v else 'desktop' in plan)},
