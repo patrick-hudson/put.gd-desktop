@@ -130,7 +130,10 @@ private slots:
   QTest::newRow("nothing configured")<<list({one("global",0),one("fade",0),one("fadeOut",0),one("windowsOut",0)})<<QByteArray(R"({"int":1})")<<800+frame<<800+frame;
   QTest::newRow("menus without a fade")<<list({one("global",8),one("fadePopupsOut",1,false),one("fadeOut",3),one("windowsOut",1)})<<QByteArray(R"({"bool":true})")<<frame<<300+frame;
   QTest::newRow("animations off")<<list(omarchy)<<QByteArray(R"({"bool":false})")<<frame<<frame;
+  QTest::newRow("slower than any wait")<<list({one("global",1e9)})<<QByteArray(R"({"bool":true})")<<closingfade::longestFadeMs<<closingfade::longestFadeMs;
   QTest::newRow("no answer")<<QByteArray()<<QByteArray()<<closingfade::unknownFadeMs<<0;
+  QTest::newRow("an option it doesn't know")<<list(omarchy)<<QByteArray("no such option")<<closingfade::unknownFadeMs<<0;
+  QTest::newRow("no time given")<<list({QJsonObject{{"name","global"},{"overridden",true},{"enabled",true}}})<<QByteArray(R"({"bool":true})")<<closingfade::unknownFadeMs<<0;
  }
  void hyprlandCapturesWaitForItsOwnFades(){
   QFETCH(QByteArray,animations);QFETCH(QByteArray,enabled);

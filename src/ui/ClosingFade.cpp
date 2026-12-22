@@ -22,12 +22,13 @@ double animationFactor(const QString& value) {
  return !ok || !std::isfinite(factor) || factor < 0 ? 1.0 : qMin(factor, 8.0);
 }
 // An animation without values of its own takes its parent's: `path` goes from it up to "global".
-int hyprlandMs(const QJsonArray& animations, const QStringList& path) {
+std::optional<int> hyprlandMs(const QJsonArray& animations, const QStringList& path) {
  for (const auto& name : path)
   for (const auto& value : animations) {
    const auto animation = value.toObject();
    if (animation["name"] != name || !animation["overridden"].toBool()) continue;
-   return animation["enabled"].toBool() ? qBound(0, int(std::ceil(animation["speed"].toDouble() * 100)), longestFadeMs) : 0;
+   if (!animation["enabled"].isBool() || !animation["speed"].isDouble()) return {};
+   return animation["enabled"].toBool() ? int(qBound(0.0, std::ceil(animation["speed"].toDouble() * 100), double(longestFadeMs))) : 0;
   }
  return 800;     // Hyprland's own default for all of them
 }
@@ -77,9 +78,11 @@ void readHyprland(FadeInputs& in, const QByteArray& animations, const QByteArray
  const auto list = QJsonDocument::fromJson(animations).array().first().toArray();
  if (list.isEmpty()) return;
  const auto option = QJsonDocument::fromJson(enabled).object();     // {"int":0} or, from 0.55, {"bool":false}
+ if (!option["int"].isDouble() && !option["bool"].isBool()) return;
  if (option["int"] == 0 || option["bool"] == false) { in.hyprlandMenuMs = in.hyprlandWindowMs = 0; return; }
  in.hyprlandMenuMs = hyprlandMs(list, {"fadePopupsOut", "fadePopups", "fade", "global"});
- in.hyprlandWindowMs = qMax(hyprlandMs(list, {"windowsOut", "windows", "global"}), hyprlandMs(list, {"fadeOut", "fade", "global"}));
+ const auto moves = hyprlandMs(list, {"windowsOut", "windows", "global"}), fades = hyprlandMs(list, {"fadeOut", "fade", "global"});
+ if (moves && fades) in.hyprlandWindowMs = qMax(*moves, *fades);
 }
 FadeInputs readInputs() {
  FadeInputs in; in.desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP");
