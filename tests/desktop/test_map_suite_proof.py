@@ -955,6 +955,11 @@ class GateTests(unittest.TestCase):
                     proven.main(['agree', str(folder / 'c.json'), *words[2:], 'nothing found: anything'])
                 self.assertIn('this file is public, so leave out: ' + private, said.getvalue())
             self.assertEqual([automated.private_text(dict(LOOK, tests={'destinations.add-credentials': [words]})) for words in ('it is there', 'a credential')], [[], ['credential']])
+            old = 'Signature=' + 'made' * 3 + '&AWSAccessKeyId=' + 'made' * 3
+            for gap in '\n\t\r ':
+                for private, kind in (('k72', 'k72'), ('192.168.1.2', '192.168.1.2'), (old, 'a signed S3 link of the older kind')):
+                    for entry in (dict(LOOK, tried='nothing found:' + gap + private), dict(LOOK, tests={'x' + gap + private: ['it is there']}), dict(LOOK, tests={ACTION: ['x' + gap + private]})):
+                        self.assertEqual(automated.private_text(entry), [kind])
             self.assertEqual(proven.agreed(), [LOOK])
             for _ in range(2):      # the second time replaces the first
                 proven.main([*words, 'nothing found: a frozen screen'])

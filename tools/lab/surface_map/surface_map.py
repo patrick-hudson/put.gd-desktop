@@ -454,11 +454,13 @@ def apply_results(model, entries, releases, rows, summary):
         for cell in summary[item['id']]['desktops'].values():
             only_in_part(item, cell)
     required = [d['id'] for d in model['desktops'] if d.get('required', True)]
-    for item in summary.values():
+    for iid, item in summary.items():
         cells = item['desktops']
         current = {d: c['functional'] for d, c in cells.items() if not c['old']}
         verdicts = current or {d: c['functional'] for d, c in cells.items() if c['functional']}
         item['old'] = bool(verdicts) and not current
+        # What failed in a stable and wasn't looked at since still counts beside newer results of other desktops.
+        verdicts |= {d: 'failed' for d, c in cells.items() if c['functional'] == 'failed' and failed.get((iid, d))}
         if verdicts:
             # Optional desktops count too: a stable's failure there must not disappear.
             state = aggregate_functional(verdicts.values())

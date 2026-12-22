@@ -261,6 +261,12 @@ def test_what_failed_in_a_release_stays_until_it_passes_later_however_many_relea
             found = cell(releases, rows)
             assert (found['functional'], found['issues']) == ('failed', [99]) and (TAG, '2026-12-22') in found['builds'], (checks, rows)
         assert (cell(releases, [after])['functional'], cell(releases, [after])['issues']) == ('passed', [])
+    # Nor does the action as a whole pass, however well the other desktops did since.
+    elsewhere = [auto('passed', key=STICKY, interactions=[SCROLL], desktop=d['id'], package='rpm', at='2026-12-25T00:00:00Z') for d in MODEL['desktops'] if d['id'] != MINT]
+    for checks in ([(STICKY, 'not-run')], []):
+        releases = [first, {**stable(*checks), 'tag': 'v23', 'at': '2026-12-23T00:00:00Z'}]
+        assert surface_map.summarise(MODEL, [], releases, elsewhere)[SCROLL]['functional'] == 'failed'
+        assert surface_map.summarise(MODEL, [], releases, elsewhere + [after])[SCROLL]['functional'] == 'passed'
     # A later release in which it passed ends it too, and what an unproven run says does not.
     again = {**stable((STICKY, 'passed')), 'tag': 'v23', 'at': '2026-12-23T00:00:00Z'}
     assert cell([first, again], [before])['functional'] == 'passed'

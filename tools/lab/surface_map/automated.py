@@ -158,6 +158,15 @@ def public_names():
             'recipe': {name for names in (*interactions.values(), *checks.values()) for name in names}}
 
 
+def strings(value):
+    """Every string in VALUE, names of fields included."""
+    if type(value) is str:
+        yield value
+    elif type(value) in (dict, list, tuple):
+        for part in [x for pair in value.items() for x in pair] if type(value) is dict else value:
+            yield from strings(part)
+
+
 def private_text(row):
     """What looks private in a row, or in an entry of agreed.json. Only a field's whole value that is one of our own names, such as
     destinations.add_credentials, may hold the word `credential`; everything else in it is still looked for."""
@@ -174,8 +183,9 @@ def private_text(row):
                          if type(p) is dict else p for p in rest['proof']]
     if type(rest.get('tests')) is dict:          # an entry of agreed.json: name -> the words of its tests
         rest['tests'] = [[name * (name not in names['key'] | names['interactions']), words] for name, words in rest['tests'].items()]
-    text = json.dumps(rest, ensure_ascii=False)
-    found = PRIVATE.findall(text) + link_keys.find(text) + [word for name in ours for word in ALWAYS_PRIVATE.findall(name)]
+    # As it is written, and each string by itself: written, a line break before a name is the letter n.
+    texts = json.dumps(rest, ensure_ascii=False), '\0'.join(strings(rest))
+    found = [hit for text in texts for hit in PRIVATE.findall(text) + link_keys.find(text)] + [word for name in ours for word in ALWAYS_PRIVATE.findall(name)]
     return sorted(set(found))
 
 
