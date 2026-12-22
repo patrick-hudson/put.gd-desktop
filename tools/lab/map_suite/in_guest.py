@@ -35,6 +35,10 @@ class CannotLook(RuntimeError):
     pass
 
 
+class Ended(CannotLook):
+    """put.gd itself ended the work, but not well."""
+
+
 class Refused(CannotLook):
     def __init__(self, method, error):
         super().__init__('%s was refused: %s' % (method, error['code']))
@@ -217,13 +221,15 @@ def picture(path, width=320, height=200):
                      + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
+def ended(operation, what='the operation ending', seconds=60):
+    return wait(lambda: (s := call('operation.inspect', dict(id=operation)))['state'] in
+                ('completed', 'failed', 'cancelled', 'partial', 'interrupted') and s, what, seconds)
+
+
 def finished(operation, seconds=60):
-    def state():
-        found = call('operation.inspect', dict(id=operation))
-        return found if found['state'] in ('completed', 'failed', 'cancelled') else None
-    found = wait(state, 'the operation ending', seconds)
+    found = ended(operation, seconds=seconds)
     if found['state'] != 'completed':
-        raise CannotLook('the operation ended %s: %s' % (found['state'], (found.get('error') or {}).get('code')))
+        raise Ended('the operation ended %s: %s' % (found['state'], (found.get('error') or {}).get('code')))
     return found
 
 
@@ -336,7 +342,8 @@ def image_on_clipboard():
     tool = ['xclip', '-selection', 'clipboard', '-t', 'image/png', '-i', str(WORK / 'synthetic.png')] if os.environ.get('DISPLAY') and \
         subprocess.run(['which', 'xclip'], capture_output=True).returncode == 0 else ['wl-copy', '--type', 'image/png']
     with open(WORK / 'synthetic.png', 'rb') as stream:
-        done = subprocess.run(tool, stdin=stream, check=False, capture_output=True)
+        # Both leave a copy of themselves behind that serves the picture: with a pipe this would wait for it.
+        done = subprocess.run(tool, stdin=stream, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
     if done.returncode:
         raise CannotLook('no picture could be put on the clipboard')
 
@@ -427,8 +434,7 @@ def try_capture(action='desktop'):
     """Take a picture of the desktop; how it ended, whatever that is."""
     try:
         operation = call('action.invoke', dict(action=action))['operationId']
-        found = wait(lambda: (s := call('operation.inspect', dict(id=operation)))['state'] in ('completed', 'failed', 'cancelled') and s,
-                     'the capture ending', 40)
+        found = ended(operation, 'the capture ending', 40)
         return dict(state=found['state'], **{k: (found.get('error') or {}).get(k) for k in ('code', 'message')})
     except Refused as error:
         return dict(state='refused', code=error.code, message=error.message)
@@ -438,7 +444,7 @@ def record(seconds=3, **target):
     """A short recording; how it ended and how long it is."""
     try:
         identity = call('recording.prepare', dict(target=target or dict(kind='desktop'), format='mp4', fps=30, audio=dict(system=False)))['recordingId']
-        look = lambda *states: wait(lambda: (s := call('recording.inspect', dict(id=identity)))['state'] in states + ('failed', 'cancelled') and s,
+        look = lambda *states: wait(lambda: (s := call('recording.inspect', dict(id=identity)))['state'] in states + ('failed', 'cancelled', 'interrupted') and s,
                                     'the recording reaching ' + states[0], 40)
         found = look('ready')
         if found['state'] == 'ready':
@@ -447,7 +453,7 @@ def record(seconds=3, **target):
             time.sleep(seconds)
             call('recording.stop', dict(id=identity))
             found = look('reviewing')
-        if found['state'] not in ('failed', 'cancelled'):
+        if found['state'] not in ('failed', 'cancelled', 'interrupted'):
             call('recording.cancel', dict(id=identity))
         return dict(state=found['state'], error=found.get('error'), found={k: v for k, v in found.items() if isinstance(v, (str, int, float, bool))})
     except Refused as error:
@@ -774,6 +780,9 @@ def main():
     arguments = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
     try:
         print(json.dumps(dict(result=COMMANDS[sys.argv[1]](**arguments))))
+    except Ended as error:
+        print(json.dumps(dict(error=str(error), by=call('update.status')['build']['version'])))
+        return 3
     except (CannotLook, OSError, KeyError, ValueError, subprocess.SubprocessError, sqlite3.Error, ImportError, RuntimeError) as error:
         print(json.dumps(dict(error='%s: %s' % (type(error).__name__, error) if not isinstance(error, CannotLook) else str(error))))
         return 3

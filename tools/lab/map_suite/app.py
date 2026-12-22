@@ -74,7 +74,7 @@ def installed(g):
     """The version the package manager has, or None."""
     if g.package == 'arch':
         code, output = g.ssh('pacman -Q putgd', check=False)
-        return None if code else output.split()[1].rpartition('-')[0]
+        return None if code else re.sub(r'(?<=\d)nightly', '~nightly', output.split()[1].rpartition('-')[0])   # tools/releases/arch.py takes the ~ out
     query = "dpkg-query -W -f '${db:Status-Status} ${Version}' putgd" if g.package == 'deb' else \
             "rpm -q --qf 'installed %{VERSION}' putgd"
     code, output = g.ssh(query, check=False)
@@ -97,7 +97,7 @@ def refresh(g):
     else:
         output = manager(g, "sudo -n dnf --color=never --refresh repoquery --latest-limit=1 --qf '%{version}\\n' --repo='putgd-*' putgd",
                          'reading the package repositories', 180)
-        offered = (output.strip().splitlines() or [''])[-1]
+        offered = (re.findall(r'^\d[\w.~]*$', output, re.M) or [''])[-1]   # between dnf's own messages
     return offered
 
 

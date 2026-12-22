@@ -26,6 +26,7 @@ import shlex
 import subprocess
 import sys
 import time
+import traceback
 import urllib.request
 import uuid
 
@@ -154,6 +155,8 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
             reply = json.loads(output.strip().splitlines()[-1])
         except (IndexError, ValueError):
             raise CouldntRun('looking inside the guest gave no answer') from None
+        if reply.get('by') == self.version:     # this build itself ended its work badly; an older one is only the way there
+            raise Failed(reply['error'])
         if 'error' in reply:
             raise CouldntRun(reply['error'])
         return reply['result']
@@ -243,8 +246,15 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
                 continue
             if boot != before and running.strip():
                 time.sleep(8)   # start-up programs begin after the shell
+                self.leave_overview()
                 return
         raise CouldntRun('the desktop did not come back after the restart')
+
+    def leave_overview(self):
+        """Most GNOME desktops start in the overview, where no window has the keyboard: a user's first click ends it."""
+        if 'gnome' in self.desktop:
+            self.ssh('busctl --user set-property org.gnome.Shell /org/gnome/Shell org.gnome.Shell OverviewActive b false', check=False)
+            time.sleep(1)
 
     def machine(self, command):
         with lab.QMP(self.run / 'qmp.sock', timeout=240) as qmp:
@@ -339,6 +349,7 @@ def clean(g):
               'sudo -n dnf --color=never install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
+    g.leave_overview()
 
 
 def execute(plan, chosen, folder, keep=0):
@@ -401,9 +412,9 @@ def attempt(g, check, red):
             result, reason = COULDNT_RUN, 'it failed before it was broken: ' + reason
     except (CouldntRun, guard.CouldntRun) as error:
         result, reason = COULDNT_RUN, str(error)
-    except (lab.LabError, OSError, subprocess.SubprocessError, RuntimeError) as error:
+    except Exception as error:      # a mistake in one check must not end the others
         result, reason = COULDNT_RUN, 'the runner failed: %s' % type(error).__name__
-        (g.check_out / 'error.txt').write_text(repr(error))
+        (g.check_out / 'error.txt').write_text(traceback.format_exc())
     g.end = None
     try:
         g.frame('end')
