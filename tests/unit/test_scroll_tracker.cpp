@@ -303,8 +303,8 @@ void testForwardAndStaticAndScrollBack() {
   check("canvas image byte size", img.size() == size_t(w) * size_t(totals.bottom - totals.top) * 4);
 }
 
-// GTK's glow over the last rows of a page that is asked to go further: a tint,
-// strongest at the edge's middle.
+// GTK's glow over the last rows of a page that is asked to go further: a tint
+// under an arc, solid under a flat one in the last rows.
 void drawGlow(Buf& frame, double left) {
   const int rows = int(48 * left);
   for (int y = frame.h - rows; y < frame.h; ++y)
@@ -312,8 +312,9 @@ void drawGlow(Buf& frame, double left) {
       const double off = 2. * x / frame.w - 1, up = double(frame.h - y) / rows;
       if (off * off + up * up > 1) continue;
       const int glow[3] = {0xd0, 0x8a, 0x5a};
+      const double tint = (off * off + std::pow((frame.h - y) / 8., 2) > 1 ? .3 : 1) * left;
       uint8_t* px = &frame.px[size_t(y * frame.w + x) * 4];
-      for (int c = 0; c < 3; ++c) px[c] = uint8_t(std::lround(px[c] * (1 - .3 * left) + glow[c] * .3 * left));
+      for (int c = 0; c < 3; ++c) px[c] = uint8_t(std::lround(px[c] * (1 - tint) + glow[c] * tint));
     }
 }
 
@@ -377,9 +378,10 @@ void testGlowAtPageEnd() {
 // What else may be on the screen at the end. A page's last rows are taken from
 // it only if it shows the same page there and nothing new.
 void testScreenAtPageEnd() {
-  constexpr int w = 320, h = 480, step = 160;
-  enum class Over { Nothing, Label, Bar, Highlight, ScrollBar };
-  const Buf page = whitePage(w, 6 * step + h);
+  constexpr int w = 320, step = 160;
+  int h = 480;
+  enum class Over { Nothing, Label, Bar, Highlight, ScrollBar, Gone };
+  Buf page = whitePage(w, 6 * step + h);
   const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
@@ -406,6 +408,7 @@ void testScreenAtPageEnd() {
     if (over == Over::Bar) fill(0, w, h - 30, h, 210);
     if (over == Over::Highlight) fill(20, 300, h - 24, h - 20, 170);
     if (over == Over::ScrollBar) fill(w - 7, w - 2, h - 90, h, 120);
+    if (over == Over::Gone) fill(0, w, h - 24, h, 255);
     for (int i = 0; i < 30; ++i) {
       if (moves) fill(100, 140, h - 20, h - 12, uint8_t(i * 8));
       show();
@@ -424,13 +427,16 @@ void testScreenAtPageEnd() {
     const TrackTotals totals = tracker.finish(&screen);
     check("screen at the end: the only one", canvas.image(totals.top, totals.bottom) == f.px);
   }
-  for (const int tail : {5, 40, 2 * step}) {
+  for (const int tail : {16, 40, 2 * step, 41, 60}) {
+    h = tail == 41 ? 481 : 480;  // not always whole blocks of eight rows
+    if (tail == 60) std::fill(page.px.begin() + (4 * step + h) * w * 4, page.px.end(), uint8_t(255));  // a page that ends in blank rows
     const std::vector<uint8_t> want(page.px.begin(), page.px.begin() + (4 * step + tail + h) * w * 4);
     check("the glow is in the rows as they were placed", capture(Over::Nothing, tail, false) != want);
     check("the screen at the end takes it out", capture(Over::Nothing, tail, true) == want);
     check("a label over them: left as they were", capture(Over::Label, tail, true) == capture(Over::Label, tail, false));
     check("a bar over them: left as they were", capture(Over::Bar, tail, true) == capture(Over::Bar, tail, false));
     check("a highlight in them: left as they were", capture(Over::Highlight, tail, true) == capture(Over::Highlight, tail, false));
+    if (tail != 60) check("the last lines go: left as they were", capture(Over::Gone, tail, true) == capture(Over::Gone, tail, false));
     check("an animation in them: left as they were", capture(Over::Nothing, tail, true, true) == capture(Over::Nothing, tail, false, true));
     // A scroll bar that comes up at the side is not taken in, and keeps nothing else back.
     const auto image = capture(Over::ScrollBar, tail, true), before = capture(Over::ScrollBar, tail, false);
