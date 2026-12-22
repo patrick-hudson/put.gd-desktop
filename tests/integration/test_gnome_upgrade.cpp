@@ -206,20 +206,26 @@ private slots:
         QTest::addColumn<int>("state");
         QTest::addColumn<QJsonArray>("declared");
         QTest::addColumn<QString>("expected");
-        QTest::newRow("50 active") << QString("50.6") << 1 << QJsonArray{"50", "51"} << QString("ready");
-        QTest::newRow("51 active") << QString("51.2") << 1 << QJsonArray{"50", "51"} << QString("ready");
-        QTest::newRow("51 after update") << QString("51.2") << 4 << QJsonArray{"50", "51"} << QString("login_required");
-        QTest::newRow("51 old copy") << QString("51.2") << 4 << QJsonArray{"50"} << QString("extension_error");
-        QTest::newRow("51 not loaded yet") << QString("51.2") << -1 << QJsonArray{"50", "51"} << QString("login_required");
-        QTest::newRow("51 not loaded, old copy") << QString("51.2") << -1 << QJsonArray{"50"} << QString("extension_error");
-        QTest::newRow("49") << QString("49.3") << 1 << QJsonArray{"49"} << QString("unsupported_shell");
-        QTest::newRow("unknown future") << QString("99.0") << 1 << QJsonArray{"99"} << QString("unsupported_shell");
+        QTest::addColumn<int>("loadingFor");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("50 active") << QString("50.6") << 1 << QJsonArray{"50", "51"} << QString("ready") << 0 << QString();
+        QTest::newRow("51 active") << QString("51.2") << 1 << QJsonArray{"50", "51"} << QString("ready") << 0 << QString();
+        QTest::newRow("51 after update") << QString("51.2") << 4 << QJsonArray{"50", "51"} << QString("login_required") << 0 << QString();
+        QTest::newRow("51 old copy") << QString("51.2") << 4 << QJsonArray{"50"} << QString("extension_error") << 0 << QString();
+        QTest::newRow("51 not loaded yet") << QString("51.2") << -1 << QJsonArray{"50", "51"} << QString("login_required") << 0 << QString();
+        QTest::newRow("51 not loaded, old copy") << QString("51.2") << -1 << QJsonArray{"50"} << QString("extension_error") << 0 << QString();
+        QTest::newRow("49") << QString("49.3") << 1 << QJsonArray{"49"} << QString("unsupported_shell") << 0 << QString();
+        QTest::newRow("unknown future") << QString("99.0") << 1 << QJsonArray{"99"} << QString("unsupported_shell") << 0 << QString();
+        QTest::newRow("active after loading") << QString("50.6") << 1 << QJsonArray{"50", "51"} << QString("ready") << 5 << QString();
+        QTest::newRow("fails after loading") << QString("50.6") << 3 << QJsonArray{"50", "51"} << QString("extension_error") << 5 << QString("SyntaxError");
     }
     void setupShellVersions() {
         QFETCH(QString, shell);
         QFETCH(int, state);
         QFETCH(QJsonArray, declared);
         QFETCH(QString, expected);
+        QFETCH(int, loadingFor);
+        QFETCH(QString, error);
         QTemporaryDir system;
         QVERIFY(system.isValid());
         const auto path = system.filePath("gnome-shell/extensions/putgd@put.gd");
@@ -234,9 +240,11 @@ private slots:
         in.packagedVersion = gnome::extensionVersion;
         in.settingsConfirmed = true;
         // state -1: the Shell doesn't know the extension yet (installed after this login).
+        // loadingFor: how many looks find it still loading, which the Shell calls an error without a text (#2879).
         in.shell = [&] {
-            return gnome::ShellFacts{shell, state < 0 ? QJsonObject{}
-                                                      : QJsonObject{{"version", gnome::extensionVersion}, {"state", state}}};
+            QJsonObject extension{{"version", gnome::extensionVersion}, {"state", state}, {"error", error}};
+            if (loadingFor-- > 0) extension = {{"version", gnome::extensionVersion}, {"state", 3}, {"error", ""}};
+            return gnome::ShellFacts{shell, state < 0 ? QJsonObject{} : extension};
         };
         in.gsettings = [](const QProcessEnvironment&, const QStringList& args) {
             const auto key = args.value(2);
@@ -246,6 +254,7 @@ private slots:
         };
         const auto result = gnome::runExtensionSetup(in);
         QCOMPARE(result.state, expected);
+        QVERIFY(result.message.contains(error));
         QCOMPARE(gnome::supportedShellMajor(shell.split('.').first().toInt()), expected != "unsupported_shell");
     }
     void missing() {
