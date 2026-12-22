@@ -58,6 +58,7 @@ from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, rec
 REPOSITORY = 'putgd/put.gd-desktop'
 HOME = Path.home().resolve()
 BASE = Path(os.environ.get('PUTGD_MAP_SUITE_BASE', HOME / 'work/map-suite'))   # round.py keeps its own
+READER_KEPT = HOME / 'work/map-suite/reader.json'   # the desktop's own settings during a check: one file for every BASE
 VNC_PORTS = {'f44': 5901}                    # docs/lab/remote-builders.md; 5900 everywhere else
 APPIMAGE = 'x86_64.AppImage'
 NEEDS = dict(need_disk_gib=1, need_ram_gib=2, max_output_gib=1)   # of one recipe; guard.py keeps the rest free
@@ -502,6 +503,41 @@ def sweep(session_root, before):
     clear_clipboard()
 
 
+READER = [(name + suffix, key) for name in ('org.gnome.desktop', 'org.cinnamon.desktop') for suffix, key in (
+    ('.a11y.applications', 'screen-reader-enabled'), ('.interface', 'toolkit-accessibility'))]
+
+
+def reader_settings():
+    """The desktop's own switches for its screen reader, as [schema, key, value]; none where it has no such settings."""
+    if not shutil.which('gsettings'):
+        return []
+    environment, _ = desktop_environment()
+    asked = [(schema, key, subprocess.run(['gsettings', 'get', schema, key], env=environment, capture_output=True, text=True, timeout=10))
+             for schema, key in READER]
+    return [[schema, key, answer.stdout.strip()] for schema, key, answer in asked if answer.returncode == 0]
+
+
+def put_reader_back():
+    """Opening Settings can switch the screen reader on. Left on, it scrolls the pages of every later check."""
+    if not READER_KEPT.exists():
+        return
+    environment, _ = desktop_environment()
+
+    def ask(*words):
+        return subprocess.run(['gsettings', *words], env=environment, capture_output=True, text=True, timeout=10).stdout.strip()
+    kept = []
+    for schema, key, value in read(READER_KEPT):
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            if ask('get', schema, key) != value:
+                ask('set', schema, key, value)
+            if ask('get', schema, key) == value:
+                continue
+        kept.append(schema + ' ' + key)
+    if kept:
+        raise CouldntRun('the desktop kept a changed setting of its screen reader: ' + ', '.join(kept))
+    READER_KEPT.unlink()
+
+
 def clear_clipboard():
     """The driver refuses a desktop whose clipboard it could not give back, so start each recipe with none."""
     environment, _ = desktop_environment()
@@ -591,6 +627,7 @@ class Run:
         self.plan = read(self.folder / 'run.json')
         kept = self.folder / 'results.json'
         self.results = read(kept)['results'] if kept.exists() else []
+        self.told = threading.Event()   # to stop
 
     @classmethod
     def create(cls, plan):
@@ -622,13 +659,16 @@ class Run:
         """One private session: written down before it starts, so the next start can clear up after a crash."""
         current = self.folder / 'current.json'
         self.clear()
+        put_reader_back()   # what any earlier run could not, before its changed settings are taken for the desktop's own
         short = 'HYPRLAND_INSTANCE_SIGNATURE' in desktop_environment()[0]
         root = SHORT / uuid.uuid4().hex[:4] if short else BASE / 's' / uuid.uuid4().hex[:8]
         root.parent.mkdir(mode=0o700, exist_ok=True)
         info = root.parent.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
             raise CouldntRun('the folder for private sessions belongs to somebody else')
-        nightly.save(current, {'root': str(root), 'units': sorted(path_units())})
+        nightly.save(current, {'root': str(root), 'units': sorted(path_units()),
+                               'owner': [os.getpid(), guard.processes()[os.getpid()][0]]})
+        nightly.save(READER_KEPT, reader_settings())
         clear_clipboard()
         try:
             yield root
@@ -639,7 +679,10 @@ class Run:
         current = self.folder / 'current.json'
         if current.exists():
             left = read(current)
-            sweep(left['root'], left)
+            try:
+                sweep(left['root'], left)
+            finally:
+                put_reader_back()
             current.unlink()
 
 
@@ -657,7 +700,7 @@ def enter_job(stack, run, recipe, lock, **needs):
             return stack.enter_context(guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS,
                                                  output=run.folder, **{**NEEDS, **needs}))
         except CouldntRun as error:
-            if not str(error).startswith(('the load is', 'too little memory')) or lock.lost or time.monotonic() >= until:
+            if not str(error).startswith(('the load is', 'too little memory')) or lock.lost or run.told.is_set() or time.monotonic() >= until:
                 raise
         time.sleep(15)
 
@@ -781,6 +824,8 @@ def execute(run, wait=0, most=None, minutes=None, in_a_row=2):
                             place.passed()
             except CouldntRun as error:
                 problem = str(error)
+            if run.told.is_set():   # a clean-up that failed on the way out has put its own error in place of the stop
+                raise KeyboardInterrupt
             if result is None:
                 print('stopped with %d recipes left: %s' % (len(left) - number + 1, problem), flush=True)
                 return 75
@@ -871,9 +916,14 @@ def main(argv=None):
         return 0
     if args.action == 'clear':
         run = Run(args.run)
-        if (run.folder / 'current.json').exists():   # its owner is gone, or it would have done this itself
-            run.clear()
-            Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
+        current = run.folder / 'current.json'
+        if current.exists():   # its owner is gone, or failed to do this itself
+            owner = read(current).get('owner')
+            try:
+                run.clear()
+            finally:
+                if not owner or not guard.alive(*owner):   # one that goes on still needs the desktop
+                    Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').release()
         return 0
     if bool(args.resume) == bool(args.tag and args.desktop):
         parser.error('give a TAG and --desktop, or --resume RUN')
@@ -884,14 +934,19 @@ def main(argv=None):
             print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'guest' if args.guest else 'physical')]), sep=': ')
         return 0
 
-    def terminated(*_):
+    told = threading.Event()
+
+    def stopped(number, _):
+        told.set()
         signal.signal(signal.SIGTERM, lambda *_: None)   # systemd sends it twice; the desktop lock is still to be given back
         raise KeyboardInterrupt   # unlike CouldntRun it is no result: the recipe runs again on --resume
-    signal.signal(signal.SIGTERM, terminated)
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, stopped)
     guard.machine()
     BASE.mkdir(parents=True, exist_ok=True)
     try:
         run = Run(args.resume) if args.resume else Run.create(plan_run(args))
+        run.told = told
         print(run.folder, flush=True)
         return execute(run, args.wait_lock, args.most, args.minutes, args.in_a_row)
     except KeyboardInterrupt:

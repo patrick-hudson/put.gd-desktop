@@ -296,6 +296,21 @@ class Cleanup(unittest.TestCase):
         ''').communicate(timeout=30)[0]
         self.assertEqual(said.strip(), 'too late True')
 
+    def test_a_stop_from_outside_ends_the_command_before_its_owner_clears_up(self):
+        said = self.script('''
+            import signal, threading
+            def told(*_):
+                raise KeyboardInterrupt
+            signal.signal(signal.SIGTERM, told)
+            with guard.Job('t', 1, 1, 60, output, 1) as job:
+                threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM)).start()
+                try:
+                    job.run(['sleep', '300'])
+                except KeyboardInterrupt:
+                    print(guard.job_processes(job.id))
+        ''').communicate(timeout=30)[0]
+        self.assertEqual(said.strip(), '[]')
+
     def test_a_cleanup_command_that_cannot_start_does_not_block_the_rest(self):
         said = self.script('''
             with guard.job('t', 1, 1, 60, output, 1) as job:
