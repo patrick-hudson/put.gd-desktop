@@ -92,7 +92,7 @@
     },
     "advancedSettings": {
       "name": "Advanced connection settings",
-      "role": "check box"
+      "role": "push button"
     },
     "customEndpoint": {
       "name": "Use a custom endpoint",
@@ -136,7 +136,7 @@
     },
     "s3AclModeHelp": {
       "name": "Help for Upload access request",
-      "role": "check box"
+      "role": "push button"
     },
     "destinationsEmpty": {
       "name": "Where should captures go?",
@@ -191,7 +191,7 @@
       },
       "advancedSettings": {
         "name": "Advanced connection settings",
-        "role": "check box"
+        "role": "push button"
       },
       "customEndpoint": {
         "name": "Use a custom endpoint",
@@ -235,7 +235,7 @@
       },
       "s3AclModeHelp": {
         "name": "Help for Upload access request",
-        "role": "check box"
+        "role": "push button"
       },
       "text:Show secret access key": {
         "name": "Show secret access key",

@@ -3616,7 +3616,7 @@ def live_controls(query):
             if fnmatch.fnmatchcase(name, wanted['name']) and fnmatch.fnmatchcase(normalize_role(role), normalize_role(wanted['role'])):
                 rows.append({'pid': pid, 'name': name, 'role': role, 'rect': list(node.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)),
                              'viewport': viewport, 'enabled': states.contains(pyatspi.STATE_ENABLED),
-                             'checked': states.contains(pyatspi.STATE_CHECKED), 'focused': states.contains(pyatspi.STATE_FOCUSED)})
+                             'expanded': states.contains(pyatspi.STATE_EXPANDED), 'focused': states.contains(pyatspi.STATE_FOCUSED)})
             if depth < 30:
                 stack.extend((child, depth + 1, viewport) for child in node if child is not None)
         except NotImplementedError as error:

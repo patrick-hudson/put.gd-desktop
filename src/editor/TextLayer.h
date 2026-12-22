@@ -38,7 +38,8 @@ public:
  static bool touchesRedaction(const QRect&,const QList<QRect>& redactions);
  static bool touchesRedaction(const QPolygon&,const QList<QRect>& redactions);
  // Drops every word and code that touches a Redact mark and numbers the
- // words' lines; what is left is all a result may show, copy or return.
+ // words' lines, never joining two whose given lines differ; what is left is
+ // all a result may show, copy or return.
  static void exclude(QList<RecognizedWord>&,QList<RecognizedCode>&,const QList<QRect>& redactions);
  // Words in reading order joined as text: a space between words of a line,
  // a newline between lines. from and to are inclusive, in any order.

@@ -118,7 +118,7 @@
       },
       "categoryFoldersToggle": {
         "name": "Different folders by file type",
-        "role": "check box"
+        "role": "push button"
       },
       "launchAtLogin": {
         "name": "Launch at login",
@@ -190,11 +190,11 @@
       },
       "desktopSupportDetailsToggle": {
         "name": "Desktop support details",
-        "role": "check box"
+        "role": "push button"
       },
       "resourceLimitsToggle": {
         "name": "Resource limits",
-        "role": "check box"
+        "role": "push button"
       },
       "createDiagnosticsPackage": {
         "name": "Create diagnostics package",
@@ -234,7 +234,7 @@
       },
       "captureExceptionsToggle": {
         "name": "Different output for some actions",
-        "role": "check box"
+        "role": "push button"
       },
       "profileRegion": {
         "name": "Capture region destination",
@@ -310,19 +310,19 @@
       },
       "uploadClipboardBehaviorHelp": {
         "name": "Help for After uploading",
-        "role": "check box"
+        "role": "push button"
       },
       "regionSelectionModeHelp": {
         "name": "Help for While selecting",
-        "role": "check box"
+        "role": "push button"
       },
       "namingModeHelp": {
         "name": "Help for Naming",
-        "role": "check box"
+        "role": "push button"
       },
       "shortcutHelpToggle": {
         "name": "How hotkeys work",
-        "role": "check box"
+        "role": "push button"
       },
       "refreshShortcutSupport": {
         "name": "Check hotkeys again",

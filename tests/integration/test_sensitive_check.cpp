@@ -759,7 +759,9 @@ private slots:
  }
  // #2851: the only private item on a large capture, on one of its ordinary small lines. They were shrunk away
  // before recognition looked for text, so the check found nothing and uploaded the picture without asking.
+ // The helper stops reading after 16 s, which a busy machine needs for a 4K picture, so ctest runs this one alone.
  void oneSmallKeyOnALargeCaptureAsksAndIsCovered(){
+  if(qEnvironmentVariableIsSet("PUTGD_SKIP_LARGE_CAPTURE"))QSKIP("runs alone, as sensitive_check_large_capture_integration");
   QImage capture(3840,2160,QImage::Format_RGB32);capture.fill(Qt::white);
   QFont font("DejaVu Sans Mono");font.setPixelSize(13);const QFontMetrics metrics(font);
   const QPoint at(2300,1370);
