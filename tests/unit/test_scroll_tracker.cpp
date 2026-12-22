@@ -2800,6 +2800,7 @@ void testHintedSnap() {
 
 // #2638: the last four notches clamp to six rows. +249 and +255
 // tie on their moving tiles, but only +240 matches the entire overlap.
+// That is proof enough for a late or an early frame and by hand too (#3121).
 void testClampedSnap() {
   const Buf page = numberedRows(74, 1040, 9);
   const Buf before = cropFrame(page, 0, 800);
@@ -2808,20 +2809,25 @@ void testClampedSnap() {
     MemoryCanvas canvas(page.w);
     ScrollTracker tracker(canvas);
     tracker.addFrame(before.view());
-    return tracker.addFrame(frame.view(), hint);
+    const auto r = tracker.addFrame(frame.view(), hint);
+    if (&frame == &after && r.position) {
+      const auto totals = tracker.finish();
+      check("clamped snap keeps every row", canvas.image(totals.top, totals.bottom) == page.px);
+    }
+    return r;
   };
   const TrackerHint wheel{true, 252, 109};
   for (const auto hint : {wheel, TrackerHint{true, 320, 132}}) {
     const auto r = track(after, hint);
     check("clamped snap beats weak ties", r.status == TrackStatus::Placed && r.position == 240);
   }
-  check("no wheel evidence for tied matches", track(after, {}).reason == SkipReason::Ambiguous);
-  check("step outside wheel estimate stays ambiguous", track(after, {true, 80, 32}).reason == SkipReason::Ambiguous);
+  check("exact step by hand", track(after, {}).position == 240);
+  check("exact step outside the wheel estimate", track(after, {true, 80, 32}).position == 240);
   // The buffer arrived during the next approach, before the next send.
   check("three of four notches arrived early", track(after, {true, 64, 26, 80, 4}).position == 240);
-  check("two notches cannot explain three", track(after, {true, 64, 26, 80, 2}).reason == SkipReason::Ambiguous);
-  check("fractional notch stays ambiguous", track(after, {true, 64, 26, 81, 4}).reason == SkipReason::Ambiguous);
-  check("late move stays ambiguous", track(after, {true, 400, 10, 80, 5}).reason == SkipReason::Ambiguous);
+  check("exact step past the notches sent", track(after, {true, 64, 26, 80, 2}).position == 240);
+  check("exact step of no whole notches", track(after, {true, 64, 26, 81, 4}).position == 240);
+  check("exact step drawn late", track(after, {true, 400, 10, 80, 5}).position == 240);
   Buf changed = after;
   changed.px[4 * (100 * page.w + 4)] ^= 1;
   check("scrollbar margin does not vote", track(changed, wheel).position == 240);
@@ -2867,57 +2873,51 @@ void testBoxedSnap() {
   const Buf before = cropFrame(page, 0, 800);
   const Buf after = cropFrame(page, 400, 800);
   const TrackerHint wheel{true, 272, 143, 64, 5};
-  const auto track = [&](const Buf& a, const Buf& b, TrackerHint hint) {
+  const auto track = [&](const Buf& a, const Buf& b, TrackerHint hint, const Buf& whole) {
     MemoryCanvas canvas(page.w);
     ScrollTracker tracker(canvas);
     tracker.addFrame(a.view());
     const auto r = tracker.addFrame(b.view(), hint);
     const auto totals = tracker.finish();
     if (r.position == 400)
-      check("half-screen seam keeps all rows", canvas.image(totals.top, totals.bottom) == page.px);
+      check("half-screen seam keeps all rows", canvas.image(totals.top, totals.bottom) == whole.px);
     return r.position;
   };
   // The same page drawn late: the wheel is further on than the frame (#3036).
   // The tracker widens the hint to 480 +- 70, so 400 is behind it.
   const TrackerHint late{true, 480, 30};
   for (const TrackerHint& hint : {wheel, late}) {
-    check("wheel jump spans both sides", track(before, after, hint) == 400);
-    check("stationary ruler stays put", track(before, before, hint) == 0);
+    check("wheel jump spans both sides", track(before, after, hint, page) == 400);
+    check("stationary ruler stays put", track(before, before, hint, page) == 0);
   }
-  check("off-hint box stays put", track(before, after, {true, 80, 32}) == 0);
+  check("half a screen, far ahead of the wheel", track(before, after, {true, 80, 32}, page) == 400);
   Buf repeated = after;
   std::memcpy(repeated.px.data() + 720 * page.w * 4, before.px.data(), 80 * page.w * 4);
   for (const TrackerHint& hint : {wheel, late})
-    check("second overlap stays put", track(before, repeated, hint) == 0);
+    check("second overlap stays put", track(before, repeated, hint, page) == 0);
   for (int x : {0, 316}) {
     Buf a = before, b = after;
     for (Buf* frame : {&a, &b})
       std::memset(frame->px.data() + 4 * (100 * page.w + x), 0, 32);
     for (const TrackerHint& hint : {wheel, late})
-      check("fixed detail stays put", track(a, b, hint) == 0);
+      check("fixed detail stays put", track(a, b, hint, page) == 0);
   }
 
-  // Only the middle pane scrolls. Even margins repeating at the
-  // wheel distance agree perfectly across the overlap.
+  // Only the middle pane scrolls, over the whole height, between margins that
+  // are plain or repeat at the wheel's distance. Every pixel is where a page
+  // with such margins would have it, so it is captured like one.
   for (bool plain : {false, true}) {
-    Buf a = before, b = after;
-    for (int y = 0; y < 800; ++y) {
-      auto* row = a.px.data() + y * page.w * 4;
-      auto* next = b.px.data() + y * page.w * 4;
-      if (plain) {
-        // Both edge bands of this half-width pane reach the outer
-        // quarters of the voting area.
-        std::memmove(row + 320 * 4, row + 600 * 4, 640 * 4);
-        std::memmove(next + 320 * 4, next + 600 * 4, 640 * 4);
-      }
+    Buf whole = page;
+    for (int y = 0; y < whole.h; ++y) {
+      auto* row = whole.px.data() + y * page.w * 4;
+      // Both edge bands of the half-width pane reach the outer quarters
+      // of the voting area.
+      if (plain) std::memmove(row + 320 * 4, row + 600 * 4, 640 * 4);
       const int side = plain ? 320 : 400;
-      for (int x : {0, page.w - side}) {
-        std::memset(row + x * 4, plain || y % 40 < 20 ? 240 : 40, side * 4);
-        std::memcpy(next + x * 4, row + x * 4, side * 4);
-      }
+      for (int x : {0, page.w - side}) std::memset(row + x * 4, plain || y % 40 < 20 ? 240 : 40, side * 4);
     }
     for (const TrackerHint& hint : {wheel, late})
-      check("inner pane stays put", track(a, b, hint) == 0);
+      check("pane like a page moves", track(cropFrame(whole, 0, 800), cropFrame(whole, 400, 800), hint, whole) == 400);
   }
 }
 
@@ -3017,23 +3017,28 @@ void testStepAfterTheWheel() {
           canvas.image(totals.top, totals.bottom) == cropFrame(page, start, 800 + moved + rest).px);
   }
 
-  // Not once the page has been seen at rest, not after a frame that couldn't be
-  // placed, not against a wheel that turned back, and not further than a wheel
-  // step of auto-scroll goes (40% of the frame).
+  // Also once the page has been seen at rest, after a frame that couldn't be
+  // placed, with a wheel that turned back, and up to half a frame: only one
+  // place fits, whatever the wheel was asked for (#3121).
   const auto next = [&](const Buf* between, int step, TrackerHint hint) {
     MemoryCanvas canvas(page.w);
     ScrollTracker tracker(canvas);
     tracker.addFrame(cropFrame(page, 0, 800).view());
     tracker.addFrame(cropFrame(page, 49, 800).view(), {true, 49, 20});
     if (between) tracker.addFrame(between->view(), over);
-    return tracker.addFrame(cropFrame(page, 49 + step, 800).view(), hint).position;
+    const long long position = tracker.addFrame(cropFrame(page, 49 + step, 800).view(), hint).position;
+    const auto totals = tracker.finish();
+    check("exact step adds the page's rows",
+          canvas.image(totals.top, totals.bottom) == cropFrame(page, 0, 800 + int(position)).px);
+    return position;
   };
   const Buf rest = cropFrame(page, 49, 800), other = makePage(page.w, 800);
   check("moving page goes on", next(nullptr, 80, over) == 129);
-  check("no step from rest without the wheel", next(&rest, 80, over) == 49);
-  check("no step after a frame that was not placed", next(&other, 80, over) == 49);
-  check("no step against the wheel", next(nullptr, 80, {true, -40, 4}) == 49);
-  check("no jump past a wheel step", next(nullptr, 400, over) == 49);
+  check("step from rest", next(&rest, 80, over) == 129);
+  check("step after a frame that was not placed", next(&other, 80, over) == 129);
+  check("step against the wheel", next(nullptr, 80, {true, -40, 4}) == 129);
+  check("jump of half a frame", next(nullptr, 400, over) == 449);
+  check("no jump past half a frame", next(nullptr, 560, over) == 49);
 
   // A box in the page scrolls on by itself right after the page moved, with
   // the page above it, below it, or on both sides of it.
@@ -3115,11 +3120,10 @@ void testExactStepAmongLookAlikes() {
             tracker.addFrame(after.view(), {true, step, step * 3 / 8}).position == 0);
     }
 
-  // A pane half as wide as the page, between plain margins. The look-up finds
-  // its step too, and turns it down. Left in the list it was taken after all:
-  // the search had picked a longer step because it was nearer to the estimate.
-  const auto pane = [&](int scrolled) {
-    Buf frame{page.w, 800, std::vector<uint8_t>(size_t(page.w) * 800 * 4, 240)};
+  // A pane half as wide as the page, the rest of it plain. The search picks a
+  // longer step because it is nearer to the estimate, but only 256 fits.
+  const auto pane = [&](int scrolled, int height = 800) {
+    Buf frame{page.w, height, std::vector<uint8_t>(size_t(page.w) * size_t(height) * 4, 240)};
     for (int y = 0; y < frame.h; ++y)
       for (int x = 0; x < 608; ++x) {
         const int row = 944 + (y + scrolled) / 32, dy = (y + scrolled) % 32, bar = (x - 16) / 77, tile = (x - 413) / 16;
@@ -3138,9 +3142,128 @@ void testExactStepAmongLookAlikes() {
     MemoryCanvas canvas(page.w);
     ScrollTracker tracker(canvas);
     tracker.addFrame(before.view());
-    check("step of a narrow pane is not the page's",
-          tracker.addFrame(after.view(), {true, estimate, estimate * 3 / 8}).position == 0);
+    check("step of a narrow pane", tracker.addFrame(after.view(), {true, estimate, estimate * 3 / 8}).position == 256);
+    const auto totals = tracker.finish();
+    check("narrow pane keeps every row", canvas.image(totals.top, totals.bottom) == pane(0, 1056).px);
   }
+}
+
+// Numbered lines of text in a window twice as wide as they are: a number,
+// thirteen bars and a few words. Seen on a KDE desktop (#3121).
+Buf textRows(int height, int width = 1000) {
+  Buf page{width, height, std::vector<uint8_t>(size_t(width) * size_t(height) * 4, 252)};
+  // The digits, and one letter for all the words: seven rows of five pixels, each row drawn twice.
+  static constexpr uint8_t shapes[11][7] = {
+      {14, 17, 19, 21, 25, 17, 14}, {4, 12, 4, 4, 4, 4, 14},     {14, 17, 1, 2, 4, 8, 31},  {31, 2, 4, 2, 1, 17, 14},
+      {2, 6, 10, 18, 31, 2, 2},     {31, 16, 30, 1, 1, 17, 14},  {6, 8, 16, 30, 17, 17, 14}, {31, 1, 2, 4, 8, 8, 8},
+      {14, 17, 17, 14, 17, 17, 14}, {14, 17, 17, 15, 1, 2, 12}, {0, 0, 14, 1, 15, 17, 15}};
+  for (int y = 0; y < height; ++y) {
+    const int line = y / 21, dy = y % 21, bars = (line + 1) ^ ((line + 1) >> 1);
+    const auto fill = [&](int x, int n, int v) { std::memset(&page.px[size_t(y * width + x) * 4], v, size_t(n) * 4); };
+    for (int bar = 0; bar < 13; ++bar) fill(81 + 18 * bar, 18, bars >> bar & 1 ? 0 : 255);
+    if (dy < 3 || dy >= 17) continue;
+    int x = 0;
+    const auto draw = [&](int shape) {
+      for (int c = 0; c < 5; ++c)
+        if (shapes[shape][(dy - 3) / 2] >> (4 - c) & 1) fill(x + c, 1, 30);
+      x += 9;
+    };
+    for (const char digit : std::to_string(10000000 + line).substr(1)) draw(digit - '0');
+    x = 325;
+    for (int i = 0; i < 4; ++i) draw(10);
+    x += 9;
+    for (const char digit : std::to_string(line)) draw(digit - '0');
+    for (int i = 0; i < 14; ++i) {
+      if (i % 5) draw(10);
+      else x += 9;
+    }
+  }
+  return page;
+}
+
+// One offset where every row of the overlap is the same, and no other.
+void testOnlyExactFit() {
+  // The wheel's estimate is the step itself unless the hint gives one.
+  const auto capture = [](const Buf& page, std::initializer_list<int> places, TrackerHint hint, int thumb = 0) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    const int first = *places.begin(), estimate = hint.offset;
+    int last = first, compared = page.w;
+    bool placed = true;
+    for (int y : places) {
+      Buf frame = cropFrame(page, y, 714);
+      if (thumb) {
+        compared = page.w - 16;
+        for (int r = 0; r < frame.h; ++r)
+          std::memset(&frame.px[size_t((r + 1) * frame.w - 12) * 4], r >= y / thumb && r < y / thumb + 60 ? 120 : 235, 32);
+      }
+      hint.offset = estimate ? estimate : y - last;
+      placed &= tracker.addFrame(frame.view(), y == first ? TrackerHint{} : hint).position == y - first;
+      last = y;
+    }
+    const auto totals = tracker.finish();
+    bool same = totals.bottom - totals.top == last - first + 714;
+    const auto image = canvas.image(totals.top, totals.bottom);
+    // Colours only: the fourth byte of a pixel is unused.
+    for (int y = 0; same && y < last - first + 714; ++y)
+      for (int x = 0; same && x < compared; ++x)
+        same = !std::memcmp(&image[size_t(y * page.w + x) * 4], &page.px[size_t((first + y) * page.w + x) * 4], 3);
+    return placed && same;
+  };
+
+  // #3134: moved on by 2 px, the frame was placed 644 rows too far.
+  Buf ruler{560, 2000, {}};
+  const Buf wide = rulerRows(ruler.h);
+  for (int y = 0; y < ruler.h; ++y) {
+    const auto* row = wide.px.data() + size_t(y) * size_t(wide.w) * 4;
+    ruler.px.insert(ruler.px.end(), row, row + ruler.w * 4);
+  }
+  for (TrackerHint hint : {TrackerHint{true, 0, 8}, TrackerHint{}}) {
+    check("2 px further on", capture(ruler, {2, 10, 18, 26, 34, 42, 50, 58, 66, 74, 82, 90, 98, 100}, hint));
+    check("2 px, listed one row off", capture(ruler, {66, 74, 82, 90, 92}, hint));
+  }
+  // #3121: whole steps were taken for still.
+  for (int step : {80, 160, 240, 280, 320, 357})
+    for (TrackerHint hint : {TrackerHint{true, 0, 100}, TrackerHint{}})
+      check("whole step of similar rows", capture(ruler, {237, 277, 317, 317 + step}, hint));
+  const Buf text = textRows(6000);
+  for (int line : {48, 54})
+    for (int thumb : {0, 9})  // no scrollbar, and one that moves in the margin
+      for (TrackerHint hint : {TrackerHint{true, 0, 40}, TrackerHint{}}) {
+        const int y = 21 * line;
+        check("text beside an empty half", capture(text, {y, y + 273, y + 567, y + 840, y + 1134}, hint, thumb));
+      }
+  // At rest, and then three notches at once while the estimate has only begun
+  // to rise, so that nothing but the picture says how far the text went.
+  for (TrackerHint hint : {TrackerHint{true, 46, 20}, TrackerHint{}})
+    check("text jumps from rest", capture(text, {1302, 1302, 1575, 1575, 1869, 1869, 2142}, hint));
+
+  // Too little to prove a step. The page stays where it is and nothing is
+  // added, whatever the wheel was asked for.
+  const auto stays = [](const Buf& a, const Buf& b) {
+    for (TrackerHint hint : {TrackerHint{true, 105, 40}, TrackerHint{}}) {
+      MemoryCanvas canvas(a.w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(a.view());
+      bool stayed = true;
+      for (int i = 0; i < 4; ++i) stayed &= tracker.addFrame((i % 2 ? a : b).view(), hint).position == 0;
+      const auto totals = tracker.finish();
+      if (!stayed || totals.bottom - totals.top != a.h) return false;
+    }
+    return true;
+  };
+  const Buf blank{1000, 714, std::vector<uint8_t>(1000 * 714 * 4, 252)};
+  const auto with = [](Buf frame, int x, int y, int w, int h) {
+    for (int r = 0; r < h; ++r)
+      for (int c = 0; c < w; ++c) std::memset(&frame.px[size_t((y + r) * frame.w + x + c) * 4], (r / 4 + c / 4) % 2 ? 20 : 120, 4);
+    return frame;
+  };
+  check("caret blinks on an empty page", stays(with(blank, 400, 300, 2, 16), blank));
+  check("caret goes up five lines", stays(with(blank, 400, 300, 2, 16), with(blank, 400, 195, 2, 16)));
+  check("one short line on an empty page", stays(with(blank, 40, 300, 120, 14), with(blank, 40, 195, 120, 14)));
+  check("small picture moves on an empty page", stays(with(blank, 400, 300, 64, 64), with(blank, 400, 195, 64, 64)));
+  const Buf page = cropFrame(text, 420, 714);
+  check("caret blinks in the text", stays(with(page, 412, 300, 2, 16), page));
 }
 
 // #2652: a repeating inner pane won at +426 or +393. Even a +400
@@ -3171,7 +3294,7 @@ void testPaneMargins() {
   for (TrackerHint hint : {TrackerHint{}, TrackerHint{true, 272, 143, 64, 5}}) {
     for (int start : {0, 128, 640}) {
       trial(320, 640, start, 0, hint, false);
-      trial(320, 640, start, -1, hint, start == 640);
+      trial(320, 640, start, -1, hint, true);
     }
     trial(48, 992, 0, -1, hint, true);
   }
@@ -6480,6 +6603,7 @@ void testSnapping() {
   testLateStep();
   testStepAfterTheWheel();
   testExactStepAmongLookAlikes();
+  testOnlyExactFit();
   testPaneMargins();
   testPanelOverlap();
   testPaneGutters();

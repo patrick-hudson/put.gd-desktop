@@ -968,16 +968,10 @@ constexpr double kLookAlikeMargin = 0.14;
 // quite all pinned leaves the whole overlap at 0.95).
 constexpr double kWholeCells = 0.99;
 constexpr double kWholeShare = 0.90;
-// A shorter step that differs from the reference in this share of the rows of
-// tiles is a look-alike, not the page with something changing in place. In 36
-// captures of a ruler page the wrong ones differed in 96% or more; a real step
-// under a caret, a spinner or a 200x40 bar in at most 30%, under a panel of
-// 300x160 in 67%. Their cells don't tell them apart: 29 to 87% of them agree at
-// the wrong steps, 60 to 91% under the panel (#3071).
-constexpr double kLookAlikeRows = 0.80;
-// Auto-scroll's wheel step asks for at most this share of the frame
-// (SessionOptions::stepFraction).
-constexpr double kWheelStepShare = 0.40;
+// An overlap that fits exactly proves a step only if at least this many of its
+// rows of tiles, and half of them, show something. A caret or a small picture
+// that moves on an empty page fits exactly too.
+constexpr int kExactFitTiles = 4;
 constexpr int kWalk = 32;
 // Offsets closer than this are the same place.
 constexpr int kSamePlaceRows = 8;
@@ -2192,12 +2186,10 @@ bool ScrollTracker::verifiedRedraw(const FrameView& frame, const Signature& cur,
 // The share of textured cells outside what is pinned, excluded or dynamic,
 // over the whole overlap, that agree between the frame and the reference at d
 // (the still lanes included).
-double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int d, double* rowsDiffer) const {
+double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int d) const {
   const int H = cur.h, C = cur.cells, B = cur.bands;
   const unsigned tol = unsigned(opts_.cellTolerance);
   unsigned agree = 0, inf = 0;
-  int compared = 0, differing = 0;
-  unsigned rowAgree = 0, rowInf = 0;
   const int first = std::max(0, -d), end = std::min(H, H - d);
   for (int y = first; y < end; ++y) {
     const uint16_t* pa = &closed16_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * C];
@@ -2213,15 +2205,89 @@ double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int
         agree += absDiff(a[c], b[c]) <= tol;
       }
     }
-    if ((y - first + 1) % kTileRows == 0 || y + 1 == end) {
-      compared += inf > rowInf;
-      differing += inf - agree > rowInf - rowAgree;
-      rowAgree = agree;
-      rowInf = inf;
-    }
   }
-  if (rowsDiffer) *rowsDiffer = compared ? double(differing) / compared : 0.0;
   return inf ? double(agree) / inf : 0.0;
+}
+
+// The offset at which every row of the overlap is the same in both frames, if
+// there is exactly one, and 0 otherwise. It looks at every offset that leaves
+// minOverlapRows in common, not only at the ones the search listed: among rows
+// that look alike the search can leave out the right one (#3121).
+int ScrollTracker::onlyExactFit(const Signature& cur, const Signature& ref) const {
+  const int H = cur.h, C = cur.cells, most = H - opts_.minOverlapRows;
+  const auto sameCell = [&](int y, int refY, int c) {
+    return cur.cellRow(y)[c] == ref.cellRow(refY)[c] && cur.sampleRow(y)[c] == ref.sampleRow(refY)[c];
+  };
+  // What moves in a side margin is let be: a scrollbar goes its own way. A
+  // margin that stood still must fit too, since a fixed mark beside a pane
+  // says that the page stayed (#2652).
+  std::vector<int> margin;
+  for (int c = 0; c < C; ++c)
+    if (c < cellLo_ || c >= cellHi_) margin.push_back(c);
+  for (int y = 0; y < H; ++y) std::erase_if(margin, [&](int c) { return !sameCell(y, y, c); });
+  // Per row of blocks: how much of it is pinned, none (0), some (1) or all (2).
+  const auto pinnedRows = [&](const std::vector<uint8_t>& excluded) {
+    std::vector<uint8_t> pinned(static_cast<size_t>(blockRowCount_));
+    for (int b = 0; b < blockRowCount_; ++b) {
+      const uint8_t* e = &excluded[size_t(b) * C];
+      const auto n = std::count_if(e + cellLo_, e + cellHi_, [](uint8_t v) { return v != 0; });
+      pinned[size_t(b)] = n == 0 ? 0 : n < cellHi_ - cellLo_ ? 1 : 2;
+    }
+    return pinned;
+  };
+  const std::vector<uint8_t> pinned = pinnedRows(excl_), refPinned = pinnedRows(exclRef_);
+  const auto sameRow = [&](int y, int refY) {
+    const size_t b = size_t(y / opts_.blockRows), refB = size_t(refY / opts_.blockRows);
+    const uint8_t *e = &excl_[b * C], *refE = &exclRef_[refB * C];
+    if (!pinned[b] && !refPinned[refB]) {
+      if (!std::equal(cur.cellRow(y) + cellLo_, cur.cellRow(y) + cellHi_, ref.cellRow(refY) + cellLo_) ||
+          !std::equal(cur.sampleRow(y) + cellLo_, cur.sampleRow(y) + cellHi_, ref.sampleRow(refY) + cellLo_))
+        return false;
+    } else if (pinned[b] < 2 && refPinned[refB] < 2) {
+      for (int c = cellLo_; c < cellHi_; ++c)
+        if (!e[c] && !refE[c] && !sameCell(y, refY, c)) return false;
+    }
+    return std::all_of(margin.begin(), margin.end(), [&](int c) { return e[c] || refE[c] || sameCell(y, refY, c); });
+  };
+  // The rows that show something, and how many of them lie above each row.
+  std::vector<int> shown, above(size_t(H) + 1, 0);
+  for (int y = 0; y < H; ++y) {
+    const uint16_t* t = cur.cellTexRow(y);
+    if (std::any_of(t + cellLo_, t + cellHi_, [](uint16_t v) { return v != 0; })) shown.push_back(y);
+    above[size_t(y) + 1] = int(shown.size());
+  }
+  int only = 0;
+  for (int d = -most; d <= most; ++d) {
+    const int y0 = std::max(0, -d), y1 = std::min(H, H - d), first = above[size_t(y0)], n = above[size_t(y1)] - first;
+    // An empty overlap fits anything and says nothing.
+    if (d == 0 || n == 0) continue;
+    // A few rows from all over it turn down nearly every offset at once.
+    bool same = true;
+    for (int i = 0; same && i < 8; ++i) {
+      const int y = shown[size_t(first + (2 * i + 1) * n / 16)];
+      same = sameRow(y, y + d);
+    }
+    for (int y = y0; same && y < y1; ++y) same = sameRow(y, y + d);
+    if (!same) continue;
+    if (only) return 0;
+    only = d;
+  }
+  if (!only) return 0;
+  // Enough of the page must show, and most of that must look different from
+  // the frame before: what changed in one place only did not move the page.
+  const int y0 = std::max(0, -only), y1 = std::min(H, H - only);
+  int tiles = 0, changed = 0;
+  for (int from = y0; from < y1; from += kTileRows) {
+    const int to = std::min(y1, from + kTileRows);
+    if (above[size_t(to)] == above[size_t(from)]) continue;
+    ++tiles;
+    int y = from;
+    while (y < to && sameRow(y, y)) ++y;
+    changed += y < to;
+  }
+  const bool enough = above[size_t(y1)] - above[size_t(y0)] >= opts_.minEvidenceRows && tiles >= kExactFitTiles &&
+                      2 * tiles * kTileRows >= y1 - y0;
+  return enough && 2 * changed > tiles ? only : 0;
 }
 
 // How well rows [y0, y1) of a frame repeat elsewhere in it: the best share
@@ -6918,67 +6984,41 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
     if (wholeAmbiguous && (tied > 1 || sawRepeating)) *wholeAmbiguous = true;
     return -1;
   };
-  const auto matches = [&](int y, int refY, int rows, bool colours, bool includeMargins = false) {
-    // Margins may veto a boxed match, never break a repeat tie.
-    const bool fullWidth = includeMargins && colours;
-    const int lo = fullWidth ? 0 : cellLo_, hi = fullWidth ? cells_ : cellHi_;
-    for (int i = 0; i < rows; ++i) {
-      const size_t a = size_t((y + i) / opts_.blockRows) * cells_;
-      const size_t b = size_t((refY + i) / opts_.blockRows) * cells_;
-      for (int c = lo; c < hi; ++c) {
-        if (excl_[a + c] || exclRef_[b + c]) continue;
-        if (cur.cellRow(y + i)[c] != ref.cellRow(refY + i)[c]) return false;
-        if (colours && cur.sampleRow(y + i)[c] != ref.sampleRow(refY + i)[c]) return false;
-      }
-    }
-    return true;
-  };
-  // Longer moves can tie on a few moving columns (#2638), or one can
-  // win outright (#2644) while the exact move lost the area vote.
-  // Only displace a tie or a weak winner if every competing move fails
-  // the whole overlap and the shorter step
-  // matches even plain cells in the voting columns, without any tolerance.
-  const auto resolvesWeakMatches = [&](int d, bool includeMargins = false) {
-    // A page drawn late shows only part of what the wheel has asked for.
-    // Behind the timing such a step looked boxed and was taken as still:
-    // the frame became the reference one step from where it was placed,
-    // and every later row was off by it (#3036).
-    // Ahead of the timing the rows were lost the same way: with 100 ms or more
-    // between two frames the wheel step was called over while the page still
-    // moved (#3071). Accepted only if the page moved in the very last frame,
-    // and by no more than one wheel step of auto-scroll.
-    const bool movesOn = velocity_ > 0 && framesSincePlaced_ == 1 && expected >= 0;
-    const bool offTiming =
-        includeMargins && (d < expected || (movesOn && d - expected <= kWheelStepShare * height_));
-    if (d <= 0 || !(fitsStep(d) || offTiming)) return false;
-    for (const Candidate& other : cands) {
-      if (other.d == d) continue;
-      double rowsDiffer = 0.0;
-      if (wholeCells(cur, ref, other.d, &rowsDiffer) >= kWholeShare) return false;
-      // Rows that look alike let wrong shorter steps be accepted too (#3071).
-      // Those differ in nearly every row; the page with something changing in
-      // place differs in a few. A second guard only: no test or recording needs
-      // it. Where the shorter step is the right one, a longer one that matches
-      // everything repeats the page, and the check for repeats below refuses it.
-      if (other.accepted && other.d <= d && !(includeMargins && rowsDiffer >= kLookAlikeRows)) return false;
-    }
-    if (!matches(0, d, height_ - d, true, includeMargins)) return false;
-    // Check for repeats even at shifts the coarse search didn't retain.
-    // Any other exact overlap starts with one frame's first rows in the other.
-    const int rows = std::min(16, height_ - d);
-    for (int y = 0; y <= height_ - rows; ++y) {
-      if (y != d && matches(0, y, rows, false)) return false;
-      if (matches(y, 0, rows, false)) return false;
-    }
-    return true;
-  };
   bool wholeMove = mark != 0;
+  // One offset where the whole overlap is the same, and no other: that is the
+  // page's step, whatever the search listed and however little of the frame it
+  // changed. Among rows that look alike the exact step lost to a look-alike
+  // hundreds of rows away (#3134), or the frame was taken for still, and its
+  // rows went over ones that were already saved right (#3121).
+  // The wheel's timing doesn't have to agree: a text view that jumps whole
+  // lines shows a step long before the estimate expects it. Only for more than
+  // half a frame, with less than half left to prove it, must the wheel fit.
+  if (!mark && share < 1.0) {
+    const int step = onlyExactFit(cur, ref);
+    if (step && (2 * std::abs(step) <= height_ || (hinted && fitsStep(step)))) {
+      size_t exact = 0;
+      while (exact < cands.size() && cands[exact].d != step) ++exact;
+      if (exact == cands.size()) {
+        Tally bands, cells;
+        bandTally(cur, ref, step, bands);
+        cellTally(cur, ref, step, cells);
+        Candidate c;
+        c.d = step;
+        judge(c, bands, cells, std::max(0, -step), std::min(height_, height_ - step));
+        cands.push_back(std::move(c));
+      }
+      pick = int(exact);
+      byExp = false;
+      why = SkipReason::None;
+      wholeMove = true;
+    }
+  }
   if (!wholeMove && (why != SkipReason::Ambiguous || hinted || repeatRejected)) {
     bool wholeAmbiguous = false;
     const int rescueOver = (stillish && pick >= 0 && cands[size_t(pick)].cells < share + kStillMargin) ? -1 : pick;
     const int whole = wholeRescue(rescueOver, &wholeAmbiguous);
     const bool disputed = hinted && (pick >= 0 || why == SkipReason::Ambiguous);
-    if (whole >= 0 && (!disputed || resolvesWeakMatches(cands[size_t(whole)].d))) {
+    if (whole >= 0 && !disputed) {
       pick = whole;
       byExp = false;
       why = SkipReason::None;
@@ -7021,51 +7061,6 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
       if (disagreesInMostRows(still)) return skip(SkipReason::Ambiguous);
     }
     return noMovement(true);
-  }
-  const auto spansPage = [&](const Candidate& c) {
-    const int bands = int(bandLo_.size()) - 1;
-    int first = bands, last = -1;
-    for (size_t i = 0; i < c.moving.size(); ++i) {
-      if (c.moving[i] != 1) continue;
-      const int column = int(i % size_t(bands));
-      first = std::min(first, column);
-      last = std::max(last, column);
-    }
-    return 4 * (last - first) >= 3 * bands;
-  };
-  // Among rows that look alike the search may not list the exact step, only one
-  // a row beside it, or a wrong one wins on the few tiles that moved with it.
-  // Either way the frame was taken as still although the page moved just as far
-  // as the wheel asked (#3063). The frame's first rows find the exact step in
-  // the reference. It needs the proof of a boxed match: side margins included,
-  // and three quarters of the width. Only where most of the frame looks still:
-  // elsewhere a weak pick is refused, not taken for a page at rest.
-  if (hinted && !wholeMove && share >= opts_.stillFallback && share < kWholeCells &&
-      (pick < 0 || wholeCells(cur, ref, cands[size_t(pick)].d) < kWholeShare)) {
-    int step = 1;
-    while (2 * step <= height_ && !matches(0, step, std::min(16, height_ - step), false)) ++step;
-    if (2 * step <= height_ && fitsStep(step) && resolvesWeakMatches(step, true)) {
-      size_t exact = 0;
-      while (exact < cands.size() && cands[exact].d != step) ++exact;
-      const bool listed = exact < cands.size();
-      if (!listed) {
-        Tally bands, cells;
-        bandTally(cur, ref, step, bands);
-        cellTally(cur, ref, step, cells);
-        Candidate c;
-        c.d = step;
-        judge(c, bands, cells, 0, height_ - step);
-        cands.push_back(std::move(c));
-      }
-      if (cands[exact].rows >= opts_.minEvidenceRows && spansPage(cands[exact])) {
-        pick = int(exact);
-        byExp = false;
-        why = SkipReason::None;
-      } else if (!listed) {
-        // Not left in the list: the checks below take an accepted step from it.
-        cands.pop_back();
-      }
-    }
   }
   // High-confidence narrow-overlap fallback for unhinted fast single-frame snap
   // steps leaving [minOverlapRows, max(sliverRows, 128)] rows of overlap (#2510).
@@ -7189,14 +7184,7 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
   // a table of near-equal rows moved by two of them agrees.)
   if (pick >= 0 && !wholeMove && share >= opts_.stillFallback && boxed(cands[size_t(pick)]) && !wholeAgrees(cands[size_t(pick)].d) &&
       cands[size_t(pick)].coverage < (share >= opts_.stillMostly ? opts_.stillCoverageMostly : opts_.stillCoverage)) {
-    // A repeating page can look boxed even when the changing columns
-    // span the frame (#2649). Require motion across three quarters of
-    // the voting bands: a narrower pane between blank or repeating
-    // margins can also match exactly. A fixed margin detail vetoes it.
-    const Candidate& c = cands[size_t(pick)];
-    if (!hinted || c.d <= 0 || 2 * c.d > height_ || c.cells != 1.0 || c.bands != 1.0 ||
-        !spansPage(c) || !resolvesWeakMatches(c.d, true))
-      return noMovement(true);
+    return noMovement(true);
   }
   // The image's say on a place. Lenient while following (what changes in
   // place is taken as first seen); after skipped frames the frame must show
@@ -7351,11 +7339,19 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
           return moved;
         });
       };
+      const auto fits = [&](int d) {
+        for (int y = std::max(0, -d); y < std::min(height_, height_ - d); ++y) {
+          const size_t a = size_t(y / opts_.blockRows) * cells_, b = size_t((y + d) / opts_.blockRows) * cells_;
+          for (int x = cellLo_; x < cellHi_; ++x)
+            if (!excl_[a + x] && !exclRef_[b + x] && !same(x, y, y + d)) return false;
+        }
+        return true;
+      };
       const auto picked = support(c.d);
       const int limit = height_ - sliverRows(opts_, height_);
       for (int d = std::max(-limit, c.d - kWalk); d <= std::min(limit, c.d + kWalk); ++d) {
         if (d == 0 || d == c.d) continue;
-        if (matches(std::max(0, -d), std::max(0, d), height_ - std::abs(d), true)) return noMovement(false);
+        if (fits(d)) return noMovement(false);
         const auto other = support(d);
         if (other > picked && double(other) >= kWholeShare * double(changed.size())) return noMovement(false);
       }
