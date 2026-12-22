@@ -471,7 +471,11 @@ def upload_capture(ctx):
 def upload_files(ctx):
     """Files chosen in the file manager arrive on the server byte for byte."""
     ctx.break_here()
-    outcomes.file_manager_upload(ctx)
+    try:
+        outcomes.file_manager_upload(ctx)
+    finally:
+        if 'omarchy' in ctx.environment['desktop']:   # Omarchy would leave this card over the next recipe's picture.
+            _omarchy(ctx, 'omarchy-notification-dismiss "Finished with errors"')
 
 
 def _permission(ctx):
