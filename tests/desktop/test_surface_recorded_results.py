@@ -201,3 +201,12 @@ def test_every_other_private_text_is_still_refused_in_our_own_names(monkeypatch)
         names = {'key': set(), 'recipe': {text}, 'interactions': {text}}
         monkeypatch.setattr(automated, 'public_names', lambda: names)
         assert automated.private_text({**ROW, 'recipe': text}) and automated.private_text({**ROW, 'interactions': [text]})
+
+
+@pytest.mark.parametrize('private', ['on k72', '/home/someone/x', '192.0.2.7', 'credential'])
+def test_a_field_of_the_wrong_type_hides_nothing(private):
+    for field in ('interactions', 'key', 'recipe'):
+        for value in (private, {'x': private}, {private: 1}, [private], [[private]], [{'x': private}], [None, 1, private]):
+            assert automated.private_text({**ROW, field: value}), (field, value)
+        for value in (None, 7, [], {}, [None, 1]):
+            assert not automated.private_text({**ROW, field: value})

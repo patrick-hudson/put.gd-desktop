@@ -49,7 +49,8 @@ def warn(text):
 # ---------------------------------------------------------------- the format
 
 def parse(data):
-    """The rows of one results file, or ResultError. Names of checks and controls are not looked up."""
+    """The rows of one results file, or ResultError. Names of checks and controls
+    are looked up only to tell our own from private text."""
     if len(data) > MAX_BYTES:
         raise automated.ResultError('is larger than %d KB' % (MAX_BYTES // 1024))
     try:

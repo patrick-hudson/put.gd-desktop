@@ -147,7 +147,8 @@ class Published(unittest.TestCase):
     def test_a_checks_own_name_may_hold_a_word_that_its_reason_may_not(self):
         named = dict(recipe='destinations.add_credentials', interactions=['destinations.add-credentials'])
         self.assertEqual(len(self.write(named)), 1)
-        for more in (dict(reason='it shows the credential'), dict(recipe='destinations.lost_credentials')):
+        for more in (dict(reason='it shows the credential'), dict(recipe='destinations.lost_credentials'),
+                     dict(interactions='credential'), dict(interactions={'x': 'credential'})):
             with self.assertRaisesRegex(ValueError, 'private text: credential'):
                 self.write(dict(named, **more))
 

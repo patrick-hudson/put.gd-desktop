@@ -128,11 +128,12 @@ def private_text(row):
     destinations.add_credentials, may hold the word `credential`; everything else in it is still looked for."""
     names, rest, ours = public_names(), dict(row), []
     for field in ('key', 'recipe'):
-        if rest.get(field) in names[field]:
+        if type(rest.get(field)) is str and rest[field] in names[field]:
             ours.append(rest.pop(field))
-    if 'interactions' in rest:
-        ours += [i for i in rest['interactions'] if i in names['interactions']]
-        rest['interactions'] = [i for i in rest['interactions'] if i not in names['interactions']]
+    if type(rest.get('interactions')) is list:   # anything else is no list of names, and is looked at whole
+        kept = [i for i in rest['interactions'] if type(i) is not str or i not in names['interactions']]
+        ours += [i for i in rest['interactions'] if i not in kept]
+        rest['interactions'] = kept
     found = PRIVATE.findall(json.dumps(rest, ensure_ascii=False)) + [word for name in ours for word in ALWAYS_PRIVATE.findall(name)]
     return sorted(set(found))
 
