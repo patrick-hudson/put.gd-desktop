@@ -636,7 +636,7 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     `min(exposedEdges, 2 * (bw + bh))`, `detUnclipRatio = 1.5`, `detMinBoxSize = 3`, capped
     at `detMaxBoxes = 4096`) extracts boxes in source pixels, stitches seam-crossing
     fragments across tiles and sorts into visual reading order. Two pieces of a line join when a
-    tile edge cut either of them. A box is dropped as a duplicate only when at least 65% of it lies
+    tile edge cut either of them and they overlap, or when it cut both and the gap is small. A box is dropped as a duplicate only when at least 65% of it lies
     inside a larger one, so the longer piece of a line always stays. Each box is then widened by two
     box heights on both sides (`detWiden = 2.0`, less where another box or the picture's edge is
     nearer), because a tight box cuts the first and last characters of small text. The wider box is
@@ -766,7 +766,8 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     reports the uncovered locale language in `languagesSkipped`, Settings displays a language
     coverage note, and the pre-upload sensitive-text check reports `complete: false` with
     `reason: "language_missing"` instead of a false-clean pass.
-  - **Recorded Release `-O3` measurements (`aurora-amd`, Aurora Fedora 45, ORT 1.26.0, quiet lease):**
+  - **Recorded Release `-O3` measurements before #2851 (2026-12-07, `aurora-amd`, Aurora Fedora 45,
+    ORT 1.26.0, quiet lease):**
     On the 150-scene `redact_fuzz` corpus (`seed=paddle2026`, serial `--jobs 1`), confined
     `putgd-ocr --engine paddle` completed 150/150 scenes with end-to-end `totalMs` p50
     `156.0 ms` / p95 `361.0 ms` (`recognizeMs` p50 `92.0 ms` / p95 `293.0 ms`), Peak RSS
@@ -786,7 +787,7 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     | 2560×1440 | 1.1 s | 3.9 s | not measured | 132 MiB | 245 MiB |
     | 3840×2160, 23,000 characters | 0.4 s | 6.7 s | 5.4 s | 126 MiB | 233 MiB |
     | 3840×2160, 14 px text wall to wall | 0.5 s | 13.8 s | 11.5 s | 114 MiB | 233 MiB |
-    | 3840×2160, 10 px text wall to wall | 0.5 s | cut at 16 s | cut at 15.4 s | 121 MiB | 233 MiB |
+    | 3840×2160, 10 px text wall to wall | 0.5 s | cut at 16.4 s | cut at 15.4 s | 121 MiB | 233 MiB |
 
     The old 4K times are short because it read 341 of the 23,000 characters, and none of the
     wall-to-wall text. Coverage on 2,663 private items in made-up screens went from 1,186 to 2,598
@@ -810,7 +811,8 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     0.3 s
     ([evidence](https://github.com/putgd/put.gd-evidence/tree/923fb6058c758d441a582283981e3c36d89585f7/records/2026-12-22-issue-2851-ordinary-capture-waits)).
 
-    The 24 MP figures above were measured with the old tiles.
+    The 2026-12-07 figures in the item above, for the 150 scenes and for the 24 MP pictures, were
+    measured before #2851 and don't describe full-size reading.
 
 ### What the copy keeps
 
@@ -1704,7 +1706,7 @@ other tool active it does not. The user's side is in the
     - A list bullet read into a phone number (`-020 7946 0958`). The number starts after the hyphen
       only before a `+`, a leading 0 or a whole 3-3-4 number, so a negative amount is not one.
     - A label read into the IPv6 address after it (`Contact:2001:db8::42`), and an address split in
-      two at a colon whose second piece ends in a comma, semicolon, full stop or bracket.
+      two at a colon whose second piece ends in a comma, semicolon, full stop or `)`.
     - `::` read as `:` (`2001:db8:42`), only in an address that opens as a public, private or
       link-local one, has three groups or more and holds a letter after the first, so a time or a
       ratio is not one.
