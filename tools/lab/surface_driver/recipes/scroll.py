@@ -1,6 +1,8 @@
 """Scrolling capture of a page this run opened, judged by the image put.gd saved."""
 from __future__ import annotations
 
+import json
+
 from tools.lab.surface_driver.api import recipe
 from tools.lab.surface_driver.fixtures.scroll import BURSTS
 
@@ -163,7 +165,7 @@ def lost_and_found(ctx):
         s.again()
 
 
-@recipe("scrollbar.user-scrolls", "scrollbar.states", needs=("scroll",), checks=("scroll.jump-and-return",),
+@recipe("scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.jump-and-return",),
         red=repeat_rows, timeout=240)
 def scrollbar_jump(ctx):
     s = ctx.fixture("scroll")
@@ -174,6 +176,7 @@ def scrollbar_jump(ctx):
     was = s.state()["y"]
     s.drag_scrollbar(3000)
     s.until(lambda v: v.get("activity") == "lost", 10, "a jump far down loses the page")
+    s.says("Lost the page")
     s.picture("after the jump")
     s.drag_scrollbar(was)
     s.hand(["to", 700, 480], ["scroll", max(0, was - 200), BURSTS], lost_is_fine=True)
@@ -210,7 +213,8 @@ def long_page(ctx):
     s.expect_rows()
 
 
-STATES = ("waiting", "following", "autoScrolling", "paused", "lost", "scrollingToTop")
+STATES = {"waiting": "Scroll the page", "following": "Following", "autoScrolling": "Auto-scrolling",
+          "paused": "Paused (mouse moved)", "lost": "Lost the page", "scrollingToTop": "Scrolling to the top…"}
 
 
 def reach(s, state):
@@ -232,7 +236,7 @@ def reach(s, state):
     s.until(lambda v: v.get("activity") == state, 10, "the capture reaches the state " + state)
 
 
-@recipe("scrollbar.done", needs=("scroll",), checks=("scroll.done",), red=drop_rows, timeout=420)
+@recipe("scrollbar.done", "scrollbar.states", needs=("scroll",), checks=("scroll.done",), red=drop_rows, timeout=420)
 def done_halfway(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -241,13 +245,14 @@ def done_halfway(ctx):
         if state == "scrollingToTop":
             s.scope.patch({"preferences": {"scrollCaptureFromTop": True}})
         reach(s, state)
-        place = s.state()["y"]
+        place, words = s.state()["y"], s.bar_says()
         if state == "following":
             ctx.break_here()
         s.press("done")
         s.until(lambda v: v["state"] in ("done", "failed", "cancelled"), 30, "Done ends the capture")
         reason = "lost_track" if state == "lost" else "done"
-        problems = [] if s.view.get("endReason") == reason else [f"it ended {s.describe()} instead of {reason}"]
+        problems = [] if STATES[state] in words and " px" in words else [f"the bar said {words!r}"]
+        problems += [] if s.view.get("endReason") == reason else [f"it ended {s.describe()} instead of {reason}"]
         if state == "scrollingToTop":
             result = s.rows(start=s.state()["y"], height="any")
         else:
@@ -256,6 +261,7 @@ def done_halfway(ctx):
         if state == "lost":
             s.page("foreign", on=False)
     s.expect_all(outcomes)
+    ctx.expect(True, "the bar named each of these states and the height so far")
 
 
 @recipe("scrollbar.cancel", needs=("scroll",), checks=("scroll.cancel",), red=finish_instead, timeout=420)
@@ -364,7 +370,7 @@ def hotkey_and_drag(ctx):
     s.expect_rows()
 
 
-@recipe("shortcut.scroll", "scrollbar.esc", needs=("scroll",), checks=("scroll.finish-key",), red=drop_rows, timeout=300)
+@recipe("shortcut.scroll", needs=("scroll",), checks=("scroll.finish-key",), red=drop_rows, timeout=300)
 def finish_keys(ctx):
     s = ctx.fixture("scroll")
     s.open(shortcut=CHORD)
@@ -389,6 +395,23 @@ def finish_keys(ctx):
     s.expect_all(outcomes)
 
 
+@recipe("scrollbar.esc", needs=("scroll",), red=drop_rows, timeout=180)
+def esc(ctx):
+    if ctx.profile["session"] != "x11":
+        ctx.blocked("Esc finishes a scrolling capture on X11 only")
+    s = ctx.fixture("scroll")
+    s.open()
+    s.begin("user")
+    ctx.break_here()
+    s.says("Esc")
+    s.hand(["to", 700, 480], ["scroll", 1600, BURSTS])
+    place = s.state()["y"]
+    s.hand(["chord", "esc"])
+    s.until(lambda v: v["state"] not in ("capturing", "finishing"), 15, "Esc ends the capture")
+    s.expect_end(state="done", endReason="done")
+    s.expect_rows(height=place + 720)
+
+
 @recipe("shortcut.scrolledit", needs=("scroll",), timeout=240)
 def hotkey_edit(ctx):
     s = ctx.fixture("scroll")
@@ -403,20 +426,22 @@ def hotkey_edit(ctx):
     s.opens_editor(place + 720)
 
 
-@recipe("scrollbar.auto-scroll", "scrollbar.states", needs=("scroll",), checks=("scroll.rearranging-page",),
+@recipe("scrollbar.auto-scroll", "scrollbar.user-scrolls", needs=("scroll",), checks=("scroll.rearranging-page",),
         red=drop_rows, timeout=240)
 def rearranging_page(ctx):
     s = ctx.fixture("scroll")
-    s.open("chromium")
+    s.open("any")
     s.begin("putgd")
     s.moves_past(900)
     # Late paragraphs load at the top, as on a pull request: the page it knew is now 4,000 px further down.
     was = s.page("insert", before=0, count=100)["y"]
-    s.until(lambda v: v.get("activity") == "lost" and v.get("pausedBy") == "lost", 60, "auto-scroll says it lost the page")
+    s.until(lambda v: v.get("activity") == "lost" and v.get("pausedBy") == "lost", 60, "auto-scroll loses the page")
+    s.says("Auto-scroll lost the page")
     s.picture("auto-scroll lost the page")
     ctx.break_here()
     s.hand(["to", 700, 480], ["scroll", was + 4000, BURSTS], lost_is_fine=True)
     s.until(lambda v: v.get("activity") == "paused" and v.get("pausedBy") == "lost", 10, "scrolled to where it was, it finds the page again")
+    s.says("Found the page again")
     s.press("autoScroll")
     s.by_itself()
     s.expect_end(state="done", scrolledBy="both", reachedEnd=True)
@@ -434,7 +459,7 @@ def rearranging_page(ctx):
 def no_notices(ctx):
     s = ctx.fixture("scroll")
     # An ordinary window: many desktops hold notifications back over a full-screen one.
-    s.open("chromium", window=True, left=60, top=10, width=1800, height=840)
+    s.open("any", window=True, left=60, top=10, width=1800, height=840)
     plain = s.on_screen()
     s.begin("putgd", max_height=2000)
     s.by_itself()
@@ -453,7 +478,7 @@ def no_notices(ctx):
 def drag_out(ctx, ask, *, edit=False):
     """ASK for a scrolling capture the way a person does, drag the region over a page and scroll it."""
     s = ctx.fixture("scroll")
-    s.open("chromium", window=True, top=10)
+    s.open("any", window=True, top=10)
     ask()
     s.select()
     ctx.break_here()
@@ -508,48 +533,86 @@ def window_edit(ctx):
     drag_out(ctx, lambda: shell_row(ctx, "Capture region*edit", "Capture scrolling region & edit"), edit=True)
 
 
+def by_agent(ctx, call):
+    """Every command of a scrolling capture through one of put.gd's own interfaces, with no pointer or key from this side."""
+    s = ctx.fixture("scroll")
+    s.open()
+
+    def ask(rect, driver):
+        s.id = call("prepare", {**({"rect": s.rect} if rect else {}), "driver": driver})["id"]
+
+    def reads(page):
+        for y in range(page, 3400, 120):   # the page scrolls itself, as an agent's own browser would
+            s.page("top", y=y)
+
+    outcomes = {}
+    ask(True, "putgd")
+    s.until(lambda v: v["state"] == "ready", 15, "a scrolling capture gets ready")
+    ctx.break_here()
+    call("start", {"id": s.id})
+    s.by_itself()
+    outcomes["auto-scroll"] = agent_ends(s, call, "putgd")
+    s.again()
+
+    ask(False, "user")
+    s.until(lambda v: v["state"] == "selecting", 15, "without a region the selector opens")
+    call("select", {"id": s.id, "rect": s.rect})
+    s.until(lambda v: v["state"] == "ready", 15, "a region given to the open selector is taken")
+    call("start", {"id": s.id})
+    s.until(lambda v: v["state"] == "capturing", 10, "the capture starts")
+    reads(120)
+    call("stop", {"id": s.id})
+    outcomes["a page that scrolls itself"] = agent_ends(s, call, "user")
+    s.again()
+
+    ask(True, "user")
+    s.until(lambda v: v["state"] == "ready", 15, "a scrolling capture gets ready")
+    call("start", {"id": s.id})
+    s.until(lambda v: v["state"] == "capturing", 10, "the capture starts")
+    call("autoScroll", {"id": s.id, "on": True})
+    s.moves_past(600)
+    call("pause", {"id": s.id})
+    s.until(lambda v: v.get("activity") in ("following", "paused", "waiting"), 10, "pause hands the page back")
+    still = s.state()["y"]
+    s.hand(["rest", 1.5])
+    s.expect(s.state()["y"] == still, "the page stands still while paused", f"it went from {still} to {s.state()['y']} px")
+    call("resume", {"id": s.id})
+    s.moves_past(still + 400)
+    call("cancel", {"id": s.id})
+    s.until(lambda v: v["state"] == "cancelled", 15, "cancel throws the capture away")
+    s.expect_all(outcomes)
+
+
+def agent_ends(s, call, driver):
+    s.until(lambda v: v["state"] not in ("capturing", "finishing"), 30, "the capture ends")
+    s.view = call("inspect", {"id": s.id})
+    s.expect_end(state="done", scrolledBy=driver)
+    return "; ".join(s.rows().problems)
+
+
 def accepted(ctx, name, reply):
     ctx.expect(reply.get("ok"), name + " is accepted" if reply.get("ok") else f"{name} is refused: {reply.get('error')}")
     return reply["result"]
 
 
-def by_agent(ctx, call, prepare, start, stop, inspect):
-    """Both drivers through one of put.gd's own interfaces, with no pointer or key from this side."""
-    s = ctx.fixture("scroll")
-    s.open()
-    outcomes = {}
-    for name, driver in HANDS.items():
-        s.id = call(prepare, {"rect": s.rect, "driver": driver})["id"]
-        s.until(lambda v: v["state"] == "ready", 15, "a scrolling capture gets ready")
-        call(start[0], {"id": s.id, **start[1]})
-        ctx.break_here()
-        if driver == "putgd":
-            s.by_itself()
-        else:
-            s.until(lambda v: v["state"] == "capturing", 10, "the capture starts")
-            for y in range(120, 3400, 120):   # the page scrolls itself, as an agent's browser would
-                s.page("top", y=y)
-            call(stop[0], {"id": s.id, **stop[1]})
-            s.until(lambda v: v["state"] not in ("capturing", "finishing"), 30, "stop ends the capture")
-        s.view = call(inspect, {"id": s.id})
-        s.expect_end(state="done", scrolledBy=driver)
-        outcomes[name] = "; ".join(s.rows().problems)
-        s.again()
-    s.expect_all(outcomes)
-
-
 @recipe("cli.scroll", needs=("scroll",), red=drop_rows, timeout=300)
 def from_the_command_line(ctx):
-    import json
-    by_agent(ctx, lambda method, params: accepted(ctx, method, json.loads(ctx.cli(method, json.dumps(params))["stdout"])),
-             "scroll.prepare", ("scroll.start", {}), ("scroll.stop", {}), "scroll.inspect")
+    def call(name, params):
+        return accepted(ctx, "scroll." + name, json.loads(ctx.cli("scroll." + name, json.dumps(params))["stdout"]))
+    by_agent(ctx, call)
 
 
 @recipe("mcp.scroll", needs=("scroll",), checks=("scroll.agent",), red=drop_rows, timeout=420)
 def from_an_agent(ctx):
+    names = {"prepare": "prepare_scroll_capture", "inspect": "get_scroll_capture"}
+
+    def call(name, params):
+        if name not in names:
+            params = {**params, "command": {"autoScroll": "auto_scroll"}.get(name, name)}
+        tool = names.get(name, "control_scroll_capture")
+        return accepted(ctx, params.get("command", tool), ctx.mcp(tool, params))
     ctx.fixture("scroll").helper()
-    by_agent(ctx, lambda tool, arguments: accepted(ctx, tool, ctx.mcp(tool, arguments)), "prepare_scroll_capture", ("control_scroll_capture", {"command": "start"}),
-             ("control_scroll_capture", {"command": "stop"}), "get_scroll_capture")
+    by_agent(ctx, call)
 
 
 PAGES = {"user guide": "https://app.put.gd/userguide", "encyclopedia article": "https://en.wikipedia.org/wiki/Screenshot",

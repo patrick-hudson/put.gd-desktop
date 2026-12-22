@@ -150,28 +150,27 @@ class Scroll:
                 'XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" "$@"', "sh", *argv]
 
     def _browser(self, app, url):
-        profile = self.ctx.profile.get("scroll_browsers", {}).get(app, {})
-        command = profile.get("command")
+        """Start APP, or with "any" the first browser there is, with an empty profile of its own."""
         folder = self.scope.json('''import json,os,shutil
 from pathlib import Path
-command=COMMAND
-if command is None:
- names={'firefox':['firefox'],'chromium':['chromium','chromium-browser','google-chrome','google-chrome-stable']}[APP]
- found=next((p for p in map(shutil.which,names) if p),None)
- command=[found] if found else []
+names={'chromium':['chromium','chromium-browser','google-chrome','google-chrome-stable'],'firefox':['firefox']}
+found=[(app,shutil.which(n)) for app in (names if ANY else [APP]) for n in names[app] if shutil.which(n)]
+app=found[0][0] if found else APP
+command=[found[0][1]] if found else []
 snap=bool(command) and (command[:2]==['snap','run'] or os.path.realpath(command[0])=='/usr/bin/snap' or
- (Path('/snap')/APP).is_dir() and APP in command[0])
-if snap:command=['snap','run',APP]
-root=Path.home()/'snap'/APP/'common' if snap else Path(ROOT)
-folder=root/('putgd-scroll-'+TOKEN+'-'+APP)
+ (Path('/snap')/app).is_dir() and app in command[0])
+if snap:command=['snap','run',app]
+root=Path.home()/'snap'/app/'common' if snap else Path(ROOT)
+folder=root/('putgd-scroll-'+TOKEN+'-'+app)
 if command:
  folder.mkdir(mode=0o700,parents=True)
- if APP=='firefox':(folder/'user.js').write_text(PREFS)
-print(json.dumps({'command':command,'folder':str(folder)}))
-'''.replace("COMMAND", repr(command)).replace("APP", repr(app)).replace("ROOT", repr(self.scope.root))
+ if app=='firefox':(folder/'user.js').write_text(PREFS)
+print(json.dumps({'app':app,'command':command,'folder':str(folder)}))
+'''.replace("ANY", repr(app == "any")).replace("APP", repr(app)).replace("ROOT", repr(self.scope.root))
             .replace("TOKEN", repr(self.scope.token[:8])).replace("PREFS", repr(FIREFOX)))
         if not folder["command"]:
-            raise RecipeBlocked(app + " is not installed on this desktop")
+            raise RecipeBlocked(app + " is not installed on this desktop" if app != "any" else "there is no browser on this desktop")
+        self.app = app = folder["app"]
         self.scope.defer("browser profile", priority=-900, function=lambda: self.scope.python('''import shutil,time
 from pathlib import Path
 p=Path(FOLDER)
@@ -182,7 +181,8 @@ for _ in range(20):
  time.sleep(.25)
 assert not p.exists()
 '''.replace("FOLDER", repr(folder["folder"])).replace("TOKEN", repr(self.scope.token[:8]))))
-        argv = ["--kiosk", "--new-instance", "--profile", folder["folder"], url] if app == "firefox" else [
+        kind = ["--width", "1900", "--height", "1000"] if self.spec.get("window") else ["--kiosk"]
+        argv = [*kind, "--new-instance", "--profile", folder["folder"], url] if app == "firefox" else [
             "--user-data-dir=" + folder["folder"], *CHROMIUM,
             *(["--start-maximized", "--app=" + url] if self.spec.get("window") else ["--kiosk", url])]
         return self.scope.launch(self._native(folder["command"] + argv), name=f"browser{self.shown}")
@@ -456,6 +456,10 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
     def bar_says(self):
         """The words on the capture's bar."""
         return " ".join(n["name"] for n in self.ctx.accessible({"owned": True, "role": "label", "showing": True}))
+
+    def says(self, words):
+        said = self.bar_says()
+        self.expect(words in said, f"the bar says {words}", "it says " + said)
 
     def buttons(self):
         """The bar and its buttons on the screen, as the capture itself placed them."""
