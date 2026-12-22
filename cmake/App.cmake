@@ -38,6 +38,8 @@ foreach(template IN ITEMS FileManagerScript=src/app/file-manager-script.sh FileM
     FileManagerLauncherAf0b119=src/app/file-manager-legacy/file-manager-launcher-af0b119.sh
     # The launcher before it pruned an empty Folio plugin folder on cleanup.
     FileManagerLauncherFd2207f=src/app/file-manager-legacy/file-manager-launcher-fd2207f.sh
+    # The launcher before its cleanup took the commands and put.gd's notes along (#2939).
+    FileManagerLauncher02f31f5=src/app/file-manager-legacy/file-manager-launcher-02f31f5.sh
     # The AppImage discovery block before Gear Lever's canonical put.gd.appimage rename support (#2337).
     LoginDiscoveryB15f47d=src/app/file-manager-legacy/login-discovery-b15f47d.sh)
   string(REPLACE "=" ";" template "${template}")

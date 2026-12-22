@@ -135,6 +135,42 @@ done
         self.assertFalse(self.script.exists())
 
 
+    @unittest.skipUnless(shutil.which("cc") and shutil.which("sort"), "needs a C compiler for the fixture image")
+    def test_an_update_under_a_new_name_keeps_the_commands_and_notes(self):
+        # #2939: the updated image beside the old name is found first, so nothing is cleaned up.
+        source = self.root / "fixture.c"
+        source.write_text(FIXTURE)
+        image = self.images / "putgd-26.1101.1-x86_64.AppImage"
+        subprocess.run(["cc", "-O1", "-o", str(image), str(source)], check=True)
+        data = bytearray(image.read_bytes())
+        data[8:11] = b"AI\x02"
+        image.write_bytes(bytes(data))
+        info = Path(str(image) + ".info")
+        info.write_text(NIGHTLY + "\n")
+        self.render(info=NIGHTLY)
+        self.image.unlink()
+        command = self.root / "putgd"
+        target = shell_quoted(str(self.image))
+        command.write_text("#!/bin/sh\n# X-putgd-Managed=true\ntarget=" + target + "\n")
+        digest = hashlib.sha256(command.read_bytes()).hexdigest()
+        commands = self.own.parent / "cli-path/appimage.owned"
+        commands.parent.mkdir()
+        commands.write_text(f"# X-putgd-Managed=true\nimage {self.image}\nshim putgd {digest} {command}\n")
+        stamp = self.own / "appimage.stamp"
+        stamp.write_text("26.1031.1\n")
+        (self.own / "appimage.owned").write_text(
+            "# X-putgd-Managed=true\n# X-putgd-IntegrationId=" + "b" * 64 + "\nfile " + str(stamp) + "\n")
+        self.write(self.bin / "sleep", "#!/bin/sh\n")
+        self.write(self.bin / "systemctl", "#!/bin/sh\nprintf 'not-found\\n'\n")
+        completed, _ = self.run_launcher("--cleanup-if-missing", env={"HOME": str(self.root)})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual([path.exists() for path in (command, commands, stamp)], [True] * 3)
+        # Without that image the same files go.
+        image.unlink()
+        completed, _ = self.run_launcher("--cleanup-if-missing", env={"HOME": str(self.root)})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual([path.exists() for path in (command, commands, stamp)], [False] * 3)
+
     def test_cleanup_if_missing_refuses_to_prune_folio_dir_through_symlink_ancestor(self):
         real_plugins = self.root / "real-plugins"
         real_putgd = real_plugins / "putgd"
