@@ -6,7 +6,8 @@ desktops, one worker per machine, with the AppImage of a published nightly. The 
 release, CI job or Tier 1 run waits for them.
 
 **Nothing starts a round by itself yet.** The timer units are in the repository and are not installed.
-Until then a round is started by hand from the workstation, which only sends commands.
+Until then a round is started by hand from the workstation, which only sends commands. Such a round logs in to
+d69 every 30 seconds to ask whether Tier 1 is running, so start none while d69 must be quiet.
 
 ## Start and read
 
@@ -47,7 +48,7 @@ python3 tools/lab/map_suite/round.py pause "why"     # a running round stops cle
 python3 tools/lab/map_suite/round.py unpause
 ```
 
-Ctrl+C on a round does the same once. Don't kill a worker: when it no longer hears from the round, it
+A stop takes about half a minute as a rule, and at most about 8 minutes. Ctrl+C on a round does the same once. Don't kill a worker: when it no longer hears from the round, it
 stops its check, clears up and frees the desktop by itself.
 
 ## Publish
