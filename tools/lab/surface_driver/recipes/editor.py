@@ -137,7 +137,6 @@ def _close_help(ctx):
     _view(ctx, ctx._editor, action='keyboardHelp')
 
 
-
 def _forget_crop(ctx):
     """Red run: the crop is undone behind the recipe's back."""
     _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [{'op': 'resetCrop'}]}))
@@ -189,7 +188,6 @@ def _resize(ctx, width, height):
             ctx.wait(sized,'editor correction reaches exact catalog dimensions')
 
 
-
 @contextmanager
 def _session(ctx, opener=None, recent_colours=None):
     image = ctx.fixture('image')
@@ -239,7 +237,6 @@ def _session(ctx, opener=None, recent_colours=None):
             ctx.note('editor cleanup unavailable: ' + type(error).__name__)
             if not failed:
                 raise RecipeFailed('editor cleanup did not complete') from error
-
 
 
 def _tool(ctx, op, name, key=None):
@@ -847,7 +844,6 @@ def double_click(ctx):
 _blocked_recipe('preparation_failure', ('editor.preparation-failed',), 'Needs deterministic output-limit failure fixture; normal small image cannot exercise this banner')
 
 
-
 @recipe('editor.colours', needs=IMAGE, red=_forget_marks)
 def palette(ctx):
     with _session(ctx, recent_colours=['#123456', '#654321']) as op:
@@ -1020,7 +1016,6 @@ def mcp_editor(ctx):
         _result(_mcp(ctx,'cancel_editor',{'id':op}))
         operation=_result(ctx.call('operation.inspect',{'id':op}))
         ctx.expect(operation['state']=='cancelled' and not operation['items'],'MCP cancel stores nothing')
-
 
 
 @recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), red=_forget_marks)
