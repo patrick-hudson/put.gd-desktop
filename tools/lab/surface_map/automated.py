@@ -243,6 +243,11 @@ def how(entry, names, ran, red):
     return entry.get('state', 'recipe'), entry.get('why')
 
 
+def seen_to_fail(rows):
+    """The checks and interactions that a run with the thing broken on purpose has shown to fail."""
+    return {name for r in rows if r.get('red') for name in [r.get('key'), *r.get('interactions', [])] if name}
+
+
 def keep_real(out, key, row):
     """Put a newer `row` in `out`, but only note a try that couldn't run beside a real result."""
     if row['result'] == 'couldnt-run' and key in out and out[key]['result'] != 'couldnt-run':

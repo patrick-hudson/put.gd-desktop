@@ -441,7 +441,7 @@
   {"id": "region.outcome-line", "surface": "region", "kind": "state", "label": "Outcome line: Opens the image editor / Uploads right away to X / Saves locally", "source": "src/app/OperationService.cpp"},
   {"id": "region.live-mode", "surface": "region", "kind": "state", "label": "Live desktop mode (no scrim, desktop keeps updating)", "source": "src/ui/RegionOverlay.cpp"},
   {"id": "region.screenshot-first", "surface": "region", "kind": "state", "label": "Screenshot-first mode (frozen frames, #629)", "source": "src/ui/RegionOverlay.cpp"},
-  {"id": "region.multi-display", "surface": "region", "kind": "state", "label": "Covers every display; selection clamps to one", "source": "src/ui/RegionSelection.h"},
+  {"id": "region.multi-display", "surface": "region", "kind": "state", "label": "Covers every display; a drag can cross from one to another", "source": "src/ui/RegionSelection.h"},
   {"id": "region.backends", "surface": "region", "kind": "state", "label": "Backend per desktop: Qt overlay (X11), xcb native (Cinnamon), KDE layer-shell, GNOME Shell extension", "source": "src/platform/x11/X11SourceAdapter.cpp"},
   {"id": "region.to-upload", "surface": "region", "kind": "edge", "label": "Release → upload straight away (link on clipboard, notification)", "source": "src/app/OperationService.cpp"},
   {"id": "region.to-editor", "surface": "region", "kind": "edge", "label": "Release → editor (Capture region & edit)", "to": "editor", "source": "src/app/OperationService.cpp"},

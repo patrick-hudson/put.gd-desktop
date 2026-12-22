@@ -434,6 +434,16 @@ return {total: document.querySelector('h1 span').textContent,
   table: Object.fromEntries([...document.querySelectorAll('.feature')].map(f => [f.querySelector('strong').textContent, [...f.querySelectorAll('.cell')].map(c => c.textContent)]))}"""
 
 
+def test_a_pass_that_was_never_seen_to_fail_says_so(site, chrome):
+    chrome.open((site[0] / 'index.html').as_uri() + '#automation')
+    shown = chrome.run("""await loadCatalog();
+      return Object.fromEntries(report.runs.map(r => (check(automatic.find(a => a.id === r.id)), [r.key, sheet.textContent.includes('nobody has yet shown')])))""")
+    assert shown['x.y'] is False and shown['update.feeds-agree'] is True  # only x.y has a run with the feature broken
+    assert shown[STICKY] is False  # it failed, so there is no pass to doubt
+    said = chrome.run("return document.querySelector('.why').textContent")
+    assert ' %d of them passed, but nobody has yet shown' % sum(shown.values()) in said
+
+
 def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything_by_keyboard(site, chrome):
     folder, record, data = site
     address = (folder / 'index.html').as_uri()
