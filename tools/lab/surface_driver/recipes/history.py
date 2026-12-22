@@ -835,7 +835,7 @@ def _help_opens_again(ctx):
     time.sleep(1)
 
 
-@recipe('shell.app-menu-capture-help', needs=('history-row',), red=_help_opens_again)
+@recipe('shell.app-menu-capture-help', 'confirm.setting-help', needs=('history-row',), red=_help_opens_again)
 def capture_help(ctx):
     _row(ctx)
     _frame(ctx, 'before')
@@ -1718,11 +1718,7 @@ def edit_again(ctx):
 # remain functional=blocked until the named setup/oracle exists. Each reason is
 # independently included in the per-ID acceptance table generated from REGISTRY.
 BLOCKED = {
-    'history.filters': 'Needs full date/MIME/destination/state fixture matrix and deterministic result oracles for every + Filter choice; clear-filters recipe exercises one upload filter only.',
-    'history.row-primary': 'Needs historyRowPrimary controls captures for selected/hovered Retry upload/local save/deletion and Copy result variants; fixture variants do not yet cover all states.',
-    'history.row-menu': 'Fresh upload/local-save/cancel rows now exist, but queued/failed deletion variants still need deterministic failed/queued deletion fixtures; link opening stays with links.',
     'history.retry-deletion': 'Needs tray_progress-style moto failed-delete fixture with stable deletion ID plus queued Cancel deletion variant.',
-    'history.empty-states': 'Private empty history is available, but the composite empty/load-error/retry surface still needs deterministic production load-failure setup.',
     'shell.button-layout': 'Needs isolated left/right GNOME button-layout fixture and current-build control rectangles; never mutate a shared desktop setting.',
     'shell.drop-image': 'Context has pointer drag but no file-manager drag source fixture; shelling a synthetic drop event is not real input.',
     'shell.narrow-labels': 'Needs a command-band row projection at several widths; ui.viewState has no oracle for which row a button is on.',
