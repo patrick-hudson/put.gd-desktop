@@ -161,12 +161,13 @@ QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>
   const auto& tld=plain.at(i+1);
   const bool single=tld==tld.toLower()||tld==tld.toUpper();
   // #3002: a word of two letters, or a name that is a word, is no ending when the sentence goes on after it ("mei@laptop to
-  // restart it"), unless it stands clearly closer than the next word ("luca@posta it    said").
-  static const QSet<QString> shorts{"al","am","an","as","at","be","by","da","de","di","do","du","el","en","er","es","et","go","he","if","il","im","in","is","it","la","le","me","my","na","ne","no","ob","of","on","or","se","si","so","su","te","to","un","up","us","va","we","wo","zu"};
+  // restart it"), unless it stands clearly closer than the next word ("luca@posta it  said"). "de" is left out: most
+  // addresses that end in a country end in it.
+  static const QSet<QString> shorts{"al","am","an","as","at","be","by","da","di","do","du","el","en","er","es","et","go","he","if","il","im","in","is","it","la","le","me","my","na","ne","no","ob","of","on","or","se","si","so","su","te","to","un","up","us","va","we","wo","zu"};
   const auto inSentence=[&]{
    if(i+2>=plain.size()||candidates.at(i+2).line!=candidates.at(i+1).line||plain.at(i+2).isEmpty()||!(plain.at(i+2).front().isLetterOrNumber()||plain.at(i+2).front()=='@'))return false;
    const auto& after=candidates.at(i+2).rect;const int before=next.left()-(word.right()+1),behind=after.left()-(next.right()+1);
-   return (behind-before)*10<=qMin(next.height(),after.height())*3;};
+   return (behind-before)*10<=qMax(word.height(),next.height())*3;};
   if(at>0&&at+1<out.at(i).size()&&!out.at(i).mid(at).contains('.')&&beside&&wide&&candidates.at(i+1).line==candidates.at(i).line&&letters.match(tld).hasMatch()&&((single&&(tld.size()==2||words.contains(tld.toLower())))||common.contains(tld.toLower()))&&!((shorts.contains(tld.toLower())||words.contains(tld.toLower()))&&inSentence()))out[i]+='.';
  }
  QList<qsizetype> whole;
