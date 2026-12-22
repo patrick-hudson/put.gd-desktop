@@ -131,8 +131,8 @@ design was agreed by a council in the
 
 ### Size and layout
 
-- **Opens at 1440×900**, bounded by the work area. The 1366×768 rule that every
-  other put.gd window follows is lifted for this window only.
+- **Opens at 1440×900**, or smaller to fit the screen, by the same rule as the other
+  put.gd windows ([responsive layout](../visual-language.md#responsive-layout)).
 - **Five full-width bands** fill the window (retiring the permanent 280 px right
   sidebar, #2518):
   1. **Unified header & tools** (`Ui::WindowHeader(Density::Compact)` on CSD
