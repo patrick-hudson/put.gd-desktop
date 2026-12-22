@@ -175,6 +175,16 @@ private slots:
   // The desktop put it on the smaller screen after all.
   Ui::setScreenRoomOverride(room);emit large.windowHandle()->screenChanged(large.screen());QCOMPARE(large.size(),room);
  }
+ // #3042: opened on a laptop, moved to a large monitor and closed there, it fits the laptop once that monitor is gone.
+ void aWindowFromAnUnpluggedMonitorFitsTheFirstScreenAgain(){
+  QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(settings.save(Settings::developmentTemplate(),{}));CredentialStore secrets;UiSessionFixture fixture(settings,secrets);
+  const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});const QSize laptop(1256,632);
+  Ui::setScreenRoomOverride(laptop);MainWindow window(fixture.session);window.show();QCOMPARE(window.size(),laptop);
+  // Past the second in which a change of screen is still the desktop placing the window.
+  settle(1050);const auto moved=[&](QSize room){Ui::setScreenRoomOverride(room);emit window.windowHandle()->screenChanged(window.screen());};
+  moved({1896,1032});QCOMPARE(window.size(),laptop);window.resize(1700,1000);window.hide();
+  moved(laptop);window.show();QCOMPARE(window.size(),laptop);
+ }
  // Council 2026-12-02 (amendment 2): Make an album carries the unfinished album's item count, "•" for typed text
  // only, and nothing for an empty draft. A wrong count hides an album someone left unshared, or invents one.
  void albumBadgeCountsTheUnfinishedAlbum(){

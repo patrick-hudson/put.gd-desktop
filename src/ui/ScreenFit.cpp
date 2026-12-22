@@ -54,6 +54,8 @@ private:
         // A move to a larger screen never makes the window grow under the pointer.
         cutMinimum_ = minimum_.boundedTo(resize ? room : room.boundedTo(now));
         window_->setMinimumSize(cutMinimum_);
+        // Moved to another screen: it is fitted again wherever it is shown next, also back on the first one.
+        if (!resize && area != fitted_) fitted_ = {};
         // Shown again on the same screen (after a capture, say), it stays as the person left it.
         if (!resize || area == fitted_ || window_->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen)) return;
         fitted_ = area;
