@@ -866,7 +866,12 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   Auto-scroll keeps such a match only for a forward move with at least half a
   frame of overlap and perfect cell and band scores. The leftmost and rightmost
   moving tiles must be at least three quarters of the voting area apart. The same
-  wheel, competing match and repeat checks apply as for a weak winner above.
+  wheel, competing match and repeat checks apply as for a weak winner above, with
+  one difference: the step may also be shorter than the wheel asked for. A busy
+  desktop draws the page late. An 80 px step at a time when the wheel had asked for
+  166 px was taken for standing still, and the image lost two rows
+  ([#3036](https://github.com/putgd/put.gd-desktop/issues/3036)). Weak matches and
+  ties still refuse a step that comes late.
   Cell means and sampled colours must also match in the side margins.
   A fixed detail there can rule out the jump, but the margins cannot break
   a tie. A narrow pane between blank or repeating margins fails the width
