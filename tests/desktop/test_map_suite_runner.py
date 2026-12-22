@@ -9,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import types
@@ -66,7 +67,7 @@ class Waiting(unittest.TestCase):
 
     def test_a_recipe_waits_out_the_load_but_no_other_limit(self):
         job, clock = contextlib.nullcontext('job'), [0.0]
-        run, lock = types.SimpleNamespace(folder='x'), types.SimpleNamespace(lost=None)
+        run, lock = types.SimpleNamespace(folder='x', told=threading.Event()), types.SimpleNamespace(lost=None)
         def start(*outcomes):
             with mock.patch.object(suite.guard, 'job', side_effect=list(outcomes)), \
                     mock.patch.object(suite.time, 'monotonic', side_effect=lambda: clock[0]), \
@@ -78,6 +79,9 @@ class Waiting(unittest.TestCase):
         for refusals in ([CouldntRun('too little disk: 31 GiB free')], [busy] * 200):
             with self.assertRaises(CouldntRun):
                 start(*refusals)
+        run.told.set()      # nor does it wait once it was stopped
+        with self.assertRaises(CouldntRun):
+            start(busy, job)
 
 
 class Verdict(unittest.TestCase):
@@ -271,6 +275,44 @@ class Batch(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.execute({'a.one': good, 'a.two': KeyboardInterrupt()})
         self.assertEqual(self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))[1], ['a.two', 'a.three', 'a.four'])
+
+    def test_a_stop_wins_over_a_clean_up_that_fails(self):
+        """SIGTERM arrives in the second recipe, and the clean-up on the way out raises its own error."""
+        script = '''if True:
+            import contextlib, os, signal, subprocess, sys
+            from pathlib import Path
+            from unittest import mock
+            from tools.lab.map_suite import suite
+
+            class Desktop:
+                lost = None
+                def passed(self): pass
+                @contextlib.contextmanager
+                def job(self, recipe): yield mock.Mock(run=lambda *_, **__: self.started(recipe['name']))
+                @contextlib.contextmanager
+                def session(self, run):
+                    try: yield [], {}
+                    finally: raise subprocess.TimeoutExpired('wl-copy', 10)
+                def started(self, name):
+                    print('started', name, flush=True)
+                    if name == 'a.two': os.kill(os.getpid(), getattr(signal, sys.argv[2]))
+
+            with mock.patch.multiple(suite, published=lambda *_: (None, sys.argv[3]), parked=lambda *_: None, BASE=Path(sys.argv[1]),
+                                     this_desktop=lambda *_: contextlib.nullcontext(Desktop()), recipe_version=lambda name: name), \\
+                    mock.patch.object(suite.guard, 'machine'):
+                sys.exit(suite.main(['run', '--resume', sys.argv[1], '--in-a-row', '9']))
+        '''
+        suite.nightly.save(self.run_.folder / 'run.json', dict(self.run_.plan, catalog='x'))
+        for number in ('SIGTERM', 'SIGINT'):
+            (self.run_.folder / 'results.json').unlink(missing_ok=True)
+            done = subprocess.run([sys.executable, '-c', script, str(self.run_.folder), number, COMMIT], cwd=ROOT, capture_output=True,
+                                  text=True, timeout=60)
+            self.assertEqual([line for line in done.stdout.splitlines() if line.startswith('started')], ['started a.one', 'started a.two'],
+                             done.stdout + done.stderr)
+            self.assertIn('stopped; carry on with --resume', done.stdout)
+            self.assertEqual(done.returncode, 75)
+            # The first one keeps its result; the one that was stopped has none, so it runs again.
+            self.assertEqual([r['recipe'] for r in suite.Run(self.run_.folder).results], ['a.one'])
 
     def test_a_pass_that_needs_its_failure_is_broken_on_purpose_right_after_it(self):
         plan = self.run_.plan

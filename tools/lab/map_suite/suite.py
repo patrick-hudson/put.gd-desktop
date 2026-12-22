@@ -613,6 +613,7 @@ class Run:
         self.plan = read(self.folder / 'run.json')
         kept = self.folder / 'results.json'
         self.results = read(kept)['results'] if kept.exists() else []
+        self.told = threading.Event()   # to stop
 
     @classmethod
     def create(cls, plan):
@@ -682,7 +683,7 @@ def enter_job(stack, run, recipe, lock, **needs):
             return stack.enter_context(guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS,
                                                  output=run.folder, **{**NEEDS, **needs}))
         except CouldntRun as error:
-            if not str(error).startswith(('the load is', 'too little memory')) or lock.lost or time.monotonic() >= until:
+            if not str(error).startswith(('the load is', 'too little memory')) or lock.lost or run.told.is_set() or time.monotonic() >= until:
                 raise
         time.sleep(15)
 
@@ -806,6 +807,8 @@ def execute(run, wait=0, most=None, minutes=None, in_a_row=2):
                             place.passed()
             except CouldntRun as error:
                 problem = str(error)
+            if run.told.is_set():   # a clean-up that failed on the way out has put its own error in place of the stop
+                raise KeyboardInterrupt
             if result is None:
                 print('stopped with %d recipes left: %s' % (len(left) - number + 1, problem), flush=True)
                 return 75
@@ -909,14 +912,20 @@ def main(argv=None):
             print(recipe.name, *filter(None, [parked(recipe.name, args.desktop, 'guest' if args.guest else 'physical')]), sep=': ')
         return 0
 
-    def terminated(*_):
-        signal.signal(signal.SIGTERM, lambda *_: None)   # systemd sends it twice; the desktop lock is still to be given back
+    told = threading.Event()
+
+    def stopped(number, _):
+        told.set()
+        if number == signal.SIGTERM:
+            signal.signal(number, lambda *_: None)   # systemd sends it twice; the desktop lock is still to be given back
         raise KeyboardInterrupt   # unlike CouldntRun it is no result: the recipe runs again on --resume
-    signal.signal(signal.SIGTERM, terminated)
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, stopped)
     guard.machine()
     BASE.mkdir(parents=True, exist_ok=True)
     try:
         run = Run(args.resume) if args.resume else Run.create(plan_run(args))
+        run.told = told
         print(run.folder, flush=True)
         return execute(run, args.wait_lock, args.most, args.minutes, args.in_a_row)
     except KeyboardInterrupt:
