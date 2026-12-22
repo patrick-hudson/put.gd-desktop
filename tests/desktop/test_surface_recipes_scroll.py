@@ -42,7 +42,10 @@ class SavedPicture(unittest.TestCase):
         picture = page(ROWS)
         picture.paste((0, 0, 0), (900, 900, 912, 916))
         self.assertIn("something else is painted at 900,900", str(score(picture, PAGE, height=4080)))
-        self.assertIn("the text is gone", str(score(paint(PAGE, ROWS), PAGE, height=4080)))
+        self.assertIn("the text is gone from rows 0-99", str(score(paint(PAGE, ROWS), PAGE, height=4080)))
+        covered = page(ROWS)
+        covered.paste((0, 0, 0), (0, 40, 208, 4040))
+        self.assertIn("the text is gone from rows 0-99", str(score(covered, PAGE, height=4080)))
 
 
 if __name__ == "__main__":

@@ -16,6 +16,8 @@ from .redact import Sensitive, SECRET_FIELD, URL, patterns, rect
 
 # Seconds; a cleanup call's own budget may not grow past this.
 CLEANUP_TIMEOUT_CAP = 600
+# Every desktop's own limit is 400 ms. Two clicks further apart are two clicks, whatever the app does with them.
+DOUBLE_CLICK_SECONDS = .4
 RECORDING_CLEANUP_METHODS = frozenset(('recording.capabilities', 'recording.cancel'))
 
 
@@ -627,6 +629,17 @@ class DriverContext(Context):
             raise RecipeBlocked('input point outside selected head')
         if not guarded:
             self._guard(point=self._global_point(x,y,head))
+        if self._click_count > 1 and self.target.physical:
+            with self.target.one_gesture():
+                began = time.monotonic()
+                self._clicks(x,y,w,h,button,head)
+                took = time.monotonic()-began
+            if took > DOUBLE_CLICK_SECONDS:
+                raise RecipeBlocked('the lab clicked too slowly for a double-click')
+        else:
+            self._clicks(x,y,w,h,button,head)
+
+    def _clicks(self,x,y,w,h,button,head):
         for index in range(self._click_count):
             with armed(self.review):
                 try:
@@ -1213,6 +1226,47 @@ asyncio.run(main())
             self.target.pointer(x, y, w, h, head=head)
         else:
             self._pointer_click(x, y, button, head, guarded=True)
+
+    def drag_drawn(self, start, end, head, still_drawn, steps=12, *, after_key=None):
+        """One real left drag over content known only by its pixels, such as a region selector.
+
+        START and END are pixels of HEAD. END may lie past its edge, on a neighbouring monitor.
+        AFTER_KEY is a chord pressed with the pointer already at START, about 0.1 s before the button.
+        """
+        if self._input_poisoned or self._press_open:
+            raise RecipeBlocked('input release was not confirmed; further input is withheld for this run')
+        failure = self.shell_failure(full=False)
+        if failure:
+            raise RecipeBlocked(failure, issue=814)
+        w, h = self._dimensions(head)
+        if not 0 <= start[0] < w or not 0 <= start[1] < h:
+            raise RecipeBlocked('drag starts outside selected head')
+        if not still_drawn(self.target.capture_image(head)):
+            raise RecipeBlocked('the drawn target moved or was covered before the drag')
+        last = [start]
+        with armed(self.review):
+            try:
+                self.target.pointer(*start, w, h, head=head)
+                time.sleep(.1)
+                if after_key:
+                    with input_release(self.review, label='a key chord'):
+                        self.target.key(qcodes(after_key))
+                    time.sleep(.1)
+                self._press(*start, w, h, 'left', head)
+                self._drawn_motion(start, end, w, h, head, steps, last)
+            finally:
+                if self._press_open or not self.target.physical:
+                    self._release_pointer(last[0], w, h, 'left', head)
+
+    def _drawn_motion(self, start, end, w, h, head, steps, last):
+        # A frame of its own, for the reason _drag_motion gives.
+        time.sleep(.1)
+        for step in range(1, steps + 1):
+            self._check_time()
+            last[0] = tuple(round(a + (b - a) * step / steps) for a, b in zip(start, end))
+            self.target.pointer(*last[0], w, h, head=head)
+            time.sleep(.03)
+        time.sleep(.1)
 
     def key_drawn(self, chord, head, still_drawn):
         """A key chord for a popup known only by its pixels (a tray menu holding the keyboard grab).

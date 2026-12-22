@@ -1,0 +1,180 @@
+"""Two monitors, each showing its own numbered picture that the host can compute exactly."""
+import json
+from pathlib import Path
+
+from tools.lab import lab, multi_output_fixture as pattern
+
+from ..api import RecipeBlocked
+from ..catalog import image_modules
+from .base import Fixture
+
+SOURCE = Path(pattern.__file__)
+
+
+def second_monitor(scope):
+    """two_monitors() with the picture on monitor 2 alone: monitor 1 keeps its panel and windows."""
+    return two_monitors(scope, (1,))
+
+
+def every_monitor(scope):
+    """two_monitors() on however many monitors a guest or a Hyprland desktop has, each with its own picture."""
+    return two_monitors(scope, None)
+
+
+def two_monitors(scope, covered=(0, 1)):
+    """monitors, settle(), set(**scene), drawn(image, head), solid(image, head, size), pill(image, head), expected(rect, **scene),
+    move(head, x, y), point_at_square(head), place(spec).
+
+    place() needs a guest, whose monitors belong to the VM.
+    """
+    ctx = scope.ctx
+    target = ctx.target
+    heads = target.info.get('heads', [])
+    if covered is not None and (target.physical or len(heads) != 2):
+        raise RecipeBlocked('needs a guest started with two monitors (lab.py launch --heads 2 --layout ...)')
+    hyprland = 'hyprland' in ctx.environment['desktop']
+    if target.physical and not hyprland:
+        raise RecipeBlocked('only a Hyprland desktop tells its monitors here')
+    wall = Fixture(scene={**pattern.SCENE}, hover=())
+    screens = ctx.profile.get('screens')
+
+    def read_layout():
+        if hyprland:
+            found = lab.parse_hyprctl(json.loads(ctx.shell('hyprctl -i 0 -j monitors all')['stdout']))
+        else:
+            found = lab.guest_outputs(target.run, lab.layout_backend(lab.load_profile(target.info['profile'])))
+        outputs = [o for o in found['outputs'] if o.get('enabled')]
+        if (covered is not None and len(outputs) != 2) or not outputs or any(o.get('scale', 1) != 1 for o in outputs):
+            raise RecipeBlocked('needs ' + ('exactly two' if covered is not None else 'its') + ' enabled monitors at scale 1')
+        wall['monitors'] = [{k: o[k] for k in ('x', 'y', 'width', 'height')} for o in outputs]
+        ctx.profile['screens'] = [dict(m, head=head, scale=1) for head, m in enumerate(wall.monitors)]
+        # Input is scaled to the whole desktop, whose size this layout sets.
+        target._outputs = None
+
+    def place(spec):
+        result = lab.layout(target.run, spec)
+        if not result['ok']:
+            raise RecipeBlocked('the guest did not take the monitor layout ' + spec)
+        read_layout()
+
+    if target.info.get('head_layout'):
+        original = lab.format_layout(lab.parse_layout(target.info['head_layout']))
+        scope.defer('monitor layout', lambda: place(original) if wall.get('moved') else None, priority=-100)
+    scope.defer('screens', lambda: ctx.profile.__setitem__('screens', screens) if screens else ctx.profile.pop('screens', None),
+                priority=-200)
+    read_layout()
+    only = [] if covered is None or len(covered) == 2 else ['--monitor', str(covered[0] + 1)]
+    covered = tuple(range(len(wall.monitors))) if covered is None else covered
+    # An idle guest may have put its displays to sleep; a key press wakes them.
+    target.key(['shift'])
+
+    scope.initialize()
+    script, output = scope.root + '/pattern.py', scope.root + '/pattern'
+    scope.write(script, SOURCE.read_bytes())
+    scope.launch(['python3', script, '--output', output, '--named', *only],
+                 name='pattern',
+                 environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
+
+    def read(name):
+        reply = ctx.shell('cat ' + output + '/' + name)
+        return json.loads(reply['stdout']) if reply['returncode'] == 0 else None
+    ready = ctx.wait(lambda: read('ready.json'), 'the monitors show their picture', timeout=20, interval=.5)
+    shown = [{k: m[k] for k in ('x', 'y', 'width', 'height')} for m in ready['monitors']]
+    if shown != [wall.monitors[head] for head in covered]:
+        raise RecipeBlocked('the picture covers ' + json.dumps(shown) + ', the monitors are ' + json.dumps(wall.monitors))
+
+    def picture(head):
+        m = wall.monitors[head]
+        return pattern.expected_picture(wall.monitors, [m[k] for k in ('x', 'y', 'width', 'height')], wall.hover, wall['scene'])
+
+    def difference(image, head):
+        """Box and share of IMAGE that is not what this monitor should be showing now."""
+        _, ImageChops, _ = image_modules()
+        expected = picture(head).convert('RGB')
+        if image.size != expected.size:
+            return (0, 0, *image.size), 1.0
+        changed = ImageChops.difference(image.convert('RGB'), expected).convert('L').point(lambda v: 255 if v > 8 else 0)
+        return changed.getbbox(), changed.histogram()[255] / (image.width * image.height)
+
+    def solid(image, head, size, level=8, expected=None):
+        """Box of what covers this monitor's picture and is at least SIZE (odd) pixels wide and high, or None.
+
+        Smaller changes are the pointer, an outline, or a video codec's softened edges.
+        """
+        from PIL import ImageFilter
+        _, ImageChops, _ = image_modules()
+        changed = ImageChops.difference(image.convert('RGB'), (expected or picture(head)).convert('RGB')).convert('L').point(
+            lambda v: 255 if v > level else 0)
+        return changed.filter(ImageFilter.MinFilter(size)).filter(ImageFilter.MaxFilter(size)).getbbox()
+
+    def drawn(image, head=0):
+        # The display also shows the pointer, and may show a small notice; neither hides the picture.
+        return difference(image, head)[1] < .02
+
+    def pill(image, head):
+        """Box of what is drawn over the top centre of this monitor, where put.gd shows its pill, or None."""
+        _, ImageChops, _ = image_modules()
+        x = image.width // 4
+        strip = (x, 0, image.width - x, 96)
+        shown, expected = image.convert('RGB').crop(strip), picture(head).convert('RGB').crop(strip)
+        box = ImageChops.difference(shown, expected).convert('L').point(lambda v: 255 if v > 8 else 0).getbbox()
+        return box and (box[0] + x, box[1], box[2] + x, box[3])
+
+    def scene(settled=True, **changes):
+        """Change the pictures, both monitors at once. SETTLED=False returns once the change is asked for."""
+        wall['scene'] = {**wall['scene'], **changes}
+        scope.python('from pathlib import Path\nimport os\np=Path(%r)\nt=p.with_suffix(".new")\nt.write_text(%r)\nos.replace(t,p)\n'
+                     % (output + '/scene.json', json.dumps(wall['scene'])))
+        if not settled:
+            return
+        ctx.wait(lambda: read('scene-drawn.json') == wall['scene'], 'the monitors changed their picture', interval=.2)
+        settle()
+
+    def settle():
+        ctx.wait(lambda: all(drawn(target.capture_image(head), head) for head in covered),
+                 'each covered monitor shows its own picture and nothing else', timeout=15, interval=.4)
+
+    def move(head, x, y):
+        """Real pointer movement to a point on one monitor; HOVER follows it."""
+        m = wall.monitors[head]
+        target.pointer(x, y, m['width'], m['height'], head=head)
+        wall['pointer'] = (m['x'] + x, m['y'] + y)
+        hx, hy, hw, hh = pattern.HOVER
+        wall['hover'] = (head,) if hx <= x < hx + hw and hy <= y < hy + hh else ()
+
+    def drawn_pointer(rect):
+        """Where in a picture of RECT this guest's own compositor may have drawn the pointer, or None.
+
+        Hyprland draws the pointer into the screen where there is no hardware one, as in a VM, and then
+        gives it to every capture tool (grim too). Only there, only this box may differ from the screen.
+        """
+        if not hyprland or not wall.get('pointer'):
+            return None
+        x, y = wall['pointer'][0] - rect[0], wall['pointer'][1] - rect[1]
+        return (x - 3, y - 3, x + 17, y + 26)
+
+    def point_at_square(head):
+        """Point at the square that lights up while it is pointed at, and see it light up."""
+        hx, hy, hw, hh = pattern.HOVER
+        x, y = hx + hw // 2, hy + hh // 2
+        # From outside, so the app sees the pointer come in.
+        move(head, x + 2 * hw, y)
+        move(head, x, y)
+        move(head, x + 3, y)   # the first one may only tell the app that the pointer came in
+        def lit():
+            box = difference(target.capture_image(head), head)[0]
+            return box is None or not (box[0] < hx + hw and box[1] < hy + hh and box[2] > hx and box[3] > hy) or (
+                hyprland and box[2] - box[0] < 24 and box[3] - box[1] < 30)
+        ctx.wait(lit, 'the square under the pointer lights up', timeout=8, interval=.4)
+
+    def moved(spec):
+        wall['moved'] = True
+        place(spec)
+
+    def expected(rect, **changes):
+        """The picture of RECT, a rectangle of the whole desktop, with this scene instead of the usual one."""
+        return pattern.expected_picture(wall.monitors, rect, wall.hover, {**pattern.SCENE, **changes})
+
+    wall.update(settle=settle, set=scene, drawn=drawn, solid=solid, pill=pill, difference=difference, expected=expected, move=move, point_at_square=point_at_square, drawn_pointer=drawn_pointer, place=moved)
+    settle()
+    return wall

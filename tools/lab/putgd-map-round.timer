@@ -1,0 +1,10 @@
+[Unit]
+Description=Look every half hour whether a round of the map's checks is due
+
+[Timer]
+OnCalendar=*-*-* *:05/30:00 UTC
+Persistent=false
+Unit=putgd-map-round.service
+
+[Install]
+WantedBy=timers.target

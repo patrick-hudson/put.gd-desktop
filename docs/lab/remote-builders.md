@@ -1537,6 +1537,30 @@ lab desktop needs the same treatment.
 - To stop a run, use `systemctl --user stop putgd-stress-weekly.service`. It
   stops only that service's processes.
 
+## Rounds of the map's checks
+
+[Rounds](../testing/map-rounds.md) of the checks behind map.put.gd use the six physical desktops through
+their desktop locks. The units `tools/lab/putgd-map-round.service` and `.timer` are written for d69 and are
+**not installed**. Install them only when the coordinator says so. The service runs from a clone of its own,
+`~/work/map-suite/schedule/hub`, and brings it up to `nightly` before each round, so Tier 1's checkout is
+never touched. Make that clone once, before the first start. Once the units are installed, on d69:
+
+| | |
+| --- | --- |
+| Switch it off | `systemctl --user disable --now putgd-map-round.timer putgd-map-round.service` |
+| Its log | `journalctl --user -u putgd-map-round.service` |
+| Pause without removing it | `python3 ~/work/map-suite/schedule/hub/tools/lab/map_suite/round.py pause "why"`, then `unpause` |
+| Summaries | `~/work/map-suite/schedule/state/summaries/` |
+| A check's pictures and log, on the machine that ran it | `~/work/map-suite/schedule/runs/RUN/recipes/` |
+
+The key and the host pins that d69 uses for the other builders are settings, `MAP_ROUND_SSH_KEY` and
+`MAP_ROUND_KNOWN_HOSTS`, in a drop-in of the unit on d69. They are used in place and never copied. A machine
+whose host key doesn't match its pin is skipped and reported.
+
+Switching it off stops a running round cleanly; allow it ten minutes to free every desktop. Everything a
+round writes on a builder is under `~/work/map-suite/schedule`, apart from the private session folders that
+`suite.py` removes after each check.
+
 ## Proton sessions on the builders
 
 Each of the six builders holds its own put.gd Proton Drive session for the test account

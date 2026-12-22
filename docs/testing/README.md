@@ -17,6 +17,7 @@ What must be tested, how, and what has been recorded.
 - [Implementation evidence](verification.md): observed acceptance and blocked gates.
 - [Removed tests](removed-tests.md): what the November 2026 cuts removed, what no longer gets caught and how to bring a test back.
 - [Acceptance matrix](acceptance-matrix.md): required coverage and execution placement.
+- [Rounds of the map's checks](map-rounds.md): starting, pausing, reading and publishing a round of the checks behind map.put.gd.
 - [Evidence retention](evidence-retention.md): what to keep, where records go and how to publish them.
 - [Nightly raw evidence](nightly-raw.md) explains which files qualify and how to restore them.
 - [Action fuzzing](action-fuzzing.md): seeded random session-method sequences and crash-recovery runs against a sanitizer resident.

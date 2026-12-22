@@ -210,13 +210,15 @@ def score(image, layout, *, height, start=0, slack=0, pixels=True, ignore=None):
     difference.paste(0, (0, 0, round(layout.code_x), image.height))
     if box := difference.getbbox():
         result.problems.append(f"something else is painted at {box[0]},{box[1]} to {box[2]},{box[3]} px")
-    grey, blank = image.convert("L"), []
+    blank = []
     for row in range(result.first, result.last + 1):
         y = header + row * layout.row - start
         if y < header or y + layout.row > image.height - footer:   # cut off at the end of the picture
             continue
-        label = grey.crop((round(layout.row * .4), round(y), round(layout.code_x), round(y + layout.row)))
-        if label.getextrema()[0] > 130:
+        label = image.crop((round(layout.row * .4), round(y) + 2, round(layout.code_x) - 2, round(y + layout.row) - 2)).convert("RGB")
+        far = ImageChops.difference(label, Image.new("RGB", label.size, BACKGROUND[row % 2])).convert("L").histogram()
+        # Dark letters on the row's own light colour: neither an empty label nor something laid over it.
+        if sum(far[:9]) < label.width * label.height * .4 or sum(label.convert("L").histogram()[:130]) < 40:
             blank.append(row)
     if blank:
         result.problems.append("the text is gone from " + _span(blank))

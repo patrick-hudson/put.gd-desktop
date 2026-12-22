@@ -224,7 +224,7 @@ def installed_helper_digests(run):
             raise ValueError('missing installed identities')
         result = {}
         # putgd-kde-region is the helper's name in builds before the Wayland move.
-        for name in ('putgd-capture', 'putgd-region', 'putgd-kde-region', 'putgd-ui'):
+        for name in ('putgd-capture', 'putgd-region', 'putgd-kde-region', 'putgd-record', 'putgd-ui'):
             digest = receipt['installedBinarySha256'].get('/usr/bin/'+name)
             if digest is not None:
                 if not isinstance(digest, str) or len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
@@ -322,6 +322,8 @@ def desktop_transport(function):
 
 
 class Target:
+    _in_gesture = False
+
     def __init__(self, *, run=None, host_profile=None, session_root=None, bin_dir=None, app_executable="putgd", placement=None):
         self.physical = PhysicalHost(json.loads(Path(host_profile).read_text())) if host_profile else None
         self.run = self.physical.run if self.physical else Path(run).resolve()
@@ -376,9 +378,23 @@ class Target:
         self._lock = (host, session)
         self.heartbeat(force=True)
 
+    @contextmanager
+    def one_gesture(self):
+        """Confirm the desktop lock once for the clicks inside, not around each press and release.
+
+        Each check starts a process. Four of them can stretch a double-click past the desktop's limit (400 ms).
+        """
+        self.heartbeat(force=True)
+        self._in_gesture = True
+        try:
+            yield
+        finally:
+            self._in_gesture = False
+
     def heartbeat(self, force=False):
         if not self._lock:
             return
+        force = force and not self._in_gesture
         # CLOCK_BOOTTIME includes suspend; a desktop lease keeps aging asleep.
         now=time.clock_gettime(time.CLOCK_BOOTTIME)
         if not force and now-self._last_heartbeat<60 and now<self._lock_valid_until:

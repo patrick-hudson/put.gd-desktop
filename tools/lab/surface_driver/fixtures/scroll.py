@@ -452,7 +452,9 @@ print(json.dumps(out))
         self.ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda _image: bool(row()))
 
     def helper(self):
-        """The MCP helper of this source tree in its own locked environment, as docs/automation/mcp.md installs it."""
+        """The MCP helper the suite gives this machine, or this source tree's in its own locked environment (docs/automation/mcp.md)."""
+        if self.ctx.profile.get("mcp_python") and self.ctx.profile.get("mcp_helper"):
+            return
         root = Path(__file__).resolve().parents[4]
         home = Path.home() / "work/map-suite/borrowed/mcp"
         uv = shutil.which("uv") or str(Path.home() / ".local/bin/uv")
