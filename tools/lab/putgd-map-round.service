@@ -1,0 +1,24 @@
+# Not installed anywhere until the lead says so: docs/testing/map-rounds.md.
+[Unit]
+Description=One round of the checks behind map.put.gd
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# A clone of its own, which only this unit moves: Tier 1's checkout is never read or written, and the code of a
+# running round doesn't change under it. An update that fails leaves the round for the next half hour.
+WorkingDirectory=%h/work/map-suite/schedule/hub
+ExecStartPre=/usr/bin/git fetch -q --depth 1 --no-tags https://github.com/putgd/put.gd-desktop nightly
+ExecStartPre=/usr/bin/git checkout -q --detach FETCH_HEAD
+# Plasma imports its session into the user manager; d69's own worker finds the desktop by itself, as over SSH.
+UnsetEnvironment=DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_SESSION_TYPE XDG_SESSION_DESKTOP XDG_SESSION_CLASS XDG_SESSION_ID XDG_SESSION_PATH XDG_CURRENT_DESKTOP DESKTOP_SESSION KDE_FULL_SESSION KDE_SESSION_UID KDE_SESSION_VERSION SESSION_MANAGER ICEAUTHORITY
+# MAP_ROUND_SSH_KEY and MAP_ROUND_KNOWN_HOSTS are set in a drop-in on d69 and never in this file.
+ExecStart=/usr/bin/python3 tools/lab/map_suite/round.py run
+Nice=10
+UMask=0077
+# A round ends by itself before the next Tier 1.
+TimeoutStartSec=24h
+# TERM reaches the round alone; it stops its workers, which free the desktops first.
+KillMode=mixed
+TimeoutStopSec=10min
