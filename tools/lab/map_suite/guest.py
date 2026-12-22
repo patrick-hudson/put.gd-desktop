@@ -434,7 +434,7 @@ def clean(g):
         g.ssh('rm -rf -- "$HOME/.local/share/gnome-shell/extensions/putgd@put.gd"')
     elif g.package_manager == 'dnf':
         g.ssh('! rpm -q putgd || sudo -n dnf remove -y putgd', 300)
-    if 'gnome' in g.desktop:    # from its next login the shell says where windows are, for real mouse clicks
+    if 'gnome' in g.desktop:    # from its next login, below, the shell says where windows are, for real mouse clicks
         from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
         stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
@@ -447,6 +447,8 @@ def clean(g):
               'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
+    if 'gnome' in g.desktop:
+        g.sign_in_again()
     g.leave_overview()
 
 
