@@ -65,7 +65,7 @@ assert call(service,'org.freedesktop.Secret.Service','ReadAlias',GLib.Variant('(
 prompt=call(p,'org.freedesktop.Secret.Collection','Delete',None,'(o)')[0]
 assert prompt=='/'
 '''.replace('COLLECTION',repr(created['collection'])).replace('LABEL',repr(label))),guest_only=True)
-    return Fixture(reference=reference,collection=created['collection'],credentials_file=path,blank_password=True,private=True)
+    return Fixture(reference=reference,collection=created['collection'],credentials_file=path,blank_password=True,private=True,bus_name=bus_name)
 
 
 def loopback(scope):

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Fast host contracts: no app, desktop, credentials, network or VM required."""
+import ast
 import dataclasses
 import importlib
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import socket
 import subprocess
@@ -908,6 +910,14 @@ class ProbeInterpreter(unittest.TestCase):
         os.kill(waiting, signal.SIGKILL)
         _until(lambda: Path('/proc/%d/stat' % waiting).read_text().split(') ')[1][0] == 'Z')
         self.assertEqual(ask()[1], ['-'])
+
+    def test_knows_every_probe_that_the_driver_asks_for(self):
+        from tools.lab.surface_driver import probe, target
+        known = ast.literal_eval(re.search(r'^functions = (\{.*?\})', target.PROBE_SERVER, re.S | re.M)[1])
+        asked = {name for path in Path(target.__file__).parent.rglob('*.py') for name in re.findall(r"\._probe\('(\w+)'", path.read_text())}
+        self.assertIn('live_controls', asked)
+        self.assertEqual(asked - set(known), set())
+        self.assertEqual([name for name in known.values() if not callable(getattr(probe, name, None))], [])
 
 
 def _until(ready):

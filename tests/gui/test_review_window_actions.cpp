@@ -2,6 +2,7 @@
 #include "record/ClipExporter.h"
 #include "record/Annotation.h"
 #include "record/ReviewPanel.h"
+#include "ui/ScreenFit.h"
 #include "ui/Ui.h"
 #include "ui/FileDialog.h"
 #include "record/Filmstrip.h"
@@ -33,6 +34,7 @@
 #include <QSignalSpy>
 #include <QToolButton>
 #include <QToolTip>
+#include <QWindow>
 #include <optional>
 
 using namespace putgd;
@@ -118,6 +120,18 @@ class ReviewWindowTest : public QObject {
     Theme::Scheme baselineScheme_;
     static FilmstripTimeline* timeline(ReviewWindow& w) { return w.findChild<FilmstripTimeline*>("timeline"); }
 private slots:
+    // #3042: made while the small screen is the main one and opened on a large one, the review has its full size;
+    // on the small one it fits.
+    void opensWholeOnTheLargerScreen() {
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        Ui::setScreenRoomOverride({1000, 640});
+        ReviewWindow review(options(), config());
+        review.show();
+        QCOMPARE(review.size(), QSize(1000, 640));
+        Ui::setScreenRoomOverride({1896, 1032});
+        emit review.windowHandle()->screenChanged(review.screen());
+        QCOMPARE(review.size(), ReviewWindow::defaultSize());
+    }
     void initTestCase() {
         // A case must never restore Qt's pre-install font after the app style's lazy
         // install: later data rows would then measure smaller text.
