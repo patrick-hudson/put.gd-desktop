@@ -160,7 +160,7 @@ private slots:
   QTest::newRow("email after prose line")<<"Please email | john@example.com"<<QStringList{"email"}<<QStringList{"email: john@example.com"};
   QTest::newRow("email hard wrapped at terminal column")<<"ABCDEFGHIJKLMNO | PQRSTUVWXYZABCD | Contact john.sm | ith@example.com"<<QStringList{"email"}<<QStringList{"email: john.sm ith@example.com"};
   // #2964: every row of a mail list ends at the same right edge. "~~~~" stands for a column gap.
-  for(const auto* end:{"14:56","2:56 PM","9:05pm","Dec 21","21 Dec","Mon","Yesterday","12/21/26","2026-12-21","42"})
+  for(const auto* end:{"14:56","2:56 PM","9:05pm","2:56 p.m.","2:56p.m.","9:05 a.m.","Dec 21","21 Dec","Mon","Yesterday","12/21/26","2026-12-21","42"})
    QTest::newRow(qPrintable(QStringLiteral("mail list rows that end in %1").arg(QLatin1String(end))))<<QStringLiteral("Emil Your parcel is on its way ~~~~ %1 | freya53@northmail.example Invoice ~~~~ %1 | lena_wexley@northmail.example ~~~~ %1 | Agnes Meeting notes from Monday ~~~~ %1").arg(QLatin1String(end))<<QStringList{"email"}<<QStringList{"email: freya53@northmail.example","email: lena_wexley@northmail.example"};
   // Neon on #2981: a name that is also a month or a number, wrapped at a mark of its address.
   QTest::newRow("an address wrapped at its marks after a column gap")<<"Email: ~~~~ jan | @example.com | Owner ~~~~ 1042 | @example.com | Email: ~~~~ jan. | kowalski@example.com | Email: ~~~~ may | .lin@example.com"<<QStringList{"email"}<<QStringList{"email: jan @example.com","email: 1042 @example.com","email: jan. kowalski@example.com","email: may .lin@example.com"};
