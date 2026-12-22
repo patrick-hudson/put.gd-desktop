@@ -545,7 +545,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         except RecipeBlocked as error:
             functional,issue,failure,cause='blocked',error.issue,context.evidence.redactor.exception(error),'blocked'
         except BaseException as error:
-            functional,cause,issue='failed',failure_cause(error),getattr(error,'issue',None)
+            functional,issue,cause='failed',getattr(error,'issue',None),failure_cause(error)
             # Driver exceptions may contain command payloads. Only declared
             # RecipeFailed messages are safe to put in coverage by default.
             failure=context.evidence.redactor.exception(error)

@@ -43,6 +43,22 @@ class Waiting(unittest.TestCase):
                 self.enter(wait, *replies)
 
 
+    def test_a_recipe_waits_out_the_load_but_no_other_limit(self):
+        job, clock = contextlib.nullcontext('job'), [0.0]
+        run, lock = types.SimpleNamespace(folder='x'), types.SimpleNamespace(lost=None)
+        def start(*outcomes):
+            with mock.patch.object(suite.guard, 'job', side_effect=list(outcomes)), \
+                    mock.patch.object(suite.time, 'monotonic', side_effect=lambda: clock[0]), \
+                    mock.patch.object(suite.time, 'sleep', side_effect=lambda s: clock.__setitem__(0, clock[0] + s)), \
+                    contextlib.ExitStack() as stack:
+                return suite.enter_job(stack, run, {'timeout': 60}, lock)
+        busy = CouldntRun('not started: the load is 4.2 on 4 CPUs')
+        self.assertEqual(start(busy, busy, job), 'job')
+        for refusals in ([CouldntRun('not started: too little disk')], [busy] * 200):
+            with self.assertRaises(CouldntRun):
+                start(*refusals)
+
+
 class Verdict(unittest.TestCase):
     """`failed` says the app is wrong, so only an outcome the recipe saw may say it."""
 
