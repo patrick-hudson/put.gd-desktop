@@ -908,11 +908,45 @@ def activate(ctx):
     _frame(ctx, 'after')
 
 
+def _by_pixels(ctx):
+    """Whether this tray exports nothing to AT-SPI (Budgie, Cinnamon, Omarchy), so that it must be seen."""
+    return bool(_profile(ctx).get('pixels')) and _icon_node(ctx, timeout=5) is None
+
+
+@contextmanager
+def _drawn_menu(ctx):
+    """The menu that a right-click on the drawn icon opens: it has the agreed rows, and no other."""
+    from tools.lab.surface_driver.recipes import outcomes
+    layout = outcomes.tray_layout()
+    glyphs, item = _published_glyphs(ctx)
+    with _tray_shown(ctx, item):
+        opened = _pixel_menu(ctx, layout, glyphs)
+        try:
+            served = [r.get('label', '') for r in opened['rows']]
+            ctx.expect(len(served) == len(layout) and all(outcomes._agreed(a, b) for a, b in zip(served, layout)),
+                       'the tray menu has the agreed rows, in order, and no other')
+            unread = [label for label in layout if not opened['read'].get(label)]
+            if unread:
+                ctx.blocked('the drawn tray menu could not be read for: ' + ', '.join(unread), 670)
+            yield opened
+        finally:
+            _dismiss_drawn_menu(ctx, opened)
+
+
+def _drawn_menu_is_right(ctx):
+    with _drawn_menu(ctx) as opened:
+        ctx.break_here()
+        ctx.expect(opened['showing'](ctx.target.capture_image(0)) is not None, 'the menu is on the screen')
+        _menu_frame(ctx, 'after')
+
+
 @recipe('tray.context-menu', desktop_drawn=True, checks=('start.tray',), red=_menu_gone)
 def context_menu(ctx):
     background = _profile(ctx).get('menu_prepare_background', False)
     _begin(ctx, show_ui=not background)
     _frame(ctx, 'before')
+    if _by_pixels(ctx):
+        return _drawn_menu_is_right(ctx)
     opened = False
     try:
         _menu(ctx)
@@ -1085,6 +1119,18 @@ def _menu_stays(ctx):
         _dismiss_menu(ctx)
 
 
+def _bound(ctx, action):
+    """put.gd's diagnostics once the desktop answered for the shortcut; Budgie's bridge takes a moment."""
+    def answered():
+        found = ctx.call('ui.snapshot')['diagnostics']
+        state = found.get('shortcuts', {}).get('bindings', {}).get(action, {}).get('state')
+        return found if state != 'pending' else None
+    try:
+        return ctx.wait(answered, 'the desktop answers for the shortcut', timeout=15)
+    except RecipeFailed:
+        return ctx.call('ui.snapshot')['diagnostics']
+
+
 def _action_recipe(interaction, action, shortcut=False, menu_open=False):
     @recipe(interaction, desktop_drawn=True, timeout=300 if action == 'record' and shortcut else 120, red=_undone)
     def action_recipe(ctx):
@@ -1093,7 +1139,7 @@ def _action_recipe(interaction, action, shortcut=False, menu_open=False):
             shortcut or _profile(ctx).get('pixels', {}).get('edge') != 'top') else 'settings'
         with _local(ctx, desktop_menu=not shortcut):
             if shortcut:
-                diagnostics = ctx.call('ui.snapshot')['diagnostics']
+                diagnostics = _bound(ctx, action)
                 status = diagnostics.get('shortcuts', {})
                 if not status.get('available'):
                     ctx.blocked('Resident reports no global shortcut channel: ' +
@@ -1705,6 +1751,8 @@ def idle(ctx):
     # app-profile starts a fresh private resident; there is no prior attention
     # latch to clear. Observe all menu labels together instead of repeatedly
     # walking the shell tree for names which should be absent.
+    if _by_pixels(ctx):
+        return _drawn_menu_is_right(ctx)
     _menu(ctx)
     try:
         policy = _profile(ctx).get('menu', {})
@@ -2170,8 +2218,13 @@ def quit_resident(ctx):
         except tray_pixels.NoMatch:
             return False
     ctx.expect(drawn(), "put.gd's icon is the only one of its shape on the bar")
-    _menu(ctx)
-    _press(ctx, 'trayQuit', 'menu item')
+    if _by_pixels(ctx):
+        with _drawn_menu(ctx) as opened:
+            _press_drawn_row(ctx, opened, 'Quit put.gd')
+            ctx.wait(lifecycle.stopped, 'real Quit releases the private socket')
+    else:
+        _menu(ctx)
+        _press(ctx, 'trayQuit', 'menu item')
     ctx.wait(lifecycle.stopped, 'real Quit releases the private socket')
     ctx.break_here()
     left = """import os,glob
