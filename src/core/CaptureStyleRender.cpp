@@ -44,55 +44,59 @@ void blurAlpha(QImage& image, int box) {
 }
 // The shadow's colour: black at this opacity, the same on every backdrop.
 constexpr int shadowAlpha = 96;
-// A blurred rounded square holding the shadow's four corners and its edge profile. It is drawn
+// A blurred rounded rectangle holding the shadow's four corners and its edge profile. It is drawn
 // as nine slices: the corners as they are, the edges stretched along their length. Its size
 // depends on sigma and radius only, never on the capture, so a scrolling capture costs the same.
 // The core is odd: two corner halves and the one-pixel middle column and row that the edges stretch.
+// Each half holds the corner and the blur's whole reach, so the middle is as dark as a blur of the
+// full rectangle (#3030). A capture narrower or lower than that core gives its own size instead.
 struct ShadowTile { QImage image; int reach = 0, half = 0; };
-ShadowTile shadowTile(double sigma, int radius) {
+ShadowTile shadowTile(double sigma, int radius, const QSize& box) {
     static std::mutex lock;
     static double lastSigma = -1;
     static int lastRadius = -1;
+    static QSize lastCore;
     static ShadowTile last;
     std::lock_guard guard(lock);
-    if (lastSigma == sigma && lastRadius == radius) return last;
     ShadowTile tile;
     tile.reach = int(std::ceil(3 * sigma)) + 1;
-    tile.half = std::max(radius, 1) + 1;
-    const int core = 2 * tile.half + 1;
-    const int side = 2 * tile.reach + core;
+    tile.half = std::max(radius, 1) + tile.reach;
+    const auto core = box.boundedTo(QSize(2 * tile.half + 1, 2 * tile.half + 1));
+    if (lastSigma == sigma && lastRadius == radius && lastCore == core) return last;
     // Black with the coverage in alpha: blurring the alpha alone blurs the whole shadow.
-    QImage image(side, side, QImage::Format_ARGB32);
+    QImage image(core + QSize(2 * tile.reach, 2 * tile.reach), QImage::Format_ARGB32);
     image.fill(Qt::transparent);
     {
         QPainter painter(&image);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor(0, 0, 0, shadowAlpha));
-        painter.drawRoundedRect(QRectF(tile.reach, tile.reach, core, core), radius, radius);  // rounded-box: the exported picture's shadow, not app chrome
+        painter.drawRoundedRect(QRectF(QPointF(tile.reach, tile.reach), QSizeF(core)), radius, radius);  // rounded-box: the exported picture's shadow, not app chrome
     }
     blurAlpha(image, std::max(1, int(std::lround(sigma))));
     tile.image = image;
-    lastSigma = sigma;lastRadius = radius;last = tile;
+    lastSigma = sigma;lastRadius = radius;lastCore = core;last = tile;
     return tile;
 }
 void paintShadow(QPainter& painter, const QRectF& box, double sigma, int radius) {
     if (sigma <= 0 || box.isEmpty()) return;
-    const auto tile = shadowTile(sigma, radius);
-    const double reach = tile.reach, half = tile.half;
-    const QRectF outer = box.adjusted(-reach, -reach, reach, reach);
-    const double side = tile.image.width();
+    const auto tile = shadowTile(sigma, radius, box.size().toSize());
+    const double reach = tile.reach, corner = tile.reach + tile.half;
+    const auto outer = box.adjusted(-reach, -reach, reach, reach);
     // Slice edges in the tile and on the canvas: a corner, the one-pixel middle stretched along the edge, a corner.
-    const double sx[4] = {0, reach + half, reach + half + 1, side};
-    const double dx[4] = {outer.left(), outer.left() + reach + half, outer.right() - reach - half, outer.right()};
-    const double dy[4] = {outer.top(), outer.top() + reach + half, outer.bottom() - reach - half, outer.bottom()};
-    if (dx[2] < dx[1] || dy[2] < dy[1]) {painter.drawImage(outer, tile.image);return;}
+    // Along a side the tile holds whole there is one slice.
+    struct Edges { double from[4], to[4]; };
+    const auto edges = [&](double start, double length, double side) -> Edges {
+        if (length <= side) return {{0, side, side, side}, {start, start + length, start + length, start + length}};
+        return {{0, corner, corner + 1, side}, {start, start + corner, start + length - corner, start + length}};
+    };
+    const auto x = edges(outer.left(), outer.width(), tile.image.width()), y = edges(outer.top(), outer.height(), tile.image.height());
     painter.save();
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     for (int row = 0; row < 3; ++row)
         for (int column = 0; column < 3; ++column) {
-            const QRectF target(QPointF(dx[column], dy[row]), QPointF(dx[column + 1], dy[row + 1]));
-            const QRectF source(QPointF(sx[column], sx[row]), QPointF(sx[column + 1], sx[row + 1]));
+            const QRectF target(QPointF(x.to[column], y.to[row]), QPointF(x.to[column + 1], y.to[row + 1]));
+            const QRectF source(QPointF(x.from[column], y.from[row]), QPointF(x.from[column + 1], y.from[row + 1]));
             if (!target.isEmpty() && !source.isEmpty()) painter.drawImage(target, tile.image, source);
         }
     painter.restore();
