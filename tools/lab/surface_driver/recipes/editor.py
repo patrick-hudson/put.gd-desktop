@@ -1168,6 +1168,30 @@ def compact(ctx):
         _frame(ctx,'restored','26-editor-selected')
 
 
+def _resized_and_back(ctx, op, before):
+    ctx.click('windowMaximize',window='editor')
+    ctx.wait(lambda: ctx.geometry('editor')['width']>before['width'],'maximize enlarges editor')
+    ctx.expect(_inspect(ctx,op)['phase']=='editing','maximize preserves private edit')
+    # Resolve the same stable chrome object live at its maximized position.
+    ctx.click('windowMaximize',window='editor')
+    ctx.wait(lambda: ctx.geometry('editor')['width']==before['width'],'restore original window')
+    ctx.click('windowMinimize',window='editor')
+    def minimized():
+        try: state = ctx.geometry('editor').get('states', {})
+        except RecipeBlocked: return True
+        # X11 may retain geometry for an iconified client; the WM state
+        # proves minimize even while the old rectangle remains queryable.
+        return state.get('minimized') or state.get('iconified')
+    ctx.wait(minimized,'minimize hides live editor window')
+    raised = ctx.call('editor.raise',{'id':op})
+    # #911: without a token from user input a compositor may keep the editor
+    # minimised (GNOME shows "… is ready"); raise now says so instead of lying.
+    if raised.get('raised') is False:
+        ctx.expect(raised.get('reason')=='activation_refused','a refused raise names its reason')
+        raise RecipeBlocked('the desktop kept the minimised editor hidden; raise reported activation_refused', issue=911)
+    _mapped_window(ctx, 'editor', 'raise restores minimized editor')
+
+
 def _question_closed(ctx):
     """Red run: nothing asks before the edits are thrown away."""
     _discard_ready(ctx)
@@ -1179,34 +1203,16 @@ def _question_closed(ctx):
 def window_chrome(ctx):
     with _session(ctx) as op:
         before=ctx.geometry('editor')
-        ctx.click('windowMaximize',window='editor')
-        ctx.wait(lambda: ctx.geometry('editor')['width']>before['width'],'maximize enlarges editor')
-        ctx.expect(_inspect(ctx,op)['phase']=='editing','maximize preserves private edit')
-        # Resolve the same stable chrome object live at its maximized position.
-        ctx.click('windowMaximize',window='editor')
-        ctx.wait(lambda: ctx.geometry('editor')['width']==before['width'],'restore original window')
-        hyprland = (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
-        ctx.click('windowMinimize',window='editor')
-        def minimized():
-            try: state = ctx.geometry('editor').get('states', {})
-            except RecipeBlocked: return True
-            # X11 may retain geometry for an iconified client; the WM state
-            # proves minimize even while the old rectangle remains queryable.
-            return state.get('minimized') or state.get('iconified')
-        if hyprland:
-            # Hyprland has no minimized windows: the button must at least leave the editor as it is.
+        if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+            # Hyprland has no minimized windows, and its default configuration ignores every program's own
+            # maximize request. The buttons must then leave the editor as it is.
+            ctx.click('windowMaximize',window='editor')
+            ctx.click('windowMinimize',window='editor')
             ctx.shell('sleep 1')
-            ctx.expect(ctx.geometry('editor')['width']==before['width'] and _inspect(ctx,op)['phase']=='editing',
-                       'the editor stays where it is on a desktop without minimized windows')
+            ctx.expect(all(ctx.geometry('editor')[k]==before[k] for k in ('width','height')) and _inspect(ctx,op)['phase']=='editing',
+                       'the desktop keeps the editor as it is, and it still works')
         else:
-            ctx.wait(minimized,'minimize hides live editor window')
-        raised = {} if hyprland else ctx.call('editor.raise',{'id':op})
-        # #911: without a token from user input a compositor may keep the editor
-        # minimised (GNOME shows "… is ready"); raise now says so instead of lying.
-        if raised.get('raised') is False:
-            ctx.expect(raised.get('reason')=='activation_refused','a refused raise names its reason')
-            raise RecipeBlocked('the desktop kept the minimised editor hidden; raise reported activation_refused', issue=911)
-        _mapped_window(ctx, 'editor', 'raise restores minimized editor')
+            _resized_and_back(ctx, op, before)
         ctx.click('placeMark',window='editor')
         ctx.click('windowClose',window='editor')
         ctx.break_here()
