@@ -575,9 +575,20 @@ def saved_copy_strip(ctx):
     ctx.click('copyHistorySavedPath', window='history')
     ctx.break_here()
     ctx.expect(ctx.clipboard_text() == data['path'], 'Copy path copies exact local path')
-    ctx.click('showHistorySavedCopy', window='history')
-    ctx.wait(lambda: _state(ctx)['savedCopyFolder'].get('opened'), 'saved copy folder opens')
-    _frame(ctx, 'folder', '69-history-saved-copy')
+    opens_window = ctx.profile.get('compositor', {}).get('kind') == 'kwin-script'
+    if opens_window:
+        from .settings_folders import Folder
+        folder = Folder(ctx)
+    try:
+        ctx.click('showHistorySavedCopy', window='history')
+        ctx.wait(lambda: _state(ctx)['savedCopyFolder'].get('opened'), 'saved copy folder opens')
+        _frame(ctx, 'folder', '69-history-saved-copy')
+        if opens_window:
+            folder.shown(data['path'].rstrip('/').split('/')[-2])
+    finally:
+        if opens_window:
+            folder.close()   # only the window that this click opened
+    ctx.focus('history', raise_window=False)
     ctx.click('dismissHistorySavedCopy', window='history')
     ctx.wait(lambda: not _state(ctx)['savedCopyVisible'], 'dismiss hides saved-copy feedback')
     ctx.expect(_state(ctx)['savedPath'] == data['path'], 'dismiss preserves saved file path')
