@@ -681,27 +681,36 @@ def reads(document):
 print(json.dumps([reads(document) for document in json.load(sys.stdin)]))"""
 
 
-def newest_reader(folder):
-    """Put the newest published nightly's own tools into FOLDER, because the map is drawn with that code; returns its tag."""
+def newest_reader(state):
+    """(tag, folder) of the newest published nightly's own code, because the map is drawn with that. It is a clone of its
+    own in STATE: a shallow fetch into this checkout would cut the history of every worktree that shares its git folder."""
     from tools.lab.surface_map import redraw
 
     def get(path):
         with urllib.request.urlopen('https://api.github.com/' + path, timeout=60) as reply:
-            return json.load(reply)
+            try:
+                return json.load(reply)
+            except ValueError:
+                raise OSError('GitHub did not answer with JSON') from None
     if not (tag := redraw.newest(get)):
         raise OSError('there is no published nightly to read the results')
-    git = ['git', '-C', str(ROOT)]
-    subprocess.run([*git, 'fetch', '-q', '--depth', '1', '--no-tags', REPOSITORY, 'refs/tags/' + tag], check=True, capture_output=True, timeout=600)
-    archive = Path(folder) / 'tools.tar'
-    subprocess.run([*git, 'archive', '-o', str(archive), 'FETCH_HEAD', 'tools'], check=True, capture_output=True, timeout=120)
-    with tarfile.open(archive) as tar:
-        tar.extractall(folder, filter='data')
-    return tag
+    folder = state / 'nightly'
+
+    def git(*command, check=True):
+        return subprocess.run(['git', '-C', str(folder), *command], check=check, stdin=subprocess.DEVNULL, capture_output=True, timeout=600)
+    subprocess.run(['git', 'init', '-q', str(folder)], check=True, capture_output=True, timeout=60)
+    ref = 'refs/tags/' + tag
+    if git('rev-parse', '-q', '--verify', ref, check=False).returncode:
+        git('fetch', '-q', '--depth', '1', '--no-tags', REPOSITORY, '%s:%s' % (ref, ref))
+    git('checkout', '-q', '--force', '--detach', ref)
+    return tag, folder
 
 
 def readable(documents, reader):
-    """For each document, whether the tools in the folder READER accept it."""
-    return json.loads(subprocess.run([sys.executable, '-c', READER], input=json.dumps(documents), cwd=reader, check=True,
+    """For each document, whether the code in the folder READER accepts it. -I: nothing of another checkout may help it."""
+    if not documents:
+        return []
+    return json.loads(subprocess.run([sys.executable, '-I', '-B', '-c', READER], input=json.dumps(documents), cwd=reader, check=True,
                                      capture_output=True, text=True, timeout=300).stdout)
 
 
@@ -750,8 +759,8 @@ def publish(state, really):
     if not files:
         return 0, 'Nothing new to publish.'
     try:
-        with tempfile.TemporaryDirectory(dir=state) as folder, tempfile.TemporaryDirectory(dir=state) as reader:
-            tag = newest_reader(reader)
+        with tempfile.TemporaryDirectory(dir=state) as folder:
+            tag, reader = newest_reader(state)
             names, held = usable(files, folder, reader, waiting)
             text = '%d results are left out, because the map has no such name: %s\n' % (
                 len(names), '; '.join(sorted(set(names)))) if names else ''

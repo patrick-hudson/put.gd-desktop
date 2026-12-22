@@ -172,24 +172,23 @@ class Machines(unittest.TestCase):
         gitleaks.chmod(0o755)
         real, asked = subprocess.run, []
         def run(command, *args, **kwargs):
-            if str(command[0]) == str(gitleaks) or command[1] == '-c':   # the scan, and the nightly's reader
+            if str(command[0]) == str(gitleaks) or '-c' in command:   # the scan, and the nightly's reader
                 return real(command, *args, **kwargs)
             self.assertIn('publish', command)   # nothing else may start, least of all a real redraw of the map
             asked.append((sorted(p.name for p in Path(command[3]).glob('2*.json')), '--dry-run' in command))
             asked[-1][0].extend(r['recipe'] for p in Path(command[3]).glob('2*.json') for r in json.loads(p.read_text())['checks'] if refuses)
             return types.SimpleNamespace(returncode=code)
-        def nightly(folder):
-            """This checkout's own tools, or those of a nightly that refuses a file with the word REFUSES in it."""
+        def nightly(state):
+            """This checkout, or the code of a nightly that refuses a file with the word REFUSES in it."""
             if not refuses:
-                (Path(folder) / 'tools').symlink_to(ROOT / 'tools')
-                return TAG
-            package = Path(folder) / 'tools/lab/surface_map'
-            package.mkdir(parents=True)
+                return TAG, ROOT
+            package = state / 'nightly/tools/lab/surface_map'
+            package.mkdir(parents=True, exist_ok=True)
             (package / 'automated.py').write_text('class ResultError(ValueError):\n    pass\n')
             (package / 'evidence_results.py').write_text(
                 'from tools.lab.surface_map import automated\ndef parse(data):\n    if %r in data:\n'
                 "        raise automated.ResultError('holds private text')\n    return [1]\n" % refuses.encode())
-            return TAG
+            return TAG, state / 'nightly'
         with mock.patch.object(rounds, 'newest_reader', nightly), mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
                 mock.patch.object(rounds, 'scanner', return_value=gitleaks), mock.patch.dict(os.environ), \
                 mock.patch('sys.stdout'):
@@ -248,9 +247,29 @@ class Machines(unittest.TestCase):
 
     def test_without_the_nightlys_reader_the_batch_is_kept(self):
         self.results(**{'010000': {}})
-        with mock.patch.object(rounds.urllib.request, 'urlopen', side_effect=OSError('no network')):
-            self.assertEqual(rounds.publish(self.state, True)[0], 1)
+        for answer in (dict(side_effect=OSError('no network')), dict(side_effect=lambda *_, **__: io.BytesIO(b'<html>'))):
+            with mock.patch.object(rounds.urllib.request, 'urlopen', **answer):
+                self.assertEqual(rounds.publish(self.state, True)[0], 1)
         self.assertEqual(self.publish(True)[0], 0)
+
+    def test_the_nightlys_code_reads_results_from_a_clone_of_its_own(self):
+        origin, state = self.state / 'origin', self.state / 'round'
+        state.mkdir()
+        git = lambda *command: subprocess.run(['git', *command], check=True, capture_output=True, text=True).stdout  # noqa: E731
+        git('clone', '-q', '--bare', '--depth', '1', 'file://%s' % ROOT, str(origin))
+        git('-C', str(origin), 'tag', TAG)
+        releases = json.dumps([dict(tag_name=TAG, prerelease=True, draft=False, published_at='2026-12-22T00:00:00Z')]).encode()
+        shallow = Path(git('-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir').strip()) / 'shallow'
+        before = shallow.read_bytes() if shallow.exists() else None
+        self.results(**{'010000': {}})
+        good = json.loads((self.state / 'results/2026-12-22-round-010000-x.json').read_text())
+        named, private = (dict(good, checks=[dict(good['checks'][0], recipe=name)]) for name in ('destinations.add_credentials', 'k72'))
+        with mock.patch.object(rounds, 'REPOSITORY', 'file://%s' % origin), \
+                mock.patch.object(rounds.urllib.request, 'urlopen', side_effect=lambda *_, **__: io.BytesIO(releases)):
+            for _ in range(2):   # the second time it is there already
+                self.assertEqual(rounds.newest_reader(state), (TAG, state / 'nightly'))
+        self.assertEqual(rounds.readable([good, named, private], state / 'nightly'), [True, True, False])
+        self.assertEqual(shallow.read_bytes() if shallow.exists() else None, before)
 
 
 class Stopping(unittest.TestCase):
