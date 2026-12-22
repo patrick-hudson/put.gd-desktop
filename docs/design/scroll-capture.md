@@ -252,6 +252,14 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   hint-confirmed rule covers only auto-scroll frames with a hint whose true match meets
   the limits above. A person's own scrolling has no hint and gets only the 99% rule
   ([#2734](https://github.com/putgd/put.gd-desktop/issues/2734)).
+- A header or side bar that sticks stops short of the page's step in the frame in which
+  it reaches its place. Header and side bars run the whole height, so they can win the
+  comparison above against an article with a blank stretch. A layer that moved further
+  the same way, by more than one pixel, therefore becomes the page's layer, when it has
+  more moving tiles than the layer chosen so far in more columns than the other way
+  round. It doesn't when the chosen layer reaches above and below it in at least half
+  of its columns, as a page does around a box that scrolls by itself
+  ([#2819](https://github.com/putgd/put.gd-desktop/issues/2819)).
 - Chrome sometimes switches from grey text edges to coloured ones while the page moves
   ([#1764](https://github.com/putgd/put.gd-desktop/issues/1764)). Without a hint, the
   tracker can reconsider a forward step of up to a quarter of the frame height that
