@@ -274,14 +274,6 @@ def whole_ffmpeg():
     return kept
 
 
-def mcp_client():
-    """The MCP helper and its client from this checkout, installed from the locked versions, or None without uv."""
-    project = ROOT / 'tools/mcp'
-    if not (project / '.venv/bin/putgd-mcp').exists() and shutil.which('uv'):
-        subprocess.run(['uv', 'sync', '--frozen', '-q'], cwd=project, check=True, capture_output=True, timeout=300)
-    return project / '.venv/bin' if (project / '.venv/bin/putgd-mcp').exists() else None
-
-
 def programs(tag, asset, package):
     """(PATH folder, program hashes): this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
     folder = BASE / 'builds' / tag / (asset + '.bin')
@@ -315,9 +307,6 @@ def programs(tag, asset, package):
         shims['gnome-keyring-daemon'] = ('#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib64 exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
                                          % (root, root))
     shims['ffmpeg-full'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(whole_ffmpeg()))
-    if client := mcp_client():
-        shims['putgd-mcp'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(client / 'putgd-mcp'))
-        shims['putgd-mcp-python'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(client / 'python3'))
     if shims and shutil.which('kbuildsycoca6'):
         shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
     try:
