@@ -191,14 +191,18 @@ def main(argv=None):
     parser.add_argument('tag')
     parser.add_argument('--red', action='store_true')
     args = parser.parse_args(argv)
+    try:
+        commit = published(args.tag, 'x86_64.AppImage')[1]
+    except CouldntRun as error:     # without the release there is no result to keep
+        print(json.dumps({'result': COULDNT_RUN, 'reason': str(error)}))
+        return 75
     folder = BASE / 'runs' / ('%s-feeds-%s' % (dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ'), uuid.uuid4().hex[:4]))
     (folder / 'feeds').mkdir(parents=True, mode=0o700)
+    (folder / 'run.json').write_text(json.dumps(dict(tag=args.tag, commit=commit, mode='physical', red=args.red, started=utc())))
     started = time.monotonic()
     servers = Servers(args.tag, '/ubuntu26.04/dists/%s/main/binary-amd64/Packages' % channel(args.tag) if args.red else None)
     found = {}
     try:
-        commit = published(args.tag, 'x86_64.AppImage')[1]
-        (folder / 'run.json').write_text(json.dumps(dict(tag=args.tag, commit=commit, mode='physical', red=args.red, started=utc())))
         found = check(servers)
         result, reason = PASSED, 'Both feeds, every download link, the AppImage mirror and the apt and dnf repositories have %s, correctly signed.' % args.tag[1:]
     except Failed as error:

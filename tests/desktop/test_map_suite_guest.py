@@ -6,7 +6,7 @@ import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab import lab
-from tools.lab.map_suite import guest, results
+from tools.lab.map_suite import feeds, guest, results
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED
 
 TAG = 'v26.1221.9027'
@@ -87,3 +87,11 @@ def test_a_result_of_the_update_servers_names_no_desktop(tmp_path):
         recipe='update.feeds-agree', checks=['update.feeds-agree'], interactions=[], result=PASSED, reason='All agree.', at='2026-12-22T00:00:00Z')]}))
     row, = results.rows(tmp_path)
     assert row['key'] == 'update.feeds-agree' and not {'desktop', 'package', 'interactions'} & set(row)
+
+
+def test_the_update_servers_check_leaves_no_folder_without_its_release(tmp_path, monkeypatch):
+    def unreachable(*_):
+        raise CouldntRun('GitHub does not answer')
+    monkeypatch.setattr(feeds, 'published', unreachable)
+    monkeypatch.setattr(feeds, 'BASE', tmp_path)
+    assert feeds.main([TAG]) == 75 and not list(tmp_path.iterdir())
