@@ -380,9 +380,9 @@ void testGlowAtPageEnd() {
 void testScreenAtPageEnd() {
   constexpr int w = 320, step = 160;
   int h = 480;
-  enum class Over { Nothing, Label, Bar, Highlight, ScrollBar, Gone };
+  enum class Over { Nothing, Label, Bar, Highlight, ScrollBar, Gone, Button };
   Buf page = whitePage(w, 6 * step + h);
-  const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false) {
+  const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false, bool glow = true) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     Buf f;
@@ -395,7 +395,7 @@ void testScreenAtPageEnd() {
     }
     for (int left = 12; left >= 0; --left) {
       f = cropFrame(page, 4 * step + tail, h);
-      drawGlow(f, left / 12.);
+      if (glow) drawGlow(f, left / 12.);
       show();
     }
     const auto fill = [&](int x0, int x1, int y0, int y1, uint8_t v) {
@@ -409,6 +409,7 @@ void testScreenAtPageEnd() {
     if (over == Over::Highlight) fill(20, 300, h - 24, h - 20, 170);
     if (over == Over::ScrollBar) fill(w - 7, w - 2, h - 90, h, 120);
     if (over == Over::Gone) fill(0, w, h - 24, h, 255);
+    if (over == Over::Button) fill(w - 7, w - 2, h - 7, h - 1, 160);
     for (int i = 0; i < 30; ++i) {
       if (moves) fill(100, 140, h - 20, h - 12, uint8_t(i * 8));
       show();
@@ -447,6 +448,9 @@ void testScreenAtPageEnd() {
     }
     check("a scroll bar beside them", clean && !bar);
   }
+  // Without a glow nothing is taken from the screen, not even what changes beside the page.
+  for (int y = 0; y < page.h; ++y) std::fill(&page.px[size_t(y * w + w - 8) * 4], &page.px[size_t(y * w + w - 1) * 4] + 3, uint8_t(235));
+  check("a scroll bar's button, and no glow", capture(Over::Button, 40, true, false, false) == capture(Over::Button, 40, false, false, false));
 }
 
 void testExcludedBarAndStickyHeader() {

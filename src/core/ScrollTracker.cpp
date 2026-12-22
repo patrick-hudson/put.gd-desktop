@@ -8681,8 +8681,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
           if (up) step(now[k] - f.row(y - 1)[k], placed[k] - above[k]);
         }
         if (px(now + x) == px(&placed[x])) continue;
-        differs = true;
-        if (voting(c)) background = background && pageBackgroundColour(px(now + x));
+        if (voting(c)) differs = true, background = background && pageBackgroundColour(px(now + x));
         covered[c] |= (far > 128 && !edge) || (far >= line && pageBackgroundColour(px(&placed[x])));
       }
     }
