@@ -832,6 +832,9 @@ private slots:
    const auto few=QString("aB1c+dE2f/gH3i+jK4l/")+"mN5o+pQ6r/sT7u+vW8x/";
    QTest::newRow("base64 with few capitals before a comma")<<few+", | private:"+few+"yZ9A | authorization_val:"+secret<<all<<QStringList{"key: "+few+",","key: private:"+few+"yZ9A","key: authorization_val:"+secret};
    QTest::newRow("an SSH key's fingerprint stays visible")<<"ED25519 key fingerprint is SHA256:"+secret+". | 256 SHA256:"+secret+" lab@d69 (ED25519)"<<all<<QStringList{};
+   QTest::newRow("a data URI, a URL and a line of code are no label and secret")<<QString("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    +" | https://localhost/API/V2/Users/GetItemById123 | localhost:3000/API/V2/Users/GetItemById123"
+    +" | ORT_API2_STATUS(CreateSessionFromArray, _In_ const OrtEnv* env,"<<all<<QStringList{};
    QTest::newRow("a list of short names and numbers is no key")<<"Team Alpha 3, Team Bravo 2, Team Charlie 11, Team Delta 4, | Ryzen 7 7840U, 32GB, NVMe, USB4, HDMI 2.1, WiFi6E, BT5.3,"<<all<<QStringList{};}
   // Small and large text read a label or a stray sign into a value.
   {const auto body=QString("aB3dE5fG7h")+"J9kL1mN3pQ5r",slack=QString("xo")+"xb-019224920849-166593288492-eTPSKJ4IrXXeuHNBAJ78BeOf";

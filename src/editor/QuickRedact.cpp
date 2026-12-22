@@ -428,10 +428,13 @@ bool repeatedRun(const QString& run) {
 constexpr std::array digestLabels{QLatin1String("sha"),QLatin1String("md5"),QLatin1String("digest"),QLatin1String("hash"),QLatin1String("checksum"),QLatin1String("fingerprint"),QLatin1String("integrity")};
 // #2877: where the value starts in a run's first word, after a label read into it ("private:3wTb…"), or 0. A digest's
 // label is no such label, so its colon rules the run out: an SSH key's fingerprint (SHA256:…) is public. Neither is a
-// label that is a word of its own ("payload:"), which stays visible.
+// label that is a word of its own ("payload:"), which stays visible, nor a URL's scheme, a host before its port
+// ("localhost:3000/…") or a data: URI's start.
 int valueStart(const QString& word) {
  const auto colon=word.indexOf(':');
  if(colon<2||colon>24||colon+1>=word.size()||!std::all_of(word.cbegin(),word.cbegin()+colon,[](QChar c){return (c>='A'&&c<='Z')||(c>='a'&&c<='z')||c=='_'||c=='-';}))return 0;
+ static const QRegularExpression address(QStringLiteral("^(?://|\\d{2,5}/)"));
+ if(address.match(word.sliced(colon+1)).hasMatch()||word.contains(QLatin1String(";base64,")))return 0;
  const auto label=word.left(colon).toLower();
  return std::any_of(digestLabels.begin(),digestLabels.end(),[&](QLatin1String name){return label.contains(name);})?0:int(colon)+1;
 }
@@ -829,10 +832,9 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
  const auto possible=[&](int from,int to,int valueFrom,int valueTo){
   const auto& c=segment.counts;const int size=to-from;
     const bool hex=size>=32&&(c.nonHex[to]-c.nonHex[from])*12<=size&&(c.hexDigit[to]-c.hexDigit[from])*5>=size;
-  const int valueSize=valueTo-valueFrom,capitals=c.upper[valueTo]-c.upper[valueFrom],numerals=c.digit[valueTo]-c.digit[valueFrom];
-  const bool base64=valueSize>=32&&capitals>0&&c.lower[valueTo]>c.lower[valueFrom]&&numerals>0&&capitals*5>=valueSize&&numerals*5<=valueSize*2;
+  const auto base64=[&c](int a,int b){const int n=b-a,capitals=c.upper[b]-c.upper[a],numerals=c.digit[b]-c.digit[a];return n>=32&&capitals>0&&c.lower[b]>c.lower[a]&&numerals>0&&capitals*5>=n&&numerals*5<=n*2;};
   const bool repeated=(c.alnum[to]-c.alnum[from])>=24&&(c.alnum[to]-c.alnum[from])*10>=size*9;
-  return hex||base64||repeated;
+  return hex||repeated||base64(from,to)||((valueFrom>from||valueTo<to)&&base64(valueFrom,valueTo));
  };
  // #1897: each piece looks only as far as 256 characters reach (the window's end moves on with it), so
  // a line of thousands of pieces costs about its length, not its square.
@@ -909,12 +911,14 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   // No run test passes under 24 characters (a repeated run's least), and none beats the best so far.
   if(to-from<=bestLength||to-from<24)break;
   // #2877: nor is the punctuation of the sentence or list a value ends in part of it ("H1Kj…Lb0,"). Label and
-  // punctuation are left out of the base64 test alone: the mark covers the whole word.
+  // punctuation are left out of the base64 test alone (the mark covers the whole word), and only from a value of key
+  // characters, so a line of code that ends in a comma is judged as it stands.
   int valueTo=to;
   for(int cut=0;cut<4&&valueTo-valueFrom>32&&QLatin1String(".,:").contains(segment.text.at(valueTo-1));++cut)--valueTo;
   if(!possible(from,to,valueFrom,valueTo))continue;
   const auto run=segment.text.mid(from,to-from);
-  if(((hexRun(run)&&!clockIn(i,j))||(base64Run(segment.text.mid(valueFrom,valueTo-valueFrom))&&!interfaceText)||repeatedRun(run))&&!noisyRun(i,j)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
+  const auto keyValue=[&](int a,int b){if(a==from&&b==to)return false;const auto value=segment.text.mid(a,b-a);return std::all_of(value.cbegin(),value.cend(),tokenCharacter)&&base64Run(value);};
+  if(((hexRun(run)&&!clockIn(i,j))||((base64Run(run)||keyValue(valueFrom,valueTo))&&!interfaceText)||repeatedRun(run))&&!noisyRun(i,j)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
   }
  }
  if(bestFirst<0)return;
