@@ -40,16 +40,6 @@ def monitor(run, command):
         raise CouldntRun('the virtual machine refused a command: ' + said.strip().splitlines()[0])
 
 
-# As in VERSION_COUNT_OFF: these images let the account run either anything or only apt-get as root.
-SET_CLOCK = '''sudo -n date -s @{now} >/dev/null 2>&1 && exit 0
-hook=$(mktemp); echo 'date -s @{now}' > "$hook"; chmod 644 "$hook"
-LC_ALL=C sudo -n /usr/bin/apt-get -o Debug::NoLocking=1 -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- \\
- -o APT::Get::List-Cleanup=0 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= \\
- -o "APT::Update::Pre-Invoke::=sh $hook" update >/dev/null 2>&1
-rm -f "$hook"
-'''
-
-
 class Machine:
     """The guest that a run's recipes share. A recipe that did not pass may have left something behind, so the next
     one starts from the state right after the setup; a guest that no longer answers is replaced by a new one."""
@@ -57,7 +47,7 @@ class Machine:
 
     def __init__(self, run, package):
         self.plan, self.owner, self.package = run.plan, run, package
-        self.held = self.run_folder = self.profiles = None
+        self.held = self.run_folder = self.profiles = self.guest = None
         self.clean = False
 
     def __enter__(self):
@@ -115,6 +105,8 @@ class Machine:
                                  stdout=log, stderr=log, cwd=ROOT, timeout=1200).returncode:
                     raise CouldntRun('put.gd could not be installed in the virtual machine')
         self.profiles = nightly_desktop_guest.prepare(run, dict(row, package=kind), out)
+        self.guest = guest.Guest(run, dict(row, package=kind), self.plan['tag'], out, self.held)
+        self.guest.root('modprobe uinput; chmod 666 /dev/uinput')   # some checks have a mouse and a keyboard of their own
         folder = lab.ssh(run, 'mkdir -p "$HOME/putgd-lab/mcp"; cd "$HOME/putgd-lab/mcp"; pwd').strip()
         version = int(lab.ssh(run, 'python3 -c "import sys; print(\'%d%d\' % sys.version_info[:2])"'))
         for source in (suite.mcp_libraries(version), ROOT / 'tools/mcp'):
@@ -144,7 +136,7 @@ class Machine:
                 subprocess.run([*map(str, lab.ssh_args(self.run_folder)), '-O', 'exit', '-S', str(self.run_folder / 'ssh.sock')],
                                capture_output=True, timeout=20)
             monitor(self.run_folder, 'loadvm ready')
-            lab.ssh(self.run_folder, SET_CLOCK.format(now=int(time.time())), timeout=60)
+            self.guest.root('date -s @%d' % time.time(), timeout=60)
             self.clean = self.answers()
         except (CouldntRun, *TROUBLE):
             self.clean = False
