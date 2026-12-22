@@ -137,6 +137,16 @@ way login startup does, so it survives updates and renamed images. When the
 AppImage is deleted, the integration's own systemd path watch removes the files
 it owns and its COSMIC entry, whether or not Launch at login is on.
 
+The same clean-up removes what else put.gd made for that AppImage (#2939): the
+`putgd` and `putgd-cli` commands in `~/.local/bin`, only while they are exactly
+what put.gd wrote for it; the icon copy `putgd/putgd.svg` in the cache folder;
+the version stamp; and the markers `encrypted-entry-hidden` and
+`upload-images-only`. The markers stay once a DEB or RPM has run for this user
+(`system.stamp` exists), because its menus read them. The resident writes them
+again at every start, so a reinstall shows the right entries. All of these stay
+when the AppImage's folder is missing too, because it may be on a drive that
+isn't mounted.
+
 The watch and login startup run in the user's own service manager.
 `systemctl --user` and `systemd-run --user` find that manager through
 `XDG_RUNTIME_DIR`, and from systemd 259 they fail if that folder doesn't hold
