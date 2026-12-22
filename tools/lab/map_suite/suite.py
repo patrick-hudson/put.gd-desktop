@@ -502,6 +502,28 @@ def sweep(session_root, before):
     clear_clipboard()
 
 
+READER = [(name + suffix, key) for name in ('org.gnome.desktop', 'org.cinnamon.desktop') for suffix, key in (
+    ('.a11y.applications', 'screen-reader-enabled'), ('.interface', 'toolkit-accessibility'))]
+
+
+def reader_settings():
+    """The desktop's own switches for its screen reader, as [schema, key, value]; none where it has no such settings."""
+    if not shutil.which('gsettings'):
+        return []
+    environment, _ = desktop_environment()
+    asked = [(schema, key, subprocess.run(['gsettings', 'get', schema, key], env=environment, capture_output=True, text=True, timeout=10))
+             for schema, key in READER]
+    return [[schema, key, answer.stdout.strip()] for schema, key, answer in asked if answer.returncode == 0]
+
+
+def put_reader_back(before):
+    """Opening Settings can switch the screen reader on. Left on, it scrolls the pages of every later check."""
+    now = reader_settings() if before else []
+    for schema, key, value in before or ():
+        if [schema, key, value] not in now:
+            subprocess.run(['gsettings', 'set', schema, key, value], env=desktop_environment()[0], capture_output=True, timeout=10)
+
+
 def clear_clipboard():
     """The driver refuses a desktop whose clipboard it could not give back, so start each recipe with none."""
     environment, _ = desktop_environment()
@@ -624,7 +646,7 @@ class Run:
         info = root.parent.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
             raise CouldntRun('the folder for private sessions belongs to somebody else')
-        nightly.save(current, {'root': str(root), 'units': sorted(path_units())})
+        nightly.save(current, {'root': str(root), 'units': sorted(path_units()), 'reader': reader_settings()})
         clear_clipboard()
         try:
             yield root
@@ -636,6 +658,7 @@ class Run:
         if current.exists():
             left = read(current)
             sweep(left['root'], left)
+            put_reader_back(left.get('reader'))
             current.unlink()
 
 

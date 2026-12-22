@@ -348,6 +348,35 @@ class Sweep(unittest.TestCase):
             self.assertFalse(mine.exists())
 
 
+    def test_a_screen_reader_that_a_check_switched_on_is_off_again_even_after_a_crash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder).resolve()
+            settings, tool = folder / 'settings', folder / 'bin/gsettings'
+            settings.mkdir()
+            tool.parent.mkdir()
+            # A desktop with GNOME's settings and without Cinnamon's; its own file stands for each setting.
+            tool.write_text('#!/bin/sh\nf="%s/$2.$3"\n[ -f "$f" ] || exit 1\n[ $1 = get ] && cat "$f" || echo "$4" >"$f"\n' % settings)
+            tool.chmod(0o755)
+            reader, toolkit = (settings / ('org.gnome.desktop' + name) for name in ('.a11y.applications.screen-reader-enabled',
+                                                                                '.interface.toolkit-accessibility'))
+            reader.write_text('false\n')
+            toolkit.write_text('true\n')
+            (folder / 'run').mkdir()
+            (folder / 'run/run.json').write_text('{}')
+            environment = dict(os.environ, PATH='%s:%s' % (tool.parent, os.environ['PATH']))
+            with mock.patch.dict(os.environ, environment), mock.patch.multiple(
+                    suite, BASE=folder, clear_clipboard=lambda: None, path_units=set, desktop_environment=lambda: (environment, None)):
+                for crashes in (False, True):
+                    run = suite.Run(folder / 'run')
+                    session = run.session()
+                    session.__enter__()
+                    reader.write_text('true\n')
+                    if crashes:   # another process clears up after it
+                        suite.Run(folder / 'run').clear()
+                    session.__exit__(None, None, None)
+                    self.assertEqual([p.read_text() for p in (reader, toolkit)], ['false\n', 'true\n'])
+                    self.assertEqual(sorted(settings.iterdir()), sorted([reader, toolkit]))
+
     def test_podmans_shared_processes_are_never_stopped(self):
         """Other people's containers live in them, even when a check happened to start them."""
         with tempfile.TemporaryDirectory() as folder:
