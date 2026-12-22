@@ -4142,8 +4142,8 @@ context = "Text shown to users in the diagnostics package dialog."
 text = "System keychain"
 context = "Credential or sign-in control in Destinations."
 
-[settings.settings_window.takes_about_1_second_per]
-text = "Takes about 1 second per capture (default: off) and can miss small or low-contrast text. It checks screenshots, clipboard images and PNG or JPEG files before they upload, but not recordings or images from Capture region & edit."
+[settings.settings_window.takes_a_second_or_two]
+text = "Takes a second or two on most captures, longer on 4K (default: off), and can miss small or low-contrast text. It checks screenshots, clipboard images and PNG or JPEG files before they upload, but not recordings or images from Capture region & edit."
 context = "Setting description and default in Text & redaction settings."
 
 [settings.settings_window.tesseract_built_in]

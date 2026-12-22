@@ -424,7 +424,19 @@ bool repeatedRun(const QString& run) {
  int top=0;for(int i=0;i<qMin(3,int(sizes.size()));++i)top+=sizes.at(i);
  return top*100>=characters*85&&sizes.first()*5>=characters*4;
 }
-bool base64Run(const QString& run) {
+constexpr std::array digestLabels{QLatin1String("sha"),QLatin1String("md5"),QLatin1String("digest"),QLatin1String("hash"),QLatin1String("checksum"),QLatin1String("fingerprint"),QLatin1String("integrity")};
+bool base64Run(const QString& whole,bool labelled=true) {
+ // #2877: the punctuation of the sentence or list a value ends in is not part of it ("H1Kj…Lb0,"), and neither is a
+ // label read into its word ("private:3wTb…"): both are left out here, and the mark still covers the whole word. A
+ // digest's label keeps its colon and so rules the run out: an SSH key's fingerprint (SHA256:…) is public. labelled:
+ // whether a label may be in the run's first word; one that is a word of its own ("payload:") stays visible.
+ qsizetype from=0,to=whole.size();
+ while(to>32&&(whole.at(to-1)=='.'||whole.at(to-1)==','||whole.at(to-1)==':'))--to;
+ if(const auto colon=labelled?whole.indexOf(':'):-1;colon>=2&&colon<=24&&std::all_of(whole.cbegin(),whole.cbegin()+colon,[](QChar c){return (c>='A'&&c<='Z')||(c>='a'&&c<='z')||c=='_'||c=='-';})){
+  const auto label=whole.left(colon).toLower();
+  if(std::none_of(digestLabels.begin(),digestLabels.end(),[&](QLatin1String name){return label.contains(name);}))from=colon+1;
+ }
+ const auto run=whole.mid(from,to-from);
  if(run.size()<32)return false;
  int noise=0,changes=0,previous=-1;bool upper=false,lower=false,digit=false;
  for(const auto c:run){
@@ -622,13 +634,15 @@ QString wholeText(QString text) {
  return text;
 }
 constexpr auto unchecked=QRegularExpression::DontCheckSubjectStringMatchOption;
-// The segment's text as the prefix bodies read it: a misread character as x, and a slash between two
+// The segment's text as the prefix bodies read it: a "|" as l, any other misread character as x, and a slash between two
 // letters or digits (#1839).
 QString bodiesOf(const QString& text) {
  QString bodies=text;
  for(qsizetype i=0;i<bodies.size();++i){
   auto& c=bodies[i];
-  if(!tokenCharacter(c))c='x';
+  // An l is read as "|" in large text ("g|pat-…").
+  if(c=='|')c='l';
+  else if(!tokenCharacter(c))c='x';
   else if(c=='/'&&i>0&&i+1<text.size()&&text.at(i-1).isLetterOrNumber()&&text.at(i+1).isLetterOrNumber())c='x';
  }
  return bodies;
@@ -725,7 +739,19 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    // #1941: a diff's sign at the start of a piece ("-AKIA…", "+ghp_…", "{+AKIA…+}", "[-…-]").
    const bool diffSign=at>0&&((pieceStart(segment,at-1)&&(segment.text.at(at-1)=='+'||segment.text.at(at-1)=='-'))
     ||(at>1&&pieceStart(segment,at-2)&&(segment.text.mid(at-2,2)==QLatin1String("{+")||segment.text.mid(at-2,2)==QLatin1String("[-"))));
-   if(afterSeparator&&!payload&&!diffSign&&!(at>0&&separators.contains(segment.text.at(at-1))))continue;
+   // A label read into the token's word ("Refxoxb-…"), only where nothing but a key fits: one capitalized word before
+   // the prefix, the prefix's own separator as read, and a body that changes between capitals, small letters and
+   // digits six times or more ("Frisk_test_Case12345" changes twice).
+   const auto labelled=[&]{
+    if(!afterSeparator||candidate.capturedLength(2)==0)return false;
+    static const QRegularExpression word(QStringLiteral("^[A-Z][a-z]{1,11}$"));
+    const int piece=segment.starts.at(pieceAt(segment,at));
+    if(!word.match(segment.text.mid(piece,at-piece)).hasMatch())return false;
+    int changes=0,previous=-1;
+    for(const auto c:candidate.captured(3)){const int kind=c.isUpper()?0:c.isLower()?1:c.isDigit()?2:-1;if(kind<0)continue;if(previous>=0&&kind!=previous)++changes;previous=kind;}
+    return changes>=6;
+   };
+   if(afterSeparator&&!payload&&!diffSign&&!(at>0&&separators.contains(segment.text.at(at-1)))&&!labelled())continue;
    // Inside a word, a token's body has a digit and a capital, as real keys do; a URL slug
    // (/glagent-installation-guide, “glagent-installation-guide-v2”) has neither or only a digit.
    // So does a JSON web token read with a stray character before it, which shares a word with
@@ -881,7 +907,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
   if(to-from<=bestLength||to-from<24)break;
   if(!possible(from,to))continue;
   const auto run=segment.text.mid(from,to-from);
-  if(((hexRun(run)&&!clockIn(i,j))||(base64Run(run)&&!interfaceText)||repeatedRun(run))&&!noisyRun(i,j)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
+  if(((hexRun(run)&&!clockIn(i,j))||(base64Run(run,segment.text.at(endOf(i)-1)!=':')&&!interfaceText)||repeatedRun(run))&&!noisyRun(i,j)){bestFirst=i;bestLast=j;bestLength=to-from;break;}
   }
  }
  if(bestFirst<0)return;
@@ -3524,6 +3550,16 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    phoneDigits.append(digitView(plain.at(i),true,afterGroup,next));
    // The tail is set aside only when reading on is what kept the letter (BI5 555-0143 keeps its phone).
    if(!next.isEmpty()&&phoneDigits.last()!=digitView(plain.at(i),true,afterGroup))splitTail[i+1]=true;
+   // A number's first group read with a "~" for the space after it ("020~ 7946 0958", "020~7946 0958") or with the
+   // label before it in the same word ("Ref020 7946 0958", "Ref+1 202 555 0142"). Only a trunk 0 or a "+" starts
+   // one, and only when the groups after it on the line make a whole number: 10 or 11 digits after a 0.
+   {static const QRegularExpression first(QStringLiteral("^([A-Z][a-z]{1,11})?(0\\d{2,4}|\\+\\d{1,3})(?:(~)(\\d{3,8})?)?$")),group(QStringLiteral("^\\d{2,8}[,.;:)]?$"));
+    const auto m=first.match(phoneDigits.last());
+    if(m.hasMatch()&&(m.capturedLength(1)>0||m.capturedLength(3)>0)){
+     int count=digits(m.captured());
+     for(qsizetype k=i+1;k<plain.size()&&k<=i+4&&candidates.at(k).line==candidates.at(i).line&&!columnGap(plain,candidates,int(k))&&group.match(plain.at(k)).hasMatch();++k)count+=digits(plain.at(k));
+     if(m.capturedView(2).startsWith('+')?count>=9&&count<=15:count==10||count==11)phoneDigits.last()=m.captured(2)+(m.capturedLength(4)?QStringLiteral("-")+m.captured(4):QString());
+    }}
   }}
  const auto email=emailView(plain,candidates);
  const QList<QString>* views[4]={&plain,&numbers,&hex,&email};

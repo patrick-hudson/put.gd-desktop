@@ -404,6 +404,31 @@ private slots:
   // Quick redact is free to run again.
   QCOMPARE(run(window,{"email"})["created"].toArray().size(),1);
  }
+ // #2880: reading or matching that stopped at its limit is said, with marks or without, and to an agent too.
+ void quickRedactSaysThatItStoppedEarly_data() {
+  QTest::addColumn<QString>("cut");QTest::addColumn<QString>("kind");QTest::addColumn<QString>("first");
+  const auto added=QStringLiteral("Added 1 suggested redaction"),none=QStringLiteral("No matches found in the part that was checked.");
+  QTest::newRow("reading stopped, something found")<<"truncated"<<"email"<<added;
+  QTest::newRow("reading stopped, nothing found")<<"truncated"<<"card"<<none;
+  QTest::newRow("matching stopped, nothing found")<<"unfinished"<<"card"<<none;
+  QTest::newRow("whole picture, something found")<<QString()<<"email"<<added;
+  QTest::newRow("whole picture, nothing found")<<QString()<<"card"<<"No matches found. Check the image manually.";
+ }
+ void quickRedactSaysThatItStoppedEarly() {
+  QFETCH(QString,cut);QFETCH(QString,kind);QFETCH(QString,first);
+  editor::EditDocument doc(capture());EditorWindow window(doc);
+  window.text().setRunner([cut](const QImage&,const textjob::Options&,Error&,TextJob::Cancel){
+   auto result=found();result.candidates=terminal(QStringLiteral("someone"));result.truncated=cut=="truncated";
+   // Enough words that matching can't end before its answer is due.
+   if(cut=="unfinished")for(int i=0;i<20000;++i)result.candidates.append({"4111 1111",QRect((i%200)*2,(i/200)*2,2,2),95});
+   return result;});
+  if(cut=="unfinished")window.setQuickRedactBudgetMs(-ui::quickRedactGraceMs);
+  const auto result=run(window,{kind});
+  const auto text=window.findChild<QLabel*>("quickRedactResult")->text();
+  const auto warning=QStringLiteral("This picture is large, so Quick redact stopped before the end. Check the rest by hand.");
+  QCOMPARE(text,cut.isEmpty()?first:first+"\n"+warning);
+  QCOMPARE(result["truncated"].toBool(),cut=="truncated");QCOMPARE(result["unfinished"].toBool(),cut=="unfinished");
+ }
  // CodeRabbit 4613753607: a pattern the matcher could not run is not reported as having taken too long.
  void aPatternThatDidNotFinishIsReportedNeutrally() {
   editor::EditDocument doc(capture());EditorWindow window(doc);useTerminal(window);

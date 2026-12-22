@@ -821,6 +821,23 @@ private slots:
    QTest::newRow("a placeholder AWS key stays visible")<<"Placeholder AWS "+awsMask<<all<<QStringList{};
    QTest::newRow("asterisks and zeros are placeholders too")<<"token "+QString(32,'*')+" id "+QString(32,'0')<<all<<QStringList{};
    QTest::newRow("a masked key stays visible")<<"key "+partly<<all<<QStringList{};}
+  // #2877: punctuation after a plain base64 secret, and a label read into its word.
+  {const auto secret=QString("H1KjgtQbv4bIqfhTvdxpg/")+"x+Cm4idBlccGCxAgiC3Lb0";
+   QTest::newRow("base64 before a comma")<<"see "+secret+", then"<<all<<QStringList{"key: see "+secret+","};
+   QTest::newRow("base64 before a full stop")<<secret+"."<<all<<QStringList{"key: "+secret+"."};
+   QTest::newRow("base64 before a colon")<<secret+": the new one"<<all<<QStringList{"key: "+secret+":"};
+   QTest::newRow("base64 with its label in one word")<<"private:"+secret+" | Contact:"+secret+","<<all<<QStringList{"key: private:"+secret,"key: Contact:"+secret+","};
+   QTest::newRow("a label before base64 stays visible")<<"payload: "+secret+","<<all<<QStringList{"key: "+secret+","};
+   QTest::newRow("an SSH key's fingerprint stays visible")<<"ED25519 key fingerprint is SHA256:"+secret+". | 256 SHA256:"+secret+" lab@d69 (ED25519)"<<all<<QStringList{};
+   QTest::newRow("a list of short names and numbers is no key")<<"Team Alpha 3, Team Bravo 2, Team Charlie 11, Team Delta 4, | Ryzen 7 7840U, 32GB, NVMe, USB4, HDMI 2.1, WiFi6E, BT5.3,"<<all<<QStringList{};}
+  // Small and large text read a label or a stray sign into a value.
+  {const auto body=QString("aB3dE5fG7h")+"J9kL1mN3pQ5r",slack=QString("xo")+"xb-019224920849-166593288492-eTPSKJ4IrXXeuHNBAJ78BeOf";
+   QTest::newRow("a GitLab token with its l read as a bar")<<"token g|"+QString("pat-")+body<<all<<QStringList{"key: g|pat-"+body};
+   QTest::newRow("a Slack token with its label in one word")<<"Ref"+slack<<all<<QStringList{"key: Ref"+slack};
+   QTest::newRow("words that end like a token's start are no key")<<"Frisk_test_Case12345678 | Disk_live_Report20261124"<<all<<QStringList{};}
+  QTest::newRow("a phone with its first space read as a tilde")<<"020~ 7946 0958 | 020~7946 0958 | 020~79460958 | +44~ 20 7946 0958"<<all<<QStringList{"phone: 020~ 7946 0958","phone: 020~7946 0958","phone: 020~79460958","phone: +44~ 20 7946 0958"};
+  QTest::newRow("a phone with its label in one word")<<"Ref020 7946 0958 | Ref020 79460958, | Ref+1 202 555 0142"<<all<<QStringList{"phone: Ref020 7946 0958","phone: Ref020 79460958,","phone: Ref+1 202 555 0142"};
+  QTest::newRow("a range or a numbered name is no phone")<<"0900~1800 | 010~ 20 30 | Page012 3456 | Room101 2026 | Take+2 100 200 | Unit020 7946"<<all<<QStringList{};
   QTest::newRow("base64 run")<<"value "+base64Run<<all<<QStringList{"key: value "+base64Run};
   QTest::newRow("a long path is not a run")<<"cd /usr/share/tesseract-ocr/5/tessdata/configs"<<all<<QStringList{};
   QTest::newRow("only the categories asked for")<<"mail a@example.com or call +1 202 555 0143"<<QStringList{"phone"}<<QStringList{"phone: +1 202 555 0143"};
