@@ -2,8 +2,9 @@
 import shlex
 import time
 
-from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, checksums, image, install_file, installed, manager, package_files,
-                                     packaged, program, ready_to_use, refresh, start, verify, with_companion)
+from tools.lab.map_suite.api import CouldntRun
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, checksums, image, install_file, installed, left_behind, manager,
+                                     package_files, packaged, program, ready_to_use, refresh, start, verify, with_companion)
 from tools.lab.map_suite.guest import ROOT, guest_check
 from tools.lab.map_suite.suite import BASE
 
@@ -133,7 +134,7 @@ def removal(g):
     g.expect(not running, 'put.gd still runs after the next login: %s' % [p['program'] for p in running])
     still = g.ssh('for f in %s; do [ ! -e "$f" ] || printf "%%s\\n" "$f"; done' % ' '.join(map(shlex.quote, files))).splitlines()
     g.expect(not still, 'files of the package are still there: ' + ', '.join(f.rpartition('/')[2] for f in still[:3]))
-    left = sorted(set(g.ask('left')) - set(before))
+    left = left_behind(g, before)
     g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:3]))
     after = g.ask('files')
     lost = sorted(set(mine) - set(after))
@@ -369,6 +370,14 @@ def upgrade_schema5(g):
     g.put(ROOT / 'tools/lab/native_acceptance.py')
     g.expect_lab(g.ssh('chmod 755 "$HOME/map-check/october.AppImage"; sha256sum < "$HOME/map-check/october.AppImage"').split()[0] == digest,
                  'the October 2026 build is not the known one')
+    if 'gnome' in g.desktop and UUID not in g.ssh('gnome-extensions list').split():
+        # Its deb and rpm brought GNOME's extension; an AppImage of that month does not install the one it carries.
+        g.ssh('cd "$HOME/map-check" && ./october.AppImage --appimage-extract "usr/share/gnome-shell/extensions/*" >/dev/null', 120)
+        g.root('mkdir -p /usr/share/gnome-shell/extensions && cp -r %s/map-check/squashfs-root/usr/share/gnome-shell/extensions/%s /usr/share/gnome-shell/extensions/'
+               % (g.home, UUID))
+        g.reboot()
+        g.ssh('gnome-extensions enable ' + UUID)
+        time.sleep(3)
     used = g.ask('october', timeout=400, program=g.home + '/map-check/october.AppImage', rows=ROWS)
     before = g.keep('before', g.ask('counted', old=True))
     g.expect_lab(before['version'] == 5 and before['rows'] == ROWS and before['integrity'] == 'ok', 'the old put.gd left no History to upgrade')
@@ -411,12 +420,14 @@ def broken_companion(g):
     elif 'kde' in g.desktop:
         g.root("sed -i '/^X-KDE-DBUS-Restricted-Interfaces/d' /usr/share/applications/putgd.desktop /usr/share/applications/putgd-record.desktop")
         g.ssh('kbuildsycoca6 >/dev/null 2>&1; true')
+    else:
+        g.root('f=$(ls /usr/lib/*/xapps/xapp-sn-watcher /usr/libexec/xapps/xapp-sn-watcher 2>/dev/null | head -1); mv "$f" "$f.gone"')
 
 
-@guest_check('package.companion', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland'),
-             timeout=1500, red=broken_companion)
+@guest_check('package.companion', packages=NATIVE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'kubuntu-kde-wayland',
+                                                              'mint-cinnamon-x11'), timeout=1500, red=broken_companion)
 def companion(g):
-    return (gnome_extension if 'gnome' in g.desktop else kwin_permission)(g)
+    return (gnome_extension if 'gnome' in g.desktop else kwin_permission if 'kde' in g.desktop else cinnamon_tray)(g)
 
 
 UUID = 'putgd@put.gd'
@@ -489,3 +500,25 @@ def kwin_permission(g):
     g.expect(not listed, "put.gd's menu entries are still there after a removal")
     g.keep('permission', seen)
     return 'Captures and a recording worked with no question, and a removal took the permission away.'
+
+
+def cinnamon_tray(g):
+    """Cinnamon needs nothing of put.gd's own: the package brings no applet, and the desktop's tray shows its icon."""
+    install_file(g)
+    applets = [f for f in package_files(g) if '/cinnamon/' in f]
+    g.expect(not applets, 'the package brings an applet: ' + ', '.join(f.rpartition('/')[2] for f in applets[:3]))
+    g.break_here()
+    g.reboot()
+    start(g)
+    save_captures(g)
+    try:
+        entries = g.ask('tray')
+    except CouldntRun as error:
+        g.expect('the tray icon' not in str(error), 'the tray shows no icon of put.gd')
+        raise
+    seen = dict(tray=entries, capture=g.ask('try_capture'))
+    g.expect('Quit put.gd' in entries, 'the tray menu has no Quit')
+    g.expect(seen['capture']['state'] == 'completed', 'a capture failed: %s' % seen['capture']['code'])
+    g.frame('ready')
+    g.keep('tray', seen)
+    return 'The package brings no applet; after a new login the tray shows put.gd and its menu, and a capture works.'

@@ -120,6 +120,16 @@ def verify(g):
     return g.ssh('dpkg --verify putgd' if g.package == 'deb' else 'rpm -V putgd', check=False)[1].strip()
 
 
+def left_behind(g, before):
+    """What a removal leaves that was not there BEFORE. On Fedora, PackageKit keeps its copy of the software catalogue of every
+    repository that is gone, and no program shows it any more: that is kept as evidence and is not put.gd's."""
+    left = sorted(set(g.ask('left')) - set(before))
+    ours = [f for f in left if g.package != 'rpm' or not f.startswith('/var/cache/swcatalog/')]
+    if left != ours:
+        g.keep('catalogue-kept-by-packagekit', sorted(set(left) - set(ours)))
+    return ours
+
+
 def add_repository(g):
     """Only the repository file and key the package would install, taken out of it without installing it."""
     package = g.artifact()

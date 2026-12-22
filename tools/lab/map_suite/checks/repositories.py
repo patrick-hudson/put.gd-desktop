@@ -93,10 +93,13 @@ def repo_settings(g):
     g.expect('Download and install' not in shown, 'Settings offers a package to download itself')
     if status['action']['updater']:
         g.expect('Open software updates' in shown, "Settings does not lead to the system's updater")
-        before = set(g.ask('programs'))
+        updater = status['action']['updater']['program'].rpartition('/')[2]
+        g.expect_lab(not g.ask('shown', program=updater), "the system's updater was open already")
         g.ask('press', title='put.gd', button='Open software updates')
-        time.sleep(15)
-        opened = [name for name in set(g.ask('programs')) - before if status['action']['updater']['id'] in name]
+        end = time.monotonic() + 40
+        while not (opened := g.ask('shown', program=updater)) and time.monotonic() < end:
+            time.sleep(2)
+        time.sleep(5)
         g.frame('updater')
         g.expect(opened, 'Open software updates opened nothing')
     else:       # Ubuntu has none that put.gd can open; it gives the command
@@ -216,18 +219,20 @@ def with_update_manager(g):
         time.sleep(3)
     time.sleep(6)
     g.frame('installed')
-    return "Software Updater"
+    return 'Software Updater'
 
 
 def with_packagekit(g):
     """The desktop's updater lists put.gd; its back end installs that alone, since the window offers only everything at once."""
     packagekit(g, 'refresh')
     shown = seen_in(g, CENTRES[g.desktop][0], ('put.gd', 'putgd'))
+    if 'Ignore' in shown:       # Fedora first asks about other repositories
+        g.ask('press_in', program=CENTRES[g.desktop][0].split()[0], name='Ignore')
     g.frame('updater')
     g.keep('shown', shown)
     g.expect(any('put.gd' in t or 'putgd' in t for t in shown), "the desktop's updater does not list put.gd")
     packagekit(g, 'update')
-    return CENTRES[g.desktop][0].split()[0]
+    return CENTRES[g.desktop][0].split()[0] + ', through its back end PackageKit,'
 
 
 @guest_check('update.desktop-updater', packages=NATIVE, desktops=tuple(CENTRES), timeout=1800, red=no_repository)
@@ -246,4 +251,4 @@ def desktop_updater(g):
     started = start(g)
     g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
     g.keep('update', dict(old=old, updater=updater))
-    return '%s listed put.gd and updated it from %s to %s.' % (updater, old[1:], g.version)
+    return '%s updated put.gd, which it lists, from %s to %s.' % (updater, old[1:], g.version)
