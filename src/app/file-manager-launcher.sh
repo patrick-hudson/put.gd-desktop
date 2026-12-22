@@ -189,7 +189,9 @@ remove_commands() {
         case $line in
             'shim '*' '*' '*)
                 line=${line#shim * }
-                ! grep -Fxq -- "$target" "${line#* }" 2>/dev/null || remove_exact "${line%% *}" "${line#* }"
+                if ours "${line#* }" && grep -Fxq -- "$target" "${line#* }"; then
+                    remove_exact "${line%% *}" "${line#* }"
+                fi
                 ;;
         esac
     done <"$commands"
@@ -205,9 +207,11 @@ remove_leftovers() {
     remove_commands
     case ${XDG_CACHE_HOME:-} in
         /*) icon=$XDG_CACHE_HOME/putgd/putgd.svg ;;
-        *) icon=${HOME:+$HOME/.cache/putgd/putgd.svg} ;;
+        *) icon=${HOME:-}/.cache/putgd/putgd.svg ;;
     esac
-    ! ours "$icon" || ! cmp -s -- "$own_directory/putgd.svg" "$icon" || rm -f -- "$icon"
+    case $icon in
+        /*) ! ours "$icon" || ! cmp -s -- "$own_directory/putgd.svg" "$icon" || rm -f -- "$icon" ;;
+    esac
     remove_owned "$own_directory/appimage.stamp"
     # put.gd writes these two again at its next start. An installed package's menu
     # entries read them too, so they stay once one has run here.
