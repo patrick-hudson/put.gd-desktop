@@ -501,7 +501,10 @@ what the editor itself guarantees.
   URL's row shows the whole URL so it is in view before Open link is pressed, and Open link opens it
   at once with no dialog. A binary code shows its kind and length only.
 - **Quick redact** adds ordinary Redact marks as one undo step and says "Added 3 suggested
-  redactions" or "No matches found. Check the image manually.". It always carries "Check the image before
+  redactions" or "No matches found. Check the image manually.". When it stopped at a time or size limit, it
+  says "No matches found in the part that was checked." in place of the second, and always adds that the
+  picture is large, that it stopped before checking every line and that the whole picture needs a check by
+  hand. It always carries "Check the image before
   uploading. Detection can miss text.". It never says a page is safe. **Redact is what removes pixels.** If a
   Redact mark or the crop changes while Quick redact waits for recognition or while it matches, it
   ends with `edit_stale` and adds nothing. Its menu is Email addresses, Phone numbers, IP
@@ -592,7 +595,9 @@ matches empty text (the shape of a pattern is not judged), fails the whole comma
 or the batch is refused with `edit_command_invalid` before any recognition. It answers when it is
 done, not at once, and returns the created shape IDs and counts per category, and `skippedPatterns`
 (0-based indexes) when a pattern did not finish, and `nameUnchecked: true` when `name` was chosen and
-the account lookup did not answer within 1 s (the other categories ran without it). A request for `list` alone with nothing saved and no
+the account lookup did not answer within 1 s (the other categories ran without it). `truncated: true` means
+recognition stopped at its time or size limit, and `unfinished: true` that matching stopped
+at its time limit: part of the image was not checked. A request for `list` alone with nothing saved and no
 `terms` or `patterns` answers `created: []` and `counts: {list: 0}` at once, without recognition. Marks it adds report `suggested` in the shape's state; `add` cannot set
 it and `update` keeps it.
 A `result` that is no longer current is refused with `edit_stale` by every method that takes

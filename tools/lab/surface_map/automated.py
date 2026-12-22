@@ -12,8 +12,9 @@ A run writes one coverage file, coverage/DATE-NAME.json:
      "at": "2026-12-22T09:00:00Z", "sentence": "The saved image has the header once.", "issue": 2819}]}
 
 - `key` is a check of `release/checks.json`; `interactions` are ids of `model.json`. A row
-  has one of them or both. With only a key it counts for the interactions that check
-  requires every time, its `on` in `release/checks.json`.
+  has one of them or both. Without the field `interactions` it counts for the interactions
+  that check requires every time, its `on` in `release/checks.json`. With an empty list it
+  proves the check and no interaction.
 - `result` is passed, failed or couldnt-run. "couldn't run" is for everything that is not
   the app's fault, and never replaces an older real result.
 - `placement` is physical (a machine's own desktop) or guest (a virtual machine).
@@ -32,6 +33,7 @@ person is needed. Everything else on the page is worked out from the results and
 """
 import argparse
 import datetime as dt
+import functools
 import importlib
 import json
 from pathlib import Path
@@ -42,7 +44,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 if __name__ == '__main__':
     sys.path.insert(0, str(HERE.parents[2]))
-from tools.lab.surface_map.release_checks import PRIVATE  # noqa: E402
+from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE  # noqa: E402
 
 RESULTS = ('passed', 'failed', 'couldnt-run')
 PLACEMENTS = ('guest', 'physical')
@@ -76,9 +78,9 @@ def malformed(row):
         return ['interactions must be names']
     if not row.get('key') and not row.get('interactions'):
         found.append('needs a key or interactions')
-    if 'interactions' in row and not row.get('desktop'):
+    if row.get('interactions') and not row.get('desktop'):
         found.append('needs a desktop')
-    if row.get('package') not in ('deb', 'rpm', 'appimage', 'arch', 'nix') and ('package' in row or 'interactions' in row):
+    if row.get('package') not in ('deb', 'rpm', 'appimage', 'arch', 'nix') and ('package' in row or row.get('interactions')):
         found.append('unknown package %r' % row.get('package'))
     if row.get('result') not in RESULTS:
         found.append('unknown result %r' % row.get('result'))
@@ -113,6 +115,30 @@ def malformed(row):
     return found
 
 
+@functools.cache
+def public_names():
+    """Per field of a row, the names that this public repository gives to checks, controls and recipes."""
+    interactions, checks = recipes()
+    return {'key': {r['key'] for r in read('release/checks.json')['checks']},
+            'interactions': {i['id'] for i in read('model.json')['interactions']},
+            'recipe': {name for names in (*interactions.values(), *checks.values()) for name in names}}
+
+
+def private_text(row):
+    """What looks private in a row. Only a field's whole value that is one of our own names, such as
+    destinations.add_credentials, may hold the word `credential`; everything else in it is still looked for."""
+    names, rest, ours = public_names(), dict(row), []
+    for field in ('key', 'recipe'):
+        if type(rest.get(field)) is str and rest[field] in names[field]:
+            ours.append(rest.pop(field))
+    if type(rest.get('interactions')) is list:   # anything else is no list of names, and is looked at whole
+        ids, rest['interactions'] = rest['interactions'], []
+        for i in ids:
+            (ours if type(i) is str and i in names['interactions'] else rest['interactions']).append(i)
+    found = PRIVATE.findall(json.dumps(rest, ensure_ascii=False)) + [word for name in ours for word in ALWAYS_PRIVATE.findall(name)]
+    return sorted(set(found))
+
+
 def unknown(row, model, rules):
     """The names in a well-formed row that this version of the map doesn't have, in words."""
     known = {i['id'] for i in model['interactions']}
@@ -142,7 +168,7 @@ def load(paths, model, recorded=()):
     together = {k: e['recipes'] for k, e in read('automation.json')['checks'].items() if 'recipes' in e}
     required = {r['key']: r['on'] for r in rules if r.get('on')}
     rows = [{**row, 'interactions': required[row['key']]}
-            if not row.get('interactions') and row.get('key') in required and {'desktop', 'package'} <= set(row) else row
+            if 'interactions' not in row and row.get('key') in required and {'desktop', 'package'} <= set(row) else row
             for row in join(rows, together)]
     return sorted(rows, key=lambda r: r['at'])
 
@@ -156,7 +182,7 @@ def join(rows, together):
             continue
         group = tuple(row.get(k) for k in ('key', 'desktop', 'package', 'scale', 'build', 'red'))
         groups.setdefault(group, []).append(row)
-        if 'interactions' in row:
+        if row.get('interactions'):
             out.append({k: v for k, v in row.items() if k != 'key'})
     for (key, *_), found in groups.items():
         parts = {}
@@ -173,6 +199,8 @@ def join(rows, together):
             worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
                 len(together[key]) - len(missing), len(together[key]))}
         whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry')}
+        if any(r.get('interactions') == [] for r in parts.values()):   # a part that proves no interaction
+            whole['interactions'] = []
         tries = [r['lastTry'] for r in parts.values() if 'lastTry' in r and r['lastTry']['at'] > whole['at']]
         if tries and whole['result'] != 'couldnt-run':
             whole['lastTry'] = max(tries, key=lambda t: t['at'])
@@ -216,6 +244,11 @@ def how(entry, names, ran, red):
         return entry.get('state') if entry.get('state') in ('script', 'lab', 'manual') else 'recipe', \
             entry.get('why') or 'A recipe is written, but it has not given a result yet.'
     return entry.get('state', 'recipe'), entry.get('why')
+
+
+def seen_to_fail(rows):
+    """The checks and interactions that a run with the thing broken on purpose has shown to fail."""
+    return {name for r in rows if r.get('red') for name in [r.get('key'), *r.get('interactions', [])] if name}
 
 
 def keep_real(out, key, row):

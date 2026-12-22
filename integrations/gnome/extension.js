@@ -673,8 +673,13 @@ const RegionSelector = GObject.registerClass(class RegionSelector extends St.Wid
                 this._grab = Main.pushModal(this);
                 check(!this._grab.is_revoked(), 'busy_selecting',
                     str('gnome.bridge.cannot_acquire_selection_grab'));
-                this._hint.ease({opacity: 0, delay: RegionSelection.hintHoldMs, duration: RegionSelection.hintFadeMs,
-                    mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+                // A timer, not ease()'s delay: with animations off the Shell drops
+                // the delay as well, and the hint went before it was drawn (#2861).
+                this._hintTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RegionSelection.hintHoldMs, () => {
+                    this._hintTimer = 0;
+                    this._hint.ease({opacity: 0, duration: RegionSelection.hintFadeMs, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+                    return GLib.SOURCE_REMOVE;
+                });
             } catch (error) {
                 this._finish = null;
                 this._cleanup();
@@ -690,6 +695,9 @@ const RegionSelector = GObject.registerClass(class RegionSelector extends St.Wid
         this._grab = null;
         if (grab)
             Main.popModal(grab);
+        if (this._hintTimer)
+            GLib.source_remove(this._hintTimer);
+        this._hintTimer = 0;
         this._hint.remove_all_transitions();
         this.hide();
         this.destroy();

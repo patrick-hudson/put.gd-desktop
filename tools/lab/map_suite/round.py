@@ -14,8 +14,9 @@ whether a check may start.
 
 On a new nightly the checks that failed or could not run come first, then those that never ran, then the
 oldest. What does not fit in --hours is left for the next round, which starts with the next nightly or a day
-later. A machine that is off or stays busy is skipped, with the reason. After two such rounds in a row it is
-switched off until somebody runs `on`.
+later. While somebody else has a desktop, its machine waits, at most until --hours are over, and goes on once
+the desktop is free; the other machines do not wait for it. A machine that is off or broken is skipped, with the reason. After two such
+rounds in a row it is switched off until somebody runs `on`; a desktop that was only in use does not count.
 
 Nothing starts from 11:45Z until the Tier 1 service on d69 has ended that day, nor while it runs at any
 other hour, and a running round makes way for it. A worker also stops when it no longer hears from here.
@@ -26,7 +27,9 @@ from collections import Counter
 import contextlib
 import datetime as dt
 import fcntl
+import functools
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -41,6 +44,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zlib
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -165,6 +169,7 @@ class Worker:
         self.host, self.began, self.heard = guard.machine(), time.monotonic(), time.monotonic()
         self.stopped = threading.Event()
         self.why = self.stop_seconds = None
+        self.busy = False    # somebody else had the desktop at the last look
         self.file = self.base / 'open.json'
         kept = load(self.file, {})
         self.kept = kept if kept.get('round') == job['round'] else dict(round=job['round'], run=None, seconds=0, turns=0, left_behind=[])
@@ -193,6 +198,9 @@ class Worker:
     def used(self):
         return self.kept['seconds'] + time.monotonic() - self.began
 
+    def over(self):
+        return self.used() > self.job['hours'] * 3600
+
     def plan(self):
         """The run of this round: the one that was broken off, or a new one."""
         suite, job = self.suite, self.job
@@ -216,6 +224,7 @@ class Worker:
     def blocked(self):
         """Why no check may start here right now, or None."""
         holder = guard.desktop_holder(self.host)
+        self.busy = bool(holder)
         if holder == TIER1_OWNER:
             self.stop('Tier 1 has the desktop')
         if holder:
@@ -228,13 +237,13 @@ class Worker:
         return why
 
     def wait(self):
-        """Wait until the desktop is free and the machine has room; the reason if that takes too long."""
-        until, told = time.monotonic() + self.job['wait'] * 60, None
+        """Wait until the desktop is free and the machine has room; the reason if the time runs out first."""
+        until, told = None if self.job['wait'] is None else self.used() + self.job['wait'] * 60, None
         while (why := self.blocked()) and not self.stopped.is_set():
             if why != told:
                 print('waiting: ' + why, flush=True)
                 told = why
-            if time.monotonic() > until or self.used() > self.job['hours'] * 3600:
+            if self.over() or until is not None and self.used() > until:
                 return why
             self.stopped.wait(20)
         return None
@@ -273,13 +282,13 @@ class Worker:
         """(outcome, reason): finished, time, gave-up or skipped; or interrupted, which the next `run` carries on."""
         run, idle = self.plan(), 0
         while run.left():
-            if self.kept['turns'] and not self.stopped.is_set():
+            if self.kept['turns'] and not self.over():
                 self.stopped.wait(GAP)
-            why = None if self.stopped.is_set() else self.wait()
+            why = None if self.stopped.is_set() or self.over() else self.wait()
             if self.stopped.is_set():
                 return 'interrupted', self.why
-            if self.used() > self.job['hours'] * 3600:
-                return 'time', 'its %g hours are over' % self.job['hours']
+            if self.over():
+                return 'time', 'its %g hours are over' % self.job['hours'] + (', and at the end ' + why if why else '')
             if why:
                 return 'skipped', why
             done = len(run.results)
@@ -307,7 +316,7 @@ class Worker:
                     document = output.read_text(encoding='utf-8')
         self.kept['seconds'] = round(self.used())
         self.save()
-        return dict(outcome=outcome, reason=reason, document=document, seconds=self.kept['seconds'], turns=self.kept['turns'],
+        return dict(outcome=outcome, reason=reason, busy=self.busy, document=document, seconds=self.kept['seconds'], turns=self.kept['turns'],
                     left=len(run.left()) if self.kept['run'] else None, left_behind=self.kept['left_behind'], stop_seconds=self.stop_seconds, refused=refused, commit=subprocess.run(
                         ['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip(),
                     results=[{k: r.get(k) for k in ('recipe', 'result', 'reason', 'seconds')} for r in found])
@@ -582,6 +591,8 @@ class Round:
                 continue
             entry = machines.setdefault(host, {})
             real = report['outcome'] == 'finished' or any(r['result'] != 'couldnt-run' for r in report.get('results', []))
+            if report.get('busy') and not real:
+                continue        # somebody else had the desktop: that says nothing about the machine
             entry['misses'] = 0 if real else entry.get('misses', 0) + 1
             if entry['misses'] >= 2:
                 entry['off'] = report['reason']
@@ -670,21 +681,77 @@ def scanner(state):
         raise OSError('gitleaks could not be fetched: %s' % error) from None
 
 
-def usable(files, folder):
-    """Copy the files to FOLDER without the results that name what this map doesn't have; returns those names, one per result."""
+READER = """import json, sys
+sys.path.insert(0, '.')
+from tools.lab.surface_map import automated, evidence_results
+def reads(document):
+    try:
+        return bool(evidence_results.parse(json.dumps(document).encode()))
+    except automated.ResultError:
+        return False
+print(json.dumps([reads(document) for document in json.load(sys.stdin)]))"""
+
+
+def newest_nightly():
+    """The tag of the newest published nightly, found as the redraw finds it: the map is drawn with that code."""
+    from tools.lab.surface_map import redraw
+
+    def get(path):
+        with urllib.request.urlopen('https://api.github.com/' + path, timeout=60) as reply:
+            return json.load(reply)
+    try:
+        tag = redraw.newest(get)
+    except (ValueError, TypeError, KeyError, http.client.HTTPException):
+        raise OSError('GitHub gave no list of the releases') from None
+    if not tag:
+        raise OSError('there is no published nightly to read the results')
+    return tag
+
+
+def code_of(tag, folder):
+    """Unpack GitHub's archive of TAG into FOLDER; returns where. Not with git, which could reach another checkout."""
+    archive = Path(folder) / 'archive'
+    try:
+        with urllib.request.urlopen('%s/archive/refs/tags/%s.tar.gz' % (REPOSITORY, tag), timeout=60) as reply, archive.open('wb') as out:
+            shutil.copyfileobj(reply, out)
+        with tarfile.open(archive) as tar:
+            tar.extractall(folder, filter='data')
+        where, = (path for path in Path(folder).iterdir() if path.is_dir())
+    except (http.client.HTTPException, tarfile.TarError, EOFError, zlib.error, ValueError) as error:
+        raise OSError('the code of %s could not be fetched: %s' % (tag, error)) from None
+    return where
+
+
+def readable(documents, code):
+    """For each document, whether the code in the folder CODE accepts it. -I: nothing of another checkout may help it."""
+    return json.loads(subprocess.run([sys.executable, '-I', '-B', '-c', READER], input=json.dumps(documents), cwd=code, check=True,
+                                     capture_output=True, text=True, timeout=300).stdout)
+
+
+def usable(files, folder, code, waiting):
+    """Copy the files to FOLDER without the results that name what this map doesn't have, and without those that the
+    nightly whose code CODE() gives would refuse a whole file for. Of a file in WAITING only the results listed there are looked at.
+    Returns the unknown names, one per result, and by file the numbers of the results that wait for a newer nightly."""
     from tools.lab.surface_map import automated, evidence_results
-    model, rules, names = automated.read('model.json'), automated.read('release/checks.json')['checks'], []
+    model, rules, names, held = automated.read('model.json'), automated.read('release/checks.json')['checks'], [], {}
     for path in files:
         try:
             rows = evidence_results.parse(path.read_bytes())
         except automated.ResultError as error:
             raise automated.ResultError('%s: %s' % (path.name, error)) from None
-        wrong = [automated.unknown(row, model, rules) for row in rows]
-        names += [', '.join(found) for found in wrong if found]
-        if kept := [row for row, found in zip(rows, wrong) if not found]:
-            document = dict(json.loads(path.read_text(encoding='utf-8')), checks=kept)
-            nightly.save(Path(folder) / path.name, document) if any(wrong) else shutil.copyfile(path, Path(folder) / path.name)
-    return names
+        chosen = []
+        for number in waiting.get(path.name, range(len(rows))):
+            if found := automated.unknown(rows[number], model, rules):
+                names.append(', '.join(found))
+            else:
+                chosen.append(number)
+        document = json.loads(path.read_text(encoding='utf-8'))
+        good = readable([dict(document, checks=[rows[number]]) for number in chosen], code()) if chosen else []
+        if late := [number for number, reads in zip(chosen, good) if not reads]:
+            held[path.name] = late
+        if kept := [rows[number] for number, reads in zip(chosen, good) if reads]:
+            nightly.save(Path(folder) / path.name, dict(document, checks=kept))
+    return names, held
 
 
 def publish(state, really):
@@ -696,20 +763,31 @@ def publish(state, really):
         return REFUSED, 'PUBLISHING IS SWITCHED OFF: ' + off.read_text(encoding='utf-8').strip()
     done, latest = load(kept, {}), load(state / 'round.json', None)
     still = file_name(latest) % '' if latest and not latest['closed'] else None
-    files = {}
+    files, waiting, refuser = {}, done.pop('waiting', {}), done.pop('refuser', None)   # results that REFUSER's code refuses
     for path in sorted((state / 'results').glob('[0-9]*.json')):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if done.get(path.name) != digest and not (still and path.name.startswith(still[:-5])):   # that one may still grow
+        if done.get(path.name) != digest:
+            waiting.pop(path.name, None)
+        if (done.get(path.name) != digest or path.name in waiting) and not (still and path.name.startswith(still[:-5])):   # that one may still grow
             files[path] = digest
     if not files:
         return 0, 'Nothing new to publish.'
     try:
-        with tempfile.TemporaryDirectory(dir=state) as folder:
-            names = usable(files, folder)
+        with tempfile.TemporaryDirectory(dir=state) as folder, tempfile.TemporaryDirectory(dir=state) as unpacked:
+            tag = newest_nightly()
+            same = {path.name: waiting[path.name] for path in files if path.name in waiting and tag == refuser}
+            names, held = usable([path for path in files if path.name not in same], folder,
+                                 functools.cache(lambda: code_of(tag, unpacked)), waiting)
+            held |= same
             text = '%d results are left out, because the map has no such name: %s\n' % (
                 len(names), '; '.join(sorted(set(names)))) if names else ''
+            if held:
+                text += '%d results wait for a nightly newer than %s, which draws the map and would refuse them\n' % (
+                    sum(map(len, held.values())), tag)
             batch = sorted(Path(folder).iterdir())
             if not batch:
+                if really and held:   # so that they are looked at again with the next nightly, not every time
+                    nightly.save(kept, {**done, **{p.name: d for p, d in files.items() if p.name in held}, 'waiting': held, 'refuser': tag})
                 return 0, text + 'Nothing is left to publish.'
             gitleaks = scanner(state)
             for path in batch:
@@ -736,7 +814,7 @@ def publish(state, really):
         return code, text + 'Not published: put.gd-evidence could not be reached or refused it. The batch is kept for the next time.'
     if not really:
         return 0, text + 'Dry run: %d files would be published with --really.' % len(batch)
-    nightly.save(kept, {**done, **{path.name: digest for path, digest in files.items()}})
+    nightly.save(kept, {**done, **{path.name: digest for path, digest in files.items()}, 'waiting': held, 'refuser': tag})
     return 0, text + 'Published %d files.' % len(batch)
 
 
@@ -758,7 +836,7 @@ def main(argv=None):
     running.add_argument('--now', action='store_true', help='a new round although this nightly just had one')
     running.add_argument('--hours', type=float, default=3, help='the most one round takes on a machine (default 3)')
     running.add_argument('--days', type=float, default=7, help='how old a passed result may get (default 7)')
-    running.add_argument('--wait', type=float, default=30, help='minutes to wait for a busy machine (default 30)')
+    running.add_argument('--wait', type=float, help='minutes to wait for a busy machine (default: as long as --hours lasts)')
     running.add_argument('--recipes', default='*', help='only these, as for suite.py')
     running.add_argument('--publish', action='store_true', help='publish the results of every round that has ended, as `publish --really` does')
     running.add_argument('--at', type=dt.datetime.fromisoformat, metavar='TIME',

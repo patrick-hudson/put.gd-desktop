@@ -460,7 +460,21 @@ private slots:
   const auto awsMisread=QString("AA")+"IA"+"ZEHSNS2XQPNJJIBK";
   QTest::newRow("AWS key ID, K read as A")<<"id "+awsMisread<<all<<QStringList{"key: "+awsMisread};
   const auto slackDoubled=QString("xO")+"Xxb-24096 7033545-243386374822-yl4Zv4tiJ8kaVNCEEOaAduls";
+  const auto awsSmall=QString("AK")+"IA"+"wONYjZL6"+"MlIOVO4I";
+  QTest::newRow("AWS key ID, capitals read as their small letters")<<awsSmall<<all<<QStringList{"key: "+awsSmall};
   QTest::newRow("Slack token, a letter doubled and split")<<slackDoubled<<all<<QStringList{"key: "+slackDoubled};
+  // #2851: small light text on a dark page.
+  const auto slackUpper=QString("XO")+"xb-"+"1234567890-"+"abcdefghij";
+  QTest::newRow("Slack token, its first letter read as a capital")<<slackUpper<<all<<QStringList{"key: "+slackUpper};
+  QTest::newRow("Slack token, its first letter read twice")<<"x"+slackUpper<<all<<QStringList{"key: x"+slackUpper};
+  // #2851: how recognition reads small text on large pictures.
+  QTest::newRow("a phone after a bullet read into it")<<"-020 7946 0958"<<all<<QStringList{"phone: -020 7946 0958"};
+  QTest::newRow("a phone after a bullet, its last space lost")<<"-020 79460958"<<all<<QStringList{"phone: -020 79460958"};
+  QTest::newRow("a negative amount is no phone after a bullet")<<"-1234567 -1 912 615 -12345678.90"<<all<<QStringList{};
+  QTest::newRow("a label read into an IPv6 address")<<"Contact:2001:db8::42"<<all<<QStringList{"ip: Contact:2001:db8::42"};
+  QTest::newRow("a double colon read as one")<<"to 2001:db8:42, now"<<all<<QStringList{"ip: 2001:db8:42,"};
+  QTest::newRow("times and ratios are no address with a colon lost")<<"2026:12:30 16:10:5 2001:42 a::b"<<all<<QStringList{};
+  QTest::newRow("IPv6 split at the double colon before a comma")<<"Peer 2001:db8: :42, up"<<all<<QStringList{"ip: 2001:db8: :42,"};
   QTest::newRow("IPv6 split at the double colon")<<"Peer 2001:db8: :42 up"<<all<<QStringList{"ip: 2001:db8: :42"};
   QTest::newRow("IPv6 with a dash read beside the double colon")<<"Route 2001:db8::-4? up"<<all<<QStringList{"ip: 2001:db8::-4?"};
   QTest::newRow("email with its last dot lost")<<"Write corpus@example invalid"<<all<<QStringList{"email: corpus@example invalid"};
@@ -807,6 +821,29 @@ private slots:
    QTest::newRow("a placeholder AWS key stays visible")<<"Placeholder AWS "+awsMask<<all<<QStringList{};
    QTest::newRow("asterisks and zeros are placeholders too")<<"token "+QString(32,'*')+" id "+QString(32,'0')<<all<<QStringList{};
    QTest::newRow("a masked key stays visible")<<"key "+partly<<all<<QStringList{};}
+  // #2877: punctuation after a plain base64 secret, and a label read into its word.
+  {const auto secret=QString("H1KjgtQbv4bIqfhTvdxpg/")+"x+Cm4idBlccGCxAgiC3Lb0";
+   QTest::newRow("base64 before a comma")<<"see "+secret+", then"<<all<<QStringList{"key: see "+secret+","};
+   QTest::newRow("base64 before a full stop")<<secret+"."<<all<<QStringList{"key: "+secret+"."};
+   QTest::newRow("base64 before a colon")<<secret+": the new one"<<all<<QStringList{"key: "+secret+":"};
+   QTest::newRow("base64 with its label in one word")<<"private:"+secret+" | Contact:"+secret+","<<all<<QStringList{"key: private:"+secret,"key: Contact:"+secret+","};
+   QTest::newRow("a label before base64 stays visible")<<"payload: "+secret+", | the payload: "+secret+","<<all<<QStringList{"key: "+secret+",","key: "+secret+","};
+   // Capitals are counted in the secret alone, so a long label or a comma can't hide one that has few.
+   const auto few=QString("aB1c+dE2f/gH3i+jK4l/")+"mN5o+pQ6r/sT7u+vW8x/";
+   QTest::newRow("base64 with few capitals before a comma")<<few+", | private:"+few+"yZ9A | authorization_val:"+secret<<all<<QStringList{"key: "+few+",","key: private:"+few+"yZ9A","key: authorization_val:"+secret};
+   QTest::newRow("an SSH key's fingerprint stays visible")<<"ED25519 key fingerprint is SHA256:"+secret+". | 256 SHA256:"+secret+" lab@d69 (ED25519)"<<all<<QStringList{};
+   QTest::newRow("a data URI, a URL and a line of code are no label and secret")<<QString("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    +" | https://localhost/API/V2/Users/GetItemById123 | localhost:3000/API/V2/Users/GetItemById123"
+    +" | ORT_API2_STATUS(CreateSessionFromArray, _In_ const OrtEnv* env,"<<all<<QStringList{};
+   QTest::newRow("a list of short names and numbers is no key")<<"Team Alpha 3, Team Bravo 2, Team Charlie 11, Team Delta 4, | Ryzen 7 7840U, 32GB, NVMe, USB4, HDMI 2.1, WiFi6E, BT5.3,"<<all<<QStringList{};}
+  // Small and large text read a label or a stray sign into a value.
+  {const auto body=QString("aB3dE5fG7h")+"J9kL1mN3pQ5r",slack=QString("xo")+"xb-019224920849-166593288492-eTPSKJ4IrXXeuHNBAJ78BeOf";
+   QTest::newRow("a GitLab token with its l read as a bar")<<"token g|"+QString("pat-")+body<<all<<QStringList{"key: g|pat-"+body};
+   QTest::newRow("a Slack token with its label in one word")<<"Ref"+slack<<all<<QStringList{"key: Ref"+slack};
+   QTest::newRow("words that end like a token's start are no key")<<"Frisk_test_Case12345678 | Disk_live_Report20261124 | Disk_live_Report20261124 Run All Tests | Work_test_Run12345678 Passed All Checks"<<all<<QStringList{};}
+  QTest::newRow("a phone with its first space read as a tilde")<<"020~ 7946 0958 | 020~7946 0958 | 020~79460958 | +44~ 20 7946 0958"<<all<<QStringList{"phone: 020~ 7946 0958","phone: 020~7946 0958","phone: 020~79460958","phone: +44~ 20 7946 0958"};
+  QTest::newRow("a phone with its label in one word")<<"Ref020 7946 0958 | Ref020 79460958, | Ref+1 202 555 0142"<<all<<QStringList{"phone: Ref020 7946 0958","phone: Ref020 79460958,","phone: Ref+1 202 555 0142"};
+  QTest::newRow("a range or a numbered name is no phone")<<"0900~1800 | 010~ 20 30 | Page012 3456 | Room101 2026 | Take+2 100 200 | Unit020 7946 | Unit020 7946, 2026 | Page012 3456, 7890 | Take+2 100 200, 300 | 010~ 20 30, 1234 | 01024~65535"<<all<<QStringList{};
   QTest::newRow("base64 run")<<"value "+base64Run<<all<<QStringList{"key: value "+base64Run};
   QTest::newRow("a long path is not a run")<<"cd /usr/share/tesseract-ocr/5/tessdata/configs"<<all<<QStringList{};
   QTest::newRow("only the categories asked for")<<"mail a@example.com or call +1 202 555 0143"<<QStringList{"phone"}<<QStringList{"phone: +1 202 555 0143"};
@@ -1087,6 +1124,13 @@ private slots:
    QTest::newRow("a market strip's changes are no phone")<<"NASDAQ 100 26,763.517 +1,734.535 +6.93% | RUSS 2K* 2,658.924 +77.135 +2.99%"<<all<<QStringList{};
    QTest::newRow("a change read without its dot is no phone")<<"A +77135 +2.99% | A +1,517.467 +6.71%"<<all<<QStringList{};
    QTest::newRow("phones beside a market strip stay phones")<<"+1,525.20 +3.17% +1 555 123 4567 | +1 (555) 123-4567 +44 20 7946 0958"<<QStringList{"phone"}<<QStringList{"phone: +1 555 123 4567","phone: +1 (555) 123-4567","phone: +44 20 7946 0958"};}
+ }
+ // #2877: a label left out of a number's first group doesn't change how wide its letters are taken to be, so the number
+ // still stops at a column gap, and a label's taller letters don't cut it off from its number.
+ void aLabelInAPhonesWordKeepsItsColumns() {
+  const QList<RecognizedWord> row{{"123",QRect(0,10,24,14),90,0},{"456",QRect(32,10,24,14),90,0},{"Contact020",QRect(106,10,80,14),90,0},{"7946",QRect(194,10,32,14),90,0},{"0958",QRect(234,10,32,14),90,0},
+   {"Ref020",QRect(0,40,48,16),90,1},{"7946",QRect(56,44,32,12),90,1},{"0958",QRect(96,44,32,12),90,1}};
+  QCOMPARE(found(row,all),(QStringList{"phone: Contact020 7946 0958","phone: Ref020 7946 0958"}));
  }
  // #1940 (#1931 fuzz group 9): in tiled windows a hash word in one pane names no digest in another on
  // the same row: "commit <sha>" on the left leaves a hex secret on the right covered, while its own sha
