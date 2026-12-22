@@ -211,6 +211,10 @@ class Machine:
     def go_back(self):
         """To the state right after the setup."""
         try:
+            # The connection that the driver's logins shared ends here for the guest, but this side would wait on it.
+            if (self.run_folder / 'ssh.sock').exists():
+                subprocess.run([*map(str, lab.ssh_args(self.run_folder)), '-O', 'exit', '-S', str(self.run_folder / 'ssh.sock')],
+                               capture_output=True, timeout=20)
             monitor(self.run_folder, 'loadvm ready')
             lab.ssh(self.run_folder, SET_CLOCK.format(now=int(time.time())), timeout=60)
             self.clean = self.answers()
@@ -242,7 +246,8 @@ class Machine:
     def session(self, _run):
         """What the driver must know to work in this guest, and its environment."""
         yield (['--placement', 'guest', '--guest', self.profile, '--run', str(self.run_folder), '--profiles', str(self.profiles),
-                '--session-root', '/dev/shm/m' + uuid.uuid4().hex[:8]], dict(os.environ))
+                '--session-root', '/dev/shm/m' + uuid.uuid4().hex[:8]],
+               dict(os.environ, PUTGD_LAB_SSH_SHARE='1', PUTGD_PROBE_PRELOAD='1'))
 
     def passed(self):
         self.clean = True
