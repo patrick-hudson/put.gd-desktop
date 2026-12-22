@@ -2,12 +2,13 @@
 from pathlib import Path
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.lab.surface_driver import probe
+from tools.lab.surface_driver import held, probe
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.target import Target
@@ -22,6 +23,64 @@ def context(profile=None):
     ctx.geometry = lambda _: dict(x=10, y=20, width=100, height=80, window_id=11, pid=50)
     ctx._dimensions = lambda _: (1920,1080)
     return ctx, directory
+
+
+class HoldOnARealDesktop(unittest.TestCase):
+    """DriverContext.hold: one modifier over VNC, up again whatever happens."""
+
+    def setUp(self):
+        self.sent = []
+        self.connection = SimpleNamespace(key_state=lambda key, down: self.sent.append((key, down)),
+                                          close=lambda: self.sent.append('closed'))
+        self.ctx, directory = context({'held_key_proof': 'where it was shown'})
+        self.addCleanup(directory.cleanup)
+        self.ctx.target = SimpleNamespace(physical=object(), vnc=lambda: self.connection,
+                                          heartbeat=lambda force: self.sent.append('lock checked'))
+        self.ctx._guard = Mock()
+
+    def test_down_right_after_the_lock_check_and_up_after_a_failing_step(self):
+        with self.assertRaisesRegex(RecipeFailed, 'the step failed'):
+            with self.ctx.hold('Shift'):
+                self.assertEqual(self.sent, ['lock checked', ('shift', True)])
+                with self.assertRaisesRegex(RecipeBlocked, 'held_keys'):
+                    self.ctx.keys('Shift+T')
+                raise RecipeFailed('the step failed')
+        self.assertEqual(self.sent[-1], ('shift', False))
+        self.assertFalse(self.ctx.target._in_gesture)
+
+    def test_a_lost_lock_presses_nothing(self):
+        self.ctx.target.heartbeat = Mock(side_effect=RecipeBlocked('lock lost'))
+        with self.assertRaisesRegex(RecipeBlocked, 'lock lost'):
+            with self.ctx.hold('Ctrl'):
+                self.fail('nothing may run without the lock')
+        self.assertEqual(self.sent, [])
+
+    def test_the_timer_lets_go_and_the_step_fails(self):
+        with patch.object(held.HeldModifier.__init__, '__defaults__', (.05,)):
+            with self.assertRaisesRegex(RecipeBlocked, 'let go in the middle'):
+                with self.ctx.hold('Alt'):
+                    time.sleep(.3)
+                    self.assertEqual(self.sent[-1], ('alt', False))
+
+    def test_a_release_that_cannot_be_sent_closes_the_connection_and_ends_the_run(self):
+        def lost(key, down):
+            if not down:
+                raise OSError('gone')
+        self.connection.key_state = lost
+        with self.assertRaises(OSError):
+            with self.ctx.hold('Shift'):
+                pass
+        self.assertEqual(self.sent[-1], 'closed')
+        self.assertTrue(self.ctx._input_poisoned)
+
+    def test_only_a_proven_desktop_and_only_the_three_modifiers(self):
+        for key in ('Space', 'Super', 'Ctrl+Shift', 'A'):
+            with self.assertRaises(ValueError):
+                self.ctx.hold(key)
+        self.ctx.profile = {}
+        with self.assertRaisesRegex(RecipeBlocked, 'no proof yet'):
+            self.ctx.hold('Shift')
+        self.assertEqual(self.sent, [])
 
 
 class FocusAndRoles(unittest.TestCase):

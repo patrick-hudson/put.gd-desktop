@@ -64,7 +64,6 @@ void DavDestinationPanel::build(const RowBuilder& row) {
     account_ = new QLabel(putgd::strings::settings::dav_destination_panel::signed_out(), accountBox);
     account_->setObjectName("nextcloudAccountStatus");
     account_->setWordWrap(true);
-    account_->setAccessibleName(putgd::strings::settings::dav_destination_panel::nextcloud_account());
     account_->setProperty("uiStatus", true);
     Ui::role(account_, "secondary");
     accountColumn->addWidget(account_);

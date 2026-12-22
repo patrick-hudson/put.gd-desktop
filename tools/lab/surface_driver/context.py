@@ -7,6 +7,7 @@ import shlex
 import sys
 import time
 from tools.lab import lab
+from . import held
 from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed
 from .catalog import Catalog, compare, image_modules
 from .critical import armed, critical, entry
@@ -791,6 +792,24 @@ class DriverContext(Context):
             raise RecipeBlocked('physical held keys require input-agent scoped cleanup across lock loss; guest QMP only')
         return _HeldKeys(self, codes)
 
+    def hold(self, key):
+        """Shift, Ctrl or Alt down for the with body, on a guest or a real desktop.
+
+        On a real desktop for 5 seconds at most (held.py), and only where the profile
+        names the proof that a killed driver leaves no key down.
+        """
+        codes = qcodes(key)
+        if len(codes) != 1 or codes[0] not in held.KEYS:
+            raise ValueError('hold() takes Shift, Ctrl or Alt')
+        if not self.target.physical:
+            return self.held_keys(key)
+        if not self.profile.get('held_key_proof'):
+            raise RecipeBlocked('no proof yet that this desktop lets a held key go when the driver dies '
+                                '(tools/lab/held_key_proof.py)')
+        if codes[0] in self._held_codes:
+            raise ValueError(key + ' is already held')
+        return _HeldKeys(self, codes, held.HeldModifier(self.target))
+
     def type_text(self,text):
         self.evidence.redactor.remember(text, opaque=True)
         text = text.reveal() if isinstance(text, Sensitive) else text
@@ -1537,8 +1556,8 @@ class _HeldKeys:
     a registered ``__exit__``, so no deadline or termination can skip it.
     """
 
-    def __init__(self, ctx, codes):
-        self.ctx, self.codes = ctx, codes
+    def __init__(self, ctx, codes, hand=None):
+        self.ctx, self.codes, self.hand = ctx, codes, hand or ctx.target
 
     def __enter__(self):
         ctx = self.ctx
@@ -1550,7 +1569,7 @@ class _HeldKeys:
             # Dispatch can succeed before a reply/deadline failure. Acquisition
             # belongs inside the cleanup scope too.
             with input_release(ctx.review, label='a held-key press'):
-                ctx.target.key_state(self.codes, True)
+                self.hand.key_state(self.codes, True)
         except BaseException:
             self._abort()
             raise
@@ -1565,11 +1584,11 @@ class _HeldKeys:
         ctx = self.ctx
         with critical(ctx.review, failed=kind is not None, label='a held-key release', release=self.guard):
             try:
-                release = getattr(ctx.target, 'release_keys', None)
+                release = getattr(self.hand, 'release_keys', None)
                 if release:
                     release(list(reversed(self.codes)))
                 else:
-                    ctx.target.key_state(list(reversed(self.codes)),False)
+                    self.hand.key_state(list(reversed(self.codes)),False)
             except BaseException:
                 ctx._input_poisoned = True
                 if kind is None:

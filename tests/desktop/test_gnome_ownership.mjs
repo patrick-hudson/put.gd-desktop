@@ -30,7 +30,8 @@ if (!loaded)
 
 const source = new TextDecoder('utf-8', {fatal: true}).decode(contents)
     .replace(/^import .*;$/gm, '')
-    .replace('export default class PutgdExtension', 'globalThis.PutgdExtension = class PutgdExtension');
+    .replace('export default class PutgdExtension', 'globalThis.PutgdExtension = class PutgdExtension')
+    .replace('const RegionSelector = ', 'globalThis.RegionSelector = ');
 const resident = ':1.50';
 const residentPid = 1000;
 const helperPid = 2000;
@@ -50,7 +51,7 @@ class Widget {
     destroy() {this._s.clear();}
 }
 const context = {
-    Clutter: {EVENT_PROPAGATE: 0, EventType: {BUTTON_PRESS: 1}, ModifierType: {BUTTON1_MASK: 256, BUTTON2_MASK: 512, BUTTON3_MASK: 1024}},
+    Clutter: {EVENT_PROPAGATE: 0, AnimationMode: {EASE_OUT_QUAD: 2}, EventType: {BUTTON_PRESS: 1}, ModifierType: {BUTTON1_MASK: 256, BUTTON2_MASK: 512, BUTTON3_MASK: 1024}},
     Gio: {_promisify() {}, Cancellable: class {cancel() {}}, DBusCallFlags: {NONE: 0},
         DBus: {session: {call_sync(_service, _path, _iface, method) {
             return {deep_unpack: () => [method === 'GetNameOwner' ? resident : residentPid]};
@@ -157,4 +158,28 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     assert.equal(chrome.length, 0);
     context.Main.sessionMode.isLocked = false;
     print('PASS lock disabling extension mid-countdown answers session_locked');
+}
+
+// 3. With animations off, ease() ends at once whatever its delay is. The region hint still shows for its hold time (#2861).
+{
+    Main.pushModal = () => ({is_revoked: () => false});
+    Main.popModal = () => {};
+    const open = () => {
+        const hint = {opacity: 255, ease(target) {this.opacity = target.opacity;}, remove_all_transitions() {}};
+        const selector = Object.assign(Object.create(globalThis.RegionSelector.prototype), {_hint: hint, show() {}, hide() {}, destroy() {}});
+        return {hint, selector, done: selector.selectAsync()};
+    };
+    const before = timers.size;
+    const held = open();
+    assert.equal(held.hint.opacity, 255);
+    tick(1700);
+    assert.equal(held.hint.opacity, 0);
+    held.selector.cancel();
+    assert.equal(await held.done, null);
+    // A selector that closes first leaves no timer to touch its destroyed hint.
+    const closed = open();
+    closed.selector.cancel();
+    await closed.done;
+    assert.equal(timers.size, before);
+    print('PASS region hint holds without animations and its timer ends with the selector');
 }

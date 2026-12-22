@@ -1259,7 +1259,7 @@ other tool active it does not. The user's side is in the
     editor's line number or not) is no token's wrapped remainder (#1894). Shape guards keep ordinary
     interface text from looking like base64: at least 20 percent capitals, at most 40 percent
     digits, under 30 percent of the letters in lowercase runs of five or more, and at most one dot,
-    colon or comma in 80 characters. A prefix never fires inside a word otherwise ("ghosts", "they"). A JSON web token is
+    colon or comma in 80 characters, without the ones that end the run (#2877). A prefix never fires inside a word otherwise ("ghosts", "they"). A JSON web token is
     also found when a text caret garbles its start (#1875). A caret just left of it reads as `l`, `I`, `|`,
     `1`, `!`, `j`, `J`, `[` or `{` joined before a whole `eyJ` (`leyJ…` in xed), or merges with the `e`
     into `kyJ` (a Firefox text field) or `byJ` (Kate); such a reading counts only when the word holding it
@@ -1712,7 +1712,19 @@ other tool active it does not. The user's side is in the
       link-local one, has three groups or more and holds a letter after the first, so a time or a
       ratio is not one.
     - In an AWS key ID, small letters that look like their capitals (`w` for `W`, `l` for `I`).
-    - A Slack token's first `x` read as `X` or twice (`xXOxb-…`).
+    - A Slack token's first `x` read as `X` or twice (`xXOxb-…`), and a GitLab token's `l` read as
+      `|` (`g|pat-…`).
+    - A capitalized word read into the token after it (`Refxoxb-…`), only when the prefix's own
+      separator was read and the rest of that word changes between capitals, small letters and digits
+      six times or more, so `Frisk_test_Case12345` is no key.
+    - A label read into a base64 secret's word (`private:3wTb…`). A digest's label (`SHA256:…`, an SSH
+      key's fingerprint) rules the run out, and a label that is a word of its own stays visible. A URL's
+      scheme, a host before its port (`localhost:3000/…`) and the start of a `data:` URI are no labels.
+      A label or ending punctuation is left out only when key characters alone are left.
+    - A space after a phone number's first group read as `~` (`020~7946 0958`), and a capitalized word
+      read into that group (`Ref020 7946 0958`, `Ref+1 202 555 0142`). The group starts with a 0 or a
+      `+`, and the groups after it on the line, up to one that ends in punctuation, have to make a whole
+      number. Two groups of one length around the `~` are a range (`0900~1800`).
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
     `I` for `1`, `S` for `5` and `B` for `8` inside numbers, and a misread character or two inside
     a token (lowercase `i` reads as `1` too). The digit view applies only to a word that holds a digit
@@ -2263,7 +2275,11 @@ other tool active it does not. The user's side is in the
     quote is not taken (#1850).
     Recall wins over that precision. One invocation is one undo step. The result says "Added 3
     suggested redactions" or "No matches found. Check the image manually.", with a line for each
-    skipped pattern. There is no "safe" verdict and no upload confirmation.
+    skipped pattern. When recognition or matching stopped at its limit, it says "No matches found in
+    the part that was checked." in place of the second, and always adds "This picture is large, so
+    Quick redact stopped before checking every line. Check the whole picture by hand." (#2880). Wide
+    lines are read first, so the lines left out can be anywhere. There is no "safe" verdict
+    and no upload confirmation.
   - **Each mark remembers why it was added.** A mark Quick redact adds carries its category
     (`name`, `list`, `email`, and so on), never the recognized text, and the box it was suggested
     at. Moving or resizing it keeps both. A selected suggested mark shows "Suggested: My username
@@ -2590,7 +2606,7 @@ followed through `inspect`, as for scrolling capture and recording.
 | `editor.selectText` | `id`, `result`, and `from` with `to` (word indexes in reading order), or `all`, or `none` | The selection |
 | `editor.copyText` | `id`, `result`, `all?` (default false, the current selection) | `copyStatus` and the character count |
 | `editor.copyCode`, `editor.openCode` | `id`, `result`, `index` | `copyStatus`, or the launch result. Open is refused for anything but a valid http or https URL |
-| `editor.apply` command `redactText` | `categories` (1 to 7 of email, phone, ip, card, key, name, list); optional `terms` (1 to 200 words or phrases of 1 to 100 code points on one line, each with a letter or digit) and `patterns` (1 to 50 regular expressions of up to 500 code points on one line), both only with `list` in `categories` | Created shape IDs and counts per category, and `skippedPatterns` (the 0-based indexes in the combined saved and given patterns of any that did not finish at the deadline, did not compile or hit PCRE2's limits) and `nameUnchecked: true` when `name` was chosen and the account lookup did not answer within 1 second when there are any. `terms` and `patterns` add to the saved list for this command only. A term or pattern that is empty, too long or has a line break, or a pattern that is blank, does not compile or matches empty text, refuses the whole command with `edit_command_invalid` naming the entry's index, never its text (through MCP, an invalid field or value is refused first as `invalid_request`, and only a pattern that does not compile or matches empty text reaches the editor's indexed error). It must be the only command in its batch, or the batch is refused with `edit_command_invalid` before any recognition. It answers when it is done, not at once, within the recognition deadline plus a margin |
+| `editor.apply` command `redactText` | `categories` (1 to 7 of email, phone, ip, card, key, name, list); optional `terms` (1 to 200 words or phrases of 1 to 100 code points on one line, each with a letter or digit) and `patterns` (1 to 50 regular expressions of up to 500 code points on one line), both only with `list` in `categories` | Created shape IDs and counts per category, and `skippedPatterns` (the 0-based indexes in the combined saved and given patterns of any that did not finish at the deadline, did not compile or hit PCRE2's limits) and `nameUnchecked: true` when `name` was chosen and the account lookup did not answer within 1 second when there are any. It also has `truncated: true` when recognition stopped at its time or size limit, and `unfinished: true` when matching stopped at its own time limit: either way part of the image was not checked. `terms` and `patterns` add to the saved list for this command only. A term or pattern that is empty, too long or has a line break, or a pattern that is blank, does not compile or matches empty text, refuses the whole command with `edit_command_invalid` naming the entry's index, never its text (through MCP, an invalid field or value is refused first as `invalid_request`, and only a pattern that does not compile or matches empty text reaches the editor's indexed error). It must be the only command in its batch, or the batch is refused with `edit_command_invalid` before any recognition. It answers when it is done, not at once, within the recognition deadline plus a margin |
 | `history.copyText` | `id`, `keepResult?` (default false) | `operationId` and `state`. Follows `text.inspect` |
 | `history.qr` | `id`, `mode` (`copy`, `save` or `show`), `path` (absolute, `save` only), `overwrite?` (`save` only) | Once the receipt refresh and the copy or write are done, under Copy link's deadline: `copyStatus`, the saved `path`, or the window state. `show` needs the History window open |
 

@@ -98,7 +98,7 @@ REGISTRY: list[Recipe] = []
 def recipe(*interactions: str, needs: Iterable[str] = (), destinations: Iterable[str] = ('local',),
            desktop_drawn: bool = False, timeout: float = 120.0, checks: Iterable[str] = (),
            red: Optional[Callable[['Context'], None]] = None):
-    """Register a recipe for one or more interaction ids it proves."""
+    """Register a recipe for the interaction ids it proves. With none, `checks` names what it proves instead."""
     def wrap(function):
         REGISTRY.append(Recipe(tuple(interactions), function, tuple(needs), tuple(destinations),
                                desktop_drawn, timeout, tuple(checks), red))
@@ -251,6 +251,12 @@ class Context:
 
         Physical held keys are blocked pending input-agent scoped cleanup.
         VNC-only AltGr chords are blocked before dispatch."""
+        raise NotImplementedError
+
+    def hold(self, key: str):
+        """Context manager holding Shift, Ctrl or Alt across a drag, click or scroll.
+
+        Works on guests and on real desktops whose profile has held_key_proof; there for 5 seconds at most."""
         raise NotImplementedError
 
     def click_accessible(self, query: dict, button: str = 'left') -> dict:
@@ -490,7 +496,7 @@ class Context:
 @dataclass
 class ReceiptRow:
     """One coverage entry. surface_map.py import accepts these under {"interactions": [...]}."""
-    interaction: str
+    interaction: Optional[str]            # None for a recipe that proves only its named check
     desktop: str
     package: str
     functional: str                       # FUNCTIONAL

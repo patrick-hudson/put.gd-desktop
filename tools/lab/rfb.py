@@ -53,6 +53,11 @@ class RFB:
         for code in reversed(codes):
             self.sock.sendall(struct.pack('>BBxxI', 4, 0, code)); time.sleep(.01)
 
+    def key_state(self, name, down):
+        """One key down or up. The server lets a key go when the connection that holds it ends, or not:
+        see held_key_proof.py before holding one."""
+        self.sock.sendall(struct.pack('>BBxxI', 4, bool(down), KEYSYMS[name]))
+
     def type(self, text):
         for c in text:
             self.key(c)

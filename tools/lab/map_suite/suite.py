@@ -348,7 +348,7 @@ def choose(patterns, desktop, missing_since=None):
     if missing_since is not None:
         newest = results.newest(COVERAGE, desktop)
         since = utc(time.time() - missing_since * 86400)
-        recipes = [r for r in recipes if any(newest.get(i, '') < since for i in r.interactions)]
+        recipes = [r for r in recipes if any(newest.get(i, '') < since for i in r.interactions or r.checks)]
     return recipes
 
 
@@ -481,6 +481,12 @@ def sweep(session_root, before):
         if (root.parent not in (BASE / 's', SHORT) or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
                 or any(m == str(root) or m.startswith(str(root) + '/') for m in mounts)):
             raise CouldntRun('the private session folder can not be removed safely')
+        # A check that makes the settings unwritable, or a driver stopped in the middle of one, leaves a read-only folder.
+        for folder, names, _ in os.walk(root):
+            for name in names:
+                inside = Path(folder, name)
+                if not inside.is_symlink():
+                    inside.chmod(0o700)
         shutil.rmtree(root)
     copied = beside(root, 'entries')
     if copied.exists():

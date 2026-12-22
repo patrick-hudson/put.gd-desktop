@@ -161,6 +161,8 @@ class Published(unittest.TestCase):
         self.assertEqual((first['key'], second['key']), ('editor.crop', 'editor.save'))
         self.assertIn('interactions', first)
         self.assertNotIn('interactions', second)
+        # Without the field the map would count the actions that each check requires.
+        self.assertEqual([r['interactions'] for r in self.write({'interactions': [], 'checks': ['start.tray', 'editor.crop']})], [[], []])
 
     def test_a_checks_own_name_may_hold_a_word_that_its_reason_may_not(self):
         named = dict(recipe='destinations.add_credentials', interactions=['destinations.add-credentials'])
@@ -318,6 +320,12 @@ class Sweep(unittest.TestCase):
             mine, other = base / 's/1234', base / 'keep'
             for folder in (mine, other):
                 folder.mkdir(parents=True)
+            settings = mine / 'config/putgd'
+            settings.mkdir(parents=True)
+            (settings / 'config.json').write_text('{}')
+            (settings / 'elsewhere').symlink_to(other)
+            settings.chmod(0o500)  # as a check of settings that can't be saved leaves it
+            other.chmod(0o500)
             with mock.patch.multiple(suite, BASE=base, clear_clipboard=lambda: None, path_units=set):
                 before = {'units': []}
                 with self.assertRaises(CouldntRun):
@@ -326,7 +334,7 @@ class Sweep(unittest.TestCase):
                 with self.assertRaises(CouldntRun):
                     suite.sweep(base / 's/link', before)
                 suite.sweep(mine, before)
-            self.assertTrue(other.exists())
+            self.assertEqual(other.stat().st_mode & 0o777, 0o500)
             self.assertFalse(mine.exists())
 
 

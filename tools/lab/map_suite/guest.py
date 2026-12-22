@@ -18,7 +18,9 @@ import datetime as dt
 import fnmatch
 import functools
 import importlib
+import io
 import json
+import os
 from pathlib import Path
 import pkgutil
 import re
@@ -27,6 +29,7 @@ import socket
 import subprocess
 import sys
 import time
+import traceback
 import urllib.request
 import uuid
 
@@ -155,6 +158,8 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
             reply = json.loads(output.strip().splitlines()[-1])
         except (IndexError, ValueError):
             raise CouldntRun('looking inside the guest gave no answer') from None
+        if reply.get('by') == self.version:     # this build itself ended its work badly; an older one is only the way there
+            raise Failed(reply['error'])
         if 'error' in reply:
             raise CouldntRun(reply['error'])
         return reply['result']
@@ -164,6 +169,19 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         lab.command(lab.scp_connection(self.run)[0] + [str(path), lab.scp_connection(self.run)[1] + 'map-check/' + name], timeout=300)
         return '$HOME/map-check/' + name
 
+    def click(self, title, name, **more):
+        """A real mouse click on a control of put.gd's window TITLE."""
+        place = self.ask('spot', title=title, name=name, **more)
+        self.click_at(place['x'], place['y'], place['width'], place['height'])
+
+    def click_at(self, *place):
+        for down in (None, True, False):
+            lab.pointer(self.run, *place, down=down)
+            time.sleep(.15)
+
+    def key(self, *names):
+        lab.key(self.run, list(names))
+
     def frame(self, name):
         """A picture of the whole desktop, kept as evidence."""
         from PIL import Image
@@ -171,6 +189,20 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         with Image.open(shot) as image:
             image.save(self.check_out / (name + '.png'))
         shot.unlink()
+
+    def read(self, name):
+        """The words on the whole desktop, read from its picture NAME: some of put.gd's texts reach no accessibility service (#2862)."""
+        from PIL import Image
+        self.frame(name)
+        stream = io.BytesIO()
+        with Image.open(self.check_out / (name + '.png')) as image:
+            image.convert('L').resize((image.width * 3, image.height * 3), Image.Resampling.LANCZOS).save(stream, 'PNG')
+        try:        # on a busy machine tesseract's own threads wait for each other: 46 s with four, 2 s with one
+            done = subprocess.run(['nice', 'tesseract', '-', '-', '--psm', '11'], input=stream.getvalue(), capture_output=True, timeout=60,
+                                  check=True, env={**os.environ, 'OMP_THREAD_LIMIT': '1'})
+        except (OSError, subprocess.SubprocessError):
+            raise CouldntRun('this machine can not read the words of a picture') from None
+        return done.stdout.decode()
 
     def keep(self, name, value):
         """Keep something that was observed, as evidence."""
@@ -231,8 +263,15 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
                 continue
             if boot != before and running.strip():
                 time.sleep(8)   # start-up programs begin after the shell
+                self.leave_overview()
                 return
         raise CouldntRun('the desktop did not come back after the restart')
+
+    def leave_overview(self):
+        """Most GNOME desktops start in the overview, where no window has the keyboard: a user's first click ends it."""
+        if 'gnome' in self.desktop:
+            self.ssh('busctl --user set-property org.gnome.Shell /org/gnome/Shell org.gnome.Shell OverviewActive b false', check=False)
+            time.sleep(1)
 
     def machine(self, command):
         with lab.QMP(self.run / 'qmp.sock', timeout=240) as qmp:
@@ -325,6 +364,9 @@ def clean(g):
         g.ssh('rm -rf -- "$HOME/.local/share/gnome-shell/extensions/putgd@put.gd"')
     elif g.package_manager == 'dnf':
         g.ssh('! rpm -q putgd || sudo -n dnf remove -y putgd', 300)
+    if 'gnome' in g.desktop:    # from its next login the shell says where windows are, for real mouse clicks
+        from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
+        stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
     if g.row['package'] in ('deb', 'rpm'):
@@ -335,6 +377,7 @@ def clean(g):
               'sudo -n dnf --color=never install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
+    g.leave_overview()
 
 
 def execute(plan, chosen, folder, keep=0):
@@ -397,9 +440,9 @@ def attempt(g, check, red):
             result, reason = COULDNT_RUN, 'it failed before it was broken: ' + reason
     except (CouldntRun, guard.CouldntRun) as error:
         result, reason = COULDNT_RUN, str(error)
-    except (lab.LabError, OSError, subprocess.SubprocessError, RuntimeError) as error:
+    except Exception as error:      # a mistake in one check must not end the others
         result, reason = COULDNT_RUN, 'the runner failed: %s' % type(error).__name__
-        (g.check_out / 'error.txt').write_text(repr(error))
+        (g.check_out / 'error.txt').write_text(traceback.format_exc())
     g.end = None
     try:
         g.frame('end')
