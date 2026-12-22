@@ -1,5 +1,6 @@
 import base64
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
@@ -177,6 +178,19 @@ class RemoteTests(EvidenceBase):
                  cwd=self.clone)
         result = self.tool('link', SEEDED, expect=1)
         self.assertIn('Set PUTGD_EVIDENCE_DIR to another directory', result.stderr)
+
+
+class MapResultTests(EvidenceBase):
+    def test_private_text_stops_a_record_of_map_results(self):
+        # The map shows these files to everyone, whichever command publishes them.
+        row = {'key': 'scroll.sticky', 'placement': 'guest', 'result': 'passed', 'build': 'v26.1221.9025-nightly',
+               'commit': '0a1b2c3', 'at': '2026-12-21T20:00:00Z', 'sentence': 'It works.'}
+        for name, sentence, expect in (('good', 'It works.', 0), ('private', 'It works on k72.', 1)):
+            text = json.dumps({'schemaVersion': 2, 'campaign': 'test', 'checks': [{**row, 'sentence': sentence}]})
+            source = self.source(f'2026-12-21-map-results-{name}', {'README.md': '# Results\n', 'mint.json': text})
+            result = self.tool('publish', str(source), expect=expect, script=TOOL)
+            self.assertEqual('private text' in result.stderr, bool(expect), result.stderr)
+        self.assertEqual(real_git('ls-tree', '--name-only', 'main', 'records/2026-12-21-map-results-private', cwd=self.bare), '')
 
 
 class SecretScanTests(EvidenceBase):

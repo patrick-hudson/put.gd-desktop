@@ -440,6 +440,22 @@ def check_record(clone, directory, name):
                             'Nothing was committed. Fix the source directory and run again.')
 
 
+def check_map_results(directory, name):
+    """Records of map results are shown on map.put.gd: check their format and that no text looks private."""
+    if '-map-results-' not in name:
+        return
+    root = str(Path(__file__).resolve().parents[2])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    try:
+        from tools.lab.surface_map import automated, evidence_results
+        evidence_results.check_record(directory)
+    except ImportError as error:
+        raise EvidenceError(f'A record of map results can only be published from a put.gd-desktop checkout ({error}).')
+    except automated.ResultError as error:
+        raise EvidenceError(f'The map cannot use this record. {error}\nNothing was committed. Fix it and run again.')
+
+
 def scan_secrets(clone, directory):
     named = os.environ.get('GITLEAKS_BIN')
     binary = shutil.which(named or 'gitleaks')
@@ -589,6 +605,7 @@ def publish(args):
             target = clone.path / record
             place_files(source, target, [(path[len(record) + 1:], wanted[path][0]) for path in added + changed])
             check_record(clone, target, name)
+            check_map_results(target, name)
             scan_secrets(clone, target)
             clone.git('add', '-A', '-f', '--', record)
             staged = {}
