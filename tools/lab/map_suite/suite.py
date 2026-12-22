@@ -271,6 +271,12 @@ def same_reason(one, two):
 
 # ------------------------------------------------------------------ the desktop
 
+def others_processes():
+    """The PIDs that the guard's records give to other sessions' jobs on this machine, as text."""
+    return {str(pid) for job in guard.records() if job['owner'][0] != os.getpid()
+            for pid, _ in guard.job_processes(job['id'])}
+
+
 class Lock:
     """This machine's desktop lock, renewed while the suite runs."""
 
@@ -309,10 +315,13 @@ class Lock:
         self.release()
 
     def release(self):
+        others = set()
         for wait in (3, 5, 10, 0):   # a process we just ended may take a moment to be gone
-            reply = self.ask('release', verified_clean=True)
-            if reply['ok'] or not reply.get('check', {}).get('left'):
+            reply = self.ask('release', verified_clean=True, not_mine=sorted(others))
+            left = reply.get('check', {}).get('left')
+            if reply['ok'] or not left:
                 break
+            others |= others_processes() & {item['id'] for item in left if item['kind'] == 'process'}
             time.sleep(wait)
         if not reply['ok']:
             left = [i['kind'] + ' ' + i['id'] for i in reply.get('check', {}).get('left', [])]
@@ -521,15 +530,15 @@ def finished(recipe, result, reason, **more):
 
 
 def enter_job(stack, run, recipe, lock):
-    """Start the recipe's job. A busy machine is waited out, partly it is our own last recipe; every other
-    refusal ends the run, and the guard checks all its limits again each time."""
+    """Start the recipe's job. Load and memory come and go with others' work, and with our own last recipe, so
+    they are waited out; every other refusal ends the run. The guard checks all its limits again each time."""
     until = time.monotonic() + LOAD_WAIT
     while True:
         try:
             return stack.enter_context(guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS,
                                                  output=run.folder, **NEEDS))
         except CouldntRun as error:
-            if 'the load is' not in str(error) or lock.lost or time.monotonic() >= until:
+            if not str(error).startswith(('the load is', 'too little memory')) or lock.lost or time.monotonic() >= until:
                 raise
         time.sleep(15)
 

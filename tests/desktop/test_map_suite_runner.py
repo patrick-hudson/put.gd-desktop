@@ -43,6 +43,21 @@ class Waiting(unittest.TestCase):
                 self.enter(wait, *replies)
 
 
+    def test_a_release_excuses_only_processes_of_another_guarded_job(self):
+        lock, asked = suite.Lock('aurora-amd', 'map-x', 'test'), []
+        def ask(_action, verified_clean, not_mine):
+            asked.append(not_mine)
+            return {'ok': False, 'message': 'x', 'check': {'left': [
+                {'kind': 'process', 'id': '7'}, {'kind': 'process', 'id': '8'}, {'kind': 'file', 'id': '9'}]}}
+        with mock.patch.object(lock, 'ask', side_effect=ask), mock.patch.object(suite.time, 'sleep'), \
+                mock.patch.object(suite.guard, 'records', return_value=[{'id': 'theirs', 'owner': [1, 1]},
+                                                                        {'id': 'mine', 'owner': [suite.os.getpid(), 1]}]), \
+                mock.patch.object(suite.guard, 'job_processes', side_effect=lambda i: {'theirs': [(7, 1), (9, 1)],
+                                                                                       'mine': [(8, 1)]}[i]), \
+                mock.patch('sys.stderr'):
+            lock.release()
+        self.assertEqual((asked[0], asked[-1]), ([], ['7']))
+
     def test_a_recipe_waits_out_the_load_but_no_other_limit(self):
         job, clock = contextlib.nullcontext('job'), [0.0]
         run, lock = types.SimpleNamespace(folder='x'), types.SimpleNamespace(lost=None)
@@ -52,9 +67,9 @@ class Waiting(unittest.TestCase):
                     mock.patch.object(suite.time, 'sleep', side_effect=lambda s: clock.__setitem__(0, clock[0] + s)), \
                     contextlib.ExitStack() as stack:
                 return suite.enter_job(stack, run, {'timeout': 60}, lock)
-        busy = CouldntRun('not started: the load is 4.2 on 4 CPUs')
-        self.assertEqual(start(busy, busy, job), 'job')
-        for refusals in ([CouldntRun('not started: too little disk')], [busy] * 200):
+        busy, full = CouldntRun('the load is 4.2 on 4 CPUs'), CouldntRun('too little memory: 5 GiB free')
+        self.assertEqual(start(busy, full, job), 'job')
+        for refusals in ([CouldntRun('too little disk: 31 GiB free')], [busy] * 200):
             with self.assertRaises(CouldntRun):
                 start(*refusals)
 
