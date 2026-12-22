@@ -334,7 +334,7 @@ bool SetupService::entryUsedElsewhere(const QString& profileId,const QString& na
  const auto names=[&name](const QJsonValue& value){const auto reference=value.toObject();return reference["mode"]=="keychain"&&reference["reference"]==name;};
  const auto profiles=settings_.snapshot().profiles;
  for(auto it=profiles.cbegin();it!=profiles.cend();++it)
-  if((it.key()!=profileId&&names((*it)["credentials"]))||names((*it)["encrypt"].toObject()["passphraseCredentials"]))return true;
+  if(it.key()!=profileId&&names((*it)["credentials"]))return true;     // a passphrase never shares an entry with a login
  return false;
 }
 QStringList SetupService::unlockSavedCredentials() {

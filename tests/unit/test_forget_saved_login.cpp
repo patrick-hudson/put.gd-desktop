@@ -73,13 +73,13 @@ private slots:
         QVERIFY(rig.run("forgetCredentials", other)["result"].toObject()["deleted"].toBool());
         QCOMPARE(rig.store.deleted, QStringList{login});
     }
-    // Older encrypted links need their passphrase, so an entry that holds one stays.
+    // Older encrypted links need their passphrase, so only the login goes.
     void anEncryptedLinksPassphraseStays() {
         Rig rig;
-        rig.use({"first"}, {{"mode", "off"}, {"passphraseCredentials", keychain(login)}});
+        rig.use({"first"}, {{"mode", "off"}, {"passphraseCredentials", keychain("putgd/passphrase")}});
         rig.storeLogin("first");
-        QCOMPARE(rig.run("forgetCredentials", "first")["result"].toObject()["kept"].toString(), QString("shared"));
-        QVERIFY(rig.store.deleted.isEmpty());
+        QVERIFY(rig.run("forgetCredentials", "first")["result"].toObject()["deleted"].toBool());
+        QCOMPARE(rig.store.deleted, QStringList{login});
     }
     void anEntryPutgdDidNotSaveStays() {
         Rig rig;

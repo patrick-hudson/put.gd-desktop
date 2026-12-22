@@ -72,7 +72,7 @@ private:
  QSet<QString> startupUnlocks_;
  struct CompletionContext {std::mutex mutex;SetupService* owner=nullptr;};
  void finish(const QString& id,Error,QJsonObject result={});
- // Whether another destination, or an Encrypted links passphrase, names this keychain entry too.
+ // Whether another destination names this keychain entry too.
  bool entryUsedElsewhere(const QString& profileId,const QString& name) const;
  SettingsService& settings_;
  CredentialStore& credentials_;
