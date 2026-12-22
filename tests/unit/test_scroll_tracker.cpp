@@ -3423,9 +3423,10 @@ void drawLines(Buf& page, int x0, int x1, int y0, int y1, int pitch, int blank0,
 void testBarsReachTheirPlace() {
   constexpr int w = 1500, h = 860, stick = 90, left = 338, right = 1140;
   Buf page{w, 2400, std::vector<uint8_t>(size_t(w) * 2400 * 4, 255)};
-  drawLines(page, 60, 460, 40, 80, 26, 0, 0, 7u);             // the header's first row
-  drawLines(page, 60, 220, 95, 2400, 40, 0, 0, 11u);          // left bar
-  drawLines(page, 1190, 1310, 95, 520, 32, 0, 0, 13u);        // right bar
+  drawLines(page, 60, 460, 40, 80, 26, 0, 0, 7u);             // a line above the header
+  drawLines(page, 60, 1130, 98, 124, 26, 0, 0, 5u);           // the header
+  drawLines(page, 60, 220, 135, 2400, 40, 0, 0, 11u);         // left bar
+  drawLines(page, 1190, 1310, 135, 520, 32, 0, 0, 13u);       // right bar
   drawLines(page, 370, 820, 140, 2400, 26, 480, 890, 17u);    // the article's left part
   drawLines(page, 820, 1130, 270, 2400, 26, 410, 1000, 19u);  // and its right part
   const auto frame = [&](int y) {
@@ -3459,9 +3460,10 @@ void testBarsReachTheirPlace() {
 }
 
 // A box as wide as the article scrolls on by itself while the page moves the
-// same way: the page shows above and below it, so the page is followed.
-void testBoxScrollsOnInAMovingPage() {
-  constexpr int w = 1200, h = 720, top = 150, boxH = 420, left = 100, right = 1100;
+// same way: the page shows above it, and below it where it ends inside the
+// frame, so the page is followed.
+void testBoxScrollsOnInAMovingPage(int top) {
+  constexpr int w = 1200, h = 720, boxH = 420, left = 100, right = 1100;
   Buf page{w, 2000, std::vector<uint8_t>(size_t(w) * 2000 * 4, 255)};
   drawLines(page, left, right, 20, 2000, 26, 0, 0, 23u);
   Buf inside{w, 2400, std::vector<uint8_t>(size_t(w) * 2400 * 4, 244)};
@@ -3472,7 +3474,7 @@ void testBoxScrollsOnInAMovingPage() {
   for (int i = 0; i < 5; ++i) {
     if (i) y += 20, scrolled += i >= 4 ? 14 : 0;
     Buf f = cropFrame(page, y, h);
-    for (int r = 0; r < boxH; ++r)
+    for (int r = 0; r < std::min(boxH, h - top + y); ++r)
       std::memcpy(&f.px[(size_t(top - y + r) * w + left) * 4], &inside.px[(size_t(scrolled + r) * w + left) * 4],
                   size_t(right - left) * 4);
     followed += tracker.addFrame(f.view(), {}, long(i) * 27).position == y;
@@ -5033,7 +5035,8 @@ void testPointerAndRedraw() {
 
 void testSidebars() {
   testBarsReachTheirPlace();
-  testBoxScrollsOnInAMovingPage();
+  testBoxScrollsOnInAMovingPage(150);
+  testBoxScrollsOnInAMovingPage(380);
   testChatHighlight(true);
   testChatHighlight(false);
   testSidebarMarkerAndBarcodeBoundary();
