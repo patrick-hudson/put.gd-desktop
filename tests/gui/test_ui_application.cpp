@@ -27,6 +27,7 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QWindow>
 #include "fixtures/Waits.h"
 using namespace putgd;using namespace putgd::test;
 static MainWindow* mainWindow(){MainWindow* window=nullptr;for(auto* widget:QApplication::topLevelWidgets())if(auto* candidate=qobject_cast<MainWindow*>(widget))window=candidate;return window;}
@@ -171,6 +172,8 @@ private slots:
   Ui::setScreenRoomOverride({1896,1032});MainWindow large(fixture.session);large.resize(1700,1000);large.show();QCOMPARE(large.size(),QSize(1700,1000));const auto saved=large.saveViewState();large.hide();
   Ui::setScreenRoomOverride(room);MainWindow restored(fixture.session);QVERIFY(restored.restoreViewState(saved));restored.show();QCOMPARE(restored.size(),room);large.show();QCOMPARE(large.size(),room);
   large.hide();Ui::setScreenRoomOverride({1896,1032});large.show();QCOMPARE(large.size(),QSize(1700,1000));QCOMPARE(large.minimumSize(),QSize(1060,680));
+  // The desktop put it on the smaller screen after all.
+  Ui::setScreenRoomOverride(room);emit large.windowHandle()->screenChanged(large.screen());QCOMPARE(large.size(),room);
  }
  // Council 2026-12-02 (amendment 2): Make an album carries the unfinished album's item count, "•" for typed text
  // only, and nothing for an empty draft. A wrong count hides an album someone left unshared, or invents one.

@@ -2298,8 +2298,9 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
     setConfig(config);
     setEdit({});
     timeline_->setFocus();
-    resize(defaultSize().boundedTo(availableReviewSize()));
-    Ui::fitToScreen(this);
+    // Whole here, whatever the screen: it can open on a larger one.
+    resize(defaultSize());
+    if (options_.availableSize.isEmpty()) Ui::fitToScreen(this);
     refreshFold();
 }
 ReviewWindow::~ReviewWindow() {
