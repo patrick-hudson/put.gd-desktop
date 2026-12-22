@@ -83,6 +83,11 @@ def replaced(g, before, tag=None):
     g.expect(now[1:] == before[1:], 'the file had mode and owner %s and has %s' % (' '.join(before[1:]), ' '.join(now[1:])))
 
 
+def files(processes):
+    """The AppImages that PROCESSES run from; the file's own small starter is one of them and names no AppImage."""
+    return {p['appimage'] or p['program'] for p in processes}
+
+
 def backups(g):
     return g.ssh('ls -A "$HOME/Applications"').split()
 
@@ -121,7 +126,7 @@ def restart(g, version=None):
     started = g.ask('restarted', old=[p['pid'] for p in before])
     g.expect(started['build']['version'] == version, 'after the restart put.gd says it is %s' % started['build']['version'])
     after, now = g.ask('processes'), g.ask('mounts')
-    g.expect({p['appimage'] for p in after} == {program(g)}, 'another file than the updated one runs')
+    g.expect(files(after) == {program(g)}, 'another file than the updated one runs')
     g.expect(len(now) == 1 and not set(now) & set(mounted), '%d mounts of the AppImage are there, not one new one' % len(now))
     left = [name for name in backups(g) if name != 'put.gd.AppImage']
     g.expect(not left, 'the first start left files beside it: ' + ', '.join(left))
@@ -217,7 +222,7 @@ def login_after_update(g):
     g.expect(found, 'put.gd did not start at login after the update')
     said = g.ask('ready')['build']['version']
     g.expect(said == g.version, 'the login after the update started %s' % said)
-    g.expect({p['appimage'] for p in found} == {program(g)}, 'another file than the updated one runs')
+    g.expect(files(found) == {program(g)}, 'another file than the updated one runs')
     g.expect(backups(g) == ['put.gd.AppImage'], 'the first start left files beside it: ' + ', '.join(backups(g)))
     same_state(g, data, g.ask('state', timeout=120))
     updates_page(g)
@@ -417,7 +422,7 @@ def update_tool(g):
     g.keep('tool', dict(tool=digest, words=words.splitlines()[-12:], files=there, processes=found))
     g.expect(found, 'put.gd did not start at login after the update')
     said = g.ask('ready')['build']['version']
-    g.expect(said == g.version and {p['appimage'] for p in found} == {path}, 'the login after the update started ' + said)
+    g.expect(said == g.version and files(found) == {path}, 'the login after the update started ' + said)
     same_state(g, data, g.ask('state', timeout=120))
     updates_page(g)
     shows(g, 'Up to date: %s is the newest' % g.version, 'after-login')
@@ -646,7 +651,8 @@ def install_other(g, other, found, older):
     click(g, button)
     click(g, label, DIALOG)
     done = followed(g, install)
-    g.expect(sorted(settings_copies(g)) == sorted(copies + [settings]), 'no copy of the settings was made before the older version')
+    # Settings that did not change since the last copy need no second one.
+    g.expect(set(settings_copies(g)) == {*copies, settings}, 'there is no copy of the settings from before the older version')
     return done
 
 
@@ -744,7 +750,7 @@ def through_menu(g, old, listed):
     left = g.ssh('ls -A "$(dirname "%s")" | grep putgd-update; true' % entry['appimage']).split()
     g.expect(not left, 'the update left files behind: ' + ', '.join(left))
     started = g.ask('launch', file=entry['file'])
-    g.expect(started['build']['version'] == g.version and {p['appimage'] for p in started['processes']} == {entry['appimage']},
+    g.expect(started['build']['version'] == g.version and files(started['processes']) == {entry['appimage']},
              'the menu entry starts ' + started['build']['version'])
     g.ask('call', method='ui.show', params={'view': 'updates'})
     time.sleep(3)
