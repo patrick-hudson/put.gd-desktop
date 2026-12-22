@@ -18,6 +18,7 @@ import datetime as dt
 import fnmatch
 import functools
 import importlib
+import inspect
 import io
 import json
 import os
@@ -38,7 +39,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import lab, nightly_desktops as nightly  # noqa: E402
 from tools.lab.map_suite import guard, login, results  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc, version  # noqa: E402
 from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
 DISK_GIB, MEMORY_MIB = 18, 4096    # what one guest may still use on the builder, which is not ours alone
@@ -62,8 +63,10 @@ class Failed(Exception):
     """An outcome that was seen and is wrong."""
 
 
-def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title=''):
+def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title='', interactions=()):
     """Register a check. It gets `g`, and its return value is the sentence of a pass.
+
+    `interactions` are the app actions (ids of the map's model.json) that a pass shows as well. The map adds none by itself.
 
     red(g) breaks the real thing where the check calls g.break_here(); it touches neither what the check
     looks at nor what it expects. needs(tag) says why this build can not be checked, or None.
@@ -72,7 +75,7 @@ def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=N
         if name in CHECKS:
             raise ValueError('two checks are named ' + name)
         CHECKS[name] = argparse.Namespace(name=name, run=function, packages=packages, desktops=desktops, timeout=timeout,
-                                          red=red, needs=needs)
+                                          red=red, needs=needs, interactions=list(interactions), code=version(inspect.getsourcefile(function)))
         return function
     return register
 
@@ -448,7 +451,7 @@ def attempt(g, check, red):
         g.frame('end')
     except (lab.LabError, OSError, ValueError):
         pass
-    return dict(recipe=check.name, interactions=[], checks=[check.name], result=result, reason=results.sentence(reason), at=utc(),
+    return dict(recipe=check.name, interactions=check.interactions, checks=[check.name], code=check.code, result=result, reason=results.sentence(reason), at=utc(),
                 seconds=round(time.monotonic() - started), evidence=g.check_out.name)
 
 
