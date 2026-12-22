@@ -692,6 +692,9 @@ preflight, the `putgd-ci` user and JUnit retention are as before.
   gives the runner three `cpu` slots, so at most three cores' worth of them run
   at once while idle tests use the other slots. Without a resource spec, as in
   a plain local `ctest`, the property has no effect.
+  `ocr_confinement_integration` runs alone instead (`RUN_SERIAL`): it keeps
+  three of four cores busy, and the text reader gets 16 seconds for its 4K page
+  (#1718).
 - **Shared resources.** The audit found one: Xvfb display numbers. Concurrent
   `xvfb-run -a` calls that start from the same display race for the X server's
   per-display lock, and the loser sleeps two seconds per attempt;
