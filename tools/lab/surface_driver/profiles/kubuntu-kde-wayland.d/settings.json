@@ -1,9 +1,10 @@
 {
   "window_titles": {
+    "colorPicker": "^(Backdrop|Gradient end|Custom) color \u2014 put\\.gd$",
     "settings": "^put.gd$",
     "about": "^About put.gd$",
     "diagnostics": "^Create diagnostics package( \u2014 put\\.gd)?$",
-    "settingsConfirm": "^(Reset limits to defaults|Reload settings from file|Clear logs) \u2014 put\\.gd$"
+    "settingsConfirm": "^(Reset limits to defaults|Reload settings from file|Clear logs|Clear error log) \u2014 put\\.gd$"
   },
   "windows": {
     "settings": {
@@ -33,6 +34,17 @@
         "visible": true,
         "showing": true
       }
+    },
+    "colorPicker": {
+      "accessible": {
+        "name": "*color \u2014 put.gd",
+        "visible": true,
+        "showing": true
+      }
+    },
+    "settingsMenu": {
+      "owner": "settings",
+      "popup": true
     }
   },
   "settings": {
@@ -84,9 +96,9 @@
       "name": "Text & redaction",
       "role": "list item"
     },
-    "clearRecordShortcut": {
-      "name": "Clear record screen hotkey",
-      "role": "push button"
+    "settingsSection6": {
+      "name": "Error log",
+      "role": "list item"
     },
     "resetAdvancedDefaults": {
       "name": "Reset resource and history limits\u2026",
@@ -95,42 +107,6 @@
     "captureExceptionsToggle": {
       "name": "Different output for some actions",
       "role": "check box"
-    },
-    "recordRegionShortcut": {
-      "name": "Change capture region hotkey",
-      "role": "push button"
-    },
-    "clearRegionShortcut": {
-      "name": "Clear capture region hotkey",
-      "role": "push button"
-    },
-    "recordWindowShortcut": {
-      "name": "Change capture window hotkey",
-      "role": "push button"
-    },
-    "clearWindowShortcut": {
-      "name": "Clear capture window hotkey",
-      "role": "push button"
-    },
-    "recordDesktopShortcut": {
-      "name": "Change capture desktop hotkey",
-      "role": "push button"
-    },
-    "clearDesktopShortcut": {
-      "name": "Clear capture desktop hotkey",
-      "role": "push button"
-    },
-    "recordClipboardShortcut": {
-      "name": "Change upload clipboard hotkey",
-      "role": "push button"
-    },
-    "clearClipboardShortcut": {
-      "name": "Clear upload clipboard hotkey",
-      "role": "push button"
-    },
-    "recordRecordShortcut": {
-      "name": "Change record screen hotkey",
-      "role": "push button"
     }
   },
   "control_names": {
