@@ -482,7 +482,7 @@ class NothingStaysAfterTheTimeLimit(unittest.TestCase):
         stop.assert_called_once_with(me)
 
     def test_the_file_manager_is_closed(self):
-        self.ctx.click.side_effect = lambda *args, **more: self.ctx.windows.configure_mock(return_value=[{'id': 1, 'pid': 7, 'name': 'out', 'title': 'out'}])
+        self.ctx.click.side_effect = lambda *args, **more: self.ctx.windows.configure_mock(return_value=[{'pid': 7, 'name': 'out'}])   # as the driver lists it: no 'id', no 'title'
         with self.assertRaises(OutOfTime):
             review._folder_shown(self.ctx, '/run/check/out/clip.mp4')
         self.assertFalse([script for script in self.asked if 'SIGTERM' in script])

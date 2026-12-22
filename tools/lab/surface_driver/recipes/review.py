@@ -1523,15 +1523,11 @@ def save_copy(ctx):
 
 def _folder_shown(ctx, path):
     """Press Show in folder, and look for the desktop's file manager with that folder open."""
-    seen = {w['id'] for w in ctx.windows({'owned': False})}
-    name = PurePosixPath(path).parent.name
-    Folder(ctx)     # from here on the check's end closes the file manager, also after the time limit
-    opened = _each(ctx, lambda: ctx.click('text:Show in folder', window='review'),
-                   lambda: ctx.wait(lambda: [w for w in ctx.windows({'owned': False}) if w['id'] not in seen and name in (w['title'] or '')],
-                                    'the file manager opens the folder ' + name, timeout=30))
-    ctx.note('the file manager: ' + repr(opened[0]['title']))
+    folder = Folder(ctx)     # from here on the check's end closes the file manager, also after the time limit
+    opened = _each(ctx, lambda: ctx.click('text:Show in folder', window='review'), lambda: folder.shown(PurePosixPath(path).parent.name))
+    ctx.note('the file manager: ' + repr(opened['title']))
     ctx.frame('folder')
-    return opened[0]
+    folder.close()
 
 
 @recipe('review.status-actions', needs=('counter-desktop',), timeout=MULTI_EXPORT_BUDGET, red=_in_turn)

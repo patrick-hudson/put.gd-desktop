@@ -1,5 +1,6 @@
 """The editor checks break several things in turn: what a failure run may count as missed, and when it is no failure at all."""
 import inspect
+import os
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -268,6 +269,23 @@ class FileManagers(unittest.TestCase):
         ctx = SimpleNamespace(profile={'session': 'x11'}, windows=lambda query: rows,
                               shell=lambda command: {'returncode': 0, 'stdout': '11 putgd-ui\n5 nemo-desktop\n9 nemo\n'})
         self.assertEqual(settings_folders._windows(ctx), [{'pid': 9, 'title': 'pg-edit.abc', 'wm_class': 'nemo'}])
+
+    def test_where_no_window_list_names_the_process_the_accessibility_tree_does(self):
+        for desktop, manager in (('fedora-gnome-wayland', 'nautilus'), ('fedora-budgie-wayland', 'dolphin')):
+            ctx = SimpleNamespace(profile=load_profile(desktop), windows=lambda query: [{'pid': 9, 'name': 'out'}, {'pid': 4, 'name': 'put.gd'}],
+                                  shell=lambda command: {'returncode': 0, 'stdout': '4 putgd-ui\n9 %s\n' % manager})
+            self.assertEqual(settings_folders._windows(ctx), [{'pid': 9, 'title': 'out', 'wm_class': manager}], desktop)
+
+    def test_only_the_file_manager_is_closed_also_under_its_name_on_nixos(self):
+        started = Path('/proc/self/stat').read_text().rsplit(')', 1)[1].split()[19]
+        for program, closed in (('dolphin', True), ('.dolphin-wrapped', True), ('folio', True), ('nemo-desktop', False), ('.kate-wrapped', False)):
+            with mock.patch('os.readlink', return_value='/store/bin/' + program), mock.patch('os.kill') as kill, \
+                    mock.patch('sys.argv', ['-c', str(os.getpid()), started]):
+                try:
+                    exec(settings_folders.CLOSE, {})
+                except SystemExit:
+                    pass
+            self.assertEqual(kill.called, closed, program)
 
 
 class PlainShell(unittest.TestCase):

@@ -9,7 +9,7 @@ import time
 from tools.lab.surface_driver.api import recipe
 from . import in_turn, settings
 
-FILE_MANAGERS = ('dolphin', 'nautilus', 'nemo')
+FILE_MANAGERS = ('dolphin', 'nautilus', 'nemo', 'folio')
 CLOSE = '''import os, signal, sys
 from pathlib import Path
 pid, started = sys.argv[1:]
@@ -43,15 +43,15 @@ else:
 
 def _windows(ctx):
     """The file managers' windows on the desktop, by process."""
-    if ctx.profile['session'] == 'x11':
+    kind = (ctx.profile.get('compositor') or {}).get('kind')
+    # Fedora's GNOME has no window list of its own here, and Budgie's names no process: there the accessibility tree says both.
+    if ctx.profile['session'] == 'x11' or kind in (None, 'toplevel-pixels', 'wayland-toplevels'):
         rows = [w for w in ctx.windows({'owned': False}) if w['pid']]
         names = ctx.shell('for p in %s; do echo "$p $(cat /proc/$p/comm 2>/dev/null)"; done' % ' '.join(sorted({str(int(w['pid'])) for w in rows})))
         names = dict(line.split(' ', 1) for line in names['stdout'].splitlines() if ' ' in line)
         # The whole name: Nemo's desktop icons are a window of nemo-desktop, which is always there.
         return [{'pid': w['pid'], 'title': w['name'], 'wm_class': names.get(str(int(w['pid'])), '')} for w in rows
                 if names.get(str(int(w['pid'])), '') in FILE_MANAGERS]
-    if not ctx.profile.get('compositor'):
-        ctx.blocked('nothing lists the windows of other programs on this desktop')
     seen = ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
     # The whole word here as well: org.kde.dolphin and org.gnome.Nautilus, but not nemo-desktop or a previewer.
     return [w for w in seen if set(re.split(r'[\s.]+', (w.get('wm_class') or '').lower())) & set(FILE_MANAGERS)]
@@ -88,7 +88,7 @@ class Folder:
         return any(str(w['pid']) == self.pid for w in _windows(self.ctx))
 
     def close(self):
-        left = {str(int(w['pid'])) for w in _windows(self.ctx)}
+        left = {str(int(w['pid'])) for w in _windows(self.ctx) if w['pid']}
         for pid in left:
             started = self.ctx.shell('python3 -c ' + shlex.quote(START) + ' ' + pid)['stdout'].strip()
             self.ctx.shell('python3 -c ' + shlex.quote(CLOSE) + ' ' + pid + ' ' + started)

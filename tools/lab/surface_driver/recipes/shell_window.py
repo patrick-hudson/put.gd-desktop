@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import glob
 import io
+import json
 import re
 import shlex
 import time
@@ -183,7 +184,7 @@ def drop_image(ctx):
         def close_editors():
             for one in edits():
                 if one not in before:
-                    ctx.call('editor.cancel', {'id': one})
+                    ctx.cli('editor.cancel', json.dumps({'id': one}))   # one that is gone already is no fault, and mustn't hide the real one
         scope.defer('the editor of the dropped picture', close_editors, priority=110, guest_only=True)
 
         def opened():
