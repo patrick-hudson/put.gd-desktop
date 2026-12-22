@@ -1129,15 +1129,32 @@ the pointer. A wheel event already sent can reach the page after the pause.
 
 On Hyprland the helper checks the position after the pointer settles beside the
 wheel point, again on the point before sending the wheel step, and once more
-after the 30 ms delivery delay before moving back to rest. Each check can take
-up to 250 ms. A movement of more than four logical pixels pauses auto-scroll.
-If the desktop cannot confirm the position, the bar says **Can’t check the
+after the 30 ms delivery delay before moving back to rest. A movement of more
+than four logical pixels pauses auto-scroll. Each check waits up to 2 seconds
+for the answer, because a busy desktop can be slow to give one
+([#3110](https://github.com/putgd/put.gd-desktop/issues/3110)). Until then the
+helper sends nothing. Motion that a surface sees still pauses auto-scroll at
+once, and **Done** and **Cancel** don't wait for the answer. If none comes in
+time, or the connection to Hyprland fails, the bar says **Can’t check the
 pointer** (`pausedBy: pointer_unavailable`).
 
 Either way, the helper leaves the pointer where it is. It skips the wheel step
 if it has yet to send it. If the step has gone out, the helper counts it and
 skips the return to rest. The capture keeps following the page as you scroll.
 A check only shows where the pointer was when the compositor sampled it.
+
+A late answer that finds the pointer in place doesn't pause anything. The page
+can finish its step while the helper waits for the check after the wheel. Frames
+from that time may show the pointer, so they are left out. Only the first 250 ms
+of the wait count towards the page's response time. If a late answer leaves only
+one movement to see, that step isn't used to learn how long the page's animation
+takes. While no step has shown that yet, the helper expects each frame after a
+step's first movement to move no further than the one before.
+
+A check that ends after more than 250 ms, with an answer or with an error, gets
+a line in the debug log: how long it took, and how much of that passed before
+Hyprland was asked. If the 2 seconds run out, the question is dropped, and the
+log only has the pause and its reason.
 
 If **Done** interrupts a visit on Hyprland, the helper keeps ignoring queued
 frames that may show the pointer on the page. It can still pick up the last
