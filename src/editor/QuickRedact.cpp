@@ -93,7 +93,31 @@ QString hexView(const QString& word) {
 // legend's square colour swatch read as "W@W" (a 25 x 25 box) before its label
 // "Egress" for W@W.Egress. Even "i@i" is 1.3 times as wide as it is tall (13 x 10
 // at 10 px).
-QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>& candidates) {
+// #2954: the last dot of an address in small type can be lost inside the word ("petra@mailexample"). A word that is
+// name@word gets one back when it ends in a domain ending that ends few other words, or when it stands in a column with
+// two whole addresses or more. A shell prompt (mei@laptop:~$, [mei@laptop ~]$, mei@laptop ~ %) is not one, and neither
+// are git@..., name@version and other name@word, which stay as read. Returns the domain's dot position, or -1.
+qsizetype lostDot(const QList<QString>& plain,const QList<RecognizedWord>& candidates,qsizetype i) {
+ static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*)@([A-Za-z][A-Za-z0-9-]*[A-Za-z])[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),
+  whole(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?!(?:service|socket|timer|mount|slice|scope)$)[A-Za-z]{2,}[.,;)>\"'\\x{201d}]*$")),
+  ending(QStringLiteral("^(?!telecom$|intercom$).{3,}?(com|org|edu|gov|couk|example|invalid)$"),QRegularExpression::CaseInsensitiveOption),prompt(QStringLiteral("^[~:/%$#>]"));
+ const auto found=word.match(plain.at(i));if(!found.hasMatch())return -1;
+ const auto& here=candidates.at(i);const auto domain=found.captured(2);
+ if(i+1<plain.size()&&candidates.at(i+1).line==here.line&&prompt.match(plain.at(i+1)).hasMatch())return -1;
+ if(const auto end=ending.match(domain);end.hasMatch())return found.capturedStart(2)+end.capturedStart(1);
+ if(found.captured(1).contains('.')&&domain.size()>5&&domain.endsWith(QLatin1String("net"),Qt::CaseInsensitive))return found.capturedEnd(2)-3;
+ // Shorter endings only in a list of addresses: two whole ones in its column, at most three rows of a loose list away.
+ static const QRegularExpression brief(QStringLiteral("^.{3,}?(net|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption);
+ const auto end=brief.match(domain);if(!end.hasMatch())return -1;
+ int column=0;
+ for(qsizetype k=0;k<plain.size()&&column<2;++k){
+  const auto& other=candidates.at(k).rect;
+  column+=k!=i&&std::abs(other.left()-here.rect.left())<=here.rect.height()/2&&std::abs(other.top()-here.rect.top())<=7*here.rect.height()&&whole.match(plain.at(k)).hasMatch();
+ }
+ return column<2?-1:found.capturedStart(2)+end.capturedStart(1);
+}
+// guess: also put back what recognition lost inside a word.
+QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool guess=true) {
  static const QRegularExpression letters(QStringLiteral("^[A-Za-z]{2,24}$"));
  QList<QString> out=plain;
  // #1942: an "l" just before the "@" read as "|" (tanaka.|@mail.aperture.com).
@@ -113,6 +137,14 @@ QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>
   const auto& tld=plain.at(i+1);
   const bool single=tld==tld.toLower()||tld==tld.toUpper();
   if(at>0&&!out.at(i).mid(at).contains('.')&&beside&&wide&&candidates.at(i+1).line==candidates.at(i).line&&letters.match(tld).hasMatch()&&((single&&(tld.size()==2||words.contains(tld.toLower())))||common.contains(tld.toLower())))out[i]+='.';
+ }
+ if(guess)for(qsizetype i=0;i<plain.size();++i){
+  // #2954: an "@" read as "(@" ("ada(@mail.example"), before a domain that ends like one, not a call's
+  // annotation (run(@javax.annotation.Nullable).
+  static const QRegularExpression bracket(QStringLiteral("^[(<]?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*(\\()@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?:[a-z]{2}|com|net|org|edu|gov|mil|int|info|biz|app|dev|example|invalid)[.,;)>]*$"));
+  if(!out.at(i).contains('@'))continue;
+  if(const auto m=bracket.match(out.at(i));m.hasMatch())out[i].remove(m.capturedStart(1),1);
+  else if(const auto dot=out.at(i)==plain.at(i)?lostDot(plain,candidates,i):-1;dot>0)out[i].insert(dot,'.');
  }
  return out;
 }
@@ -2950,7 +2982,7 @@ QString ruleName(const Rule& rule){
 bool otherMatch(const QList<int>& words,const QList<QString>& plain,const QList<RecognizedWord>& candidates,QSet<int>* cards) {
  QList<QString> asRead,numbers;QList<RecognizedWord> boxes;
  for(const int w:words){asRead.append(plain.at(w));numbers.append(digitView(plain.at(w)));boxes.append(candidates.at(w));}
- const auto email=emailView(asRead,boxes);
+ const auto email=emailView(asRead,boxes,false);
  bool found=false;
  // Cards first, so every card's words are collected before an address answers.
  for(const auto* kind:{"card","email"})for(const auto& rule:rules()){
@@ -3204,7 +3236,7 @@ void claim(const QString& category,QList<int> words,QSet<int>& taken,QList<Match
 // the line alone. A lone surrogate becomes U+FFFD (it can match nothing either
 // way).
 // `gaps`: where a line has the gaps of split names closed (closedSubjects), and the labels on either side.
-struct Gap {qsizetype at=0;bool dotted=false;QString before,after;};
+struct Gap {qsizetype at=0;bool leads=false,dotted=false;QString before,after;};
 struct Subject {Joined text;qsizetype lineBreak=-1;QList<Gap> gaps={};};
 QList<Subject> patternSubjects(const QList<QString>& plain,const QList<RecognizedWord>& candidates) {
  QList<Joined> lines;
@@ -3231,51 +3263,106 @@ QList<Subject> patternSubjects(const QList<QString>& plain,const QList<Recognize
 // Measured with PP-OCRv6 in 11 fonts, 11 to 24 px, such a gap is at most 0.29 line heights wide; a real space is wider
 // in a monospaced font, but can be as narrow in a proportional one. A small letter or a digit has to follow the dot, so
 // the end of a sentence ("Done. Next") is no such gap. Whether word i follows word i - 1 over one.
-bool splitName(const QList<QString>& words,const QList<RecognizedWord>& candidates,int i) {
- if(i<=0||i>=words.size()||candidates.at(i).line!=candidates.at(i-1).line)return false;
- const auto& left=words.at(i-1);const auto& right=words.at(i);const auto& a=candidates.at(i-1).rect;const auto& b=candidates.at(i).rect;
+bool splitName(const QList<RecognizedWord>& candidates,int i) {
+ if(i<=0||i>=candidates.size()||candidates.at(i).line!=candidates.at(i-1).line)return false;
+ const auto& left=candidates.at(i-1).text;const auto& right=candidates.at(i).text;const auto& a=candidates.at(i-1).rect;const auto& b=candidates.at(i).rect;
  if(left.isEmpty()||right.isEmpty()||b.left()<a.left()||b.left()-(a.right()+1)>0.32*qMax(a.height(),b.height()))return false;
  const auto starts=[](QChar c){return c.isLower()||c.isDigit();};
  if(left.back()=='.')return left.size()>1&&left.at(left.size()-2).isLetterOrNumber()&&starts(right.front());
  return right.front()=='.'&&left.back().isLetterOrNumber()&&right.size()>1&&starts(right.at(1));
 }
+bool label(QChar c) {return c.isLetterOrNumber()||c=='_'||c=='-';}
 // What a pattern sees besides the text as shown: each line that has such gaps, with them closed. Only a hit that crosses
-// one counts (crossesGaps).
-QList<Subject> closedSubjects(const QList<Subject>& shown,const QList<QString>& plain,const QList<RecognizedWord>& candidates) {
- // A dotted name before the gap ("node17.corp.", not "e.g."), and one after it: ".wayne.example", or of three labels
- // ("lab.example.org"), as a sentence can end before a name of two ("Install it. put.gd starts").
- static const QRegularExpression left(QStringLiteral("[\\p{L}\\p{N}_-]{2,}\\.[\\p{L}\\p{N}_-]+\\.?$|[\\p{L}\\p{N}_-]\\.[\\p{L}\\p{N}_-]{2,}\\.?$")),
-  right(QStringLiteral("^(?:\\.|[\\p{L}\\p{N}_-]+\\.)[\\p{L}\\p{N}_-]+\\.[\\p{L}\\p{N}_-]")),before(QStringLiteral("([\\p{L}\\p{N}_-]+)\\.?$")),after(QStringLiteral("^\\.?([\\p{L}\\p{N}_-]+)"));
+// one counts (crossesGaps). A gap is `dotted` where the text beside it is a longer name already:
+//  - two labels before it ("node17.corp.", not "e.g."), not both numbers ("Python 3.12. then") unless one follows;
+//  - ".wayne.example" after it, or three labels ("lab.example.org"): a sentence can end before a name of two
+//    ("Install it. put.gd starts");
+//  - or, for a name split at two dots ("node17. corp .invalid"), where the next gap is one.
+// Labels are walked by hand: an unanchored expression that has to end at the gap is quadratic in a long word.
+QList<Subject> closedSubjects(const QList<Subject>& shown,const QList<RecognizedWord>& candidates) {
+ const auto number=[](QStringView v){return std::all_of(v.begin(),v.end(),[](QChar c){return c.isDigit();});};
  QList<Subject> out;
  for(const auto& subject:shown){
   if(subject.lineBreak>=0)continue;
-  Subject closed;const auto& line=subject.text;
+  Subject closed;const auto& line=subject.text;auto& gaps=closed.gaps;const auto& t=closed.text.text;
   for(qsizetype k=0;k<line.text.size();++k){
-   if(line.owner.at(k)<0&&k+1<line.text.size()&&splitName(plain,candidates,line.owner.at(k+1))){
-    const auto& a=plain.at(line.owner.at(k+1)-1);const auto& b=plain.at(line.owner.at(k+1));
-    // One letter after a dotted name starts a sentence ("Get put.gd. a new way"), not a label.
-    const auto label=after.match(b).captured(1);
-    closed.gaps.append({closed.text.text.size(),(left.match(a).hasMatch()&&label.size()>1)||right.match(b).hasMatch(),before.match(a).captured(1),label});
-    continue;
-   }
+   if(line.owner.at(k)<0&&k+1<line.text.size()&&splitName(candidates,line.owner.at(k+1))){gaps.append({closed.text.text.size(),line.text.at(k+1)=='.'});continue;}
    closed.text.text+=line.text.at(k);closed.text.owner.append(line.owner.at(k));
   }
-  if(!closed.gaps.isEmpty())out.append(closed);
+  for(qsizetype n=gaps.size()-1;n>=0;--n){
+   auto& gap=gaps[n];
+   const qsizetype low=!gap.leads&&n>0?gaps.at(n-1).at:0;
+   const auto back=[&](qsizetype end){auto i=end;while(i>low&&label(t.at(i-1)))--i;return i;};
+   const auto forward=[&](qsizetype from){auto i=from;while(i<t.size()&&label(t.at(i)))++i;return i;};
+   const auto end=gap.at-(gap.leads?0:1),start=back(end);gap.before=t.mid(start,end-start);
+   const auto from=gap.at+(gap.leads?1:0);auto to=forward(from);gap.after=t.mid(from,to-from);
+   if(start-1>low&&t.at(start-1)=='.'){
+    const auto first=back(start-1);const QStringView above=QStringView(t).mid(first,start-1-first);
+    // One letter after a dotted name starts a sentence ("Get put.gd. a new way"), not a label.
+    gap.dotted=!gap.before.isEmpty()&&!above.isEmpty()&&(gap.before.size()>1||above.size()>1)&&gap.after.size()>1&&(!number(gap.before)||!number(above)||number(gap.after));
+   }
+   if(!gap.dotted&&n+1<gaps.size()&&gaps.at(n+1).at==to)gap.dotted=gaps.at(n+1).leads&&gaps.at(n+1).dotted;
+   for(int more=gap.leads?1:2;!gap.dotted&&more>0&&to+1<t.size()&&t.at(to)=='.'&&label(t.at(to+1));--more){to=forward(to+1);gap.dotted=more==1;}
+  }
+  if(!gaps.isEmpty())out.append(closed);
  }
+ return out;
+}
+// The words a pattern itself holds ("printer" and "lan" in \bprinter\.lan\b), case folded: whole runs of letters, digits,
+// "-" and "_", not the letters of its syntax ([[:lower:]], (?<domain>…), \p{Lu}) or of what it must not match ((?!…)).
+QSet<QString> patternWords(const QString& pattern) {
+ QSet<QString> out;QString run;const auto n=pattern.size();
+ const auto flush=[&]{if(run.size()>1)out.insert(run.toCaseFolded());run.clear();};
+ const auto past=[&](qsizetype i,QChar c){const auto at=pattern.indexOf(c,i);return at<0?n:at+1;};
+ // Past the class that opens at i.
+ const auto afterClass=[&](qsizetype i){
+  ++i;if(i<n&&pattern.at(i)=='^')++i;if(i<n&&pattern.at(i)==']')++i;
+  while(i<n&&pattern.at(i)!=']'){
+   if(pattern.at(i)=='\\')i+=2;
+   else if(pattern.at(i)=='['&&i+1<n&&pattern.at(i+1)==':'){const auto end=pattern.indexOf(QLatin1String(":]"),i);i=end<0?i+1:end+2;}
+   else ++i;
+  }
+  return qMin(n,i+1);
+ };
+ int denied=0,depth=0;
+ for(qsizetype i=0;i<n;){
+  const auto c=pattern.at(i),next=i+1<n?pattern.at(i+1):QChar();
+  if(c=='\\'){
+   if(next=='-'||next=='_'){run+=next;i+=2;continue;}
+   flush();i+=2;
+   if(QStringLiteral("pPxgkNo").contains(next)&&i<n&&pattern.at(i)=='{')i=past(i,'}');
+   else if(next=='k'&&i<n&&pattern.at(i)=='<')i=past(i,'>');
+   continue;
+  }
+  if(label(c)){if(denied==0)run+=c;++i;continue;}
+  flush();
+  if(c=='['){i=afterClass(i);continue;}
+  if(c=='{'){const auto end=pattern.indexOf('}',i);i=end<0?i+1:end+1;continue;}
+  if(c==')'){if(depth>0&&depth--==denied)denied=0;++i;continue;}
+  if(c!='('){++i;continue;}
+  ++depth;++i;
+  if(next=='*'){while(i<n&&pattern.at(i)!=')')++i;continue;}
+  if(next!='?')continue;
+  const auto kind=QStringView(pattern).mid(i+1,2);
+  if(kind.startsWith('!')||kind==QLatin1String("<!")){if(denied==0)denied=depth;i+=2;}
+  else if(kind.startsWith('=')||kind==QLatin1String("<="))i+=2;
+  else if(kind.startsWith('<')||kind==QLatin1String("P<"))i=past(i,'>');
+  else if(kind.startsWith('\''))i=past(i+2,'\'');
+  else {++i;while(i<n&&(pattern.at(i).isLetter()||pattern.at(i)=='-'||pattern.at(i)=='^'))++i;}
+ }
+ flush();
  return out;
 }
 // Whether a hit in a closed line goes across a gap, and each gap it goes across is one in a name: the text beside it is
 // dotted already, or the pattern itself holds a label beside it ("printer\.lan"). So a pattern for any dotted name does
 // not take the end of a sentence in small letters ("ok. thanks") for one.
-bool crossesGaps(const Subject& subject,const PatternHit& hit,const QString& pattern) {
- const auto names=[&](const QString& label){return label.size()>1&&pattern.contains(label,Qt::CaseInsensitive);};
- bool crossed=false;
- for(const auto& gap:subject.gaps){
-  if(hit.start>=gap.at||hit.start+hit.length<=gap.at)continue;
-  if(!gap.dotted&&!names(gap.before)&&!names(gap.after))return false;
-  crossed=true;
- }
- return crossed;
+bool crossesGaps(const Subject& subject,const PatternHit& hit,const QSet<QString>& words) {
+ auto gap=std::upper_bound(subject.gaps.cbegin(),subject.gaps.cend(),hit.start,[](qsizetype at,const Gap& g){return at<g.at;});
+ const auto end=hit.start+hit.length;
+ if(gap==subject.gaps.cend()||gap->at>=end)return false;
+ for(;gap!=subject.gaps.cend()&&gap->at<end;++gap)
+  if(!gap->dotted&&!words.contains(gap->before.toCaseFolded())&&!words.contains(gap->after.toCaseFolded()))return false;
+ return true;
 }
 // The matches mapped back to the caller's word order, sorted by first word.
 Result mapped(Result result,const QList<int>& original) {
@@ -3289,7 +3376,7 @@ bool lowSurrogateAt(const QString& text,qsizetype i) {return i>0&&i<text.size()&
 // change a match, and stop the classic runaway shapes ((a+)+$) in about a
 // millisecond, so the patterns after one still run. The time bound is the
 // child's deadline kill (src/ui/QuickRedactRunner.h), not these.
-void matchPatterns(const QStringList& subjects,const QStringList& patterns,const std::function<void(PatternOutcome)>& done,const QList<qsizetype>& lineBreaks) {
+void matchPatterns(const QStringList& subjects,const QStringList& patterns,const std::function<void(PatternOutcome)>& done,const Breaks& breaks) {
  static const QString limits=QStringLiteral("(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=10000)");
  for(int p=0;p<patterns.size();++p){
   PatternOutcome outcome;outcome.pattern=p;
@@ -3310,6 +3397,7 @@ void matchPatterns(const QStringList& subjects,const QStringList& patterns,const
     if(text.at(k).isSurrogate()&&!paired)text[k]=QChar(QChar::ReplacementCharacter);
    }
    constexpr auto checked=QRegularExpression::DontCheckSubjectStringMatchOption;
+   const auto offsets=breaks.value(s);
    // Global iteration as Qt's: the next start is the previous match's end;
    // after an empty match, a non-empty one is tried at the same place
    // (anchored, PCRE2_NOTEMPTY_ATSTART), else the start moves one whole code
@@ -3331,10 +3419,11 @@ void matchPatterns(const QStringList& subjects,const QStringList& patterns,const
      if(!retry.hasMatch()||retry.capturedLength()==0){at=nextPoint(empty);continue;}
      found=retry;
     }
-    // A pair's hit counts only where it crosses the break (QuickRedact.h); the
-    // rest are left out here, so they never count toward a caller's cap.
-    const auto lineBreak=lineBreaks.value(s,-1);
-    if(lineBreak<0||(found.capturedStart()<=lineBreak&&found.capturedEnd()>lineBreak))outcome.hits.append({s,found.capturedStart(),found.capturedLength()});
+    // A hit in a pair or a closed line counts only where it reaches a break
+    // (QuickRedact.h); the rest are left out here, so they never count toward
+    // a caller's cap.
+    const auto first=offsets.isEmpty()?offsets.cend():std::lower_bound(offsets.cbegin(),offsets.cend(),found.capturedStart());
+    if(offsets.isEmpty()||(first!=offsets.cend()&&*first<found.capturedEnd()))outcome.hits.append({s,found.capturedStart(),found.capturedLength()});
     at=found.capturedEnd();
    }
   }
@@ -3464,9 +3553,13 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
    if(const auto login=promptLogin(sources.login);!login.isEmpty())
     for(int w=0;w<ordered.size();++w){
      if(taken.contains(w))continue;
-     // #2941: its host may be split at a dot ("mriveraPnode17.corp. invalid:~$").
-     auto prompt=literal.at(w);for(int next=w+1;next<w+8&&splitName(literal,ordered,next);++next)prompt+=literal.at(next);
-     if(promptHolds(prompt,login))claim("name",{w},taken,result.matches,QStringLiteral("name.prompt"));
+     // #2941: its host may be split at a dot ("mriveraPnode17.corp. invalid:~$"), and so may the login.
+     auto prompt=literal.at(w);bool held=promptHolds(prompt,login);
+     for(int next=w+1;!held&&next<w+8&&splitName(ordered,next);++next){prompt+=literal.at(next);held=literal.at(next).contains(':')&&promptHolds(prompt,login);}
+     if(!held)continue;
+     // The words the login reaches into, after the two characters it may follow.
+     QList<int> words{w};for(auto length=literal.at(w).size();length<login.size()+2&&w+words.size()<ordered.size()&&splitName(ordered,w+int(words.size()));){length+=literal.at(w+words.size()).size();words.append(w+int(words.size()));}
+     claim("name",words,taken,result.matches,QStringLiteral("name.prompt"));
     }
   }
   if(list&&!cancelled()){
@@ -3483,8 +3576,13 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
    // NFKC, digit or case folding, which are for list words and names only.
    QList<QString> shown;for(const auto& word:ordered)shown.append(word.text);
    // The closed lines first: a name found whole is one match, not the part before its gap and the rest.
-   auto subjects=patternSubjects(shown,ordered);subjects=closedSubjects(subjects,shown,ordered)+subjects;
-   QStringList texts;QList<qsizetype> breaks;for(const auto& subject:subjects){texts.append(subject.text.text);breaks.append(subject.lineBreak);}
+   auto subjects=patternSubjects(shown,ordered);subjects=closedSubjects(subjects,ordered)+subjects;
+   QStringList texts;Breaks breaks;
+   for(const auto& subject:std::as_const(subjects)){
+    texts.append(subject.text.text);auto& offsets=breaks.emplace_back();
+    if(subject.lineBreak>=0)offsets.append(subject.lineBreak);
+    for(const auto& gap:subject.gaps)offsets.append(gap.at);
+   }
    // The outcomes, by pattern. In process (no matcher), the budget is read
    // between patterns; a pattern still running is not stopped.
    QHash<int,PatternOutcome> outcomes;
@@ -3500,13 +3598,14 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
    for(int p=0;p<patternCount;++p){
     const auto it=outcomes.constFind(p);
     if(it==outcomes.cend()||!it->finished){result.skippedPatterns.append(p);continue;}
+    const auto words=patternWords(sources.patterns.at(p));
     for(const auto& hit:it->hits){
      if(hit.subject<0||hit.subject>=subjects.size())continue;
      const auto& subject=subjects.at(hit.subject);
      if(hit.start<0||hit.length<=0||hit.start+hit.length>subject.text.text.size())continue;
      // A pair's hit only when it crosses the line break, a closed line's only when it crosses a gap in a name.
      if(subject.lineBreak>=0&&!(hit.start<=subject.lineBreak&&hit.start+hit.length>subject.lineBreak))continue;
-     if(!subject.gaps.isEmpty()&&!crossesGaps(subject,hit,sources.patterns.at(p)))continue;
+     if(!subject.gaps.isEmpty()&&!crossesGaps(subject,hit,words))continue;
      claim("list",owners(subject.text,hit.start,hit.length),taken,result.matches,QStringLiteral("list.pattern.%1").arg(p+1));
     }
    }
@@ -3930,9 +4029,12 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
         const auto& t=candidates.at(v).text;if(t.endsWith(',')||t.endsWith(';')||t.endsWith('.')||count==10||count==13)break;}
       }
       if(!isbnWords.isEmpty()&&std::all_of(words.cbegin(),words.cend(),[&](int w){return isbnWords.contains(w);}))continue;}
-     // A web server's log line: the status and the size after the request ("GET / HTTP/1.1" 200 39653).
-     {static const QRegularExpression answer(QStringLiteral("^[1-5]\\d\\d \\d+$")),protocol(QStringLiteral("HTTP/\\d(?:[.,]?\\d)?[\"'\\x{201c}\\x{201d}]*$"));
-      if(first>0&&candidates.at(first-1).line==line&&answer.match(number).hasMatch()&&protocol.match(candidates.at(first-1).text).hasMatch())continue;}
+     // #2955: a web server's log line: the status and the size right after the request ("GET / HTTP/1.1" 200 39653),
+     // two bare numbers, not a labelled phone (Tel:415 5550199) or one in the next pane. The request's closing
+     // quote or its method has to be there, so "use HTTP/2 415 5550199" stays a phone.
+     {static const QRegularExpression status(QStringLiteral("^[1-5]\\d\\d$")),size(QStringLiteral("^\\d+[\"',;.]*$")),protocol(QStringLiteral("HTTP/\\d(?:[.,]?\\d)?([\"'\\x{201c}\\x{201d}]*)$")),method(QStringLiteral("(?:GET|POST|HEAD|PUT|PATCH|DELETE|OPTIONS)$"));
+      if(first>0&&words.size()==2&&candidates.at(first-1).line==line&&!columnGap(plain,candidates,first)&&status.match(plain.at(first)).hasMatch()&&size.match(plain.at(words.last())).hasMatch())
+       if(const auto end=protocol.match(plain.at(first-1));end.hasMatch()&&(end.capturedLength(1)>0||(first>2&&candidates.at(first-3).line==line&&method.match(plain.at(first-3)).hasMatch())))continue;}
      // #1939: a count, not a number to call: a size in an `ls -l` row (a month and day follow it), a
      // row of `free` (Mem:, Swap:), an amount before its currency (1 234 567 €).
      {static const QSet<QString> months{"jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"};

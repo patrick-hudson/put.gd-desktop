@@ -312,6 +312,8 @@ private slots:
   QTest::newRow("a phone with its area code in parentheses is a phone")<<"Tel. (030) 123 234"<<QStringList{"phone"}<<QStringList{"phone: (030) 123 234"};
   QTest::newRow("a wrapped card after a row number")<<"18 4111 1111 | 1111 1111 xx | xxxxxxxxxxxx"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111"};
   QTest::newRow("status and size in a web server's log are no phone")<<"10.0.0.7 - - [21/Dec/2026:23:14:05 +0000] \"GET /login HTTP/1.1\" 200 39653 \"-\" | \"GET /a HTTP/2\" 304 1163765 | GET /b HTTP/1.0\u201d 404 12345678"<<QStringList{"phone"}<<QStringList{};
+  // Neon on #2961: a phone in the next pane, a labelled one, and one after a protocol's name in a sentence.
+  QTest::newRow("a phone beside a request is a phone")<<"\"GET /a HTTP/1.1\" Tel:415 5550199 | \"GET /b HTTP/1.1\" (415 5550199) | Use HTTP/2 415 5550199"<<QStringList{"phone"}<<QStringList{"phone: Tel:415 5550199","phone: (415 5550199)","phone: HTTP/2 415 5550199"};
   QTest::newRow("a phone after a request is a phone")<<"\"GET /call HTTP/1.1\" 202 555 0143"<<QStringList{"phone"}<<QStringList{"phone: 202 555 0143"};
   QTest::newRow("a number like a status and a size elsewhere is a phone")<<"Call 200 3965312"<<QStringList{"phone"}<<QStringList{"phone: 200 3965312"};
   QTest::newRow("a file size in ls -l is no phone")<<"-rw-r--r-- 1 alice alice 12345678 Nov 22 12:00 big.iso"<<all<<QStringList{};
@@ -1614,6 +1616,19 @@ private slots:
   QTest::newRow("a list word before a dot")<<"Copy from node17~.corp.invalid tonight"<<list<<terms({"node17.corp.invalid"})<<QStringList{"list: node17 .corp.invalid"};
   QTest::newRow("a login after a dot")<<"owner jane.~doe here"<<name<<account("jane.doe",{})<<QStringList{"name: jane. doe"};
   QTest::newRow("a login before a dot")<<"owner jane~.doe here"<<name<<account("jane.doe",{})<<QStringList{"name: jane .doe"};
+  // Neon on #2961: syntax and unrelated words of a pattern are no words of the name; a name split at two dots; numbers.
+  QTest::newRow("letters of a class")<<"done.~we check run it.~then wait"<<list<<patterns({R"([[:lower:][:digit:]]+\.[[:lower:][:digit:]]+)"})<<QStringList{};
+  QTest::newRow("a group's name")<<"what to do.~nothing logged in.~waiting"<<list<<patterns({R"((?<domain>\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b))"})<<QStringList{};
+  QTest::newRow("words the pattern must not match")<<"i am.~fine at example.~now"<<list<<patterns({R"((?i)(?!example\.com)\b[a-z0-9-]+\.[a-z0-9-]+\b)"})<<QStringList{};
+  QTest::newRow("part of a word of another branch")<<"logged in.~thanks ready to.~go"<<list<<patterns({R"((?i)\b(?:internal-tool|[a-z0-9-]+\.[a-z0-9-]+)\b)"})<<QStringList{};
+  QTest::newRow("any dotted name, split at both dots")<<"Copy from node17.~corp~.invalid tonight"<<list<<dotted<<QStringList{"list: node17. corp .invalid"};
+  QTest::newRow("a wildcard between two gaps")<<"Copy from node17.~corp~.invalid tonight"<<list<<patterns({R"(\bnode\d+\.[a-z]+\.invalid\b)"})<<QStringList{"list: node17. corp .invalid"};
+  QTest::newRow("a version ends a sentence")<<"needs Python 3.12.~then run"<<list<<dotted<<QStringList{"list: 3.12."};
+  QTest::newRow("an address in numbers")<<"ping 10.20.~30.40 now"<<list<<patterns({R"(\b10\.\d+\.\d+\.\d+\b)"})<<QStringList{"list: 10.20. 30.40"};
+  QTest::newRow("a name after half a character")<<QStringLiteral("\u2603node17.corp.~invalid now")<<list<<dotted<<QStringList{"list: "+QString(QChar(0xd800))+"node17.corp. invalid"};
+  QTest::newRow("a login split in a prompt")<<"jane.~doePnode17:~$ ls"<<name<<account("jane.doe",{})<<QStringList{"name: jane. doePnode17:~$"};
+  QTest::newRow("a sentence before a path is no prompt")<<"alices.~Path:/tmp"<<name<<account("alice",{})<<QStringList{};
+  QTest::newRow("a prompt before a gap stays one")<<QStringLiteral("mriveraPnode17:~/doc.~a\u00a0b")<<name<<account("mrivera",{})<<QStringList{"name: mriveraPnode17:~/doc."};
   QTest::newRow("a prompt with a split host")<<"mriveraPnode17.corp.~invalid:~$ ls"<<name<<account("mrivera",{})<<QStringList{"name: mriveraPnode17.corp."};
  }
  void aNameSplitAtADotIsFoundWhole() {
@@ -1622,10 +1637,56 @@ private slots:
   QList<RecognizedWord> candidates;static const QRegularExpression gap(QStringLiteral("(?<=\\.)~(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])~(?=\\.)"));
   for(const auto& word:words(page)){
    auto left=word.rect.left();
-   for(const auto& piece:word.text.split(gap)){candidates.append({piece,QRect(left,word.rect.top(),int(piece.size())*8,20),90,word.line});left+=int(piece.size())*8+2;}
+   // A snowman stands for half a character, which no expression can split.
+   for(auto piece:word.text.split(gap)){piece.replace(QChar(0x2603),QChar(0xd800));candidates.append({piece,QRect(left,word.rect.top(),int(piece.size())*8,20),90,word.line});left+=int(piece.size())*8+2;}
   }
   const auto result=quickRedact::find(candidates,categories,sources);
   QCOMPARE(found(candidates,result),expected);QCOMPARE(result.skippedPatterns,QList<int>{});
+ }
+ // Neon on #2961: a line's hits that cross no closed gap are not reported a second time, where they would count toward
+ // the child's limit and could drop the whole pattern; long words and many gaps stay quick.
+ void closedGapsStayCheap() {
+  QList<RecognizedWord> candidates;int left=0;
+  const auto put=[&](const QString& text,int gap){candidates.append({text,QRect(left,0,int(text.size())*8,20),90,0});left+=int(text.size())*8+gap;};
+  put("node17.corp.",2);put("invalid",8);for(int i=0;i<50;++i)put("word"+QString::number(i),8);
+  qsizetype hits=0;const quickRedact::PatternMatcher matcher=[&](const QStringList& subjects,const quickRedact::Breaks& breaks,const QStringList& list){
+   QList<quickRedact::PatternOutcome> out;
+   quickRedact::matchPatterns(subjects,list,[&](quickRedact::PatternOutcome outcome){hits+=outcome.hits.size();out.append(outcome);},breaks);
+   return out;
+  };
+  const auto result=quickRedact::find(candidates,{"list"},patterns({R"(\w+)"}),2000,{},nullptr,matcher);
+  // Every word as shown (three of them in the split name), and at most the one that starts right after the gap.
+  QCOMPARE(result.matches.size(),52);QVERIFY2(hits<=54,qPrintable(QString::number(hits)));
+  candidates.clear();left=0;put(QString(40000,'a')+'.',2);put("x",8);put(QString(20000,'a')+"!b.",2);put("x",8);
+  for(int i=0;i<20000;++i){put("a.",2);put("b",8);}
+  QElapsedTimer clock;clock.start();
+  const auto many=quickRedact::find(candidates,{"list"},patterns({R"(\bb\b)"}),60000);
+  QCOMPARE(many.matches.size(),20001);QVERIFY2(clock.elapsed()<5000,qPrintable(QString::number(clock.elapsed())));
+ }
+ // Neon on #2961: a request in one pane, a phone number on the same row of the next.
+ void aPhoneInThePaneBesideARequest() {
+  const auto page=[](int gap){return QList<RecognizedWord>{{"\"GET",QRect(0,0,32,20),90,0},{"/a",QRect(40,0,16,20),90,0},{"HTTP/1.1\"",QRect(64,0,72,20),90,0},{"202",QRect(136+gap,0,24,20),90,0},{"5550143",QRect(168+gap,0,56,20),90,0}};};
+  QCOMPARE(found(page(8),QStringList{"phone"}),QStringList{});
+  QCOMPARE(found(page(300),QStringList{"phone"}),QStringList{"phone: 202 5550143"});
+ }
+ // #2954: an address in small type that lost its last dot, or whose "@" was read as "(@".
+ void anAddressWithoutItsLastDot_data() {
+  QTest::addColumn<QString>("page");QTest::addColumn<QStringList>("expected");
+  QTest::newRow("in an inbox")<<"Nadia ivo.penhallow@lab.example Room | Silas petra.quilfeather@mailexample Minutes"<<QStringList{"email: ivo.penhallow@lab.example","email: petra.quilfeather@mailexample"};
+  QTest::newRow("alone")<<"to ada@harborinvalid, liv7@maple-postcom and <kai_l@examplecom>; mailto:ivo@hillsideedu."<<QStringList{"email: ada@harborinvalid,","email: liv7@maple-postcom","email: <kai_l@examplecom>;","email: mailto:ivo@hillsideedu."};
+  QTest::newRow("a first and last name before a network")<<"noor.hollis@brightmailnet noor@brightmailnet"<<QStringList{"email: noor.hollis@brightmailnet"};
+  QTest::newRow("in a list of addresses")<<"ada@fernpost.de Room | kai@fernpostde Lunch | liv@quillmail.io Minutes | noor@quillmailio Keys | web@canary here | web@studios here"<<QStringList{"email: ada@fernpost.de","email: kai@fernpostde","email: liv@quillmail.io","email: noor@quillmailio"};
+  QTest::newRow("in a list beside one address")<<"ada@fernpost.de | kai@fernpostde"<<QStringList{"email: ada@fernpost.de"};
+  QTest::newRow("prompts")<<"mei@telecom:~$ ls | [mei@telecom ~]$ ls | mei@telecom ~ % ls | mei@telecom /srv $ ls | mei@telecom > ls | mei@telecom :~$ ls"<<QStringList{};
+  QTest::newRow("packages, units and hosts")<<"react@canary vite@latest @types/node@24.1.0 @scope/com wg-quick@home getty@tty1.service git@github.com:ada/site.git root@web01 ada@laptop web@sha256:0f3a"<<QStringList{};
+  QTest::newRow("a list of packages after two addresses")<<"ada@mail.example | liv@mail.example | react@canary | vite@latest | root@web01 | ada@laptop | admin@telecom | user@1000.service | getty@tty1.service | wg-quick@homenet"<<QStringList{"email: ada@mail.example","email: liv@mail.example"};
+  QTest::newRow("an at sign read with a bracket")<<"elsa(@kelpmail.eu nadia_holl(@maple-post.com, silas(@northmail.example"<<QStringList{"email: elsa(@kelpmail.eu","email: nadia_holl(@maple-post.com,","email: silas(@northmail.example"};
+  QTest::newRow("a call's annotation")<<"run(@javax.annotation.Nullable String) get(@Param url(@import.css)"<<QStringList{};
+ }
+ void anAddressWithoutItsLastDot() {
+  QFETCH(QString,page);QFETCH(QStringList,expected);
+  const auto candidates=words(page);
+  QCOMPARE(found(candidates,quickRedact::find(candidates,{"email"},{})),expected);
  }
  // A pattern that backtracks for minutes stops within the budget, is named as
  // skipped, and the other patterns' marks are kept.
@@ -1683,7 +1744,7 @@ private slots:
  // they are found, so they never count toward a cap.
  void pairHitsOutsideTheBreakAreLeftOut() {
   QList<quickRedact::PatternOutcome> out;
-  quickRedact::matchPatterns({"ab","cd","ab\ncd"},{R"(\S)",R"(b\nc)"},[&](quickRedact::PatternOutcome outcome){out.append(outcome);},{-1,-1,2});
+  quickRedact::matchPatterns({"ab","cd","ab\ncd"},{R"(\S)",R"(b\nc)"},[&](quickRedact::PatternOutcome outcome){out.append(outcome);},{{},{},{2}});
   QCOMPARE(out.size(),2);
   QCOMPARE(out.at(0).hits,(QList<quickRedact::PatternHit>{{0,0,1},{0,1,1},{1,0,1},{1,1,1}}));
   QCOMPARE(out.at(1).hits,(QList<quickRedact::PatternHit>{{2,1,3}}));
@@ -1719,7 +1780,7 @@ private slots:
   // The ranges themselves, over the subjects find sends: the two lines and their pair.
   const QStringList subjects{first,second,first+"\n"+second};
   QList<quickRedact::PatternOutcome> out;
-  quickRedact::matchPatterns(subjects,list,[&](quickRedact::PatternOutcome outcome){out.append(outcome);},{-1,-1,first.size()});
+  quickRedact::matchPatterns(subjects,list,[&](quickRedact::PatternOutcome outcome){out.append(outcome);},{{},{},{first.size()}});
   QStringList texts;
   for(const auto& outcome:out){
    QVERIFY(outcome.finished);
@@ -1954,7 +2015,7 @@ private slots:
  void aMatcherRunsThePatterns() {
   const auto candidates=words("Hammond filed JIRA-9 | and TICKET4");
   QStringList seenSubjects,seenPatterns;
-  const quickRedact::PatternMatcher matcher=[&](const QStringList& subjects,const QList<qsizetype>& breaks,const QStringList& list){
+  const quickRedact::PatternMatcher matcher=[&](const QStringList& subjects,const quickRedact::Breaks& breaks,const QStringList& list){
    seenSubjects=subjects;seenPatterns=list;
    QList<quickRedact::PatternOutcome> out;
    quickRedact::matchPatterns(subjects,list,[&](quickRedact::PatternOutcome outcome){if(outcome.pattern==0)out.append(outcome);},breaks);
@@ -1965,7 +2026,7 @@ private slots:
   QCOMPARE(found(candidates,result),(QStringList{"list: Hammond","list: JIRA-9"}));QCOMPARE(result.skippedPatterns,QList<int>{1});
   // No patterns: the matcher is never asked.
   bool asked=false;
-  quickRedact::find(candidates,{"list","name"},quickRedact::Sources{"someone","",{"Hammond"},{}},2000,{},nullptr,[&](const QStringList&,const QList<qsizetype>&,const QStringList&){asked=true;return QList<quickRedact::PatternOutcome>{};});
+  quickRedact::find(candidates,{"list","name"},quickRedact::Sources{"someone","",{"Hammond"},{}},2000,{},nullptr,[&](const QStringList&,const quickRedact::Breaks&,const QStringList&){asked=true;return QList<quickRedact::PatternOutcome>{};});
   QVERIFY(!asked);
  }
  // M10: a long entry whose last part misses costs one pass, not one for each
