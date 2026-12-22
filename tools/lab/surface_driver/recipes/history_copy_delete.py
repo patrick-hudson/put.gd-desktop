@@ -4,9 +4,10 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import time
 
 from tools.lab.surface_driver.api import recipe
-from . import history
+from . import history, settings
 from .breaks import other_clipboard, server_stops, write_clipboard
 
 SAME_PICTURE = '''import io, subprocess, sys
@@ -47,25 +48,72 @@ def copy_image(ctx):
     ctx.frame('copied', window='history')
 
 
-def _delete(ctx):
-    """Delete from destination…, confirmed."""
+def _delete(ctx, answer='Delete * file*'):
+    """Delete from destination…, answered."""
     history._scroll_details_to_end(ctx, history.DELETE_BUTTON, (history.DELETE_BUTTON, history.RECEIPT_TOGGLE, history.PREVIEW))
     ctx.click('text:Delete from destination…', window='history')
     history._wait_window(ctx, 'historyConfirmAction')
     ctx.frame('question', window='historyConfirmAction')
-    history._confirm_button(ctx, 'historyConfirmAction', 'Delete * file*')
+    history._confirm_button(ctx, 'historyConfirmAction', answer)
+
+
+def _shown_picture(ctx, path):
+    """History draws this picture: the drawn preview has the colours of the file at 32 places."""
+    ctx.wait(lambda: history._state(ctx)['canExpandPreview'], 'the preview is loaded')
+    box, node, _ = history._window_node(ctx, 'history', history.PREVIEW)
+    scale = box.get('scale', 1)
+    x, y, w, h = ((node['rect'][0] - box.get('screen_x', 0)) * scale, (node['rect'][1] - box.get('screen_y', 0)) * scale,
+                  node['rect'][2] * scale, node['rect'][3] * scale)
+    reply = ctx.shell('python3 - ' + shlex.quote(path) + """ <<'POINTS'
+import json, sys
+from PIL import Image
+im = Image.open(sys.argv[1]).convert('RGB')
+print(json.dumps([im.size, [im.getpixel((int((c + .5) / 8 * im.width), int((r + .5) / 4 * im.height))) for r in range(4) for c in range(8)]]))
+POINTS""")
+    if reply['returncode']:
+        ctx.blocked('the saved picture could not be read')
+    size, wanted = json.loads(reply['stdout'])
+    fit = min(w / size[0], h / size[1])
+    left, top = x + (w - size[0] * fit) / 2, y + (h - size[1] * fit) / 2
+
+    def drawn():
+        screen = ctx.target.capture_image(box.get('head', 0)).convert('RGB')
+        seen = [screen.getpixel((round(left + (c + .5) / 8 * size[0] * fit), round(top + (r + .5) / 4 * size[1] * fit)))
+                for r in range(4) for c in range(8)]
+        return all(abs(a - b) <= 24 for one, other in zip(seen, wanted) for a, b in zip(one, other))
+    ctx.wait(drawn, 'History draws the uploaded picture itself', timeout=10)
+
+
+def _technical_details(ctx):
+    """The question names exactly this upload in its technical details."""
+    ctx.click('text:Show the full deletion preparation', window='historyConfirmAction')
+    title = 'Deletion technical details — put.gd'
+    history._wait_window(ctx, title)
+    ctx.click('text:Copy technical details', window=title)
+    ctx.frame('technical-details', window=title)
+    copied = json.loads(ctx.wait(lambda: (t if (t := settings.clipboard_text(ctx)).lstrip().startswith('{') else None), 'the technical details are copied'))
+    ctx.keys('Esc')
+    return [target['historyId'] for target in copied['targets']]
 
 
 @recipe('history.delete-remote', 'confirm.history-delete', needs=('history_delete',), destinations=('local', 's3'),
-        checks=('history.copy-delete',), timeout=300, red=history._object_comes_back)
+        checks=('history.copy-delete',), timeout=360, red=history._object_comes_back)
 def copy_and_delete(ctx):
-    """An uploaded picture shows in History, Copy image gives its pixels, and Delete removes the uploaded file."""
+    """An uploaded picture shows in History, Copy image gives its pixels, and Delete removes the uploaded file, but only when confirmed."""
     row = history._row(ctx, 'history_delete')
     detail = lambda: history._result(ctx.call('history.detail', {'id': row['id']}))
     before = detail()
     ctx.expect(before['uploadStatus'] == 'uploaded' and history._object(ctx, before) == 'same', 'the server holds the uploaded picture')
+    _shown_picture(ctx, before['local']['path'])
     ctx.frame('preview', window='history')
     _copy_image(ctx, before)
+    history._scroll_details_to_end(ctx, history.DELETE_BUTTON, (history.DELETE_BUTTON, history.RECEIPT_TOGGLE, history.PREVIEW))
+    ctx.click('text:Delete from destination…', window='history')
+    history._wait_window(ctx, 'historyConfirmAction')
+    ctx.expect(_technical_details(ctx) == [row['id']], 'the technical details name this upload and no other')
+    history._confirm_button(ctx, 'historyConfirmAction', 'Cancel')
+    time.sleep(2)
+    ctx.expect(detail()['remoteStatus'] == before['remoteStatus'] and history._object(ctx, before) == 'same', 'Cancel deletes nothing')
     _delete(ctx)
     after = ctx.wait(lambda: (d if (d := detail())['remoteStatus'] == 'removed' else None), 'History says the file was deleted', timeout=60)
     ctx.break_here()

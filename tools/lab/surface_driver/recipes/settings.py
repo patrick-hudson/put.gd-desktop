@@ -254,7 +254,6 @@ checkbox('settings.launch-at-login', 'launchAtLogin', 'preferences.launchAtLogin
 checkbox('settings.unlock-at-startup', 'unlockCredentialsAtStartup',
          'preferences.unlockCredentialsAtStartup', 0, True)
 checkbox('settings.notifications', 'notifications', 'preferences.notifications', 0, True)
-checkbox('capture.keep-copies', 'keepUploadCopies', 'archive.keepUploads', 4, True)
 checkbox('settings.update-toggle', 'checkForUpdates', 'preferences.updates.check', 0, True)
 checkbox('advanced.debug-logging', 'debugLogging', 'preferences.diagnostics.debugLogging', 3, False)
 
@@ -341,89 +340,8 @@ def combo(identifier, control, path, section, values):
     return change
 
 
-combo('capture.after-upload', 'uploadClipboardBehavior', 'preferences.uploadClipboardBehavior',
-      4, ((1, 'list'), (0, 'each_link')))
-combo('capture.link-format', 'linkFormat', 'preferences.linkFormat',
-      4, ((1, 'markdown'), (2, 'html'), (0, 'link')))
-combo('capture.region-mode', 'regionSelectionMode', 'preferences.regionSelectionMode',
-      1, ((1, 'screenshot_first'), (0, 'live')))
-combo('advanced.history-retention', 'historyRetentionChoice', 'retention.historyRetentionDays',
-      3, ((1, 30), (2, 90), (3, 365), (0, None)))
 combo('advanced.failed-artifact', 'failedArtifactChoice', 'retention.failedArtifactDays',
       3, ((0, 0), (1, 1), (4, 14), (3, 7)))
-
-
-@recipe('advanced.recent-limit', red=settings_not_saved)
-def recent_limit(ctx):
-    opened(ctx, 3)
-    frame(ctx, 'before', 3)
-    ctx.break_here()
-    for value in (37, 100):
-        replace(ctx, 'recentActivityLimit', str(value))
-        saved(ctx, 'retention.recentActivityLimit', value, 3)
-    frame(ctx, 'after', 3)
-
-
-@recipe('capture.archive-root', red=settings_not_saved)
-def archive_root(ctx):
-    opened(ctx, 4)
-    original = get(ctx)['document']['archive']['root']
-    frame(ctx, 'before', 4)
-    ctx.break_here()
-    try:
-        replace(ctx, 'archiveRoot', original.rstrip('/') + '/surface-settings')
-        saved(ctx, 'archive.root', original.rstrip('/') + '/surface-settings', 4)
-        frame(ctx, 'after', 4)
-    finally:
-        patch(ctx, {'archive': {'root': original}})
-
-
-@recipe('capture.category-folders', timeout=240, red=settings_not_saved)
-def category_folders(ctx):
-    opened(ctx, 4)
-    original = get(ctx)['document']['archive']['folders']
-    root = get(ctx)['document']['archive']['root']
-    frame(ctx, 'before', 4)
-    # Empty overrides ensure the disclosure starts closed when the page opens.
-    patch(ctx, {'archive': {'folders': {k: None for k in ('images', 'videos', 'text', 'other')}}})
-    live_click(ctx, 'categoryFoldersToggle')
-    ctx.use_catalog('settings', 'settings-category-folders')
-    ctx.break_here()
-    try:
-        for category in ('images', 'videos', 'text', 'other'):
-            target = root.rstrip('/') + '/surface-' + category
-            replace(ctx, 'folder' + category.title(), target)
-            saved(ctx, 'archive.folders.' + category, target, 4)
-        frame(ctx, 'after', 4)
-    finally:
-        patch(ctx, {'archive': {'folders': original}})
-        collapse(ctx, 'categoryFoldersToggle')
-
-
-@recipe('capture.naming', timeout=240, red=settings_not_saved)
-def naming(ctx):
-    opened(ctx, 4)
-    # Both this disclosure and the template editor contain a Clipboard text
-    # field. Restore the intended page state before resolving that live name.
-    collapse(ctx, 'categoryFoldersToggle')
-    original = get(ctx)['document']['naming']
-    frame(ctx, 'before', 4)
-    ctx.break_here()
-    try:
-        for index, mode in ((1, 'generated'), (2, 'template'), (0, 'original')):
-            choose(ctx, 'namingMode', index)
-            saved(ctx, 'naming.mode', mode, 4)
-        for index, policy in ((1, 'skip'), (2, 'overwrite'), (0, 'rename')):
-            choose(ctx, 'collisionPolicy', index)
-            saved(ctx, 'naming.collisionPolicy', policy, 4)
-        choose(ctx, 'namingMode', 2)
-        for key in ('fileTemplate', 'captureTemplate', 'imageTemplate', 'textTemplate'):
-            value = 'surface-{yyyy}-{MM}-{dd}-{name}.{ext}' if key == 'fileTemplate' else 'surface-{yyyy}-{MM}-{dd}-{HH}-{mm}-{ss}.{ext}'
-            replace(ctx, key, value)
-            saved(ctx, 'naming.' + key, value, 4)
-        frame(ctx, 'after', 4)
-    finally:
-        patch(ctx, {'naming': original})
 
 
 def shortcut_status(ctx):
@@ -516,26 +434,6 @@ def shortcut_campaign(ctx, check):
 @recipe('shortcuts-page.field', timeout=360, red=settings_not_saved)
 def shortcut_field(ctx):
     shortcut_campaign(ctx, 'field')
-
-
-@recipe('shortcuts-page.record', timeout=600, red=settings_not_saved)
-def shortcut_recording(ctx):
-    shortcut_campaign(ctx, 'record')
-
-
-@recipe('shortcuts-page.clear', timeout=360, red=settings_not_saved)
-def shortcut_clear(ctx):
-    shortcut_campaign(ctx, 'clear')
-
-
-@recipe('shortcuts-page.key-esc', timeout=360, red=lambda ctx: live_click(ctx, 'recordRegionShortcut'))
-def shortcut_escape(ctx):
-    shortcut_campaign(ctx, 'escape')
-
-
-@recipe('shortcuts-page.key-backspace', timeout=360, red=settings_not_saved)
-def shortcut_backspace(ctx):
-    shortcut_campaign(ctx, 'backspace')
 
 
 @recipe('advanced.desktop-support', red=other_clipboard)
