@@ -2,6 +2,7 @@
 // Exercises forward scrolling, excluded regions, scroll-back, static frames,
 // invalid inputs, height caps, and finish() composition without synthetic matrices.
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -2855,6 +2856,71 @@ void testStepAfterTheWheel() {
     }
 }
 
+// #3063: the page moved exactly as far as the wheel asked, but the frame was
+// taken as still. The search listed only a step a row beside the exact one, or
+// a wrong step that agrees with the tiles that moved was picked over it.
+void testExactStepAmongLookAlikes() {
+  const Buf page = rulerRows(2400);
+  // Where the page starts and how far it goes: three times the exact step isn't
+  // listed, twice the wrong pick agrees in 0.90 of its own tiles, and once a
+  // wrong shorter step is accepted as well.
+  const int steps[][2] = {{100, 240}, {140, 240}, {100, 320}, {658, 160}, {980, 160}, {413, 240}};
+  for (const auto& [start, step] : steps) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, start, 800).view());
+    check("exact step placed",
+          tracker.addFrame(cropFrame(page, start + step, 800).view(), {true, step, step * 3 / 8}).position == step);
+    const auto totals = tracker.finish();
+    check("exact step keeps every row", canvas.image(totals.top, totals.bottom) == cropFrame(page, start, 800 + step).px);
+  }
+
+  // The wheel moves only a box: the page above it, below it or on both sides
+  // of it stands still.
+  for (const auto& [left, right, top, bottom] :
+       std::initializer_list<std::array<int, 4>>{{40, 1240, 340, 800}, {40, 1240, 0, 700}, {320, 960, 0, 800}})
+    for (int step : {160, 240, 320}) {
+      Buf before = cropFrame(page, 0, 800), after = before;
+      for (int y = top; y < bottom; ++y)
+        for (Buf* frame : {&before, &after})
+          std::memcpy(frame->px.data() + 4 * (y * page.w + left),
+                      page.px.data() + 4 * ((y + 600 + (frame == &after ? step : 0)) * page.w + left),
+                      size_t(right - left) * 4);
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas);
+      tracker.addFrame(before.view());
+      check("box moved by the wheel is not the page",
+            tracker.addFrame(after.view(), {true, step, step * 3 / 8}).position == 0);
+    }
+
+  // A pane half as wide as the page, between plain margins. The look-up finds
+  // its step too, and turns it down. Left in the list it was taken after all:
+  // the search had picked a longer step because it was nearer to the estimate.
+  const auto pane = [&](int scrolled) {
+    Buf frame{page.w, 800, std::vector<uint8_t>(size_t(page.w) * 800 * 4, 240)};
+    for (int y = 0; y < frame.h; ++y)
+      for (int x = 0; x < 608; ++x) {
+        const int row = 944 + (y + scrolled) / 32, dy = (y + scrolled) % 32, bar = (x - 16) / 77, tile = (x - 413) / 16;
+        uint8_t* p = &frame.px[size_t(y * frame.w + 672 + x) * 4];
+        std::memset(p, 246, 3);
+        if (x >= 16 && bar < 5 && (x - 16) % 77 < 73 && dy >= 4 && dy < 28 && (row >> bar & 1)) std::memset(p, 25, 3);
+        if (x >= 413 && tile < 2) {
+          const int v = (row * 571 + tile * 941 + row * tile * 47) % 997 * 255 / 997;
+          p[0] = 80, p[1] = uint8_t(255 - v), p[2] = uint8_t(v);
+        }
+      }
+    return frame;
+  };
+  const Buf before = pane(0), after = pane(256);
+  for (int estimate : {256, 281, 300}) {
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(before.view());
+    check("step of a narrow pane is not the page's",
+          tracker.addFrame(after.view(), {true, estimate, estimate * 3 / 8}).position == 0);
+  }
+}
+
 // #2652: a repeating inner pane won at +426 or +393. Even a +400
 // match in the voting area can duplicate a fixed mark in the margin.
 void testPaneMargins() {
@@ -2887,7 +2953,11 @@ void testPaneMargins() {
     }
     trial(48, 992, 0, -1, hint, true);
   }
-  trial(48, 1088, 192, -1, {true, 272, 143, 64, 5}, false);
+  // The search doesn't list +400 here and picks +425 (#3063). The rows are
+  // numbered, so the frame's first rows are found at +400 only. A fixed mark
+  // in the margin shows that a pane moved and not the page.
+  trial(48, 1088, 192, -1, {true, 272, 143, 64, 5}, true);
+  for (int x : {16, 1240}) trial(48, 1088, 192, x, {true, 272, 143, 64, 5}, false);
   for (int x : {128, 316, 1104}) trial(320, 640, 640, x, {}, false);
   trial(320, 640, 640, 0, {}, false, 0);
 
@@ -5748,6 +5818,7 @@ void testSnapping() {
   testBoxedSnap();
   testLateStep();
   testStepAfterTheWheel();
+  testExactStepAmongLookAlikes();
   testPaneMargins();
   testPanelOverlap();
   testPaneGutters();
