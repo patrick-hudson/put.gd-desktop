@@ -49,9 +49,9 @@ def page(scope):
     folder, rows, send = _window(scope, 'page')
     shown = [0]
 
-    def show(*, lines=None, png=None, font=None):
+    def show(*, lines=None, png=None, font=None, top=False):
         shown[0] += 1
-        command = {'do': 'show', 'lines': lines or []}
+        command = {'do': 'show', 'lines': lines or [], 'top': top}
         if font:
             command['font'] = font
         if png is not None:
@@ -93,4 +93,4 @@ def paste_target(scope):
         data = base64.b64decode(reply['stdout'].strip())
         return data.decode('utf-8') if kind == 'txt' else data
 
-    return Fixture(paste=paste, quit=lambda: send(do='quit'), role=ROLES['paste'])
+    return Fixture(paste=paste, up=lambda: send(do='raise'), quit=lambda: send(do='quit'), role=ROLES['paste'])

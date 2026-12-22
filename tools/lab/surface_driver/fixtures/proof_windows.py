@@ -25,7 +25,11 @@ def say(**row):
 
 
 class Page:
-    """White, with the content in the middle, one image pixel to one screen pixel."""
+    """White, one image pixel to one screen pixel.
+
+    A picture sits in the middle unless asked for ``top``. Text sits near the top, where the paste window doesn't cover it:
+    a full-screen page hides the panel unless another window is in front.
+    """
 
     def __init__(self):
         self.window = Gtk.Window(title=PAGE_TITLE)
@@ -56,7 +60,7 @@ class Page:
         cr.paint()
         if self.content.get('image'):
             w, h = self.pixbuf.get_width() / scale, self.pixbuf.get_height() / scale
-            x, y = int((width - w) / 2), int((height - h) / 2)
+            x, y = int((width - w) / 2), int(height * .18 if self.content.get('top') else (height - h) / 2)
             surface = Gdk.cairo_surface_create_from_pixbuf(self.pixbuf, scale, None)
             cr.set_source_surface(surface, x, y)
             cr.paint()
@@ -66,7 +70,7 @@ class Page:
             layout.set_font_description(Pango.FontDescription(self.content.get('font', 'Sans 22')))
             layout.set_text('\n'.join(self.content['lines']), -1)
             w, h = layout.get_pixel_size()
-            x, y = int((width - w) / 2), int((height - h) / 2)
+            x, y = int((width - w) / 2), int(height * .18)
             cr.set_source_rgb(0, 0, 0)
             cr.move_to(x, y)
             PangoCairo.show_layout(cr, layout)
@@ -83,7 +87,7 @@ class Paste:
     def __init__(self, folder):
         self.folder, self.count = folder, 0
         self.window = Gtk.Window(title=PASTE_TITLE)
-        self.window.set_default_size(760, 420)
+        self.window.set_default_size(560, 220)
         self.window.set_position(Gtk.WindowPosition.CENTER)
         self.view = Gtk.TextView()
         self.view.connect('paste-clipboard', self.pasted)

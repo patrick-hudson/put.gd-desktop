@@ -346,7 +346,7 @@ def validate_recipes(recipes):
     model = json.loads((ROOT/'tools/lab/surface_map/model.json').read_text())
     known = {i['id'] for i in model['interactions']}
     for recipe in recipes:
-        if not recipe.interactions or any(i not in known for i in recipe.interactions):
+        if not (recipe.interactions or recipe.checks) or any(i not in known for i in recipe.interactions):
             raise ValueError(recipe.name+': recipe names an unknown interaction')
         if recipe.timeout <= 0:
             raise ValueError(recipe.name+': timeout must be positive')
@@ -472,7 +472,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         shell_block=shell_block or shell_check(context)
         if shell_block:
             # A crashed shell ends the run: no frames, fixtures or input on it.
-            for identity in recipe.interactions:
+            for identity in recipe.interactions or recipe.checks:
                 rows.append(ReceiptRow(identity,environment['desktop'],environment['package'],'blocked',None,
                     receipt_name,814,shell_block,environment['host'],environment['placement'],environment.get('guest'),
                     environment['destination'],False,None,[],recipe.name,environment['build'],stamp(),'shell',shell_block))
@@ -570,7 +570,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         frames = [dataclasses.asdict(f) for f in context.frames]
         compared = [f for f in context.frames if f.distance is not None]
         visual = 'reviewed-ok' if compared and not context.reviews and all(f.distance<=f.tolerance for f in compared) else ('frames' if frames else None)
-        for identity in recipe.interactions:
+        for identity in recipe.interactions or recipe.checks:   # a check with no control of its own
             rows.append(ReceiptRow(identity,environment['desktop'],environment['package'],functional,visual,
                 receipt_name,issue,'; '.join(context.notes) or None,environment['host'],environment['placement'],
                 environment.get('guest'),environment['destination'],bool(context.reviews),'; '.join(context.reviews) or None,
@@ -819,7 +819,7 @@ def main(argv=None):
         if not rows:
             rows=[ReceiptRow(i,args.desktop,args.package,'blocked',receipt=str(args.out/'receipt.json'),
                   note=failure,host=args.host,placement=args.placement,guest=args.guest,
-                  destination=args.destination,recipe=r.name,build=args.build,at=stamp()) for r in recipes for i in r.interactions]
+                  destination=args.destination,recipe=r.name,build=args.build,at=stamp()) for r in recipes for i in r.interactions or r.checks]
         write_receipts(args.out,environment,rows,args.campaign,args.out/'coverage.json',evidence=evidence)
         print(json.dumps({'blocked':failure}),file=sys.stderr)
         exit_code=2

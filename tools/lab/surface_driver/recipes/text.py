@@ -148,16 +148,31 @@ def pick_from_tray(ctx, label):
         return
     glyphs, item = tray._published_glyphs(ctx)
     with tray._tray_shown(ctx, item):
-        opened = tray._pixel_menu(ctx, outcomes._lane_tray_layout(ctx), glyphs)
+        opened = tray._pixel_menu(ctx, outcomes.tray_layout(), glyphs)
         tray._press_drawn_row(ctx, opened, 'Copy from region')
-        # The entries open inside the menu (Cinnamon) or beside it; read the screen again and click what is drawn.
+        # The entries open beside the menu or inside it. Beside it, read only what was drawn there: lines
+        # that share a height with the menu's own rows would read as one.
         found = []
 
         def drawn():
-            image = ctx.target.capture_image(0)
-            lines = tray._ocr(ctx, image)
-            found[:] = [(l['rect'], image) for l in lines if ' '.join(l['text'].split()).endswith(label)]
-            return len(found) == 1
+            from PIL import ImageChops
+            image = ctx.target.capture_image(0).convert('RGB')
+            x0, y0, x1, y1 = opened['box']
+            change = ImageChops.difference(image, opened['image'].convert('RGB'))
+            left, right = (0, 0, x0 - 2, image.height), (x1 + 2, 0, image.width, image.height)
+            for area in (left, right, opened['box']):
+                if area is not opened['box']:
+                    new = change.crop(area).getbbox() if area[0] < area[2] else None
+                    if new is None:
+                        continue
+                    area = (area[0] + new[0], new[1], area[0] + new[2], new[3])
+                lines = tray._ocr(ctx, image.crop(area))
+                hits = [l for l in lines if ' '.join(l['text'].split()).endswith(label)]
+                if len(hits) == 1:
+                    x, y, w, h = hits[0]['rect']
+                    found[:] = [((x + area[0], y + area[1], w, h), image)]
+                    return True
+            return False
         try:
             ctx.wait(drawn, 'the drawn tray entry ' + label, timeout=8, interval=.5)
         except RecipeFailed:
@@ -185,13 +200,51 @@ def open_by(ctx, scope, way, action='text'):
             ctx.click_at(*point, button='right', head=box.get('head', 0))
             ctx.wait(lambda: history._nodes(ctx, name='Copy image from region*'), 'the Copy text menu shows Copy image from region')
             ctx.frame('copy-text-menu')
-            ctx.click_accessible({'owned': True, 'pid': box['pid'], 'name': 'Copy image from region*', 'role': 'menu item'})
+# historyRowMenu is the profile's name for any menu History opens.
+            ctx.click('text:Copy image from region', window='historyRowMenu')
 
 
 def click_page(ctx, page, rect):
     """Make the page the active window. The click also closes any menu someone left open, which would keep our keys."""
     ctx.focus(page.role, raise_window=ctx.profile.get('session') != 'wayland')
     ctx.click_at(rect[0] + rect[2] // 2, rect[1] - 2 * EDGE)
+
+
+WATCH = r"""import json,os,sys,time
+# comm and the parent are readable even for a helper that locked itself away from everyone else.
+seen={}
+def helpers():
+ found=set()
+ for pid in filter(str.isdigit,os.listdir('/proc')):
+  try:
+   head,tail=open('/proc/'+pid+'/stat').read().rsplit(') ',1)
+   if head.split('(',1)[1]=='putgd-ocr' and int(tail.split()[1])==int(sys.argv[1]) and tail.split()[0]!='Z':found.add(int(pid))
+  except OSError:pass
+ return found
+while True:
+ now=helpers()
+ for pid in now:seen[pid]=1
+ with open(sys.argv[2]+'.new','w') as f:json.dump({'seen':len(seen),'now':len(now)},f)
+ os.replace(sys.argv[2]+'.new',sys.argv[2])
+ time.sleep(.02)
+"""
+
+
+def watch_helper(ctx, scope):
+    """Watch for the resident's text helper from now on. The returned check wants to have seen it at work, then gone."""
+    resident = scope.json('import json,socket,struct\ns=socket.socket(socket.AF_UNIX)\ns.connect(' + repr(ctx.target.socket)
+                          + ")\nprint(json.dumps(struct.unpack('3i',s.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))[0]))\n")
+    out = scope.root + '/helpers.json'
+    scope.launch(['python3', '-c', WATCH, str(resident), out], name='helper-watch')
+    state = lambda: json.loads(read_file(ctx, out))
+    ctx.wait(lambda: ctx.shell('test -s ' + shlex.quote(out))['returncode'] == 0, 'the helper watch running', timeout=10)
+
+    def exited():
+        ctx.wait(lambda: state()['now'] == 0, 'the text helper to exit after its work', timeout=10)
+        if not state()['seen']:
+            ctx.blocked('the text helper was never seen at work, so its exit proves nothing')
+        ctx.note('the text helper was seen at work and has exited')
+    return exited
 
 
 def text_available(ctx):
@@ -209,6 +262,17 @@ def _change_page(ctx):
     show.rect = show.page.show(lines=[truth.swap_character(show.lines[0]), *show.lines[1:]], font='Sans 24')
 
 
+def tray_reachable(ctx, page_rect, paste):
+    """The page is full screen, so the panel shows only behind a smaller window that leaves the content alone."""
+    x, y, w, h = page_rect
+    area = (x - EDGE, y - EDGE, x + w + EDGE, y + h + EDGE)
+    shown = ctx.target.capture_image(0).convert('RGB').crop(area).tobytes()
+    paste.up()
+    ctx.focus(paste.role, raise_window=ctx.profile.get('session') != 'wayland')
+    if ctx.target.capture_image(0).convert('RGB').crop(area).tobytes() != shown:
+        ctx.blocked('a window covers what is to be copied on this desktop')
+
+
 def _copy_and_paste(ctx, scope, way):
     page, paste = ctx.fixture('proof-page'), ctx.fixture('paste-target')
     lines = fresh_lines()
@@ -219,6 +283,8 @@ def _copy_and_paste(ctx, scope, way):
     before = sentinel(scope)
     ctx.break_here()
     ctx.frame(way + '-page')
+    if way == 'tray':
+        tray_reachable(ctx, ctx.text.rect, paste)
     with selectors._portal_scope(ctx):
         open_by(ctx, scope, way)
         select(ctx, ctx.text.rect)
@@ -247,4 +313,329 @@ def x11_hotkey(ctx):
     with lane(ctx) as scope:
         text_available(ctx)
         bind(ctx, scope, 'text', CHORD)
+        exited = watch_helper(ctx, scope)
         _copy_and_paste(ctx, scope, 'hotkey')
+        exited()
+
+
+def fresh_picture(width=360, height=120):
+    """A picture no other place on the screen or an earlier run holds: random coloured squares."""
+    Image, _, _ = image_modules()
+    choice = random.SystemRandom()
+    small = Image.new('RGB', (width // 12, height // 12))
+    small.putdata([tuple(choice.randrange(256) for _ in range(3)) for _ in range(small.width * small.height)])
+    return small.resize((width, height), Image.NEAREST)
+
+
+def png(image):
+    out = io.BytesIO()
+    image.save(out, 'PNG')
+    return out.getvalue()
+
+
+def _change_picture(ctx):
+    """Red: one square of the picture on screen gets another colour after the check wrote the picture down."""
+    changed = ctx.text.picture.copy()
+    red, green, blue = changed.getpixel((0, 0))
+    changed.paste((red ^ 128, green ^ 128, blue ^ 128), (0, 0, 12, 12))
+    ctx.text.rect = ctx.text.page.show(png=png(changed), top=True)
+
+
+@recipe('tray.menu-copy-image', 'shell.region-menu-copy-image', desktop_drawn=True, timeout=360, red=_change_picture)
+def copy_image(ctx):
+    """Copy image from region, from the main window's menu and the tray: another application gets the same pixels."""
+    with lane(ctx) as scope:
+        tray._begin(ctx, show_ui=False)
+        page, paste = ctx.fixture('proof-page'), ctx.fixture('paste-target')
+        for way in ('window', 'tray'):
+            page.up()
+            ctx.text.page, ctx.text.picture = page, fresh_picture()
+            ctx.text.rect = page.show(png=png(ctx.text.picture), top=True)
+            click_page(ctx, page, ctx.text.rect)
+            before = sentinel(scope)
+            ctx.break_here()
+            ctx.frame(way + '-picture')
+            if way == 'tray':
+                tray_reachable(ctx, ctx.text.rect, paste)
+            with selectors._portal_scope(ctx):
+                open_by(ctx, scope, way, action='copyimage')
+                select(ctx, ctx.text.rect)
+                ctx.wait(lambda: clipboard(scope) != before, 'put.gd copied something (' + way + ')', timeout=30, interval=.3)
+            got = paste.paste(kind='png')
+            ctx.frame(way + '-picture-pasted')
+            ctx.expect(got is not None, 'another application can paste a picture (' + way + ')')
+            got = pixels(got)
+            at = truth.found_in(ctx.text.picture, got, (EDGE, EDGE))
+            ctx.expect(at is not None, 'the pasted picture holds the pixels that were on screen, every one of them (' + way + ')')
+            wanted = (ctx.text.rect[2] + 2 * EDGE, ctx.text.rect[3] + 2 * EDGE)
+            ctx.expect(abs(got.width - wanted[0]) <= 2 and abs(got.height - wanted[1]) <= 2, 'and nothing beyond the selection')
+            ctx.note(way + ': the pasted picture equals the selected pixels')
+        rows = ctx.call('history.list', {'limit': 20}).get('records', [])
+        ctx.expect(not rows, 'Copy image keeps nothing in History')
+
+
+# ------------------------------------------------------------------ fixed pictures with known content
+
+ENGINES = ('paddle', 'tesseract')
+QR_LIMIT = 2331     # The longest link one QR code holds at the correction level put.gd uses.
+
+
+def use_engine(ctx, scope, engine):
+    """Choose ENGINE as Settings does; couldn't run where this machine doesn't have it."""
+    scope.patch({'preferences': {'textRecognitionEngine': engine}})
+    # The first use after a change asks the helper what it has; this probe is not the job under test.
+    state = ctx.wait(lambda: (s if (s := ctx.call('capabilities').get('text', {})).get('preferredEngine') == engine else None),
+                     'the ' + engine + ' engine chosen')
+    if not state.get(engine, {}).get('available') or state.get('engine') != engine:
+        ctx.blocked('text engine ' + engine + ' is not available on this machine: '
+                    + str((state.get(engine, {}).get('error') or {}).get('code')))
+    return state
+
+
+def public_files(ctx, scope, names):
+    """The published pictures and transcripts in this lab's cache; NAME -> its path on the target."""
+    home = scope.python('import os,pwd\nprint(pwd.getpwuid(os.getuid()).pw_dir,end="")')
+    cache = home + '/work/map-suite/cache/text-' + truth.RECORDS.split('/')[-3][:12]
+    got = on_target(ctx, scope, 'fetch', cache=cache, base=truth.RECORDS, names=sorted(set(names)), timeout=600)
+    ctx.note('%d public files used, %d downloaded now' % (len(set(names)), got['downloaded']))
+    return lambda name: cache + '/' + name
+
+
+def document(ctx, path):
+    return json.loads(read_file(ctx, path))
+
+
+def documents(ctx, scope, paths):
+    """Many small public text files in one transfer."""
+    import gzip
+    out = scope.root + '/documents-%d.gz' % len(scope.finalizers) + hashlib.sha256(repr(paths).encode()).hexdigest()[:6]
+    source = scope.root + '/documents-' + hashlib.sha256(repr(paths).encode()).hexdigest()[:12] + '.json'
+    scope.write(source, json.dumps(paths).encode())
+    scope.python('import gzip,json\nfiles=json.load(open(' + repr(source) + '))\nwith gzip.open(' + repr(out)
+                 + ",'wt',encoding='utf-8') as f:json.dump({p:open(p,encoding='utf-8').read() for p in files},f)")
+    return json.loads(gzip.decompress(read_file(ctx, out)))
+
+
+def evidence_frame(ctx, scope):
+    """One look at the desktop the numbers belong to; these checks have no window of their own."""
+    ctx.view('ui.show', {'view': 'settings'})
+    ctx.frame('desktop-under-test')
+
+
+def _other_transcript(ctx):
+    """Red: put.gd is given another picture than the one whose text is known."""
+    items = ctx.text.items
+    items[0]['path'], items[1]['path'] = items[1]['path'], items[0]['path']
+
+
+def _hide_characters(ctx):
+    """Red: every picture put.gd reads is swapped for one of another kind, so each kind's error rate rises."""
+    items = ctx.text.items
+    paths = [item['path'] for item in items]
+    for item, path in zip(items, paths[len(paths) // 2:] + paths[:len(paths) // 2]):
+        item['path'] = path
+
+
+@recipe(checks=('text.accuracy',), timeout=1500, red=_hide_characters)
+def accuracy(ctx):
+    """The published captures of real desktops, read by each engine this package brings."""
+    with lane(ctx) as scope:
+        path = public_files(ctx, scope, [truth.CORPUS + 'manifest.json'])
+        captures = truth.corpus_captures(document(ctx, path(truth.CORPUS + 'manifest.json')))
+        names = [c[k] for c in captures for k in ('image', 'transcript')]
+        path = public_files(ctx, scope, names)
+        texts = documents(ctx, scope, sorted({path(c['transcript']) for c in captures}))
+        transcripts = {c['id']: texts[path(c['transcript'])] for c in captures}
+        wrong = []
+        for engine in ENGINES:
+            use_engine(ctx, scope, engine)
+            ctx.text.items = [{'id': c['id'], 'path': path(c['image'])} for c in captures]
+            ctx.break_here()
+            results = on_target(ctx, scope, 'recognize', items=ctx.text.items, timeout=700)
+            classes, bad = truth.accuracy(captures, transcripts, results)
+            ctx.note(engine + ' ' + '; '.join('%s %s' % (name, ('%.2f%%' % (100 * row['median_cer'])) if 'median_cer' in row
+                                                          else '%d/%d exact' % (row['exact'], row['total']))
+                                             for name, row in sorted(classes.items())))
+            wrong += [engine + ': ' + w for w in bad]
+        evidence_frame(ctx, scope)
+        ctx.expect(not wrong, 'the copied text is accurate enough for each kind of page: ' + '; '.join(wrong))
+
+
+@recipe(checks=('text.hidden',), timeout=300, red=_other_transcript)
+def hidden(ctx):
+    """Near-white and 3 px text give no characters; a hostile page gives no control characters."""
+    with lane(ctx) as scope:
+        names = {n: truth.SYNTHETIC + n + '.png' for n in ('clean-prose', 'hidden-near-white', 'hidden-tiny', 'hostile')}
+        path = public_files(ctx, scope, list(names.values()))
+        wrong = []
+        for engine in ENGINES:
+            use_engine(ctx, scope, engine)
+            # Red reads the ordinary page where the near-white one belongs: visible text must be noticed.
+            ctx.text.items = [{'id': 'hidden-near-white', 'path': path(names['hidden-near-white'])},
+                              {'id': 'control', 'path': path(names['clean-prose'])}]
+            ctx.break_here()
+            ctx.text.items += [{'id': n, 'path': path(names[n])} for n in ('hidden-tiny', 'hostile')]
+            rows = on_target(ctx, scope, 'recognize', items=ctx.text.items)
+            for name, row in rows.items():
+                if row['state'] != 'completed':
+                    wrong.append('%s: %s was not read (%s)' % (engine, name, row['error']))
+                elif name.startswith('hidden') and (row['text'] or '').strip():
+                    wrong.append('%s: %s gave %d characters' % (engine, name, len(row['text'].strip())))
+                elif name == 'hostile' and truth.forbidden(row['text']):
+                    wrong.append(engine + ': the hostile page gave ' + ', '.join(truth.forbidden(row['text'])))
+                elif name in ('control', 'hostile') and not row['text'].strip():
+                    wrong.append(engine + ': no text at all from the ' + name + ' page')
+        evidence_frame(ctx, scope)
+        ctx.expect(not wrong, 'nobody gets text they could not see: ' + '; '.join(wrong))
+        ctx.note('both engines: hidden pages gave no characters, the hostile page no control characters')
+
+
+def generated(ctx, scope):
+    """Pictures too plain to publish: made on the target by its own Pillow, with their content known here."""
+    folder = scope.root + '/made'
+    reply = scope.json('''import json,os,subprocess
+from PIL import Image,ImageDraw,ImageFont
+folder=FOLDER;os.mkdir(folder)
+name=subprocess.run(['fc-match','-f','%{file}','DejaVu Sans'],capture_output=True,text=True).stdout
+F=lambda size:ImageFont.truetype(name,size)
+# 270 rows without one blank row of pixels anywhere: every cut goes through something drawn.
+im=Image.new('RGB',(1600,5400),'white');d=ImageDraw.Draw(im)
+for n in range(270):d.text((40,20*n-2),'ALPHA BRAVO %d'%(101+n),font=F(16),fill='black')
+d.rectangle((1500,0,1510,5400),fill='black');im.save(folder+'/no-blank.png')
+print(json.dumps({'font':name}))
+'''.replace('FOLDER', repr(folder)))
+    ctx.note('generated with ' + reply['font'].rsplit('/', 1)[-1])
+    return folder
+
+
+@recipe(checks=('text.unusual-pictures',), timeout=900, red=_other_transcript)
+def unusual_pictures(ctx):
+    """Very large, very wide, no blank row to cut at, two columns, over the limit, a code taller than one reading strip."""
+    with lane(ctx) as scope:
+        names = {'columns': truth.COLUMNS + 'columns.png', 'truth': truth.COLUMNS + 'truth.json', 'wide': truth.SYNTHETIC + 'limit-wide.png',
+                 'over': truth.SYNTHETIC + 'limit-over.png', 'large': truth.SYNTHETIC + 'limit-24mp.png',
+                 'large-truth': truth.SYNTHETIC + 'limit-24mp.truth.json', 'code': truth.SYNTHETIC + 'code-qr-url-v10-m3.png'}
+        path = public_files(ctx, scope, list(names.values()))
+        folder = generated(ctx, scope)
+        tall = folder + '/tall-code.png'
+        scope.python('from PIL import Image\ni=Image.open(' + repr(path(names['code'])) + ").convert('L')\nk=4200//i.height+1\n"
+                     'i.resize((i.width*k,i.height*k),Image.NEAREST).save(' + repr(tall) + ')')
+        columns, large = document(ctx, path(names['truth'])), document(ctx, path(names['large-truth']))
+        wrong = []
+        for engine in ENGINES:
+            state = use_engine(ctx, scope, engine)
+            installed = [l['id'] for l in state.get('languages', [])]
+            ctx.text.items = [{'id': 'no-blank', 'path': folder + '/no-blank.png'}, {'id': 'columns', 'path': path(names['columns']), 'words': True}]
+            ctx.break_here()
+            ctx.text.items += [{'id': 'large', 'path': path(names['large'])}, {'id': 'wide', 'path': path(names['wide'])},
+                               {'id': 'over', 'path': path(names['over'])}, {'id': 'tall-code', 'path': tall}]
+            rows = on_target(ctx, scope, 'recognize', items=ctx.text.items, timeout=400)
+            say = lambda what: wrong.append(engine + ': ' + what)
+            bad = truth.numbered_rows(rows['no-blank'].get('text') or '', r'ALPHA\s+BRAVO', 101, 370)
+            if bad:
+                say('rows of the page without blank rows: ' + bad)
+            bad = truth.two_columns(rows['columns'].get('words'), columns)
+            if bad:
+                say('two columns: ' + bad)
+            read = rows['large'].get('text') or ''
+            missing = [w['text'] for w in large['words'] if read.count(w['text']) != 1]
+            if rows['large']['state'] != 'completed' or (missing and not rows['large'].get('truncated')):
+                say('24-megapixel page: %s, %d of %d pieces not read exactly once' % (rows['large']['state'], len(missing), len(large['words'])))
+            for name in ('wide', 'over'):
+                if rows[name].get('error') != 'input_excessive':
+                    say('the too ' + name + ' picture: ' + str(rows[name].get('error') or rows[name]['state']) + ' instead of too large')
+            codes = [c.get('text') for c in rows['tall-code'].get('codes') or []]
+            if codes != ['https://example.invalid/corpus']:
+                say('the code taller than one strip gave %d codes' % len(codes))
+            ctx.note('%s: large page in %.1f s, truncated %s, languages %s' % (engine, (rows['large'].get('timings') or {}).get('totalMs', 0) / 1000,
+                                                                            rows['large'].get('truncated'), len(installed)))
+        evidence_frame(ctx, scope)
+        ctx.expect(not wrong, 'very large and unusual pictures are read whole or refused plainly: ' + '; '.join(wrong))
+
+
+# ------------------------------------------------------------------ codes
+
+def _other_code(ctx):
+    """Red: the first two pictures with different codes change places."""
+    items = ctx.text.items
+    other = next(i for i in items if i['id'].split('-')[2] != items[0]['id'].split('-')[2])
+    items[0]['path'], other['path'] = other['path'], items[0]['path']
+
+
+DECODERS = r"""import json,re,subprocess,sys
+path,out=sys.argv[1],{}
+z=subprocess.run(['zbarimg','--quiet','--raw','-Sdisable','-Sqrcode.enable',path],capture_output=True,timeout=30)
+out['zbar']=[l for l in z.stdout.decode('utf-8','replace').splitlines() if l]
+x=subprocess.run(['ZXingReader',path],capture_output=True,timeout=30)
+out['zxing']=re.findall(r'^\s*Text:\s+"(.*)"\s*$',x.stdout.decode('utf-8','replace'),re.M)
+print(json.dumps(out))
+"""
+
+
+def other_decoders(ctx, path):
+    """What two decoders that are not put.gd's read in PATH. Without both the check can't run."""
+    if ctx.shell('command -v zbarimg && command -v ZXingReader')['returncode']:
+        ctx.blocked('this machine lacks zbarimg or ZXingReader, the two independent code readers')
+    reply = ctx.shell('python3 -c ' + shlex.quote(DECODERS) + ' ' + shlex.quote(path), timeout=70)
+    if reply['returncode']:
+        ctx.blocked('an independent code reader did not finish')
+    return json.loads(reply['stdout'])
+
+
+def linked_row(ctx, scope, length=None):
+    """One finished upload to the local server. LENGTH makes its link that long through the public address."""
+    service = ctx.fixture('loopback-s3')
+    if length:
+        profile = json.loads(json.dumps(service.profile))
+        base = service.endpoint + '/surface-fixture/'
+        profile['settings']['publicUrlBase'] = base + 'x' * length
+        scope.patch({'profiles': [profile]})
+    from tools.lab.surface_driver.fixtures import uploads
+    return uploads.submit(scope, remote=True)
+
+
+@recipe(checks=('text.codes',), timeout=900, red=_other_code)
+def codes(ctx):
+    """Every published code picture is read as it must be; Show QR code is read back by two other decoders."""
+    with lane(ctx) as scope:
+        path = public_files(ctx, scope, [truth.SYNTHETIC + 'manifest.json'])
+        cases = document(ctx, path(truth.SYNTHETIC + 'manifest.json'))['codes']
+        several = document(ctx, public_files(ctx, scope, [truth.SYNTHETIC + 'codes-multiple-busy.truth.json'])(
+            truth.SYNTHETIC + 'codes-multiple-busy.truth.json'))['codes']
+        path = public_files(ctx, scope, [truth.SYNTHETIC + c['image'] for c in cases] + [truth.SYNTHETIC + 'codes-multiple-busy.png'])
+        text_available(ctx)
+        ctx.text.items = [{'id': c['image'][:-4], 'path': path(truth.SYNTHETIC + c['image'])} for c in cases]
+        ctx.break_here()
+        rows = on_target(ctx, scope, 'recognize', items=ctx.text.items + [
+            {'id': 'several', 'path': path(truth.SYNTHETIC + 'codes-multiple-busy.png')}], timeout=600)
+        wrong = [c['image'][:-4] + ': ' + w for c in cases if (w := truth.code_wrong(c, rows[c['image'][:-4]]))]
+        ctx.note('%d of %d code pictures read as they must be' % (len(cases) - len(wrong), len(cases)))
+        found = {c.get('text') for c in rows['several'].get('codes') or []}
+        plain = {bytes.fromhex(c['payload_hex']).decode() for c in several if c['kind'] == 'text'
+                 and not bytes.fromhex(c['payload_hex']).startswith(b'WIFI:')}
+        if not plain <= found or len(rows['several'].get('codes') or []) != len(several):
+            wrong.append('%d of %d codes found on one busy page' % (len(rows['several'].get('codes') or []), len(several)))
+        ctx.expect(not wrong, 'codes are read as they must be: ' + '; '.join(wrong[:6]))
+        for name in ('short', 'long', 'longest'):
+            pad = {'short': None, 'long': 900}.get(name) if name != 'longest' else 900 + QR_LIMIT - len(link)
+            row = linked_row(ctx, scope, pad)
+            link = row.link
+            if name == 'longest' and len(link) != QR_LIMIT:
+                ctx.blocked('the test link has %d characters, not the longest allowed %d' % (len(link), QR_LIMIT))
+            saved = scope.root + '/qr-' + name + '.png'
+            ctx.call('history.qr', {'id': row.id, 'mode': 'save', 'path': saved})
+            ctx.wait(lambda: ctx.shell('test -s ' + shlex.quote(saved))['returncode'] == 0, 'the QR picture saved')
+            read = other_decoders(ctx, saved)
+            ctx.expect(read['zbar'] == [link], 'zbar reads the ' + name + ' link from the saved QR picture')
+            ctx.expect(read['zxing'] == [link], 'ZXing reads the ' + name + ' link from the saved QR picture')
+            ctx.note('%s link (%d characters): two other decoders read it exactly' % (name, len(link)))
+        ctx.view('ui.show', {'view': 'history'})
+        ctx.call('history.qr', {'id': row.id, 'mode': 'show'})
+        shown = scope.root + '/screen.png'
+
+        def on_screen():
+            scope.python('import os\ntry:os.unlink(' + repr(shown) + ')\nexcept FileNotFoundError:pass')
+            scope.write(shown, png(ctx.target.capture_image(0).convert('RGB')))
+            return link in (r := other_decoders(ctx, shown))['zbar'] or link in r['zxing']
+        ctx.wait(on_screen, 'another decoder reads the link from the QR code on screen', timeout=30, interval=1)
+        ctx.frame('qr-on-screen')
