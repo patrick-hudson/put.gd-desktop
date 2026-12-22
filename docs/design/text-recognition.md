@@ -807,7 +807,8 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     | 2560×1440, full of 14 px text | 1.3 s | 3.5 s | 1.2 s | 3.1 s |
 
     On a Ryzen 5 PRO 8500GE the 1920×1080 web page holds an upload for 0.6 s and the 800×600 one for
-    0.3 s.
+    0.3 s
+    ([evidence](https://github.com/putgd/put.gd-evidence/tree/923fb6058c758d441a582283981e3c36d89585f7/records/2026-12-22-issue-2851-ordinary-capture-waits)).
 
     The 24 MP figures above were measured with the old tiles.
 
