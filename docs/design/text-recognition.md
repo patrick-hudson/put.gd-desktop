@@ -1331,7 +1331,10 @@ other tool active it does not. The user's side is in the
       can read a letter of the name as a capital (`wifi_pasSword`, #2957), so parts that spell token,
       secret, password, passwd, passphrase or credential together are that word, and so are the parts
       between two separators that spell a short one (`api_kEy`). In those long words `0`, `1` and `5`
-      stand for `o`, `l` and `s` (`API_T0KEN`). In one
+      stand for `o`, `l` and `s` (`API_T0KEN`), and `i`, `l` and `1` for each other. The same goes for the
+      short ones and for the words before KEY (`AP1_KEY`, `APl_KEY`, `PR1VATE_KEY`, #2991), only when a
+      whole part between separators is one of them. A name read in two at its underscore (`api_ key=`)
+      is one name. In one
       word (`DB_PASSWORD=…`, JSON, CSV or a query string) the word is covered; with the value in
       the next word (`password:` `…`, or a lone `=`) only the value, and only when it ends the
       segment. Authorization's scheme word (Bearer, Basic) stays visible. A value is no secret when
@@ -2028,7 +2031,26 @@ other tool active it does not. The user's side is in the
     `root@web01`. A host whose name ends that way (`root@intranet`) can be covered in a list beside
     addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` leaves calls such as
     `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
-    repairs. An address broken into several words can still be missed in part (#2921).
+    repairs.
+  - Small type can also be read with the part after the `@` in pieces (`nadia@examp` `le.org`, #2921).
+    While that part has no known ending, the next words of the line go on with it, up to eight, each at
+    most 0.28 line heights away (a hyphen of its own at most 0.15). They join only when the pieces end
+    in a known ending (`.com`, `.org`, `.de` and about 70 more), so a host or a mention before ordinary
+    words stays as read (`ask mei@laptop about it`). In small type a real space can be as narrow as a
+    gap inside a word, so these keep the two apart: a word or a version between the host and a whole
+    domain of three letters or more (`deploy@planet for studio.dev`), a common short word before any
+    domain (`for go.dev`), an abbreviation (`e.g.`), and a full stop before a capital or before an ending
+    that is a word (`first.` `it`). An address wholly in capitals may go on after its own full stop.
+    Limits: an address in three pieces that looks like a host, a word and a domain (`nadia@har` `bor`
+    `post.example`) stays as read, a host right before a domain name with only such a narrow space
+    between them is joined, and pieces left of the `@` are not joined unless their boxes overlap or an
+    underscore stands at the split.
+  - An underscore can be read as a space (`agnes_wexley@…` as `agnes` and `wexley@…`, #2988). When an
+    underscore ends or starts one of the two words, they join by the text, at most 0.2 line heights
+    apart. When it is lost, the picture decides, for the word left of an address only: between the two
+    there has to be a level stroke in the address's own color, 0.22 to 0.75 of the line's height long
+    and at most 0.3 below the letters' feet, with nothing over or under its middle half. An underlined
+    link, a border, a spelling line in another color or a letter of the next line is none.
   - The rows of a mail list all end at the same right edge, like wrapped text (#2964). A time at the
     end of a line (`14:56`, `2:56 PM`, `2:56 p.m.`) is never the start of an address that goes on in the
     next line. After a date, an English weekday or a number of up to four digits in a column of its own,
