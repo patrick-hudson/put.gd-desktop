@@ -880,7 +880,7 @@ up or down, and composes the page into a canvas the helper owns. In brief:
     and an image lost two rows that way
     ([#3071](https://github.com/putgd/put.gd-desktop/issues/3071)).
   - A shorter accepted match rules the step out only if it differs from the reference in
-    less than 80% of its rows (`kLookAlikeRows`). Rows that look alike let wrong shorter
+    less than 80% of its rows of tiles, 32 px each (`kLookAlikeRows`). Rows that look alike let wrong shorter
     steps be accepted too, but those differ in nearly every row. This is a second guard,
     and no test or recording needs it: where the shorter step is the right one, a longer
     one that matches everything repeats the page, and the check for repeats refuses it.
@@ -892,6 +892,16 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   a tie. A narrow pane between blank or repeating margins fails the width
   check. A wide pane with plain margins can look identical to a full page
   scrolling between the same margins.
+- Among such rows the search may not list the exact step at all, only one a row beside
+  it, or it picks a wrong step that agrees on the few tiles that moved with it. A page
+  that had moved 240 px, exactly what the wheel asked for, was taken for standing still
+  ([#3063](https://github.com/putgd/put.gd-desktop/issues/3063)). So where at least
+  half of the frame looks still, but less than 99%, and no step was picked or the picked
+  one agrees in less than 90% of the overlap, the frame's first 16 rows are looked up in
+  the reference. The step they give must fit the wheel's estimate and pass the same proof
+  as a match that looks like a scrolling pane: every cell and colour, side margins
+  included, at least three quarters of the width, no other step that agrees in 90% of the
+  overlap, and no repeats.
 - A repeating inner pane can also win outright, or match perfectly inside
   the voting area while a mark in the margin stays put. On Mint a 400 px
   move added 426 rows and drew the mark twice
