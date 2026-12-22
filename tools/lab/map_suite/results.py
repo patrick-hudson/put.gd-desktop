@@ -47,7 +47,27 @@ def verdict(out, recipe, commit):
         return COULDNT_RUN, 'the running app was not the published build'
     if not any((Path(out) / f['path']).is_file() for f in row.get('frames', [])):
         return COULDNT_RUN, 'it left no evidence'
-    return PASSED, sentence(row.get('proved') or 'every step of the check worked')
+    return PASSED, sentence(last_words(row.get('proved') or 'every step of the check worked'))
+
+
+def known_issue(out, recipe):
+    """The open issue the driver named for a check that did not pass, or None."""
+    try:
+        found = [r.get('issue') for r in json.loads((Path(out) / 'receipt.json').read_text())['interactions']
+                 if r['recipe'] == recipe and r['functional'] != 'passed']
+    except (OSError, ValueError, KeyError):
+        return None
+    return next((n for n in found if isinstance(n, int)), None)
+
+
+def last_words(proved):
+    """What a check saw at its end says more than how it got there."""
+    kept = []
+    for part in reversed(proved.split('; ')):
+        if kept and len('; '.join([part] + kept)) > 200:
+            break
+        kept.insert(0, part)
+    return '; '.join(kept)
 
 
 def sentence(text):
@@ -71,6 +91,8 @@ def rows(folder):
                    commit=plan['commit'], at=done['at'], sentence=done['reason'])
         if plan['red']:
             row['red'] = True
+        if plan.get('scale', 100) != 100:
+            row['scale'] = plan['scale']
         if done.get('issue'):
             row['issue'] = done['issue']
         # One row for each check it proves; the interactions go with the first.
@@ -83,7 +105,7 @@ def write(folders, output):
     newest = {}
     for folder in folders:
         for row in rows(folder):
-            key = tuple(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'red'))
+            key = tuple(row.get(k) for k in ('recipe', 'key', 'desktop', 'package', 'scale', 'red'))
             if key not in newest or newest[key]['at'] <= row['at']:
                 newest[key] = row
     found = sorted(newest.values(), key=lambda r: (r.get('desktop', ''), r['recipe'], r.get('key', ''), r.get('red', False)))

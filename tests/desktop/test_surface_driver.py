@@ -35,6 +35,12 @@ except ImportError:
 
 
 class UpdateMenu(unittest.TestCase):
+    def test_only_a_shortcut_mark_is_taken_out_of_a_label(self):
+        from tools.lab.surface_driver import catalog, probe
+        for text, shown in (('Save & share', 'Save & share'), ('&Open\tCtrl+O', 'Open'), ('Region && edit', 'Region & edit')):
+            self.assertEqual(probe.label(text), shown)
+            self.assertEqual(catalog.control_labels({'text': text}), [shown])
+
     def test_current_label_before_and_after_first_check(self):
         from tools.lab.surface_driver.recipes import events
         for result, label in [(None, 'Check for updates'), ({'updateAvailable': False}, 'Check for updates'),

@@ -1932,7 +1932,8 @@ def walk_budget_error(spent, visited):
 
 
 def label(value):
-    return (value or '').split('\t')[0].replace('&&', '\0').replace('&', '').replace('\0', '&')
+    # A shortcut mark stands before a letter; "Save & share" in a list keeps its sign.
+    return re.sub(r'&(?=\S)', '', (value or '').split('\t')[0].replace('&&', '\0')).replace('\0', '&')
 
 
 # Qt 6.4 QAccessibleToolButton::role returns CheckBox for a checkable
@@ -2125,6 +2126,16 @@ def x11_windows(query):
     return found
 
 
+def own_windows():
+    """What the app does show, so that a missing window says why."""
+    try:
+        rows = accessible({'owned': True, 'visible': True, 'showing': True}, toplevel=True)
+        shown = ["%s '%s'" % (row['role'], row['name'][:40]) for row in rows[:8]]
+    except Exception:  # only words for an error that is raised anyway
+        return ''
+    return '; the app shows: ' + (', '.join(shown) or 'no window')
+
+
 def geometry(query):
     if (query.get('selector') and query.get('accessible', {}).get('name') == 'Capture region' and
             (query.get('compositor') or {}).get('kind') == 'gnome-lab-witness'):
@@ -2182,8 +2193,10 @@ def geometry(query):
         # Only visible, showing windows are kept below, and only application
         # children can be windows: hidden pages and controls are never read
         # (Settings on GNOME: 1469 nodes, 38 s, versus a few window rows).
-        rows = accessible({'owned': True, 'visible': True, 'showing': True, **query.get('accessible', {}), **compositor},
-                          toplevel=True)
+        wanted = {'owned': True, 'visible': True, 'showing': True, **query.get('accessible', {}), **compositor}
+        rows = accessible(wanted, toplevel=True)
+        if not rows and wanted.get('role') == 'dialog':
+            rows = accessible({**wanted, 'role': 'alert'}, toplevel=True)  # what newer Qt calls a message box
         found, unplaced = [], []
         for row in rows:
             top = row['role'] in WINDOW_ROLES or (row.get('ancestors') and row['ancestors'][-1]['role']=='application')
@@ -2200,7 +2213,8 @@ def geometry(query):
         if not found and unplaced:
             raise RuntimeError('Wayland window cannot be placed on the desktop: ' + '; '.join(unplaced))
     if len(found) != 1:
-        raise RuntimeError('live window match is missing or ambiguous (' + str(len(found)) + ' matches)')
+        raise RuntimeError('live window match is missing or ambiguous (' + str(len(found)) + ' matches)'
+                           + ('' if found or query.get('selector') else own_windows()))
     return found[0]
 
 

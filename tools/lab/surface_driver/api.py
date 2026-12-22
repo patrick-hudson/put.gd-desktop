@@ -50,7 +50,8 @@ HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'nixos66', 'boat')
 
 
 class RecipeFailed(AssertionError):
-    """An expectation did not hold: functional=failed."""
+    """An expectation did not hold: functional=failed. ``issue`` is the open issue of a known app bug."""
+    issue: Optional[int] = None
 
 
 class DriverFailed(RecipeFailed):
@@ -461,9 +462,12 @@ class Context:
         """
         raise NotImplementedError
 
-    def expect(self, condition: Any, what: str) -> None:
+    def expect(self, condition: Any, what: str, issue: Optional[int] = None) -> None:
+        """``issue`` names the open issue when this is a known app bug. The check still fails."""
         if not condition:
-            raise RecipeFailed(what)
+            error = RecipeFailed(what)
+            error.issue = issue
+            raise error
 
     def break_here(self) -> None:
         """Where a --red run calls the recipe's ``red`` function: after setup, before the outcome is observed.
@@ -505,7 +509,7 @@ class ReceiptRow:
     at: Optional[str] = None
     cause: Optional[str] = None           # why it did not pass: outcome (seen wrong), driver, blocked, cleanup or shell
     reason: Optional[str] = None          # that failure alone, without the run's other notes
-    proved: Optional[str] = None          # the last thing a passing recipe expected and saw
+    proved: Optional[str] = None          # what a passing recipe expected and saw, in order
 
     def to_json(self) -> dict:
         data = dataclasses.asdict(self)

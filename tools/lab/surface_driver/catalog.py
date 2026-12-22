@@ -63,7 +63,7 @@ def control_labels(control):
     """Visible and accessible names are distinct, equally valid selectors."""
     values = [control.get(k, '') for k in ('text', 'accessibleName', 'toolTip', 'placeholderText')]
     values += control.get('accessibleNames', [])
-    return list(dict.fromkeys(v.split('\t')[0].replace('&&', '\0').replace('&', '').replace('\0', '&')
+    return list(dict.fromkeys(re.sub(r'&(?=\S)', '', v.split('\t')[0].replace('&&', '\0')).replace('\0', '&')
                               for v in values if v))
 
 
