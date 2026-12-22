@@ -834,13 +834,13 @@ the copied text is made:
   one of them typically holds one or two words a line, such as a size, a date or a name. They stay
   apart when a panel between them has rows of its own, as an article with a list on each side does.
 
-Only the copied text and its line positions follow this order. `words`, `candidates` and codes keep the
-engine's order, so Quick redact, the check before uploading and the editor's own text selection work
-as before. The engine's order also decides which lines are read first when time runs short, which is
-why the change is not made there.
+Only the copied text and its line positions follow this order, which is why the change is not made in
+`PaddleEngine`. `words`, `candidates` and codes keep the engine's order, so Quick redact and the check
+before uploading work as before. The editor's Copy text tool builds its text from `words`, so
+selecting text and **Copy all text** there still run across the columns (#3025).
 
-A table whose every column holds three or more words a line is still copied column by column on such
-a picture (#3020). The positions of its words don't tell it from text set in columns.
+A table with wide gaps whose every column holds three or more words a line is still copied column
+by column on such a picture (#3020). The positions of its words don't tell it from text set in columns.
 
 ### What the copy keeps
 
