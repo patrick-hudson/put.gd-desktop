@@ -55,7 +55,7 @@ from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc
 
 REPOSITORY = 'putgd/put.gd-desktop'
 HOME = Path.home().resolve()
-BASE = HOME / 'work/map-suite'
+BASE = Path(os.environ.get('PUTGD_MAP_SUITE_BASE', HOME / 'work/map-suite'))   # round.py keeps its own
 VNC_PORTS = {'f44': 5901}                    # docs/lab/remote-builders.md; 5900 everywhere else
 APPIMAGE = 'x86_64.AppImage'
 NEEDS = dict(need_disk_gib=1, need_ram_gib=2, max_output_gib=1)   # of one recipe; guard.py keeps the rest free
@@ -111,14 +111,20 @@ def catalog(tag, commit):
     raise CouldntRun('no UI catalog of this build here; run send-catalog %s from a machine signed in to GitHub' % tag)
 
 
-def send_catalog(tag, host):
-    """Fetch the catalog with this machine's GitHub login and unpack it on HOST. The login stays here."""
+def fetch_catalog(tag):
+    """The catalog, fetched with this machine's GitHub login."""
     out = ROOT / 'work/map-suite' / ('catalog-' + tag)
     if not (out / 'manifest.json').exists():
         def gh(*args):
             return subprocess.run(['gh', *args], check=True, capture_output=True, text=True).stdout
         github = argparse.Namespace(repo=REPOSITORY, gh=gh, api=lambda path: json.loads(gh('api', path)))
         nightly.catalog(github, nightly.tag_commit(github, tag), out)
+    return out
+
+
+def send_catalog(tag, host):
+    """Unpack the catalog on HOST. The GitHub login stays here."""
+    out = fetch_catalog(tag)
     target = 'work/map-suite/builds/%s/catalog' % tag
     with subprocess.Popen(['tar', '-C', str(out), '-cf', '-', '.'], stdout=subprocess.PIPE) as archive:
         subprocess.run(desktop_lock.ssh_command(host, remote_command=(
@@ -134,7 +140,7 @@ def borrowed(name, packages):
         fresh = root.with_name(name + '.' + uuid.uuid4().hex[:8])
         fresh.mkdir(parents=True)
         try:
-            subprocess.run(['dnf', 'download', '-q', '--arch', 'x86_64', *packages],
+            subprocess.run(['dnf', 'download', '-q', '--repo=fedora,updates', '--arch', 'x86_64', *packages],
                            cwd=fresh, check=True, capture_output=True, timeout=300)
             for package in fresh.glob('*.rpm'):
                 subprocess.run(['rpm', '-K', package.name], cwd=fresh, check=True, capture_output=True)
@@ -244,6 +250,36 @@ def check_installed(package):
     return unpacked
 
 
+# A static FFmpeg, for the machines whose own leaves H.265 out (Fedora, NixOS) or that have none.
+FFMPEG_WHEEL = ('https://files.pythonhosted.org/packages/5d/14/3b70aad546d18016d41ab45f41046ea0ab857a9b353fdf12f3f07a7a6f15/'
+                'imageio_ffmpeg-0.8.2-py3-none-manylinux_2_28_x86_64.whl')
+FFMPEG_SHA256 = '4749aa8d7c46c0c194373e97d0dba0b8cee66cd1c4fcea84a91ac37d46f79dc1'
+
+
+def whole_ffmpeg():
+    """An FFmpeg that decodes H.265, kept in the suite's folder under this name; the system's stays as it is."""
+    kept = BASE / 'ffmpeg-full'
+    if not kept.exists():
+        wheel = kept.with_name('ffmpeg.' + uuid.uuid4().hex[:8])
+        try:
+            with urllib.request.urlopen(FFMPEG_WHEEL, timeout=60) as reply, wheel.open('xb') as stream:
+                shutil.copyfileobj(reply, stream, 1 << 20)
+            if nightly.digest(wheel) != FFMPEG_SHA256:
+                raise CouldntRun('the FFmpeg download does not have the expected contents')
+            with zipfile.ZipFile(wheel) as archive:
+                program, = (n for n in archive.namelist() if '/binaries/ffmpeg' in n)
+                fresh = wheel.with_suffix('.program')
+                with archive.open(program) as source, fresh.open('xb') as stream:
+                    shutil.copyfileobj(source, stream, 1 << 20)
+            fresh.chmod(0o755)
+            fresh.rename(kept)
+        except OSError as error:
+            raise CouldntRun('FFmpeg could not be fetched') from error
+        finally:
+            wheel.unlink(missing_ok=True)
+    return kept
+
+
 def programs(tag, asset, package):
     """(PATH folder, program hashes): this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
     folder = BASE / 'builds' / tag / (asset + '.bin')
@@ -276,6 +312,7 @@ def programs(tag, asset, package):
         root = shlex.quote(str(borrowed('keyring', ['gnome-keyring', 'gcr3-base'])))
         shims['gnome-keyring-daemon'] = ('#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib64 exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
                                          % (root, root))
+    shims['ffmpeg-full'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(whole_ffmpeg()))
     if shims and shutil.which('kbuildsycoca6'):
         shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
     try:
@@ -316,7 +353,8 @@ def parked(name, desktop, mode):
     """Why this recipe is not started here, or None. Whoever repairs it deletes its line."""
     for entry in read(PARKED):
         if (fnmatch.fnmatchcase(name, entry['recipe']) and desktop in entry.get('desktops', [desktop])
-                and mode in entry.get('modes', [mode])):
+                and mode in entry.get('modes', [mode])
+                and not any(fnmatch.fnmatchcase(name, other) for other in entry.get('except', ()))):
             return entry['reason']
 
 
@@ -458,6 +496,12 @@ def sweep(session_root, before):
 def clear_clipboard():
     """The driver refuses a desktop whose clipboard it could not give back, so start each recipe with none."""
     environment, _ = desktop_environment()
+    if 'GNOME' in environment.get('XDG_CURRENT_DESKTOP', ''):
+        # After a login GNOME stays in its overview, where no client gets the focus wl-copy waits for.
+        subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.gnome.Shell', '--object-path', '/org/gnome/Shell',
+                        '--method', 'org.freedesktop.DBus.Properties.Set', 'org.gnome.Shell', 'OverviewActive',
+                        '<false>'], env=environment, capture_output=True, timeout=10)
+        time.sleep(.5)
     if 'KDE' in environment.get('XDG_CURRENT_DESKTOP', ''):
         for method in ('clearClipboardHistory', 'clearClipboardContents'):
             subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.kde.klipper', '--object-path', '/klipper',
@@ -635,7 +679,15 @@ def attempt(run, recipe, tools, lock, job):
                     **({'issue': issue} if issue else {}))
 
 
-def execute(run, wait=0, most=None):
+def streak(run):
+    """How many of the newest results could not run for one cause. A check the plan marks `again` could not run last
+    time either, so when it can't again, that says nothing new about the machine."""
+    again = {r['name'] for r in run.plan['recipes'] if r.get('again')}
+    newest = [r for r in reversed(run.results) if r['recipe'] not in again or r['result'] != COULDNT_RUN]
+    return next((n for n, r in enumerate(newest) if not same_reason(newest[0], r)), len(newest))
+
+
+def execute(run, wait=0, most=None, minutes=None, in_a_row=2):
     plan = run.plan
     package, commit = published(plan['tag'], plan['asset'])
     if commit != plan['commit']:
@@ -650,11 +702,15 @@ def execute(run, wait=0, most=None):
         'profile': {'name': plan['desktop']}})
     with Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag'], wait) as lock:
         try:
+            began = time.monotonic()
             tidy_desktop()
             left, previous = run.left(), None
             if not plan['parked']:
                 left = [r for r in left if not parked(r['name'], plan['desktop'], plan['mode'])]
             for number, recipe in enumerate(left, 1):
+                if minutes and time.monotonic() - began >= minutes * 60:
+                    print('the turn is over with %d recipes left' % (len(left) - number + 1), flush=True)
+                    return 75
                 if most and number > most:
                     print('stopped after %d, as asked; %d left' % (most, len(left) - most), flush=True)
                     return 75
@@ -673,7 +729,11 @@ def execute(run, wait=0, most=None):
                 run.add(result)
                 print('%3d/%d %-11s %4ds %s%s' % (number, len(left), result['result'], result['seconds'], recipe['name'],
                                                   ': ' + result['reason'] if result['reason'] else ''), flush=True)
-                if previous and same_reason(previous, result):
+                if in_a_row > 2:
+                    if streak(run) >= in_a_row:
+                        print('gave up with %d recipes left: %s' % (len(left) - number, result['reason']), flush=True)
+                        return 75
+                elif previous and same_reason(previous, result):
                     run.forget(previous['recipe'], result['recipe'])
                     print('stopped: two in a row could not run for the same reason; fix it, then --resume %s'
                           % run.folder, flush=True)
@@ -681,7 +741,10 @@ def execute(run, wait=0, most=None):
                 previous = result
         finally:
             run.clear()
-    results.write([run.folder], run.folder / 'coverage.json')
+    refused = []
+    results.write([run.folder], run.folder / 'coverage.json', refused)
+    if refused:
+        print('left out of coverage.json, because the text looks private: ' + ', '.join(refused), flush=True)
     if plan['red']:
         return 0 if all(r['result'] == FAILED for r in run.results) else 1
     return 0
@@ -700,6 +763,12 @@ def plan_run(args):
                                              timeout=r.timeout) for r in recipes])
 
 
+def at_least_two(text):
+    if int(text) < 2:
+        raise argparse.ArgumentTypeError('one result alone is no row: use 2 or more')
+    return int(text)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     actions = parser.add_subparsers(dest='action', required=True)
@@ -715,6 +784,11 @@ def main(argv=None):
     running.add_argument('--parked', action='store_true', help='also start the recipes parked.json lists')
     running.add_argument('--wait-lock', type=float, default=0, metavar='SECONDS',
                          help='how long to wait while another session holds the desktop')
+    running.add_argument('--minutes', type=float, metavar='M',
+                         help='start nothing more after M minutes, so others get the desktop; --resume carries on')
+    running.add_argument('--in-a-row', type=at_least_two, default=2, metavar='N',
+                         help='with nobody watching: keep results that could not run, and stop only when N in a row '
+                              'have the same reason')
     running.add_argument('--most', type=int, metavar='N',
                          help='stop after N recipes and release the desktop, so others get a turn; --resume carries on')
     running.add_argument('--list', action='store_true', help='only say what would run')
@@ -750,7 +824,7 @@ def main(argv=None):
     try:
         run = Run(args.resume) if args.resume else Run.create(plan_run(args))
         print(run.folder, flush=True)
-        return execute(run, args.wait_lock, args.most)
+        return execute(run, args.wait_lock, args.most, args.minutes, args.in_a_row)
     except KeyboardInterrupt:
         print('stopped; carry on with --resume')
         return 75
