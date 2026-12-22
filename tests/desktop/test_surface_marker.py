@@ -204,5 +204,55 @@ class CheckTests(unittest.TestCase):
             pass
 
 
+class RecordingTests(unittest.TestCase):
+    """A clip of the counter pattern, whose counter was START and STOP on the screen."""
+
+    def clip(self, first, last, start=1000, stop=1600, frozen=False, **how):
+        ctx, shown = Context(**how), iter([start, stop])
+        if how.get('red'):
+            marker.older(ctx)
+        later = iter([] if frozen else range(stop + 100, stop + 9000, 200))
+        now = lambda: next(shown, None) or next(later, stop) % marker.COUNTS  # noqa: E731
+        ctx.wait = lambda right, what: next((None for _ in range(20) if right()), None) if not frozen else Context.wait(ctx, right, what)
+        with marker.recording(ctx, now) as clock:
+            clock.started()
+            clock.stopped()
+            clock.check(first, last)
+        return ctx
+
+    def test_a_new_recording_passes(self):
+        for first, last in ((1000, 1600), (1050, 1580), (990, 1601)):
+            self.assertEqual(self.clip(first, last).proved, [marker.IS_NEW])
+        self.clip(65500, 60, start=65400, stop=70)      # the counter began again
+
+    def test_an_older_recording_is_refused(self):
+        for first, last in ((100, 700), (1000, 1400), (700, 1600), (1000, 1800), (None, 1600), (1000, None)):
+            with self.assertRaisesRegex(RecipeFailed, marker.IS_NEW):
+                self.clip(first, last)
+
+    def test_the_deliberate_failure(self):
+        for ends in ((1000, 1600), (65400, 464)):
+            with self.assertRaisesRegex(RecipeFailed, marker.IS_NEW):
+                self.clip(*ends, *ends, red=True)
+
+    def test_a_pattern_that_stands_still_is_the_labs_fault(self):
+        for how in ({'stop': 1000}, {'frozen': True, 'red': True}):
+            with self.assertRaises(RecipeBlocked):
+                self.clip(1000, how.get('stop', 1600), **how)
+
+    def test_a_check_that_never_compares_cannot_pass(self):
+        with self.assertRaises(RecipeBlocked), marker.recording(Context(), lambda: 1):
+            pass
+
+    def test_the_counter_is_read_from_a_picture_of_the_screen(self):
+        for scale in (1, 1.5, 2):
+            screen, bars = Image.new('RGB', (1500, 900), 'red'), Image.new('RGB', (640, 320), (15, 25, 36))
+            for bit in range(16):
+                bars.paste((255 * (40007 >> bit & 1),) * 3, (bit * 40 + 2, 4, bit * 40 + 38, 52))
+            size = round(640 * scale), round(320 * scale)
+            screen.paste(bars.resize(size, Image.BILINEAR), (31, 17))
+            self.assertEqual(marker.counter(screen, (31, 17, *size)), 40007)
+
+
 if __name__ == '__main__':
     unittest.main()

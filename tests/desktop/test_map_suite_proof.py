@@ -118,7 +118,7 @@ class DependsTests(unittest.TestCase):
         'tools/lab/surface_driver/context.py': 'class DriverContext:\n    def look(self):\n        return self.deep()\n\n    def deep(self):\n        pass\n',
         'tools/lab/surface_driver/api.py': 'class Context:\n    pass\n', 'tools/lab/surface_driver/target.py': 'class Target:\n    pass\n'}
 
-    def depends(self, path=None, old=None, new=None):
+    def depends(self, path=None, old=None, new=None, ask=None):
         with tempfile.TemporaryDirectory() as folder:
             for name, text in self.FILES.items():
                 (Path(folder) / name).parent.mkdir(parents=True, exist_ok=True)
@@ -130,7 +130,7 @@ class DependsTests(unittest.TestCase):
                 proof._module.cache_clear()
                 proof._parts.cache_clear()
                 try:
-                    return proof.depends('tools/lab/surface_driver/recipes/one.py@0', 'check')
+                    return (ask or proof.depends)('tools/lab/surface_driver/recipes/one.py@0', 'check')
                 finally:
                     proof._module.cache_clear()
                     proof._parts.cache_clear()
@@ -145,6 +145,12 @@ class DependsTests(unittest.TestCase):
                        ('pages.py', 'def far(scope):\n    pass', 'def far(scope):\n    return'), ('two.py', 'def helper', '# a remark\ndef helper'),
                        ('context.py', 'def deep(self):\n        pass', 'def deep(self):\n        return')):
             self.assertEqual(self.depends(*unused), before, unused)
+
+    def test_both_kinds_of_marker_are_seen(self):
+        marker = {'tools/lab/surface_driver/marker.py': 'def fresh():\n    pass\n\n\ndef recording():\n    pass\n\n\ndef counter():\n    pass\n'}
+        with mock.patch.dict(self.FILES, marker):
+            for used, has in (('fresh', True), ('recording', True), ('counter', False)):
+                self.assertIs(self.depends('one.py', 'ctx.look()', 'from .. import marker\n    marker.%s()' % used, proof.has_marker), has, used)
 
     def test_every_check_of_this_repository_has_one(self):
         automated.recipes()

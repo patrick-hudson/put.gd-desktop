@@ -271,4 +271,4 @@ def gives_proof(code, name):
 
 
 def has_marker(code, name):
-    return (DRIVER + 'marker.py', 'fresh') in parts(code, name)
+    return any((DRIVER + 'marker.py', way) in parts(code, name) for way in ('fresh', 'recording'))
