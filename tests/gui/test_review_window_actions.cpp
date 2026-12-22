@@ -988,6 +988,10 @@ private slots:
         window.findChild<QPushButton*>("upload")->click();
         QCOMPARE(uploads.size(), 1);
         QVERIFY(uploads[0][2].toString().isEmpty());
+        // #2962: the format's description says its title. Orca skips the whole of it when it repeats the chosen format.
+        const auto* format = window.findChild<QComboBox*>("format");
+        QVERIFY(format->accessibleDescription().startsWith(format->accessibleName() + "\n"));
+        QVERIFY(!format->accessibleDescription().contains(format->currentText()));
     }
     // Sol R1 S1/S3/S4: exporting disables FormatBox and System audio, exposes
     // cancelExport via drive() while exporting, and opening EditsRail with a

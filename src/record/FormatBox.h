@@ -47,8 +47,9 @@ public:
     explicit FormatBox(QWidget* parent = nullptr) : QComboBox(parent) {
         Ui::leaveWheelToPane(this);
         setItemDelegate(new FormatDelegate(this));
-        // The accessible name of a drop-down is its chosen text on Linux, so the description says its title (#2962).
-        const auto describe = [this] { setToolTip(currentData(Qt::ToolTipRole).toString()); setAccessibleDescription(accessibleName() + "\n" + toolTip()); };
+        // The accessible name of a drop-down is its chosen text on Linux, so the description says its title (#2962). It
+        // leaves out the tooltip's first line, that same text: Orca skips a description that repeats the name.
+        const auto describe = [this] { setToolTip(currentData(Qt::ToolTipRole).toString()); setAccessibleDescription(accessibleName() + "\n" + toolTip().section(QLatin1Char('\n'), 1)); };
         connect(this, &QComboBox::currentIndexChanged, this, describe);
         connect(model(), &QAbstractItemModel::dataChanged, this, describe);
     }
