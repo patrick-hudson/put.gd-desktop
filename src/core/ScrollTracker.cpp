@@ -957,9 +957,9 @@ constexpr double kStillMargin = 0.01;
 // pair matches cannot be placed by the pair after skipped frames.
 constexpr double kRepeatMargin = 0.05;
 // Below a weak pick's own agreement, both on the tiles that moved with it: the
-// repeats of a look-alike lie within 0.09 of it, those of true places on real
-// pages 0.35 or more below.
-constexpr double kLookAlikeMargin = 0.10;
+// repeats of a look-alike nearly all lie within 0.14 of it, those of true
+// places on real pages 0.35 or more below.
+constexpr double kLookAlikeMargin = 0.14;
 // A movement whose candidate agrees in kWholeCells of its cells and bands,
 // and the whole overlap in kWholeShare, leaving at most half the disagreement
 // that standing still leaves, is the page's though it covers too little to be

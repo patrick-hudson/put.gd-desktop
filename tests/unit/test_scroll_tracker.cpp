@@ -4904,6 +4904,8 @@ struct RowLayout {
 // labels' words come back every four rows, so any two parts of the page have
 // much in common a whole number of rows apart.
 constexpr RowLayout kLabRows{16, 8, 13, 14, 1, 208, 24, 24, 13, 0, 528, 1000};
+// The same page in a smaller font: a look-alike's repeats lie further below it.
+constexpr RowLayout kSmallLabRows{12, 8, 15, 10, 1, 208, 24, 24, 13, 0, 528, 1000};
 // The page of #2827: every label but its number is the same.
 constexpr RowLayout kSameWordRows{20, 8, 12, 16, 1, 360, 56, 52, 10, 3, 965, 19};
 
@@ -4912,7 +4914,7 @@ Buf makeNumberedRows(const RowLayout& l, int w, int rows) {
   static const char* const words[] = {"saved picture", "numbered line", "plain sample", "test content"};
   Buf page{w, rows * rowH, std::vector<uint8_t>(size_t(w) * size_t(rows * rowH) * 4, 255)};
   for (int n = 0; n < rows; ++n) {
-    const bool lab = &l == &kLabRows;
+    const bool lab = &l != &kSameWordRows;
     char label[40];
     std::snprintf(label, sizeof label, lab ? "Row %04d %s" : "Synthetic row %03d", n, words[n % 4]);
     const int code = lab ? (n + 1) ^ ((n + 1) >> 1) : n, letters = int(std::strlen(label));
@@ -5032,6 +5034,15 @@ void testJumpToLookAlikeRows() {
     for (const int y : {0, 40, 120, 240, 400, 560, 700, 790, 828, 80})
       r = tracker.addFrame(cropFrame(page, y, 720).view(), {}, at += 30);
     check("a long jump back is found in the image at once", r.status == TrackStatus::Placed && r.position == 80);
+  }
+  // Here the look-alike's repeats lie 0.11 below it. On the real page they do too.
+  {
+    const Buf page = makeNumberedRows(kSmallLabRows, 1000, 100);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(cropFrame(page, 328, 720).view(), {}, 0);
+    const TrackResult r = tracker.addFrame(cropFrame(page, 1325, 720).view(), {}, 30);
+    check("a jump down a page in a smaller font is not joined", r.status != TrackStatus::Placed);
   }
   // The same rows where the two screens do overlap: still joined, at once.
   struct Step {
