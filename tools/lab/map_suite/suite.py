@@ -574,7 +574,7 @@ def attempt(run, recipe, tools, lock, job):
                     **({'issue': issue} if issue else {}))
 
 
-def execute(run, wait=0):
+def execute(run, wait=0, most=None):
     plan = run.plan
     package, commit = published(plan['tag'], plan['asset'])
     if commit != plan['commit']:
@@ -594,6 +594,9 @@ def execute(run, wait=0):
             if not plan['parked']:
                 left = [r for r in left if not parked(r['name'], plan['desktop'], plan['mode'])]
             for number, recipe in enumerate(left, 1):
+                if most and number > most:
+                    print('stopped after %d, as asked; %d left' % (most, len(left) - most), flush=True)
+                    return 75
                 result, problem = None, lock.lost
                 try:
                     if not problem:
@@ -651,6 +654,8 @@ def main(argv=None):
     running.add_argument('--parked', action='store_true', help='also start the recipes parked.json lists')
     running.add_argument('--wait-lock', type=float, default=0, metavar='SECONDS',
                          help='how long to wait while another session holds the desktop')
+    running.add_argument('--most', type=int, metavar='N',
+                         help='stop after N recipes and release the desktop, so others get a turn; --resume carries on')
     running.add_argument('--list', action='store_true', help='only say what would run')
     sending = actions.add_parser('send-catalog')
     sending.add_argument('tag')
@@ -684,7 +689,7 @@ def main(argv=None):
     try:
         run = Run(args.resume) if args.resume else Run.create(plan_run(args))
         print(run.folder, flush=True)
-        return execute(run, args.wait_lock)
+        return execute(run, args.wait_lock, args.most)
     except KeyboardInterrupt:
         print('stopped; carry on with --resume')
         return 75

@@ -165,7 +165,7 @@ class Batch(unittest.TestCase):
         with mock.patch.object(suite, 'BASE', self.base):
             self.run_ = suite.Run.create(plan)
 
-    def execute(self, answers, parked=(), guarded=False):
+    def execute(self, answers, parked=(), guarded=False, most=None):
         """Run the batch with these recipe results; returns (exit code, recipes started)."""
         started = []
 
@@ -189,7 +189,7 @@ class Batch(unittest.TestCase):
             if not guarded:
                 stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext(mock.Mock())))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
-            return suite.execute(suite.Run(self.run_.folder)), started
+            return suite.execute(suite.Run(self.run_.folder), most=most), started
 
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')
@@ -203,6 +203,12 @@ class Batch(unittest.TestCase):
         self.assertEqual((code, started), (75, ['a.one', 'a.two', 'a.three']))
         code, started = self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))
         self.assertEqual((code, started), (0, ['a.two', 'a.three', 'a.four']))
+
+    def test_a_run_can_give_others_a_turn(self):
+        good = (PASSED, 'x')
+        self.assertEqual(self.execute({'a.one': good}, most=1), (75, ['a.one']))
+        self.assertEqual(self.execute({'a.two': good, 'a.three': good}, most=2), (75, ['a.two', 'a.three']))
+        self.assertEqual(self.execute({'a.four': good}, most=1), (0, ['a.four']))
 
     def test_a_stopped_run_carries_on_with_the_recipe_it_was_in(self):
         good = (PASSED, 'seen')
