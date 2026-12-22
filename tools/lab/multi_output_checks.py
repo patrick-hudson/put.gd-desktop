@@ -190,6 +190,8 @@ def collect(args, runs):
             if name.partition('.')[0] not in modules or name not in known:
                 continue
             result, reason = results.verdict(receipt.parent, name, args.build)
+            if result == api.PASSED and known[name].function.__doc__:   # what a pass means, not its last assertion
+                reason = ' '.join(known[name].function.__doc__.split('\n\n')[0].split())
             kept = found.get((name, red))
             # A run that saw something real is not replaced by one that couldn't.
             if kept and (result == api.COULDNT_RUN) != (kept['result'] == api.COULDNT_RUN):
