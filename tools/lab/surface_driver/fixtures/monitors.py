@@ -67,6 +67,9 @@ def two_monitors(scope, covered=(0, 1)):
     covered = tuple(range(len(wall.monitors))) if covered is None else covered
     # An idle guest may have put its displays to sleep; a key press wakes them.
     target.key(['shift'])
+    if 'gnome' in ctx.environment['desktop']:
+        # After a login Fedora's GNOME opens its overview, which a user leaves first.
+        ctx.shell('gdbus call --session --dest org.gnome.Shell --object-path /org/putgd/LabWitness --method org.putgd.LabWitness.HideOverview')
 
     scope.initialize()
     script, output = scope.root + '/pattern.py', scope.root + '/pattern'
