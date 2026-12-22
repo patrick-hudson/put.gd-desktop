@@ -4079,11 +4079,12 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      // #2955: a web server's log line: the status and the size right after the request ("GET / HTTP/1.1" 200 39653),
      // two bare numbers, not a labelled phone (Tel:415 5550199) or one in the next pane. The request's closing
      // quote or its method has to be there, so "use HTTP/2 415 5550199" stays a phone. The size can bring a nearby row's
-     // status along (200 55639 | 200), and the two can be read as one word (20039653).
+     // status along, after it or, in rows set close, before it (200 55639 | 200), and the two can be read as one word (20039653).
      {static const QRegularExpression status(QStringLiteral("^[1-5]\\d\\d$")),size(QStringLiteral("^\\d+[\"',;.]*$")),protocol(QStringLiteral("HTTP/\\d(?:[.,]?\\d)?([\"'\\x{201c}\\x{201d}]*)$")),method(QStringLiteral("(?:GET|POST|HEAD|PUT|PATCH|DELETE|OPTIONS)$"));
       static const QRegularExpression both(QStringLiteral("^[1-5]\\d{3,8}$"));
       const auto otherRow=[&](int w){const auto& a=candidates.at(first).rect;const auto& b=candidates.at(w).rect;return 2*std::abs(a.center().y()-b.center().y())>qMin(a.height(),b.height())&&status.match(plain.at(w)).hasMatch();};
-      const bool counts=words.size()==1?both.match(plain.at(first)).hasMatch():status.match(plain.at(first)).hasMatch()&&size.match(plain.at(words.at(1))).hasMatch()&&(words.size()==2||(words.size()==3&&otherRow(words.at(2))));
+      const auto bare=[&](int w){return size.match(plain.at(w)).hasMatch();};
+      const bool counts=words.size()==1?both.match(plain.at(first)).hasMatch():status.match(plain.at(first)).hasMatch()&&((words.size()==2&&bare(words.at(1)))||(words.size()==3&&((bare(words.at(1))&&otherRow(words.at(2)))||(otherRow(words.at(1))&&bare(words.at(2))))));
       if(first>0&&counts&&candidates.at(first-1).line==line&&!columnGap(plain,candidates,first))
        if(const auto end=protocol.match(plain.at(first-1));end.hasMatch()&&(end.capturedLength(1)>0||(first>2&&candidates.at(first-3).line==line&&method.match(plain.at(first-3)).hasMatch())))continue;}
      // #1939: a count, not a number to call: a size in an `ls -l` row (a month and day follow it), a

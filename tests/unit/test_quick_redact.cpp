@@ -1680,6 +1680,14 @@ private slots:
   QCOMPARE(!result.isEmpty(),secret);
   if(secret)QVERIFY2(result.first().contains("hK7mQ2xR9v"),qPrintable(result.first()));
  }
+ // #2955: rows set close can be read as one line, with the next row's status between a status and its size (a Mint
+ // desktop picture).
+ void aStatusOfTheNextRowBeforeTheSize() {
+  const auto page=[](int top){return QList<RecognizedWord>{{"\"GET",QRect(1265,252,22,16),100,0},{"/index",QRect(1294,252,36,16),100,0},{"HTTP/1.1\"",QRect(1337,252,54,16),99,0},{"200",QRect(1396,252,19,16),99,0},{"200",QRect(1414,top,17,16),99,0},{"5563",QRect(1431,252,24,16),100,0}};};
+  QCOMPARE(found(page(265),QStringList{"phone"}),QStringList{});
+  // All on one row they are a phone number.
+  QCOMPARE(found(page(253),QStringList{"phone"}),QStringList{"phone: 200 200 5563"});
+ }
  // Neon on #2961: a request in one pane, a phone number on the same row of the next.
  void aPhoneInThePaneBesideARequest() {
   const auto page=[](int gap){return QList<RecognizedWord>{{"\"GET",QRect(0,0,32,20),90,0},{"/a",QRect(40,0,16,20),90,0},{"HTTP/1.1\"",QRect(64,0,72,20),90,0},{"202",QRect(136+gap,0,24,20),90,0},{"5550143",QRect(168+gap,0,56,20),90,0}};};
