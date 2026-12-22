@@ -493,7 +493,7 @@ private slots:
  void statusLinesAreReadAloudAsTheirText(){
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
-  for(const auto* name:{"updateStatus","updateInstallStatus","uncleanExit","logSummary"}){
+  for(const auto* name:{"updateStatus","updateInstallStatus","uncleanExit","logSummary","settingsStatus","destinationStatus","autosaveStatus","historyStatus"}){
    auto* label=window.findChild<QLabel*>(name);QVERIFY2(label,name);label->setText("What the line says");
    auto* spoken=QAccessible::queryAccessibleInterface(label);QVERIFY2(spoken,name);QCOMPARE(spoken->text(QAccessible::Name),QString("What the line says"));
   }

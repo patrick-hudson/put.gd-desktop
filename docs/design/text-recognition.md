@@ -1296,7 +1296,11 @@ other tool active it does not. The user's side is in the
       PASS, PASSPHRASE, CREDENTIAL(S), DSN or APIKEY, or API, ACCESS, SECRET, PRIVATE, SIGNING,
       ENCRYPTION, MASTER, ACCOUNT or APP before KEY, CLIENT or APP before SECRET, or AUTH before
       TOKEN, or AUTHORIZATION, unless its last part names a setting about the secret (TTL, LENGTH,
-      MIN, MAX, TIMEOUT, FILE, PATH, URL and the like) or a part is PUBLIC or PUBLISHABLE. In one
+      MIN, MAX, TIMEOUT, FILE, PATH, URL and the like) or a part is PUBLIC or PUBLISHABLE. Small type
+      can read a letter of the name as a capital (`wifi_pasSword`, #2957), so parts that spell token,
+      secret, password, passwd, passphrase or credential together are that word, and so are the parts
+      between two separators that spell a short one (`api_kEy`). In those long words `0`, `1` and `5`
+      stand for `o`, `l` and `s` (`API_T0KEN`). In one
       word (`DB_PASSWORD=…`, JSON, CSV or a query string) the word is covered; with the value in
       the next word (`password:` `…`, or a lone `=`) only the value, and only when it ends the
       segment. Authorization's scheme word (Bearer, Basic) stays visible. A value is no secret when
@@ -1972,14 +1976,20 @@ other tool active it does not. The user's side is in the
     `name@word` counts as an address when the word ends in `com`, `org`, `edu`, `gov`, `couk`,
     `example` or `invalid` after at least three characters, or in `net` when the name has a dot. A
     shorter ending (`net`, `de`, `io`, `eu` and others) counts only with two whole addresses in the
-    same column, at most seven line heights away. A word followed by a prompt's `~`, `:`, `/`, `%`,
-    `$`, `#` or `>` never counts, and neither do `react@canary` or `root@web01`. A host whose name
-    ends that way (`root@intranet`) can be covered in a list beside addresses. The key rules, which
-    stop at an address, use the text without these repairs. An address broken into several words can
-    still be missed in part (#2921).
+    same column, at most seven line heights away; systemd units and image files are no addresses here.
+    A shell prompt never counts: the word after it starts with `~`, `:` or `/`, or one of the next
+    three words close by is `%`, `$`, `#`, `>`, `❯` or `➜`. Neither do `git@…`, `react@canary` or
+    `root@web01`. A host whose name ends that way (`root@intranet`) can be covered in a list beside
+    addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` leaves calls such as
+    `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
+    repairs. An address broken into several words can still be missed in part (#2921).
+  - A line's last word is not the start of an address that goes on in the next line (#2964) when it is
+    a time (`14:56`, `2:56 PM`), or a date, an English weekday or a number of up to four digits in a
+    column of its own. The rows of a mail list all end at the same right edge, like wrapped text.
   - In a web server's log line, the status and size right after the request
     (`"GET / HTTP/1.1" 200 39653`) are not a phone number (#2955). They have to be two bare numbers
-    close to the request, and the request has to show its method or its closing quote.
+    close to the request, and the request has to show its method or its closing quote. The two read as
+    one number (`20039653`), or together with the status of a nearby row, are no phone number either.
   - Known limits of these rules (#1939):
     - A card number whose matched text has spaces (a wrap can join two words without one) with more
       than one short group, a one-digit group, or a
@@ -2314,10 +2324,11 @@ other tool active it does not. The user's side is in the
     Recall wins over that precision. One invocation is one undo step. The result says "Added 3
     suggested redactions" or "No matches found. Check the image manually.", with a line for each
     skipped pattern. When recognition or matching stopped at its limit, it says "No matches found in
-    the part that was checked." in place of the second, and always adds "This picture is large, so
-    Quick redact stopped before checking every line. Check the whole picture by hand." (#2880). Wide
-    lines are read first, so the lines left out can be anywhere. There is no "safe" verdict
-    and no upload confirmation.
+    the part that was checked." in place of the second, and always adds "Quick redact stopped before
+    checking every line. Check the whole picture by hand." (#2880). It doesn't give a reason: a large
+    picture full of small text can run out of time, and so can an ordinary one on a slow or busy
+    computer. Wide lines are read first, so the lines left out can be anywhere. There is no "safe"
+    verdict and no upload confirmation.
   - **Each mark remembers why it was added.** A mark Quick redact adds carries its category
     (`name`, `list`, `email`, and so on), never the recognized text, and the box it was suggested
     at. Moving or resizing it keeps both. A selected suggested mark shows "Suggested: My username

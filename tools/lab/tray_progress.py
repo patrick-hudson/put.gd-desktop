@@ -139,6 +139,33 @@ def ini_value(text, group, key):
     return ''
 
 
+def toml_value(text, section, key):
+    """One key of one [section] in Omarchy's TOML files (PanelTone.cpp tomlValue)."""
+    inside = value = ''
+    for line in text.split('\n'):
+        if match := re.match(r'\s*\[([\w-]+)\]', line):
+            inside = match[1]
+        elif (match := re.match(r"""\s*([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))""", line)) and (inside, match[1]) == (section, key):
+            value = match[2] or match[3] or match[4] or ''
+    return value
+
+
+def light_omarchy_bar(shells, palette):
+    """Whether Omarchy's bar is light (PanelTone.cpp lightOmarchyBar)."""
+    bar = next(filter(None, (toml_value(shell, 'bar', 'background') for shell in shells)), '')
+    names = {'foreground': ('foreground', 'color7'), 'text': ('foreground', 'color7'), 'accent': ('accent', 'color4'),
+             'urgent': ('red', 'color1'), 'muted': ('muted', 'color8', 'foreground')}
+    if not bar.startswith('#'):
+        keys = names.get(bar.lower(), ('background', 'color0'))
+        bar = next(filter(None, (toml_value(palette, '', key) for key in keys)), '')
+    digits = bar[1:7]
+    if len(digits) == 3:
+        digits = ''.join(digit * 2 for digit in digits)
+    if not re.fullmatch('[0-9A-Fa-f]{6}', digits):
+        return False
+    return bool(light_colour(','.join(str(int(digits[at:at + 2], 16)) for at in (0, 2, 4))))
+
+
 def light_colour(value):
     """KDE "r,g,b": light when black text contrasts more than white (PanelTone.cpp)."""
     parts = value.split(',')
@@ -175,6 +202,8 @@ def panel_tone(inputs):
     if 'x-cinnamon' in names or 'cinnamon' in names:
         theme = inputs.get('cinnamonTheme', '').lower()
         return (False, 'default') if not theme else ('dark' not in theme, 'cinnamon-theme')
+    if 'hyprland' in names and inputs.get('omarchyColors'):
+        return light_omarchy_bar(inputs['omarchyShell'], inputs['omarchyColors']), 'omarchy-theme'
     if any(name in names for name in ('gnome', 'ubuntu', 'unity', 'pantheon')):
         return False, 'gnome-shell'
     return False, 'default'
@@ -270,6 +299,10 @@ if 'x-cinnamon' in names or 'cinnamon' in names:
         inputs['cinnamonTheme'] = out[:512].decode('utf-8', 'replace').strip().replace("'", '')
     except (OSError, subprocess.TimeoutExpired):
         pass
+if 'hyprland' in names:
+    theme = home + '/.local/state/omarchy/current/theme/'
+    inputs['omarchyShell'] = [small(home + '/.config/omarchy/shell.toml'), small(theme + 'shell.toml')]
+    inputs['omarchyColors'] = small(theme + 'colors.toml')
 print(json.dumps(inputs))
 '''
 
