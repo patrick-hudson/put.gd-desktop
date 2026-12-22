@@ -65,6 +65,12 @@ class Export(unittest.TestCase):
     def test_a_right_export_passes(self):
         self.assertEqual(self.grade(export()), [])
 
+    def test_a_cover_starting_with_the_next_gif_frame_leaves_this_one_open(self):
+        step = 1000 / 15
+        rows = [[i * step, step, number(at), drawn(number(at), COVER['rect'] if at > 4999 and at < 5999 else None)]
+                for i, at in enumerate(k * step for k in range(15, 105) if not 30 <= k < 60)]
+        self.assertEqual(self.grade(rows, fps=15), [])
+
     def test_wrong_exports_are_named(self):
         moved = [COVER['rect'][0] + 90, *COVER['rect'][1:]]
         for what, problem, rows, more in (

@@ -275,8 +275,8 @@ def check_export(plan):
         for number, mask in enumerate(plan.get('masks') or []):
             inside, outside = picture.cover(mask['rect'])
             # Needed when the picture was captured under the cover, or its place in the output is.
-            hidden = (shown < mask['end'] and until > mask['start']
-                      or moment < mask['end'] and moment + tick > mask['start'])
+            hidden = (shown < mask['end'] - .01 and until > mask['start'] + .01
+                      or moment < mask['end'] - .01 and moment + tick > mask['start'] + .01)
             edge = min(abs(shown - mask['start']), abs(shown - mask['end']), abs(until - mask['start'])) <= frame + slack
             if inside < 24:
                 covered[number].append(index)
