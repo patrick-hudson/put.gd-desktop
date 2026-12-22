@@ -178,14 +178,10 @@ function skyline() {
 }
 
 function release() {
-  autoView = false;
-  checks = released;
   skyline();
 }
 
 function automation() {
-  autoView = true;
-  checks = automatic;
   if (automatic.length) return skyline();
   main.innerHTML = `${intro()}<section class="page"><h1>No automated results yet</h1><p>Tests that run by themselves will appear here, one square for each result.</p><a class="link" href="#release">See the ${released.length} release checks →</a></section>${footer()}`;
 }
@@ -404,7 +400,7 @@ function closeSheet() {
   pageChecks();
 }
 
-// After a list, which may have been of the other kind, the search is about the page's own checks again.
+// The checks that the page itself is about. A list on top of it may be of the other kind.
 function pageChecks() {
   autoView = current === 'automation';
   checks = autoView ? automatic : released;
@@ -440,6 +436,7 @@ async function route() {
   if (PAGES[name]) modal.close();
   if (base !== current) {
     current = base;
+    pageChecks();
     PAGES[base]();
     document.querySelectorAll('nav a').forEach(a => a.hash === '#' + base ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
     window.scrollTo(0, 0);

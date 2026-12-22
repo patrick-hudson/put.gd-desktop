@@ -504,6 +504,8 @@ def test_a_reader_gets_the_recorded_numbers_at_every_size_and_reaches_everything
     assert chrome.run("""
       history.pushState(null, '', '#checks///'); await route(); const list = checks === released;
       history.back(); await new Promise(r => setTimeout(r, 200)); return [list, modal.open, checks === automatic]""") == [True, False, True]
+    # The app actions name the release, also after the automated page.
+    assert chrome.run("history.pushState(null, '', '#actions'); await route(); return document.querySelector('main').textContent.includes('Latest automated run')") is False
     # An address from before this page goes on to the detailed map, and nothing left the folder or failed.
     chrome.send('Page.navigate', url='about:blank')
     chrome.send('Page.navigate', url=address + '#something')
