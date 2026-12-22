@@ -515,6 +515,7 @@ private slots:
   const int uploadsBefore=provider->uploads.load();
   command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());
   auto* dialog=settings->findChild<QDialog*>("diagnosticsPackageDialog");auto* upload=dialog->findChild<QCheckBox*>("uploadPackage");QVERIFY(upload);QVERIFY(!upload->isChecked());QVERIFY(!package()["upload"].toBool());
+  putgd::test::settle(50);const int height=dialog->height();
   auto [local,localState]=command({{"action","savePackage"}});QVERIFY2(!local,qPrintable(local.message));QVERIFY(!localState["package"].toObject()["saved"].toObject().contains("link"));QCOMPARE(provider->uploads.load(),uploadsBefore);
   command({{"action","closePackage"}});
   command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());upload->click();QVERIFY(package()["upload"].toBool());
@@ -524,6 +525,18 @@ private slots:
   command({{"action","openPackage"}});PUTGD_TRY_VERIFY(package()["uploadTarget"].toObject()["available"].toBool());
   QVERIFY(!upload->isChecked());QVERIFY(!package()["upload"].toBool());
   auto [plain,plainState]=command({{"action","savePackage"}});QVERIFY(!plain);QVERIFY(!plainState["package"].toObject()["saved"].toObject().contains("link"));PUTGD_COMPARE_STEADY(provider->uploads.load(),uploadsBefore+1,50);
+  command({{"action","closePackage"}});
+  // #2970: however the window was closed, opened again it is as tall as before and Return saves.
+  auto* close=dialog->findChild<QPushButton*>("closePackage");auto* save=dialog->findChild<QPushButton*>("savePackage");QVERIFY(close&&save);
+  const auto open=[&]{command({{"action","openPackage"}});return putgd::test::waitFor([&]{return save->isEnabled()&&package()["uploadTarget"].toObject()["available"].toBool();},15000);};
+  QVERIFY(open());
+  for(const bool saved:{false,true}){
+   if(saved){save->click();PUTGD_TRY_VERIFY(package().contains("saved"));}
+   close->setFocus();close->click();QVERIFY(!dialog->isVisible());
+   QVERIFY(open());PUTGD_TRY_COMPARE(dialog->height(),height);
+   QTest::keyClick(dialog->focusWidget()?dialog->focusWidget():dialog,Qt::Key_Return);PUTGD_TRY_VERIFY(package().contains("saved"));
+   close->click();QVERIFY(open());
+  }
   command({{"action","closePackage"}});
   operations.shutdown();
  }
