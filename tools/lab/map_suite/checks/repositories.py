@@ -2,6 +2,7 @@
 import difflib
 import json
 import re
+import shlex
 import time
 
 from tools.lab.map_suite.api import CouldntRun
@@ -241,6 +242,22 @@ def another_changed(g):
     g.root('dpkg --remove --force-depends less' if g.package == 'deb' else 'rpm -e --nodeps less')
 
 
+def show_packages(g, names):
+    """A picture of what the package manager says about these packages, in a terminal on the desktop."""
+    ask = 'dpkg-query -l %s | cut -c1-110' if g.package == 'deb' else 'for name in %s; do rpm -q $name; done'
+    text = 'clear\necho "Expected after the update: put.gd %s, and no other package changed"\necho\n%s 2>&1\necho END OF LIST\nsleep 600\n' % (
+        packaged(g.tag), ask % ' '.join(map(shlex.quote, names)))
+    g.ssh('mkdir -p ~/map-check; printf %%s %s > ~/map-check/packages.sh' % shlex.quote(text))
+    g.key('alt', 'f4')          # the updater fills the screen
+    time.sleep(3)
+    terminal = g.ssh('command -v ptyxis konsole gnome-terminal | head -1').strip().rpartition('/')[2]
+    if terminal:
+        g.ask('open', line=terminal + {'ptyxis': ' --standalone --', 'konsole': ' -e'}.get(terminal, ' --') + ' sh %s/map-check/packages.sh' % g.home)
+    end = time.monotonic() + 40
+    while 'END OF LIST' not in g.read('miss') and time.monotonic() < end:      # without it the miss still counts, only its picture says less
+        time.sleep(2)
+
+
 def updater_list(g, picture):
     """Software Updater's list, all of it on the screen: the rows, and a picture of them."""
     g.frame(picture)
@@ -371,8 +388,10 @@ def desktop_updater(g):
     after = packages_there(g)
     changed = {name: [before.get(name), after.get(name)] for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)}
     g.keep('packages', dict(changed=changed, before=len(before), after=len(after)))
-    g.expect(installed(g) == packaged(g.tag), 'after the update the package manager has %s' % installed(g))
     others = [name for name in changed if name.partition('.')[0] != 'putgd']
+    if others or installed(g) != packaged(g.tag):
+        show_packages(g, ['putgd', *others][:12])
+    g.expect(installed(g) == packaged(g.tag), 'after the update the package manager has %s' % installed(g))
     g.expect(not others, 'the update changed other packages as well: ' + ', '.join(others))
     binaries(g, g.artifact())
     started = start(g)
