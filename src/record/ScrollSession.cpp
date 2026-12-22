@@ -482,7 +482,10 @@ void ScrollSession::feedTracker(const FrameView& view, int64_t t) {
 // what is owed is corrected by the difference. A person's scrolling, and the
 // first step (the distance per notch is not known yet), give no hint.
 TrackerHint ScrollSession::hintFor(int64_t t) {
-    if (auto_ && phase_ == Phase::Settle && stats_.pxPerNotch <= 0 && stepSentAt_ >= 0 && lastStepMove_ > 0) {
+    const bool snaps = height_ > 0 && stats_.pxPerNotch >= 0.70 * height_;
+    // How long a step takes is not known while late pointer answers hid it (#3110).
+    const bool untimed = animationMs_ <= 0 && !snaps;
+    if (auto_ && phase_ == Phase::Settle && (stats_.pxPerNotch <= 0 || untimed) && stepSentAt_ >= 0 && lastStepMove_ > 0) {
         // The step that measures the distance per notch: how far it goes is
         // not known yet, but a smooth scroll only slows down, so the frame
         // after one that moved d moves 0 to d. Without it, a page that
@@ -496,16 +499,16 @@ TrackerHint ScrollSession::hintFor(int64_t t) {
     // On snap-scrolling feeds where one wheel notch jumps nearly a full
     // viewport with an eased animation, a tight linear hint fights the curve
     // and can trigger strict off-hint rejection on playing video (#2510).
-    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0 ||
-        (height_ > 0 && stats_.pxPerNotch >= 0.70 * height_)) {
+    if (!auto_ || phase_ == Phase::Off || stats_.pxPerNotch <= 0 || snaps) {
         chainHinted_ = false;
         lastHintAt_ = t;
         return {};
     }
     double share = 0;
     if (pending_ != 0 && stepSentAt_ >= 0) {
-        const int64_t from = std::max(lastHintAt_, stepSentAt_);
-        const int64_t end = stepSentAt_ + std::max(opts_.animationMs, animationMs_);
+        const int64_t sent = stepSentAt_ - answerLateMs_;  // the page went on during a late answer
+        const int64_t from = std::max(lastHintAt_, sent);
+        const int64_t end = sent + std::max(opts_.animationMs, animationMs_);
         if (t >= end || end <= from) share = pending_;
         else if (t > from) share = pending_ * double(t - from) / double(end - from);
     }
@@ -821,9 +824,11 @@ bool ScrollSession::pointerStillHere(WheelStage stage) {
     };
     if (interrupted()) return false;
     const auto reply = std::make_shared<std::atomic<PointerCheck>>(PointerCheck::Pending);
-    // The guest took up to 116 ms. Bound the wait even if the GUI or IPC stalls.
+    // An idle desktop answers within about 100 ms, a busy one took over 600
+    // (#3110). Nothing is sent meanwhile, and the wait is bounded even if the
+    // GUI or IPC stalls.
     const auto began = clock_.nowMs();
-    const auto deadline = began + 250;
+    const auto deadline = began + opts_.pointerAnswerMs;
     opts_.checkPointer(reply);
     for (;;) {
         // Observe the reply before the flags that may have caused it. A
@@ -841,10 +846,13 @@ bool ScrollSession::pointerStillHere(WheelStage stage) {
             return false;
         }
         if (status == PointerCheck::Clear) {
-            if (stage == WheelStage::AfterSend) return !interrupted();
-            // The page has not received the wheel yet. Do not spend its
-            // response budget waiting for the compositor.
-            const auto waited = clock_.nowMs() - began;
+            // Do not spend the page's response budget waiting for the
+            // compositor. Before the wheel none of the wait is the page's.
+            // After it the page is already moving, unseen: up to 250 ms count
+            // as its time, and only the rest of a late answer does not.
+            auto waited = clock_.nowMs() - began;
+            if (stage == WheelStage::AfterSend) waited = std::max<int64_t>(0, waited - 250);
+            answerLateMs_ = stage == WheelStage::AfterSend ? waited : 0;
             if (stepSentAt_ >= 0) stepSentAt_ += waited;
             if (toTopSent_ >= 0) toTopSent_ += waited;
             return !interrupted();
@@ -1087,7 +1095,10 @@ void ScrollSession::settled(int64_t now) {
         // that laid itself out anew during the step (GitHub in Chrome gave
         // 540 px for a notch of 180, and every later step was one notch).
         if (stats_.pxPerNotch <= 0 || (sample >= 0.7 * stats_.pxPerNotch && sample <= 1.5 * stats_.pxPerNotch)) stats_.pxPerNotch = sample;
-        if (lastMoveAt_ >= 0) animationMs_ = std::clamp(std::max(int(0.7 * animationMs_), int(lastMoveAt_ - stepSentAt_)), 120, 1500);
+        // How long the step took. Not where one movement was seen, after a late
+        // pointer answer: the page may have been at rest long before.
+        if (lastMoveAt_ >= 0 && (answerLateMs_ == 0 || lastMoveAt_ > stepFirstMoveAt_))
+            animationMs_ = std::clamp(std::max(int(0.7 * animationMs_), int(lastMoveAt_ - stepSentAt_ + answerLateMs_)), 120, 1500);
     }
     stillSteps_ = 0;
     patience_ = 1;

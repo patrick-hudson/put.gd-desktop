@@ -234,8 +234,10 @@ struct SessionOptions {
     // nothing may be injected while it returns true (#1514).
     std::function<bool()> paused;
     // Each placement, wheel send and return needs its own observation on
-    // Hyprland. A late answer cannot authorize a subsequent action.
+    // Hyprland. A late answer cannot authorize a subsequent action. Without
+    // one within pointerAnswerMs auto-scroll hands the page back.
     std::function<void(std::shared_ptr<std::atomic<PointerCheck>>)> checkPointer;
+    int pointerAnswerMs = 2000;
     // Done during a painted-pointer visit needs a fresh, unobscured grab.
     std::function<bool()> pointerOffPage;
     // Asked once before auto-scroll's first injection of each run (the
@@ -356,6 +358,7 @@ private:
     bool movedYet_ = false;      // a frame has been placed that moved
     bool movedDown_ = false;     // auto-scroll has moved the page in its direction
     int64_t nextStepAt_ = 0, stepSentAt_ = -1, stepFirstMoveAt_ = -1, lastMoveAt_ = -1;
+    int64_t answerLateMs_ = 0;   // how much later stepSentAt_ is than the wheel: a late pointer answer's
     int stepNotches_ = 0, stillSteps_ = 0, patience_ = 1, wheelAt_ = 0, triesHere_ = 0;
     int recoverTries_ = 0, stepCap_ = 0, goodSteps_ = 0, backNotches_ = 1, framesSinceStep_ = 0;
     int recoversWithoutGrowth_ = 0;  // ways back begun since the image last grew

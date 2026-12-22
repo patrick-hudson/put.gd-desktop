@@ -1506,20 +1506,28 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
                 // No send lock across IPC. This request can only answer its own
                 // visit, never move the pointer or wake a subsequent run.
                 const auto sent = job->gate.lastSent();
-                QMetaObject::invokeMethod(owner, [owner, job, sent, reply] {
+                const int64_t began = FrameTap::nowMs();
+                QMetaObject::invokeMethod(owner, [owner, job, sent, reply, began] {
+                    // Which of the two is slow: put.gd's main thread or Hyprland (#3110).
+                    const auto answer = [reply, began, asked = FrameTap::nowMs()](PointerCheck check) {
+                        reply->store(check);
+                        if (const int64_t took = FrameTap::nowMs() - began; took > 250)
+                            debugLog(QStringLiteral("scroll: the pointer check took %1 ms, %2 of them before Hyprland was asked%3").arg(took).arg(asked - began)
+                                         .arg(check == PointerCheck::Unavailable ? QStringLiteral("; no answer") : QString()));
+                    };
                     if (owner->job_ != job || !owner->hyprlandPointer_ || job->stop.load() ||
                         sent.inFlight || sent.seq <= owner->watchSeqBase_ || job->gate.paused.load()) {
-                        reply->store(PointerCheck::Unavailable);
+                        answer(PointerCheck::Unavailable);
                         return;
                     }
                     const ScrollPointerSample sample{sent.seq, sent.at.x(), sent.at.y()};
-                    owner->hyprlandPointer_->json("j/cursorpos", [job, sample, reply](QJsonDocument doc, Error error) {
+                    owner->hyprlandPointer_->json("j/cursorpos", [job, sample, answer](QJsonDocument doc, Error error) {
                         const auto pos = doc.object();
                         if (error || !pos["x"].isDouble() || !pos["y"].isDouble()) {
-                            reply->store(PointerCheck::Unavailable);
+                            answer(PointerCheck::Unavailable);
                             return;
                         }
-                        reply->store(sample.check(job->gate.seq.load(), pos["x"].toDouble(), pos["y"].toDouble(), restTolerance));
+                        answer(sample.check(job->gate.seq.load(), pos["x"].toDouble(), pos["y"].toDouble(), restTolerance));
                     });
                 }, Qt::QueuedConnection);
             };
