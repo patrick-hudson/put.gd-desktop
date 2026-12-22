@@ -402,7 +402,11 @@ def test_the_front_page_names_only_files_that_exist_nothing_private_and_no_delib
 
 def front(rows):
     data = surface_map.build_page_data(MODEL, [], None, '.', releases=[stable()], rows=rows)
-    return towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    runs = towers.automated_runs(data, {s['id']: [s['label'], []] for s in MODEL['surfaces']})
+    red = {(r['desktop'], r['issue']) for i in data['interactions'] for c in i['desktops'].values() for r in c.get('automated', ()) if r['result'] == 'failed'}
+    assert red <= {(r['desktop'], r['issue']) for r in runs if r['result'] == 'failed'}, 'towers.verify would refuse the page'
+    assert sum(r['isCheck'] for r in runs) == len(data['automation']['results']) and len({r['id'] for r in runs}) == len(runs)
+    return runs
 
 
 def test_a_confirmed_failure_stays_on_the_front_page_beside_whatever_covers_only_a_part_of_it():
@@ -418,6 +422,26 @@ def test_a_confirmed_failure_stays_on_the_front_page_beside_whatever_covers_only
     for action in both:
         run, = front([auto('passed', recipe='x.y', interactions=both), auto('no-proof', was='failed', recipe='x.y', interactions=[action], **later)])
         assert run['result'] == 'passed' and run['newerFailure'] == later
+    # Each action has its own later failure: the run says the newest, in whatever order the actions come.
+    for first, second in (both, both[::-1]):
+        run, = front([auto('passed', recipe='x.y', interactions=both), auto('no-proof', was='failed', recipe='x.y', interactions=[first], **later),
+                      auto('no-proof', was='failed', recipe='x.y', interactions=[second], at='2026-12-22T23:00:00Z', build='v26.1222.9-nightly')])
+        assert run['newerFailure'] == later
+
+
+def test_two_confirmed_failures_of_one_check_are_both_on_the_front_page():
+    later, both = {'at': '2026-12-23T00:00:00Z', 'build': 'v26.1223.1-nightly'}, [SCROLL, THEME]
+
+    def red(*rows):
+        return sorted((r['issue'], r['interactions'], r['isCheck']) for r in front(rows) if r['result'] == 'failed')
+    # One recipe, each action red for a problem of its own: in two runs, and in the same one.
+    for when in (later, {}):
+        assert red(auto('failed', recipe='x.y', interactions=[SCROLL], issue=7), auto('failed', recipe='x.y', interactions=[THEME], issue=8, **when)) == [
+            (7, [SCROLL], False), (8, [THEME], False)]
+    # The check failed later for something else, or passed with another recipe, and the first action is still red.
+    first = auto('failed', key=STICKY, recipe='x.y', interactions=both, issue=7)
+    assert red(first, auto('failed', key=STICKY, recipe='x.y', interactions=[THEME], issue=8, **later)) == [(7, [SCROLL], False), (8, [THEME], True)]
+    assert red(first, auto('passed', key=STICKY, recipe='y.z', interactions=[THEME], **later)) == [(7, [SCROLL], False)]
 
 
 def test_a_newer_failure_of_one_part_is_said_beside_the_check_although_its_other_part_did_not_run():
@@ -428,6 +452,9 @@ def test_a_newer_failure_of_one_part_is_said_beside_the_check_although_its_other
                   [auto('no-proof', was='passed', key='k', recipe='b', at='2026-12-23T02:00:00Z', build=build)]):
         shown, = automated.newest(automated.join(rows + other, {'k': ['a', 'b']}), lambda r: r['key']).values()
         assert (shown['result'], shown['build'], shown['newerFailure']) == ('passed', AUTO['build'], {'at': at, 'build': build}), other
+    known = {**auto('passed', key='k'), 'newerFailure': {'at': at, 'build': build}}
+    older = auto('couldnt-run', key='k', at='2026-12-23T04:00:00Z', newerFailure={'at': '2026-12-23T01:00:00Z', 'build': 'older'})
+    assert automated.newest([known, older], lambda r: r['key'])['k']['newerFailure'] == known['newerFailure']
     failed = [auto('failed', key='k', recipe='a', issue=7, olderCheck=True), auto('failed', key='k', recipe='b', issue=8)]
     assert [(r['issue'], r.get('olderCheck')) for r in automated.join(failed, {'k': ['a', 'b']})] == [(8, None)]
 

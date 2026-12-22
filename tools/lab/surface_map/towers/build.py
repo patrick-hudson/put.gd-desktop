@@ -25,6 +25,8 @@ ICON = HERE.parents[3] / 'packaging/linux/putgd.svg'
 DESCRIPTION = 'What we test in put.gd, a Linux app for screenshots, screen recording and sharing: every check, on which desktop, and how it went.'
 # Words that a control's name may hold. An address, a home folder or a lab machine never is one.
 HARMLESS = ('credential', '~/')
+# With the name of its check, recipe or app action, what tells one line of the list from another.
+SAME_RUN = 'desktop', 'package', 'scale', 'at', 'result', 'issue'
 
 
 class PageError(ValueError):
@@ -90,7 +92,10 @@ def automated_runs(data, places):
 
     def subject(row, action=None):
         return (row.get('key') or row.get('recipe') or action, row.get('desktop'), row.get('package'), row.get('scale'), 'key' in row,
-                *([row['result']] if row['result'] in ('failed', 'no-proof') and 'key' not in row else []))    # each for other actions
+                *([row['result'], row.get('issue')] if row['result'] in ('failed', 'no-proof') and 'key' not in row else []))    # each for other actions
+
+    def fault(row):
+        return row['result'], row.get('issue')
 
     def rank(row):
         return row['result'] != 'couldnt-run', row['at']
@@ -103,14 +108,20 @@ def automated_runs(data, places):
         for cell in action['desktops'].values():
             for row in cell.get('automated', ()):
                 name = subject(row, action['id'])
+                if name in found and 'key' in row and row['result'] == 'failed' and fault(row) != fault(found[name][0]):
+                    # What the check says today is about something else, and this action is still red: it gets a line of its own.
+                    row = {k: v for k, v in row.items() if k != 'key'}
+                    name = subject(row, action['id'])
                 whole = found.get((parts.get(row.get('recipe')), *name[1:4], True))
-                if 'key' not in row and whole and (row['result'] != 'failed' or (whole[0]['result'], whole[0].get('issue')) == ('failed', row.get('issue'))):
+                if 'key' not in row and whole and (row['result'] != 'failed' or fault(row) == fault(whole[0])):
                     continue
                 if name not in found or 'key' not in row and rank(row) > rank(found[name][0]):
                     found[name] = (row, [])
                 if rank(row) == rank(found[name][0]):
                     first, used = found[name]
-                    found[name] = {**first, **{k: row[k] for k in ('lastTry', 'newerFailure') if k in row}}, used + [action['id']]
+                    later = {k: max((r[k] for r in (first, row) if k in r), key=lambda n: n['at'])
+                             for k in ('lastTry', 'newerFailure') if k in first or k in row}
+                    found[name] = {**first, **later}, used + [action['id']]
     out = []
     for name, (row, used) in found.items():
         key, labels = row.get('key'), [re.sub(r'\s*\([^()]*\)', '', actions[i]['label']) for i in used]
@@ -135,7 +146,7 @@ def compile_page(data, output):
         raise PageError('there is no stable release to show')
     places, photos = pictures(data, output)
     runs = automated_runs(data, places)
-    run_ids = {(r['key'], r.get('desktop'), r.get('package'), r.get('scale'), r['at'], r['result']): r['id'] for r in runs}
+    run_ids = {(r['key'], *map(r.get, SAME_RUN)): r['id'] for r in runs}
     fields = ('id', 'desktop', 'area', 'package', 'result', 'build', 'issue', 'on_desktop', 'dropped', 'interactions')
     checks = [{**{k: c[k] for k in fields if k in c}, 'key': c.get('key') or c['check']} for c in release['checks']]
     titles = {c.get('key') or c['check']: c['check'] for c in release['checks']}
@@ -158,8 +169,8 @@ def compile_page(data, output):
         built = found.get('builds', [])  # none when a check is listed here but was never run
         if built not in builds:
             builds.append(built)
-        ran = [[r['at'], r['build'], r['result'], r.get('package'), run_ids.get(
-            (r.get('key') or r.get('recipe') or action['id'], r.get('desktop'), r.get('package'), r.get('scale'), r['at'], r['result'])), r.get('newerFailure', {}).get('build')]
+        ran = [[r['at'], r['build'], r['result'], r.get('package'), next(filter(None, (
+            run_ids.get((name, *map(r.get, SAME_RUN))) for name in (r.get('key'), r.get('recipe'), action['id']) if name)), None), r.get('newerFailure', {}).get('build')]
             for r in found.get('automated', ())]
         return [found['functional'], int(found['old']), builds.index(built), found.get('checks', []), found['packages'], ran, found['issues'],
                 found.get('passedBefore')]
@@ -184,9 +195,10 @@ def verify(data, output, text, catalog):
          {k: v for k, v in data['counts'].items() if k != 'total' and not k.startswith('visual-')})
     same('automated results of checks', Counter(r['result'] for r in report['runs'] if r['isCheck']),
          Counter(r['result'] for r in data['automation']['results']))
-    failed = {(r.get('desktop'), r.get('issue')) for r in report['runs'] if r['result'] == 'failed'}
+    where = 'desktop', 'package', 'scale', 'issue'
+    failed = {tuple(map(r.get, where)) for r in report['runs'] if r['result'] == 'failed'}
     wrong += ['the failure of issue %s on %s is not shown' % (r.get('issue'), r['desktop']) for i in data['interactions'] for c in i['desktops'].values()
-              for r in c.get('automated', ()) if r['result'] == 'failed' and (r['desktop'], r.get('issue')) not in failed]
+              for r in c.get('automated', ()) if r['result'] == 'failed' and tuple(map(r.get, where)) not in failed]
     known = {i['id'] for i in catalog['items']}
     wrong += ['unknown app action %s' % i for row in checks + report['runs'] for i in row.get('interactions', ()) if i not in known]
     files = set(re.findall(r'captures/[\w.-]+', text)) | set(catalog['photos'])

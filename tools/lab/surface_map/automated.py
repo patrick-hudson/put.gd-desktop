@@ -331,7 +331,7 @@ def keep_real(out, key, row):
     if row['result'] == 'couldnt-run':
         out[key] = before = {**before, 'lastTry': {k: row[k] for k in ('at', 'build', 'sentence')}}
     failure = {k: row[k] for k in ('at', 'build')} if row.get('was') == 'failed' else row.get('newerFailure')    # of one part of it
-    if failure and failure['at'] > before['at']:
+    if failure and failure['at'] > before.get('newerFailure', before)['at']:
         out[key] = {**before, 'newerFailure': failure}
 
 
