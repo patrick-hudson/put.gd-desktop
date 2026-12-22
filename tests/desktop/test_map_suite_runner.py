@@ -51,15 +51,16 @@ class Waiting(unittest.TestCase):
         def ask(_action, verified_clean, not_mine):
             asked.append(not_mine)
             return {'ok': False, 'message': 'x', 'check': {'left': [
-                {'kind': 'process', 'id': '7'}, {'kind': 'process', 'id': '8'}, {'kind': 'file', 'id': '9'}]}}
+                {'kind': 'process', 'id': '7', 'detail': 'putgd --background'}, {'kind': 'process', 'id': '8'}, {'kind': 'file', 'id': '9'}]}}
         with mock.patch.object(lock, 'ask', side_effect=ask), mock.patch.object(suite.time, 'sleep'), \
                 mock.patch.object(suite.guard, 'records', return_value=[{'id': 'theirs', 'owner': [1, 1]},
                                                                         {'id': 'mine', 'owner': [suite.os.getpid(), 1]}]), \
                 mock.patch.object(suite.guard, 'job_processes', side_effect=lambda i: {'theirs': [(7, 1), (9, 1)],
                                                                                        'mine': [(8, 1)]}[i]), \
-                mock.patch('sys.stderr'):
+                contextlib.redirect_stderr(io.StringIO()) as log:
             lock.release()
         self.assertEqual((asked[0], asked[-1]), ([], ['7']))
+        self.assertIn('process 7: putgd --background', log.getvalue())
 
     def test_a_recipe_waits_out_the_load_but_no_other_limit(self):
         job, clock = contextlib.nullcontext('job'), [0.0]
@@ -376,6 +377,22 @@ class Driver(unittest.TestCase):
         self.assertEqual(find([600, 50, 200, 30], [600, 120, 200, 30])[1], [(1624, 600, 1)])
         with self.assertRaises(RecipeBlocked):   # cut off sideways: no wheel helps
             find([-20, 200, 200, 30])
+
+    def test_a_click_scrolls_only_when_the_run_asked_for_it(self):
+        """Tier 1 clicks through the same driver, and a cut-off control must go on failing there."""
+        for profile, scrolls in (({}, False), ({'scroll_into_view': False}, False), ({'scroll_into_view': True}, True)):
+            context = self.context(False, None)
+            context.profile = dict(profile, at_spi={'available': True})
+            context.catalog, context._captures = mock.Mock(), {}
+            context.geometry = lambda owner: {'x': 0, 'y': 0}
+            context._map_geometry = lambda geometry: dict(geometry, head=0, scale=1)
+            context.scroll = mock.Mock(side_effect=RuntimeError('scrolled'))
+            context._live_control = mock.Mock(side_effect=RecipeBlocked(
+                "control: RuntimeError: owned live control is clipped by ancestor 'split pane' "
+                'at [0, 100, 900, 400], itself at [600, 550, 200, 30]'))
+            with self.assertRaisesRegex(Exception, 'scrolled' if scrolls else 'clipped by ancestor'):
+                context.click('applyCrop', 'editor')
+            self.assertEqual(context.scroll.called, scrolls)
 
     def test_a_local_command_can_be_told_to_stop(self):
         """The driver blocks SIGTERM in critical steps; the app it starts must not inherit that."""

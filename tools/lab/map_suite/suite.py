@@ -369,6 +369,8 @@ class Lock:
             if reply['ok'] or not left:
                 break
             others |= others_processes() & {item['id'] for item in left if item['kind'] == 'process'}
+            print('desktop lock: not free yet, because of ' + '; '.join(
+                '%s %s: %s' % (item['kind'], item['id'], item.get('detail', '')) for item in left), file=sys.stderr, flush=True)
             time.sleep(wait)
         if not reply['ok']:
             left = [i['kind'] + ' ' + i['id'] for i in reply.get('check', {}).get('left', [])]
@@ -603,7 +605,7 @@ def attempt(run, recipe, tools, lock, job):
         with run.session() as root:
             command = ['python3', '-m', 'tools.lab.surface_driver.run', '--desktop', plan['desktop'],
                        '--host', plan['host'], '--placement', 'native', '--host-profile', str(run.folder / 'host.json'),
-                       '--lock-session', lock.session, '--bin-dir', str(tools), '--package', plan['package'],
+                       '--lock-session', lock.session, '--bin-dir', str(tools), '--scroll-into-view', '--package', plan['package'],
                        '--destination', 'local', '--recipes', name, '--catalog', plan['catalog'],
                        '--build', plan['commit'], '--session-root', str(root), '--out', str(out),
                        '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
