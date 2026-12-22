@@ -76,6 +76,7 @@ def full(g):
 
 
 def idle(g, settle, seconds):
+    g.ask('close_window', title='put.gd')       # the first start opens Settings
     if g.broken:        # far over the budget at once
         settle, seconds = 20, 20
     used = g.keep('memory', g.ask('memory', timeout=settle + seconds + 60, settle=settle, seconds=seconds))

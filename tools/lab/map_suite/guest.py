@@ -36,7 +36,8 @@ from tools.lab.map_suite import guard, results  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
 from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
-DISK_GIB, RAM_GIB = 18, 6.3        # what one guest may still use on the builder
+DISK_GIB, MEMORY_MIB = 18, 4096    # what one guest may still use on the builder, which is not ours alone
+RAM_GIB = MEMORY_MIB / 1024 + .4
 SSH_PORT, VNC_DISPLAY = 22471, 71
 LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (docs/lab/remote-golden-images.md)
 # desktop -> the published package of each kind that fits its system
@@ -287,7 +288,7 @@ def launch(row, run, out, job):
     with (out / 'launch.log').open('wb') as log:
         done = job.run([sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
                         '--run', str(run), '--bootstrap-key', row['bootstrapKey'], '--known-hosts', str(known), '--ssh-port',
-                        str(SSH_PORT), '--vnc-display', str(VNC_DISPLAY), '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
+                        str(SSH_PORT), '--vnc-display', str(VNC_DISPLAY), '--memory-mib', str(MEMORY_MIB), '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')
     job.register(lab.state(run)['pid'])
@@ -340,6 +341,7 @@ def execute(plan, chosen, folder, keep=0):
         print('%s the guest is ready' % utc(), flush=True)
         for number, check in enumerate(chosen, 1):
             result = attempt(g, check, plan['red'])
+            job.check()     # a run the guard ended says nothing about this check
             done.append(result)
             nightly.save(folder / 'results.json', {'results': done})
             print('%s %d/%d %-11s %4ds %s: %s' % (result['at'], number, len(chosen), result['result'], result['seconds'],

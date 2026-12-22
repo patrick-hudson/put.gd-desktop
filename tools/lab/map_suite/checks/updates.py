@@ -450,6 +450,7 @@ def repo_channel(g):
     way = status['action']['otherChannel']
     g.expect(way['channel'] == other, 'Settings shows the way to %s' % way['channel'])
     g.ask('call', method='ui.show', params={'view': 'updates'})
+    time.sleep(3)
     g.frame('commands')
     g.ask('quit')
     g.break_here()
@@ -460,6 +461,8 @@ def repo_channel(g):
     now = g.ask('call', method='update.check')
     g.expect(now['channel'] == other and now['channelSource'] == 'repository', 'Settings follows %s after the switch' % now['channel'])
     g.expect(now['result']['updateAvailable'] is False, 'the switch did not install the newest %s build' % other)
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    time.sleep(3)
     g.frame('switched')
     g.ask('quit')
     back = follow(g, now['action']['otherChannel']['commands'])
