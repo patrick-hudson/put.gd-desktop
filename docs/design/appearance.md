@@ -148,15 +148,16 @@ panel (or the reverse) keeps a visible icon. The resident
   both draw dark panels while their colour scheme is light.
 - Cinnamon: the desktop theme `org.cinnamon.theme name` (a name containing
   "dark" is dark).
-- Omarchy: the bar colour of the theme in use, as Omarchy's own bar reads it:
-  `background` under `[bar]` in `~/.config/omarchy/shell.toml` or the theme's
-  `shell.toml`, otherwise `background` in the theme's `colors.toml`. The theme is
-  in `~/.local/state/omarchy/current/theme`. Hyprland without Omarchy counts as
+- Omarchy: the bar colour, by the rules of Omarchy's own bar: `background` under
+  `[bar]` in `~/.config/omarchy/shell.toml`, otherwise in the theme's
+  `shell.toml`. It is a colour or a name from the theme's `colors.toml`, such as
+  `foreground`; without one the bar has the theme's `background`. The theme is in
+  `~/.local/state/omarchy/current/theme`. Hyprland without Omarchy counts as
   dark.
 - Anything else: dark, the tint put.gd always used.
 
-It re-reads them when `~/.config` changes on Plasma, when Omarchy replaces its
-theme folder, and on the portal's `SettingChanged`. Cinnamon's XApp portal does not serve `org.cinnamon.theme`, so
+It re-reads them when `~/.config` changes on Plasma, when Omarchy's theme
+or the user's `shell.toml` changes, and on the portal's `SettingChanged`. Cinnamon's XApp portal does not serve `org.cinnamon.theme`, so
 on Cinnamon the resident also follows dconf's change notice
 (`ca.desrt.dconf.Writer` `Notify`) for that schema: a desktop theme picked on its
 own (Themes, Advanced settings, Desktop) re-tints the tray too
