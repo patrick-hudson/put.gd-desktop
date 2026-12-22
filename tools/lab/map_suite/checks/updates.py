@@ -610,7 +610,8 @@ STAYS = {'the settings': r'\.config/putgd/config\.json|\.local/share/putgd/desti
          'the log': r'\.local/state/putgd/logs/putgd-[\w-]+\.jsonl'}
 SMALL = ('.local/share/putgd/file-manager/appimage.stamp', '.local/share/putgd/file-manager/encrypted-entry-hidden',
          '.local/share/putgd/cli-path/appimage.owned', '.local/share/putgd/shortcut-state.json',
-         '.local/share/putgd/resident.lock', '.local/state/putgd/update-check.json', '.cache/putgd/gstreamer-1.0-appimage-registry.bin')
+         '.local/share/putgd/resident.lock', '.local/state/putgd/update-check.json',
+         '.local/state/putgd/update-install.json', '.cache/putgd/gstreamer-1.0-appimage-registry.bin')
 
 TRACES = r"""python3 - <<'MAP_TRACES'
 import json, os
