@@ -1,5 +1,10 @@
-"""Importable physical.py transport: pinned SSH, SCP and shared VNC witnesses."""
+"""Importable physical.py transport: pinned SSH, SCP and shared VNC witnesses.
+
+A config with ``"transport": "local"`` is for a runner on the desktop's own machine: the same
+commands run there without SSH, and only if the config's host address is this machine's.
+"""
 from pathlib import Path
+import socket
 try:
     from . import lab, rfb
 except ImportError:
@@ -10,6 +15,14 @@ class PhysicalHost:
     def __init__(self, config):
         self.config = config
         self.run = Path(config['run']).resolve()
+        if config.get('transport') == 'local':
+            with socket.socket() as probe:
+                probe.bind((config['host'], 0))  # OSError unless this machine has that address
+            # Called as ssh is: these arguments, the endpoint, then one command line. The driver blocks SIGTERM
+            # during critical steps; an app that inherited that could never be asked to stop.
+            self.ssh_arguments, self.endpoint = ['env', '--default-signal', 'sh', '-c', 'exec sh -c "$1"'], 'local'
+            self.scp_arguments = None
+            return
         self.ssh_arguments = ['ssh', '-i', str(Path(config['identity']).expanduser()), '-o', 'IdentitiesOnly=yes',
                               '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=8',
                               '-o', 'UserKnownHostsFile=' + config['known_hosts']]
@@ -24,9 +37,15 @@ class PhysicalHost:
         return lab.command(self.ssh_arguments + [self.endpoint, 'sh', '-s'], timeout=timeout, input=script).stdout
 
     def put(self, _run, local, remote):
+        if self.scp_arguments is None:
+            lab.command(['cp', '--', str(local), str(remote)])
+            return
         lab.command(self.scp_arguments + [str(local), self.endpoint + ':' + str(remote)])
 
     def get(self, _run, remote, local):
+        if self.scp_arguments is None:
+            lab.command(['cp', '--', str(remote), str(local)])
+            return
         lab.command(self.scp_arguments + [self.endpoint + ':' + str(remote), str(local)])
 
     def screenshot(self, _run, name='witness', head=0):
