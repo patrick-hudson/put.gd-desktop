@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -107,6 +108,23 @@ class Machines(unittest.TestCase):
             self.assertIn(option, command)
         said = self.round.plain('k72', 'Offending key in /private/k72-pins:3; /private/key refused')
         self.assertNotIn('/private', said)
+
+    def test_no_ssh_can_ever_ask_for_a_password(self):
+        with mock.patch.dict(os.environ, SSH_ASKPASS='/usr/bin/ask', SSH_ASKPASS_REQUIRE='force'), mock.patch('sys.stdout'):
+            rounds.main(['--state', str(self.state), 'status'])
+            self.assertEqual((os.environ['SSH_ASKPASS_REQUIRE'], os.environ.get('SSH_ASKPASS')), ('never', None))
+        (self.state / 'evidence_deploy_key').touch()
+        self.round.args.ssh_key, self.round.args.known_hosts = '/private/key', '/private/MACHINE-pins'
+        with mock.patch.object(rounds, 'DEPLOY', self.state):
+            calls = [rounds.deploy_environment(self.state)['GIT_SSH_COMMAND'], *(' '.join(self.round.command(m, 'true')) for m in rounds.MACHINES)]
+        for call in calls:
+            for option in ('-F /dev/null', '-i /', 'IdentitiesOnly=yes', 'BatchMode=yes', 'StrictHostKeyChecking=yes', 'UserKnownHostsFile=/',
+                           'ConnectTimeout='):
+                self.assertIn(option, call)
+        # Nothing else in the round builds an ssh call, or copies in another way.
+        source = Path(rounds.__file__).read_text(encoding='utf-8')
+        self.assertEqual(len(re.findall(r"\['ssh'", source)), 2)
+        self.assertNotRegex(source, r"'(scp|sftp|rsync)'")
 
     def test_a_broken_round_goes_on_until_a_newer_nightly_unless_results_are_still_out(self):
         kept = dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', tag=TAG, closed=False,

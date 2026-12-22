@@ -356,7 +356,7 @@ class Round:
         options = dict(BatchMode='yes', IdentitiesOnly='yes', StrictHostKeyChecking='yes', UpdateHostKeys='no', ForwardAgent='no',
                        AddKeysToAgent='no', UserKnownHostsFile=self.pins(host), GlobalKnownHostsFile='/dev/null',
                        ConnectTimeout=8, ServerAliveInterval=15, ServerAliveCountMax=4)
-        return ['ssh', '-i', self.args.ssh_key, *(word for pair in options.items() for word in ('-o', '%s=%s' % pair)),
+        return ['ssh', '-F', '/dev/null', '-i', self.args.ssh_key, *(word for pair in options.items() for word in ('-o', '%s=%s' % pair)),
                 '%s@%s' % (desktop_lock.USER, desktop_lock.HOSTS[host][0]), script]
 
     def pins(self, host):
@@ -732,6 +732,8 @@ def publish(state, really):
 
 
 def main(argv=None):
+    os.environ['SSH_ASKPASS_REQUIRE'] = 'never'   # no ssh of ours, or of git, may put a password box on somebody's screen
+    os.environ.pop('SSH_ASKPASS', None)
     if (sys.argv[1:] if argv is None else argv) == ['work']:
         return work()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
