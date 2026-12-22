@@ -53,6 +53,8 @@ public:
     bool locked = false;
     // The locked keyring gives an empty value instead, as KDE's wallet does after its password question was cancelled.
     bool emptyWhenLocked = false;
+    // What KWallet says itself, beside the Secret Service's "locked".
+    bool walletOpen = false;
     QString brokenSession;
     QStringList sessions;
     int lookupsOnBroken = 0, storesOnBroken = 0, searches = 0;
@@ -70,6 +72,8 @@ public:
         const auto refuse = [&](const QString& name, const QString& text) { connection.send(message.createErrorReply(name, text)); return true; };
         if (call == "org.freedesktop.DBus.Properties.GetAll") return reply({QVariant::fromValue(QVariantMap())});
         if (call == "org.freedesktop.DBus.Properties.Get" && args.value(1).toString() == "Locked") return reply({QVariant::fromValue(QDBusVariant(locked))});
+        if (call == "org.kde.KWallet.networkWallet") return reply({"fixture"});
+        if (call == "org.kde.KWallet.isOpen") return reply({walletOpen && args.value(0).toString() == "fixture"});
         if (call == "org.freedesktop.Secret.Service.OpenSession") {
             if (args.value(0).toString() != "plain") return refuse("org.freedesktop.DBus.Error.NotSupported", "plain sessions only");
             const QDBusObjectPath session("/org/freedesktop/secrets/session/s" + QString::number(sessions.size()));
@@ -154,6 +158,8 @@ private slots:
         // The service, the default alias (libsecret stores to its path) and every item.
         QVERIFY(bus.registerVirtualObject("/org/freedesktop/secrets", &service, QDBusConnection::SubPath));
         QVERIFY(bus.registerService("org.freedesktop.secrets"));
+        QVERIFY(bus.registerVirtualObject("/modules/kwalletd6", &service));
+        QVERIFY(bus.registerService("org.kde.kwalletd6"));
     }
     // A read the broken session answers with nothing is read again on a new session (#2305).
     void unlockReadsAgainOnAFreshSession() {
@@ -239,6 +245,40 @@ private slots:
         // A read that a locked keyring refused says nothing new about it.
         service.locked = true;
         unlock(false);
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+    }
+    // Debian 13's KWallet calls an open wallet locked on the Secret Service, so on KDE the wallet is asked too.
+    void openWalletWithoutTheLoginIsNotLocked() {
+        reset("healthy");
+        const auto restore = qScopeGuard([this] { service.locked = service.walletOpen = false; qputenv("XDG_CURRENT_DESKTOP", "GNOME"); });
+        service.locked = service.walletOpen = true;
+        const QJsonObject locked{{"reason", "unlock_required"}};
+        CredentialStore store;
+        const auto unlock = [&] {
+            bool done = false;
+            store.unlock("profile", reference, [&](auto) { done = true; });
+            PUTGD_TRY_VERIFY(done);
+        };
+        unlock();
+        QCOMPARE(store.notLoaded("profile", reference), locked);    // GNOME: another program's wallet doesn't count
+        qputenv("XDG_CURRENT_DESKTOP", "KDE");
+        service.walletOpen = false;
+        unlock();
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        service.walletOpen = true;
+        unlock();
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+    }
+    // An open keyring whose entry can't be used: it has to be entered again.
+    void unusableLoginIsNotLocked() {
+        reset("healthy");
+        storedElsewhere("{}");
+        CredentialStore store;
+        bool done = false;
+        Error error;
+        store.unlock("profile", reference, [&](auto result) { error = result; done = true; });
+        PUTGD_TRY_VERIFY(done);
+        QCOMPARE(error.code, QString("credential_invalid"));
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
     }
     // A store the broken session refuses is written again on a new session, and kept.
