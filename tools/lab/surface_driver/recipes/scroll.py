@@ -639,7 +639,8 @@ def real_pages(ctx):
     wrong, count = [], 0
     for app in ("firefox", "chromium"):
         for name, url in PAGES.items():
-            look = {"copy": url, "left": 0, "top": 0, "width": 1880, "height": 960}
+            # The article itself: these pages keep a header and side columns in place.
+            look = {"copy": url, "left": 600, "top": 80, "width": 700, "height": 860}
             if count:
                 s.show(app, **look)
                 s.settle()

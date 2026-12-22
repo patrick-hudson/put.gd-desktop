@@ -646,7 +646,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             self.by_itself()
             wanted = {"state": "done", "endReason": "end_of_content", "scrolledBy": "putgd"}
         else:
-            self.hand(["to", self.spec["left"] + 500, self.spec["top"] + 300], ["scroll", "end", BURSTS], limit=240)
+            self.hand(["to", self.spec["left"] + self.spec["width"] // 2, self.spec["top"] + 300], ["scroll", "end", BURSTS], limit=240)
             self.finish()
             wanted = {"state": "done", "endReason": "done", "scrolledBy": "user"}
         if self.view["state"] not in ENDED:
