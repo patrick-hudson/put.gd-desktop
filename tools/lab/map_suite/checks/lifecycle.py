@@ -57,3 +57,31 @@ def quit_from_the_tray(g):
     g.keep('quit', dict(before=before, after=after))
     g.expect(not after, 'after Quit this still runs: ' + ', '.join(sorted({p['program'].rpartition('/')[2] for p in after})))
     return 'Quit in the tray menu ended put.gd and its %d helpers.' % (len(before) - 1)
+
+
+BUDGET = 40     # MiB, docs/design/memory-strategy.md
+
+
+def full(g):
+    """The resident carries a browser engine it does not need, as a wrongly linked build would."""
+    found = g.ssh("ls /usr/lib*/libwebkit*gtk-*.so.? /usr/lib/*/libwebkit*gtk-*.so.? /usr/lib*/libLLVM*.so.* /usr/lib/*/libLLVM*.so.* "
+                  "/usr/lib*/libQt6WebEngineCore.so.6 2>/dev/null || true").split()
+    g.expect_lab(found, 'this guest has no large library to load')
+    g.ask('quit')
+    start(g, environment={'LD_PRELOAD': ':'.join(found), 'LD_BIND_NOW': '1'})
+
+
+def idle(g, settle):
+    used = g.keep('memory', g.ask('memory', timeout=settle + 240, settle=settle, seconds=180))
+    g.expect(used['rss'] < BUDGET and used['pss'] < BUDGET, 'idle, it holds %.1f MiB, more than %d' % (used['rss'], BUDGET))
+    return used
+
+
+@guest_check('idle.memory', packages=EVERY, timeout=1200, red=full)
+def idle_memory(g):
+    install_file(g)
+    with_companion(g)
+    start(g)
+    g.break_here()
+    used = idle(g, 180)
+    return 'Idle for 180 s, it held %.1f MiB (its own share %.1f), under %d MiB.' % (used['rss'], used['pss'], BUDGET)

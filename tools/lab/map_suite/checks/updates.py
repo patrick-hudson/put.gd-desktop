@@ -7,7 +7,8 @@ import urllib.request
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.app import (NATIVE, REPOSITORY, binaries, checksums, image, install_file, installed, manager, packaged, program,
                                      refresh, start, with_companion)
-from tools.lab.map_suite.checks.packages import lost_row, repository_upgrade, same_state
+from tools.lab.map_suite.checks.lifecycle import EVERY, full, idle
+from tools.lab.map_suite.checks.packages import lost_row, remove, repository_upgrade, same_state
 from tools.lab.map_suite.guest import guest_check
 
 APPIMAGE = ('appimage',)
@@ -451,3 +452,119 @@ def repo_channel(g):
     g.expect(g.ssh('sha256sum < ' + REPOSITORY[g.package]) == before, 'the way back left another repository file')
     g.keep('channels', dict(there=there.splitlines()[-25:], back=back.splitlines()[-25:], other=now))
     return "Settings' own commands moved the package to %s %s and back, without a question." % (other, started['build']['version'])
+
+
+def updated(g):
+    """Updated from the build before this one the way each package is; started, and OLD."""
+    if g.package == 'appimage':
+        old, _ = older(g, use=False)
+        offered(g)
+        done = g.ask('install_update', timeout=1000)
+        g.expect(done['state'] == 'installed', 'the update failed: %s' % (done.get('error') or {}).get('code'))
+        started = g.ask('restart_update')
+    else:
+        old = g.earlier(g.channel)
+        install_file(g, old)
+        with_companion(g)
+        offer = refresh(g)
+        if offer != packaged(g.tag):
+            g.blocked('the repository offers %s, not the build under test' % (offer or 'nothing'))
+        manager(g, 'sudo -n ' + ('apt-get install -y --only-upgrade putgd' if g.package == 'deb' else
+                                 'dnf --color=never upgrade -y --refresh putgd'), 'upgrading from the repository', 900)
+        started = start(g)
+    g.expect(started['build']['version'] == g.version, 'after the update put.gd says it is %s' % started['build']['version'])
+    return old
+
+
+@guest_check('update.idle', packages=('deb', 'rpm', 'appimage'), timeout=2100, red=full)
+def idle_after_update(g):
+    old = g.earlier(g.channel)
+    install_file(g, old)
+    with_companion(g)
+    start(g)
+    before = g.ask('memory', timeout=300, settle=30, seconds=180)
+    g.ask('quit')
+    g.go_back('clean')
+    updated(g)
+    g.ask('quit')
+    start(g)
+    g.break_here()
+    used = idle(g, 30)
+    g.keep('compared', dict(old=old, before=before, after=used))
+    return 'After the update from %s it held %.1f MiB idle (%.1f before), under 40 MiB.' % (old[1:], used['rss'], before['rss'])
+
+
+# --- who is told
+
+def forgetful(g):
+    """An AppImage forgets which version it already told the user about; a package has lost its repository, whose updater would tell."""
+    g.ask('quit')
+    if g.package != 'appimage':
+        no_repository(g)
+    g.ssh('rm -f -- "$HOME"/.local/state/putgd/update*.json')
+    start(g)
+
+
+@guest_check('update.notifications', packages=('deb', 'rpm', 'appimage'), timeout=2700, red=forgetful)
+def notifications(g):
+    install_file(g, old := g.earlier(g.channel))
+    with_companion(g)
+    g.ask('listen')
+    start(g)
+    first = g.ask('call', method='update.status')
+    told = g.package == 'appimage' and g.channel == 'stable'
+    g.expect(first['notifies'] is told, 'put.gd says it %s notify' % ('will not' if told else 'will'))
+    due = g.ask('checked', timeout=1100, seconds=1000)       # its own check, 5 to 15 minutes after the start
+    if (due.get('result') or {}).get('tag') != g.tag:
+        g.blocked('the update server offers %s, not the build under test' % ((due.get('result') or {}).get('latest') or 'nothing'))
+    time.sleep(5)
+    g.frame('after-the-check')
+    about = lambda: [words for words in g.ask('notifications') if any(g.version in word for word in words)]
+    g.expect(len(about()) == int(told), 'it notified %d times about %s, not %d' % (len(about()), g.version, told))
+    g.break_here()
+    if not g.broken:
+        g.ask('quit')
+        start(g)
+    g.ask('call', method='update.check')
+    if g.broken:
+        g.ask('checked', timeout=1100, seconds=1000)
+    time.sleep(20)
+    seen = g.keep('notifications', dict(old=old, status=due, notifications=g.ask('notifications')))
+    g.expect(len(about()) == int(told), 'after a restart it notified %d times about %s, not %d' % (len(about()), g.version, told))
+    return ('It told once about %s, and not again after a restart and Check now.' if told else
+            'Neither its own check nor Check now sent a notification about %s; Settings has it.') % g.version
+
+
+# --- nothing left behind
+
+def start_up_left(g):
+    """The start-up entry stays behind, with nothing to take it away."""
+    g.ssh("systemctl --user stop 'putgd-login-startup-*.path' 'putgd-login-startup-*.service'; "
+          'cp "$HOME/.config/autostart/putgd.desktop" "$HOME/map-check/entry"')
+    g.leave = 'cp "$HOME/map-check/entry" "$HOME/.config/autostart/putgd.desktop"'
+
+
+@guest_check('update.cleanup', packages=('deb', 'rpm', 'appimage'), timeout=2100, red=start_up_left)
+def cleanup(g):
+    before, g.leave = g.ask('left'), 'true'
+    old = updated(g)
+    g.ask('launch_at_login')
+    g.ask('quit')
+    mine = g.ask('files')
+    g.break_here()
+    if g.package == 'appimage':
+        if 'gnome' in g.desktop:
+            g.ssh('"%s" --remove-gnome-extension' % program(g))
+        g.ssh('rm -- "%s"' % program(g))
+        g.expect(not backups(g), 'the update left files beside the AppImage: ' + ', '.join(backups(g)))
+    else:
+        remove(g)
+    time.sleep(5)
+    g.ssh(g.leave)
+    g.reboot()
+    g.expect(not g.ask('processes'), 'put.gd still runs after the next login')
+    left = sorted(set(g.ask('left')) - set(before))
+    g.keep('left', dict(old=old, left=left, files=mine))
+    g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:4]))
+    g.expect(g.ask('files') == mine, 'the removal changed the settings or History')
+    return 'After the update from %s and a removal, nothing of put.gd is left but the settings and History.' % old[1:]

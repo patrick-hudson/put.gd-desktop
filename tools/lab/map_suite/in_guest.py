@@ -306,6 +306,49 @@ def delete(id):
     return {}
 
 
+def memory(settle=30, seconds=180):
+    """What the resident holds while nothing happens, in MiB, read once a second as the kernel counts it."""
+    time.sleep(settle)
+    resident = next((p for p in processes() if os.path.basename(p['program']) == 'putgd'), None)
+    if resident is None:
+        raise CannotLook('put.gd does not run')
+    seen = []
+    for _ in range(seconds):
+        rollup = dict(re.findall(r'^(Rss|Pss):\s+(\d+) kB', Path('/proc/%d/smaps_rollup' % resident['pid']).read_text(), re.M))
+        seen.append((int(rollup['Rss']) / 1024, int(rollup['Pss']) / 1024))
+        time.sleep(1)
+    middle = lambda values: round(sorted(values)[len(values) // 2], 2)
+    return dict(pid=resident['pid'], program=resident['program'], samples=len(seen), rss=middle([r for r, _ in seen]),
+                pss=middle([p for _, p in seen]), highest=round(max(r for r, _ in seen), 2))
+
+
+def checked(seconds):
+    """Wait for put.gd's own next check of the update server; the status after it."""
+    before = call('update.status')['attemptedAt']
+    return wait(lambda: (s := call('update.status')) and not s['checking'] and s['attemptedAt'] != before and s, "put.gd's own check", seconds)
+
+
+def listen():
+    """Write down every notification the desktop is asked to show, from now on."""
+    subprocess.run(['systemctl', '--user', 'stop', 'map-notify.service'], check=False, capture_output=True)
+    (WORK / 'notifications').unlink(missing_ok=True)
+    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--unit=map-notify', '--property=StandardOutput=append:%s' % (WORK / 'notifications'),
+                    'dbus-monitor', '--session', "interface='org.freedesktop.Notifications',member='Notify'",
+                    "interface='org.gtk.Notifications',member='AddNotification'"], check=True, capture_output=True)
+    time.sleep(1)
+    return {}
+
+
+def notifications():
+    """The words of each notification since listen()."""
+    path = WORK / 'notifications'
+    text = path.read_text(errors='replace') if path.exists() else ''
+    if 'active' not in user_units('is-active', 'map-notify.service').split():
+        raise CannotLook('nothing listened to the notifications')
+    return [re.findall(r'string "(.*)"', part) for part in re.split(r'(?m)^method call ', text)[1:]
+            if 'member=Notify' in part.partition('\n')[0] or 'member=AddNotification' in part.partition('\n')[0]]
+
+
 def programs():
     """The names of every program this user runs."""
     found = set()
@@ -456,7 +499,7 @@ def close_window(title):
     return {}
 
 
-COMMANDS = dict(delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
+COMMANDS = dict(memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, freeze=freeze, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,
