@@ -119,18 +119,44 @@ class Machines(unittest.TestCase):
         kept['machines']['k72'] = None
         self.assertEqual(current('v26.1223.1-nightly'), TAG)
 
-    def test_publishing_is_a_dry_run_unless_asked_and_never_sends_a_file_twice(self):
-        (self.state / 'results').mkdir()
-        good = dict(row('review.trim', 'failed', '2026-12-22T04:00:00Z', TAG), placement='physical', commit='0a1b2c3d4e5f', sentence='x')
+    def results(self, **files):
+        (self.state / 'results').mkdir(exist_ok=True)
+        good = dict(row('review.trim', 'failed', '2026-12-21T04:00:00Z', TAG), placement='physical', commit='0a1b2c3d4e5f', sentence='x')
         good['interactions'] = [json.loads((ROOT / 'tools/lab/surface_map/model.json').read_text())['interactions'][0]['id']]
-        for name, checks in (('good', [good]), ('bad', [dict(good, result='perhaps')])):
-            (self.state / 'results' / ('2026-12-22-%s.json' % name)).write_text(json.dumps(dict(schemaVersion=2, campaign='x', checks=checks)))
-        calls = []
-        with mock.patch('tools.lab.surface_map.evidence_results.publish', side_effect=lambda files, dry_run: calls.append(
-                ([f.name for f in files], dry_run)) or 0), mock.patch('sys.stdout'), mock.patch('sys.stderr'):
-            for really in (False, True, True):
-                rounds.publish(self.state, really)
-        self.assertEqual(calls, [(['2026-12-22-good.json'], True), (['2026-12-22-good.json'], False)])
+        for name, change in files.items():
+            (self.state / 'results' / ('2026-12-22-round-%s-x.json' % name)).write_text(
+                json.dumps(dict(schemaVersion=2, campaign='x', checks=[dict(good, **change)])))
+
+    def publish(self, really, code=0):
+        """What evidence.py is asked to do with files that went through the real checks, and the answer."""
+        real, asked = subprocess.run, []
+        def run(command, *args, **kwargs):
+            if 'publish' not in command:
+                return real(command, *args, **kwargs)
+            asked.append((sorted(p.name for p in Path(command[3]).glob('2*.json')), '--dry-run' in command))
+            return types.SimpleNamespace(returncode=code)
+        with mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
+                mock.patch('sys.stdout'), mock.patch('tools.lab.surface_map.evidence_results.publish.__defaults__', (False, False)):
+            return (*rounds.publish(self.state, really), asked)
+
+    def test_a_batch_is_published_once_and_kept_when_the_network_fails(self):
+        self.results(**{'0100': {}, '0400': {}})
+        (self.state / 'round.json').write_text(json.dumps(dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', closed=False)))
+        first = ['2026-12-22-round-0100-x.json']   # the round of 04:00 goes on
+        self.assertEqual(self.publish(False)[2], [(first, True)])
+        self.assertEqual(self.publish(True, code=1)[0], 1)
+        self.assertEqual(self.publish(True)[2], [(first, False)])
+        self.assertEqual(self.publish(True), (0, 'Nothing new to publish.', []))
+
+    def test_one_private_name_stops_the_batch_and_all_later_ones(self):
+        self.results(**{'0100': {}, '0200': dict(sentence='the file is on lab-host-7 at 192.0.2.17')})
+        code, text, asked = self.publish(True)
+        self.assertEqual((code, asked), (rounds.REFUSED, []))
+        self.assertIn('PUBLISHING IS NOW SWITCHED OFF', text)
+        (self.state / 'results/2026-12-22-round-0200-x.json').unlink()
+        self.assertEqual(self.publish(True)[0], rounds.REFUSED)
+        (self.state / 'publishing-off').unlink()
+        self.assertEqual(self.publish(True)[0], 0)
 
 
 class Stopping(unittest.TestCase):

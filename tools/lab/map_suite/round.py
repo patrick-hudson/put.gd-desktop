@@ -495,7 +495,7 @@ class Round:
         try:
             self.prepare(host, round_, catalog)
             job = dict(round=round_['id'], tag=round_['tag'], days=self.args.days, hours=self.args.hours, wait=self.args.wait,
-                       recipes=self.args.recipes, seconds=max(0, self.seconds_left()), file=self.file(round_))
+                       recipes=self.args.recipes, seconds=max(0, self.seconds_left()), file=file_name(round_))
             process = subprocess.Popen(self.command(host, 'cd %s/repo && exec python3 tools/lab/map_suite/round.py work' % THERE),
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             process.stdin.write(json.dumps(job) + '\n')
@@ -519,13 +519,10 @@ class Round:
         except Exception as error:
             report = dict(outcome='skipped', reason='it could not be used: %s: %s' % (type(error).__name__, error))
         if document := report.pop('document', None):
-            (self.state / 'results' / (self.file(round_) % MACHINES[host])).write_text(document, encoding='utf-8')
+            (self.state / 'results' / (file_name(round_) % MACHINES[host])).write_text(document, encoding='utf-8')
         round_['machines'][host] = report
         report['reason'] = report['reason'] and self.plain(host, report['reason'])
         say('%s: %s%s' % (host, report['outcome'], ': ' + report['reason'] if report['reason'] else ''))
-
-    def file(self, round_):
-        return '%s-round-%s-%%s.json' % (round_['started'][:10], round_['id'][9:13])
 
     def run(self):
         if (self.state / 'paused').exists():
@@ -587,6 +584,10 @@ class Round:
         (self.state / 'summaries' / (round_['id'] + '.txt')).write_text(summary(round_), encoding='utf-8')
 
 
+def file_name(round_):
+    return '%s-round-%s-%%s.json' % (round_['started'][:10], round_['id'][9:13])
+
+
 def summary(round_):
     lines = ['Map checks of %s, started %s: %s' % (round_['tag'], round_['started'][:16].replace('T', ' ') + 'Z',
                                                    'finished' if round_['closed'] else 'not finished, the next run carries on')]
@@ -618,33 +619,54 @@ def summary(round_):
 
 # ------------------------------------------------------------------ publishing
 
+DEPLOY = Path.home() / '.config/putgd-map-suite'     # on the machine that publishes, d69: a key for put.gd-evidence alone
+REFUSED = 3                                          # exit code: something in a batch must not be published
+
+
+def deploy_environment(state):
+    """What makes evidence.py push with the deploy key: by its path, never by its content."""
+    key, pins = DEPLOY / 'evidence_deploy_key', DEPLOY / 'github_known_hosts'
+    if not key.is_file():
+        return {}
+    options = ('BatchMode=yes', 'IdentitiesOnly=yes', 'StrictHostKeyChecking=yes', 'UpdateHostKeys=no', 'ForwardAgent=no',
+               'AddKeysToAgent=no', 'UserKnownHostsFile=%s' % pins, 'GlobalKnownHostsFile=/dev/null')
+    identity = state / 'gitconfig'
+    identity.write_text('[user]\n\tname = put.gd map rounds\n\temail = map-rounds@put.gd\n', encoding='utf-8')
+    return dict(PUTGD_EVIDENCE_REMOTE='git@github.com:putgd/put.gd-evidence.git', PUTGD_EVIDENCE_DIR=str(state / 'evidence'),
+                GIT_CONFIG_GLOBAL=str(identity),
+                GIT_SSH_COMMAND=shlex.join(['ssh', '-F', '/dev/null', '-i', str(key), *(w for o in options for w in ('-o', o))]))
+
+
 def publish(state, really):
-    """One record in put.gd-evidence for every results file that is new or grew since the last time."""
+    """(exit code, what happened). One record in put.gd-evidence for the results files of the rounds that ended since
+    the last time, or nothing at all: a file the checks refuse switches publishing off until somebody has looked at it."""
     from tools.lab.surface_map import automated, evidence_results
-    kept = state / 'published.json'
-    done = json.loads(kept.read_text() or '{}') if kept.exists() else {}
-    files, model = {}, automated.read('model.json')
+    kept, off = state / 'published.json', state / 'publishing-off'
+    if off.exists():
+        return REFUSED, 'PUBLISHING IS SWITCHED OFF: ' + off.read_text(encoding='utf-8').strip()
+    done, latest = load(kept, {}), load(state / 'round.json', None)
+    still = file_name(latest) % '' if latest and not latest['closed'] else None
+    files = {}
     for path in sorted((state / 'results').glob('[0-9]*.json')):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if done.get(path.name) == digest:
-            continue
-        try:
-            automated.load([path], model)
-        except automated.ResultError as error:
-            print('left out: %s' % error, file=sys.stderr)
-            continue
-        files[path] = digest
+        if done.get(path.name) != digest and not (still and path.name.startswith(still[:-5])):   # that one may still grow
+            files[path] = digest
     if not files:
-        print('nothing new to publish')
-        return 0
-    if code := evidence_results.publish(list(files), dry_run=not really):
-        return code
+        return 0, 'Nothing new to publish.'
+    deploy = deploy_environment(state)
+    os.environ.update(deploy)
+    try:
+        code = evidence_results.publish(list(files), dry_run=not really, redraw=not deploy)   # the key can't start one
+    except automated.ResultError as error:
+        off.write_text('%s\n' % error, encoding='utf-8')
+        return REFUSED, ('NOTHING WAS PUBLISHED, AND PUBLISHING IS NOW SWITCHED OFF: %s\n'
+                         'Look at that file, then run `round.py publishing-on`.' % error)
+    if code:
+        return code, 'Not published: put.gd-evidence could not be reached or refused it. The batch is kept for the next time.'
     if not really:
-        print('dry run of %d files; --really publishes them and redraws the map once' % len(files))
-        return 0
-    done.update({path.name: digest for path, digest in files.items()})
-    nightly.save(kept, done)
-    return 0
+        return 0, 'Dry run: %d files would be published with --really.' % len(files)
+    nightly.save(kept, {**done, **{path.name: digest for path, digest in files.items()}})
+    return 0, 'Published %d files.' % len(files)
 
 
 def main(argv=None):
@@ -665,12 +687,14 @@ def main(argv=None):
     running.add_argument('--days', type=float, default=7, help='how old a passed result may get (default 7)')
     running.add_argument('--wait', type=float, default=30, help='minutes to wait for a busy machine (default 30)')
     running.add_argument('--recipes', default='*', help='only these, as for suite.py')
+    running.add_argument('--publish', action='store_true', help='publish the results of every round that has ended, as `publish --really` does')
     running.add_argument('--at', type=dt.datetime.fromisoformat, metavar='TIME',
                          help='pretend that it is TIME, such as 2026-12-22T11:50:00+00:00, to see what the schedule would do')
     actions.add_parser('status')
     actions.add_parser('pause').add_argument('reason', nargs='?', default='no reason given')
     actions.add_parser('unpause')
     actions.add_parser('on').add_argument('machine', choices=list(MACHINES))
+    actions.add_parser('publishing-on', help='after a refused batch, once somebody has looked at it')
     publishing = actions.add_parser('publish')
     publishing.add_argument('--really', action='store_true', help='publish; without it this is a dry run')
     args = parser.parse_args(argv)
@@ -689,13 +713,25 @@ def main(argv=None):
                 return 0
             for number in (signal.SIGTERM, signal.SIGINT):
                 signal.signal(number, lambda *_: round_.told.set())
-            return round_.run()
+            code = round_.run()
+            if args.publish and not round_.told.is_set() and not (args.state / 'paused').exists():
+                code, text = publish(args.state, really=True)
+                print(text)
+                latest = load(args.state / 'round.json', None)
+                if latest and latest['closed']:
+                    with (args.state / 'summaries' / (latest['id'] + '.txt')).open('a', encoding='utf-8') as stream:
+                        stream.write(text + '\n')
+            return code
     if args.action == 'publish':
-        return publish(args.state, args.really)
+        code, text = publish(args.state, args.really)
+        print(text)
+        return code
     if args.action == 'pause':
         (args.state / 'paused').write_text(args.reason + '\n', encoding='utf-8')
     elif args.action == 'unpause':
         (args.state / 'paused').unlink(missing_ok=True)
+    elif args.action == 'publishing-on':
+        (args.state / 'publishing-off').unlink(missing_ok=True)
     elif args.action == 'on':
         machines = load(args.state / 'machines.json', {})
         machines.pop(args.machine, None)
@@ -705,8 +741,9 @@ def main(argv=None):
     for host, entry in load(args.state / 'machines.json', {}).items():
         if entry.get('off'):
             print('%s is switched off: %s' % (host, entry['off']))
-    if (args.state / 'paused').exists():
-        print('paused: ' + (args.state / 'paused').read_text().strip())
+    for name in ('paused', 'publishing-off'):
+        if (args.state / name).exists():
+            print('%s: %s' % (name, (args.state / name).read_text(encoding='utf-8').strip()))
     return 0
 
 
