@@ -401,7 +401,9 @@ def _previewed(ctx, broken=lambda: None):
     ctx.wait(lambda: not _state(ctx)['previewExpanded'], 'Escape closes preview')
     ctx.keys('Space')
     ctx.wait(lambda: _state(ctx)['previewExpanded'], 'Space on focused preview expands')
-    ctx.click('text:Close preview', window='historyExpandedPreview')
+    # The button is there only where the desktop draws the title bar; put.gd's own title bar closes it elsewhere.
+    drawn = ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'role': 'push button', 'name': 'Close preview'})
+    ctx.click('text:Close ' + ('preview' if drawn else 'window'), window='historyExpandedPreview')
     ctx.wait(lambda: not _state(ctx)['previewExpanded'], 'Close preview closes dialog')
     ctx.focus('history', raise_window=False)
     _click_preview(ctx, button=True)

@@ -23,8 +23,13 @@ def grow_history(scope, total):
           '--runtime',scope.ctx.target.root+'/runtime','--to',str(total)]
     result={}
     def grow():
-        raw=scope.python('import subprocess\np=subprocess.run('+repr(argv)+',capture_output=True,text=True,timeout=30)\nassert p.returncode==0\nprint(p.stdout)')
-        result.update(json.loads(raw)['result'])
+        reply=json.loads(scope.python('import json,subprocess\np=subprocess.run('+repr(argv)+',capture_output=True,text=True,timeout=30)\n'
+                                      'print(json.dumps([p.returncode,p.stdout]))'))
+        if reply[0]:
+            from ..api import RecipeBlocked
+            # The helper prints a fixed sentence, never a path or a row.
+            raise RecipeBlocked('the history rows could not be copied: '+str(json.loads(reply[1]).get('error')))
+        result.update(json.loads(reply[1])['result'])
     scope.restart({'PUTGD_RECORD_KEEP_WORKING':scope.root+'/working'},before=grow)
     return result
 
