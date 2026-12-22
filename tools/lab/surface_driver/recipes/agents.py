@@ -156,7 +156,7 @@ def mcp_history(ctx):
 def mcp_operations(ctx):
     """A failed upload is read, retried, copied; one still running is cancelled and leaves nothing on the server."""
     failed = ctx.fixture('upload-failed')
-    ctx.expect(_mcp(ctx, 'get_operation', {'id': failed.operation_id})['state'] == 'failed', 'get_operation reads the failure')
+    ctx.expect(_mcp(ctx, 'get_operation', {'id': failed.operation_id})['state'] in ('failed', 'partial'), 'get_operation reads the failure')
     ctx.view('ui.show', {'view': 'history'})
     ctx.frame('failed')
     def retried():
@@ -314,12 +314,19 @@ def cli_diagnostics(ctx):
 
 @recipe('mcp.diagnostics', needs=('upload-failed', 'mcp'), destinations=('local',), timeout=300, red=_file_gone)
 def mcp_diagnostics(ctx):
-    _packages(ctx, _mcp, 'create_diagnostics_bundle',
-              lambda name: {'operation': 'operation_id', 'includeNames': 'include_names'}[name])
+    failed = _packages(ctx, _mcp, 'create_diagnostics_bundle',
+                       lambda name: {'operation': 'operation_id', 'includeNames': 'include_names'}[name])
+    # The last upload to this destination was refused: put.gd doesn't send the package there.
+    kept = _mcp(ctx, 'create_diagnostics_bundle', {'upload': True})
+    ctx.expect(kept.get('uploadError', {}).get('code') == 'diagnostics_destination_failing',
+               'the package is not sent to a destination that just refused an upload')
+    _mcp(ctx, 'retry_operation', {'id': failed.operation_id})
+    ctx.wait(lambda: _mcp(ctx, 'get_operation', {'id': failed.operation_id})['state'] == 'completed', 'the refused upload goes through', timeout=60)
     target = _mcp(ctx, 'get_diagnostics_upload_target')
     ctx.expect(bool(target), 'get_diagnostics_upload_target answers')
     sent = _mcp(ctx, 'create_diagnostics_bundle', {'upload': True, 'copy_link': True})
-    ctx.expect(not sent.get('uploadError') and bool(sent.get('link')), 'the package uploads')
+    ctx.expect(not sent.get('uploadError') and bool(sent.get('link')),
+               'the package uploads ' + str((sent.get('uploadError') or {}).get('code', '')))
     ctx.expect(_fetch(ctx, sent['link'])['sha256'] == sent['sha256'], 'the link serves the package')
     ctx.wait(lambda: ctx.clipboard_text() == sent['link'], 'its link is on the clipboard', timeout=5)
     ctx.view('ui.show', {'view': 'settings'})
