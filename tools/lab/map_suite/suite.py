@@ -137,6 +137,27 @@ def borrowed(name, packages):
     return root
 
 
+# KWin gives screen capture to programs named in the session's own service cache. AppRun writes that entry into
+# the run's private folder and calls this before the app starts: copy it to where KWin looks and rebuild the real
+# cache with the session's settings. A copy is written down first, beside the private folder, because only what is
+# listed there is removed again. A file that is already there belongs to this machine and stays.
+KWIN_ENTRIES = '''#!/bin/sh
+root=${XDG_DATA_HOME%/data}
+case "$root" in SESSIONS/*) ;; *) exec /usr/bin/kbuildsycoca6 "$@" ;; esac
+mkdir -p "$HOME/.local/share/applications"
+for entry in "$XDG_DATA_HOME"/applications/putgd-*.desktop; do
+  [ -f "$entry" ] || continue
+  copy="$HOME/.local/share/applications/${entry##*/}"
+  if grep -qxF -- "$copy" "$root.entries" 2>/dev/null; then cp -- "$entry" "$copy"; continue; fi
+  if [ -e "$copy" ] || [ -L "$copy" ]; then echo "${entry##*/}" >> "$root.refused"; continue; fi
+  echo "$copy" >> "$root.entries"
+  (set -C; cat -- "$entry" > "$copy")
+done
+exec env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH XDG_RUNTIME_DIR="/run/user/$(id -u)" \\
+  systemd-run --user --wait --collect --quiet /usr/bin/kbuildsycoca6 --noincremental
+'''
+
+
 def found(code):
     return subprocess.run(['/usr/bin/python3', '-c', code], capture_output=True).returncode == 0
 
@@ -199,14 +220,8 @@ def programs(tag, asset, package):
         root = shlex.quote(str(borrowed('keyring', ['gnome-keyring', 'gcr3-base'])))
         shims['gnome-keyring-daemon'] = ('#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib64 exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
                                          % (root, root))
-    if shutil.which('kbuildsycoca6'):
-        # KWin gives screen capture to programs named in the session's own service cache. AppRun writes that
-        # entry into the run's private folder and calls this before the app starts: copy it to where KWin looks
-        # and rebuild the real cache with the session's settings. sweep() removes the copies.
-        shims['kbuildsycoca6'] = ('#!/bin/sh\nfor entry in "${XDG_DATA_HOME:-/nowhere}"/applications/putgd-*.desktop; do\n'
-                                  '  [ -f "$entry" ] && cp -- "$entry" "$HOME/.local/share/applications/"\ndone\n'
-                                  'exec env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH XDG_RUNTIME_DIR="/run/user/$(id -u)" \\\n'
-                                  '  systemd-run --user --wait --collect --quiet /usr/bin/kbuildsycoca6 --noincremental\n')
+    if shims and shutil.which('kbuildsycoca6'):
+        shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
     for name, body in shims.items():
         (folder / name).write_text(body)
         (folder / name).chmod(0o755)
@@ -293,8 +308,9 @@ def path_units():
     return {line.split()[0] for line in reply.stdout.splitlines() if line.strip()}
 
 
-def app_entries():
-    return set((HOME / '.local/share/applications').glob('putgd-*'))
+def beside(root, kind):
+    """What the kbuildsycoca6 wrapper wrote about this private folder: entries it copied, or refused to."""
+    return root.with_name(root.name + '.' + kind)
 
 
 def session_processes(root):
@@ -323,7 +339,7 @@ def stop(pid, sig):
 
 
 def sweep(session_root, before):
-    """Remove what one recipe left behind: its processes, private folder, desktop entries and path units."""
+    """Remove what one recipe left behind: its processes, private folder, copied desktop entries and path units."""
     root = Path(session_root)
     for sig in (signal.SIGTERM, signal.SIGKILL):
         deadline = time.monotonic() + 8
@@ -338,8 +354,16 @@ def sweep(session_root, before):
                 or any(m == str(root) or m.startswith(str(root) + '/') for m in mounts)):
             raise CouldntRun('the private session folder can not be removed safely')
         shutil.rmtree(root)
-    for entry in app_entries() - {Path(p) for p in before['entries']}:
-        entry.unlink(missing_ok=True)
+    copied = beside(root, 'entries')
+    if copied.exists():
+        for line in copied.read_text().splitlines():
+            entry = Path(line)
+            if entry.parent == HOME / '.local/share/applications' and entry.match('putgd-*.desktop'):
+                entry.unlink(missing_ok=True)
+        subprocess.run(['systemd-run', '--user', '--wait', '--collect', '--quiet', '/usr/bin/kbuildsycoca6', '--noincremental'],
+                       capture_output=True, timeout=60)
+        copied.unlink()
+    beside(root, 'refused').unlink(missing_ok=True)
     for unit in path_units() - set(before['units']):
         subprocess.run(['systemctl', '--user', 'stop', unit], capture_output=True)
     clear_clipboard()
@@ -456,7 +480,7 @@ class Run:
         self.clear()
         root = BASE / 's' / uuid.uuid4().hex[:8]
         root.parent.mkdir(exist_ok=True)
-        nightly.save(current, {'root': str(root), 'entries': [str(p) for p in app_entries()], 'units': sorted(path_units())})
+        nightly.save(current, {'root': str(root), 'units': sorted(path_units())})
         clear_clipboard()
         try:
             yield root
@@ -495,6 +519,8 @@ def attempt(run, recipe, tools, lock, job):
             with open(str(out) + '.log', 'ab') as log:
                 job.run(command + (['--red'] if plan['red'] else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
                         stderr=log, env=dict(os.environ, PATH='%s:%s' % (tools, os.environ['PATH'])))
+            if beside(root, 'refused').exists():
+                raise CouldntRun('this machine has its own put.gd AppImage entry, which the check will not replace')
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
         result, reason = COULDNT_RUN, str(error)
@@ -527,6 +553,7 @@ def execute(run):
                 try:
                     if not problem:
                         with guard.job('map-suite', timeout=recipe['timeout'] + SETUP_SECONDS, output=run.folder, **NEEDS) as job:
+                            job.at_end([sys.executable, Path(__file__).resolve(), 'clear', run.folder])
                             result = attempt(run, recipe, tools, lock, job)
                 except CouldntRun as error:
                     problem = str(error)
@@ -580,9 +607,17 @@ def main(argv=None):
     sending = actions.add_parser('send-catalog')
     sending.add_argument('tag')
     sending.add_argument('host', choices=sorted(desktop_lock.HOSTS))
+    clearing = actions.add_parser('clear', help='what the guard calls after a crash')
+    clearing.add_argument('run', type=Path)
     args = parser.parse_args(argv)
     if args.action == 'send-catalog':
         send_catalog(args.tag, args.host)
+        return 0
+    if args.action == 'clear':
+        run = Run(args.run)
+        if (run.folder / 'current.json').exists():   # its owner is gone, or it would have done this itself
+            run.clear()
+            Lock(run.plan['host'], 'map-' + run.folder.name, 'clear').ask('release', verified_clean=True)
         return 0
     if bool(args.resume) == bool(args.tag and args.desktop):
         parser.error('give a TAG and --desktop, or --resume RUN')

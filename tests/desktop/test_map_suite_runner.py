@@ -107,7 +107,7 @@ class Batch(unittest.TestCase):
         with mock.patch.object(suite, 'BASE', self.base):
             self.run_ = suite.Run.create(plan)
 
-    def execute(self, answers, parked=(), run=None):
+    def execute(self, answers, parked=(), guarded=False):
         """Run the batch with these recipe results; returns (exit code, recipes started)."""
         started = []
 
@@ -128,9 +128,10 @@ class Batch(unittest.TestCase):
             for name, value in dict(attempt=attempt, Lock=Desktop, published=lambda *_: (None, COMMIT), programs=lambda *_: (None, {}),
                                     tidy_desktop=lambda *_: None, parked=lambda name, *_: name in parked).items():
                 stack.enter_context(mock.patch.object(suite, name, value))
-            stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext()))
+            if not guarded:
+                stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext(mock.Mock())))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
-            return suite.execute(run or suite.Run(self.run_.folder)), started
+            return suite.execute(suite.Run(self.run_.folder)), started
 
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')
@@ -152,10 +153,9 @@ class Batch(unittest.TestCase):
         self.assertEqual(self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))[1], ['a.two', 'a.three', 'a.four'])
 
     def test_a_machine_without_room_is_no_result(self):
-        with mock.patch.object(suite.guard, 'job', side_effect=CouldntRun('too little disk')) as job:
-            code, started = self.execute({}) if job is None else (None, None)
-        self.assertIsNone(code)
-        self.assertEqual(suite.Run(self.run_.folder).results, [])
+        with mock.patch.object(suite.guard, 'job', side_effect=CouldntRun('too little disk')):
+            code, started = self.execute({}, guarded=True)
+        self.assertEqual((code, started, suite.Run(self.run_.folder).results), (75, [], []))
 
 
 class Package(unittest.TestCase):
@@ -177,8 +177,8 @@ class Sweep(unittest.TestCase):
             mine, other = base / 's/1234', base / 'keep'
             for folder in (mine, other):
                 folder.mkdir(parents=True)
-            with mock.patch.multiple(suite, BASE=base, clear_clipboard=lambda: None, app_entries=set, path_units=set):
-                before = {'entries': [], 'units': []}
+            with mock.patch.multiple(suite, BASE=base, clear_clipboard=lambda: None, path_units=set):
+                before = {'units': []}
                 with self.assertRaises(CouldntRun):
                     suite.sweep(other, before)
                 (base / 's/link').symlink_to(other)
@@ -187,6 +187,33 @@ class Sweep(unittest.TestCase):
                 suite.sweep(mine, before)
             self.assertTrue(other.exists())
             self.assertFalse(mine.exists())
+
+
+class DesktopEntries(unittest.TestCase):
+    def test_a_machines_own_entry_is_neither_replaced_nor_removed(self):
+        with tempfile.TemporaryDirectory() as home:
+            home = Path(home).resolve()
+            sessions, applications = home / 'work/map-suite/s', home / '.local/share/applications'
+            private, tools = sessions / '1234/data/applications', home / 'tools'
+            for folder in (applications, private, tools):
+                folder.mkdir(parents=True)
+            (applications / 'putgd-own.desktop').write_text('own')
+            for name in ('putgd-own.desktop', 'putgd-new.desktop'):
+                (private / name).write_text('copy')
+            (tools / 'systemd-run').write_text('#!/bin/sh\n')
+            (tools / 'systemd-run').chmod(0o755)
+            wrapper = suite.KWIN_ENTRIES.replace('SESSIONS', str(sessions))
+            environment = dict(HOME=str(home), XDG_DATA_HOME=str(private.parent), PATH='%s:/usr/bin:/bin' % tools)
+            for _ in range(2):   # the app may ask again
+                subprocess.run(['sh', '-c', wrapper], env=environment, check=True)
+            self.assertEqual((applications / 'putgd-own.desktop').read_text(), 'own')
+            self.assertEqual((applications / 'putgd-new.desktop').read_text(), 'copy')
+            self.assertTrue((sessions / '1234.refused').exists())
+            with (mock.patch.multiple(suite, BASE=home / 'work/map-suite', HOME=home, clear_clipboard=lambda: None, path_units=set),
+                  mock.patch.object(suite.subprocess, 'run')):
+                suite.sweep(sessions / '1234', {'units': []})
+            self.assertEqual([p.name for p in applications.iterdir()], ['putgd-own.desktop'])
+            self.assertEqual(list(sessions.iterdir()), [])
 
 
 class Driver(unittest.TestCase):
