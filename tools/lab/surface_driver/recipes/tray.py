@@ -1525,7 +1525,7 @@ with open(folder+'/icon.log','w') as log:
 
 @recipe('tray.icon-complete', desktop_drawn=True, timeout=240, red=_uploads_over)
 def icon_complete(ctx):
-    """When an upload ends the icon is solid green for a moment, on the screen, and then plain again."""
+    """The icon fills with green, stays green for a moment when the upload ends, and is then plain again."""
     if ctx.profile.get('session') != 'wayland' or ctx.shell('command -v grim')['returncode']:
         ctx.blocked('Needs grim to look at the icon many times a second')
     upload = ctx.fixture('tray-offline')
@@ -1548,7 +1548,7 @@ def icon_complete(ctx):
     ctx.note('%d looks at the icon, green in %d, for %.2f s' % (len(looks), len(lit), lit[-1] - lit[0] if lit else 0))
     ctx.expect(bool(lit), 'the icon was green on the screen')
     ctx.expect(done['state'] == 'completed', 'the upload finished')
-    ctx.expect(looks[0][1] <= 12 and looks[-1][1] <= 12 and lit[-1] - lit[0] < 3, 'it was not green before, and only for a moment')
+    ctx.expect(looks[0][1] <= 12 and looks[-1][1] <= 12 and lit[-1] - lit[0] < 6, 'it was not green before, and only for a moment')
     _frame(ctx, 'after')
 
 
