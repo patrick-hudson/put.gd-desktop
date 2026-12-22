@@ -182,7 +182,7 @@ def score_lines(lines, layout, *, height, start=0, slack=0):
     return Score(problems, len(lines), ids[0], ids[-1])
 
 
-def score(image, layout, *, height, start=0, slack=0, pixels=True):
+def score(image, layout, *, height, start=0, slack=0, pixels=True, ignore=None):
     """Read a saved capture back row by row, then compare it with the page."""
     if image.width != round(layout.width):
         return Score([f"it is {image.width} px wide instead of {round(layout.width)}"], image.height)
@@ -198,6 +198,14 @@ def score(image, layout, *, height, start=0, slack=0, pixels=True):
     if footer:
         wanted.paste(paint(layout, [FOOTER]), (0, image.height - footer))
     difference = ImageChops.difference(image.convert("RGB"), wanted).convert("L").point(lambda v: 255 * (v > 16))
+    if ignore:
+        x, y, w, h = map(round, ignore)
+        # What put.gd filled in there is the page's own colours, never the grey of its bar.
+        there = image.crop((x, y, min(x + w, image.width), min(y + h, image.height))).convert("RGB").getdata()
+        grey = sum(max(c) - min(c) < 12 and 20 < c[0] < 252 for c in there)
+        if grey > len(there) * .02:
+            result.problems.append("the bar is in the picture")
+        difference.paste(0, (x, y, min(x + w, image.width), min(y + h, image.height)))
     # The label's font is the machine's, so only its presence is checked.
     difference.paste(0, (0, 0, round(layout.code_x), image.height))
     if box := difference.getbbox():

@@ -35,7 +35,7 @@ def get(path):
 
 
 PAGE = """<!doctype html><html><head><meta charset=utf-8><title>put.gd scroll page</title><style>
-html{background:#c219a0;scrollbar-width:auto}body{margin:0;font:18px sans-serif;color:#0a0f1c}
+html{background:#c219a0;scrollbar-width:BARS}body{margin:0;font:18px sans-serif;color:#0a0f1c}
 #rows{position:relative;margin-left:LEFTpx;width:WIDTHpx;padding:HEADpx 0 FOOTpx}
 .r{position:relative;height:40px;overflow:hidden}.r b{position:absolute;left:16px;top:9px;font-weight:400;white-space:nowrap;width:184px;overflow:hidden}
 .r i{position:absolute;top:0;height:40px}.bar{position:fixed;left:LEFTpx;width:WIDTHpx;color:#fff;z-index:2}
@@ -90,7 +90,7 @@ def page_html(spec):
                        "top": top, "height": height} for n, text, top, height in (
                           (HEADER, "Page header", spec["top"], spec["header"]),
                           (FOOTER, "Page footer", spec["top"] + spec["height"] - spec["footer"], spec["footer"])) if height]}
-    page = PAGE
+    page = PAGE.replace("BARS", "none" if spec.get("bare") else "auto")
     for name, value in (("LEFT", spec["left"]), ("WIDTH", spec["width"]), ("HEAD", spec["header"]), ("FOOT", spec["footer"])):
         page = page.replace(name + "px", f"{value}px")
     return page.replace("SPEC", json.dumps(data), 1).encode()
@@ -189,7 +189,7 @@ def gtk_view(folder, spec):
                                   margin_start=spec["left"], margin_top=spec["top"])
     scroller.set_size_request(spec["width"], spec["height"])
     window.set_child(scroller)
-    window.fullscreen()
+    (window.maximize if spec.get("window") else window.fullscreen)()
     moved = Gtk.EventControllerMotion()
     moved.connect("motion", lambda _c, x, y: state.update(point=[x, y]))
     window.add_controller(moved)
@@ -386,6 +386,14 @@ class Hand:
             time.sleep(.04)
             self.devices.key(name, False)
             self.rest(pause)
+
+    def chord(self, *names):
+        for name in names:
+            self.devices.key(name, True)
+            time.sleep(.03)
+        for name in reversed(names):
+            self.devices.key(name, False)
+            time.sleep(.03)
 
     def nudge(self, dx, dy):
         for _ in range(6):

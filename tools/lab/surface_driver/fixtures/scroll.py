@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 PROGRAMS = {"scroll_host.py": HERE / "scroll_host.py", "scroll_ruler.py": HERE / "scroll_ruler.py",
             "uinput.py": HERE.parents[1] / "gui_fuzz" / "uinput.py"}
 BURSTS = (6, 2, 5, 4, 6, 5, 4, 3, 2)     # notches a person turns before the finger goes back
+VIEWS = ("gtk", "qt")
 ENDED = ("done", "failed", "cancelled")
 FIREFOX = '''user_pref("browser.aboutwelcome.enabled",false);user_pref("browser.shell.checkDefaultBrowser",false);
 user_pref("datareporting.policy.dataSubmissionEnabled",false);user_pref("toolkit.telemetry.reportingpolicy.firstRun",false);
@@ -33,26 +34,27 @@ CHROMIUM = ["--no-first-run", "--no-default-browser-check", "--password-store=ba
 class Scroll:
     def __init__(self, scope):
         self.scope, self.ctx = scope, scope.ctx
-        self.folder = self.log = self.id = self.view = self.spec = None
-        self.plans = self.commands = 0
+        self.folder = self.log = self.id = self.view = None
+        self.plans = self.commands = self.shown = 0
+        self.windows, self.spec = [], {}
         self.started = 0.0
 
     # --- setup: anything wrong here is the lab's fault, so it blocks at once ---
 
     def open(self, app="firefox", *, rows=100, width=1000, height=720, header=0, footer=0, left=200, top=120,
-             settings=None, max_height=None):
+             settings=None, max_height=None, shortcut="", **look):
         before = list(self.ctx.proved)
         try:
-            return self._open(app, rows, width, height, header, footer, left, top, settings, max_height)
+            return self._open(app, rows, width, height, header, footer, left, top, settings, max_height, shortcut, look)
         finally:
             self.ctx.proved = before  # getting ready proves nothing about the app
 
-    def _open(self, app, rows, width, height, header, footer, left, top, settings, max_height):
+    def _open(self, app, rows, width, height, header, footer, left, top, settings, max_height, shortcut, look):
         scope = self.scope
         scope.ctx.fixture("app-profile")
         self.log = scope.root + "/record.log"
         scope.restart({"PUTGD_RECORD_DEBUG_LOG": self.log})
-        local = {"destination": "local", "profileId": None, "shortcut": ""}
+        local = {"destination": "local", "profileId": None, "shortcut": shortcut}
         preferences = {"scrollCaptureFromTop": False, "scrollCaptureAutoScroll": False, **(settings or {})}
         if max_height:
             preferences["scrollCaptureMaxHeight"] = max_height
@@ -60,28 +62,41 @@ class Scroll:
         self.folder = scope.root + "/page"
         for name, path in PROGRAMS.items():
             scope.write(f"{self.folder}/{name}", path.read_bytes())
-        self.spec = {"rows": rows, "width": width, "height": height, "header": header, "footer": footer,
-                     "left": left, "top": top}
-        self.app = app
-        if app in ("gtk", "qt"):
-            scope.launch(self._native(["python3", self.folder + "/scroll_host.py", app, self.folder, json.dumps(self.spec)]),
-                         name="view")
-        else:
-            scope.launch(["python3", self.folder + "/scroll_host.py", "page", self.folder, json.dumps(self.spec)], name="server")
-            self._browser(app, self._soon("address.json", 10, "the page server did not start")["url"])
-        self._soon("state.json", 40, "the page never showed", lambda s: s["ready"] and s["size"][0] >= left + width)
+        self.show(app, rows=rows, width=width, height=height, header=header, footer=footer, left=left, top=top, **look)
         scope.launch(["python3", self.folder + "/scroll_host.py", "hand", self.folder], name="hand")
-        scope.defer("the hand", lambda: self._drop_hand(), priority=50)
+        scope.defer("the hand", self._drop_hand, priority=50)
         self._soon("hand-done.json", 10, "the test mouse could not be created")
         self.ctx.clear_screen()
-        # A click-free look: the hand rests beside the region, where a still pointer changes nothing.
-        self.hand(["to", left - 60, top + height // 2])
+        return self.settle()
+
+    def show(self, app, **spec):
+        """Put one page on the screen, instead of the one shown before."""
+        for running in self.windows:
+            self.scope.stop(running)
+        self.scope.python("from pathlib import Path\nfor name in ('state','address','command'):"
+                          f"(Path({self.folder!r})/(name+'.json')).unlink(missing_ok=True)")
+        self.app, self.spec, self.id, self.commands, self.shown = app, {**self.spec, **spec}, None, 0, self.shown + 1
+        argv = ["python3", self.folder + "/scroll_host.py", app if app in VIEWS else "page", self.folder, json.dumps(self.spec)]
+        self.windows = [self.scope.launch(self._native(argv) if app in VIEWS else argv, name=f"page{self.shown}")]
+        if app not in VIEWS:
+            self.windows.append(self._browser(app, self._soon("address.json", 10, "the page server did not start")["url"]))
+        s = self.spec
+        self._soon("state.json", 40, "the page never showed", lambda now: now["ready"] and now["size"][0] >= s["left"] + s["width"])
+        time.sleep(.5)
+        if app in VIEWS:
+            self.spec["height"] = self.state()["tall"]
+
+    def screen(self):
+        """The first screen in the desktop's own units."""
+        return self.ctx.target.capture_image().size
+
+    def settle(self):
+        """The hand rests beside the region, where a still pointer changes nothing."""
+        if self.spec["left"] >= 60:
+            self.hand(["to", self.spec["left"] - 60, self.spec["top"] + self.spec["height"] // 2])
         state = self.state()
         if not state["focus"]:
             raise RecipeBlocked("the page window did not get the keyboard focus")
-        if app in ("gtk", "qt"):
-            whole = int(height // state["row"] * state["row"])
-            self.spec["height"] = state.get("tall", whole)
         return state
 
     def _native(self, argv):
@@ -103,7 +118,7 @@ snap=bool(command) and (command[:2]==['snap','run'] or os.path.realpath(command[
  (Path('/snap')/APP).is_dir() and APP in command[0])
 if snap:command=['snap','run',APP]
 root=Path.home()/'snap'/APP/'common' if snap else Path(ROOT)
-folder=root/('putgd-scroll-'+TOKEN)
+folder=root/('putgd-scroll-'+TOKEN+'-'+APP)
 if command:
  folder.mkdir(mode=0o700,parents=True)
  if APP=='firefox':(folder/'user.js').write_text(PREFS)
@@ -115,7 +130,7 @@ print(json.dumps({'command':command,'folder':str(folder)}))
         self.scope.defer("browser profile", priority=-900, function=lambda: self.scope.python('''import shutil,time
 from pathlib import Path
 p=Path(FOLDER)
-assert p.name=='putgd-scroll-'+TOKEN and not p.is_symlink()
+assert p.name.startswith('putgd-scroll-'+TOKEN) and not p.is_symlink()
 for _ in range(20):
  shutil.rmtree(p,ignore_errors=True)
  if not p.exists():break
@@ -124,7 +139,7 @@ assert not p.exists()
 '''.replace("FOLDER", repr(folder["folder"])).replace("TOKEN", repr(self.scope.token[:8]))))
         argv = ["--kiosk", "--new-instance", "--profile", folder["folder"], url] if app == "firefox" else [
             "--kiosk", "--user-data-dir=" + folder["folder"], *CHROMIUM, url]
-        self.scope.launch(self._native(folder["command"] + argv), name="browser")
+        return self.scope.launch(self._native(folder["command"] + argv), name=f"browser{self.shown}")
 
     def _drop_hand(self):
         self.scope.python('''import time
@@ -278,6 +293,36 @@ t.write_text(TEXT);t.replace(p)
         at = now["y"] / now["max"] * (height - thumb) + thumb / 2
         self.hand(["drag", [width - 5, round(at)], to], lost_is_fine=True)
 
+    def memory(self):
+        """KiB the resident uses, and how many recorder processes this run still has."""
+        return self.scope.json('''import json,os
+from pathlib import Path
+out={'resident':0,'helpers':0}
+for p in Path('/proc').glob('[0-9]*'):
+ try:
+  if p.stat().st_uid!=os.getuid() or ROOT.encode() not in (p/'environ').read_bytes():continue
+  name=(p/'exe').resolve().name
+  if name=='putgd':out['resident']+=next(int(l.split()[1]) for l in (p/'status').read_text().splitlines() if l.startswith('VmRSS'))
+  if name=='putgd-record':out['helpers']+=1
+ except (OSError,StopIteration):pass
+print(json.dumps(out))
+'''.replace("ROOT", repr(self.ctx.target.root)))
+
+    def opens_editor(self, height):
+        """The capture went to the editor as an image as tall as the page scrolled."""
+        self.until(lambda v: v["state"] in ENDED, 30, "the capture ends")
+        self.expect(self.view["state"] == "done", "the capture is kept", self.describe())
+        found = self.ctx.wait(lambda: next((o for o in self.ctx.call("operation.recent")["operations"] if o["state"] == "editing"), None),
+                              "the picture opens in the editor", timeout=20)
+        try:
+            state = self.ctx.call("editor.inspect", {"id": found["id"]})
+            size = [state.get("width"), state.get("height")]
+            self.expect(size == [self.spec["width"], height], f"the editor has the whole picture, {size[0]} by {size[1]} px",
+                        f"expected {self.spec['width']} by {height}")
+            self.picture("the picture in the editor")
+        finally:
+            self.ctx.call("editor.cancel", {"id": found["id"]})
+
     def leftovers(self):
         """History rows and unfinished files this run's put.gd still has."""
         files = self.scope.json('''import json
@@ -285,6 +330,17 @@ from pathlib import Path
 print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p in d.rglob('*'))))
 '''.replace("ROOT", repr(self.ctx.target.root)))
         return {"history": self.ctx.call("history.list", {"limit": 1}).get("total", 0), "files": files}
+
+    def select(self):
+        """Drag the region out over put.gd's own selector, then wait for the capture it starts."""
+        self.id = None
+        self.ctx.wait(lambda: self.look().get("state") == "selecting", "the region selector opens", timeout=15)
+        self.id = self.view["id"]
+        self.ctx.focus("recsel", raise_window=False)
+        x, y, w, h = self.rect
+        self.ctx.drag((x, y), (x + w, y + h))
+        self.until(lambda v: v["state"] == "capturing", 15, "the capture starts after the drag")
+        self.expect(self.view.get("rect") == self.rect, "the capture has the dragged region", str(self.view.get("rect")))
 
     def buttons(self):
         """The bar and its buttons on the screen, as the capture itself placed them."""
@@ -373,7 +429,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
 
     def layout(self):
         spec, scale = self.spec, self.state()["dpr"]
-        if self.app in ("gtk", "qt"):
+        if self.app in VIEWS:
             now = self.state()
             layout = Layout(spec["width"], row=now["row"], code_x=now["code_x"], pitch=now["pitch"], cells_x=spec["width"])
         else:
@@ -385,7 +441,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         row = self.layout().row
         return self.spec["rows"] * row + (self.spec["header"] + self.spec["footer"]) * self.state()["dpr"]
 
-    def rows(self, *, height=None, start=0):
+    def rows(self, *, height=None, start=0, ignore=None):
         """Read the saved image back: every row from START, HEIGHT px of the page, once and in order.
 
         "any" is for a capture ended while the page moved: any whole prefix the person had reached.
@@ -395,7 +451,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             seen = (self.state()["high"] - start + self.spec["height"]) * scale
             height = min(max(picture.height, self.spec["height"] * scale), seen)
         return score(picture, layout, height=height or self.whole(), start=start * scale,
-                     pixels=self.app not in ("gtk", "qt"), slack=0 if float(layout.row).is_integer() else 1)
+                     pixels=self.app not in VIEWS, ignore=ignore and [v * scale for v in ignore], slack=0 if float(layout.row).is_integer() else 1)
 
     def expect_rows(self, known=None, **wanted):
         result = self.rows(**wanted)
@@ -414,7 +470,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         """Back to a page at Y px with the hand beside it, for another capture."""
         self.id = None
         self.page("top", y=y)
-        self.hand(["to", self.spec["left"] - 60, self.spec["top"] + 300])
+        self.settle()
 
     def whole_page(self, driver):
         """Capture the whole page with one driver; what is wrong with the outcome, or an empty string."""

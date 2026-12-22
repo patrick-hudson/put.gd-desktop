@@ -273,3 +273,137 @@ def cancel(ctx):
             s.page("foreign", on=False)
     wrong = [f"{name}: {problem}" for name, problem in outcomes.items() if problem]
     ctx.expect(not wrong, "; ".join(wrong) if wrong else "Cancel left no picture and no files when " + ", ".join(outcomes))
+
+
+@recipe("scrollbar.user-scrolls", "scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.browsers",),
+        red=drop_rows, timeout=420)
+def browsers(ctx):
+    s = ctx.fixture("scroll")
+    s.open()
+    outcomes = {}
+    for app in ("firefox", "chromium"):
+        if app != s.app:
+            s.show(app)
+            s.settle()
+        for name, driver in HANDS.items():
+            outcomes[f"{app} {name}"] = s.whole_page(driver)
+            s.again()
+    s.expect_all(outcomes, known=2827)
+
+
+@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.text-views",), timeout=600)
+def text_views(ctx):
+    s = ctx.fixture("scroll")
+    outcomes = {}
+    for app in ("gtk", "qt"):
+        for name, width in (("wide", 1000), ("narrow", 440)):
+            if outcomes:
+                s.show(app, width=width)
+                s.settle()
+            else:
+                s.open(app, rows=1500, width=width, max_height=60000)
+            outcomes[f"{app.upper() if app == 'gtk' else 'Qt'} {name}"] = s.whole_page("putgd")
+    s.expect_all(outcomes)
+
+
+@recipe("scrollbar.inside", "scrollbar.done", "scrollbar.cancel", needs=("scroll",), checks=("scroll.full-screen",),
+        red=drop_rows, timeout=240)
+def full_screen(ctx):
+    s = ctx.fixture("scroll")
+    width, height = s.screen()
+    s.open(left=0, top=0, width=width, height=height, bare=True)
+    s.hand(["to", 700, 480])
+    s.begin("user")
+    ctx.break_here()
+    s.hand(["scroll", "end", BURSTS])
+    bar = s.buttons()["bar"]
+    s.expect(bar[0] >= 0 and bar[1] >= 0 and bar[0] + bar[2] <= width and bar[1] + bar[3] <= height,
+             "the bar sits inside the region", str(bar))
+    s.picture("the bar inside its corner")
+    s.finish("done")
+    s.expect_end(state="done", endReason="done", truncated=False)
+    # The page's last rows behind the bar were never seen: put.gd fills them in plain, so only there may pixels differ.
+    end = s.whole() - height
+    s.expect_rows(ignore=[bar[0] - 24, end + bar[1] - 24, bar[2] + 48, bar[3] + 48])
+    s.again()
+    s.begin("user")
+    s.press("cancel")
+    s.until(lambda v: v["state"] != "capturing", 15, "Cancel ends the capture")
+    s.expect_end(state="cancelled")
+
+
+CHORD = "Ctrl+Alt+7"
+KEYS = ("ctrl", "alt", "7")
+
+
+def bound(ctx, action):
+    ctx.wait(lambda: ctx.call("ui.snapshot")["diagnostics"].get("shortcuts", {}).get("bindings", {}).get(action, {}).get("bound"),
+             "the hotkey is bound on this desktop", timeout=15)
+
+
+@recipe("shortcut.scroll", needs=("scroll",), checks=("scroll.hotkey-and-drag",), red=drop_rows, timeout=240)
+def hotkey_and_drag(ctx):
+    s = ctx.fixture("scroll")
+    s.open(shortcut=CHORD)
+    bound(ctx, "scroll")
+    s.hand(["chord", *KEYS])
+    s.select()
+    s.picture("the ring and the bar beside the region")
+    ctx.break_here()
+    s.hand(["to", 700, 480], ["scroll", "end", BURSTS])
+    s.finish("done")
+    s.expect_end(state="done", endReason="done", scrolledBy="user")
+    s.expect_rows()
+
+
+@recipe("shortcut.scroll", "scrollbar.esc", needs=("scroll",), checks=("scroll.finish-keys",), red=drop_rows, timeout=300)
+def finish_keys(ctx):
+    s = ctx.fixture("scroll")
+    s.open(shortcut=CHORD)
+    bound(ctx, "scroll")
+    ways = {CHORD: KEYS, **({"Esc": ("esc",)} if ctx.profile["session"] == "x11" else {})}
+    outcomes = {}
+    for name, keys in ways.items():
+        s.begin("user")
+        ctx.break_here()
+        named = str(s.look().get("finishKey"))
+        s.hand(["to", 700, 480], ["scroll", 1600, BURSTS])
+        place = s.state()["y"]
+        s.hand(["chord", *keys])
+        s.until(lambda v: v["state"] not in ("capturing", "finishing"), 15, name + " ends the capture")
+        problems = [] if name in named else [f"the bar names {named} as the finish key"]
+        if s.view["state"] != "done":
+            problems.append("it ended " + s.describe())
+        else:
+            problems += s.rows(height=place + 720).problems
+        outcomes[name] = "; ".join(problems)
+        s.again()
+    s.expect_all(outcomes)
+
+
+@recipe("shortcut.scrolledit", needs=("scroll",), checks=("scroll.hotkey-edit",), timeout=240)
+def hotkey_edit(ctx):
+    s = ctx.fixture("scroll")
+    s.open()
+    s.scope.patch({"actions": {"scrolledit": {"shortcut": CHORD}}})
+    bound(ctx, "scrolledit")
+    s.hand(["chord", *KEYS])
+    s.select()
+    s.hand(["to", 700, 480], ["scroll", 1600, BURSTS])
+    place = s.state()["y"]
+    s.hand(["chord", *KEYS])
+    s.opens_editor(place + 720)
+
+
+@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.memory",), timeout=420)
+def memory(ctx):
+    s = ctx.fixture("scroll")
+    s.open()
+    s.begin("putgd")
+    s.by_itself()
+    s.expect_end(state="done")
+    s.saved()
+    ctx.wait(lambda: s.memory()["helpers"] == 0, "the capture's helper process is gone", timeout=30)
+    low = ctx.wait(lambda: (m if (m := s.memory()["resident"]) < 40 * 1024 else None),
+                   "put.gd is back under 40 MiB of memory", timeout=240, interval=5)
+    ctx.note(f"resident memory {low} KiB")
