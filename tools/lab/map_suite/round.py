@@ -670,21 +670,65 @@ def scanner(state):
         raise OSError('gitleaks could not be fetched: %s' % error) from None
 
 
-def usable(files, folder):
-    """Copy the files to FOLDER without the results that name what this map doesn't have; returns those names, one per result."""
+READER = """import json, sys
+sys.path.insert(0, '.')
+from tools.lab.surface_map import automated, evidence_results
+def reads(document):
+    try:
+        return bool(evidence_results.parse(json.dumps(document).encode()))
+    except automated.ResultError:
+        return False
+print(json.dumps([reads(document) for document in json.load(sys.stdin)]))"""
+
+
+def newest_reader(folder):
+    """Put the newest published nightly's own tools into FOLDER, because the map is drawn with that code; returns its tag."""
+    from tools.lab.surface_map import redraw
+
+    def get(path):
+        with urllib.request.urlopen('https://api.github.com/' + path, timeout=60) as reply:
+            return json.load(reply)
+    if not (tag := redraw.newest(get)):
+        raise OSError('there is no published nightly to read the results')
+    git = ['git', '-C', str(ROOT)]
+    subprocess.run([*git, 'fetch', '-q', '--depth', '1', '--no-tags', REPOSITORY, 'refs/tags/' + tag], check=True, capture_output=True, timeout=600)
+    archive = Path(folder) / 'tools.tar'
+    subprocess.run([*git, 'archive', '-o', str(archive), 'FETCH_HEAD', 'tools'], check=True, capture_output=True, timeout=120)
+    with tarfile.open(archive) as tar:
+        tar.extractall(folder, filter='data')
+    return tag
+
+
+def readable(documents, reader):
+    """For each document, whether the tools in the folder READER accept it."""
+    return json.loads(subprocess.run([sys.executable, '-c', READER], input=json.dumps(documents), cwd=reader, check=True,
+                                     capture_output=True, text=True, timeout=300).stdout)
+
+
+def usable(files, folder, reader, waiting):
+    """Copy the files to FOLDER without the results that name what this map doesn't have, and without those that the
+    nightly in READER would refuse a whole file for. Of a file in WAITING only the results listed there are looked at.
+    Returns the unknown names, one per result, and by file the numbers of the results that wait for a newer nightly."""
     from tools.lab.surface_map import automated, evidence_results
-    model, rules, names = automated.read('model.json'), automated.read('release/checks.json')['checks'], []
+    model, rules, names, held = automated.read('model.json'), automated.read('release/checks.json')['checks'], [], {}
     for path in files:
         try:
             rows = evidence_results.parse(path.read_bytes())
         except automated.ResultError as error:
             raise automated.ResultError('%s: %s' % (path.name, error)) from None
-        wrong = [automated.unknown(row, model, rules) for row in rows]
-        names += [', '.join(found) for found in wrong if found]
-        if kept := [row for row, found in zip(rows, wrong) if not found]:
-            document = dict(json.loads(path.read_text(encoding='utf-8')), checks=kept)
-            nightly.save(Path(folder) / path.name, document) if any(wrong) else shutil.copyfile(path, Path(folder) / path.name)
-    return names
+        chosen = []
+        for number in waiting.get(path.name, range(len(rows))):
+            if found := automated.unknown(rows[number], model, rules):
+                names.append(', '.join(found))
+            else:
+                chosen.append(number)
+        document = json.loads(path.read_text(encoding='utf-8'))
+        good = readable([dict(document, checks=[rows[number]]) for number in chosen], reader)
+        if late := [number for number, reads in zip(chosen, good) if not reads]:
+            held[path.name] = late
+        if kept := [rows[number] for number, reads in zip(chosen, good) if reads]:
+            nightly.save(Path(folder) / path.name, dict(document, checks=kept))
+    return names, held
 
 
 def publish(state, really):
@@ -696,18 +740,24 @@ def publish(state, really):
         return REFUSED, 'PUBLISHING IS SWITCHED OFF: ' + off.read_text(encoding='utf-8').strip()
     done, latest = load(kept, {}), load(state / 'round.json', None)
     still = file_name(latest) % '' if latest and not latest['closed'] else None
-    files = {}
+    files, waiting = {}, done.pop('waiting', {})   # results that the nightly of that time could not read
     for path in sorted((state / 'results').glob('[0-9]*.json')):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if done.get(path.name) != digest and not (still and path.name.startswith(still[:-5])):   # that one may still grow
+        if done.get(path.name) != digest:
+            waiting.pop(path.name, None)
+        if (done.get(path.name) != digest or path.name in waiting) and not (still and path.name.startswith(still[:-5])):   # that one may still grow
             files[path] = digest
     if not files:
         return 0, 'Nothing new to publish.'
     try:
-        with tempfile.TemporaryDirectory(dir=state) as folder:
-            names = usable(files, folder)
+        with tempfile.TemporaryDirectory(dir=state) as folder, tempfile.TemporaryDirectory(dir=state) as reader:
+            tag = newest_reader(reader)
+            names, held = usable(files, folder, reader, waiting)
             text = '%d results are left out, because the map has no such name: %s\n' % (
                 len(names), '; '.join(sorted(set(names)))) if names else ''
+            if held:
+                text += '%d results wait for a nightly newer than %s, which draws the map and would refuse them\n' % (
+                    sum(map(len, held.values())), tag)
             batch = sorted(Path(folder).iterdir())
             if not batch:
                 return 0, text + 'Nothing is left to publish.'
@@ -736,7 +786,7 @@ def publish(state, really):
         return code, text + 'Not published: put.gd-evidence could not be reached or refused it. The batch is kept for the next time.'
     if not really:
         return 0, text + 'Dry run: %d files would be published with --really.' % len(batch)
-    nightly.save(kept, {**done, **{path.name: digest for path, digest in files.items()}})
+    nightly.save(kept, {**done, **{path.name: digest for path, digest in files.items()}, 'waiting': held})
     return 0, text + 'Published %d files.' % len(batch)
 
 

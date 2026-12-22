@@ -165,19 +165,32 @@ class Machines(unittest.TestCase):
             (self.state / 'results' / ('2026-12-22-round-%s-x.json' % name)).write_text(
                 json.dumps(dict(schemaVersion=2, campaign='x', checks=[dict(good, **change)])))
 
-    def publish(self, really, code=0, scan=0):
+    def publish(self, really, code=0, scan=0, refuses=None):
         """What evidence.py is asked to do with files that went through the real checks, and the answer."""
         gitleaks = self.state / 'gitleaks'
         gitleaks.write_text('#!/bin/sh\nexit %d\n' % scan)
         gitleaks.chmod(0o755)
         real, asked = subprocess.run, []
         def run(command, *args, **kwargs):
-            if str(command[0]) == str(gitleaks):
+            if str(command[0]) == str(gitleaks) or command[1] == '-c':   # the scan, and the nightly's reader
                 return real(command, *args, **kwargs)
             self.assertIn('publish', command)   # nothing else may start, least of all a real redraw of the map
             asked.append((sorted(p.name for p in Path(command[3]).glob('2*.json')), '--dry-run' in command))
+            asked[-1][0].extend(r['recipe'] for p in Path(command[3]).glob('2*.json') for r in json.loads(p.read_text())['checks'] if refuses)
             return types.SimpleNamespace(returncode=code)
-        with mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
+        def nightly(folder):
+            """This checkout's own tools, or those of a nightly that refuses a file with the word REFUSES in it."""
+            if not refuses:
+                (Path(folder) / 'tools').symlink_to(ROOT / 'tools')
+                return TAG
+            package = Path(folder) / 'tools/lab/surface_map'
+            package.mkdir(parents=True)
+            (package / 'automated.py').write_text('class ResultError(ValueError):\n    pass\n')
+            (package / 'evidence_results.py').write_text(
+                'from tools.lab.surface_map import automated\ndef parse(data):\n    if %r in data:\n'
+                "        raise automated.ResultError('holds private text')\n    return [1]\n" % refuses.encode())
+            return TAG
+        with mock.patch.object(rounds, 'newest_reader', nightly), mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
                 mock.patch.object(rounds, 'scanner', return_value=gitleaks), mock.patch.dict(os.environ), \
                 mock.patch('sys.stdout'):
             return (*rounds.publish(self.state, really), asked)
@@ -214,6 +227,30 @@ class Machines(unittest.TestCase):
         self.assertEqual((code, asked), (0, [(['2026-12-22-round-010000-x.json'], False)]))
         self.assertIn("1 results are left out, because the map has no such name: unknown check 'no-such-check'", text)
         self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
+
+    def test_a_result_the_newest_nightly_would_refuse_waits_for_the_next_one(self):
+        name = '2026-12-22-round-010000-x.json'
+        self.results(**{'010000': {}})
+        path = self.state / 'results' / name
+        document = json.loads(path.read_text())
+        document['checks'].append(dict(document['checks'][0], recipe='destinations.add_credentials'))
+        path.write_text(json.dumps(document))
+        code, text, asked = self.publish(True, refuses='credential')
+        self.assertEqual((code, asked), (0, [([name, 'review.trim'], False)]))
+        self.assertIn('1 results wait for a nightly newer than ' + TAG, text)
+        code, text, asked = self.publish(True, refuses='credential')   # the same nightly: nothing goes out, nothing is lost
+        self.assertEqual((code, asked), (0, []))
+        self.assertIn('1 results wait', text)
+        code, text, asked = self.publish(True, refuses='another word')
+        self.assertEqual((code, asked), (0, [([name, 'destinations.add_credentials'], False)]))
+        self.assertNotIn('wait', text)
+        self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
+
+    def test_without_the_nightlys_reader_the_batch_is_kept(self):
+        self.results(**{'010000': {}})
+        with mock.patch.object(rounds.urllib.request, 'urlopen', side_effect=OSError('no network')):
+            self.assertEqual(rounds.publish(self.state, True)[0], 1)
+        self.assertEqual(self.publish(True)[0], 0)
 
 
 class Stopping(unittest.TestCase):
