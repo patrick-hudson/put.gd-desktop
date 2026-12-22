@@ -743,11 +743,9 @@ class ScrollTracker {
   BlankTop blank_;  // the newest frame's
   // SkipReason::HalfDrawn: the pixels of the frame that waits for the next (empty:
   // none), the page rows at which it and its blank part's end would be placed,
-  // framesSincePlaced_ before it, and when the first of those in a row came
-  // (-1: none).
+  // and when the first of those in a row came (-1: none).
   std::vector<uint8_t> waiting_;
   long long waitingPos_ = 0, waitingEnd_ = 0;
-  int waitingFrames_ = 0;
   long long halfDrawnSince_ = -1;
   // The pinned mask, per block: steps it stayed, steps it moved, pinned.
   std::vector<uint8_t> stayed_, wandering_, pinned_, closed_, stillNow_;

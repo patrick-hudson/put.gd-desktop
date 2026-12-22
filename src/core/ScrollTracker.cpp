@@ -6151,7 +6151,6 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
 std::optional<TrackResult> ScrollTracker::placeWaiting(long long atMs) {
   if (waiting_.empty()) return {};
   const auto frame = std::exchange(waiting_, {});
-  framesSincePlaced_ = waitingFrames_;
   return place({frame.data(), width_, height_, std::ptrdiff_t(width_) * 4}, {}, atMs, true);
 }
 
@@ -7660,7 +7659,6 @@ TrackResult ScrollTracker::place(const FrameView& frame, TrackerHint hint, long 
       if (halfDrawnSince_ < 0) halfDrawnSince_ = atMs;
       waitingPos_ = pos;
       waitingEnd_ = end;
-      waitingFrames_ = framesSincePlaced_ - 1;
       // Until it is placed the frame counts for nothing, not as a skipped one
       // either: what was known before it still is.
       pendingRecovery_ = hadRecovery;

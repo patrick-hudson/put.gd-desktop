@@ -5865,7 +5865,7 @@ void testHalfDrawnFrames() {
     std::vector<Shown> shown{{0, at(1000)}, {500, at(1120, 80)}, {545, at(1120)}};
     Outcome o = capture(shown, 1000, 1000, 1120, 1000);
     check("a half-drawn frame is not in the image", o.exact && o.held == 1);
-    shown = {{0, at(1000)}, {500, at(740, 300)}, {525, at(740, 200)}, {550, at(740, 100)}, {575, at(740)}};
+    shown = {{0, at(1000)}, {500, at(740, 300)}, {525, at(740, 200)}, {550, at(740, 200)}, {575, at(740)}};
     o = capture(shown, 1000, 740, 1000, 1000);
     check("nor are three in a row", o.exact && o.held == 3);
     // Below a header that stays, 72 rows high: its own rows are not blank ones.
