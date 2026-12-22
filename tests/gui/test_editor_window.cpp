@@ -129,6 +129,20 @@ private slots:
   QTest::keyClick(text,Qt::Key_Return);QCOMPARE(uploads.size(),0);QCOMPARE(doc.shapes().size(),1);QCOMPARE(doc.shapes().first().text,QString("Ready"));
   QTest::keyClick(&window,Qt::Key_Return,Qt::ControlModifier);QCOMPARE(uploads.size(),1);
  }
+ // #2857: the crop fields follow a crop drawn, moved or resized with the mouse. Stale, they put the old area
+ // back over the drag as soon as one of them was changed.
+ void cropFieldsFollowTheMouseAndKeepTheDrag(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  QString code,message;window.viewCommand({{"action","tool"},{"tool","crop"}},code,message);QVERIFY2(code.isEmpty(),qPrintable(message));
+  auto& canvas=window.canvas();QList<QSpinBox*> fields;for(const auto* name:{"geometryX","geometryY","geometryWidth","geometryHeight"})fields<<window.findChild<QSpinBox*>(name);
+  const auto shown=[&]{return QRect(fields[0]->value(),fields[1]->value(),fields[2]->value(),fields[3]->value());};
+  const auto drag=[&](QPoint from,QPoint to){QTest::mousePress(&canvas,Qt::LeftButton,{},from);QTest::mouseMove(&canvas,to);QTest::mouseRelease(&canvas,Qt::LeftButton,{},to);};
+  const auto center=canvas.rect().center();QCOMPARE(shown(),doc.imageRect());
+  drag(center-QPoint(60,40),center+QPoint(60,40));const auto drawn=*canvas.selectionGeometry();QVERIFY(drawn!=doc.imageRect());QCOMPARE(shown(),drawn);
+  drag(center,center+QPoint(20,10));const auto moved=*canvas.selectionGeometry();QVERIFY(moved!=drawn);QCOMPARE(shown(),moved);
+  drag(center+QPoint(80,50),center+QPoint(50,30));const auto resized=*canvas.selectionGeometry();QVERIFY(resized.size()!=moved.size());QCOMPARE(shown(),resized);
+  fields[0]->setValue(resized.x()+1);QCOMPARE(*canvas.selectionGeometry(),resized.translated(1,0));
+ }
  // Round 2 (U1): switching tools while a mark is being drawn abandons the drag, and its document gesture with it.
  // Left open, the gesture would hold every later edit (Quick redact's marks among them) out of the undo history.
  void switchingToolsDuringADragEndsTheDocumentGesture(){

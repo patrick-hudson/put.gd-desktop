@@ -3346,8 +3346,9 @@ public:
 };
 }
 QWidget* settingLabel(const QString& title,const QString& description,QWidget* control,QWidget* parent){
- if(!qobject_cast<QLabel*>(control))control->setMinimumHeight(qMax(control->minimumHeight(),Ui::scaled(Ui::Metric::control)));
- control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);auto* row=new QWidget(parent);row->setFixedHeight(Ui::scaled(Ui::Metric::control));auto* layout=new QHBoxLayout(row);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));
+ // A text label keeps no name of its own: a name would be read out in place of its text (#2862).
+ if(!qobject_cast<QLabel*>(control)){control->setMinimumHeight(qMax(control->minimumHeight(),Ui::scaled(Ui::Metric::control)));control->setAccessibleName(qobject_cast<QCheckBox*>(control)?static_cast<QCheckBox*>(control)->text():title);}
+ auto* row=new QWidget(parent);row->setFixedHeight(Ui::scaled(Ui::Metric::control));auto* layout=new QHBoxLayout(row);layout->setContentsMargins(0,0,0,0);layout->setSpacing(space(Space::xs));
  auto* label=new FitLabel(QString(title).replace('&',QLatin1String("&&")),row);label->setBuddy(control);label->setProperty("uiFitCaption",true);layout->addWidget(label);
  if(!description.trimmed().isEmpty()&&description.simplified()!=title.simplified())layout->addWidget(helpButton(title,description,control,row));
  layout->addStretch();return row;

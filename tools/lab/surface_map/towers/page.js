@@ -138,7 +138,9 @@ function lead() {
   const ofRelease = checks.filter(c => c.isCheck).length, repaired = checks.filter(isFixed).length;
   const why = autoView ? `These tests run by themselves. ${ofRelease ? `${plural(ofRelease, 'result')} belong${ofRelease === 1 ? 's' : ''} to a check of the release, the others test` : 'They test'} single actions in the app. Each square is the newest result of one test on one desktop and package.`
     : `${kinds} different checks. Most are repeated on several desktops and packages. Each square is one result or one still to do.`;
-  return `<div class="lead"><h1><span>${checks.length}</span> ${autoView ? 'automated result' + (checks.length === 1 ? '' : 's') : 'release checks'}</h1><p class="why">${why}</p>${
+  const unproven = autoView ? checks.filter(c => c.unproven).length : 0;
+  const doubt = unproven ? ` ${unproven} of them passed, but nobody has yet shown that ${unproven === 1 ? 'it fails' : 'they fail'} when the feature is broken.` : '';
+  return `<div class="lead"><h1><span>${checks.length}</span> ${autoView ? 'automated result' + (checks.length === 1 ? '' : 's') : 'release checks'}</h1><p class="why">${why}${doubt}</p>${
     RESULTS.filter(r => count(checks, r)).map(r => `<a class="stat" href="${listLink('', '', r)}">${mark(r)}<b>${count(checks, r)}</b> ${LABELS[r].toLowerCase()}${
       r === 'failed' && repaired ? `<small>${repaired} fixed since</small>` : ''}</a>`).join('')}${
     early ? `<a class="earlierLink" href="${listLink('', '', 'earlier')}">${mark('earlier')}${early} passes are from an earlier build</a>` : ''}</div>`;
@@ -286,6 +288,7 @@ function check(c) {
     c.lastTry && ['Later try', `Couldn’t run on ${time(c.lastTry.at)}, <code>${esc(c.lastTry.build)}</code>`]];
   const more = [
     isFixed(c) && `<p class="fixed"><b>Fixed since, in the next release.</b> <a class="link" href="${REPOSITORY}pull/${Number(fixed[c.issue])}" target="_blank" rel="noopener">See the fix, #${Number(fixed[c.issue])} ↗</a></p>`,
+    c.unproven && '<p class="quiet">It passed, but nobody has yet shown that it fails when the feature is broken.</p>',
     c.saw?.length && `<h3>What the test reported</h3><ul class="saw">${c.saw.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`,
     !c.auto && `<p class="quiet">${c.result === 'not-run' ? 'This check has no result for the release.' : 'The release record gives no separate time for this check.'}</p>`];
   show(c.title, `<div class="checkbody"><div class="record"><div class="outcome">${status(kind(c))}${c.issue ? issueLink(c.issue, undefined, 'bad') : ''}</div>${factList(facts)}${more.filter(Boolean).join('')}</div>${
