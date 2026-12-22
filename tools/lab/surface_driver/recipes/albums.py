@@ -307,7 +307,8 @@ def one_private_item(ctx):
                     raise RecipeFailed('a page went up changed without a question: ' + page['name'])
                 ends.setdefault('%dx%d' % tuple(page['size']), Counter())[end] += 1
                 if end != 'asked and covered':
-                    wrong.append('%s %s: %s, still readable' % (engine, page['name'], end))
+                    wrong.append('%s, %s %d px %s %dx%d: %s, still readable' % (
+                        engine, page['kind'], page['pixels'], 'dark' if page['dark'] else 'light', *page['size'], end))
             for size, count in ends.items():
                 ctx.note('%s %s: %s' % (engine, size, ', '.join('%s %d of %d' % (end, count[end], count.total())
                                         for end in ('asked and covered', 'asked but still readable', 'not asked'))))
