@@ -600,6 +600,46 @@ def press(title, button):
     return {}
 
 
+def lab_witness(method, *arguments):
+    """What the lab's extension in GNOME's shell knows: no Wayland window knows where it is on the screen."""
+    reply = subprocess.run(['busctl', '--user', '--json=short', '--timeout=5', 'call', 'org.gnome.Shell', '/org/putgd/LabWitness',
+                            'org.putgd.LabWitness', method, *arguments], capture_output=True, text=True, check=False)
+    if reply.returncode:
+        raise CannotLook('nothing here knows where windows are on the screen')
+    return json.loads(json.loads(reply.stdout)['data'][0])
+
+
+def spot(title, name, roles=('push button', 'button'), seconds=20):
+    """Where to point the mouse for a control of put.gd, when it is really there: {x, y, width, height}, the last two of the screen.
+
+    Only on GNOME, whose shell must have put.gd's window at that place itself."""
+    our_windows()       # turns accessibility on
+    from gi.repository import Atspi
+    found = None
+
+    def look():
+        nonlocal found
+        opened = our_windows().get(title)
+        found = opened and next((item for item, role, words in parts(opened) if role in roles and name in (item.get_name(), words)
+                                 and item.get_state_set().contains(Atspi.StateType.ENABLED)), None)
+        return found
+    wait(look, '%r in %r' % (name, title), seconds)
+    box = found.get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+    ours, seen = {p['pid'] for p in processes()}, lab_witness('Windows')
+    placed = [w for w in seen['windows'] if w['pid'] in ours and w['title'] == title and not w['minimized']]
+    if len(placed) != 1:
+        raise CannotLook('%d windows are called %r' % (len(placed), title))
+    top = our_windows()[title].get_component_iface().get_extents(Atspi.CoordType.WINDOW)
+    frame, side = placed[0]['frame'], (placed[0]['frame'][2] - top.width) // 2
+    x = frame[0] + side + box.x - top.x + box.width // 2
+    y = frame[1] + (frame[3] - top.height - side) + box.y - top.y + box.height // 2
+    under = lab_witness('Pick', 'ii', str(x), str(y))['window']
+    if not under or under['id'] != placed[0]['id']:
+        raise CannotLook('something covers %r' % name)
+    screen = seen['monitors'][0]['rect']
+    return dict(x=x, y=y, width=screen[2], height=screen[3])
+
+
 def tray(label=None):
     """put.gd's tray menu as its host asks for it; with LABEL, choose that entry the way the host does."""
     def bus(*arguments):
@@ -718,7 +758,7 @@ def close_window(title):
     return {}
 
 
-COMMANDS = dict(entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
+COMMANDS = dict(spot=spot, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,

@@ -164,6 +164,19 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
         lab.command(lab.scp_connection(self.run)[0] + [str(path), lab.scp_connection(self.run)[1] + 'map-check/' + name], timeout=300)
         return '$HOME/map-check/' + name
 
+    def click(self, title, name, **more):
+        """A real mouse click on a control of put.gd's window TITLE."""
+        place = self.ask('spot', title=title, name=name, **more)
+        self.click_at(place['x'], place['y'], place['width'], place['height'])
+
+    def click_at(self, *place):
+        for down in (None, True, False):
+            lab.pointer(self.run, *place, down=down)
+            time.sleep(.15)
+
+    def key(self, *names):
+        lab.key(self.run, list(names))
+
     def frame(self, name):
         """A picture of the whole desktop, kept as evidence."""
         from PIL import Image
@@ -322,6 +335,9 @@ def clean(g):
         g.ssh('rm -rf -- "$HOME/.local/share/gnome-shell/extensions/putgd@put.gd"')
     elif g.package_manager == 'dnf':
         g.ssh('! rpm -q putgd || sudo -n dnf remove -y putgd', 300)
+    if 'gnome' in g.desktop:    # from its next login the shell says where windows are, for real mouse clicks
+        from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
+        stage(g.run, here.parent / 'surface_driver/compositor/gnome-witness')
     g.ssh('for d in .config/putgd .local/share/putgd .local/state/putgd .cache/putgd; do [ ! -e "$HOME/$d" ] || mv "$HOME/$d" "$HOME/map-check/image-$(basename "$(dirname "$d")")"; done')
     # The image's package lists are old, and every check would fetch put.gd's dependencies again.
     if g.row['package'] in ('deb', 'rpm'):
