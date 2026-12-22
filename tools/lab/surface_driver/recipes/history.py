@@ -351,6 +351,7 @@ def clear_filters(ctx):
     # _row searched a distinctive part of the fixture name by real typing.
     searched = _state(ctx)['query']['search']
     ctx.expect(bool(searched) and searched in row['name'], 'fixture search is applied before filtering')
+    listed = _state(ctx)['total']
     _frame(ctx, 'before')
     ctx.click('historyFiltersExpanded', window='history')
     ctx.click('text:Upload state', window='historyAddFilterMenu')
@@ -370,7 +371,9 @@ def clear_filters(ctx):
     ctx.note('Clear filters clicked through owned native bounds: ' + json.dumps(clear['rect']))
     _frame(ctx, 'clear-click', None)
     ctx.break_here()
-    ctx.wait(lambda: not _state(ctx)['activeFilters'], 'advanced filters cleared')
+    _settled(ctx, 'History settles after Clear filters')
+    ctx.wait(lambda: not _state(ctx)['activeFilters'] and not _state(ctx)['query']['uploadStatus'], 'advanced filters cleared')
+    ctx.wait(lambda: _state(ctx)['total'] == listed, 'every item the search finds is listed again')
     ctx.expect(_state(ctx)['query']['search'] == searched, 'Clear filters preserves search')
     _frame(ctx, 'after')
 
