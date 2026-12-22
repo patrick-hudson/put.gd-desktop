@@ -2681,8 +2681,9 @@ public:
     QAccessible::State state() const override {
         auto state = QAccessibleWidget::state();
         state.expandable = true;
+        // Never "collapsed" too: Qt tells a screen reader about one change only, so Orca still had "collapsed" from
+        // before and said it when the button opened. It says so by itself when an expandable button isn't expanded.
         state.expanded = button()->isChecked();
-        state.collapsed = !button()->isChecked();
         return state;
     }
     QStringList actionNames() const override {

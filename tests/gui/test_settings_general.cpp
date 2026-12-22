@@ -469,7 +469,9 @@ private slots:
    QCOMPARE(spoken->role(),QAccessible::Button);QCOMPARE(spoken->text(QAccessible::Name),QString(title));
    for(const bool open:{true,false}){
     spoken->actionInterface()->doAction(QAccessibleActionInterface::pressAction());PUTGD_TRY_COMPARE(button->isChecked(),open);
-    const auto state=spoken->state();QVERIFY(state.expandable&&!state.checkable&&!state.checked);QCOMPARE(bool(state.expanded),open);QCOMPARE(bool(state.collapsed),!open);
+    const auto state=spoken->state();QVERIFY(state.expandable&&!state.checkable&&!state.checked);QCOMPARE(bool(state.expanded),open);
+    // Orca says "collapsed" on opening when both states are used.
+    QVERIFY(!state.collapsed);
    }
   }
   // A row with an explanation of its own keeps it when it opens.
