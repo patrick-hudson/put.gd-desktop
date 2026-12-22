@@ -468,10 +468,6 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
             document['preferences']['launchAtLogin'] = False
             # No lab resident may add to the public version count.
             document['preferences']['updates'] = {'check':False, 'versionCount':False}
-            if self.physical:
-                # With that setting off put.gd saves no window state and won't close Settings (#2844), so nothing
-                # after it could be checked. PUTGD_VERSION_COUNT=0 on every launch keeps this desktop out of the count.
-                del document['preferences']['updates']['versionCount']
             code = 'import os,json\nfrom pathlib import Path\np=Path(os.environ["XDG_CONFIG_HOME"])/"putgd"\np.mkdir(mode=0o700)\nwith (p/"config.json").open("x") as f: json.dump('+repr(document)+',f)\n'
             seeded = self.execute("python3 - <<'SD_SEED'\n"+code+'SD_SEED\n')
             if seeded['returncode']:
