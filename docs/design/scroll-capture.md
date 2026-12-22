@@ -408,18 +408,22 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   reaches its end, and lets it fade once the page stands
   ([#3047](https://github.com/putgd/put.gd-desktop/issues/3047)). When a capture ends, the
   session already takes a fresh frame of the screen (at the end auto-scroll found, or at
-  Done). `ScrollTracker::finish()` gets that frame and, in `clearVeil()`, puts it in place
-  of what the last placed frame gave, if it is the same drawing in the same place, only
-  clearer. The tracker compares the steps between neighbouring pixels: of those the fresh
-  frame draws and the placed frame shows differently, at least half must be in the placed
-  frame too, only fainter. Each block of 8 by 8 pixels must pass the same test, with room
-  for one new line across it, except in the first and last eight rows of the screen, where
-  the glow is solid and hides the page.
-  - The rows stay as they were if the page moved or changed since, if something is drawn
-    where the placed frame showed the page's bare background (a tooltip, a link's address,
-    a highlight), or if something went from them: outside the first and last eight rows, no
-    pixel may change by more than 128 in a colour channel.
-  - A scroll bar in the side margins keeps only its own columns out.
+  Done). `ScrollTracker::finish()` gets that frame, and `clearVeil()` puts it in place of
+  what the last placed frame gave, if nothing new is over those rows.
+  - Two things tell. The eight rows next to them must look as they do in the image, and
+    every hard edge the fresh frame shows in them must have been in the placed frame too, in
+    the same direction. A glow only makes edges fainter; something new (a tooltip, a link's
+    address, a highlight) brings its own, in those rows or above them. This is judged per
+    block of 8 by 8 pixels, with room for one new faint line across it.
+  - The first and last eight rows of the screen are not judged, because the glow is solid
+    there and hides the page. Something that lies only in those rows can get into the image.
+  - The rows show what the screen shows at the end: a last line that disappears leaves
+    blank space.
+  - Something new in a side margin is a scroll bar. Only its own columns are left alone.
+  - A glow that starts a moment after the last movement (GTK on X11) comes and goes over
+    rows that were clean, which looks like an animation, and rows with an animation are not
+    written. Those rows are written from the fresh frame as well, if they look the same
+    there.
   - Known limits are in [#3072](https://github.com/putgd/put.gd-desktop/issues/3072).
 - A column of the screen that never shows the page (a side pane of a window in several
   panes, the window's own edge, a page's empty margin) is drawn as a taller window would
