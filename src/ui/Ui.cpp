@@ -2713,11 +2713,20 @@ void makeExpander(QToolButton* button) {
     // screen reader is running.
     if (auto* kept = QAccessible::queryAccessibleInterface(button); kept && !dynamic_cast<AccessibleExpander*>(kept))
         QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(kept));
-    QObject::connect(button, &QToolButton::toggled, button, [button] {
+    QObject::connect(button, &QToolButton::toggled, button, [button](bool open) {
         QAccessible::State changed;
         changed.expanded = true;
         QAccessibleStateChangeEvent event(button, changed);
         QAccessible::updateAccessibility(&event);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        // Before 6.12 Qt doesn't pass that change on, and Orca would say nothing after a press. So say the word.
+        if (QLibraryInfo::version() < QVersionNumber(6, 12) && button->hasFocus()) {
+            QAccessibleAnnouncementEvent said(button, open ? putgd::strings::ui::ui::expanded() : putgd::strings::ui::ui::collapsed());
+            QAccessible::updateAccessibility(&said);
+        }
+#else
+        Q_UNUSED(open);
+#endif
     });
 }
 }
@@ -2734,9 +2743,9 @@ void disclosure(QToolButton* button) {
     };
     sync();
     QObject::connect(button, &QToolButton::toggled, button, sync);
-    // Before 6.12 Qt doesn't tell a screen reader that a button was expanded, but it does tell it about a new
-    // description. A button that has one of its own keeps it.
-    if (QLibraryInfo::version() < QVersionNumber(6, 12))
+    // Before 6.8 Qt can't announce it either, but it does pass on a new description. A button that has one of its
+    // own keeps it.
+    if (QLibraryInfo::version() < QVersionNumber(6, 8))
         QObject::connect(button, &QToolButton::toggled, button, [button](bool open) {
             const auto expanded = putgd::strings::ui::ui::expanded(), collapsed = putgd::strings::ui::ui::collapsed();
             if (const auto said = button->accessibleDescription(); said.isEmpty() || said == expanded || said == collapsed)
