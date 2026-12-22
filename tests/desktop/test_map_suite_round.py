@@ -127,16 +127,21 @@ class Machines(unittest.TestCase):
             (self.state / 'results' / ('2026-12-22-round-%s-x.json' % name)).write_text(
                 json.dumps(dict(schemaVersion=2, campaign='x', checks=[dict(good, **change)])))
 
-    def publish(self, really, code=0):
+    def publish(self, really, code=0, scan=0):
         """What evidence.py is asked to do with files that went through the real checks, and the answer."""
+        gitleaks = self.state / 'gitleaks'
+        gitleaks.write_text('#!/bin/sh\nexit %d\n' % scan)
+        gitleaks.chmod(0o755)
         real, asked = subprocess.run, []
         def run(command, *args, **kwargs):
-            if 'publish' not in command:
+            if str(command[0]) == str(gitleaks):
                 return real(command, *args, **kwargs)
+            self.assertIn('publish', command)   # nothing else may start, least of all a real redraw of the map
             asked.append((sorted(p.name for p in Path(command[3]).glob('2*.json')), '--dry-run' in command))
             return types.SimpleNamespace(returncode=code)
         with mock.patch('tools.lab.surface_map.evidence_results.subprocess.run', run), mock.patch.object(rounds, 'DEPLOY', ROOT / 'none'), \
-                mock.patch('sys.stdout'), mock.patch('tools.lab.surface_map.evidence_results.publish.__defaults__', (False, False)):
+                mock.patch.object(rounds, 'scanner', return_value=gitleaks), mock.patch.dict(os.environ), \
+                mock.patch('sys.stdout'):
             return (*rounds.publish(self.state, really), asked)
 
     def test_a_batch_is_published_once_and_kept_when_the_network_fails(self):
@@ -157,6 +162,20 @@ class Machines(unittest.TestCase):
         self.assertEqual(self.publish(True)[0], rounds.REFUSED)
         (self.state / 'publishing-off').unlink()
         self.assertEqual(self.publish(True)[0], 0)
+
+    def test_a_possible_secret_stops_it_and_a_scan_that_fails_only_waits(self):
+        self.results(**{'0100': {}})
+        self.assertEqual(self.publish(True, scan=1)[::2], (1, []))
+        self.assertFalse((self.state / 'publishing-off').exists())
+        self.assertEqual(self.publish(True, scan=rounds.FOUND)[::2], (rounds.REFUSED, []))
+        self.assertTrue((self.state / 'publishing-off').exists())
+
+    def test_a_result_with_an_unknown_name_is_left_out_and_counted(self):
+        self.results(**{'0100': {}, '0200': dict(key='no-such-check')})
+        code, text, asked = self.publish(True)
+        self.assertEqual((code, asked), (0, [(['2026-12-22-round-0100-x.json'], False)]))
+        self.assertIn("1 results are left out, because the map has no such name: unknown check 'no-such-check'", text)
+        self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
 
 
 class Stopping(unittest.TestCase):

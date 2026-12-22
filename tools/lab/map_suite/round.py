@@ -52,6 +52,9 @@ MACHINES = {'m74': 'mint-cinnamon-x11', 'd69': 'debian-kde-wayland', 'k72': 'kub
             'f44': 'fedora-gnome-wayland', 'aurora-amd': 'aurora-kde-wayland', 'nixos66': 'nixos-hyprland-wayland'}
 THERE = 'work/map-suite/schedule'                # on a builder, from its home folder: everything a round makes
 REPOSITORY = 'https://github.com/putgd/put.gd-desktop'
+CLONE = ('mkdir -p {0} && exec 9>>{0}/round.lock && flock -n 9 && {{ [ -d {1}/.git ] || git init -q {1}; }} && cd {1} && '
+         '{{ [ "$(git rev-parse -q --verify HEAD)" = {2} ] || {{ git fetch -q --depth 1 --no-tags {3} {2} && '
+         'git checkout -q --detach {2}; }}; }}')     # our own clone there, at one commit, unless a round uses it
 TIER1_HOST, TIER1_OWNER = 'd69', 'nightly-desktops'
 FREEZE, TIER1_STARTS = dt.time(11, 45), dt.time(12, 30)
 STOPPING = 420      # seconds before 11:45Z at which a round stops, so that the desktops are free by then
@@ -481,9 +484,7 @@ class Round:
 
     def prepare(self, host, round_, catalog):
         repo, driver = THERE + '/repo', shlex.quote(round_['driver'])
-        self.ask(host, 'mkdir -p {0} && exec 9>>{0}/round.lock && flock -n 9 && {{ [ -d {1}/.git ] || git init -q {1}; }} && cd {1} && '
-                 '{{ [ "$(git rev-parse -q --verify HEAD)" = {2} ] || {{ git fetch -q --depth 1 --no-tags {3} {2} && '
-                 'git checkout -q --detach {2}; }}; }}'.format(THERE, repo, driver, REPOSITORY), stdin=subprocess.DEVNULL)
+        self.ask(host, CLONE.format(THERE, repo, driver, REPOSITORY), stdin=subprocess.DEVNULL)
         target = 'builds/%s/catalog' % round_['tag']
         if self.ask(host, 'test -f %s/%s/manifest.json && echo yes || true' % (THERE, target), stdin=subprocess.DEVNULL).strip() != b'yes':
             self.send(host, [catalog], target)
@@ -621,6 +622,7 @@ def summary(round_):
 
 DEPLOY = Path.home() / '.config/putgd-map-suite'     # on the machine that publishes, d69: a key for put.gd-evidence alone
 REFUSED = 3                                          # exit code: something in a batch must not be published
+FOUND = 77                                           # gitleaks's exit code for a finding; its own errors are 1
 
 
 def deploy_environment(state):
@@ -629,12 +631,48 @@ def deploy_environment(state):
     if not key.is_file():
         return {}
     options = ('BatchMode=yes', 'IdentitiesOnly=yes', 'StrictHostKeyChecking=yes', 'UpdateHostKeys=no', 'ForwardAgent=no',
-               'AddKeysToAgent=no', 'UserKnownHostsFile=%s' % pins, 'GlobalKnownHostsFile=/dev/null')
-    identity = state / 'gitconfig'
-    identity.write_text('[user]\n\tname = put.gd map rounds\n\temail = map-rounds@put.gd\n', encoding='utf-8')
+               'AddKeysToAgent=no', 'ConnectTimeout=15', 'UserKnownHostsFile=%s' % pins, 'GlobalKnownHostsFile=/dev/null')
     return dict(PUTGD_EVIDENCE_REMOTE='git@github.com:putgd/put.gd-evidence.git', PUTGD_EVIDENCE_DIR=str(state / 'evidence'),
-                GIT_CONFIG_GLOBAL=str(identity),
                 GIT_SSH_COMMAND=shlex.join(['ssh', '-F', '/dev/null', '-i', str(key), *(w for o in options for w in ('-o', o))]))
+
+
+def own_clone():
+    """Our clone on this machine, with a name for commits in its own settings: d69 has none, and gets none."""
+    clone = Path.home() / THERE / 'repo'
+    if not (clone / '.git').is_dir():
+        head = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+        subprocess.run(['sh', '-c', CLONE.format(THERE, clone, head, REPOSITORY)], cwd=Path.home(), check=True, capture_output=True, timeout=600)
+    for key, value in (('user.name', 'put.gd map suite'), ('user.email', 'noreply@put.gd')):
+        subprocess.run(['git', 'config', '--local', key, value], cwd=clone, check=True)
+    return clone
+
+
+def scanner(state):
+    """gitleaks as CI uses it, in our own folder: the git hooks' code fetches it and checks its pinned SHA-256."""
+    os.environ['XDG_CACHE_HOME'] = str(state / 'cache')
+    sys.path.insert(0, str(ROOT / 'tools/git-hooks'))
+    import hooklib
+    try:
+        return hooklib.fetch(stream=sys.stderr)
+    except (SystemExit, Exception) as error:
+        raise OSError('gitleaks could not be fetched: %s' % error) from None
+
+
+def usable(files, folder):
+    """Copy the files to FOLDER without the results that name what this map doesn't have; returns those names, one per result."""
+    from tools.lab.surface_map import automated, evidence_results
+    model, rules, names = automated.read('model.json'), automated.read('release/checks.json')['checks'], []
+    for path in files:
+        try:
+            rows = evidence_results.parse(path.read_bytes())
+        except automated.ResultError as error:
+            raise automated.ResultError('%s: %s' % (path.name, error)) from None
+        wrong = [automated.unknown(row, model, rules) for row in rows]
+        names += [', '.join(found) for found in wrong if found]
+        if kept := [row for row, found in zip(rows, wrong) if not found]:
+            document = dict(json.loads(path.read_text(encoding='utf-8')), checks=kept)
+            nightly.save(Path(folder) / path.name, document) if any(wrong) else shutil.copyfile(path, Path(folder) / path.name)
+    return names
 
 
 def publish(state, really):
@@ -653,20 +691,41 @@ def publish(state, really):
             files[path] = digest
     if not files:
         return 0, 'Nothing new to publish.'
-    deploy = deploy_environment(state)
-    os.environ.update(deploy)
     try:
-        code = evidence_results.publish(list(files), dry_run=not really, redraw=not deploy)   # the key can't start one
+        with tempfile.TemporaryDirectory(dir=state) as folder:
+            names = usable(files, folder)
+            text = '%d results are left out, because the map has no such name: %s\n' % (
+                len(names), '; '.join(sorted(set(names)))) if names else ''
+            batch = sorted(Path(folder).iterdir())
+            if not batch:
+                return 0, text + 'Nothing is left to publish.'
+            gitleaks = scanner(state)
+            for path in batch:
+                code = subprocess.run([str(gitleaks), 'dir', str(path), '--config', str(ROOT / '.gitleaks.toml'), '--redact', '--no-banner',
+                                       '--exit-code', str(FOUND)], stdin=subprocess.DEVNULL, capture_output=True, timeout=120).returncode
+                if code == FOUND:
+                    raise automated.ResultError('%s: gitleaks found what looks like a secret' % path.name)
+                if code:
+                    raise OSError('gitleaks could not read %s (exit %d)' % (path.name, code))
+            os.environ['GITLEAKS_BIN'] = str(gitleaks)   # evidence.py scans once more, by the rules of its repository
+            if deploy := deploy_environment(state):
+                for name in ('GH_TOKEN', 'GITHUB_TOKEN'):
+                    os.environ.pop(name, None)
+                os.environ.update(deploy)
+                os.chdir(own_clone())
+            code = evidence_results.publish(batch, dry_run=not really, redraw=False)   # the map is drawn again once a day
     except automated.ResultError as error:
         off.write_text('%s\n' % error, encoding='utf-8')
         return REFUSED, ('NOTHING WAS PUBLISHED, AND PUBLISHING IS NOW SWITCHED OFF: %s\n'
                          'Look at that file, then run `round.py publishing-on`.' % error)
+    except (OSError, subprocess.SubprocessError) as error:
+        return 1, 'Not published, and kept for the next time: %s' % error
     if code:
-        return code, 'Not published: put.gd-evidence could not be reached or refused it. The batch is kept for the next time.'
+        return code, text + 'Not published: put.gd-evidence could not be reached or refused it. The batch is kept for the next time.'
     if not really:
-        return 0, 'Dry run: %d files would be published with --really.' % len(files)
+        return 0, text + 'Dry run: %d files would be published with --really.' % len(batch)
     nightly.save(kept, {**done, **{path.name: digest for path, digest in files.items()}})
-    return 0, 'Published %d files.' % len(files)
+    return 0, text + 'Published %d files.' % len(batch)
 
 
 def main(argv=None):
