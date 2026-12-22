@@ -445,6 +445,8 @@ def clean(g):
         g.ssh('sudo -n apt-get update && sudo -n apt-get install -y --download-only "$HOME/map-check/%s"' % package.name
               if g.package_manager == 'apt' else
               'sudo -n dnf --color=never --setopt=minrate=400k --setopt=timeout=8 install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
+    if g.package_manager == 'apt' and g.desktop.endswith('wayland'):     # to read the clipboard as another program does
+        g.ssh('command -v wl-paste >/dev/null || sudo -n apt-get install -y wl-clipboard', 300)
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
     if g.package_manager == 'dnf':      # GNOME Software asks about other repositories once, and closes itself after the answer
