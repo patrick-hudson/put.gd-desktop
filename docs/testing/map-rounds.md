@@ -42,6 +42,25 @@ logs of each check stay on the machine, under `~/work/map-suite/schedule/runs/`,
 - After two rounds in a row without one real result, a machine is switched off, and the summary says so
   once. `round.py on MACHINE` uses it again. A round in which somebody else had the desktop doesn't count.
 
+## Checks in a virtual machine
+
+No lab machine has Ubuntu's GNOME or Budgie as its desktop. `--guest` runs the same checks in a virtual
+machine of that desktop, on any builder with its image. A round doesn't do this; start it by hand on the
+builder:
+
+```sh
+python3 tools/lab/map_suite/suite.py run TAG --desktop ubuntu-gnome-wayland --guest --recipes 'text.*'
+```
+
+- The builder lists its images in `~/work/map-suite/guests.json`: `desktop`, `profile`, `golden` (the image)
+  and `knownHosts` (its public host key). Each run makes its own login key and removes it at the end.
+- The desktop's own package is installed: deb on Ubuntu, rpm on Fedora.
+- One virtual machine serves all checks of a run and takes about five minutes to prepare. It needs 4 GB of
+  memory and 2 CPUs, and one runs per builder.
+- After a check that didn't pass, the virtual machine goes back to its state after setup. If it dies, only
+  the check it was running is lost.
+- The run prints the VNC display of its screen. `suite.py`'s `--resume` carries on a run that stopped.
+
 ## Pause and stop
 
 ```sh
