@@ -76,3 +76,8 @@ endforeach()
 if(TEST export_av_sync_contract)
   set_tests_properties(export_av_sync_contract PROPERTIES RESOURCE_GROUPS "cpu:2")
 endif()
+# Alone it keeps 3.1 of four cores busy (2026-12-22), and the helper gets 16 s to read its 4K page. Beside other tests
+# the helper stopped early (#1718), so nothing runs next to it, also without a resource spec or when CTest puts it first.
+if(TEST ocr_confinement_integration)
+  set_tests_properties(ocr_confinement_integration PROPERTIES RUN_SERIAL TRUE)
+endif()
