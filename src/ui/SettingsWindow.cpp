@@ -2272,7 +2272,7 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // notes stay meta type; errors take body type (the style's meta role).
  // #1675: a configuration file the resident refused has its own line, which form feedback never
  // writes or clears; only a successful reload or save does (configurationChanged).
- for(auto** line:{&fileError_,&destinationFileError_}){*line=new MetadataLabel;(*line)->setTextInteractionFlags(Qt::TextSelectableByMouse);(*line)->setObjectName(line==&fileError_?"configFileError":"destinationConfigFileError");(*line)->setAccessibleName(putgd::strings::settings::settings_window::configuration_file_status());(*line)->setWordWrap(true);(*line)->setTextFormat(Qt::PlainText);Ui::role(*line,"error");(*line)->hide();}
+ for(auto** line:{&fileError_,&destinationFileError_}){*line=new MetadataLabel;(*line)->setTextInteractionFlags(Qt::TextSelectableByMouse);(*line)->setObjectName(line==&fileError_?"configFileError":"destinationConfigFileError");(*line)->setWordWrap(true);(*line)->setTextFormat(Qt::PlainText);Ui::role(*line,"error");(*line)->hide();}
  showFileError();
  {
   settingsReceipt_=Ui::floatingFeedback(this);
@@ -2492,7 +2492,7 @@ void SettingsWindow::showFileError(){
  }else if(!copy.isEmpty())text=putgd::strings::settings::settings_window::config_copy_kept(copy);
  for(auto* line:{fileError_,destinationFileError_})if(line){
   static_cast<MetadataLabel*>(line)->setExact(text);Ui::role(line,refused?"error":"secondary");
-  line->setAccessibleName(refused||text.isEmpty()?putgd::strings::settings::settings_window::configuration_file_status():text);line->setToolTip(refused?code:QString());line->setVisible(!text.isEmpty());
+  line->setToolTip(refused?code:QString());line->setVisible(!text.isEmpty());
  }
 }
 bool SettingsWindow::formOwnsFeedback(QWidget* control)const{

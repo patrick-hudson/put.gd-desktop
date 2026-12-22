@@ -1505,10 +1505,6 @@ context = "Text shown to users in Imgur in Destinations."
 text = "Imgur may remove anonymous images. Sign in to keep them."
 context = "Text shown to users in Imgur in Destinations."
 
-[settings.imgur_panel.imgur_sign_in]
-text = "Imgur sign-in"
-context = "Accessible name for a control in Imgur in Destinations."
-
 [settings.imgur_panel.signed_in]
 text = "Signed in"
 context = "Short label in Imgur in Destinations."
@@ -2234,10 +2230,6 @@ context = "Text shown to users in Settings."
 [settings.settings_window.configuration_file]
 text = "Configuration file"
 context = "Short label in Advanced settings."
-
-[settings.settings_window.configuration_file_status]
-text = "Configuration file status"
-context = "Accessible name for a control in Destinations."
 
 [settings.settings_window.connect_account]
 text = "Connect account…"
