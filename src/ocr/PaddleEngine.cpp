@@ -24,6 +24,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <numeric>
 #include <sched.h>
 #include <string>
 #include <sys/stat.h>
@@ -875,14 +876,6 @@ double boxOverlapSmaller(const QRect& a, const QRect& b) {
  return smaller > 0.0 ? double(inter.width()) * inter.height() / smaller : 0.0;
 }
 
-double boxIoU(const QRect& a, const QRect& b) {
- const QRect inter = a.intersected(b);
- if (inter.isEmpty()) return 0.0;
- const double ia = double(inter.width()) * inter.height();
- const double ua = double(a.width()) * a.height() + double(b.width()) * b.height() - ia;
- return ua > 0.0 ? ia / ua : 0.0;
-}
-
 bool budgetExpired(int budgetMs, std::chrono::steady_clock::time_point startedAt) {
  if (budgetMs <= 0) return false;
  const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startedAt).count();
@@ -1143,33 +1136,14 @@ bool loadDictionary(const QString& dictPath, QStringList& vocab, QString& error,
  return true;
 }
 
-QSize dbNetResizeSize(int width, int height, int limitSideLen) {
+QSize dbNetInputSize(int width, int height) {
  if (width <= 0 || height <= 0) return {};
- const int limit = std::max(32, limitSideLen);
- double ratio = 1.0;
- const int maxSide = std::max(width, height);
- if (maxSide > limit) {
-  ratio = double(limit) / double(maxSide);
- }
- int rw = std::max(32, int(std::round(double(width) * ratio / 32.0)) * 32);
- int rh = std::max(32, int(std::round(double(height) * ratio / 32.0)) * 32);
- return {rw, rh};
+ return {std::max(32, int(std::round(double(width) / 32.0)) * 32), std::max(32, int(std::round(double(height) / 32.0)) * 32)};
 }
 
 QList<PaddleTile> planTiles(int width, int height, const PaddleOptions& options) {
  QList<PaddleTile> tiles;
  if (width <= 0 || height <= 0) return tiles;
-
- const qint64 pixels = qint64(width) * height;
- const int maxSide = std::max(width, height);
- const int minSide = std::max(1, std::min(width, height));
- const bool extremeAspect = maxSide > 2048 && maxSide >= 3 * minSide;
- const bool needsTiling = pixels > options.tileTriggerPixels || maxSide > options.tileTriggerEdge || extremeAspect;
-
- if (!needsTiling) {
-  tiles.append({QRect(0, 0, width, height), false, false, false, false});
-  return tiles;
- }
 
  const int tileMax = std::max(256, options.tileMaxSide);
  const int overlap = std::clamp(options.tileOverlap, 16, tileMax / 4);
@@ -1182,7 +1156,7 @@ QList<PaddleTile> planTiles(int width, int height, const PaddleOptions& options)
   }
   const int stride = std::max(1, tileMax - overlap);
   const int count = int(std::ceil(double(total - overlap) / double(stride)));
-  // Give every tile the exact same span length so dbNetResizeSize produces one
+  // Give every tile the exact same span length so dbNetInputSize produces one
   // uniform input shape across all tiles (ORT MemPattern reuses one activation
   // buffer instead of allocating multiple per-shape buffers).
   const int uniformLen = std::min(tileMax, int(std::ceil(double(total + (count - 1) * overlap) / double(count))));
@@ -1346,20 +1320,22 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
                                              bool* truncated) {
  if (boxes.size() <= 1) return boxes;
 
- // Step 1: Reconcile complementary clipped seam fragments crossing tile
- // boundaries into a single united crop before duplicate suppression and
- // ultra-wide recognition chunking. Only seam-touching boxes are indexed
- // into spatial buckets (Y buckets for horizontal seams, X buckets for
- // vertical seams), avoiding all-pairs scans on dense pages.
+ // Step 1: Join the pieces of a line that crosses a tile boundary into a
+ // single united crop before duplicate suppression and ultra-wide recognition
+ // chunking. Y buckets find the boxes of a row and X buckets the ones cut at a
+ // tile's top, avoiding all-pairs scans on dense pages.
+ // One piece cut at the seam is enough when the two overlap: the other tile can
+ // start its box at the next letter, clear of its own edge (#2851).
  const auto stitchHorizontal = [](const PaddleBox& a, const PaddleBox& b) -> bool {
-  if (!(a.internalEdges & PaddleEdgeRight) || !(b.internalEdges & PaddleEdgeLeft)) return false;
+  const bool cutA = a.internalEdges & PaddleEdgeRight, cutB = b.internalEdges & PaddleEdgeLeft;
+  if (!cutA && !cutB) return false;
   if (a.rect.left() >= b.rect.left() || a.rect.right() >= b.rect.right()) return false;
   const int overlapY = std::min(a.rect.bottom(), b.rect.bottom()) - std::max(a.rect.top(), b.rect.top()) + 1;
   const int minH = std::max(1, std::min(a.rect.height(), b.rect.height()));
   const int maxH = std::max(a.rect.height(), b.rect.height());
   if (overlapY * 2 < minH || maxH > 2 * minH) return false;
   const int horizGap = b.rect.left() - (a.rect.right() + 1);
-  return horizGap <= std::max(8, minH / 2);
+  return horizGap < 0 || (cutA && cutB && horizGap <= std::max(8, minH / 2));
  };
  const auto stitchVertical = [](const PaddleBox& a, const PaddleBox& b) -> bool {
   if (!(a.internalEdges & PaddleEdgeBottom) || !(b.internalEdges & PaddleEdgeTop)) return false;
@@ -1397,25 +1373,22 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
    if (consumed[size_t(i)]) continue;
    maxRight = std::max(maxRight, boxes[i].rect.right());
    maxBottom = std::max(maxBottom, boxes[i].rect.bottom());
-   if (boxes[i].internalEdges & (PaddleEdgeRight | PaddleEdgeBottom)) {
-    seamSources.push_back(i);
-   }
+   if (boxes[i].touchesInternalEdge) seamSources.push_back(i);
   }
   if (seamSources.empty()) break;
 
   const int yBucketCount = std::max(1, maxBottom / kBucketSize + 2);
   const int xBucketCount = std::max(1, maxRight / kBucketSize + 2);
-  std::vector<std::vector<int>> leftYBuckets(static_cast<size_t>(yBucketCount));
+  std::vector<std::vector<int>> rowBuckets(static_cast<size_t>(yBucketCount));
   std::vector<std::vector<int>> topXBuckets(static_cast<size_t>(xBucketCount));
   for (int i = 0; i < boxes.size(); ++i) {
    if (consumed[size_t(i)]) continue;
-   const uint8_t e = boxes[i].internalEdges;
-   if (e & PaddleEdgeLeft) {
+   {
     const int b0 = std::clamp(boxes[i].rect.top() / kBucketSize, 0, yBucketCount - 1);
     const int b1 = std::clamp(boxes[i].rect.bottom() / kBucketSize, 0, yBucketCount - 1);
-    for (int b = b0; b <= b1; ++b) leftYBuckets[size_t(b)].push_back(i);
+    for (int b = b0; b <= b1; ++b) rowBuckets[size_t(b)].push_back(i);
    }
-   if (e & PaddleEdgeTop) {
+   if (boxes[i].internalEdges & PaddleEdgeTop) {
     const int b0 = std::clamp(boxes[i].rect.left() / kBucketSize, 0, xBucketCount - 1);
     const int b1 = std::clamp(boxes[i].rect.right() / kBucketSize, 0, xBucketCount - 1);
     for (int b = b0; b <= b1; ++b) topXBuckets[size_t(b)].push_back(i);
@@ -1432,24 +1405,26 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
    const int i = seamSources[si];
    if (consumed[size_t(i)]) continue;
    auto& a = boxes[i];
-   if (!(a.internalEdges & (PaddleEdgeRight | PaddleEdgeBottom))) continue;
    int bestJ = -1;
    int bestOverlap = -1;
    bool bestIsHoriz = true;
+   bool bestIsRight = true;
    ++visitTick;
-   if (a.internalEdges & PaddleEdgeRight) {
+   if (a.internalEdges & (PaddleEdgeLeft | PaddleEdgeRight)) {
     const int b0 = std::clamp(a.rect.top() / kBucketSize, 0, yBucketCount - 1);
     const int b1 = std::clamp(a.rect.bottom() / kBucketSize, 0, yBucketCount - 1);
     for (int b = b0; b <= b1; ++b) {
-     for (const int j : leftYBuckets[size_t(b)]) {
+     for (const int j : rowBuckets[size_t(b)]) {
       if (j == i || consumed[size_t(j)] || visitStamp[size_t(j)] == visitTick) continue;
       visitStamp[size_t(j)] = visitTick;
-      if (stitchHorizontal(a, boxes[j])) {
+      const bool right = stitchHorizontal(a, boxes[j]);
+      if (right || stitchHorizontal(boxes[j], a)) {
        const int ov = std::min(a.rect.bottom(), boxes[j].rect.bottom()) - std::max(a.rect.top(), boxes[j].rect.top()) + 1;
        if (ov > bestOverlap) {
         bestOverlap = ov;
         bestJ = j;
         bestIsHoriz = true;
+        bestIsRight = right;
        }
       }
      }
@@ -1479,7 +1454,8 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
     a.rect = a.rect.united(b.rect);
     a.score = std::max(a.score, b.score);
     if (bestIsHoriz) {
-     a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeRight) | (b.internalEdges & ~PaddleEdgeLeft));
+     const uint8_t left = bestIsRight ? a.internalEdges : b.internalEdges, right = bestIsRight ? b.internalEdges : a.internalEdges;
+     a.internalEdges = uint8_t((left & ~PaddleEdgeRight) | (right & ~PaddleEdgeLeft));
     } else {
      a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeBottom) | (b.internalEdges & ~PaddleEdgeTop));
     }
@@ -1498,11 +1474,10 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
  }
  boxes = std::move(stitched);
 
- // Step 2: Suppress duplicate and contained clipped detections using vertical
- // spatial buckets so deduplication stays bounded on dense pages.
- // Prefer unclipped (non-internal-edge) boxes, then larger area, then higher score.
+ // Step 2: Drop a box that lies mostly inside a larger one, using vertical
+ // spatial buckets so deduplication stays bounded on dense pages. Never the
+ // larger of the two, cut at a seam or not: its text would go unread (#2851).
  std::stable_sort(boxes.begin(), boxes.end(), [](const PaddleBox& a, const PaddleBox& b) {
-  if (a.touchesInternalEdge != b.touchesInternalEdge) return !a.touchesInternalEdge;
   const qint64 areaA = qint64(a.rect.width()) * a.rect.height();
   const qint64 areaB = qint64(b.rect.width()) * b.rect.height();
   if (areaA != areaB) return areaA > areaB;
@@ -1534,15 +1509,7 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
     seenStamp[size_t(idx)] = stamp;
     const auto& k = kept[idx];
     if (!cand.rect.intersects(k.rect)) continue;
-    const double iou = boxIoU(cand.rect, k.rect);
-    const double overlapSmall = boxOverlapSmaller(cand.rect, k.rect);
-    if (iou >= 0.40 || overlapSmall >= 0.65) {
-     duplicate = true;
-     break;
-    }
-    // If candidate was clipped at an internal tile boundary and an unclipped
-    // box covers at least half of it, suppress the clipped fragment.
-    if (cand.touchesInternalEdge && !k.touchesInternalEdge && overlapSmall >= 0.45) {
+    if (boxOverlapSmaller(cand.rect, k.rect) >= 0.65) {
      duplicate = true;
      break;
     }
@@ -1559,6 +1526,35 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
 
 QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes) {
  return deduplicateTileBoxesBounded(std::move(boxes), 0, {}, nullptr);
+}
+
+void widenBoxes(QList<PaddleBox>& boxes, int imageWidth, double share) {
+ // By top edge, so each box meets only those that start above its bottom.
+ std::vector<int> order(static_cast<size_t>(boxes.size()));
+ std::iota(order.begin(), order.end(), 0);
+ std::sort(order.begin(), order.end(), [&](int a, int b) { return boxes[a].rect.top() < boxes[b].rect.top(); });
+ std::vector<QRect> wide;
+ wide.reserve(order.size());
+ for (const auto& box : std::as_const(boxes)) {
+  const int by = int(std::lround(share * box.rect.height()));
+  wide.push_back(QRect(QPoint(std::max(0, box.rect.left() - by), box.rect.top()),
+                       QPoint(std::min(imageWidth - 1, box.rect.right() + by), box.rect.bottom())));
+ }
+ for (size_t i = 0; i < order.size(); ++i) {
+  for (size_t j = i + 1; j < order.size() && boxes[order[j]].rect.top() <= boxes[order[i]].rect.bottom(); ++j) {
+   const bool ordered = boxes[order[i]].rect.center().x() <= boxes[order[j]].rect.center().x();
+   const size_t l = size_t(ordered ? order[i] : order[j]), r = size_t(ordered ? order[j] : order[i]);
+   const QRect& left = boxes[int(l)].rect;
+   const QRect& right = boxes[int(r)].rect;
+   const int overlap = std::min(left.bottom(), right.bottom()) - std::max(left.top(), right.top()) + 1;
+   if (overlap * 4 < std::min(left.height(), right.height())) continue;
+   // Boxes that already touch keep their own edges.
+   const int middle = (left.right() + right.left()) / 2;
+   wide[l].setRight(std::min(wide[l].right(), std::max(left.right(), middle)));
+   wide[r].setLeft(std::max(wide[r].left(), std::min(right.left(), middle + 1)));
+  }
+ }
+ for (int i = 0; i < boxes.size(); ++i) boxes[i].rect = wide[size_t(i)];
 }
 
 void sortReadingOrder(QList<PaddleBox>& boxes) {
@@ -2405,7 +2401,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
     break;
    }
    const auto& tile = tiles[ti];
-   const QSize resized = paddle::dbNetResizeSize(tile.rect.width(), tile.rect.height(), options_.detLimitSideLen);
+   const QSize resized = paddle::dbNetInputSize(tile.rect.width(), tile.rect.height());
    if (resized.isEmpty()) continue;
    maxDetScale = std::max(maxDetScale, double(resized.width()) / double(tile.rect.width()));
 
@@ -2529,6 +2525,9 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
                               : std::move(rawBoxes);
  capBoxesByScore(boxes, maxBoxes);
  paddle::sortReadingOrder(boxes);
+ // Lines are put together from the boxes as detected: widened ones would close the gap between two columns.
+ const QList<PaddleBox> detected = boxes;
+ paddle::widenBoxes(boxes, image.width, options_.detWiden);
 
  // 5. Phase 2: Join preloaded recSession (or create synchronously).
  // Actively signal cancelRecPreload if the recognition budget expires BEFORE
@@ -2680,6 +2679,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  };
  struct BoxSlot {
   QRect cropRect;
+  QRect lineRect;
   size_t firstTask = 0;
   size_t taskCount = 0;
  };
@@ -2695,6 +2695,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
 
   BoxSlot slot;
   slot.cropRect = cropRect;
+  slot.lineRect = detected[bi].rect.intersected(cropRect);
   slot.firstTask = tasks.size();
 
   const int targetW = std::max(1, int(std::ceil(double(cropRect.width()) * double(recH) / double(cropRect.height()))));
@@ -3011,13 +3012,13 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   }
   if (!anyChunkDone) continue;
 
-  const QRect& cropRect = slot.cropRect;
+  const QRect& lineRect = slot.lineRect;
   bool sameVisualLine = false;
   if (currentLineIdx >= 0) {
-   const int overlapY = std::min(currentLineRect.bottom(), cropRect.bottom()) - std::max(currentLineRect.top(), cropRect.top()) + 1;
-   const int minH = std::max(1, std::min(currentLineRect.height(), cropRect.height()));
-   const int horizGap = cropRect.left() - (currentLineRect.right() + 1);
-   const int maxSameLineGap = 3 * std::max(currentLineRect.height(), cropRect.height());
+   const int overlapY = std::min(currentLineRect.bottom(), lineRect.bottom()) - std::max(currentLineRect.top(), lineRect.top()) + 1;
+   const int minH = std::max(1, std::min(currentLineRect.height(), lineRect.height()));
+   const int horizGap = lineRect.left() - (currentLineRect.right() + 1);
+   const int maxSameLineGap = 3 * std::max(currentLineRect.height(), lineRect.height());
    if (overlapY * 2 >= minH && horizGap >= -minH / 2 && horizGap <= maxSameLineGap) {
     sameVisualLine = true;
    }
@@ -3027,22 +3028,22 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   // Retain every non-empty recognized word (minConfidence = 0.0f) so unfiltered
   // Quick redact candidates receive low-confidence words; copied text filters
   // them separately via out.minCopyConfidence.
-  QList<Word> lineWords = paddle::sliceSpanWords(lineSpans, cropRect, imageSize, tentativeLineIdx, 0.0f);
+  QList<Word> lineWords = paddle::sliceSpanWords(lineSpans, slot.cropRect, imageSize, tentativeLineIdx, 0.0f);
   if (lineWords.isEmpty()) continue;
 
   if (!sameVisualLine) {
    if (currentLineIdx >= 0) {
-    const int vertGap = cropRect.top() - (currentLineRect.bottom() + 1);
-    const int refH = std::max(1, std::max(currentLineRect.height(), cropRect.height()));
+    const int vertGap = lineRect.top() - (currentLineRect.bottom() + 1);
+    const int refH = std::max(1, std::max(currentLineRect.height(), lineRect.height()));
     if (vertGap > (refH * 6) / 5) {
      ++currentBlock;
     }
    }
    currentLineIdx = int(out.recognition.lines.size());
-   currentLineRect = cropRect;
-   out.recognition.lines.append(Line{cropRect, currentBlock, 0, false});
+   currentLineRect = lineRect;
+   out.recognition.lines.append(Line{lineRect, currentBlock, 0, false});
   } else {
-   currentLineRect = currentLineRect.united(cropRect);
+   currentLineRect = currentLineRect.united(lineRect);
    out.recognition.lines[currentLineIdx].rect = currentLineRect;
   }
 

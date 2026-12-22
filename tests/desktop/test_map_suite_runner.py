@@ -162,6 +162,17 @@ class Published(unittest.TestCase):
         self.assertIn('interactions', first)
         self.assertNotIn('interactions', second)
 
+    def test_a_checks_own_name_may_hold_a_word_that_its_reason_may_not(self):
+        named = dict(recipe='destinations.add_credentials', interactions=['destinations.add-credentials'])
+        self.assertEqual(len(self.write(named)), 1)
+        refused = []
+        self.assertEqual(len(self.write(named, dict(recipe='a.two', reason='it shows the credential'), refused=refused)), 1)
+        self.assertEqual(refused, ['a.two'])
+        for more in (dict(reason='it shows the credential'), dict(recipe='destinations.lost_credentials'),
+                     dict(interactions='credential'), dict(interactions={'x': 'credential'})):
+            with self.assertRaisesRegex(ValueError, 'private text: credential'):
+                self.write(dict(named, **more))
+
     def test_a_red_run_keeps_only_what_failed(self):
         rows = self.write({}, {'recipe': 'a.two', 'result': FAILED}, {'recipe': 'a.three', 'result': COULDNT_RUN}, red=True)
         self.assertEqual([(r['recipe'], r['red']) for r in rows], [('a.two', True)])
@@ -458,6 +469,31 @@ class Driver(unittest.TestCase):
         finally:
             signal.pthread_sigmask(signal.SIG_SETMASK, previous)
         self.assertEqual(int(shown.split()[1], 16), 0)
+
+    def test_a_second_stop_signal_does_not_interrupt_the_clean_up(self):
+        script = '''
+import contextlib, pathlib, sys, time
+sys.path.insert(0, %r)
+from tools.lab.map_suite import suite
+def execute(*_):
+    try:
+        print('running', flush=True); time.sleep(20)
+    finally:
+        print('cleaning up', flush=True); time.sleep(1); print('lock given back', flush=True)
+suite.execute, suite.guard.machine = execute, lambda: None
+suite.BASE = pathlib.Path(sys.argv[1])
+suite.Run = lambda folder: suite.argparse.Namespace(folder=folder)
+raise SystemExit(suite.main(['run', '--resume', sys.argv[1]]))
+''' % str(ROOT)
+        with tempfile.TemporaryDirectory() as folder, subprocess.Popen(
+                [sys.executable, '-c', script, folder], stdout=subprocess.PIPE, text=True) as process:
+            for line in ('running', 'cleaning up'):
+                while (seen := process.stdout.readline().strip()) != line:
+                    self.assertTrue(seen, 'ended before ' + line)
+                process.terminate()
+            rest = process.stdout.read()
+        self.assertIn('lock given back', rest)
+        self.assertEqual(process.returncode, 75)
 
 
 if __name__ == '__main__':

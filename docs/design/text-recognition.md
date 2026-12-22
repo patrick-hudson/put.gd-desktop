@@ -624,16 +624,24 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     stages on early return or timeout); `detSession` is destroyed before `rec` runs while
     the shared `OrtEnv` and its allocator stay alive for `recSession` (preventing ORT 1.21
     concurrent `CreateEnv` schema-registry stderr noise).
-  - **DBNet detection and 24 MP / tall scroll tiling.** Standard screenshots run in one tile
-    with bilinear resize (`limit_side_len = 768`, dimensions rounded to multiples of 32).
-    Inputs over 8.5 megapixels, with an edge over 4,096 pixels, or with extreme aspect ratios
-    (`maxSide > 2048` and `maxSide >= 3 * minSide`, such as tall scrolling captures) are
-    split into uniform overlapping tiles (`tileMaxSide = 2400`, `tileOverlap = 128`) so
-    every tile shares one resized input shape. Pure-C++ 4-connected component labelling
+  - **DBNet detection at full size, in tiles (#2851).** Detection reads the picture at its own
+    size. A picture with a side over 960 pixels is split into uniform overlapping tiles
+    (`tileMaxSide = 960`, `tileOverlap = 128`), each rounded to multiples of 32, so every tile
+    shares one input shape and the tile bounds detection's memory. There is one setting for every
+    picture and for every use: Copy text, Quick redact and the check before an upload. Never shrink
+    a large picture to fit instead. Until #2851 a screenshot was read from a copy 768 pixels wide,
+    small text disappeared from it, and Quick redact and the check left private items readable
+    without saying so. Pure-C++ 4-connected component labelling
     (`detThreshold = 0.3`, `detBoxThreshold = 0.5`, clamped perimeter
     `min(exposedEdges, 2 * (bw + bh))`, `detUnclipRatio = 1.5`, `detMinBoxSize = 3`, capped
     at `detMaxBoxes = 4096`) extracts boxes in source pixels, stitches seam-crossing
-    fragments across tiles, deduplicates overlaps and sorts into visual reading order.
+    fragments across tiles and sorts into visual reading order. Two pieces of a line join when a
+    tile edge cut either of them and they overlap, or when it cut both and the gap is small. A box is
+    dropped as a duplicate only when at least 65% of it lies inside a larger one, so the longer piece
+    of a line always stays. Each box is then widened by two
+    box heights on both sides (`detWiden = 2.0`, less where another box or the picture's edge is
+    nearer), because a tight box cuts the first and last characters of small text. The wider box is
+    only for reading: words are put together into lines and blocks from the boxes as detected.
     Decoded QR/code areas are masked with background colour during preprocessing.
   - **Concurrent LPT `SHARED_SESSION` recognition and SIMD-friendly CTC decoding.** Each box
     is cropped and aspect-preserving resized to height 48 (`bs = 1`, `recMinWidth = 32`,
@@ -759,7 +767,8 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     reports the uncovered locale language in `languagesSkipped`, Settings displays a language
     coverage note, and the pre-upload sensitive-text check reports `complete: false` with
     `reason: "language_missing"` instead of a false-clean pass.
-  - **Recorded Release `-O3` measurements (`aurora-amd`, Aurora Fedora 45, ORT 1.26.0, quiet lease):**
+  - **Recorded Release `-O3` measurements before #2851 (2026-12-07, `aurora-amd`, Aurora Fedora 45,
+    ORT 1.26.0, quiet lease):**
     On the 150-scene `redact_fuzz` corpus (`seed=paddle2026`, serial `--jobs 1`), confined
     `putgd-ocr --engine paddle` completed 150/150 scenes with end-to-end `totalMs` p50
     `156.0 ms` / p95 `361.0 ms` (`recognizeMs` p50 `92.0 ms` / p95 `293.0 ms`), Peak RSS
@@ -768,6 +777,43 @@ never switch engines. The effective engine appears in `text.status.engine`, alon
     `740 ms` at `213.4 MiB` Peak RSS and high-density text (126 lines, 9,910 chars) ran in
     `1,335 ms` at `257.1 MiB` Peak RSS — both below the `320 MiB` OCR memory budget
     ([evidence `e8caefc`](https://github.com/putgd/put.gd-evidence/commit/e8caefc1f3fb05525301c69a6ef60993861d4762)).
+
+  - **Full-size detection measured (#2851, 2026-12-22).** On an idle Core i5-6500T (2015, four
+    cores), with PaddleOCR reading a 768-pixel copy before and full-size tiles after:
+
+    | Page | Before | After | Tesseract | Peak memory before | Peak memory after |
+    | --- | ---: | ---: | ---: | ---: | ---: |
+    | 1366×768 | 0.9 s | 1.4 s | not measured | 127 MiB | 195 MiB |
+    | 1920×1080 | 1.1 s | 2.0 s | 2.1 s | 131 MiB | 176 MiB |
+    | 2560×1440 | 1.1 s | 3.9 s | not measured | 132 MiB | 245 MiB |
+    | 3840×2160, 23,000 characters | 0.4 s | 6.7 s | 5.4 s | 126 MiB | 233 MiB |
+    | 3840×2160, 14 px text wall to wall | 0.5 s | 13.8 s | 11.5 s | 114 MiB | 233 MiB |
+    | 3840×2160, 10 px text wall to wall | 0.5 s | cut at 16.4 s | cut at 15.4 s | 121 MiB | 233 MiB |
+
+    The old 4K times are short because it read 341 of the 23,000 characters, and none of the
+    wall-to-wall text. Coverage on 2,663 private items in made-up screens went from 1,186 to 2,598
+    (Tesseract 2,406). The check before an upload stopped letting pages with one private item go up
+    without a question (9 of 40 before, none after). When reading is cut at its budget, the
+    check asks with `reason: "truncated"`, and Quick redact keeps the marks it found
+    ([evidence](https://github.com/putgd/put.gd-evidence/tree/df5cda7bb626451820529fb460f186e3edc9bc6b/records/2026-12-22-issue-2851-full-size-reading)).
+
+    The wait in the whole app on the same computer, middle of three runs. "Held" is how much longer
+    an upload takes with the check on; the check is off on a new install.
+
+    | Capture | Upload held, before | Upload held, after | Quick redact, before | Quick redact, after |
+    | --- | ---: | ---: | ---: | ---: |
+    | 800×600, a web page | 0.7 s | 0.8 s | 0.6 s | 0.6 s |
+    | 1920×1080, a web page | 1.0 s | 1.7 s | 0.8 s | 1.3 s |
+    | 1920×1080, a page of links | 0.8 s | 1.6 s | 0.6 s | 1.3 s |
+    | 2560×1440, a web page | 1.1 s | 2.2 s | 0.8 s | 1.7 s |
+    | 2560×1440, full of 14 px text | 1.3 s | 3.5 s | 1.2 s | 3.1 s |
+
+    On a Ryzen 5 PRO 8500GE the 1920×1080 web page holds an upload for 0.6 s and the 800×600 one for
+    0.3 s
+    ([evidence](https://github.com/putgd/put.gd-evidence/tree/923fb6058c758d441a582283981e3c36d89585f7/records/2026-12-22-issue-2851-ordinary-capture-waits)).
+
+    The 2026-12-07 figures in the item above, for the 150 scenes and for the 24 MP pictures, were
+    measured before #2851 and don't describe full-size reading.
 
 ### What the copy keeps
 
@@ -1657,6 +1703,16 @@ other tool active it does not. The user's side is in the
       column, eBay item numbers, an axis) can still read as phones, a Bluesky display name beside its
       handle as an email, and a version number after a breadcrumb arrow (`rails > 8.1.4.1`) as an IP
       address.
+  - Small text has its own misreads (#2851), and the rules allow these:
+    - A list bullet read into a phone number (`-020 7946 0958`). The number starts after the hyphen
+      only before a `+`, a leading 0 or a whole 3-3-4 number, so a negative amount is not one.
+    - A label read into the IPv6 address after it (`Contact:2001:db8::42`), and an address split in
+      two at a colon whose second piece ends in a comma, semicolon, full stop or `)`.
+    - `::` read as `:` (`2001:db8:42`), only in an address that opens as a public, private or
+      link-local one, has three groups or more and holds a letter after the first, so a time or a
+      ratio is not one.
+    - In an AWS key ID, small letters that look like their capitals (`w` for `W`, `l` for `I`).
+    - A Slack token's first `x` read as `X` or twice (`xXOxb-…`).
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
     `I` for `1`, `S` for `5` and `B` for `8` inside numbers, and a misread character or two inside
     a token (lowercase `i` reads as `1` too). The digit view applies only to a word that holds a digit
