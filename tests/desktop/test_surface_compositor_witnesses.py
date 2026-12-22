@@ -156,6 +156,17 @@ class HyprlandWitness(unittest.TestCase):
         with patch.object(probe.os, 'pidfd_open', side_effect=AssertionError('opened')):
             probe.stop_windows([{'pid': p} for p in (-1, 0, 1, None, True)])
 
+    def test_closed_banners_count_only_where_the_profile_settles_for_them(self):
+        settles = {'compositor': {'clear_banners_only': True}}
+        with patch.object(probe, 'layout', side_effect=RuntimeError('no window geometry')):
+            with patch.object(probe, 'close_notifications', return_value=3):
+                self.assertEqual(probe.clear_screen(settles)['newest_notification'], 3)
+                for query in ({}, {'compositor': {'kind': 'labwc'}}):   # as Tier 1 asks: it fails like before
+                    with self.assertRaises(RuntimeError):
+                        probe.clear_screen(query)
+            with patch.object(probe, 'close_notifications', side_effect=OSError), self.assertRaises(RuntimeError):
+                probe.clear_screen(settles)
+
     def test_signals_go_only_to_the_process_whose_start_was_read(self):
         sent = []
         starts = {4321: iter(['777', '999'])}  # the pid was reused between the read and the descriptor
@@ -202,6 +213,16 @@ class PixelWitness(unittest.TestCase):
         self.assertFalse(probe.pixels_at(self.window, (sw, sh, sb), located['rect'], (120, 60)))
         self.assertTrue(probe.pixels_at(self.window, (sw, sh, sb), located['rect'], (180, 80)))
 
+
+    def test_an_open_menu_is_cut_off_a_capture_only_where_the_profile_asks(self):
+        menu = (30, 20, noise(30, 20, 2))
+        capture = paste(paste((100, 50, bytes(100 * 50 * 3)), self.window, 0, 0), menu, 70, 10)
+        cut = probe.own_pixels({'popups_in_captures': True}, capture, 80, 50)
+        self.assertEqual(cut, probe.crop(capture, 0, 0, 80, 50))
+        screen = paste(self.screen, menu, 113 + 70, 47 + 10)
+        self.assertEqual(probe.locate_pixels(cut, screen)['rect'], [113, 47, 80, 50])
+        self.assertEqual(probe.own_pixels({}, capture, 80, 50), capture)    # as Tier 1 asks: refused like before
+        self.assertEqual(probe.own_pixels({'popups_in_captures': True}, self.window, 80, 50), self.window)
 
     def test_a_window_rule_position_must_show_the_window(self):
         rules = {'window_rules': [{'app_id': 'putgd-ui', 'title': 'Delete', 'position': [113, 47]}]}
