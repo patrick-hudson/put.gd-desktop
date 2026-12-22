@@ -63,7 +63,7 @@ private:
     QHash<QString, Credentials> cache_;
     // Erasures per cache key: a keychain read that started before one never fills the cache after it.
     QHash<QString, quint64> erased_;
-    // Keychain entries that aren't there: the last read of an unlocked keychain found none, or erase() removed it.
+    // Keychain entries that aren't there: the last read of an open keychain found none (or an unusable one), or erase() removed it.
     QSet<QString> missing_;
     // In-flight/queued keychain DeletePasswordJob counts per cache key (under mutex_).
     QHash<QString, int> pendingErases_;

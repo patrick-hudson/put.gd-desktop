@@ -189,24 +189,45 @@ private slots:
         const auto restore = qScopeGuard([this] { service.locked = false; });
         const QJsonObject locked{{"reason", "unlock_required"}};
         CredentialStore store;
-        const auto unlock = [&] {
-            bool done = false;
-            Error error;
-            store.unlock("profile", reference, [&](auto result) { error = result; done = true; });
-            return putgd::test::waitFor([&] { return done; }) && !error;
+        bool done = false;
+        Error error;
+        const auto ended = [&](Error result) { error = result; done = true; };
+        const auto unlock = [&](bool works) {
+            done = false;
+            store.unlock("profile", reference, ended);
+            PUTGD_TRY_VERIFY(done);
+            QCOMPARE(!error, works);
+        };
+        const auto erase = [&] {
+            done = false;
+            store.erase("profile", reference, ended);
+            PUTGD_TRY_VERIFY(done);
         };
         QCOMPARE(store.notLoaded("profile", reference), locked);
         QCOMPARE(store.notLoaded("profile", QJsonObject{{"mode", "session"}, {"reference", QJsonValue::Null}}), QJsonObject());
         service.locked = true;
-        QVERIFY(!unlock());
+        unlock(false);
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        // A sign-out that the locked keyring didn't carry out: the entry is still there.
+        erase();
+        QCOMPARE(service.items.size(), 1);
         QCOMPARE(store.notLoaded("profile", reference), locked);
         service.locked = false;
-        QVERIFY(unlock());
+        unlock(true);
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
         store.forget("profile", reference);
         QCOMPARE(store.notLoaded("profile", reference), locked);
+        erase();
+        QVERIFY(service.items.isEmpty());
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        // Entered again, it is there again.
+        done = false;
+        store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, ended);
+        PUTGD_TRY_VERIFY(done);
+        store.forget("profile", reference);
+        QCOMPARE(store.notLoaded("profile", reference), locked);
         service.items.clear();
-        QVERIFY(!unlock());
+        unlock(false);
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
     }
     // A store the broken session refuses is written again on a new session, and kept.
