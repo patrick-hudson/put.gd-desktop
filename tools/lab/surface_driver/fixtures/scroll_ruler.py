@@ -105,6 +105,8 @@ def _span(rows):
         if index + 1 == len(rows) or rows[index + 1] != row + 1:
             parts.append(str(start) if start == row else f"{start}-{row}")
             start = None
+    if len(parts) > 3:
+        return f"{len(rows)} rows (first {rows[0]})"
     return ("row " if len(rows) == 1 else "rows ") + ", ".join(parts)
 
 
@@ -160,9 +162,9 @@ def score_lines(lines, layout, *, height, start=0, slack=0):
         return Score(problems + ["no row can be read"], len(lines))
     ids = [row for row, _, _ in body]
     if ids[0] != first:
-        problems.append(f"it starts at row {ids[0]} instead of row {first}")
+        problems.append(f"it does not start at row {first}")
     if ids[-1] != last:
-        problems.append(f"it ends at row {ids[-1]} instead of row {last}")
+        problems.append(f"it does not end at row {last}")
     if missing := set(range(first, last + 1)) - set(ids):
         problems.append(_span(missing) + " missing")
     # A row split by a covered band is one row, not a repeat.

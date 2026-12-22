@@ -41,6 +41,13 @@ class Scroll:
 
     def open(self, app="firefox", *, rows=100, width=1000, height=720, header=0, footer=0, left=200, top=120,
              settings=None, max_height=None):
+        before = list(self.ctx.proved)
+        try:
+            return self._open(app, rows, width, height, header, footer, left, top, settings, max_height)
+        finally:
+            self.ctx.proved = before  # getting ready proves nothing about the app
+
+    def _open(self, app, rows, width, height, header, footer, left, top, settings, max_height):
         scope = self.scope
         scope.ctx.fixture("app-profile")
         self.log = scope.root + "/record.log"
@@ -213,7 +220,7 @@ t.write_text(TEXT);t.replace(p)
         """Prepare a capture of the page's rows. The page is then watched, or scrolled by put.gd."""
         options = {"rect": self.rect, "driver": driver, **({"maxHeight": max_height} if max_height else {})}
         able = self.ctx.call("scroll.capabilities")
-        self.ctx.expect(able.get("available"), f"scrolling capture is available here ({able.get('reason')}: {able.get('message')})")
+        self.expect(able.get("available"), "scrolling capture is available", f"{able.get('reason')}: {able.get('message')}")
         view = self.ctx.call("scroll.prepare", options)
         self.id = view["id"]
         self.started = time.monotonic()
@@ -228,6 +235,9 @@ t.write_text(TEXT);t.replace(p)
         self.view = reply.get("session", reply) if "state" not in reply else reply
         return self.view
 
+    def expect(self, right, what, seen=""):
+        self.ctx.expect(right, what if right else f"{what} ({seen})" if seen else what)
+
     def until(self, good, seconds, what):
         """Watch the capture until GOOD; an end it did not ask for, or time, is the app's outcome."""
         deadline = time.monotonic() + seconds
@@ -236,7 +246,7 @@ t.write_text(TEXT);t.replace(p)
             if good(view):
                 return view
             if view["state"] in ENDED or time.monotonic() > deadline:
-                self.ctx.expect(False, what + " (it is " + self.describe(view) + ")")
+                self.expect(False, what, "it is " + self.describe(view))
             time.sleep(.15)
 
     def by_itself(self, *, quiet=12, limit=150):
@@ -255,6 +265,26 @@ t.write_text(TEXT);t.replace(p)
             if time.monotonic() - since > quiet or time.monotonic() > deadline:
                 return view
             time.sleep(.2)
+
+    def moves_past(self, y, seconds=40):
+        """Wait until put.gd scrolled the page beyond Y px."""
+        self.ctx.wait(lambda: self.state()["y"] > y or self.look()["state"] in ENDED, f"auto-scroll moves the page past {y} px",
+                      timeout=seconds, interval=.1)
+
+    def drag_scrollbar(self, to):
+        now = self.state()
+        width, height = now["size"]
+        thumb = height * height / (now["max"] + height)
+        at = now["y"] / now["max"] * (height - thumb) + thumb / 2
+        self.hand(["drag", [width - 5, round(at)], to], lost_is_fine=True)
+
+    def leftovers(self):
+        """History rows and unfinished files this run's put.gd still has."""
+        files = self.scope.json('''import json
+from pathlib import Path
+print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p in d.rglob('*'))))
+'''.replace("ROOT", repr(self.ctx.target.root)))
+        return {"history": self.ctx.call("history.list", {"limit": 1}).get("total", 0), "files": files}
 
     def buttons(self):
         """The bar and its buttons on the screen, as the capture itself placed them."""
@@ -310,7 +340,7 @@ t.write_text(TEXT);t.replace(p)
         """The image History says was saved, checked against the capture's own checksum."""
         from PIL import Image
         result = self.view.get("result") or {}
-        self.ctx.expect(result.get("sha256"), "the capture kept an image (it is " + self.describe() + ")")
+        self.expect(result.get("sha256"), "the capture kept an image", "it is " + self.describe())
         found = {}
 
         def row():
@@ -351,20 +381,63 @@ t.write_text(TEXT);t.replace(p)
         row = self.layout().row
         return self.spec["rows"] * row + (self.spec["header"] + self.spec["footer"]) * self.state()["dpr"]
 
-    def expect_rows(self, *, height=None, start=0):
-        """The saved image holds every row from START, HEIGHT px of the page, once and in order."""
-        picture = self.saved()
-        layout = self.layout()
-        result = score(picture, layout, height=height or self.whole(), start=start, pixels=self.app not in ("gtk", "qt"),
-                       slack=0 if float(layout.row).is_integer() else 1)
-        self.ctx.expect(result.ok, "the saved picture is right: " + str(result))
-        return picture
+    def rows(self, *, height=None, start=0):
+        """Read the saved image back: every row from START, HEIGHT px of the page, once and in order.
+
+        "any" is for a capture ended while the page moved: any whole prefix the person had reached.
+        """
+        picture, layout, scale = self.saved(), self.layout(), self.state()["dpr"]
+        if height == "any":
+            seen = (self.state()["high"] - start + self.spec["height"]) * scale
+            height = min(max(picture.height, self.spec["height"] * scale), seen)
+        return score(picture, layout, height=height or self.whole(), start=start * scale,
+                     pixels=self.app not in ("gtk", "qt"), slack=0 if float(layout.row).is_integer() else 1)
+
+    def expect_rows(self, known=None, **wanted):
+        result = self.rows(**wanted)
+        self.expect(result.ok, "the saved picture is right: " + str(result), self.known(known))
+
+    def known(self, issue):
+        """An app bug this check is expected to hit here. A red run's failure is not that bug."""
+        return f"known bug #{issue}" if issue and not getattr(self.ctx, "broken", False) else ""
 
     def expect_end(self, **wanted):
         """End reason, who scrolled, and the rest of what the capture says about itself."""
-        view = self.view
         for name, value in wanted.items():
-            self.ctx.expect(view.get(name) == value, f"{name} is {value} (it is {view.get(name)}, {self.describe()})")
+            self.expect(self.view.get(name) == value, f"{name} is {value}", f"it is {self.view.get(name)}; {self.describe()}")
+
+    def again(self, y=0):
+        """Back to a page at Y px with the hand beside it, for another capture."""
+        self.id = None
+        self.page("top", y=y)
+        self.hand(["to", self.spec["left"] - 60, self.spec["top"] + 300])
+
+    def whole_page(self, driver):
+        """Capture the whole page with one driver; what is wrong with the outcome, or an empty string."""
+        self.begin(driver)
+        self.ctx.break_here()
+        if driver == "putgd":
+            self.by_itself()
+            wanted = {"state": "done", "endReason": "end_of_content", "scrolledBy": "putgd"}
+        else:
+            self.hand(["to", self.spec["left"] + 500, self.spec["top"] + 300], ["scroll", "end", BURSTS])
+            self.finish()
+            wanted = {"state": "done", "endReason": "done", "scrolledBy": "user"}
+        if self.view["state"] not in ENDED:
+            self.finish()
+        wrong = [f"{name} is {self.view.get(name)} instead of {value}" for name, value in wanted.items()
+                 if self.view.get(name) != value]
+        if not self.view.get("result"):
+            return "no picture, " + self.describe()
+        result = self.rows()
+        return "; ".join(wrong + result.problems)
+
+    def expect_all(self, outcomes, known=None):
+        """Every case of one check, told together: {name: what is wrong}."""
+        wrong = [f"{name}: {problem}" for name, problem in outcomes.items() if problem]
+        if wrong:
+            self.expect(False, "; ".join(wrong), self.known(known))
+        self.ctx.expect(True, "every row is there once and in order: " + ", ".join(outcomes))
 
 
 def scroll(scope):

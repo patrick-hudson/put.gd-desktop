@@ -65,7 +65,7 @@ function foreign(on){let f=document.getElementById('foreign');if(!on){f&&f.remov
  if(f)return;f=document.createElement('div');f.id='foreign';f.style=`position:fixed;left:${S.left}px;top:${S.top}px;width:${S.width}px;height:${S.height}px;z-index:4;background:#7d5a18;color:#fed;font:60px sans-serif`;
  f.textContent='Another page';document.body.append(f)}
 const act={
- top(c){scrollTo({top:c.y,behavior:'instant'})},
+ top(c){scrollTo({top:c.y,behavior:'instant'});top_=scrollY},
  drop(c){for(const n of c.rows)at(n).remove()},
  repeat(c){at(c.rows[c.rows.length-1]).after(...c.rows.map(n=>at(n).cloneNode(true)))},
  insert(c){for(let i=0;i<c.count;i++){const e=document.createElement('div');e.className='r';e.style.background=i%2?'#d8c39a':'#f4e6c2';e.textContent='New paragraph '+i;at(c.before).before(e)}},
