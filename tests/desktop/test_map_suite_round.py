@@ -72,7 +72,7 @@ class Machines(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.state = Path(folder.name)
-        self.round = rounds.Round(argparse.Namespace(state=self.state, at=None, ssh_key='k', known_hosts='h', machines=['k72', 'd69'],
+        self.round = rounds.Round(argparse.Namespace(state=self.state, at=None, ssh_key='/x/key', known_hosts='/x/MACHINE', machines=['k72', 'd69'],
                                                      now=False, days=7, hours=3, wait=30, recipes='*'))
 
     def finish(self, **outcomes):
