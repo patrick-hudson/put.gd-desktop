@@ -2,8 +2,8 @@
 import shlex
 import time
 
-from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, checksums, image, install_file, installed, manager, package_files,
-                                     packaged, program, ready_to_use, refresh, start, verify, with_companion)
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, checksums, image, install_file, installed, left_behind, manager,
+                                     package_files, packaged, program, ready_to_use, refresh, start, verify, with_companion)
 from tools.lab.map_suite.guest import ROOT, guest_check
 from tools.lab.map_suite.suite import BASE
 
@@ -133,7 +133,7 @@ def removal(g):
     g.expect(not running, 'put.gd still runs after the next login: %s' % [p['program'] for p in running])
     still = g.ssh('for f in %s; do [ ! -e "$f" ] || printf "%%s\\n" "$f"; done' % ' '.join(map(shlex.quote, files))).splitlines()
     g.expect(not still, 'files of the package are still there: ' + ', '.join(f.rpartition('/')[2] for f in still[:3]))
-    left = sorted(set(g.ask('left')) - set(before))
+    left = left_behind(g, before)
     g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:3]))
     after = g.ask('files')
     lost = sorted(set(mine) - set(after))
@@ -369,6 +369,14 @@ def upgrade_schema5(g):
     g.put(ROOT / 'tools/lab/native_acceptance.py')
     g.expect_lab(g.ssh('chmod 755 "$HOME/map-check/october.AppImage"; sha256sum < "$HOME/map-check/october.AppImage"').split()[0] == digest,
                  'the October 2026 build is not the known one')
+    if 'gnome' in g.desktop and UUID not in g.ssh('gnome-extensions list').split():
+        # Its deb and rpm brought GNOME's extension; an AppImage of that month does not install the one it carries.
+        g.ssh('cd "$HOME/map-check" && ./october.AppImage --appimage-extract "usr/share/gnome-shell/extensions/*" >/dev/null', 120)
+        g.root('mkdir -p /usr/share/gnome-shell/extensions && cp -r %s/map-check/squashfs-root/usr/share/gnome-shell/extensions/%s /usr/share/gnome-shell/extensions/'
+               % (g.home, UUID))
+        g.reboot()
+        g.ssh('gnome-extensions enable ' + UUID)
+        time.sleep(3)
     used = g.ask('october', timeout=400, program=g.home + '/map-check/october.AppImage', rows=ROWS)
     before = g.keep('before', g.ask('counted', old=True))
     g.expect_lab(before['version'] == 5 and before['rows'] == ROWS and before['integrity'] == 'ok', 'the old put.gd left no History to upgrade')
