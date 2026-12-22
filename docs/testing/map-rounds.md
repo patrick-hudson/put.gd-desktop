@@ -29,6 +29,7 @@ logs of each check stay on the machine, under `~/work/map-suite/schedule/runs/`,
   starts with the next nightly or a day later.
 - Nothing starts from 11:45 UTC until the Tier 1 service on d69 has ended that day, or while that
   service runs at any other hour. A running round looks every 30 seconds and makes way.
+- The other builders can't see when Tier 1 has ended, so from 12:00 to 18:00 UTC only d69 runs checks.
 - A worker holds the desktop lock for turns of about 8 minutes, or longer when one check takes longer.
   Then the desktop is free for 90 seconds, and whoever takes it is waited for, up to 30 minutes
   (`--wait`). After that the machine is skipped.
@@ -62,6 +63,7 @@ python3 tools/lab/map_suite/round.py publish --really    # one record for everyt
 - Only rounds that have ended are published, failed checks like the others, and each file once.
 - Every file is scanned with gitleaks first, at the version CI uses. The command fetches it into its own
   state folder and checks its SHA-256. Without a scan nothing is published, and the batch is kept.
+- A result whose text looks private stays on the machine that made it. The summary names its check.
 - If a file is refused, for a machine's name or a possible secret in it, nothing of that batch is published
   and publishing is switched off. The command then exits with 3 until somebody has looked at the file and
   run `round.py publishing-on`.
