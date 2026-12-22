@@ -160,8 +160,9 @@ class Context:
     def click_at(self, x: int, y: int, button: str = 'left', head: Optional[int] = None) -> None:
         raise NotImplementedError
 
-    def drag(self, start: tuple, end: tuple, button: str = 'left', steps: int = 12, head: Optional[int] = None, *, require_resize: bool = False) -> None:
-        """require_resize binds a new Mutter resize-begin signal to the target or blocks."""
+    def drag(self, start: tuple, end: tuple, button: str = 'left', steps: int = 12, head: Optional[int] = None, *, require_resize: bool = False, cancel: Optional[str] = None) -> None:
+        """require_resize binds a new Mutter resize-begin signal to the target or blocks. CANCEL is a key, or
+        'right' for the right button, pressed at END while the button is still down."""
         raise NotImplementedError
 
     def keys(self, *sequence: str) -> None:
