@@ -433,7 +433,7 @@ def display_changed(ctx):
         time.sleep(3)
         state = _op(ctx, operation)
         if state['state'] not in tray.TERMINAL:
-            ctx.call('operation.cancel', {'id': operation['id']}, cleanup=True)
+            ctx.call('operation.cancel', {'id': operation['id']})
             ctx.expect(False, 'the selection ended when the monitor moved, not ' + state['state'])
         _leaves_nothing(ctx, before, operation, 'display_changed')
 
@@ -505,7 +505,7 @@ class Menu:
         ctx.click_drawn(x + w // 2, y + h // 2, self.head, lambda now: ImageChops.difference(
             now.convert('RGB').crop(box), image.convert('RGB').crop(box)).getbbox() is None)
         # Rest beside the words, where the pointer can't cover the row that is read next.
-        ctx.target.pointer(max(1, x - 14), y + h // 2, image.width, image.height, head=self.head)
+        ctx.target.pointer(max(1, x - 24), y + h // 2, image.width, image.height, head=self.head)
 
 
 @contextmanager
@@ -639,12 +639,20 @@ def gnome_outdated(ctx):
 
 
 def _bar(ctx, wall):
-    """Where the recording bar is drawn on each monitor, from what the monitors show: a box, or None."""
+    """Where the recording bar is drawn on each monitor, from what the monitors show: a box, or None.
+
+    put.gd dims what it doesn't record, so each monitor is compared with its picture as dark as it is
+    shown now. Dimming alone is not a bar, and neither is the pointer or an outline, which are smaller.
+    """
     boxes = []
     for head in (0, 1):
-        # Opening drops the mouse pointer and thin outlines; the bar is wider and higher than both.
-        image = ctx.target.capture_image(head)
-        boxes.append(wall.solid(image, head, 25))
+        image = ctx.target.capture_image(head).convert('RGB')
+        m = wall.monitors[head]
+        plain = wall.expected([m['x'], m['y'], m['width'], m['height']]).convert('RGB')
+        spots = [(x, y) for x in range(20, m['width'], 97) for y in range(20, m['height'], 61)]
+        ratios = sorted(sum(image.getpixel(spot)) / sum(plain.getpixel(spot)) for spot in spots if sum(plain.getpixel(spot)) > 150)
+        shade = ratios[len(ratios) // 2]
+        boxes.append(wall.solid(image, head, 25, 24, plain.point(lambda v: round(v * shade))))
     return boxes
 
 
@@ -675,7 +683,6 @@ def bar_other_monitor(ctx):
     wall = _wall(ctx)
     m = wall.monitors[1]
     rect = [m[k] for k in ('x', 'y', 'width', 'height')]
-    scope = Scope(ctx)
     with selectors._portal_scope(ctx):
         rid = selectors._open_record(ctx, rect=rect)
         try:
@@ -684,6 +691,8 @@ def bar_other_monitor(ctx):
             _show(ctx, 'bar')
             here, there = _bar(ctx, wall)
             ctx.expect(here is not None, 'the bar is on monitor 1')
+            ctx.expect(here[2] - here[0] < wall.monitors[0]['width'] and here[3] - here[1] < 200, 'what covers monitor 1 is a bar, at %s' % (here,))
+            ctx.note('the bar is drawn at %s on monitor 1' % (here,))
             if placement == 'outside':
                 ctx.expect(there is None, 'no part of the bar is on the recorded monitor; it is at %s' % (there,))
             if ctx.profile['session'] == 'x11':
@@ -701,11 +710,11 @@ def bar_other_monitor(ctx):
             _show(ctx, 'recording')
             ctx.view('recording.stop', {'id': rid})
             selectors._state(ctx, rid, 'reviewing')
-            path = scope.root + '/monitor.mp4'
+            path = ctx.target.root + '/files/' + rid + '.mp4'
             ctx.call('recording.saveCopy', {'id': rid, 'path': path, 'overwrite': False})
             done = ctx.wait(lambda: (e if (e := selectors._inspect(ctx, rid).get('lastExport') or {}).get('path') == path
                                      and e.get('status') in ('saved', 'failed') else None), 'the clip was saved', timeout=60)
-            ctx.expect(done['status'] == 'saved', 'the clip was saved')
+            ctx.expect(done['status'] == 'saved', 'the clip was saved, not ' + str(done.get('error')))
             for name, image in _clip_frames(ctx, path).items():
                 _save(ctx, 'clip-' + name, image)
                 ctx.expect(image.size == (m['width'], m['height']), 'the clip is %dx%d, not %dx%d' % (m['width'], m['height'], *image.size))
