@@ -292,14 +292,14 @@ LOCK = {'hyprland': 'Super+Ctrl+L', 'gnome': 'Super+L', 'kde': 'Super+L', 'budgi
 
 
 def _locked(ctx):
-    """logind's own word on whether the desktop's session is locked."""
-    return ctx.shell('for s in $(loginctl list-sessions --no-legend | awk \'$4=="seat0"{print $1}\'); do '
-                     'loginctl show-session "$s" -p LockedHint --value; done')['stdout'].strip() == 'yes'
+    """The desktop's own word on whether it is locked: Hyprland's, or logind's (Omarchy's lock never tells logind)."""
+    return ctx.shell('hyprctl -i 0 locked 2>/dev/null || for s in $(loginctl list-sessions --no-legend | awk \'$4=="seat0"{print $1}\'); '
+                     'do loginctl show-session "$s" -p LockedHint --value; done')['stdout'].strip() in ('yes', 'true')
 
 
 def _unlock(ctx):
     """Unlock a lab guest: through logind, or where its lock screen ignores that, with the guest's published login."""
-    ctx.shell('loginctl unlock-sessions')
+    ctx.shell('loginctl unlock-session $(loginctl list-sessions --no-legend | awk \'$4=="seat0"{print $1}\')')
     try:
         ctx.wait(lambda: not _locked(ctx), 'the guest unlocked', timeout=5)
     except RecipeFailed:
@@ -312,6 +312,8 @@ def _unlock(ctx):
             ctx.wait(lambda: not _locked(ctx), 'the guest unlocked', timeout=10)
         except RecipeFailed:
             ctx.blocked('the guest stayed locked')
+    # Locking may also have put the displays to sleep; a key press wakes them.
+    ctx.target.key(['shift'])
 
 
 def _unlock_early(ctx):
@@ -511,6 +513,12 @@ def _tray(ctx):
         tray._icon_input(ctx, 'right')
         yield menu
         return
+    def idle():
+        # The icon shows how the last capture went for a moment before it is itself again.
+        rows = [ctx.tray(pixels=True), time.sleep(1), ctx.tray(pixels=True)]
+        one, two = ([p['sha256'] for p in row[0].get('icon_pixmaps', [])] if len(row) == 1 else None for row in (rows[0], rows[2]))
+        return one and one == two and not rows[2][0].get('tooltip', {}).get('title', '').startswith(tray.TRAY_TITLES)
+    ctx.wait(idle, 'the tray icon is idle', timeout=30)
     glyphs, item = tray._published_glyphs(ctx)
     with tray._tray_shown(ctx, item):
         found, panel, _ = tray._pixel_icon(ctx, glyphs)
@@ -523,6 +531,9 @@ def _tray(ctx):
 @contextmanager
 def _window_menu(ctx):
     """The menu of the window's Capture region button, opened with a real right-click on it."""
+    # The desktop opens a window on the monitor in use.
+    _wall(ctx).move(0, 600, 560)
+    time.sleep(.5)
     window = Menu(ctx)   # everything the window draws counts as a menu until the button is found
     ctx.view('ui.show', {'view': 'history'})
     time.sleep(1)
