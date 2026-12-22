@@ -1045,6 +1045,17 @@ bool digestLine(const QList<int>& line,const QList<QString>& plain) {
  }
  return hash;
 }
+// A name whose last part is one of these is a setting about a secret (see secretName()).
+const QSet<QString>& settingWords() {
+ static const QSet<QString> out{"ttl","length","len","min","max","timeout","expiry","expires","expiration","file","path","dir","enabled","enable","disabled","header","type","mode","count","id","name","user","username","host","port","size","prefix","format","version","field","rotation","policy","required","hint","days","age","lifetime","endpoint","url","uri","hash","algorithm","alg","strength","reset","manager","store","provider","source","env","var","label","placeholder"};
+ return out;
+}
+// Words that make KEY a secret (API_KEY). #1941: also a Wi-Fi network's key (WPA Key, Pre-shared Key, Network Key, Security
+// Key) and a 2FA setup or recovery key.
+const QSet<QString>& beforeKeyWords() {
+ static const QSet<QString> out{"api","access","secret","private","signing","encryption","master","account","app","wpa","wpa2","wpa3","shared","preshared","network","wireless","security","wifi","setup","recovery","sdk"};
+ return out;
+}
 // #1894: whether an assignment's name names a secret, by its parts (split at anything but a letter or
 // digit and between a lowercase letter and a capital): TOKEN, SECRET, PASSWORD, PASSWD, PWD, PASS,
 // PASSPHRASE, CREDENTIAL(S), DSN, APIKEY, or API, ACCESS, SECRET, PRIVATE, SIGNING, ENCRYPTION,
@@ -1057,13 +1068,11 @@ bool digestLine(const QList<int>& line,const QList<QString>& plain) {
 // #2991: so are i, l and 1 for each other in such a word (APl_KEY, AP1_KEY, credentia1s).
 void repairSecretWords(QStringList& parts,qsizetype from) {
  static const QSet<QString> inside{"token","tokens","secret","secrets","password","passwords","passwd","passphrase","credential","credentials"};
- static const QSet<QString> alone{"key","keys","pass","pwd","psk","api","access","private","client","auth","public","length","timeout","file","path","type","name","user","wifi","apikey",
-  "ttl","min","expiry","expires","expiration","dir","enabled","enable","disabled","size","prefix","version","field","policy","required","hint","lifetime","endpoint","url","uri","algorithm","provider","label"};
- // Before KEY (API_KEY, PRIVATE_KEY, WIFI_KEY); "app" and the rest have no letter that is misread.
- static const QSet<QString> beforeKey{"signing","encryption","master","account","shared","preshared","network","wireless","security"};
+ // The words of settingWords() and beforeKeyWords() too, but not "id": a 1D is a size.
+ static const auto alone=[]{QSet<QString> out{"key","keys","pass","pwd","psk","client","auth","public","publishable","apikey"};out|=settingWords();out|=beforeKeyWords();out.remove("id");return out;}();
  const auto shape=[](QString word){return word.replace('0','o').replace('1','l').replace('i','l').replace('5','s');};
  const auto shapes=[&](std::initializer_list<const QSet<QString>*> sets){QHash<QString,QString> out;for(const auto* set:sets)for(const auto& word:*set)out.insert(shape(word),word);return out;};
- static const auto anywhere=shapes({&inside}),segment=shapes({&alone,&beforeKey});
+ static const auto anywhere=shapes({&inside}),segment=shapes({&alone});
  for(auto i=from;i<parts.size();++i)if(const auto word=anywhere.value(shape(parts.at(i)));!word.isEmpty())parts[i]=word;
  if(from>=parts.size())return;
  if(const auto word=segment.value(shape(parts.mid(from).join(QString())));!word.isEmpty()){parts.resize(from);parts.append(word);return;}
@@ -1088,8 +1097,7 @@ bool secretName(const QString& name) {
  if(!part.isEmpty())parts.append(part.toLower());
  repairSecretWords(parts,segment);
  if(parts.isEmpty())return false;
- static const QSet<QString> settings{"ttl","length","len","min","max","timeout","expiry","expires","expiration","file","path","dir","enabled","enable","disabled","header","type","mode","count","id","name","user","username","host","port","size","prefix","format","version","field","rotation","policy","required","hint","days","age","lifetime","endpoint","url","uri","hash","algorithm","alg","strength","reset","manager","store","provider","source","env","var","label","placeholder","length"};
- if(settings.contains(parts.last()))return false;
+ if(settingWords().contains(parts.last()))return false;
  // A public value says so: NEXT_PUBLIC_…, MAPBOX_PUBLIC_TOKEN, PUBLISHABLE_KEY, PUBLIC_KEY; never a
  // password or a private one (PUBLIC_DB_PASSWORD; Sol on #1903).
  static const QSet<QString> privateParts{"password","passwords","passwd","pwd","pass","passphrase","private","privatekey"};
@@ -1103,12 +1111,9 @@ bool secretName(const QString& name) {
   if(parts.size()==1&&glued.match(parts.first()).hasMatch()&&!words.contains(parts.first()))return true;}
  // #1941: psk (Wi-Fi), and Django's and PHP's session cookies.
  static const QSet<QString> alone{"token","tokens","secret","secrets","password","passwords","passwd","pwd","pass","passphrase","pin","credential","credentials","dsn","apikey","privatekey","accesskey","secretkey","authtoken","authorization","psk","sessionid","csrftoken","phpsessid","jsessionid"};
- // #1941: a Wi-Fi network's key (WPA Key, Pre-shared Key, Network Key, Security Key) and a 2FA setup or
- // recovery key.
- static const QSet<QString> beforeKey{"api","access","secret","private","signing","encryption","master","account","app","wpa","wpa2","wpa3","shared","preshared","network","wireless","security","wifi","setup","recovery","sdk"};
  for(int i=0;i<parts.size();++i){
   if(alone.contains(parts.at(i)))return true;
-  if(i+1<parts.size()&&parts.at(i+1)=="key"&&beforeKey.contains(parts.at(i)))return true;
+  if(i+1<parts.size()&&parts.at(i+1)=="key"&&beforeKeyWords().contains(parts.at(i)))return true;
   if(i+1<parts.size()&&parts.at(i+1)=="secret"&&(parts.at(i)=="client"||parts.at(i)=="app"))return true;
   if(i+1<parts.size()&&parts.at(i+1)=="token"&&parts.at(i)=="auth")return true;
  }

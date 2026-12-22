@@ -1681,6 +1681,10 @@ private slots:
   QTest::addColumn<QString>("name");QTest::addColumn<bool>("secret");
   for(const auto* name:{"wifi_pasSword","wifi_password","DB_PASsWORD","PaSsword","clientSeCret","client_seCret","api_kEy","aPi_key","authToKen","API_T0KEN","db_passw0rd","pa55word","apiKey","clientSecret","dbPassword","DBPassword","wifiPasSwordOld","AP1_KEY","APl_KEY","ap1_key","Ap1Key","apl-key","PR1VATE_KEY","W1FI_KEY","NETW0RK_KEY","MA5TER_KEY","credent1als","api_ key","api _key","pr1vate_ key"})QTest::newRow(name)<<QString(name)<<true;
   for(const auto* name:{"password_lenGth","passwordLength","T0KEN_TTL","t0ken_count","b0ken","tokenTtl","sessionId","userName","publicKey","keyBoard","monKey","compassWorld","PUBL1C_KEY","PUBLlC_KEY","public_ key","public _key","key5","sort_ key","apple_key","MAP1_KEY","APl_KEY_FlLE","AP1_KEY_TT1","AP1_KEY_PREF1X","AP1_KEY_EXP1RY","APl_KEY_VERSlON","api key_count"})QTest::newRow(name)<<QString(name)<<false;
+  for(const QString name:{"REC0VERY","APP_5ETUP","APP_5DK"})QTest::newRow(qPrintable(name))<<name+"_KEY"<<true;
+  QTest::newRow("a one and a D")<<QString("API")+"_KEY_1D"<<true;
+  QTest::newRow("publishable")<<QString("PUBL1SHABLE_")+"AP1_KEY"<<false;
+  for(const QString last:{"ROTAT1ON","P1ACEHOLDER","1EN","A1G","H0ST","M0DE","U5ERNAME","DAY5","5TRENGTH"})QTest::newRow(qPrintable(last))<<"AP1_KEY_"+last<<false;
  }
  void aStrayCapitalInASecretsName() {
   QFETCH(QString,name);QFETCH(bool,secret);
@@ -1694,8 +1698,9 @@ private slots:
   QTest::addColumn<QString>("left");QTest::addColumn<QString>("right");QTest::addColumn<int>("gap");QTest::addColumn<bool>("secret");
   for(const auto& [left,right]:{std::pair{"api_","key="},{"api","_key="},{"ap1_","key="},{"pr1vate_","key:"},{"+api_","key="},{"“api_","key="}})QTest::addRow("%s %s",left,right)<<QString(left)<<QString(right)<<3<<true;
   for(const auto& [left,right]:{std::pair{"public_","key="},{"sort_","key="},{"api","key_count="}})QTest::addRow("%s %s",left,right)<<QString(left)<<QString(right)<<3<<false;
-  for(const auto& [left,right]:{std::pair{"private","_key="},{"account","\"_key\":"},{"-api","+_key="}})QTest::addRow("%s and %s",left,right)<<QString(left)<<QString(right)<<8<<false;
+  for(const auto& [left,right]:{std::pair{"private","_key="},{"-api","+_key="}})QTest::addRow("%s and %s",left,right)<<QString(left)<<QString(right)<<8<<false;
   QTest::newRow("a diff's next line")<<"api_"<<"+key="<<3<<false;
+  QTest::newRow("a quoted name beside a word")<<"account"<<"\"_key\":"<<3<<false;
  }
  void aSecretsNameReadInTwo() {
   QFETCH(QString,left);QFETCH(QString,right);QFETCH(int,gap);QFETCH(bool,secret);
