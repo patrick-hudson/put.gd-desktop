@@ -3,9 +3,9 @@
   "notification_server": "mako",
   "tray": {
     "icon": {
-      "name": "put.gd",
-      "role": "label",
-      "application": "waybar*"
+      "name": "*",
+      "role": "icon",
+      "application": "waybar"
     },
     "notification_server": "mako",
     "resident_notifications": false,
@@ -22,6 +22,14 @@
       "edge": "top",
       "thickness": 30,
       "scroll_menu": true
+    },
+    "menu": {
+      "roles": [
+        "menu item",
+        "menu",
+        "check menu item",
+        "radio menu item"
+      ]
     }
   },
   "notifications": {
@@ -29,10 +37,10 @@
       "application": "mako"
     },
     "placement": "unplaced",
-    "reason": "Mako draws banners on a layer surface. Read the top-right banner with OCR.",
+    "reason": "Mako draws banners on a layer surface. Read the top-right banner with OCR, in a strip no wider than a banner: a tooltip beside it spoils the reading.",
     "ocr_area": {
       "anchor": "top-right",
-      "width": 400,
+      "width": 312,
       "height": 0.5
     }
   },
@@ -52,5 +60,8 @@
       "mako",
       "Hyprland"
     ]
+  },
+  "compositor": {
+    "shell_application": "waybar"
   }
 }
