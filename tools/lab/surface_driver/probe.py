@@ -3311,6 +3311,18 @@ def follow_channel(query):
     threading.Thread(target=watch, daemon=True).start()
 
 
+def ending_with_this_process():
+    """A Popen preexec_fn: the child ends when this process does, even if that happens before the child has started."""
+    parent, prctl = os.getpid(), ctypes.CDLL(None).prctl
+    def prepare():
+        # The child still has this process's handler, which would swallow a signal that arrives before exec.
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
+        prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG: only for a parent that ends from here on.
+        if os.getppid() != parent:
+            os._exit(1)
+    return prepare
+
+
 def sender_pid(sender):
     reply = run('gdbus', 'call', '--session', '--dest', 'org.freedesktop.DBus', '--object-path',
                 '/org/freedesktop/DBus', '--method', 'org.freedesktop.DBus.GetConnectionUnixProcessID', sender)
@@ -3331,12 +3343,10 @@ def notification_monitor(query):
     import signal
     import socket
     import threading
-    def die_with_parent():
-        ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
     watcher = subprocess.Popen([sys.executable, sys.argv[0], json.dumps({'probe': 'popup_watch',
                                 'query': {'compositor':query.get('compositor')}})],
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               preexec_fn=die_with_parent)
+                               preexec_fn=ending_with_this_process())
     kept, lock, children = collections.deque(maxlen=4096), threading.Lock(), [watcher]
     path = query['socket']
     server = socket.socket(socket.AF_UNIX)
@@ -3387,7 +3397,7 @@ def notification_monitor(query):
              "type='method_return',sender='" + query['server'] + "'",
              "type='signal',interface='" + NOTIFY_INTERFACE + "',sender='" + query['server'] + "'"]
     child = subprocess.Popen(['dbus-monitor', '--session', *rules], stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, preexec_fn=die_with_parent)
+                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, preexec_fn=ending_with_this_process())
     children.append(child)
     buffer, block = b'', []
     def flush():
@@ -3526,8 +3536,6 @@ def portal_monitor(query):
     """Long-running ScreenCast consent observer for one fixture, until terminated."""
     import select
     import signal
-    def die_with_parent():
-        ctypes.CDLL(None).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
     owners, backends = {}, {}
     def sender_owned(sender):
         if sender not in owners:
@@ -3546,7 +3554,7 @@ def portal_monitor(query):
         return backends[name]
     keeper = PortalFilter(sender_owned, backend)
     child = subprocess.Popen(['dbus-monitor', '--session', *PORTAL_RULES], stdout=subprocess.PIPE,
-                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, preexec_fn=die_with_parent)
+                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, preexec_fn=ending_with_this_process())
     signal.signal(signal.SIGTERM, lambda *_: (child.terminate(), sys.exit(0)))
     follow_channel(query)
     descriptor = os.open(query['log'], os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
