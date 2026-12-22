@@ -277,8 +277,10 @@ def test_a_result_can_prove_its_check_and_no_app_action(tmp_path):
         assert (run['key'], run['result']) == ('start.tray', 'passed')
         return found[0]['interactions'], sorted(run['interactions'])
     required = ['tray.icon-idle', 'tray.context-menu']
-    assert load(auto('passed', key='start.tray')) == (required, sorted(required))
-    assert load(auto('passed', key='start.tray', interactions=[])) == ([], [])
+    def tray(**more):
+        return [auto('passed', key='start.tray', recipe=recipe, **more) for recipe in ('tray.idle', 'tray.context_menu')]
+    assert load(*tray()) == (required, sorted(required))
+    assert load(*tray(interactions=[])) == ([], [])
     # A check of several recipes proves no action either when one of them says so.
     parts = [auto('passed', key=STICKY, recipe=r, interactions=[]) for r in ('a.one', 'a.two')]
     assert [r['interactions'] for r in automated.join(parts, {STICKY: ['a.one', 'a.two']})] == [[]]
