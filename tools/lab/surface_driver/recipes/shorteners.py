@@ -10,7 +10,7 @@ import shlex
 from contextlib import contextmanager
 from pathlib import Path
 
-from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.api import RecipeFailed, recipe
 from tools.lab.surface_driver.fixtures.base import Scope
 
 from . import keyring, tray
@@ -86,7 +86,8 @@ def _shlink(ctx):
     scope = Scope(ctx)
     was = keyring.locked(ctx, scope)
     try:
-        keyring.unlock(ctx, scope)   # as a login with a password leaves it
+        if was:
+            keyring.unlock(ctx, scope)   # as a login with a password leaves it
         server = Shlink(ctx, scope)
         ctx.server = server
         scope.write(scope.root + '/key', b'putgd-synthetic-uploader-token-not-real\n')
@@ -100,7 +101,7 @@ def _shlink(ctx):
         scope.patch({'actions': {'shorten': {'shortcut': ''}, 'desktop': {'shortcut': '', 'destination': 'local', 'profileId': None}},
                      'profiles': [], 'clipboardShortener': None, 'shorteners': []})
         if was:
-            keyring.lock(ctx, scope)
+            keyring.restore(ctx, scope, was)
         errors = scope.close()
         ctx.expect(not errors, 'the test server and its files are gone' + (': ' + str(errors) if errors else ''))
 
@@ -152,8 +153,14 @@ def shlink(ctx):
         ctx.wait(lambda: ctx.clipboard_matches(direct), 'the original link was copied')
         _asked(ctx, server, 3, direct)
 
-        # A signed link is private: the service never sees it.
-        signed = {**profile, 'settings': {**profile['settings'], 'linkMode': 'presigned', 'aclMode': 'private'}}
+        # A signed link is private: a destination that makes them can't have a shortener, and the service never sees one.
+        signed = {**bucket.profile, 'settings': {**profile['settings'], 'linkMode': 'presigned', 'linkValidityDays': 1, 'aclMode': 'omit'}}
+        try:
+            scope.patch({'profiles': [{**signed, 'shortener': SHORT}]})
+            saved = True
+        except RecipeFailed as error:
+            saved = 'config_invalid' not in str(error)
+        ctx.expect(not saved, 'put.gd refuses a shortener on a destination with signed links')
         scope.patch({'profiles': [signed]})
         item = _upload(ctx, bucket.profile_id)
         ctx.expect('X-Amz-Signature=' in item['link'] and not item.get('shortening'), 'the signed link was not shortened')

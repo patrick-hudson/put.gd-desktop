@@ -105,8 +105,10 @@ def install(run, args, out):
 
 def prepare(run, args, out):
     row = {'desktop': args.desktop, 'package': args.package, 'profile': args.profile}
-    if args.package == 'deb':
-        row['probePackageManager'] = 'installed' if args.sudo_password else 'deb'
+    if args.sudo_password:
+        row['probePackageManager'] = 'installed'   # with put.gd, by password; a Fedora image like that has its tray extension
+    elif args.package == 'deb':
+        row['probePackageManager'] = 'deb'
     nightly_desktop_guest.hold_package_updates(run, out)
     install(run, args, out)
     nightly_desktop_guest.prepare(run, row, out)
