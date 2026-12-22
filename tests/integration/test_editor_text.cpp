@@ -410,7 +410,7 @@ private slots:
   const auto added=QStringLiteral("Added 1 suggested redaction"),none=QStringLiteral("No matches found in the part that was checked.");
   QTest::newRow("reading stopped, something found")<<"truncated"<<"email"<<added;
   QTest::newRow("reading stopped, nothing found")<<"truncated"<<"card"<<none;
-  QTest::newRow("matching stopped, nothing found")<<"unfinished"<<"card"<<none;
+  QTest::newRow("matching stopped, nothing found")<<"unfinished"<<"name"<<none;
   QTest::newRow("whole picture, something found")<<QString()<<"email"<<added;
   QTest::newRow("whole picture, nothing found")<<QString()<<"card"<<"No matches found. Check the image manually.";
  }
@@ -419,10 +419,19 @@ private slots:
   editor::EditDocument doc(capture());EditorWindow window(doc);
   window.text().setRunner([cut](const QImage&,const textjob::Options&,Error&,TextJob::Cancel){
    auto result=found();result.candidates=terminal(QStringLiteral("someone"));result.truncated=cut=="truncated";
-   // Enough words that matching can't end before its answer is due.
-   if(cut=="unfinished")for(int i=0;i<20000;++i)result.candidates.append({"4111 1111",QRect((i%200)*2,(i/200)*2,2,2),95});
    return result;});
-  if(cut=="unfinished")window.setQuickRedactBudgetMs(-ui::quickRedactGraceMs);
+  // Matching waits for an account lookup that is held until the test ends, so its answer is due first.
+  const auto release=std::make_shared<std::atomic_bool>(false);
+  const auto restore=qScopeGuard([release]{
+   *release=true;
+   const bool stopped=ui::stopQuickRedactWorkers(QDeadlineTimer(test::scaled(5000))),idle=test::waitFor([]{return !ui::quickRedactAccountLookupRunning();});
+   ui::setQuickRedactAccountLookup({});
+   if(!stopped||!idle)QTest::qFail("the held lookup or a worker did not end",__FILE__,__LINE__);
+  });
+  if(cut=="unfinished"){
+   ui::setQuickRedactAccountLookup([release](const std::function<bool()>&){while(!release->load())QThread::msleep(5);return ui::Account{QStringLiteral("someone"),{}};});
+   window.setQuickRedactBudgetMs(-ui::quickRedactGraceMs);
+  }
   const auto result=run(window,{kind});
   const auto text=window.findChild<QLabel*>("quickRedactResult")->text();
   const auto warning=QStringLiteral("This picture is large, so Quick redact stopped before checking every line. Check the whole picture by hand.");
