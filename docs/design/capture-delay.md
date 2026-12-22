@@ -86,7 +86,7 @@ which is what the delay is for: open a menu, hover a button, hold a key.
 
 ### The countdown
 
-One pill at the top centre of a monitor: "Capturing in 3 · Click to cancel". It takes
+One pill at the top centre of the pointer's monitor: "Capturing in 3 · Click to cancel". It takes
 no keyboard focus and covers only itself, so the rest of the screen stays usable
 while it counts. A click on it cancels, and so does `operation.cancel`. A cancelled
 countdown captures nothing and the operation ends as `cancelled`.
@@ -102,10 +102,14 @@ any pixel is read:
 
 The residents on these desktops own no window, so the pill belongs to a capture
 helper. A countdown that is not followed by a region selection runs the helper in its
-countdown mode (`--countdown SECONDS SCHEME BUILD`): it shows the pill and exits `0`
+countdown mode (`--countdown SECONDS SCHEME BUILD [OUTPUT]`): it shows the pill and exits `0`
 when the delay ran out and the pill is gone, `10` when the pill was clicked, `11`
 when the compositor never presented the pill's last frame (see below), `5` when it is
-another build than the resident. It reads no pixels and takes no target. Once its
+another build than the resident. It reads no pixels and takes no target. `OUTPUT` names
+the monitor. On Plasma, Hyprland and Budgie a client can't know where the pointer is, and
+the compositor's own choice follows the active window (#2934), so with more than one
+monitor the resident first looks the pointer up as Capture monitor does. Without an answer
+within half a second the compositor chooses. Once its
 event loop ends the helper leaves with `_Exit`, skipping Qt's teardown: Qt Wayland's
 display teardown could wait forever on its event thread (seen with Qt 6.10, #1332),
 and the resident then killed the helper at its deadline and reported a cancelled or
