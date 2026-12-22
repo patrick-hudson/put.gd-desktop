@@ -203,8 +203,21 @@ def test_a_check_with_several_recipes_needs_all_of_them_on_one_build():
     assert result(one, two) == ['passed']
     assert result(one) == ['couldnt-run'] and result(one, {**two, 'build': 'v2'}) == ['couldnt-run'] * 2
     assert result({**one, 'result': 'failed'}) == ['failed']
+    # A later try that couldn't run keeps what the recipe really showed on that build.
+    retry = {**one, 'result': 'couldnt-run', 'at': '2026-12-23T00:00:00Z', 'sentence': 'No window opened.'}
+    assert result({**one, 'result': 'failed'}, two, retry) == ['failed'] and result(one, two, retry) == ['passed']
+    assert automated.join([one, two, retry], both)[0]['lastTry']['sentence'] == 'No window opened.'
     red = {**one, 'result': 'failed', 'red': True}
     assert result(red) == [] and result(red, {**red, 'recipe': 'a.two'}) == ['failed']
+
+
+def test_a_result_with_only_a_check_name_reaches_the_map(tmp_path):
+    path = tmp_path / 'run.json'
+
+    def state(result):
+        path.write_text(json.dumps({'schemaVersion': 2, 'checks': [auto(result, key='scroll.auto')]}), encoding='utf-8')
+        return cell([stable(('scroll.auto', 'failed' if result == 'passed' else 'passed'))], automated.load([path], MODEL))['functional']
+    assert (state('failed'), state('passed')) == ('failed', 'passed')
 
 
 @pytest.mark.parametrize('change', [

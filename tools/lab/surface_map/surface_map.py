@@ -217,6 +217,11 @@ def load_releases(paths, model):
     return sorted(releases, key=lambda r: r['at'])
 
 
+def load_runs(paths, model):
+    """Rows of the automated runs among the coverage files; like the other loaders it skips a missing file."""
+    return automated.load([p for p in paths if Path(p).exists()], model)
+
+
 def write_coverage(path, campaign, entries):
     path = Path(path)
     if path.exists() and 'checks' in json.loads(path.read_text(encoding='utf-8')):
@@ -775,7 +780,7 @@ def build(args):
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     data = build_page_data(model, entries, args.catalog, output, embed=args.embed, label=getattr(args, 'label', '') or '',
-                           releases=load_releases(args.coverage, model), rows=automated.load(args.coverage, model))
+                           releases=load_releases(args.coverage, model), rows=load_runs(args.coverage, model))
     page = output / ('index.html' if getattr(args, 'index', False) else 'map.html')
     page.write_text(render(data), encoding='utf-8')
     (output / 'map.json').write_text(json.dumps(data, indent=1, sort_keys=True), encoding='utf-8')
@@ -966,7 +971,7 @@ def do_mark(args):
 def checklist(args):
     model = load_model(args.model)
     entries = load_coverage(args.coverage, model)
-    summary = summarise(model, entries, load_releases(args.coverage, model), automated.load(args.coverage, model))
+    summary = summarise(model, entries, load_releases(args.coverage, model), load_runs(args.coverage, model))
     required = [d for d in model['desktops'] if d.get('required', True)]
     if args.desktop:
         required = [d for d in required if d['id'] == args.desktop]

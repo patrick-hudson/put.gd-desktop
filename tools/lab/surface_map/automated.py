@@ -12,7 +12,8 @@ A run writes one coverage file, coverage/DATE-NAME.json:
      "at": "2026-12-22T09:00:00Z", "sentence": "The saved image has the header once.", "issue": 2819}]}
 
 - `key` is a check of `release/checks.json`; `interactions` are ids of `model.json`. A row
-  has one of them or both.
+  has one of them or both. With only a key it counts for the interactions that check
+  requires every time, its `on` in `release/checks.json`.
 - `result` is passed, failed or couldnt-run. "couldn't run" is for everything that is not
   the app's fault, and never replaces an older real result.
 - `placement` is physical (a machine's own desktop) or guest (a virtual machine).
@@ -103,7 +104,9 @@ def load(paths, model):
     """Every row of the automated runs among the coverage files, oldest first."""
     rules, rows = read('release/checks.json')['checks'], []
     for path in map(Path, paths):
-        document = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+        if not path.is_file():
+            raise ResultError('%s: no such file' % path)
+        document = json.loads(path.read_text(encoding='utf-8'))
         if not is_automated(document):
             continue
         for number, row in enumerate(document['checks'], 1):
@@ -112,7 +115,11 @@ def load(paths, model):
                 raise ResultError('%s: result %d: %s' % (path, number, '; '.join(wrong)))
             rows.append(row)
     together = {k: e['recipes'] for k, e in read('automation.json')['checks'].items() if 'recipes' in e}
-    return sorted(join(rows, together), key=lambda r: r['at'])
+    required = {r['key']: r['on'] for r in rules if r.get('on')}
+    rows = [{**row, 'interactions': required[row['key']]}
+            if not row.get('interactions') and row.get('key') in required and {'desktop', 'package'} <= set(row) else row
+            for row in join(rows, together)]
+    return sorted(rows, key=lambda r: r['at'])
 
 
 def join(rows, together):
@@ -127,7 +134,9 @@ def join(rows, together):
         if 'interactions' in row:
             out.append({k: v for k, v in row.items() if k != 'key'})
     for (key, *_), found in groups.items():
-        parts = {r.get('recipe'): r for r in sorted(found, key=lambda r: r['at'])}
+        parts = {}
+        for row in sorted(found, key=lambda r: r['at']):
+            keep_real(parts, row.get('recipe'), row)
         last = max(parts.values(), key=lambda r: r['at'])
         missing = [r for r in together[key] if r not in parts]
         # A failed part decides an ordinary run, but a red run proves the check only with every part.
@@ -138,7 +147,11 @@ def join(rows, together):
         elif missing and not (worst and worst['result'] == 'failed'):
             worst = {**last, 'result': 'couldnt-run', 'sentence': 'Only %d of the %d parts of this check ran.' % (
                 len(together[key]) - len(missing), len(together[key]))}
-        out.append({k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe')})
+        whole = {k: v for k, v in (worst or last).items() if k not in ('interactions', 'recipe', 'lastTry')}
+        tries = [r['lastTry'] for r in parts.values() if 'lastTry' in r and r['lastTry']['at'] > whole['at']]
+        if tries and whole['result'] != 'couldnt-run':
+            whole['lastTry'] = max(tries, key=lambda t: t['at'])
+        out.append(whole)
     return out
 
 
@@ -180,17 +193,20 @@ def how(entry, names, ran, red):
     return entry.get('state', 'recipe'), entry.get('why')
 
 
+def keep_real(out, key, row):
+    """Put a newer `row` in `out`, but only note a try that couldn't run beside a real result."""
+    if row['result'] == 'couldnt-run' and key in out and out[key]['result'] != 'couldnt-run':
+        out[key] = {**out[key], 'lastTry': {k: row[k] for k in ('at', 'build', 'sentence')}}
+    else:
+        out[key] = row
+
+
 def newest(rows, subject):
     """The newest real result for each `subject(row)`, with `lastTry` when a later try couldn't run."""
     out = {}
     for row in rows:
-        if row.get('red'):
-            continue
-        key = subject(row)
-        if row['result'] == 'couldnt-run' and key in out and out[key]['result'] != 'couldnt-run':
-            out[key] = {**out[key], 'lastTry': {k: row[k] for k in ('at', 'build', 'sentence')}}
-        else:
-            out[key] = row
+        if not row.get('red'):
+            keep_real(out, subject(row), row)
     return out
 
 
