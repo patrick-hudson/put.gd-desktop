@@ -199,9 +199,8 @@ class HyprlandShellInput(unittest.TestCase):
         return probe.hyprland_parse(clients, MONITORS, self.layers(*overlays), {'address': '0xa1'})
 
     def hit(self, node, point, *overlays):
-        document = self.document(*overlays)
-        pick = probe.hyprland_pick
-        with patch.object(probe, 'hyprland_pick', side_effect=lambda at: pick(at, document)):
+        with patch.object(probe, 'hyprland_windows', return_value=self.document(*overlays)), \
+                patch.object(probe, 'owned', side_effect=lambda pid: pid == 100):
             return probe.hyprland_shell_hit(node, point)
 
     def test_bar_icon_needs_the_bar_under_the_pointer(self):
@@ -217,6 +216,14 @@ class HyprlandShellInput(unittest.TestCase):
         self.assertFalse(self.hit(row, (1100, 140))['ok'])
         covered = self.hit(row, (1100, 110), ('lock', 77))
         self.assertEqual((covered['ok'], covered['obscuring_window']), (False, 'lock'))
+
+    def test_the_dimmed_screen_around_a_recording_lets_clicks_through(self):
+        icon, row = dict(pid=905, rect=[1000, 0, 18, 30], popup=False), dict(pid=905, rect=[1000, 100, 200, 28], popup=True)
+        for node, point in ((icon, (1009, 15)), (row, (1100, 110))):
+            self.assertTrue(self.hit(node, point, ('putgd-record', 100))['ok'])
+            self.assertFalse(self.hit(node, point, ('putgd-record', 77))['ok'])
+            self.assertFalse(self.hit(node, point, ('putgd-region-selector', 100))['ok'])
+            self.assertFalse(self.hit(node, point, ('putgd-record', 100), ('lock', 77))['ok'])
 
     def test_submenu_rows_move_by_the_menu_they_open_from(self):
         window, menu = dict(role='window', rect=[1495, 16, 220, 400]), dict(role='menu', rect=[0, 0, 1, 1])

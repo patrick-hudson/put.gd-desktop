@@ -906,10 +906,16 @@ def hyprland_shell_hit(node, point):
 
     The bar is a layer surface Hyprland lists; its menus are xdg popups it does not list, drawn above
     every window. The row's own rectangle, read just before, must hold the point, and no overlay layer
-    of another program may lie over it.
+    of another program may lie over it. put.gd dims the screen around a recording with strips that take
+    no input (Overlays.cpp PassiveSurface); the ones as wide as the bar are not in the way.
     """
     pid = node.get('pid')
-    window = hyprland_pick(point)['window']
+    windows = hyprland_windows()['windows']
+    bars = [w['frame'] for w in windows if w.get('layer') and w['pid'] == pid]
+    def dim(w):
+        return (w.get('layer') == 'overlay' and w['wm_class'] == 'putgd-record' and owned(w['pid'])
+                and any(w['frame'][0] <= x and w['frame'][0] + w['frame'][2] >= x + width for x, _, width, _ in bars))
+    window = hyprland_pick(point, {'windows': [w for w in windows if not dim(w)]})['window']
     name = (window['title'] or window['wm_class'] or 'untitled window') if window else 'the desktop'
     result = {'backend': 'hyprctl-shell-pick', 'obscuring_window_id': window['id'] if window else None}
     if node.get('popup'):

@@ -2025,7 +2025,7 @@ def action_rejected(ctx):
              'native clipboard binding available')
     ctx.keys(CHORDS['clipboard'])
     notice = _notice(ctx, 'Action failed')
-    _drawn_notice(ctx, notice, by_body=True)
+    _drawn_notice(ctx, notice)
     ctx.expect({o['id'] for o in _recent(ctx)} == before, 'rejected action admits no operation')
     _frame(ctx, 'rejected')
 
