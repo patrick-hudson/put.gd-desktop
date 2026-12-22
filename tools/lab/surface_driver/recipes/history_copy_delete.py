@@ -1,0 +1,67 @@
+"""History copies a picture and deletes an upload: the release check, and Copy image by itself."""
+from __future__ import annotations
+
+import shlex
+
+from tools.lab.surface_driver.api import recipe
+from . import history
+from .breaks import other_clipboard, write_clipboard
+
+SAME_PICTURE = '''import io, subprocess, sys
+from PIL import Image
+reader = {'wayland': ['wl-paste', '--type', 'image/png'], 'x11': ['xclip', '-selection', 'clipboard', '-o', '-t', 'image/png']}[sys.argv[2]]
+reply = subprocess.run(reader, capture_output=True, timeout=10)
+if reply.returncode or not reply.stdout:
+    raise SystemExit(print('no picture'))
+copied, saved = (Image.open(source).convert('RGBA') for source in (io.BytesIO(reply.stdout), sys.argv[1]))
+print('same' if copied.size == saved.size and copied.tobytes() == saved.tobytes() else 'different')
+'''
+
+
+def _copied(ctx, path):
+    """What the desktop clipboard holds compared with a saved picture: 'same', 'different' or 'no picture'."""
+    reply = ctx.shell('python3 - ' + shlex.quote(path) + ' ' + ctx.profile['session'] + " <<'PICTURE'\n" + SAME_PICTURE + 'PICTURE', timeout=20)
+    if reply['returncode']:
+        ctx.blocked('the desktop clipboard could not be compared with the saved picture')
+    return reply['stdout'].strip()
+
+
+def _copy_image(ctx, detail):
+    write_clipboard(ctx, 'text from before')
+    ctx.expect(_copied(ctx, detail['local']['path']) == 'no picture', 'no picture is on the clipboard yet')
+    ctx.click('historyInspectorMore', window='history')
+    history._wait_menu(ctx, 'Copy image')
+    ctx.click('text:Copy image', window='historyInspectorMenu')
+    ctx.wait(lambda: _copied(ctx, detail['local']['path']) == 'same', 'the clipboard holds the same pixels as the saved picture')
+
+
+@recipe('history.inspector-more', needs=('history-row',), timeout=180, red=other_clipboard)
+def copy_image(ctx):
+    row = history._row(ctx)
+    detail = history._result(ctx.call('history.detail', {'id': row['id']}))
+    _copy_image(ctx, detail)
+    ctx.break_here()
+    ctx.expect(_copied(ctx, detail['local']['path']) == 'same', 'the picture stays on the clipboard')
+    ctx.frame('copied', window='history')
+
+
+@recipe('history.delete-remote', 'confirm.history-delete', needs=('history_delete',), destinations=('local', 's3'),
+        checks=('history.copy-delete',), timeout=300, red=history._object_comes_back)
+def copy_and_delete(ctx):
+    """An uploaded picture shows in History, Copy image gives its pixels, and Delete removes the uploaded file."""
+    row = history._row(ctx, 'history_delete')
+    detail = lambda: history._result(ctx.call('history.detail', {'id': row['id']}))
+    before = detail()
+    ctx.expect(before['uploadStatus'] == 'uploaded' and history._object(ctx, before) == 'same', 'the server holds the uploaded picture')
+    ctx.frame('preview', window='history')
+    _copy_image(ctx, before)
+    history._scroll_details_to_end(ctx, history.DELETE_BUTTON, (history.DELETE_BUTTON, history.RECEIPT_TOGGLE, history.PREVIEW))
+    ctx.click('text:Delete from destination…', window='history')
+    history._wait_window(ctx, 'historyConfirmAction')
+    ctx.frame('question', window='historyConfirmAction')
+    history._confirm_button(ctx, 'historyConfirmAction', 'Delete * file*')
+    after = ctx.wait(lambda: (d if (d := detail())['remoteStatus'] == 'removed' else None), 'History says the file was deleted', timeout=60)
+    ctx.break_here()
+    ctx.expect(history._object(ctx, before) == 'gone', 'the file is gone from the server')
+    ctx.expect(after['local'] == before['local'], 'the copy on this computer is kept')
+    ctx.frame('deleted', window='history')

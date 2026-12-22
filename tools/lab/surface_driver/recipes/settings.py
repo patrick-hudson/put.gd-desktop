@@ -52,7 +52,8 @@ def at(document, path):
 # put.gd leaves a setting that is back at its default out of the file (config.schema.json names each default).
 DEFAULTS = {'preferences.linkFormat': 'link', 'preferences.regionSelectionMode': 'live',
             'preferences.captureDelaySeconds': 0, 'preferences.captureStyle.enabled': False,
-            'preferences.launchAtLogin': False, 'preferences.unlockCredentialsAtStartup': True}
+            'preferences.launchAtLogin': False, 'preferences.unlockCredentialsAtStartup': True,
+            'preferences.updates.check': True}
 
 
 def value_is(document, path, value):
@@ -263,6 +264,7 @@ checkbox('settings.unlock-at-startup', 'unlockCredentialsAtStartup',
          'preferences.unlockCredentialsAtStartup', 0, True)
 checkbox('settings.notifications', 'notifications', 'preferences.notifications', 0, True)
 checkbox('capture.keep-copies', 'keepUploadCopies', 'archive.keepUploads', 4, True)
+checkbox('settings.update-toggle', 'checkForUpdates', 'preferences.updates.check', 0, True)
 checkbox('advanced.debug-logging', 'debugLogging', 'preferences.diagnostics.debugLogging', 3, False)
 
 
@@ -1175,8 +1177,7 @@ BLOCKED = {
     'about.website': 'Needs host browser/portal observation, including failed-open feedback; UI state exposes neither.',
     'confirm.in-app-notices': 'Needs runner-owned slow-checkpoint, invalid-draft, slow-close and unfinished-credential fixtures.',
 }
-for _identifier in ('settings.update-privacy', 'settings.update-toggle', 'settings.update-status',
-                    'settings.update-install', 'settings.update-restart', 'settings.update-commands'):
+for _identifier in ('settings.update-install', 'settings.update-restart'):
     BLOCKED[_identifier] = 'Update feed/lifecycle APIs exist; updates.bundle is not provisioned in snapshot/profiles. Await the core update bundle for request-ledger, install and restart evidence (#681).'
 
 
