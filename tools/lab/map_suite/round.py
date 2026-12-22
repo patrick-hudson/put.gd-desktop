@@ -41,6 +41,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+import zlib
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
@@ -681,29 +682,41 @@ def reads(document):
 print(json.dumps([reads(document) for document in json.load(sys.stdin)]))"""
 
 
-def newest_reader(state):
-    """(tag, folder) of the newest published nightly's own code, because the map is drawn with that. It is a clone of its
-    own in STATE: a shallow fetch into this checkout would cut the history of every worktree that shares its git folder."""
+def newest_reader(state, folder):
+    """Unpack the newest published nightly's own code into FOLDER, because the map is drawn with that; returns (tag, where).
+    GitHub's archive of the tag, kept in STATE: no git, which could reach another checkout or stay locked after a break."""
     from tools.lab.surface_map import redraw
 
     def get(path):
         with urllib.request.urlopen('https://api.github.com/' + path, timeout=60) as reply:
-            try:
-                return json.load(reply)
-            except ValueError:
-                raise OSError('GitHub did not answer with JSON') from None
-    if not (tag := redraw.newest(get)):
+            return json.load(reply)
+    try:
+        tag = redraw.newest(get)
+    except (ValueError, TypeError, KeyError):
+        raise OSError('GitHub gave no list of the releases') from None
+    if not tag:
         raise OSError('there is no published nightly to read the results')
-    folder = state / 'nightly'
+    kept = state / ('nightly-%s.tar.gz' % tag)
 
-    def git(*command, check=True):
-        return subprocess.run(['git', '-C', str(folder), *command], check=check, stdin=subprocess.DEVNULL, capture_output=True, timeout=600)
-    subprocess.run(['git', 'init', '-q', str(folder)], check=True, capture_output=True, timeout=60)
-    ref = 'refs/tags/' + tag
-    if git('rev-parse', '-q', '--verify', ref, check=False).returncode:
-        git('fetch', '-q', '--depth', '1', '--no-tags', REPOSITORY, '%s:%s' % (ref, ref))
-    git('checkout', '-q', '--force', '--detach', ref)
-    return tag, folder
+    def unpack(archive):
+        with tarfile.open(archive) as tar:
+            tar.extractall(folder, filter='data')
+    try:
+        if kept.exists():
+            unpack(kept)
+        else:
+            fresh = Path(folder) / 'download'
+            with urllib.request.urlopen('%s/archive/refs/tags/%s.tar.gz' % (REPOSITORY, tag), timeout=60) as reply, fresh.open('wb') as out:
+                shutil.copyfileobj(reply, out)
+            unpack(fresh)
+            for old in state.glob('nightly-*.tar.gz'):
+                old.unlink(missing_ok=True)
+            fresh.replace(kept)     # only whole ones get there
+        where, = (path for path in Path(folder).iterdir() if path.is_dir())
+    except (tarfile.TarError, EOFError, zlib.error, ValueError) as error:
+        kept.unlink(missing_ok=True)
+        raise OSError('the archive of %s could not be read: %s' % (tag, error)) from None
+    return tag, where
 
 
 def readable(documents, reader):
@@ -759,8 +772,8 @@ def publish(state, really):
     if not files:
         return 0, 'Nothing new to publish.'
     try:
-        with tempfile.TemporaryDirectory(dir=state) as folder:
-            tag, reader = newest_reader(state)
+        with tempfile.TemporaryDirectory(dir=state) as folder, tempfile.TemporaryDirectory(dir=state) as unpacked:
+            tag, reader = newest_reader(state, unpacked)
             names, held = usable(files, folder, reader, waiting)
             text = '%d results are left out, because the map has no such name: %s\n' % (
                 len(names), '; '.join(sorted(set(names)))) if names else ''

@@ -178,7 +178,7 @@ class Machines(unittest.TestCase):
             asked.append((sorted(p.name for p in Path(command[3]).glob('2*.json')), '--dry-run' in command))
             asked[-1][0].extend(r['recipe'] for p in Path(command[3]).glob('2*.json') for r in json.loads(p.read_text())['checks'] if refuses)
             return types.SimpleNamespace(returncode=code)
-        def nightly(state):
+        def nightly(state, _):
             """This checkout, or the code of a nightly that refuses a file with the word REFUSES in it."""
             if not refuses:
                 return TAG, ROOT
@@ -247,29 +247,41 @@ class Machines(unittest.TestCase):
 
     def test_without_the_nightlys_reader_the_batch_is_kept(self):
         self.results(**{'010000': {}})
-        for answer in (dict(side_effect=OSError('no network')), dict(side_effect=lambda *_, **__: io.BytesIO(b'<html>'))):
+        for answer in (dict(side_effect=OSError('no network')), *(dict(side_effect=lambda *_, reply=reply, **__: io.BytesIO(reply)) for reply in (b'<html>', b'null', b'{"message": "no"}'))):
             with mock.patch.object(rounds.urllib.request, 'urlopen', **answer):
                 self.assertEqual(rounds.publish(self.state, True)[0], 1)
         self.assertEqual(self.publish(True)[0], 0)
 
-    def test_the_nightlys_code_reads_results_from_a_clone_of_its_own(self):
-        origin, state = self.state / 'origin', self.state / 'round'
-        state.mkdir()
-        git = lambda *command: subprocess.run(['git', *command], check=True, capture_output=True, text=True).stdout  # noqa: E731
-        git('clone', '-q', '--bare', '--depth', '1', 'file://%s' % ROOT, str(origin))
-        git('-C', str(origin), 'tag', TAG)
+    def test_the_nightlys_whole_code_reads_results_from_its_archive(self):
+        archive = subprocess.run(['git', '-C', str(ROOT), 'archive', '--format=tar.gz', '--prefix=put.gd-desktop-x/', 'HEAD'],
+                                 check=True, capture_output=True).stdout
         releases = json.dumps([dict(tag_name=TAG, prerelease=True, draft=False, published_at='2026-12-22T00:00:00Z')]).encode()
-        shallow = Path(git('-C', str(ROOT), 'rev-parse', '--path-format=absolute', '--git-common-dir').strip()) / 'shallow'
-        before = shallow.read_bytes() if shallow.exists() else None
         self.results(**{'010000': {}})
         good = json.loads((self.state / 'results/2026-12-22-round-010000-x.json').read_text())
         named, private = (dict(good, checks=[dict(good['checks'][0], recipe=name)]) for name in ('destinations.add_credentials', 'k72'))
-        with mock.patch.object(rounds, 'REPOSITORY', 'file://%s' % origin), \
-                mock.patch.object(rounds.urllib.request, 'urlopen', side_effect=lambda *_, **__: io.BytesIO(releases)):
-            for _ in range(2):   # the second time it is there already
-                self.assertEqual(rounds.newest_reader(state), (TAG, state / 'nightly'))
-        self.assertEqual(rounds.readable([good, named, private], state / 'nightly'), [True, True, False])
-        self.assertEqual(shallow.read_bytes() if shallow.exists() else None, before)
+        kept = self.state / ('nightly-%s.tar.gz' % TAG)
+        (self.state / 'nightly-v26.1.1-nightly.tar.gz').write_bytes(b'an older one')
+
+        def read(answer):
+            """What the reader says when GitHub sends ANSWER for the archive, and how often it was asked for one."""
+            asked = []
+            def urlopen(url, timeout):
+                asked.append(url)
+                return io.BytesIO(answer if '/archive/' in url else releases)
+            with mock.patch.object(rounds.urllib.request, 'urlopen', urlopen), tempfile.TemporaryDirectory() as folder:
+                tag, where = rounds.newest_reader(self.state, folder)
+                return tag, rounds.readable([good, named, private], where), len(asked) - 1
+        for broken in (archive[:len(archive) // 2], b'<html>', b''):
+            with self.assertRaises(OSError):
+                read(broken)
+            self.assertFalse(kept.exists())
+        self.assertEqual(read(archive), (TAG, [True, True, False], 1))
+        self.assertEqual(read(b'not needed'), (TAG, [True, True, False], 0))
+        self.assertEqual([p.name for p in self.state.glob('nightly-*')], [kept.name])
+        kept.write_bytes(archive[:1000])   # damaged later: fetched again the next time
+        with self.assertRaises(OSError):
+            read(archive)
+        self.assertEqual(read(archive), (TAG, [True, True, False], 1))
 
 
 class Stopping(unittest.TestCase):
