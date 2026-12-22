@@ -440,10 +440,12 @@ private slots:
   QCOMPARE(result["truncated"].toBool(),cut=="truncated");QCOMPARE(result["unfinished"].toBool(),cut=="unfinished");
   // The lines wrap inside the options panel, also in the smallest window.
   window.selectTool(editor::Tool::Redact);window.resize(window.minimumSizeHint());window.show();
-  PUTGD_TRY_VERIFY(label->isVisible()&&label->width()>0&&label->height()>=label->heightForWidth(label->width()));
+  QVERIFY(putgd::test::waitForWindowExposed(&window));
+  QVERIFY(label->wordWrap());
   const auto* view=window.findChild<QScrollArea*>("editorPropertiesScroll")->viewport();
-  const int left=label->mapTo(view,QPoint(0,0)).x();
-  QVERIFY2(left>=0&&left+label->width()<=view->width(),qPrintable(QStringLiteral("%1+%2 in %3").arg(left).arg(label->width()).arg(view->width())));
+  const auto left=[&]{return label->mapTo(view,QPoint(0,0)).x();};
+  PUTGD_TRY_VERIFY2(label->isVisible()&&label->width()>0&&label->height()>=label->heightForWidth(label->width())&&left()>=0&&left()+label->width()<=view->width(),
+   qPrintable(QStringLiteral("%1+%2 in %3, %4 high").arg(left()).arg(label->width()).arg(view->width()).arg(label->height())));
  }
  // CodeRabbit 4613753607: a pattern the matcher could not run is not reported as having taken too long.
  void aPatternThatDidNotFinishIsReportedNeutrally() {
