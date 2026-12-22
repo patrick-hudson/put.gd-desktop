@@ -8631,10 +8631,9 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
 // is over them: the eight rows next to them are as in the image, and every edge
 // `f` shows in them was there before. A glow only makes edges fainter, so they
 // have to be stronger in `f` on the whole, or it is `f` that has the glow. It
-// hides the last eight rows of the page, so those are not asked (a window's own
-// status bar may be below them). What is new in a side margin is a scroll bar:
-// its own columns are left alone. Rows a later glow came over are as `f` has
-// them, but look animated to flushPending().
+// hides the page in the screen's last eight rows, so those are not asked. What
+// is new in a side margin is a scroll bar: its own columns are left alone. Rows
+// a later glow came over are as `f` has them, but look animated to flushPending().
 void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area) {
   if (!newest_ || capped_ || f.width != width_ || f.height != height_) return;
   const size_t W = size_t(store_->words), C = size_t(cells_), cell = size_t(opts_.cellPx) * 4, stride = size_t(width_) * 4;
@@ -8647,12 +8646,11 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
   for (size_t i = 0; pend && i < pend->rows.size(); ++i) slot[size_t(pend->rows[i])] = int(i);
   std::vector<uint64_t> cells(size_t(height_) * W);  // what the last placed frame gave
   std::vector<uint8_t> asked(size_t(height_), 0);    // those rows and the ones next to them
-  int last = 0;  // the last of them
   for (int y = 0; y < height_; ++y) {
     uint64_t some = 0;
     for (size_t w = 0, i = size_t(y) * W; w < W; ++w, ++i)
       some |= cells[i] = ((slot[size_t(y)] < 0 ? 0 : pend->open[size_t(slot[size_t(y)]) * W + w]) | gave_[i]) & ~blocked[blockRow(y) + w];
-    if (some) last = y, std::fill(&asked[size_t(std::max(0, y - BR))], &asked[size_t(std::min(height_ - 1, y + BR))] + 1, uint8_t(1));
+    if (some) std::fill(&asked[size_t(std::max(0, y - BR))], &asked[size_t(std::min(height_ - 1, y + BR))] + 1, uint8_t(1));
   }
   std::vector<uint8_t> placed(stride), above(stride), aside(C, 0);  // aside: 1 left alone, 2 changed in a side margin
   std::vector<int> fresh(C, 0);  // per block, what only `f` has
@@ -8664,7 +8662,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
     if (!store_->has(p) || p < allowLo_ || p >= allowHi_ || !canvas_.readRow(p, placed.data())) std::fill(placed.begin(), placed.end(), uint8_t(0));
     const uint64_t* mine = &cells[size_t(y) * W];
     const uint8_t* now = f.row(y);
-    const bool hidden = y < BR || y > last - BR;
+    const bool hidden = y < BR || y >= height_ - BR;
     for (size_t c = 0; asked[size_t(y)] && c < C; ++c) {
       const size_t from = c * cell, to = std::min(stride, from + cell), s = size_t(std::max(0, slot[size_t(y)]));
       if (!has(mine, c)) {

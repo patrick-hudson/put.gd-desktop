@@ -403,6 +403,7 @@ void testGlowAtPageEnd() {
 void testScreenAtPageEnd() {
   constexpr int w = 320, step = 160, end = 4 * step;
   int h = 480, bar = 30, status = 0;
+  bool up = false;  // the way up instead of down
   enum class Over { Nothing, Label, Bar, Highlight, ScrollBar, Gone, Button, Glow };
   Buf page = whitePage(w, end + 2 * step + h);
   const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false, bool glow = true, bool asked = false) {
@@ -413,9 +414,9 @@ void testScreenAtPageEnd() {
     TrackerHint hint;
     const auto show = [&] { tracker.addFrame(f.view(), hint, ms += 17); };
     const auto scrolled = [&](int at, double left) {  // a status bar of the window's own is below the glow
-      f = cropFrame(page, at, h - status);
+      f = cropFrame(page, up ? end + tail - at : at, h - status);
       if (left > 0) drawGlow(f, left);
-      f.px.insert(f.px.end(), page.px.begin() + 100 * w * 4, page.px.begin() + (100 + status) * w * 4);
+      f.px.insert(f.px.end(), page.px.begin() + 20 * w * 4, page.px.begin() + (20 + status) * w * 4);
       f.h = h;
     };
     for (int at = 0; at <= end; at += step) {
@@ -435,7 +436,7 @@ void testScreenAtPageEnd() {
       fill(0, 150, h - 24, h, 210);
       for (int x = 8; x < 140; x += 6) fill(x, x + 2, h - 17, h - 7, 40);
     }
-    if (over == Over::Bar) fill(0, w, h - bar, h, 210);
+    if (over == Over::Bar) fill(0, w, up ? 0 : h - bar, up ? bar : h, 210);
     if (over == Over::Highlight) fill(20, 300, h - 24, h - 20, 170);
     if (over == Over::ScrollBar) fill(w - 7, w - 2, h - 90, h, 120);
     if (over == Over::Gone) fill(0, w, h - 24, h, 255);
@@ -452,7 +453,7 @@ void testScreenAtPageEnd() {
     }
     const FrameView screen = f.view();
     const TrackTotals totals = tracker.finish(withScreen ? &screen : nullptr);
-    check("screen at the end: extent", totals.top == 0 && totals.bottom == end + tail + h);
+    check("screen at the end: extent", totals.top == (up ? -end - tail : 0) && totals.bottom - totals.top == end + tail + h);
     return canvas.image(totals.top, totals.bottom);
   };
   {  // a capture of one frame
@@ -467,6 +468,9 @@ void testScreenAtPageEnd() {
   status = 24;
   check("a status bar below them", capture(Over::Nothing, step, true) == capture(Over::Nothing, step, true, false, false));
   status = 0;
+  up = true;
+  check("a bar over the first lines: left as they were", capture(Over::Bar, 16, true, false, false) == capture(Over::Bar, 16, false, false, false));
+  up = false;
   for (const int tail : {16, 40, 2 * step, 41, 24, 60}) {
     h = tail == 41 ? 481 : 480;  // not always whole blocks of eight rows
     bar = tail == 24 ? 84 : 30;  // the tall one starts in the blank rows
