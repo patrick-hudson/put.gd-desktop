@@ -403,6 +403,24 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   page moved within the last 8 placed frames. When the capture ends, the last placed
   frame's rows past what the frames before it showed are written wherever nothing is held
   back.
+- The rows that come with the last movement are in one placed frame only, and that frame
+  may not show them as they are: GTK draws a glow over a page's last lines when the page
+  reaches its end, and lets it fade once the page stands
+  ([#3047](https://github.com/putgd/put.gd-desktop/issues/3047)). When a capture ends, the
+  session already takes a fresh frame of the screen (at the end auto-scroll found, or at
+  Done). `ScrollTracker::finish()` gets that frame and, in `clearVeil()`, puts it in place
+  of what the last placed frame gave, if it is the same drawing in the same place, only
+  clearer. The tracker compares the steps between neighbouring pixels: of those the fresh
+  frame draws and the placed frame shows differently, at least half must be in the placed
+  frame too, only fainter. Each block of 8 by 8 pixels must pass the same test, with room
+  for one new line across it, except in the first and last eight rows of the screen, where
+  the glow is solid and hides the page.
+  - The rows stay as they were if the page moved or changed since, if something is drawn
+    where the placed frame showed the page's bare background (a tooltip, a link's address,
+    a highlight), or if something went from them: outside the first and last eight rows, no
+    pixel may change by more than 128 in a colour channel.
+  - A scroll bar in the side margins keeps only its own columns out.
+  - Known limits are in [#3072](https://github.com/putgd/put.gd-desktop/issues/3072).
 - A column of the screen that never shows the page (a side pane of a window in several
   panes, the window's own edge, a page's empty margin) is drawn as a taller window would
   show it ([#2393](https://github.com/putgd/put.gd-desktop/pull/2393)): its top
