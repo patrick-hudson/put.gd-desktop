@@ -410,11 +410,15 @@ private slots:
   QVERIFY(QFileInfo::exists(f.menu(menuFiles[0])));
   // An update wrote the next image under a new name: not missing.
   QVERIFY(QFile::remove(c.appImage));
-  write(f.path("Applications/putgd-26.1101.1-x86_64.AppImage"),elfImage(updateInformation),programMode);
-  QVERIFY(!FileManagerIntegration::cleanupIfMissing(c));
-  QVERIFY(QFileInfo::exists(f.menu(menuFiles[0])));
-  // Another channel's image is not this installation.
-  QVERIFY(QFile::remove(f.path("Applications/putgd-26.1101.1-x86_64.AppImage")));
+  // The last two are a browser's numbered copies (#3015).
+  for(const QString name:{"putgd-26.1101.1-x86_64.AppImage","putgd-26.1101.1-x86_64 (1).AppImage","putgd-26.1101.1-x86_64(1).AppImage"}) {
+   write(f.path("Applications/"+name),elfImage(updateInformation),programMode);
+   QVERIFY(!FileManagerIntegration::cleanupIfMissing(c));
+   QVERIFY2(QFileInfo::exists(f.menu(menuFiles[0])),qPrintable(name));
+   QVERIFY(QFile::remove(f.path("Applications/"+name)));
+  }
+  // Another channel's image is not this installation, nor is one under a name put.gd doesn't know.
+  write(f.path("Applications/putgd-26.1101.3-x86_64 (old).AppImage"),elfImage(updateInformation),programMode);
   write(f.path("Applications/putgd-26.1101.2-x86_64.AppImage"),elfImage("zsync|https://app.put.gd/dl/stable/appimage.zsync"),programMode);
   write(f.menu("kio/servicemenus/other.desktop"),"[Desktop Entry]\n");
   const auto error=FileManagerIntegration::cleanupIfMissing(c);
