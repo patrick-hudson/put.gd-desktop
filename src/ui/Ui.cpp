@@ -2196,7 +2196,8 @@ void Banner::styleContent() {
 }
 void Banner::announce(const QString& message) {
     if (!message.isEmpty()) setAccessibleName(message);
-    Ui::announce(this, accessibleName());
+    QAccessibleEvent event(this, QAccessible::Alert);
+    QAccessible::updateAccessibility(&event);
 }
 void Banner::placeAction() {
     const auto margins = row_->contentsMargins();

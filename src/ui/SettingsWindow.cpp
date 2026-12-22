@@ -3408,11 +3408,12 @@ void SettingsWindow::checkForUpdates(std::function<void(Error,QJsonObject)> done
  Ui::feedback(updateStatus_,putgd::strings::settings::settings_window::checking());
  settings_.request("update.check",{},this,[g=QPointer<SettingsWindow>(this),done,check=++updateCheck_](Error error,QJsonObject result){
   if(!g)return;
-  g->settings_.refreshSnapshot([g,done,check,error,result](Error){
+  // A snapshot already on its way can still say "Checking…".
+  g->settings_.refreshSnapshotAfter([g,done,check,error,result](Error snapshotError){
    if(!g)return;
    g->refreshUpdateStatus();
    // Every click gets an answer, but only the last one is read out.
-   if(check==g->updateCheck_&&g->updateStatus_->isVisible())Ui::announce(g->updateStatus_,g->updateStatus_->text());
+   if(!snapshotError&&check==g->updateCheck_&&g->updateStatus_->isVisible())Ui::announce(g->updateStatus_,g->updateStatus_->text());
    if(done)done(error,result);
   });
  });

@@ -1616,7 +1616,8 @@ void ShortcutEditor::applyStacking(Row* r) {
 void ShortcutEditor::announce(const QString& message) {
  if (message.isEmpty()) return;
  announcer_->setAccessibleName(message);
- Ui::announce(announcer_, message);
+ QAccessibleEvent event(announcer_, QAccessible::Alert);
+ QAccessible::updateAccessibility(&event);
 }
 
 void ShortcutEditor::settlePendingResumes(const Error& error) {

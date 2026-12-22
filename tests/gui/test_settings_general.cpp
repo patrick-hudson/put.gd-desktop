@@ -509,9 +509,9 @@ private slots:
   MainWindow window(fixture.session);window.navigate("settings");QVERIFY(window.settings()->showPage("General"));window.show();window.activateWindow();
   auto* now=window.findChild<QPushButton*>("checkForUpdatesNow");auto* status=window.findChild<QLabel*>("updateStatus");QVERIFY(now&&status);PUTGD_TRY_VERIFY(now->isVisible()&&now->isEnabled());
 #if QT_VERSION>=QT_VERSION_CHECK(6,8,0)
-  static QStringList said;said.clear();QAccessible::setActive(true);
+  static QStringList said;said.clear();const bool active=QAccessible::isActive();QAccessible::setActive(true);
   const auto previous=QAccessible::installUpdateHandler([](QAccessibleEvent* event){if(event->type()==QAccessible::Announcement)said<<static_cast<QAccessibleAnnouncementEvent*>(event)->message();});
-  const auto restore=qScopeGuard([&]{QAccessible::installUpdateHandler(previous);QAccessible::setActive(false);});
+  const auto restore=qScopeGuard([&]{QAccessible::installUpdateHandler(previous);QAccessible::setActive(active);});
 #endif
   fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="update.check";};
   now->setFocus();now->click();PUTGD_TRY_COMPARE(fixture.client.held.size(),1);
