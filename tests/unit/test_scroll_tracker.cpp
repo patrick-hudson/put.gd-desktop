@@ -5021,6 +5021,18 @@ void testJumpToLookAlikeRows() {
     }
     check("found again on the second frame back", r.status == TrackStatus::Placed && r.position == 114);
   }
+  // Further back than a screen, to rows the image holds: found there at once,
+  // not joined at the look-alike 52 rows on.
+  {
+    const Buf page = makeNumberedRows(kLabRows, 1000, 100);
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    long long at = 0;
+    TrackResult r;
+    for (const int y : {0, 40, 120, 240, 400, 560, 700, 790, 828, 80})
+      r = tracker.addFrame(cropFrame(page, y, 720).view(), {}, at += 30);
+    check("a long jump back is found in the image at once", r.status == TrackStatus::Placed && r.position == 80);
+  }
   // The same rows where the two screens do overlap: still joined, at once.
   struct Step {
     int from, to;
@@ -5047,7 +5059,7 @@ void testJumpToLookAlikeRows() {
         std::fprintf(stderr, "a small step: the page at %d was placed at %lld (offset %d, confidence %.2f)\n", y,
                      r.position + 2640, r.offset, r.confidence);
       check("a small step after a rest is not joined at a look-alike", r.status != TrackStatus::Placed || r.position == y - 2640);
-      if (y == 2880) check("the page is followed after the small step", r.status == TrackStatus::Placed);
+      if (y >= 2761) check("the small step and those after it are followed", r.status == TrackStatus::Placed);
     }
     check("the small step adds only what it showed", tracker.top() == 0 && tracker.bottom() == 240 + 920);
   }
