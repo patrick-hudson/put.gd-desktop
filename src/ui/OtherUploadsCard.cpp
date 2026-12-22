@@ -48,6 +48,7 @@ void OtherUploadsCard::build(const RowBuilder& row) {
     auto* field = row(form_, putgd::strings::history::other_uploads::go_to(), picker_, {});
     // After the row: Settings names a field by its row label, and this one is read out of context.
     picker_->setAccessibleName(putgd::strings::history::other_uploads::picker_name());
+    Ui::describeChoice(picker_);
     line_ = new QLabel(field);
     line_->setObjectName(QStringLiteral("otherUploadsLine"));
     line_->setWordWrap(true);

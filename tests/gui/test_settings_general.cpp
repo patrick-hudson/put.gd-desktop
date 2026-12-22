@@ -494,7 +494,7 @@ private slots:
   QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
   CredentialStore secrets;UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("settings");window.show();
   QStringList untitled;
-  for(auto* choice:window.settings()->findChildren<QComboBox*>()){
+  for(auto* choice:window.findChildren<QComboBox*>()){ // The Destinations page is beside Settings, not in it.
    if(QStringList{"appearanceTheme","destinationProfile"}.contains(choice->objectName()))continue; // Never shown.
    auto* spoken=QAccessible::queryAccessibleInterface(choice);
    if(spoken->relations(QAccessible::Label).isEmpty()&&!spoken->text(QAccessible::Description).contains(choice->accessibleName()))untitled<<choice->objectName();

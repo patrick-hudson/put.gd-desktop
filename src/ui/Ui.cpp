@@ -3315,6 +3315,10 @@ protected:
  void resizeEvent(QResizeEvent* event)override{Base::resizeEvent(event);if(event->oldSize().width()!=this->width())this->updateGeometry();}
 };
 }
+void describeChoice(QComboBox* choice,const QString& help){
+ const auto description=help.isEmpty()?choice->accessibleName():putgd::strings::ui::ui::setting_description(choice->accessibleName(),help);
+ choice->setProperty("settingDescription",description);if(!choice->property("invalid").toBool())choice->setAccessibleDescription(description);
+}
 QToolButton* helpButton(const QString& title,const QString& description,QWidget* control,QWidget* parent){
  // On Linux a drop-down's accessible name is its chosen text, so its description says its title (#2962).
  control->setToolTip(description);control->setAccessibleDescription(qobject_cast<QCheckBox*>(control)||qobject_cast<QComboBox*>(control)?putgd::strings::ui::ui::setting_description(title,description):description);control->setProperty("settingDescription",control->accessibleDescription());
