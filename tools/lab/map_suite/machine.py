@@ -118,7 +118,9 @@ class Machine:
         self.guest = guest.Guest(run, dict(row, package=kind), self.plan['tag'], out, self.held)
         # Without them those checks say so themselves.
         self.guest.ssh('sudo -n ' + READERS.get(self.guest.package_manager, 'true'), timeout=600, check=False)
-        self.guest.root('modprobe uinput; chmod 666 /dev/uinput')   # some checks have a mouse and a keyboard of their own
+        # Some checks have a mouse and a keyboard of their own. Fedora's image lets its account run only dnf as root;
+        # there those checks say so, and after go_back() the clock stays behind.
+        self.guest.root('modprobe uinput; chmod 666 /dev/uinput', check=False)
         folder = lab.ssh(run, 'mkdir -p "$HOME/putgd-lab/mcp"; cd "$HOME/putgd-lab/mcp"; pwd').strip()
         version = int(lab.ssh(run, 'python3 -c "import sys; print(\'%d%d\' % sys.version_info[:2])"'))
         for source in (suite.mcp_libraries(version), ROOT / 'tools/mcp'):
@@ -153,7 +155,7 @@ class Machine:
                 subprocess.run([*map(str, lab.ssh_args(self.run_folder)), '-O', 'exit', '-S', str(self.run_folder / 'ssh.sock')],
                                capture_output=True, timeout=20)
             monitor(self.run_folder, 'loadvm ready')
-            self.guest.root('date -s @%d' % time.time(), timeout=60)
+            self.guest.root('date -s @%d' % time.time(), timeout=60, check=False)
             self.clean = self.answers()
         except (CouldntRun, *TROUBLE):
             self.clean = False
