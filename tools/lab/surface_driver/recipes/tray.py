@@ -1169,9 +1169,21 @@ def notifications_off(ctx):
         _frame(ctx, 'after')
 
 
+def _older_banners_away(ctx, notice):
+    """Mako keeps an earlier run's failure banner until someone closes it: only this one may be read or clicked."""
+    if ctx.profile.get('notification_server') != 'mako':
+        return
+    script = """import json,subprocess
+for n in json.loads(subprocess.run(['makoctl','list','-j'],stdout=subprocess.PIPE,check=True).stdout):
+    if n['app_name']=='put.gd' and n['summary']==SUMMARY and n['id']!=ID: subprocess.run(['makoctl','dismiss','-n',str(n['id'])],check=True)
+""".replace('SUMMARY', repr(notice['summary'])).replace('ID', repr(notice['id']))
+    _shell(ctx, 'python3 -c ' + shlex.quote(script))
+
+
 def _mako_action(ctx, notice, action):
     """Mako draws no buttons: a click on the banner does its default action, makoctl does any other one."""
     summary = ' '.join(notice['summary'].split())
+    _older_banners_away(ctx, notice)
     if ctx.recipe.red is _banners_gone:
         ctx.break_here()
     if action != 'default':
@@ -1621,6 +1633,7 @@ def _ocr_frame(ctx, notice, frame, by_body=False):
 
 
 def _drawn_notice(ctx, notice, *, by_body=False):
+    _older_banners_away(ctx, notice)
     if ctx.recipe.red is _banners_gone:
         ctx.break_here()
     area = ctx.profile.get('notifications', {}).get('ocr_area')
