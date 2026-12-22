@@ -19,6 +19,7 @@ FACTORIES={
     'profile':lambda scope,**options:scope.ctx.fixture('app-profile',**options),
     'image':images.image,
     'two-monitors':monitors.two_monitors,
+    'second-monitor':monitors.second_monitor,
     'fake-keyring':destinations.fake_keyring,
     'locked-keyring':destinations.locked_keyring,
     'loopback-s3':destinations.loopback,

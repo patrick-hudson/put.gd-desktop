@@ -11,7 +11,12 @@ from .base import Fixture
 SOURCE = Path(pattern.__file__)
 
 
-def two_monitors(scope):
+def second_monitor(scope):
+    """two_monitors() with the picture on monitor 2 alone: monitor 1 keeps its panel and windows."""
+    return two_monitors(scope, (1,))
+
+
+def two_monitors(scope, covered=(0, 1)):
     """monitors, settle(), set(**scene), drawn(image, head), pill(image, head), expected(rect, **scene),
     move(head, x, y), place(spec).
 
@@ -49,15 +54,16 @@ def two_monitors(scope):
     scope.initialize()
     script, output = scope.root + '/pattern.py', scope.root + '/pattern'
     scope.write(script, SOURCE.read_bytes())
-    scope.launch(['python3', script, '--output', output, '--named'], name='pattern',
+    scope.launch(['python3', script, '--output', output, '--named', *([] if len(covered) == 2 else ['--monitor', str(covered[0] + 1)])],
+                 name='pattern',
                  environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
 
     def read(name):
         reply = ctx.shell('cat ' + output + '/' + name)
         return json.loads(reply['stdout']) if reply['returncode'] == 0 else None
-    ready = ctx.wait(lambda: read('ready.json'), 'both monitors show their picture', timeout=20, interval=.5)
+    ready = ctx.wait(lambda: read('ready.json'), 'the monitors show their picture', timeout=20, interval=.5)
     shown = [{k: m[k] for k in ('x', 'y', 'width', 'height')} for m in ready['monitors']]
-    if shown != wall.monitors:
+    if shown != [wall.monitors[head] for head in covered]:
         raise RecipeBlocked('the picture covers ' + json.dumps(shown) + ', the monitors are ' + json.dumps(wall.monitors))
 
     def picture(head):
@@ -97,8 +103,8 @@ def two_monitors(scope):
         settle()
 
     def settle():
-        ctx.wait(lambda: all(drawn(target.capture_image(head), head) for head in (0, 1)),
-                 'both monitors show their own picture and nothing else', timeout=15, interval=.4)
+        ctx.wait(lambda: all(drawn(target.capture_image(head), head) for head in covered),
+                 'each covered monitor shows its own picture and nothing else', timeout=15, interval=.4)
 
     def move(head, x, y):
         """Real pointer movement to a point on one monitor; HOVER follows it."""

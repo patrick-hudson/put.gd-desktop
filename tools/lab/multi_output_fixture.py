@@ -106,6 +106,7 @@ def main():
     p.add_argument('--output', type=Path, required=True)
     p.add_argument('--motion', action='store_true')
     p.add_argument('--named', action='store_true')
+    p.add_argument('--monitor', type=int, help='cover only this monitor, counted from 1')
     p.add_argument('--attempt', default=uuid.uuid4().hex)
     a = p.parse_args()
     a.output.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -159,6 +160,8 @@ def main():
         return False
     for index in range(display.get_n_monitors()):
         draws.append(0)
+        if a.monitor and index + 1 != a.monitor:
+            continue
         monitor = display.get_monitor(index)
         g = monitor.get_geometry()
         monitors.append({'index': index, 'x': g.x, 'y': g.y, 'width': g.width, 'height': g.height,
@@ -192,7 +195,7 @@ def main():
             actual.append({**monitors[i], 'allocatedWidth': window.get_allocated_width(),
                            'allocatedHeight': window.get_allocated_height(),
                            'placedRect': [placed.x, placed.y, placed.width, placed.height],
-                           'draws': draws[i],
+                           'draws': draws[monitors[i]['index']],
                            'fullscreen': bool(window.get_window().get_state() & Gdk.WindowState.FULLSCREEN)})
         complete = geometry_ready(actual)
         if not complete:
@@ -225,7 +228,7 @@ def main():
             for window in windows:
                 window.queue_draw()
             def presented():
-                if any(now <= then for now, then in zip(draws, drawn)):
+                if any(draws[m['index']] <= drawn[m['index']] for m in monitors):
                     return True
                 save(a.output / 'scene-drawn.json', scene)
                 return False
