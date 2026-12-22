@@ -46,7 +46,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.lab import desktop_lock, lab, nightly_desktops as nightly  # noqa: E402
 from tools.lab.map_suite import guard, results  # noqa: E402
-from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, utc  # noqa: E402
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, utc  # noqa: E402
 
 REPOSITORY = 'putgd/put.gd-desktop'
 HOME = Path.home().resolve()
@@ -272,8 +272,8 @@ def same_reason(one, two):
 class Lock:
     """This machine's desktop lock, renewed while the suite runs."""
 
-    def __init__(self, host, session, purpose):
-        self.host, self.session, self.purpose = host, session, purpose
+    def __init__(self, host, session, purpose, wait=0):
+        self.host, self.session, self.purpose, self.wait = host, session, purpose, wait
         self.lost, self.done = None, threading.Event()
 
     def ask(self, action, **more):
@@ -283,7 +283,12 @@ class Lock:
         return desktop_lock.call(self.host, payload, command=['python3', '-'])
 
     def __enter__(self):
-        reply = self.ask('acquire', owner='map-suite', purpose=self.purpose, minutes=desktop_lock.MAX_MINUTES)
+        until = time.monotonic() + self.wait
+        while True:
+            reply = self.ask('acquire', owner='map-suite', purpose=self.purpose, minutes=desktop_lock.MAX_MINUTES)
+            if reply['ok'] or 'already locked' not in reply['message'] or time.monotonic() >= until:
+                break
+            time.sleep(min(20, max(1, until - time.monotonic())))
         if not reply['ok']:
             raise CouldntRun('the desktop is in use: ' + reply['message'])
         os.environ[desktop_lock.SESSION_VARIABLE] = self.session   # so the guard knows whose desktop it is
@@ -532,10 +537,12 @@ def attempt(run, recipe, tools, lock, job):
         result, reason = COULDNT_RUN, str(error)
     except (OSError, subprocess.SubprocessError) as error:
         result, reason = COULDNT_RUN, 'the runner failed: ' + type(error).__name__
-    return finished(recipe, result, reason, seconds=round(time.time() - started), evidence=out.name)
+    issue = None if result == PASSED else results.known_issue(out, name)
+    return finished(recipe, result, reason, seconds=round(time.time() - started), evidence=out.name,
+                    **({'issue': issue} if issue else {}))
 
 
-def execute(run):
+def execute(run, wait=0):
     plan = run.plan
     package, commit = published(plan['tag'], plan['asset'])
     if commit != plan['commit']:
@@ -548,7 +555,7 @@ def execute(run):
         'name': plan['host'], 'run': str(run.folder / 'host'), 'transport': 'local', 'user': desktop_lock.USER,
         'host': desktop_lock.HOSTS[plan['host']][0], 'vnc_port': VNC_PORTS.get(plan['host'], 5900),
         'profile': {'name': plan['desktop']}})
-    with Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag']) as lock:
+    with Lock(plan['host'], 'map-' + run.folder.name, 'map suite, %s' % plan['tag'], wait) as lock:
         try:
             tidy_desktop()
             left, previous = run.left(), None
@@ -609,6 +616,8 @@ def main(argv=None):
     running.add_argument('--resume', type=Path, metavar='RUN')
     running.add_argument('--red', action='store_true')
     running.add_argument('--parked', action='store_true', help='also start the recipes parked.json lists')
+    running.add_argument('--wait-lock', type=float, default=0, metavar='SECONDS',
+                         help='how long to wait while another session holds the desktop')
     running.add_argument('--list', action='store_true', help='only say what would run')
     sending = actions.add_parser('send-catalog')
     sending.add_argument('tag')
@@ -640,7 +649,7 @@ def main(argv=None):
     try:
         run = Run(args.resume) if args.resume else Run.create(plan_run(args))
         print(run.folder, flush=True)
-        return execute(run)
+        return execute(run, args.wait_lock)
     except KeyboardInterrupt:
         print('stopped; carry on with --resume')
         return 75

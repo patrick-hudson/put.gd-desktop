@@ -22,6 +22,27 @@ from tools.lab.surface_driver.run import failure_cause  # noqa: E402
 COMMIT = 'b1a45d2eb0b22da9b4b5c2067f5098c54309cdd2'
 
 
+class Waiting(unittest.TestCase):
+    """Several sessions share a desktop, so a run may wait for it, but only for as long as it was told."""
+
+    def enter(self, wait, *replies):
+        lock, clock = suite.Lock('aurora-amd', 'map-x', 'test', wait), [0.0]
+        replies = iter(replies)
+        with mock.patch.object(lock, 'ask', side_effect=lambda *_, **__: next(replies)), \
+                mock.patch.object(lock, 'renew'), mock.patch.dict(suite.os.environ), \
+                mock.patch.object(suite.time, 'monotonic', side_effect=lambda: clock[0]), \
+                mock.patch.object(suite.time, 'sleep', side_effect=lambda s: clock.__setitem__(0, clock[0] + s)):
+            lock.__enter__()
+        return clock[0]
+
+    def test_it_waits_only_for_a_held_lock_and_only_so_long(self):
+        held, free = {'ok': False, 'message': 'aurora-amd is already locked by x'}, {'ok': True}
+        self.assertEqual(self.enter(60, held, held, free), 40)
+        for wait, replies in ((0, [held]), (30, [held] * 3), (60, [{'ok': False, 'message': 'the desktop is not clean'}])):
+            with self.assertRaises(CouldntRun):
+                self.enter(wait, *replies)
+
+
 class Verdict(unittest.TestCase):
     """`failed` says the app is wrong, so only an outcome the recipe saw may say it."""
 
@@ -52,6 +73,12 @@ class Verdict(unittest.TestCase):
         self.assertEqual(self.judge(frames=[])[0], COULDNT_RUN)
         (self.out / 'receipt.json').unlink()
         self.assertEqual(results.verdict(self.out, 'a.one', COMMIT)[0], COULDNT_RUN)
+
+    def test_a_failure_keeps_the_number_of_its_open_issue(self):
+        self.judge('failed', cause='outcome', issue=2844)
+        self.assertEqual(results.known_issue(self.out, 'a.one'), 2844)
+        self.judge('passed', issue=2844)
+        self.assertIsNone(results.known_issue(self.out, 'a.one'))
 
     def test_the_drivers_own_faults_are_not_outcomes(self):
         fixture = RecipeFailed('the server never started')
