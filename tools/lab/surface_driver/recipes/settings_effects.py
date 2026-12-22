@@ -10,7 +10,7 @@ import shlex
 import time
 
 from tools.lab.surface_driver.api import recipe
-from . import breaks, settings
+from . import breaks, destinations, history, settings
 from .breaks import write_clipboard
 from .settings import at, call, choose, frame, get, opened, patch, replace, saved
 from .settings_input import click as live_click, collapse
@@ -82,6 +82,7 @@ def _finished(ctx, identity, state='completed'):
 
 def _upload(ctx, paths, state='completed'):
     """Upload files as the file manager's menu entry does, and wait for the end."""
+    ctx.wait(lambda: call(ctx, 'ui.snapshot').get('operationsReady'), 'put.gd has started')
     return _finished(ctx, call(ctx, 'upload.files', {'paths': paths})['operationId'], state)
 
 
@@ -284,7 +285,7 @@ db.commit()
 
 def _start_again(ctx, ages=None):
     """Quit put.gd, make some uploads older while it is closed, and start it again."""
-    ctx._fixture_manager.scope.restart(before=(lambda: _script(ctx, AGED, json.dumps(ages))) if ages else None)
+    ctx._fixture_manager.scope.restart({}, before=(lambda: _script(ctx, AGED, json.dumps(ages))) if ages else None)
 
 
 def _listed(ctx):
@@ -347,7 +348,7 @@ def _press_starts(ctx, action, chord):
     if action in ('region', 'edit', 'record'):
         time.sleep(1)
         ctx.frame('started-' + action)
-        call(ctx, 'operation.cancel', {'id': started[0]['id']})
+        history._end(ctx, started[0]['id'])
     _finished(ctx, started[0]['id'], state=None)
 
 
@@ -478,5 +479,317 @@ def capture_region_mode(ctx):
             ctx.expect((len(set(looks)) == 1) == (mode == 'screenshot_first'),
                        'the screen ' + ('stands still' if mode == 'screenshot_first' else 'keeps moving') + ' while an area is chosen')
         finally:
-            call(ctx, 'operation.cancel', {'id': identity})
+            history._end(ctx, identity)
         _finished(ctx, identity, state=None)
+
+
+# --- Files kept for a retry
+
+@recipe('advanced.failed-artifact', needs=OUTPUT, timeout=720, red=no_effect)
+def failed_artifact(ctx):
+    """Uploads that failed 2, 10 and 20 days ago: each choice removes the kept files of exactly those that are too old."""
+    ctx.fixture('diagnostics-upload')
+    ctx._fixture_manager.scope.initialize()
+    breaks.server_stops(ctx)
+    made = {days: _upload(ctx, _files(ctx, 'f' + str(days), **{'f%d__png' % days: days % 7}), state='failed')['id'] for days in (2, 10, 20)}
+    kept = lambda: {identity for identity in made.values() if ctx.shell(
+        'find "$XDG_DATA_HOME/putgd/artifacts/' + identity + '" -type f -size +0 2>/dev/null | grep .')['returncode'] == 0}
+    ctx.expect(kept() == set(made.values()), 'the file of each failed upload is kept')
+    # With Keep forever an upload of 100 days stays.
+    for index, days, left, ages in ((4, 14, (2, 10), {made[d]: d for d in made}), (3, 7, (2,), None), (0, 0, (2,), {made[2]: 100}), (1, 1, (), None)):
+        opened(ctx, 3, fixture='diagnostics-upload')
+        choose(ctx, 'failedArtifactChoice', index)
+        saved(ctx, 'retention.failedArtifactDays', days, 3)
+        frame(ctx, 'days-' + str(days), 3)
+        _changed(ctx, {'retention': {'failedArtifactDays': 0}})
+        before = kept()
+        _start_again(ctx, ages)
+        wanted = {made[d] for d in left}
+        # put.gd cleans up one minute after its start.
+        deadline = time.monotonic() + 72
+        while time.monotonic() < deadline and (kept() != wanted or before == wanted):
+            time.sleep(2)
+        ctx.expect(kept() == wanted, 'with the choice %d days exactly the right files are left' % days)
+
+
+# --- What happens at the next start
+
+@recipe('settings.unlock-at-startup', needs=('destinations-uncached',), timeout=300, red=no_effect)
+def unlock_at_startup(ctx):
+    """On: after a start the saved login works by itself. Off: it stays locked, and an upload is refused."""
+    _, profiles = destinations._open(ctx, saved_credentials=True, fixture='destinations-uncached')
+    unlocked = lambda: ctx.call('setup.credentialHint', {'profileId': profiles[0]['id'],
+                                'expectedRevision': get(ctx)['metadata']['observedRevision']})['available']
+    call(ctx, 'settings.patch', {'patch': {'captureDefaults': {'destination': 'upload', 'profileId': profiles[0]['id']}},
+                                 'expectedRevision': get(ctx)['metadata']['observedRevision']})
+    for wanted in (True, False):
+        opened(ctx, 0, fixture='destinations-uncached')
+        live_click(ctx, 'unlockCredentialsAtStartup')
+        saved(ctx, 'preferences.unlockCredentialsAtStartup', wanted, 0)
+        frame(ctx, 'on' if wanted else 'off', 0)
+        _changed(ctx, {'preferences': {'unlockCredentialsAtStartup': not wanted}})
+        ctx._fixture_manager.scope.restart({})
+        if wanted:
+            ctx.wait(unlocked, 'after the start the saved login is unlocked by itself', timeout=15)
+        else:
+            time.sleep(8)
+            ctx.expect(not unlocked(), 'after the start the saved login stays locked')
+        done = _upload(ctx, _files(ctx, 'start-' + str(wanted), **{'start%d__png' % wanted: 3 + wanted}), state='completed' if wanted else 'failed')
+        ctx.expect(bool(done['items'][0].get('link')) == wanted, 'an upload ' + ('works' if wanted else 'is refused'))
+
+
+STARTED = """import json, os, shlex, subprocess, sys
+from pathlib import Path
+entry = Path(os.environ['XDG_CONFIG_HOME'], 'autostart', 'putgd.desktop')
+if not entry.is_file():
+    print('null'); sys.exit()
+assert not entry.resolve().is_relative_to(Path.home() / '.config')
+import gi
+gi.require_version('Gio', '2.0')
+from gi.repository import Gio
+app = Gio.DesktopAppInfo.new_from_filename(str(entry))
+if sys.argv[1] == 'start':
+    assert app.launch([], None)
+print(json.dumps(app.get_commandline()))
+"""
+
+
+@recipe('settings.launch-at-login', needs=('app-profile',), timeout=240, red=no_effect)
+def launch_at_login(ctx):
+    """On: the desktop has a startup entry, and what it names starts put.gd. Off: the entry is gone."""
+    opened(ctx, 0)
+    scope = ctx._fixture_manager.scope
+    entry = lambda *start: json.loads(_script(ctx, STARTED, *(start or ('look',))))
+    ctx.expect(entry() is None, 'at first nothing starts put.gd at a login')
+    live_click(ctx, 'launchAtLogin')
+    saved(ctx, 'preferences.launchAtLogin', True, 0)
+    _changed(ctx, {'preferences': {'launchAtLogin': False}})
+    time.sleep(2)
+    ctx.expect(bool(entry()), 'the desktop has an entry that starts put.gd at a login')
+    frame(ctx, 'on', 0)
+    socket = 'test -S ' + shlex.quote(ctx.target.socket)
+
+    def login():
+        """As the desktop does at a login: start what the entry names."""
+        entry('start')
+        ctx.wait(lambda: ctx.shell(socket)['returncode'] == 0, 'the entry starts put.gd', timeout=20)
+        ctx.expect(call(ctx, 'ui.snapshot')['build'].get('version'), 'the put.gd that it started answers')
+        call(ctx, 'ui.quit')
+        ctx.wait(lambda: ctx.shell(socket)['returncode'] != 0, 'it quits again', timeout=15)
+    scope.restart({}, before=login)
+    opened(ctx, 0)
+    live_click(ctx, 'launchAtLogin')
+    saved(ctx, 'preferences.launchAtLogin', False, 0)
+    ctx.wait(lambda: entry() is None, 'the entry is gone')
+    frame(ctx, 'off', 0)
+
+
+@recipe('settings.update-toggle', needs=('settings-update-feed',), timeout=1200, red=no_effect)
+def update_toggle(ctx):
+    """Off: the time of the check after a start passes and the update server is not asked. On: it is asked, and Nightly asks for the nightly version."""
+    opened(ctx, 0, fixture='settings-update-feed')
+    scope = ctx._fixture_manager.scope
+    feed = ctx.fixture('settings-update-feed')
+    if not feed.supported:
+        ctx.blocked('this build does not check for updates')
+    left = lambda: _script(ctx, NEXT, call(ctx, 'update.status')['nextCheckAt'])
+    # put.gd checks 5 to 15 minutes after a start, at random; take an early one.
+    for _ in range(12):
+        if float(left()) < 420:
+            break
+        scope.restart({})
+    due = time.monotonic() + float(left())
+    opened(ctx, 0, fixture='settings-update-feed')
+    ctx.expect(not feed.ledger(), 'the server was not asked yet')
+    live_click(ctx, 'checkForUpdates')
+    saved(ctx, 'preferences.updates.check', False, 0)
+    frame(ctx, 'off', 0)
+    _changed(ctx, {'preferences': {'updates': {'check': True}}})
+    while time.monotonic() < due + 10:
+        time.sleep(5)
+    ctx.expect(not feed.ledger(), 'with the check off, the server is not asked when the time comes')
+    ctx.view('ui.show', {'view': 'settings'})
+    live_click(ctx, 'checkForUpdates')
+    saved(ctx, 'preferences.updates.check', True, 0)
+    ctx.wait(lambda: feed.ledger(), 'with the check on, the server is asked', timeout=15)
+    asked = len(feed.ledger())
+    index, other = (0, 'stable') if feed.channel == 'nightly' else (1, 'nightly')
+    choose(ctx, 'updateChannel', index)
+    ctx.wait(lambda: any(r['channel'] == other for r in feed.ledger()[asked:]), 'the other channel asks for its own newest version', timeout=15)
+    frame(ctx, 'on', 0)
+
+
+NEXT = """import sys
+from datetime import datetime, timezone
+print((datetime.fromisoformat(sys.argv[1].replace('Z', '+00:00')) - datetime.now(timezone.utc)).total_seconds())
+"""
+
+
+# --- Desktop notifications
+
+@recipe('settings.notifications', needs=OUTPUT, timeout=240, red=no_effect)
+def notifications(ctx):
+    """Off: an upload ends and the desktop shows nothing. On: it shows Upload complete."""
+    opened(ctx, 0, fixture='diagnostics-upload')
+    ctx._fixture_manager.scope.initialize()
+    arrived = lambda: [n for n in ctx.notifications() if n['summary'] == 'Upload complete']
+    for wanted in (False, True):
+        ctx.view('ui.show', {'view': 'settings'})
+        live_click(ctx, 'notifications')
+        saved(ctx, 'preferences.notifications', wanted, 0)
+        _changed(ctx, {'preferences': {'notifications': not wanted}})
+        before = len(arrived())
+        _upload(ctx, _files(ctx, 'notify-' + str(wanted), **{'notify%d__png' % wanted: 2 + wanted}))
+        if wanted:
+            ctx.wait(lambda: len(arrived()) == before + 1, 'the desktop shows one notification for the upload')
+        else:
+            time.sleep(4)
+            ctx.expect(len(arrived()) == before, 'the desktop shows no notification')
+        ctx.frame('on' if wanted else 'off')
+
+
+# --- The diagnostics package
+
+PACKED = '''import json, sys, zipfile
+from pathlib import Path
+path = Path(sys.argv[1])
+if not path.is_file():
+    print('null'); sys.exit()
+with zipfile.ZipFile(path) as packed:
+    print(json.dumps({'bad': packed.testzip(), 'names': packed.namelist(), 'told': [n for n in packed.namelist() if sys.argv[2].encode() in packed.read(n)]}))
+'''
+SECRET_NAME = 'holidaywithanna'
+
+
+def _package(ctx, failed=False):
+    """An upload with a name that nobody else should read, then Create… is clicked. A package tells of failed uploads only."""
+    ctx.fixture('diagnostics-upload')
+    ctx._fixture_manager.scope.initialize()
+    if failed:
+        breaks.server_stops(ctx)
+    _upload(ctx, _files(ctx, 'named', **{SECRET_NAME + '__png': 4}), state='failed' if failed else 'completed')
+    patch(ctx, {'preferences': {'notifications': False}})   # a banner would lie over the window's buttons
+    opened(ctx, 3, fixture='diagnostics-upload')
+    _package_opens(ctx)
+
+
+def _package_opens(ctx):
+    ctx.view('ui.show', {'view': 'settings'})
+    live_click(ctx, 'createDiagnosticsPackage', after_window='diagnostics')
+    ctx.use_catalog('diagnostics', '58-diagnostics-package')
+    ctx.wait(lambda: (p := settings.package(ctx)).get('open') and not p.get('previewing') and not p['uploadTarget']['checking'], 'Create opens the package window', timeout=60)
+
+
+def _package_saved(ctx, save=lambda ctx: settings.package_click(ctx, 'savePackage'), upload=False):
+    if settings.package(ctx)['upload'] != upload:
+        settings.package_click(ctx, 'uploadPackage')
+    ctx.expect(settings.package(ctx)['upload'] is upload, 'the upload is ' + ('on' if upload else 'off'))
+    save(ctx)
+    return ctx.wait(lambda: None if (p := settings.package(ctx)).get('saving') else p.get('saved'), 'the package is saved', timeout=60)
+
+
+def _packed(ctx, path):
+    """What is in the ZIP on the disk, and which of its files name the upload."""
+    return json.loads(_script(ctx, PACKED, path, SECRET_NAME))
+
+
+def _package_gone(ctx):
+    """Red: the ZIP that put.gd says it saved is not on the disk."""
+    ctx.expect(ctx.shell('rm -- ' + shlex.quote(settings.package(ctx)['saved']['path']))['returncode'] == 0, 'the ZIP is removed')
+
+
+@recipe('advanced.create-package', 'diagnostics.save', needs=OUTPUT, timeout=240, red=_package_gone)
+def package_save(ctx):
+    """Create… and Save package, by click and with Return: each time a whole ZIP with the listed files, and no file names in it."""
+    _package(ctx, failed=True)
+    settings.package_frame(ctx, 'before')
+    paths = []
+    for how, save in (('click', lambda ctx: settings.package_click(ctx, 'savePackage')), ('Return', lambda ctx: (ctx.focus('diagnostics'), ctx.keys('Return')))):
+        if paths:
+            _package_opens(ctx)
+        listed = settings.package(ctx)['preview']['files']
+        paths.append(_package_saved(ctx, save)['path'])
+        ctx.break_here()
+        packed = _packed(ctx, paths[-1])
+        ctx.expect(packed and packed['bad'] is None, 'the ZIP of ' + how + ' is on the disk and whole')
+        ctx.expect(sorted(packed['names']) == sorted(listed), 'it holds exactly the files that the window listed')
+        ctx.expect(not packed['told'], 'no file in it has the name of the upload')
+        settings.package_frame(ctx, 'saved-' + how)
+        settings.package_click(ctx, 'closePackage')
+        ctx.wait(lambda: not settings.package(ctx)['open'], 'the window closes')
+    ctx.expect(paths[0] != paths[1], 'the second package does not replace the first')
+
+
+@recipe('diagnostics.include-names', needs=OUTPUT, timeout=240, red=lambda ctx: settings.package_click(ctx, 'includeFileNames'))
+def package_names(ctx):
+    """Include file names: the saved ZIP names the upload. The next package starts without it and doesn't."""
+    _package(ctx, failed=True)
+    ctx.expect(settings.package(ctx)['includeNames'] is False, 'names are left out at first')
+    settings.package_click(ctx, 'includeFileNames')
+    ctx.break_here()
+    ctx.wait(lambda: not settings.package(ctx)['previewing'], 'the preview is ready')
+    settings.package_frame(ctx, 'names')
+    ctx.expect(bool(_packed(ctx, _package_saved(ctx)['path'])['told']), 'the ZIP has the name of the upload')
+    settings.package_click(ctx, 'closePackage')
+    _package_opens(ctx)
+    ctx.expect(settings.package(ctx)['includeNames'] is False, 'the next package leaves names out again')
+    ctx.expect(not _packed(ctx, _package_saved(ctx)['path'])['told'], 'the next ZIP has no name of the upload')
+    settings.package_click(ctx, 'closePackage')
+
+
+@recipe('diagnostics.contents', needs=OUTPUT, timeout=240, red=lambda ctx: settings.package_click(ctx, 'packageContentsToggle'))
+def package_contents(ctx):
+    """Package contents shows a list, and the ZIP holds exactly what the list names."""
+    _package(ctx)
+    shown = lambda: [node for node in ctx.accessible({'owned': True, 'visible': True, 'showing': True, 'pid': ctx.geometry('diagnostics')['pid']})
+                     if node.get('objectName') == 'packageContents']
+    ctx.expect(not shown(), 'the list is closed at first')
+    settings.package_click(ctx, 'packageContentsToggle')
+    ctx.break_here()
+    ctx.wait(shown, 'the list shows')
+    settings.package_frame(ctx, 'list')
+    text = (shown()[0].get('name') or shown()[0].get('text') or '').replace('\u2011', '-')
+    packed = _packed(ctx, _package_saved(ctx)['path'])
+    ctx.note('the list: ' + json.dumps(text)[:1500])
+    ctx.expect(all(name in text for name in packed['names']), 'the list names every file in the ZIP')
+    settings.package_click(ctx, 'closePackage')
+
+
+def _package_again(ctx):
+    """Red: the window is still there after the click."""
+    ctx.view('ui.diagnostics', {'action': 'openPackage'})
+
+
+@recipe('diagnostics.close', needs=OUTPUT, timeout=240, red=_package_again)
+def package_close(ctx):
+    """Cancel closes the window and saves nothing; Close, after saving, closes it and leaves the ZIP."""
+    _package(ctx)
+    folder = settings.package(ctx)['preview']['folder']
+    zips = lambda: ctx.shell('ls ' + shlex.quote(folder) + ' 2>/dev/null')['stdout'].split('\n')[:-1]
+    before = zips()
+    settings.package_click(ctx, 'closePackage')
+    ctx.break_here()
+    ctx.wait(lambda: not settings.package(ctx)['open'] and not ctx.windows({'name': 'Create diagnostics package — put.gd'}), 'Cancel closes the window')
+    ctx.expect(zips() == before, 'Cancel saves nothing')
+    ctx.frame('cancelled')
+    _package_opens(ctx)
+    path = _package_saved(ctx)['path']
+    settings.package_click(ctx, 'closePackage')
+    ctx.wait(lambda: not settings.package(ctx)['open'], 'Close closes the window')
+    ctx.expect(_packed(ctx, path) is not None, 'the ZIP is still there')
+    ctx.frame('closed')
+
+
+@recipe('diagnostics.upload', needs=OUTPUT, destinations=('local',), timeout=240, red=breaks.server_stops)
+def package_upload(ctx):
+    """Also upload: the link on the clipboard gives back exactly the ZIP that was saved."""
+    _package(ctx)
+    settings.package_frame(ctx, 'before')
+    ctx.break_here()
+    done = _package_saved(ctx, upload=True)
+    ctx.expect(bool(done.get('link')) and not done.get('uploadError'), 'the package is uploaded')
+    _clipboard_is(ctx, done['link'], 'its link is on the clipboard')
+    disk, served = _digests(ctx, [done['path']], [done['link']])
+    ctx.expect(disk[done['path']] and disk[done['path']] == served[done['link']], 'the link gives back the ZIP that was saved')
+    settings.package_frame(ctx, 'after')
+    settings.package_click(ctx, 'closePackage')

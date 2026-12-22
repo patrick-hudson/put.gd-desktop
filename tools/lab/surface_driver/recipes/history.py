@@ -25,7 +25,7 @@ import shlex
 import time
 from decimal import Decimal, ROUND_HALF_UP
 
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
 from .breaks import other_clipboard, settings_not_saved
 
 LIST = '01-history-list'
@@ -520,7 +520,7 @@ def paging(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.key-menu', needs=('history-row',), red=other_clipboard)
+@recipe('history.key-menu', needs=('history-row',), red=lambda ctx: ctx.keys('Esc'))   # as if the key had opened nothing
 def key_menu(ctx):
     row = _row(ctx)
     _frame(ctx, 'before')
@@ -539,6 +539,7 @@ def key_menu(ctx):
             'real delegate click establishes the exact selected current keyboard row')
         _frame(ctx, 'selected-' + key)
         ctx.keys(key)
+        ctx.break_here()
         _wait_menu(ctx, 'Copy details')
         _frame(ctx, 'menu-' + key, None)
         _copied_row_details(ctx, row)
@@ -569,15 +570,24 @@ def inspector_more(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('history.saved-copy-strip', needs=('history_saved_copy',), red=other_clipboard)
+def _folder_gone(ctx):
+    """The folder with the saved copy is not there any more, so nothing can show it."""
+    folder = _state(ctx)['savedPath'].rsplit('/', 1)[0]
+    ctx.expect(folder.startswith(ctx.target.root + '/'), 'the folder belongs to this run')
+    here, away = shlex.quote(folder), shlex.quote(folder + '.away')
+    ctx.expect(ctx.shell('mv -T ' + here + ' ' + away)['returncode'] == 0, 'the folder is moved away')
+    ctx._fixture_manager.scope.defer('the folder is back', lambda: ctx.shell('test -e ' + here + ' || mv -T ' + away + ' ' + here, cleanup=True), priority=600)
+
+
+@recipe('history.saved-copy-strip', needs=('history_saved_copy',), red=_folder_gone)
 def saved_copy_strip(ctx):
     data = _row(ctx, 'history_saved_copy')
     state = _state(ctx)
     ctx.expect(state['savedCopyVisible'] and state['savedPath'] == data['path'], 'known completed saved copy')
     _frame(ctx, 'before', '69-history-saved-copy')
     ctx.click('copyHistorySavedPath', window='history')
+    ctx.wait(lambda: ctx.clipboard_text() == data['path'], 'Copy path copies exact local path')
     ctx.break_here()
-    ctx.expect(ctx.clipboard_text() == data['path'], 'Copy path copies exact local path')
     opens_window = ctx.profile.get('compositor', {}).get('kind') == 'kwin-script'
     if opens_window:
         from .settings_folders import Folder
@@ -1551,6 +1561,15 @@ def _settle(ctx, identity):
                     'owned operation settles', timeout=45)
 
 
+def _end(ctx, identity):
+    """Cancel an operation that may already have ended by itself."""
+    try:
+        ctx.call('operation.cancel', {'id': identity})
+    except DriverFailed as error:
+        if not str(error).endswith('operation_inactive'):
+            raise
+
+
 def _spoiled(ctx):
     """Red run: what the command made is gone: the saved file, the open editor or the open selector."""
     if ctx.made:
@@ -1647,7 +1666,7 @@ def _exercise_command(ctx, action, dispatch, *, external_focus=True, take=False)
                 ctx.note('selector failure diagnostic unavailable: ' + type(diagnostic_error).__name__)
         raise
     finally:
-        ctx.call('operation.cancel', {'id': identity})
+        _end(ctx, identity)
 
 
 def _shell_command_recipe(interaction, action):

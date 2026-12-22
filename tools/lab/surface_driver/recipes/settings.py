@@ -227,10 +227,6 @@ def checkbox(identifier, control, path, section, default):
         try:
             live_click(ctx, control)
             saved(ctx, path, not initial, section)
-            if identifier == 'settings.launch-at-login':
-                ctx.wait(lambda: call(ctx, 'ui.snapshot')['diagnostics'].get('loginStartup', {}).get('enabled') == (not initial)
-                         and call(ctx, 'ui.snapshot')['diagnostics'].get('loginStartup', {}).get('applied') is True,
-                         'login startup integration applied')
             if identifier == 'advanced.debug-logging' and not initial:
                 ctx.wait(lambda: call(ctx, 'ui.diagnostics', {'action': 'inspect'})['debugLogging'].get('expiresAt'),
                          '24-hour debug logging expiry reported')
@@ -250,11 +246,6 @@ def checkbox(identifier, control, path, section, default):
     return toggle
 
 
-checkbox('settings.launch-at-login', 'launchAtLogin', 'preferences.launchAtLogin', 0, False)
-checkbox('settings.unlock-at-startup', 'unlockCredentialsAtStartup',
-         'preferences.unlockCredentialsAtStartup', 0, True)
-checkbox('settings.notifications', 'notifications', 'preferences.notifications', 0, True)
-checkbox('settings.update-toggle', 'checkForUpdates', 'preferences.updates.check', 0, True)
 checkbox('advanced.debug-logging', 'debugLogging', 'preferences.diagnostics.debugLogging', 3, False)
 
 
@@ -324,24 +315,6 @@ def appearance(ctx):
             ctx.frame('after-' + theme, window='settings', reference=reference)
     finally:
         patch(ctx, {'preferences': {'appearance': {'theme': original}}})
-
-
-def combo(identifier, control, path, section, values):
-    @recipe(identifier, red=settings_not_saved)
-    def change(ctx):
-        opened(ctx, section)
-        frame(ctx, 'before', section)
-        ctx.break_here()
-        for index, value in values:
-            choose(ctx, control, index)
-            saved(ctx, path, value, section)
-            frame(ctx, 'after-' + str(index), section)
-    change.__name__ = identifier.replace('-', '_').replace('.', '_')
-    return change
-
-
-combo('advanced.failed-artifact', 'failedArtifactChoice', 'retention.failedArtifactDays',
-      3, ((0, 0), (1, 1), (4, 14), (3, 7)))
 
 
 def shortcut_status(ctx):
@@ -482,90 +455,6 @@ def package_click(ctx, control):
 
 def package_frame(ctx, label):
     ctx.frame(label, window='diagnostics', reference='58-diagnostics-package')
-
-
-@recipe('advanced.create-package', 'diagnostics.include-names', 'diagnostics.contents', 'diagnostics.close', red=lambda ctx: package_click(ctx, 'includeFileNames'))
-def package_options(ctx):
-    opened(ctx, 3)
-    frame(ctx, 'before', 3)
-    live_click(ctx, 'createDiagnosticsPackage', after_window='diagnostics')
-    ctx.use_catalog('diagnostics', '58-diagnostics-package')
-    ctx.wait(lambda: package(ctx).get('open') and not package(ctx).get('previewing'), 'package opened by real click')
-    package_frame(ctx, 'before-options')
-    ctx.expect(package(ctx)['includeNames'] is False, 'names initially excluded')
-    package_click(ctx, 'includeFileNames')
-    ctx.break_here()
-    ctx.wait(lambda: package(ctx).get('includeNames') and not package(ctx).get('previewing'), 'names included in preview')
-    package_click(ctx, 'packageContentsToggle')
-    ctx.expect(bool(package(ctx)['contents']) and bool(package(ctx)['redaction']), 'preview lists package contents and redaction')
-    package_frame(ctx, 'after-options')
-    package_click(ctx, 'closePackage')
-    ctx.wait(lambda: not package(ctx)['open'], 'package dialog closes')
-    # Opening again must reset the privacy choice.
-    result(ctx, ctx.view('ui.diagnostics', {'action': 'openPackage'}))
-    ctx.expect(package(ctx)['includeNames'] is False, 'reopening resets file-name consent')
-    package_click(ctx, 'closePackage')
-    persisted(ctx)
-
-
-def _spoil_package(ctx):
-    """The package on disk is not a ZIP any more."""
-    reply = ctx.shell('printf broken > ' + shlex.quote(package(ctx)['saved']['path']))
-    ctx.expect(reply['returncode'] == 0, 'saved package replaced')
-
-
-@recipe('diagnostics.save', red=_spoil_package)
-def package_save(ctx):
-    open_package(ctx)
-    ctx.wait(lambda: not package(ctx)['uploadTarget']['checking'], 'upload-target check finishes', timeout=90)
-    if package(ctx)['upload']:
-        package_click(ctx, 'uploadPackage')
-    package_frame(ctx, 'before')
-    package_click(ctx, 'savePackage')
-    saved_package = ctx.wait(lambda: package(ctx).get('saved'), 'package saved locally')
-    ctx.expect(not saved_package.get('uploadError'), 'local save has no upload error')
-    path = saved_package['path']
-    ctx.break_here()
-    verify = "import pathlib,zipfile; p=pathlib.Path(" + repr(path) + "); assert p.is_file(); z=zipfile.ZipFile(p); assert z.testzip() is None; assert z.namelist()"
-    response = ctx.shell('python3 -c ' + shlex.quote(verify))
-    ctx.expect(response['returncode'] == 0, 'saved package is a readable nonempty ZIP')
-    ctx.expect(persisted(ctx) == get(ctx)['document'], 'package save preserves configuration')
-    package_frame(ctx, 'after')
-    package_click(ctx, 'closePackage')
-
-
-@recipe('diagnostics.upload', needs=('diagnostics-upload',), destinations=('local', 's3'), red=other_clipboard)
-def package_upload(ctx):
-    """Fixture: isolated working S3 default, synthetic inputs; no live creds on Boat."""
-    if ctx.host == 'boat' and ctx.destination != 'local':
-        ctx.blocked('Boat diagnostics uploads require the loopback S3 fixture; live S3 is forbidden.')
-    fixture = ctx.fixture('diagnostics-upload')
-    ctx.expect(fixture['isolated'] is True, 'isolated synthetic diagnostics destination')
-    if ctx.destination == 'local':
-        ctx.expect(fixture['loopback'] is True, 'local destination is the loopback S3 fixture')
-    open_package(ctx)
-    target = ctx.wait(lambda: package(ctx)['uploadTarget'] if not package(ctx)['uploadTarget']['checking'] else None,
-                      'diagnostics upload target ready', timeout=90)
-    if not target.get('available'):
-        ctx.blocked('Diagnostics fixture target unavailable: ' + str(target.get('reason')))
-    ctx.expect(target['profileId'] == fixture['profileId'], 'only isolated destination selected')
-    package_frame(ctx, 'before')
-    # Exercise the opt-in checkbox with real input, then send through Save.
-    if package(ctx)['upload']:
-        package_click(ctx, 'uploadPackage')
-    ctx.expect(package(ctx)['upload'] is False, 'upload checkbox can opt out')
-    package_click(ctx, 'uploadPackage')
-    ctx.expect(package(ctx)['upload'] is True, 'explicit upload enabled')
-    package_click(ctx, 'savePackage')
-    outcome = ctx.wait(lambda: package(ctx).get('saved') if not package(ctx).get('saving') else None,
-                       'diagnostics saved and uploaded', timeout=90)
-    ctx.expect(not outcome.get('uploadError'), 'diagnostics upload succeeded')
-    ctx.expect(bool(outcome.get('link')) and outcome.get('linkCopied') is True, 'upload returned and copied link')
-    ctx.break_here()
-    ctx.expect(clipboard_text(ctx) == outcome['link'], 'clipboard contains exact returned link')
-    ctx.expect(persisted(ctx) == get(ctx)['document'], 'diagnostics upload preserves configuration')
-    package_frame(ctx, 'after')
-    package_click(ctx, 'closePackage')
 
 
 @recipe('cli.settings')
