@@ -30,6 +30,7 @@
 #include "app/LoginStartup.h"
 #include "app/CommandLineTools.h"
 #include "app/FileManagerIntegration.h"
+#include "app/AppImageWatch.h"
 #include "app/FileManagerWatch.h"
 #include "app/ResidentSession.h"
 #include "app/UiProcessController.h"
@@ -1153,6 +1154,7 @@ int main(int argc,char* argv[]) {
  // switch changes; the AppImage's notice once per installation (DEB/RPM have none).
  const auto fileManagerMutex=std::make_shared<std::mutex>();
  const auto fileManagerGeneration=std::make_shared<std::atomic_ullong>(0);
+ bool fileManagerNotice=true;
  const auto configureFileManagers=[&] {
   // A development build's DEB/RPM-style run has no system menu files to go with
   // per-user ones.
@@ -1170,7 +1172,7 @@ int main(int argc,char* argv[]) {
     if(ticket!=fileManagerGeneration->load())return;
     fileManagerStatus=result;if(error)fileManagerStatus["error"]=error.toJson();
     putgd::logging::write(putgd::logApp(),error?QtWarningMsg:QtInfoMsg,"File manager menu applied",fileManagerStatus);
-    if(result["announce"].toBool()){QStringList restartable;for(const auto& name:result["restartable"].toArray())restartable.append(name.toString());tray.notifyFileManagerMenu(restartable);}
+    if(fileManagerNotice&&result["announce"].toBool()){QStringList restartable;for(const auto& name:result["restartable"].toArray())restartable.append(name.toString());tray.notifyFileManagerMenu(restartable);}
     // After the generation check: a superseded pass must not record a failure nobody was told about.
     if(putgd::FileManagerIntegration::announceOnce(context,error))tray.notifyFileManagerProblem(error.message);
     refreshSettingsDiagnostics();
@@ -1252,6 +1254,16 @@ int main(int argc,char* argv[]) {
   if(changed||error)putgd::logging::write(putgd::logApp(),error?QtWarningMsg:QtInfoMsg,"File manager images-only entry",QJsonObject{{"types",QJsonArray::fromStringList(types)},{"marker",putgd::FileManagerIntegration::imagesOnlyMarker(markerRoot)},{"error",error?QJsonValue(error.toJson()):QJsonValue()}});
  };
  updateImagesOnly();QObject::connect(&settings,&putgd::SettingsService::accepted,&app,updateImagesOnly);
+ // Deleted and put back by hand while put.gd runs (#3014): write again what the removal watch took,
+ // as at a start, but without the notice about new menu entries.
+ putgd::AppImageWatch appImage(putgd::host::installationClass()=="appimage"?qEnvironmentVariable("APPIMAGE"):QString{});
+ QObject::connect(&appImage,&putgd::AppImageWatch::returned,&app,[&]{
+  fileManagerNotice=false;
+  configureLogin();configureFileManagers();configureCommandLineTools();updateEncryptedEntry();updateImagesOnly();
+  // The copy AppRun makes for the desktop's window icons. An existing one stays.
+  const QDir cache(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)+"/putgd");
+  if(cache.mkpath("."))QFile::copy(QDir(qEnvironmentVariable("APPDIR")).filePath("usr/share/icons/hicolor/scalable/apps/putgd.svg"),cache.filePath("putgd.svg"));
+ });
  // The login script carries the image's update information; after an install
  // (a channel switch changes it, #344) write it from the new image at once.
  QObject::connect(&updates,&putgd::UpdateService::imageReplaced,&app,configureLogin);
