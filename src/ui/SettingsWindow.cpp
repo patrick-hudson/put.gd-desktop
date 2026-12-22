@@ -3021,7 +3021,7 @@ void SettingsWindow::addS3Profile(const QString& defaultLabel,const QString& nam
 }
 void SettingsWindow::resetDraft(bool reloadFile){
  if(resetting_||saving_||setupAccepting_)return;
- typingPause_->stop();typingControl_=nullptr;saveQueue_.clear();notSaved_.clear();clearCredentialInputs();resetting_=true;setEnabled(false);destinationPage_->setEnabled(false);emit viewStateChanged();
+ typingPause_->stop();typingControl_=nullptr;saveQueue_.clear();notSaved_.clear();refusalsSaid_.clear();clearCredentialInputs();resetting_=true;setEnabled(false);destinationPage_->setEnabled(false);emit viewStateChanged();
  endAppearancePreview();
  const auto finish=[g=QPointer<SettingsWindow>(this),reloadFile](Error error){
   if(!g)return;
@@ -3854,18 +3854,16 @@ void SettingsWindow::queueDestinationEdit(QWidget* control,const QString& edited
  const auto group=fieldGroup(path,profile["provider"].toString());
  // A group this edit contains that can't be saved as typed keeps its accepted value: it is never
  // sent, it never blocks another destination, and it is named until it is fixed (#1701).
- // A refused value put right goes from the status line too, also when it is the saved one and nothing is sent (#3040).
  bool blocked=false;
  for(const auto& checked:fieldGroups(profile["provider"].toString())){
   if(!std::any_of(checked.cbegin(),checked.cend(),[&](const QString& field){return within(field,path);}))continue;
   const auto groupKey=id+"|"+checked.join('+');
   if(const auto problem=localProblem(profile,checked);!problem.isEmpty()){notSaved_[groupKey]=problem;if(checked==group)blocked=true;}
-  else if(notSaved_.remove(groupKey))answered_=true;
+  else notSaved_.remove(groupKey);
  }
  if(blocked){for(const auto& field:group){op.values.remove(field);op.controls.remove(field);}}
  else{
-  if(notSaved_.remove(id+"|"+group.join('+'))+notSaved_.remove(id+"|*"))answered_=true;
-  op.stripped.removeAll(group.join('+'));op.probing.removeAll(group.join('+'));
+  notSaved_.remove(id+"|"+group.join('+'));notSaved_.remove(id+"|*");op.stripped.removeAll(group.join('+'));op.probing.removeAll(group.join('+'));
   SaveOperation edit;edit.kind=op.kind;edit.profile=profile;for(const auto& field:group){edit.values[field]=valueAt(profile,pathParts(field));edit.controls[field]=control;}
   op=merged(std::move(op),edit);
  }
@@ -3985,7 +3983,7 @@ void SettingsWindow::queueGlobal(const QString& key,const QStringList& paths,QWi
   for(auto& other:saveQueue_){if(other.key==key||other.kind==SaveOperation::Kind::Fields||other.kind==SaveOperation::Kind::Order)continue;
    // A removal keeps its routes, which it can't be saved without: they become the newest too.
    for(auto it=other.values.begin();it!=other.values.end();){if(within(it.key(),path)&&other.kind!=SaveOperation::Kind::Remove){other.controls.remove(it.key());it=other.values.erase(it);continue;}if(within(path,it.key())||within(it.key(),path))it.value()=valueAt(doc,pathParts(it.key()));++it;}}
-  op.values[path]=valueAt(doc,pathParts(path));op.controls[path]=control;if(notSaved_.remove("|"+path))answered_=true;
+  op.values[path]=valueAt(doc,pathParts(path));op.controls[path]=control;notSaved_.remove("|"+path);
  }
  // It goes last, after the destinations its routes may name.
  saveQueue_.erase(std::remove_if(saveQueue_.begin(),saveQueue_.end(),[&key](const SaveOperation& other){return other.key==key||(other.kind==SaveOperation::Kind::Global&&other.values.isEmpty());}),saveQueue_.end());
@@ -4475,7 +4473,11 @@ void SettingsWindow::drainSaves(){
  }
  // A switch the resident accepted is done: a later service change elsewhere is never undone from here.
  for(auto it=serviceSwitched_.begin();it!=serviceSwitched_.end();){bool done=true;for(const auto& value:acceptedDocument()["profiles"].toArray())if(value.toObject()["id"]==it.key()&&value.toObject()["provider"]!=it.value())done=false;if(done)it=serviceSwitched_.erase(it);else ++it;}
- settleDirty();updateR2Feedback();if(std::exchange(answered_,false))showUnsavedDestinations();
+ settleDirty();updateR2Feedback();
+ // A refusal can also go without an answer: the saved value typed back, a refused destination removed, its service
+ // switched back. Its message goes with it (#3040).
+ const auto said=std::exchange(refusalsSaid_,notSaved_);const bool gone=std::any_of(said.keyBegin(),said.keyEnd(),[this](const QString& key){return !notSaved_.contains(key);});
+ if(std::exchange(answered_,false)||gone)showUnsavedDestinations();
  if(!saving_&&!autosaveBlocked_&&!conflict_)settleSaveWaiters();
  emit viewStateChanged();
 }
