@@ -430,6 +430,18 @@ def _scan_processes(proc, run, device, inode, lock_pid):
                         raise CleanupError('A process still has the overlay open')
                 except FileNotFoundError:
                     continue
+                except PermissionError:
+                    # Not even root may look into another user's FUSE mount (a running AppImage).
+                    # The kernel still names the mount: on another device, it isn't the overlay.
+                    try:
+                        mount = re.search(r'^mnt_id:\s*(\d+)$', (directory / 'fdinfo' / descriptor.name).read_text(), re.MULTILINE)[1]
+                    except FileNotFoundError:
+                        continue
+                    line = next(fields for fields in map(str.split, (directory / 'mountinfo').read_text().splitlines())
+                                if fields[0] == mount)
+                    if (not line[line.index('-') + 1].startswith('fuse')
+                            or os.makedev(*map(int, line[2].split(':'))) == device):
+                        raise
             for mapping in (directory / 'maps').read_text().splitlines():
                 fields = mapping.split(maxsplit=5)
                 if len(fields) < 5 or not fields[4].isdecimal():
