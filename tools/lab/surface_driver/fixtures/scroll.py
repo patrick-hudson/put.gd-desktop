@@ -431,12 +431,13 @@ print(json.dumps(out))
             self.scope.defer("accessibility switch", lambda: self.ctx.shell(ask.format("set-property", " b false")))
             self.ctx.shell(ask.format("set-property", " b true"))
 
-    def click_row(self, name):
-        """A click on a row of the menu that is open."""
+    def click_row(self, name, **whose):
+        """A click on a row of the menu that is open. A desktop's panel can tell of one row twice, at one place."""
         def row():
-            found = self.ctx.accessible({"owned": True, "role": "menu item", "name": name, "showing": True})
-            return found[0] if len(found) == 1 and found[0].get("rect") else None
-        x, y, w, h = self.ctx.wait(row, f"the menu row {name} is there", timeout=10)["rect"]
+            found = self.ctx.accessible({"role": "menu item", "name": name, "showing": True, **(whose or {"owned": True})})
+            places = {tuple(n["rect"]) for n in found if n.get("rect")}
+            return places.pop() if len(places) == 1 else None
+        x, y, w, h = self.ctx.wait(row, f"the menu row {name} is there", timeout=10)
         self.picture("the open menu")
         self.ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda _image: bool(row()))
 
@@ -608,6 +609,10 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         "any" is for a capture ended while the page moved: any whole prefix the person had reached.
         """
         layout, scale = self.layout(), self.state()["dpr"]
+        # Qt's text view scrolls one empty line past its last row.
+        empty = round(self.state().get("blank", 0))
+        if empty > 0 and picture.crop((0, picture.height - empty, *picture.size)).convert("RGB").getcolors() == [(picture.width * empty, (251, 251, 251))]:
+            picture = picture.crop((0, 0, picture.width, picture.height - empty))
         if height == "any":
             seen = (self.state()["high"] - start + self.spec["height"]) * scale
             height = min(max(picture.height, self.spec["height"] * scale), seen)

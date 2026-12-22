@@ -506,12 +506,11 @@ def drag_out(ctx, ask, *, edit=False):
 
 def tray_row(ctx, submenu, name):
     from tools.lab.surface_driver.recipes import tray
-    ctx.fixture("scroll").readable_panel()
+    s = ctx.fixture("scroll")
+    s.readable_panel()
     tray._menu(ctx)
     tray._press(ctx, submenu, "menu item")
-    ctx.frame("tray menu")
-    ctx.note("NODES " + str([(n["role"], n["rect"], n.get("application"), n.get("pid")) for n in tray._nodes(ctx, tray.CONTROLS.get(name, name), "menu item")]))
-    tray._press(ctx, name, "menu item")
+    s.click_row(tray.CONTROLS.get(name, name), application=tray._profile(ctx)["icon"]["application"])
 
 
 @recipe("tray.menu-capture-scroll", needs=("scroll",), red=drop_rows, desktop_drawn=True, timeout=240)

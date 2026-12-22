@@ -310,7 +310,7 @@ def qt_view(folder, spec):
         state["high"] = max(state["high"], bar.value() * row)
         put(folder / "state.json", {**state, "y": bar.value() * row, "max": bar.maximum() * row, "focus": window.isActiveWindow(),
             "size": [window.width(), window.height()], "dpr": window.devicePixelRatioF(), "ready": True, "at": time.time(),
-            "row": row, "tall": view.height(), "offset": view.contentOffset().y(), "code_x": place(top, TEXT_LEAD).x(),
+            "row": row, "tall": view.height(), "blank": bar.maximum() * row + view.height() - view.blockCount() * row, "offset": view.contentOffset().y(), "code_x": place(top, TEXT_LEAD).x(),
             "pitch": (place(top, TEXT_LEAD + 2 * BITS).x() - place(top, TEXT_LEAD).x()) / BITS})
 
     timer = QTimer()
