@@ -140,7 +140,7 @@ def borrowed(name, packages):
         fresh = root.with_name(name + '.' + uuid.uuid4().hex[:8])
         fresh.mkdir(parents=True)
         try:
-            subprocess.run(['dnf', 'download', '-q', '--arch', 'x86_64', *packages],
+            subprocess.run(['dnf', 'download', '-q', '--repo=fedora,updates', '--arch', 'x86_64', *packages],
                            cwd=fresh, check=True, capture_output=True, timeout=300)
             for package in fresh.glob('*.rpm'):
                 subprocess.run(['rpm', '-K', package.name], cwd=fresh, check=True, capture_output=True)
@@ -250,6 +250,36 @@ def check_installed(package):
     return unpacked
 
 
+# A static FFmpeg, for the machines whose own leaves H.265 out (Fedora, NixOS) or that have none.
+FFMPEG_WHEEL = ('https://files.pythonhosted.org/packages/5d/14/3b70aad546d18016d41ab45f41046ea0ab857a9b353fdf12f3f07a7a6f15/'
+                'imageio_ffmpeg-0.8.2-py3-none-manylinux_2_28_x86_64.whl')
+FFMPEG_SHA256 = '4749aa8d7c46c0c194373e97d0dba0b8cee66cd1c4fcea84a91ac37d46f79dc1'
+
+
+def whole_ffmpeg():
+    """An FFmpeg that decodes H.265, kept in the suite's folder under this name; the system's stays as it is."""
+    kept = BASE / 'ffmpeg-full'
+    if not kept.exists():
+        wheel = kept.with_name('ffmpeg.' + uuid.uuid4().hex[:8])
+        try:
+            with urllib.request.urlopen(FFMPEG_WHEEL, timeout=60) as reply, wheel.open('xb') as stream:
+                shutil.copyfileobj(reply, stream, 1 << 20)
+            if nightly.digest(wheel) != FFMPEG_SHA256:
+                raise CouldntRun('the FFmpeg download does not have the expected contents')
+            with zipfile.ZipFile(wheel) as archive:
+                program, = (n for n in archive.namelist() if '/binaries/ffmpeg' in n)
+                fresh = wheel.with_suffix('.program')
+                with archive.open(program) as source, fresh.open('xb') as stream:
+                    shutil.copyfileobj(source, stream, 1 << 20)
+            fresh.chmod(0o755)
+            fresh.rename(kept)
+        except OSError as error:
+            raise CouldntRun('FFmpeg could not be fetched') from error
+        finally:
+            wheel.unlink(missing_ok=True)
+    return kept
+
+
 def programs(tag, asset, package):
     """(PATH folder, program hashes): this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
     folder = BASE / 'builds' / tag / (asset + '.bin')
@@ -282,6 +312,7 @@ def programs(tag, asset, package):
         root = shlex.quote(str(borrowed('keyring', ['gnome-keyring', 'gcr3-base'])))
         shims['gnome-keyring-daemon'] = ('#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib64 exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
                                          % (root, root))
+    shims['ffmpeg-full'] = '#!/bin/sh\nexec %s "$@"\n' % shlex.quote(str(whole_ffmpeg()))
     if shims and shutil.which('kbuildsycoca6'):
         shims['kbuildsycoca6'] = KWIN_ENTRIES.replace('SESSIONS', shlex.quote(str(BASE / 's')))
     try:
@@ -465,6 +496,12 @@ def sweep(session_root, before):
 def clear_clipboard():
     """The driver refuses a desktop whose clipboard it could not give back, so start each recipe with none."""
     environment, _ = desktop_environment()
+    if 'GNOME' in environment.get('XDG_CURRENT_DESKTOP', ''):
+        # After a login GNOME stays in its overview, where no client gets the focus wl-copy waits for.
+        subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.gnome.Shell', '--object-path', '/org/gnome/Shell',
+                        '--method', 'org.freedesktop.DBus.Properties.Set', 'org.gnome.Shell', 'OverviewActive',
+                        '<false>'], env=environment, capture_output=True, timeout=10)
+        time.sleep(.5)
     if 'KDE' in environment.get('XDG_CURRENT_DESKTOP', ''):
         for method in ('clearClipboardHistory', 'clearClipboardContents'):
             subprocess.run(['gdbus', 'call', '--session', '--dest', 'org.kde.klipper', '--object-path', '/klipper',
