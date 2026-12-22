@@ -1,5 +1,5 @@
 add_library(putgd_proton STATIC src/storage/proton/ProtonProvider.cpp)
-target_link_libraries(putgd_proton PUBLIC putgd_core PRIVATE Qt6::Core Qt6::DBus)
+target_link_libraries(putgd_proton PUBLIC putgd_core PRIVATE putgd_keyring_state Qt6::Core)
 set(PUTGD_PROTON_RUNTIME "${PROJECT_SOURCE_DIR}/build/dependencies/proton-runtime/putgd-proton-runtime" CACHE FILEPATH "Pinned bundled Proton SDK runtime")
 option(PUTGD_BUNDLE_PROTON "Bundle the separately provisioned Proton runtime" OFF)
 set(proton_hash "")
@@ -135,7 +135,7 @@ if(BUILD_TESTING)
     file(CHMOD "${proton_test_peer}" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
     file(SHA512 "${proton_test_peer}" proton_test_hash)
     add_executable(test_proton_transport tests/integration/test_proton_transport.cpp src/storage/proton/ProtonProvider.cpp)
-    target_link_libraries(test_proton_transport PRIVATE putgd_core Qt6::Test Qt6::DBus)
+    target_link_libraries(test_proton_transport PRIVATE putgd_core putgd_keyring_state Qt6::Test Qt6::DBus)
     target_compile_definitions(test_proton_transport PRIVATE
       PUTGD_PROTON_BUILD_APP_DIR="${CMAKE_CURRENT_BINARY_DIR}"
       PUTGD_PROTON_BUILD_RUNTIME="${proton_test_peer}"

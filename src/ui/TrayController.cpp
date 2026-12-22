@@ -467,14 +467,17 @@ namespace {
 // What went wrong, in plain words, from an operation or item error code (#152): a clause to follow
 // "Upload failed: " or sit in brackets, and the same reason as a sentence of its own. First match wins.
 struct Reason { QString (*clause)(); QString (*sentence)(); };
-std::optional<Reason> knownReason(const QString& code) {
- 
+std::optional<Reason> knownReason(const QJsonObject& error) {
+ const auto code=error["code"].toString();const auto details=error["details"].toObject();
  auto has=[&](std::initializer_list<const char*> parts){for(const auto* part:parts)if(code.contains(QLatin1String(part)))return true;return false;};
  if(code=="diagnostics_no_destination")return Reason{[](){return strings::tray::reason::no_destination();},[](){return strings::tray::reason_sentence::no_destination();}};
  if(code=="diagnostics_destination_failing")return Reason{[](){return strings::tray::reason::destination_failing();},[](){return strings::tray::reason_sentence::destination_failing();}};
  if(code=="diagnostics_destination_unavailable")return Reason{[](){return strings::tray::reason::connection_test_failed();},[](){return strings::tray::reason_sentence::connection_test_failed();}};
  if(has({"permission_denied","access_denied","multipart_permission"}))return Reason{[](){return strings::tray::reason::access_denied();},[](){return strings::tray::reason_sentence::access_denied();}};
  if(has({"authentication_failed","credentials_invalid","credential_invalid"}))return Reason{[](){return strings::tray::reason::credentials_rejected();},[](){return strings::tray::reason_sentence::credentials_rejected();}};
+ // Locked is neither lost nor broken (#3057, #3058): name it and what unlocks it.
+ if(code=="keychain_unavailable"&&details["locked"].toBool())return Reason{[](){return strings::tray::reason::keyring_locked();},[](){return strings::tray::reason_sentence::keyring_locked();}};
+ if(code=="credential_setup_required"&&details["reason"]=="unlock_required")return Reason{[](){return strings::tray::reason::credentials_locked();},[](){return strings::tray::reason_sentence::credentials_locked();}};
  if(has({"setup_required","account_changed"}))return Reason{[](){return strings::tray::reason::setup_again();},[](){return strings::tray::reason_sentence::setup_again();}};
  if(has({"credential_store_unavailable","keychain_unavailable"}))return Reason{[](){return strings::tray::reason::keyring_unreadable();},[](){return strings::tray::reason_sentence::keyring_unreadable();}};
  if(has({"mfa_required"}))return Reason{[](){return strings::tray::reason::mfa_required();},[](){return strings::tray::reason_sentence::mfa_required();}};
@@ -488,7 +491,7 @@ std::optional<Reason> knownReason(const QString& code) {
 }
 // The reason as a sentence of its own: a known code's sentence, else the error's own message, already one.
 QString failureSentence(const QJsonObject& error) {
- if(const auto known=knownReason(error["code"].toString()))return known->sentence();
+ if(const auto known=knownReason(error))return known->sentence();
  return error["message"].toString();
 }
 // Only mapped codes have a clause. Keep an unrecognised producer's message
@@ -502,7 +505,7 @@ struct FailureText {
  }
 };
 FailureText failureReason(const QJsonObject& error) {
- if(const auto known=knownReason(error["code"].toString()))return {known->clause(),{}};
+ if(const auto known=knownReason(error))return {known->clause(),{}};
  return {{},error["message"].toString()};
 }
 }

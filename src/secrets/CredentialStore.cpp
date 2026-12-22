@@ -1,4 +1,5 @@
 #include "CredentialStore.h"
+#include "KeyringState.h"
 #include "putgd/strings/core.h"
 #include "core/Log.h"
 #include <qt6keychain/keychain.h>
@@ -103,6 +104,7 @@ QString CredentialStore::cacheKey(const QString& profile, const QJsonObject& ref
 void CredentialStore::remember(const QString& key, Credentials value) {
     QMutexLocker lock(&mutex_);
     value.generation = ++generation_;
+    missing_.remove(key);
     cache_.insert(key, std::move(value));
 }
 void CredentialStore::setSession(const QString& profile, Credentials value) {
@@ -121,6 +123,12 @@ std::optional<Credentials> CredentialStore::cached(const QString& profile, const
     const auto it = cache_.constFind(key);
     if (it == cache_.cend()) return std::nullopt;
     return *it;
+}
+QJsonObject CredentialStore::notLoaded(const QString& profile, const QJsonObject& reference) const {
+    QMutexLocker lock(&mutex_);
+    const auto key = cacheKey(profile, reference);
+    if (!key.startsWith("keychain:") || cache_.contains(key) || missing_.contains(key)) return {};
+    return {{"reason", "unlock_required"}};
 }
 void CredentialStore::enqueueKeychain(const QString& key, std::function<void(std::function<void()>)> work) {
     keychainQueue_[key].enqueue(std::move(work));
@@ -174,6 +182,13 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
                 done();
             };
             if (auto error = storeError(read)) {
+                // A locked keychain can answer "not found" for an entry it has.
+                const bool missing = error.details["missing"].toBool() && !defaultKeyringLocked();
+                {
+                    QMutexLocker lock(&mutex_);
+                    if (missing) missing_.insert(key);
+                    else missing_.remove(key);
+                }
                 finish(error);
                 return;
             }
@@ -393,6 +408,7 @@ void CredentialStore::erase(const QString& profile, const QJsonObject& reference
     {
         QMutexLocker lock(&mutex_);
         ++pendingErases_[key];
+        missing_.insert(key);
     }
     const auto name = reference["reference"].toString();
     enqueueKeychain(key, [this, key, name, reply = std::move(reply)](std::function<void()> done) mutable {

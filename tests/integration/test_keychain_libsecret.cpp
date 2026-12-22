@@ -9,6 +9,7 @@
 #include <QDBusObjectPath>
 #include <QDBusVirtualObject>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include "fixtures/Waits.h"
 #include <dlfcn.h>
@@ -48,6 +49,8 @@ class SecretServiceFixture : public QDBusVirtualObject {
 public:
     // "refused": the first session is broken; "healthy": no session is.
     QString storeMode = "refused";
+    // A locked keyring that hides its entries: a search finds none, and the collection says it is locked.
+    bool locked = false;
     QString brokenSession;
     QStringList sessions;
     int lookupsOnBroken = 0, storesOnBroken = 0, searches = 0;
@@ -64,6 +67,7 @@ public:
         const auto reply = [&](const QVariantList& values) { connection.send(message.createReply(values)); return true; };
         const auto refuse = [&](const QString& name, const QString& text) { connection.send(message.createErrorReply(name, text)); return true; };
         if (call == "org.freedesktop.DBus.Properties.GetAll") return reply({QVariant::fromValue(QVariantMap())});
+        if (call == "org.freedesktop.DBus.Properties.Get" && args.value(1).toString() == "Locked") return reply({QVariant::fromValue(QDBusVariant(locked))});
         if (call == "org.freedesktop.Secret.Service.OpenSession") {
             if (args.value(0).toString() != "plain") return refuse("org.freedesktop.DBus.Error.NotSupported", "plain sessions only");
             const QDBusObjectPath session("/org/freedesktop/secrets/session/s" + QString::number(sessions.size()));
@@ -80,6 +84,7 @@ public:
                 for (auto a = attributes.cbegin(); a != attributes.cend(); ++a) match = match && it->attributes.value(a.key()) == a.value();
                 if (match) found.append(QDBusObjectPath(it.key()));
             }
+            if (locked) found.clear();
             return reply({QVariant::fromValue(found), QVariant::fromValue(QList<QDBusObjectPath>())});
         }
         if (call == "org.freedesktop.Secret.Service.GetSecrets") {
@@ -175,6 +180,34 @@ private slots:
         QVERIFY(error.details["missing"].toBool());
         // QtKeychain looks an entry up as plain text, then as base64: twice per read, two reads.
         QCOMPARE(service.searches, 4);
+    }
+    // #3058: saved credentials that aren't loaded have to be unlocked, also after a locked keyring hid them
+    // from a read. Only an unlocked keyring without the entry, or a sign-out, means entering them again.
+    void lockedCredentialsAreNotMissing() {
+        reset("healthy");
+        storedElsewhere(R"({"accessKey":"synthetic-key","secretKey":"synthetic-secret","sessionToken":""})");
+        const auto restore = qScopeGuard([this] { service.locked = false; });
+        const QJsonObject locked{{"reason", "unlock_required"}};
+        CredentialStore store;
+        const auto unlock = [&] {
+            bool done = false;
+            Error error;
+            store.unlock("profile", reference, [&](auto result) { error = result; done = true; });
+            return putgd::test::waitFor([&] { return done; }) && !error;
+        };
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        QCOMPARE(store.notLoaded("profile", QJsonObject{{"mode", "session"}, {"reference", QJsonValue::Null}}), QJsonObject());
+        service.locked = true;
+        QVERIFY(!unlock());
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        service.locked = false;
+        QVERIFY(unlock());
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
+        store.forget("profile", reference);
+        QCOMPARE(store.notLoaded("profile", reference), locked);
+        service.items.clear();
+        QVERIFY(!unlock());
+        QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
     }
     // A store the broken session refuses is written again on a new session, and kept.
     void refusedStoreIsWrittenOnAFreshSession() {

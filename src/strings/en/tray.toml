@@ -170,6 +170,10 @@ context = "Lowercase reason inserted into a tray notification sentence about a f
 text = "the destination's connection test failed"
 context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
+[tray.reason.credentials_locked]
+text = "the saved credentials are locked in the keyring and must be unlocked in Destinations"
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
+
 [tray.reason.credentials_rejected]
 text = "the destination rejected the saved credentials"
 context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
@@ -180,6 +184,10 @@ context = "Lowercase reason inserted into a tray notification sentence about a f
 
 [tray.reason.folder_unavailable]
 text = "the destination folder isn't available"
+context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
+
+[tray.reason.keyring_locked]
+text = "the keyring is locked and must be unlocked first"
 context = "Lowercase reason inserted into a tray notification sentence about a failed upload or destination check."
 
 [tray.reason.keyring_unreadable]
@@ -1127,6 +1135,14 @@ context = "tray.reason.credentials_rejected as a sentence of its own."
 [tray.reason_sentence.setup_again]
 text = "The destination needs to be set up again in Destinations."
 context = "tray.reason.setup_again as a sentence of its own."
+
+[tray.reason_sentence.credentials_locked]
+text = "The saved credentials are locked in the keyring. Unlock them in Destinations."
+context = "tray.reason.credentials_locked as a sentence of its own."
+
+[tray.reason_sentence.keyring_locked]
+text = "The keyring is locked. Unlock it and try again."
+context = "tray.reason.keyring_locked as a sentence of its own."
 
 [tray.reason_sentence.keyring_unreadable]
 text = "Couldn't read the saved credentials from the keyring."
