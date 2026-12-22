@@ -243,7 +243,11 @@ bool SettingsWindow::gdriveSetupFinished(const QJsonObject& job, const QJsonObje
     }
 
     if (kind == QLatin1String("signOut")) {
-        if (error) { status(error); return true; }
+        if (error) {
+            refreshCredentialHint();     // the login isn't loaded any more, so Unlock has to show
+            status(error);
+            return true;
+        }
         if (result["credentialReferenceDetached"].toBool()) {
             settings_.refreshSnapshot();
             if (shown) {

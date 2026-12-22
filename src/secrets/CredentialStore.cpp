@@ -34,7 +34,7 @@ void readEntry(QObject* parent, const QString& name, std::function<void(QKeychai
     job->setInsecureFallback(false);
     job->setKey(name);
     QObject::connect(job, &QKeychain::Job::finished, parent, [parent, name, done = std::move(done), again](QKeychain::Job* base) {
-        if (again && base->error() == QKeychain::EntryNotFound && !defaultKeyringLocked()) {
+        if (again && base->error() == QKeychain::EntryNotFound && !loginKeyringLocked()) {
             qCInfo(logApp) << "Keychain entry read as missing; reading it again on a new secret-service session";
             freshSecretSession();
             readEntry(parent, name, done, false);
@@ -181,7 +181,7 @@ void CredentialStore::unlock(const QString& profile, const QJsonObject& referenc
             // Unlocking it again doesn't help: it has to be entered again. A sign-out meanwhile knows better.
             // A locked keychain says nothing about its entries: GNOME answers "not found", KDE an empty value.
             const auto gone = [this, &key, erasedBefore] {
-                if (defaultKeyringLocked()) return false;
+                if (loginKeyringLocked()) return false;
                 QMutexLocker lock(&mutex_);
                 if (erased_.value(key) == erasedBefore) missing_.insert(key);
                 return true;
@@ -423,7 +423,7 @@ void CredentialStore::erase(const QString& profile, const QJsonObject& reference
         connect(job, &QKeychain::Job::finished, this, [this, key, reply = std::move(reply), done = std::move(done)](QKeychain::Job* base) mutable {
             // A refused deletion leaves the entry. So does a locked keychain that hides it, and that one reports no error (#3080).
             const bool refused = base->error() && base->error() != QKeychain::EntryNotFound;
-            bool hidden = !refused && defaultKeyringLocked();
+            bool hidden = !refused && loginKeyringLocked();
             {
                 QMutexLocker lock(&mutex_);
                 if (missing_.contains(key)) hidden = false;     // it was gone before

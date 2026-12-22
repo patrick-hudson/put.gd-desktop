@@ -257,18 +257,22 @@ private slots:
         QCOMPARE(store.notLoaded("profile", reference), QJsonObject());
     }
     // Debian 13's KWallet serves the Secret Service itself and calls an open wallet locked there, so the wallet is
-    // asked too. A newer KWallet is another process, and may call a locked wallet open: it doesn't count.
+    // asked too. A newer KWallet is another process, and may call a locked wallet open: it doesn't count. On KDE
+    // that process answers for KWallet under its own name while another keyring, a locked one, has the common name.
     void openWalletWithoutTheLoginIsNotLocked_data() {
         QTest::addColumn<bool>("sameProcess");
         QTest::addColumn<bool>("walletOpen");
+        QTest::addColumn<bool>("ownName");
         QTest::addColumn<bool>("locked");
-        QTest::newRow("one process, open") << true << true << false;
-        QTest::newRow("one process, closed") << true << false << true;
-        QTest::newRow("two processes") << false << true << true;
+        QTest::newRow("one process, open") << true << true << false << false;
+        QTest::newRow("one process, closed") << true << false << false << true;
+        QTest::newRow("two processes") << false << true << false << true;
+        QTest::newRow("beside another keyring") << false << true << true << false;
     }
     void openWalletWithoutTheLoginIsNotLocked() {
         QFETCH(bool, sameProcess);
         QFETCH(bool, walletOpen);
+        QFETCH(bool, ownName);
         QFETCH(bool, locked);
         reset("healthy");
         // The other process is another connection, whose wallet answers on a thread of its own.
@@ -276,6 +280,8 @@ private slots:
         QThread thread;
         auto wallet = sameProcess ? QDBusConnection::sessionBus() : QDBusConnection::connectToBus(QDBusConnection::SessionBus, "wallet");
         const auto restore = qScopeGuard([&] {
+            qputenv("XDG_CURRENT_DESKTOP", "GNOME");
+            wallet.unregisterService("org.kde.secretservicecompat");
             wallet.unregisterService("org.kde.kwalletd6");
             wallet.unregisterObject("/modules/kwalletd6");
             QDBusConnection::disconnectFromBus("wallet");
@@ -289,6 +295,11 @@ private slots:
         }
         QVERIFY(wallet.registerVirtualObject("/modules/kwalletd6", sameProcess ? &service : &other));
         QVERIFY(wallet.registerService("org.kde.kwalletd6"));
+        if (ownName) {
+            qputenv("XDG_CURRENT_DESKTOP", "KDE");
+            QVERIFY(wallet.registerVirtualObject("/org/freedesktop/secrets", &other, QDBusConnection::SubPath));
+            QVERIFY(wallet.registerService("org.kde.secretservicecompat"));
+        }
         service.locked = true;
         service.walletOpen = other.walletOpen = walletOpen;
         CredentialStore store;
