@@ -762,6 +762,7 @@ def main(argv=None):
     args.at = getattr(args, 'at', None)
     round_ = Round(args)
     args.state = round_.state = args.state or (Path.home() / THERE / 'state' if round_.here else ROOT / 'work/map-round')
+    args.state = round_.state = args.state.resolve()
     args.state.mkdir(parents=True, exist_ok=True)
     if args.action == 'run':
         with (args.state / 'lock').open('a') as lock:
