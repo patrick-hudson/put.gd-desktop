@@ -1,5 +1,11 @@
 #include "ClosingFade.h"
 #include "PanelTone.h"
+#ifdef Q_OS_LINUX
+#include "platform/hyprland/HyprlandIpc.h"
+#endif
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QStringList>
 #include <cmath>
 namespace putgd::closingfade {
@@ -14,6 +20,16 @@ std::optional<bool> kdeBool(const QString& value) {
 double animationFactor(const QString& value) {
  bool ok = false; const double factor = value.trimmed().toDouble(&ok);
  return !ok || !std::isfinite(factor) || factor < 0 ? 1.0 : qMin(factor, 8.0);
+}
+// An animation without values of its own takes its parent's: `path` goes from it up to "global".
+int hyprlandMs(const QJsonArray& animations, const QStringList& path) {
+ for (const auto& name : path)
+  for (const auto& value : animations) {
+   const auto animation = value.toObject();
+   if (animation["name"] != name || !animation["overridden"].toBool()) continue;
+   return animation["enabled"].toBool() ? qBound(0, int(std::ceil(animation["speed"].toDouble() * 100)), longestFadeMs) : 0;
+  }
+ return 800;     // Hyprland's own default for all of them
 }
 }
 Fade fade(const FadeInputs& in) {
@@ -40,10 +56,13 @@ Fade fade(const FadeInputs& in) {
   // visible fade even with "effects on menus" on (Mint 22.3, #2081): one frame.
   return {frameMarginMs, "cinnamon-menu"};
  }
+ if (names.contains("hyprland") && in.hyprlandMenuMs) return {qMin(*in.hyprlandMenuMs + frameMarginMs, longestFadeMs), "hyprland-animations"};
  return {unknownFadeMs, "unmeasured-desktop"};
 }
 Fade windowFade(const FadeInputs& in) {
- if (!desktops(in.desktop).contains("kde")) return {0, "not-kwin"};
+ const auto names = desktops(in.desktop);
+ if (names.contains("hyprland") && in.hyprlandWindowMs) return {qMin(*in.hyprlandWindowMs + frameMarginMs, longestFadeMs), "hyprland-animations"};
+ if (!names.contains("kde")) return {0, "no-window-animation"};
  const double factor = animationFactor(in.kdeAnimationFactor);
  const auto time = [](const QString& value, int otherwise) { bool ok = false; const int ms = value.trimmed().toInt(&ok); return ok && ms > 0 ? qMin(ms, 10000) : otherwise; };
  // KWin's fade keeps a closing window four times its FadeOutTime, as its popups above.
@@ -53,8 +72,24 @@ Fade windowFade(const FadeInputs& in) {
  return {qMin(int(std::ceil(ms * factor)) + frameMarginMs, longestFadeMs), "kwin-window-close"};
 }
 int remainingMs(const Fade& fade, qint64 sinceCloseMs) { return int(qBound<qint64>(0, qint64(fade.ms) - qMax<qint64>(0, sinceCloseMs), qint64(fade.ms))); }
+void readHyprland(FadeInputs& in, const QByteArray& animations, const QByteArray& enabled) {
+ // [[{"name":"fadePopupsOut","overridden":false,"enabled":true,"speed":0.0},...],[curves]]
+ const auto list = QJsonDocument::fromJson(animations).array().first().toArray();
+ if (list.isEmpty()) return;
+ const auto option = QJsonDocument::fromJson(enabled).object();     // {"int":0} or, from 0.55, {"bool":false}
+ if (option["int"] == 0 || option["bool"] == false) { in.hyprlandMenuMs = in.hyprlandWindowMs = 0; return; }
+ in.hyprlandMenuMs = hyprlandMs(list, {"fadePopupsOut", "fadePopups", "fade", "global"});
+ in.hyprlandWindowMs = qMax(hyprlandMs(list, {"windowsOut", "windows", "global"}), hyprlandMs(list, {"fadeOut", "fade", "global"}));
+}
 FadeInputs readInputs() {
  FadeInputs in; in.desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP");
+#ifdef Q_OS_LINUX
+ if (desktops(in.desktop).contains("hyprland")) {
+  // It answers in a millisecond or two; a silent one is not worth more than the wait for an unknown desktop.
+  QByteArray animations, enabled;
+  if (!HyprlandIpc::requestBlocking("j/animations", &animations, 100) && !HyprlandIpc::requestBlocking("j/getoption animations:enabled", &enabled, 100)) readHyprland(in, animations, enabled);
+ }
+#endif
  if (desktops(in.desktop).contains("kde")) {
   in.kwinFadingPopups = PanelTone::kdeSetting("kwinrc", "Plugins", "fadingpopupsEnabled");
   in.kwinScale = PanelTone::kdeSetting("kwinrc", "Plugins", "scaleEnabled");

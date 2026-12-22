@@ -178,11 +178,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   else()
     message(STATUS "wayland-protocols lacks cursor-shape-v1: the press catcher shows no crosshair")
   endif()
-  add_library(putgd_hyprland STATIC src/platform/hyprland/HyprlandIpc.cpp src/platform/hyprland/HyprlandClicks.cpp src/platform/hyprland/HyprlandShortcuts.cpp
+  # Its own library: the tray and the interface ask Hyprland for its animation times (#3076).
+  add_library(putgd_hyprland_ipc STATIC src/platform/hyprland/HyprlandIpc.cpp)
+  target_link_libraries(putgd_hyprland_ipc PUBLIC putgd_core)
+  add_library(putgd_hyprland STATIC src/platform/hyprland/HyprlandClicks.cpp src/platform/hyprland/HyprlandShortcuts.cpp
     src/platform/hyprland/HyprlandSourceAdapter.cpp src/platform/hyprland/HyprlandWayland.cpp src/platform/hyprland/ToplevelMapping.cpp
     ${putgd_hyprland_protocol_sources} "${protocol_dir}/ext-foreign-toplevel-list-v1-client-protocol.h")
   target_include_directories(putgd_hyprland PRIVATE "${protocol_dir}")
-  target_link_libraries(putgd_hyprland PUBLIC putgd_wayland PRIVATE PkgConfig::PUTGD_WAYLAND PkgConfig::PUTGD_XKBCOMMON Threads::Threads)
+  target_link_libraries(putgd_hyprland PUBLIC putgd_wayland putgd_hyprland_ipc PRIVATE PkgConfig::PUTGD_WAYLAND PkgConfig::PUTGD_XKBCOMMON Threads::Threads)
   if(Qt6_VERSION VERSION_GREATER_EQUAL "6.5")
     find_package(LayerShellQt QUIET CONFIG)
     if(TARGET LayerShellQt::Interface)
