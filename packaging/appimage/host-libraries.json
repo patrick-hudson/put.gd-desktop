@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "purpose": "The libraries the AppImage may take from the system, each with the Ubuntu package that brings it. Every package is in the manifest of the ubuntu-24.04 and ubuntu-26.04 desktop images (https://releases.ubuntu.com/26.04/ubuntu-26.04-desktop-amd64.manifest), so a fresh desktop has it. tools/releases/appimage_host_libraries.py fails the build when a file in the image needs any other library (#2823). Before adding one here, look it up in both manifests.",
+  "purpose": "The libraries the AppImage may take from the system, each with the Ubuntu package that brings it. Every package is in the manifest of the ubuntu-24.04 and ubuntu-26.04 desktop images (https://releases.ubuntu.com/26.04/ubuntu-26.04-desktop-amd64.manifest), so a fresh desktop has it. tools/releases/appimage_host_libraries.py fails the build when a file in the image needs any other library (#2823). fallback names the copies in usr/lib/putgd-host-fallback, which AppRun uses when the system has none. Before adding one here, look it up in both manifests.",
   "libraries": {
     "ld-linux-x86-64.so.2": "libc6",
     "libEGL.so.1": "libegl1",
@@ -30,6 +30,7 @@
     "libxcb.so.1": "libxcb1",
     "libz.so.1": "zlib1g"
   },
+  "fallback": ["libva.so.2", "libva-drm.so.2"],
   "optional": {
     "usr/lib/gstreamer-1.0/libgstvaapi.so": {
       "libraries": ["libva-wayland.so.2", "libva-x11.so.2"],
