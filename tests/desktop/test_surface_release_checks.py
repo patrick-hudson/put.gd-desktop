@@ -227,6 +227,23 @@ def test_a_result_with_only_a_check_name_reaches_the_map(tmp_path):
     assert (state('failed'), state('passed')) == ('failed', 'passed')
 
 
+def test_a_result_can_prove_its_check_and_no_app_action(tmp_path):
+    path, places = tmp_path / 'run.json', {s['id']: [s['label'], []] for s in MODEL['surfaces']}
+
+    def load(*rows):
+        path.write_text(json.dumps({'schemaVersion': 2, 'checks': rows}), encoding='utf-8')
+        found = automated.load([path], MODEL)
+        run, = towers.automated_runs(surface_map.build_page_data(MODEL, [], None, '.', releases=[stable(('start.tray', 'passed'))], rows=found), places)
+        assert (run['key'], run['result']) == ('start.tray', 'passed')
+        return found[0]['interactions'], sorted(run['interactions'])
+    required = ['tray.icon-idle', 'tray.context-menu']
+    assert load(auto('passed', key='start.tray')) == (required, sorted(required))
+    assert load(auto('passed', key='start.tray', interactions=[])) == ([], [])
+    # A check of several recipes proves no action either when one of them says so.
+    parts = [auto('passed', key=STICKY, recipe=r, interactions=[]) for r in ('a.one', 'a.two')]
+    assert [r['interactions'] for r in automated.join(parts, {STICKY: ['a.one', 'a.two']})] == [[]]
+
+
 @pytest.mark.parametrize('change', [
     {'key': 'scroll.unknown'}, {'interactions': ['no.such']}, {'desktop': 'neon-kde-wayland'}, {'result': 'blocked'},
     {'build': '0a1b2c3'}, {'at': 'today'}, {'sentence': 'It failed on m74.'}, {'host': 'x'}, {'red': True}, {'scale': 100}])
