@@ -1718,7 +1718,9 @@ other tool active it does not. The user's side is in the
       separator was read and the rest of that word changes between capitals, small letters and digits
       six times or more, so `Frisk_test_Case12345` is no key.
     - A label read into a base64 secret's word (`private:3wTb…`). A digest's label (`SHA256:…`, an SSH
-      key's fingerprint) rules the run out, and a label that is a word of its own stays visible.
+      key's fingerprint) rules the run out, and a label that is a word of its own stays visible. A URL's
+      scheme, a host before its port (`localhost:3000/…`) and the start of a `data:` URI are no labels.
+      A label or ending punctuation is left out only when key characters alone are left.
     - A space after a phone number's first group read as `~` (`020~7946 0958`), and a capitalized word
       read into that group (`Ref020 7946 0958`, `Ref+1 202 555 0142`). The group starts with a 0 or a
       `+`, and the groups after it on the line, up to one that ends in punctuation, have to make a whole
