@@ -995,7 +995,7 @@ class GateTests(unittest.TestCase):
                             or {*proven.SUBJECT, 'tests', 'at'} - {'scale'} <= set(entry) and entry['tried'].startswith('nothing found:'), entry)
             self.assertTrue('files' not in entry or {'code', 'run', 'sha256', 'missedBy'} <= set(entry), 'proven.py agree writes it')
             self.assertTrue(entry['recipe'] and entry['by'])
-            self.assertFalse(automated.PRIVATE.search(' '.join(str(v) for k, v in entry.items() if k not in ('recipe', 'names'))), entry)
+            self.assertEqual(automated.private_text({k: v for k, v in entry.items() if k != 'names'}), [], entry)
         for entry in json.loads(proven.VOIDED.read_text()):
             self.assertEqual(set(entry), {'check', 'before', 'commit', 'reason'})
             self.assertEqual(dt.datetime.strptime(entry['before'], automated.TIME).strftime(automated.TIME), entry['before'])
