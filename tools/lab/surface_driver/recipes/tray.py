@@ -542,10 +542,11 @@ def _same_but_row(first, second, box, row, pad=10):
     return difference.getbbox() is None
 
 
-def _ocr(ctx, image, layout=4):
+def _ocr(ctx, image, layout=4, gap=None):
     """Text lines in IMAGE, read by tesseract in the guest, as for Omarchy's banners (_ocr_notice).
 
     LAYOUT is tesseract's page mode: 4 reads the rows of a menu, 11 words scattered over a window.
+    GAP splits a line where two words are further apart than that.
     """
     import base64
     import io
@@ -556,7 +557,7 @@ def _ocr(ctx, image, layout=4):
                      + ' | base64 -d | tesseract stdin - --psm ' + str(int(layout)) + ' tsv 2>/dev/null')
     if read.get('returncode'):
         ctx.blocked('tesseract could not read the tray menu', 670)
-    lines = tray_pixels.ocr_lines(read['stdout'])
+    lines = tray_pixels.ocr_lines(read['stdout'], gap and 2 * gap)
     for line in lines:
         line['rect'] = [round(v / 2) for v in line['rect']]
     return lines
