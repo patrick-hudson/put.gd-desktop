@@ -608,8 +608,9 @@ def start_up_left(g):
 STAYS = {'the settings': r'\.config/putgd/config\.json|\.local/share/putgd/destination-status\.json',
          'History': r'\.local/share/putgd/(history\.sqlite(-wal|-shm)?|(artifacts|previews)/.+|\.preview-layout-v2)',
          'the log': r'\.local/state/putgd/logs/putgd-[\w-]+\.jsonl'}
-SMALL = ('.local/share/putgd/file-manager/appimage.stamp', '.local/share/putgd/file-manager/encrypted-entry-hidden',
-         '.local/share/putgd/cli-path/appimage.owned', '.local/share/putgd/shortcut-state.json',
+GO = ('.local/share/putgd/file-manager/appimage.stamp', '.local/share/putgd/file-manager/encrypted-entry-hidden',
+      '.local/share/putgd/cli-path/appimage.owned')         # with an AppImage, as its two terminal commands do
+SMALL = ('.local/share/putgd/shortcut-state.json',
          '.local/share/putgd/resident.lock', '.local/state/putgd/update-check.json',
          '.local/state/putgd/update-install.json', '.cache/putgd/gstreamer-1.0-appimage-registry.bin')
 
@@ -668,20 +669,16 @@ def cleanup(g):
     g.reboot()
     g.expect(not g.ask('processes'), 'put.gd still runs after the next login')
     left = {**passing, **new()}
-    # The two terminal commands stay by design: they say that the AppImage is gone, and the next put.gd takes them away.
-    commands = [f for f in left if g.package == 'appimage' and f in (g.home + '/.local/bin/putgd', g.home + '/.local/bin/putgd-cli')]
-    said = {f: g.ssh('"%s" --version' % f, check=False) for f in commands}
-    g.keep('left', dict(old=old, made=made, left=left, files=mine, after=g.ask('files'), commands=said))
-    for code, words in said.values():
-        g.expect(code == 127 and 'AppImage not found at ' + program(g) in words, 'a command left behind does not say that the AppImage is gone')
-    rest = [f.replace(g.home + '/', '', 1) for f in left if f not in commands]
-    small = [f for f in rest if f in SMALL]
+    after = g.ask('files')
+    g.keep('left', dict(old=old, made=made, left=left, files=mine, after=after))
+    rest = [f.replace(g.home + '/', '', 1) for f in left]
+    allowed = SMALL if g.package == 'appimage' else SMALL + GO
+    small = [f for f in rest if f in allowed]
     stay = [name for name, those in STAYS.items() if any(re.fullmatch(those, f) for f in rest)]
-    unknown = sorted(f for f in rest if f not in SMALL and not re.fullmatch('|'.join(STAYS.values()), f))
+    unknown = sorted(f for f in rest if f not in allowed and not re.fullmatch('|'.join(STAYS.values()), f))
     g.expect(not unknown, 'files were left behind: ' + ', '.join(unknown[:4]))
-    g.expect(g.ask('files') == mine, 'the removal changed the settings or History')
-    if commands:
-        stay.append('%d commands that say the AppImage is gone' % len(commands))
+    users = lambda files: {f: what for f, what in files.items() if f not in SMALL + GO}
+    g.expect(users(after) == users(mine), 'the removal changed the settings or History')
     if small:
         stay.append('%d small files (%s)' % (len(small), ', '.join(f.rpartition('/')[2] for f in small)))
     return 'After the update from %s and a removal, only this of put.gd is left: %s.' % (old[1:], ', '.join(stay))
