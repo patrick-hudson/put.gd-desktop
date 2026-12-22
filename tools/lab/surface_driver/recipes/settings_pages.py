@@ -10,7 +10,7 @@ from .breaks import other_clipboard, settings_not_saved, write_clipboard
 from .history import _nodes
 from .settings import (call, choose, clipboard_text, exercise_disclosure, frame, get, open_package, opened,
                        package, package_click, page, patch,
-                       persisted, replace, saved, scroll_click, visible)
+                       persisted, recording, replace, saved, scroll_click, visible)
 from .settings_input import click as live_click
 
 KINDS = ('card', 'key', 'list', 'email', 'phone', 'ip', 'name')
@@ -432,3 +432,27 @@ def save_share_help(ctx):
                  'customFileNamePatternToggleHelp'):
         exercise_disclosure(ctx, name, 4)
     ctx.expect(persisted(ctx) == before, 'reading help changes no setting')
+
+
+# --- Hotkeys
+
+def _records_again(ctx):
+    """Red run: the hotkey is being recorded after all."""
+    live_click(ctx, 'settingsSection2')
+    live_click(ctx, 'recordRegionShortcut')
+    ctx.wait(lambda: recording(ctx, 'region'), 'the recorder is on again')
+
+
+@recipe('shortcuts-page.focus-loss', timeout=180, red=_records_again)
+def recording_left(ctx):
+    """Leaving the page while a hotkey is being recorded stops the recording and changes nothing."""
+    opened(ctx, 2)
+    before = get(ctx)['document']['actions']['region'].get('shortcut')
+    live_click(ctx, 'recordRegionShortcut')
+    ctx.wait(lambda: recording(ctx, 'region'), 'the hotkey is being recorded')
+    ctx.frame('recording', window='settings')
+    live_click(ctx, 'settingsSection0')
+    ctx.break_here()
+    ctx.wait(lambda: not recording(ctx, 'region'), 'leaving the page stops the recording')
+    ctx.expect(get(ctx)['document']['actions']['region'].get('shortcut') == before, 'the hotkey is as it was')
+    ctx.frame('left', window='settings')
