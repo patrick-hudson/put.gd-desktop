@@ -319,6 +319,7 @@ def with_update_manager(g):
     while not re.search('Details of updates|is up to date', shown := ' '.join(g.ask('shown', program='update-manager'))) and time.monotonic() < end:
         time.sleep(2)
     if 'is up to date' in shown:        # it lists nothing at all then
+        time.sleep(3)       # its words can be read before the window is drawn
         g.frame('miss')
         g.expect(False, 'Software Updater says that the software on this computer is up to date, and does not list put.gd')
     g.ask('press_in', timeout=150, program='update-manager', name='Details of updates')
