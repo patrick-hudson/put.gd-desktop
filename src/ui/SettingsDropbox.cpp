@@ -4,7 +4,7 @@
 #include "SettingsWindow.h"
 #include "DropboxPanel.h"
 #include "Ui.h"
-#include "platform/HostOpen.h"
+#include "ui/OpenLink.h"
 #include "storage/dropbox/DropboxCommon.h"
 #include <QApplication>
 #include <QComboBox>
@@ -47,7 +47,7 @@ void SettingsWindow::openDropboxBrowser() {
     const auto settings = dropboxPanel_->settings();
     if (!dropbox::authUrlAllowed(dropboxPanel_->signInUrl(), settings)) return;
     const auto id = dropboxSignInSetup_;
-    host::openLink(dropboxPanel_->signInUrl(), [guard = QPointer<SettingsWindow>(this), id](const QJsonObject& result) {
+    Ui::openLink(dropboxPanel_->signInUrl(), [guard = QPointer<SettingsWindow>(this), id](const QJsonObject& result) {
         if (!guard || guard->dropboxSignInSetup_ != id ||
             guard->dropboxPanel_->signIn() == DropboxPanel::SignIn::Idle)
             return;

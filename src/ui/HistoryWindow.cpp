@@ -27,6 +27,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include "platform/HostOpen.h"
+#include "ui/OpenLink.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QDateTime>
@@ -2093,7 +2094,7 @@ void HistoryWindow::updateActions(){
  updateInspectorLayout();
 }
 void HistoryWindow::openBrowser(const QString& url){
- browserFeedback_->hide();const auto selection=selectionRequest_;host::openLink(QUrl(url),[g=QPointer<HistoryWindow>(this),selection](const QJsonObject& result){if(!g||g->selectionRequest_!=selection)return;if(!result["opened"].toBool()){g->browserFeedback_->setText(strings::history::window::couldnt_open_the_browser_copy());g->browserFeedback_->show();if(g->inspectorScroll_->isHidden())g->localError("share_link","browser_unavailable",g->browserFeedback_->text(),g->currentDetail_.value("id").toString());}});
+ browserFeedback_->hide();const auto selection=selectionRequest_;Ui::openLink(QUrl(url),[g=QPointer<HistoryWindow>(this),selection](const QJsonObject& result){if(!g||g->selectionRequest_!=selection)return;if(!result["opened"].toBool()){g->browserFeedback_->setText(strings::history::window::couldnt_open_the_browser_copy());g->browserFeedback_->show();if(g->inspectorScroll_->isHidden())g->localError("share_link","browser_unavailable",g->browserFeedback_->text(),g->currentDetail_.value("id").toString());}});
 }
 void HistoryWindow::operationAction(const QString& method,const QJsonObject& extra){if(model_->busy())return;const auto rows=table_->selectionModel()->selectedRows();if(rows.size()!=1)return;const auto selected=model_->record(rows.first().row());const auto id=selected["operationId"].toString();if(id.isEmpty())return;auto params=extra;params["id"]=id;
  // #2287: Cancel on one file of a running batch stops only that file; the others go on.

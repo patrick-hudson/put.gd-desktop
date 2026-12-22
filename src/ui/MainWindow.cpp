@@ -45,7 +45,7 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QtMath>
-#include "platform/HostOpen.h"
+#include "ui/OpenLink.h"
 #include "core/ReleaseLink.h"
 #include "core/CommandText.h"
 #include "putgd/strings/core.h"
@@ -398,7 +398,7 @@ MainWindow::MainWindow(UiSession& session,QWidget* parent):QMainWindow(parent),s
  auto* build=new QAction(menu);
  build->setObjectName("appVersionLink");
  connect(build,&QAction::triggered,this,[this,versionBrowser]{
-  if(const auto url=releaseLink(session_.build()).url;url.isValid())host::openLink(url,versionBrowser->opening(url));
+  if(const auto url=releaseLink(session_.build()).url;url.isValid())Ui::openLink(url,versionBrowser->opening(url));
  });
  auto refreshBuild=[this,build,updatesAction,versionBrowser]{
   const auto release=releaseLink(session_.build());
