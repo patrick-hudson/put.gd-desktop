@@ -3,6 +3,7 @@
 #include "fixtures/WheelProbe.h"
 #include "app/DestinationStatus.h"
 #include "core/DestinationCheck.h"
+#include "storage/b2/B2Common.h"
 #include "storage/sftp/SftpProvider.h"
 #include "storage/dav/DavCommon.h"
 #include "storage/gcs/GcsProvider.h"
@@ -13,6 +14,7 @@
 #include "ui/GDrivePanel.h"
 #include "ui/DropboxPanel.h"
 #include "storage/s3/S3Provider.h"
+#include <atomic>
 #include <QAbstractScrollArea>
 #include <QInputDialog>
 #include <QRadioButton>
@@ -129,6 +131,26 @@ private slots:
   auto* kind=window.findChild<QComboBox*>("storageProvider");auto* footer=window.findChild<QLabel*>("settingsStatus");const int before=kind->currentIndex();
   const int b2=kind->findData("backblaze-b2");QVERIFY(b2>=0);kind->setCurrentIndex(b2);PUTGD_TRY_VERIFY(!footer->property("errorCode").toString().isEmpty());
   kind->setCurrentIndex(before);PUTGD_TRY_COMPARE(footer->text(),QString());QCOMPARE(footer->property("errorCode").toString(),QString());
+ }
+ // #3105: a pause in a bucket name that isn't long enough yet: the finished name saves by itself, and nothing
+ // waits for Retry saving.
+ void aPauseInABucketNameDoesNotStopSaving_data(){
+  QTest::addColumn<QString>("provider");QTest::addColumn<QString>("half");
+  QTest::newRow("Backblaze B2")<<QString("backblaze-b2")<<QString("syn");QTest::newRow("Google Cloud Storage")<<gcs::providerId<<QString("sy");
+ }
+ void aPauseInABucketNameDoesNotStopSaving(){
+  QFETCH(QString,provider);QFETCH(QString,half);
+  QTemporaryDir dir;CredentialStore secrets;S3Provider s3(secrets);std::atomic<bool> tried=false;
+  SettingsService service(dir.filePath("config.json"),[&](auto id,auto value){if(value["bucket"].toString()==half)tried=true;return id=="backblaze-b2"?b2::validateSettings(value):id==gcs::providerId?gcs::validateSettings(value):s3.validateSettings(value);});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* kind=window.findChild<QComboBox*>("storageProvider");kind->setCurrentIndex(kind->findData(provider));
+  auto* bucket=window.findChild<QLineEdit*>("s3Bucket");auto* status=window.findChild<QLabel*>("destinationStatus");
+  const auto type=[&](const QString& text){bucket->setFocus();bucket->setText(text);emit bucket->textEdited(text);};
+  type(half);PUTGD_TRY_VERIFY(tried&&!status->text().isEmpty());
+  type("synthetic-shots");
+  const auto saved=[&]{return service.document()["profiles"].toArray()[0].toObject();};
+  PUTGD_TRY_COMPARE(saved()["settings"].toObject()["bucket"].toString(),QString("synthetic-shots"));QCOMPARE(saved()["provider"].toString(),provider);
+  PUTGD_TRY_COMPARE(status->text(),QString());QVERIFY(window.findChild<QPushButton*>("retryDestinationAutosave")->isHidden());
  }
  // The same for the message beside a WebDAV field.
  void refusalBesideAWebdavFieldGoesWithTheSavedValue(){

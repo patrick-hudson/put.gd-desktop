@@ -3226,6 +3226,8 @@ QList<QStringList> fieldGroups(const QString& provider){QList<QStringList> group
  if(provider==dav::webdavId)groups.append(QStringList{"settings/address","settings/linkBase","settings/allowInsecureHttp"});
  return groups;}
 QStringList fieldGroup(const QString& path,const QString& provider){for(const auto& group:fieldGroups(provider))if(group.contains(path))return group;return {path};}
+// A destination's settings were refused, whatever its service: b2_settings_invalid, sftp_settings_invalid and so on (#3105).
+bool settingsInvalid(const QString& code){return code.endsWith(QLatin1String("settings_invalid"));}
 }
 QStringList SettingsWindow::profileOrder()const{QStringList ids;for(const auto& p:draft_["profiles"].toArray())ids.append(p.toObject()["id"].toString());return ids;}
 void SettingsWindow::applyProfileOrder(const QStringList& order){
@@ -4513,7 +4515,8 @@ void SettingsWindow::saveAnswered(SaveOperation op,const Result& result,const QJ
  // made elsewhere is never undone from here (#1699).
  if(result&&op.kind==SaveOperation::Kind::Fields)for(const auto& value:settings_.document()["profiles"].toArray())if(value.toObject()["id"]==op.id&&serviceSwitched_.contains(op.id)&&value.toObject()["provider"]==serviceSwitched_.value(op.id))serviceSwitched_.remove(op.id);
  if(!result){
-  const auto& error=result.error;const bool refused=error.code=="config_invalid"||error.code=="s3_settings_invalid"||error.code=="webdav_settings_invalid"||error.code=="uguu_settings_invalid"||error.code.startsWith("http_");
+  const auto& error=result.error;// A refused value holds back only itself; anything else is a save that failed, and stops the queue.
+  const bool refused=error.code=="config_invalid"||settingsInvalid(error.code)||error.code.startsWith("http_");
   // An add removed here while it was in flight, and not saved: nothing of it is kept, and the
   // removal queued for it goes too (meetsPreconditions).
   if(op.kind==SaveOperation::Kind::Fields&&!profileOrder().contains(op.id)){
@@ -4567,7 +4570,7 @@ void SettingsWindow::saveRefused(SaveOperation op,const Error& error,const QJson
   const auto id=op.id;const auto submitted=op.profile;
   const SaveOperation* newer=nullptr;for(const auto& queuedOp:std::as_const(saveQueue_))if(queuedOp.key==op.key)newer=&queuedOp;
   const auto edited=[&](const QString& group){if(!newer)return false;for(const auto& part:group.split('+'))for(auto it=newer->values.cbegin();it!=newer->values.cend();++it)if(within(part,it.key())||within(it.key(),part))return true;return false;};
-  QString path=(error.code=="s3_settings_invalid"||error.code=="webdav_settings_invalid"||error.code=="uguu_settings_invalid")&&!field.isEmpty()?"settings/"+field:match.hasMatch()&&!match.captured(1).isEmpty()?match.captured(1):QString();
+  QString path=settingsInvalid(error.code)&&!error.code.startsWith("http_")&&!field.isEmpty()?"settings/"+field:match.hasMatch()&&!match.captured(1).isEmpty()?match.captured(1):QString();
   // While groups are sent one at a time, the one sent is the one refused.
   if(path.isEmpty()&&!op.probing.isEmpty())path=op.probing.first().section('+',0,0);
   bool report=false;QString refusedGroup;
