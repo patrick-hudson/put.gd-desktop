@@ -856,6 +856,7 @@ def region_upload(ctx):
                               "synthetic region upload completed", timeout=40)
             ctx.expect(result["state"] == "completed" and bool(result["items"]), "capture upload completes")
             ctx.expect(all(item["uploadStatus"] == "uploaded" for item in result["items"]), "every captured item was uploaded")
+            _env(ctx)["command"]("quit")   # Hyprland draws no banner over a full-screen window
             tray._drawn_notice(ctx, tray._notice(ctx, "Upload complete"))
             _frame(ctx, "after-upload")
             row = next(r for r in _call(ctx, "history.list", {"limit": 5})["records"] if r.get("operationId") == oid)
