@@ -1,0 +1,112 @@
+// #2852: PaddleOCR reads a page in rows across its columns. The copied text of a tall page has to give one column
+// after the other, while everything Quick redact and the check before uploading work with stays as the engine gave it.
+#include "editor/QuickRedact.h"
+#include "editor/TextLayer.h"
+#include "ocr/RecognitionBackend.h"
+#include <QFontMetrics>
+#include <QImage>
+#include <QPainter>
+#include <QTest>
+using namespace putgd;
+using namespace putgd::ocr;
+namespace {
+struct Cell { int x=0,y=0;QString text; };
+// Stands in for PaddleOCR: the words of a painted page row by row, each cell a line of its own, as the engine makes
+// them when a gap is wide. Its time can run out after some rows.
+class RowEngine final:public RecognitionBackend {
+public:
+ RowEngine(const QList<Cell>& cells,const QFontMetrics& metrics,int rows=-1,const QString& name=QStringLiteral("paddle")):name_(name) {
+  out_.truncated=rows>=0;int previous=-1,block=0,row=-1;
+  for(const auto& cell:cells){
+   if(cell.y!=previous)++row;
+   if(rows>=0&&row>=rows)break;
+   if(previous>=0&&cell.y-previous-metrics.height()>metrics.height()*6/5)++block;
+   previous=cell.y;
+   const int line=int(out_.recognition.lines.size());int x=cell.x;
+   out_.recognition.lines.append({QRect(cell.x,cell.y,metrics.horizontalAdvance(cell.text),metrics.height()),block});
+   for(const auto& text:cell.text.split(' ')){
+    Word word;word.text=text;word.rect=QRect(x,cell.y,metrics.horizontalAdvance(text),metrics.height());word.confidence=95;word.line=line;word.lineHeight=metrics.height();
+    out_.recognition.words.append(word);x+=metrics.horizontalAdvance(text+' ');
+   }
+  }
+ }
+ QString name() const override {return name_;}
+ bool needsProfile() const override {return false;}
+ BackendOutput recognize(const BackendInput&) override {return out_;}
+private:
+ QString name_;BackendOutput out_;
+};
+QFont font() {QFont f(QStringLiteral("DejaVu Sans"));f.setPixelSize(20);return f;}
+struct Read { TextResult result;QStringList marks; };
+Read read(const QSize& size,const QList<Cell>& cells,bool panels,int rows=-1,const QString& engine=QStringLiteral("paddle")) {
+ const QFontMetrics metrics(font());QImage page(size,QImage::Format_Grayscale8);page.fill(255);
+ {QPainter painter(&page);painter.setFont(font());for(const auto& cell:cells)painter.drawText(cell.x,cell.y+metrics.ascent(),cell.text);}
+ RowEngine backend(cells,metrics,rows,engine);
+ JobOptions options;options.words=options.candidates=true;options.panels=panels;
+ Read out;out.result=toTextResult(recognizeImage({page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},options,&backend),options);
+ // As the editor hands the candidates to Quick redact, which the check before uploading runs too.
+ QList<editor::RecognizedWord> found;for(const auto& word:out.result.candidates)found.append({word.text,word.rect,word.confidence,0,word.second});
+ QList<editor::RecognizedCode> codes;editor::TextLayer::exclude(found,codes,{});
+ for(const auto& match:editor::quickRedact::find(found,{"email","phone","ip","card","key"})){QStringList words;for(const int w:match.words)words.append(found[w].text);out.marks.append(match.category+": "+words.join(' '));}
+ return out;
+}
+// Two columns of 45 lines. The left one has a paragraph gap where the right one goes on.
+constexpr int gapRow=12;
+QString leftLine(int i) {return i==20?QStringLiteral("write to jane.doe@example.com about it"):QStringLiteral("the left column has its line %1 here").arg(i);}
+QString rightLine(int i) {return i==30?QStringLiteral("call 555-010-0199 before the meeting"):QStringLiteral("and on the right this is line %1").arg(i);}
+int top(int i) {return 20+i*43;}
+QList<Cell> columns() {
+ QList<Cell> cells;
+ for(int i=0;i<45;++i){if(i!=gapRow)cells.append({60,top(i),leftLine(i)});cells.append({1060,top(i),rightLine(i)});}
+ return cells;
+}
+QList<std::tuple<QString,QRect,int,bool>> plain(const QList<TextWord>& words) {QList<std::tuple<QString,QRect,int,bool>> out;for(const auto& w:words)out.append({w.text,w.rect,w.confidence,w.second});return out;}
+}
+class TextOrder final:public QObject {
+ Q_OBJECT
+private slots:
+ void columnsAreCopiedOneAfterTheOther_data() {
+  QTest::addColumn<int>("rows");
+  QTest::newRow("whole page")<<45;
+  QTest::newRow("time ran out")<<35;
+ }
+ void columnsAreCopiedOneAfterTheOther() {
+  QFETCH(int,rows);
+  const auto now=read({2000,2000},columns(),true,rows),before=read({2000,2000},columns(),false,rows);
+  // A blank line takes the top of the line after it.
+  QStringList lines;QList<int> tops;
+  for(int i=0;i<rows;++i){if(i==gapRow){lines.append(QString());tops.append(top(i+1));}else{lines.append(leftLine(i));tops.append(top(i));}}
+  lines.append(QString());tops.append(top(0));
+  for(int i=0;i<rows;++i){lines.append(rightLine(i));tops.append(top(i));}
+  QCOMPARE(now.result.text,lines.join('\n'));
+  QCOMPARE(now.result.lineTops,tops);
+  // Nothing else moves.
+  QVERIFY(before.result.text.startsWith(leftLine(0)+'\n'+rightLine(0)+'\n'+leftLine(1)+'\n'));
+  QCOMPARE(plain(now.result.words),plain(before.result.words));
+  QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
+  QCOMPARE(now.marks,before.marks);
+  QCOMPARE(now.marks,(QStringList{"email: jane.doe@example.com","phone: 555-010-0199"}));
+  QCOMPARE(now.result.truncated,before.result.truncated);
+ }
+ void otherPagesAreCopiedAsBefore_data() {
+  QTest::addColumn<QSize>("size");QTest::addColumn<QList<Cell>>("cells");QTest::addColumn<QString>("engine");
+  const auto two=columns();
+  QTest::newRow("just under four megapixels")<<QSize(1999,2000)<<two<<"paddle";
+  QTest::newRow("an engine that makes its own panels")<<QSize(2000,2000)<<two<<"tesseract";
+  QList<Cell> one,table;
+  for(int i=0;i<45;++i){
+   one.append({60,20+i*43,QStringLiteral("one column of text that goes on over most of the page, this is its line %1 and it is as long as the others").arg(i)});
+   table.append({60,20+i*43,QStringLiteral("report-%1.pdf").arg(i)});
+   table.append({900,20+i*43,QStringLiteral("%1 KB").arg(100+i)});table.append({1500,20+i*43,QStringLiteral("Dec %1").arg(1+i%30)});
+  }
+  QTest::newRow("one column")<<QSize(2000,2000)<<one<<"paddle";
+  QTest::newRow("a table with wide gaps")<<QSize(2000,2000)<<table<<"paddle";
+ }
+ void otherPagesAreCopiedAsBefore() {
+  QFETCH(QSize,size);QFETCH(QList<Cell>,cells);QFETCH(QString,engine);
+  const auto now=read(size,cells,true,-1,engine),before=read(size,cells,false,-1,engine);
+  QCOMPARE(now.result.text,before.result.text);QCOMPARE(now.result.lineTops,before.result.lineTops);
+ }
+};
+QTEST_MAIN(TextOrder)
+#include "test_text_order.moc"

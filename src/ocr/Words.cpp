@@ -274,6 +274,60 @@ void applyCopyFilter(Recognition& job,const GreyView& source,const CopyFilter& f
   if(strong<std::max<qint64>(3,area/200))word.kept=false;
  }
 }
+Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels){
+ QList<QList<int>> parts(panels.size());
+ for(int i=0;i<job.words.size();++i){
+  const QPoint centre=job.words[i].rect.center();int panel=0;qint64 nearest=-1;
+  for(int p=0;p<panels.size();++p){
+   const auto& r=panels[p];
+   const qint64 dx=std::max({0,r.left()-centre.x(),centre.x()-r.right()}),dy=std::max({0,r.top()-centre.y(),centre.y()-r.bottom()});
+   if(nearest<0||dx*dx+dy*dy<nearest){nearest=dx*dx+dy*dy;panel=p;}
+  }
+  parts[panel].append(i);
+ }
+ // A table with wide gaps looks like columns too, and is read across: two panels stay together, in the engine's
+ // order, when three in four lines of the shorter one share a row with the other and one of them typically holds
+ // one or two words a line (a size, a date, a name).
+ struct Row { int top=0,bottom=0,words=0; };
+ QList<QList<Row>> rows(panels.size());QList<int> typical(panels.size(),0),whole(panels.size());
+ for(int p=0;p<panels.size();++p){
+  whole[p]=p;int line=-1;
+  for(const int i:std::as_const(parts[p])){
+   const auto& w=job.words[i];if(!w.kept)continue;
+   if(w.line!=line)rows[p].append({w.rect.top(),w.rect.bottom(),0});
+   auto& row=rows[p].last();row.top=std::min(row.top,w.rect.top());row.bottom=std::max(row.bottom,w.rect.bottom());++row.words;line=w.line;
+  }
+  QList<int> counts;for(const auto& row:std::as_const(rows[p]))counts.append(row.words);
+  if(!counts.isEmpty()){std::nth_element(counts.begin(),counts.begin()+counts.size()/2,counts.end());typical[p]=counts[counts.size()/2];}
+ }
+ for(int a=0;a<panels.size();++a)for(int b=a+1;b<panels.size();++b){
+  const auto& few=rows[rows[a].size()<=rows[b].size()?a:b];const auto& many=rows[rows[a].size()<=rows[b].size()?b:a];
+  if(few.size()<2||std::min(typical[a],typical[b])>2)continue;
+  const auto shared=std::count_if(few.cbegin(),few.cend(),[&](const Row& r){return std::any_of(many.cbegin(),many.cend(),[&](const Row& o){
+   return 2*std::abs(r.top+r.bottom-o.top-o.bottom)<=std::min(r.bottom-r.top,o.bottom-o.top)+1;});});
+  if(4*shared<3*few.size())continue;
+  const int from=std::max(whole[a],whole[b]),to=std::min(whole[a],whole[b]);
+  for(auto& w:whole)if(w==from)w=to;
+ }
+ for(int p=0;p<panels.size();++p)if(whole[p]!=p){parts[whole[p]]+=parts[p];parts[p].clear();}
+ if(std::count_if(parts.cbegin(),parts.cend(),[](const QList<int>& part){return !part.isEmpty();})<2)return job;
+ for(auto& part:parts)std::sort(part.begin(),part.end());
+ Recognition out;int block=-1;
+ for(const auto& part:std::as_const(parts)){
+  int before=-1;
+  for(const int i:part){
+   Word word=job.words[i];
+   if(before<0||job.words[before].line!=word.line){
+    Line line=job.lines.value(word.line);
+    // The engine's own rule for a paragraph gap, whose blocks counted the other columns' lines too.
+    if(before<0||5*(line.rect.top()-out.lines.last().rect.bottom()-1)>6*std::max(line.rect.height(),out.lines.last().rect.height()))++block;
+    line.block=block;out.lines.append(line);
+   }else if(before!=i-1)word.attach=false;  // the word it joined went to another panel
+   word.line=int(out.lines.size())-1;out.words.append(std::move(word));before=i;
+  }
+ }
+ return out;
+}
 QString copiedText(const Recognition& job,QList<int>* lineTops){
  QString text;int line=-1,block=-1;
  for(qsizetype i=0;i<job.words.size();++i){

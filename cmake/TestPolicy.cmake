@@ -27,7 +27,7 @@ set(PUTGD_UNIT_TESTS
   json_ref_lifetime_contract login_startup_contract
   payload_contract poster_contract public_url r2_settings sftp_rules gcs_rules gdrive_rules dropbox_rules uguu_rules catbox_rules imgur_rules qr_code_contract quick_redact_contract
   ${PUTGD_SCROLL_TRACKER_TESTS}
-  text_protocol_contract tray_menu_contract
+  text_order_contract text_protocol_contract tray_menu_contract
   update_appimage_install_child update_check_request update_feed_contract update_minisign_verify
   update_system_repository upload_naming_contract)
 
