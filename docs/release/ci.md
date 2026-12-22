@@ -687,14 +687,19 @@ preflight, the `putgd-ci` user and JUnit retention are as before.
   `collision_policy_integration` 18 s instead of 9 s, closer to the explicit
   15-second collision bound. Every test that keeps at least half a core busy
   for two seconds or more in that profile declares `RESOURCE_GROUPS`, one `cpu`
-  slot per core it uses, in `cmake/TestPolicy.cmake`: 13 tests with one slot
-  and `export_av_sync_contract` (1.7 cores) with two. `tools/ci/ctest-resources.json`
-  gives the runner three `cpu` slots, so at most three cores' worth of them run
-  at once while idle tests use the other slots. Without a resource spec, as in
-  a plain local `ctest`, the property has no effect.
-  `ocr_confinement_integration` runs alone instead (`RUN_SERIAL`): it keeps
-  three of four cores busy, and the text reader gets 16 seconds for its 4K page
-  (#1718).
+  slot per core it uses: two for `export_av_sync_contract` (1.7 cores) and one
+  for the others. They are listed in `cmake/TestPolicy.cmake`, and the
+  `scroll_tracker_contract_*` tests in `cmake/TestsScroll.cmake`.
+  `tools/ci/ctest-resources.json` gives the runner three `cpu` slots, so at
+  most three cores' worth of them run at once while idle tests use the other
+  slots. Without a resource spec, as in a plain local `ctest`, the property has
+  no effect.
+  Two tests run alone instead (`RUN_SERIAL`), because the text reader gets 16
+  seconds for the 4K picture each one reads: `ocr_confinement_integration`,
+  which keeps three of four cores busy (#1718), and
+  `sensitive_check_large_capture_integration` (#3019). The second is one case
+  of `test_sensitive_check`; `sensitive_check_integration` runs the others in
+  the pool and skips that one (`PUTGD_SKIP_LARGE_CAPTURE`).
 - **Shared resources.** The audit found one: Xvfb display numbers. Concurrent
   `xvfb-run -a` calls that start from the same display race for the X server's
   per-display lock, and the loser sleeps two seconds per attempt;
