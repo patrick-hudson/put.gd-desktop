@@ -109,7 +109,10 @@ def automated_runs(data, places):
             for row in cell.get('automated', ()):
                 name = subject(row, action['id'])
                 if name in found and 'key' in row and row['result'] == 'failed' and fault(row) != fault(found[name][0]):
-                    # What the check says today is about something else, and this action is still red: it gets a line of its own.
+                    # What the check says today is about something else, and this action is still red: it gets a line of its own,
+                    # unless the part of the check that failed has one already.
+                    if any('key' not in r and fault(r) == fault(row) and subject(r)[1:4] == name[1:4] for r in cell['automated']):
+                        continue
                     row = {k: v for k, v in row.items() if k != 'key'}
                     name = subject(row, action['id'])
                 whole = found.get((parts.get(row.get('recipe')), *name[1:4], True))

@@ -442,6 +442,10 @@ def test_two_confirmed_failures_of_one_check_are_both_on_the_front_page():
     first = auto('failed', key=STICKY, recipe='x.y', interactions=both, issue=7)
     assert red(first, auto('failed', key=STICKY, recipe='x.y', interactions=[THEME], issue=8, **later)) == [(7, [SCROLL], False), (8, [THEME], True)]
     assert red(first, auto('passed', key=STICKY, recipe='y.z', interactions=[THEME], **later)) == [(7, [SCROLL], False)]
+    # A check of two parts: the part that failed first has its own line already, so the check adds no second one for it.
+    window = auto('failed', key='hypr.record', recipe='hyprland.record_window', interactions=['cli.recording'], issue=7)
+    region = auto('failed', key='hypr.record', recipe='hyprland.record_region', interactions=[], issue=8, **later)
+    assert red(*automated.load([], MODEL, [window, region])) == [(7, ['cli.recording'], False), (8, [], True)]
 
 
 def test_a_newer_failure_of_one_part_is_said_beside_the_check_although_its_other_part_did_not_run():
