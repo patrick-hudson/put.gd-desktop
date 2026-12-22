@@ -470,6 +470,8 @@ def memory(settle=30, seconds=180):
         rollup = dict(re.findall(r'^(Rss|Pss):\s+(\d+) kB', Path('/proc/%d/smaps_rollup' % resident['pid']).read_text(), re.M))
         seen.append((int(rollup['Rss']) / 1024, int(rollup['Pss']) / 1024))
         time.sleep(1)
+    if open_now := sorted(our_windows()):
+        raise CannotLook('it was not idle: %s is open' % ', '.join(open_now))
     middle = lambda values: round(sorted(values)[len(values) // 2], 2)
     return dict(pid=resident['pid'], program=resident['program'], samples=len(seen), rss=middle([r for r, _ in seen]),
                 pss=middle([p for _, p in seen]), highest=round(max(r for r, _ in seen), 2))
@@ -717,7 +719,11 @@ def packagekit(action):
     return [dict(name=p.get_name(), version=p.get_version(), source=p.get_data()) for p in found]
 
 
-def close_window(title):
+def close_window(title, appears=0):
+    """Close it if it is open, or opens within APPEARS seconds."""
+    end = time.monotonic() + appears
+    while title not in our_windows() and time.monotonic() < end:
+        time.sleep(1)
     if title in our_windows():
         press(title, 'Close window')
         wait(lambda: title not in our_windows(), 'the window closing', 10)
