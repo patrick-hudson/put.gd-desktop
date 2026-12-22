@@ -504,7 +504,7 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
     def buttons(self):
         """The bar and its buttons on the screen, as the capture itself placed them."""
         for line in reversed(self.poll()["log"]):
-            if " bar at " in line:
+            if "scroll: bar at" in line or "the Shell put the bar at" in line:
                 found = {name: tuple(map(int, numbers)) for name, *numbers in re.findall(
                     r"(bar at|autoScroll|done|cancel) (-?\d+),(-?\d+) (\d+)x(\d+)", line)}
                 found["bar"] = found.pop("bar at", None)
