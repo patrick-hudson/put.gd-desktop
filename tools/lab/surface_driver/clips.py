@@ -95,8 +95,10 @@ def decoder(codec):
     raise Unjudged('no FFmpeg here decodes ' + codec)
 
 
-def video_frames(path):
-    """(start ms, duration ms, Picture) for every frame FFmpeg decodes; none added, none dropped."""
+def video_frames(path, crop=None):
+    """(start ms, duration ms, Picture) for every frame FFmpeg decodes; none added, none dropped.
+
+    crop: where the pattern is, [x, y, width, height], when the recording shows more than it."""
     meta = json.loads(run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
                            'stream=codec_name,width,height:packet=pts_time,duration_time', '-of', 'json', path]))
     stream = meta['streams'][0]
@@ -105,7 +107,9 @@ def video_frames(path):
     packets = sorted((float(p['pts_time']) * 1000, float(p.get('duration_time') or 0) * 1000) for p in meta['packets'])
     stamps = [start for start, _ in packets] + [sum(packets[-1])]
     raw = run([decoder(stream['codec_name']), '-nostdin', '-v', 'error', '-xerror', '-i', path, '-map', '0:v:0',
-               '-fps_mode', 'passthrough', '-pix_fmt', 'gray', '-f', 'rawvideo', '-'])
+               '-fps_mode', 'passthrough', *(['-vf', 'crop=%d:%d:%d:%d' % (*crop[2:], *crop[:2])] if crop else []), '-pix_fmt', 'gray', '-f', 'rawvideo', '-'])
+    if crop:
+        width, height = crop[2:]
     size = width * height
     if len(raw) != size * len(packets):
         raise ValueError('%d pictures decoded from %d packets' % (len(raw) // size, len(packets)))
@@ -127,10 +131,10 @@ def animation_frames(path):
         at += duration
 
 
-def frames(path):
+def frames(path, crop=None):
     """[start ms, duration ms, counter, Picture] rows."""
-    source = animation_frames if Path(path).suffix[1:] in ANIMATION else video_frames
-    return [[start, duration, picture.counter(), picture] for start, duration, picture in source(path)]
+    source = animation_frames(path) if Path(path).suffix[1:] in ANIMATION else video_frames(path, crop)
+    return [[start, duration, picture.counter(), picture] for start, duration, picture in source]
 
 
 def container(path):
@@ -180,7 +184,7 @@ def kept_spans(trim, cuts, duration):
 
 def check_source(plan):
     """The recording itself is a fair witness: it moves, runs in real time and leaves the pause out."""
-    problems, rows = [], frames(plan['path'])
+    problems, rows = [], frames(plan['path'], plan.get('crop'))
     counters = [row[2] for row in rows]
     facts = {'frames': len(rows), 'seconds': round((rows[-1][0] + rows[-1][1]) / 1000, 3), 'pictures': len(set(counters))}
     unread = sum(c is None for c in counters)
@@ -209,7 +213,9 @@ def check_source(plan):
     facts['driftMs'] = round(drift, 1)
     if abs(drift) > 150:
         problems.append('the recording does not run in real time: off by %d ms' % drift)
-    if plan.get('sound'):
+    if plan.get('sound') and not container(plan['path'])[4]:
+        problems.append('the recording has no sound track')
+    elif plan.get('sound'):
         heard = sound(plan['path'])
         facts['sound'] = {'seconds': round(heard['seconds'], 3), 'marked': [i for i, v in enumerate(heard['cut']) if v > .01]}
         if not facts['sound']['marked']:

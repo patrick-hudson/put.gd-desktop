@@ -14,6 +14,7 @@ import shlex
 import base64
 import hashlib
 import json
+import time
 from contextlib import contextmanager
 from pathlib import PurePosixPath
 
@@ -21,9 +22,11 @@ from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.critical import critical, entry
 from tools.lab.surface_driver.fixtures import consent
 from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
+from tools.lab.surface_driver.fixtures.recordings import grade, keep_source, take
 
 # Fixture setup/cleanup belongs to the core; profile fragments hold only desktop differences.
 NEEDS = ("selector-desktop",)
+RECORDS = ("counter-desktop",)   # the same desktop with the numbered pattern: what is recorded can be graded
 REGION = "44-region-keyboard"
 RECSEL = "45-record-region-keyboard"
 BAR = "33-record-ready-bar"
@@ -49,7 +52,7 @@ def _call(ctx, method, params=None, *, cleanup=False):
 
 
 def _env(ctx):
-    value = ctx.fixture("selector-desktop")
+    value = ctx.fixture("counter-desktop" if "counter-desktop" in ctx._fixture_manager.scope.values else "selector-desktop")
     if not isinstance(value, dict) or not value.get("screens"):
         ctx.blocked("selector-desktop must supply live logical screen rectangles (#664)", issue=664)
     return value
@@ -255,7 +258,7 @@ def _requester_hidden(caps):
         and caps.get("kdeScreencast", {}).get("hidesRequester") is True
 
 
-def _open_record(ctx, entire=False, rect=None):
+def _open_record(ctx, entire=False, rect=None, fps=15):
     caps = _call(ctx, "recording.capabilities")
     if not caps.get("formats"):
         ctx.blocked("This desktop has no recording formats")
@@ -269,7 +272,7 @@ def _open_record(ctx, entire=False, rect=None):
         portal[0].initialize()
     ctx.note('recording acquisition=' + consent.acquisition(caps, target))
     watch = consent.start(portal[0], target=target, capabilities=caps) if portal else None
-    opened = _result(ctx.view("recording.prepare", {"target": target, "format": "mp4", "codec": "h264", "fps": 15, "audio": {"system": False}}))
+    opened = _result(ctx.view("recording.prepare", {"target": target, "format": "mp4", "codec": "h264", "fps": fps, "audio": {"system": False}}))
     ctx.expect(bool(opened.get("recordingId")), "recording prepare returns an operation identity")
     rid = opened["recordingId"]
     if portal:
@@ -309,6 +312,7 @@ def _choose(ctx, rid, rect=None):
     if rect is None:
         ctx.keys("Right")
         rect = _half(_screen(ctx))
+        ctx.break_here()
         # The ready target independently verifies the keyboard-selected bounds.
         ctx.keys("Return")
     else:
@@ -336,8 +340,8 @@ def _ready(ctx, entire=False):
     # Prepare the bar's surface, independently of the selector input/readback
     # gate. Selection gestures have their own recipes; every bar transition
     # below still comes from real input, never recording.start/pause/stop.
-    rect = _screen(ctx) if entire else _half(_screen(ctx))
-    rid = _open_record(ctx, rect=rect)
+    rect = _screen(ctx) if entire else _env(ctx)["rect"]
+    rid = _open_record(ctx, rect=rect, fps=30)
     try:
         ctx.expect(_inspect(ctx, rid)["target"]["rect"] == rect, "bar setup uses the requested synthetic region")
     except Exception:
@@ -346,24 +350,27 @@ def _ready(ctx, entire=False):
     return rid
 
 
-def _motion(ctx, rid):
-    """Probe a real clip, using the same --motion analyzer as record_run.py."""
-    env = _env(ctx)
-    helper = env.get("record_helper")
-    if not helper or not PurePosixPath(helper).is_absolute():
-        ctx.blocked("Exact-build record_helper is required for motion scoring (#664)", issue=664)
-    path = str(PurePosixPath(env["output_dir"]) / (rid + ".mp4"))
-    _call(ctx, "recording.saveCopy", {"id": rid, "path": path, "overwrite": False})
-    done = ctx.wait(lambda: (s if (s := _inspect(ctx, rid))["state"] == "reviewing" and s.get("lastExport") else None), "motion probe export", timeout=60)
-    ctx.expect(done["lastExport"].get("status") == "saved" and done["lastExport"].get("path") == path
-               and not (done["lastExport"].get("error") or {}).get("code"), "motion probe export succeeded")
-    result = ctx.shell(shlex.quote(helper) + " --motion " + shlex.quote(path) + " 8")
-    found = re.search(r"^motion=([0-9.]+)", result.get("stdout", ""), re.M)
-    ctx.expect(result.get("returncode") == 0 and found is not None, "clip motion analyzer succeeded")
-    score = float(found.group(1))
-    ctx.note("recording " + rid + " motion=" + str(score))
-    _retain(ctx, path, "mp4")
-    ctx.expect(score > 1.0, "clip contains moving pattern, not a frozen desktop")
+def _recorded(ctx, rid, pauses=(), sound=False):
+    """The stopped recording, decoded: the numbered pattern runs in real time and only PAUSES are missing."""
+    info, scene = _inspect(ctx, rid), _env(ctx)["rect"]
+    area = info["target"]["rect"]
+    scale = info["canvas"][0] / area[2]
+    crop = [round(v * scale) for v in (scene[0] - area[0], scene[1] - area[1], scene[2], scene[3])]
+    problems, facts = grade(ctx, "source", json.dumps({
+        "path": keep_source(ctx, rid), "pauses": list(pauses), "sound": sound,
+        "crop": None if crop == [0, 0, *info["canvas"]] else crop}))
+    ctx.note("recording " + rid + ": " + json.dumps(facts, sort_keys=True))
+    ctx.expect(not problems, "the recording shows the chosen area, moving, in real time" + "".join("; " + p for p in problems))
+
+
+def _freeze(ctx):
+    """Red: the picture on screen stops moving."""
+    _env(ctx)["command"]("freeze")
+
+
+def _other_phase(ctx):
+    """Red: the recording is stopped behind the question."""
+    _call(ctx, "recording.stop", {"id": _call(ctx, "recording.capabilities")["active"]})
 
 
 @contextmanager
@@ -402,13 +409,12 @@ def _start(ctx, rid):
     _state(ctx, rid, "recording")
 
 
-def _stop(ctx, rid):
-    # A changing pattern is supplied by the fixture; elapsed time alone is no proof.
+def _stop(ctx, rid, pauses=()):
     ctx.shell("sleep 2")
     _bar_click(ctx, "stop", window="bar-handle" if _inspect(ctx, rid).get("overlayPlacement") == "handle" else "bar-recording")
     reviewed = _state(ctx, rid, "reviewing")
     ctx.expect(reviewed["durationUs"] > 0, "stopped clip has retained duration")
-    _motion(ctx, rid)
+    _recorded(ctx, rid, pauses)
 
 
 @recipe("region.key-arrows", "region.key-resize", needs=NEEDS)
@@ -593,7 +599,7 @@ def region_upload(ctx):
                 _call(ctx, "operation.cancel", {"id": oid})
 
 
-@recipe("recsel.drag", "recsel.key-enter", "recsel.to-bar", needs=NEEDS)
+@recipe("recsel.drag", "recsel.key-enter", "recsel.to-bar", needs=NEEDS, timeout=240, red=lambda ctx: ctx.keys("Down"))
 def recording_selection(ctx):
     with _local(ctx):
         for gesture in ("drag", "Return", "entire"):
@@ -620,7 +626,7 @@ def recording_selection(ctx):
             _cancel_record(ctx, rid)
 
 
-@recipe("recsel.key-esc", "recsel.right-click", needs=NEEDS)
+@recipe("recsel.key-esc", "recsel.right-click", needs=NEEDS, timeout=240, red=lambda ctx: ctx.keys("Return"))
 def recording_cancel(ctx):
     with _local(ctx):
         for gesture in ("Esc", "right"):
@@ -628,6 +634,7 @@ def recording_cancel(ctx):
             try:
                 _frame(ctx, "before-" + gesture, reference="47-record-entire-display")
                 if gesture == "right":
+                    ctx.break_here()
                     x, y, w, h = _screen(ctx)
                     ctx.click_at(int(x + w / 2), int(y + h / 2), button="right")
                 else:
@@ -638,7 +645,7 @@ def recording_cancel(ctx):
                 _cancel_record(ctx, rid)
 
 
-@recipe("recsel.key-arrows", needs=NEEDS)
+@recipe("recsel.key-arrows", needs=NEEDS, timeout=240, red=lambda ctx: ctx.keys("Down"))
 def recording_keyboard(ctx):
     with _local(ctx):
         rid = _open_record(ctx)
@@ -647,6 +654,7 @@ def recording_keyboard(ctx):
             ctx.keys("Right")
             rect = _half(_screen(ctx))
             _expect_rect(ctx, rect, True)
+            ctx.break_here()
             for prefix, index, step in (("", 0, 1), ("Ctrl+", 0, 10), ("Shift+", 2, 1), ("Ctrl+Shift+", 2, 10)):
                 for key, axis, delta in (("Right", index, step), ("Down", index + 1, step), ("Left", index, -step), ("Up", index + 1, -step)):
                     ctx.keys(prefix + key)
@@ -695,7 +703,12 @@ def _format(ctx, fmt, codec):
     ctx.click_accessible(query)
 
 
-@recipe("bar.format", "bar.system-audio", needs=NEEDS)
+def _unheard(ctx):
+    """Red: system audio is switched off behind the bar."""
+    _call(ctx, "recording.audio", {"id": _call(ctx, "recording.capabilities")["active"], "system": False})
+
+
+@recipe("bar.format", "bar.system-audio", needs=RECORDS + ("private-sound",), timeout=300, red=_unheard)
 def bar_options(ctx):
     with _local(ctx):
         rid = _ready(ctx)
@@ -716,32 +729,42 @@ def bar_options(ctx):
             _format(ctx, "mp4", "h264")
             ctx.wait(lambda: _inspect(ctx, rid)["config"]["audio"]["system"], "video restores audio intent")
             _frame(ctx, "after", window="bar", reference="33b-record-restored-audio")
+            ctx.break_here()
+            _recorded(ctx, rid, take(ctx, rid, dict(ctx.fixture("private-sound")))["pauses"], sound=True)
         finally:
             _cancel_record(ctx, rid)
 
 
-@recipe("bar.record", "bar.pause", "bar.stop", "bar.state-text", "recsel.bounds", "recsel.backends", needs=NEEDS, timeout=240)
+@recipe("bar.record", "bar.pause", "bar.stop", "bar.state-text", "recsel.bounds", "recsel.backends", needs=RECORDS, timeout=300, red=_freeze)
 def bar_recording(ctx):
     with _local(ctx):
         rid = _ready(ctx)
         try:
             _frame(ctx, "before", window="bar", reference=BAR)
+            ctx.break_here()
+            asked = time.monotonic()
             _start(ctx, rid)
+            began = time.monotonic()
             _frame(ctx, "recording", window="bar", reference="34-record-recording-bar")
             _frame(ctx, "recording-bounds")
+            pause = time.monotonic()
             _bar_click(ctx, "text:Pause", window="bar-recording")
             _state(ctx, rid, "paused")
+            paused = time.monotonic()
             _frame(ctx, "paused", window="bar", reference="35-record-paused-bar")
+            resume = time.monotonic()
             _bar_click(ctx, "text:Resume", window="bar-paused")
             _state(ctx, rid, "recording")
-            _stop(ctx, rid)
+            resumed = time.monotonic()
+            # put.gd paused and resumed somewhere inside the clicks that asked for it.
+            _stop(ctx, rid, [[(pause - began) * 1000, (paused - asked) * 1000, (resume - paused) * 1000, (resumed - pause) * 1000]])
             _frame(ctx, "after", window="review", reference="30-review")
             ctx.review("Inspect proves phases and chosen target; check recorded bounds ring/dim strips, state dot/text/time/target, backend placement and absence of capture occlusion in the saved desktop frames.")
         finally:
             _cancel_record(ctx, rid)
 
 
-@recipe("bar.cancel", "bar.discard-question", needs=NEEDS, timeout=240)
+@recipe("bar.cancel", "bar.discard-question", needs=RECORDS, timeout=300, red=_other_phase)
 def bar_discard(ctx):
     with _local(ctx):
         rid = _ready(ctx)
@@ -762,6 +785,7 @@ def bar_discard(ctx):
                 _bar_click(ctx, "cancel", window="bar-" + phase)
                 _frame(ctx, "question-" + phase, window="bar", reference="36-record-discard-confirm" if phase == "recording" else "42-record-paused-discard-confirm")
                 ctx.expect(_visible(ctx, "Discard this recording?"), "inline discard question visible")
+                ctx.break_here()
                 _bar_click(ctx, "keepRecording", window="bar-question-" + phase)
                 ctx.expect(not _visible(ctx, "Discard this recording?"), "Keep button closes the question")
                 ctx.expect(_inspect(ctx, rid)["state"] == phase, "Keep button preserves phase")
@@ -773,7 +797,7 @@ def bar_discard(ctx):
             _cancel_record(ctx, rid)
 
 
-@recipe("bar.key-esc", needs=NEEDS, timeout=240)
+@recipe("bar.key-esc", needs=RECORDS, timeout=300, red=_other_phase)
 def bar_escape(ctx):
     with _local(ctx):
         rid = _ready(ctx)
@@ -789,6 +813,7 @@ def bar_escape(ctx):
         rid = _ready(ctx)
         try:
             _start(ctx, rid)
+            ctx.break_here()
             with _bar_input(ctx):
                 ctx.keys("Esc")
             ctx.expect(_inspect(ctx, rid)["state"] == "recording", "Esc while recording does nothing")
@@ -806,7 +831,7 @@ def bar_escape(ctx):
             _cancel_record(ctx, rid)
 
 
-@recipe("bar.drag", "bar.placement")
+@recipe("bar.drag", "bar.placement", needs=RECORDS)
 def bar_drag(ctx):
     if ctx.profile.get("selectors", {}).get("bar_drag") is False:
         ctx.blocked("Compositor places this recording bar; X11 dragging is unavailable (#664)", issue=664)
@@ -840,7 +865,7 @@ def bar_drag(ctx):
             _cancel_record(ctx, rid)
 
 
-@recipe("bar.handle", needs=NEEDS, timeout=240)
+@recipe("bar.handle", needs=RECORDS, timeout=300, red=_freeze)
 def bar_handle(ctx):
     if len(_env(ctx)["screens"]) != 1:
         ctx.blocked("Handle requires a single-head full-screen target; another head may fit the full bar (#664)", issue=664)
@@ -852,6 +877,7 @@ def bar_handle(ctx):
             expected = "hidden" if hidden else "handle"
             ctx.expect(_inspect(ctx, rid)["overlayPlacement"] == expected, "full-screen target requires " + expected)
             full = ctx.geometry("bar")
+            ctx.break_here()
             _start(ctx, rid)
             handle = ctx.geometry("bar")
             if hidden:
@@ -873,6 +899,28 @@ def bar_handle(ctx):
             _cancel_record(ctx, rid)
 
 
-@recipe("bar.hidden-overlay")
+def _shown_again(ctx):
+    """Red: something brings the controls back while they should be hidden."""
+    _call(ctx, "recording.overlay", {"id": _call(ctx, "recording.capabilities")["active"], "visible": True})
+
+
+@recipe("bar.hidden-overlay", needs=RECORDS, timeout=300, red=_shown_again)
 def bar_hidden(ctx):
-    ctx.blocked("Hidden overlay is API-only (recording.overlay); no public key or control exists for real-input coverage (#664). API-lane lifecycle/occlusion coverage is required.", issue=664)
+    """An agent can hide the controls; there is no button for it. The recording goes on and they come back."""
+    with _local(ctx):
+        rid = _ready(ctx)
+        try:
+            ctx.expect(_visible(ctx, "Cancel"), "the recording controls are on screen")
+            _call(ctx, "recording.overlay", {"id": rid, "visible": False})
+            _call(ctx, "recording.start", {"id": rid})
+            _state(ctx, rid, "recording")
+            ctx.break_here()
+            ctx.shell("sleep 3")
+            ctx.expect(not any(_visible(ctx, name) for name in ("Stop", "Pause", "Cancel")), "the controls stay hidden while recording")
+            _frame(ctx, "hidden")
+            _call(ctx, "recording.overlay", {"id": rid, "visible": True})
+            ctx.wait(lambda: _visible(ctx, "Stop"), "the controls come back")
+            _frame(ctx, "shown", window="bar")
+            _stop(ctx, rid)
+        finally:
+            _cancel_record(ctx, rid)

@@ -1,7 +1,7 @@
 """Recording review recipes. Fixtures are fresh, synthetic and private per recipe.
 
-``recording`` supplies id, output_dir, working_path, frozen_path. The two clips
-must be same-pattern moving/frozen captures, not generated stand-ins for capture.
+``recording`` supplies id, output_dir and source: a graded recording of the numbered
+pattern, and put.gd's own working clip as it was before any edit (clips.py).
 ``destination`` supplies id and label and configures local saving or an isolated
 remote destination before recording.prepare snapshots configuration. No secrets
 or publication URLs are written into notes. Error fixtures are opt-in needs.
@@ -40,9 +40,6 @@ def _frame(ctx, label, reference=REFERENCE, window='review'):
 
 def _open(ctx, fixture_name='recording', *, frame_review=True):
     fixture = ctx.fixture(fixture_name)
-    required = {'id', 'output_dir', 'working_path', 'frozen_path'}
-    if not isinstance(fixture, dict) or not required.issubset(fixture):
-        ctx.blocked('Core recording fixture must supply fresh id, output_dir, working_path and captured frozen_path (#672)', issue=672)
     rid = fixture['id']
     ctx.view('recording.review', {'id': rid, 'action': 'inspect'})
     info = _inspect(ctx, rid)
@@ -53,7 +50,6 @@ def _open(ctx, fixture_name='recording', *, frame_review=True):
     ctx.expect(not info['edit']['masks'] and not info['edit'].get('cuts') and info['edit']['trimStart'] == 0
                and info['edit'].get('trimEnd') in (None, info['durationUs']),
                'fresh fixture has no masks, cuts or trim')
-    _capture_motion(ctx, fixture)
     if frame_review:
         _frame(ctx, 'before')
     else:
@@ -111,7 +107,7 @@ def _add(ctx, rid, kind='solid', centered=False):
         ctx.wait(lambda: not _state(ctx, rid)['viewer']['placeWaiting'], 'the placement frame is shown')
         ctx.keys('Return')
     else:
-        ctx.drag(_video(ctx, rid, .2, .25), _video(ctx, rid, .4, .5))
+        ctx.drag(_video(ctx, rid, .15, .42), _video(ctx, rid, .35, .65))   # on the pattern's bright panel
     info = _changed(ctx, rid, before['revision'])
     ctx.expect(len(info['edit']['masks']) == len(before['masks']) + 1, 'one mask was placed')
     return info['edit']['masks'][-1]
@@ -185,228 +181,31 @@ def _choose_format(ctx, rid, fmt, codec=''):
     ctx.wait(accepted, 'resident accepts format choice')
 
 
-def kept_spans(edit, duration):
-    """Source-time spans [start, end] (microseconds) an export keeps: the trim, minus every cut."""
-    spans = [[edit.get('trimStart') or 0, edit.get('trimEnd') or duration]]
-    for cut in sorted(edit.get('cuts') or [], key=lambda c: c['start']):
-        out = []
-        for start, end in spans:
-            if cut['end'] <= start or cut['start'] >= end:
-                out.append([start, end])
-                continue
-            if cut['start'] > start:
-                out.append([start, cut['start']])
-            if cut['end'] < end:
-                out.append([cut['end'], end])
-        spans = out
-    return [span for span in spans if span[1] > span[0]]
+def _judge(ctx, path, source, *, trim, cuts, masks, fmt, codec, size, sound=False):
+    """Decode a finished file and compare every frame with the recording it was made from. Times in microseconds."""
+    problems, facts = grade(ctx, 'grade', json.dumps({
+        'path': path, 'working': source, 'format': fmt, 'codec': codec, 'fps': 15 if fmt in ('gif', 'webp') else 30,
+        'trim': [None if t is None else t / 1000 for t in trim], 'cuts': [[t / 1000 for t in cut] for cut in cuts], 'size': size,
+        'masks': [{'rect': m['rect'], 'start': m['start'] / 1000, 'end': m['end'] / 1000} for m in masks],
+        'sound': sound and fmt not in ('gif', 'webp')}))
+    name = (fmt + ' ' + codec).strip()
+    ctx.note(name + ': ' + json.dumps(facts, sort_keys=True))
+    ctx.expect(not problems, 'every frame of the ' + name + ' file is right' + ''.join('; ' + p for p in problems))
+    return facts
 
 
-# Run on the target. Decode actual stored bytes; no reliance on lastExport's
-# duration/codec claim. All ffmpeg commands use -nostdin (SSH stdin is not media).
-# ``spans`` are the kept source spans (trim minus cuts): the export lasts their total,
-# a source time maps to the output time after the kept time before it, and every
-# join (seam) is checked on both sides.
-_MEDIA_CHECK = r'''
-import json, math, subprocess, sys
-from pathlib import Path
-p = json.loads(sys.argv[1])
-def run(args):
-    return subprocess.run(args, check=True, capture_output=True, timeout=90).stdout
-def probe(path):
-    return json.loads(run(['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', path]))
-def image_frames(path):
-    from PIL import Image
-    im = Image.open(path)
-    fs, duration = [], 0
-    for n in range(im.n_frames):
-        im.seek(n)
-        im.load()
-        duration += im.info.get('duration', 0) / 1000
-        if n % max(1, im.n_frames//24) == 0:
-            fs.append(im.convert('L').resize((96,64)).tobytes())
-    assert len(fs) >= 2, 'animation has fewer than two frames'
-    return im,fs,duration
-def frames(path):
-    if Path(path).suffix.lower() in ('.gif','.webp'):
-        return image_frames(path)[1]
-    raw = run(['ffmpeg', '-nostdin', '-v', 'error', '-i', path, '-an', '-vf',
-               'fps=2,scale=96:64,format=gray', '-t', '12', '-f', 'rawvideo', '-'])
-    assert len(raw) >= 2*96*64, 'clip has fewer than two decoded frames'
-    return [raw[n:n+96*64] for n in range(0,len(raw)-96*64+1,96*64)]
-def motion(path):
-    fs = frames(path)
-    return sum(sum(abs(a-b) for a,b in zip(x,y))/len(x) for x,y in zip(fs,fs[1:]))/(len(fs)-1)
-W, H = 96, 64
-def diff(a, b):
-    return sum(abs(x-y) for x,y in zip(a,b))/len(a)
-def timeline(path):
-    # [(seconds, gray frame)], ten per second, decoded from the file (animations resampled).
-    n = W*H
-    if Path(path).suffix.lower() in ('.gif','.webp'):
-        from PIL import Image
-        im = Image.open(path)
-        shown, at = [], 0.0
-        for k in range(im.n_frames):
-            im.seek(k)
-            im.load()
-            shown.append((at, im.convert('L').resize((W,H)).tobytes()))
-            at += im.info.get('duration', 0) / 1000
-        return [(i/10, [f for t,f in shown if t <= i/10 + 1e-6][-1]) for i in range(int(at*10))]
-    raw = run(['ffmpeg', '-nostdin', '-v', 'error', '-i', path, '-an', '-vf',
-               'fps=10,scale=%d:%d,format=gray' % (W,H), '-t', '20', '-f', 'rawvideo', '-'])
-    return [(i/10, raw[i*n:(i+1)*n]) for i in range(len(raw)//n)]
-def source_frames(path):
-    # Animation cadence can land between the 10 Hz motion samples. Compare
-    # each output sample against every native source frame and its actual PTS.
-    meta = json.loads(run(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
-                           '-show_entries', 'frame=best_effort_timestamp_time', '-of', 'json', path]))
-    raw = run(['ffmpeg', '-nostdin', '-v', 'error', '-i', path, '-an', '-vf',
-               'scale=%d:%d,format=gray' % (W,H), '-fps_mode', 'passthrough', '-f', 'rawvideo', '-'])
-    stamps = [float(frame['best_effort_timestamp_time']) for frame in meta['frames']]
-    n = W*H
-    assert stamps and len(stamps)*n == len(raw), 'source timestamps do not match decoded frames'
-    return [(stamp-stamps[0], raw[i*n:(i+1)*n]) for i,stamp in enumerate(stamps)]
-def run_motion(tl, lo, hi, least=3):
-    fs = [f for t,f in tl if lo <= t < hi]
-    assert len(fs) >= least, ('too few decoded frames', lo, hi, len(fs))
-    return sum(diff(a,b) for a,b in zip(fs,fs[1:]))/(len(fs)-1)
-active, frozen = motion(p['working']), motion(p['frozen'])
-assert frozen < .5 and active > max(.8, frozen*3 + .2), ('motion control',active,frozen)
-if p.get('captureOnly'):
-    print(json.dumps({'movingMotion':active,'frozenMotion':frozen}))
-    sys.exit(0)
-path = p['path']
-assert Path(path).is_file() and Path(path).stat().st_size > 0, 'export missing or empty'
-spans = [(s/1e6, e/1e6) for s,e in p['spans']]
-def to_out(t):
-    acc = 0.0
-    for s,e in spans:
-        if t < s: return acc
-        if t <= e: return acc + t - s
-        acc += e - s
-    return acc
-def to_src(o):
-    for s,e in spans:
-        if o < e-s: return s + o
-        o -= e-s
-    return spans[-1][1]
-seams, acc = [], 0.0
-for s,e in spans[:-1]:
-    acc += e - s
-    seams.append(acc)
-animation = p['container'] in ('gif','webp')
-if animation:
-    image,fs,duration = image_frames(path)
-    assert image.format.lower() == p['container'], image.format
-    video = {'codec_name': image.format.lower(), 'width': image.width, 'height': image.height}
-    meta = {'format': {'format_name': image.format.lower()}}
-else:
-    meta = probe(path)
-    video = next(s for s in meta['streams'] if s['codec_type']=='video')
-    duration = float(meta['format'].get('duration') or video.get('duration') or 0)
-assert math.isfinite(duration) and abs(duration-p['duration']) <= .25, (duration,p['duration'])
-assert video['codec_name'] == p['codec'], video['codec_name']
-assert p['container'] in meta['format']['format_name'].split(','), meta['format']['format_name']
-export_motion = motion(path)
-assert export_motion > max(.5, frozen*3 + .1), ('frozen export',export_motion,frozen)
-checked = {'seams': len(seams), 'identified': 0}
-if seams:
-    out, ref, still = timeline(path), timeline(p['working']), timeline(p['frozen'])
-    ref_motion, still_motion = run_motion(ref, 0, 3), run_motion(still, 0, 3)
-    floor = max(.1, still_motion*3 + .1, ref_motion*.3)
-    # Motion on each side of every cut: a cut may not leave a held frame on either side.
-    for seam in seams:
-        for lo, hi in ((seam-.6, seam), (seam, seam+.6)):
-            m = run_motion(out, max(0, lo), min(duration, hi))
-            assert m > floor, ('no motion beside a cut', seam, lo, hi, m, floor)
-    # Match sampled pictures on both sides to their kept source times.
-    source = source_frames(p['working'])
-    removed, last = [], 0.0
-    for s,e in spans:
-        if s > last: removed.append((last, s))
-        last = e
-    if ref and ref[-1][0] > last: removed.append((last, ref[-1][0]))
-    for seam in seams:
-        for x in (seam-.4, seam-.2, seam+.2, seam+.4):
-            i = round(x*10)
-            if not 0 <= i < len(out): continue
-            at = out[i][0]
-            want = to_src(at)
-            best, distance = min(((t, diff(out[i][1], f)) for t,f in source), key=lambda r: r[1])
-            assert abs(best-want) <= .15, ('frame does not come from its kept source time', at, want, best, distance)
-            assert not any(lo + .1 < best < hi - .1 for lo,hi in removed), ('frame from removed footage', at, best, removed)
-            checked['identified'] += 1
-    assert checked['identified'] >= len(seams)*2, ('too few frames identified beside the cuts', checked)
-for mask in p['masks']:
-    if mask['kind'] != 'solid': continue
-    pieces = [(max(mask['start'], s*1e6), min(mask['end'], e*1e6)) for s,e in spans]
-    start,end = max(pieces, key=lambda q: q[1]-q[0])
-    if end-start < 100000: continue
-    x,y,w,h = mask['rect']
-    cw,ch = p['canvas']
-    sx,sy = video['width']/cw,video['height']/ch
-    x,y,w,h = round((x+3)*sx),round((y+3)*sy),max(2,round((w-6)*sx)),max(2,round((h-6)*sy))
-    for fraction in (.25,.5,.75):
-        source_time = (start+(end-start)*fraction)/1000000
-        t = to_out(source_time)
-        if animation:
-            from PIL import Image
-            im = Image.open(path)
-            elapsed = 0
-            for n in range(im.n_frames):
-                im.seek(n)
-                im.load()
-                elapsed += im.info.get('duration',0)/1000
-                if elapsed > t: break
-            pix = im.convert('RGB').crop((x,y,x+w,y+h)).tobytes()
-        else:
-            # Convert before cropping so chroma subsampling cannot round an
-            # odd-sized or odd-positioned cover rectangle.
-            pix = run(['ffmpeg','-nostdin','-v','error','-i',path,'-ss',str(t),'-frames:v','1',
-                   '-vf',f'format=rgb24,crop={w}:{h}:{x}:{y}','-f','rawvideo','-'])
-        assert len(pix)==w*h*3, ('masked frame did not decode to the exact crop', len(pix), w, h, t)
-        assert sum(pix)/len(pix) < 8 and max(pix) < 40, 'solid mask leaked source pixels'
-        # A naturally black source region is not evidence of a working mask.
-        ox,oy,ow,oh = mask['rect']
-        source = run(['ffmpeg','-nostdin','-v','error','-i',p['working'],'-ss',str(source_time),
-                      '-frames:v','1','-vf',f'format=rgb24,crop={ow-6}:{oh-6}:{ox+3}:{oy+3}',
-                      '-f','rawvideo','-'])
-        assert source and sum(source)/len(source) > 20, 'source mask region must contain visible pattern'
-        assert sum(source)/len(source) - sum(pix)/len(pix) > 15, 'mask did not change source pixels'
-print(json.dumps({'duration':duration,'codec':video['codec_name'],'container':meta['format']['format_name'],
-                  'movingMotion':active,'frozenMotion':frozen,'exportMotion':export_motion,'masked':len(p['masks']),
-                  'seams':checked['seams'],'identified':checked['identified']}))
-'''
+def _verify(ctx, path, info):
+    """Grade an export against INFO, the edit the gestures left behind, read before the export began.
 
-
-def _capture_motion(ctx, fixture):
-    params = {'working': fixture['working_path'], 'frozen': fixture['frozen_path'], 'captureOnly': True}
-    result = ctx.shell('python3 - ' + shlex.quote(json.dumps(params)) + " <<'REVIEW_MEDIA_PY'\n"
-                       + _MEDIA_CHECK + '\nREVIEW_MEDIA_PY', timeout=120)
-    ctx.expect(result['returncode'] == 0, 'recorded pattern moves and captured frozen control stays still')
-    ctx.note('Capture motion metrics: ' + result['stdout'].strip())
-
-
-def _verify(ctx, rid, path, info=None):
-    info = info or _inspect(ctx, rid)
-    fixture = ctx.fixture('recording')
-    edit, config = info['edit'], info['config']
-    spans = kept_spans(edit, info['durationUs'])
-    kept = sum(end - start for start, end in spans)
-    ctx.expect(abs(info.get('retainedUs', kept) - kept) <= 50_000,
-               'the kept time the window reports matches the trim minus the cuts')
-    codec = {'h264': 'h264', 'h265': 'hevc', 'vp9': 'vp9', '': config['format']}[config.get('codec', '')]
-    params = {'path': path, 'working': fixture['working_path'], 'frozen': fixture['frozen_path'],
-              'duration': kept / 1_000_000, 'spans': spans, 'codec': codec,
-              'container': {'mp4': 'mp4', 'webm': 'webm', 'gif': 'gif', 'webp': 'webp'}[config['format']],
-              'masks': edit['masks'], 'canvas': info['canvas']}
-    result = ctx.shell('python3 - ' + shlex.quote(json.dumps(params)) + " <<'REVIEW_MEDIA_PY'\n"
-                       + _MEDIA_CHECK + '\nREVIEW_MEDIA_PY', timeout=180)
-    if result['returncode']:
-        ctx.note('Decoder rejected the export: ' + result['stderr'].strip())
-    ctx.expect(result['returncode'] == 0, 'decoded output passes duration, codec, motion, cut and mask pixel checks')
-    ctx.note('Decoded export metrics: ' + result['stdout'].strip())
+    Each recipe checks its own gestures against that edit. Only solid covers on the pattern's bright
+    panel can be read back from the picture.
+    """
+    edit, config, scale = info['edit'], info['config'], info['canvas'][0] / 640
+    masks = [dict(m, rect=[round(v / scale) for v in m['rect']]) for m in edit['masks'] if m['kind'] == 'solid']
+    end = edit.get('trimEnd')
+    _judge(ctx, path, ctx.fixture('recording')['source'], trim=[edit['trimStart'], end],
+           cuts=[[c['start'], c['end']] for c in edit.get('cuts') or []], masks=masks,
+           fmt=config['format'], codec=config.get('codec', ''), size=info['canvas'])
 
 
 def _saved_copy_actions(state):
@@ -415,25 +214,28 @@ def _saved_copy_actions(state):
             } & {'copyPath', 'showInFolder', 'dismissSavedCopy'}
 
 
-def _saved(ctx, rid, path, retry=False):
+def _saved(ctx, rid, path, asked, retry=False):
+    """The export ended at PATH, belongs to the current edit, and holds every frame ASKED describes."""
     # A retry targets the path the failed export already holds: only its new result counts.
     done = ('saved',) if retry else ('saved', 'failed')
     info = ctx.wait(lambda: (s if (s := _inspect(ctx, rid))['state'] == 'reviewing'
                             and (s.get('lastExport') or {}).get('path') == path
                             and (s.get('lastExport') or {}).get('status') in done else None),
                     'export finishes at requested path', timeout=180)
-    ctx.expect(info['lastExport'].get('path') == path, 'copy export matches requested path')
     ctx.expect(info['lastExport'].get('revision') == info['edit']['revision'], 'copy export matches current edit revision')
     ctx.expect(info['lastExport']['status'] == 'saved', 'copy export succeeded')
-    _verify(ctx, rid, info['lastExport']['path'], info)
+    ctx._saved_copy = path
+    ctx.break_here()
+    _verify(ctx, path, asked)
     return info
 
 
 def _export(ctx, rid, name='review-check'):
-    info = _inspect(ctx, rid)
-    path = str(PurePosixPath(ctx.fixture('recording')['output_dir']) / (name + '.' + info['config']['format']))
+    asked = _inspect(ctx, rid)
+    ctx.break_here()
+    path = str(PurePosixPath(ctx.fixture('recording')['output_dir']) / (name + '.' + asked['config']['format']))
     ctx.call('recording.saveCopy', {'id': rid, 'path': path, 'overwrite': False})
-    return _saved(ctx, rid, path)
+    return _saved(ctx, rid, path, asked)
 
 
 def _playback_sample(ctx, rid):
@@ -461,7 +263,55 @@ def _playback_rate(first, last):
     return elapsed_us * 1000 / longest_ns, elapsed_us * 1000 / shortest_ns
 
 
-@recipe('review.play', 'review.speed', needs=('recording',), timeout=CAPTURE_BUDGET)
+# What a red run breaks: the edit or the file itself, after the recipe has said what it wants.
+
+def _edit_now(ctx, *commands):
+    rid = ctx.call('recording.capabilities')['active']
+    edit = _inspect(ctx, rid)['edit']
+    ctx.call('recording.edit', {'id': rid, 'revision': edit['revision'], 'commands': [c(edit) if callable(c) else c for c in commands]})
+
+
+def _uncut(ctx):
+    """Red: the cut the recipe made is not in the edit put.gd exports."""
+    _edit_now(ctx, lambda edit: {'op': 'removeCut', 'cutId': edit['cuts'][0]['id']})
+
+
+def _untrimmed(ctx):
+    """Red: the export starts and ends where the recording does."""
+    _edit_now(ctx, {'op': 'resetTrim'})
+
+
+def _moved_cover(ctx):
+    """Red: the solid cover sits beside what it must hide."""
+    def moved(edit):
+        mask = next(m for m in edit['masks'] if m['kind'] == 'solid')
+        x, y, w, h = mask['rect']
+        return {'op': 'updateMask', 'maskId': mask['id'], 'mask': dict(mask, rect=[x + w, y, w, h])}
+    _edit_now(ctx, moved)
+
+
+def _undone(ctx):
+    """Red: the last edit is taken back."""
+    _edit_now(ctx, {'op': 'undo'})
+
+
+def _still(ctx):
+    """Red: the picture on screen stops moving."""
+    ctx.fixture('counter-desktop').command('freeze')
+
+
+def _replaced_frames(ctx):
+    """Red: half a second of the finished file shows one held picture."""
+    path = ctx._saved_copy
+    reply = ctx.shell('nice ffmpeg -nostdin -v error -i ' + shlex.quote(path) + ' -i ' + shlex.quote(path)
+                      + ' -filter_complex "[0:v][1:v]freezeframes=first=40:last=54:replace=40[v]" -map "[v]" -b:v 6M '
+                      + shlex.quote(path + '.changed.mp4') + ' && mv ' + shlex.quote(path + '.changed.mp4') + ' ' + shlex.quote(path), timeout=60)
+    if reply['returncode']:
+        raise RuntimeError('FFmpeg could not replace the frames')
+
+
+@recipe('review.play', 'review.speed', needs=('recording',), timeout=CAPTURE_BUDGET,
+        red=lambda ctx: _drive(ctx, ctx.fixture('recording').id, 'speed', speed=1))
 def playback(ctx):
     rid = _open(ctx)
     ctx.expect(_state(ctx, rid)['speed'] == 1, 'playback starts at 1x')
@@ -470,6 +320,7 @@ def playback(ctx):
     _menu_choice(ctx, 'reviewSpeedMenu', 'text:2×')
     ctx.wait(lambda: _state(ctx, rid)['speed'] == 2, 'the speed menu selected 2×')
     ctx.click_at(*_video(ctx, rid, .05, .05))
+    ctx.break_here()
     ctx.keys('Space')
 
     first = ctx.wait(lambda: _playback_sample(ctx, rid), 'playback begins')
@@ -485,7 +336,7 @@ def playback(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('review.timeline', 'review.cut', 'review.undo-redo', 'review.edit-step', needs=('recording',), timeout=MULTI_EXPORT_BUDGET)
+@recipe('review.timeline', 'review.cut', 'review.undo-redo', 'review.edit-step', needs=('recording',), timeout=MULTI_EXPORT_BUDGET, red=_uncut)
 def cut_flow(ctx):
     rid = _open(ctx)
     duration = _inspect(ctx, rid)['durationUs']
@@ -540,7 +391,7 @@ def cut_flow(ctx):
     _frame(ctx, 'after', None)
 
 
-@recipe('review.trim-in', 'review.trim-out', 'review.trim-reset', 'review.key-timeline', 'review.frame-step', needs=('recording',), timeout=EXPORT_BUDGET)
+@recipe('review.trim-in', 'review.trim-out', 'review.trim-reset', 'review.key-timeline', 'review.frame-step', needs=('recording',), timeout=EXPORT_BUDGET, red=_untrimmed)
 def trim(ctx):
     rid = _open(ctx)
     duration = _inspect(ctx, rid)['durationUs']
@@ -582,7 +433,7 @@ def trim(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('review.annotate', needs=('recording',), timeout=CAPTURE_BUDGET)
+@recipe('review.annotate', needs=('recording',), timeout=CAPTURE_BUDGET, red=_undone)
 def annotate(ctx):
     rid = _open(ctx)
     _select_time(ctx, rid, .25, .75)
@@ -591,6 +442,7 @@ def annotate(ctx):
     state = _state(ctx, rid)
     ctx.expect(state['armed'] == 'arrow' and state['selectedMaskId'], 'placing selects the arrow and stays armed')
     _drive(ctx, rid, 'updateAnnotation', annotation={'size': 8, 'color': '#3b82f6'})
+    ctx.break_here()
     mark = _inspect(ctx, rid)['edit']['masks'][-1]
     ctx.expect(mark['size'] == 8 and mark['color'] == '#3b82f6', 'annotation style reaches the edit')
     _frame(ctx, 'arrow', None)
@@ -599,7 +451,7 @@ def annotate(ctx):
 
 
 @recipe('review.add-mask', 'review.frame', 'review.mask-disarm', 'review.placement-cancel',
-        'review.masks', 'review.mask-in-out', 'review.mask-delete', 'review.key-frame-nudge', needs=('recording',), timeout=EXPORT_BUDGET)
+        'review.masks', 'review.mask-in-out', 'review.mask-delete', 'review.key-frame-nudge', needs=('recording',), timeout=EXPORT_BUDGET, red=_moved_cover)
 def masks(ctx):
     rid = _open(ctx)
     # Arm, then cancel: the Select tool, the banner's Cancel and Esc all leave no edit.
@@ -666,13 +518,15 @@ def masks(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('review.mask-options', 'review.picture-zoom', needs=('recording',), timeout=CAPTURE_BUDGET)
+@recipe('review.mask-options', 'review.picture-zoom', needs=('recording',), timeout=CAPTURE_BUDGET, red=_undone)
 def edits_panel(ctx):
     rid = _open(ctx)
     mask = _add(ctx, rid, 'blur')
     ctx.expect(_state(ctx, rid)['warning'], 'a selected blur shows the warning')
     _drive(ctx, rid, 'coverKind', kind='solid')
     ctx.wait(lambda: _inspect(ctx, rid)['edit']['masks'][0]['kind'] == 'solid', 'the panel\'s Redact converts the blur')
+    ctx.break_here()
+    ctx.expect(_inspect(ctx, rid)['edit']['masks'][0]['kind'] == 'solid', 'the cover stays converted')
     ctx.expect(_state(ctx, rid)['selectedEdit']['id'] == mask['id'], 'the conversion keeps the cover selected')
     # Picture zoom: Fit and 100 %, pan at 100 %.
     ctx.expect(_drive(ctx, rid, 'viewerZoom', mode='actual')['viewer']['zoom'] == 'actual', 'viewerZoom actual shows 100 %')
@@ -693,7 +547,7 @@ def edits_panel(ctx):
     ctx.wait(lambda: _state(ctx, rid)['size'] == wide, 'resize restores the wide window')
 
 
-@recipe('review.wheel-lanes', 'review.timeline-zoom', needs=('recording',))
+@recipe('review.wheel-lanes', 'review.timeline-zoom', needs=('recording',), timeout=CAPTURE_BUDGET, red=_undone)
 def wheel_lanes(ctx):
     rid = _open(ctx)
     # Five overlapping covers over the first part of the recording: the "+n"
@@ -701,6 +555,7 @@ def wheel_lanes(ctx):
     for _ in range(5):
         _select_time(ctx, rid, .1, .4)
         _add(ctx, rid, centered=True)
+    ctx.break_here()
     s = _state(ctx, rid)
     ctx.expect(s['timeline']['lanes'] == 2 and s['timeline']['hiddenCovers'] == 3, 'overlapping covers use two lanes and a +3 chip')
     ctx.expect(_drive(ctx, rid, 'timelineZoom', level=4)['timeline']['zoom'] == 4, 'timelineZoom zooms the strip')
@@ -711,7 +566,7 @@ def wheel_lanes(ctx):
     _frame(ctx, 'after', None)
 
 
-@recipe('review.format', needs=('recording',), timeout=MULTI_EXPORT_BUDGET)
+@recipe('review.format', needs=('recording',), timeout=MULTI_EXPORT_BUDGET, red=_uncut)
 def formats(ctx):
     rid = _open(ctx)
     # Every format exports the same edited clip: a cut, so the decode checks the join.
@@ -725,14 +580,14 @@ def formats(ctx):
     _frame(ctx, 'after')
 
 
-@recipe('review.save-copy', needs=('recording-copy',), timeout=EXPORT_BUDGET)
+@recipe('review.save-copy', needs=('recording-copy',), timeout=EXPORT_BUDGET, red=_replaced_frames)
 def save_copy(ctx):
     rid = _open(ctx, 'recording-copy')
     info = _inspect(ctx, rid)
     fixture = ctx.fixture('recording-copy')
     path = str(PurePosixPath(fixture['output_dir']) / ('user-copy.' + info['config']['format']))
     choose_review_copy(ctx, rid, path, output_dir=fixture['output_dir'])
-    info = _saved(ctx, rid, path)
+    info = _saved(ctx, rid, path, info)
     ctx.expect(info['lastExport']['path'] == path, 'chooser exports to chosen absolute path')
     ctx.wait(lambda: (s := _state(ctx, rid))['visible'] and (s.get('savedCopy') or {}).get('current'),
              'saved copy keeps private review open')
@@ -758,8 +613,9 @@ def status_actions(ctx):
     path = ctx.fixture('recording-export-failure')['retry_path']
     ctx.expect(_inspect(ctx, rid)['lastExport']['status'] == 'failed', 'fixture has a genuine failed export')
     _frame(ctx, 'export-failed', None)
+    asked = _inspect(ctx, rid)
     _drive(ctx, rid, 'retryExport')
-    _saved(ctx, rid, path, retry=True)
+    _saved(ctx, rid, path, asked, retry=True)
     _check_saved_actions(ctx, rid, path)
     ctx.wait(lambda: not _saved_copy_actions(_state(ctx, rid)), 'Dismiss removes the retry result and its actions')
     _frame(ctx, 'after')
@@ -767,7 +623,7 @@ def status_actions(ctx):
 
 
 @recipe('review.destination-menu', 'review.upload', needs=('recording', 'destination'),
-        destinations=('local', 's3', 'proton'), timeout=240)
+        destinations=('local', 's3', 'proton'), timeout=EXPORT_BUDGET, red=_uncut)
 def upload(ctx):
     if ctx.placement == 'boat' and ctx.destination != 'local':
         ctx.blocked('Boat forbids S3 credentials and Proton sessions; use a configured builder destination')
@@ -780,7 +636,9 @@ def upload(ctx):
         ctx.blocked('Review destination popup is not exposed by the live accessibility resolver (#672)', issue=672)
     ctx.expect(any(destination['label'] in e.get('name', '') for e in entries), 'destination menu names configured destination')
     ctx.keys('Esc')
+    _cut(ctx, rid)
     before = _inspect(ctx, rid)
+    ctx.break_here()
     ctx.click('upload', window='review')
     op = ctx.wait(lambda: (s if (s := ctx.call('operation.inspect', {'id': rid}))['state']
                           in ('completed', 'failed', 'cancelled') else None), 'explicit Upload finishes', timeout=180)
@@ -790,7 +648,7 @@ def upload(ctx):
     paths = [i['local']['path'] for i in op.get('items', []) if i.get('local', {}).get('status') == 'saved']
     ctx.expect(bool(paths), 'upload retains an isolated local copy for decoded verification')
     for path in paths:
-        _verify(ctx, rid, path, before)
+        _verify(ctx, path, before)
     ctx.expect(op.get('destination', {}).get('id') == destination['id']
                if ctx.destination != 'local' else True, 'upload uses configured isolated destination')
     # Upload closes review; frame the terminal surface, retaining a catalog reference.
@@ -798,7 +656,8 @@ def upload(ctx):
     _frame(ctx, 'after', '01-history-list', 'history')
 
 
-@recipe('confirm.review-discard', 'review.discard', needs=('recording',))
+@recipe('confirm.review-discard', 'review.discard', needs=('recording',), timeout=CAPTURE_BUDGET,
+        red=lambda ctx: _edit_now(ctx, {'op': 'setTrim', 'start': 1_000_000, 'end': None}))
 def discard(ctx):
     rid = _open(ctx)
     before = _inspect(ctx, rid)['edit']
@@ -807,6 +666,7 @@ def discard(ctx):
     _frame(ctx, 'confirmation', '41-review-discard-confirm', 'confirmAction')
     ctx.click('keepReviewing', window='confirmAction')
     ctx.wait(lambda: not _state(ctx, rid)['discardConfirmation']['open'], 'Keep reviewing returns to review')
+    ctx.break_here()
     ctx.expect(_inspect(ctx, rid)['edit'] == before, 'Keep reviewing preserves edits')
     _frame(ctx, 'kept')
     ctx.click('discard', window='review')
@@ -819,7 +679,7 @@ def discard(ctx):
     _frame(ctx, 'after', '01-history-list', 'history')
 
 
-@recipe('review.window-close', needs=('recording',))
+@recipe('review.window-close', needs=('recording',), timeout=CAPTURE_BUDGET)
 def window_close(ctx):
     rid = _open(ctx)
     ctx.click('windowMaximize', window='review')
@@ -855,9 +715,10 @@ def advice(ctx):
     ctx.wait(lambda: not _state(ctx, rid)['adviceDialog']['open'], 'Escape closes the details')
     ctx.expect(_inspect(ctx, rid)['state'] == 'reviewing', 'the details leave the recording in review')
     ctx.expect(_drive(ctx, rid, 'showAdvice')['adviceDialog']['open'], 'Details opens again')
+    asked = _inspect(ctx, rid)
     ctx.click('text:Try again', window=dialog)
     ctx.wait(lambda: not _state(ctx, rid)['adviceDialog']['open'], 'Try again closes the details')
-    _saved(ctx, rid, path, retry=True)
+    _saved(ctx, rid, path, asked, retry=True)
     ctx.view('recording.review', {'id': rid, 'action': 'inspect'})
     _frame(ctx, 'after')
     ctx.blocked('Export failed Details and Retry passed. The Recording error dialog still needs a live check.', issue=672)
@@ -960,14 +821,7 @@ def _edited(ctx, ask, rid, info):
 
 def _graded(ctx, path, source, info, *, fmt='mp4', codec='h264', sound=False, size=None):
     """Grade a file against what this recipe asked for, never against put.gd's account of the edit."""
-    problems, facts = grade(ctx, 'grade', json.dumps({
-        'path': path, 'working': source, 'format': fmt, 'codec': codec, 'fps': 15 if fmt in ('gif', 'webp') else 30,
-        'trim': [t / 1000 for t in TRIM], 'cuts': [[t / 1000 for t in CUT]], 'size': size or info['canvas'],
-        'masks': [{'rect': COVER['rect'], 'start': COVER['start'] / 1000, 'end': COVER['end'] / 1000}],
-        'sound': sound and fmt not in ('gif', 'webp')}))
-    ctx.note(PurePosixPath(path).suffix[1:] + ' ' + codec + ': ' + json.dumps(facts, sort_keys=True))
-    ctx.expect(not problems, 'every frame of the ' + fmt + ' ' + codec + ' file is right' + ''.join('; ' + p for p in problems))
-    return facts
+    return _judge(ctx, path, source, trim=TRIM, cuts=[CUT], masks=[COVER], fmt=fmt, codec=codec, size=size or info['canvas'], sound=sound)
 
 
 def _copy(ctx, ask, rid, path):
@@ -976,28 +830,6 @@ def _copy(ctx, ask, rid, path):
                     'the export ends', timeout=120)
     ctx.expect(done['status'] == 'saved' and done['path'] == path, 'the copy is saved where it was asked for')
     return path
-
-
-def _uncut(ctx):
-    """Red: the cut the recipe made is not in the edit put.gd exports."""
-    rid = ctx.call('recording.capabilities')['active']
-    edit = _inspect(ctx, rid)['edit']
-    ctx.call('recording.edit', {'id': rid, 'revision': edit['revision'], 'commands': [{'op': 'removeCut', 'cutId': edit['cuts'][0]['id']}]})
-
-
-def _still(ctx):
-    """Red: the picture on screen stops moving."""
-    ctx.fixture('counter-desktop').command('freeze')
-
-
-def _replaced_frames(ctx):
-    """Red: half a second of the finished file shows one held picture."""
-    path = ctx._saved_copy
-    reply = ctx.shell('nice ffmpeg -nostdin -v error -i ' + shlex.quote(path) + ' -i ' + shlex.quote(path)
-                      + ' -filter_complex "[0:v][1:v]freezeframes=first=40:last=54:replace=40[v]" -map "[v]" -b:v 6M '
-                      + shlex.quote(path + '.changed.mp4') + ' && mv ' + shlex.quote(path + '.changed.mp4') + ' ' + shlex.quote(path), timeout=60)
-    if reply['returncode']:
-        raise RuntimeError('FFmpeg could not replace the frames')
 
 
 @recipe('cli.recording', needs=('counter-desktop', 'private-sound'), timeout=EXPORT_BUDGET,

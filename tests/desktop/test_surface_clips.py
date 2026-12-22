@@ -92,7 +92,7 @@ class Export(unittest.TestCase):
 
 class Recording(unittest.TestCase):
     def grade(self, rows, pauses):
-        with patch.object(clips, 'frames', lambda path: rows):
+        with patch.object(clips, 'frames', lambda path, crop: rows):
             return clips.check_source({'path': 'working.mkv', 'pauses': pauses})[0]
 
     def test_the_pause_is_missing_and_nothing_else_is(self):

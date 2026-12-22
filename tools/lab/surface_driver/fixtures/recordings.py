@@ -283,23 +283,29 @@ def capture(scope, scene, *, seconds=4.5, automatic=False):
 
 
 def recording(scope, *, automatic=False):
+    """A fresh recording of the numbered pattern, open in review, and a copy of it from before any edit."""
     ctx=scope.ctx
     ctx.fixture('destination') # route/settings snapshot must precede prepare
-    media.register(scope, outside_receipts=True) # preserve raw clips outside the shareable audit root
-    scene=ctx.fixture('events.recording-source')
-    scene.command('freeze')
-    frozen,frozen_path=capture(scope,scene)
-    ctx.call('recording.cancel',{'id':frozen})
-    scene.command('resume')
     if automatic:
+        # Only the noisy test picture fills a byte budget in time; the numbered one compresses too well.
+        media.register(scope, outside_receipts=True)
+        scene=ctx.fixture('events.recording-source')
         scope.patch({'limits':{'maxFileBytes':65*1024**2}})
-    identity,working_path=capture(scope,scene,automatic=automatic)
+    else:
+        scene=ctx.fixture('counter-desktop')
+    identity,_=capture(scope,scene,seconds=6,automatic=automatic)
+    source=None
+    if not automatic:
+        source=keep_source(ctx,identity)
+        problems,facts=grade(ctx,'source',json.dumps({'path':source,'pauses':[]}))
+        ctx.note('recording: '+json.dumps(facts,sort_keys=True))
+        if problems:raise RecipeFailed('the recording itself is wrong: '+'; '.join(problems))
     ctx._ids['review']=identity
     ctx.call('recording.review',{'id':identity,'action':'pause'})
     ctx.call('recording.review',{'id':identity,'action':'seek','time':0})
     review_catalog(scope,'30-review')
     return Fixture(id=identity,recording_id=identity,operation_id=identity,extension='mp4',
-                   output_dir=scope.root+'/out',working_path=working_path,frozen_path=frozen_path,synthetic=True)
+                   output_dir=scope.root+'/out',source=source,synthetic=True)
 
 
 def controls(scope):
