@@ -368,6 +368,13 @@ class ByHandTests(unittest.TestCase):
         self.assertEqual(self.missed_in('scroll.memory', early, words), [words], 'its one break comes before the note')
         self.assertEqual(self.missed_in('review.trim', early, words), [words])
 
+    def test_the_list_of_scrolling_checks_with_one_break_is_that_of_the_code(self):
+        automated.recipes()
+        breaks = {r.name: r.red.__name__ for r in REGISTRY if r.name.startswith('scroll.') and r.red}
+        self.assertLessEqual(proof.SCROLLS_WITH_ONE_BREAK, set(breaks))
+        self.assertEqual({name for name, red in breaks.items() if red != 'in_turn'} - proof.SCROLLS_WITH_ONE_BREAK, {'scroll.no_notices'}, 'this one tells its misses too')
+        self.assertFalse({name for name, red in breaks.items() if red == 'in_turn'} & proof.SCROLLS_WITH_ONE_BREAK)
+
     def test_the_words_between_two_misses_are_no_miss(self):
         said = 'Expected: the first is there; and: timeout: the second is there'
         self.assertEqual(self.missed_in('review.trim', said, 'the first is there', 'the second is there'), ['the first is there', 'the second is there'])

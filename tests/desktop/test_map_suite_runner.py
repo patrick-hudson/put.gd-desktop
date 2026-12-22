@@ -130,6 +130,16 @@ class Verdict(unittest.TestCase):
         self.assertEqual(failure_cause(RecipeFailed('the clipboard holds another link')), 'outcome')
 
 
+class Chosen(unittest.TestCase):
+    def test_each_package_checks_its_own_recording_engine(self):
+        for desktop, package, wanted in (('debian-kde-wayland', 'deb', ['debian13']), ('kubuntu-kde-wayland', 'deb', ['ubuntu26']),
+                                         ('mint-cinnamon-x11', 'deb', ['ubuntu24']), ('fedora-gnome-wayland', 'rpm', ['fedora44']),
+                                         ('mint-cinnamon-x11', 'appimage', ['appimage']), ('omarchy-hyprland-wayland', 'arch', [])):
+            with self.subTest(desktop, package=package):
+                self.assertEqual([r.name for r in suite.choose('recording.engine_*', desktop, package=package)],
+                                 ['recording.engine_' + name for name in wanted])
+
+
 class Parked(unittest.TestCase):
     def test_every_parked_name_is_a_recipe(self):
         """A renamed recipe would silently start again where it can't run, or never start where it can."""

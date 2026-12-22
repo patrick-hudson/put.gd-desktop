@@ -4,7 +4,13 @@
  {"recipe": "links.*", "modes": ["physical"], "reason": "the check opens a real browser, so it only starts in a virtual machine"},
  {"recipe": "editor.held_modifiers", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},
  {"recipe": "editor.ctrl_cursor", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},
- {"recipe": "*", "except": ["recording.cli_recording", "recording.mcp_recording", "recording.mcp_recording_review"],
+ {"recipe": "*", "except": ["agents.cli_diagnostics", "agents.cli_history", "agents.cli_settings",
+                                   "agents.mcp_diagnostics", "agents.mcp_editor_destination", "agents.mcp_history",
+                                   "agents.mcp_operations",
+                                   "recording.cli_recording", "recording.controls_shown_again", "recording.engine_appimage",
+                                   "recording.mcp_recording", "recording.mcp_recording_review", "recording.region_output",
+                                   "text.accuracy", "text.failures", "text.keeps_newer_copy", "text.redact_final",
+                                   "text.redact_known", "text.redact_own", "text.redact_runaway"],
   "desktops": ["fedora-gnome-wayland"], "modes": ["physical"],
-  "reason": "GNOME doesn't tell a program where a window is, so only checks that need no window's place start on the real desktop; the others start in a virtual machine"}
+  "reason": "GNOME doesn't tell a program where a window is, and the driver sends no key or click without that, so only checks that need neither start on the real desktop; the others start in a virtual machine"}
 ]

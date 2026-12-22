@@ -259,7 +259,7 @@ def test_the_daily_redraw_draws_only_when_the_page_lacks_a_record():
 
 def test_only_our_own_whole_names_may_hold_the_word_credential():
     named = [(name, iid) for iid, names in automated.recipes()[0].items() for name in names if 'credential' in name + iid]
-    assert {name for name, _ in named} == {'destinations_effects.typed_keys', *('destinations.' + n for n in (
+    assert {name for name, _ in named} == {'destinations_effects.typed_keys', 'history_links.unlock_for_a_link', *('destinations.' + n for n in (
         'add_credentials', 'cli_credentials_refused', 'credential_mode', 'unlock_credentials'))}
     for name, iid in named:
         assert evidence_results.parse(results({**ROW, 'recipe': name, 'interactions': [iid]}).encode())

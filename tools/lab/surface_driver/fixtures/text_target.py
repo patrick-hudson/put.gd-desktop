@@ -173,6 +173,14 @@ def resident(job):
         return struct.unpack('3i', peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
 
 
+def listening(job):
+    """That process, or None when put.gd is gone, with its socket left behind or not."""
+    try:
+        return {'pid': resident(job)}
+    except (ConnectionRefusedError, FileNotFoundError):
+        return {'pid': None}
+
+
 def helpers(parent):
     """The resident's recognition helpers. Name and parent stay readable when the helper has locked itself away."""
     found = set()
@@ -573,7 +581,7 @@ def replace(job):
         return {'status': reply.status}
 
 
-JOBS = dict(download=download, replace=replace, fetch=fetch, recognize=recognize, redact=redact, helper_faults=helper_faults, runaway=runaway, stand_in=stand_in,
+JOBS = dict(download=download, replace=replace, fetch=fetch, recognize=recognize, redact=redact, listening=listening, helper_faults=helper_faults, runaway=runaway, stand_in=stand_in,
             newer_copy=newer_copy, scan=scan, suggestions=suggestions,
             covered_word=covered_word)
 

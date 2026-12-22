@@ -6,13 +6,14 @@ animations and monitors; grim, another program, is asked what a rotated monitor 
 """
 from __future__ import annotations
 
+import functools
 import io
 import json
 import shlex
 import time
 from contextlib import contextmanager
 
-from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.api import RecipeFailed, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import clipboard
 from tools.lab.surface_driver.fixtures.base import Scope
@@ -72,8 +73,22 @@ def _region(ctx, wall, rect, action='region'):
     return operation
 
 
+def _seen_in_the_picture(check):
+    """The drag of a red run is one pixel off. Only a picture that is not the screen shows that; any other stop is no answer."""
+    @functools.wraps(check)
+    def run(ctx):
+        try:
+            check(ctx)
+        except RecipeFailed as error:
+            if ctx.red and 'every pixel of' not in str(error):
+                ctx.blocked('it failed before the picture was compared: %s' % error)
+            raise
+    return run
+
+
 @recipe('region.live-mode', 'region.screenshot-first', 'shortcut.window', 'shortcut.desktop', needs=('every-monitor',),
         checks=('hypr.pixel-exact',), red=m._shift, desktop_drawn=True, timeout=240)
+@_seen_in_the_picture
 def pixel_exact(ctx):
     """A region live and screenshot first, the desktop, and a window with another app's notification on top of it."""
     for mode in ('live', 'screenshot_first'):
@@ -106,6 +121,7 @@ def pixel_exact(ctx):
 
 @recipe('shortcut.region', 'region.drag', needs=('every-monitor',), checks=('hypr.drag-after-hotkey',), red=m._shift,
         desktop_drawn=True, timeout=180)
+@_seen_in_the_picture
 def drag_after_hotkey(ctx):
     """A drag that starts right after the hotkey selects exactly what was dragged over, three times in a row."""
     with m._keys(ctx, KEYS, regionSelectionMode='live') as wall:
@@ -254,6 +270,7 @@ def _only_grew(ctx, before, after, what):
 
 @recipe('shell.region-menu-copy-image', 'shell.command-upload-clipboard', needs=('every-monitor',), checks=('hypr.clipboard-history',),
         red=m._shift, desktop_drawn=True, timeout=240)
+@_seen_in_the_picture
 def clipboard_history(ctx):
     """put.gd takes a picture another app copied, another app gets the region put.gd copied, and Omarchy's list only grows."""
     _needs_omarchy(ctx)
@@ -291,11 +308,11 @@ def clipboard_history(ctx):
             _only_grew(ctx, before, listed(), 'after taking the clipboard')
             before = listed()
 
-            ctx.break_here()
             wall.move(*m.AWAY)
             seen = {o['id'] for o in tray._recent(ctx)}
             ctx.key_drawn('Ctrl+Shift+F9', 0, lambda image: wall.drawn(image, 0))
             ctx.wait(lambda: wall.pill(ctx.target.capture_image(0), 0), 'the region selector opened', interval=.2)
+            ctx.break_here()
             shift = wall.get('off', 0)
             ctx.drag_drawn((RECT[0] + shift, RECT[1]), (RECT[0] + RECT[2] + shift, RECT[1] + RECT[3]), 0, lambda image: True)
             wall['pointer'] = (RECT[0] + RECT[2], RECT[1] + RECT[3])

@@ -167,9 +167,12 @@ class Machine:
         try:
             lab.verify_owned_guest(self.run_folder)
             lab.guest_session(self.run_folder, 'true', timeout=30)
-            return self.monitors == 1 or self.screens()   # a check may have moved the monitors
-        except TROUBLE:
-            return False
+            if self.monitors == 1 or self.screens():   # a check may have moved the monitors
+                return True
+            print('its monitors are not as they were', file=sys.stderr, flush=True)
+        except TROUBLE as error:
+            print('it does not answer: %s: %s' % (type(error).__name__, error), file=sys.stderr, flush=True)
+        return False
 
     def hang_up(self):
         """The connection that the driver's logins shared ends for a guest that goes back or restarts, but this side would wait on it."""
@@ -194,14 +197,20 @@ class Machine:
         return recipe['timeout'] + suite.SETUP_SECONDS + EXTENSION_SECONDS * len(self.steps(recipe))
 
     def go_back(self):
-        """To the state right after the setup."""
-        try:
-            self.hang_up()
-            monitor(self.run_folder, 'loadvm ready')
-            self.guest.root('date -s @%d' % time.time(), timeout=60, check=False)
-            self.clean = self.answers()
-        except (CouldntRun, *TROUBLE):
-            self.clean = False
+        """To the state right after the setup. With two monitors QEMU 11.1 now and then can't load it
+        ("Missing section footer ... virtio-gpu"); the next try can."""
+        for _ in range(2):
+            try:
+                self.hang_up()
+                monitor(self.run_folder, 'loadvm ready')
+                monitor(self.run_folder, 'cont')    # after a load that failed it stands still, also when the next one works
+                self.guest.root('date -s @%d' % time.time(), timeout=60, check=False)
+                self.clean = self.answers()
+            except (CouldntRun, *TROUBLE) as error:
+                print('the virtual machine did not go back: %s: %s' % (type(error).__name__, error), file=sys.stderr, flush=True)
+                self.clean = False
+            if self.clean:
+                return
 
     @contextlib.contextmanager
     def job(self, recipe):

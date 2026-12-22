@@ -1,0 +1,203 @@
+"""The two-monitor checks, and the others that use their helpers, keep their own proof."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
+from tools.lab.map_suite import proof  # noqa: E402
+from tools.lab.surface_driver.api import REGISTRY, DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.context import DriverContext  # noqa: E402
+from tools.lab.surface_driver.recipes import active_monitor, keyring, monitors, shorteners  # noqa: E402
+
+FILES = {module.__name__ for module in (active_monitor, keyring, monitors, shorteners)}
+# These look at no captured picture: at a countdown or a notice on the screen, at the clipboard, or at what was left behind.
+
+
+class Broken:
+    """As much of a deliberate failure's context as the breaks and proof.py use. The recipe tests two things, A and B."""
+    red, broken, frames, spoiled = True, False, (), False
+    break_here = DriverContext.break_here
+
+    def __init__(self, out):
+        self.out, self.right, self.missing = Path(out), {'a': True, 'b': True, 'between': True}, []
+        self.recipe = SimpleNamespace(name='x.y', needs=(), interactions=(), checks=('two.lock',), red=monitors._in_turn)
+        self.target = SimpleNamespace(capture_image=lambda head: None)
+
+    def note(self, text):
+        pass
+
+    def expect(self, right, words):
+        if not right:
+            error = RecipeFailed(words)
+            error.expected = True
+            raise error
+
+    def wait(self, right, words):
+        self.expect(right(), words)
+
+    def blocked(self, reason):
+        raise RecipeBlocked(reason)
+
+    def tests(self, name):
+        with proof.proves(self, 'two.lock', name + ' is right'):
+            self.expect(self.right[name], name + ' is right')
+
+    def run(self, between=lambda: None):
+        @monitors._every_break
+        def check(ctx):
+            for name in 'ab':
+                monitors._behaves(ctx, lambda: ctx.tests(name), name + ' is right', lambda: ctx.right.update({name: name in ctx.missing}),
+                                  lambda: ctx.right.update({name: True}))
+                between()
+            monitors._all_caught(ctx)
+        with mock.patch.object(monitors, '_save'):
+            check(self)
+
+
+class BreaksInTurnTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.ctx = Broken(Path(folder.name) / 'run-red')
+
+    def missed(self):
+        return [p['shown_by'] for p in proof.read(self.ctx.out)['missed']]
+
+    def test_every_break_is_made_and_noted_once(self):
+        with self.assertRaisesRegex(RecipeFailed, '2 behaviours broken in turn, each one caught: a is right; b is right'):
+            self.ctx.run()
+        self.assertEqual(self.missed(), ['a is right', 'b is right'])
+
+    def test_a_failure_between_two_breaks_is_not_the_deliberate_one(self):
+        """After the first break the thing is whole again. A test that says no then has a reason of its own: no proof, and no deliberate failure."""
+        def between():
+            self.ctx.right['b'] = False
+            self.ctx.tests('b')
+        with self.assertRaisesRegex(RecipeBlocked, 'before everything was broken in turn, after 1: b is right'):
+            self.ctx.run(between)
+        self.assertEqual(self.missed(), ['a is right'])
+
+    def test_a_plain_wait_that_fails_between_two_breaks_ends_as_couldnt_run(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'before everything was broken in turn, after 1: the window opened'):
+            self.ctx.run(lambda: self.ctx.wait(lambda: False, 'the window opened'))
+        self.assertEqual(self.missed(), ['a is right'])
+
+    def test_a_failure_for_another_reason_is_not_the_deliberate_one(self):
+        self.ctx.tests = lambda name: self.ctx.expect(False, 'the page is there')
+        with self.assertRaisesRegex(RecipeBlocked, 'broken was: a is right; but it failed for another reason: the page is there'):
+            self.ctx.run()
+
+    def test_a_break_that_nobody_notices_is_not_passed_over(self):
+        self.ctx.missing = ['b']
+        with self.assertRaisesRegex(RecipeBlocked, 'the check says yes although this was broken: b is right'):
+            self.ctx.run()
+        self.assertFalse(self.ctx.broken)
+
+    def test_the_next_check_gets_its_own_tests_back(self):
+        for missing in ([], ['b']):
+            with self.subTest(missing=missing):
+                ctx = Broken(self.ctx.out.with_name('next-%d' % len(missing)))
+                ctx.missing, before = missing, (ctx.expect, ctx.wait)
+                with self.assertRaises((RecipeFailed, RecipeBlocked)):
+                    ctx.run()
+                self.assertEqual((ctx.expect, ctx.wait, ctx.spoiled), (*before, False))
+
+    def test_every_check_with_several_breaks_ends_this_way(self):
+        several = [r for r in REGISTRY if r.red is monitors._in_turn]
+        self.assertGreater(len(several), 20)
+        for r in several:
+            self.assertTrue(hasattr(r.function, '__wrapped__'), r.name + ' needs @_every_break')
+
+
+class SettingsTests(unittest.TestCase):
+    def test_a_check_puts_every_setting_back_and_counts_its_own_captures(self):
+        route = {'shortcut': '', 'destination': 'upload', 'profileId': 'mine'}
+        document = {'actions': {name: dict(route) for name in monitors.KEYS}, 'preferences': {'notifications': True, 'regionSelectionMode': 'screenshot_first'}}
+        now = json.loads(json.dumps(document))
+
+        class Settings:
+            def __init__(self, _ctx):
+                pass
+
+            def patch(self, patch):
+                for name, values in patch['actions'].items():
+                    now['actions'][name].update(values)
+                now['preferences'].update(patch['preferences'])
+        ctx, counted = SimpleNamespace(recipe='first', call=lambda _method: {'document': json.loads(json.dumps(now))}, wait=lambda *_, **__: None), []
+
+        def count(ctx):
+            counted.append(ctx.recipe)
+            ctx.counted_by = ctx.recipe
+        with mock.patch.multiple(monitors, Scope=Settings, _wall=lambda _ctx: {}, _count_from_here=count):
+            for ctx.recipe in ('first', 'first', 'second'):
+                with monitors._keys(ctx, captureDelaySeconds=5, captureDelayShortcuts=True, regionSelectionMode='live'):
+                    self.assertEqual(now['actions']['region'], {'shortcut': monitors.KEYS['region'], 'destination': 'local', 'profileId': None})
+        self.assertEqual(now['actions'], document['actions'])
+        self.assertEqual(now['preferences'], {**document['preferences'], 'captureDelaySeconds': 0, 'captureDelayShortcuts': False})
+        self.assertEqual(counted, ['first', 'second'])
+
+    def test_a_capture_that_ends_by_itself_before_it_is_cancelled_is_no_failure(self):
+        def ctx(code):
+            def call(method, _parameters):
+                if method == 'operation.cancel':
+                    raise DriverFailed('resident operation.cancel: ' + code)
+            return SimpleNamespace(call=call)
+        with mock.patch.object(monitors, '_op', lambda _ctx, operation: {**operation, 'state': 'acquiring'}):
+            monitors._cancel(ctx('operation_inactive'), {'id': 'a'})
+            with self.assertRaises(RecipeFailed):
+                monitors._cancel(ctx('unknown'), {'id': 'a'})
+
+    def test_the_password_is_typed_only_into_a_screen_that_is_still_locked(self):
+        for still in (True, False):
+            keys = []
+
+            def wait(_right, words, timeout):
+                if timeout == 5:
+                    raise RecipeFailed(words)
+            ctx = SimpleNamespace(shell=lambda _command: None, wait=wait, target=SimpleNamespace(key=keys.append))
+            with mock.patch.multiple(monitors, _locked=lambda _ctx: still, time=mock.Mock()):
+                monitors._unlock(ctx)
+            self.assertEqual(['ret'] in keys, still)
+            self.assertEqual(len(keys), 12 if still else 2)
+
+
+class ProofTests(unittest.TestCase):
+    def test_every_check_promises_one_name(self):
+        mine = [r for r in REGISTRY if r.function.__module__ in FILES]
+        self.assertGreater(len(mine), 20)
+        for r in mine:
+            name = r.function.__name__
+            self.assertEqual(len([*r.interactions, *r.checks]), 1, name + ' promises one thing, so _proves needs no name')
+
+    def test_what_a_cancelled_capture_leaves_is_kept_for_a_look(self):
+        with tempfile.TemporaryDirectory() as folder:
+            def ends(state, red, files=()):
+                out = Path(folder) / ('red' if red else 'pass')
+                out.mkdir()
+
+                def expect(right, words):
+                    if not right:
+                        error = RecipeFailed(words)
+                        error.expected = True
+                        raise error
+                ctx = SimpleNamespace(out=out, frames=[], red=red, broken=red, expect=expect, recipe=SimpleNamespace(interactions=(), checks=('two.lock',)))
+                with mock.patch.object(monitors.tray, '_settled', return_value={'state': state}), mock.patch.object(monitors, '_saved', return_value=(list(files), [])):
+                    monitors._leaves_nothing(ctx, ([], []), {}, 'cancelled', proof=True)
+                return out
+            shown = proof.read(ends('cancelled', None))['shown']
+            words = 'the capture ended as cancelled, without a picture, a file or a History row'
+            self.assertEqual(shown, [dict(name='two.lock', shown_by=words, file='ended.json')])
+            with self.assertRaisesRegex(RecipeFailed, 'no file and no History row'):
+                ends('cancelled', True, ['one.png'])
+            self.assertEqual(proof.read(Path(folder) / 'red')['missed'], shown, 'the same words')
+            self.assertEqual(json.loads((Path(folder) / 'red/ended.json').read_text())[0]['new files'], 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
