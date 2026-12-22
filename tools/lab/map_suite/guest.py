@@ -54,6 +54,8 @@ ASSETS = {
     'fedora-gnome-wayland': {'rpm': 'fedora44-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
     'fedora-budgie-wayland': {'rpm': 'fedora45-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
     'aurora-kde-wayland': {'appimage': 'x86_64.AppImage'},
+    # The flake has no file of its own: the AppImage's release names the commit.
+    'nixos-hyprland-wayland': {'appimage': 'x86_64.AppImage', 'nix': 'x86_64.AppImage'},
     'omarchy-hyprland-wayland': {'arch': 'archlinux-x86_64.pkg.tar.zst', 'appimage': 'x86_64.AppImage'},
 }
 CHECKS = {}
@@ -221,7 +223,7 @@ cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f
     @property
     def package_manager(self):
         profile = lab.state(self.run)['profile']
-        return {'fedora': 'dnf', 'aurora': 'dnf', 'omarchy': 'pacman'}.get(profile.split('-')[0].rstrip('0123456789'), 'apt')
+        return {'fedora': 'dnf', 'aurora': 'dnf', 'omarchy': 'pacman', 'nixos': 'nix'}.get(profile.split('-')[0].rstrip('0123456789'), 'apt')
 
     def artifact(self, tag=None):
         """The published package of TAG (this build when left out) for this desktop, checked against its release."""
@@ -316,7 +318,11 @@ def rows():
     """desktop -> where its image and key are on this builder."""
     place = BASE / 'guests.json'
     listed = json.loads(place.read_text()) if place.exists() else []
-    return {row['desktop']: row for row in listed if row.get('golden') and Path(row['golden']).exists()}
+    found = {row['desktop']: row for row in listed if row.get('golden') and Path(row['golden']).exists()}
+    # nixos66 keeps its NixOS guest's disk in the Nix store; it holds no key, and tells its own over a private port.
+    for disk in (Path.home() / 'putgd-lab/nixos-hyprland-image').glob('*.qcow2'):
+        found.setdefault('nixos-hyprland-wayland', dict(desktop='nixos-hyprland-wayland', profile='nixos-hyprland', golden=str(disk.resolve())))
+    return found
 
 
 def free_display():
@@ -332,17 +338,20 @@ def free_display():
 def launch(row, run, out, job):
     """Boot a fresh overlay of the desktop's image and leave it clean: no put.gd, no package updater."""
     from tools.lab.nightly_desktop_guest import hold_package_updates, switch_off_version_count
-    key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
-    known, number = out / 'known_hosts', free_display()
-    known.write_text('[127.0.0.1]:%d %s\n' % (22400 + number, key))
+    pinned, number = [], free_display()
+    if row.get('knownHosts'):
+        key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
+        known = out / 'known_hosts'
+        known.write_text('[127.0.0.1]:%d %s\n' % (22400 + number, key))
+        pinned = ['--known-hosts', str(known)]
     print('its screen is VNC display %d' % number, flush=True)
     job.track(run.parent)
     job.at_end([sys.executable, str(Path(__file__).resolve()), 'retire', str(run), str(out)])
     own = None if row.get('bootstrapKey') else login.new_key(out)
     with (out / 'launch.log').open('wb') as log, login.typed_in(run, row['desktop'], own) if own else contextlib.nullcontext():
         done = job.run([sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
-                        '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), '--known-hosts', str(known), '--ssh-port',
-                        str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB),
+                        '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), *pinned, '--ssh-port',
+                        str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB), '--snapshots',
                         '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')
@@ -378,6 +387,11 @@ def clean(g):
         g.ssh('sudo -n apt-get update && sudo -n apt-get install -y --download-only "$HOME/map-check/%s"' % package.name
               if g.package_manager == 'apt' else
               'sudo -n dnf --color=never install -y --downloadonly "$HOME/map-check/%s"' % package.name, 900)
+    if g.package_manager == 'nix':
+        # Its image takes a typed key only until it starts again.
+        from tools.lab.map_suite.nixos import other_system
+        other_system(g, 'nix-ld')
+        g.reboot()
     g.root('[ -e /etc/putgd/version-count-off ] || install -D -m 644 /dev/null /etc/putgd/version-count-off')
     g.keep('image-leftovers', g.ask('left'))
     g.leave_overview()
@@ -465,6 +479,8 @@ def retire(run, out):
                 nightly.retire(run, out, {})
             done = lab.reset(run)
             (run / 'identity').unlink(missing_ok=True)
+            # QEMU keeps the memory of every snapshot in the first writable disk it has: gigabytes of the guest's own state.
+            (run / 'vars.qcow2').unlink(missing_ok=True)
             return done
         except (lab.LabError, OSError, RuntimeError, subprocess.SubprocessError):
             if time.monotonic() > end:
@@ -486,7 +502,7 @@ def main(argv=None):
     running = actions.add_parser('run')
     running.add_argument('tag')
     running.add_argument('--desktop', required=True, choices=sorted(ASSETS))
-    running.add_argument('--package', required=True, choices=('deb', 'rpm', 'arch', 'appimage'))
+    running.add_argument('--package', required=True, choices=('deb', 'rpm', 'arch', 'appimage', 'nix'))
     running.add_argument('--checks', default='*')
     running.add_argument('--red', action='store_true')
     running.add_argument('--keep', type=int, default=0, metavar='MINUTES', help='leave the guest up afterwards, to look around by hand')

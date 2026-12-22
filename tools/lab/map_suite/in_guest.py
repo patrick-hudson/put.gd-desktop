@@ -409,6 +409,20 @@ def files_of_user():
     return found
 
 
+def upload(path):
+    """Upload one file; its link."""
+    known = {r['id'] for r in call('history.list', dict(limit=100))['records']}
+    reply = call('upload.files', dict(paths=[path], profileId=PROFILE), timeout=120)
+    finished(reply.get('operationId') or reply['operations'][0]['operationId'])
+    return next(r['receipt']['directUrl'] for r in call('history.list', dict(limit=100))['records'] if r['id'] not in known)
+
+
+def newest():
+    """The file of the newest capture in History."""
+    path = call('history.list', dict(limit=1))['records'][0]['local']['path']
+    return dict(path=path, sha256=digest(path))
+
+
 def link_opens(url):
     try:
         with urllib.request.urlopen(url, timeout=10) as reply:
@@ -448,8 +462,8 @@ def try_capture(action='desktop'):
         return dict(state='refused', code=error.code, message=error.message)
 
 
-def record(seconds=3, **target):
-    """A short recording; how it ended and how long it is."""
+def record(seconds=3, save=None, **target):
+    """A short recording; how it ended and how long it is. SAVE is the file in the home folder its clip goes to."""
     try:
         identity = call('recording.prepare', dict(target=target or dict(kind='desktop'), format='mp4', fps=30, audio=dict(system=False)))['recordingId']
         look = lambda *states: wait(lambda: (s := call('recording.inspect', dict(id=identity)))['state'] in states + ('failed', 'cancelled', 'interrupted') and s,
@@ -461,6 +475,11 @@ def record(seconds=3, **target):
             time.sleep(seconds)
             call('recording.stop', dict(id=identity))
             found = look('reviewing')
+        if save and found['state'] == 'reviewing':
+            call('recording.saveCopy', dict(id=identity, path=str(HOME / save), overwrite=True))
+            export = wait(lambda: (s := call('recording.inspect', dict(id=identity)))['state'] == 'reviewing' and s.get('lastExport'), 'saving the clip', 60)
+            if export.get('status') != 'saved':
+                return dict(state='not saved', error=export.get('error'))
         if found['state'] not in ('failed', 'cancelled', 'interrupted'):
             call('recording.cancel', dict(id=identity))
         return dict(state=found['state'], error=found.get('error'), found={k: v for k, v in found.items() if isinstance(v, (str, int, float, bool))})
@@ -815,7 +834,7 @@ def close_window(title, appears=0):
     return {}
 
 
-COMMANDS = dict(spot=spot, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
+COMMANDS = dict(upload=upload, newest=newest, spot=spot, shell_spot=shell_spot, day_passes=day_passes, entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, restarted=restarted, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,

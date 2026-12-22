@@ -8,7 +8,7 @@ import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
 from tools.lab import lab, multi_output_checks
-from tools.lab.map_suite import feeds, guest, results
+from tools.lab.map_suite import feeds, guest, login, results
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, version
 
 TAG = 'v26.1221.9027'
@@ -95,6 +95,34 @@ def test_a_result_names_the_version_of_its_check_and_the_actions_it_shows(tmp_pa
     assert guest.CHECKS['some.check'].interactions == ['cli.version']
     done = attempt(tmp_path, looked)
     assert (done['code'], done['interactions'], done['checks']) == ('x@1', ['cli.version'], ['some.check'])
+
+
+def test_a_key_typed_on_the_nixos_console_arrives_as_it_is(monkeypatch, tmp_path):
+    typed = []
+
+    class Console:
+        def __init__(self, *_, **__):
+            self.held = set()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def execute(self, _, arguments):
+            for event in arguments['events']:
+                key, down = event['data']['key']['data'], event['data']['down']
+                (self.held.add if down else self.held.discard)(key)
+                if down and key != 'shift' and 'ctrl' not in self.held:
+                    typed.append(({v: k for k, v in login.SHIFTED.items()}.get(key) or key.upper()) if 'shift' in self.held
+                                 else {v: k for k, v in login.PLAIN.items()}.get(key, key))
+    monkeypatch.setattr(login.lab, 'QMP', Console)
+    monkeypatch.setattr(login.time, 'sleep', lambda _: None)
+    login.on_console(tmp_path, 'ssh-ed25519 AAAAC3Nz+a/B')
+    lines = ''.join(typed).split('\n')
+    assert lines[0] == 'lab'
+    assert lines[2] == "printf '\\nssh-ed25519 AAAAC3Nz+a/B\\n' | sudo tee -a /etc/ssh/authorized_keys.d/lab; exit"
 
 
 def test_a_result_of_the_update_servers_names_no_desktop(tmp_path):
