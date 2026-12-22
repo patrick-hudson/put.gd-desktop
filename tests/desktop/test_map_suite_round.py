@@ -5,8 +5,6 @@ import io
 import json
 from pathlib import Path
 import os
-import shutil
-import socket
 import subprocess
 import sys
 import tempfile
@@ -17,43 +15,10 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import round as rounds, suite  # noqa: E402
 
 TAG = 'v26.1222.9030-nightly'
-OUTSIDE = Path(tempfile.mkdtemp(prefix='putgd-round-test-'))
-
-
-def setUpModule():
-    """Nothing here reaches another machine, mocked or not: PATH holds only stand-ins, which write down what was asked of
-    them and fail, and git, which may only look at this checkout. A publish test once started real redraws of the map."""
-    unittest.addModuleCleanup(shutil.rmtree, OUTSIDE)
-    refuse = '#!/bin/sh\necho "${0##*/} $*" >> "%s/asked"\necho "no test may run ${0##*/}" >&2\nexit 97\n' % OUTSIDE
-    git = refuse.replace('\n', '\n[ "$1 $3" = "-C rev-parse" ] && exec "%s" "$@"\n' % shutil.which('git'), 1)
-    (OUTSIDE / 'bin').mkdir()
-    for name in ('gh', 'git', 'ssh', 'scp', 'sftp', 'rsync', 'curl', 'wget', 'systemctl', 'gitleaks'):
-        (OUTSIDE / 'bin' / name).write_text(git if name == 'git' else refuse)
-        (OUTSIDE / 'bin' / name).chmod(0o755)
-    def connect(*args):
-        raise AssertionError('no test may open a connection')
-    for patch in (mock.patch.dict(os.environ, PATH=str(OUTSIDE / 'bin')), mock.patch.object(socket.socket, 'connect', connect),
-                  mock.patch.object(socket, 'getaddrinfo', connect)):
-        patch.start()
-        unittest.addModuleCleanup(patch.stop)
-
-
-def tearDownModule():
-    asked = OUTSIDE / 'asked'
-    if asked.exists():
-        raise AssertionError('a test tried to run: ' + asked.read_text())
-
-
-class Outside(unittest.TestCase):
-    def test_a_forgotten_mock_fails_here_and_reaches_nobody(self):
-        for command in (['gh', 'workflow', 'run', 'x'], ['git', 'push'], ['git', '-C', str(ROOT), 'push'], ['ssh', 'x', 'true']):
-            self.assertEqual(subprocess.run(command, capture_output=True).returncode, 97, command)
-        (OUTSIDE / 'asked').unlink()
-        with self.assertRaises(AssertionError):
-            socket.create_connection(('192.0.2.1', 443), timeout=1)
 
 
 def row(recipe, result, at, build='v26.1220.8990-nightly', **more):
