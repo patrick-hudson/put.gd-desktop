@@ -131,7 +131,8 @@ def desktop_state(home=None):
                 state['setting:%s/%s' % (section, key)] = hashlib.sha256(value.encode()).hexdigest()[:12]
     programs = Counter()
     for pid in guard.processes():
-        if any(word.startswith((b'WAYLAND_DISPLAY=', b'DISPLAY=')) for word in guard.read_proc(pid, 'environ')):
+        names = {word.partition(b'=')[0] for word in guard.read_proc(pid, 'environ')}
+        if names & {b'WAYLAND_DISPLAY', b'DISPLAY'} and b'SSH_CONNECTION' not in names:   # those are other sessions' work
             with contextlib.suppress(OSError):
                 programs[Path('/proc/%d/comm' % pid).read_text().strip()] += 1
     return {**state, **{'program:' + name: str(count) for name, count in programs.items()}}
@@ -348,8 +349,18 @@ class Round:
     def command(self, host, script):
         if host == self.here:
             return ['sh', '-c', script]
-        command = desktop_lock.ssh_command(host, self.args.ssh_key, self.args.known_hosts, (script,))
-        return command[:1] + ['-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4'] + command[1:]
+        options = dict(BatchMode='yes', IdentitiesOnly='yes', StrictHostKeyChecking='yes', UpdateHostKeys='no', ForwardAgent='no',
+                       AddKeysToAgent='no', UserKnownHostsFile=self.pins(host), GlobalKnownHostsFile='/dev/null',
+                       ConnectTimeout=8, ServerAliveInterval=15, ServerAliveCountMax=4)
+        return ['ssh', '-i', self.args.ssh_key, *(word for pair in options.items() for word in ('-o', '%s=%s' % pair)),
+                '%s@%s' % (desktop_lock.USER, desktop_lock.HOSTS[host][0]), script]
+
+    def pins(self, host):
+        return self.args.known_hosts.replace('MACHINE', host)
+
+    def plain(self, host, text):
+        """What ssh says about a wrong pin names the files; a log needs only the machine."""
+        return text.replace(self.pins(host), 'its pinned host key').replace(self.args.ssh_key, 'the key')
 
     def ask(self, host, script, timeout=600, **more):
         return subprocess.run(self.command(host, script), check=True, capture_output=True, timeout=timeout, **more).stdout
@@ -494,8 +505,10 @@ class Round:
                 if line.startswith('@round '):
                     report = json.loads(line[7:])
                 elif line.strip():
-                    say('%s: %s' % (host, line.rstrip()))
+                    say('%s: %s' % (host, self.plain(host, line.rstrip())))
             process.wait()
+            with contextlib.suppress(OSError):   # a last beat that nobody read
+                process.stdin.close()
             report = report or dict(outcome='skipped', reason='the connection was lost, or its worker broke (exit %d)' % process.returncode)
         except subprocess.TimeoutExpired:
             report = dict(outcome='skipped', reason='it did not answer in time')
@@ -508,6 +521,7 @@ class Round:
         if document := report.pop('document', None):
             (self.state / 'results' / (self.file(round_) % MACHINES[host])).write_text(document, encoding='utf-8')
         round_['machines'][host] = report
+        report['reason'] = report['reason'] and self.plain(host, report['reason'])
         say('%s: %s%s' % (host, report['outcome'], ': ' + report['reason'] if report['reason'] else ''))
 
     def file(self, round_):
@@ -651,8 +665,10 @@ def main(argv=None):
         return work()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--state', type=Path, help='where rounds are kept; default: %s/state on a builder, work/map-round elsewhere' % THERE)
-    parser.add_argument('--ssh-key', type=Path, default=desktop_lock.IDENTITY)
-    parser.add_argument('--known-hosts', type=Path, default=desktop_lock.PINS, help='a folder with MACHINE/known_hosts')
+    parser.add_argument('--ssh-key', default=os.environ.get('MAP_ROUND_SSH_KEY', str(desktop_lock.IDENTITY)), metavar='FILE',
+                        help='or MAP_ROUND_SSH_KEY in the environment')
+    parser.add_argument('--known-hosts', default=os.environ.get('MAP_ROUND_KNOWN_HOSTS', str(desktop_lock.PINS / 'MACHINE/known_hosts')),
+                        metavar='FILE', help="a machine's pinned host keys, with MACHINE for its name; or MAP_ROUND_KNOWN_HOSTS")
     actions = parser.add_subparsers(dest='action', required=True)
     running = actions.add_parser('run')
     running.add_argument('--machines', type=lambda text: text.split(','), default=list(MACHINES))

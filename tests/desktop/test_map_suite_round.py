@@ -98,6 +98,15 @@ class Machines(unittest.TestCase):
         self.assertEqual(round_['machines']['k72']['outcome'], 'skipped')
         self.assertIn('No route to host', round_['machines']['k72']['reason'])
 
+    def test_ssh_uses_only_the_given_key_and_pin_and_keeps_their_paths_out_of_the_log(self):
+        self.round.args.ssh_key, self.round.args.known_hosts = '/private/key', '/private/MACHINE-pins'
+        command = ' '.join(self.round.command('k72', 'true'))
+        for option in ('-i /private/key ', 'BatchMode=yes', 'IdentitiesOnly=yes', 'StrictHostKeyChecking=yes', 'UpdateHostKeys=no',
+                       'ForwardAgent=no', 'AddKeysToAgent=no', 'UserKnownHostsFile=/private/k72-pins'):
+            self.assertIn(option, command)
+        said = self.round.plain('k72', 'Offending key in /private/k72-pins:3; /private/key refused')
+        self.assertNotIn('/private', said)
+
     def test_a_broken_round_goes_on_until_a_newer_nightly_unless_results_are_still_out(self):
         kept = dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', tag=TAG, closed=False,
                     machines={'k72': dict(outcome='interrupted', reason='x', results=[], left_behind=[])})
