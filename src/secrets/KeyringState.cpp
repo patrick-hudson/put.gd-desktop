@@ -2,6 +2,7 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusVariant>
+#include <optional>
 namespace putgd {
 namespace {
 QVariant ask(const QString& service, const QString& path, const QString& interface, const QString& method, const QVariantList& arguments = {}) {
@@ -18,20 +19,21 @@ bool lockedOn(const QString& service) {
     return ask(service, "/org/freedesktop/secrets/aliases/default", "org.freedesktop.DBus.Properties", "Get",
                {QStringLiteral("org.freedesktop.Secret.Collection"), QStringLiteral("Locked")}).value<QDBusVariant>().variant().toBool();
 }
-// What KWallet itself says about its wallet.
-bool openIn(const QString& owner, const QString& daemon) {
+// What KWallet itself says about its wallet. Nothing when it is switched off: it still runs, but QtKeychain doesn't use it.
+std::optional<bool> openIn(const QString& owner, const QString& daemon) {
     const auto wallet = [&](const QString& method, const QVariantList& arguments = {}) {
         return ask(owner, "/modules/" + daemon, "org.kde.KWallet", method, arguments);
     };
     const auto name = wallet("networkWallet").toString();
-    return !name.isEmpty() && wallet("isOpen", {name}).toBool();
+    if (name.isEmpty()) return std::nullopt;
+    return wallet("isOpen", {name}).toBool();
 }
 // Debian 13's KWallet (6.13) serves the Secret Service itself and calls its wallet locked there even
 // while it is open; KWallet's own answer is right. A newer KWallet leaves the Secret Service to another
 // process, ksecretd: there "locked" is right, and KWallet may call a locked wallet open.
 bool walletOpen() {
     const auto owner = ownerOf("org.kde.kwalletd6");
-    return !owner.isEmpty() && owner == ownerOf("org.freedesktop.secrets") && openIn(owner, "kwalletd6");
+    return !owner.isEmpty() && owner == ownerOf("org.freedesktop.secrets") && openIn(owner, "kwalletd6").value_or(false);
 }
 }
 bool defaultKeyringLocked() {
@@ -45,7 +47,8 @@ bool loginKeyringLocked() {
         const QString own = "org.kde.secretservicecompat";
         if (!ownerOf(own).isEmpty()) return lockedOn(own);
         const QString daemon = qgetenv("KDE_SESSION_VERSION") == "5" ? "kwalletd5" : "kwalletd6";
-        if (const auto owner = ownerOf("org.kde." + daemon); !owner.isEmpty()) return !openIn(owner, daemon);
+        if (const auto owner = ownerOf("org.kde." + daemon); !owner.isEmpty())
+            if (const auto open = openIn(owner, daemon)) return !*open;
     }
     return defaultKeyringLocked();
 }
