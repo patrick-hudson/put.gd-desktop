@@ -124,6 +124,16 @@ class Verdict(unittest.TestCase):
         self.assertEqual(failure_cause(RecipeFailed('the clipboard holds another link')), 'outcome')
 
 
+class Parked(unittest.TestCase):
+    def test_every_parked_name_is_a_recipe(self):
+        """A renamed recipe would silently start again where it can't run, or never start where it can."""
+        from tools.lab.surface_driver.run import discover
+        names = [recipe.name for recipe in discover('*')]
+        for entry in suite.read(suite.PARKED):
+            for pattern in (entry['recipe'], *entry.get('except', ())):
+                self.assertTrue(suite.fnmatch.filter(names, pattern), pattern)
+
+
 class Published(unittest.TestCase):
     def write(self, *done, refused=None, **plan):
         with tempfile.TemporaryDirectory() as folder:

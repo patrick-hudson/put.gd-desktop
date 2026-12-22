@@ -115,6 +115,7 @@ class Machines(unittest.TestCase):
             rounds.main(['--state', str(self.state), 'status'])
             self.assertEqual((os.environ['SSH_ASKPASS_REQUIRE'], os.environ.get('SSH_ASKPASS')), ('never', None))
         (self.state / 'evidence_deploy_key').touch()
+        self.round.here = None   # as from the workstation; a builder reaches itself without ssh
         self.round.args.ssh_key, self.round.args.known_hosts = '/private/key', '/private/MACHINE-pins'
         with mock.patch.object(rounds, 'DEPLOY', self.state):
             calls = [rounds.deploy_environment(self.state)['GIT_SSH_COMMAND'], *(' '.join(self.round.command(m, 'true')) for m in rounds.MACHINES)]
