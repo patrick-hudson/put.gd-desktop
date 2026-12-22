@@ -255,10 +255,11 @@ up or down, and composes the page into a canvas the helper owns. In brief:
 - A header or side bar that sticks stops short of the page's step in the frame in which
   it reaches its place. Header and side bars run the whole height, so they can win the
   comparison above against an article with a blank stretch. A layer that moved further
-  the same way, by more than one pixel, therefore becomes the page's layer, when it has
-  more moving tiles than the layer chosen so far in more columns than the other way
-  round. It doesn't when the chosen layer reaches above and below it in at least half
-  of its columns, as a page does around a box that scrolls by itself
+  the same way, at every offset it fits, therefore becomes the page's layer when two
+  things hold. In more columns than not, it has more moving tiles than the layer chosen
+  so far. And in more than half of its columns the chosen layer reaches over at most a
+  quarter of the height, as a header does. A page around or beside a box that scrolls by
+  itself reaches over more, so it stays the page
   ([#2819](https://github.com/putgd/put.gd-desktop/issues/2819)).
 - Chrome sometimes switches from grey text edges to coloured ones while the page moves
   ([#1764](https://github.com/putgd/put.gd-desktop/issues/1764)). Without a hint, the
