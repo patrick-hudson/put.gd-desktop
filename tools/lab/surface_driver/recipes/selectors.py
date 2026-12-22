@@ -20,7 +20,7 @@ from pathlib import PurePosixPath
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.critical import critical, entry
 from tools.lab.surface_driver.fixtures import consent
-from tools.lab.surface_driver.fixtures.base import Scope
+from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
 
 # Fixture setup/cleanup belongs to the core; profile fragments hold only desktop differences.
 NEEDS = ("selector-desktop",)
@@ -200,8 +200,7 @@ def _png_dimensions(ctx, path, width, height):
 
 def _retain(ctx, path, kind):
     """Export only signature-checked synthetic outputs from this private run."""
-    if ctx.placement not in ("boat", "guest") or getattr(ctx.target, "physical", None):
-        ctx.blocked("Original functional payload export requires a disposable guest; native collection is undeclared (#717)", issue=717)
+    require_owned_session(ctx, "original payload export", issue=717)
     program = '''import base64,hashlib,json,os,stat
 from pathlib import Path
 p=Path(PATH);root=Path(ROOT).resolve(strict=True)

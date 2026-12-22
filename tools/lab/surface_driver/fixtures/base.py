@@ -21,6 +21,27 @@ class Fixture(dict):
             raise AttributeError(name) from error
 
 
+def on_physical_desktop(ctx):
+    return getattr(ctx, 'placement', None) == 'native' and bool(getattr(getattr(ctx, 'target', None), 'physical', None))
+
+
+def require_owned_session(ctx, what, issue=None):
+    """Synthetic state needs a session this run owns: a disposable guest, or a lab machine's own
+    desktop while this run holds its lock.
+
+    On the machine itself put.gd still runs in the run's private folders, only the local
+    destination is allowed, and a fixture must put back everything it touched, because no guest is
+    thrown away afterwards. Mounts, firewall rules, display changes, shell restarts, extra packages
+    and permission grants keep their own guest-only checks.
+    """
+    if ctx.placement in ('guest', 'boat') and ctx.profile.get('guest'):
+        return
+    if on_physical_desktop(ctx) and ctx.destination == 'local' and ctx.target._lock:
+        ctx.target.heartbeat(force=True)  # Asks the lock itself now; blocks when it is not ours.
+        return
+    raise RecipeBlocked(what + ' requires a disposable guest, or a lab desktop whose lock this run holds', issue=issue)
+
+
 class Scope:
     def __init__(self, ctx):
         self.ctx = ctx
@@ -37,7 +58,9 @@ class Scope:
     def defer(self, label, function, *, priority=0, guest_only=False):
         """``guest_only``: the finalizer cleans only state inside the guest, so retiring the guest
         does what it would have done. Anything that copies out of the guest or cleans host or
-        remote state must not say so."""
+        remote state must not say so. On a physical desktop nothing is retired, so every
+        finalizer has to do its work there."""
+        guest_only = guest_only and not on_physical_desktop(self.ctx)
         self.finalizers.append((priority, label, _GuestOnly(function) if guest_only else function))
 
     def python(self, code, *, timeout=60):

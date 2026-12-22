@@ -2,7 +2,7 @@
 import json
 
 from ..api import RecipeBlocked, RecipeFailed
-from .base import Fixture
+from .base import Fixture, require_owned_session
 from .destinations import control
 
 TERMINAL={'completed','failed','partial','cancelled','interrupted'}
@@ -138,8 +138,7 @@ def local_history(scope):return submit(scope)
 def clipboard_files(scope, paths):
     """Own a native URI-list clipboard source; never read a prior clipboard."""
     ctx=scope.ctx
-    if ctx.placement not in ('guest','boat') or (ctx.host=='boat' and not ctx.profile.get('guest')):
-        raise RecipeBlocked('file clipboard fixture requires a disposable nested guest')
+    require_owned_session(ctx,'file clipboard fixture')
     from .clipboard import owner
     scope.initialize()
     uri=scope.root+'/clipboard-uris'

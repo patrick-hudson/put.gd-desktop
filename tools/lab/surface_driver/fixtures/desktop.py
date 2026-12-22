@@ -4,7 +4,7 @@ import re
 import shlex
 
 from ..api import RecipeBlocked
-from .base import Fixture
+from .base import Fixture, require_owned_session
 
 
 def shortcut_status(ctx):
@@ -21,8 +21,9 @@ def guest(scope):
 
 
 def focus_loss(scope):
-    guest(scope)
     ctx=scope.ctx
+    require_owned_session(ctx,'external focus window',issue=681)
+    ctx.fixture('app-profile')
     title='putgd external focus '+scope.token[:8]
     role='fixture-external-'+scope.token[:8]
     # It inherits private XDG identity, but is a distinct real process/window.
