@@ -127,6 +127,27 @@ def test_a_results_file_with_one_bad_row_is_refused(change):
         evidence_results.parse(results(ROW, {**ROW, **change}).encode())
 
 
+@pytest.mark.parametrize('number, shown', [((40, 1, None), 41), ((0, None, None), None)])
+def test_the_page_gets_the_sum_of_the_results_that_are_being_run_again(number, shown, tmp_path):
+    folder = tmp_path / 'fetched'
+    folder.mkdir()
+    for name, many in zip('abc', number):
+        (folder / (name + '.json')).write_text(results(**({} if many is None else {'rerunning': many})), encoding='utf-8')
+    (folder / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json', 'b.json', 'c.json']}), encoding='utf-8')
+    draw_catalog(tmp_path / 'catalog')
+    record = max((surface_map.HERE / 'coverage').glob('*-v[0-9]*.json'))
+    assert surface_map.main(['build', '--catalog', str(tmp_path / 'catalog'), '--coverage', str(record), '--results', str(folder),
+                             '--output', str(tmp_path / 'map'), '--index']) == 0
+    assert json.loads((tmp_path / 'map/map.json').read_text(encoding='utf-8'))['automation']['source'].get('rerunning') == shown
+    assert '"rerunning":%d,' % (shown or 0) in (tmp_path / 'map/index.html').read_text(encoding='utf-8')
+
+
+@pytest.mark.parametrize('number', [-1, True, '41', 1.5, None, evidence_results.MAX_ROWS + 1])
+def test_what_is_being_run_again_must_be_a_number(number):
+    with pytest.raises(evidence_results.automated.ResultError):
+        evidence_results.parse(results(rerunning=number).encode())
+
+
 def test_text_of_a_result_cannot_end_the_data_or_start_a_script(tmp_path):
     folder = tmp_path / 'fetched'
     folder.mkdir()
