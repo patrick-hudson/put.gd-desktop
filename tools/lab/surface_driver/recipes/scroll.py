@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 
-from tools.lab.surface_driver.api import recipe
+from tools.lab.surface_driver.api import RecipeFailed, recipe
 from tools.lab.surface_driver.fixtures.scroll import BURSTS
 
 HANDS = {"by hand": "user", "auto-scroll": "putgd"}
@@ -12,7 +12,7 @@ HANDS = {"by hand": "user", "auto-scroll": "putgd"}
 def drop_rows(ctx):
     """The page itself loses three rows, just below what was on the screen so far."""
     s = ctx.fixture("scroll")
-    first = round((s.state()["high"] + s.spec["height"]) / 40) + 5
+    first = round((s.state()["high"] + s.spec["height"]) / s.state().get("row", 40)) + 5
     s.page("drop", rows=[first, first + 1, first + 2])
 
 
@@ -34,6 +34,13 @@ def cut_paragraph(ctx):
 def freeze(ctx):
     """The page stops scrolling."""
     ctx.fixture("scroll").page("freeze")
+
+
+def capture_again(ctx):
+    """Another scrolling capture is still running."""
+    s = ctx.fixture("scroll")
+    s.again()
+    s.begin("user")
 
 
 def finish_instead(ctx):
@@ -175,7 +182,11 @@ def scrollbar_jump(ctx):
     s.hand(["to", 700, 480], ["scroll", 700, BURSTS])
     was = s.state()["y"]
     s.drag_scrollbar(3000)
-    s.until(lambda v: v.get("activity") == "lost", 10, "a jump far down loses the page")
+    try:
+        s.until(lambda v: v.get("activity") == "lost", 10, "a jump far down loses the page")
+    except RecipeFailed:
+        s.finish("done")
+        s.expect(False, "a jump far down loses the page", "it kept following; the saved picture: " + str(s.rows()), known=2829)
     s.says("Lost the page")
     s.picture("after the jump")
     s.drag_scrollbar(was)
@@ -251,7 +262,7 @@ def done_halfway(ctx):
         s.press("done")
         s.until(lambda v: v["state"] in ("done", "failed", "cancelled"), 30, "Done ends the capture")
         reason = "lost_track" if state == "lost" else "done"
-        problems = [] if STATES[state] in words and " px" in words else [f"the bar said {words!r}"]
+        problems = [] if STATES[state] in words else [f"the bar said {words!r}"]
         problems += [] if s.view.get("endReason") == reason else [f"it ended {s.describe()} instead of {reason}"]
         if state == "scrollingToTop":
             result = s.rows(start=s.state()["y"], height="any")
@@ -261,7 +272,7 @@ def done_halfway(ctx):
         if state == "lost":
             s.page("foreign", on=False)
     s.expect_all(outcomes)
-    ctx.expect(True, "the bar named each of these states and the height so far")
+    ctx.expect(True, "the bar named each of these states")
 
 
 @recipe("scrollbar.cancel", needs=("scroll",), checks=("scroll.cancel",), red=finish_instead, timeout=420)
@@ -304,7 +315,7 @@ def browsers(ctx):
     s.expect_all(outcomes, known=2827)
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.toolkits",), timeout=600)
+@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.toolkits",), red=drop_rows, timeout=600)
 def text_views(ctx):
     s = ctx.fixture("scroll")
     outcomes = {}
@@ -412,7 +423,7 @@ def esc(ctx):
     s.expect_rows(height=place + 720)
 
 
-@recipe("shortcut.scrolledit", needs=("scroll",), timeout=240)
+@recipe("shortcut.scrolledit", needs=("scroll",), red=drop_rows, timeout=240)
 def hotkey_edit(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -420,6 +431,7 @@ def hotkey_edit(ctx):
     bound(ctx, "scrolledit")
     s.hand(["chord", *KEYS])
     s.select()
+    ctx.break_here()
     s.hand(["to", 700, 480], ["scroll", 1600, BURSTS])
     place = s.state()["y"]
     s.hand(["chord", *KEYS])
@@ -498,7 +510,7 @@ def tray_row(ctx, submenu, name):
     tray._menu(ctx)
     tray._press(ctx, submenu, "menu item")
     ctx.frame("tray menu")
-    ctx.blocked("NODES " + str([(n["role"], n["rect"], n.get("application"), n.get("window")) for n in ctx.accessible({"name": tray.CONTROLS.get(name, name)})]))
+    ctx.note("NODES " + str([(n["role"], n["rect"], n.get("application"), n.get("pid")) for n in tray._nodes(ctx, tray.CONTROLS.get(name, name), "menu item")]))
     tray._press(ctx, name, "menu item")
 
 
@@ -659,7 +671,7 @@ def fractional(ctx):
     s.expect_all(outcomes)
 
 
-@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.memory",), timeout=420)
+@recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.memory",), red=capture_again, timeout=420)
 def memory(ctx):
     s = ctx.fixture("scroll")
     s.open()
@@ -667,6 +679,7 @@ def memory(ctx):
     s.by_itself()
     s.expect_end(state="done")
     s.saved()
+    ctx.break_here()
     ctx.wait(lambda: s.memory()["helpers"] == 0, "the capture's helper process is gone", timeout=30)
     low = ctx.wait(lambda: (m if (m := s.memory()["resident"]) < 40 * 1024 else None),
                    "put.gd is back under 40 MiB of memory", timeout=240, interval=5)

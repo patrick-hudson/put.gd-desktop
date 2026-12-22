@@ -181,12 +181,21 @@ def text_spans(row):
         yield TEXT_LEAD + 2 * bit, TEXT_LEAD + 2 * bit + 2, "#000000" if value >> bit & 1 else "#ffffff"
 
 
+def asked(folder, seen):
+    """The rows a command wants gone, and the number of the last command."""
+    try:
+        command = json.loads((folder / "command.json").read_text())
+    except (OSError, ValueError):
+        return [], seen
+    return (sorted(command["rows"], reverse=True) if command["do"] == "drop" and command["id"] > seen else []), command["id"]
+
+
 def gtk_view(folder, spec):
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Gdk", "4.0")
     from gi.repository import Gdk, GLib, Gtk
-    state = {"wheels": 0, "keys": 0, "point": None, "high": 0}
+    state = {"wheels": 0, "keys": 0, "point": None, "high": 0, "seen": 0}
     style = Gtk.CssProvider()
     style.load_from_data(b"window{background:#c219a0} textview{font:15px 'DejaVu Sans Mono'}")
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), style, 800)
@@ -214,6 +223,9 @@ def gtk_view(folder, spec):
     window.add_controller(wheel)
 
     def tell():
+        gone, state["seen"] = asked(folder, state["seen"])
+        for row in gone:
+            buffer.delete(buffer.get_iter_at_line(row)[1], buffer.get_iter_at_line(row + 1)[1])
         adjustment = scroller.get_vadjustment()
         first, second = (view.get_iter_location(buffer.get_iter_at_line(n)[1]) for n in (0, 1))
         bar = [view.get_iter_location(buffer.get_iter_at_line_offset(0, TEXT_LEAD + 2 * n)[1]).x for n in (0, BITS)]
@@ -224,7 +236,7 @@ def gtk_view(folder, spec):
         state["high"] = max(state["high"], y)
         put(folder / "state.json", {**state, "y": y, "max": adjustment.get_upper() - adjustment.get_page_size(),
             "focus": window.is_active(), "size": [window.get_width(), window.get_height()], "dpr": window.get_scale_factor(),
-            "seen": 0, "ready": first.height > 0, "at": time.time(),
+            "ready": first.height > 0, "at": time.time(),
             "row": second.y - first.y, "tall": scroller.get_height(), "code_x": bar[0], "pitch": (bar[1] - bar[0]) / BITS})
         return True
 
@@ -237,7 +249,7 @@ def qt_view(folder, spec):
     from PyQt6.QtCore import QEvent, QObject, Qt, QTimer
     from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
     from PyQt6.QtWidgets import QApplication, QPlainTextEdit, QWidget
-    state = {"wheels": 0, "keys": 0, "point": None, "high": 0}
+    state = {"wheels": 0, "keys": 0, "point": None, "high": 0, "seen": 0}
     app = QApplication(["putgd-scroll-page"])
     window = QWidget()
     window.setWindowTitle("put.gd scroll page")
@@ -284,6 +296,11 @@ def qt_view(folder, spec):
         return view.cursorRect(at)
 
     def tell():
+        gone, state["seen"] = asked(folder, state["seen"])
+        for row in gone:
+            line = QTextCursor(view.document().findBlockByNumber(row))
+            line.movePosition(QTextCursor.MoveOperation.NextBlock, QTextCursor.MoveMode.KeepAnchor)
+            line.removeSelectedText()
         bar = view.verticalScrollBar()
         top = view.firstVisibleBlock().blockNumber()
         row = view.blockBoundingRect(view.document().findBlockByNumber(0)).height()
@@ -292,7 +309,7 @@ def qt_view(folder, spec):
             view.resize(spec["width"], whole)
         state["high"] = max(state["high"], bar.value() * row)
         put(folder / "state.json", {**state, "y": bar.value() * row, "max": bar.maximum() * row, "focus": window.isActiveWindow(),
-            "size": [window.width(), window.height()], "dpr": window.devicePixelRatioF(), "seen": 0, "ready": True, "at": time.time(),
+            "size": [window.width(), window.height()], "dpr": window.devicePixelRatioF(), "ready": True, "at": time.time(),
             "row": row, "tall": view.height(), "offset": view.contentOffset().y(), "code_x": place(top, TEXT_LEAD).x(),
             "pitch": (place(top, TEXT_LEAD + 2 * BITS).x() - place(top, TEXT_LEAD).x()) / BITS})
 
