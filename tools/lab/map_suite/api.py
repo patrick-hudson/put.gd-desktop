@@ -20,6 +20,10 @@ def version(source):
     return '%s@%s' % (source.relative_to(ROOT), hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest())
 
 
+def recipe_version(name):
+    return version(ROOT / 'tools/lab/surface_driver/recipes' / (name.partition('.')[0] + '.py'))
+
+
 def utc(seconds=None):
     now = dt.datetime.now(dt.timezone.utc) if seconds is None else dt.datetime.fromtimestamp(seconds, dt.timezone.utc)
     return now.strftime('%Y-%m-%dT%H:%M:%SZ')

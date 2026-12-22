@@ -233,6 +233,9 @@ class Batch(unittest.TestCase):
         done = suite.attempt(self.run_, dict(name='editor.undo', interactions=['editor.undo'], checks=[], timeout=1), place, None)
         self.assertEqual((done['result'], done['reason']), (COULDNT_RUN, 'no room'))
         self.assertRegex(done['code'], r'^tools/lab/surface_driver/recipes/editor\.py@[0-9a-f]{40}$')
+        # A run may be resumed by code that no longer has the recipe; the others still get their turn.
+        done = suite.attempt(self.run_, dict(name='gone.away', interactions=[], checks=['x.y'], timeout=1), place, None)
+        self.assertEqual((done['result'], 'code' in done), (COULDNT_RUN, False))
 
     def test_one_broken_recipe_does_not_stop_the_others(self):
         good, bad = (PASSED, 'seen'), (COULDNT_RUN, 'its window never opened')

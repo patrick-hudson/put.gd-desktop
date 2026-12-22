@@ -64,7 +64,7 @@ class Failed(Exception):
 def guest_check(name, *, packages, desktops=None, timeout=900, red=None, needs=None, title='', interactions=()):
     """Register a check. It gets `g`, and its return value is the sentence of a pass.
 
-    `interactions` are the app actions (ids of the map's model.json) that a pass shows as well; most show none.
+    `interactions` are the app actions (ids of the map's model.json) that a pass shows as well. The map adds none by itself.
 
     red(g) breaks the real thing where the check calls g.break_here(); it touches neither what the check
     looks at nor what it expects. needs(tag) says why this build can not be checked, or None.
