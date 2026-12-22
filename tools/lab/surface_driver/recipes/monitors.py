@@ -840,6 +840,66 @@ def gnome_update_waiting(ctx):
         scope.patch({'actions': {'copyimage': {'shortcut': ''}}})
 
 
+def _login(ctx, waiting):
+    """What works in a GNOME session whose loaded extension is older (WAITING for the next login) or current."""
+    if 'gnome' not in ctx.environment['desktop']:
+        ctx.blocked('only GNOME has a put.gd extension')
+    ctx.break_here()
+    helper = ctx.call('capabilities')['source']['helper']
+    loaded, installed = helper.get('extensionVersion'), helper.get('packagedExtensionVersion')
+    ctx.note('extension %s is loaded, %s is installed' % (loaded, installed))
+    if waiting:
+        ctx.expect(helper.get('outdated') and loaded < installed, 'put.gd knows that the loaded extension %s is older than %s' % (loaded, installed))
+        ctx.expect(helper['setup'].get('state') == 'login_required' and 'Log out and back in' in helper['setup'].get('message', ''),
+                   'put.gd says to log out and back in, not ' + json.dumps(helper['setup']))
+    else:
+        ctx.expect(not helper.get('outdated') and loaded == installed and helper['setup'].get('state') == 'ready',
+                   'the installed extension %s is the loaded one after the login, not %s' % (installed, loaded))
+    # Copy image from region got its hotkey in extension 26. The other two are in both.
+    keys = {'desktop': KEYS['desktop'], 'monitor': KEYS['monitor'], **({} if waiting else {'copyimage': 'Ctrl+Shift+F10'})}
+    with _keys(ctx, keys) as wall:
+        m = wall.monitors[1]
+        for action, rect in (('desktop', _rect(m)), ('monitor', _rect(m))):
+            wall.move(1, 600, 560)
+            picture = _picture(ctx, _press(ctx, wall, action, 1), 'saved-' + action)
+            if action == 'desktop':
+                left, top = m['x'] - _desktop(wall)[0], m['y'] - _desktop(wall)[1]
+                picture = picture.crop((left, top, left + m['width'], top + m['height']))
+            _same(ctx, picture, wall.expected(rect), 'monitor 2, captured with the %s hotkey' % action, rect)
+        with _tray(ctx) as menu:
+            menu.press('Other captures', 'tray')
+            operation = _started(ctx, lambda: menu.press('Capture desktop'))
+        _picture(ctx, operation, 'saved-from-the-tray')
+        with selectors._portal_scope(ctx):
+            rid = selectors._open_record(ctx, rect=_rect(m))
+            try:
+                selectors._start(ctx, rid)
+                time.sleep(2)
+                for name, image in _stopped(ctx, rid).items():
+                    _save(ctx, 'clip-' + name, image)
+                    ctx.expect(image.size == (m['width'], m['height']), 'the clip is %dx%d, not %dx%d' % (m['width'], m['height'], *image.size))
+                    stray = wall.solid(image, 1, 9, 60, wall.expected(_rect(m)))
+                    ctx.expect(stray is None, 'the clip shows what monitor 2 showed; its %s frame differs around %s' % (name, stray))
+            finally:
+                selectors._cancel_record(ctx, rid)
+
+
+def _other_login(ctx):
+    """Nothing to change: the red run goes to a guest on the other side of the login."""
+
+
+@recipe('shortcut.desktop', needs=('second-monitor',), checks=('release.gnome-relogin',), red=_other_login, desktop_drawn=True, timeout=300)
+def before_login(ctx):
+    """After an update, until the next login: put.gd says so, and hotkeys, tray, capture and recording keep working."""
+    _login(ctx, True)
+
+
+@recipe('shortcut.desktop', needs=('second-monitor',), checks=('release.gnome-relogin',), red=_other_login, desktop_drawn=True, timeout=300)
+def after_login(ctx):
+    """After the login the new extension is loaded, with its new hotkey, and everything works."""
+    _login(ctx, False)
+
+
 def _bar(ctx, wall):
     """Where the recording bar is drawn on each monitor, from what the monitors show: a box, or None.
 

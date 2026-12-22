@@ -101,7 +101,7 @@
   "recording.review-export": {"group": "Recording", "state": "script"},
   "notification.open-browser": {"group": "Tray and notifications", "state": "script"},
   "start.tray": {"group": "Tray and notifications", "state": "script", "why": "The nightly desktop check runs this by itself, but its results are not on this page yet."},
-  "release.gnome-relogin": {"group": "Display scaling", "state": "script"},
+  "release.gnome-relogin": {"group": "Display scaling", "recipes": ["monitors.before_login", "monitors.after_login"]},
   "release.scroll-125": {"group": "Display scaling", "state": "script"},
   "scroll.fractional": {"group": "Display scaling", "state": "lab", "why": "Needs a test machine's display set to a fractional scale for the run and put back afterwards."},
   "history.copy-delete": {"group": "History", "state": "script", "why": "The nightly desktop check runs this by itself, but its results are not on this page yet."},
