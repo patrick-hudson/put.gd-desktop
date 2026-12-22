@@ -81,5 +81,7 @@ target_link_libraries(putgd_core PUBLIC putgd_build_options putgd_build_identity
 find_package(ZLIB REQUIRED)
 target_link_libraries(putgd_core PRIVATE ZLIB::ZLIB)
 
+add_library(putgd_keyring_state STATIC src/secrets/KeyringState.cpp)
+target_link_libraries(putgd_keyring_state PUBLIC putgd_core PRIVATE Qt6::DBus)
 add_library(putgd_credentials STATIC src/secrets/CredentialStore.cpp)
-target_link_libraries(putgd_credentials PUBLIC putgd_core PRIVATE qt6keychain ${CMAKE_DL_LIBS})
+target_link_libraries(putgd_credentials PUBLIC putgd_core PRIVATE putgd_keyring_state qt6keychain ${CMAKE_DL_LIBS})

@@ -17,10 +17,10 @@
 
 namespace putgd {
 namespace {
-Error signInRequiredError() {
+Error signInRequiredError(QJsonObject details = {}) {
     return {QStringLiteral("credential_setup_required"),
             putgd::strings::storage::gdrive_provider::not_in_to_google_drive(),
-            {}};
+            std::move(details)};
 }
 
 Error clientRequiredError() {
@@ -683,7 +683,7 @@ QJsonObject GDriveProvider::call(const QString& method, const Destination& desti
     };
 
     const auto cached = credentials_.cached(credDest.profileId, credDest.credentialReference);
-    if (!cached) { error = signInRequiredError(); return {}; }
+    if (!cached) { error = signInRequiredError(credentials_.notLoaded(credDest.profileId, credDest.credentialReference)); return {}; }
     QString activeClientJson = cached->values.value(gdrive::oauthClientKey());
     const auto baseSession = gdrive::parseOAuthSessionJson(cached->values.value(gdrive::oauthSessionKey()));
     if (!baseSession) { error = signInRequiredError(); return {}; }

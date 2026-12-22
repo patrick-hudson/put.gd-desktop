@@ -78,7 +78,8 @@ Error CatboxProvider::readiness(const Destination& destination) const {
     if (!catbox::usesUserhash(id_, destination.settings)) return {};
     const auto cached = credentials_.cached(destination.profileId, destination.credentialReference);
     if (!cached)
-        return {"credential_setup_required", putgd::strings::storage::catbox_provider::catbox_destination_uploads_with_your(), {}};
+        return {"credential_setup_required", putgd::strings::storage::catbox_provider::catbox_destination_uploads_with_your(),
+                credentials_.notLoaded(destination.profileId, destination.credentialReference)};
     if (!catbox::validUserhash(cached->values.value(catbox::userhashKey())))
         return {"credential_setup_required", putgd::strings::storage::catbox_provider::missing_userhash(), {}};
     return {};
