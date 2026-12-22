@@ -246,7 +246,7 @@ p=Path(FOLDER);out={}
 for name in ('state','hand-done','address'):
  try:out[name]=json.loads((p/(name+'.json')).read_text())
  except (OSError,ValueError):out[name]=None
-try:out['log']=[l for l in Path(LOG).read_text().splitlines() if 'scroll: bar at' in l or 'the Shell put the bar' in l or 'scroll inject' in l]
+try:out['log']=[l for l in Path(LOG).read_text().splitlines() if 'scroll' in l or 'the Shell put the bar' in l]
 except OSError:out['log']=[]
 print(json.dumps(out))
 '''.replace("FOLDER", repr(self.folder)).replace("LOG", repr(self.log)))
@@ -340,6 +340,7 @@ t.write_text(TEXT);t.replace(p)
             self.ctx.expect(right, what if right else f"{what} ({seen})" if seen else what)
         except RecipeFailed as failure:
             failure.issue = None if self.ctx.broken else known
+            self.ctx.note("put.gd's log: " + " | ".join(line[-200:] for line in self.poll()["log"][-25:]))
             raise
 
     def until(self, good, seconds, what):

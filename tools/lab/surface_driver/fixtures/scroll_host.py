@@ -351,11 +351,14 @@ class Hand:
     def to(self, x, y, near=12):
         """Move there the way a hand does: look, correct, look again."""
         self.devices.rel(3, 2)
-        for _ in range(60):
+        cornered = False
+        for _ in range(90):
             time.sleep(.06)
             point = self.state()["point"]
             if point is None:
-                self.devices.rel(-9, -9)
+                # It is somewhere beside the page: come in from the corner no desktop has an action on.
+                self.devices.rel(*((30, -30) if cornered else (-6000, 6000)))
+                cornered = True
                 continue
             dx, dy = x - point[0], y - point[1]
             if abs(dx) <= near and abs(dy) <= near:
