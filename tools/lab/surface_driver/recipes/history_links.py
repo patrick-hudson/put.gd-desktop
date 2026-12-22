@@ -173,4 +173,5 @@ def forget_key(ctx):
         in_turn.act(ctx, lambda: ask('Forget key'), forgotten, shows=forgets)
         ctx.frame('forgotten', window='history')
         ctx.expect(albums.download(ctx, scope, address), 'the file is still on the server')
-        in_turn.end(ctx)
+    # Not inside the lane: a failure run that ends there counts as stopped too early.
+    in_turn.end(ctx)
