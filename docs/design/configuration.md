@@ -64,8 +64,10 @@ search or delete files in user homes.
   two seconds. An inactive account removes the files at its next login.
 - **AppImage:** the files stay until the next login (#2969). Someone who updates
   by hand deletes the old AppImage first and downloads the new one later. The
-  script then starts the new one, also when its file name is different. If there
-  is none, it removes the entry and itself.
+  script then starts the new one: the file at the old path, or else a put.gd
+  AppImage of the same channel in that folder, if it recognises the name
+  (`putgd-<version>-x86_64*.AppImage`, `putgd.AppImage` or `put.gd*.AppImage`).
+  If there is none, it removes the entry and itself.
 
 Older managed entries are migrated when the updated app runs in that account.
 An account that has never run the updated version can still have a legacy entry
