@@ -1152,7 +1152,7 @@ def failed_uploads_row(ctx):
     except RecipeFailed:
         ctx.note('rows: ' + json.dumps([[n.get(k) for k in ('name', 'role', 'visible', 'showing', 'rect')]
                                         for n in ctx.accessible({'application': _profile(ctx)['icon']['application']})
-                                        if 'menu' in n.get('role', '')][:40]))
+                                        if 'menu' in n.get('role', '') and (n.get('showing') or 'ailed' in n.get('name', ''))]))
         raise
     _frame(ctx, 'attention-row')
     _press(ctx, 'Failed uploads (1)', 'menu item')
@@ -1543,11 +1543,14 @@ def icon_complete(ctx):
     ctx.shell('sleep 14')
     rows = [line.split() for line in _shell(ctx, 'cat -- ' + shlex.quote(folder + '/icon.log')).splitlines()]
     looks = [(float(at), int(green)) for at, green in rows]
-    lit = [at for at, green in looks if green > 12]
-    ctx.note('%d looks at the icon, green in %d, for %.2f s' % (len(looks), len(lit), lit[-1] - lit[0] if lit else 0))
-    ctx.expect(bool(lit), 'the icon was green on the screen')
+    # While the upload waits the icon has a sliver of green; "complete" is the icon full of it.
+    full = max(green for _, green in looks)
+    lit = [at for at, green in looks if green >= .9 * full]
+    ctx.note('%d looks at the icon; green pixels first %d, most %d, last %d; full for %.2f s'
+             % (len(looks), looks[0][1], full, looks[-1][1], lit[-1] - lit[0]))
     ctx.expect(done['state'] == 'completed', 'the upload finished')
-    ctx.expect(looks[0][1] <= 12 and looks[-1][1] <= 12 and lit[-1] - lit[0] < 6, 'it was not green before, and only for a moment')
+    ctx.expect(full > 12 and looks[0][1] < full / 2, 'the icon filled with green when the upload ended')
+    ctx.expect(.5 < lit[-1] - lit[0] < 4 and looks[-1][1] <= 12, 'it was full for a moment, and then plain again')
     _frame(ctx, 'after')
 
 
@@ -1672,6 +1675,10 @@ def _drawn_notice(ctx, notice, *, by_body=False):
         ctx.break_here()
     area = ctx.profile.get('notifications', {}).get('ocr_area')
     if area and not by_body:
+        if ctx.profile.get('notification_server') == 'mako':
+            # A pointer left on the tray icon opens its tooltip, which is drawn over the banner.
+            width, height = ctx.target.capture_image(0).size
+            ctx.click_drawn(width // 2, height - 40, 0, lambda image: True, button=None)
         ctx.wait(lambda: _ocr_notice(ctx, notice, area), 'drawn shell popup (read on screen): ' + notice['summary'],
                  timeout=ctx.profile.get('notifications', {}).get('draw_seconds', 3))
         return
