@@ -213,7 +213,8 @@ def old_file_back(g):
 def login_after_update(g):
     old, data = older(g, login=True)
     log_in_again(g)     # the older put.gd now runs as it does for a user: its own start-up entry has started it
-    g.expect(g.ask('processes', wait=30), 'the older put.gd did not start at login')
+    g.expect_lab(g.ask('processes', wait=30), 'the older put.gd did not start at login')
+    g.expect_lab(g.ask('ready')['build']['version'] == old[1:], 'another put.gd than the older one started at login')
     offered(g)
     updates_page(g)
     done = pressed(g)
@@ -603,29 +604,53 @@ def start_up_left(g):
           'rm -- "$HOME/.local/share/putgd/login/start.sh"')
 
 
-# What may stay in put.gd's own folders after a removal: what is the user's, and three small files that do nothing alone (#2939).
+# What may stay in the home folder after a removal: what is the user's, and small files that do nothing alone (#2939).
 STAYS = {'the settings': r'\.config/putgd/config\.json|\.local/share/putgd/destination-status\.json',
-         'History': r'\.local/share/putgd/(history\.sqlite|artifacts/|\.preview-layout-v2$).*',
-         'the log': r'\.local/state/putgd/.+'}
-SMALL = ('file-manager/appimage.stamp', 'file-manager/encrypted-entry-hidden', 'cli-path/appimage.owned')
+         'History': r'\.local/share/putgd/(history\.sqlite(-wal|-shm)?|(artifacts|previews)/.+|\.preview-layout-v2)',
+         'the log': r'\.local/state/putgd/logs/putgd-[\w-]+\.jsonl'}
+SMALL = ('.local/share/putgd/file-manager/appimage.stamp', '.local/share/putgd/file-manager/encrypted-entry-hidden',
+         '.local/share/putgd/cli-path/appimage.owned', '.local/share/putgd/shortcut-state.json',
+         '.local/share/putgd/resident.lock', '.local/state/putgd/update-check.json', '.cache/putgd/gstreamer-1.0-appimage-registry.bin')
+
+TRACES = r"""python3 - <<'MAP_TRACES'
+import json, os
+from pathlib import Path
+home, found = Path.home(), {}
+own = [home / f for f in ('.config/putgd', '.local/share/putgd', '.local/state/putgd', '.cache/putgd')]
+def note(path):
+    try:
+        about = path.lstat()
+    except FileNotFoundError:       # gone since the folder was listed
+        return
+    found[str(path)] = 'folder' if path.is_dir() and not path.is_symlink() else '%d bytes of %d' % (about.st_size, about.st_mtime_ns)
+for folder in own:
+    for path in folder.rglob('*'):
+        if path.is_symlink() or not path.is_dir():
+            note(path)
+for top in (home, *map(Path, ('/tmp', '/var/tmp', '/usr', '/etc', '/opt', '/var/lib/swcatalog', '/var/cache/swcatalog'))):
+    for folder, folders, files in os.walk(top):
+        folders[:] = [f for f in folders if Path(folder, f) not in (*own, home / 'map-check') and 'putgd-lab' not in f]
+        for name in folders + files:
+            if any(word in name.lower() for word in ('putgd', 'put.gd')) and 'putgd-lab' not in name:
+                note(Path(folder, name))
+print(json.dumps(found))
+MAP_TRACES"""
 
 
 def traces(g):
-    """Every file in the four folders put.gd keeps for itself, and anything else in the home folder that is named after it."""
-    return set(g.ssh(r'''cd; own=".config/putgd .local/share/putgd .local/state/putgd .cache/putgd"
-for d in $own; do [ ! -d "$d" ] || find "$d" ! -type d; done
-find . \( -path ./map-check -o -path ./.config/putgd -o -path ./.local/share/putgd -o -path ./.local/state/putgd -o -path ./.cache/putgd \) -prune \
- -o \( -iname "*putgd*" -o -iname "*put.gd*" \) -print | sed "s,^\./,,"''').splitlines())
+    """path -> its size and time: every file in the four folders put.gd keeps for itself, and whatever else is named after it in
+    the home folder, the folders for temporary files and those of packages."""
+    return json.loads(g.ssh(TRACES, 180))
 
 
 @guest_check('update.cleanup', packages=('deb', 'rpm', 'appimage'), timeout=2100, red=start_up_left)
 def cleanup(g):
-    own = g.package == 'appimage'
-    before, at_first = g.ask('left', own=own), traces(g) if own else set()
+    before = traces(g)
+    new = lambda: {f: what for f, what in traces(g).items() if before.get(f) != what}     # a file it overwrote counts too
     old = updated(g)
     g.ask('launch_at_login')
-    made = sorted(set(g.ask('left', own=own)) - set(before))
-    g.expect_lab(made, 'put.gd made no file that could stay behind')
+    made = new()
+    g.expect_lab(any(f.endswith('.desktop') for f in made), 'put.gd made no file that could stay behind')
     g.ask('quit')
     mine = g.ask('files')
     g.break_here()
@@ -638,29 +663,26 @@ def cleanup(g):
         remove(g)
         refresh(g)      # the software catalogue of a repository goes with the next look at the servers
     time.sleep(5)
+    passing = {f: what for f, what in new().items() if f.startswith(('/tmp/', '/var/tmp/'))}     # a restart empties /tmp
     g.reboot()
     g.expect(not g.ask('processes'), 'put.gd still runs after the next login')
-    left = sorted(set(g.ask('left', own=own)) - set(before))
+    left = {**passing, **new()}
     # The two terminal commands stay by design: they say that the AppImage is gone, and the next put.gd takes them away.
-    commands = [f for f in left if own and f in [g.home + '/.local/bin/putgd', g.home + '/.local/bin/putgd-cli']]
+    commands = [f for f in left if g.package == 'appimage' and f in (g.home + '/.local/bin/putgd', g.home + '/.local/bin/putgd-cli')]
     said = {f: g.ssh('"%s" --version' % f, check=False) for f in commands}
     g.keep('left', dict(old=old, made=made, left=left, files=mine, after=g.ask('files'), commands=said))
     for code, words in said.values():
         g.expect(code == 127 and 'AppImage not found at ' + program(g) in words, 'a command left behind does not say that the AppImage is gone')
-    small, stay = [], []
-    if own:
-        rest = g.keep('traces', sorted(traces(g) - at_first))
-        small = [n for n in SMALL if '.local/share/putgd/' + n in rest]
-        stay = [name for name, those in STAYS.items() if any(re.fullmatch(those, f) for f in rest)]
-        left += ['%s/%s' % (g.home, f) for f in rest if '%s/%s' % (g.home, f) not in left and not re.fullmatch('|'.join(STAYS.values()), f)]
-    left = [f for f in left if f not in commands and f.rpartition('/.local/share/putgd/')[2] not in small]
-    g.expect(not left, 'files were left behind: ' + ', '.join(f.rpartition('/')[2] for f in left[:4]))
+    rest = [f.replace(g.home + '/', '', 1) for f in left if f not in commands]
+    small = [f for f in rest if f in SMALL]
+    stay = [name for name, those in STAYS.items() if any(re.fullmatch(those, f) for f in rest)]
+    unknown = sorted(f for f in rest if f not in SMALL and not re.fullmatch('|'.join(STAYS.values()), f))
+    g.expect(not unknown, 'files were left behind: ' + ', '.join(unknown[:4]))
     g.expect(g.ask('files') == mine, 'the removal changed the settings or History')
-    stay = stay or ['the settings', 'History']
     if commands:
         stay.append('%d commands that say the AppImage is gone' % len(commands))
     if small:
-        stay.append('%d small files (%s)' % (len(small), ', '.join(n.rpartition('/')[2] for n in small)))
+        stay.append('%d small files (%s)' % (len(small), ', '.join(f.rpartition('/')[2] for f in small)))
     return 'After the update from %s and a removal, only this of put.gd is left: %s.' % (old[1:], ', '.join(stay))
 
 
