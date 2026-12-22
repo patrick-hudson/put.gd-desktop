@@ -186,7 +186,7 @@ def scrollbar_jump(ctx):
         s.until(lambda v: v.get("activity") == "lost", 10, "a jump far down loses the page")
     except RecipeFailed:
         s.finish("done")
-        s.expect(False, "a jump far down loses the page", "it kept following; the saved picture: " + str(s.rows()), known=2829)
+        s.expect(False, "a jump far down loses the page", "it kept following; the saved picture: " + str(s.rows(height=s.state()["high"] + 720)), known=2829)
     s.says("Lost the page")
     s.picture("after the jump")
     s.drag_scrollbar(was)
@@ -195,7 +195,7 @@ def scrollbar_jump(ctx):
     s.hand(["scroll", "end", BURSTS])
     s.finish("done")
     s.expect_end(state="done", endReason="done", truncated=False)
-    s.expect_rows()
+    s.expect_rows(known=2872)
 
 
 @recipe("scrollbar.auto-scroll", needs=("scroll",), checks=("scroll.height-cap",), red=drop_rows, timeout=180)
