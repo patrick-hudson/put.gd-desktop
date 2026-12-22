@@ -1,4 +1,5 @@
 [
+ {"recipe": "core_demo.*", "reason": "the first examples of the driver; editor.text_entry, editor.undo, editor.redo and editor.redact check the same controls and compare the saved picture"},
  {"recipe": "events.*", "modes": ["physical"], "reason": "the check changes the system it runs on, so it only starts in a virtual machine"},
  {"recipe": "links.*", "modes": ["physical"], "reason": "the check opens a real browser, so it only starts in a virtual machine"},
  {"recipe": "editor.held_modifiers", "modes": ["physical"], "reason": "the driver holds a key down only in a virtual machine"},

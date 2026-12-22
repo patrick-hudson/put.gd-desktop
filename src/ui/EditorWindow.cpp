@@ -514,6 +514,10 @@ void EditorWindow::syncCaptureStyle(){
  syncingStyle_=true;
  styleEnabled_->setChecked(style.enabled);
  auto id=style.presetId();if(id=="custom"&&style.sameLook(savedStyle_))id="saved";
+ // Padding has its own buttons here, so another size keeps the look's name (#2887).
+ const auto matches=[&style](CaptureStyle look){look.padding=style.padding;return look.sameLook(style);};
+ for(const auto& preset:CaptureStyle::presets())if(id=="custom"&&matches(preset.style))id=preset.id;
+ if(id=="custom"&&matches(savedStyle_))id="saved";
  // A look that is neither a preset nor the saved one (an agent's own) shows no choice.
  styleLook_->setCurrentIndex(styleLook_->findData(id));
  const int padding=CaptureStyle::paddingNames().indexOf(style.padding);
