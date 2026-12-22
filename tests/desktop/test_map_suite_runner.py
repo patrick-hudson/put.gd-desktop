@@ -298,6 +298,15 @@ class Driver(unittest.TestCase):
         with self.assertRaises(RecipeBlocked):
             self.context(True, action).break_here()
 
+    def test_a_known_app_bug_fails_as_an_outcome_and_keeps_its_issue(self):
+        context = self.context(False, None)
+        context.proved, context.evidence.redactor.text = [], str
+        context.expect(True, 'the window opens', issue=2844)
+        with self.assertRaises(RecipeFailed) as caught:
+            context.expect(False, 'the window closes', issue=2844)
+        self.assertEqual((failure_cause(caught.exception), caught.exception.issue), ('outcome', 2844))
+        self.assertEqual(context.proved, ['the window opens'])
+
     def test_a_local_command_can_be_told_to_stop(self):
         """The driver blocks SIGTERM in critical steps; the app it starts must not inherit that."""
         from tools.lab.physical_host import PhysicalHost
