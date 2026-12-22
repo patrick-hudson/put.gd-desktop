@@ -19,6 +19,7 @@ from uuid import uuid4
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, recipe
 from .breaks import settings_not_saved
+from .settings_input import enter_text
 
 
 BACKENDS = ('portal', 'fallback')
@@ -177,12 +178,12 @@ def _input(ctx, backend, path, mode, inspect):
         ctx.keys('Ctrl+A')
         if mode == 'save' and settings.get('save_name_button'):
             folder, typed_path = path.rsplit('/', 1)
-            ctx.type_text(folder)
+            enter_text(ctx, folder)
             _portal_content(ctx, folder, 'folder')
             ctx.keys('Return')
             _save_name_focus(ctx, settings)
             ctx.keys('Ctrl+A')
-    ctx.type_text(typed_path)
+    enter_text(ctx, typed_path)
     if backend == 'portal':
         # A title-only AT-SPI witness is insufficient: inspect the typed path
         # before Return can navigate, accept, or trigger an overwrite prompt.

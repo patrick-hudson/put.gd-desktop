@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 from tools.lab.surface_driver.api import RecipeBlocked, recipe
 from .breaks import server_stops, settings_not_saved
+from .settings_input import enter_text
 
 REFERENCE = '04-destinations-s3'
 CORE_ISSUE = 666
@@ -198,7 +199,7 @@ def _edit(ctx, control, text):
     else:
         _click(ctx, control)
     ctx.keys('Ctrl+A')
-    ctx.type_text(text)
+    enter_text(ctx, text)
     ctx.keys('Tab')
 
 

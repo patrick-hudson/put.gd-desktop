@@ -11,7 +11,7 @@ import time
 
 from tools.lab.surface_driver.api import recipe, RecipeBlocked, RecipeFailed
 from .breaks import mend_settings, other_clipboard, settings_not_saved, window_dies
-from .settings_input import (click as live_click, observe as input_witness,
+from .settings_input import (click as live_click, enter_text, observe as input_witness,
                              prepare as prepare_input, ensure_accessible, collapse, field_click)
 
 CORE_ISSUE = 681
@@ -201,22 +201,11 @@ def clipboard_text(ctx):
 
 def replace(ctx, control, text):
     paste = control.endswith('Template')
-    if paste:
-        writer = ctx.profile.get('settings', {}).get('clipboard_write_command')
-        if not writer:
-            ctx.blocked('Template input requires the profile synthetic clipboard writer.')
-        reply = ctx.shell('printf %s ' + shlex.quote(text) + ' | ' + writer + ' >/dev/null 2>&1')
-        if reply['returncode'] != 0:
-            ctx.blocked('Profile synthetic clipboard writer unavailable; template input withheld.')
-        ctx.wait(lambda: clipboard_text(ctx) == text, 'synthetic template clipboard is ready')
+    if paste and not ctx.profile.get('settings', {}).get('clipboard_write_command'):
+        ctx.blocked('Template input requires the profile synthetic clipboard writer.')
     field_click(ctx, control)
-    # Clipboard ownership changes can clear the X11 text selection. Prepare
-    # the clipboard first, then select and paste without an intervening probe.
     ctx.keys('Ctrl+A')
-    if paste:
-        ctx.keys('Ctrl+V')
-    else:
-        ctx.type_text(text)
+    enter_text(ctx, text)
     ctx.keys('Tab')
     if control in ctx.profile.get('settings', {}).get('live_controls', {}) or paste or ctx.profile.get('session') == 'wayland':
         if ctx.profile.get('settings', {}).get('input_state_script'):

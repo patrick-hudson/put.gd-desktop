@@ -3,6 +3,7 @@ import json
 import shlex
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
+from .breaks import write_clipboard
 
 
 SEARCH = -12    # wheel notches between two looks for a control: well under one screenful of the page
@@ -348,3 +349,18 @@ def collapse(ctx, control):
     if checked():
         click(ctx, control)
         ctx.wait(lambda: not checked(), 'Settings disclosure collapses: ' + control)
+
+
+def enter_text(ctx, text):
+    """Type short text and paste long text such as a folder, as a person would.
+
+    Every typed letter waits for its own input checks, close to a second on a physical desktop.
+    """
+    writer = ctx.profile.get('settings', {}).get('clipboard_write_command')
+    if len(text) <= 20 or not writer:
+        ctx.type_text(text)
+        return
+    write_clipboard(ctx, text)
+    ctx.wait(lambda: ctx.clipboard_matches(text), 'the clipboard holds the text to paste')
+    # On X11 the clipboard's new owner can clear the selection, so select again right before the paste.
+    ctx.keys('Ctrl+A', 'Ctrl+V')
