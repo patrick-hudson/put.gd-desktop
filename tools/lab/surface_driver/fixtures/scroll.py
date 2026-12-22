@@ -146,8 +146,10 @@ class Scroll:
                 raise RecipeBlocked("this desktop is not at 100% to begin with")
             back = f"kscreen-doctor output.{output['name']}.scale.1"
             unit = "putgd-scroll-scale-" + self.scope.token[:8]
-            self.scope.python("import subprocess\nsubprocess.run(['systemd-run','--user','--quiet','--collect','--on-active=900',"
-                              f"'--unit={unit}',*{back.split()!r}],check=True)")
+            manager = 'XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" '   # the run's own folder has no way to the user's services
+            timer = self.ctx.shell(f"{manager}systemd-run --user --quiet --collect --on-active=900 --unit={unit} {back}")
+            if timer["returncode"]:
+                raise RecipeBlocked("the timer that puts the display's scale back could not be set")
 
             def restore():
                 self.ctx.shell(back, cleanup=True)
@@ -156,7 +158,7 @@ class Scroll:
                     if time.monotonic() > deadline:
                         raise RuntimeError("the display's scale did not go back to 100%")
                     time.sleep(.3)
-                self.ctx.shell(f"systemctl --user stop {unit}.timer", cleanup=True)
+                self.ctx.shell(f"{manager}systemctl --user stop {unit}.timer", cleanup=True)
             self.scope.defer("display scale", restore, priority=-950)
             self.scaled = True
         self.ctx.shell(f"kscreen-doctor output.{output['name']}.scale.{wanted}")
