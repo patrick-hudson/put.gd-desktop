@@ -593,6 +593,31 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   against the way the page was scrolling is carried on to the next placed frames that move
   the same way, up to 8 after each frame it finds, while fewer than half of the pinned
   parts it can follow are found back in place (the bar's opening eases out).
+- A frame whose top or bottom may still be drawn waits for the next one (`half_drawn`,
+  #3037). After a fast drag of the scrollbar, Firefox shows the page at its new place with
+  the upper or the lower part still in the page's background colour, and draws the rest 25
+  to 80 ms later. The part that is drawn can be too small to be found at the right place,
+  and at the right place the blank would be painted. So while a person scrolls, a frame
+  waits when at least 64 rows (`halfDrawnRows`) at its top or bottom, not counting a header
+  or footer that stays, are one colour from side to side, and the last placed frame doesn't
+  show that blank part beside the same rows. The check comes before the tracker does
+  anything else with the frame. It keeps the pixels and writes nothing. What comes next
+  decides:
+  - The next frame shows the same rows elsewhere, with at least 64 blank rows beside them,
+    or 32 if the view ends there: the page is blank there. The waiting frame is placed
+    first, because the next one may match nothing else.
+  - The next frame is the same, or has nothing drawn except a header or footer that stays:
+    the frame goes on waiting.
+  - Any other next frame: the waiting frame is dropped, and counts as one in which the page
+    may have moved. A blank part that was on the screen for a single frame, and of which
+    the next frame shows less than that, is therefore missing from the image.
+  - No other frame comes for 100 ms (`halfDrawnMs`), or the capture ends: it is placed as
+    it is. A page that Firefox leaves half drawn for longer still gets the blank rows.
+
+  Nothing waits longer than 100 ms in a row, and a blank part that waited that long doesn't
+  wait again. Frames without a time and frames while auto-scroll turns the wheel never wait.
+  Not covered: a frame in which only part of the width is still blank, and one next to a
+  side bar that is already drawn.
 - A frame it cannot place is skipped and nothing of it is written. After at least two in a
   row, and 60 ms since the last frame it placed or took as still, it is lost (the bar says
   **Scroll back a little**): the second skipped frame at 30 frames a second, the fourth at 60,
@@ -867,16 +892,41 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   frame of overlap and perfect cell and band scores. The leftmost and rightmost
   moving tiles must be at least three quarters of the voting area apart. The same
   wheel, competing match and repeat checks apply as for a weak winner above, with
-  one difference: the step may also be shorter than the wheel asked for. A busy
-  desktop draws the page late. An 80 px step at a time when the wheel had asked for
-  166 px was taken for standing still, and the image lost two rows
-  ([#3036](https://github.com/putgd/put.gd-desktop/issues/3036)). Weak matches and
-  ties still refuse a step that comes late.
+  three differences:
+
+  - The step may be shorter than the wheel asked for. A busy desktop draws the page
+    late. An 80 px step at a time when the wheel had asked for 166 px was taken for
+    standing still, and the image lost two rows
+    ([#3036](https://github.com/putgd/put.gd-desktop/issues/3036)).
+  - It may also go past the wheel's estimate, by at most 40% of the frame, which is one
+    wheel step of auto-scroll (`kWheelStepShare`), and only if the page moved in the
+    very last frame and the wheel hasn't turned back. Auto-scroll calls a step over
+    after 100 ms without a frame. On a slow desktop the page can still be moving then,
+    and an image lost two rows that way
+    ([#3071](https://github.com/putgd/put.gd-desktop/issues/3071)).
+  - A shorter accepted match rules the step out only if it differs from the reference in
+    less than 80% of its rows of tiles, 32 px each (`kLookAlikeRows`). Rows that look alike let wrong shorter
+    steps be accepted too, but those differ in nearly every row. This is a second guard,
+    and no test or recording needs it: where the shorter step is the right one, a longer
+    one that matches everything repeats the page, and the check for repeats refuses it.
+    Any other step that agrees in at least 90% of the overlap still rules it out.
+
+  Weak matches and ties still refuse a step that comes late or goes past the estimate.
   Cell means and sampled colours must also match in the side margins.
   A fixed detail there can rule out the jump, but the margins cannot break
   a tie. A narrow pane between blank or repeating margins fails the width
   check. A wide pane with plain margins can look identical to a full page
   scrolling between the same margins.
+- Among such rows the search may not list the exact step at all, only one a row beside
+  it, or it picks a wrong step that agrees on the few tiles that moved with it. A page
+  that had moved 240 px, exactly what the wheel asked for, was taken for standing still
+  ([#3063](https://github.com/putgd/put.gd-desktop/issues/3063)). So where at least
+  half of the frame looks still, but less than 99%, and no step was picked or the picked
+  one agrees in less than 90% of the overlap, the frame's first 16 rows are looked up in
+  the reference. The step they give must fit the wheel's estimate and pass the same proof
+  as a match that looks like a scrolling pane: every cell and colour, side margins
+  included, at least three quarters of the width, no other step that agrees in 90% of the
+  overlap, and no repeats.
 - A repeating inner pane can also win outright, or match perfectly inside
   the voting area while a mark in the margin stays put. On Mint a 400 px
   move added 426 rows and drew the mark twice

@@ -82,10 +82,13 @@ private slots:
  void railActionsFlushSettingsAndHideScreenWindowsBeforeDispatch(){
   QFETCH(QString,action);QTemporaryDir dir;SettingsService settings(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(settings.save(Settings::developmentTemplate(),{}));CredentialStore secrets;UiSessionFixture fixture(settings,secrets);fixture.client.replyDelayMs["settings.save"]=300;
   ControlDevice device;UiControl control(device);UiApplicationController controller(fixture.session,control,{});device.send("activate",{{"view","settings"}});device.send("activate",{{"view","about"}});MainWindow* window=mainWindow();AboutWindow* about=nullptr;for(auto* widget:QApplication::topLevelWidgets())if(auto* candidate=dynamic_cast<AboutWindow*>(widget))about=candidate;QVERIFY(window&&about);
-  const auto output=dir.filePath("saved-before-rail");window->findChild<QLineEdit*>("archiveRoot")->setText(output);int invoked=0;bool mainVisible=false,aboutVisible=false;QString savedAtInvocation;
+  const auto output=dir.filePath("saved-before-rail");window->findChild<QLineEdit*>("archiveRoot")->setText(output);int invoked=0;bool mainVisible=false,aboutVisible=false;double mainOpacity=1,aboutOpacity=1;QString savedAtInvocation;
   // The synthetic rejection keeps the fixture from capturing anything.
-  fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;++invoked;mainVisible=window->isVisible();aboutVisible=about->isVisible();savedAtInvocation=settings.document()["archive"].toObject()["root"].toString();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
+  fixture.client.beforeDispatch=[&](const QString& method,const QJsonObject&){if(method!="action.invoke")return;++invoked;mainVisible=window->isVisible();aboutVisible=about->isVisible();mainOpacity=window->windowOpacity();aboutOpacity=about->windowOpacity();savedAtInvocation=settings.document()["archive"].toObject()["root"].toString();fixture.client.failOnce[method]={"fixture_capture_rejected","Synthetic rejection",{}};};
   auto* button=railButton(window,action);QVERIFY(button);button->click();PUTGD_TRY_COMPARE(invoked,1);QCOMPARE(savedAtInvocation,output);QCOMPARE(mainVisible,action=="clipboard");QCOMPARE(aboutVisible,action=="clipboard");
+  // Transparent before they hide: a desktop that fades a closed window has nothing to show (#3076).
+  QCOMPARE(mainOpacity,action=="clipboard"?1.0:0.0);QCOMPARE(aboutOpacity,action=="clipboard"?1.0:0.0);
+  PUTGD_TRY_VERIFY(window->isVisible()&&about->isVisible());QCOMPARE(window->windowOpacity(),1.0);QCOMPARE(about->windowOpacity(),1.0);
  }
  void silverMainCaptureFollowsTheSavedChoice(){
   QTemporaryDir dir;
