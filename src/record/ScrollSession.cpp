@@ -425,7 +425,11 @@ void ScrollSession::feed(const RunFrame& frame) {
     // On the way up the clean screen lives in lastPixels_ until the
     // tracker starts, so there may be no placed rows yet.
     if (blindUntil_ >= 0 && frame.timestampMs <= blindUntil_ &&
-        (tracker_->totals().placed > 0 || (phase_ == Phase::ToTop && !lastPixels_.empty()))) return;
+        (tracker_->totals().placed > 0 || (phase_ == Phase::ToTop && !lastPixels_.empty()))) {
+        leftOutAt_ = frame.timestampMs;
+        return;
+    }
+    leftOutAt_ = -1;
     width_ = view.width;
     height_ = view.height;
     if (phase_ == Phase::ToTop) {
@@ -879,6 +883,7 @@ bool ScrollSession::visit(int notches) {
     if (opts_.pointer && opts_.checkPointer) {
         if (!pointerStillHere(WheelStage::BeforeSend) || stopping()) return finishVisit(false);
     } else if (!auto_ || stopping()) { leave(); return finishVisit(false); }
+    leftOutAt_ = -1;
     if (!injected(injector_.scroll(notches))) return finishVisit(false);
     // A late frame can arrive during the next pointer approach, before
     // that visit sends anything. Remember only the last successful send,
@@ -978,7 +983,21 @@ void ScrollSession::autoTick() {
     if (phase_ == Phase::Recover && (now - stepSentAt_ < std::max<int64_t>(responseWaitMs(), opts_.recoverWaitMs) || framesSinceStep_ < 3)) {
         if (now - stepSentAt_ < 4 * int64_t(opts_.recoverWaitMs)) return;
     }
-    if (now - stepSentAt_ >= int64_t(responseWaitMs()) * patience_) stillStep(now);
+    if (now - stepSentAt_ < int64_t(responseWaitMs()) * patience_) return;
+    // A page that redraws once per step has shown the step only in a frame
+    // left out as the visit's (#2820). The pointer is off the page now: one
+    // look at the screen before the step counts as still.
+    if (leftOutAt_ >= 0 && now <= blindUntil_) return;
+    if (const int64_t leftOutAt = std::exchange(leftOutAt_, -1); leftOutAt >= 0) {
+        if (auto fresh = source_.freshFrame(2000)) feed(*fresh);
+        if (!auto_ || sizeChanged_ || capped_) return;
+        if (stepFirstMoveAt_ >= 0) {
+            // It moved in the frame left out, not now: the wait is no answer time.
+            stepFirstMoveAt_ = lastMoveAt_ = std::max(leftOutAt, stepSentAt_);
+            return;
+        }
+    }
+    stillStep(clock_.nowMs());
 }
 
 void ScrollSession::startRecover() {
