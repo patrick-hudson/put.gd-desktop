@@ -76,7 +76,7 @@ def repeat_region(ctx):
         _open(ctx, 'other-captures')
         tray._menu_frame(ctx, 'before')
         tray._press(ctx, 'Repeat last region', 'menu item')
-        again = _saved(ctx, tray._new_operation(ctx, previous, 'repeat'))
+        again = _saved(ctx, tray._new_operation(ctx, previous, 'region'))   # put.gd records a repeat as a region capture
         ctx.expect(again.size == original.size, 'the repeated capture has the first one\'s size')
         ctx.expect(seen.alike(again, original) >= seen.SHARE, 'the repeated capture shows the same part of the screen')
         seen.shows(ctx, again, seen.screen(ctx), (x, y), 'the repeated capture is on the screen where it was selected')

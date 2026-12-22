@@ -1966,8 +1966,11 @@ def recorder_ignores_shortcut(ctx):
     recorder.start('region')
     previous = {o['id'] for o in _recent(ctx)}
     ctx.keys(CHORDS['clipboard'])
+    # The recorder took the keys: the row says who has them, and goes on recording.
+    ctx.wait(lambda: ctx.accessible({'owned': True, 'name': 'Upload clipboard already uses*', 'visible': True, 'showing': True}),
+             'the row being recorded says the hotkey is taken')
     ctx.break_here()
-    ctx.wait(lambda: not recorder.recording(), 'recorder consumed the chord')
+    ctx.shell('sleep 1')
     ctx.expect({o['id'] for o in _recent(ctx)} == previous, 'recorded chord admitted no operation')
     after = recorder.no_operation_baseline()
     ctx.expect(after == before, 'native shortcut recorder leaves operations and history unchanged')
