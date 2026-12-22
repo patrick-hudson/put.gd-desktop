@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <utility>
 
 namespace putgd {
 namespace {
@@ -160,6 +161,7 @@ struct PressCatcher::Impl {
  }
  static void closed(void* data,zwlr_layer_surface_v1*){static_cast<Layer*>(data)->owner->finishLater();}
  void place(wl_fixed_t x,wl_fixed_t y){if(over)at=over->logical.topLeft()+QPointF(wl_fixed_to_double(x),wl_fixed_to_double(y));}
+ void locate(){if(!std::exchange(placed,true))emit q.pointer(PressCatcher::Enter,at);}
  static void entered(void* data,wl_pointer*,uint32_t serial,wl_surface* surface,wl_fixed_t x,wl_fixed_t y){
   auto& self=*static_cast<Impl*>(data);if(!surface)return;
   for(auto* layer:std::as_const(self.layers))if(layer->surface==surface)self.over=layer;
@@ -177,7 +179,7 @@ struct PressCatcher::Impl {
   // reported. Motion positions are right on any surface.
   if(!self.over)return;
   const QPointF local(wl_fixed_to_double(x),wl_fixed_to_double(y));
-  if(local.x()>=0&&local.y()>=0&&local.x()<self.over->logical.width()&&local.y()<self.over->logical.height()){self.place(x,y);self.placed=true;}
+  if(local.x()>=0&&local.y()>=0&&local.x()<self.over->logical.width()&&local.y()<self.over->logical.height()){self.place(x,y);self.locate();}
  }
  static void left(void* data,wl_pointer*,uint32_t,wl_surface*){
   auto& self=*static_cast<Impl*>(data);if(self.down)return;
@@ -188,7 +190,7 @@ struct PressCatcher::Impl {
   // selector, mapped above) has the pointer. Each leave starts the wait anew.
   self.handOver.start();
  }
- static void moved(void* data,wl_pointer*,uint32_t,wl_fixed_t x,wl_fixed_t y){auto& self=*static_cast<Impl*>(data);self.place(x,y);if(self.over)self.placed=true;if(self.down)emit self.q.pointer(PressCatcher::Move,self.at);}
+ static void moved(void* data,wl_pointer*,uint32_t,wl_fixed_t x,wl_fixed_t y){auto& self=*static_cast<Impl*>(data);self.place(x,y);if(self.over)self.locate();if(self.down)emit self.q.pointer(PressCatcher::Move,self.at);}
  static void clicked(void* data,wl_pointer*,uint32_t,uint32_t,uint32_t button,uint32_t state){
   auto& self=*static_cast<Impl*>(data);if(!self.over)return;
   // A press at no known position starts no drag: it would anchor the selection
@@ -273,6 +275,7 @@ struct PressCatcher::Impl {
 };
 PressCatcher::PressCatcher(QObject* parent):QObject(parent),d_(std::make_unique<Impl>(*this)){}
 PressCatcher::~PressCatcher()=default;
+QString PressCatcher::relayName(int kind){return kind==Enter?QStringLiteral("enter"):kind==Press?QStringLiteral("press"):kind==Move?QStringLiteral("move"):QStringLiteral("release");}
 bool PressCatcher::start(const QList<Area>& areas){return d_->start(areas,{});}
 bool PressCatcher::start(const QList<Area>& areas,const Options& options){return d_->start(areas,options);}
 // From a listener (a cancel the catcher reported), the surfaces go after dispatch.

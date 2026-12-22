@@ -938,6 +938,10 @@ context = "Command feedback for users and agents in image editor view controls."
 text = "No matches found. Check the image manually."
 context = "Status or error for users in image editing commands."
 
+[editor.editor_window.no_matches_in_checked_part]
+text = "No matches found in the part that was checked."
+context = "Quick redact result line when it stopped before the end of the picture."
+
 [editor.editor_window.no_save_failure_details_are]
 text = "No save failure details are showing"
 context = "Command feedback for users and agents in image editor view controls."
@@ -1117,6 +1121,10 @@ context = "Command feedback for users and agents in image editing commands."
 [editor.editor_window.quick_redact_is_already_waiting]
 text = "Quick redact is already waiting for recognition"
 context = "Text shown to users in image editing commands."
+
+[editor.editor_window.quick_redact_stopped_early]
+text = "This picture is large, so Quick redact stopped before checking every line. Check the whole picture by hand."
+context = "Quick redact result line, under what it found or that it found nothing."
 
 [editor.editor_window.reads_the_original_image_marks]
 text = "Reads the original image. Marks you added are not included, and Blur does not hide text from it."

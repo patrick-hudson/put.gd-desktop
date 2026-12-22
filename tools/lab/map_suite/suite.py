@@ -481,6 +481,12 @@ def sweep(session_root, before):
         if (root.parent not in (BASE / 's', SHORT) or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
                 or any(m == str(root) or m.startswith(str(root) + '/') for m in mounts)):
             raise CouldntRun('the private session folder can not be removed safely')
+        # A check that makes the settings unwritable, or a driver stopped in the middle of one, leaves a read-only folder.
+        for folder, names, _ in os.walk(root):
+            for name in names:
+                inside = Path(folder, name)
+                if not inside.is_symlink():
+                    inside.chmod(0o700)
         shutil.rmtree(root)
     copied = beside(root, 'entries')
     if copied.exists():
