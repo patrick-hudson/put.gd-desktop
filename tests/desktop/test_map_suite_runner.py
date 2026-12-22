@@ -357,6 +357,26 @@ class Driver(unittest.TestCase):
         self.assertEqual(result_sentence('the picture is empty', RecipeFailed('the picture is empty')), 'the picture is empty')
         self.assertIsNone(result_sentence(None, None))
 
+    def test_a_control_below_the_visible_part_of_its_panel_is_wheeled_into_view(self):
+        def find(*rects):
+            answers, wheel = iter(rects), []
+            def live(*_):
+                rect = next(answers)
+                if not (100 <= rect[1] and rect[1] + rect[3] <= 500 and rect[0] >= 0):
+                    raise RecipeBlocked("control: RuntimeError: owned live control is clipped by ancestor 'split pane' "
+                                        'at [0, 100, 900, 400], itself at %s' % rect)
+                return rect
+            context = self.context(False, None)
+            context._live_control = live
+            context._map_geometry = lambda geometry: dict(geometry, head=0, scale=2)
+            context.scroll = lambda x, y, clicks, head: wheel.append((x, y, clicks))
+            with mock.patch('tools.lab.surface_driver.context.time.sleep'):
+                return context._scrolled_control('applyCrop', 'editor', {}, []), wheel
+        self.assertEqual(find([600, 550, 200, 30], [600, 450, 200, 30]), ([600, 450, 200, 30], [(1624, 600, -1)]))
+        self.assertEqual(find([600, 50, 200, 30], [600, 120, 200, 30])[1], [(1624, 600, 1)])
+        with self.assertRaises(RecipeBlocked):   # cut off sideways: no wheel helps
+            find([-20, 200, 200, 30])
+
     def test_a_local_command_can_be_told_to_stop(self):
         """The driver blocks SIGTERM in critical steps; the app it starts must not inherit that."""
         from tools.lab.physical_host import PhysicalHost

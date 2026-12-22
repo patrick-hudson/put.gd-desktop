@@ -2037,7 +2037,8 @@ def control_geometry(query):
             continue
         left, top, w, h = rect
         if not (left <= x and top <= y and x + width <= left + w and y + height <= top + h):
-            raise RuntimeError('owned live control is clipped by ancestor ' + repr(ancestor.get('role')) + ' at ' + str(rect))
+            raise RuntimeError('owned live control is clipped by ancestor ' + repr(ancestor.get('role')) + ' at ' + str(rect) +
+                               ', itself at ' + str([x, y, width, height]))
     return row
 
 
