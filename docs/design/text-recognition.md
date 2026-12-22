@@ -1271,7 +1271,8 @@ other tool active it does not. The user's side is in the
     horizontally, as a run that goes on to the "@" and whose first word starts with a letter or
     digit (a middle piece may be punctuation alone, such as `+`), so the whole address is one
     match. Boxes that only touch, or have any gap between them, are not joined, so "us." after
-    a sentence stays out, and so does a split the recognizer left a gap in. A word that a key, card,
+    a sentence stays out, and so does a split the recognizer left a gap in, except at an underscore
+    (#2988, below). A word that a key, card,
     IP or phone match also wants stays with that match. Names and list entries are matched after
     addresses and don't take a word the address has joined (#1840).
   - Recognition returns a long token as several words on one line, with gaps no wider than a word
@@ -1332,8 +1333,9 @@ other tool active it does not. The user's side is in the
       secret, password, passwd, passphrase or credential together are that word, and so are the parts
       between two separators that spell a short one (`api_kEy`). In those long words `0`, `1` and `5`
       stand for `o`, `l` and `s` (`API_T0KEN`), and `i`, `l` and `1` for each other. The same goes for the
-      short ones, for the words before KEY (`AP1_KEY`, `APl_KEY`, `PR1VATE_KEY`, #2991) and for the
-      settings above (`AP1_KEY_EXP1RY`), only when a whole part between separators is one of them; `1D`
+      short ones, for the words before KEY (`AP1_KEY`, `APl_KEY`, `PR1VATE_KEY`, #2991), for PUBLIC and
+      PUBLISHABLE, whose keys are no secret (`PUBL1C_KEY`), and for the settings above
+      (`AP1_KEY_EXP1RY`), only when a whole part between separators is one of them; `1D`
       does not become ID. A name read in two at its underscore (`api_ key=`) is one name when the two
       stand on one row, at most 0.2 of the line's height apart, and no quote or diff sign starts the
       second half. In one
@@ -1438,7 +1440,8 @@ other tool active it does not. The user's side is in the
         other words than codes, or more than three rows in a row have nothing there. A
         grouped code with one character misread as `/`, `|` or `!` is still a code. The column starts at
         the words right before the heading, up to three ("Your backup codes"), but not at a path's
-        ("Settings / Recovery codes"). A long recovery key of five to ten groups counts as a code. Up to
+        ("Settings / Recovery codes"). On the rows below the heading, a long recovery key counts as a
+        code: five to ten groups of four to eight letters or digits, with a digit in it or all in capitals. Up to
         six rows of sentences may stand between the heading and the codes ("Each code works once. Keep
         them in a safe place."), #2987. A sentence's row has two words or more and ends in a mark, has
         three or more of which two or more go on in lowercase or with a number, or goes on from the row
@@ -1490,7 +1493,7 @@ other tool active it does not. The user's side is in the
   - Limits (#1941): short-lived sign-in codes from an authenticator app or a text message (any six
     digits look alike; a list under a one-time or single-use codes heading is read as recovery codes),
     licence keys, a card's CVC and share-link paths are not looked for. Three plain numbers or more of one
-    length, six digits or longer, right after a sentence under a recovery codes heading are read as codes.
+    length, six to ten digits, right after a sentence under a recovery codes heading are read as codes.
     A value with no digit far from its
     label, a password whose label recognition reads too far from it, and a seed phrase with no label above
     it can stay visible. A secret shaped like a public key, a password hash, a digest or a version can
@@ -2021,9 +2024,9 @@ other tool active it does not. The user's side is in the
     (`cri@Duzz` `Live`, `WViIg@tio` `lieve`) makes no address (#1975). A two-letter word common
     in a sentence (`to`, `is`, `in`, `on` and the like in a few languages, but not `de`) or a name that is also a
     word gets no dot when another word follows on its line (`mei@thinkpad` `to` `restart`, #3002),
-    unless it stands closer to the `@` word than to that next word by more than 0.3 of the `@`
-    word's height. An address on a rarer top-level name whose dot was lost (`ops@example` `systems`) is a
-    limit.
+    unless it stands closer to the `@` word than to that next word by more than 0.3 of the height of
+    the `@` word or its own, whichever is taller. An address on a rarer top-level name whose dot was lost
+    (`ops@example` `systems`) is a limit.
   - In a CSV row one word can hold the end of one field and the start of the next
     (`alice@example.com,+1` then `202 555 0143`). A later match keeps its other words instead of
     being dropped when at least one of them is unclaimed and every word it shares with earlier
@@ -2045,8 +2048,10 @@ other tool active it does not. The user's side is in the
     repairs.
   - Small type can also be read with the part after the `@` in pieces (`nadia@examp` `le.org`, #2921).
     While that part has no known ending, the next words of the line go on with it, up to eight, each at
-    most 0.28 line heights away (a hyphen of its own at most 0.15). They join only when the pieces end
-    in a known ending (`.com`, `.org`, `.de` and about 70 more), so a host or a mention before ordinary
+    most 0.28 line heights away (a hyphen of its own at most 0.15). After a known ending only the rest of
+    a longer one still joins: a country (`.co` `.uk`, `.co.` `uk`) or the letters that complete another
+    known ending (`.co` `m`, `.in` `fo`). The pieces join only when they end
+    in a known ending (`.com`, `.org`, `.de` and 76 more), so a host or a mention before ordinary
     words stays as read (`ask mei@laptop about it`). In small type a real space can be as narrow as a
     gap inside a word, so these keep the two apart: a word or a version between the host and a whole
     domain of three letters or more (`deploy@planet for studio.dev`), a common short word before any
@@ -2456,8 +2461,9 @@ other tool active it does not. The user's side is in the
     already submitted." and returns `editor_finalizing`.
   - Known limit: recognition damage that matching cannot repair. A 16-digit card number of repeated
     digits, such as `9999990000000006` at 13 px in a monospaced dark font, is counted wrong by
-    Tesseract at every scale tried, and a card number read with one digit too many fails the Luhn
-    check. Dropping a digit to repair it would make any number pass.
+    Tesseract at every scale tried. A card number read with one digit too many fails the Luhn check. Only
+    a number printed in groups whose extra digit repeats the one beside it is repaired (#3028, above):
+    dropping any digit would make almost any number pass.
   - Measured through the real editor and helper on k72 (Tesseract 5.5.0, offscreen, not a desktop):
     all 17 items on each of the 24 synthetic pages and 30 of 30 on the hashes page were covered, the
     two clean pages got no mark, and a held-out set (12, 13, 16 and 24 px, 16 pages) covered 303 of 304
@@ -3219,7 +3225,8 @@ and 54 and 56 wrong, and the third 1,268 right.
   nickname or a misread beyond the folds is missed. A hit covers the whole word box, so more than the name is covered. A pattern that
   backtracks too long is skipped and named. A number made of repeated digits is miscounted by recognition (a
   16-digit card number of repeated digits at 13 px was counted wrong at every scale tried), and a card
-  number read with one digit too many fails the Luhn check, so those can be missed. Held-out pages
+  number read with one digit too many is found only when it is printed in groups and the extra digit
+  repeats the one beside it (#3028), so those can be missed. Held-out pages
   covered 303 of 304 items.
 - On d69's real-recognition corpus (660 pages with a token ending a line above two card lines,
   in 12 fonts, 11 sizes and 5 backgrounds), 139 more second card lines were left uncovered after
