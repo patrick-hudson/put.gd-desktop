@@ -1511,30 +1511,31 @@ def uploading(ctx):
 WATCH_ICON = '''import subprocess,sys,time
 from io import BytesIO
 from PIL import Image
-box,folder,seconds=sys.argv[1],sys.argv[2],float(sys.argv[3])
-end=time.time()+seconds
+box,folder,item=sys.argv[1],sys.argv[2],sys.argv[3:5]
+end=time.time()+14
 with open(folder+'/icon.log','w') as log:
     while time.time()<end:
         image=Image.open(BytesIO(subprocess.run(['grim','-g',box,'-t','ppm','-'],stdout=subprocess.PIPE,check=True).stdout)).convert('RGB')
         green=sum(g>110 and g>r+35 and g>b+20 for r,g,b in image.getdata())
-        if green>12: image.save(folder+'/green.png')
-        log.write('%.3f %d\\n'%(time.time(),green));log.flush()
+        says=subprocess.run(['busctl','--user','get-property',*item,'org.kde.StatusNotifierItem','ToolTip'],stdout=subprocess.PIPE,universal_newlines=True).stdout
+        log.write('%.3f %d %d\\n'%(time.time(),green,'"Upload complete"' in says));log.flush()
 '''
 
 
 @recipe('tray.icon-complete', desktop_drawn=True, timeout=240, red=_uploads_over)
 def icon_complete(ctx):
-    """The icon fills with green, stays green for a moment when the upload ends, and is then plain again."""
-    if ctx.profile.get('session') != 'wayland' or ctx.shell('command -v grim')['returncode']:
-        ctx.blocked('Needs grim to look at the icon many times a second')
+    """While put.gd says "Upload complete" its icon is green; a moment later it is plain again."""
+    if ctx.profile.get('session') != 'wayland' or ctx.shell('command -v grim && command -v busctl')['returncode']:
+        ctx.blocked('Needs grim and busctl to look at the icon many times a second')
     upload = ctx.fixture('tray-offline')
     ctx.view('ui.show', {'view': 'settings'})
     rect = _icon(ctx)['rect']
     x, y, w, h = (rect[k] for k in ('x', 'y', 'width', 'height')) if isinstance(rect, dict) else rect
+    item, = ctx.tray()
     folder = ctx.target.root + '/files/icon'
     _shell(ctx, 'mkdir -p -m 700 -- ' + shlex.quote(folder))
-    _shell(ctx, 'nohup python3 -c %s %s %s 14 >/dev/null 2>&1 &' % (
-        shlex.quote(WATCH_ICON), shlex.quote('%d,%d %dx%d' % (x, y, w, h)), shlex.quote(folder)))
+    _shell(ctx, 'nohup python3 -c %s %s %s %s %s >/dev/null 2>&1 &' % tuple(map(shlex.quote, (
+        WATCH_ICON, '%d,%d %dx%d' % (x, y, w, h), folder, item['owner'], item['path']))))
     ctx.shell('sleep 1.5')
     ctx._tray_uploads = [upload.operation_id]
     ctx.break_here()
@@ -1542,15 +1543,14 @@ def icon_complete(ctx):
     done = _settled(ctx, {'id': upload.operation_id})
     ctx.shell('sleep 14')
     rows = [line.split() for line in _shell(ctx, 'cat -- ' + shlex.quote(folder + '/icon.log')).splitlines()]
-    looks = [(float(at), int(green)) for at, green in rows]
-    # While the upload waits the icon has a sliver of green; "complete" is the icon full of it.
-    full = max(green for _, green in looks)
-    lit = [at for at, green in looks if green >= .9 * full]
-    ctx.note('%d looks at the icon; green pixels first %d, most %d, last %d; full for %.2f s'
-             % (len(looks), looks[0][1], full, looks[-1][1], lit[-1] - lit[0]))
+    looks = [(float(at), int(green) > 12, said == '1') for at, green, said in rows]
+    over = [(at, green) for at, green, said in looks if said]
+    ctx.note('%d looks at the icon; "Upload complete" in %d, green in %d of them, for %.2f s; at the end %s'
+             % (len(looks), len(over), sum(green for _, green in over), over[-1][0] - over[0][0] if over else 0, looks[-1][1:]))
+    ctx.expect(len(over) > 5 and sum(green for _, green in over) >= .8 * len(over),
+               'the icon was green while put.gd said that the upload is complete')
+    ctx.expect(over[-1][0] - over[0][0] < 4 and looks[-1][1:] == (False, False), 'a moment later it was plain again')
     ctx.expect(done['state'] == 'completed', 'the upload finished')
-    ctx.expect(full > 12 and looks[0][1] < full / 2, 'the icon filled with green when the upload ended')
-    ctx.expect(.5 < lit[-1] - lit[0] < 4 and looks[-1][1] <= 12, 'it was full for a moment, and then plain again')
     _frame(ctx, 'after')
 
 
