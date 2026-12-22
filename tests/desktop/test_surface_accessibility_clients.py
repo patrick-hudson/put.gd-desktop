@@ -7,8 +7,7 @@ import unittest
 
 LAB = Path(__file__).resolve().parents[2] / 'tools/lab'
 # probe.py takes numbers and names from the bindings and reads over plain D-Bus; test_surface_shell_health.py watches its calls.
-# in_guest.py still walks the desktop, inside disposable guests only.
-ALLOWED = {'surface_driver/probe.py', 'map_suite/in_guest.py'}
+ALLOWED = {'surface_driver/probe.py'}
 CLIENT = re.compile(r'\bimport\s+pyatspi\b|\bfrom\s+pyatspi\b|\bimport\s+.*\bAtspi\b|require_version\(\s*[\'"]Atspi')
 
 
