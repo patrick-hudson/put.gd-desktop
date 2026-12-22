@@ -86,12 +86,14 @@ def saved_copy(scope):
     ctx.profile.setdefault('windows',{}).setdefault('historySaveDialog',{'title':'^'+re.escape(chooser['title'])+'$'})
     ctx.wait(lambda:_mapped(ctx,'historySaveDialog'),'fixture chooser window maps',timeout=15)
     from ..api import DriverFailed
-    try:
-        ctx.focus('historySaveDialog',raise_window=False)
-    except DriverFailed:
-        # Opened by request, not by a click, so KWin may leave it behind History.
-        ctx.focus('historySaveDialog',raise_window=True)
-    ctx.keys('Ctrl+L');ctx.type_text(path);ctx.keys('Return')
+    def in_front():
+        try: return ctx.focus('historySaveDialog',raise_window=False)
+        except DriverFailed: return None
+    # KWin puts it in front of History a moment after it appears.
+    ctx.wait(in_front,'fixture chooser comes to the front',timeout=10)
+    from ..recipes.settings_input import enter_text
+    # In one go where the desktop allows it: typed letter by letter, Qt lists each folder over the field.
+    ctx.keys('Ctrl+L');enter_text(ctx,path);ctx.keys('Return')
     state=ctx.wait(lambda:(s if (s:=ctx.call('ui.history',{'action':'inspect'})).get('copyJob',{}).get('status')=='saved' else None),
                    'production Save a copy completes',timeout=30)
     if state.get('savedPath')!=path:

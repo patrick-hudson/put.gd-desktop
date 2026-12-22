@@ -329,7 +329,8 @@ def categories(ctx):
     counts = ctx.fixture('history_rows')['category_counts']
     for index, (category, upload) in enumerate(choices):
         _open_categories(ctx)
-        ctx.keys('Home', *(['Down'] * index), 'Return')
+        # Home does nothing in a Qt menu; the first Down goes to the first entry.
+        ctx.keys(*(['Down'] * (index + 1)), 'Return')
         if category:
             ctx.break_here()
         ctx.wait(lambda: not _state(ctx)['busy'] and _state(ctx)['query']['category'] == category
@@ -337,7 +338,7 @@ def categories(ctx):
         ctx.expect(_state(ctx)['total'] == counts['failed' if upload else category], 'category total agrees with fixture')
         _frame(ctx, 'category-' + str(index))
     _open_categories(ctx)
-    ctx.keys('Home', 'Return')
+    ctx.keys('Down', 'Return')
     ctx.wait(lambda: _state(ctx)['query']['category'] == '' and _state(ctx)['query']['uploadStatus'] == '', 'All items resets Failed')
     _frame(ctx, 'after')
 
