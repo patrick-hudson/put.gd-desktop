@@ -333,6 +333,7 @@ private:
     SessionCanvas& canvas_;
     SessionOptions opts_;
     std::unique_ptr<scroll::ScrollTracker> tracker_;
+    std::optional<scroll::FrameView> screen_;  // the frame given last, taken fresh; no other is asked for after it
     SessionStats stats_;
     const std::atomic<bool>* stop_ = nullptr;
     const std::atomic<bool>* discard_ = nullptr;
@@ -348,6 +349,9 @@ private:
     std::optional<RunPoint> away_;
     // Blind: frames until this time are a visit's (blindVisits).
     int64_t blindUntil_ = -1;
+    // When the last frame since the wheel was turned came, if it was left out
+    // as a visit's; -1: the page has been seen since, or no frame came.
+    int64_t leftOutAt_ = -1;
     HandBack pausedBy_ = HandBack::None;
     int64_t handBackAt_ = 0;
     Phase phase_ = Phase::Off;

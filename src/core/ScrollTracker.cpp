@@ -5166,6 +5166,7 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
   //    spot learned to be pinned or standing still. A plain cell is left to
   //    the vote.
   const bool youngMask = learnedSteps_ <= 2 * opts_.pinAfterSteps;
+  gave_.assign(size_t(H) * size_t(words), 0);
   // A frame in which the whole view moved (an information bar opened above
   // the page) shows nothing the last one did not: the page did not scroll,
   // and what stays on the screen moved with it. Nothing is written from it.
@@ -5317,7 +5318,10 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
       }
       // `proved` from here: the cells that showed the page here (moved with
       // it, or textured and agreeing outside what is learned to stay put).
-      if (any) writeCells(p, f.row(y), cur.bandRow(y), cur.bandTexRow(y), mask.data(), 2, blk);
+      if (any) {
+        writeCells(p, f.row(y), cur.bandRow(y), cur.bandTexRow(y), mask.data(), 2, blk);
+        std::copy(mask.begin(), mask.end(), &gave_[size_t(y) * size_t(words)]);
+      }
       for (int w = 0; w < words; ++w)
         for (uint64_t bits = proved[size_t(w)]; bits; bits &= bits - 1) {
           const int c = w * 64 + std::countr_zero(bits);
@@ -8849,7 +8853,117 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
 // ------------------------------------------------------------------ finish
 
 
-TrackTotals ScrollTracker::finish() {
+// The rows the last movement brought are in one placed frame only, and GTK
+// draws a glow over a page's last lines there that is gone once the page
+// stands (#3047). `f`, the screen at the end, takes their place if nothing new
+// is over them: the eight rows next to them are as in the image, and every edge
+// `f` shows in them was there before. A glow only makes edges fainter, so they
+// have to be stronger in `f` on the whole, or it is `f` that has the glow. It
+// hides the page in the screen's last eight rows, so those are not asked. What
+// is new in a side margin is a scroll bar: its own columns are left alone. Rows
+// a later glow came over are as `f` has them, but look animated to flushPending().
+// All of this holds for the frame placed last only, and the tracker may have left
+// `f` out for one that waited (SkipReason::HalfDrawn).
+void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area) {
+  if (!newest_ || capped_ || f.width != width_ || f.height != height_) return;
+  Signature seen;
+  computeSignature(f, opts_.cellPx, bandLo_, opts_.cellTexture, opts_.bandTexture, seen);
+  for (int y = 0; y < height_; ++y)
+    if (!rowStays(seen, *newest_, y)) return;
+  const size_t W = size_t(store_->words), C = size_t(cells_), cell = size_t(opts_.cellPx) * 4, stride = size_t(width_) * 4;
+  const int BR = opts_.blockRows, line = opts_.cellTexture / 64;  // an edge the page draws, in one channel
+  const auto has = [](const uint64_t* row, size_t c) { return (row[c >> 6] >> (c & 63) & 1ull) != 0; };
+  const auto blockRow = [&](int y) { return size_t(std::min(y / BR, blockRowCount_ - 1)) * W; };
+  const auto margin = [&](size_t c) { return int(c) < cellLo_ || int(c) >= cellHi_; };
+  Pending* pend = !pending_.empty() && pending_.back().pos == lastPos_ ? &pending_.back() : nullptr;
+  std::vector<int> slot(size_t(height_), -1);  // the rows of that frame that still wait
+  for (size_t i = 0; pend && i < pend->rows.size(); ++i) slot[size_t(pend->rows[i])] = int(i);
+  std::vector<uint64_t> cells(size_t(height_) * W);  // what the last placed frame gave
+  std::vector<uint8_t> asked(size_t(height_), 0);    // those rows and the ones next to them
+  for (int y = 0; y < height_; ++y) {
+    uint64_t some = 0;
+    for (size_t w = 0, i = size_t(y) * W; w < W; ++w, ++i)
+      some |= cells[i] = ((slot[size_t(y)] < 0 ? 0 : pend->open[size_t(slot[size_t(y)]) * W + w]) | gave_[i]) & ~blocked[blockRow(y) + w];
+    if (some) std::fill(&asked[size_t(std::max(0, y - BR))], &asked[size_t(std::min(height_ - 1, y + BR))] + 1, uint8_t(1));
+  }
+  std::vector<uint8_t> placed(stride), above(stride), aside(C, 0);  // aside: 1 left alone, 2 changed in a side margin
+  std::vector<int> fresh(C, 0);  // per block, what only `f` has
+  bool differs = false;
+  long long gain = 0;  // how much stronger the edges are in `f`
+  for (int y = 0; y < height_; ++y) {
+    const long long p = lastPos_ + y;
+    std::swap(placed, above);
+    if (!store_->has(p) || p < allowLo_ || p >= allowHi_ || !canvas_.readRow(p, placed.data())) std::fill(placed.begin(), placed.end(), uint8_t(0));
+    const uint64_t* mine = &cells[size_t(y) * W];
+    const uint8_t* now = f.row(y);
+    const bool hidden = y < BR || y >= height_ - BR;
+    for (size_t c = 0; asked[size_t(y)] && c < C; ++c) {
+      const size_t from = c * cell, to = std::min(stride, from + cell), s = size_t(std::max(0, slot[size_t(y)]));
+      if (!has(mine, c)) {
+        if (hidden || margin(c) || has(&blocked[blockRow(y)], c) || (!store_->level(p, int(c)) && !store_->plain(p, int(c)))) continue;
+        for (size_t k = from; k < to; ++k)  // an eighth: at 175% a few pixels of the text are drawn otherwise each time
+          if (const int far = std::abs(now[k] - placed[k]); k % 4 < 3 && far >= line) fresh[c] += far / 8;
+        continue;
+      }
+      if (slot[size_t(y)] >= 0 && has(&pend->open[s * W], c)) std::memcpy(&placed[from], &pend->pixels[s * stride + from], to - from);
+      const auto edge = [&](int is, int was) {
+        if (hidden || std::abs(is) < line) return;
+        if (!margin(c)) gain += std::abs(is) - std::abs(was);
+        if (is * was <= 0) fresh[c] += std::abs(is);
+      };
+      const bool left = c > 0 && has(mine, c - 1), up = y > 0 && has(mine - W, c);
+      for (size_t k = from; k < to; ++k) {
+        if (k % 4 == 3) continue;
+        if (left || k >= from + 4) edge(now[k] - now[k - 4], placed[k] - placed[k - 4]);
+        if (up) edge(now[k] - f.row(y - 1)[k], placed[k] - above[k]);
+        if (now[k] == placed[k]) continue;
+        if (margin(c)) aside[c] |= 2;
+        else differs = true;
+      }
+    }
+    if ((y + 1) % BR && y + 1 < height_) continue;
+    for (size_t c = 0; c < C; ++c) {
+      if (fresh[c] > 3 * opts_.cellPx * line) {  // one across the block
+        if (!margin(c)) return;
+        aside[c] |= 1;
+      }
+      fresh[c] = 0;
+    }
+  }
+  if (gain < 0) return;
+  for (int y = 0; y < height_; ++y) {
+    if (!asked[size_t(y)]) continue;
+    const long long p = lastPos_ + y;
+    const bool first = p < extentLo0_ || p >= extentHi0_;
+    const size_t s = size_t(std::max(0, slot[size_t(y)]));
+    uint64_t* mine = &cells[size_t(y) * W];
+    uint64_t some = 0;
+    for (size_t c = 0; c < C; ++c) {
+      const uint64_t bit = 1ull << (c & 63);
+      const size_t from = c * cell, bytes = std::min(cell, stride - from);
+      if (differs ? aside[c] & 1 : aside[c]) {
+        mine[c >> 6] &= ~bit;
+        continue;
+      }
+      for (FrameCopy* copy : {&topCopy_, &bottomCopy_})  // finish() draws from these too
+        if ((differs || has(mine, c)) && copy->pos == lastPos_ && copy->syncedAt == frameSerial_ && !copy->px.empty())
+          std::memcpy(&copy->px[size_t(y) * stride + from], f.row(y) + from, bytes);
+      if (!has(mine, c)) continue;
+      if (slot[size_t(y)] >= 0 && has(&pend->open[s * W], c)) {
+        uint8_t* was = &pend->pixels[s * stride + from];
+        if (!first && (!has(&area[blockRow(y)], c) || !std::memcmp(was, f.row(y) + from, bytes))) mine[c >> 6] &= ~bit;  // left to flushPending()
+        std::memcpy(was, f.row(y) + from, bytes);
+        pend->cells[s * C + c] = newest_->cellRow(y)[c];
+        uint64_t& plain = pend->plain[s * W + (c >> 6)];
+        plain = newest_->cellTexRow(y)[c] ? plain & ~bit : plain | bit;
+      }
+      some |= mine[c >> 6] & bit;
+    }
+    if (some) writeCells(p, f.row(y), newest_->bandRow(y), newest_->bandTexRow(y), mine, 1, &blocked[blockRow(y)]);
+  }
+}
+
+TrackTotals ScrollTracker::finish(const FrameView* screen) {
   if (finished_) return totals_;
   placeWaiting(waitingSince_);
   finished_ = true;
@@ -8867,6 +8981,7 @@ TrackTotals ScrollTracker::finish() {
     std::vector<uint64_t> area;
     std::vector<uint64_t> near;
     pageArea(area, &near);
+    if (screen) clearVeil(*screen, blocked, area);
     flushPending(blocked, area, near, true);
   }
   // The newest frame against the image, before anything is drawn or filled in

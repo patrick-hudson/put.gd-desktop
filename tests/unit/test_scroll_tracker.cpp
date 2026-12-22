@@ -305,6 +305,227 @@ void testForwardAndStaticAndScrollBack() {
   check("canvas image byte size", img.size() == size_t(w) * size_t(totals.bottom - totals.top) * 4);
 }
 
+// GTK's glow over the last rows of a page that is asked to go further: a tint
+// under an arc, solid under a flat one in the last rows. In a dark theme the
+// tint is light and the solid part is nearly black and has a soft edge.
+void drawGlow(Buf& frame, double left, bool dark = false, int tall = 48) {
+  const int rows = int(tall * left);
+  for (int y = frame.h - rows; y < frame.h; ++y)
+    for (int x = 0; x < frame.w; ++x) {
+      const double off = 2. * x / frame.w - 1, up = double(frame.h - y) / rows;
+      if (off * off + up * up > 1) continue;
+      const double flat = off * off + std::pow((frame.h - y) / 8., 2);
+      const int light[3] = {0xd0, 0x8a, 0x5a};
+      uint8_t* px = &frame.px[size_t(y * frame.w + x) * 4];
+      for (int c = 0; c < 3; ++c) {
+        const double colour = !dark ? light[c] : flat > 1 ? 255 : 2;
+        const double tint = flat > 1 ? (dark ? .07 : .3 * left) : dark ? std::min(1., 3 * (1 - flat)) : left;
+        px[c] = uint8_t(std::lround(px[c] * (1 - tint) + colour * tint));
+      }
+    }
+}
+
+// Text on plain white, as on most pages.
+Buf whitePage(int w, int rows) {
+  Buf page = makePage(w, rows);
+  for (uint8_t& v : page.px)
+    if (v >= 230) v = 255;
+  return page;
+}
+
+// Light text on dark grey, with white boxes in it.
+Buf darkPage(int w, int rows) {
+  Buf page = whitePage(w, rows);
+  for (size_t i = 0; i < page.px.size(); ++i) {
+    const size_t x = i / 4 % size_t(w), y = i / 4 / size_t(w);
+    if (i % 4 != 3) page.px[i] = x >= 160 && (x / 40 + y / 100) % 2 ? 255 : uint8_t(255 - page.px[i] * 210 / 255);
+  }
+  return page;
+}
+
+// #3047: the glow comes with the frame that brings a page's last rows or, on
+// X11, a moment after it, and is gone once the page stands. The image has to be
+// the page, whether auto-scroll finds the end or a person scrolls there and
+// presses Done.
+void testGlowAtPageEnd() {
+  using namespace putgd::record;
+  // blank: the last step brings this many blank rows, for which a frame waits
+  // (SkipReason::HalfDrawn), but not if the glow is over them. lookAfter: how
+  // long the look at the screen takes at Done; -1: it finds nothing drawn. In
+  // the last two cases no frame shows the glow fade. The first one without it
+  // is that look, or comes just before it. It waits, for the blank rows.
+  struct Case { bool automatic; int late; bool dark; int blank = 0; int doneAfter = 1000; int lookAfter = 0; int tall = 48; };
+  for (const auto [automatic, late, dark, blank, doneAfter, lookAfter, tall] :
+       {Case{true, 0, true}, {false, 0, false}, {true, 60, false}, {false, 60, true}, {false, 0, false, 100}, {false, 60, false, 100}, {false, 500, false, 100, 0}, {false, 500, false, 100, 0, -1}, {false, 0, false, 100, 0, 500, 96}, {false, 0, false, 100, 400, 1, 96}}) {
+    struct Sim : RunFrames, RunClock, RunInjector, SessionCanvas {
+      Buf page = whitePage(320, 1000), shown;
+      MemoryCanvas canvas{320};
+      int offset = 0, late = 0, doneAfter = 0, lookAfter = 0, tall = 0;
+      int64_t time = 0, pushedAt = -1000;
+      bool person = false, dark = false;
+      std::atomic<bool> stop{false};
+      int64_t nowMs() override { return time; }
+      void sleepMs(int ms) override { time += ms; }
+      bool movePointer(int, int) override { return true; }
+      bool scroll(int notches) override {
+        if (offset + notches * 120 > page.h - 480) pushedAt = time;
+        offset = std::clamp(offset + notches * 120, 0, page.h - 480);
+        return true;
+      }
+      std::optional<RunFrame> nextFrame(int ms) override {
+        time += ms;
+        if (person && time > 200 && offset < page.h - 480) scroll(1);
+        if (person && offset == page.h - 480 && time - pushedAt >= doneAfter) stop = true;
+        if (lookAfter > 0 && time > pushedAt && time - pushedAt < 400) return {};
+        return freshFrame(0);
+      }
+      std::optional<RunFrame> freshFrame(int ms) override {
+        if (ms > 0) time += std::max(0, lookAfter);
+        shown = cropFrame(page, offset, 480);
+        if (ms > 0 && lookAfter < 0) std::fill(shown.px.begin(), shown.px.end(), uint8_t(255));
+        const int64_t since = time - pushedAt - late;
+        if (since >= 0 && since < 400) drawGlow(shown, 1 - double(since) / 400, dark, tall);
+        return RunFrame{shown.view(), time};
+      }
+      void clear() override { canvas = MemoryCanvas(320); }
+      long long top() const override { return canvas.top(); }
+      long long bottom() const override { return canvas.bottom(); }
+      bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+      void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+    } sim;
+    sim.person = !automatic;
+    sim.late = late;
+    sim.dark = dark;
+    sim.doneAfter = doneAfter;
+    sim.lookAfter = lookAfter;
+    sim.tall = tall;
+    if (dark) sim.page = darkPage(320, 1000);
+    if (blank) sim.page = whitePage(320, lookAfter < 0 ? 600 : 1064);
+    std::fill(sim.page.px.end() - blank * 320 * 4, sim.page.px.end(), uint8_t(255));
+    int waited = 0;
+    SessionOptions opts;
+    opts.onFrame = [&](const TrackResult& r, const TrackerHint&, int64_t) { waited += r.reason == SkipReason::HalfDrawn; };
+    opts.autoScroll = automatic;
+    std::atomic<bool> discard{false};
+    ScrollSession session(sim, sim, sim, sim, opts);
+    const auto end = session.run(sim.stop, discard);
+    check("glow: a frame waits for blank rows, not for a glow", (waited > 0) == (blank && (late || lookAfter)));
+    check("glow: the capture ends with the page", end == (automatic ? SessionEnd::PageEnd : SessionEnd::Finished) && session.tracker().height() == sim.page.h);
+    check(automatic ? late ? "a later glow: auto-scroll saves the page" : "glow: auto-scroll saves the page"
+                    : late ? "a later glow: Done saves the page" : "glow: Done saves the page",
+          sim.canvas.image(session.tracker().top(), session.tracker().bottom()) == sim.page.px);
+  }
+}
+
+// What else may be on the screen at the end. A page's last rows are taken from
+// it only if it shows the same page there and nothing new.
+void testScreenAtPageEnd() {
+  constexpr int w = 320, step = 160, end = 4 * step;
+  int h = 480, bar = 30, status = 0;
+  bool up = false;  // the way up instead of down
+  enum class Over { Nothing, Label, Bar, Highlight, ScrollBar, Gone, Button, Glow };
+  Buf page = whitePage(w, end + 2 * step + h);
+  const auto capture = [&](Over over, int tail, bool withScreen, bool moves = false, bool glow = true, bool asked = false) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    Buf f;
+    long long ms = 0;
+    TrackerHint hint;
+    const auto show = [&] { tracker.addFrame(f.view(), hint, ms += 17); };
+    const auto scrolled = [&](int at, double left) {  // a status bar of the window's own is below the glow
+      f = cropFrame(page, up ? end + tail - at : at, h - status);
+      if (left > 0) drawGlow(f, left);
+      f.px.insert(f.px.end(), page.px.begin() + 20 * w * 4, page.px.begin() + (20 + status) * w * 4);
+      f.h = h;
+    };
+    for (int at = 0; at <= end; at += step) {
+      scrolled(at, 0);
+      show();
+      show();
+    }
+    for (int left = 12; left >= 0; --left) {
+      scrolled(end + tail, glow ? left / 12. : 0);
+      show();
+      if (asked) hint.known = true, hint.offset = 3 * h / 4;  // auto-scroll asks for more than there is
+    }
+    const auto fill = [&](int x0, int x1, int y0, int y1, uint8_t v) {
+      for (int y = y0; y < y1; ++y) std::fill(&f.px[size_t(y * w + x0) * 4], &f.px[size_t(y * w + x1 - 1) * 4] + 3, v);
+    };
+    if (over == Over::Label) {  // a link's address
+      fill(0, 150, h - 24, h, 210);
+      for (int x = 8; x < 140; x += 6) fill(x, x + 2, h - 17, h - 7, 40);
+    }
+    if (over == Over::Bar) fill(0, w, up ? 0 : h - bar, up ? bar : h, 210);
+    if (over == Over::Highlight) fill(20, 300, h - 24, h - 20, 170);
+    if (over == Over::ScrollBar) fill(w - 7, w - 2, h - 90, h, 120);
+    if (over == Over::Gone) fill(0, w, h - 24, h, 255);
+    if (over == Over::Button) fill(w - 7, w - 2, h - 7, h - 1, 160);
+    if (over == Over::Glow) drawGlow(f, 1, true);
+    for (int i = 0; i < 30; ++i) {
+      if (moves) fill(100, 140, h - 20, h - 12, uint8_t(i * 8));
+      show();
+    }
+    if (asked) {  // and drops what it asked for before it looks at the screen
+      tracker.forgetHints();
+      hint.offset = 0;
+      show();
+    }
+    const FrameView screen = f.view();
+    const TrackTotals totals = tracker.finish(withScreen ? &screen : nullptr);
+    check("screen at the end: extent", totals.top == (up ? -end - tail : 0) && totals.bottom - totals.top == end + tail + h);
+    return canvas.image(totals.top, totals.bottom);
+  };
+  {  // a capture of one frame
+    const Buf f = cropFrame(page, 0, h);
+    const FrameView screen = f.view();
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    tracker.addFrame(screen, {}, 0);
+    const TrackTotals totals = tracker.finish(&screen);
+    check("screen at the end: the only one", canvas.image(totals.top, totals.bottom) == f.px);
+  }
+  status = 24;
+  check("a status bar below them", capture(Over::Nothing, step, true) == capture(Over::Nothing, step, true, false, false));
+  status = 0;
+  up = true;
+  check("a bar over the first lines: left as they were", capture(Over::Bar, 16, true, false, false) == capture(Over::Bar, 16, false, false, false));
+  up = false;
+  for (const int tail : {16, 40, 2 * step, 41, 24, 60}) {
+    h = tail == 41 ? 481 : 480;  // not always whole blocks of eight rows
+    bar = tail == 24 ? 84 : 30;  // the tall one starts in the blank rows
+    if (tail == 24) std::fill(page.px.begin() + (end + h - 40) * w * 4, page.px.begin() + (end + h) * w * 4, uint8_t(255));  // blank rows just above
+    if (tail == 60) std::fill(page.px.begin() + (end + h) * w * 4, page.px.end(), uint8_t(255));  // a page that ends in blank rows
+    const std::vector<uint8_t> want(page.px.begin(), page.px.begin() + (end + tail + h) * w * 4);
+    check("the screen at the end takes it out", capture(Over::Nothing, tail, true) == want);
+    if (tail != 41 && tail != 24) continue;
+    const auto kept = [&](const char* name, Over over, bool moves = false, bool glow = true) {
+      check(name, capture(over, tail, true, moves, glow) == capture(over, tail, false, moves, glow));
+    };
+    kept("a bar over them: left as they were", Over::Bar);
+    // A scroll bar that comes up at the side is not taken in, and keeps nothing else back.
+    const auto image = capture(Over::ScrollBar, tail, true), before = capture(Over::ScrollBar, tail, false);
+    bool clean = true, taken = false, tinted = false;
+    for (size_t i = 0; i < want.size(); ++i) {
+      if (i / 4 % w < w - 8) clean = clean && image[i] == want[i], tinted = tinted || before[i] != want[i];
+      else taken |= image[i] != before[i] && image[i] != want[i];
+    }
+    check("the glow is in the rows as they were placed", tinted);
+    check("a scroll bar beside them", clean && !taken);
+    if (tail != 24) continue;
+    check("also after auto-scroll asked for more", capture(Over::Nothing, tail, true, false, true, true) == want);
+    kept("a label over them: left as they were", Over::Label);
+    kept("a highlight in them: left as they were", Over::Highlight);
+    kept("a glow that is still there: left as they were", Over::Glow, false, false);
+    kept("an animation in them: left as they were", Over::Nothing, true);
+    std::vector<uint8_t> less = want;  // the last lines go
+    std::fill(less.end() - 24 * w * 4, less.end(), uint8_t(255));
+    check("blank rows where lines were: as the screen shows them", capture(Over::Gone, tail, true) == less);
+  }
+  // Without a glow nothing is taken from the screen, not even what changes beside the page.
+  for (int y = 0; y < page.h; ++y) std::fill(&page.px[size_t(y * w + w - 8) * 4], &page.px[size_t(y * w + w - 1) * 4] + 3, uint8_t(235));
+  check("a scroll bar's button, and no glow", capture(Over::Button, 40, true, false, false) == capture(Over::Button, 40, false, false, false));
+}
+
 void testExcludedBarAndStickyHeader() {
   const int w = 307, h = 240;  // odd non-cell-multiple width exercises tail handling
   const Buf page = makePage(w, 900);
@@ -3459,6 +3680,93 @@ void testWheelPointerCheck() {
   }
 }
 
+// #2820: a page that redraws once per wheel step, where the desktop paints the
+// pointer into the frames. The one frame of a step comes during the visit.
+void testOneRedrawPerStep() {
+  using namespace putgd::record;
+  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+    Buf page = makePage(1280, 2400), shot;
+    MemoryCanvas canvas{page.w};
+    int64_t time = 0, paintAt = 0, paintAgain = -1;
+    int offset = 0, notch = 0, looks = 0, stopAt = 0;  // stopAt: Done comes during that look at the page's end
+    bool redraws = true, caret = false;
+    std::atomic<bool> stop{false};
+    RunPoint pointer{16, -34};
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool movePointer(int x, int y) override { pointer = {x, y}; return true; }
+    bool scroll(int n) override {
+      offset = std::clamp(offset + notch * n, 0, page.h - 800);
+      if (redraws) paintAt = time + 30;
+      if (caret) paintAgain = time + 300;
+      return true;
+    }
+    RunFrame frame() {
+      shot = cropFrame(page, offset, 800);
+      if (!paintedPointerClear(pointer.x, pointer.y, page.w, 800))
+        for (int y = std::max(0, pointer.y); y < std::min(800, pointer.y + 32); ++y)
+          std::memset(shot.px.data() + (y * page.w + pointer.x) * 4, 0, 24 * 4);
+      return {shot.view(), time};
+    }
+    std::optional<RunFrame> nextFrame(int ms) override {
+      if (paintAt < 0 || paintAt > time + ms) { time += ms; return {}; }
+      time = std::max(time, paintAt);
+      paintAt = std::exchange(paintAgain, -1);
+      return frame();
+    }
+    std::optional<RunFrame> freshFrame(int) override {
+      ++looks;
+      time += 20;
+      if (offset == page.h - 800 && --stopAt == 0) stop = true;
+      return frame();
+    }
+    void clear() override { canvas = MemoryCanvas(page.w); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  HandBack reason = HandBack::None;
+  SessionStats stats;
+  const auto run = [&](Page& page) {
+    std::atomic<bool> discard{false};
+    SessionOptions opts;
+    opts.autoScroll = opts.pointer = opts.blindVisits = true;
+    opts.away = page.pointer;
+    reason = HandBack::None;
+    opts.onProgress = [&](const SessionProgress& p) {
+      if (p.pausedBy != HandBack::None) reason = p.pausedBy;
+      if (p.pausedBy != HandBack::None || page.time > 60000) page.stop = true;
+    };
+    ScrollSession session(page, page, page, page, opts);
+    const auto end = session.run(page.stop, discard);
+    stats = session.stats();
+    return end;
+  };
+  Page scrolls;
+  scrolls.notch = 80;
+  check("one redraw per step is followed to the end", run(scrolls) == SessionEnd::PageEnd && stats.reachedEnd && reason == HandBack::None);
+  check("one redraw per step keeps every row and no pointer",
+        scrolls.bottom() - scrolls.top() == scrolls.page.h && scrolls.canvas.image(scrolls.top(), scrolls.bottom()) == scrolls.page.px);
+  check("a step found by a fresh look does not slow the next ones", stats.maxResponseMs < 300 && scrolls.time < 1000 * (stats.steps + 1));
+  // The fifth look at the page's end is the last still step's; the sixth proves the end.
+  Page done;
+  done.page = makePage(1280, 1000);
+  done.notch = 80;
+  done.stopAt = 5;
+  check("Done during the look at the end is Done", run(done) == SessionEnd::Finished);
+  // Nothing scrolls under the wheel: given back as before, and as soon as
+  // where no frame was dropped.
+  Page hover, silent, caret;
+  silent.redraws = false;
+  caret.caret = true;
+  check("nothing scrolls, one redraw a step", run(hover) == SessionEnd::Finished && reason == HandBack::NoMovement && stats.steps == 8);
+  check("nothing scrolls, no redraw", run(silent) == SessionEnd::Finished && reason == HandBack::NoMovement && stats.steps == 8);
+  check("a page that does not scroll is given back as soon", hover.time - silent.time <= 8 * 40);
+  check("nothing scrolls, a caret blinks", run(caret) == SessionEnd::Finished && reason == HandBack::NoMovement && stats.steps == 8);
+  check("a page seen after the visit gets no second look", caret.looks == silent.looks);
+}
+
 // #2717: Plasma Wayland watch-rest selection and short-hop fallback visits
 // keep pointer motion below KWin's 100 logical px Shake Cursor floor while
 // preserving short entryPoint visits, user takeover, non-KWin defaults, and
@@ -5803,6 +6111,7 @@ void testJumpToLookAlikeRows() {
 void testPointerAndRedraw() {
   testLatePointerAnswers();
   testWheelPointerCheck();
+  testOneRedrawPerStep();
   {
     using putgd::record::PointerCorrection;
     using putgd::record::pointerCorrection;
@@ -5874,6 +6183,8 @@ void testPointerAndRedraw() {
   testMovingDiagramRedraw();
   testImageOnlyRedraw();
   testForwardAndStaticAndScrollBack();
+  testGlowAtPageEnd();
+  testScreenAtPageEnd();
   testExcludedBarAndStickyHeader();
 }
 

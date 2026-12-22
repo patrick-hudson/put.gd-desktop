@@ -80,6 +80,12 @@ def sentence(text):
     return text if len(text) <= 240 else text[:237].rsplit(' ', 1)[0] + '…'
 
 
+def evidence(folder, done):
+    """Where the run in FOLDER left what this result of its results.json stands on, or None."""
+    return next((f for f in (folder / 'recipes' / done.get('evidence', ''), folder / done.get('evidence', ''))
+                 if proof._file(f).is_file() or (f / 'receipt.json').is_file() and done.get('evidence')), None)
+
+
 def rows(folder, looks=proven.signed):
     """LOOKS: row -> what is signed for it by hand."""
     folder = Path(folder)
@@ -107,12 +113,12 @@ def rows(folder, looks=proven.signed):
         row.update({k: done[k] for k in ('issue', 'code') if done.get(k)})
         if done.get('source', {}).get('commit'):      # the names of changed files stay in the receipt
             row['source'] = dict(done['source'], changed=bool(done['source']['changed']))
-        out = next((f for f in (folder / 'recipes' / done.get('evidence', ''), folder / done.get('evidence', ''))
-                    if proof._file(f).is_file() or (f / 'receipt.json').is_file() and done.get('evidence')), None)
-        shown, entry = [], None
+        out, shown, entry = evidence(folder, done), [], None
         if out and done['result'] != COULDNT_RUN:
-            entry, signed = proof.by_hand(out, done['result'] == FAILED, looks(row), row['recipe'])
-            shown = proof.for_row(out, done['result'] == FAILED, proven.kept_folder(), signed)
+            missed = done['result'] == FAILED
+            entries = looks(row)
+            entry, signed = proof.by_hand(out, missed, entries, row['recipe'])
+            shown = proof.for_row(out, missed, proven.kept_folder(), signed, proof.named_in(entries))
         if entry:           # the pass goes out for the names that somebody signed, and for no other
             actions = dict.fromkeys([*row['interactions'], *(i for key in done['checks'] for i in proven.required().get(key, ()))])
             done = dict(done, checks=[key for key in done['checks'] if key in entry['tests']])

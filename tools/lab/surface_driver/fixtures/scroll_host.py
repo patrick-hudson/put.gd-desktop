@@ -16,6 +16,8 @@ import sys
 import threading
 import time
 
+if os.geteuid() == 0:      # the hand: a __pycache__ made by root would stay in the run's folder, and stop every check after it
+    sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from scroll_ruler import BACKGROUND, BAR_COLOUR, BITS, FOOTER, HEADER, cell, code  # noqa: E402
 
@@ -35,17 +37,18 @@ def get(path):
 
 
 # What every page tells the test about itself, and how it takes commands.
-SPY = """const home=location.origin,acts={
+SPY = """const home=location.origin,root=document.documentElement,plain=root.style.background,acts={
+ blank(c){root.style.background=c.on?'#c219a0':plain;document.body.style.opacity=c.on?0:''},
  top(c){scrollTo({top:c.y,behavior:'instant'});top_=scrollY},
  cut(c){const all=[...document.querySelectorAll('p,li,tr')].filter(e=>{const r=e.getBoundingClientRect();return r.height>16&&r.left<c.x&&c.x<r.right});all[all.length>>1].remove()}};
-let wheels=0,keys=0,point=null,seen=0,last='',due=0,top_=0;
-function tell(){const y=scrollY;top_=Math.max(top_,y);const s={y,high:top_,max:document.documentElement.scrollHeight-innerHeight,focus:document.hasFocus(),point,wheels,keys,
+let wheels=0,keys=0,clicks=0,point=null,seen=0,last='',due=0,top_=0;
+function tell(){const y=scrollY;top_=Math.max(top_,y);const s={y,high:top_,max:document.documentElement.scrollHeight-innerHeight,focus:document.hasFocus(),point,wheels,keys,clicks,
   size:[innerWidth,innerHeight],dpr:devicePixelRatio,seen,ready:document.readyState==='complete'};
  const t=JSON.stringify(s);if(t===last&&performance.now()<due)return;last=t;due=performance.now()+400;
  fetch(home+'/state',{method:'POST',body:t}).catch(()=>{})}
 setInterval(tell,50);
 addEventListener('mousemove',e=>{point=[e.clientX,e.clientY]},{passive:true});
-addEventListener('wheel',e=>{wheels++},{passive:true});addEventListener('keydown',e=>{keys++});
+addEventListener('wheel',e=>{wheels++},{passive:true});addEventListener('keydown',e=>{keys++});addEventListener('mousedown',e=>{clicks++},true);
 new EventSource(home+'/commands').onmessage=e=>{const c=JSON.parse(e.data);if(c.id<=seen)return;acts[c.do](c);seen=c.id;tell()};"""
 PAGE = """<!doctype html><html><head><meta charset=utf-8><title>put.gd scroll page</title><style>
 html{background:#c219a0;scrollbar-width:BARS;overflow-anchor:none}body{margin:0;font:18px sans-serif;color:#0a0f1c}
@@ -75,6 +78,7 @@ const act={
  insert(c){for(let i=0;i<c.count;i++){const e=document.createElement('div');e.className='r';e.style.background=i%2?'#d8c39a':'#f4e6c2';e.textContent='New paragraph '+i;at(c.before).before(e)}},
  freeze(){const y=scrollY;addEventListener('wheel',e=>e.preventDefault(),{passive:false});addEventListener('keydown',e=>e.preventDefault());addEventListener('scroll',()=>scrollTo({top:y,behavior:'instant'}))},
  cover(c){Object.assign(cover.style,{display:'block',left:c.rect[0]+'px',top:c.rect[1]+'px',width:c.rect[2]+'px',height:c.rect[3]+'px'})},
+ glide(c){clearInterval(window.gliding);if(c.on)window.gliding=setInterval(()=>scrollBy({top:10,behavior:'instant'}),100)},
  foreign(c){foreign(c.on)}};
 Object.assign(acts,act);
 </script></body></html>"""
@@ -181,12 +185,14 @@ def text_spans(row):
         yield TEXT_LEAD + 2 * bit, TEXT_LEAD + 2 * bit + 2, "#000000" if value >> bit & 1 else "#ffffff"
 
 
-def asked(folder, seen):
-    """The rows a command wants gone, and the number of the last command."""
+def asked(folder, seen, blank):
+    """The rows a command wants gone, and the number of the last command. BLANK(True) leaves only the backdrop."""
     try:
         command = json.loads((folder / "command.json").read_text())
     except (OSError, ValueError):
         return [], seen
+    if command["do"] == "blank" and command["id"] > seen:
+        blank(command["on"])
     return (sorted(command["rows"], reverse=True) if command["do"] == "drop" and command["id"] > seen else []), command["id"]
 
 
@@ -195,7 +201,7 @@ def gtk_view(folder, spec):
     gi.require_version("Gtk", "4.0")
     gi.require_version("Gdk", "4.0")
     from gi.repository import Gdk, GLib, Gtk
-    state = {"wheels": 0, "keys": 0, "point": None, "high": 0, "seen": 0}
+    state = {"wheels": 0, "keys": 0, "clicks": 0, "point": None, "high": 0, "seen": 0}
     style = Gtk.CssProvider()
     style.load_from_data(b"window{background:#c219a0} textview{font:15px 'DejaVu Sans Mono'}")
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), style, 800)
@@ -221,9 +227,12 @@ def gtk_view(folder, spec):
     wheel = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL, propagation_phase=Gtk.PropagationPhase.CAPTURE)
     wheel.connect("scroll", lambda *_: state.update(wheels=state["wheels"] + 1) and False)
     window.add_controller(wheel)
+    pressed = Gtk.GestureClick(button=0, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+    pressed.connect("pressed", lambda *_: state.update(clicks=state["clicks"] + 1))
+    window.add_controller(pressed)
 
     def tell():
-        gone, state["seen"] = asked(folder, state["seen"])
+        gone, state["seen"] = asked(folder, state["seen"], lambda on: scroller.set_opacity(0 if on else 1))
         for row in gone:
             buffer.delete(buffer.get_iter_at_line(row)[1], buffer.get_iter_at_line(row + 1)[1])
         adjustment = scroller.get_vadjustment()
@@ -249,7 +258,7 @@ def qt_view(folder, spec):
     from PyQt6.QtCore import QEvent, QObject, Qt, QTimer
     from PyQt6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
     from PyQt6.QtWidgets import QApplication, QPlainTextEdit, QWidget
-    state = {"wheels": 0, "keys": 0, "point": None, "high": 0, "seen": 0}
+    state = {"wheels": 0, "keys": 0, "clicks": 0, "point": None, "high": 0, "seen": 0}
     app = QApplication(["putgd-scroll-page"])
     window = QWidget()
     window.setWindowTitle("put.gd scroll page")
@@ -282,6 +291,8 @@ def qt_view(folder, spec):
         def eventFilter(self, _object, event):
             if event.type() == QEvent.Type.Wheel:
                 state["wheels"] += 1
+            elif event.type() == QEvent.Type.MouseButtonPress:
+                state["clicks"] += 1
             elif event.type() == QEvent.Type.MouseMove:
                 point = window.mapFromGlobal(event.globalPosition())
                 state["point"] = [point.x(), point.y()]
@@ -296,7 +307,7 @@ def qt_view(folder, spec):
         return view.cursorRect(at)
 
     def tell():
-        gone, state["seen"] = asked(folder, state["seen"])
+        gone, state["seen"] = asked(folder, state["seen"], lambda on: view.setVisible(not on))
         for row in gone:
             line = QTextCursor(view.document().findBlockByNumber(row))
             line.movePosition(QTextCursor.MoveOperation.NextBlock, QTextCursor.MoveMode.KeepAnchor)
@@ -326,13 +337,66 @@ class Stuck(Exception):
     """The input did not do on the page what it does for a person."""
 
 
+class Touchpad:
+    """Two fingers on a touchpad of 100 by 60 mm, as the kernel reports a real one."""
+
+    WIDE, TALL, PER_MM = 4000, 2400, 40
+    TOUCH, FINGER, TWO, LEFT = 0x14A, 0x145, 0x14D, 0x110
+    X, Y, SLOT, MT_X, MT_Y, MT_ID = 0x00, 0x01, 0x2F, 0x35, 0x36, 0x39
+
+    def __init__(self, name):
+        import fcntl
+        import struct
+        import uinput
+        self.u = uinput
+        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        fcntl.ioctl(self.fd, uinput.UI_SET_EVBIT, uinput.EV_KEY)
+        for code in (self.TOUCH, self.FINGER, self.TWO, self.LEFT):
+            fcntl.ioctl(self.fd, uinput.UI_SET_KEYBIT, code)
+        for prop in (0, 2):   # it moves a pointer, and its whole surface is the button
+            fcntl.ioctl(self.fd, 0x4004556E, prop)
+        fcntl.ioctl(self.fd, uinput.UI_SET_EVBIT, 3)
+        for code, top, per_mm in ((self.X, self.WIDE, self.PER_MM), (self.Y, self.TALL, self.PER_MM), (self.SLOT, 4, 0),
+                                  (self.MT_X, self.WIDE, self.PER_MM), (self.MT_Y, self.TALL, self.PER_MM), (self.MT_ID, 65535, 0)):
+            fcntl.ioctl(self.fd, 0x401C5504, struct.pack("<HHiiiiii", code, 0, 0, 0, top, 0, 0, per_mm))
+        fcntl.ioctl(self.fd, uinput.UI_DEV_SETUP, struct.pack("<HHHH80sI", 0x03, 0x1209, 0x7090, 1, (name + " touchpad").encode(), 0))
+        fcntl.ioctl(self.fd, uinput.UI_DEV_CREATE)
+        self.touches = 0
+
+    def _send(self, *events):
+        for kind, code, value in (*events, (self.u.EV_SYN, 0, 0)):
+            self.u._event(self.fd, kind, code, value)
+
+    def swipe(self, distance):
+        """Both fingers down, DISTANCE px of the pad up or down in about 0.4 s, a short stop, and off again."""
+        start = self.TALL // 2 - distance // 2
+        fingers = ((0, 1700), (1, 2300))
+        for slot, x in fingers:
+            self.touches += 1
+            self._send((3, self.SLOT, slot), (3, self.MT_ID, self.touches), (3, self.MT_X, x), (3, self.MT_Y, start),
+                       *(((1, self.TOUCH, 1), (1, self.FINGER, 1), (3, self.X, x), (3, self.Y, start)) if slot == 0 else
+                         ((1, self.FINGER, 0), (1, self.TWO, 1))))
+        for step in range(1, 41):
+            time.sleep(.01)
+            y = start + distance * step // 40
+            self._send(*(e for slot, x in fingers for e in ((3, self.SLOT, slot), (3, self.MT_X, x), (3, self.MT_Y, y))), (3, self.Y, y))
+        time.sleep(.12)   # held still, so the page does not coast on
+        self._send((3, self.SLOT, 0), (3, self.MT_ID, -1), (3, self.SLOT, 1), (3, self.MT_ID, -1), (1, self.TOUCH, 0), (1, self.TWO, 0))
+
+    def close(self):
+        import fcntl
+        fcntl.ioctl(self.fd, self.u.UI_DEV_DESTROY)
+        os.close(self.fd)
+
+
 class Hand:
-    """A real mouse and keyboard, steered by what the page says it received."""
+    """A real mouse, keyboard and touchpad, steered by what the page says it received."""
 
     def __init__(self, folder):
         from uinput import Devices
         self.folder = folder
         self.devices = Devices("putgd-scroll")
+        self.pad = Touchpad("putgd-scroll")
 
     def state(self):
         value = get(self.folder / "state.json")
@@ -351,10 +415,17 @@ class Hand:
     def to(self, x, y, near=12):
         """Move there the way a hand does: look, correct, look again."""
         self.devices.rel(3, 2)
-        cornered = False
+        cornered, last = False, None
         for _ in range(90):
             time.sleep(.06)
             point = self.state()["point"]
+            # Where drawing is slow the page tells late: correct only what the last push did, not what is still under way.
+            for _ in range(8):
+                if point is None or point != last:
+                    break
+                time.sleep(.05)
+                point = self.state()["point"]
+            last = point
             if point is None:
                 # It is somewhere beside the page: come in from the corner no desktop has an action on.
                 self.devices.rel(*((30, -30) if cornered else (-6000, 6000)))
@@ -428,13 +499,50 @@ class Hand:
             self.devices.key(name, False)
             time.sleep(.03)
 
+    def touchpad(self, to):
+        """Two fingers on the touchpad until the page is at ``to`` px, whichever way this desktop turns it."""
+        way, wrong = -1, 0
+        while not self.halt():
+            before = self.state()["y"]
+            if before >= min(to, self.state()["max"]):
+                return
+            self.pad.swipe(way * 450)   # short, so no swipe runs into the page's end and bounces there
+            self.rest(.35)
+            after = self.state()["y"]
+            if after <= before:
+                wrong += 1
+                way = -way
+                if wrong > 3:
+                    raise Stuck("the touchpad never moved the page")
+
+    def arrows(self, to):
+        """The Down key until the page is at ``to`` px."""
+        still = 0
+        while not self.halt() and self.state()["y"] < min(to, self.state()["max"]):
+            before = self.state()["y"]
+            self.key("down", pause=.12)
+            still = still + 1 if self.state()["y"] == before else 0
+            if still > 8:
+                raise Stuck("the Down key never moved the page")
+
+    def wiggle(self, seconds):
+        """A hand that has not let go of the mouse yet."""
+        end, way = time.time() + seconds, 3
+        while time.time() < end and not self.halt():
+            self.devices.rel(way, 0)
+            way = -way
+            time.sleep(.05)
+
     def nudge(self, dx, dy):
         for _ in range(6):
             self.devices.rel(dx / 6, dy / 6)
             time.sleep(.02)
 
-    def drag(self, start, to):
-        """Take the page's own scrollbar at ``start`` and pull until the page is at ``to`` px."""
+    def drag(self, start, to, fastest=400):
+        """Take the page's own scrollbar at ``start`` and pull until the page is at ``to`` px.
+
+        FASTEST is in px of the mouse 30 times a second. A fast pull overshoots and swings back.
+        """
         self.to(*start, near=3)
         self.devices.button("left", True)
         try:
@@ -444,7 +552,7 @@ class Hand:
                 if self.halt() or abs(goal - now["y"]) < 60:
                     break
                 gap = (goal - now["y"]) * now["size"][1] / (now["max"] + now["size"][1])
-                self.devices.rel(0, round(max(-400, min(400, gap * .7))) or (1 if gap > 0 else -1))
+                self.devices.rel(0, round(max(-fastest, min(fastest, gap * .7))) or (1 if gap > 0 else -1))
                 time.sleep(.03)
             else:
                 raise Stuck("the scrollbar could not be dragged there")
@@ -490,6 +598,7 @@ def hand(folder):
         person.run()
     finally:
         person.devices.close()
+        person.pad.close()
         put(folder / "hand-gone.json", {})
 
 
