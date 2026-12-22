@@ -280,7 +280,7 @@ def _tool(ctx, op, name, key=None):
     if key:
         ctx.keys(key)
     else:
-        ctx.click('text:' + ('Select and move' if name=='select' else name.title()), window='editor')
+        ctx.click('text:' + {'select': 'Select and move', 'step': 'Step number'}.get(name, name.title()), window='editor')
     ctx.expect(_inspect(ctx, op)['view']['tool'] == name, f'{name} tool selected by real input')
 
 
@@ -776,13 +776,7 @@ def deselect(ctx):
         _marks_in_picture(ctx, op, 'both marks')
 
 
-def _mark_outside(ctx):
-    """Red run: a mark reaches past the picture's edge."""
-    _result(ctx.call('editor.apply', {'id': ctx._editor, 'commands': [
-        {'op': 'add', 'shape': {'kind': 'redact', 'rect': [600, 290, 90, 90]}}]}))
-
-
-@recipe('editor.marks-stay-on-image', needs=IMAGE, red=_mark_outside)
+@recipe('editor.marks-stay-on-image', needs=IMAGE, red=_undone)
 def marks_on_image(ctx):
     """A mark dragged or drawn far past the edge stops at the edge."""
     with _session(ctx) as op:
@@ -790,6 +784,7 @@ def marks_on_image(ctx):
         canvas = ctx.geometry('editor.canvas')
         bottom = canvas['y'] + canvas['height'] - 3
         ctx.drag(_point(ctx, op, 470, 80), (canvas['x'] + canvas['width'] - 3, bottom))
+        ctx.break_here()
         ctx.expect(_inspect(ctx, op)['shapes'][0]['rect'] == [640 - w, 320 - h, w, h], 'the dragged mark stops in the corner')
         _tool(ctx, op, 'rectangle', 'R')
         ctx.drag(_point(ctx, op, 60, 250), (canvas['x'] + 3, bottom))
@@ -797,7 +792,6 @@ def marks_on_image(ctx):
         ctx.expect(drawn['kind'] == 'rectangle' and drawn['rect'][0] == 0 and drawn['rect'][1] + drawn['rect'][3] == 320,
                    'the drawn mark stops at the edges')
         _frame(ctx, 'after', '26-editor-selected')
-        ctx.break_here()
         ctx.expect(all(s['rect'][0] >= 0 and s['rect'][1] >= 0 and s['rect'][0] + s['rect'][2] <= 640
                        and s['rect'][1] + s['rect'][3] <= 320 for s in _inspect(ctx, op)['shapes']), 'every mark is on the picture')
         _marks_in_picture(ctx, op, 'marks at the edges')
@@ -1191,7 +1185,7 @@ def style_controls(ctx):
         ctx.click('textSize',window='editor'); ctx.keys('Ctrl+A'); ctx.type_text('32'); ctx.keys('Return')
         ctx.expect(_shape(ctx, op, label)['fontPixels']==32,'font size control changes label')
         font = _shape(ctx, op, label)['font']
-        ctx.click('textFont',window='editor'); ctx.keys('Home','Return')
+        ctx.click('textFont',window='editor'); ctx.keys('End','Return')   # the first one is the label's own font
         ctx.expect(_shape(ctx, op, label)['font'] not in ('', font),'font family choice changes label')
         _frame(ctx,'after','26e-editor-text-stepper-1060')
         _marks_in_picture(ctx, op, 'styled marks')
