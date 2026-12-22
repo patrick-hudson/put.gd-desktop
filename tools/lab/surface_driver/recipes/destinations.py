@@ -322,6 +322,23 @@ def acl(ctx):
     _frame(ctx, 'after')
 
 
+@recipe('destinations.b2-links', needs=NEEDS, destinations=('local',), timeout=180, red=settings_not_saved)
+@_failure_frame
+def expiring_links(ctx):
+    """Who can open files and how long links last, chosen and changed back."""
+    _open(ctx)
+    link = lambda doc: doc['profiles'][0]['settings']
+    ctx.break_here()
+    _choose(ctx, 'b2LinkMode', 1)
+    _saved(ctx, lambda doc: link(doc).get('linkMode') not in (None, 'public'), 'links that expire are saved')
+    _edit(ctx, 'b2LinkDays', '3')
+    _saved(ctx, lambda doc: link(doc).get('linkValidityDays') == 3, 'links last 3 days')
+    _frame(ctx, 'expire', None)
+    _choose(ctx, 'b2LinkMode', 0)
+    _saved(ctx, lambda doc: link(doc).get('linkMode') == 'public', 'links that never expire are saved')
+    _frame(ctx, 'after', None)
+
+
 @recipe('destinations.s3-service', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def service(ctx):

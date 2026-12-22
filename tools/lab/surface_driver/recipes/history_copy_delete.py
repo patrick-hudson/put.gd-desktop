@@ -1,6 +1,8 @@
 """History copies a picture and deletes an upload: the release check, and Copy image by itself."""
 from __future__ import annotations
 
+import json
+import re
 import shlex
 
 from tools.lab.surface_driver.api import recipe
@@ -92,3 +94,27 @@ def retry_deletion(ctx):
     ctx.wait(lambda: detail()['remoteStatus'] in ('removed', 'already_missing'), 'History says the file is gone', timeout=60)
     ctx.expect(history._object(ctx, before) == 'gone', 'the file is gone from the server')
     ctx.frame('deleted', window='history')
+
+
+@recipe('history.day-sections', needs=('history_rows',), timeout=180, red=history._history_cleared)
+def day_sections(ctx):
+    """The list is headed by the day and how many items it holds, as drawn on the screen."""
+    from .tray import _ocr
+    history._open(ctx)
+    entries = history._state(ctx)['total']
+    ctx.expect(entries > 1, 'History holds more than one item')
+    ctx.break_here()
+    ctx.view('ui.show', {'view': 'history'})
+
+    def heading():
+        box = ctx.geometry('history')
+        left, top = (round((box[k] - box.get('screen_' + k, 0)) * box.get('scale', 1)) for k in ('x', 'y'))
+        image = ctx.target.capture_image(box.get('head', 0)).crop((left, top, left + 700, top + 300))
+        lines = [line['text'] for line in _ocr(ctx, image)]
+        ctx.day_lines = lines
+        return any(re.search(r'\bToday\b.*\b%d items\b' % entries, line) for line in lines)
+    try:
+        ctx.wait(heading, 'the heading says Today and %d items' % entries)
+    finally:
+        ctx.note('drawn: ' + json.dumps(getattr(ctx, 'day_lines', [])))
+    ctx.frame('today', window='history')

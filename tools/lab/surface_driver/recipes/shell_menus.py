@@ -7,6 +7,7 @@ from tools.lab.surface_driver.api import recipe
 from .breaks import other_clipboard, settings_not_saved, write_clipboard
 from .history import (_capture_settings, _click_history_node, _command_control, _history_shown, _is_picture, _new_operation, _nodes, _open, _recent, _result, _settle,
                       _wait_menu, _wait_window, _window_buttons_ready, _window_node)
+from . import settings
 from .settings import persisted, value_is
 
 NEEDS = ('app-profile', 'selector-desktop')
@@ -199,17 +200,19 @@ def edit_sources(ctx):
     _result(ctx.call('editor.cancel', {'id': operation['id']}))
 
 
-@recipe('shell.action-recovery-banner', needs=('settings-no-output',), timeout=240, red=_history_shown)
+@recipe('shell.action-recovery-banner', needs=('settings-multi-profile',), timeout=240, red=_history_shown)
 def recovery_banner(ctx):
-    """With nowhere to put a capture, the capture button says so and Change output leads to the setting."""
-    ctx.fixture('settings-no-output')
+    """Captures have a destination, but Capture region keeps nothing: the button says so, and Change output leads back to the setting."""
+    ctx.fixture('settings-multi-profile')
+    settings.patch(ctx, {'archive': {'keepUploads': False}, 'actions': {'region': {'destination': 'local', 'profileId': None}}})
     _open(ctx)
     _window_buttons_ready(ctx)
     previous = {row['id'] for row in _recent(ctx)}
     _button(ctx, _command_control('region'))
     ctx.wait(lambda: _nodes(ctx, objectName='actionRecoveryLink'), 'a banner says why nothing was captured')
-    ctx.frame('banner', window='history')
     ctx.expect({row['id'] for row in _recent(ctx)} == previous, 'no capture was started')
+    ctx.view('ui.show', {'view': 'history'})
+    ctx.frame('banner', window='history')
     _click_history_node(ctx, {'objectName': 'actionRecoveryLink'})
     ctx.break_here()
     _capture_settings(ctx)
