@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import random
+from collections import Counter
 
 from tools.lab.surface_driver.api import RecipeFailed, recipe
 from tools.lab.surface_driver.fixtures import album_truth
@@ -222,6 +223,55 @@ def edit_and_false_alarm(ctx):
         row = uploaded(ctx, previous)
         wrong = judged(shown, text.pixels(download(ctx, scope, link_of(row))))
         ctx.expect(not wrong, 'the edited upload hides the address and nothing else: ' + '; '.join(wrong))
+
+
+PAGE_SIZES = ((2200, 1400), (1920, 1080))
+
+
+@recipe('sensitive.redact', timeout=2400, red=_turn_check_off)
+def known_pages(ctx):
+    """The published pages of made-up private text, whole and cut to 1920x1080: the check asks, and Redact and upload leaves nothing.
+
+    An item counts as covered when no letter pixel inside its published box survives in the bytes on the server.
+    """
+    kinds = {'enabled': True, 'kinds': {kind: 'warn' for kind in text.KINDS}}
+    truth = text.truth
+    with text.lane(ctx, sensitiveTextCheck=kinds) as scope:
+        service = server(ctx, scope)
+        names, known, path = text.private_pages(ctx, scope, lambda name: name.startswith('redact-'))
+        ctx.break_here()
+        wrong = []
+        for engine in text.ENGINES:
+            text.use_engine(ctx, scope, engine)
+            for size in PAGE_SIZES:
+                covered, present, asked = Counter(), Counter(), 0
+                for name in names:
+                    page = '%s/page-%dx%d-%s.png' % (scope.root, *size, name)
+                    scope.python('from PIL import Image\nImage.open(%r).convert("RGB").crop((0,0,%d,%d)).save(%r)' % (path(truth.REDACT + name + '.png'), *size, page))
+                    operation = ctx.call('upload.files', {'paths': [page], 'profileId': service.profile_id, 'sensitiveText': 'report'})['operationId']
+
+                    def checked():
+                        state = ctx.call('operation.inspect', {'id': operation})
+                        return state if state.get('phase') == 'sensitive_text_found' or state['state'] in ('completed', 'failed', 'cancelled') else None
+                    state = ctx.wait(checked, 'the check of one page to finish', timeout=60)
+                    if state.get('phase') == 'sensitive_text_found':
+                        asked += 1
+                        ctx.call('operation.decide', {'id': operation, 'choice': 'redact_upload', 'prompt': state['sensitive']['prompt']})
+                        state = history._settle(ctx, operation)
+                    ctx.expect(state['state'] == 'completed', 'the page is uploaded')
+                    row = next(r for r in ctx.call('history.list', {'limit': 5})['records'] if r.get('operationId') == operation)
+                    left = truth.visible(text.pixels(download(ctx, scope, link_of(row))), text.pixels(text.read_file(ctx, page)), known[name])
+                    present.update(w['category'] for w in known[name])
+                    covered.update(w['category'] for w in known[name])
+                    covered.subtract(item['kind'] for item in left)
+                    if left:
+                        wrong.append('%s %dx%d %s: %d still readable' % (engine, *size, name, len(left)))
+                where = '%s %dx%d' % (engine, *size)
+                ctx.note('%s: asked on %d of %d pages; %d of %d private items covered (%s)' % (
+                    where, asked, len(names), covered.total(), present.total(),
+                    ', '.join('%s %d/%d' % (kind, covered[kind], present[kind]) for kind in sorted(present))))
+        ctx.expect(not wrong, 'Redact and upload leaves nothing private in the picture on the server: ' + '; '.join(wrong),
+                   issue=text.known_gap(wrong))
 
 
 # ------------------------------------------------------------------ albums

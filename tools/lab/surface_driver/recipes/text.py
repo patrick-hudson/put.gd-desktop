@@ -263,6 +263,14 @@ def _change_page(ctx):
     show.rect = show.page.show(lines=[truth.swap_character(show.lines[0]), *show.lines[1:]], font='Sans 24')
 
 
+def break_each(ctx):
+    """In a red run every route is broken, not only the first: each one is a claim of its own."""
+    if ctx.broken:
+        ctx.recipe.red(ctx)
+    else:
+        ctx.break_here()
+
+
 def tray_reachable(ctx, page_rect, paste):
     """The page is full screen, so the panel shows only behind a smaller window that leaves the content alone."""
     x, y, w, h = page_rect
@@ -275,6 +283,7 @@ def tray_reachable(ctx, page_rect, paste):
 
 
 def _copy_and_paste(ctx, scope, way):
+    """True when another application pastes exactly what was on screen."""
     page, paste = ctx.fixture('proof-page'), ctx.fixture('paste-target')
     lines = fresh_lines()
     page.up()
@@ -282,7 +291,7 @@ def _copy_and_paste(ctx, scope, way):
     ctx.text.rect = page.show(lines=lines, font='Sans 24')
     click_page(ctx, page, ctx.text.rect)
     before = sentinel(scope)
-    ctx.break_here()
+    break_each(ctx)
     ctx.frame(way + '-page')
     if way == 'tray':
         tray_reachable(ctx, ctx.text.rect, paste)
@@ -292,8 +301,9 @@ def _copy_and_paste(ctx, scope, way):
         ctx.wait(lambda: clipboard(scope) != before, 'put.gd copied something (' + way + ')', timeout=30, interval=.3)
     got = paste.paste()
     ctx.frame(way + '-pasted')
-    ctx.expect(got == '\n'.join(lines), 'another application pastes exactly the text on screen, started from the ' + way)
-    ctx.note(way + ': pasted text equals the two lines on screen')
+    same = got == '\n'.join(lines)
+    ctx.note(way + (': pasted text equals the two lines on screen' if same else ': pasted text differs from the screen'))
+    return same
 
 
 @recipe('tray.menu-copy-text', 'shell.command-copy-text', desktop_drawn=True, timeout=360,
@@ -303,8 +313,8 @@ def three_ways(ctx):
         text_available(ctx)
         tray._begin(ctx, show_ui=False)
         bind(ctx, scope, 'text', CHORD)
-        for way in ('hotkey', 'window', 'tray'):
-            _copy_and_paste(ctx, scope, way)
+        wrong = [way for way in ('hotkey', 'window', 'tray') if not _copy_and_paste(ctx, scope, way)]
+        ctx.expect(not wrong, 'another application pastes exactly the text on screen; it differs from the ' + ', '.join(wrong))
 
 
 @recipe('shell.command-copy-text', desktop_drawn=True, timeout=180, checks=('text.x11',), red=_change_page)
@@ -315,7 +325,7 @@ def x11_hotkey(ctx):
         text_available(ctx)
         bind(ctx, scope, 'text', CHORD)
         exited = watch_helper(ctx, scope)
-        _copy_and_paste(ctx, scope, 'hotkey')
+        ctx.expect(_copy_and_paste(ctx, scope, 'hotkey'), 'another application pastes exactly the text on screen, started from the hotkey')
         exited()
 
 
@@ -348,13 +358,14 @@ def copy_image(ctx):
     with lane(ctx) as scope:
         tray._begin(ctx, show_ui=False)
         page, paste = ctx.fixture('proof-page'), ctx.fixture('paste-target')
+        wrong = []
         for way in ('window', 'tray'):
             page.up()
             ctx.text.page, ctx.text.picture = page, fresh_picture()
             ctx.text.rect = page.show(png=png(ctx.text.picture), top=True)
             click_page(ctx, page, ctx.text.rect)
             before = sentinel(scope)
-            ctx.break_here()
+            break_each(ctx)
             ctx.frame(way + '-picture')
             if way == 'tray':
                 tray_reachable(ctx, ctx.text.rect, paste)
@@ -367,10 +378,14 @@ def copy_image(ctx):
             ctx.expect(got is not None, 'another application can paste a picture (' + way + ')')
             got = pixels(got)
             at = truth.found_in(ctx.text.picture, got, (EDGE, EDGE))
-            ctx.expect(at is not None, 'the pasted picture holds the pixels that were on screen, every one of them (' + way + ')')
+            if at is None:
+                wrong.append(way)
+                ctx.note(way + ': the pasted picture differs from the screen')
+                continue
             wanted = (ctx.text.rect[2] + 2 * EDGE, ctx.text.rect[3] + 2 * EDGE)
             ctx.expect(abs(got.width - wanted[0]) <= 2 and abs(got.height - wanted[1]) <= 2, 'and nothing beyond the selection')
             ctx.note(way + ': the pasted picture equals the selected pixels')
+        ctx.expect(not wrong, 'the pasted picture holds the pixels that were on screen, every one of them; it differs from the ' + ', '.join(wrong))
         rows = ctx.call('history.list', {'limit': 20}).get('records', [])
         ctx.expect(not rows, 'Copy image keeps nothing in History')
 
@@ -519,10 +534,10 @@ from PIL import Image,ImageDraw,ImageFont
 folder=FOLDER;os.mkdir(folder)
 name=subprocess.run(['fc-match','-f','%{file}','DejaVu Sans'],capture_output=True,text=True).stdout
 F=lambda size:ImageFont.truetype(name,size)
-# 270 rows without one blank row of pixels anywhere: every cut goes through something drawn.
-im=Image.new('RGB',(1600,5400),'white');d=ImageDraw.Draw(im)
-for n in range(270):d.text((40,20*n-2),'ALPHA BRAVO %d'%(101+n),font=F(16),fill='black')
-d.rectangle((1500,0,1510,5400),fill='black');im.save(folder+'/no-blank.png')
+# 270 rows and a bar beside them: no blank row of pixels anywhere, so every cut goes through something drawn.
+im=Image.new('RGB',(1600,5480),'white');d=ImageDraw.Draw(im)
+for n in range(270):d.text((40,20*n+38),'ALPHA BRAVO %d'%(101+n),font=F(16),fill='black')
+d.rectangle((1500,0,1510,5480),fill='black');im.save(folder+'/no-blank.png')
 print(json.dumps({'font':name}))
 '''.replace('FOLDER', repr(folder)))
     ctx.note('generated with ' + reply['font'].rsplit('/', 1)[-1])
@@ -576,7 +591,8 @@ def unusual_pictures(ctx):
             ctx.note('%s: large page in %.1f s, truncated %s, languages %s' % (engine, (rows['large'].get('timings') or {}).get('totalMs', 0) / 1000,
                                                                             rows['large'].get('truncated'), len(installed)))
         evidence_frame(ctx, scope)
-        ctx.expect(not wrong, 'very large and unusual pictures are read whole or refused plainly: ' + '; '.join(wrong))
+        ctx.expect(not wrong, 'very large and unusual pictures are read whole or refused plainly: ' + '; '.join(wrong),
+                   issue=2852 if 'paddle: two columns: the columns are mixed' in wrong else None)
 
 
 # ------------------------------------------------------------------ codes
@@ -688,15 +704,29 @@ def redacted(ctx, scope, items, timeout=600):
     return out
 
 
+def private_pages(ctx, scope, wanted=lambda name: True):
+    """The published pages: their names, what is private in each and where, and where each file is."""
+    path = public_files(ctx, scope, [truth.PAGES])
+    names = sorted(n for row in document(ctx, path(truth.PAGES))['rows'] if wanted(n := row['page'][:-4]))
+    path = public_files(ctx, scope, [truth.REDACT + n + end for n in names for end in ('.png', '.truth.json')])
+    found = documents(ctx, scope, [path(truth.REDACT + n + '.truth.json') for n in names])
+    known = {n: [w for w in json.loads(found[path(truth.REDACT + n + '.truth.json')])['words'] if w['category'] not in ('clean', 'control')]
+             for n in names}
+    return names, known, path
+
+
+def known_gap(wrong):
+    """The open issue when items left readable are all that is WRONG: the default engine's, else Tesseract's."""
+    if not wrong or any('still readable' not in w for w in wrong):
+        return None
+    return 2851 if any(w.startswith('paddle') for w in wrong) else 2825
+
+
 @recipe('editor.tool-redact', checks=('text.redact-known',), timeout=1200, red=_leave_phones)
 def redact_known(ctx):
     """24 pages of made-up emails, numbers, addresses and tokens: nothing of them is left in the saved picture."""
     with lane(ctx) as scope:
-        path = public_files(ctx, scope, [truth.PAGES])
-        names = sorted(row['page'][:-4] for row in document(ctx, path(truth.PAGES))['rows'])
-        path = public_files(ctx, scope, [truth.REDACT + n + end for n in names for end in ('.png', '.truth.json')])
-        known = documents(ctx, scope, [path(truth.REDACT + n + '.truth.json') for n in names])
-        known = {n: json.loads(known[path(truth.REDACT + n + '.truth.json')])['words'] for n in names}
+        names, known, path = private_pages(ctx, scope)
         # One dark page of ordinary size first: the red run leaves its phone numbers out.
         names.sort(key=lambda n: (not n.startswith('redact-'), n))
         wrong = []
@@ -707,7 +737,7 @@ def redact_known(ctx):
             ctx.break_here()
             covered = total = 0
             for name, (row, saved, original) in redacted(ctx, scope, ctx.text.items).items():
-                private = [w for w in known[name] if w['category'] not in ('clean', 'control')]
+                private = known[name]
                 total += len(private)
                 if row.get('error'):
                     wrong.append('%s %s: %s' % (engine, name, row['error']))
@@ -726,7 +756,7 @@ def redact_known(ctx):
             ctx.note('%s: %d of %d private items gone from the saved pictures' % (engine, covered, total))
         evidence_frame(ctx, scope)
         ctx.expect(not wrong, 'nothing private is left in the saved picture: ' + '; '.join(wrong),
-                   issue=2825 if wrong and all(w.startswith('tesseract') and 'still readable' in w for w in wrong) else None)
+                   issue=known_gap(wrong))
 
 
 OWN_PAGE = r"""import getpass,json,os,pwd,subprocess
