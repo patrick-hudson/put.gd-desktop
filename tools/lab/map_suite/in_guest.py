@@ -461,7 +461,12 @@ def record(seconds=3, **target):
 
 def memory(settle=30, seconds=180):
     """What the resident holds while nothing happens, in MiB, read once a second as the kernel counts it."""
+    def closed():
+        if found := sorted(our_windows()):
+            raise CannotLook('it is not idle: the window %s is open' % ', '.join(found))
+    closed()
     time.sleep(settle)
+    closed()
     resident = next((p for p in processes() if os.path.basename(p['program']) == 'putgd'), None)
     if resident is None:
         raise CannotLook('put.gd does not run')
@@ -470,8 +475,7 @@ def memory(settle=30, seconds=180):
         rollup = dict(re.findall(r'^(Rss|Pss):\s+(\d+) kB', Path('/proc/%d/smaps_rollup' % resident['pid']).read_text(), re.M))
         seen.append((int(rollup['Rss']) / 1024, int(rollup['Pss']) / 1024))
         time.sleep(1)
-    if open_now := sorted(our_windows()):
-        raise CannotLook('it was not idle: %s is open' % ', '.join(open_now))
+    closed()
     middle = lambda values: round(sorted(values)[len(values) // 2], 2)
     return dict(pid=resident['pid'], program=resident['program'], samples=len(seen), rss=middle([r for r, _ in seen]),
                 pss=middle([p for _, p in seen]), highest=round(max(r for r, _ in seen), 2))
@@ -720,10 +724,9 @@ def packagekit(action):
 
 
 def close_window(title, appears=0):
-    """Close it if it is open, or opens within APPEARS seconds."""
-    end = time.monotonic() + appears
-    while title not in our_windows() and time.monotonic() < end:
-        time.sleep(1)
+    """Close it if it is open. With APPEARS it is still to come: waited for that long, and there must be one."""
+    if appears:
+        wait(lambda: title in our_windows(), 'the window %r opening' % title, appears)
     if title in our_windows():
         press(title, 'Close window')
         wait(lambda: title not in our_windows(), 'the window closing', 10)

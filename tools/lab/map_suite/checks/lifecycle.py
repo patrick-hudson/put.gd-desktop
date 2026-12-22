@@ -77,10 +77,10 @@ def full(g):
 
 
 def idle(g, settle, seconds):
-    g.ask('close_window', title='put.gd', appears=20)       # the first start opens Settings
     if g.broken:        # far over the budget at once
         settle, seconds = 20, 20
     used = g.keep('memory', g.ask('memory', timeout=settle + seconds + 60, settle=settle, seconds=seconds))
+    g.frame('idle')
     g.expect(used['rss'] < BUDGET and used['pss'] < BUDGET, 'idle, it holds %.1f MiB, more than %d' % (used['rss'], BUDGET))
     return used
 
@@ -89,6 +89,7 @@ def idle(g, settle, seconds):
 def idle_memory(g):
     ready_to_use(g)
     start(g)
+    g.ask('close_window', title='put.gd', appears=40)       # put.gd opens Settings by itself at its first start
     g.break_here()
     used = idle(g, 180, 60)
     return 'Idle for 180 s, it held %.1f MiB (its own share %.1f), under %d MiB.' % (used['rss'], used['pss'], BUDGET)
