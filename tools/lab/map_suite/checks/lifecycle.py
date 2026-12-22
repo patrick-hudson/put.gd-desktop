@@ -12,7 +12,7 @@ def hidden_entry(g):
     g.ssh('printf "Hidden=true\\n" >> "$HOME/.config/autostart/putgd.desktop"')
 
 
-@guest_check('lifecycle.login', packages=EVERY, red=hidden_entry)
+@guest_check('lifecycle.login', packages=EVERY, red=hidden_entry, interactions=('event.autostart-login',))
 def login(g):
     ready_to_use(g)
     start(g)

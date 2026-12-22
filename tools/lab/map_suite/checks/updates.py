@@ -209,7 +209,7 @@ def old_file_back(g):
     g.ssh('cd "$HOME/Applications" && mv .putgd-update-backup-*.AppImage put.gd.AppImage')
 
 
-@guest_check('update.login', packages=APPIMAGE, timeout=1800, red=hidden_entry)
+@guest_check('update.login', packages=APPIMAGE, timeout=1800, red=hidden_entry, interactions=('event.autostart-login',))
 def login_after_update(g):
     old, data = older(g, login=True)
     offered(g)
