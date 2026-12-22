@@ -14,12 +14,16 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScreen>
+#include <QTimer>
+#include <utility>
 #include "putgd/strings/record.h"
 
 namespace putgd::record {
 namespace {
 const QStringList allStates{"ready", "waiting", "following", "lost", "scrollingToTop", "autoScrolling", "paused", "resuming", "finishing"};
 const QStringList allPauses{"pointer", "pointer_unavailable", "scrolled", "no_movement", "lost"};
+constexpr int pauseSignMs = 1000;
+bool drivingState(const QString& state) { return state == "autoScrolling" || state == "scrollingToTop"; }
 }
 ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::X11BypassWindowManagerHint | Qt::WindowDoesNotAcceptFocus) {
     setObjectName("putgd-scroll-bar");
@@ -77,7 +81,13 @@ ScrollBar::ScrollBar(QWidget* parent) : QWidget(parent, Qt::Tool | Qt::Frameless
     row->addWidget(done_);
     row->addWidget(cancel_);
     // The toggle is the session's to set: a click asks, the session answers.
-    connect(autoScroll_, &QPushButton::clicked, this, [this](bool on) { autoScroll_->setChecked(auto_); emit autoScrollRequested(on); });
+    connect(autoScroll_, &QPushButton::clicked, this, [this](bool on) { dropPauseSign(); autoScroll_->setChecked(auto_); emit autoScrollRequested(on); });
+    autoScroll_->installEventFilter(this);
+    pauseSignTime_ = new QTimer(this);
+    pauseSignTime_->setObjectName("pauseSign");
+    pauseSignTime_->setSingleShot(true);
+    pauseSignTime_->setInterval(pauseSignMs);
+    connect(pauseSignTime_, &QTimer::timeout, this, [this] { if (!onPauseSign_) dropPauseSign(); });
     connect(done_, &QPushButton::clicked, this, &ScrollBar::doneRequested);
     connect(cancel_, &QPushButton::clicked, this, &ScrollBar::cancelRequested);
     fitSize();
@@ -149,6 +159,11 @@ void ScrollBar::setState(const QString& state, const QString& by) {
 }
 void ScrollBar::setPaused(const QString& by) {
     if (state_ == "paused" && pausedBy_ == by) return;
+    if (by == "pointer" && !auto_ && !pauseSign_ && drivingState(state_)) {
+        pauseSign_ = true;
+        onPauseSign_ = autoScroll_->underMouse();  // quicker than the pause it caused
+        pauseSignTime_->start();
+    }
     state_ = QStringLiteral("paused");
     pausedBy_ = by;
     refresh();
@@ -161,6 +176,7 @@ void ScrollBar::setHeight(int rows) {
 void ScrollBar::setAutoScroll(bool on) {
     if (auto_ == on) return;
     auto_ = on;
+    if (on) dropPauseSign();
     refresh();
 }
 void ScrollBar::setPicture(bool picture) {
@@ -172,14 +188,20 @@ void ScrollBar::refresh() {
     const auto& tokens = Theme::current();
     const auto w = words(state_, pausedBy_, finishKey_);
     const bool finishing = state_ == "finishing", ready = state_ == "ready";
-    const bool driving = state_ == "autoScrolling" || state_ == "scrollingToTop";
+    const bool driving = drivingState(state_);
+    // The sign belongs to the pause by the mouse: another reason, or a page
+    // lost or followed since, ends it.
+    if (!driving && !(state_ == "paused" && pausedBy_ == "pointer")) {
+        pauseSignTime_->stop();
+        pauseSign_ = onPauseSign_ = false;
+    }
     label_->setText(w[0]);
     hint_->setText(w[1]);
     height_->setText(ready || state_ == "scrollingToTop" ? QString() : heightText(rows_));
     const QColor dot = driving ? tokens.live : state_ == "lost" ? tokens.warning : ready || finishing ? tokens.textSecondary : tokens.accent;
     dot_->setColor(dot);
     // On, it shows the pause glyph: a checked secondary button differs too little in the dark theme.
-    const bool on = auto_ || state_ == "resuming";
+    const bool on = auto_ || state_ == "resuming" || pauseSign_;
     autoScroll_->setChecked(on);
     autoScroll_->setIcon(Ui::icon(on ? "pause" : "scroll"));
     const bool available = autoScrollAvailable(state_, auto_);
@@ -189,6 +211,22 @@ void ScrollBar::refresh() {
     autoScroll_->setEnabled(available);
     done_->setEnabled(picture_ && !finishing && !ready);
     cancel_->setEnabled(!finishing);
+}
+void ScrollBar::dropPauseSign() {
+    pauseSignTime_->stop();
+    onPauseSign_ = false;
+    if (!std::exchange(pauseSign_, false)) return;
+    refresh();
+}
+// The capture rests its own pointer over the bar's words, never on a button
+// (ScrollCapture::placeRest), and moves it nowhere while paused: a pointer
+// that comes to this button after the pause is the user's.
+bool ScrollBar::eventFilter(QObject* object, QEvent* e) {
+    if (object == autoScroll_ && pauseSign_) {
+        if (e->type() == QEvent::Enter) onPauseSign_ = true;
+        else if (e->type() == QEvent::Leave && onPauseSign_) dropPauseSign();
+    }
+    return QWidget::eventFilter(object, e);
 }
 void ScrollBar::paintEvent(QPaintEvent*) {
     QPainter painter(this);

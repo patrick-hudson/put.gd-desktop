@@ -956,6 +956,10 @@ constexpr double kStillMargin = 0.01;
 // A frame that repeats itself within this share of bands of how well the
 // pair matches cannot be placed by the pair after skipped frames.
 constexpr double kRepeatMargin = 0.05;
+// Below a weak pick's own agreement, both on the tiles that moved with it: the
+// repeats of a look-alike nearly all lie within 0.14 of it, those of true
+// places on real pages 0.35 or more below.
+constexpr double kLookAlikeMargin = 0.14;
 // A movement whose candidate agrees in kWholeCells of its cells and bands,
 // and the whole overlap in kWholeShare, leaving at most half the disagreement
 // that standing still leaves, is the page's though it covers too little to be
@@ -2155,7 +2159,8 @@ double ScrollTracker::wholeCells(const Signature& cur, const Signature& ref, int
 // of agreeing bands between those rows and the rows s above or below them,
 // over shifts of a sliver or more (textured lanes, what is pinned left out,
 // every second row).
-double ScrollTracker::selfRepeat(const Signature& sig, int y0, int y1, long long sigPos) const {
+double ScrollTracker::selfRepeat(const Signature& sig, int y0, int y1, long long sigPos, const Candidate* moved,
+                                 int shift) const {
   const int H = sig.h, B = sig.bands, far = sliverRows(opts_, H);
   const unsigned tol = unsigned(bandTol_);
   y0 = std::clamp(y0, 0, H);
@@ -2171,9 +2176,11 @@ double ScrollTracker::selfRepeat(const Signature& sig, int y0, int y1, long long
         const uint16_t* pb = &bandPinned16_[size_t(std::min(z / opts_.blockRows, blockRowCount_ - 1)) * B];
         const uint8_t* da = hasDyn_ && store_->has(sigPos + y) ? store_->dynRow(sigPos + y) : nullptr;
         const uint8_t* db = hasDyn_ && store_->has(sigPos + z) ? store_->dynRow(sigPos + z) : nullptr;
+        const uint8_t* mv = moved ? &moved->moving[size_t((y - shift) / kTileRows) * B] : nullptr;
         const uint16_t *a = sig.bandRow(y), *b = sig.bandRow(z), *ta = sig.bandTexRow(y), *tb = sig.bandTexRow(z);
         for (int k = 0; k < B; ++k) {
           if (pa[k] || pb[k] || (da && da[k]) || (db && db[k]) || !(ta[k] | tb[k])) continue;
+          if (mv && mv[k] != 1) continue;
           ++inf;
           agree += absDiff(a[k], b[k]) <= tol;
         }
@@ -6023,6 +6030,10 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   };
   std::vector<ObservedPair> observedPairs;
   bool observedMarked = false;
+  // The pair's pick was a look-alike of the page: where the image's check then
+  // refuses a place too, the frame says nothing about what changes in place
+  // there, and is not remembered as standing there.
+  bool lookAlikeRefused = false;
   // The frame is the page drawn anew where it rests (stillFrame's redrawn).
   bool redrawn = false;
   const auto observeOnce = [&](const Signature& a, const Signature& b, long long aPos, long long bPos,
@@ -7001,6 +7012,30 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
     why = SkipReason::NoMatch;
   };
   refuseWeakFarAlias();
+  // After a jump past all that the last frame showed, every place the pair
+  // offers is a look-alike. On a page of rows with one layout the best of them
+  // was joined at 0.80 of its cells, and the image went on from there without
+  // the rows between (#2829). What moved with such a pick (the background, the
+  // words the rows share) comes back elsewhere in both frames about as well as
+  // it matches: with a second accepted place, nothing says which one is right.
+  // Without one, the search has ruled the repeats out. Judged on the tiles that
+  // moved with the pick: on real pages a header or side bar not yet learned
+  // lowers how well the whole frame agrees, and plain parts repeat. The image
+  // lookup may still find the frame's one place, however far back.
+  if (pick >= 0 && !hinted && cands[size_t(pick)].cells < opts_.recoverCells) {
+    const Candidate& p = cands[size_t(pick)];
+    const int y0 = std::max(0, -p.d), y1 = std::min(height_, height_ - p.d);
+    const bool second =
+        std::any_of(cands.begin(), cands.end(), [&](const Candidate& c) { return c.accepted && c.d != p.d; });
+    const double repeats = p.bandsKept - kLookAlikeMargin;
+    if (second && selfRepeat(cur, y0, y1, pos, &p) >= repeats &&
+        selfRepeat(ref, y0 + p.d, y1 + p.d, lastPos_, &p, p.d) >= repeats) {
+      pick = -1;
+      why = SkipReason::Ambiguous;
+      lookAlikeRefused = true;
+      if (refusedUnexplained) hasRefusedCand = false;
+    }
+  }
   if (pick >= 0) {
     // A redraw does not have the normal pair agreement. If the image
     // refuses it, a lookup even at this same offset must pass the full
@@ -7224,7 +7259,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
       bool retried = false;
       bool storeRepeatVetoed = false;
       const long long fpos = lastPos_ + found[size_t(fp)].d;
-      if (prevHasPos_ && prevSig() && !prevViewMoved_ && state_ != TrackState::Lost &&
+      if (!lookAlikeRefused && prevHasPos_ && prevSig() && !prevViewMoved_ && state_ != TrackState::Lost &&
           observeOnce(cur, *prevSig(), fpos, prevPos_, &found, fp, true)) {
         clearRepeatCache();
         refreshRefIncl(lastPos_);
@@ -7249,7 +7284,7 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
         }
       }
       if (!retried) {
-        if (!storeRepeatVetoed && !hasRefusedCand) {
+        if (!storeRepeatVetoed && !hasRefusedCand && !lookAlikeRefused) {
           refusedCandPos = fpos;
           hasRefusedCand = true;
           refusedKnown = true;

@@ -55,6 +55,23 @@ struct ScrollPointerSample {
     }
 };
 
+// The watch surface is new when a run of auto-scroll begins, and the desktop
+// tells it where the pointer is. On a busy desktop that report comes after the
+// run's first motion has been sent, with the place the pointer had before it
+// (#2826). Until the pointer has been seen at its rest, one place on the watch
+// is therefore nobody's hand; a hand goes on from there.
+class ScrollWatchTakeover {
+    struct Place { double x, y; };
+    std::optional<Place> first_;
+public:
+    void begin() { first_.reset(); }
+    bool taken(bool arrived, double x, double y, double tolerance) {
+        if (arrived) return true;
+        if (!first_) first_ = Place{x, y};
+        return std::hypot(x - first_->x, y - first_->y) > tolerance;
+    }
+};
+
 // GNOME Shell timestamps observations before they travel through the resident
 // to the helper. Match only the target in effect then, even if the worker has
 // already returned to rest or started another visit (#2635).

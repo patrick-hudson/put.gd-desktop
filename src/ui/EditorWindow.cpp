@@ -107,6 +107,8 @@ private:
  struct Pair{QWidget* widget;QLabel* key;QLabel* meaning;};QGridLayout* grid_;QList<Pair> rows_;
  void reflow(){const int room=contentsRect().width(),gap=Ui::space(Space::m);bool anyStacked=false;for(const auto& pair:rows_){Ui::role(pair.meaning,"body");Ui::role(pair.key,"secondary");Ui::setMono(pair.key,Ui::Type::technical);pair.key->setMinimumWidth(0);pair.key->setMaximumWidth(QWIDGETSIZE_MAX);const int keyWidth=pair.key->fontMetrics().horizontalAdvance(pair.key->text());const bool stacked=pair.meaning->fontMetrics().horizontalAdvance(pair.meaning->text())+gap+keyWidth>room;anyStacked|=stacked;auto* line=static_cast<QBoxLayout*>(pair.widget->layout());line->setDirection(stacked?QBoxLayout::TopToBottom:QBoxLayout::LeftToRight);line->setSpacing(stacked?1:gap);line->setStretch(0,stacked?0:1);line->setStretch(1,0);if(!stacked)pair.key->setFixedWidth(keyWidth);pair.widget->setProperty("stacked",stacked);}setProperty("stacked",anyStacked);}
 };
+// On Linux a drop-down's accessible name is its chosen text, so its title reaches a screen reader only through
+// this label's setBuddy, or as the description of a drop-down without a label (#2962).
 QLabel* fieldLabel(const QString& text,QWidget* parent){auto* label=new QLabel(text,parent);Ui::role(label,"caption");return label;}
 QWidget* column(QWidget* parent,QVBoxLayout*& layout){auto* widget=new QWidget(parent);layout=new QVBoxLayout(widget);layout->setContentsMargins(0,0,0,0);layout->setSpacing(Ui::space(Space::s));return widget;}
 // Tool names in editor.view, in Tool order.
@@ -222,8 +224,8 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  connect(customColor_,&QToolButton::clicked,this,&EditorWindow::pickCustomColor);
  auto* recent=new QWidget(colorRow_);recentLayout_=new QHBoxLayout(recent);recentLayout_->setContentsMargins(0,0,0,0);recentLayout_->setSpacing(Ui::space(Space::xs));recentLayout_->addStretch(1);recent->setObjectName("recentColors");recent->setAccessibleName(putgd::strings::editor::editor_window::recent_custom_colors());layout->addWidget(recent);
  properties->addWidget(colorRow_);
- widthRow_=column(panel,layout);layout->addWidget(fieldLabel(putgd::strings::editor::editor_window::line_width(),widthRow_));
- width_=Ui::choiceBox(widthRow_);width_->setObjectName("lineWidth");width_->addItem(putgd::strings::editor::editor_window::thin_2_px(),2);width_->addItem(putgd::strings::editor::editor_window::medium_4_px(),4);width_->addItem(putgd::strings::editor::editor_window::thick_8_px(),8);width_->setCurrentIndex(1);width_->setAccessibleName(putgd::strings::editor::editor_window::line_width());layout->addWidget(width_);
+ widthRow_=column(panel,layout);auto* widthLabel=fieldLabel(putgd::strings::editor::editor_window::line_width(),widthRow_);layout->addWidget(widthLabel);
+ width_=Ui::choiceBox(widthRow_);widthLabel->setBuddy(width_);width_->setObjectName("lineWidth");width_->addItem(putgd::strings::editor::editor_window::thin_2_px(),2);width_->addItem(putgd::strings::editor::editor_window::medium_4_px(),4);width_->addItem(putgd::strings::editor::editor_window::thick_8_px(),8);width_->setCurrentIndex(1);width_->setAccessibleName(putgd::strings::editor::editor_window::line_width());layout->addWidget(width_);
  properties->addWidget(widthRow_);
  auto* blurRadius=new BlurRadius(editor::EditDocument::minimumBlur,editor::EditDocument::maximumBlur,12,false,panel);blurRow_=blurRadius;Ui::role(blurRadius->label(),"caption");blurRadius->layout()->setSpacing(Ui::space(Space::s));
  strength_=blurRadius->slider();strength_->setObjectName("blurStrength");strengthValue_=blurRadius->spinBox();strengthValue_->setObjectName("blurStrengthValue");
@@ -250,8 +252,8 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
   if(const auto* shape=doc_.find(canvas_->selected());shape&&shape->kind==editor::Shape::Kind::Step){auto next=*shape;next.number=value;if(doc_.replace(next)){canvas_->documentChanged();refresh();}return;}
   canvas_->setNextStepNumber(value);refresh();
  });
- textRow_=column(panel,layout);layout->addWidget(fieldLabel(putgd::strings::editor::editor_window::font(),textRow_));
- font_=Ui::wheelSafe<QFontComboBox>(textRow_);font_->setObjectName("textFont");font_->setAccessibleName(putgd::strings::editor::editor_window::font());font_->setCurrentFont(QFont());font_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);font_->setMinimumContentsLength(8);layout->addWidget(font_);
+ textRow_=column(panel,layout);auto* fontLabel=fieldLabel(putgd::strings::editor::editor_window::font(),textRow_);layout->addWidget(fontLabel);
+ font_=Ui::wheelSafe<QFontComboBox>(textRow_);fontLabel->setBuddy(font_);font_->setObjectName("textFont");font_->setAccessibleName(putgd::strings::editor::editor_window::font());font_->setCurrentFont(QFont());font_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);font_->setMinimumContentsLength(8);layout->addWidget(font_);
  layout->addWidget(fieldLabel(putgd::strings::editor::editor_window::size_in_image_pixels(),textRow_));
  // Image pixels; applied when typing finishes (Enter or leaving the field) or on each step.
  textSize_=Ui::wheelSafe<QSpinBox>(textRow_);textSize_->setObjectName("textSize");textSize_->setRange(editor::minimumFontPixels,editor::maximumFontPixels);textSize_->setValue(28);textSize_->setSuffix(QLatin1Char(' ')+putgd::strings::editor::editor_window::px_unit());
@@ -305,8 +307,8 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  styleRow_=column(panel,layout);styleRow_->setObjectName("editorStyle");
  {
   styleEnabled_=new QCheckBox(putgd::strings::editor::editor_window::style_image(),styleRow_);styleEnabled_->setObjectName("editorStyleEnabled");styleEnabled_->setAccessibleDescription(putgd::strings::editor::editor_window::add_a_backdrop_padding_rounded());layout->addWidget(styleEnabled_);
-  layout->addWidget(fieldLabel(putgd::strings::editor::editor_window::look(),styleRow_));
-  styleLook_=Ui::choiceBox(styleRow_);styleLook_->setObjectName("editorStyleLook");styleLook_->setAccessibleName(putgd::strings::editor::editor_window::style_look());
+  auto* lookLabel=fieldLabel(putgd::strings::editor::editor_window::look(),styleRow_);layout->addWidget(lookLabel);
+  styleLook_=Ui::choiceBox(styleRow_);lookLabel->setBuddy(styleLook_);styleLook_->setObjectName("editorStyleLook");styleLook_->setAccessibleName(putgd::strings::editor::editor_window::style_look());
   for(const auto& preset:CaptureStyle::presets())styleLook_->addItem(preset.label,preset.id);
   layout->addWidget(styleLook_);
   layout->addWidget(fieldLabel(putgd::strings::editor::editor_window::padding(),styleRow_));
@@ -376,7 +378,7 @@ EditorWindow::EditorWindow(editor::EditDocument& doc,QWidget* parent):QWidget(pa
  auto* uploadGroup=new QWidget(footer);uploadGroup->setObjectName("editorUploadGroup");auto* uploadRow=new QHBoxLayout(uploadGroup);uploadRow->setContentsMargins(Ui::space(Space::l)-Ui::space(Space::s),0,0,0);uploadRow->setSpacing(Ui::space(Space::s));
  sharingMode_=new QLabel(uploadGroup);sharingMode_->setObjectName("editorSharingMode");sharingMode_->setTextFormat(Qt::PlainText);Ui::role(sharingMode_,"body");sharingMode_->setSizePolicy(QSizePolicy::Minimum,QSizePolicy::Preferred);sharingMode_->hide();uploadRow->addWidget(sharingMode_);
  // Where Upload goes, offered when the image won't fit the capture's destination and another saved one takes it.
- destinationChoice_=Ui::choiceBox(uploadGroup);destinationChoice_->setObjectName("editorDestinationChoice");destinationChoice_->setAccessibleName(putgd::strings::editor::editor_window::upload_to());destinationChoice_->setSizeAdjustPolicy(QComboBox::AdjustToContents);destinationChoice_->hide();uploadRow->addWidget(destinationChoice_);
+ destinationChoice_=Ui::choiceBox(uploadGroup);destinationChoice_->setObjectName("editorDestinationChoice");destinationChoice_->setAccessibleName(putgd::strings::editor::editor_window::upload_to());destinationChoice_->setAccessibleDescription(putgd::strings::editor::editor_window::upload_to());destinationChoice_->setSizeAdjustPolicy(QComboBox::AdjustToContents);destinationChoice_->hide();uploadRow->addWidget(destinationChoice_);
  connect(destinationChoice_,qOverload<int>(&QComboBox::activated),this,[this](int index){if(index<0)return;QString refusal;if(!chooseDestination(destinationChoice_->itemData(index).toString(),&refusal))refreshUploadChoice();});
  // Saving locally never hides the separate upload destination.
  saveFeedback_=new Ui::Banner(Ui::Banner::Tone::Info,{},canvasViewport_);saveFeedback_->setObjectName("editorSaveFeedback");saveFeedback_->hide();saveFeedback_->installEventFilter(this);

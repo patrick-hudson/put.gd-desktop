@@ -456,7 +456,10 @@ class ScrollTracker {
   int diagramStep(const Signature& cur, const Signature& ref) const;
   bool verifiedRedraw(const FrameView& frame, const Signature& cur, const Signature& ref, const Candidate& c) const;
   double wholeCells(const Signature& cur, const Signature& ref, int d) const;
-  double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos) const;
+  // With `moved`, only on the tiles that moved with that candidate, whose rows
+  // of the incoming frame lie `shift` above those of `sig`.
+  double selfRepeat(const Signature& sig, int y0, int y1, long long sigPos, const Candidate* moved = nullptr,
+                    int shift = 0) const;
   bool repeatingMatch(const Signature& cur, const Candidate& c) const;
   // When peerOffsets is supplied (refusal-only pair checks in addFrame), also
   // run the joint-frame check across strictly larger-overlap accepted peers.
