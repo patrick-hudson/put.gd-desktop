@@ -2,6 +2,7 @@
 // two monitors: no compositor, so the test sends the events one would.
 #include "platform/wayland/LayerShellRegionOverlay.h"
 #include <QApplication>
+#include <QCursor>
 #include <QEnterEvent>
 #include <QScreen>
 #include <QTest>
@@ -19,6 +20,8 @@ class WaylandRegionOverlayTest:public QObject {
  }
  struct Paints:QObject {int count=0;bool eventFilter(QObject*,QEvent* event)override{count+=event->type()==QEvent::Paint;return false;}};
 private slots:
+ // The offscreen platform has a pointer of its own on the first monitor and would report it there.
+ void init(){QCursor::setPos(9000,9000);}
  // #2860: a compositor says where the pointer is only once the surfaces are up.
  void enterSavesTheMonitorUnderThePointer(){
   const auto screens=QGuiApplication::screens();QCOMPARE(screens.size(),2);const auto frames=layout();
