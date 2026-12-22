@@ -17,10 +17,10 @@ from .settings_input import (click as live_click, observe as input_witness,
 CORE_ISSUE = 681
 
 # #2151: recipes name a page by its index here; the resident reports its key.
-SECTIONS = ('General', 'Capture', 'Shortcuts', 'Advanced', 'Output', 'Text')
+SECTIONS = ('General', 'Capture', 'Shortcuts', 'Advanced', 'Output', 'Text', 'Errors')
 REFERENCES = ('07-settings-general', '08-settings-capture',
               '06-settings-shortcuts', '05-settings-advanced',
-              '08b-settings-save-share', '08c-settings-text-redaction')
+              '08b-settings-save-share', '08c-settings-text-redaction', '05f-settings-error-log')
 
 
 def result(ctx, reply):
@@ -1163,14 +1163,11 @@ BLOCKED = {
     'shortcuts-page.chord': 'Input-events fixture exists; current recording status text must be accessible before proving overlapping-key, AltGr and shifted-digit outcomes (#862).',
     'shortcuts-page.focus-loss': 'External focus fixture exists; current recording outcome text is not accessible on Qt 6.4 (#862), and Wayland hide still needs native minimize support.',
     'shortcuts-page.unsupported-desktop': 'Required desktop profiles have a shortcut channel; needs an explicitly unsupported Wayland profile.',
-    'advanced.resource-limits': 'Needs complete resource-field exercise including Auto/No limit, resolved hints and per-field resets; partial value checks cannot prove this ID.',
-    'advanced.clear-logs': 'Needs seeded persistent logs and confirmation control inventory with accept/cancel assertions.',
     'advanced.unclean-exit': 'Needs runner-owned previous unclean-exit fixture with exact expected identity/cause.',
     'advanced.config-file': 'Needs host editor/file-manager observation and failed-editor Copy path fixture; Copy path is normally hidden.',
     'diagnostics.folder': 'Needs native folder chooser fixture, chosen-directory assertion and deterministic failure/retry.',
     'diagnostics.show-in-folder': 'Needs file-manager observation for exact saved path plus absent/removed-package refusal fixture.',
     'about.website': 'Needs host browser/portal observation, including failed-open feedback; UI state exposes neither.',
-    'confirm.clear-logs': 'Needs seeded logs plus confirmation control inventory for accept/cancel.',
     'confirm.in-app-notices': 'Needs runner-owned slow-checkpoint, invalid-draft, slow-close and unfinished-credential fixtures.',
 }
 for _identifier in ('settings.update-privacy', 'settings.update-toggle', 'settings.update-status',

@@ -1,0 +1,298 @@
+"""Settings that had no recipe: capture style, sensitive text, error log, limits, logs, help."""
+from __future__ import annotations
+
+import json
+import shlex
+import time
+
+from tools.lab.surface_driver.api import recipe
+from .breaks import settings_not_saved
+from .settings import (call, choose, exercise_disclosure, frame, get, opened, page, patch,
+                       persisted, replace, saved, scroll_click, visible)
+from .settings_input import click as live_click
+
+KINDS = ('card', 'key', 'list', 'email', 'phone', 'ip', 'name')
+ACTIONS = ('off', 'warn', 'redact')
+
+
+def _menu(ctx, control, item):
+    """Open a control's menu with the pointer and pick an item from it."""
+    live_click(ctx, control)
+    pid = ctx.geometry('settings')['pid']
+    ctx.wait(lambda: any(node.get('name') == item for node in ctx.accessible(
+        {'owned': True, 'pid': pid, 'visible': True, 'showing': True, 'role': 'menu item'})), 'the menu shows ' + item)
+    ctx.frame('menu-' + control)
+    ctx.click('text:' + item, window='settingsMenu')
+
+
+# --- Text & redaction
+
+def _sensitive(ctx):
+    """The page with the check on and every kind at Warn."""
+    opened(ctx, 5)
+    patch(ctx, {'preferences': {'sensitiveTextCheck': {'enabled': True, 'kinds': dict.fromkeys(KINDS, 'warn')}}})
+    saved(ctx, 'preferences.sensitiveTextCheck.kinds.name', 'warn', 5)
+
+
+@recipe('capture.sensitive-check', red=settings_not_saved)
+def sensitive_check(ctx):
+    _sensitive(ctx)
+    frame(ctx, 'before', 5)
+    ctx.break_here()
+    for value in (False, True):
+        live_click(ctx, 'sensitiveTextCheck')
+        saved(ctx, 'preferences.sensitiveTextCheck.enabled', value, 5)
+        ctx.frame('check-' + ('on' if value else 'off'), window='settings')
+
+
+@recipe('capture.sensitive-kinds', timeout=300, red=settings_not_saved)
+def sensitive_kinds(ctx):
+    _sensitive(ctx)
+    ctx.break_here()
+    for kind in KINDS:
+        for index in (2, 0, 1) if kind == 'card' else (2,):
+            choose(ctx, 'sensitiveTextKind_' + kind, index)
+            saved(ctx, 'preferences.sensitiveTextCheck.kinds.' + kind, ACTIONS[index], 5)
+    kinds = persisted(ctx)['preferences']['sensitiveTextCheck']['kinds']
+    ctx.expect(kinds == {kind: 'warn' if kind == 'card' else 'redact' for kind in KINDS}, 'each kind keeps its own choice')
+    ctx.frame('kinds', window='settings')
+
+
+@recipe('capture.sensitive-apply-all', timeout=180, red=settings_not_saved)
+def sensitive_apply_all(ctx):
+    _sensitive(ctx)
+    patch(ctx, {'preferences': {'sensitiveTextCheck': {'enabled': True, 'kinds': {'ip': 'off'}}}})
+    saved(ctx, 'preferences.sensitiveTextCheck.kinds.ip', 'off', 5)
+    ctx.break_here()
+    for action, item in (('redact', 'Redact automatically'), ('off', 'Off'), ('warn', 'Warn')):
+        _menu(ctx, 'sensitiveTextApplyAll', item)
+        ctx.wait(lambda: persisted(ctx)['preferences']['sensitiveTextCheck'].get('kinds') == dict.fromkeys(KINDS, action),
+                 'every kind is saved as ' + action)
+        ctx.frame('all-' + action, window='settings')
+
+
+# --- Capture style
+
+def _style(ctx, on=True):
+    opened(ctx, 1)
+    if on:
+        live_click(ctx, 'captureStyleEnabled')
+        saved(ctx, 'preferences.captureStyle.enabled', True, 1)
+
+
+def _now(ctx):
+    return persisted(ctx)['preferences'].get('captureStyle', {})
+
+
+@recipe('capture.capture-style', red=settings_not_saved)
+def capture_style(ctx):
+    _style(ctx, on=False)
+    ctx.expect(not _now(ctx).get('enabled'), 'capture style is off at first')
+    ctx.break_here()
+    for value in (True, False):
+        live_click(ctx, 'captureStyleEnabled')
+        saved(ctx, 'preferences.captureStyle.enabled', value, 1)
+        ctx.frame('style-' + ('on' if value else 'off'), window='settings')
+
+
+@recipe('capture.capture-style-look', timeout=300, red=settings_not_saved)
+def capture_style_look(ctx):
+    _style(ctx)
+    ctx.break_here()
+    seen = []
+    for index, look in ((1, 'amber'), (2, 'paper'), (3, 'clear'), (0, 'graphite')):
+        before = _now(ctx).get('backdrop')
+        choose(ctx, 'captureStyleLook', index)
+        ctx.wait(lambda: _now(ctx).get('backdrop') != before, 'the ' + look + ' look is saved')
+        seen.append(json.dumps(_now(ctx)['backdrop'], sort_keys=True))
+        ctx.frame('look-' + look, window='settings')
+    ctx.expect(len(set(seen)) == 4, 'the four looks save four different backdrops')
+    for index, size in ((2, 'large'), (0, 'small')):
+        choose(ctx, 'captureStylePadding', index)
+        saved(ctx, 'preferences.captureStyle.padding', size, 1)
+    for control, key in (('captureStyleCorners', 'corners'), ('captureStyleShadow', 'shadow')):
+        value = not _now(ctx)[key]
+        live_click(ctx, control)
+        saved(ctx, 'preferences.captureStyle.' + key, value, 1)
+    ctx.frame('look-after', window='settings')
+
+
+@recipe('capture.capture-style-custom', timeout=240, red=settings_not_saved)
+def capture_style_custom(ctx):
+    _style(ctx)
+    choose(ctx, 'captureStyleLook', 4)
+    ctx.break_here()
+    for index, kind in ((0, 'color'), (3, 'none'), (1, 'gradient')):
+        choose(ctx, 'captureStyleBackdrop', index)
+        saved(ctx, 'preferences.captureStyle.backdrop.kind', kind, 1)
+        ctx.frame('backdrop-' + kind, window='settings')
+
+
+# --- Error log
+
+ENTRIES = (('upload', 'surface_upload', 'The synthetic upload was refused'),
+           ('credentials', 'surface_locked', 'The synthetic key is locked'),
+           ('text_recognition', 'surface_text', 'The synthetic text could not be read'))
+
+
+def _errors(ctx):
+    """The Error log with three problems that put.gd was told about."""
+    opened(ctx, 0)
+    call(ctx, 'errors.clear')
+    for kind, code, message in ENTRIES:
+        call(ctx, 'errors.record', {'kind': kind, 'code': code, 'message': message})
+    live_click(ctx, 'settingsSection6')
+    ctx.wait(lambda: page(ctx) == 'Errors', 'the Error log is open')
+    _shows(ctx, {row[2] for row in ENTRIES}, 'the log lists the three problems')
+
+
+def _rows(ctx):
+    """The messages the table draws, as a screen reader finds them."""
+    pid = ctx.geometry('settings')['pid']
+    names = {node.get('name') for node in ctx.accessible({'owned': True, 'pid': pid, 'visible': True, 'showing': True})
+             if node.get('role') in ('table cell', 'tree item', 'list item', 'tree table cell')}
+    return {row[2] for row in ENTRIES if any(row[2] in (name or '') for name in names)}
+
+
+def _shows(ctx, messages, what):
+    ctx.wait(lambda: _rows(ctx) == set(messages), what)
+
+
+def _logged(ctx):
+    return {row['code'] for row in call(ctx, 'errors.list')['entries']}
+
+
+def _another_problem(ctx):
+    """The entries are back in the log just after it was cleared."""
+    time.sleep(1)
+    for kind, code, message in ENTRIES:
+        call(ctx, 'errors.record', {'kind': kind, 'code': code, 'message': message})
+
+
+@recipe('errors.table', red=lambda ctx: call(ctx, 'errors.clear'))
+def errors_table(ctx):
+    _errors(ctx)
+    ctx.frame('listed', window='settings')
+    ctx.click('text:' + ENTRIES[1][2], window='settings')
+    ctx.break_here()
+    ctx.wait(lambda: any(node.get('objectName') == 'errorLogDetailMessage' and ENTRIES[1][2] in (node.get('text') or node.get('name') or '')
+                         for node in ctx.accessible({'owned': True, 'visible': True, 'showing': True})), 'the selected problem is explained')
+    _shows(ctx, {row[2] for row in ENTRIES}, 'the log still lists every problem')
+    ctx.frame('details', window='settings')
+
+
+@recipe('errors.filter', timeout=180, red=lambda ctx: call(ctx, 'errors.clear'))
+def errors_filter(ctx):
+    _errors(ctx)
+    replace(ctx, 'errorLogSearch', 'locked')
+    ctx.break_here()
+    _shows(ctx, {ENTRIES[1][2]}, 'search leaves the one problem that matches')
+    ctx.frame('searched', window='settings')
+    live_click(ctx, 'errorLogSearch')
+    ctx.keys('Ctrl+A', 'Delete')
+    _shows(ctx, {row[2] for row in ENTRIES}, 'an empty search lists everything')
+    choose(ctx, 'errorLogKind', 1)
+    _shows(ctx, {ENTRIES[0][2]}, 'one kind of action lists only its problem')
+    ctx.frame('one-kind', window='settings')
+    choose(ctx, 'errorLogKind', 0)
+    live_click(ctx, 'errorLogOpenOnly')
+    _shows(ctx, {row[2] for row in ENTRIES}, 'open problems are all still open')
+
+
+@recipe('errors.clear', timeout=180, red=_another_problem)
+def errors_clear(ctx):
+    _errors(ctx)
+    codes = {row[1] for row in ENTRIES}
+    for answer in ('Esc', None):
+        _menu(ctx, 'errorLogClear', 'Clear all entries…')
+        ctx.wait(lambda: visible(ctx, '^Clear the error log — put.gd$') or ctx.windows({'role': 'alert'}), 'clearing asks first')
+        ctx.frame('confirm-' + str(answer))
+        if answer:
+            ctx.keys(answer)
+            ctx.wait(lambda: not ctx.windows({'role': 'alert', 'visible': True, 'showing': True}), 'the question closes')
+            ctx.expect(_logged(ctx) == codes, 'Escape keeps every entry')
+        else:
+            ctx.click('text:Clear all', window='settingsConfirm')
+    ctx.break_here()
+    ctx.wait(lambda: not _logged(ctx), 'the log is empty')
+    _shows(ctx, set(), 'the page lists nothing')
+    ctx.frame('cleared', window='settings')
+
+
+# --- Advanced
+
+LIMITS = (('concurrentUploads', '2', 2), ('imagePixels', '50', 50000000), ('clipboardTextBytes', '8', 8 * 1024 ** 2))
+
+
+@recipe('advanced.resource-limits', timeout=300, red=settings_not_saved)
+def resource_limits(ctx):
+    opened(ctx, 3)
+    original = get(ctx)['document']['limits']
+    live_click(ctx, 'resourceLimitsToggle')
+    ctx.use_catalog('settings', 'settings-resource-limits-expanded')
+    ctx.break_here()
+    try:
+        for control, text, value in LIMITS:
+            replace(ctx, control, text)
+            saved(ctx, 'limits.' + control, value, 3)
+        choose(ctx, 'maxFileBytesChoice', 1)
+        saved(ctx, 'limits.maxFileBytes', None, 3)
+        choose(ctx, 'maxFileBytesChoice', 0)
+        saved(ctx, 'limits.maxFileBytes', 'auto', 3)
+        ctx.frame('limits', window='settings')
+    finally:
+        patch(ctx, {'limits': original})
+
+
+LOGS = """import json, os, pathlib, sys
+root = pathlib.Path(os.environ['XDG_STATE_HOME'])
+assert root.is_absolute() and root.resolve() != (pathlib.Path.home()/'.local/state').resolve()
+files = sorted(p for p in root.rglob('*.log*') if p.is_file() and p.parent.name == 'logs')
+if sys.argv[1] == 'mark':
+    with files[0].open('a') as out: out.write(sys.argv[2] + '\\n')
+print(json.dumps([p.name for p in files if sys.argv[2] in p.read_text(errors='replace')]))
+"""
+MARK = 'synthetic line from an earlier problem'
+
+
+def _logs(ctx, action='look'):
+    """The log files that hold the marked line. 'mark' first adds the line to one of them."""
+    reply = ctx.shell('python3 -c ' + shlex.quote(LOGS) + ' ' + action + ' ' + shlex.quote(MARK))
+    ctx.expect(reply['returncode'] == 0, 'the private log folder can be read')
+    return json.loads(reply['stdout'])
+
+
+@recipe('advanced.clear-logs', 'confirm.clear-logs', timeout=180, red=lambda ctx: _logs(ctx, 'mark'))
+def clear_logs(ctx):
+    opened(ctx, 3)
+    ctx.expect(bool(_logs(ctx, 'mark')), 'a log file holds a line from an earlier problem')
+    for answer in ('Return', 'Esc', None):
+        scroll_click(ctx, 'clearLogs', after_window='settingsConfirm')
+        ctx.wait(lambda: visible(ctx, '^Clear logs — put.gd$'), 'clearing logs asks first')
+        ctx.use_catalog('settingsConfirm', 'confirm-clear-logs')
+        ctx.focus('settingsConfirm')
+        ctx.frame('ask-' + str(answer), window='settingsConfirm', reference='confirm-clear-logs')
+        if answer:
+            ctx.keys(answer)
+        else:
+            ctx.click('confirmDiscard', window='settingsConfirm')
+        ctx.wait(lambda: not visible(ctx, '^Clear logs — put.gd$'), 'the question closes')
+        if answer:
+            time.sleep(1)
+            ctx.expect(bool(_logs(ctx)), answer + ' keeps the logs')
+    time.sleep(1)
+    ctx.break_here()
+    ctx.wait(lambda: not _logs(ctx), 'the line is gone from every log file')
+    ctx.frame('cleared', window='settings')
+
+
+# --- Save & share
+
+@recipe('save-share.help-toggles', timeout=480, red=lambda ctx: live_click(ctx, 'collisionPolicyHelp'))
+def save_share_help(ctx):
+    opened(ctx, 4)
+    before = get(ctx)['document']
+    for name in ('collisionPolicyHelp', 'linkFormatHelp', 'namingModeHelp', 'uploadClipboardBehaviorHelp',
+                 'customFileNamePatternToggleHelp'):
+        exercise_disclosure(ctx, name, 4)
+    ctx.expect(persisted(ctx) == before, 'reading help changes no setting')
