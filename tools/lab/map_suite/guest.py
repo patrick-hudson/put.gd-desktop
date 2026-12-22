@@ -40,7 +40,7 @@ from tools.lab.map_suite.suite import BASE, REPOSITORY, published  # noqa: E402
 
 DISK_GIB, MEMORY_MIB = 18, 4096    # what one guest may still use on the builder, which is not ours alone
 RAM_GIB = MEMORY_MIB / 1024 + .4
-SSH_PORT, VNC_DISPLAY = 22471, 71  # or the next free ones
+DISPLAYS = range(71, 79)      # VNC display N, SSH port 22400 + N
 LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (docs/lab/remote-golden-images.md)
 # desktop -> the published package of each kind that fits its system
 ASSETS = {
@@ -277,29 +277,30 @@ def rows():
     return {row['desktop']: row for row in listed if row.get('golden') and Path(row['golden']).exists()}
 
 
-def free(first):
-    """The first port from FIRST that nobody uses: a builder may run several guests."""
-    for port in range(first, first + 20):
-        with socket.socket() as probe, contextlib.suppress(OSError):
-            probe.bind(('127.0.0.1', port))
-            return port
-    raise CouldntRun('no free port for a virtual machine')
+def free_display():
+    """A display whose ports nobody uses: other sessions run guests of their own here."""
+    for number in DISPLAYS:
+        with socket.socket() as ssh, socket.socket() as vnc, contextlib.suppress(OSError):
+            ssh.bind(('127.0.0.1', 22400 + number))
+            vnc.bind(('127.0.0.1', 5900 + number))
+            return number
+    raise CouldntRun('every place for a virtual machine is taken')
 
 
 def launch(row, run, out, job):
     """Boot a fresh overlay of the desktop's image and leave it clean: no put.gd, no package updater."""
     from tools.lab.nightly_desktop_guest import hold_package_updates, switch_off_version_count
     key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
-    port, display = free(SSH_PORT), free(5900 + VNC_DISPLAY) - 5900
-    known = out / 'known_hosts'
-    known.write_text('[127.0.0.1]:%d %s\n' % (port, key))
+    known, number = out / 'known_hosts', free_display()
+    known.write_text('[127.0.0.1]:%d %s\n' % (22400 + number, key))
+    print('its screen is VNC display %d' % number, flush=True)
     job.track(run.parent)
     job.at_end([sys.executable, str(Path(__file__).resolve()), 'retire', str(run), str(out)])
     own = None if row.get('bootstrapKey') else login.new_key(out)
     with (out / 'launch.log').open('wb') as log, login.typed_in(run, row['desktop'], own) if own else contextlib.nullcontext():
         done = job.run([sys.executable, str(ROOT / 'tools/lab/lab.py'), 'launch', '--profile', row['profile'], '--golden', row['golden'],
                         '--run', str(run), '--bootstrap-key', str(own or row['bootstrapKey']), '--known-hosts', str(known), '--ssh-port',
-                        str(port), '--vnc-display', str(display), '--memory-mib', str(MEMORY_MIB),
+                        str(22400 + number), '--vnc-display', str(number), '--memory-mib', str(MEMORY_MIB),
                         '--timeout', '300'], timeout=420, stdout=log, stderr=log, cwd=ROOT)
     if done.returncode:
         raise CouldntRun('the virtual machine did not start')

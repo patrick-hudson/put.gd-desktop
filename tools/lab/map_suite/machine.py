@@ -102,7 +102,7 @@ class Machine:
             self.close()
             raise
         self.profile, self.clean = row['profile'], True
-        print('the virtual machine is ready; its screen is at 127.0.0.1:%d' % (5900 + lab.state(self.run_folder)['vnc_display']), flush=True)
+        print('the virtual machine is ready', flush=True)
 
     def prepare(self, row, out):
         """What the nightly desktop check does to its guests, and put.gd's MCP helper."""
