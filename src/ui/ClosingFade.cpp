@@ -49,7 +49,7 @@ Fade windowFade(const FadeInputs& in) {
  double ms = 0;
  if (kdeBool(in.kwinFade) == true) ms = 4.0 * time(in.kwinFadeOutMs, 150);
  if (kdeBool(in.kwinScale) != false) ms = qMax(ms, double(time(in.kwinScaleMs, 200)));
- return {int(std::ceil(ms * factor)) + frameMarginMs, "kwin-window-close"};
+ return {qMin(int(std::ceil(ms * factor)) + frameMarginMs, longestFadeMs), "kwin-window-close"};
 }
 int remainingMs(const Fade& fade, qint64 sinceCloseMs) { return int(qBound<qint64>(0, qint64(fade.ms) - qMax<qint64>(0, sinceCloseMs), qint64(fade.ms))); }
 FadeInputs readInputs() {
