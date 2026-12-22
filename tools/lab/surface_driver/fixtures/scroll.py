@@ -290,11 +290,13 @@ p=Path(FOLDER)/NAME;t=p.with_suffix('.part')
 t.write_text(TEXT);t.replace(p)
 '''.replace("FOLDER", repr(self.folder)).replace("NAME", repr(name)).replace("TEXT", repr(json.dumps(value))))
 
-    def hand(self, *steps, limit=90, lost_is_fine=False):
+    def hand(self, *steps, limit=90, lost_is_fine=False, wait=True):
         """Let the person do STEPS while the capture is watched. Stops early when the outcome is decided."""
         self.plans += 1
         self.scope.python(f"from pathlib import Path\nPath({self.folder + '/halt'!r}).unlink(missing_ok=True)")
         self._put("hand.json", {"id": self.plans, "steps": steps})
+        if not wait:
+            return None
         deadline, lost = time.monotonic() + limit, 0
         while True:
             now = self.poll()
@@ -350,7 +352,9 @@ t.write_text(TEXT);t.replace(p)
             self.ctx.expect(right, what if right else f"{what} ({seen})" if seen else what)
         except RecipeFailed as failure:
             failure.issue = None if self.ctx.broken else known
-            self.ctx.note("put.gd's log: " + " | ".join(line[-200:] for line in self.poll()["log"][-25:]))
+            log = self.poll()["log"]
+            (self.ctx.out / "scroll.log").write_text("\n".join(log) + "\n")
+            self.ctx.note("put.gd's log: " + " | ".join(line[-200:] for line in log[-25:]))
             raise
 
     def until(self, good, seconds, what):
@@ -394,18 +398,17 @@ t.write_text(TEXT);t.replace(p)
         self.hand(["drag", [width - 5, round(at)], to], lost_is_fine=True)
 
     def memory(self):
-        """KiB the resident uses, and how many recorder processes this run still has."""
+        """KiB that this run's put.gd and its capture processes use together."""
         return self.scope.json('''import json,os
 from pathlib import Path
-out={'resident':0,'helpers':0}
+used=0
 for p in Path('/proc').glob('[0-9]*'):
  try:
   if p.stat().st_uid!=os.getuid() or ROOT.encode() not in (p/'environ').read_bytes():continue
   name=(p/'exe').resolve().name
-  if name=='putgd':out['resident']+=next(int(l.split()[1]) for l in (p/'status').read_text().splitlines() if l.startswith('VmRSS'))
-  if name=='putgd-record':out['helpers']+=1
+  if name in('putgd','putgd-record'):used+=next(int(l.split()[1]) for l in (p/'status').read_text().splitlines() if l.startswith('VmRSS'))
  except (OSError,StopIteration):pass
-print(json.dumps(out))
+print(json.dumps(used))
 '''.replace("ROOT", repr(self.ctx.target.root)))
 
     def opens_editor(self, height):

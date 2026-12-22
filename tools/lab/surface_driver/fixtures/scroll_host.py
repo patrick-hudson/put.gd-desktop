@@ -37,7 +37,7 @@ def get(path):
 # What every page tells the test about itself, and how it takes commands.
 SPY = """const home=location.origin,acts={
  top(c){scrollTo({top:c.y,behavior:'instant'});top_=scrollY},
- cut(){const all=[...document.querySelectorAll('p,li,tr')].filter(e=>e.offsetHeight>16);all[all.length>>1].remove()}};
+ cut(c){const all=[...document.querySelectorAll('p,li,tr')].filter(e=>{const r=e.getBoundingClientRect();return r.height>16&&r.left<c.x&&c.x<r.right});all[all.length>>1].remove()}};
 let wheels=0,keys=0,point=null,seen=0,last='',due=0,top_=0;
 function tell(){const y=scrollY;top_=Math.max(top_,y);const s={y,high:top_,max:document.documentElement.scrollHeight-innerHeight,focus:document.hasFocus(),point,wheels,keys,
   size:[innerWidth,innerHeight],dpr:devicePixelRatio,seen,ready:document.readyState==='complete'};
@@ -326,13 +326,66 @@ class Stuck(Exception):
     """The input did not do on the page what it does for a person."""
 
 
+class Touchpad:
+    """Two fingers on a touchpad of 100 by 60 mm, as the kernel reports a real one."""
+
+    WIDE, TALL, PER_MM = 4000, 2400, 40
+    TOUCH, FINGER, TWO, LEFT = 0x14A, 0x145, 0x14D, 0x110
+    X, Y, SLOT, MT_X, MT_Y, MT_ID = 0x00, 0x01, 0x2F, 0x35, 0x36, 0x39
+
+    def __init__(self, name):
+        import fcntl
+        import struct
+        import uinput
+        self.u = uinput
+        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        fcntl.ioctl(self.fd, uinput.UI_SET_EVBIT, uinput.EV_KEY)
+        for code in (self.TOUCH, self.FINGER, self.TWO, self.LEFT):
+            fcntl.ioctl(self.fd, uinput.UI_SET_KEYBIT, code)
+        for prop in (0, 2):   # it moves a pointer, and its whole surface is the button
+            fcntl.ioctl(self.fd, 0x4004556E, prop)
+        fcntl.ioctl(self.fd, uinput.UI_SET_EVBIT, 3)
+        for code, top, per_mm in ((self.X, self.WIDE, self.PER_MM), (self.Y, self.TALL, self.PER_MM), (self.SLOT, 4, 0),
+                                  (self.MT_X, self.WIDE, self.PER_MM), (self.MT_Y, self.TALL, self.PER_MM), (self.MT_ID, 65535, 0)):
+            fcntl.ioctl(self.fd, 0x401C5504, struct.pack("<HHiiiiii", code, 0, 0, 0, top, 0, 0, per_mm))
+        fcntl.ioctl(self.fd, uinput.UI_DEV_SETUP, struct.pack("<HHHH80sI", 0x03, 0x1209, 0x7090, 1, (name + " touchpad").encode(), 0))
+        fcntl.ioctl(self.fd, uinput.UI_DEV_CREATE)
+        self.touches = 0
+
+    def _send(self, *events):
+        for kind, code, value in (*events, (self.u.EV_SYN, 0, 0)):
+            self.u._event(self.fd, kind, code, value)
+
+    def swipe(self, distance):
+        """Both fingers down, DISTANCE px of the pad up or down in about 0.4 s, a short stop, and off again."""
+        start = self.TALL // 2 - distance // 2
+        fingers = ((0, 1700), (1, 2300))
+        for slot, x in fingers:
+            self.touches += 1
+            self._send((3, self.SLOT, slot), (3, self.MT_ID, self.touches), (3, self.MT_X, x), (3, self.MT_Y, start),
+                       *(((1, self.TOUCH, 1), (1, self.FINGER, 1), (3, self.X, x), (3, self.Y, start)) if slot == 0 else
+                         ((1, self.FINGER, 0), (1, self.TWO, 1))))
+        for step in range(1, 41):
+            time.sleep(.01)
+            y = start + distance * step // 40
+            self._send(*(e for slot, x in fingers for e in ((3, self.SLOT, slot), (3, self.MT_X, x), (3, self.MT_Y, y))), (3, self.Y, y))
+        time.sleep(.12)   # held still, so the page does not coast on
+        self._send((3, self.SLOT, 0), (3, self.MT_ID, -1), (3, self.SLOT, 1), (3, self.MT_ID, -1), (1, self.TOUCH, 0), (1, self.TWO, 0))
+
+    def close(self):
+        import fcntl
+        fcntl.ioctl(self.fd, self.u.UI_DEV_DESTROY)
+        os.close(self.fd)
+
+
 class Hand:
-    """A real mouse and keyboard, steered by what the page says it received."""
+    """A real mouse, keyboard and touchpad, steered by what the page says it received."""
 
     def __init__(self, folder):
         from uinput import Devices
         self.folder = folder
         self.devices = Devices("putgd-scroll")
+        self.pad = Touchpad("putgd-scroll")
 
     def state(self):
         value = get(self.folder / "state.json")
@@ -428,6 +481,46 @@ class Hand:
             self.devices.key(name, False)
             time.sleep(.03)
 
+    def touchpad(self, to):
+        """Two fingers on the touchpad until the page is at ``to`` px, whichever way this desktop turns it."""
+        way, wrong = -1, 0
+        while not self.halt():
+            before = self.state()["y"]
+            if before >= min(to, self.state()["max"]):
+                return
+            self.pad.swipe(way * 450)   # short, so no swipe runs into the page's end and bounces there
+            self.rest(.35)
+            after = self.state()["y"]
+            if after <= before:
+                wrong += 1
+                way = -way
+                if wrong > 3:
+                    raise Stuck("the touchpad never moved the page")
+
+    def arrows(self, to):
+        """The Down key until the page is at ``to`` px."""
+        still = 0
+        while not self.halt() and self.state()["y"] < min(to, self.state()["max"]):
+            before = self.state()["y"]
+            self.key("down", pause=.12)
+            still = still + 1 if self.state()["y"] == before else 0
+            if still > 8:
+                raise Stuck("the Down key never moved the page")
+
+    def click(self):
+        """Another click where the mouse is, without moving it."""
+        self.devices.button("left", True)
+        time.sleep(.05)
+        self.devices.button("left", False)
+
+    def wiggle(self, seconds):
+        """A hand that has not let go of the mouse yet."""
+        end, way = time.time() + seconds, 3
+        while time.time() < end and not self.halt():
+            self.devices.rel(way, 0)
+            way = -way
+            time.sleep(.05)
+
     def nudge(self, dx, dy):
         for _ in range(6):
             self.devices.rel(dx / 6, dy / 6)
@@ -490,6 +583,7 @@ def hand(folder):
         person.run()
     finally:
         person.devices.close()
+        person.pad.close()
         put(folder / "hand-gone.json", {})
 
 
