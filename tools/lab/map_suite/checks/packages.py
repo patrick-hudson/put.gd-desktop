@@ -2,19 +2,39 @@
 import shlex
 import time
 
-from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, install_file, installed, manager, package_files,
-                                     packaged, ready_to_use, refresh, start, verify, with_companion)
+from tools.lab.map_suite.app import (NATIVE, REPOSITORY, about, add_repository, binaries, checksums, image, install_file, installed, manager, package_files,
+                                     packaged, program, ready_to_use, refresh, start, verify, with_companion)
 from tools.lab.map_suite.guest import ROOT, guest_check
 from tools.lab.map_suite.suite import BASE
 
 # --- A. identity
 
 def changed_program(g):
+    if g.package == 'appimage':
+        return g.ssh('printf x >> "%s"' % program(g))
     g.root('printf x >> /usr/bin/putgd-cli')
 
 
-@guest_check('package.identity', packages=NATIVE, red=changed_program)
+def appimage_identity(g):
+    package, _ = install_file(g)
+    g.break_here()
+    found, wanted = image(g), checksums(g)[package.name]
+    g.expect(found[0] == wanted, 'the file is not the published AppImage')
+    build = g.json('"%s" --version-json' % program(g))
+    g.expect(build.get('tag', g.tag) == g.tag and build['gitCommit'] == g.commit(),
+             '--version-json names another build: %s' % build.get('version'))
+    started = start(g)
+    g.expect({p['appimage'] for p in started['processes']} == {program(g)}, 'another file than the installed one runs')
+    g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
+    shown = about(g)
+    g.keep('identity', dict(package=package.name, sha256=found[0], versionJson=build, build=started['build'], about=shown))
+    return 'The file is the published AppImage, and About and the command line say %s.' % g.version
+
+
+@guest_check('package.identity', packages=NATIVE + ('appimage',), red=changed_program)
 def identity(g):
+    if g.package == 'appimage':
+        return appimage_identity(g)
     package, output = install_file(g)
     g.break_here()
     g.expect(installed(g) == packaged(g.tag), 'the package manager has %s, not %s' % (installed(g), packaged(g.tag)))
@@ -151,7 +171,7 @@ def same_state(g, before, after):
             g.expect(new[part] == old[part], "a History entry's %s changed" % name)
 
 
-@guest_check('package.upgrade-stable', packages=NATIVE, timeout=1500, red=lost_row)
+@guest_check('package.upgrade-stable', packages=NATIVE + ('arch', 'appimage'), timeout=1500, red=lost_row)
 def upgrade_stable(g):
     old = g.earlier('stable')
     ready_to_use(g, old)
@@ -163,7 +183,10 @@ def upgrade_stable(g):
     g.ask('quit')
     install_file(g)
     g.break_here()
-    g.expect(installed(g) == packaged(g.tag), 'the package manager has %s, not %s' % (installed(g), packaged(g.tag)))
+    if g.package == 'appimage':
+        g.expect(image(g)[0] == checksums(g)[g.artifact().name], 'the file is not the published AppImage')
+    else:
+        g.expect(installed(g) == packaged(g.tag), 'the package manager has %s, not %s' % (installed(g), packaged(g.tag)))
     started = start(g)
     g.expect(started['build']['version'] == g.version, 'put.gd says it is %s' % started['build']['version'])
     g.expect(all(not p['deleted'] for p in started['processes']), 'the old program still runs')

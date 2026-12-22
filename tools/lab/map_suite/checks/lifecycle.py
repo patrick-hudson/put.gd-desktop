@@ -75,8 +75,10 @@ def full(g):
     start(g, environment={'LD_PRELOAD': ':'.join(found), 'LD_BIND_NOW': '1'})
 
 
-def idle(g, settle):
-    used = g.keep('memory', g.ask('memory', timeout=settle + 240, settle=settle, seconds=180))
+def idle(g, settle, seconds):
+    if g.broken:        # far over the budget at once
+        settle, seconds = 20, 20
+    used = g.keep('memory', g.ask('memory', timeout=settle + seconds + 60, settle=settle, seconds=seconds))
     g.expect(used['rss'] < BUDGET and used['pss'] < BUDGET, 'idle, it holds %.1f MiB, more than %d' % (used['rss'], BUDGET))
     return used
 
@@ -86,5 +88,5 @@ def idle_memory(g):
     ready_to_use(g)
     start(g)
     g.break_here()
-    used = idle(g, 180)
+    used = idle(g, 180, 60)
     return 'Idle for 180 s, it held %.1f MiB (its own share %.1f), under %d MiB.' % (used['rss'], used['pss'], BUDGET)

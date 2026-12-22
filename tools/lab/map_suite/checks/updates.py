@@ -11,6 +11,7 @@ from tools.lab.map_suite.app import (NATIVE, REPOSITORY, add_repository, binarie
 from tools.lab.map_suite.checks.lifecycle import EVERY, full, idle
 from tools.lab.map_suite.checks.packages import lost_row, remove, repository_upgrade, same_state
 from tools.lab.map_suite.guest import guest_check
+from tools.lab.map_suite.suite import BASE
 
 APPIMAGE = ('appimage',)
 
@@ -232,19 +233,23 @@ def refusals(g):
 UPDATER = 'https://github.com/AppImageCommunity/AppImageUpdate/releases/download/continuous/appimageupdatetool-x86_64.AppImage'
 
 
-def updater(g):
-    """The tool AppImage users have, once for all runs on this builder; its SHA-256 goes into the evidence."""
-    from tools.lab.map_suite.suite import BASE
-    kept = BASE / 'builds/appimageupdatetool-x86_64.AppImage'
+def download(url):
+    """Another project's program, once for all runs on this builder."""
+    kept = BASE / 'builds' / url.rpartition('/')[2]
     if not kept.exists():
         try:
-            with urllib.request.urlopen(UPDATER, timeout=120) as reply:
+            with urllib.request.urlopen(url, timeout=120) as reply:
                 data = reply.read()
         except OSError:
-            raise CouldntRun('appimageupdatetool could not be downloaded') from None
+            raise CouldntRun(kept.name + ' could not be downloaded') from None
         kept.with_suffix('.new').write_bytes(data)
         kept.with_suffix('.new').rename(kept)
-    g.put(kept, 'appimageupdatetool')
+    return kept
+
+
+def updater(g):
+    """The tool AppImage users have; its SHA-256 goes into the evidence."""
+    g.put(download(UPDATER), 'appimageupdatetool')
     return g.ssh('chmod 755 "$HOME/map-check/appimageupdatetool"; sha256sum < "$HOME/map-check/appimageupdatetool"').split()[0]
 
 
@@ -498,7 +503,7 @@ def idle_after_update(g):
     g.ask('quit')
     start(g)
     g.break_here()
-    used = idle(g, 30)
+    used = idle(g, 30, 180)
     g.keep('compared', dict(old=old, before=before, after=used))
     return 'After the update from %s it held %.1f MiB idle (%.1f before), under 40 MiB.' % (old[1:], used['rss'], before['rss'])
 
@@ -627,6 +632,82 @@ def appimage_channel(g):
     g.keep('switches', dict(there=there, back=back))
     return 'It went from %s to %s %s and back, asked before an older build, and kept History.' % (
         g.version, other, there['status']['result']['latest'])
+
+
+# --- programs that put AppImages into the menu
+
+LAUNCHER = 'https://github.com/TheAssassin/AppImageLauncher/releases/download/v3.0.0-beta-3/appimagelauncher_3.0.0-beta-2-gha287.96cb937_'
+GEAR_LEVER = 'flatpak run it.mijorus.gearlever'
+
+
+def old_file_in_menu(g):
+    """The old version is put back where the update replaced it."""
+    g.ssh('cp "$HOME/map-check/before.AppImage" "%s"' % g.entry['appimage'])
+
+
+def through_menu(g, old, listed):
+    """Update from the integrator's menu entry; the entry, the record and the one file must still belong together."""
+    entries = g.ask('entries')
+    g.expect_lab(len(entries) == 1, 'the integrator made %d menu entries' % len(entries))
+    entry = g.entry = entries[0]
+    record = g.ssh(listed) if listed else ''
+    g.ssh('cp "%s" "$HOME/map-check/before.AppImage"' % entry['appimage'])
+    before = image(g, entry['appimage'])
+    started = g.ask('launch', file=entry['file'])
+    g.expect_lab(started['build']['version'] == old[1:], 'the menu entry started ' + started['build']['version'])
+    offered(g)
+    done = g.ask('install_update', timeout=1000)
+    g.expect(done['state'] == 'installed', 'the update failed: %s' % (done.get('error') or {}).get('code'))
+    started = g.ask('restart_update')
+    g.expect(started['build']['version'] == g.version, 'after the restart put.gd says it is %s' % started['build']['version'])
+    g.ask('quit')
+    if not g.broken:
+        g.break_here()
+    now = image(g, entry['appimage'])
+    g.expect(now[0] == checksums(g)[g.artifact().name], 'the file in the menu is not the published AppImage')
+    g.expect(now[1:] == before[1:], 'the update changed the mode or owner of the file')
+    time.sleep(5)       # an integrator watches its folder
+    after = g.ask('entries')
+    g.expect(after == entries, 'the update changed the menu entry, or there is another one: %d' % len(after))
+    g.expect(not listed or g.ssh(listed) == record, "the integrator's own list changed")
+    left = g.ssh('ls -A "$(dirname "%s")" | grep putgd-update; true' % entry['appimage']).split()
+    g.expect(not left, 'the update left files behind: ' + ', '.join(left))
+    started = g.ask('launch', file=entry['file'])
+    g.expect(started['build']['version'] == g.version and {p['appimage'] for p in started['processes']} == {entry['appimage']},
+             'the menu entry starts ' + started['build']['version'])
+    g.ask('call', method='ui.show', params={'view': 'updates'})
+    time.sleep(3)
+    g.frame('after-' + entry['file'].rpartition('/')[2][:12])
+    g.ask('quit')
+    return dict(entry=entry, record=record, install=done)
+
+
+@guest_check('update.integrators', packages=APPIMAGE, desktops=('ubuntu-gnome-wayland', 'fedora-gnome-wayland', 'mint-cinnamon-x11',
+                                                                'kubuntu-kde-wayland'), timeout=3600, red=old_file_in_menu)
+def integrators(g):
+    old, seen = g.earlier(g.channel), {}
+    # AppImageLauncher
+    package = download(LAUNCHER + ('amd64.deb' if g.package_manager == 'apt' else 'x86_64.rpm'))
+    g.put(package, package.name)
+    manager(g, 'sudo -n %s install -y "$HOME/map-check/%s"' % ('apt-get' if g.package_manager == 'apt' else 'dnf', package.name),
+            'installing AppImageLauncher', 600)
+    install_file(g, old)
+    g.ssh('systemctl --user daemon-reload; systemctl --user enable --now appimagelauncherd; ail-cli integrate "%s"' % program(g), 180)
+    seen['appimagelauncher'] = through_menu(g, old, None)
+    g.ssh('systemctl --user disable --now appimagelauncherd; ail-cli unintegrate "%s"; rm -f -- "%s"' % ((g.entry['appimage'],) * 2), 60)
+    # Gear Lever
+    manager(g, 'command -v flatpak >/dev/null || sudo -n %s install -y flatpak' % ('apt-get' if g.package_manager == 'apt' else 'dnf'),
+            'installing Flatpak', 600)
+    code, words = g.ssh('flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo && '
+                        'flatpak install --user -y --noninteractive flathub it.mijorus.gearlever', 1500, check=False)
+    g.expect_lab(code == 0, 'Gear Lever could not be installed')
+    install_file(g, old)
+    g.ssh('mv "%s" "$HOME/map-check/put.gd.AppImage"; %s --integrate "$HOME/map-check/put.gd.AppImage" -y' % (program(g), GEAR_LEVER), 180)
+    seen['gearlever'] = through_menu(g, old, GEAR_LEVER + ' --list-installed')
+    words = g.ssh(GEAR_LEVER + ' --list-updates', 180)
+    g.expect('put.gd' not in words and 'No updates' in words, 'Gear Lever still offers an update: ' + words.strip()[-80:])
+    g.keep('integrators', dict(old=old, launcher=package.name, **seen))
+    return "Updated from the menu entries of AppImageLauncher and Gear Lever, each entry and record stayed and starts %s." % g.version
 
 
 # --- the desktop's own programs

@@ -8,7 +8,7 @@ from tools.lab.map_suite.api import CouldntRun
 from tools.lab.map_suite.guest import Failed
 
 NATIVE = ('deb', 'rpm')
-NETWORK = re.compile(r'Could not resolve|Failed to fetch|Temporary failure|Cannot download|Curl error|Connection (?:failed|timed)|'
+NETWORK = re.compile(r'failed retrieving file|Could not resolve|Failed to fetch|Temporary failure|Cannot download|Curl error|Connection (?:failed|timed)|'
                      r'Could not get lock|Unable to locate a mirror', re.I)
 REPOSITORY = {'deb': '/etc/apt/sources.list.d/putgd.sources', 'rpm': '/etc/yum.repos.d/putgd.repo'}
 
@@ -57,6 +57,13 @@ def install_file(g, tag=None):
     if g.package == 'appimage':
         g.ssh('mkdir -p ~/Applications && mv "$HOME/map-check/%s" "$HOME%s" && chmod 755 "$HOME%s"' % (package.name, IMAGE, IMAGE))
         return package, ''
+    if g.package == 'arch':
+        code, output = g.root('pacman -U --noconfirm %s/map-check/%s' % (g.home, package.name), 900, check=False)
+        if code and NETWORK.search(output):
+            raise CouldntRun('the package servers could not be reached')
+        if code:
+            raise Failed('installing the package was refused: ' + (re.findall(r'^error: .*$', output, re.M) or ['no reason'])[0])
+        return package, output
     file = '"$HOME/map-check/%s"' % package.name
     command = 'apt-get install -y' if g.package == 'deb' else 'dnf --color=never install -y'
     output = manager(g, 'sudo -n %s %s' % (command, file), 'installing the package')
@@ -65,6 +72,9 @@ def install_file(g, tag=None):
 
 def installed(g):
     """The version the package manager has, or None."""
+    if g.package == 'arch':
+        code, output = g.ssh('pacman -Q putgd', check=False)
+        return None if code else output.split()[1].rpartition('-')[0]
     query = "dpkg-query -W -f '${db:Status-Status} ${Version}' putgd" if g.package == 'deb' else \
             "rpm -q --qf 'installed %{VERSION}' putgd"
     code, output = g.ssh(query, check=False)
@@ -129,6 +139,10 @@ def add_repository(g):
 def with_companion(g):
     """GNOME reads a new extension only when its shell starts, so its users log in again after installing."""
     if 'gnome' in g.desktop:
+        if g.package == 'appimage':     # it installs its extension when it first runs
+            start(g)
+            time.sleep(3)
+            g.ask('quit')
         g.reboot()
 
 

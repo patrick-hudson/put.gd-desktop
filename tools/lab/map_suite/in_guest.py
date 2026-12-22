@@ -417,7 +417,7 @@ def delete(id):
     call('delete.confirm', dict(ids=[id], acknowledgement=prepared['acknowledgement']))
     row = lambda: next(r for r in call('history.list', dict(limit=100))['records'] if r['id'] == id)
     end = time.monotonic() + 30
-    while row().get('remoteStatus') in (None, 'not_requested', 'removing') and time.monotonic() < end:
+    while row().get('remoteStatus') not in ('removed', 'failed', 'unknown') and time.monotonic() < end:
         time.sleep(.5)
     return dict(remoteStatus=row().get('remoteStatus'))
 
@@ -637,6 +637,26 @@ def open_program(line):
     return {}
 
 
+def entries():
+    """The menu entries that start an AppImage of put.gd, whoever wrote them."""
+    found = []
+    for path in sorted((HOME / '.local/share/applications').glob('*.desktop')):
+        text = path.read_text(errors='replace')
+        image = re.search(r'^Exec=(?:env (?:\S+=\S* )*)?"?(/[^"\n]*?\.[Aa]pp[Ii]mage)', text, re.M)
+        if image and re.search(r'^Name=.*put\.?gd', text, re.M | re.I) and not re.search(r'^NoDisplay=true', text, re.M):
+            found.append(dict(file=str(path), sha256=digest(path), appimage=image[1]))
+    return found
+
+
+def launch(file):
+    """Start a menu entry, as choosing it in the menu does; what answered."""
+    if processes():
+        raise CannotLook('put.gd is running already')
+    subprocess.run(['systemd-run', '--user', '--quiet', '--collect', '--property=KillMode=process', '--unit=map-entry-%d' % time.time(),
+                    '--setenv=PUTGD_VERSION_COUNT=0', 'gio', 'launch', file], check=True, capture_output=True)
+    return ready()
+
+
 def windows_of(program):
     """The windows of another program."""
     our_windows()       # turns accessibility on
@@ -698,7 +718,7 @@ def close_window(title):
     return {}
 
 
-COMMANDS = dict(press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
+COMMANDS = dict(entries=entries, launch=launch, press_in=press_in, store_key=store_key, open=open_program, shown=shown_by, packagekit=packagekit, patch=patch, october=october, counted=counted, try_capture=try_capture, record=record, memory=memory, checked=checked, listen=listen, notifications=notifications, delete=delete, programs=programs, buttons=buttons, mounts=mounts, install_update=install_update, restart_update=restart_update, refusal=refusal,
                 slow_upload=slow_upload, mirror=mirror, requests=requests,
                 tray=tray, window=window, press=press, close_window=close_window, titles=lambda: sorted(our_windows()), call=call, processes=processes, start=start, ready=ready, quit=quit_app, seed=seed, state=state_of_user,
                 files=files_of_user, link=link_opens, startup=startup, launch_at_login=launch_at_login, left=left_behind,
