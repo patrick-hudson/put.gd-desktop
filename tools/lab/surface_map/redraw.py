@@ -8,7 +8,8 @@
 A redraw shows the newest published nightly with the results recorded since. It never publishes
 beside a running nightly, which draws the page itself, and it has nothing to draw when that
 nightly's UI catalog is gone. The published page's own map.json names the commit of put.gd-evidence it
-was drawn from; the records of map results there are compared with those on main. An error of the API stops the job, so nothing is published then either.
+was drawn from; the records of map results there are compared with those on main. An error of the API
+stops the job, so nothing is published then either.
 """
 import argparse
 import json
