@@ -2,8 +2,9 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
-import shutil
+import re
 import signal
 import subprocess
 import sys
@@ -124,8 +125,18 @@ class Verdict(unittest.TestCase):
         self.assertEqual(failure_cause(RecipeFailed('the clipboard holds another link')), 'outcome')
 
 
+class Parked(unittest.TestCase):
+    def test_every_parked_name_is_a_recipe(self):
+        """A renamed recipe would silently start again where it can't run, or never start where it can."""
+        from tools.lab.surface_driver.run import discover
+        names = [recipe.name for recipe in discover('*')]
+        for entry in suite.read(suite.PARKED):
+            for pattern in (entry['recipe'], *entry.get('except', ())):
+                self.assertTrue(suite.fnmatch.filter(names, pattern), pattern)
+
+
 class Published(unittest.TestCase):
-    def write(self, *done, **plan):
+    def write(self, *done, refused=None, **plan):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             plan = dict(dict(desktop='aurora-kde-wayland', package='appimage', mode='physical', tag='v26.1221.9025-nightly',
@@ -135,14 +146,32 @@ class Published(unittest.TestCase):
                 dict(dict(recipe='a.one', interactions=['editor.crop'], checks=[], result=PASSED, reason='seen',
                           at='2026-12-22T00:00:00Z'), **row) for row in done]}))
             output = folder / '2026-12-22-aurora.json'
-            results.write([folder], output)
+            results.write([folder], output, refused)
             return json.loads(output.read_text())['checks']
+
+    def test_private_text_costs_one_result_and_not_the_file(self):
+        rows, refused = [dict(recipe='a.one'), dict(recipe='a.two', reason='seen', interactions=['x@example.invalid'])], []
+        self.assertEqual([r['recipe'] for r in self.write(*rows, refused=refused)], ['a.one'])
+        self.assertEqual(refused, ['a.two'])
+        with self.assertRaisesRegex(ValueError, 'private text'):
+            self.write(*rows)
 
     def test_each_check_gets_a_row_and_the_interactions_are_counted_once(self):
         first, second = self.write({'checks': ['editor.crop', 'editor.save']})
         self.assertEqual((first['key'], second['key']), ('editor.crop', 'editor.save'))
         self.assertIn('interactions', first)
         self.assertNotIn('interactions', second)
+
+    def test_a_checks_own_name_may_hold_a_word_that_its_reason_may_not(self):
+        named = dict(recipe='destinations.add_credentials', interactions=['destinations.add-credentials'])
+        self.assertEqual(len(self.write(named)), 1)
+        refused = []
+        self.assertEqual(len(self.write(named, dict(recipe='a.two', reason='it shows the credential'), refused=refused)), 1)
+        self.assertEqual(refused, ['a.two'])
+        for more in (dict(reason='it shows the credential'), dict(recipe='destinations.lost_credentials'),
+                     dict(interactions='credential'), dict(interactions={'x': 'credential'})):
+            with self.assertRaisesRegex(ValueError, 'private text: credential'):
+                self.write(dict(named, **more))
 
     def test_a_red_run_keeps_only_what_failed(self):
         rows = self.write({}, {'recipe': 'a.two', 'result': FAILED}, {'recipe': 'a.three', 'result': COULDNT_RUN}, red=True)
@@ -268,6 +297,10 @@ class Package(unittest.TestCase):
 
 
 class McpLibraries(unittest.TestCase):
+    def test_no_shim_needs_a_program_that_nixos_does_not_have(self):
+        first_lines = re.findall(r"#!([^\\\n]+)", Path(suite.__file__).read_text())
+        self.assertLessEqual(set(first_lines), {'/bin/sh', '/usr/bin/env python3', '/usr/bin/env bash'})
+
     def test_the_lock_file_has_a_wheel_of_everything_for_each_desktops_python(self):
         packages = tomllib.loads((ROOT / 'tools/mcp/uv.lock').read_text())['package']
         names = {p['name']: p for p in packages}
@@ -303,8 +336,10 @@ class Sweep(unittest.TestCase):
             root = Path(folder).resolve()
             running = {}
             for name in ('catatonit', 'conmon', 'podman', 'putgd'):
-                shutil.copy(shutil.which('sleep'), root / name)
-                running[name] = subprocess.Popen([root / name, '60'], env={'XDG_RUNTIME_DIR': '%s/runtime' % root})
+                # It names itself: a renamed copy of a system program may refuse to start (Ubuntu 26.04's sleep does).
+                running[name] = subprocess.Popen([sys.executable, '-c', 'import sys, time\n'
+                                                  'open("/proc/self/comm", "w").write(sys.argv[1])\ntime.sleep(60)', name],
+                                                 env=dict(os.environ, XDG_RUNTIME_DIR='%s/runtime' % root))
                 self.addCleanup(running[name].wait)
                 self.addCleanup(running[name].kill)
             deadline = time.monotonic() + 5
