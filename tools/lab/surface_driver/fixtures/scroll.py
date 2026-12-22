@@ -197,10 +197,12 @@ class Scroll:
         """Start APP, or with "any" the first browser there is, with an empty profile of its own."""
         folder = self.scope.json('''import json,os,shutil
 from pathlib import Path
-names={'chromium':['chromium','chromium-browser','google-chrome','google-chrome-stable'],'firefox':['firefox']}
+names={'chromium':['chromium','chromium-browser','google-chrome','google-chrome-stable'],'firefox':['firefox'],
+ 'chrome':['google-chrome-stable','google-chrome',str(Path.home()/'work/map-suite/borrowed/google-chrome/opt/google/chrome/google-chrome')]}
 found=[(app,shutil.which(n)) for app in (names if ANY else [APP]) for n in names[app] if shutil.which(n)]
 app=found[0][0] if found else APP
 command=[found[0][1]] if found else []
+if command and '/borrowed/' in command[0]:command+=['--no-sandbox','--test-type']   # unpacked, not installed: it has no sandbox helper
 snap=bool(command) and (command[:2]==['snap','run'] or os.path.realpath(command[0])=='/usr/bin/snap' or
  (Path('/snap')/app).is_dir() and app in command[0])
 if snap:command=['snap','run',app]
@@ -440,7 +442,8 @@ print(json.dumps(used))
     def covered(self, plain):
         """Whether something at least as large as a small card lies over the page seen in PLAIN."""
         from PIL import ImageChops
-        box = ImageChops.difference(plain, self.on_screen()).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
+        inside = (8, 8, plain.width - 8, plain.height - 8)   # the capture's own ring runs along the edge
+        box = ImageChops.difference(plain.crop(inside), self.on_screen().crop(inside)).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
         return bool(box) and box[2] - box[0] > 120 and box[3] - box[1] > 40
 
     def readable_panel(self):

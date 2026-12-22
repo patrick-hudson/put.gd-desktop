@@ -271,7 +271,7 @@ def height_limit(ctx):
 @recipe(needs=("scroll",), checks=("scroll.long-page",), red=repeat_rows, timeout=300)
 def long_page(ctx):
     s = ctx.fixture("scroll")
-    s.open("chromium", rows=700)
+    s.open("chrome", rows=700)
     ctx.break_here()
     s.begin("putgd")
     s.by_itself(limit=240)
@@ -532,18 +532,34 @@ def no_notices(ctx):
     # An ordinary window: many desktops hold notifications back over a full-screen one.
     s.open("any", window=True, left=90, top=10, width=1750, height=840)
     plain = s.on_screen()
+    notice_over_page(s, plain)
+    since = time.monotonic()
+    while s.covered(plain) and time.monotonic() - since < 15:
+        time.sleep(.2)
+    alone = time.monotonic() - since
+    notice_over_page(s, plain)
+    s.picture("a notification over the page")
+    ctx.break_here()
+    since = time.monotonic()
+    s.begin("user")
+    ctx.wait(lambda: not s.covered(plain), "the capture takes put.gd's notification off the page", timeout=5, interval=.1)
+    gone = time.monotonic() - since
+    ctx.expect(gone < alone - 1.5, f"it went {gone:.1f} s after the capture was asked for; left alone, it stays {alone:.1f} s")
+    s.picture("the same place during the capture")
+    s.hand(["to", 700, 480], ["scroll", "end", BURSTS])
+    s.finish("done")
+    s.expect_end(state="done", endReason="done")
+    s.expect_rows()
+
+
+def notice_over_page(s, plain):
+    """put.gd says that a capture ended at its height limit, in a notification that covers part of the page."""
     s.begin("putgd", max_height=2000)
     s.by_itself()
     s.expect_end(state="done", endReason="height_cap")
     s.id = None
     s.page("top", y=0)
-    ctx.wait(lambda: s.covered(plain), "put.gd's notification covers part of the page", timeout=6, interval=.1)
-    s.picture("a notification over the page")
-    ctx.break_here()
-    s.begin("putgd")
-    s.by_itself()
-    s.expect_end(state="done", endReason="end_of_content")
-    s.expect_rows()
+    s.ctx.wait(lambda: s.covered(plain), "put.gd's notification covers part of the page", timeout=6, interval=.1)
 
 
 def drag_out(ctx, ask, *, edit=False):
