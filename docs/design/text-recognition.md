@@ -1432,16 +1432,17 @@ other tool active it does not. The user's side is in the
         the rows below in the heading's column, at most 24 rows, until a row there holds no codes or more
         other words than codes, or more than three rows in a row have nothing there. A
         grouped code with one character misread as `/`, `|` or `!` is still a code. The column starts at
-        the words the heading stands in ("Your backup codes"). Up to six rows of sentences may stand
-        between the heading and the codes ("Each code works once. Keep them in a safe place."), #2987. A
-        sentence is a row of five words or more, a shorter one that ends in a full stop or the like, or
-        the rest of a sentence from the row above. The codes then start within twelve heights of the
-        heading and have to look like a list by themselves: three codes or more, more than half of them
-        with groups of the same lengths, and three in four that mix letters and digits, are in capitals
-        or have six digits or more, or four rows or more that hold only pairs of four-digit groups. A list
-        whose rows all start with a year is none. One or two codes are enough when each has a group that
-        mixes letters and digits (`e2qz-swey`) or is a long key of five groups or more;
-      - a seed phrase written as numbered words, 1 to 12 (or up to 24), each a lowercase word of three
+        the words right before the heading, up to three ("Your backup codes"), but not at a path's
+        ("Settings / Recovery codes"). A long recovery key of five to ten groups counts as a code. Up to
+        six rows of sentences may stand between the heading and the codes ("Each code works once. Keep
+        them in a safe place."), #2987. A sentence's row has two words or more and ends in a mark, has three or
+        more of which two or more go on in lowercase or with a number, or goes on from the row above, in
+        lowercase or to its full stop; a button, a heading or a table's head ends the search. The codes then start within twelve heights of
+        the heading and have to look like a list by themselves: four rows or more that hold only pairs of
+        four-digit groups, or three codes or more, of which more than half have groups of the same lengths
+        and three in four mix letters and digits, are in capitals or have six digits or more. A list whose rows all start with a year is none. One or two codes are enough when each has
+        a dash and a group that mixes letters and digits (`e2qz-swey`), or is a long key;
+    - a seed phrase written as numbered words, 1 to 12 (or up to 24), each a lowercase word of three
         to eight letters as BIP39's are, with list numbers ("1.") or several to a row, at least eight of
         the numbers there, in the label's column (from its words' left edge to where its row goes on in
         another window), one word a number (the one nearest the label's column), never a `0.` or a
