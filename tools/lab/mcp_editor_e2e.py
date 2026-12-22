@@ -34,7 +34,7 @@ async def main():
 
         async def call(name, args, expect_ok=True):
             reply = await session.call_tool(name, args)
-            data = reply.structuredContent if reply.structuredContent is not None else json.loads(reply.content[-1].text)
+            data = reply.structured_content if reply.structured_content is not None else json.loads(reply.content[-1].text)
             log['calls'].append({'tool': name, 'ok': data.get('ok'), 'error': data.get('error', {}).get('code')})
             if expect_ok and not data.get('ok'):
                 raise RuntimeError(f'{name} failed: {data.get("error")}')
