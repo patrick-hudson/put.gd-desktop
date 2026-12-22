@@ -5,6 +5,7 @@ put.gd is used the way its owner uses it: the default folders, the real desktop 
 profile. Standard library only, because the guest may have nothing else. Exit status 3 with
 {"error": ...} means this script could not look or act; it never decides whether put.gd is right.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -288,7 +289,16 @@ def october(program, rows):
                 return SOCKET.exists() and call('settings.get')
             except (OSError, ValueError, CannotLook):
                 return None
-        return wait(answers, 'the old put.gd answering', 60)
+        try:
+            return wait(answers, 'the old put.gd answering', 60)
+        except CannotLook:      # whether that was this system or put.gd: what both say, into the run's log
+            for command in (['journalctl', '--user', '--no-pager', '-b', '-n', '80', '-u', 'map-old-*'], ['systemctl', '--user', '--no-pager', 'status', 'map-old-*'],
+                            ['ps', '-eo', 'pid,etimes,stat,wchan:20,args'], ['ls', '-laR', str(OLD_CONFIG), str(OLD_DATA), str(RUNTIME / 'putgd'), '/var/crash'],
+                            ['coredumpctl', '--no-pager', 'list'], ['uptime']):
+                with contextlib.suppress(OSError):
+                    done = subprocess.run(command, capture_output=True, text=True, check=False)
+                    print('$', *command, '\n' + done.stdout[-12000:] + done.stderr[-500:], file=sys.stderr)
+            raise
 
     def credentials():
         setup = call('setup.storeCredentials', dict(profileId=PROFILE, expectedRevision=call('settings.get')['metadata']['acceptedRevision'],
