@@ -6169,28 +6169,27 @@ bool ScrollTracker::looksHalfDrawn(const Signature& cur) {
   bool looks = false;
   for (const bool bottom : {false, true}) {
     Blank& b = waitingBlank_[bottom] = blankAt(cur, *last_, bottom);
-    if (b.rows >= opts_.halfDrawnRows) {
-      int known = blankSeen(*last_, cur, b, bottom).rows;
-      if (waitingOffered_ && known < opts_.halfDrawnRows) known = std::max(known, blankSeen(*waitingSig_, cur, b, bottom).rows);
-      if (known < opts_.halfDrawnRows && b.rows - known >= opts_.halfDrawnRows) {
-        looks = true;
-        continue;
-      }
-    }
-    b.rows = 0;
+    const auto isNew = [&](const Signature& view) {
+      const int known = blankSeen(view, cur, b, bottom).rows;
+      return known < opts_.halfDrawnRows && b.rows - known >= opts_.halfDrawnRows;
+    };
+    if (b.rows >= opts_.halfDrawnRows && isNew(*last_) && (!waitingOffered_ || isNew(*waitingSig_)))
+      looks = true;
+    else
+      b.rows = 0;
   }
   return looks;
 }
 
 // Whether a frame shows the blank part of the one that waits beside the same
-// rows elsewhere, as far as the view reaches: it moves with the page, so it is
-// the page's.
+// rows elsewhere: it moves with the page, so it is the page's. Where the view
+// ends in it, half as many rows do. The space between two paragraphs is less.
 bool ScrollTracker::showsWaitingBlank(const Signature& cur) const {
   bool shows = false;
   for (const bool bottom : {false, true}) {
     if (!waitingBlank_[bottom].rows) continue;
     const BlankSeen seen = blankSeen(cur, *waitingSig_, waitingBlank_[bottom], bottom);
-    if (seen.sameRow || (seen.rows < opts_.halfDrawnRows && !seen.cut)) return false;
+    if (seen.sameRow || seen.rows < opts_.halfDrawnRows / (seen.cut ? 2 : 1)) return false;
     shows = true;
   }
   return shows;
@@ -6202,21 +6201,24 @@ TrackResult ScrollTracker::addFrame(const FrameView& frame, TrackerHint hint, lo
   if (!waiting_.empty() && frame.data && frame.width == width_ && frame.height == height_) {
     Signature cur;
     computeSignature(frame, opts_.cellPx, bandLo_, opts_.cellTexture, opts_.bandTexture, cur);
-    // The same view again says nothing about the one that waits. Neither does
-    // one without anything drawn, but for a header that stays.
-    const Blank& b = waitingBlank_[waitingBlank_[1].rows > 0];
-    int y = 0;
-    while (y < height_ && (blankRow(cur, y, b) || rowStays(cur, *waitingSig_, y))) ++y;
-    if (y == height_) {
-      TrackResult r;
-      r.reason = SkipReason::HalfDrawn;
-      r.position = lastPos_;
-      r.state = state_;
-      return r;
-    }
     // It may have nothing else to be placed by than the one that waits.
     pagesBlank = showsWaitingBlank(cur);
-    if (pagesBlank) placeWaiting(atMs);
+    if (pagesBlank) {
+      placeWaiting(atMs);
+    } else {
+      // The same view again says nothing about the one that waits. Neither does
+      // one without anything drawn, but for a header that stays.
+      const Blank& b = waitingBlank_[waitingBlank_[1].rows > 0];
+      int y = 0;
+      while (y < height_ && (blankRow(cur, y, b) || rowStays(cur, *waitingSig_, y))) ++y;
+      if (y == height_) {
+        TrackResult r;
+        r.reason = SkipReason::HalfDrawn;
+        r.position = lastPos_;
+        r.state = state_;
+        return r;
+      }
+    }
   }
   if (!waiting_.empty()) {
     // Dropped: the page may have moved in it too.

@@ -5922,6 +5922,11 @@ void testHalfDrawnFrames() {
     const Outcome o = capture({{0, at(970)}, {500, at(1070, 90)}, {545, at(1070)}}, 970, 970, 1070, 1000);
     check("a blank part is not the margin the last frame had there", o.exact && o.held == 1);
     page = plain;
+    // The part that is drawn begins below the space between two paragraphs, and the next frame begins in it.
+    fillRect(page, 0, 984, page.w, 1000, 255, 255, 255);
+    check("nor the space the next frame begins with",
+          capture({{0, at(1000)}, {500, at(750, 234)}, {533, at(990)}}, 1000, 990, 1000, 1000).exact);
+    page = plain;
   }
   // The page really is blank there.
   fillRect(page, 0, 700, page.w, 1000, 255, 255, 255);
@@ -5952,7 +5957,7 @@ void testHalfDrawnFrames() {
     const Outcome o = capture(fast, 1200, 560, 1200, 2000);
     check("a blank part passed quickly loses no rows", o.exact && o.held == 1);
     // The page turns round at once: the next frame shows only where the blank part begins.
-    const Outcome turned = capture({{0, at(1000)}, {500, at(850)}, {516, at(970)}, {533, at(1100)}}, 1000, 850, 1100, 2000);
+    const Outcome turned = capture({{0, at(1000)}, {500, at(850)}, {516, at(960)}, {533, at(1100)}}, 1000, 850, 1100, 2000);
     check("nor does one left again at once", turned.exact && turned.held == 1);
   }
   {
@@ -6031,6 +6036,9 @@ void testHalfDrawnFrames() {
   std::vector<Shown> twice;
   for (const int y : {1270, 1180, 1090, 1000, 910, 910, 820, 730, 640, 550, 460, 370}) twice.push_back({int64_t(twice.size()) * 16, at(y)});
   check("the same view twice drops nothing", capture(twice, 1270, 370, 1270, 3000).exact);
+  // Three rows further on, everything drawn looks as before.
+  fillRect(page, 0, 400, page.w, 700, 255, 255, 255);
+  same("equal rows are not the same view", {1160, 1040, 920, 800, 680, 560, 440, 320}, 16);
   // White rows elsewhere say nothing about a blank part beside a very light grey.
   page = plain;
   fillRect(page, 0, 600, page.w, 720, 255, 255, 255);
