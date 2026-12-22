@@ -1322,15 +1322,17 @@ the image's own pixels at the place it gave the frame (`imageFit`):
 - **While the page scrolls back** over rows the image already has, at most every 200 ms
   (`kCompareEveryMs`). Only cells that moved with the page count, so a header, a side bar at its own
   pace and a film do not.
-- **Once at Done**, with the newest frame that has a place, also one taken as not moved. Only cells
-  that have looked the same for 250 ms (`kRestMs`) count, and one that has not changed since the page
-  last moved counts as agreeing: it is as it was when the frame was joined.
+- **Once when the capture finishes**, at Done or by itself, with the newest frame that has a place,
+  also one taken as not moved. Only cells that have looked the same for 250 ms (`kRestMs`) count, and
+  one that has not changed since the page last moved counts as agreeing: it is as it was when the
+  frame was joined.
 
-Pinned cells, cells the tracker knows to change in place, the bar's own area and cells that are
-flat on both sides are left out. A frame counts as `mismatched` when all of these hold: at least a third of its
-rows of 32 px could be compared, fewer than 92% of the cells agree, at least 80% of those rows
-differ, and at least 40% of the 32 bands across differ. A row or band differs when a tenth of its
-cells do. In 160 recorded captures of real pages no frame differed in more than 72% of the
+Pinned cells, cells the tracker knows to change in place and the bar's own area are left out. So are
+cells that agree and are flat on both sides; flat cells that differ count, since a block of colour is
+flat but for its edges. A frame counts as `mismatched` when all of these hold: at least a third of its
+rows of 32 px could be compared, fewer than 92% of the cells agree, at least 80% of the compared rows
+differ, and at least 40% of the compared bands across (up to 32) differ. A row or band differs when a
+tenth of its cells do. In 160 recorded captures of real pages no frame differed in more than 72% of the
 rows. The last frames of #2828 and #2819 differ in 95% or more.
 
 Nothing is refused or drawn differently for it. A positive `mismatched` adds the History note "Parts

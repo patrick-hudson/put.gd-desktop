@@ -533,7 +533,7 @@ design is in [scrolling capture](../design/scroll-capture.md).
   refused (`endReasons`), including `foundAgain` counts and recovery notes appended to existing notes. Recovery preserves `endReason` and `truncated`; the notice is `scroll_found_again` unless another warning already applies.
 - `scroll_capture_service_integration` (`tests/integration/test_scroll_capture_service.cpp`) covers `mismatched`: missing
   and 0 say nothing, 1 adds the note and the `scroll_mismatch` notice, an earlier warning keeps its notice, `foundAgain`
-  replaces it, and a value that is not a whole number from 0 is refused.
+  replaces it, and anything but a whole number from 0 up to the largest 32-bit one is refused.
 - `scroll_capture_x11` (`tests/integration/test_scroll_capture_x11.cpp`): the real `putgd-record` on a
   private Xvfb display against `tests/fixtures/scroll_page_fixture.cpp`. An XInput 2 listener shows that
   while the page scrolls by itself, as under a person's wheel, not one event is injected and Done keeps
