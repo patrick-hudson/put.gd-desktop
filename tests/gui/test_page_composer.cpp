@@ -384,7 +384,8 @@ private slots:
   const auto drag=[&](int y){QDragMoveEvent move(list->mapFrom(area->viewport(),QPoint(40,y)),Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(list,&move);};
   const int middle=area->viewport()->height()/2;QDragEnterEvent enter(list->mapFrom(area->viewport(),QPoint(40,middle)),Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(list,&enter);QVERIFY(enter.isAccepted());
   drag(middle);PUTGD_COMPARE_STEADY(bar->value(),500,150);
-  drag(area->viewport()->height()-2);PUTGD_TRY_VERIFY(bar->value()>500);
+  // A hand is never quite still: moves closer together than the scroll steps don't hold the list back.
+  for(int i=0;i<100&&bar->value()==500;++i){drag(area->viewport()->height()-2);putgd::test::settle(5);}QVERIFY(bar->value()>500);
   drag(2);const int lowest=bar->value();PUTGD_TRY_VERIFY(bar->value()<lowest);
   drag(middle);QDropEvent drop(list->mapFrom(area->viewport(),QPoint(40,middle)),Qt::MoveAction,&mime,Qt::LeftButton,Qt::NoModifier);QApplication::sendEvent(list,&drop);
   PUTGD_TRY_VERIFY(h.order().indexOf("0.png")>0);
