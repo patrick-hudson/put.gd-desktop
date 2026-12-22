@@ -199,6 +199,7 @@ def clear(ctx):
         else:
             ctx.click('text:' + answer, window='settingsConfirm')
         ctx.wait(lambda: not visible(ctx, '^Clear error log — put.gd$'), 'the question closes')
+        ctx.focus('settings')   # the next click is meant for this window again, not for the question
 
     def holds(wanted, shows):
         """Exactly these are left, in the log and in the table."""
