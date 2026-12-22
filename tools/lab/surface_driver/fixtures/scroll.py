@@ -30,6 +30,7 @@ user_pref("datareporting.policy.dataSubmissionEnabled",false);user_pref("toolkit
 user_pref("browser.startup.homepage_override.mstone","ignore");user_pref("app.normandy.enabled",false);
 user_pref("widget.gtk.overlay-scrollbars.enabled",false);user_pref("browser.translations.enable",false);
 user_pref("termsofuse.bypassNotification",true);user_pref("browser.sessionstore.resume_from_crash",false);
+user_pref("toolkit.legacyUserProfileCustomizations.stylesheets",true);
 '''
 CHROMIUM = ["--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-session-crashed-bubble",
             "--disable-features=Translate,OverlayScrollbar", "--disable-component-update", "--disable-sync"]
@@ -202,10 +203,15 @@ root=Path.home()/'snap'/app/'common' if snap else Path(ROOT)
 folder=root/('putgd-scroll-'+TOKEN+'-'+app)
 if command:
  folder.mkdir(mode=0o700,parents=True)
- if app=='firefox':(folder/'user.js').write_text(PREFS)
+ if app=='firefox':
+  (folder/'user.js').write_text(PREFS)
+  if BARE:
+   (folder/'chrome').mkdir()
+   (folder/'chrome/userChrome.css').write_text('#navigator-toolbox{visibility:collapse!important}')
 print(json.dumps({'app':app,'command':command,'folder':str(folder)}))
 '''.replace("ANY", repr(app == "any")).replace("APP", repr(app)).replace("ROOT", repr(self.scope.root))
-            .replace("TOKEN", repr(f"{self.scope.token[:8]}-{self.shown}")).replace("PREFS", repr(FIREFOX)))
+            .replace("TOKEN", repr(f"{self.scope.token[:8]}-{self.shown}")).replace("PREFS", repr(FIREFOX))
+            .replace("BARE", repr(bool(self.spec.get("window")))))   # a window with the page alone, as Chromium's --app
         if not folder["command"]:
             raise RecipeBlocked(app + " is not installed on this desktop" if app != "any" else "there is no browser on this desktop")
         self.app = app = folder["app"]
