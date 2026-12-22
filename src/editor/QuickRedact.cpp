@@ -488,8 +488,8 @@ const QList<Prefix>& prefixes() {
   {QRegularExpression(R"((github[_,.]?pat)([_,.]?)([A-Za-z0-9_]{20,}))"),93,true,false,true},
   // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor).
   {QRegularExpression(R"((g[lLI1|](?:pat|dt|rt|ptt|ft|cbt|imt|oas|soat|agent))([-_.,]?)([A-Za-z0-9_-]{15,}))"),26,true},
-  // #2851: its first x read as X too.
-  {QRegularExpression(R"(([xX][o0O][xX]{1,2}[abposr])([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
+  // #2851: its first x read as X too, or twice (xXOxb-).
+  {QRegularExpression(R"(([xX]{1,2}[o0O][xX]{1,2}[abposr])([-_.,]?)([A-Za-z0-9-]{10,}))"),56,true},
   {QRegularExpression(R"((xapp)([-_.,]?)(\d[-_.,]?[A-Za-z0-9-]{10,}))"),100,true},
   // #1894: a publishable key (pk_live_, pk_test_) is public by design and stays visible.
   {QRegularExpression(R"(((?:sk|rk)[_,.]?(?:live|test))([_,.]?)([A-Za-z0-9]{10,}))"),40,true},

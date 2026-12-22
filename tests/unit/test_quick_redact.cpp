@@ -466,6 +466,7 @@ private slots:
   // #2851: small light text on a dark page.
   const auto slackUpper=QString("XO")+"xb-"+"1234567890-"+"abcdefghij";
   QTest::newRow("Slack token, its first letter read as a capital")<<slackUpper<<all<<QStringList{"key: "+slackUpper};
+  QTest::newRow("Slack token, its first letter read twice")<<"x"+slackUpper<<all<<QStringList{"key: x"+slackUpper};
   // #2851: how recognition reads small text on large pictures.
   QTest::newRow("a phone after a bullet read into it")<<"-020 7946 0958"<<all<<QStringList{"phone: -020 7946 0958"};
   QTest::newRow("a phone after a bullet, its last space lost")<<"-020 79460958"<<all<<QStringList{"phone: -020 79460958"};
