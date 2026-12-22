@@ -96,9 +96,9 @@ def rows(folder):
             row['scale'] = plan['scale']
         if done.get('issue'):
             row['issue'] = done['issue']
-        # One row for each check it proves; the interactions go with the first.
+        # One row for each check it proves; the interactions go with the first. A check of none says so in every row.
         for number, key in enumerate(done['checks'] or [None]):
-            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (v and number == 0)}}
+            yield {**({'key': key} if key else {}), **{k: v for k, v in row.items() if k != 'interactions' or (number == 0 if v else 'desktop' in plan)}}
 
 
 def write(folders, output, refused=None):
@@ -128,15 +128,15 @@ def write(folders, output, refused=None):
 
 
 def newest(coverage, desktop):
-    """interaction -> time of its newest passed or failed result on DESKTOP in the map's files."""
+    """interaction or check -> time of its newest passed or failed result on DESKTOP in the map's files."""
     found = {}
     for path in Path(coverage).glob('[0-9]*.json'):
         document = json.loads(path.read_text(encoding='utf-8'))
         released = document.get('release', {}).get('at', '')
         for row in document.get('entries', []) + document.get('checks', []):
             if row.get('desktop') == desktop and row.get('functional', row.get('result')) in ('passed', 'failed') and not row.get('red'):
-                for interaction in row.get('interactions') or [row.get('interaction')]:
-                    found[interaction] = max(found.get(interaction, ''), row.get('at', released))
+                for name in {row.get('key'), row.get('interaction'), *row.get('interactions', ())} - {None}:
+                    found[name] = max(found.get(name, ''), row.get('at', released))
     return found
 
 
