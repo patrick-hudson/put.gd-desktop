@@ -125,7 +125,7 @@ class Verdict(unittest.TestCase):
 
 
 class Published(unittest.TestCase):
-    def write(self, *done, **plan):
+    def write(self, *done, refused=None, **plan):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             plan = dict(dict(desktop='aurora-kde-wayland', package='appimage', mode='physical', tag='v26.1221.9025-nightly',
@@ -135,8 +135,15 @@ class Published(unittest.TestCase):
                 dict(dict(recipe='a.one', interactions=['editor.crop'], checks=[], result=PASSED, reason='seen',
                           at='2026-12-22T00:00:00Z'), **row) for row in done]}))
             output = folder / '2026-12-22-aurora.json'
-            results.write([folder], output)
+            results.write([folder], output, refused)
             return json.loads(output.read_text())['checks']
+
+    def test_private_text_costs_one_result_and_not_the_file(self):
+        rows, refused = [dict(recipe='a.one'), dict(recipe='a.two', reason='seen', interactions=['x@example.invalid'])], []
+        self.assertEqual([r['recipe'] for r in self.write(*rows, refused=refused)], ['a.one'])
+        self.assertEqual(refused, ['a.two'])
+        with self.assertRaisesRegex(ValueError, 'private text'):
+            self.write(*rows)
 
     def test_each_check_gets_a_row_and_the_interactions_are_counted_once(self):
         first, second = self.write({'checks': ['editor.crop', 'editor.save']})

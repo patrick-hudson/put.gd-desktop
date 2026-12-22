@@ -693,7 +693,10 @@ def execute(run, wait=0, most=None, minutes=None, in_a_row=2):
                 previous = result
         finally:
             run.clear()
-    results.write([run.folder], run.folder / 'coverage.json')
+    refused = []
+    results.write([run.folder], run.folder / 'coverage.json', refused)
+    if refused:
+        print('left out of coverage.json, because the text looks private: ' + ', '.join(refused), flush=True)
     if plan['red']:
         return 0 if all(r['result'] == FAILED for r in run.results) else 1
     return 0

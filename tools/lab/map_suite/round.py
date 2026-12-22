@@ -295,7 +295,7 @@ class Worker:
         return 'finished', None
 
     def report(self, outcome, reason):
-        found, document = [], None
+        found, document, refused = [], None, []
         if self.kept['run']:
             from tools.lab.map_suite import results
             run = self.suite.Run(self.kept['run'])
@@ -303,12 +303,12 @@ class Worker:
             if found:
                 output = self.base / 'collected' / (self.job['file'] % MACHINES[self.host])
                 output.parent.mkdir(exist_ok=True)
-                results.write([run.folder], output)
-                document = output.read_text(encoding='utf-8')
+                if results.write([run.folder], output, refused):
+                    document = output.read_text(encoding='utf-8')
         self.kept['seconds'] = round(self.used())
         self.save()
         return dict(outcome=outcome, reason=reason, document=document, seconds=self.kept['seconds'], turns=self.kept['turns'],
-                    left=len(run.left()) if self.kept['run'] else None, left_behind=self.kept['left_behind'], stop_seconds=self.stop_seconds,
+                    left=len(run.left()) if self.kept['run'] else None, left_behind=self.kept['left_behind'], stop_seconds=self.stop_seconds, refused=refused,
                     results=[{k: r.get(k) for k in ('recipe', 'result', 'reason', 'seconds')} for r in found])
 
 
@@ -610,6 +610,8 @@ def summary(round_):
                 lines.append('  failed: %s: %s' % (row['recipe'], row['reason']))
         for reason, times in Counter(r['reason'] for r in rows if r['result'] == 'couldnt-run').most_common():
             lines.append("  couldn't run, %d: %s" % (times, reason))
+        if report.get('refused'):
+            lines.append('  kept on the machine, because the text looks private: ' + ', '.join(report['refused']))
         if report.get('stop_seconds') is not None:
             lines.append('  stopped and freed the desktop in %s s' % report['stop_seconds'])
         if rows:
