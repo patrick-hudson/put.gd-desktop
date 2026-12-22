@@ -122,13 +122,14 @@ export for every path, and the editor canvas draws its frame with the same backd
 geometry:
 
 1. Fill the canvas with the backdrop (colour, gradient, the covering picture, or transparent).
-2. Draw the shadow. A blurred rounded square is drawn as nine slices: its corners as they are, its
-   edges stretched along the capture. It is large enough for the corner and the whole reach of the
-   blur, so the shadow is as dark as a blur of the full capture. A capture narrower or lower than
-   that square gets a tile of its own width or height instead (#3030). The tile's size follows the
-   blur and the corner radius, which grow with the capture's shorter edge up to their limits, never
-   with its length: with the shorter edge and the padding size fixed, a longer capture needs no
-   bigger tile. Filling, drawing and encoding the canvas still grow with its size.
+2. Draw the shadow. put.gd blurs a small rounded square, with room around it for the blur, instead
+   of the whole capture. Each half of the square holds the corner and the whole reach of the blur, so
+   the shadow is as dark as a blur of the full capture. The result is drawn in slices: the corners as
+   they are, the one-pixel middle stretched along the capture. Along a side where the capture is no
+   longer than the square, the square takes the capture's own length and nothing is stretched there
+   (#3030). The square's size follows the blur and the corner radius, which grow with the capture's
+   shorter edge up to their limits. Once a capture is as long as the square, making it longer doesn't
+   make the blurred image bigger. Filling, drawing and encoding the canvas still grow with its size.
 3. Fill the capture's rounded outline with the capture as a texture at an integer offset, with
    antialiasing. Every fully opaque pixel inside the outline, away from its antialiased edge, is
    copied unchanged; a translucent pixel (a window's transparent corner, an edited image with
