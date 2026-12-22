@@ -1,45 +1,50 @@
 #!/usr/bin/env python3
-"""Load an older put.gd extension in a GNOME guest while the current one stays installed.
+"""Load the put.gd extension of an older published build in a GNOME guest, with the current one installed.
 
 That is where a desktop is after an update until the next login. The Shell reads a user's copy
-before the system's, so a copy that reports an older version and lacks what version 20 added is
-put there for one login, then removed again. Reboot the guest (guest_reboot.py) to go back.
+before the system's, so the old files are put there for one login, then removed again.
+Reboot the guest (guest_reboot.py) to go back to the current extension.
+
+  old_gnome_extension.py RUN 19    from before Capture monitor, Repeat last region and Capture delay
+  old_gnome_extension.py RUN 25    the oldest one that still selects a region for current builds
 """
 import argparse
+import hashlib
 from pathlib import Path
 import sys
+import tempfile
+import urllib.request
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from tools.lab import guest_reboot, lab  # noqa: E402
 
-COPY = r'''python3 - <<'PY'
-import json, re
-from pathlib import Path
-name = 'putgd@put.gd'
-installed = Path('/usr/share/gnome-shell/extensions')/name
-copy = Path.home()/'.local/share/gnome-shell/extensions'/name
-if copy.exists():
-    raise SystemExit('this user already has a copy of the extension')
-document = json.loads((installed/'metadata.json').read_text())
-document['version'] = 19
-source, found = re.subn(r'captureVersion: \d+', 'captureVersion: 1', (installed/'extension.js').read_text())
-if found != 1:
-    raise SystemExit('the extension no longer reports captureVersion once')
-copy.mkdir(parents=True)
-for file in installed.iterdir():
-    (copy/file.name).write_bytes(file.read_bytes())
-(copy/'metadata.json').write_text(json.dumps(document))
-(copy/'extension.js').write_text(source)
-PY
-'''
-REMOVE = r'''d="$HOME/.local/share/gnome-shell/extensions/putgd@put.gd"
-[ -d "$d" ] && rm -- "$d"/*.js "$d"/metadata.json && rmdir -- "$d"
-'''
+SOURCE = 'https://raw.githubusercontent.com/putgd/put.gd-desktop/%s/integrations/gnome/%s'
+BUILDS = {
+    19: ('v26.1108.4139-nightly', {
+        'metadata.json': '56382cdb7a1ca9e195983403e4e39f800ce00caf9986e3929b508e9d34a3b9a0',
+        'extension.js': '1d1ff740c0e468ba146a108392230aa966a4203720516c142086d63eeddc74cf'}),
+    25: ('v26.1117.5114-nightly', {
+        'metadata.json': '935ba9ae45f2c87fcdf7f8f591c4a60365dc634522097774c515c41925e26524',
+        'extension.js': '34d1053f388326faffb04fd10493ba40975ff5161846a90d216b2242aad85a2c'}),
+}
+COPY = '.local/share/gnome-shell/extensions/putgd@put.gd'
+REMOVE = 'd="$HOME/%s"\n[ ! -d "$d" ] || { rm -- "$d/extension.js" "$d/metadata.json" && rmdir -- "$d"; }\n' % COPY
 
 
-def load(run):
-    lab.guest_session(run, COPY, timeout=20)
+def load(run, version):
+    tag, files = BUILDS[version]
+    with tempfile.TemporaryDirectory() as folder:
+        for name, digest in files.items():
+            with urllib.request.urlopen(SOURCE % (tag, name), timeout=60) as reply:
+                data = reply.read()
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise lab.LabError('%s of %s is not the published file' % (name, tag))
+            (Path(folder) / name).write_bytes(data)
+        # Fails if this user already has a copy: it is not ours to replace.
+        lab.guest_session(run, 'mkdir -p "$HOME/%s" && mkdir "$HOME/%s"\n' % (COPY.rpartition('/')[0], COPY), timeout=20)
+        for name in files:
+            lab.put(run, str(Path(folder) / name), COPY + '/' + name)
     try:
         return guest_reboot.reboot(run)
     finally:
@@ -47,6 +52,8 @@ def load(run):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('run', type=Path)
-    load(parser.parse_args().run.absolute())
+    parser.add_argument('version', type=int, choices=BUILDS)
+    args = parser.parse_args()
+    load(args.run.absolute(), args.version)

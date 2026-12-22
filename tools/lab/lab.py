@@ -851,6 +851,8 @@ def launch(args):
     if checked.returncode:
         raise LabError('Run Unix socket paths exceed the 107-byte limit: ' + checked.stdout.strip())
     profile = load_profile(args.profile)
+    if getattr(args, 'memory_mib', None):
+        profile = {**profile, 'memory_mib': args.memory_mib}
     golden = Path(args.golden).resolve()
     if not golden.is_file():
         raise LabError('Install and shut down a golden guest first; see docs/lab/vm-lab.md')
@@ -2395,6 +2397,7 @@ def main():
     launch_parser.add_argument('--acceleration', choices=['kvm', 'tcg'], default='kvm')
     launch_parser.add_argument('--timeout', type=int, default=180)
     launch_parser.add_argument('--heads', type=int, help=f'Virtual monitors (1-{MAX_HEADS}); overrides the profile')
+    launch_parser.add_argument('--memory-mib', type=int, help='Memory of this guest; overrides the profile')
     launch_parser.add_argument('--layout', help='Per-head WxH+X+Y list in head order, e.g. 2560x1440+0+0,1920x1080-1920+0')
     for name in ('recover-staging', 'reset', 'cleanup', 'collect', 'screenshot', 'key', 'input', 'install', 'start', 'run', 'cli', 'layout', 'preflight'):
         child = sub.add_parser(name)

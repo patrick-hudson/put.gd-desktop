@@ -91,7 +91,7 @@ def prepare(run, args, out):
 
 
 def hold(args, run, out):
-    with guard.job('monitors-' + args.name, 25, 6.5, args.hours * 3600, out, 6, guest=True) as job:
+    with guard.job('monitors-' + args.name, 25, args.memory_mib / 1024 + .5, args.hours * 3600, out, 6, guest=True) as job:
         job.track(run.parent)
         lab.write_json(out / 'guest.json', {k: getattr(args, k) for k in ('desktop', 'profile', 'package')})
         key = out / 'boot'
@@ -106,7 +106,8 @@ def hold(args, run, out):
             with (out / 'launch.log').open('w') as log:
                 launched = job.run([str(part) for part in (sys.executable, 'tools/lab/lab.py', 'launch', '--profile', args.profile, '--golden', args.golden, '--run', run,
                                     '--bootstrap-key', key, '--known-hosts', out / 'known_hosts', '--ssh-port', args.ssh_port,
-                                    '--vnc-display', args.vnc_display, '--heads', args.heads, '--layout', args.layout, '--timeout', 300)],
+                                    '--vnc-display', args.vnc_display, '--heads', args.heads, '--layout', args.layout, '--memory-mib', args.memory_mib,
+                                    '--timeout', 300)],
                                    cwd=REPOSITORY, stdout=log, stderr=subprocess.STDOUT, timeout=600)
         finally:
             done.set()
@@ -162,6 +163,7 @@ def main():
     keep.add_argument('--ssh-port', type=int, default=22601)
     keep.add_argument('--vnc-display', type=int, default=41)
     keep.add_argument('--hours', type=float, default=5)
+    keep.add_argument('--memory-mib', type=int, default=4096)
     keep.add_argument('--heads', type=int, default=2)
     keep.add_argument('--layout', default=TWO)
     run = commands.add_parser('run')

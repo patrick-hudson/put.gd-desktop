@@ -7,11 +7,14 @@ rectangle, a wrong size or anything left on top of the picture is a failure.
 """
 from __future__ import annotations
 
+import base64
 import io
+import json
 import shlex
 import subprocess
 import time
 from contextlib import contextmanager
+from datetime import datetime
 
 from tools.lab.surface_driver.api import Frame, RecipeFailed, recipe
 from tools.lab.surface_driver.catalog import image_modules
@@ -275,7 +278,7 @@ def delay_region(ctx):
 
 @recipe('tray.menu-capture-delay', needs=('two-monitors',), checks=('two.delay-cancel',), red=_miss, desktop_drawn=True, timeout=180)
 def delay_cancel(ctx):
-    """A click on the countdown cancels the capture: no file, no History row."""
+    """A click on the countdown cancels the capture, and so does an agent's cancel: no file, no History row."""
     with _keys(ctx, captureDelaySeconds=5, captureDelayShortcuts=True) as wall:
         ctx.break_here()
         for action, head in (('desktop', 0), ('monitor', 1)):
@@ -290,6 +293,14 @@ def delay_cancel(ctx):
             time.sleep(6)   # past the end of the countdown
             _leaves_nothing(ctx, before, operation, 'cancelled')
             _show(ctx, 'after-' + action)
+        wall.move(0, 600, 560)
+        before = _saved(ctx)
+        operation = _press(ctx, wall, 'desktop')
+        _pill(ctx, wall, 0, 'countdown-agent')
+        ctx.call('operation.cancel', {'id': operation['id']})
+        wall.settle()   # the countdown is gone
+        time.sleep(5)
+        _leaves_nothing(ctx, before, operation, 'cancelled')
 
 
 LOCK = {'hyprland': 'Super+Ctrl+L', 'gnome': 'Super+L', 'kde': 'Super+L', 'budgie': 'Super+L', 'cinnamon': 'Ctrl+Alt+L'}
@@ -324,11 +335,11 @@ def _unlock(ctx):
     ctx.target.key(['shift'])
 
 
-def _unlock_early(ctx):
-    _wall(ctx)['unlock'] = True
+def _stay_unlocked(ctx):
+    _wall(ctx)['unlocked'] = True
 
 
-@recipe('shortcut.locked-session', needs=('two-monitors',), checks=('two.lock',), red=_unlock_early, desktop_drawn=True, timeout=180)
+@recipe('shortcut.locked-session', needs=('two-monitors',), checks=('two.lock',), red=_stay_unlocked, desktop_drawn=True, timeout=180)
 def lock_during_countdown(ctx):
     """Locking the screen while a capture counts down ends it: no picture, no file, no History row."""
     chord = next((keys for name, keys in LOCK.items() if name in ctx.environment['desktop']), None)
@@ -339,19 +350,19 @@ def lock_during_countdown(ctx):
         operation = _press(ctx, wall, 'desktop')
         _pill(ctx, wall, 0, 'countdown')
         try:
-            ctx.key_drawn(chord, 0, lambda image: wall.drawn(image, 0))
-            try:
-                ctx.wait(lambda: _locked(ctx), 'the screen locked', timeout=5)
-            except RecipeFailed:
-                ctx.blocked('this desktop did not lock with ' + chord)
-            _show(ctx, 'locked')
-            if wall.get('unlock'):
-                _unlock(ctx)
+            if not wall.get('unlocked'):
+                ctx.key_drawn(chord, 0, lambda image: wall.drawn(image, 0))
+                try:
+                    ctx.wait(lambda: _locked(ctx), 'the screen locked', timeout=5)
+                except RecipeFailed:
+                    ctx.blocked('this desktop did not lock with ' + chord)
+                _show(ctx, 'locked')
+            _leaves_nothing(ctx, before, operation, 'session_locked')
             started = {o['id'] for o in tray._recent(ctx)}
             ctx.target.key(qcodes(KEYS['monitor']))   # the lock screen has the keyboard: a hotkey starts nothing
             time.sleep(1.5)
             ctx.expect({o['id'] for o in tray._recent(ctx)} == started, 'a hotkey does nothing while the screen is locked')
-            _leaves_nothing(ctx, before, operation, 'session_locked', 'cancelled')
+            ctx.expect(_locked(ctx), 'the screen was still locked')
         finally:
             if _locked(ctx):
                 _unlock(ctx)
@@ -375,10 +386,17 @@ def _region(ctx, wall, rect, head):
 
 @recipe('region.drag', needs=('two-monitors',), checks=('two.repeat-region',), red=_another, desktop_drawn=True, timeout=240)
 def repeat_region(ctx):
-    """Repeat last region takes the same area again, wherever the pointer is, and shows the screen as it is now."""
-    m = _wall(ctx).monitors[1]
+    """Repeat last region takes the same area again, wherever the pointer is, and shows the screen as it is now.
+
+    With no region to repeat, or on another monitor layout, it says so and takes nothing.
+    """
+    a, m = _wall(ctx).monitors
     rect = [m['x'] + 200, m['y'] + 180, 413, 307]
+    if ctx.call('capabilities')['source']['capture']['repeat'].get('remembered'):
+        Scope(ctx).restart()   # put.gd forgets the region when it quits
     with _keys(ctx, regionSelectionMode='live') as wall:
+        before = _saved(ctx)
+        _leaves_nothing(ctx, before, _press(ctx, wall, 'repeat'), 'repeat_unavailable')
         first = _region(ctx, wall, rect, 1)
         _same(ctx, first, wall.expected(rect), 'the region on monitor 2', rect)
         ctx.break_here()
@@ -388,6 +406,16 @@ def repeat_region(ctx):
         wall.set(repaint=True)
         _same(ctx, _picture(ctx, _press(ctx, wall, 'repeat'), 'repeated-after-change'), wall.expected(rect, repaint=True),
               'the region repeated after the screen changed', rect)
+        before = _saved(ctx)
+        sizes = '%dx%d+0+0,%dx%d' % (a['width'], a['height'], m['width'], m['height'])
+        wall.place(sizes + '+0+%d' % a['height'])
+        wall.move(*AWAY)
+        _leaves_nothing(ctx, before, _press(ctx, wall, 'repeat'), 'repeat_layout_changed')
+        wall.place(sizes + '+%d+%d' % (m['x'], m['y']))
+        wall.settle()
+        wall.move(*AWAY)
+        _same(ctx, _picture(ctx, _press(ctx, wall, 'repeat'), 'repeated-on-the-old-layout'), wall.expected(rect, repaint=True),
+              'the region repeated once the monitors were back', rect)
 
 
 @recipe('region.multi-display', needs=('two-monitors',), red=_shift, desktop_drawn=True, timeout=240)
@@ -503,7 +531,9 @@ class Menu:
             image, lines = self._lines()
             wanted = ''.join(label.lower().split())
             read[:] = [line['text'] for line in lines]
-            found = [line for line in lines if wanted in ''.join(line['text'].lower().split())]
+            texts = [''.join(line['text'].lower().split()) for line in lines]
+            # "Capture region" is a row of its own beside "Capture region & edit".
+            found = [line for line, text in zip(lines, texts) if text == wanted] or [line for line, text in zip(lines, texts) if wanted in text]
             return (image, found[0]) if len(found) == 1 else None
         try:
             return ctx.wait(look, 'the menu shows "%s"' % label, timeout=10)
@@ -590,7 +620,35 @@ def _shown_monitor(ctx, picture, head, what):
     ctx.expect(share < .005, '%s is what monitor %d shows; %.1f%% of it differs' % (what, head + 1, 100 * share))
 
 
-def _menus(ctx, opened):
+def _hotkey_rows(ctx):
+    """Settings lists both captures under Hotkeys, without a key until the user sets one."""
+    _wall(ctx).move(0, 600, 560)
+    time.sleep(.5)
+    ctx.view('ui.show', {'view': 'settings'})
+    time.sleep(1)
+    window = Menu(ctx, layout=11)
+    window.before = None
+    window.press('Hotkeys')
+    def listed():
+        image, lines = window._lines()
+        unset = [y + h / 2 for x, y, w, h in (line['rect'] for line in lines if 'not set' in line['text'].lower())]
+        rows = [line for line in lines if line['text'].lower().startswith(('capture monitor', 'repeat last region'))]
+        return image if len(rows) == 2 and all(any(abs(y - r['rect'][1] - r['rect'][3] / 2) < 14 for y in unset) for r in rows) else None
+    try:
+        _save(ctx, 'hotkeys', ctx.wait(listed, 'both captures have a row under Hotkeys that says "Not set"', timeout=15))
+    except RecipeFailed:
+        _save(ctx, 'hotkeys', ctx.target.capture_image(0))
+        raise
+
+
+def _waited(ctx, operation):
+    """Seconds from the start of a finished capture until its file was written, by the guest's clock."""
+    done = _op(ctx, operation)
+    written = float(ctx.shell('stat -c %.3Y ' + shlex.quote(done['items'][0]['local']['path']))['stdout'])
+    return written - datetime.fromisoformat(done['created'].replace('Z', '+00:00')).timestamp()
+
+
+def _menus(ctx, opened, seconds):
     m = _wall(ctx).monitors[1]
     rect = [m['x'] + 200, m['y'] + 180, 413, 307]
     with _keys(ctx, regionSelectionMode='live') as wall:
@@ -598,9 +656,14 @@ def _menus(ctx, opened):
         ctx.break_here()
         with opened(ctx) as menu:
             menu.press('Capture delay', 'menu')
-            menu.press('3 seconds', 'delay-menu')
-            ctx.wait(lambda: ctx.call('settings.get')['document']['preferences'].get('captureDelaySeconds') == 3,
-                     'Capture delay is 3 seconds')
+            menu.press('%d seconds' % seconds, 'delay-menu')
+            ctx.wait(lambda: ctx.call('settings.get')['document']['preferences'].get('captureDelaySeconds') == seconds,
+                     'Capture delay is %d seconds' % seconds)
+        wall.move(1, 600, 560)
+        operation = _press(ctx, wall, 'monitor', 1)
+        _same(ctx, _picture(ctx, operation, 'saved-by-hotkey'), wall.expected(_rect(m)), 'the picture taken with the hotkey', _rect(m))
+        waited = _waited(ctx, operation)
+        ctx.expect(waited < seconds, 'the hotkey did not wait for the %d seconds; it took %.1f' % (seconds, waited))
         with opened(ctx) as menu:
             if opened is _tray:
                 menu.press('Other captures')
@@ -608,6 +671,8 @@ def _menus(ctx, opened):
         time.sleep(1.5)
         _save(ctx, 'countdown', ctx.target.capture_image(0))
         _shown_monitor(ctx, _picture(ctx, operation, 'saved-monitor'), 0, 'the picture of the monitor with the menu')
+        waited = _waited(ctx, operation)
+        ctx.expect(waited >= seconds, 'Capture monitor waited for the %d seconds; it took %.1f' % (seconds, waited))
         with opened(ctx) as menu:
             if opened is _tray:
                 menu.press('Other captures')
@@ -619,54 +684,160 @@ def _menus(ctx, opened):
         'shell.region-menu', 'shell.capture-delay', needs=('second-monitor',), checks=('two.menus',), red=_another,
         desktop_drawn=True, timeout=480)
 def menus(ctx):
-    """Capture delay, Capture monitor and Repeat last region do what they say in the tray menu and in the window's menu."""
-    _menus(ctx, _tray)
-    _menus(ctx, _window_menu)
+    """Capture delay, Capture monitor and Repeat last region do what they say in the tray menu and in the window's menu.
+
+    Both captures have a row without a key under Hotkeys, and a hotkey takes its picture at once whatever the delay.
+    """
+    _hotkey_rows(ctx)
+    _menus(ctx, _tray, 10)
+    _menus(ctx, _window_menu, 3)
 
 
 def _current_extension(ctx):
     """Nothing to change: the red run goes to a guest whose extension is up to date, which allows what must be refused."""
 
 
-@recipe('shell.command-capture-monitor', needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
-        desktop_drawn=True, timeout=180)
-def gnome_outdated(ctx):
-    """Until the next login after an update, Capture monitor says what is unavailable and how to get it; desktop still works."""
+def _outdated(ctx, version):
+    """This guest runs put.gd's extension of an older build, whose number is VERSION."""
     if 'gnome' not in ctx.environment['desktop']:
         ctx.blocked('only GNOME has a put.gd extension')
     helper = ctx.call('capabilities')['source']['helper']
-    if not ctx.red and not helper.get('outdated'):
-        ctx.blocked('needs an older extension loaded: tools/lab/old_gnome_extension.py RUN')
-    ctx.break_here()
-    wall, before = _wall(ctx), _saved(ctx)[0]
-    with _window_menu(ctx) as menu:
-        menu.press('Capture monitor', 'menu')
-    shown = Menu(ctx, layout=11)
+    if not ctx.red and (not helper.get('outdated') or helper.get('extensionVersion') != version):
+        ctx.blocked('needs an older extension loaded: tools/lab/old_gnome_extension.py RUN %d' % version)
+
+
+NEEDS_NEWER = ('Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture. '
+               'Log out and back in once to load the new version.')
+
+
+def _says(ctx, text):
+    """Wait until monitor 1 shows TEXT, read off the screen."""
+    def words(value):
+        return value.lower().replace('.', ' ').replace(',', ' ').split()
+    shown, wanted, read = Menu(ctx, layout=11), words(text), []
     shown.before = None
-    wanted = ('Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture. '
-              'Log out and back in once to load the new version.').lower().replace('.', ' ').replace(',', ' ').split()
-    read = []
     def said():
         image, lines = shown._lines()
         read[:] = [' '.join(line['text'] for line in lines), image]
-        words = read[0].lower().replace('.', ' ').replace(',', ' ').split()
-        return sum(word in words for word in wanted) >= .9 * len(wanted)
+        seen = words(read[0])
+        return sum(word in seen for word in wanted) >= .9 * len(wanted)
     try:
         ctx.wait(said, 'put.gd says what is unavailable', timeout=15, interval=1)
     except RecipeFailed:
         _save(ctx, 'message', read[1])
-        raise RecipeFailed('put.gd says that one monitor needs the new extension; it reads: ' + read[0][:400])
+        raise RecipeFailed('put.gd says "%s"; the screen reads: %s' % (text, read[0][:400]))
     _save(ctx, 'message', read[1])
-    ctx.expect(_saved(ctx)[0] == before, 'no file was saved')
+
+
+@recipe('shell.command-capture-monitor', needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
+        desktop_drawn=True, timeout=300)
+def gnome_outdated(ctx):
+    """With an extension from before these captures, one monitor, a repeat and a delay are refused and put.gd says why.
+
+    Window and desktop pictures still work.
+    """
+    _outdated(ctx, 19)
+    ctx.break_here()
+    wall, before = _wall(ctx), _saved(ctx)
     m = wall.monitors[1]
-    rect = [m['x'], m['y'], m['width'], m['height']]
+    with _window_menu(ctx) as menu:
+        operation = _started(ctx, lambda: menu.press('Capture monitor', 'menu'))
+    _says(ctx, NEEDS_NEWER)
+    _leaves_nothing(ctx, before, operation, 'helper_outdated')
     # From the tray: the notification covers the window's button.
+    with _tray(ctx) as menu:
+        menu.press('Other captures')
+        operation = _started(ctx, lambda: menu.press('Repeat last region'))
+    _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    with _tray(ctx) as menu:
+        menu.press('Capture delay')
+        menu.press('3 seconds')
+    ctx.wait(lambda: ctx.call('settings.get')['document']['preferences'].get('captureDelaySeconds') == 3, 'Capture delay is 3 seconds')
+    with _tray(ctx) as menu:
+        menu.press('Other captures')
+        operation = _started(ctx, lambda: menu.press('Capture desktop'))
+    _leaves_nothing(ctx, before, operation, 'helper_outdated')
+    with _tray(ctx) as menu:
+        menu.press('Capture delay')
+        menu.press('None')
+    ctx.wait(lambda: ctx.call('settings.get')['document']['preferences'].get('captureDelaySeconds') == 0, 'Capture delay is off')
     with _tray(ctx) as menu:
         menu.press('Other captures')
         operation = _started(ctx, lambda: menu.press('Capture desktop'))
     picture = _picture(ctx, operation, 'saved-desktop')
-    left, top = m['x'] - min(o['x'] for o in wall.monitors), m['y'] - min(o['y'] for o in wall.monitors)
-    _same(ctx, picture.crop((left, top, left + m['width'], top + m['height'])), wall.expected(rect), 'monitor 2 in the desktop picture', rect)
+    left, top = m['x'] - _desktop(wall)[0], m['y'] - _desktop(wall)[1]
+    _same(ctx, picture.crop((left, top, left + m['width'], top + m['height'])), wall.expected(_rect(m)), 'monitor 2 in the desktop picture', _rect(m))
+    # The picture on monitor 2 is a window: click it, and it is the active one.
+    ctx.click_drawn(600, 560, 1, lambda image: wall.drawn(image, 1))
+    with _tray(ctx) as menu:
+        menu.press('Other captures')
+        operation = _started(ctx, lambda: menu.press('Capture window'))
+    _same(ctx, _picture(ctx, operation, 'saved-window'), wall.expected(_rect(m)), 'the picture of the active window', _rect(m))
+
+
+def _clipboard_picture(ctx):
+    """The picture on the guest's clipboard, as another app reads it, or None."""
+    reply = ctx.shell('wl-paste --type image/png | base64 -w0')
+    Image, _, _ = image_modules()
+    try:
+        return Image.open(io.BytesIO(base64.b64decode(reply['stdout']))).convert('RGBA')
+    except OSError:   # no picture there
+        return None
+
+
+@recipe('shell.command-capture-region', 'tray.menu-capture-region', 'tray.menu-copy-image', 'region.key-esc', needs=('second-monitor',),
+        checks=('two.gnome-outdated',), red=_shift, desktop_drawn=True, timeout=480)
+def gnome_update_waiting(ctx):
+    """After an update and before the next login, with the oldest extension that still selects a region.
+
+    Both ways of selecting a region work from the tray and the hotkey, and Copy image works from the tray.
+    Its hotkey needs a newer extension: Settings says so, and pressing it does nothing.
+    """
+    _outdated(ctx, 25)
+    m = _wall(ctx).monitors[1]
+    rect = [m['x'] + 200, m['y'] + 180, 413, 307]
+    COPY = 'Ctrl+Shift+F10'
+    for mode in ('live', 'screenshot_first'):
+        with _keys(ctx, {'region': KEYS['region']}, regionSelectionMode=mode) as wall:
+            ctx.break_here()
+            def tray_region():
+                with _tray(ctx) as menu:
+                    return _started(ctx, lambda: menu.press('Capture region'))
+            for how, start in (('hotkey', lambda: _press(ctx, wall, 'region', 1)), ('tray', tray_region)):
+                wall.move(1, 600, 560)
+                operation = start()
+                _selecting(ctx, wall, operation)
+                _drag(ctx, wall, operation, rect, 1)
+                what = '%s-%s' % (mode, how)
+                _same(ctx, _picture(ctx, operation, 'saved-' + what), wall.expected(rect), 'the region selected %s from the %s' % (mode, how), rect)
+                before = _saved(ctx)
+                wall.move(1, 600, 560)
+                operation = start()
+                _selecting(ctx, wall, operation)
+                ctx.key_drawn('Escape', 1, lambda image: _op(ctx, operation)['state'] == 'acquiring')
+                _leaves_nothing(ctx, before, operation, 'cancelled')
+    scope, wall = Scope(ctx), _wall(ctx)
+    try:
+        scope.patch({'actions': {'copyimage': {'shortcut': COPY}}, 'preferences': {'regionSelectionMode': 'live'}})
+        with _tray(ctx) as menu:
+            menu.press('Copy from region')
+            menu.press('Copy image')
+        ctx.wait(lambda: wall.pill(ctx.target.capture_image(1), 1), 'the region selector opened', interval=.1)
+        x, y, w, h = rect[0] - m['x'], rect[1] - m['y'], *rect[2:]
+        ctx.drag_drawn((x, y), (x + w, y + h), 1, lambda image: True)
+        copied = ctx.wait(lambda: _clipboard_picture(ctx), 'the picture is on the clipboard')
+        _save(ctx, 'copied', copied)
+        _same(ctx, copied, wall.expected(rect), 'the copied region', rect)
+        binding = ctx.wait(lambda: ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings'].get('copyimage'), 'put.gd reports the Copy image hotkey')
+        ctx.expect(not binding.get('bound') and 'helper_outdated' in json.dumps(binding),
+                   'the Copy image hotkey is refused as helper_outdated, not ' + json.dumps(binding))
+        ctx.shell('wl-copy --clear')
+        wall.settle()
+        ctx.key_drawn(COPY, 1, lambda image: wall.drawn(image, 1))
+        time.sleep(2)
+        ctx.expect(wall.drawn(ctx.target.capture_image(1), 1) and _clipboard_picture(ctx) is None, 'the hotkey did nothing')
+    finally:
+        scope.patch({'actions': {'copyimage': {'shortcut': ''}}})
 
 
 def _bar(ctx, wall):
