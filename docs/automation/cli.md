@@ -486,7 +486,7 @@ off, and from `scroll.stop` on (`state: "finishing"`), and true otherwise. A cap
 `autoScrollAvailable: true`, and the view drops it once the capture ends (`done`, `cancelled` or
 `failed`). After the end the view also carries what the helper reported: `state: "done"`,
 `endReason`, `truncated`, `scrolledBy` (`user`, `putgd`, `both`, `none`), `framesPlaced`,
-`framesSkipped`, `endedLost`, `reachedEnd`, `foundAgain`, `height`, `bytes`, `stats {steps, pixelsPerNotch,
+`framesSkipped`, `endedLost`, `reachedEnd`, `foundAgain`, `mismatched`, `height`, `bytes`, `stats {steps, pixelsPerNotch,
 lowConfidenceSteps, elapsedMs, frames, recovered, pinnedRegions, framesPerSecond, rowsAtDone}` (also flat;
 on X11 `stats` also carries `sourceRate {asked, atEnd, delivered, fallback, atAsked, fallbackWindows}`,
 described with the helper result in [scrolling capture](../design/scroll-capture.md), and not flattened),
@@ -519,6 +519,8 @@ putgd-cli scroll.stop '{"id":"RETURNED-ID"}'
 On a build with no region selector (`scroll.capabilities` `selection: none`, `available: false`, reason `region_unavailable`; the Ubuntu 24.04 package on KDE Wayland), scroll capture is unavailable for every caller: `scroll.prepare` is `scroll_unavailable` with reason `region_unavailable` before a session exists, with `rect` as well as without it. Use the AppImage.
 
 `foundAgain` counts times put.gd lost the page while the user scrolled and found it again. Rows may be missing there: read `note` and check the image. The same count is in the helper result and `scroll.inspect`, including through `putgd-cli`. It does not change `endReason` or `truncated`.
+
+`mismatched` counts frames that did not show what the image holds at their place. Above 0, parts of the image may be missing or repeated although put.gd never lost the page: read `note` and check the image against the page. It is reported in the same places as `foundAgain`, is 0 when there is nothing to report, and does not change `endReason` or `truncated` either.
 
 One scroll session exists at a time. While it is capturing, another `action.invoke` (and
 `recording.prepare`) is `scroll_active`. The action that started it (`scroll` or `scrolledit`) is
