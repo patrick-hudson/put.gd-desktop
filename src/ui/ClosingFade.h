@@ -23,8 +23,8 @@ struct FadeInputs {
 constexpr int frameMarginMs = 34;
 // Desktops put.gd has not measured.
 constexpr int unknownFadeMs = 250;
-// No capture waits longer, whatever the settings say: a menu at Plasma's slowest speed takes 3.4 s.
-constexpr int longestFadeMs = 3500;
+// No capture waits longer, whatever the settings say: a menu at Plasma's slowest speed takes 3.8 s.
+constexpr int longestFadeMs = 3900;
 Fade fade(const FadeInputs&);
 // The same for a closed window. Only KWin's closing animation outlasts the wait every desktop gets anyway.
 Fade windowFade(const FadeInputs&);

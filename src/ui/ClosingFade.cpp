@@ -21,12 +21,13 @@ Fade fade(const FadeInputs& in) {
  if (names.contains("kde")) {
   // KWin's fadingpopups effect (on by default) fades a closed popup out over
   // animationTime(150) * 4 ms with an OutQuart curve, so (1 - t)^4 of it is
-  // left at t. It is invisible once under 2/255: at t = 1 - (2/255)^(1/4).
+  // left at t. Under half a step of 255 none of it reaches a picture; one or two steps can't
+  // be seen, but more contrast makes the menu readable: at t = 1 - (0.5/255)^(1/4) (#3076).
   // AnimationDurationFactor scales every KWin animation; 0 is "Instant".
   if (kdeBool(in.kwinFadingPopups) == false) return {frameMarginMs, "kwin-fadingpopups-off"};
   const double factor = animationFactor(in.kdeAnimationFactor);
   if (factor == 0) return {frameMarginMs, "kwin-animations-instant"};
-  const double visible = 1.0 - std::pow(2.0 / 255.0, 0.25);
+  const double visible = 1.0 - std::pow(0.5 / 255.0, 0.25);
   return {int(std::ceil(600.0 * factor * visible)) + frameMarginMs, "kwin-fadingpopups"};
  }
  if (names.contains("gnome") || names.contains("ubuntu")) {

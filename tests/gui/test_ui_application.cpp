@@ -98,7 +98,7 @@ private slots:
   QTest::addColumn<QString>("speed");QTest::addColumn<bool>("menu");QTest::addColumn<int>("least");
   QTest::newRow("window")<<"1"<<false<<225;
   QTest::newRow("window, slower animations")<<"2"<<false<<400;
-  QTest::newRow("menu")<<"1"<<true<<430;
+  QTest::newRow("menu, until nothing of it is left")<<"1"<<true<<500;
  }
  void plasmaCapturesWaitForTheClosedWindowAndMenu(){
   QFETCH(QString,speed);QFETCH(bool,menu);QFETCH(int,least);
