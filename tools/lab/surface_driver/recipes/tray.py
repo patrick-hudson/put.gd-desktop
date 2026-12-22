@@ -1291,6 +1291,8 @@ def _diagnostics(ctx, *, reveal=False, denied=False, read=False):
         _action(ctx, notice, 'save-diagnostics')
         result = _notice(ctx, 'Diagnostics not saved' if denied else 'Diagnostics saved')
         if denied or read:
+            if read:
+                ctx.break_here()
             _drawn_notice(ctx, result)
         else:
             ctx.break_here()
@@ -1326,7 +1328,12 @@ def save_diagnostics(ctx):
     _diagnostics(ctx)
 
 
-@recipe('notification.diagnostics-saved', desktop_drawn=True, red=_banners_gone)
+def _last_banner_gone(ctx):
+    """Red run: the desktop takes the banner away as soon as it comes."""
+    _banners_gone(ctx)
+
+
+@recipe('notification.diagnostics-saved', desktop_drawn=True, red=_last_banner_gone)
 def diagnostics_saved(ctx):
     _diagnostics(ctx, read=True)
 
