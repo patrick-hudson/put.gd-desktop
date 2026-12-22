@@ -56,6 +56,8 @@ APPIMAGE = 'x86_64.AppImage'
 NEEDS = dict(need_disk_gib=1, need_ram_gib=2, max_output_gib=1)   # of one recipe; guard.py keeps the rest free
 SETUP_SECONDS = 180                          # a recipe's own limit covers neither its session's start nor its end
 PARKED = Path(__file__).with_name('parked.json')
+PYTHON = shutil.which('python3')              # before the suite puts its own first; NixOS has none in /usr/bin
+SHORT = Path('/var/tmp/ms')                  # Hyprland's socket path must fit in 107 bytes with the folder before it
 COVERAGE = ROOT / 'tools/lab/surface_map/coverage'
 
 
@@ -142,8 +144,9 @@ def borrowed(name, packages):
 # cache with the session's settings. A copy is written down first, beside the private folder, because only what is
 # listed there is removed again. A file that is already there belongs to this machine and stays.
 KWIN_ENTRIES = '''#!/bin/sh
-root=${XDG_DATA_HOME%/data}
-case "$root" in SESSIONS/*) ;; *) exec /usr/bin/kbuildsycoca6 "$@" ;; esac
+case "$XDG_DATA_HOME" in SESSIONS/*) ;; *) exec /usr/bin/kbuildsycoca6 "$@" ;; esac
+session=${XDG_DATA_HOME#SESSIONS/}   # a fixture's own data folder is deeper inside it
+root=SESSIONS/${session%%/*}
 mkdir -p "$HOME/.local/share/applications"
 for entry in "$XDG_DATA_HOME"/applications/putgd-*.desktop; do
   [ -f "$entry" ] || continue
@@ -159,7 +162,7 @@ exec env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH XDG_RUNTIME_DIR="/run/user/$(id -u
 
 
 def found(code):
-    return subprocess.run(['/usr/bin/python3', '-c', code], capture_output=True).returncode == 0
+    return subprocess.run([PYTHON, '-c', code], capture_output=True).returncode == 0
 
 
 def asset_name(package):
@@ -214,8 +217,8 @@ def programs(tag, asset, package):
     if lent:   # the app itself never sees these
         for name in list(shims):
             shims[name] = shims[name].replace('#!/bin/sh\n', '#!/bin/sh\nunset %s\n' % ' '.join(lent), 1)
-        shims['python3'] = '#!/bin/bash\n%sexec -a python3 /usr/bin/python3 "$@"\n' % ''.join(
-            'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items())
+        shims['python3'] = '#!/bin/bash\n%sexec -a python3 %s "$@"\n' % (''.join(
+            'export %s=%s\n' % (name, shlex.quote(str(value))) for name, value in lent.items()), PYTHON)
     if not shutil.which('gnome-keyring-daemon') and shutil.which('dnf'):   # the synthetic destinations' own Secret Service
         root = shlex.quote(str(borrowed('keyring', ['gnome-keyring', 'gcr3-base'])))
         shims['gnome-keyring-daemon'] = ('#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib64 exec %s/usr/bin/gnome-keyring-daemon "$@"\n'
@@ -350,7 +353,7 @@ def sweep(session_root, before):
     if root.exists():
         info = root.lstat()
         mounts = [line.split()[4] for line in Path('/proc/self/mountinfo').read_text().splitlines()]
-        if (root.parent != BASE / 's' or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+        if (root.parent not in (BASE / 's', SHORT) or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
                 or any(m == str(root) or m.startswith(str(root) + '/') for m in mounts)):
             raise CouldntRun('the private session folder can not be removed safely')
         shutil.rmtree(root)
@@ -420,14 +423,14 @@ def tidy_desktop():
     """Close old notifications and turn Caps Lock off: with it on, every letter the driver types is a capital."""
     environment, _ = desktop_environment()
     def look():
-        return subprocess.run(['/usr/bin/python3', '-c', TIDY], env=environment, capture_output=True, text=True,
+        return subprocess.run([PYTHON, '-c', TIDY], env=environment, capture_output=True, text=True,
                               timeout=20).stdout.strip()
     state = look()
     if not state:
         print('could not see whether Caps Lock is on', flush=True)
     if state == 'caps':
         # A key of its own from the kernel: the desktop's VNC server drops lock keys when it can't see the lights.
-        subprocess.run(['sudo', '-n', '/usr/bin/python3', '-c', CAPS_LOCK, str(ROOT)], capture_output=True, timeout=20)
+        subprocess.run(['sudo', '-n', PYTHON, '-c', CAPS_LOCK, str(ROOT)], capture_output=True, timeout=20)
         if look() == 'caps':
             raise CouldntRun('Caps Lock is on and could not be turned off')
 
@@ -477,8 +480,12 @@ class Run:
         """One private session: written down before it starts, so the next start can clear up after a crash."""
         current = self.folder / 'current.json'
         self.clear()
-        root = BASE / 's' / uuid.uuid4().hex[:8]
-        root.parent.mkdir(exist_ok=True)
+        short = 'HYPRLAND_INSTANCE_SIGNATURE' in desktop_environment()[0]
+        root = SHORT / uuid.uuid4().hex[:4] if short else BASE / 's' / uuid.uuid4().hex[:8]
+        root.parent.mkdir(mode=0o700, exist_ok=True)
+        info = root.parent.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o022:
+            raise CouldntRun('the folder for private sessions belongs to somebody else')
         nightly.save(current, {'root': str(root), 'units': sorted(path_units())})
         clear_clipboard()
         try:

@@ -194,7 +194,7 @@ class DesktopEntries(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             home = Path(home).resolve()
             sessions, applications = home / 'work/map-suite/s', home / '.local/share/applications'
-            private, tools = sessions / '1234/data/applications', home / 'tools'
+            private, tools = sessions / '1234/fx-1/data/applications', home / 'tools'
             for folder in (applications, private, tools):
                 folder.mkdir(parents=True)
             (applications / 'putgd-own.desktop').write_text('own')
