@@ -1768,9 +1768,12 @@ other tool active it does not. The user's side is in the
     - `::` read as `:` (`2001:db8:42`), only in an address that opens as a public, private or
       link-local one, has three groups or more and holds a letter after the first, so a time or a
       ratio is not one.
-    - In an AWS key ID, small letters that look like their capitals (`w` for `W`, `l` for `I`).
+    - In an AWS key ID, small letters that look like their capitals (`w` for `W`, `l` for `I`), and the
+      `I` of `AKIA` read as `T` or as `TI` (`AKTA…`, `AKTIA…`, #2825). Words start with `AKTA` too, so the
+      word has to be as long as a key ID; one character more or less is allowed only in a word with a digit.
     - A Slack token's first `x` read as `X` or twice (`xXOxb-…`), and a GitLab token's `l` read as
-      `|` (`g|pat-…`).
+      `|` (`g|pat-…`), as `i` (`gipat-…`) or as two letters (`glipat-…`, #2825). Only `glpat` gets the
+      last two: `gift-` and `girt-` are words.
     - A capitalized word read into the token after it (`Refxoxb-…`), only when the prefix's own
       separator was read and the rest of that word changes between capitals, small letters and digits
       six times or more, so `Frisk_test_Case12345` is no key.
@@ -1782,6 +1785,19 @@ other tool active it does not. The user's side is in the
       read into that group (`Ref020 7946 0958`, `Ref+1 202 555 0142`). The group starts with a 0 or a
       `+`, and the groups after it on the line, up to one that ends in punctuation, have to make a whole
       number. Two groups of one length around the `~` are a range (`0900~1800`).
+  - Tesseract can skip some of a long token's characters or give its pieces wrong boxes (#2825):
+    - the gap to a token's next piece is measured from the right edge that its pieces reach so far, since
+      the box of an early piece can run on under the later ones;
+    - a hole between two words of one key on a row is covered with the key when the picture shows text
+      across it: no blank stretch in it is as wide as the shorter of the two words is tall. A hole wider
+      than ten line heights, or one that holds a recognized word outside the match, stays readable;
+    - a token of a kind with one length, its separator read as written and at least eight characters of
+      its body read with a digit among them, runs on over a hole no wider than the characters it still
+      misses. The next piece must not look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`).
+      Without such a beginning, a token cut in two by a hole is covered only where a part still looks like
+      a key;
+    - a known beginning that stands as a word of its own right before a covered hex, base64 or
+      repeated-letter run is covered with it.
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
     `I` for `1`, `S` for `5` and `B` for `8` inside numbers, and a misread character or two inside
     a token (lowercase `i` reads as `1` too). The digit view applies only to a word that holds a digit
