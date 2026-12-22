@@ -1642,6 +1642,45 @@ int ScrollTracker::decide(std::vector<Candidate>& cands, int expected, int uncer
     }
     if (count == 1 && !columnsNear) page = consistent;
   }
+  // Something that sticks stops short of the page's step in the frame it
+  // reaches its place, so a layer that moved further the same way is the page,
+  // where it is the wider one and the layer taken does not reach above and
+  // below it, as a page does around an inner box. A header and side bars run
+  // the whole height, where an article with a blank stretch fills too little
+  // of its columns to hold them, and their shorter step may lie nearer to the
+  // last one (MDN: 11 columns against 10 of the article's 18, #2819).
+  if (layers > 1) {
+    std::vector<int> top(static_cast<size_t>(layers), -1);
+    for (int i : ok) {
+      int& t = top[size_t(layerOf[size_t(i)])];
+      if (t < 0 || cands[size_t(i)].cells > cands[size_t(t)].cells) t = i;
+    }
+    for (int l = 0; l < layers; ++l) {
+      const Candidate &taken = cands[size_t(top[size_t(page)])], &further = cands[size_t(top[size_t(l)])];
+      if ((taken.d > 0) != (further.d > 0) || std::abs(further.d) <= std::abs(taken.d) + 1) continue;
+      int wider = 0, columns = 0, inside = 0;
+      for (int k = 0; k < B; ++k) {
+        int first = -1, last = -1, moved = 0, takenMoved = 0, takenFirst = -1, takenLast = -1;
+        for (size_t t = size_t(k), r = 0; t < further.moving.size(); t += size_t(B), ++r) {
+          if (further.moving[t] == 1) {
+            if (first < 0) first = int(r);
+            last = int(r);
+            ++moved;
+          }
+          if (taken.moving[t] == 1) {
+            if (takenFirst < 0) takenFirst = int(r);
+            takenLast = int(r);
+            ++takenMoved;
+          }
+        }
+        wider += (moved > takenMoved) - (takenMoved > moved);
+        if (moved < 2) continue;
+        ++columns;
+        inside += takenFirst >= 0 && takenFirst < first && takenLast > last;
+      }
+      if (wider > 0 && 2 * inside < columns) page = l;
+    }
+  }
   // The page's layer must explain the frame: tiles that neither move with
   // any layer found nor stood still (a page further away than the frame is
   // tall shows nothing of the last one; a column that sticks may still match)
