@@ -61,6 +61,7 @@ class Handler(BaseHTTPRequestHandler):
             while time.monotonic()-started<self.server.control().get('stallSeconds',0):
                 time.sleep(.1)
             if ctl.get('failWrites'):return self.error(403,'AccessDenied')
+            if 'holdsAtMost' in ctl and len(self.server.objects)>=ctl['holdsAtMost']:return self.error(403,'AccessDenied')
         with self.server.lock:
             self.server.events.append({'method':command,'bytes':len(body),'multipart':'uploadId' in query or 'uploads' in query})
             self.server.events[:]=self.server.events[-1024:]

@@ -1453,6 +1453,74 @@ def uploading(ctx):
         ctx.keys('Esc')
 
 
+WATCH_ICON = '''import subprocess,sys,time
+from io import BytesIO
+from PIL import Image
+box,folder,seconds=sys.argv[1],sys.argv[2],float(sys.argv[3])
+end=time.time()+seconds
+with open(folder+'/icon.log','w') as log:
+    while time.time()<end:
+        image=Image.open(BytesIO(subprocess.run(['grim','-g',box,'-t','ppm','-'],stdout=subprocess.PIPE,check=True).stdout)).convert('RGB')
+        green=sum(g>110 and g>r+35 and g>b+20 for r,g,b in image.getdata())
+        if green>12: image.save(folder+'/green.png')
+        log.write('%.3f %d\\n'%(time.time(),green));log.flush()
+'''
+
+
+@recipe('tray.icon-complete', desktop_drawn=True, timeout=240, red=_uploads_over)
+def icon_complete(ctx):
+    """When an upload ends the icon is solid green for a moment, on the screen, and then plain again."""
+    if ctx.profile.get('session') != 'wayland' or ctx.shell('command -v grim')['returncode']:
+        ctx.blocked('Needs grim to look at the icon many times a second')
+    upload = ctx.fixture('tray-offline')
+    ctx.view('ui.show', {'view': 'settings'})
+    rect = _icon(ctx)['rect']
+    x, y, w, h = (rect[k] for k in ('x', 'y', 'width', 'height')) if isinstance(rect, dict) else rect
+    folder = ctx.target.root + '/files/icon'
+    _shell(ctx, 'mkdir -p -m 700 -- ' + shlex.quote(folder))
+    _shell(ctx, 'nohup python3 -c %s %s %s 14 >/dev/null 2>&1 &' % (
+        shlex.quote(WATCH_ICON), shlex.quote('%d,%d %dx%d' % (x, y, w, h)), shlex.quote(folder)))
+    ctx.shell('sleep 1.5')
+    ctx._tray_uploads = [upload.operation_id]
+    ctx.break_here()
+    ctx.fixture('loopback-s3').control()
+    done = _settled(ctx, {'id': upload.operation_id})
+    ctx.shell('sleep 14')
+    rows = [line.split() for line in _shell(ctx, 'cat -- ' + shlex.quote(folder + '/icon.log')).splitlines()]
+    looks = [(float(at), int(green)) for at, green in rows]
+    lit = [at for at, green in looks if green > 12]
+    ctx.note('%d looks at the icon, green in %d, for %.2f s' % (len(looks), len(lit), lit[-1] - lit[0] if lit else 0))
+    ctx.expect(bool(lit), 'the icon was green on the screen')
+    ctx.expect(done['state'] == 'completed', 'the upload finished')
+    ctx.expect(looks[0][1] <= 12 and looks[-1][1] <= 12 and lit[-1] - lit[0] < 3, 'it was not green before, and only for a moment')
+    _frame(ctx, 'after')
+
+
+def _accepts_all(ctx):
+    """Red run: the storage server takes every file."""
+    ctx.fixture('loopback-s3').control()
+
+
+@recipe('notification.completed-with-problem', desktop_drawn=True, timeout=240, red=_accepts_all)
+def some_files_refused(ctx):
+    """Of two files the server takes one: the banner says how many were uploaded and how many failed."""
+    _ready(ctx)
+    server = ctx.fixture('loopback-s3')
+    server.control(holdsAtMost=1)
+    folder = ctx.target.root + '/files/two'
+    names = [folder + '/one.txt', folder + '/two.txt']
+    _shell(ctx, 'mkdir -p -m 700 -- %s && echo first > %s && echo second > %s' % tuple(map(shlex.quote, [folder] + names)))
+    ctx.break_here()
+    sent = ctx.call('upload.files', {'paths': names, 'profileId': server.profile_id})
+    done = _settled(ctx, {'id': sent.get('operationId') or sent['id']})
+    notice = _notice(ctx, 'Finished with errors')
+    states = sorted(i.get('uploadStatus') for i in done['items'])
+    ctx.expect(done['state'] == 'partial' and states == ['failed', 'uploaded'], 'one file was uploaded and one was not')
+    ctx.expect('1 of 2' in notice.get('body', ''), 'the banner counts them')
+    _drawn_notice(ctx, notice)
+    _frame(ctx, 'after')
+
+
 @recipe('notification.upload-complete', desktop_drawn=True, red=_banners_gone)
 def upload_complete(ctx):
     _ready(ctx)
@@ -1811,9 +1879,7 @@ def upload_failed_notice(ctx):
 # silently disappear from a lane run. Issue numbers are filled by the follow-up
 # tracker; no provider session is borrowed to cover an offline-only campaign.
 BLOCKED = {
-    'tray.icon-complete': 'upload fixture completes before control returns; needs a held completion state and sub-600-ms icon sampling',
     'shortcut.locked-session': 'Needs core-owned visible session lock/unlock lifecycle and protected login handling',
-    'notification.completed-with-problem': 'Needs offline mixed-success batch fixture with inspected per-item outcomes',
     'notification.in-flight-limit': 'Needs a delayed-reply notification server fixture; eight outstanding Notify calls are not eight visible toasts',
 }
 
