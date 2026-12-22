@@ -161,6 +161,8 @@ class Published(unittest.TestCase):
         self.assertEqual((first['key'], second['key']), ('editor.crop', 'editor.save'))
         self.assertIn('interactions', first)
         self.assertNotIn('interactions', second)
+        # Without the field the map would count the actions that each check requires.
+        self.assertEqual([r['interactions'] for r in self.write({'interactions': [], 'checks': ['start.tray', 'editor.crop']})], [[], []])
 
     def test_a_checks_own_name_may_hold_a_word_that_its_reason_may_not(self):
         named = dict(recipe='destinations.add_credentials', interactions=['destinations.add-credentials'])

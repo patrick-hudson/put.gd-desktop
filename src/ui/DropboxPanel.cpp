@@ -55,7 +55,6 @@ void DropboxPanel::build(const RowBuilder& row, const RowBuilder& credentialRow)
     accountStatus_->setObjectName(QStringLiteral("dropboxAccountStatus"));
     accountStatus_->setWordWrap(true);
     accountStatus_->setTextFormat(Qt::PlainText);
-    accountStatus_->setAccessibleName(putgd::strings::settings::dropbox_panel::dropbox_account());
     accountStatus_->setProperty("uiStatus", true);
     accountStatus_->setProperty("preferenceNote", true);
     Ui::role(accountStatus_, "secondary");

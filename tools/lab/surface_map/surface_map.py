@@ -663,7 +663,7 @@ def automation(model, entries, releases, rows):
     rules = automated.read('release/checks.json')['checks']
     plan, (by_interaction, by_check) = automated.plan(model, rules), automated.recipes()
     real = [r for r in rows if r['result'] != 'couldnt-run' and not r.get('red')]
-    red = {name for r in rows if r.get('red') for name in [r.get('key'), *r.get('interactions', [])]}
+    red = automated.seen_to_fail(rows)
     ran = {i for r in real for i in r.get('interactions', [])} | {
         e['interaction'] for e in entries if e.get('recipe') and e.get('functional') in ('passed', 'failed')}
     recent = {i for r in real for i in r.get('interactions', [])}
@@ -760,6 +760,7 @@ def build_page_data(model, entries, catalog, output, embed=False, label='', rele
         'release': releases[-1] if releases else None,
         'desktops': [{k: d[k] for k in ('id', 'label', 'required')} for d in model['desktops']],
         'automation': {**{k: runs[k] for k in ('checks', 'lastRuns', 'results')}, 'source': recorded_at},
+        'seenToFail': sorted(automated.seen_to_fail(rows)),
         'reviews': [public_review(model, e) for e in latest_run_entries(entries) if e.get('review') is True],
         'surfaces': surfaces,
         'interactions': interactions,

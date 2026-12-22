@@ -348,7 +348,7 @@ def choose(patterns, desktop, missing_since=None):
     if missing_since is not None:
         newest = results.newest(COVERAGE, desktop)
         since = utc(time.time() - missing_since * 86400)
-        recipes = [r for r in recipes if any(newest.get(i, '') < since for i in r.interactions)]
+        recipes = [r for r in recipes if any(newest.get(i, '') < since for i in r.interactions or r.checks)]
     return recipes
 
 
