@@ -326,16 +326,17 @@ Buf whitePage(int w, int rows) {
   return page;
 }
 
-// #3047: the glow comes with the frame that brings a page's last rows, and is
-// gone once the page stands. The image has to be the page, whether auto-scroll
-// finds the end or a person scrolls there and presses Done.
+// #3047: the glow comes with the frame that brings a page's last rows or, on
+// X11, a moment after it, and is gone once the page stands. The image has to be
+// the page, whether auto-scroll finds the end or a person scrolls there and
+// presses Done.
 void testGlowAtPageEnd() {
   using namespace putgd::record;
-  for (const bool automatic : {true, false}) {
+  for (const auto [automatic, late] : {std::pair{true, 0}, {false, 0}, {true, 60}, {false, 60}}) {
     struct Sim : RunFrames, RunClock, RunInjector, SessionCanvas {
       Buf page = whitePage(320, 1400), shown;
       MemoryCanvas canvas{320};
-      int offset = 0;
+      int offset = 0, late = 0;
       int64_t time = 0, pushedAt = -1000;
       bool person = false;
       std::atomic<bool> stop{false};
@@ -355,7 +356,8 @@ void testGlowAtPageEnd() {
       }
       std::optional<RunFrame> freshFrame(int) override {
         shown = cropFrame(page, offset, 480);
-        if (time - pushedAt < 400) drawGlow(shown, 1 - double(time - pushedAt) / 400);
+        const int64_t since = time - pushedAt - late;
+        if (since >= 0 && since < 400) drawGlow(shown, 1 - double(since) / 400);
         return RunFrame{shown.view(), time};
       }
       void clear() override { canvas = MemoryCanvas(320); }
@@ -365,13 +367,16 @@ void testGlowAtPageEnd() {
       void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
     } sim;
     sim.person = !automatic;
+    sim.late = late;
     SessionOptions opts;
     opts.autoScroll = automatic;
     std::atomic<bool> discard{false};
     ScrollSession session(sim, sim, sim, sim, opts);
     const auto end = session.run(sim.stop, discard);
     check("glow: the capture ends with the page", end == (automatic ? SessionEnd::PageEnd : SessionEnd::Finished) && session.tracker().height() == sim.page.h);
-    check(automatic ? "glow: auto-scroll saves the page" : "glow: Done saves the page", sim.canvas.image(session.tracker().top(), session.tracker().bottom()) == sim.page.px);
+    check(automatic ? late ? "a later glow: auto-scroll saves the page" : "glow: auto-scroll saves the page"
+                    : late ? "a later glow: Done saves the page" : "glow: Done saves the page",
+          sim.canvas.image(session.tracker().top(), session.tracker().bottom()) == sim.page.px);
   }
 }
 

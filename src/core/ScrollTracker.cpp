@@ -8634,7 +8634,8 @@ void ScrollTracker::drawStaticColumns(const std::vector<uint8_t>& anchored, cons
 // is solid. A page that moves, has something new over it (a pixel that was its
 // bare background is not now) or lost something (a pixel changed by more than a
 // glow does) is left alone. In the side margins that is a scroll bar, and only
-// its own columns are left alone.
+// its own columns are left alone. A glow that starts after that frame leaves its
+// rows as `f` has them, but flushPending() takes them for an animation.
 void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& blocked, const std::vector<uint64_t>& area) {
   // last_ has to be `f`. work_ is the one before it that was placed or stood still, if any.
   if (newest_ != last_.get() || capped_ || work_->h != height_ || f.width != width_ || f.height != height_) return;
@@ -8647,7 +8648,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
   std::vector<int> slot(size_t(height_), -1);  // the rows of that frame that still wait
   for (size_t i = 0; pend && i < pend->rows.size(); ++i) slot[size_t(pend->rows[i])] = int(i);
   std::vector<uint64_t> cells(size_t(height_) * W);  // what the last placed frame gave
-  std::vector<uint8_t> placed(stride), above(stride), covered(C, 0), aside(C, 0);
+  std::vector<uint8_t> placed(stride), above(stride), covered(C, 0), aside(C, 0);  // aside: 1 left alone, 2 changed in a side margin
   std::vector<int> drawn(C, 0), kept(C, 0);  // per block, as `covered`
   long long drawnAll = 0, keptAll = 0;
   bool differs = false, background = true;
@@ -8682,6 +8683,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
         }
         if (px(now + x) == px(&placed[x])) continue;
         if (voting(c)) differs = true, background = background && pageBackgroundColour(px(now + x));
+        else aside[c] |= 2;
         covered[c] |= (far > 128 && !edge) || (far >= line && pageBackgroundColour(px(&placed[x])));
       }
     }
@@ -8694,7 +8696,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
       drawn[c] = kept[c] = covered[c] = 0;
     }
   }
-  if (!differs || (drawnAll ? 2 * keptAll < drawnAll : !background)) return;
+  if (drawnAll ? 2 * keptAll < drawnAll : !background) return;
   for (int y = 0; y < height_; ++y) {
     const long long p = lastPos_ + y;
     const bool fresh = p < extentLo0_ || p >= extentHi0_;
@@ -8703,7 +8705,7 @@ void ScrollTracker::clearVeil(const FrameView& f, const std::vector<uint64_t>& b
     uint64_t some = 0;
     for (size_t c = 0; c < C; ++c) {
       const uint64_t bit = 1ull << (c & 63);
-      if (aside[c]) mine[c >> 6] &= ~bit;
+      if (differs ? aside[c] & 1 : aside[c]) mine[c >> 6] &= ~bit;
       if (!has(mine, c)) continue;
       const size_t from = c * cell, bytes = std::min(cell, stride - from);
       for (FrameCopy* copy : {&topCopy_, &bottomCopy_})  // columns that never change are drawn from these
