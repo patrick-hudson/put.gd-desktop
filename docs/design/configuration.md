@@ -56,11 +56,16 @@ put.gd's managed entry at `$XDG_CONFIG_HOME/autostart/putgd.desktop` (normally
 
 After this version has run with Launch at login enabled, uninstalling the
 DEB/RPM or deleting the last matching AppImage removes these managed startup
-files while preserving configuration and user data. For an
-active account, a user-session file watch performs cleanup even if put.gd has
-been quit, after a short settling delay of about two seconds. An inactive
-account removes the files at its next login. Package scripts do not search or
-delete files in user homes.
+files while preserving configuration and user data. Package scripts do not
+search or delete files in user homes.
+
+- **DEB and RPM:** for an active account, a user-session file watch performs
+  cleanup even if put.gd has been quit, after a short settling delay of about
+  two seconds. An inactive account removes the files at its next login.
+- **AppImage:** the files stay until the next login (#2969). Someone who updates
+  by hand deletes the old AppImage first and downloads the new one later. The
+  script then starts the new one, also when its file name is different. If there
+  is none, it removes the entry and itself.
 
 Older managed entries are migrated when the updated app runs in that account.
 An account that has never run the updated version can still have a legacy entry
