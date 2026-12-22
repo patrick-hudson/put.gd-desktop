@@ -653,6 +653,8 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
         // Its thread pushes into this pipeline; the next encoder's attempt attaches it again.
         if (options.imageCopy) options.imageCopy->stop();
         gst_element_set_state(pipeline, GST_STATE_NULL);
+        // The last frame it let through is a copy of its own, which nothing else would free.
+        gst_buffer_replace(&frameClock_.lastKept, nullptr);
         gst_object_unref(pipeline);
         if (sourceGone) emit sourceFailedAtStart(QString(), false);
     };
