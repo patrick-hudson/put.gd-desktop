@@ -5,6 +5,7 @@
 // the lab oracle (outcomes.TRAY_LAYOUT and TRAY_SUBMENUS) against the same file, so a
 // row added to the app fails PR CI here until the file, and then the oracle, follow it.
 #include "ui/PanelTone.h"
+#include "ui/TrayController.h"
 #include "ui/TrayMenu.h"
 #include <QDir>
 #include <QFile>
@@ -12,12 +13,27 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include "fixtures/Waits.h"
+#include "putgd/strings/tray.h"
 
 using namespace putgd;
 
 class TrayMenuTest : public QObject {
  Q_OBJECT
 private slots:
+ // #3057, #3058: a locked keyring or login is named as locked, with what unlocks it. Only a login that has
+ // to be entered again is called one.
+ void lockedLoginIsNotCalledLost() {
+  const auto notice = [](const QString& code, const QJsonObject& details) {
+   const QJsonObject error{{"code", code}, {"message", "synthetic"}, {"details", details}};
+   return TrayController::completionMessage({{"state", "failed"}, {"items", QJsonArray{QJsonObject{{"uploadStatus", "failed"}, {"error", error}}}}}, false);
+  };
+  const auto keyring = notice("keychain_unavailable", {{"locked", true}});
+  QVERIFY2(keyring.contains(strings::tray::reason::keyring_locked()), qPrintable(keyring));
+  const auto login = notice("credential_setup_required", {{"reason", "unlock_required"}});
+  QVERIFY2(login.contains(strings::tray::reason::credentials_locked()), qPrintable(login));
+  const auto lost = notice("credential_setup_required", {});
+  QVERIFY2(lost.contains(strings::tray::reason::setup_again()), qPrintable(lost));
+ }
  void laneMenuMatchesTheOracleFixture() {
   traymenu::State lane;
   lane.encryptedUpload = true;

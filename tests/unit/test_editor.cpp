@@ -9,6 +9,7 @@
 #include <QRandomGenerator>
 #include <QTest>
 #include <QtEndian>
+#include <cmath>
 using namespace putgd;using namespace putgd::editor;
 
 namespace {
@@ -163,6 +164,22 @@ private slots:
   {EditDocument paper(base);QVERIFY(paper.setCaptureStyle(CaptureStyle::preset("paper")));const auto shown=paper.render();const auto at=CaptureStyle::preset("paper").geometry(base.size());
    const int below=at.padding+base.height()+int(at.offsetY)+1;
    QVERIFY2(qGray(shown.pixel(shown.width()/2,below))<qGray(QColor("#efeee9").rgb())-8,"no shadow under the middle of the bottom edge");}
+  // #3030: with every padding, corners on or off and for a capture lower than the blur, the shadow is as dark as a
+  // blur of the whole rectangle: black at 96 of 255 times the normal curve, and gone at the canvas edge.
+  for(const auto& size:{QSize(1200,800),QSize(700,28)})for(const auto& padding:{"small","medium","large"})for(const bool corners:{true,false}) {
+   auto white=CaptureStyle::preset("paper");white.backdrop="color";white.color="#ffffff";white.padding=padding;white.corners=corners;
+   const auto at=white.geometry(size);QImage capture(size,QImage::Format_RGB32);capture.fill(Qt::white);
+   const auto shown=putgd::style::render(capture,white,at,{});QCOMPARE(shown.size(),at.canvas);
+   // The width of three box passes, a little more than sigma.
+   const double box=std::max(1L,std::lround(at.sigma)),width=std::sqrt(box*(box+1));
+   const auto curve=[&](double z){return .5*(1+std::erf(z/width/std::sqrt(2.)));};
+   for(const int below:{0,at.padding/4,at.padding/2}) {
+    const double inside=at.offsetY-below-.5,expected=255-96*(curve(inside)-curve(inside-size.height()));
+    const int seen=qGray(shown.pixel(at.canvas.width()/2,at.padding+size.height()+below));
+    QVERIFY2(std::abs(seen-expected)<=4,qPrintable(QString("%1x%2 %3 corners %4, %5 below: %6, expected %7").arg(size.width()).arg(size.height()).arg(padding).arg(corners).arg(below).arg(seen).arg(expected)));
+   }
+   QCOMPARE(qGray(shown.pixel(at.canvas.width()/2,at.canvas.height()-1)),255);
+  }
   // Clear: transparent around the capture, with no colour hidden under alpha 0.
   EditDocument clear(base);QVERIFY(clear.setCaptureStyle(CaptureStyle::preset("clear")));
   const auto transparent=clear.render();QVERIFY(transparent.hasAlphaChannel());

@@ -352,7 +352,7 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
         const bool correcting = !auto_ && pausedBy_ == HandBack::Pointer && clock_.nowMs() - handBackAt_ < 1000;
         if (auto frame = source_.nextFrame(auto_ ? 15 : correcting ? 10 : 40)) feed(*frame);
         else if (source_.lost()) return done(SessionEnd::SourceLost);
-        else expireSkips();
+        else expireSkips(clock_.nowMs());
         // Nothing more can be written: the capture ends here, with a reason.
         if (canvas_.failed()) return done(SessionEnd::CanvasFailed);
         if (sizeChanged_) return done(SessionEnd::FrameSizeChanged);
@@ -361,6 +361,7 @@ SessionEnd ScrollSession::run(const std::atomic<bool>& stop, const std::atomic<b
         // frame moved, by the user or by auto-scroll, over the whole session;
         // the way to the top is not the image's movement) was forgotten: its
         // one screen is not saved, uploaded or put in History.
+        if (clock_.nowMs() - lastActivity_ >= opts_.idleLimitMs) placeWaiting();
         if (clock_.nowMs() - lastActivity_ >= opts_.idleLimitMs) return done(stats_.movedByUser + stats_.movedByPutgd == 0 ? SessionEnd::Forgotten : SessionEnd::Idle);
         progress();
     }
@@ -384,12 +385,13 @@ void ScrollSession::takeScreenAtDone() {
     if (!fresh || (check && !opts_.pointerOffPage())) return;
     if (check) blindUntil_ = -1;
     feed(*fresh);
+    placeWaiting();
     if (!toTop) stats_.rowsAtDone = tracker_->height() - before;
 }
 
 void ScrollSession::finishTracker() {
     // No frame comes after this one: skipped frames still pending are Lost.
-    tracker_->expire(LLONG_MAX);
+    expireSkips(LLONG_MAX);
     stats_.endedLost = tracker_->state() == TrackState::Lost;
     const auto totals = tracker_->finish();
     stats_.frames = totals.frames;
@@ -445,8 +447,10 @@ void ScrollSession::feed(const RunFrame& frame) {
 void ScrollSession::feedTracker(const FrameView& view, int64_t t) {
     ++framesSinceStep_;
     lastFrameAt_ = clock_.nowMs();
-    const TrackerHint hint = hintFor(t);
+    TrackerHint hint = hintFor(t);
+    hint.driven = auto_ && phase_ != Phase::Off;
     const TrackResult r = tracker_->addFrame(view, hint, t);
+    accountWaited();
     // A frame that shows nothing of the page: fewer rows with texture than
     // the tracker needs as evidence, outside what it has learned as pinned (a
     // header, a footer), put.gd's bar inside the region and the side margins.
@@ -619,15 +623,29 @@ bool ScrollSession::pump(int ms) {
         if (left <= 0) return true;
         if (auto frame = source_.nextFrame(int(left))) feed(*frame);
         else if (source_.lost()) return false;
-        else expireSkips();
+        else expireSkips(clock_.nowMs());
     }
 }
 
-// No frame came: frames skipped before it may be Lost by now (#2064).
-void ScrollSession::expireSkips() {
-    if (tracker_->state() == TrackState::Lost) return;
-    tracker_->expire(clock_.nowMs());
+// No frame came: frames skipped before it may be Lost by now (#2064), and one
+// that waited for another is placed (#3037).
+void ScrollSession::expireSkips(int64_t now) {
+    tracker_->expire(now);
+    accountWaited();
     if (tracker_->state() == TrackState::Lost) lostSincePlaced_ = true;
+}
+
+// A frame that waited for another, once it is placed (#3037).
+void ScrollSession::accountWaited() {
+    const auto waited = tracker_->takeWaited();
+    if (!waited) return;
+    if (opts_.onFrame) opts_.onFrame(*waited, {}, clock_.nowMs());
+    account(*waited, clock_.nowMs());
+}
+
+void ScrollSession::placeWaiting() {
+    tracker_->placeWaiting(clock_.nowMs());
+    accountWaited();
 }
 
 void ScrollSession::applyRequests() {
@@ -667,6 +685,7 @@ void ScrollSession::applyRequests() {
 
 void ScrollSession::startAuto() {
     if (auto_ || stopping()) return;
+    placeWaiting();  // The movement it shows is the person's.
     if (!readyChecked_) {
         readyChecked_ = true;
         if (!injector_.waitReady(*stop_)) {

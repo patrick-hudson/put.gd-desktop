@@ -8,10 +8,10 @@
 
 namespace putgd {
 namespace {
-Error accessError() {
+Error accessError(QJsonObject details) {
     return {QStringLiteral("credential_setup_required"),
             putgd::strings::storage::gcs_provider::credentials_destination_are_locked_missing(),
-            {}};
+            std::move(details)};
 }
 Error parseError(const QJsonObject& value) {
     return {value["code"].toString(QStringLiteral("gcs_failed")),
@@ -96,7 +96,7 @@ QJsonObject GcsProvider::call(const QString& method, const Destination& destinat
     if (auto e = gcs::validateSettings(destination.settings)) { error = e; return {}; }
     const auto credential = credentials_.cached(destination.profileId, destination.credentialReference);
     const auto serviceAccountJson = credential ? credential->values.value(gcs::serviceAccountKey()) : QString();
-    if (serviceAccountJson.isEmpty()) { error = accessError(); return {}; }
+    if (serviceAccountJson.isEmpty()) { error = accessError(credentials_.notLoaded(destination.profileId, destination.credentialReference)); return {}; }
     params["schemaVersion"] = 1;
     params["method"] = method;
     params["destination"] = destination.toJson();
