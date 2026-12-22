@@ -313,6 +313,13 @@ def search(ctx):
     _frame(ctx, 'after')
 
 
+def _open_categories(ctx):
+    ctx.click('historyCategoryMenu', window='history')
+    pid = ctx.geometry('history')['pid']
+    ctx.wait(lambda: ctx.accessible({'owned': True, 'pid': pid, 'visible': True, 'showing': True,
+                                     'name': 'Failed uploads'}), 'the category menu is open')
+
+
 @recipe('history.categories', needs=('app-profile','history_rows'), red=_undone(action='showCategory', category='all'))
 def categories(ctx):
     _open(ctx)
@@ -321,7 +328,7 @@ def categories(ctx):
     choices = (('', ''), ('images', ''), ('videos', ''), ('links', ''), ('text+other', ''), ('', 'failed'))
     counts = ctx.fixture('history_rows')['category_counts']
     for index, (category, upload) in enumerate(choices):
-        ctx.click('historyCategoryMenu', window='history')
+        _open_categories(ctx)
         ctx.keys('Home', *(['Down'] * index), 'Return')
         if category:
             ctx.break_here()
@@ -329,7 +336,7 @@ def categories(ctx):
                  and _state(ctx)['query']['uploadStatus'] == upload, 'category menu applies ' + str(index))
         ctx.expect(_state(ctx)['total'] == counts['failed' if upload else category], 'category total agrees with fixture')
         _frame(ctx, 'category-' + str(index))
-    ctx.click('historyCategoryMenu', window='history')
+    _open_categories(ctx)
     ctx.keys('Home', 'Return')
     ctx.wait(lambda: _state(ctx)['query']['category'] == '' and _state(ctx)['query']['uploadStatus'] == '', 'All items resets Failed')
     _frame(ctx, 'after')
