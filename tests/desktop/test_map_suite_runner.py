@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -285,6 +286,10 @@ class Package(unittest.TestCase):
 
 
 class McpLibraries(unittest.TestCase):
+    def test_no_shim_needs_a_program_that_nixos_does_not_have(self):
+        first_lines = re.findall(r"#!([^\\\n]+)", Path(suite.__file__).read_text())
+        self.assertLessEqual(set(first_lines), {'/bin/sh', '/usr/bin/env python3', '/usr/bin/env bash'})
+
     def test_the_lock_file_has_a_wheel_of_everything_for_each_desktops_python(self):
         packages = tomllib.loads((ROOT / 'tools/mcp/uv.lock').read_text())['package']
         names = {p['name']: p for p in packages}

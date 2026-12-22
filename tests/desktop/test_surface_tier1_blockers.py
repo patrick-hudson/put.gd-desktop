@@ -66,6 +66,13 @@ class SelectorMapping(unittest.TestCase):
             self.assertFalse(probe.native_capture_process(7))
             self.assertFalse(probe.selector_process(7))
 
+    def test_the_recording_helper_draws_a_picker_but_takes_no_capture(self):
+        data=b'synthetic recording helper';digests={'putgd-record':hashlib.sha256(data).hexdigest()}
+        with patch.object(probe,'VERIFIED_HELPER_SHA256',digests),patch.object(probe,'owned',return_value=True):
+            for check,expected in ((probe.selector_process,True),(probe.native_capture_process,False)):
+                with patch('builtins.open',return_value=io.BytesIO(data)):
+                    self.assertEqual(check(7),expected)
+
     def test_appimage_helper_needs_the_verified_extracted_binary_bytes(self):
         """The controller-provided inventory distinguishes installed bytes from a lookalike."""
         trusted=b'synthetic trusted binary';digests={'putgd-region':hashlib.sha256(trusted).hexdigest()}
@@ -98,6 +105,16 @@ class SelectorMapping(unittest.TestCase):
             self.assertFalse(probe.witness_foreground(guarded)['ok'])
             with patch.object(probe,'owned',return_value=False):
                 with self.assertRaisesRegex(RuntimeError,'0 matches'):probe.geometry(query)
+
+    def test_the_recording_selector_is_found_only_when_asked_for(self):
+        selector=dict(request_id='request-1',client_pid=7,name='Recording region',rect=[0,0,1280,800],pointer=True,keyboard=True)
+        query=lambda name:dict(selector=True,accessible={'name':name},compositor={'kind':'gnome-lab-witness'})
+        with patch.object(probe,'gnome_witness',side_effect=lambda *args:json.dumps(selector)),patch.object(probe,'owned',return_value=True):
+            self.assertEqual(probe.geometry(query('Recording region'))['name'],'Recording region')
+            with patch.object(probe,'accessible',return_value=[]):
+                for asked,shown in (('Capture region','Recording region'),('Recording region','Capture region'),('Recording region','Something else')):
+                    selector['name']=shown
+                    with self.assertRaises(RuntimeError):probe.geometry(query(asked))
 
     def test_native_cover_survives_selection_and_output_union(self):
         cover = dict(x=0, y=0, width=1280, height=800, pid=7, override_redirect=True)
