@@ -481,7 +481,15 @@ def credential_mode(ctx):
     _frame(ctx, 'after', '60-credential-storage-replacement')
 
 
-@recipe('cli.credentials-refused', needs=NEEDS, destinations=('local',))
+def _destination_added(ctx):
+    """Red run: the refused command changed the destinations after all."""
+    current = _result(ctx.call('settings.get'))
+    first = current['document']['profiles'][0]
+    ctx.call('settings.patch', {'expectedRevision': current['metadata']['observedRevision'],
+                                'patch': {'profiles': [first, dict(first, id=first['id'] + '-2', label='Second')]}})
+
+
+@recipe('cli.credentials-refused', needs=NEEDS, destinations=('local',), red=_destination_added)
 @_failure_frame
 def cli_credentials_refused(ctx):
     _open(ctx)
@@ -489,6 +497,7 @@ def cli_credentials_refused(ctx):
         reply = ctx.cli(method, '{}')  # No secret, even in a rejected command.
         ctx.expect(reply['returncode'] != 0 and 'credentials_require_settings' in
                    reply['stdout'] + reply['stderr'], 'CLI refuses credential method before transport')
+    ctx.break_here()
     _saved(ctx, lambda doc: len(doc['profiles']) == 1, 'CLI refusal preserves config')
     _frame(ctx, 'after')
 

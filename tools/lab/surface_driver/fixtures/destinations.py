@@ -100,7 +100,8 @@ def loopback(scope):
                             +': '+str(error.get('message') or 'no message'),issue=2305)
     return Fixture(private=True,isolated=True,loopback=True,address='127.0.0.1',port=port,endpoint=endpoint,
                    profile=profile,profile_id=profile_id,profileId=profile_id,config_path=scope.ctx.target.root+'/config/putgd/config.json',
-                   credentials_file=keyring.credentials_file,keyring=keyring,process=process)
+                   credentials_file=keyring.credentials_file,keyring=keyring,process=process,
+                   control=lambda **values:control(scope,**values))
 
 
 def control(scope, **values):

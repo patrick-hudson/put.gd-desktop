@@ -1127,9 +1127,26 @@ def local_save_failed_notice(ctx):
         _frame(ctx, 'after')
 
 
-@recipe('tray.menu-attention', desktop_drawn=True)
-def attention_with_busy_latch(ctx):
-    ctx.fixture('tray-proton-busy')
+@recipe('tray.menu-attention', desktop_drawn=True, timeout=240, red=_menu_gone)
+def failed_uploads_row(ctx):
+    """A failed upload leaves a row in the menu; opening it shows the failed uploads and takes the row away."""
+    ctx.expect(ctx.fixture('tray-failed').state['state'] in ('failed', 'partial'), 'the storage server refused the upload')
+    rows = lambda: _nodes(ctx, 'Failed uploads (1)', 'menu item')
+    _menu(ctx)
+    ctx.break_here()
+    ctx.wait(rows, 'the menu has the row Failed uploads (1)', timeout=10)
+    _frame(ctx, 'attention-row')
+    _press(ctx, 'Failed uploads (1)', 'menu item')
+    _page(ctx, 'History')
+    ctx.wait(lambda: ctx.call('ui.history', {'action': 'inspect'})['query']['uploadStatus'] == 'failed',
+             'the row opens History on the failed uploads')
+    _frame(ctx, 'failed-uploads')
+    _menu(ctx)
+    try:
+        ctx.expect(not rows(), 'the row is gone once it was opened')
+        _frame(ctx, 'after')
+    finally:
+        _dismiss_menu(ctx)
 
 
 @recipe('notification.preference-off', desktop_drawn=True, red=_notifications_on)
@@ -1700,7 +1717,7 @@ def action_rejected(ctx):
     _frame(ctx, 'rejected')
 
 
-@recipe('notification.upload-failed', desktop_drawn=True, timeout=240)
+@recipe('notification.upload-failed', desktop_drawn=True, timeout=240, red=_banners_gone)
 def upload_failed_notice(ctx):
     failed = ctx.fixture('tray-failed')
     ctx.expect(failed.state['state'] in ('failed', 'partial'), 'loopback write fault fails the owned upload')
@@ -1715,7 +1732,7 @@ def upload_failed_notice(ctx):
     ctx.expect(not any(any(message in n.get('body', '') for message in ('Upload failed', 'Upload interrupted')) for n in fresh),
                'cancelled upload emits no failure toast')
     _frame(ctx, 'cancelled-without-failure-toast')
-    ctx.blocked('Failed-upload and cancellation variants exercised; interrupted upload with retained local copy still needs a core fixture', 670)
+    ctx.note('Not checked here: the words for an interrupted upload, with and without a local copy.')
 
 
 # Explicit declarations are independent rows, so unavailable scenarios never

@@ -283,6 +283,31 @@ def clipboard_changed(ctx: Context):
     ctx.frame('after', window='history')
 
 
+def _answers_again(ctx):
+    """Red run: the storage server answers after all, so the upload goes through."""
+    ctx.fixture('loopback-s3').control()
+
+
+@recipe('event.network-stall', needs=('events.slow-upload',), destinations=('local', 's3'), desktop_drawn=True, timeout=420,
+        red=_answers_again)
+def server_stall(ctx: Context):
+    """The storage server takes the upload and never answers: no privileged network rule, so it runs on a real desktop too."""
+    f = _upload(ctx)
+    ctx.fixture('loopback-s3').control(stallSeconds=900)
+    _show_window(ctx, 'history')
+    ctx.frame('before', window='history')
+    ctx.break_here()
+    op = ctx.wait(lambda: (o if (o := _operation(ctx, f['operationId'])).get('state') in ('completed', 'failed', 'partial') else None),
+                  'the stalled upload ends', timeout=330)
+    ctx.expect(op['state'] != 'completed', 'an upload whose server stopped answering does not count as uploaded')
+    ctx.expect(any(i.get('uploadStatus') in ('failed', 'unknown') and i.get('error', {}).get('code') for i in op['items']),
+               'the item says why it was not uploaded')
+    _notice(ctx, 'failed')
+    history = _result(ctx, 'ui.snapshot')['diagnostics'].get('trayIcon', {}).get('history', [])
+    ctx.expect(any(step.get('activity') == 'failed' for step in history), 'the tray icon showed the failure')
+    ctx.frame('after', window='history')
+
+
 @recipe('event.network-stall', needs=('events.slow-upload',), destinations=('local', 's3', 'proton'), desktop_drawn=True, timeout=180)
 def network_stall(ctx: Context):
     """Drop packets to precisely the fixture port; never change a global policy."""

@@ -169,17 +169,21 @@ def _forget_fit(ctx):
     _view(ctx, ctx._editor, action='zoom', percent=400)
 
 
+def _hyprland(ctx, window_call, dispatcher):
+    """One window command: a desktop configured in Lua takes hl.dsp.window calls, an older one dispatchers."""
+    done = ctx.shell('hyprctl dispatch ' + shlex.quote('hl.dsp.window.' + window_call) + ' | grep -qx ok || hyprctl dispatch '
+                     + shlex.quote(dispatcher) + ' | grep -qx ok')
+    ctx.expect(done['returncode'] == 0, 'the desktop took the window command')
+
+
 def _resize(ctx, width, height):
     rect = ctx.geometry('editor')
     if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
         # A tiled window has no edges to drag: the desktop's own float and resize, as its key bindings do.
         window = 'address:' + rect['window_id']
-        floating = ctx.shell('hyprctl clients -j | python3 -c ' + shlex.quote(
-            'import json,sys;print([c["floating"] for c in json.load(sys.stdin) if c["address"]=="%s"][0])' % rect['window_id']))
-        steps = ([] if floating['stdout'].strip() == 'True' else ['togglefloating ' + window]) + [
-            'resizewindowpixel exact %d %d,%s' % (width, height, window)]
-        for step in steps:
-            ctx.shell('hyprctl dispatch ' + step)
+        _hyprland(ctx, 'float({action="enable",window="%s"})' % window, 'setfloating ' + window)
+        _hyprland(ctx, 'resize({x=%d,y=%d,window="%s"})' % (width, height, window),
+                  'resizewindowpixel exact %d %d,%s' % (width, height, window))
         ctx.wait(lambda: [ctx.geometry('editor')[k] for k in ('width', 'height')] == [width, height],
                  'the desktop resized the editor')
         return
@@ -677,6 +681,7 @@ def destination(ctx):
         ctx.expect(_inspect(ctx, op)['view']['destination']['text']==text, 'destination remains visible after real pointer input')
         ctx.expect('local archive' in text, 'the line says the picture is saved to the local archive')
         _frame(ctx, 'after')
+        ctx.keys('Esc')   # the click opened the line in full; a click elsewhere would only close that
         ctx.click('editorUpload', window='editor')
         item = _completed(ctx, op)['items'][0]
         archive = ctx.call('settings.get')['document']['archive']['root']
@@ -942,7 +947,7 @@ def custom_colour(ctx):
         ctx.click('text:Custom color', window='editor')
         _mapped_window(ctx, 'editorColour', 'the colour dialog opens')
         ctx.frame('picker', window='editorColour')
-        ctx.click('text:HTML:', window='editorColour')
+        ctx.click_accessible({'owned': True, 'pid': ctx.geometry('editorColour')['pid'], 'role': 'text', 'name': 'HTML:'})
         ctx.keys('Ctrl+A')
         ctx.type_text('#12ab34')
         ctx.keys('Return')
@@ -1094,8 +1099,10 @@ def _all_windows(ctx):
     return json.loads(ctx.shell('hyprctl clients -j')['stdout'])
 
 
-@recipe('editor.save-feedback', needs=IMAGE, red=_copy_something_else)
+@recipe('editor.save-feedback', needs=IMAGE+('file-dialog-fallback',), red=_copy_something_else)
 def save_feedback(ctx):
+    from tools.lab.surface_driver.recipes.dialogs import _backend, _ready
+    _backend(ctx, 'fallback')
     with _session(ctx) as op:
         path=_copy_path(ctx)
         saved=_result(ctx.call('editor.saveCopy',{'id':op,'path':path}))
@@ -1127,8 +1134,7 @@ def save_feedback(ctx):
         ctx.click('editorSaveDetails',window='editor')
         ctx.expect(not _inspect(ctx,op)['view']['saveDetailsOpen'],'Details toggles closed')
         ctx.click('chooseAnotherLocation',window='editor')
-        ctx.expect(_result(ctx.call('editor.fileDialog',{'id':op,'action':'inspect'}))['open'],'recovery opens another location chooser')
-        ctx.focus('fileDialog', raise_window=False)
+        _ready(ctx, lambda: _result(ctx.call('editor.fileDialog',{'id':op,'action':'inspect'})), 'fallback', 'save')
         ctx.keys('Esc')
         ctx.focus('editor', raise_window=False)
         ctx.wait(lambda: not _result(ctx.call('editor.fileDialog',{'id':op,'action':'inspect'}))['open'],'recovery chooser cancelled')
@@ -1146,7 +1152,7 @@ def save_feedback(ctx):
             ctx.note('Show in folder opened ' + ', '.join(sorted({w['class'] for w in opened})))
         finally:
             for window in opened:
-                ctx.shell('hyprctl dispatch closewindow address:' + window['address'])
+                _hyprland(ctx, 'close({window="address:%s"})' % window['address'], 'closewindow address:' + window['address'])
 
 
 @recipe('editor.compact',needs=IMAGE,red=_forget_fit)
@@ -1161,7 +1167,14 @@ def compact(ctx):
         _frame(ctx,'restored','26-editor-selected')
 
 
-@recipe('editor.window-close', needs=IMAGE)
+def _question_closed(ctx):
+    """Red run: nothing asks before the edits are thrown away."""
+    _discard_ready(ctx)
+    ctx.keys('Esc')
+    ctx.shell('sleep .3')
+
+
+@recipe('editor.window-close', needs=IMAGE, red=_question_closed)
 def window_chrome(ctx):
     with _session(ctx) as op:
         before=ctx.geometry('editor')
@@ -1171,6 +1184,7 @@ def window_chrome(ctx):
         # Resolve the same stable chrome object live at its maximized position.
         ctx.click('windowMaximize',window='editor')
         ctx.wait(lambda: ctx.geometry('editor')['width']==before['width'],'restore original window')
+        hyprland = (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
         ctx.click('windowMinimize',window='editor')
         def minimized():
             try: state = ctx.geometry('editor').get('states', {})
@@ -1178,8 +1192,14 @@ def window_chrome(ctx):
             # X11 may retain geometry for an iconified client; the WM state
             # proves minimize even while the old rectangle remains queryable.
             return state.get('minimized') or state.get('iconified')
-        ctx.wait(minimized,'minimize hides live editor window')
-        raised = ctx.call('editor.raise',{'id':op})
+        if hyprland:
+            # Hyprland has no minimized windows: the button must at least leave the editor as it is.
+            ctx.shell('sleep 1')
+            ctx.expect(ctx.geometry('editor')['width']==before['width'] and _inspect(ctx,op)['phase']=='editing',
+                       'the editor stays where it is on a desktop without minimized windows')
+        else:
+            ctx.wait(minimized,'minimize hides live editor window')
+        raised = {} if hyprland else ctx.call('editor.raise',{'id':op})
         # #911: without a token from user input a compositor may keep the editor
         # minimised (GNOME shows "… is ready"); raise now says so instead of lying.
         if raised.get('raised') is False:
@@ -1188,6 +1208,7 @@ def window_chrome(ctx):
         _mapped_window(ctx, 'editor', 'raise restores minimized editor')
         ctx.click('placeMark',window='editor')
         ctx.click('windowClose',window='editor')
+        ctx.break_here()
         ctx.expect(_inspect(ctx,op)['view']['discardConfirmation']['open'],'window Close asks before discarding')
         _discard_ready(ctx)
         ctx.frame('close-question',window='editorDiscard',reference='19-editor-discard-confirm')
