@@ -89,7 +89,7 @@ class Picture:
 def decoder(codec):
     """The FFmpeg that can decode CODEC: Fedora's and NixOS's leave H.265 out, so the suite brings one."""
     for name in ('ffmpeg', 'ffmpeg-full', str(Path.home() / '.local/bin/ffmpeg-full')):
-        if shutil.which(name) and any(line.split()[1:2] == [codec] for line in
+        if shutil.which(name) and any(line.split()[1:2] == [codec] or line.endswith('(codec %s)' % codec) for line in
                                       run([name, '-hide_banner', '-v', 'error', '-decoders']).decode().splitlines()):
             return name
     raise Unjudged('no FFmpeg here decodes ' + codec)
