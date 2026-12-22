@@ -52,6 +52,7 @@ HOSTS = ('m74', 'f44', 'd69', 'k72', 'aurora-amd', 'nixos66', 'boat')
 class RecipeFailed(AssertionError):
     """An expectation did not hold: functional=failed. ``issue`` is the open issue of a known app bug."""
     issue: Optional[int] = None
+    expected = False   # True when the message says what should have happened, not what went wrong
 
 
 class DriverFailed(RecipeFailed):
@@ -466,7 +467,7 @@ class Context:
         """``issue`` names the open issue when this is a known app bug. The check still fails."""
         if not condition:
             error = RecipeFailed(what)
-            error.issue = issue
+            error.issue, error.expected = issue, True
             raise error
 
     def break_here(self) -> None:
