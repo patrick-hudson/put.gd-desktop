@@ -382,8 +382,8 @@ class ScrollTracker {
   TrackerRect excluded() const { return excludedRect_; }
   // Writes what is pinned once (at the top as the first screen showed it, at
   // the bottom as the last), fills what no frame showed clear, and returns
-  // the extent. No frame is taken after it. `screen` is the frame given last,
-  // where the caller still has it: see clearVeil().
+  // the extent. No frame is taken after it. `screen` is the last frame it
+  // took, where the caller still has it: see clearVeil().
   TrackTotals finish(const FrameView* screen = nullptr);
 
   TrackState state() const { return state_; }

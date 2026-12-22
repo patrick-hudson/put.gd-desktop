@@ -349,16 +349,17 @@ Buf darkPage(int w, int rows) {
 void testGlowAtPageEnd() {
   using namespace putgd::record;
   // blank: the last step brings this many blank rows, for which a frame waits
-  // (SkipReason::HalfDrawn), but not if the glow is over them.
-  struct Case { bool automatic; int late; bool dark; int blank = 0; int doneAfter = 1000; };
-  for (const auto [automatic, late, dark, blank, doneAfter] :
-       {Case{true, 0, true}, {false, 0, false}, {true, 60, false}, {false, 60, true}, {false, 0, false, 100}, {false, 60, false, 100}, {false, 500, false, 100, 0}}) {
+  // (SkipReason::HalfDrawn), but not if the glow is over them. white: Done comes
+  // while that frame waits, and the look at the screen then finds nothing drawn.
+  struct Case { bool automatic; int late; bool dark; int blank = 0; int doneAfter = 1000; bool white = false; };
+  for (const auto [automatic, late, dark, blank, doneAfter, white] :
+       {Case{true, 0, true}, {false, 0, false}, {true, 60, false}, {false, 60, true}, {false, 0, false, 100}, {false, 60, false, 100}, {false, 500, false, 100, 0}, {false, 500, false, 100, 0, true}}) {
     struct Sim : RunFrames, RunClock, RunInjector, SessionCanvas {
       Buf page = whitePage(320, 1000), shown;
       MemoryCanvas canvas{320};
       int offset = 0, late = 0, doneAfter = 0;
       int64_t time = 0, pushedAt = -1000;
-      bool person = false, dark = false;
+      bool person = false, dark = false, white = false;
       std::atomic<bool> stop{false};
       int64_t nowMs() override { return time; }
       void sleepMs(int ms) override { time += ms; }
@@ -374,8 +375,9 @@ void testGlowAtPageEnd() {
         if (person && offset == page.h - 480 && time - pushedAt >= doneAfter) stop = true;
         return freshFrame(0);
       }
-      std::optional<RunFrame> freshFrame(int) override {
+      std::optional<RunFrame> freshFrame(int ms) override {
         shown = cropFrame(page, offset, 480);
+        if (white && ms > 0) std::fill(shown.px.begin(), shown.px.end(), uint8_t(255));
         const int64_t since = time - pushedAt - late;
         if (since >= 0 && since < 400) drawGlow(shown, 1 - double(since) / 400, dark);
         return RunFrame{shown.view(), time};
@@ -390,8 +392,9 @@ void testGlowAtPageEnd() {
     sim.late = late;
     sim.dark = dark;
     sim.doneAfter = doneAfter;
+    sim.white = white;
     if (dark) sim.page = darkPage(320, 1000);
-    if (blank) sim.page = whitePage(320, 1064);
+    if (blank) sim.page = whitePage(320, white ? 600 : 1064);
     std::fill(sim.page.px.end() - blank * 320 * 4, sim.page.px.end(), uint8_t(255));
     int waited = 0;
     SessionOptions opts;

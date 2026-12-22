@@ -384,12 +384,14 @@ void ScrollSession::takeScreenAtDone() {
     auto fresh = source_.freshFrame(opts_.freshAtDoneMs);
     if (!fresh || (check && !opts_.pointerOffPage())) return;
     if (check) blindUntil_ = -1;
-    const int given = framesSinceStep_;
+    const long long given = tracker_->totals().frames;
     feed(*fresh);
+    // If a frame waits and this one says nothing, the tracker keeps to that one.
+    const bool last = tracker_->totals().frames != given;
     placeWaiting();
     if (toTop) return;
     stats_.rowsAtDone = tracker_->height() - before;
-    if (framesSinceStep_ != given) screen_ = fresh->view;  // feed() passed it on
+    if (last) screen_ = fresh->view;
 }
 
 void ScrollSession::finishTracker() {
