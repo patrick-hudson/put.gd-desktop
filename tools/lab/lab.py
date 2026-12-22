@@ -1179,6 +1179,10 @@ def guest_outputs(run, backend):
 
 def parse_wlr_randr(document):
     outputs = []
+    # The compositor lists its outputs in any order; QEMU's head N is the connector Virtual-N+1.
+    numbers = [re.fullmatch(r'Virtual-(\d+)', item['name']) for item in document]
+    if all(numbers):
+        document = [item for _, item in sorted(zip(numbers, document), key=lambda pair: int(pair[0][1]))]
     for index, item in enumerate(document):
         modes = item.get('modes', [])
         current = next((mode for mode in modes if mode.get('current')), None)
