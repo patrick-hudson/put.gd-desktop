@@ -8,6 +8,8 @@
 #include "X11Targets.h"
 #include "platform/NativeSession.h"
 #include "platform/hyprland/HyprlandIpc.h"
+#include "platform/x11/CinnamonRegionCapture.h"
+#include "platform/x11/X11Capture.h"
 #ifdef PUTGD_RECORD_KDE_SCREENCAST
 #include "KdeFakeInput.h"
 #endif
@@ -568,6 +570,7 @@ Error ScrollCapture::openSelector() {
         connect(selection_, &SelectionOverlay::selected, this, [this](const QRect& root) {
             selection_->deleteLater();
             selection_ = nullptr;
+            outlineClosed_ = true;
             selected(root);
         });
         connect(selection_, &SelectionOverlay::cancelled, this, cancelled);
@@ -711,7 +714,10 @@ void ScrollCapture::start(Reply reply) {
     if (frames_ == "ximagesrc") {
         injector_ = std::make_unique<X11ScrollInjector>();
         source.x11Rect = rect_;
-        begin(source, std::move(reply));
+        // The root shows what the compositor last drew, and a busy Cinnamon keeps the selector's
+        // outline there after it closed (#3097). Other captures wait the same way (X11SourceAdapter).
+        const bool wait = std::exchange(outlineClosed_, false) && X11Capture().cinnamonCompositor();
+        afterCinnamonDraws(wait ? 2 : 0, QDeadlineTimer(1000), [guard, source, reply] { if (guard) guard->begin(source, reply); });
         return;
     }
     if (frames_ == "image-copy") {
@@ -759,6 +765,21 @@ void ScrollCapture::start(Reply reply) {
     }
 #endif
     refused(unavailable(QStringLiteral("frame_source_unavailable"), putgd::strings::record::scroll_capture::no_screen_capture_source_is()));
+}
+
+void ScrollCapture::afterCinnamonDraws(int drawings, QDeadlineTimer deadline, std::function<void()> next) {
+    if (drawings <= 0) { next(); return; }
+    // Cinnamon writes a picture while it draws and shows that drawing afterwards, so once the second
+    // picture is written the first drawing is on the screen. One pixel is enough.
+    CaptureFrame pixel;
+    pixel.nativeRect = QRect(rect_.topLeft(), QSize(1, 1));
+    auto* request = new CinnamonRegionCapture({pixel}, ResourceLimits{}, this);
+    connect(request, &CinnamonRegionCapture::acquired, this, [this, drawings, deadline, next](QList<CaptureFrame>, const Error& error) {
+        if (error) debugLog("scroll: Cinnamon did not draw on request (" + error.code + "); capturing without waiting");
+        afterCinnamonDraws(error ? 0 : drawings - 1, deadline, next);
+    });
+    QTimer::singleShot(int(deadline.remainingTime()), request, &CinnamonRegionCapture::cancel);
+    request->start();
 }
 
 void ScrollCapture::begin(const FrameTap::Source& source, Reply reply) {

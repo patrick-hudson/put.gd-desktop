@@ -11,6 +11,7 @@
 #include "KdeScreencast.h"
 #endif
 #include "core/Error.h"
+#include <QDeadlineTimer>
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
@@ -84,6 +85,8 @@ private:
     Error setRect(const QRect& rect);
     void showBar();
     void start(Reply);
+    // Runs `next` once Cinnamon has drawn this many times, or at the deadline.
+    void afterCinnamonDraws(int drawings, QDeadlineTimer deadline, std::function<void()> next);
     void begin(const FrameTap::Source&, Reply);
     void stop(Reply);
     void cancel(Reply);
@@ -144,6 +147,7 @@ private:
     Reply selectReply_, stopReply_, cancelReply_;
     QJsonObject finished_;
     SelectionOverlay* selection_ = nullptr;
+    bool outlineClosed_ = false;     // the X11 selector's outline closed and nothing was read since
     LayerShellRegionOverlay* layerSelection_ = nullptr;
     BoundsOverlay bounds_;
     // KWin: damage on the region's output every heartbeatMs while frames are read (BoundsOverlay::showHeartbeat).
