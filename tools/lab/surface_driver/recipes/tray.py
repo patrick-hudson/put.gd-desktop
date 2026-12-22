@@ -1819,8 +1819,36 @@ def qt_fallback(ctx):
         _frame(ctx, 'history')
 
 
-@recipe('shortcut.over-open-menu', desktop_drawn=True)
+def _over_grabbed_menu(ctx):
+    """A menu of another program has the keyboard: its rows follow the arrow keys. put.gd's hotkey still opens the selector."""
+    with _local(ctx):
+        menu = ctx.fixture('shortcut-grabbed-menu')
+        ctx.focus(menu.role, raise_window=True)
+        box = ctx.geometry(menu.role)
+        ctx.click_at(box['x'] + box['width'] // 2, box['y'] + box['height'] // 2, button='right')
+        ctx.wait(lambda: len(menu.rows()) == 2, 'the other program shows its menu')
+        ctx.keys('Down')
+        ctx.wait(lambda: any((r.get('states') or {}).get('selected') for r in menu.rows().values()),
+                 'the menu has the keyboard: the arrow key chose a row')
+        _frame(ctx, 'other-menu')
+        previous = {o['id'] for o in _recent(ctx)}
+        ctx.keys(CHORDS['region'])
+        operation = _new_operation(ctx, previous, 'region')
+        ctx._tray = operation['id'], [], False
+        ctx.break_here()
+        ctx.wait(lambda: _recent_state(ctx, operation['id']) not in TERMINAL and any(
+            (n.get('rect') or [0] * 4)[2] > 0 for n in ctx.accessible({'owned': True, 'name': 'Capture region', 'visible': True, 'showing': True})),
+            'the selector is on the screen', timeout=8)
+        _frame(ctx, 'after')
+        _focus(ctx, 'region')
+        ctx.keys('Esc')
+        ctx.expect(_settled(ctx, operation)['state'] == 'cancelled', 'the selector has the keyboard: Escape cancels it')
+
+
+@recipe('shortcut.over-open-menu', desktop_drawn=True, red=_undone)
 def other_client_menu(ctx):
+    if ctx.profile.get('session') == 'wayland':
+        return _over_grabbed_menu(ctx)
     popup = ctx.fixture('shortcut-other-menu')
     ctx.expect(bool(popup.observe()), 'separate owned popup is visible')
     _frame(ctx, 'other-client-menu')

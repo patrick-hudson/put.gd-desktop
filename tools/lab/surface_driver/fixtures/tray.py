@@ -74,6 +74,32 @@ app.exec()
                    keyboard_grab_verified=False)
 
 
+def grabbed_menu(scope):
+    """Another program's window whose context menu opens on a real right click, and so takes the keyboard on Wayland too."""
+    ctx=scope.ctx
+    require_owned_session(ctx,'other-client menu',issue=670)
+    ctx.fixture('app-profile')
+    title='putgd other program '+scope.token[:8]
+    role='fixture-menu-'+scope.token[:8]
+    process=scope.launch(['python3','-c','''import gi
+gi.require_version('Gtk','3.0')
+from gi.repository import Gtk
+window=Gtk.Window(title=TITLE);window.set_default_size(480,320)
+box=Gtk.EventBox();box.add(Gtk.Label(label='Right click here'));window.add(box)
+menu=Gtk.Menu()
+for name in ('First row','Second row'):menu.append(Gtk.MenuItem(label=name))
+menu.show_all()
+box.connect('button-press-event',lambda _,event:event.button==3 and menu.popup_at_pointer(event))
+window.connect('destroy',Gtk.main_quit);window.show_all();Gtk.main()
+'''.replace('TITLE',repr(title))],name='grabbed-menu',environment={'GTK_USE_PORTAL':'0'})
+    previous=ctx.profile.get('windows',{})
+    ctx.profile['windows']={**previous,role:{'title':'^'+title+'$'}}
+    scope.defer('other-client window role',lambda:ctx.profile.__setitem__('windows',previous))
+    ctx.wait(lambda:ctx.windows({'pid':process['pid']}),'the other program\'s window',timeout=15)
+    def rows():return {n['name']:n for n in ctx.accessible({'pid':process['pid'],'role':'menu item','visible':True,'showing':True})}
+    return Fixture(process=process,role=role,rows=rows)
+
+
 def shortcut_recorder(scope):
     ctx=scope.ctx
     ctx.fixture('app-profile')
