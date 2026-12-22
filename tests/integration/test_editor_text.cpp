@@ -457,7 +457,7 @@ private slots:
   QVERIFY(!text.contains("took too long"));
  }
  // #3025: Copy all text gives what Copy text from region gives for the same picture: its order, its blank lines and
- // its joins. Selecting follows the same order, and a crop moves the lines a code is placed by.
+ // its joins. Selecting follows the same order.
  void copyAllTextIsTheCopiedText() {
   editor::EditDocument doc(capture());EditorTextRecognition text(doc);TextResult result;
   result.text="left one\nleft two\U0001F44B\n\nright one\nright two";result.lineTops={10,40,10,10,40};
@@ -471,6 +471,19 @@ private slots:
   // A mark over one word: it is gone, and the rest keeps the order.
   doc.add(redaction(QRect(55,5,50,28)));text.documentChanged();text.start();PUTGD_TRY_VERIFY(done(text));
   QCOMPARE(text.allText(),QString("left\nleft two \U0001F44B\nright one\nright two\nhttps://example.com/menu"));
+  // A mark over the lower line of the left column: the right column still starts a line of its own, beside the left one.
+  doc.add(redaction(QRect(5,35,130,30)));text.documentChanged();text.start();PUTGD_TRY_VERIFY(done(text));
+  QCOMPARE(text.allText(),QString("left\nright one\nright two\nhttps://example.com/menu"));
+  text.layer().selectLine(1);QCOMPARE(text.layer().selectedText(),QString("right one"));
+ }
+ // The lines a code is placed by move with the crop, like the code itself.
+ void copyAllTextPlacesACodeInACroppedPicture() {
+  editor::EditDocument doc(capture());QVERIFY(doc.setCrop(QRect(0,50,400,150)));EditorTextRecognition text(doc);TextResult result;
+  result.text="above\nbelow";result.lineTops={10,100};result.words={{"above",QRect(10,10,60,20),95},{"below",QRect(10,100,60,20),95}};
+  TextCode code;code.format="QRCode";code.text="https://example.com/menu";code.length=code.text.size();code.quad={QPoint(10,50),QPoint(50,50),QPoint(50,90),QPoint(10,90)};result.codes={code};
+  text.setRunner([&result](const QImage&,const textjob::Options&,Error&,TextJob::Cancel){return result;});
+  text.start();PUTGD_TRY_VERIFY(done(text));
+  QCOMPARE(text.allText(),QString("above\nhttps://example.com/menu\nbelow"));
  }
  void wordUnderRedactMarkIsNeverReturned_data() {
   QTest::addColumn<QString>("change");

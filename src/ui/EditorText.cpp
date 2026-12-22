@@ -17,6 +17,18 @@ QList<editor::RecognizedWord> words(const QList<TextWord>& found,const QPoint& o
  for(const auto& word:found)out.append({word.text,word.rect.translated(offset),word.confidence,0,word.second});
  return out;
 }
+// Gives each word its line in the text. From a word the text does not go on with (it was cut), the line stays the same.
+void giveLines(QList<editor::RecognizedWord>& words,const QString& text){
+ qsizetype at=0;int line=0;bool follows=true;
+ for(auto& word:words){
+  for(const QChar c:std::as_const(word.text)){
+   if(!follows||c.isSpace())continue;
+   while(at<text.size()&&text.at(at).isSpace())if(text.at(at++)==QLatin1Char('\n'))++line;
+   follows=at<text.size()&&text.at(at++)==c;
+  }
+  word.line=line;
+ }
+}
 }
 EditorTextRecognition::EditorTextRecognition(editor::EditDocument& doc,QObject* parent):QObject(parent),doc_(doc),signature_(editor::TextLayer::inputSignature(doc)) {
  runner_=[](QImage image,const textjob::Options& options,Error& error,TextJob::Cancel cancel){return TextJob().recognize(std::move(image),options,error,std::move(cancel));};
@@ -129,7 +141,7 @@ void EditorTextRecognition::finished(quint64 revision,Error error,std::shared_pt
  if(revision!=revision_){if(restart_)run();return;}
  if(error){fail(error.code=="cancelled"?Error{"edit_stale",putgd::strings::editor::editor_text::recognition_was_cancelled(),{}}:error);return;}
  const auto offset=doc_.crop().topLeft();const auto redactions=doc_.redactionRects();
- auto found=words(result->words,offset);auto every=words(result->candidates,offset);
+ auto found=words(result->words,offset);giveLines(found,result->text);auto every=words(result->candidates,offset);
  QList<editor::RecognizedCode> codes;
  for(const auto& code:result->codes)codes.append({code.format,code.binary,code.binary?QString():code.text,code.length,polygon(code.quad,offset)});
  secretCodes_.clear();
