@@ -345,6 +345,14 @@ Hotkeys, from 1440:  [Screen capture]  |  [Copy to clipboard] [Upload] [Albums]
 History list, wide:  [list .....................................]  [details: 30%, up to 560, larger preview]
 ```
 
+On a smaller screen the main window opens no larger than the screen's free area
+less 24 px in width and 48 px in height, and its minimum shrinks to that size too:
+829×432 on a 1280×720 screen at 150% scaling. On Wayland the app can't see panels,
+so the free area there is the whole screen. The image editor and the recording
+review follow the same rule (`Ui::fitToScreen`). A window shown again on the same
+screen keeps the size a person gave it. One moved to another screen keeps its size
+there and is fitted the next time it opens.
+
 The breakpoints were measured, not estimated, on catalog renders: a one-off run
 of the `widths` part at 1530 px (1.0x text, just past the switch) and 2200 px
 (1.5x text) windows showed every Settings card keeping its rows inline in two
