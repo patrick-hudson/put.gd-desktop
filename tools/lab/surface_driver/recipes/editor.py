@@ -881,7 +881,7 @@ def deselect(ctx):
 
 @recipe('editor.marks-stay-on-image', needs=IMAGE, red=_undone)
 def marks_on_image(ctx):
-    """A mark dragged or drawn far past the edge stops at the edge."""
+    """A mark dragged, resized or drawn far past the edge stops at the edge; the edge a crop left outside stays where it was."""
     with _session(ctx) as op:
         _, _, w, h = _draw(ctx, op)['rect']
         canvas = ctx.geometry('editor.canvas')
@@ -889,6 +889,12 @@ def marks_on_image(ctx):
         ctx.drag(_point(ctx, op, 470, 80), (canvas['x'] + canvas['width'] - 3, bottom))
         ctx.break_here()
         ctx.expect(_inspect(ctx, op)['shapes'][0]['rect'] == [640 - w, 320 - h, w, h], 'the dragged mark stops in the corner')
+        corner = _point(ctx, op, 640 - w, 320 - h)
+        ctx.drag(corner, (canvas['x'] + 3, canvas['y'] + 3))
+        _frame(ctx, 'resized', '26-editor-selected')
+        ctx.expect(_inspect(ctx, op)['shapes'][0]['rect'] == [0, 0, 640, 320], 'the resized mark stops at the edges')
+        ctx.drag(_point(ctx, op, 0, 0), corner)
+        ctx.expect(all(abs(a - b) <= 1 for a, b in zip(_inspect(ctx, op)['shapes'][0]['rect'], [640 - w, 320 - h, w, h])), 'its corner comes back in')
         _tool(ctx, op, 'rectangle', 'R')
         ctx.drag(_point(ctx, op, 60, 250), (canvas['x'] + 3, bottom))
         drawn = _inspect(ctx, op)['shapes'][-1]
@@ -911,6 +917,10 @@ def marks_on_image(ctx):
         ctx.expect(rect() == [x, y, w, h], 'a drag to the outside leaves the mark where it was')
         ctx.drag(start, (start[0] - 60, start[1]))
         ctx.expect(rect()[0] < x and rect()[1:] == [y, w, h], 'a drag to the inside moves it, and it keeps its size')
+        left, top, wide, high = rect()
+        ctx.expect(left + wide > x + w // 2, 'the mark is still partly outside the crop')
+        ctx.drag(_point(ctx, op, left, top + high - 1), (canvas['x'] + 3, canvas['y'] + canvas['height'] - 3))
+        ctx.expect(rect() == [0, top, left + wide, 320 - top], 'the resized corner stops at the edges, and the edge outside the crop stays where it was')
         _frame(ctx, 'cropped', '26-editor-selected')
         _result(ctx.call('editor.apply', {'id': op, 'commands': [{'op': 'resetCrop'}]}))
         _marks_in_picture(ctx, op, 'the mark after the crop was taken back')
@@ -1185,7 +1195,7 @@ def discard(ctx):
         ctx.frame('closed')
 
 
-@recipe('editor.upload', needs=IMAGE, destinations=('local',), checks=('capture.all-then-edit',), red=_forget_marks)
+@recipe('editor.upload', needs=IMAGE, destinations=('local',), red=_forget_marks)
 def upload(ctx):
     """The button, and Ctrl+Return, send one picture; what the server has carries the redaction."""
     from tools.lab.surface_driver.catalog import image_modules
@@ -1648,7 +1658,7 @@ def mcp_editor(ctx):
         ctx.expect(operation['state']=='cancelled' and not operation['items'],'MCP cancel stores nothing')
 
 
-@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), checks=('capture.all-then-edit',), red=_forget_marks)
+@recipe('editor.save-copy', needs=IMAGE+('file-dialog-fallback',), red=_forget_marks)
 def save_copy(ctx):
     from tools.lab.surface_driver.recipes.dialogs import _backend, _ready, _input
     _backend(ctx, 'fallback')

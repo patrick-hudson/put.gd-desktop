@@ -14,6 +14,7 @@ import shlex
 import base64
 import hashlib
 import json
+import time
 from contextlib import contextmanager
 from pathlib import PurePosixPath
 
@@ -563,7 +564,7 @@ def region_to_local(ctx):
                    "History has one new picture that was only saved here")
 
 
-@recipe("region.drag", needs=NEEDS, checks=("capture.all-then-edit",), red=_spoiled)
+@recipe("region.drag", needs=NEEDS, red=_spoiled)
 def region_capture(ctx):
     with _local(ctx):
         _capture(ctx, "drag")
@@ -581,7 +582,7 @@ def _drawn_over(ctx):
     _call(ctx, "editor.apply", {"id": ctx._editing, "commands": [{"op": "add", "shape": {"kind": "redact", "rect": [50, 50, 300, 200]}}]})
 
 
-@recipe("region.to-editor", needs=NEEDS, checks=("capture.all-then-edit",), red=_drawn_over)
+@recipe("region.to-editor", needs=NEEDS, red=_drawn_over)
 def region_editor(ctx):
     with _local(ctx):
         _hold_still(ctx)

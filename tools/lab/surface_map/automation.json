@@ -85,7 +85,7 @@
   "lifecycle.login": {"group": "Start, login and quit", "state": "script"},
   "lifecycle.quit": {"group": "Start, login and quit", "state": "script"},
   "release.nightly-check": {"group": "Start, login and quit", "state": "script", "why": "The nightly desktop check runs this by itself, but its results are not on this page yet."},
-  "capture.all-then-edit": {"group": "Capture", "state": "script", "recipes": ["selectors.region_capture", "selectors.region_editor", "tray.shortcut_window", "tray.shortcut_desktop", "editor.upload", "editor.save_copy"]},
+  "capture.all-then-edit": {"group": "Capture", "state": "script", "recipes": ["tray.capture_then_edit"]},
   "hypr.clipboard-history": {"group": "Capture", "state": "script"},
   "hypr.drag-after-hotkey": {"group": "Capture", "state": "script"},
   "hypr.menus-and-themes": {"group": "Capture", "state": "script"},

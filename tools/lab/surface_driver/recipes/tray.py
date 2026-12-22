@@ -1086,8 +1086,7 @@ def _menu_stays(ctx):
 
 
 def _action_recipe(interaction, action, shortcut=False, menu_open=False):
-    @recipe(interaction, desktop_drawn=True, timeout=300 if action == 'record' and shortcut else 120, red=_undone,
-            checks=('capture.all-then-edit',) if shortcut and not menu_open and action in ('window', 'desktop') else ())
+    @recipe(interaction, desktop_drawn=True, timeout=300 if action == 'record' and shortcut else 120, red=_undone)
     def action_recipe(ctx):
         # The moving test picture covers a bar that has the tray, so the menu captures put.gd's own window.
         role = 'trayFixture' if action == 'window' and (
@@ -1200,6 +1199,93 @@ for _action in LABELS:
     globals()[_id.replace('.', '_').replace('-', '_')] = _action_recipe(_id, _action, shortcut=True)
 
 shortcut_closes_tray_menu = _action_recipe('shortcut.closes-tray-menu', 'region', shortcut=True, menu_open=True)
+
+
+def _marks_lost(ctx):
+    """Red run: the blur and the redaction leave the edit, as if put.gd had lost them before saving."""
+    from tools.lab.surface_driver.recipes import editor
+    editor._forget_marks(ctx)
+
+
+@recipe('editor.save-copy', 'editor.upload', needs=('image', 'file-dialog-fallback'), desktop_drawn=True, timeout=420,
+        checks=('capture.all-then-edit',), red=_marks_lost)
+def capture_then_edit(ctx):
+    """Three hotkeys save a region, a window and the whole screen, each with its row in History. The fourth takes a region
+    into the editor: the blur and the redaction drawn there are in the saved copy and in the picture on the server."""
+    from tools.lab.surface_driver.recipes import dialogs, editor
+    dialogs._backend(ctx, 'fallback')
+    with _local(ctx):
+        server = ctx.fixture('loopback-s3')
+        _patch(ctx, {'actions': {'edit': {'destination': 'upload', 'profileId': server.profile_id}}})
+        ctx.fixture('selector-desktop').command('freeze')
+        def capture(action):
+            previous, shown = {o['id'] for o in _recent(ctx)}, seen.screen(ctx)
+            ctx.keys(CHORDS[action])
+            operation = _new_operation(ctx, previous, action)
+            if action in ('region', 'edit'):
+                ctx.wait(lambda: any((n.get('rect') or [0, 0, 0, 0])[2] > 0 for n in ctx.accessible(
+                    {'owned': True, 'name': 'Capture region', 'visible': True, 'showing': True})), 'the selector is on the screen', timeout=8)
+                _focus(ctx, 'region')
+            return operation['id'], shown
+        for action in ('region', 'window', 'desktop'):
+            _focus(ctx, 'trayFixture')
+            identity, shown = capture(action)
+            if action == 'region':
+                _drag_and_compare(ctx, identity, action, shown)
+            else:
+                settled = _settled(ctx, {'id': identity})
+                ctx.expect(settled['state'] == 'completed', 'the ' + action + ' was captured')
+                saved = seen.picture(ctx, _saved_paths(ctx, settled)[0])
+                seen.keep(ctx, saved, action)
+                _shows_window(ctx, saved, action, 'trayFixture')
+                _frame(ctx, action)
+            ctx.expect(any(h.get('operationId') == identity for h in ctx.call('history.list', {'limit': 5})['records']),
+                       'History has the ' + action)
+        op, shown = capture('edit')
+        ctx._editor = op
+        x, y, w, h = shown.width // 4, shown.height // 4, shown.width // 2, shown.height // 2
+        ctx.drag((x, y), (x + w, y + h))
+        ctx.wait(lambda: _recent_state(ctx, op) == 'editing', 'the picture opens in the editor')
+        try:
+            _focus(ctx, 'editor')
+            for kind, (left, top, wide, high) in (('blur', (w // 8, h // 8, w // 3, h // 3)), ('redact', (w * 5 // 8, h * 5 // 8, w // 4, h // 4))):
+                editor._tool(ctx, op, kind)
+                ctx.drag(editor._point(ctx, op, left, top), editor._point(ctx, op, left + wide, top + high))
+            marks = ctx.wait(lambda: (s if len(s := editor._inspect(ctx, op)['shapes']) == 2 else None), 'a blur and a redaction are drawn')
+            _frame(ctx, 'marked')
+            ctx.break_here()
+            def edited(path, where):
+                picture = seen.picture(ctx, path)
+                seen.keep(ctx, picture, where)
+                ctx.expect(picture.size == (w, h), 'the picture %s has the size of the drag' % where)
+                part, (blur, mask) = shown.crop((x, y, x + w, y + h)), ([r[0], r[1], r[0] + r[2], r[1] + r[3]] for r in (m['rect'] for m in marks))
+                ctx.expect(picture.crop(mask).getextrema() == ((0, 0),) * 3, 'the redaction is black in the picture ' + where)
+                ctx.expect(seen.alike(picture.crop(blur), part.crop(blur)) < .97, 'the blur is in the picture ' + where)
+                for box in (blur, mask):
+                    part.paste(picture.crop(box), box)
+                ctx.expect(seen.alike(picture, part) >= seen.SHARE, 'the rest of the picture %s is what the screen showed' % where)
+                return picture
+            chooser = lambda: ctx.call('editor.fileDialog', {'id': op, 'action': 'inspect'})
+            ctx.click('editorSaveCopy', window='editor')
+            dialogs._ready(ctx, chooser, 'fallback', 'save')
+            path = editor._copy_path(ctx)
+            dialogs._input(ctx, 'fallback', path, 'save', chooser)
+            ctx.wait(lambda: (editor._inspect(ctx, op)['view']['lastSave'] or {}).get('path') == path, 'the copy is saved where the dialog said')
+            copy = edited(path, 'in the saved copy')
+            _focus(ctx, 'editor')
+            ctx.click('editorUpload', window='editor')
+            settled = _settled(ctx, {'id': op})
+            ctx.expect(settled['state'] == 'completed' and [i['uploadStatus'] for i in settled['items']] == ['uploaded'], 'the edited picture was uploaded')
+        finally:
+            if _recent_state(ctx, op) == 'editing':
+                ctx.call('editor.cancel', {'id': op})
+        row = next(r for r in ctx.call('history.list', {'limit': 5})['records'] if r.get('operationId') == op)
+        link, path = ctx.call('history.detail', {'id': row['id']})['link'], editor._copy_path(ctx)
+        _shell(ctx, 'python3 -c ' + shlex.quote('import sys,urllib.request;open(sys.argv[2],"wb").write(urllib.request.urlopen(sys.argv[1],timeout=10).read())')
+               + ' ' + shlex.quote(link) + ' ' + shlex.quote(path))
+        ctx.expect(seen.alike(edited(path, 'on the server'), copy) == 1, 'the server has the same picture as the saved copy')
+        ctx.wait(lambda: (ctx.clipboard_text() or '').strip() == link, 'the link is on the clipboard')
+        _frame(ctx, 'after')
 
 
 def _drawn_over(ctx):
