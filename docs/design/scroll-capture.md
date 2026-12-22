@@ -403,6 +403,41 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   page moved within the last 8 placed frames. When the capture ends, the last placed
   frame's rows past what the frames before it showed are written wherever nothing is held
   back.
+- The rows that come with the last movement are in one placed frame only, and that frame
+  may not show them as they are: GTK draws a glow over a page's last lines when the page
+  reaches its end, and lets it fade once the page stands
+  ([#3047](https://github.com/putgd/put.gd-desktop/issues/3047)). When a capture ends, the
+  session already takes a fresh frame of the screen (at the end auto-scroll found, or at
+  Done). `ScrollTracker::finish()` gets that frame, and `clearVeil()` puts it in place of
+  what the last placed frame gave, if nothing new is over those rows.
+  - Two things tell. The eight rows next to them, blank ones too, must look as they do in the
+    image, and every hard edge the fresh frame shows in them must have been in the placed
+    frame too, in the same direction. A glow only makes edges fainter; something new (a
+    tooltip, a link's address, a highlight) brings its own, in those rows or above them. This
+    is judged per block of 8 by 8 pixels, with room for one new faint line across it.
+  - The edges must also be at least as strong in the fresh frame, all rows together. If they
+    are weaker, the glow is in the fresh frame and not in the placed one, and nothing is
+    taken. No earlier frame is asked: after auto-scroll has asked for more than was left of
+    the page, the tracker may not have one.
+  - The first and last eight rows of the screen are not judged, because the glow is solid
+    there and hides the page. Something that lies only in those rows can get into the image.
+    In a window with its own status bar below the page the solid part is higher up, and the
+    glow stays in most of the time. The page's edge is known to eight rows only, so leaving
+    out more rows there would let something new in.
+  - The rows show what the screen shows at the end: a last line that disappears leaves
+    blank space, and at Done during the fade the lines have what is left of the glow.
+  - Something new in a side margin is a scroll bar. Only its own columns are left alone.
+  - A glow that starts a moment after the last movement (GTK on X11) comes and goes over
+    rows that were clean, which looks like an animation. `flushPending()` does not write
+    waiting rows that change in place, and at the end no later frame brings them. If the
+    fresh frame passes the checks above, `clearVeil()` writes these rows from it.
+  - The fresh frame normally reaches the tracker first, as a frame in which the page has not
+    moved. At Done the tracker may have left it out for one that waits (`half_drawn`, below).
+    `clearVeil()` therefore first compares it with the newest frame that has a place, moved
+    or not (`newest_`), row by row between the side margins, and does nothing unless they
+    are the same. A page's end with the glow over it doesn't wait: the glow is not one
+    colour.
+  - Known limits are in [#3072](https://github.com/putgd/put.gd-desktop/issues/3072).
 - A column of the screen that never shows the page (a side pane of a window in several
   panes, the window's own edge, a page's empty margin) is drawn as a taller window would
   show it ([#2393](https://github.com/putgd/put.gd-desktop/pull/2393)): its top
@@ -1080,6 +1115,13 @@ target window still receives pointer leave between steps and pointer motion on e
 user motion or leaving the watch surface immediately hands control back, and visits stay
 well below KWin's 100-pixel Shake Cursor threshold without changing desktop settings.
 
+Where the desktop may paint the pointer into the frames (Hyprland and Budgie), frames that
+come during a visit or within 60 ms after it are left out, so the pointer never gets into
+the image. A page that redraws once per wheel step shows the step only in such a frame. When
+one was left out and no frame came after it, the session takes one fresh frame of the screen,
+with the pointer at rest, before the step counts as still
+([#2820](https://github.com/putgd/put.gd-desktop/issues/2820)).
+
 **The hint.** Auto-scroll knows how far a step will move the page but not when, since an
 application animates it. Each frame's hint is the share of the movement still owed that
 its time takes up of the step's expected animation; a placed frame corrects what is owed
@@ -1599,9 +1641,9 @@ the screen changes at rest: a paused film, or a page that swaps its content.
 - **Hover effects** of the pointer, a tooltip and a browser's link-status bubble can be in
   the image while you scroll with the pointer over the page. Under auto-scroll the pointer
   waits outside and visits for the wheel step only.
-- **Hyprland paints the pointer into the frames.** Under auto-scroll the frames of a visit
-  (and one after it) do not go to the tracker; your own pointer over the page can be in the
-  image.
+- **Hyprland and Budgie may paint the pointer into the frames.** Under auto-scroll the
+  frames of a visit and of the 60 ms after it do not go to the tracker; your own pointer
+  over the page can be in the image.
 - **A build with no region selector has no scroll capture, for any caller.** The Ubuntu
   24.04 DEB on KDE Wayland is built without LayerShellQt for Qt 6 (`cmake/Platform.cmake`),
   so it has no layer-shell selector and no layer-shell surfaces for the ring, the bar and
