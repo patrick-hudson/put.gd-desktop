@@ -1233,12 +1233,26 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    // #2825: AKTA… starts words too (Turkish and Swedish ones), so its word has to end where a key ID does. The character
    // a misreading adds or loses is allowed only with a digit, which a word doesn't have.
    if(index==0&&(candidate.captured(1).startsWith(QLatin1String("AKT"))||candidate.captured(1)==QLatin1String("AKITA"))){
-    const int piece=pieceAt(segment,at+int(candidate.capturedLength(1)));
-    int stop=piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size());
+    const auto pieceEnd=[&](int p){return p+1<segment.starts.size()?segment.starts.at(p+1):int(segment.text.size());};
+    int piece=pieceAt(segment,at+int(candidate.capturedLength(1)));
+    int stop=pieceEnd(piece);const int length=prefix.length+int(candidate.capturedLength(1)-4);
+    // #3328: cut into several words, it is a key ID when they have its length together, are capitals and digits alone, stand
+    // closer than half the line's height, and at least one of them is no word or number.
+    if(candidates&&stop-at<length-1){
+     int odd=0,last=pieceAt(segment,at);
+     const auto part=[&](int p){return segment.text.mid(qMax(at,segment.starts.at(p)),pieceEnd(p)-qMax(at,segment.starts.at(p)));};
+     const auto fits=[&](int p){
+      const auto &left=candidates->at(segment.words.at(p-1)).rect,&right=candidates->at(segment.words.at(p)).rect;const auto text=part(p);
+      return (right.left()-left.right()-1)*2<=qMin(left.height(),right.height())&&std::all_of(text.cbegin(),text.cend(),[](QChar c){return (c>='A'&&c<='Z')||(c>='0'&&c<='9');});
+     };
+     odd+=wordShape(part(last)).odd;
+     while(last+1<segment.words.size()&&pieceEnd(last)-at<length&&fits(last+1)){++last;odd+=wordShape(part(last)).odd;}
+     if(pieceEnd(last)-at==length&&odd>0&&hasDigit(segment.text.mid(at,length)))stop=pieceEnd(last);
+    }
     while(stop>at&&!segment.text.at(stop-1).isLetterOrNumber())--stop;
     const auto word=QStringView(segment.text).mid(at,stop-at);
     const bool digit=std::any_of(word.cbegin(),word.cend(),[](QChar c){return c.isDigit();});
-    if(std::abs(stop-at-prefix.length-int(candidate.capturedLength(1)-4))>(digit?1:0))continue;
+    if(std::abs(stop-at-length)>(digit?1:0))continue;
     // A long name in capitals can have that length too (AKITAKATAGAWARVERSIDE), but not with four different letters at most.
     if(!digit&&candidate.captured(1)==QLatin1String("AKITA")&&QSet<QChar>(word.cbegin()+5,word.cend()).size()>4)continue;
    }

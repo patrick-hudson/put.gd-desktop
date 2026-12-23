@@ -1339,6 +1339,17 @@ private slots:
   QList<RecognizedWord> listed{{sized,QRect(0,0,int(sized.size())*8,14),90,0},{"refs/tags/v1.4.2",QRect(int(sized.size())*8+16,0,128,14),90,0}};
   QCOMPARE(found(listed,QStringList{"card"}),QStringList{"card: "+sized});
  }
+ // #3328: Tesseract reads AKIA as AKTA and cuts the key ID into words that stand closer than words do.
+ void misreadKeyIdInPieces() {
+  const auto read=[](const QStringList& words,int gap){QList<RecognizedWord> row;int x=12;for(const auto& word:words){const int width=int(word.size())*8;row.append({word,QRect(x,20,width,19),40,0});x+=width+gap;}return found(row,{"key"});};
+  const QStringList two{QString("AK")+"TAQ7XWM2K","D9RTP4VBN"},four{QString("AK")+"T","AYOHJ","S5T","64BKIUAMX"};
+  for(const auto& pieces:{two,four})QCOMPARE(read(pieces,3),QStringList{"key: "+pieces.join(' ')});
+  // A space apart they are words, and so are pieces that make no key ID's length or are all words and numbers.
+  QCOMPARE(read(two,12),QStringList{});
+  QCOMPARE(read({two.first(),"D9RTP4V"},3),QStringList{});
+  QCOMPARE(read({QString("AK")+"TA","14B","2026","PLANERING"},3),QStringList{});
+  QCOMPARE(read({QString("AK")+"TASX","OCHREGLER","VIDKOP"},3),QStringList{});
+ }
  // #1940: a value of no fixed length (a DKIM signature, a kubeconfig certificate) runs on only over rows
  // a wrap leaves, each reaching the right edge: a key's row after the certificate's short last row is
  // not the certificate's.
