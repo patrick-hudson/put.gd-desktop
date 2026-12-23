@@ -1,6 +1,7 @@
 #pragma once
 #include <QGuiApplication>
 #include <QTimer>
+#include <QWindow>
 #include <functional>
 #include <utility>
 
