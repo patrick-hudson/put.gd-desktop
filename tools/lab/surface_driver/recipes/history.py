@@ -1069,7 +1069,7 @@ def _object_comes_back(ctx):
     _object(ctx, _result(ctx.call('history.detail', {'id': ctx.fixture('history_delete')['id']})), replace=True)
 
 
-@recipe('history.delete-remote', 'confirm.history-delete', needs=('history_delete',), destinations=('local',), red=_object_comes_back)
+@recipe('history.delete-remote', 'confirm.history-delete', needs=('history_delete',), destinations=('local',), timeout=360, red=_object_comes_back)
 def delete_remote(ctx):
     row = _row(ctx, 'history_delete')
     original = _result(ctx.call('history.detail', {'id': row['id']}))
