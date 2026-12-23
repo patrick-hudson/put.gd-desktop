@@ -1,0 +1,120 @@
+diff --git a/src/core/ScrollTracker.cpp b/src/core/ScrollTracker.cpp
+index 99f490600..f6f1fd9f5 100644
+--- a/src/core/ScrollTracker.cpp
++++ b/src/core/ScrollTracker.cpp
+@@ -4708,6 +4708,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
+     const int reach = int(tol / 64);
+     {
+       std::array<int, 256> behind{};
++      std::array<uint32_t, 256> behindRgb{};  // the last colour counted in each
+       int behindAll = 0;
+       for (int br = 0; br < Rb; ++br)
+         for (int c = 0; c < C; ++c) {
+@@ -4715,8 +4716,10 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
+           if (move[i] < 3 || move[i] < 3u * (stay[i] + stayFlat[i])) continue;
+           for (int y = br * R; y < std::min(H, (br + 1) * R); y += 2)  // every other row is enough
+             if (!cur.cellTexRow(y)[c]) {
+-              ++behind[size_t(std::min(255, cur.cellRow(y)[c] / 64))];
++              const size_t bin = size_t(std::min(255, cur.cellRow(y)[c] / 64));
++              ++behind[bin];
+               ++behindAll;
++              behindRgb[bin] = cur.sampleRow(y)[c];
+               // And as a colour, every fourth row.
+               if (((y - br * R) & 3) == 0)
+                 noteBehindColour(cur.sampleRow(y)[c]);
+@@ -4728,6 +4731,34 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
+         pageBin[size_t(b)] = behindAll > 0 && 8 * n >= behindAll;
+         behindSeen_[size_t(b)] += uint64_t(behind[size_t(b)]);
+       }
++      // A long page can change its colour on the way (#3657: a shop's white
++      // page that turns black), and then all of the capture so far says white
++      // for thousands of rows more. So the same over about the last screenful,
++      // the older counts fading as the page moves: the commonest one there is
++      // the page's too. (Not a share of it: photos and cards leave even a
++      // plain white page's own colour behind a third of its text or less.)
++      const float fade = std::max(0.f, 1.f - 2.f * float(std::abs(d)) / float(H));
++      float recentAll = 0;
++      for (size_t b = 0; b < 256; ++b) recentAll += behindRecent_[b] = behindRecent_[b] * fade + float(behind[b]);
++      if (recentAll >= 256.f) {
++        float most = 0;
++        int at = -1;
++        for (int b = 0; b < 256; ++b) {
++          float n = 0;
++          for (int k = std::max(0, b - reach); k <= std::min(255, b + reach); ++k) n += behindRecent_[size_t(k)];
++          if (n > most) {
++            most = n;
++            at = b;
++          }
++        }
++        int main = at;
++        for (int k = std::max(0, at - reach); k <= std::min(255, at + reach); ++k)
++          if (behind[size_t(k)] > behind[size_t(main)]) main = k;
++        if (behind[size_t(main)] > 0) {
++          pageNowBin_ = at;
++          pageNowColour_ = behindRgb[size_t(main)];
++        }
++      }
+     }
+     const auto pageLike = [&](int colour) {
+       const int bin = std::min(255, colour / 64);
+@@ -4751,7 +4782,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
+     }
+     const auto pageBackground = [&](int colour) {
+       const int bin = std::min(255, colour / 64);
+-      return absDiff(uint16_t(bin * 64 + 32), pageCell_) <= tol || (pageBg >= 0 && std::abs(bin - pageBg) <= reach);
++      return absDiff(uint16_t(bin * 64 + 32), pageCell_) <= tol || (pageBg >= 0 && std::abs(bin - pageBg) <= reach) ||
++             (pageNowBin_ >= 0 && std::abs(bin - pageNowBin_) <= reach);
+     };
+     // A block's flat colour: every cell of its rows one colour in both frames,
+     // strictly where it was, not the first screen's commonest;
+@@ -6431,7 +6463,8 @@ bool ScrollTracker::pageBackgroundBin(int bin) const {
+   const unsigned tol = unsigned(opts_.cellTolerance);
+   const int reach = int(tol / 64);
+   return absDiff(uint16_t(std::min(255, bin) * 64 + 32), uint16_t(pageCell_)) <= tol ||
+-         (pageBgBin_ >= 0 && std::abs(bin - pageBgBin_) <= reach);
++         (pageBgBin_ >= 0 && std::abs(bin - pageBgBin_) <= reach) ||
++         (pageNowBin_ >= 0 && std::abs(std::min(255, bin) - pageNowBin_) <= reach);
+ }
+ 
+ void ScrollTracker::noteBehindColour(uint32_t colour) {
+@@ -6458,7 +6491,7 @@ void ScrollTracker::noteBehindColour(uint32_t colour) {
+ }
+ 
+ bool ScrollTracker::pageBackgroundColour(uint32_t colour) const {
+-  if (sameColour(colour, pageColour_)) return true;
++  if (sameColour(colour, pageColour_) || (pageNowBin_ >= 0 && sameColour(colour, pageNowColour_))) return true;
+   // The kept colours that are this one (a shade apart in a dithered or
+   // slowly shaded background count together), once enough were counted for
+   // a share to mean something.
+diff --git a/src/core/ScrollTracker.h b/src/core/ScrollTracker.h
+index 74766b729..eabd05409 100644
+--- a/src/core/ScrollTracker.h
++++ b/src/core/ScrollTracker.h
+@@ -723,6 +723,8 @@ class ScrollTracker {
+   std::vector<uint8_t> ghostPrev_;     // followPinned: where loose parts lay in the last placed frame
+   long long extentLo0_ = 0, extentHi0_ = 0;  // the image's extent before the last placed frame (compose)
+   int pageBgBin_ = -1;             // the colour bin most often behind text that moved with the page; -1 none yet
++  int pageNowBin_ = -1;            // the same over about the last screenful (#3657)
++  uint32_t pageNowColour_ = 0;     // and its colour
+   bool pageBackgroundBin(int bin) const;
+   // The page's own background as a colour, not a brightness: in a dark window
+   // a title bar, a pane, a box and the desktop under the window's edge are as
+@@ -737,8 +739,8 @@ class ScrollTracker {
+   uint64_t behindColourAll_ = 0;
+   size_t behindColourLast_ = 0;
+   void noteBehindColour(uint32_t colour);
+-  // The first screen's commonest colour, or one behind an eighth or more of
+-  // the text that moved with the page so far.
++  // The first screen's commonest colour, the page's now, or one behind an
++  // eighth or more of the text that moved with the page so far.
+   bool pageBackgroundColour(uint32_t colour) const;
+   // Per block row of the screen: it is not the same in every frame (two cells
+   // or more looked otherwise than the placed frame before showed them at the
+@@ -851,6 +853,7 @@ class ScrollTracker {
+   std::vector<DynSnap> dynSnaps_;
+   // Colours behind the text that moved with the page, by bin, over every pair learned from.
+   std::array<uint64_t, 256> behindSeen_{};
++  std::array<float, 256> behindRecent_{};  // the same, fading as the page moves
+   // What a placed frame does not offer the image: pinned or stood still in
+   // the last pair, closed and widened.
+   std::vector<uint8_t> blocked_;

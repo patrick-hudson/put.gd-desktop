@@ -1,0 +1,153 @@
+diff --git a/src/core/ScrollTracker.cpp b/src/core/ScrollTracker.cpp
+index 99f490600..a155d46ce 100644
+--- a/src/core/ScrollTracker.cpp
++++ b/src/core/ScrollTracker.cpp
+@@ -4704,7 +4704,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
+     // it or more). A first screen can be mostly something else: a footer
+     // where a capture starts at the end, a picture at the top. Counted when
+     // first needed.
+-    std::array<uint8_t, 256> pageBin{};
++    behindNow_ = {};
+     const int reach = int(tol / 64);
+     {
+       std::array<int, 256> behind{};
+@@ -4718,21 +4718,23 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
+               ++behind[size_t(std::min(255, cur.cellRow(y)[c] / 64))];
+               ++behindAll;
+               // And as a colour, every fourth row.
+-              if (((y - br * R) & 3) == 0)
+-                noteBehindColour(cur.sampleRow(y)[c]);
++              if (((y - br * R) & 3) == 0) {
++                behindColours_.note(cur.sampleRow(y)[c]);
++                behindNow_.note(cur.sampleRow(y)[c]);
++              }
+             }
+         }
+       for (int b = 0; b < 256; ++b) {
+         int n = 0;
+         for (int k = std::max(0, b - reach); k <= std::min(255, b + reach); ++k) n += behind[size_t(k)];
+-        pageBin[size_t(b)] = behindAll > 0 && 8 * n >= behindAll;
++        pageBinNow_[size_t(b)] = behindAll > 0 && 8 * n >= behindAll;
+         behindSeen_[size_t(b)] += uint64_t(behind[size_t(b)]);
+       }
+     }
+     const auto pageLike = [&](int colour) {
+       const int bin = std::min(255, colour / 64);
+       if (absDiff(uint16_t(bin * 64 + 32), pageCell_) <= tol) return true;
+-      return pageBin[size_t(bin)] != 0;
++      return pageBinNow_[size_t(bin)] != 0;
+     };
+     // The page's own background so far (#1538): the colour most often behind
+     // the text that moved with the page, over every pair learned from.
+@@ -4751,7 +4753,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
+     }
+     const auto pageBackground = [&](int colour) {
+       const int bin = std::min(255, colour / 64);
+-      return absDiff(uint16_t(bin * 64 + 32), pageCell_) <= tol || (pageBg >= 0 && std::abs(bin - pageBg) <= reach);
++      return absDiff(uint16_t(bin * 64 + 32), pageCell_) <= tol || (pageBg >= 0 && std::abs(bin - pageBg) <= reach) ||
++             pageBinNow_[size_t(bin)] != 0;
+     };
+     // A block's flat colour: every cell of its rows one colour in both frames,
+     // strictly where it was, not the first screen's commonest;
+@@ -6431,42 +6434,45 @@ bool ScrollTracker::pageBackgroundBin(int bin) const {
+   const unsigned tol = unsigned(opts_.cellTolerance);
+   const int reach = int(tol / 64);
+   return absDiff(uint16_t(std::min(255, bin) * 64 + 32), uint16_t(pageCell_)) <= tol ||
+-         (pageBgBin_ >= 0 && std::abs(bin - pageBgBin_) <= reach);
++         (pageBgBin_ >= 0 && std::abs(bin - pageBgBin_) <= reach) || pageBinNow_[size_t(std::min(255, bin))];
+ }
+ 
+-void ScrollTracker::noteBehindColour(uint32_t colour) {
+-  ++behindColourAll_;
+-  if (behindColours_[behindColourLast_].count && behindColours_[behindColourLast_].colour == colour) {
+-    ++behindColours_[behindColourLast_].count;
++void ScrollTracker::SeenColours::note(uint32_t colour) {
++  ++all;
++  if (kept[last].count && kept[last].colour == colour) {
++    ++kept[last].count;
+     return;
+   }
+   size_t rarest = 0;
+-  for (size_t i = 0; i < behindColours_.size(); ++i) {
+-    SeenColour& seen = behindColours_[i];
++  for (size_t i = 0; i < kept.size(); ++i) {
++    Seen& seen = kept[i];
+     if (seen.count && seen.colour == colour) {
+       ++seen.count;
+-      behindColourLast_ = i;
++      last = i;
+       return;
+     }
+-    if (seen.count < behindColours_[rarest].count) rarest = i;
++    if (seen.count < kept[rarest].count) rarest = i;
+   }
+   // A new colour takes the rarest one's place and its count (so a colour that
+   // comes late is not thrown out again by the next new one).
+-  behindColours_[rarest].colour = colour;
+-  ++behindColours_[rarest].count;
+-  behindColourLast_ = rarest;
++  kept[rarest].colour = colour;
++  ++kept[rarest].count;
++  last = rarest;
+ }
+ 
+-bool ScrollTracker::pageBackgroundColour(uint32_t colour) const {
+-  if (sameColour(colour, pageColour_)) return true;
++bool ScrollTracker::SeenColours::often(uint32_t colour, uint64_t least) const {
+   // The kept colours that are this one (a shade apart in a dithered or
+   // slowly shaded background count together), once enough were counted for
+   // a share to mean something.
+-  if (behindColourAll_ < 256) return false;
++  if (all < least) return false;
+   uint64_t count = 0;
+-  for (const SeenColour& seen : behindColours_)
++  for (const Seen& seen : kept)
+     if (seen.count && sameColour(colour, seen.colour)) count += seen.count;
+-  return 8 * count >= behindColourAll_;
++  return 8 * count >= all;
++}
++
++bool ScrollTracker::pageBackgroundColour(uint32_t colour) const {
++  return sameColour(colour, pageColour_) || behindColours_.often(colour, 256) || behindNow_.often(colour, 1);
+ }
+ 
+ // Per block row of the screen: a plain cell's vote counts there only in the
+diff --git a/src/core/ScrollTracker.h b/src/core/ScrollTracker.h
+index 74766b729..d7dab89d0 100644
+--- a/src/core/ScrollTracker.h
++++ b/src/core/ScrollTracker.h
+@@ -729,16 +729,26 @@ class ScrollTracker {
+   // bright as the page and of other colours. The colours seen behind the text
+   // that moved with the page (learn), the commonest kept with their counts
+   // (when all are in use the rarest gives way), and all that were counted.
+-  struct SeenColour {
+-    uint32_t colour = 0;
+-    uint64_t count = 0;
++  struct SeenColours {
++    struct Seen {
++      uint32_t colour = 0;
++      uint64_t count = 0;
++    };
++    std::array<Seen, 16> kept{};
++    uint64_t all = 0;
++    size_t last = 0;
++    void note(uint32_t colour);
++    // It was behind an eighth or more, once `least` were counted.
++    bool often(uint32_t colour, uint64_t least) const;
+   };
+-  std::array<SeenColour, 16> behindColours_{};
+-  uint64_t behindColourAll_ = 0;
+-  size_t behindColourLast_ = 0;
+-  void noteBehindColour(uint32_t colour);
++  SeenColours behindColours_;
++  // The same for the last pair learned from alone, and as brightness: where a
++  // white page turns black, black is the page's background from the first
++  // text that moves on it, not once more black than white went by (#3657).
++  SeenColours behindNow_;
++  std::array<uint8_t, 256> pageBinNow_{};
+   // The first screen's commonest colour, or one behind an eighth or more of
+-  // the text that moved with the page so far.
++  // the text that moved with the page, so far or in the last pair.
+   bool pageBackgroundColour(uint32_t colour) const;
+   // Per block row of the screen: it is not the same in every frame (two cells
+   // or more looked otherwise than the placed frame before showed them at the
