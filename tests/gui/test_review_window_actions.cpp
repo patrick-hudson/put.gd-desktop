@@ -1511,6 +1511,53 @@ private slots:
                 QVERIFY(std::abs(rect[1].toInt() - 300 - travel.y() * scale) <= 1);
             }
     }
+
+    // #3114: the clip's file can't be read for a moment, then holds its content again. The message stays while the
+    // file is damaged; afterwards Retry preview shows the playhead's picture, and so does going to another time.
+    void theFrameComesBackOnceTheFileReadsAgain_data() {
+        QTest::addColumn<bool>("retry");
+        QTest::newRow("Retry preview") << true;
+        QTest::newRow("another time") << false;
+    }
+    void theFrameComesBackOnceTheFileReadsAgain() {
+        QFETCH(bool, retry);
+        QTemporaryDir dir;
+        auto o = options();
+        o.workingClip = dir.filePath("retry.mkv");
+        o.durationUs = 8000000;
+        QVERIFY(test::gopclip::write(o.workingClip, 8, 640, 360));
+        QFile file(o.workingClip);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        const QByteArray content = file.readAll();
+        // Other bytes in the same file, which the window's readers have open.
+        const auto fill = [&](const QByteArray& bytes) { return file.seek(0) && file.write(bytes) == bytes.size() && file.flush(); };
+        ReviewWindow window(o, config());
+        window.show();
+        const auto shownUs = [&] { return window.inspect()["preview"].toObject()["shownUs"].toDouble(-1); };
+        const auto seek = [&](qint64 at) { return window.drive({{"action", "seek"}, {"time", double(at)}}).code.isEmpty(); };
+        QVERIFY(seek(7000000));
+        PUTGD_TRY_COMPARE(shownUs(), 7000000.0);
+        auto* view = window.findChild<FrameView*>("frame");
+        auto* button = window.findChild<QPushButton*>("retryPreview");
+        auto* frames = window.findChild<FrameSkimmer*>("playheadFrames");
+        QVERIFY(view && button && frames);
+
+        QSignalSpy failures(frames, &FrameSkimmer::frameFailed);
+        QVERIFY(fill(QByteArray(content.size(), 'Z')));
+        QVERIFY(seek(1000000));
+        PUTGD_TRY_COMPARE(failures.size(), 1);
+        QVERIFY(!view->previewError().isEmpty());
+        button->click();
+        PUTGD_TRY_COMPARE(failures.size(), 2);
+        QVERIFY(!view->previewError().isEmpty());
+        QCOMPARE(shownUs(), -1.0);
+
+        QVERIFY(fill(content));
+        if (retry) button->click();
+        else QVERIFY(seek(2000000));
+        PUTGD_TRY_COMPARE(shownUs(), retry ? 1000000.0 : 2000000.0);
+        QCOMPARE(view->previewError(), QString());
+    }
 };
 
 QTEST_MAIN(ReviewWindowTest)
