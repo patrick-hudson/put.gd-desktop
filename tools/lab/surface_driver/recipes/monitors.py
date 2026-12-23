@@ -1561,11 +1561,53 @@ def _capture_button(ctx):
     return node, x + node['rect'][2] / 2 - 9, y
 
 
+# The desktop's own key that takes the active window to the monitor on the right. Omarchy's Super+Shift+Right swaps two windows instead.
+TO_MONITOR_2 = {**dict.fromkeys(('gnome', 'kde', 'cinnamon'), 'Super+Shift+Right'), 'omarchy': 'Super+Shift+Ctrl+Right'}
+
+
+def _empty_header(image, words):
+    """The middle of the widest empty stretch of the window's header left of WORDS, [x, y, w, h] on its Capture region button."""
+    right, y = words[0], words[1] + words[3] // 2
+    band = image.convert('RGB').crop((0, y - 10, right, y + 10))
+    columns = [band.crop((x, 0, x + 1, band.height)).getcolors(1) for x in range(right)]     # None: more than one colour
+    runs, start = [(0, 0)], 0
+    for x in range(1, right + 1):
+        if x == right or columns[x] != columns[start]:
+            if columns[start]:
+                runs.append((x - start, start))
+            start = x
+    wide, left = max(runs)
+    return (left + wide // 2, y) if wide >= 24 else None
+
+
+def _drag_to_monitor_2(ctx):
+    """Take put.gd's window by its header and drop it at the same place on monitor 2.
+
+    Budgie has a key for that, Super+Shift+Right, but up to 10.10.3 its labwc has nothing to do for it: the window stayed on
+    monitor 1 (2026-12-23). A window that is on monitor 2 already stays there; whoever looks for it there next finds out.
+    """
+    window = Menu(ctx, 0, layout=11)
+    window.before = None
+    for _ in range(3):
+        image, lines = window._lines()
+        there = [line['rect'] for line in lines if 'captureregion' in ''.join(line['text'].lower().split())]
+        if len(there) == 1:
+            break
+    else:
+        ctx.note("put.gd's window was not seen on monitor 1, so it was not dragged")
+        return
+    start = _empty_header(image, there[0])
+    if not start:
+        ctx.blocked("no empty part of the window's header is there to drag it by")
+    one, two = _wall(ctx).monitors
+    ctx.drag_drawn(start, (start[0] + two['x'] - one['x'], start[1] + two['y'] - one['y']), 0, lambda now: True)
+
+
 @contextmanager
 def _window_menu(ctx, how='right-click', head=0):
     """The menu of the window's Capture region button, opened by a person: right-click, its arrow or Alt+Down.
 
-    HEAD 1 is for the right-click: the window is taken to monitor 2 with the desktop's own key.
+    HEAD 1 is for the right-click: the window is taken to monitor 2 with the desktop's own key, or with the mouse on Budgie.
     """
     _use_monitor_1(ctx)
     window = Menu(ctx, head, layout=11)
@@ -1574,9 +1616,13 @@ def _window_menu(ctx, how='right-click', head=0):
     ctx.opened_window = ctx.recipe
     time.sleep(1)
     if head:
-        if not any(name in ctx.environment['desktop'] for name in ('gnome', 'kde', 'cinnamon')):
+        key = next((key for name, key in TO_MONITOR_2.items() if name in ctx.environment['desktop']), None)
+        if 'budgie' in ctx.environment['desktop']:
+            _drag_to_monitor_2(ctx)
+        elif key:
+            ctx.target.key(qcodes(key))
+        else:
             ctx.blocked('no key is known here that takes a window to the other monitor')
-        ctx.target.key(qcodes('Super+Shift+Right'))
         time.sleep(1.5)
         _show(ctx, 'window-on-monitor-2')
     page = _wall(ctx).get('page')
