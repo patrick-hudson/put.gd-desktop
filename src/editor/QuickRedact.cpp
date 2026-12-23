@@ -97,9 +97,11 @@ QString hexView(const QString& word) {
 // name@word gets one back when it ends in a domain ending that ends few other words, or, with a shorter ending, when it
 // stands in a column with two whole addresses or more. A shell prompt (mei@laptop:~$, [mei@laptop ~]$, mei@laptop ~ %)
 // is not one, and neither are git@..., name@version and other name@word, which stay as read.
+// The endings of systemd units and image files, which are no domain endings (user@1000.service, logo@2x.png).
+QString fileEnding() {return QStringLiteral("(?i:service|socket|mount|automount|timer|slice|scope|device|swap|path|png|jpe?g|gif|svg|webp|ico|bmp|tiff?|avif|heic)");}
 // Whether word i is a whole address, not a systemd unit or an image file (as in the email rule).
 bool wholeAddress(const QString& word) {
- static const QRegularExpression whole(QStringLiteral("^[(<\"'\\x{201c}]?(?:[_|\\x{2014}]*[|\\x{2014}])?_{0,2}(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?!(?i:service|socket|mount|automount|timer|slice|scope|device|swap|path|png|jpe?g|gif|svg|webp|ico|bmp|tiff?|avif|heic)(?![\\w-]))[A-Za-z]{2,}[.,;)>\"'\\x{201d}]*$"));
+ static const QRegularExpression whole(QStringLiteral("^[(<\"'\\x{201c}]?(?:[_|\\x{2014}]*[|\\x{2014}])?_{0,2}(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?!")+fileEnding()+QStringLiteral("(?![\\w-]))[A-Za-z]{2,}[.,;)>\"'\\x{201d}]*$"));
  return word.contains('@')&&whole.match(word).hasMatch();
 }
 // Whether the word after name@host shows a shell prompt: a path or a colon beside it, or the prompt's own sign as
@@ -121,7 +123,7 @@ bool promptAfter(const QList<QString>& plain,const QList<RecognizedWord>& candid
 qsizetype lostDot(const QList<QString>& plain,const QList<RecognizedWord>& candidates,qsizetype i,const QList<qsizetype>& whole) {
  static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:[_|\\x{2014}]*[|\\x{2014}])?_{0,2}(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*)@([A-Za-z][A-Za-z0-9-]*[A-Za-z])[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),
   ending(QStringLiteral("^(?!telecom$|intercom$).{3,}?(com|org|edu|gov|couk|example|invalid)$"),QRegularExpression::CaseInsensitiveOption),
-  brief(QStringLiteral("^.{3,}?(net|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption);
+  brief(QStringLiteral("^(?!.*(?:la|con|pro|unit)test$).{3,}?(?<!-)(net|test|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption);
  const auto found=word.match(plain.at(i));if(!found.hasMatch()||found.captured(1)==QLatin1String("git"))return -1;
  const auto domain=found.captured(2);
  auto end=ending.match(domain);
@@ -186,17 +188,23 @@ QHash<int,int> identifierLines(const QList<RecognizedWord>& candidates) {
  }
  return out;
 }
+// #3220: PaddleOCR reads the dot and the "i" of an ending as "j" or "ji" ("ada@mailjnvalid", "ada@mossmailjit"). Gives them back.
+// Few words end that way (dojo, mojo, banjo).
+QString dottedI(QString domain) {
+ static const QRegularExpression joined(QStringLiteral("(?<=[\\p{L}\\p{N}])[.,]?ji?(?=(?:nvalid|nfo|t|(?<!doj|moj|anj)o)$)"));
+ return domain.replace(joined,QStringLiteral(".i"));
+}
 // #3220: the last dot of a domain is often lost, on every row alike ("hugo74@windmerefr"), so no address of the column was read
 // whole. Rows at one left edge count as addresses when three different names or more stand at nearly the same domain (one
 // letter in four may differ) and that domain shows its ending: after a dot or a comma ("leif@windmere,fr") where three names
 // have nearly that row's domain, or in half of the rows as a longer one (net, test). Three names at different domains count
 // when all end in the same longer ending. The domain has eight letters or more. A host (mei@laptop, mei@intranet,
-// mei@build-test) shows no ending.
+// mei@build-test) shows no ending, and one with another number of hyphens (mei@windmere-nas) is not nearly the same domain.
 QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<RecognizedWord>& candidates,const QHash<int,int>& identifiers) {
  static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?[_|\\x{2014}]*(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
   known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(com|net|org|edu|gov|example|invalid|test|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$")),
   bare(QStringLiteral("^(?!(?:.*\\W)?(?:inter|intra|extra|ether|sub|bot|pla|cabi|mag)net$|(?:.*\\W)?(?:tele|inter)com$|.*(?:la|con|pro|unit)test$).{4,}(?<!-)(com|net|org|edu|gov|example|invalid|test|info)$")),
-  letter(QStringLiteral("\\p{L}")),other(QStringLiteral("[^\\p{L}]")),comma(QStringLiteral("[,\\x{ff0c}\\x{3001}]"));
+  letter(QStringLiteral("\\p{L}")),other(QStringLiteral("[^\\p{L}-]")),comma(QStringLiteral("[,\\x{ff0c}\\x{3001}]"));
  using Names=QSet<QString>;
  struct Group {QList<int> rows;QHash<QString,Names> domains;QHash<QString,int> marks;QHash<QString,QString> marked;QStringList recent;Names names;int ended=0,dots=0;};
  // recent: the last different domains (of a group, those with an ending), so a long column of them stays quick. ended: the names per longer ending.
@@ -207,6 +215,7 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
   const auto parts=word.match(plain.at(i));
   if(!parts.hasMatch()||!parts.captured(1).contains(letter)||parts.captured(1)==QLatin1String("git")||promptAfter(plain,candidates,i))continue;
   auto read=parts.captured(2).toLower();while(!read.isEmpty()&&!read.back().isLetterOrNumber())read.chop(1);
+  read=dottedI(read);
   auto domain=read;domain.remove(other);if(domain.size()<8||domain.size()>64)continue;
   const auto name=parts.captured(1).toLower(),mark=known.match(read).captured(1),ending=bare.match(read).captured(1);
   const auto& box=candidates.at(i).rect;
@@ -214,7 +223,7 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
   if(edge==edges.end())edge=edges.insert(edges.end(),{box.left(),{},{},{},{}});
   int group=edge->group.value(domain,-1);
   if(group<0){
-   for(const auto& d:std::as_const(edge->recent))if(std::abs(d.size()-domain.size())<=3&&editDistance(d,domain)<=qMin(d.size(),domain.size())/4){group=edge->group.value(d);break;}
+   for(const auto& d:std::as_const(edge->recent))if(std::abs(d.size()-domain.size())<=3&&d.count('-')==domain.count('-')&&editDistance(d,domain)<=qMin(d.size(),domain.size())/4){group=edge->group.value(d);break;}
    if(group<0){group=int(edge->groups.size());edge->groups.append(Group{});}
    edge->group.insert(domain,group);edge->recent.append(domain);if(edge->recent.size()>64)edge->recent.removeFirst();
   }
@@ -249,9 +258,10 @@ QList<QList<int>> domainColumns(const QList<QString>& plain,const QList<Recogniz
 // word before it. email: the page as the email rule reads it.
 QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QString>& email,const QList<RecognizedWord>& candidates) {
  static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?[_|\\x{2014}]*(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
-  last(QStringLiteral("\\.([A-Za-z]{2,})[.,;)>\"'\\x{201d}]*$")),known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),letter(QStringLiteral("\\p{L}")),dot(QStringLiteral("[.,\\x{ff0c}\\x{3001}]")),other(QStringLiteral("[^\\p{L}\\p{N}]"));
+  last(QStringLiteral("\\.([A-Za-z]{2,})[.,;)>\"'\\x{201d}]*$")),known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(?:com|net|org|edu|gov|example|invalid|test|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)[.,;)>\"'\\x{201d}]*$"),QRegularExpression::CaseInsensitiveOption),letter(QStringLiteral("\\p{L}")),dot(QStringLiteral("[.,\\x{ff0c}\\x{3001}]")),other(QStringLiteral("[^\\p{L}\\p{N}]"));
  // Addresses read whole or with a comma for a dot, which keeps the word's length: a dot put back is a guess. A number read
  // together with the mention beside it (252@dalia.marlowe) is no address.
+ static const QRegularExpression unit(QStringLiteral("\\.")+fileEnding()+QLatin1Char('$'));
  QList<int> whole;QStringList ends,domains;QList<QList<int>> found;
  const auto add=[&](int i,const QString& address){whole.append(i);ends.append(last.match(address).captured(1).toLower());auto domain=address.mid(address.indexOf('@')+1).toLower();while(!domain.back().isLetterOrNumber())domain.chop(1);domains.append(domain);};
  for(int i=0;i<email.size();++i)if(email.at(i).size()==plain.at(i).size()&&wholeAddress(email.at(i))&&email.at(i).left(email.at(i).indexOf('@')).contains(letter))add(i,email.at(i));
@@ -312,6 +322,8 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
   const int i=words.first();const auto parts=word.match(text);
   if(!parts.hasMatch()||!parts.captured(1).contains(letter)||parts.captured(1)==QLatin1String("git"))continue;
   auto read=parts.captured(2).toLower();while(!read.isEmpty()&&!read.back().isLetterOrNumber())read.chop(1);
+  // Without a dot or comma of its own the domain has eight letters or more (not mei@navajo).
+  if(read.contains(dot)||QString(read).remove(other).size()>=8)read=dottedI(read);
   // The part after the last dot or comma, and what follows its last hyphen: no ending holds one (mei@web-de, vite@7.0.1-dev).
   const auto mark=read.lastIndexOf(dot);const auto label=read.mid(mark+1),tail=label.mid(label.lastIndexOf('-')+1);
   auto domain=read,host=read.left(qMax<qsizetype>(mark,0));domain.remove(other);host.remove(other);
@@ -319,13 +331,22 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
   const auto& here=candidates.at(i).rect;const int height=here.height();int left=here.left();
   if(i>0&&candidates.at(i-1).line==candidates.at(i).line&&!plain.at(i-1).contains('@')){const auto& before=candidates.at(i-1).rect;if(before.left()<left&&left-before.right()<=height/2)left=before.left();}
   const bool ending=known.match(read).hasMatch();
+  const bool file=unit.match(read).hasMatch();
   for(const int edge:{here.left(),left}){
-   int column=0;bool alike=ending;QStringList tried;
+   int column=0;bool alike=ending;QStringList tried,seen;
    for(qsizetype k=0;k<whole.size();++k){
     const auto& there=candidates.at(whole.at(k)).rect;
     if(whole.at(k)==i||std::abs(there.left()-edge)>height/2)continue;
     column+=std::abs(there.top()-here.top())<=7*height;
     const auto& end=ends.at(k);const int most=int(end.size()/3);
+    // #3220: nearly the domain of a whole address there (one letter in four may differ), and longer than it is without its
+    // ending. A host that starts with the company's own name (mei@saltmarsh1, mei@saltmarsh-nas) must show half of the ending.
+    if(!alike&&!file&&domain.size()>=8&&seen.size()<64&&!seen.contains(domains.at(k))){
+     seen.append(domains.at(k));auto full=domains.at(k);const auto host=full.left(full.lastIndexOf('.')).remove(other);full.remove(other);
+     const auto wrong=full.size()/4;
+     alike=domain.size()>host.size()&&std::abs(domain.size()-full.size())<=wrong&&read.count('-')<=domains.at(k).count('-')&&editDistance(domain,full)<=wrong
+      &&(!domain.startsWith(host)||editDistance(domain.mid(host.size()),end)<=end.size()/2);
+    }
     if(alike||tried.contains(end))continue;
     tried.append(end);
     // The part after a dot or comma is the ending. With no such mark the dot was lost, and the last letters are.

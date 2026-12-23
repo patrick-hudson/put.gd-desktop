@@ -2026,6 +2026,28 @@ private slots:
   // Elsewhere on the page the same words are no column.
   QCOMPARE(found(words("ada@mossmailnet Cork | Porto liv@mossmailnet | Riga Turin mei@mossmailnet"),email),QStringList{});
  }
+ // #3220: a garbled domain in a column where a whole address shows the same one, and the ending's ".i" read as "j".
+ void aColumnShowsAGarbledDomain() {
+  const QStringList email{"email"};
+  const auto page=[](const QStringList& column){return words(column.join(" Cork | "));};
+  const auto all=[](const QStringList& column){QStringList out;for(const auto& word:column)out.append("email: "+word);return out;};
+  for(const auto& column:{QStringList{"ada@saltmarsh.invalid","silas@saltmarsh.invalid","liv@saltmarshinvl","mei@saltnarshjnvald","kai@saltmarsh,lnvaid"},QStringList{"ada@rowanporchjnvalid","liv@rwanporchjnvalid","kai@rowanporchjnvalid","mei@rowanporchjnyalid"},QStringList{"ada@mossmailjt","liv@mossmailjit","mei@mossmaljit"},QStringList{"ada@mail.net","liv@post.net","mei@saltmarshtest","kai@saltmarsh,test"}})
+   QCOMPARE(found(page(column),email),all(column));
+  // The company's own name as a host, another host and hosts with a hyphen are none, and neither is a dojo.
+  QCOMPARE(found(words("ada@saltmarsh.test Cork | hugo@saltmarsh.test Riga paid | liv@saltmarsh | mei@workstation | kai@saltmarsh-nas | silas@saltmarsh-de"),email),(QStringList{"email: ada@saltmarsh.test","email: hugo@saltmarsh.test"}));
+  QCOMPARE(found(page({"ada@codingdojo","liv@codingdojo","mei@codingdojo"}),email),QStringList{});
+  QCOMPARE(found(page({"ada@mail.net","liv@post.net","vite@v2latest","mei@contest","mei@protest","mei@unittest"}),email),(QStringList{"email: ada@mail.net","email: liv@post.net"}));
+  // Nor are other hosts with the company's name, files at it, or short hosts in "jo". With a third name there the column of one domain counts.
+  for(const auto* end:{"net","io","org"}){
+   const QStringList whole{QStringLiteral("ada@saltmarsh.%1").arg(end),QStringLiteral("hugo@saltmarsh.%1").arg(end)};
+   for(const auto* host:{"ada@saltmarsh1","ada@saltmarshdb","ada@saltmarshnas","ada@saltmarsh,yes","ada@saltmarsh.png","ada@saltmarsh.ico","mei@navajo","mei@tojo"})
+    QCOMPARE(found(page(whole+QStringList{host}),email).join('|'),all(whole).join('|'));
+  }
+  // A line that ends in the middle of a domain joins the next one.
+  QCOMPARE(found(words("ada@mail.net Cork | hugo@post.net Riga | kai@build-test | .com paid"),email),(QStringList{"email: ada@mail.net","email: hugo@post.net","email: kai@build-test .com"}));
+  // Nor does a domain count outside its column.
+  QCOMPARE(found(words("ada@saltmarsh.test Cork | hugo@saltmarsh.test Riga | Porto paid liv@saltmarshtst"),email),(QStringList{"email: ada@saltmarsh.test","email: hugo@saltmarsh.test"}));
+ }
  // #3225: a table's border read as "_", "—" or "|" in front of an address, which is whole, or lost its last dot, or stands in a column.
  void anAddressWithABorderReadInFront() {
   const QStringList email{"email"};
