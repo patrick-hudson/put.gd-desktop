@@ -20,6 +20,7 @@ from datetime import datetime
 
 from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import leftovers, marker
+from tools.lab.surface_driver import tray_pixels
 from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, RecipeFailed, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.critical import armed
@@ -70,6 +71,28 @@ def _keep(ctx, name, found):
     return name
 
 
+@contextmanager
+def _put_back(ctx, label, back):
+    """BACK runs after the body. When the check's time is up there, put.gd and the desktop answer nothing any more: then the
+    run's clean-up, which has time of its own, does it."""
+    left = [back]
+
+    def once():
+        if left:
+            left[0]()
+            left.clear()
+    ctx._fixture_manager.scope.defer(label, once)
+    try:
+        yield
+    except BaseException:
+        try:
+            once()
+        except Exception:   # the clean-up tries again and reports it; what stopped the check stays its answer
+            pass
+        raise
+    once()
+
+
 HOTKEY_ONLY = ('repeat', 'copyimage')   # these actions follow another one's output
 
 
@@ -82,21 +105,23 @@ def _keys(ctx, keys=None, **preferences):
     wall['keys'] = keys
     if getattr(ctx, 'counted_by', None) is not ctx.recipe:   # one run can have several checks, and each counts its own captures
         _count_from_here(ctx)
-    try:
+
+    def usual():
+        # A key left bound would start captures in the next recipe, and a delay or another selector would change them.
+        actions, plain = before['actions'], {'notifications': True, 'captureDelaySeconds': 0, 'captureDelayShortcuts': False, 'regionSelectionMode': 'live'}
+        scope.patch({'actions': {action: {'shortcut': '', **{key: value for key, value in actions.get(action, {}).items()
+                                                             if key in ('shortcut', 'destination', 'profileId')}} for action in keys},
+                     'preferences': {name: before['preferences'].get(name, value) for name, value in plain.items()}})
+    with _put_back(ctx, 'capture keys', usual):
         scope.patch({'actions': {action: {**({} if action in HOTKEY_ONLY else {'destination': 'local', 'profileId': None}),
                                           'shortcut': chord} for action, chord in keys.items()},
                      'preferences': {'notifications': False, 'captureDelaySeconds': 0, **preferences}})
+
         def bound():
             bindings = ctx.call('ui.snapshot')['diagnostics']['shortcuts']['bindings']
             return all(bindings.get(action, {}).get('bound') for action in keys)
         ctx.wait(bound, 'the desktop bound all %d capture keys' % len(keys), timeout=15, interval=.5)
         yield wall
-    finally:
-        # A key left bound would start captures in the next recipe, and a delay or another selector would change them.
-        actions, usual = before['actions'], {'notifications': True, 'captureDelaySeconds': 0, 'captureDelayShortcuts': False, 'regionSelectionMode': 'live'}
-        scope.patch({'actions': {action: {'shortcut': '', **{key: value for key, value in actions.get(action, {}).items()
-                                                             if key in ('shortcut', 'destination', 'profileId')}} for action in keys},
-                     'preferences': {name: before['preferences'].get(name, value) for name, value in usual.items()}})
 
 
 def _started(ctx, trigger):
@@ -526,6 +551,17 @@ def _nothing_over(ctx):
                        'afterwards nothing lies over monitor %d%s' % (head + 1, '' if box is None else '; there is something at %s' % (box,)))
 
 
+def _pattern_full_screen(ctx):
+    """Hyprland has one full-screen window to a workspace: a page that opened over the numbered picture leaves it an ordinary window."""
+    if 'hyprland' not in ctx.environment['desktop']:
+        return
+    for window in json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout']):
+        if window['title'].startswith('put.gd geometry head ') and not window['fullscreen']:
+            reply = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.window.fullscreen({window="address:%s", action="set", mode="fullscreen"})' % window['address']))
+            if reply['stdout'].strip() != 'ok':
+                ctx.blocked("Hyprland did not make the lab's picture full screen again: " + reply['stdout'].strip())
+
+
 def _stays_in(ctx, live, what, gesture):
     """WHAT is done in the selector takes a picture there and doesn't reach the window below. The failure: no selector is open."""
     def look():
@@ -546,6 +582,7 @@ def _stays_in(ctx, live, what, gesture):
             got = seen()
             ctx.expect(len(got['clicks']) == 1 and 'Return' not in got['keys'], what + ' in the selector does not reach the window below')
     _behaves(ctx, look, what + ' in the selector does not reach', lambda: None)
+    _pattern_full_screen(ctx)
     _wall(ctx).settle()
 
 
@@ -571,7 +608,15 @@ def _afterwards(ctx, counted=True):
     root = ctx.call('settings.get')['document']['archive']['root']
     extra, hidden = shlex.quote(root + '/putgd-lab-extra.png'), shlex.quote(root + '/.putgd-lab')
     folder = '/tmp/putgd-capture-lab' if ctx.profile['session'] == 'x11' else '/tmp/pgi-lab001'
-    left = []
+    left, files = [], []
+
+    def leave(make, remove):
+        return lambda: files.append(remove) if ctx.shell(make)['returncode'] == 0 else None, clear
+
+    def clear():
+        while files:
+            ctx.shell(files[-1])
+            files.pop()
 
     def selector():
         with _keys(ctx, regionSelectionMode='live', captureDelaySeconds=0):
@@ -591,15 +636,16 @@ def _afterwards(ctx, counted=True):
             (_nothing_over, (('afterwards a page on monitor 1 gets every click and key', selector, lambda: _cancel(ctx, left[0])),
                              ('afterwards nothing lies over monitor 2', lambda: setattr(ctx, 'bar', 1), lambda: setattr(ctx, 'bar', None)))),
             *(((_nothing_more, (('no other capture was started', another, lambda: None),
-                                ("the save folder has this check's pictures", lambda: ctx.shell('touch ' + extra), lambda: ctx.shell('rm -f ' + extra)))),) if counted else ()),
-            (_no_work_files, (('no work file is left', lambda: ctx.shell('mkdir ' + folder), lambda: ctx.shell('rmdir ' + folder)),
-                              ('no work file is left', lambda: ctx.shell('touch ' + hidden), lambda: ctx.shell('rm -f ' + hidden))))):
+                                ("the save folder has this check's pictures", *leave('touch ' + extra, 'rm -f ' + extra)))),) if counted else ()),
+            (_no_work_files, (('no work file is left', *leave('mkdir ' + folder, 'rmdir ' + folder)),
+                              ('no work file is left', *leave('touch ' + hidden, 'rm -f ' + hidden))))):
         if ctx.red and look is _no_window and ctx.mine['windows'] is None:
             continue   # nothing lists windows on this desktop
         for words, spoil, mend in breaks if ctx.red else breaks[:1]:
             if ctx.red:
                 _count_from_here(ctx)
-            _behaves(ctx, lambda: look(ctx), words, spoil, mend)
+            with _put_back(ctx, 'files of a deliberate failure', clear) if ctx.red else nullcontext():
+                _behaves(ctx, lambda: look(ctx), words, spoil, mend)
 
 
 def _all_caught(ctx, counted=True):
@@ -753,12 +799,37 @@ Gtk.main()
 """
 
 
+@contextmanager
+def _dimmer(ctx):
+    """Gives a function that lays something dark over the numbered picture. On Hyprland a window that opens stays behind the
+    full-screen picture and ends the drag, so there the picture itself becomes see-through."""
+    if 'hyprland' not in ctx.environment['desktop']:
+        scope = Scope(ctx)
+        try:
+            yield lambda: scope.launch(['python3', '-c', SCRIM], name='scrim')
+        finally:
+            scope.close()
+        return
+    before = []
+
+    def opacity(value, **more):
+        reply = ctx.shell('hyprctl -i 0 eval ' + shlex.quote('hl.config({ decoration = { fullscreen_opacity = %s } })' % value), **more)
+        if reply['stdout'].strip() != 'ok':
+            ctx.blocked('Hyprland did not take the opacity: ' + reply['stdout'].strip())
+
+    def dim():
+        before.append(json.loads(ctx.shell('hyprctl -i 0 -j getoption decoration:fullscreen_opacity')['stdout'])['float'])
+        opacity(.6)
+    with _put_back(ctx, "Hyprland's opacity", lambda: opacity(before[0], cleanup=True) if before else None):
+        yield dim
+
+
 def _changes_under(ctx, live):
     """The desktop changes twice while a region is selected: with the selector open, and half way through the drag.
 
     Both times both monitors must show it (LIVE), or go on showing how they were at the key press; so must the saved region.
     """
-    m, scope = _wall(ctx).monitors[1], Scope(ctx)
+    m = _wall(ctx).monitors[1]
     rect = [m['x'] + 200, m['y'] + 180, 700, 500]
     which = 'as it is now' if live else 'as it was at the key press'
     with _keys(ctx, regionSelectionMode='live' if live != ctx.other else 'screenshot_first') as wall:
@@ -785,15 +856,13 @@ def _changes_under(ctx, live):
 
                 def look():
                     if ctx.scrim:
-                        scope.launch(['python3', '-c', SCRIM], name='scrim')
+                        dim()
                     if not ctx.still:
                         change(swap=True)
                     time.sleep(1)
                     shows('half way through the drag', repaint=True, swap=True)
-                try:
+                with _dimmer(ctx) as dim:
                     _half_way(ctx, wall, rect, 1, look)
-                finally:
-                    scope.close()
                 picture = _picture(ctx, operation, 'saved')
                 mark.check(picture, None if live else first)
                 scene = dict(repaint=True, swap=True, stamp=marker.stamp(mark.value)) if live else dict(stamp=marker.stamp(first))
@@ -949,7 +1018,7 @@ def lock_during_countdown(ctx):
             operation = _press(ctx, wall, 'desktop')
             over = time.monotonic() + 13   # when its 10 seconds are over, with some to spare
             _pill(ctx, wall, 0, 'countdown')
-            try:
+            with _put_back(ctx, 'lock screen', lambda: _unlock(ctx) if _locked(ctx) else None):
                 if wall.get('instead') == 'cancel':
                     ctx.call('operation.cancel', {'id': operation['id']})
                 elif not wall.get('instead'):
@@ -968,9 +1037,6 @@ def lock_during_countdown(ctx):
                 time.sleep(1.5)
                 ctx.expect({o['id'] for o in tray._recent(ctx)} == started, 'a hotkey does nothing while the screen is locked')
                 ctx.expect(_locked(ctx), 'the screen was still locked')
-            finally:
-                if _locked(ctx):
-                    _unlock(ctx)
             wall.settle()
             time.sleep(max(0, over - time.monotonic()))
             ctx.expect(_saved(ctx) == before, 'nothing was saved when the 10 seconds were over either')
@@ -1212,16 +1278,28 @@ def enter_whole_monitor(ctx):
         _all_caught(ctx)
 
 
+def _still(one, two, box):
+    """Nothing moves between the two pictures. Where the menu's BOX is known, a line of small things away from it may:
+    the clock on the controls of a recording never stands still."""
+    _, ImageChops, _ = image_modules()
+    moved = ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getbbox()
+    if not moved or not box:
+        return not moved
+    beside = moved[2] < box[0] - 16 or moved[0] > box[2] + 16 or moved[3] < box[1] - 16 or moved[1] > box[3] + 16
+    return beside and moved[3] - moved[1] <= 30
+
+
 class Menu:
     """A popup driven as a person does: by the words drawn on it. The same way for the tray and the window."""
 
     def __init__(self, ctx, head=0, layout=4):
         self.ctx, self.head, self.layout, self.before = ctx, head, layout, ctx.target.capture_image(head)
         self.row = None   # the height of the row pressed last
+        self.alone = False   # True: what moves outside the menu's box, such as a picture that is recorded, isn't waited for and isn't read
 
-    def _lines(self):
+    def _lines(self, gap=24):
         """The popup's text, read once it has stopped changing. Everything that changed since BEFORE is the popup;
-        without a BEFORE it is all the monitor shows."""
+        without a BEFORE it is all the monitor shows. Words further apart than GAP are two lines."""
         ctx, (Image, ImageChops, _) = self.ctx, image_modules()
         from PIL import ImageFilter
         def settled():
@@ -1230,8 +1308,15 @@ class Menu:
             two = ctx.target.capture_image(self.head)
             changed = None if self.before is None else ImageChops.difference(
                 two.convert('RGB'), self.before.convert('RGB')).convert('L').point(lambda v: 255 if v > 12 else 0)
+            place = self.box() if hasattr(self, 'box') else None
+            if self.alone and not place:
+                return None
+            same = _still(one.crop(place), two.crop(place), None) if self.alone else _still(one, two, place)
+            if self.alone and changed is not None:
+                menu = Image.new('L', two.size)
+                menu.paste(changed.crop(place), place[:2])
+                changed = menu
             box = (0, 0, *two.size) if changed is None else changed.getbbox()
-            same = ImageChops.difference(one.convert('RGB'), two.convert('RGB')).getbbox() is None
             return (two, changed, box) if same and box and box[3] - box[1] > 30 else None
         image, changed, box = ctx.wait(settled, 'the menu is drawn', timeout=8)
         page = image.convert('RGB')
@@ -1244,7 +1329,7 @@ class Menu:
         # Only what differs from its surroundings: tesseract skips the rows of a submenu on a darker ground.
         page = page.crop(box).convert('L')
         page = ImageChops.difference(page, page.filter(ImageFilter.MedianFilter(21))).point(lambda v: max(0, 255 - 2 * v))
-        lines = tray._ocr(ctx, page, self.layout, 24)   # a submenu's row and the menu's row beside it are two
+        lines = tray._ocr(ctx, page, self.layout, gap)   # a submenu's row and the menu's row beside it are two
         for line in lines:
             line['rect'][0] += box[0]
             line['rect'][1] += box[1]
@@ -1267,8 +1352,15 @@ class Menu:
             _save(ctx, 'menu-without-row', ctx.target.capture_image(self.head))
             raise RecipeFailed('the menu shows "%s" once; it reads: %s' % (label, ' | '.join(read)))
 
-    def press(self, label, evidence=None):
-        """Click the row that reads LABEL."""
+    def _beside(self, before, row):
+        """Whether something as big as a submenu has come up since BEFORE. The row itself, [x, y, w, h], is lit now."""
+        x, y, w, h = row
+        now = self.ctx.target.capture_image(self.head)
+        return any(x1 - x0 >= 60 and y1 - y0 >= 40 for x0, y0, x1, y1 in tray_pixels.changed(before, now, (0, max(0, y - 8), now.width, y + h + 8)))
+
+    def press(self, label, evidence=None, opens=False):
+        """Click the row that reads LABEL. OPENS: resting on the row opens its submenu, and then it isn't clicked: GTK closes a submenu
+        on a click that comes more than a second after it opened, and over the lab's connection to a real Mint it does (2026-12-23)."""
         ctx = self.ctx
         _, ImageChops, _ = image_modules()
         # GNOME scrolls an opened submenu when the menu is taller than the monitor, and remembers how far.
@@ -1298,6 +1390,11 @@ class Menu:
             ctx.target.pointer(min(image.width - 1, self.column + step), self.row, image.width, image.height, head=self.head)
             time.sleep(.08)
         time.sleep(.3)
+        for _ in range(4 if opens else 0):
+            if self._beside(self.before, line['rect']):
+                ctx.note('resting on the row opened its submenu: ' + label)
+                return
+            time.sleep(.3)
         image = ctx.target.capture_image(self.head)   # with the row lit
         ctx.click_drawn(x + w // 2, y + h // 2, self.head, lambda now: ImageChops.difference(
             now.convert('RGB').crop(box), image.convert('RGB').crop(box)).getbbox() is None)
@@ -1361,7 +1458,10 @@ def _window_menu(ctx, how='right-click', head=0):
         ctx.target.key(qcodes('Super+Shift+Right'))
         time.sleep(1.5)
         _show(ctx, 'window-on-monitor-2')
-    with marker.plain(ctx, _wall(ctx).get('page')):
+    page = _wall(ctx).get('page')
+    if page and page.shown and not marker.read(ctx.target.capture_image(page.heads[0])):
+        page = None   # GNOME opens the window maximised: no block is to be seen, and a page that is covered completely is not drawn again
+    with marker.plain(ctx, page):
         _, line = window.find('Capture region')
         if how == 'Alt+Down':
             window.press('History')   # the tab of the page that is shown: the window has the keyboard now
@@ -1388,14 +1488,29 @@ def _window_menu(ctx, how='right-click', head=0):
     yield menu
 
 
+def _differs(picture, screen, plasma=False):
+    """(the share of PICTURE that is not as SCREEN, whether only the shade of Plasma's panel was let pass).
+
+    Plasma's panel is darker while a window touches it, and gets lighter for a moment after put.gd's has gone. So where all that
+    differs is one strip along the top or bottom edge, a small change of shade there doesn't count; what is on the panel does."""
+    _, ImageChops, _ = image_modules()
+    difference = ImageChops.difference(picture, screen).convert('L')
+    share = lambda changed: changed.histogram()[255] / (screen.width * screen.height)
+    changed = difference.point(lambda v: 255 if v > 8 else 0)
+    box = changed.getbbox()
+    if not plasma or share(changed) < .005 or box[3] - box[1] > screen.height // 10 or box[1] and box[3] < screen.height:
+        return share(changed), False
+    return share(difference.point(lambda v: 255 if v > 24 else 0)), True
+
+
 def _shown_monitor(ctx, picture, head, what, where, proof):
     """PICTURE is monitor HEAD as its own display shows it, but for a clock that may tick. WHERE: the menu; PROOF: PICTURE's label or None, as in _same."""
-    _, ImageChops, _ = image_modules()
     screen = ctx.target.capture_image(head).convert('RGB')
     with _proves(ctx, '%s is what monitor %d shows, from %s' % (what, head + 1, where), proof):
         ctx.expect(picture.size == screen.size, '%s is %dx%d; saved %dx%d' % (what, *screen.size, *picture.size))
-        changed = ImageChops.difference(picture.convert('RGB'), screen).convert('L').point(lambda v: 255 if v > 8 else 0)
-        share = changed.histogram()[255] / (screen.width * screen.height)
+        share, shade = _differs(picture.convert('RGB'), screen, 'kde' in ctx.environment['desktop'])
+        if shade:
+            ctx.note("only the shade of Plasma's panel differs, as put.gd's window had just gone")
         if share >= .005:
             _save(ctx, 'expected-screen', screen)
         ctx.expect(share < .005, '%s is what monitor %d shows; %.1f%% of it differs' % (what, head + 1, 100 * share))
@@ -1551,11 +1666,15 @@ def _monitor_from(ctx, wall, opened, seconds=None, head=0, **how):
 
 
 def _close_window(ctx):
-    """Close put.gd's window with its own button."""
-    _, _, (x, y) = history._window_node(ctx, 'history', {'name': 'Close window'})
+    """Close put.gd's window with its own button. A menu that is still open takes the first click, so the window is looked for again."""
     one = _wall(ctx).monitors[0]['width']   # Cinnamon lets a window that is wider than monitor 1 reach into monitor 2
-    ctx.click_drawn(x - one if x >= one else x, y, int(x >= one), lambda now: True)
-    time.sleep(1)
+    for _ in range(3):
+        box, _, (x, y) = history._window_node(ctx, 'history', {'name': 'Close window'})
+        ctx.click_drawn(*((x - one, y, 1) if x >= one else (x, y, box.get('head', 0))), lambda now: True)
+        time.sleep(1)
+        if not ctx.accessible({'owned': True, 'name': 'Close window', 'visible': True, 'showing': True}):
+            return
+    ctx.blocked("put.gd's window did not close")
 
 
 def _choose_delay(ctx, opened, seconds):
@@ -1577,10 +1696,7 @@ def _choose_delay(ctx, opened, seconds):
         menu.press('%d seconds' % seconds if seconds else 'None', 'delay-menu')
         ctx.wait(lambda: ctx.call('settings.get')['document']['preferences'].get('captureDelaySeconds') == seconds, 'Capture delay is %d seconds' % seconds)
     if opened is _window_menu:   # put.gd's window stays, and what it covers completely is not drawn: neither is the marker
-        _, _, (x, y) = history._window_node(ctx, 'history', {'name': 'Close window'})
-        one = _wall(ctx).monitors[0]['width']   # Cinnamon lets a window that is wider than monitor 1 reach into monitor 2
-        ctx.click_drawn(x - one if x >= one else x, y, int(x >= one), lambda now: True)
-        time.sleep(1)   # if it stayed, the page would not show its new marker
+        _close_window(ctx)
 
 
 @recipe(needs=('second-monitor',), checks=('two.menus',),
@@ -1618,6 +1734,16 @@ def _two_ways(ctx, one, two):
     _all_caught(ctx)
 
 
+def _bare(ctx, wall):
+    """Take the full-screen picture away from monitor 2, so that the desktop there shows. True the first time."""
+    if wall.get('bare'):
+        return False
+    scope = ctx._fixture_manager.scope
+    scope.stop(scope.processes[-1])
+    wall['bare'] = True
+    return True
+
+
 def _main_monitor(ctx, head):
     """Make monitor HEAD the desktop's main one, which has the panel with the tray."""
     a, b = _wall(ctx).monitors
@@ -1652,19 +1778,13 @@ def tray_monitor(ctx):
                 _monitor_from(ctx, wall, _tray)
 
         def on_two():
-            if not wall.get('bare'):
-                scope = ctx._fixture_manager.scope
-                scope.stop(scope.processes[-1])   # the picture on monitor 2 would cover its panel
-                wall['bare'] = True
+            if _bare(ctx, wall):   # the picture would cover the panel
                 _main_monitor(ctx, 1)
                 _show(ctx, 'tray-on-monitor-2')
             with _page(ctx, wall, 1):
                 _monitor_from(ctx, wall, _tray, head=1)
-        try:
+        with _put_back(ctx, 'main monitor', lambda: _main_monitor(ctx, 0) if wall.get('bare') else None):
             _two_ways(ctx, on_one, on_two)
-        finally:
-            if wall.get('bare'):
-                _main_monitor(ctx, 0)
 
 
 @recipe('tray.menu-repeat', needs=('second-monitor',), red=_in_turn, desktop_drawn=True, timeout=300)
@@ -1747,6 +1867,8 @@ def window_monitor(ctx):
     """Capture monitor in the window's Capture region menu takes the monitor with the window, and no other: on either monitor."""
     with _keys(ctx) as wall:
         def on(head):
+            if head:   # Plasma puts the picture back in front of everything on monitor 2 as soon as put.gd hides its window
+                _bare(ctx, wall)
             with _page(ctx, wall, head):
                 _monitor_from(ctx, wall, _window_menu, head=head)
         _two_ways(ctx, lambda: on(0), lambda: on(1))
@@ -1872,7 +1994,10 @@ def gnome_outdated(ctx):
             menu.press('Other captures')
             operation = _started(ctx, lambda: menu.press('Capture window'))
         _marked(ctx, wall, mark, _picture(ctx, operation, 'saved-window'), _rect(m), 'the picture of the active window')
-    _close_window(ctx)   # its menu was opened above
+    ctx.view('ui.show', {'view': 'history'})   # its menu was opened above, and it hid itself for the captures
+    time.sleep(1)
+    _close_window(ctx)
+    tray.no_banner(ctx)   # what put.gd said about the refusals stays until a person closes it, and would take the first click below
     _afterwards(ctx)
 
 
@@ -1935,7 +2060,7 @@ def gnome_update_waiting(ctx):
                 ctx.key_drawn('Escape', 1, lambda image: _op(ctx, operation)['state'] == 'acquiring')
                 _leaves_nothing(ctx, before, operation, 'cancelled')
     scope, wall = Scope(ctx), _wall(ctx)
-    try:
+    with _put_back(ctx, 'copy image key', lambda: scope.patch({'actions': {'copyimage': {'shortcut': ''}}})):
         scope.patch({'actions': {'copyimage': {'shortcut': COPY}}, 'preferences': {'regionSelectionMode': 'live'}})
         def from_the_tray():
             with _tray(ctx) as menu:
@@ -1953,8 +2078,6 @@ def gnome_update_waiting(ctx):
         ctx.key_drawn(COPY, 1, lambda image: wall.drawn(image, 1))
         time.sleep(2)
         ctx.expect(wall.drawn(ctx.target.capture_image(1), 1) and _clipboard_picture(ctx) is None, 'the hotkey did nothing')
-    finally:
-        scope.patch({'actions': {'copyimage': {'shortcut': ''}}})
     _afterwards(ctx, counted=False)   # Copy image leaves a capture of its own
 
 
