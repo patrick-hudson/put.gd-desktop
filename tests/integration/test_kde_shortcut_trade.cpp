@@ -10,8 +10,9 @@ using namespace putgd;
 class HotkeyService : public QDBusVirtualObject {
 public:
     QHash<QString, QList<int>> held;
-    QString introspect(const QString&) const override { return "<interface name=\"org.kde.KGlobalAccel\"><method name=\"setShortcutKeys\"/></interface>"; }
+    QString introspect(const QString&) const override { return {}; }
     bool handleMessage(const QDBusMessage& message, const QDBusConnection& connection) override {
+        if (message.member() == "Introspect") return connection.send(message.createReply("<node><interface name=\"org.kde.KGlobalAccel\"><method name=\"setShortcutKeys\"/></interface></node>"));
         const auto args = message.arguments();
         const auto action = args.value(0).toStringList().value(1);
         QList<KdeKeySequence> keys;
@@ -47,7 +48,7 @@ private slots:
         const QStringList actions{"region", "window", "desktop", "record"};
         for (const int shift : {0, 1, 0}) {
             QHash<QString, QString> wanted;
-            for (int i = 0; i < actions.size(); ++i) wanted[actions[i]] = QString("Ctrl+Alt+%1").arg(QChar('A' + (i + shift) % actions.size()));
+            for (int i = 0; i < actions.size(); ++i) wanted[actions[i]] = QString("Ctrl+Alt+%1").arg(QChar(ushort('A' + (i + shift) % int(actions.size()))));
             bool answered = false;
             Error error;
             shortcuts.bind(wanted, [&](Error result) { error = result; answered = true; });
