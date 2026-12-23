@@ -103,7 +103,8 @@ private slots:
    TextResult refused;QVERIFY(!read(sides,refused));
   }
   QFile file(QStringLiteral(PUTGD_SOURCE_DIR "/schemas/text-recognition.schema.json"));QVERIFY(file.open(QIODevice::ReadOnly));
-  QVERIFY(QJsonDocument::fromJson(file.readAll()).object()["$defs"]["helper"]["$defs"]["output"]["properties"].toObject().contains("lineSides"));
+  auto schema=QJsonDocument::fromJson(file.readAll()).object();for(const auto* key:{"$defs","helper","$defs","output","properties"})schema=schema.value(QLatin1String(key)).toObject();
+  QVERIFY(schema.contains("lineSides"));
  }
  // #1981: the script check travels only for a job that asked for it, only
  // when nobody chose the languages, and its result names a known outcome, a
