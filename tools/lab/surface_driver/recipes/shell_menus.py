@@ -131,7 +131,7 @@ def _whole_screen(ctx):
     """What the first screen shows. put.gd's window is away since the capture before this."""
     ctx.fixture('selector-desktop').command('raise')
     if ctx.profile.get('notification_server') in ('mako', 'quickshell', 'budgie-daemon'):
-        ctx.clear_screen()      # put.gd's "Saved locally" stays for ten seconds, further in than the strip that isn't compared
+        ctx._try_clear_screen()      # put.gd's "Saved locally" stays for ten seconds, further in than the strip that isn't compared
     time.sleep(1)
     return seen.screen(ctx)
 

@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlsplit
 
 from tools.lab import lab
 from tools.lab.surface_driver import leftovers, seen, tray_look, tray_pixels
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, beside_the_failure, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import hotkeys
 from tools.lab.surface_driver.target import input_release
@@ -1168,7 +1168,7 @@ def _recent_state(ctx, identity):
 def _shows_window(ctx, saved, action, role='settings'):
     """The saved picture is what the screen shows: of a window, all of it; of a whole screen, that same window's part."""
     if action == 'window' and ctx.profile.get('notification_server') in ('mako', 'quickshell', 'budgie-daemon'):
-        ctx.clear_screen()      # Here the window reaches put.gd's own banner, which lay over its corner (Budgie: #3417)
+        ctx._try_clear_screen()      # Here the window reaches put.gd's own banner, which lay over its corner (Budgie: #3417)
         time.sleep(1)
     box = ctx.geometry(role)
     rect = [box[k] for k in ('x', 'y', 'width', 'height')]
@@ -2144,12 +2144,16 @@ def _budgie_clicked(ctx, notice, action):
     try:
         _click_title(ctx, words)
     except RecipeFailed:
-        ctx.blocked('"%s" was not found on a banner on the screen; %s' % (words, _how_long(ctx, notice)))
+        with beside_the_failure(ctx, 'how long the banner was there'):
+            ctx.note(_how_long(ctx, notice))
+        ctx.blocked('"%s" was not found on a banner on the screen' % words)
     try:
         ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                              for e in n.get('action_events', [])), 'Budgie reports the click', timeout=5)
     except RecipeFailed:
-        ctx.blocked('Budgie did not report a click on "%s"; %s' % (words, _how_long(ctx, notice)))
+        with beside_the_failure(ctx, 'how long the banner was there'):
+            ctx.note(_how_long(ctx, notice))
+        ctx.blocked('Budgie did not report a click on "%s"' % words)
 
 
 def _click_title(ctx, summary, button='left'):
@@ -2241,10 +2245,13 @@ def _action(ctx, notice, action):
                 ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                                      for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
             except RecipeFailed:
-                ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
-                if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
-                    ctx.note('it was sent to %d,%d, and Hyprland has the pointer at %s' % (*place, ctx.shell('hyprctl cursorpos')['stdout'].strip() or 'no place it tells'))
-                _frame(ctx, 'click-not-reported')
+                with beside_the_failure(ctx, 'how long the banner was there'):
+                    ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
+                with beside_the_failure(ctx, 'where the click went'):
+                    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+                        ctx.note('it was sent to %d,%d, and Hyprland has the pointer at %s' % (*place, ctx.shell('hyprctl cursorpos')['stdout'].strip() or 'no place it tells'))
+                with beside_the_failure(ctx, 'what the screen showed then'):
+                    _frame(ctx, 'click-not-reported')
                 raise
     current = next(n for n in ctx.notifications() if n.get('id') == notice['id'])
     ctx.expect(any(e.get('action') == action for e in current.get('action_events', [])),
@@ -3018,7 +3025,7 @@ def upload_complete(ctx):
         before = asked(links)
 
         def click():
-            if _cut_short(ctx) and ctx.red:     # the red run waited before this click
+            if _ten_seconds(ctx) and ctx.red:     # the red run waited before this click
                 fresh()
             clicked.append(True)
             _action(ctx, notice[0], 'default')
@@ -3284,10 +3291,12 @@ def _drawn_notice(ctx, notice, *, by_body=False):
                  timeout=ctx.profile.get('notifications', {}).get('draw_seconds', 3) + (0 if tier1 else 5))
     except RecipeFailed:
         if not tier1:       # a desktop may still show another one, or keep this one back
-            in_turn.found(ctx, not_on_the_screen=notice['summary'], sent_to_the_desktop=[
-                {key: n.get(key) for key in ('id', 'replaces_id', 'summary', 'at', 'timeout', 'closed')} for n in ctx.notifications()])
-            for after, place in places[-10:]:
-                in_turn.picture(ctx, 'top-after-%d-ms' % (after * 1000), place)
+            with beside_the_failure(ctx, 'what was sent to the desktop'):
+                in_turn.found(ctx, not_on_the_screen=notice['summary'], sent_to_the_desktop=[
+                    {key: n.get(key) for key in ('id', 'replaces_id', 'summary', 'at', 'timeout', 'closed')} for n in ctx.notifications()])
+            with beside_the_failure(ctx, 'what the top of the screen showed'):
+                for after, place in places[-10:]:
+                    in_turn.picture(ctx, 'top-after-%d-ms' % (after * 1000), place)
         raise
 
 

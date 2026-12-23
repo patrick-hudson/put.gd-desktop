@@ -21,7 +21,7 @@ from datetime import datetime
 from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import leftovers, marker
 from tools.lab.surface_driver import tray_pixels
-from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, RecipeFailed, beside_the_failure, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.critical import armed
 from tools.lab.surface_driver.fixtures.base import Scope
@@ -1487,12 +1487,11 @@ def _tray(ctx, head=0):
             yield menu
         except BaseException as error:
             if isinstance(error, RecipeFailed) and asked is not None:
-                try:
+                with beside_the_failure(ctx, 'how often the desktop asked put.gd for its menu'):
                     ctx.note('since the right-click on the icon the desktop asked put.gd %s times for its menu' % ((_menu_asked(ctx) or 0) - asked))
-                except (DriverFailed, RecipeFailed, RecipeBlocked) as unanswered:
-                    ctx.note('how often the desktop asked put.gd for its menu is not known: %s' % unanswered)
-            for _ in range(2):   # an open menu would cover the icon for the next recipe
-                ctx.target.key(['esc'])
+            with beside_the_failure(ctx, 'whether the menu closed'):
+                for _ in range(2):   # an open menu would cover the icon for the next recipe
+                    ctx.target.key(['esc'])
             raise
 
 

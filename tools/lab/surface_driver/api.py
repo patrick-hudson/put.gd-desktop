@@ -35,6 +35,7 @@ changes for that; never run unreviewed recipe code against a live destination.
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional
@@ -74,6 +75,16 @@ class GuestUnreachable(RecipeBlocked):
     Whatever the step would have cleaned lives inside the guest, and retiring the guest resolves it.
     Cleanup records these separately from refusals the guest itself answered.
     """
+
+
+@contextlib.contextmanager
+def beside_the_failure(ctx, what):
+    """Asks WHAT else would explain a failure that is raised right after this. put.gd or the whole guest may be gone by then: what can't be
+    asked any more is noted, and never takes the place of the failure."""
+    try:
+        yield
+    except Exception as error:
+        ctx.note('%s is not known: %s' % (what, error))
 
 
 @dataclass(frozen=True)

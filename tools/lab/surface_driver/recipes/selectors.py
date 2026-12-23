@@ -22,7 +22,7 @@ from pathlib import PurePosixPath
 from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import leftovers, marker, seen
 from tools.lab.surface_driver import api
-from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, RecipeFailed, beside_the_failure
 from tools.lab.surface_driver.critical import critical, entry
 from tools.lab.surface_driver.fixtures import consent
 from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
@@ -169,11 +169,13 @@ def _focus_selector(ctx, role):
     except DriverFailed as error:
         if 'put.gd selector request changed' in str(error):
             # The selector had been there a moment before (Ubuntu, #3390), and nothing kept said what became of its capture.
-            ctx.frame('selector-refused')
-            newest = max(ctx.call('operation.recent')['operations'], key=lambda o: o.get('created', ''), default=None)
-            if newest:
-                now = ctx.call('operation.inspect', {'id': newest['id']})
-                ctx.note('the newest capture by then: ' + json.dumps({key: now.get(key) for key in ('action', 'created', 'state', 'error')}, sort_keys=True))
+            with beside_the_failure(ctx, 'what the screen showed then'):
+                ctx.frame('selector-refused')
+            with beside_the_failure(ctx, 'what became of the newest capture'):
+                newest = max(ctx.call('operation.recent')['operations'], key=lambda o: o.get('created', ''), default=None)
+                if newest:
+                    now = ctx.call('operation.inspect', {'id': newest['id']})
+                    ctx.note('the newest capture by then: ' + json.dumps({key: now.get(key) for key in ('action', 'created', 'state', 'error')}, sort_keys=True))
         raise
 
 

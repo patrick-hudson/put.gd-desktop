@@ -485,6 +485,13 @@ class GnomesBannerThatNeverComes(unittest.TestCase):
             with self.assertRaises(RecipeFailed):
                 tray._drawn_notice(ctx, {'summary': 'Album link copied', 'body': 'Album uploaded.'})
         self.assertEqual(kept, [(['top', 'after'], (640, 160), colour) for colour in ((128, 128, 128), (0, 0, 0), (255, 0, 0))])
+        # The guest is gone: the failure stays the banner's.
+        colours.append('grey')
+        notes, ctx.notifications = [], Mock(side_effect=RecipeBlocked('no answer'))
+        ctx.note = notes.append
+        with patch.object(tray.in_turn, 'picture'), self.assertRaisesRegex(RecipeFailed, 'drawn shell popup'):
+            tray._drawn_notice(ctx, {'summary': 'Album link copied', 'body': 'Album uploaded.'})
+        self.assertEqual(notes, ['what was sent to the desktop is not known: no answer'])
 
 
 class APointerHidesTheIcon(unittest.TestCase):
@@ -573,7 +580,7 @@ class ThePictureOfAWindow(unittest.TestCase):
         for server, right in (('quickshell', True), ('mako', True), ('gnome-shell', False)):
             seen = [screen]
             ctx = SimpleNamespace(geometry=lambda role: {'x': 0, 'y': 0, 'width': 400, 'height': 300}, expect=expect, note=lambda words: None,
-                                  profile={'notification_server': server}, clear_screen=lambda: seen.append(window))
+                                  profile={'notification_server': server}, _try_clear_screen=lambda: seen.append(window))
             with patch.object(tray.seen, 'screen', lambda ctx: seen[-1]), patch.object(tray.in_turn, 'picture'), patch.object(tray.time, 'sleep'):
                 if right:
                     tray._shows_window(ctx, window, 'window')
@@ -750,10 +757,17 @@ class AClickOnABanner(unittest.TestCase):
         ctx = SimpleNamespace(profile={'notification_server': 'quickshell', 'compositor': {'kind': 'hyprctl'}}, recipe=SimpleNamespace(name='tray.show_in_folder'),
                               notification_action=refuses, note=notes.append, wait=wait, notifications=lambda: [notice], frame=notes.append,
                               shell=lambda command: {'stdout': '960, 540\n'} if command == 'hyprctl cursorpos' else self.fail(command))
-        with patch.object(tray, '_click_title', return_value=(1725, 126)), patch.object(tray, '_pointer_away'), \
-                self.assertRaisesRegex(RecipeFailed, 'the desktop reports the click'):
-            tray._action(ctx, notice, 'save-diagnostics')
+        def click():
+            with patch.object(tray, '_click_title', return_value=(1725, 126)), patch.object(tray, '_pointer_away'), \
+                    self.assertRaisesRegex(RecipeFailed, 'the desktop reports the click'):
+                tray._action(ctx, notice, 'save-diagnostics')
+        click()
         self.assertEqual(notes[-2:], ['it was sent to 1725,126, and Hyprland has the pointer at 960, 540', 'click-not-reported'])
+        # The guest is gone: that hides the failure no more.
+        ctx.shell = ctx.frame = Mock(side_effect=RecipeBlocked('no answer'))
+        with patch.object(tray, '_how_long', side_effect=RecipeBlocked('no answer')):
+            click()
+        self.assertEqual(notes[-3:], [what + ' is not known: no answer' for what in ('how long the banner was there', 'where the click went', 'what the screen showed then')])
 
     def test_the_words_are_looked_for_where_the_desktop_puts_its_banners(self):
         # Omarchy's and NixOS's compositors say as little of a banner's place as Budgie's, and were taken for it (2026-12-23).
@@ -1166,6 +1180,17 @@ class TheSelectorIsRead(unittest.TestCase):
             if noted:
                 self.assertIn({'id': 'new'}, ctx.call.call_args.args)
                 self.assertIn('"state": "cancelled"', ctx.note.call_args.args[0])
+
+    def test_a_putgd_that_does_not_answer_any_more_does_not_take_the_place_of_the_failure(self):
+        gone = "input target 'region' is obscured by 'put.gd selector request changed or its actor is covered: it is gone'"
+        for kind in RecipeBlocked, DriverFailed, OSError:
+            ctx = Mock()
+            ctx.focus.side_effect = DriverFailed(gone)
+            ctx.call.side_effect = ctx.frame.side_effect = kind('put.gd does not answer')
+            with self.assertRaisesRegex(DriverFailed, 'obscured'):
+                selectors._focus_selector(ctx, 'region')
+            self.assertEqual([c.args[0] for c in ctx.note.call_args_list],
+                             ['what the screen showed then is not known: put.gd does not answer', 'what became of the newest capture is not known: put.gd does not answer'])
 
     def test_the_hint_is_read_in_grey_where_colour_says_nothing(self):
         """Omarchy, on a page of plain magenta (#3440)."""

@@ -140,10 +140,10 @@ class TheRightPicture(unittest.TestCase):
     def test_put_gds_banner_is_closed_where_it_reaches_the_picture(self):
         whole = self.whole_screen
         for server, closed in (('mako', 1), ('quickshell', 1), ('budgie-daemon', 1), ('plasmashell', 0)):
-            ctx = SimpleNamespace(profile={'notification_server': server}, fixture=lambda name: SimpleNamespace(command=lambda what: None), clear_screen=Mock())
+            ctx = SimpleNamespace(profile={'notification_server': server}, fixture=lambda name: SimpleNamespace(command=lambda what: None), _try_clear_screen=Mock())
             with self.subTest(server=server), patch.object(shell_menus.seen, 'screen', lambda ctx: 'the screen'):
                 self.assertEqual(whole(ctx), 'the screen')
-                self.assertEqual(ctx.clear_screen.call_count, closed)
+                self.assertEqual(ctx._try_clear_screen.call_count, closed)
 
     def test_the_same_area_as_it_is_now(self):
         shell_menus.repeat_last_region(Desktop(self.out, red=False))

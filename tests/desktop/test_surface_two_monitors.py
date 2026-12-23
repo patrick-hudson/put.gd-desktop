@@ -397,7 +397,7 @@ class ThePanelMakesRoom(unittest.TestCase):
 
 class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
     """Debian, 2026-12-23: a pointer that came from monitor 2 never reached the icon, and no menu opened, eight times of eight."""
-    def open(self, asked, head=0):
+    def open(self, asked, head=0, lost=None):
         did, notes, row = [], [], {'icon_pixmaps': [{'sha256': 'a'}], 'tooltip': {'title': 'put.gd'}}
         answers = iter(asked)
 
@@ -408,7 +408,7 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
             return answer
         ctx = SimpleNamespace(
             tray=lambda pixels: [row], wait=lambda look, words, timeout: look(), note=notes.append,
-            target=SimpleNamespace(capture_image=lambda head: did.append('look') or SimpleNamespace(size=(1280, 800)), key=lambda codes: did.append(codes[0])),
+            target=SimpleNamespace(capture_image=lambda head: did.append('look') or SimpleNamespace(size=(1280, 800)), key=mock.Mock(side_effect=lost or (lambda codes: did.append(codes[0])))),
             call=lambda method: {'diagnostics': {'trayMenu': {'shows': shows(), 'opened': 0}}},
             click_drawn=lambda x, y, head, drawn, button: did.append((x, y, head, button, drawn(None))))
         with mock.patch.multiple(monitors.tray, _profile=lambda ctx: {'pixels': {'edge': 'bottom'}}, _published_glyphs=lambda ctx: ([], {}),
@@ -469,6 +469,8 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
         did, notes = self.open([3, RecipeBlocked('put.gd does not answer')])
         self.assertEqual(did[-3:], ['esc', 'esc', 'failed'])
         self.assertEqual(notes, ['how often the desktop asked put.gd for its menu is not known: put.gd does not answer'])
+        did, notes = self.open([3, 3], lost=RecipeBlocked('the guest does not answer'))
+        self.assertEqual((did[-1], notes[-1]), ('failed', 'whether the menu closed is not known: the guest does not answer'))
 
     def test_the_window_s_menu_on_monitor_2_too(self):
         """Debian, 2026-12-23: the right-click landed 199 px left of Capture region, in the title bar, and opened Minimize, Maximize, Close."""
