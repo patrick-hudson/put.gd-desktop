@@ -15,7 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.fixtures import desktop, hotkeys, tray
 from tools.lab.surface_driver.probe import matches
 from tools.lab.surface_driver.recipes import settings
@@ -80,12 +80,14 @@ class Desktop:
     latest = None
 
     def __init__(self, channel, saved='@as []'):
-        Desktop.latest, self.late, self.in_front = self, 0, True
+        Desktop.latest, self.late, self.checking, self.in_front = self, 0, 0, True
         self.channel, self.owner, self.asked, self.ran, self.finalizers = channel, None, '', [], []
         self.settings, self.entry, self.refused = saved, {}, False
-        self.ctx = SimpleNamespace(profile={'tray': {'shortcut_channel': channel}, 'guest': True, 'session': 'wayland'}, placement='guest',
-                                   fixture=self.fixture, shell=self.shell, call=lambda name: self.status(), wait=self.wait,
-                                   blocked=self.stop, expect=self.assert_, focus=self.focus)
+        self.ctx = SimpleNamespace(profile={'tray': {'shortcut_channel': channel}, 'guest': True, 'session': 'wayland', 'compositor': {}}, placement='guest',
+                                   fixture=self.fixture, shell=self.shell, call=self.call, wait=self.wait,
+                                   blocked=self.stop, expect=self.assert_, focus=self.focus,
+                                   geometry=lambda window: {'window_id': 7}, windows=lambda: [{'window_id': 7, 'states': {'active': self.in_front}}],
+                                   _probe=lambda name, query: {'windows': [{'id': 7, 'focus': self.in_front}, {'id': 8, 'focus': not self.in_front}]})
         self.scope = SimpleNamespace(ctx=self.ctx, patch=self.patch, defer=lambda label, function, **more: self.finalizers.append(function))
 
     def assert_(self, right, words):
@@ -108,10 +110,18 @@ class Desktop:
             self.late -= 1
             if not self.late:
                 self.owner = None
+        if self.checking:
+            self.checking -= 1
+            if not self.checking:
+                self.check_again()
 
     def focus(self, window):
+        """As the driver does it: this may bring the window to the front, and then put.gd checks by itself, on a slow desktop for some time."""
         if not self.in_front:
-            raise DriverFailed(window + ' is obscured')
+            self.in_front, self.checking = True, 3
+
+    def call(self, name, params=None):
+        return {'status': {'checking': bool(self.checking)}} if name == 'ui.hotkeys' else self.status()
 
     def fixture(self, name):
         return desktop.binding(self.scope) if name == 'settings-binding-conflict' else None
@@ -246,12 +256,25 @@ class AnotherProgram(unittest.TestCase):
                 with self.assertRaises(RecipeFailed):
                     self.checked(Desktop(channel), lambda *a: None)
 
-    def test_no_click_when_settings_has_lost_the_focus(self):
-        seen, clicked = Desktop('kglobalaccel'), []
-        seen.in_front = False
-        with self.assertRaises(DriverFailed):
-            self.checked(seen, lambda *a: clicked.append(a) or seen.check_again())
-        self.assertEqual(clicked, [])
+    def test_a_window_that_comes_to_the_front_is_never_the_click(self):
+        for channel in CHANNELS:
+            for button in ('works', 'dead'):
+                with self.subTest(channel, button=button):
+                    seen, clicked = Desktop(channel), []
+                    seen.in_front = False
+                    with self.assertRaisesRegex(RecipeBlocked, 'before anyone can click'):
+                        self.checked(seen, lambda *a: clicked.append(a) or button == 'works' and seen.check_again())
+                    self.assertEqual((clicked, seen.owner), ([], 'put.gd'))
+
+    def test_no_click_when_another_window_has_the_focus(self):
+        for session in ('wayland', 'x11'):
+            with self.subTest(session):
+                seen, clicked = Desktop('kglobalaccel'), []
+                seen.ctx.profile['session'] = session
+                seen.in_front, seen.ctx.focus = False, lambda window: None      # it comes after focus()
+                with self.assertRaisesRegex(RecipeBlocked, 'another window has the focus'):
+                    self.checked(seen, lambda *a: clicked.append(a))
+                self.assertEqual(clicked, [])
 
     def test_a_key_that_this_check_cannot_free_stops_it(self):
         seen = Desktop('labwc-bridge')

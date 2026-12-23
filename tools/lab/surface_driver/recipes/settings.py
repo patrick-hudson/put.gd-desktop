@@ -1004,6 +1004,15 @@ def capture_help(ctx):
         exercise_disclosure(ctx, name, 1)
 
 
+def _in_front(ctx):
+    """Whether the desktop has Settings as its active window. This only looks; ctx.focus() and a click may bring it to the front."""
+    own = ctx.geometry('settings')['window_id']
+    if ctx.profile.get('session') == 'x11':
+        return any(w['window_id'] == own and w['states'].get('active') for w in ctx.windows())
+    windows = ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
+    return any(w['id'] == own and w.get('focus') for w in windows)
+
+
 @recipe('shortcuts-page.refresh', timeout=240, red=in_turn.red)
 @in_turn.check
 def shortcut_refresh(ctx):
@@ -1020,11 +1029,20 @@ def shortcut_refresh(ctx):
              'external contender prevents native region binding')
     fixture.release()
     shows = 'the desktop gives put.gd the hotkey'
+    # put.gd also checks by itself when its window comes to the front, and focus() or a click may do that. So that comes first, and
+    # what it finds has to show before the click: a dead button would pass otherwise.
+    ctx.focus('settings')
     time.sleep(3)
+    ctx.wait(lambda: not (call(ctx, 'ui.hotkeys', {'action': 'inspect'})['status'] or {}).get('checking'),
+             'put.gd has ended a check of its own', timeout=30)
     if works():
         ctx.blocked('put.gd has its hotkey back before anyone can click Check again')
-    # put.gd also checks again when its window comes to the front, so a click that does that would hide a dead button.
-    ctx.focus('settings')
+
+    def click():
+        # Not seen: a window that takes the focus after this look, while the button is found and scrolled to.
+        if not _in_front(ctx):
+            ctx.blocked('another window has the focus, and a click that brings Settings back would make put.gd check by itself')
+        live_click(ctx, 'refreshShortcutSupport')
 
     def checked():
         try:
@@ -1033,7 +1051,7 @@ def shortcut_refresh(ctx):
             status = fixture.observe()
             in_turn.found(ctx, the_desktop_has_hotkeys_for_putgd=status.get('available'), the_region_hotkey_works=status.get('bindings', {}).get('region', {}).get('bound'))
     # Red: put.gd finds out before anyone clicks Check again, or the click does nothing.
-    in_turn.act(ctx, lambda: live_click(ctx, 'refreshShortcutSupport'), checked, shows=shows)
+    in_turn.act(ctx, click, checked, shows=shows)
     ctx.expect(get(ctx)['document']['actions'] == before, 'refresh preserves configured shortcuts')
     frame(ctx, 'shortcuts-refreshed', 2)
     in_turn.end(ctx)
