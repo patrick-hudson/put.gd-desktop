@@ -1568,8 +1568,12 @@ it against the page." and, when there is no other warning and notifications are 
 `mismatched` note, because screens in the wrong order fail that comparison too, and it is added to the
 `foundAgain` note, which asks only for missing sections.
 
-The warning doesn't come for every reversed capture, and it can come for a right one: on a table that
-repeats every 400 rows, a far step that only one heading proves is called unsure as well.
+The warning doesn't come for every reversed capture, and it can come for a right one. That happens where
+the page repeats at about half a screen or more and moves by more than half a screen at once: on
+made-up pages that repeat every 640 rows of an 800-row screen, 32 of 75 right steps are called unsure;
+at 400 rows it is 3 of 59, and at 200 and 300 rows none. When the image gave the place, its agreeing
+cells are counted on every row, but those of the last screen's steps on every second one, which makes
+the warning rarer there.
 
 ## Known limits
 
