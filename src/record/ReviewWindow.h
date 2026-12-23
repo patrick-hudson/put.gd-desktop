@@ -396,6 +396,10 @@ private:
     void refreshBanners();
     void refreshFold();
     void placeOverlayInset();
+    int toolsHeight() const;
+    // Too low for the picture's 180 px, a message and the whole timeline.
+    bool smallWindow() const;
+    int footerRoom_ = 0;  // the footer's height when the window is not small
     int minTimelineHeight() const;
     int maxTimelineHeight() const;
     void setTimelineHeight(int px);
@@ -611,6 +615,7 @@ private:
     QGridLayout* footerGrid_ = nullptr;
     QStackedWidget* inspectorStack_ = nullptr;
     QWidget* exportBar_ = nullptr;
+    QWidget* messageRow_ = nullptr;
     QLabel* exportLabel_ = nullptr;
     QProgressBar* exportProgress_ = nullptr;
     QPushButton* exportCancelBtn_ = nullptr;
@@ -629,8 +634,7 @@ private:
     QLabel *notice_ = nullptr, *time_ = nullptr, *clipTime_ = nullptr, *silent_ = nullptr, *draftState_ = nullptr;
     QWidget* noticeBand_ = nullptr;
     QWidget* viewerToolBand_ = nullptr;
-    bool toolBannersInViewer_ = false;
-    void dockToolBanners(bool toViewer);
+    void dockToolBanners(QWidget* destParent);
     ViewerBanner *placeBanner_ = nullptr, *blurBanner_ = nullptr, *frameError_ = nullptr, *toolNote_ = nullptr;
     QWidget* toolMessages_ = nullptr;
     QList<StatusEntry> shownStatus_;

@@ -130,6 +130,7 @@ public:
     QRect overviewRect() const;  // the overview track; empty at Fit
     // Dynamic vertical height & N-lane cover track (#2538).
     int defaultHeight() const;
+    int smallestHeight() const;  // the ruler, a low filmstrip and one lane, on a small window (#3336)
     int laneHeight() const;
     int heightForLanes(int lanes) const;
     void setTimelineHeight(int px);
@@ -272,6 +273,9 @@ private:
     bool laneVisible(int lane) const;
     void ensureLaneVisible(int lane);
     int lanesHeight() const;
+    // What the height leaves for the filmstrip and the covers track.
+    struct Bands { int strip = 0, lanesTop = 0, lanes = 0; bool isShort = false; };
+    Bands bands() const;
     QRect footerRect() const;
     QRect laneScrollTrackRect() const;
     QRect laneScrollThumbRect() const;
