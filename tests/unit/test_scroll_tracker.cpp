@@ -7026,17 +7026,20 @@ void testLostWheelSteps() {
     });
     check("nor are two on the way", way.top && ended(way) && way.whole);
   }
-  const Outcome three = run("to the top, three lost in a row", [&](Page& p, SessionOptions& opts) {
-    toTop(p, opts);
-    p.page = makePage(320, 7000);
-    p.from = p.to = 6000;
-    p.rail = 0;
-    p.readAfter = [](int step) { return step == 1 || (step >= 3 && step <= 6) ? -1 : 0; };
-  });
-  check("nor are three in a row, once one was lost", three.top && ended(three) && three.whole);
+  // The first lost step is a plain one, or the larger one that follows a step that moved the page.
+  for (int first : {1, 2}) {
+    const Outcome three = run("to the top, three lost in a row", [&](Page& p, SessionOptions& opts) {
+      toTop(p, opts);
+      p.page = makePage(320, 7000);
+      p.from = p.to = 6000;
+      p.rail = 0;
+      p.readAfter = [first](int step) { return step == first || (step >= first + 2 && step <= first + 5) ? -1 : 0; };
+    });
+    check("nor are three in a row, once one was lost", three.top && ended(three) && three.whole);
+  }
   // What lights up under the pointer goes out only when it has left. That is no movement.
   for (int from : {0, 600}) {
-    const Outcome lit = run("to the top, lights up", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = from; p.glows = true; p.here = false; });
+    const Outcome lit = run("to the top, lights up", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = from; p.glows = true; p.here = false; opts.toTopRestlessMs = 2500; });
     check("a part that lights up is no movement on the way", lit.top && ended(lit) && lit.whole);
     check("and holds up nothing", lit.ups <= (from ? 7 : 6) && lit.topMs <= 5500);
   }
@@ -7055,7 +7058,7 @@ void testLostWheelSteps() {
       };
     });
     check("a step seen only in a frame left out counts on the way", blind.top && ended(blind) && blind.whole);
-    check("in as many steps", blind.ups <= 16);
+    check("in as many steps", blind.ups == 8);
   }
   const Outcome atTop = run("at its top already", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = 0; });
   check("a page at its top takes no longer", atTop.top && atTop.ups == 5 && atTop.topMs <= 4100 && ended(atTop) && atTop.whole);

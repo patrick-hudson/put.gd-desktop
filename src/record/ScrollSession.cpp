@@ -1492,12 +1492,12 @@ void ScrollSession::toTopTick() {
         // The picture is as it was: rows that lit up and went out among others
         // like them only looked scrolled.
         toTopMoved_ = toTopMovedBefore_;
+        stillSince_ = true;
         if (toTopNotchesNow_ > opts_.toTopNotches) {
             // A larger step that moved nothing proves nothing: the plain step decides.
             toTopNotchesNow_ = opts_.toTopNotches;
             return;
         }
-        stillSince_ = true;
         if (++toTopStill_ < (toTopLostStep_ ? 4 : 2)) { nextStepAt_ = now + 400; return; }
         // Twice still where no step of the way has moved the page: the wheel
         // may be over a part that takes no wheel, which says nothing of the
@@ -1536,7 +1536,11 @@ void ScrollSession::toTopTick() {
     if (toTopChanged_) {
         const bool rested = gone && now - toTopChangedAt_ >= opts_.settleMs;
         if (!rested && now - toTopSent_ < opts_.stepTimeoutMs) return;
-        if (!toTopMaskScrolled_ && differingRows(digest_, checkDigest_, &toTopAnim_) <= samePictureRows) { still(); return; }
+        if (!toTopMaskScrolled_ && differingRows(digest_, checkDigest_, &toTopAnim_) <= samePictureRows) {
+            if (rested) toTopRested_ = now;
+            still();
+            return;
+        }
         // If the step timed out without settling and no bands settled to new
         // static content (and frames do not look like vertical scrolling), stop
         // injecting wheel steps and observe during a known-stationary zero-input
@@ -1560,7 +1564,7 @@ void ScrollSession::toTopTick() {
         }
         // It moved: bigger steps while it keeps moving. After a still step
         // at this wheel point that one was lost, and two prove no top any more.
-        if (toTopStill_ > 0 && stillSince_) toTopLostStep_ = true;
+        if (std::exchange(stillSince_, false)) toTopLostStep_ = true;
         if (toTopFirstAt_ >= 0) stats_.maxResponseMs = std::max(stats_.maxResponseMs, int(toTopFirstAt_ - toTopSent_));
         toTopSent_ = -1;
         toTopStill_ = 0;
