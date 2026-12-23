@@ -7,7 +7,6 @@
 #include <QJsonDocument>
 #include "fixtures/Waits.h"
 #include <QCryptographicHash>
-#include <QElapsedTimer>
 #include <QPainter>
 #include <QRegularExpression>
 #include <QJsonObject>
@@ -49,6 +48,12 @@ QString base64Of(const char* seed,int length) {
 }
 quickRedact::Sources account(const QString& login,const QString& realName) {quickRedact::Sources s;s.login=login;s.realName=realName;return s;}
 quickRedact::Sources terms(const QStringList& list) {quickRedact::Sources s;s.terms=list;return s;}
+// The thread's CPU time for one run: unlike the clock on the wall, it leaves out the wait for a busy machine (#2112, #3244).
+double cpuMs(const std::function<void()>& run) {
+ timespec from{},to{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&from);
+ run();
+ clock_gettime(CLOCK_THREAD_CPUTIME_ID,&to);return double(to.tv_sec-from.tv_sec)*1e3+double(to.tv_nsec-from.tv_nsec)/1e6;
+}
 quickRedact::Sources patterns(const QStringList& list) {quickRedact::Sources s;s.patterns=list;return s;}
 }
 Q_DECLARE_METATYPE(putgd::editor::quickRedact::Sources)
@@ -1516,7 +1521,7 @@ private slots:
    QCOMPARE(found(split,all),QStringList{});}
   // A long numeric row stays fast (Sol on #1957: the card retry once grew with the cube of its length).
   {QList<QPair<QString,int>> zeros;for(int i=0;i<2048;++i)zeros.append({QStringLiteral("0000"),8});
-   QElapsedTimer timer;timer.start();found(row(zeros),QStringList{"card","phone","ip"});QVERIFY2(timer.elapsed()<2000,qPrintable(QString::number(timer.elapsed())));}
+   const auto ms=cpuMs([&]{found(row(zeros),QStringList{"card","phone","ip"});});QVERIFY2(ms<2000,qPrintable(QString::number(ms)));}
   // A clipped cell's box overlapping the card, or touching it, is another field.
   QCOMPARE(found(row({{"6677",8},{"7068",-20},{"5193",8},{"8349",8},{"3122",8},{"9635",8}}),QStringList{"card"}),QStringList{"card: 5193 8349 3122 9635"});
   QCOMPARE(found(row({{"6011",8},{"0293",8},{"7603",8},{"0105",1},{"23",8}}),QStringList{"card"}),QStringList{"card: 6011 0293 7603 0105"});
@@ -1756,11 +1761,21 @@ private slots:
   const auto result=quickRedact::find(candidates,{"list"},patterns({R"(\w+)"}),2000,{},nullptr,matcher);
   // Every word as shown (three of them in the split name), and at most the one that starts right after the gap.
   QCOMPARE(result.matches.size(),52);QVERIFY2(hits<=54,qPrintable(QString::number(hits)));
-  candidates.clear();left=0;put(QString(40000,'a')+'.',2);put("x",8);put(QString(20000,'a')+"!b.",2);put("x",8);
-  for(int i=0;i<20000;++i){put("a.",2);put("b",8);}
-  QElapsedTimer clock;clock.start();
-  const auto many=quickRedact::find(candidates,{"list"},patterns({R"(\bb\b)"}),60000);
-  QCOMPARE(many.matches.size(),20001);QVERIFY2(clock.elapsed()<5000,qPrintable(QString::number(clock.elapsed())));
+  // #3244: judged as in pathologicalLinesStayFast, each kind of page apart, by the quicker of two runs. Today's matching
+  // takes about 8 times as long on 8 times the page; the one before #2961 took about 60 (words) and 30 (gaps).
+  const auto stays=[&](const char* kind,int size,int matches,const std::function<void(int)>& page){
+   double whole=1e9,eighth=1e9;
+   for(int run=0;run<2;++run)for(const int part:{8,1}){
+    candidates.clear();left=0;page(size/part);
+    qsizetype found=0;auto& least=part==1?whole:eighth;
+    least=qMin(least,cpuMs([&]{found=quickRedact::find(candidates,{"list"},patterns({R"(\bb\b)"}),60000).matches.size();}));
+    if(part==1)QCOMPARE(found,matches);
+   }
+   const auto report=QString("%1: %2 ms, an eighth of it: %3 ms").arg(kind).arg(whole,0,'f',1).arg(eighth,0,'f',1);
+   qInfo("%s",qPrintable(report));QVERIFY2(whole<16*eighth,qPrintable(report));
+  };
+  stays("long words",80000,1,[&](int n){put(QString(n,'a')+'.',2);put("x",8);put(QString(n/2,'a')+"!b.",2);put("x",8);});
+  stays("many gaps",20000,20000,[&](int n){for(int i=0;i<n;++i){put("a.",2);put("b",8);}});
  }
  // #2957: small type can read a letter of a secret's name as a capital.
  void aStrayCapitalInASecretsName_data() {
@@ -1971,9 +1986,9 @@ private slots:
  void runawayPatternIsSkipped() {
   const auto page="JIRA-7 "+QString(5000,'a')+"b TICKET9 | "+QString(40,'a')+"b";
   const auto candidates=words(page);
-  QElapsedTimer clock;clock.start();
-  const auto result=quickRedact::find(candidates,{"list"},patterns({R"(\bJIRA-\d+\b)","(a+)+$",R"(\bTICKET\d+\b)"}),2000);
-  QVERIFY2(clock.elapsed()<2000,qPrintable(QString::number(clock.elapsed())));
+  quickRedact::Result result;
+  const auto ms=cpuMs([&]{result=quickRedact::find(candidates,{"list"},patterns({R"(\bJIRA-\d+\b)","(a+)+$",R"(\bTICKET\d+\b)"}),2000);});
+  QVERIFY2(ms<2000,qPrintable(QString::number(ms)));
   QCOMPARE(found(candidates,result),(QStringList{"list: JIRA-7","list: TICKET9"}));
   QCOMPARE(result.skippedPatterns,QList<int>{1});
  }
@@ -2414,9 +2429,9 @@ private slots:
   QStringList near=parts.mid(0,19);near.append("x");
   QStringList page;for(int i=0;i<50;++i)page.append(near.join(' '));
   const auto candidates=words(page.join(' '));
-  QElapsedTimer clock;clock.start();
-  const auto result=quickRedact::find(candidates,{"list"},terms({entry}));
-  QVERIFY2(clock.elapsed()<putgd::test::scaled(200),qPrintable(QString::number(clock.elapsed())));
+  quickRedact::Result result;
+  const auto ms=cpuMs([&]{result=quickRedact::find(candidates,{"list"},terms({entry}));});
+  QVERIFY2(ms<putgd::test::scaled(200),qPrintable(QString::number(ms)));
   QVERIFY(result.matches.isEmpty());
  }
  // #1897: lines built to make the key rules work hard stay fast with every kind asked for: long runs of
@@ -2457,13 +2472,9 @@ private slots:
  void pathologicalLinesStayFast() {
   QFETCH(QString,lead);QFETCH(QStringList,units);QFETCH(int,count);
   const auto page=[&](int repeats){QString out=lead;for(const auto& unit:units)for(int i=0;i<repeats;++i)out+=unit;return words(out);};
-  const auto cpuMs=[](const QList<RecognizedWord>& candidates){
-   timespec from{},to{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&from);
-   quickRedact::find(candidates,{"email","phone","ip","card","key"});
-   clock_gettime(CLOCK_THREAD_CPUTIME_ID,&to);return double(to.tv_sec-from.tv_sec)*1e3+double(to.tv_nsec-from.tv_nsec)/1e6;
-  };
+  const auto time=[](const QList<RecognizedWord>& candidates){return cpuMs([&]{quickRedact::find(candidates,{"email","phone","ip","card","key"});});};
   const auto whole=page(count),eighth=page(count/8);
-  const double wholeMs=cpuMs(whole),eighthMs=cpuMs(eighth);
+  const double wholeMs=time(whole),eighthMs=time(eighth);
   const auto report=QString("%1 words: %2 ms, %3 words: %4 ms").arg(whole.size()).arg(wholeMs,0,'f',1).arg(eighth.size()).arg(eighthMs,0,'f',1);
   qInfo("%s: %s",QTest::currentDataTag(),qPrintable(report));
   QVERIFY2(wholeMs<24*eighthMs,qPrintable(report));
