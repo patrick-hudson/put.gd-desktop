@@ -347,32 +347,41 @@ bool SetupService::entryUsedElsewhere(const QString& profileId,const QString& na
   if(it.key()!=profileId&&names((*it)["credentials"]))return true;     // a passphrase never shares an entry with a login
  return false;
 }
-QStringList SetupService::unlockSavedCredentials() {
- QStringList started;
- if(std::exchange(startupUnlockDone_,true))return started;
+void SetupService::unlockSavedCredentials() {
+ if(std::exchange(startupUnlockDone_,true))return;
  const auto snapshot=settings_.snapshot();
- if(!snapshot.unlockCredentialsAtStartup||!settings_.metadata()["validation"].toObject()["ok"].toBool())return started;
- startupUnlocking_=true;
+ if(!snapshot.unlockCredentialsAtStartup||!settings_.metadata()["validation"].toObject()["ok"].toBool())return;
  for(const auto& value:snapshot.document["shorteners"].toArray()){
   const auto def=value.toObject();
   if(shorteners::service(def["service"].toString())->auth!=shorteners::Auth::None&&shorteners::key(def,credentials_).isEmpty())
-   start("unlockShortener",def["id"].toString(),settings_.revision(),{},[&](Error error,QJsonObject result){if(!error)started.append(result["setupId"].toString());});
+   startupReads_.append({"unlockShortener",def["id"].toString()});
  }
  for(auto it=snapshot.profiles.cbegin();it!=snapshot.profiles.cend();++it){
   // #2079: a Encrypted links passphrase saved to the keychain is read once at startup too.
   const auto encrypt=it.value()["encrypt"].toObject();const auto encryptReference=encrypt["passphraseCredentials"].toObject();
   if(encrypt["mode"]=="passphrase"&&encryptReference["mode"]=="keychain"&&!credentials_.cached(encryptPassphraseId(it.key()),encryptReference))
-   start("unlockEncryptPassphrase",it.key(),settings_.revision(),{},[&](Error error,QJsonObject result){if(!error)started.append(result["setupId"].toString());});
+   startupReads_.append({"unlockEncryptPassphrase",it.key()});
   const auto reference=it.value()["credentials"].toObject();
   if(!usesCredentialStore(it.value())||reference["mode"]!="keychain"||credentials_.cached(it.key(),reference))continue;
-  start("unlockCredentials",it.key(),settings_.revision(),{},[&](Error error,QJsonObject result){if(!error)started.append(result["setupId"].toString());});
+  startupReads_.append({"unlockCredentials",it.key()});
  }
- startupUnlocking_=false;
- for(const auto& id:std::as_const(started))if(jobs_.value(id)["state"]=="running")startupUnlocks_.insert(id);
+ // GNOME asks for a locked keychain's password once for each read, also after Cancel (#3136).
+ startStartupReads(true);
  // An unlock someone already started for a profile holds the gate as well.
  for(auto job=jobs_.cbegin();job!=jobs_.cend();++job)
   if((*job)["kind"]=="unlockCredentials"&&(*job)["state"]=="running"&&snapshot.profiles.contains((*job)["profileId"].toString()))startupUnlocks_.insert(job.key());
- return started;
+}
+void SetupService::startStartupReads(bool onlyFirst) {
+ startupUnlocking_=true;
+ while(!startupReads_.isEmpty()&&!(onlyFirst&&!firstStartupUnlock_.isEmpty())){
+  const auto [kind,profileId]=startupReads_.takeFirst();
+  start(kind,profileId,settings_.revision(),{},[&](Error error,QJsonObject result){
+   if(error)return;
+   const auto id=result["setupId"].toString();startupUnlocks_.insert(id);
+   if(onlyFirst)firstStartupUnlock_=id;
+  });
+ }
+ startupUnlocking_=false;
 }
 void SetupService::credentialHint(const QString& profileId,const QString& expectedRevision,JsonReply reply) {
  if(expectedRevision!=settings_.revision()){reply({"config_conflict",putgd::strings::resident::setup_service::settings_changed_elsewhere_reload_before(),{}},{});return;}
@@ -482,6 +491,11 @@ void SetupService::finish(const QString& id,Error error,QJsonObject result) {
   else if(!error&&(record["kind"]=="storeCredentials"||record["kind"]=="connectAccount"||record["kind"]=="signOut"))status_->credentialsChanged(profileId);
  }
  completed_.enqueue(id);while(completed_.size()>64)jobs_.remove(completed_.dequeue());
+ if(id==firstStartupUnlock_) {
+  // Still locked after its question: someone cancelled it, and put.gd asks no more by itself.
+  if(credentials_.keychainLocked())startupReads_.clear();
+  startStartupReads(false);
+ }
  emit changed(id);
 }
 }
