@@ -2,7 +2,9 @@
 import json
 import re
 import shlex
+import time
 
+from . import hotkeys
 from ..api import RecipeBlocked
 from .base import Fixture, require_owned_session
 
@@ -74,9 +76,41 @@ def input_events(scope):
                    shifted_digit=shifted_digit)
 
 
+def held_elsewhere(scope, take, give_back):
+    """Another program has the hotkey first, so the desktop itself refuses it to put.gd."""
+    ctx=scope.ctx
+    region=lambda:shortcut_status(ctx).get('bindings',{}).get('region',{})
+    ask=lambda shortcut:scope.patch({'actions':{'region':{'shortcut':shortcut}}})
+    # put.gd gets the key while nobody else has it, so what refuses it later is the other program alone.
+    ask(hotkeys.TAKEN)
+    ctx.wait(lambda:region().get('bound') is True and region().get('requested')==hotkeys.TAKEN,'put.gd has a hotkey that nobody else wants',timeout=15)
+    ask('')
+    # At first put.gd only says that it wants no hotkey. KDE and Hyprland still have it then ("pending", or `actual` names it),
+    # and a late unbind would take it from the other program.
+    def gone():
+        now=region()
+        return now.get('bound') is not True and now.get('state')!='pending' and not now.get('actual')
+    ctx.wait(gone,'put.gd gives the hotkey back',timeout=15)
+    time.sleep(1)       # on GNOME put.gd doesn't say when the desktop has done it
+    released=False
+    def release():
+        nonlocal released
+        if not released:
+            give_back();released=True
+    scope.defer('hotkey of another program',release,guest_only=True)
+    take()
+    ask(hotkeys.TAKEN)
+    ctx.wait(lambda:'shortcut_conflict' in (region().get('state'),region().get('error')),'the desktop refuses put.gd a hotkey that another program has',timeout=15)
+    return Fixture(state='conflict',shortcut=hotkeys.TAKEN,controlled=True,release=release,
+                   observe=lambda:shortcut_status(ctx))
+
+
 def binding(scope, state='conflict'):
     guest(scope)
     ctx=scope.ctx
+    another=hotkeys.another_program(ctx) if state=='conflict' else None
+    if another:
+        return held_elsewhere(scope,*another)
     if state!='conflict' or ctx.profile.get('session')!='x11':
         current=shortcut_status(ctx)
         bindings=current.get('bindings',{})
@@ -109,7 +143,7 @@ def binding(scope, state='conflict'):
             ctx.wait(lambda:shortcut_status(ctx).get('available') is False,'native shortcut helper unavailable',timeout=20)
             return Fixture(state=state,observe=lambda:shortcut_status(ctx),controlled=True,release=restore,helper_uuid=uuid)
         raise RecipeBlocked('requested native shortcut state '+state+' is absent; no production state injection or substituted desktop identity is used',issue=681)
-    shortcut='Ctrl+Shift+F12'
+    shortcut=hotkeys.TAKEN
     scope.patch({'actions':{'region':{'shortcut':shortcut}}})
     ready=scope.root+'/grab-ready'
     # Start the contender while the resident is stopped, so the server, rather

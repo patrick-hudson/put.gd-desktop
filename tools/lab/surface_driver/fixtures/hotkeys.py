@@ -1,8 +1,11 @@
-"""Which of put.gd's hotkeys the desktop itself holds for it, asked past put.gd's own status."""
+"""Which of put.gd's hotkeys the desktop itself holds for it, asked past put.gd's own status, and another program that has one first."""
 from __future__ import annotations
 
+import ast
+import functools
 import json
 import shlex
+import time
 
 from tools.lab.surface_driver.api import RecipeBlocked
 
@@ -43,20 +46,29 @@ for bind in tree.parse(os.path.join(home, 'rc.xml')).iter():
 '''
 
 
+TAKEN = 'Ctrl+Shift+F12'      # the one another program takes
+
+
+def _channel(ctx):
+    from tools.lab.surface_driver.recipes.tray import _profile
+    return _profile(ctx).get('shortcut_channel')
+
+
+def _said(ctx, script):
+    reply = ctx.shell(script)
+    if reply['returncode']:
+        raise RecipeBlocked('the desktop did not say which hotkeys it holds: ' + str(reply.get('stderr', ''))[-200:].strip(), issue=670)
+    return reply['stdout']
+
+
 def held(ctx, chords):
     """The actions of CHORDS ({action: 'Ctrl+Shift+N'}) whose key the desktop gives to put.gd now."""
-    from tools.lab.surface_driver.recipes.tray import _profile
     keys = {chord.rsplit('+', 1)[1]: action for action, chord in chords.items()}
     if any(chord != 'Ctrl+Shift+' + key or not key.isdigit() for chord, key in zip(chords.values(), keys)):
         raise ValueError('only Ctrl+Shift+digit hotkeys are asked for')
 
-    def said(script):
-        reply = ctx.shell(script)
-        if reply['returncode']:
-            raise RecipeBlocked('the desktop did not say which hotkeys it holds: ' + str(reply.get('stderr', ''))[-200:].strip(), issue=670)
-        return reply['stdout']
-
-    channel = _profile(ctx).get('shortcut_channel')
+    said = functools.partial(_said, ctx)
+    channel = _channel(ctx)
     if channel == 'hyprland-global-shortcuts':
         binds = json.loads(said('hyprctl -i 0 -j binds'))
         return {keys[b['key']] for b in binds if b['description'].startswith('put.gd: ') and b['modmask'] == 5 and b['key'] in keys}
@@ -74,3 +86,60 @@ def held(ctx, chords):
         out = said('busctl --user --json=short call org.gnome.Shell /org/putgd/LabWitness org.putgd.LabWitness Taken s ' + shlex.quote(accelerators))
         return {keys[a.rsplit('>', 1)[1]] for a in json.loads(json.loads(out)['data'][0])}
     raise RecipeBlocked('no way to ask this desktop which hotkeys it holds', issue=670)
+
+
+def another_program(ctx):
+    """(take, give_back) of TAKEN for a program that isn't put.gd, in the desktop's own hotkeys. None where nothing here knows how."""
+    return {'kglobalaccel': _plasma, 'gnome-extension': _gnome, 'hyprland-global-shortcuts': _hyprland}.get(_channel(ctx), lambda ctx: None)(ctx)
+
+
+def _plasma(ctx):
+    call = 'busctl --user call org.kde.kglobalaccel /kglobalaccel org.kde.KGlobalAccel '
+    name = " 4 putgd-lab hold 'Another program' 'Hold a hotkey' "
+    code = str(0x04000000 | 0x02000000 | 0x0100003b)    # Qt's Ctrl, Shift and F12
+
+    def keys(wanted):     # KDE answers with the keys it gave; 6 is put.gd's own flags: set it now, whatever its file says
+        return _said(ctx, call + "setShortcutKeys 'asa(ai)u'" + name + wanted + ' 6').split()
+
+    def take():
+        _said(ctx, call + 'doRegister as' + name)
+        if code not in keys('1 4 ' + code + ' 0 0 0'):
+            raise RecipeBlocked('KDE did not give ' + TAKEN + ' to another program')
+
+    def give_back():
+        if code in keys('0'):
+            raise RecipeBlocked('KDE did not take ' + TAKEN + ' back from the other program')
+        _said(ctx, call + 'unregister ss putgd-lab hold')
+    return take, give_back
+
+
+def _gnome(ctx):
+    """A shortcut of the person's own, as in GNOME's settings under Keyboard."""
+    from tools.lab.surface_driver.recipes.shell_window import NATIVE
+    schema = 'org.gnome.settings-daemon.plugins.media-keys'
+    path = '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/putgd-lab/'
+    entry = schema + '.custom-keybinding:' + path
+    before = _said(ctx, NATIVE + 'get ' + schema + ' custom-keybindings').strip()
+
+    def listed(value):
+        _said(ctx, NATIVE + 'set ' + schema + ' custom-keybindings ' + shlex.quote(value))
+        time.sleep(2)       # GNOME answers nobody when it has taken the key or let go of it
+
+    def take():
+        for key, value in (('name', 'Another program'), ('command', 'true'), ('binding', '<Control><Shift>F12')):
+            _said(ctx, NATIVE + 'set ' + entry + ' ' + key + ' ' + shlex.quote(repr(value)))
+        listed(repr([*ast.literal_eval(before.removeprefix('@as ')), path]))
+
+    def give_back():
+        listed(before)
+        _said(ctx, NATIVE + 'reset-recursively ' + entry)
+    return take, give_back
+
+
+def _hyprland(ctx):
+    def tell(lua):
+        answer = _said(ctx, 'hyprctl -i 0 eval ' + shlex.quote(lua)).strip()
+        if answer != 'ok':
+            raise RecipeBlocked('Hyprland did not take ' + lua + ': ' + answer[:80])
+    return (lambda: tell('hl.bind("CTRL + SHIFT + F12", hl.dsp.exec_cmd("true"), { description = "Another program" })'),
+            lambda: tell('hl.unbind("CTRL + SHIFT + F12")'))
