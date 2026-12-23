@@ -935,7 +935,12 @@ class DriverContext(Context):
             with input_release(self.review, label='a key chord'):
                 self.target.key(chord)
 
-    def scroll(self,x,y,clicks,head=None):
+    SEARCH_NOTCHES = 10
+
+    def scroll(self,x,y,clicks,head=None,search=False):
+        """Turn the wheel over a point. Every notch asks first whether the target is still there. SEARCH is for a way to a
+        control, where only the end of it counts: that question, which takes a second on some desktops, then comes with
+        every tenth notch, and the caller looks for its control anew afterwards."""
         head = self._input_head if head is None else head
         w,h = self._dimensions(head)
         if not 0 <= x < w or not 0 <= y < h:
@@ -947,8 +952,13 @@ class DriverContext(Context):
             self.target.scroll_vnc(x,y,clicks)
         else:
             self.target.pointer(x,y,w,h,head=head)
-            for _ in range(abs(clicks)):
-                self._guard(point=self._global_point(x,y,head))
+            for notch in range(abs(clicks)):
+                if not search:
+                    self._guard(point=self._global_point(x,y,head))
+                elif notch:
+                    time.sleep(.02)
+                    if notch % self.SEARCH_NOTCHES == 0:
+                        self._guard(point=self._global_point(x,y,head))
                 button = 'wheel-up' if clicks>0 else 'wheel-down'
                 with armed(self.review):
                     try:
@@ -957,6 +967,8 @@ class DriverContext(Context):
                             self.target.events([{'type':'btn','data':{'button':button,'down':True}}],head)
                     finally:
                         self._release_events([{'type':'btn','data':{'button':button,'down':False}}],head)
+            if search:
+                time.sleep(.2)      # the page draws its new place
 
     @entry
     def _release_events(self, events, head=None):

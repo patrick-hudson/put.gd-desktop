@@ -1036,7 +1036,8 @@ def in_the_history(ctx):
         def seen(what, wanted, missing=wrong, must_miss=False):
             """WANTED comes true. With MUST_MISS the red run has broken this, and has to notice."""
             try:
-                ctx.wait(wanted, what, timeout=5)
+                # One look can take seconds on a slow desktop, and the first can meet the page while it is still laid out.
+                ctx.wait(wanted, what, timeout=20)
             except RecipeFailed:
                 missing.append(what)
             else:
@@ -1090,6 +1091,8 @@ def in_the_history(ctx):
             return [entry.fullmatch(n['name']).groups() for n in sorted(nodes, key=lambda n: n['rect'][1])]
         seen('details: all seven names and captions in their order after Show all 7 items',
              lambda: in_order() == [(str(n), i['name'], i['caption']) for n, i in enumerate(items, 1)], must_miss=True)
+        if wrong and wrong[-1].startswith('details: all seven') and not other:
+            ctx.note('the details name, from top to bottom: ' + '; '.join(' '.join(entry) for entry in in_order()))
         ctx.frame('details-of-seven', window='history')
         history._focus_items(ctx)      # The click on Show all took the focus.
         ctx.keys('Down')

@@ -180,7 +180,7 @@ def scroll_click(ctx, control, window='settings', *, after_window=None):
             ctx.focus(window)
             ctx.scroll(geometry['x'] + geometry['width'] - 24,
                        geometry['y'] + geometry['height'] // 2,
-                       40 if attempt == 0 else -3)
+                       40 if attempt == 0 else -3, search=True)
     ctx.blocked('Live Settings control remains unavailable after scrolling: ' + control, issue=CORE_ISSUE)
 
 

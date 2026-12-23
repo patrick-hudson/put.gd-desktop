@@ -626,6 +626,18 @@ class PixelWitness(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'not found'):
                 place(then, fullscreen=True)
 
+    def test_a_page_with_little_on_it_that_fills_the_output_is_there(self):
+        page = paste((320, 200, b'\xff' * 3 * 320 * 200), (320, 60, bytes((20, 90, 200)) * 320 * 60), 0, 70)
+        ambiguous = RuntimeError("the window's pixels are ambiguous on the outputs ((0, 1):1.00, (0, 0):1.00)")
+        with patch.object(probe, 'wlr_outputs', return_value=[[0, 0, 320, 200]]), \
+                patch.object(probe, 'locate_pixels', side_effect=ambiguous):
+            place = lambda screen, **how: probe.place_pixels({}, 'putgd synthetic fixture', 'python3', page, screen, **how)
+            self.assertEqual(place(page, fullscreen=True), {'rect': [0, 0, 320, 200], 'visible': 1.0, 'by': 'output'})
+            with self.assertRaisesRegex(RuntimeError, 'ambiguous'):      # not in full screen: nothing says where it is
+                place(page)
+            with self.assertRaisesRegex(RuntimeError, 'nor does it fill the one output'):
+                place(paste(page, (200, 90, noise(200, 90, 5)), 60, 60), fullscreen=True)
+
     def test_a_window_that_lies_whole_under_others_comes_to_the_front_when_a_check_asks_for_it(self):
         row = {'pid': 42, 'name': 'put.gd', 'role': 'frame', 'ancestors': []}
         placement = self.labwc('put.gd', 'About put.gd', focus='About put.gd')

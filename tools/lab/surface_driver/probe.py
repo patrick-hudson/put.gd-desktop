@@ -1320,8 +1320,8 @@ def place_pixels(compositor, title, app_id, window, screen, rule_only=False, ful
     """Where a toplevel's pixels are on the outputs: {'rect', 'visible', 'by'} or RuntimeError.
 
     A window a lab window rule places must show at the rule's position. Any other is found by its
-    own pixels. When it has none to find (a blank fullscreen kiosk) or they change from one capture to
-    the next (a playing video with its clock), only a toplevel the compositor reports active and
+    own pixels. When it has none to find (a blank fullscreen kiosk), they change from one capture to
+    the next (a playing video with its clock) or they fit at several places (a page with little on it), only a toplevel the compositor reports active and
     fullscreen (`fullscreen`), on the guest's single enabled output and exactly its size, is placed
     on that output, and only while the output shows it almost everywhere: flat pixels alone prove
     no position.
@@ -1339,7 +1339,7 @@ def place_pixels(compositor, title, app_id, window, screen, rule_only=False, ful
     try:
         return dict(locate_pixels(window, screen), by='pixels')
     except RuntimeError as error:
-        if not fullscreen or not any(words in str(error) for words in ('no distinctive pixels', 'pixels are not found')):
+        if not fullscreen or not any(words in str(error) for words in ('no distinctive pixels', 'pixels are not found', 'pixels are ambiguous')):
             raise
         outputs = wlr_outputs()
         shown = [o for o in outputs if o[2:] == size and pixel_share(window, screen, o[0], o[1]) >= KNOWN_SHARE]

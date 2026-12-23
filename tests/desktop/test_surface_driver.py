@@ -404,6 +404,28 @@ class InputFoundations(unittest.TestCase):
                 action()
         self.assertEqual(sent,[])
 
+    def test_a_search_with_the_wheel_asks_for_the_target_again_with_every_tenth_notch(self):
+        turned = lambda events: sum(e[0]['data']['down'] for e in events)
+        for search, clicks, asked in ((False, 25, 26), (True, 25, 3), (True, -3, 1), (True, 60, 6)):
+            guards, events = [], []
+            self.ctx._guard = lambda **query: guards.append(turned(events))
+            self.ctx.target.pointer = lambda *args, **kwargs: None
+            self.ctx.target.events = lambda sent, head: events.append(sent)
+            with patch('tools.lab.surface_driver.context.time.sleep'):
+                self.ctx.scroll(10, 10, clicks, search=search)
+            self.assertEqual((turned(events), len(guards)), (abs(clicks), asked), (search, clicks))
+            self.assertEqual({e[0]['data']['button'] for e in events}, {'wheel-up' if clicks > 0 else 'wheel-down'})
+        # Something came over the window on the way: no more notches than that.
+        def guard(**query):
+            if turned(events) >= 10:
+                raise RecipeFailed('obscured')
+        events = []
+        self.ctx._guard = guard
+        self.ctx.target.events = lambda sent, head: events.append(sent)
+        with patch('tools.lab.surface_driver.context.time.sleep'), self.assertRaisesRegex(RecipeFailed, 'obscured'):
+            self.ctx.scroll(10, 10, 60, search=True)
+        self.assertEqual(turned(events), 10)
+
     def test_focus_is_rechecked_between_chords(self):
         probes=[];sent=[]
         def probe(name,query):

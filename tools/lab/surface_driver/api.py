@@ -205,7 +205,7 @@ class Context:
     def type_text(self, text: str) -> None:
         raise NotImplementedError
 
-    def scroll(self, x: int, y: int, clicks: int, head: Optional[int] = None) -> None:
+    def scroll(self, x: int, y: int, clicks: int, head: Optional[int] = None, search: bool = False) -> None:
         raise NotImplementedError
 
     # Commands that are themselves the interaction (cli.*, mcp.*)
