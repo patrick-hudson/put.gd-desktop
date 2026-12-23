@@ -703,6 +703,17 @@ shutil.copyfile(found['source'],found['copy'])
     ctx.note("Tesseract's German data copied to the person's own folder for this check")
 
 
+READING_LIMIT = 16      # seconds: budgetMs of src/ocr/main.cpp. put.gd then gives what it has read so far, with "truncated".
+
+
+def how_it_ended(row):
+    """What put.gd says about the end of one reading, and its time beside the limit."""
+    took = (row.get('timings') or {}).get('totalMs')
+    return '%s%s, truncated %s, %s (put.gd stops reading after %d s)' % (
+        row.get('state'), ' (%s)' % row['error'] if row.get('error') else '', row.get('truncated'),
+        'no time given' if took is None else '%.1f s in all' % (took / 1000), READING_LIMIT)
+
+
 @recipe(checks=('text.accuracy',), timeout=1500, red=_hide_characters)
 def accuracy(ctx):
     """The published captures of real desktops, read by each engine this package brings, and a page of numbers with zeros."""
@@ -738,14 +749,17 @@ def accuracy(ctx):
                                                  for name, row in sorted(classes.items())))
             ctx.note(rates[-1])
             wrong += [engine + ': ' + w for w in bad]
-            read = on_target(ctx, scope, 'recognize', items=[ctx.text.numbers], timeout=200)['numbers'].get('text') or ''
-            found = truth.numbers_with_o(read)
+            row = on_target(ctx, scope, 'recognize', items=[ctx.text.numbers], timeout=200)['numbers']
+            read = row.get('text') or ''
+            found, whole = truth.numbers_with_o(read), re.findall(r'\b[0-9]{3}\b', read)
             rates.append('%s: %d of %d numbers read with the letter O for a zero (#3098)' % (engine, len(found), len(numbered)))
+            ctx.note(rates[-1])
+            rates.append('%s: the page of numbers: %d of %d read as three digits; %s' % (engine, len(whole), len(numbered), how_it_ended(row)))
             ctx.note(rates[-1])
             if found:
                 with_o.append('%s: %d of %d numbers have the letter O for a zero: %s' % (engine, len(found), len(numbered), ', '.join(found[:5])))
-            elif len(re.findall(r'\b[0-9]{3}\b', read)) < len(numbered) * .9:
-                wrong.append(engine + ': the page of numbers was not read')
+            elif len(whole) < len(numbered) * .9:
+                wrong.append('%s: the page of numbers was not read: %d of %d; %s' % (engine, len(whole), len(numbered), how_it_ended(row)))
         evidence_frame(ctx, scope)
         keep(ctx, 'error-rates.txt', '\n'.join(rates).encode())
         one_proof(ctx, wrong + with_o, 'text.accuracy', 'the copied text is accurate enough for each kind of page, and a zero in a number is copied as a zero',
