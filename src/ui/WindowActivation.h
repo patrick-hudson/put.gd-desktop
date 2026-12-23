@@ -17,10 +17,10 @@ namespace putgd {
 // with `token` when one is given. Qt's Wayland plugin reads the token from
 // XDG_ACTIVATION_TOKEN; this sets it only around the request and clears it.
 void activateWindow(QWidget* window, const QString& token = {});
-// Only that last part, for a window that Qt's own request has just been made for.
-void restoreIfMinimized(QWidget* window);
 // Calls `done(true)` once `window` is the active window, or `done(false)` after
 // `timeoutMs`: the desktop's actual answer. Nothing is called if `window` is
 // destroyed first.
 void whenActivated(QWidget* window, int timeoutMs, std::function<void(bool)> done);
+// Only the part for labwc's minimised window, where Qt's own request has just been made. activateWindow() does both.
+void restoreIfMinimized(QWidget* window);
 }
