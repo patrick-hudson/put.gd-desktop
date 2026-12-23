@@ -3950,17 +3950,21 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
   // lyates), or rn as m. The slash before it may be read as a letter, or the name in two pieces, when the rest is right.
   // Nowhere else: many names are one letter from an ordinary word (Parker, marker).
   if(name&&!cancelled()&&points(sources.login)>=4){
-   static const QRegularExpression home(QStringLiteral("/(?:home|Users)([/\\p{L}|])([\\p{L}\\p{N}_][\\p{L}\\p{N}._-]*)"));
-   const auto view=[](const QString& text){return literalView(text).replace(QLatin1String("rn"),QLatin1String("m"));};
-   const auto login=view(sources.login);
+   static const QRegularExpression home(QStringLiteral("/(?:home|Users)([/\\p{L}|])(([\\p{L}\\p{N}_](?:[\\p{L}\\p{N}._-]*[\\p{L}\\p{N}_-])?)\\.*)")),
+    rest(QStringLiteral("^[\\p{L}\\p{N}._-]*[\\p{L}\\p{N}_-]"));
+   const auto login=literalView(sources.login);
+   const auto same=[&](const QString& text){
+    const auto view=[](QString read){return read.replace(QLatin1String("rn"),QLatin1String("m"));};
+    return view(literalView(text))==view(login);
+   };
    for(int w=0;w<ordered.size();++w)if(!taken.contains(w))for(auto it=home.globalMatch(plain.at(w));it.hasNext();){
-    const auto found=it.next();auto folder=found.captured(2);while(folder.endsWith('.'))folder.chop(1);
-    const bool slash=found.captured(1)==QLatin1String("/");
-    if(slash?editDistance(view(folder),login)<=1:view(folder)==login){claim("name",{w},taken,result.matches,QStringLiteral("name.home"));break;}
-    if(!slash||found.capturedEnd()!=plain.at(w).size()||w+1>=ordered.size()||ordered.at(w+1).line!=ordered.at(w).line)continue;
-    const auto& a=ordered.at(w).rect;const auto& b=ordered.at(w+1).rect;
-    static const QRegularExpression rest(QStringLiteral("^[\\p{L}\\p{N}._-]+"));
-    if(b.left()-a.right()-1<=qMax(a.height(),b.height())/2&&view(found.captured(2)+rest.match(plain.at(w+1)).captured())==login)claim("name",{w,w+1},taken,result.matches,QStringLiteral("name.home"));
+    const auto found=it.next();const bool slash=found.captured(1)==QLatin1String("/");
+    // Both pieces first, since the first alone may be one character short ("/home/lyate" "s").
+    if(slash&&found.capturedEnd()==plain.at(w).size()&&w+1<ordered.size()&&ordered.at(w+1).line==ordered.at(w).line){
+     const auto& a=ordered.at(w).rect;const auto& b=ordered.at(w+1).rect;const auto more=rest.match(plain.at(w+1)).captured();
+     if(!more.isEmpty()&&b.left()-a.right()-1<=qMax(a.height(),b.height())/2&&same(found.captured(2)+more)){claim("name",{w,w+1},taken,result.matches,QStringLiteral("name.home"));break;}
+    }
+    if(same(found.captured(3))||(slash&&editDistance(literalView(found.captured(3)),login)<=1)){claim("name",{w},taken,result.matches,QStringLiteral("name.home"));break;}
    }
   }
   if(list&&!cancelled()){
