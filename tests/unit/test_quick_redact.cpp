@@ -2026,6 +2026,20 @@ private slots:
   // Elsewhere on the page the same words are no column.
   QCOMPARE(found(words("ada@mossmailnet Cork | Porto liv@mossmailnet | Riga Turin mei@mossmailnet"),email),QStringList{});
  }
+ // #3220: a garbled domain in a column where a whole address shows the same one, and the ending's ".i" read as "j".
+ void aColumnShowsAGarbledDomain() {
+  const QStringList email{"email"};
+  const auto page=[](const QStringList& column){return words(column.join(" Cork | "));};
+  const auto all=[](const QStringList& column){QStringList out;for(const auto& word:column)out.append("email: "+word);return out;};
+  for(const auto& column:{QStringList{"ada@saltmarsh.invalid","silas@saltmarsh.invalid","liv@saltmarshinvl","mei@saltnarshjnvald","kai@saltmarsh,lnvaid"},QStringList{"ada@rowanporchjnvalid","liv@rwanporchjnvalid","kai@rowanporchjnvalid","mei@rowanporchjnyalid"},QStringList{"ada@mossmailjt","liv@mossmailjit","mei@mossmaljit"},QStringList{"ada@mail.test","liv@post.test","mei@saltmarshtest","kai@saltmarsh,test"}})
+   QCOMPARE(found(page(column),email),all(column));
+  // The company's own name as a host, another host and hosts with a hyphen are none, and neither is a dojo.
+  QCOMPARE(found(words("ada@saltmarsh.test Cork | hugo@saltmarsh.test Riga paid | liv@saltmarsh | mei@workstation | kai@saltmarsh-nas | silas@saltmarsh-de"),email),(QStringList{"email: ada@saltmarsh.test","email: hugo@saltmarsh.test"}));
+  QCOMPARE(found(page({"ada@codingdojo","liv@codingdojo","mei@codingdojo"}),email),QStringList{});
+  QCOMPARE(found(page({"ada@mail.test","liv@post.test","jest@latest","vite@latest"}),email),(QStringList{"email: ada@mail.test","email: liv@post.test"}));
+  // Nor does a domain count outside its column.
+  QCOMPARE(found(words("ada@saltmarsh.test Cork | hugo@saltmarsh.test Riga | Porto paid liv@saltmarshtst"),email),(QStringList{"email: ada@saltmarsh.test","email: hugo@saltmarsh.test"}));
+ }
  // #3180: an address read as two or three words around its "@", or with the "@" read as a letter. A space on
  // this page is 8 wide; "~" sets the next word 3 off and "=" sets it 6 off.
  void anAddressWithoutItsAtSign_data() {
