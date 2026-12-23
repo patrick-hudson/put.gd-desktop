@@ -2066,6 +2066,26 @@ private slots:
   // A host with a number in front stays a host.
   QCOMPARE(found(column({"noor@papermoon.example","emil@papermoon.example","346liv@workstation","12mei@papermoon"}),email),(QStringList{"email: noor@papermoon.example","email: emil@papermoon.example"}));
  }
+ // #2921: a domain read in pieces, in a column of addresses. A space on this page is 8 wide.
+ void anAddressWithItsDomainInPieces_data() {
+  QTest::addColumn<QString>("row");QTest::addColumn<QStringList>("expected");
+  const auto row=[](const QString& text,const QStringList& matches){QTest::newRow(qPrintable(text))<<text<<matches;};
+  // The dot as a space, with a comma, and with letters misread too.
+  for(const auto* text:{"emil@papermoon example.org","emil@papermoon, example.org","emil@papermeon exauple.orq","emil@paper moon example org","emil@papermoon exampleorg,","emil@papermoon example"})row(text,{QStringLiteral("email: ")+text});
+  // A sentence after a mention or a prompt, another domain, and the domain's words in the next column.
+  for(const auto* text:{"emil@papermoon next week","emil@papermoon tells","emil@workstation example.org","emil@workstation: ls","ask@noor example.org","emil@papermoon   example.org"})row(text,{});
+ }
+ void anAddressWithItsDomainInPieces() {
+  QFETCH(QString,row);QFETCH(QStringList,expected);
+  QList<RecognizedWord> page;int line=0;
+  for(const auto& text:{QStringLiteral("noor@papermoon.example.org"),row,QStringLiteral("liv@papermoon.example.org")}){
+   int x=40;for(const auto& word:text.split(' ')){if(!word.isEmpty())page.append({word,QRect(x,line*30,int(word.size())*8,20),90,line});x+=int(word.size()+1)*8;}
+   ++line;
+  }
+  auto actual=found(page,{"email"});actual.sort();
+  expected<<"email: noor@papermoon.example.org"<<"email: liv@papermoon.example.org";expected.sort();
+  QCOMPARE(actual,expected);
+ }
  // #3225: a table's border read as "_", "—" or "|" in front of an address, which is whole, or lost its last dot, or stands in a column.
  void anAddressWithABorderReadInFront() {
   const QStringList email{"email"};

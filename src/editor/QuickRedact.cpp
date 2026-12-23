@@ -283,9 +283,19 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
  }
  double widest=0.25;
  if(spaces.size()>=5){const auto middle=spaces.begin()+spaces.size()/2;std::nth_element(spaces.begin(),middle,spaces.end());widest=qMin(1.25**middle,0.35);}
- struct Reading {QList<int> words;QString text;};
+ // pieces: a domain put together from more words than the text shows it has, which must be a domain of the column.
+ struct Reading {QList<int> words;QString text;bool pieces=false;};
  QList<Reading> readings;
- for(int i=0;i<email.size();++i)if(email.at(i).contains('@')&&!wholeAddress(email.at(i)))readings.append({{i},email.at(i)});
+ for(int i=0;i<email.size();++i)if(email.at(i).contains('@')&&!wholeAddress(email.at(i))){
+  readings.append({{i},email.at(i)});
+  // #2921: the domain read in pieces, a dot often as a space ("lena@almondshore example.org", "kai@canyonroad, invalid").
+  Reading joined{{i},plain.at(i),true};
+  for(int k=i+1;k<plain.size()&&k<=i+3&&candidates.at(k).line==candidates.at(i).line&&!plain.at(k).contains('@');++k){
+   const auto& a=candidates.at(k-1).rect;const auto& b=candidates.at(k).rect;
+   if(b.left()<=a.left()||(b.left()-a.right()-1)*10>7*qMax(a.height(),b.height()))break;
+   joined.words.append(k);joined.text+=plain.at(k);readings.append(joined);
+  }
+ }
  for(int i=0;i<plain.size();++i){
   static const QRegularExpression border(QStringLiteral("^[^\\p{L}\\p{N}]+")),joined(QStringLiteral("\\p{L}[._\\d-]"));
   const auto& sign=plain.at(i);const int from=sign.startsWith('@')?i-1:i,to=sign.endsWith('@')?i+1:i;
@@ -324,7 +334,8 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
    readings.append({{i},lower.left(sign)+'@'+domain});break;
   }
  }
- for(const auto& [words,text]:std::as_const(readings)){
+ for(const auto& [words,text,pieces]:std::as_const(readings)){
+  if(pieces&&!found.isEmpty()&&found.last().first()==words.first())continue;
   const int i=words.first();const auto parts=word.match(text);
   if(!parts.hasMatch()||!parts.captured(1).contains(letter)||parts.captured(1)==QLatin1String("git"))continue;
   auto read=parts.captured(2).toLower();while(!read.isEmpty()&&!read.back().isLetterOrNumber())read.chop(1);
@@ -342,21 +353,21 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
   QList<int> starts{here.left()};
   for(const int start:{here.left()+numberWidth(candidates.at(i)),left,left<here.left()?left+numberWidth(candidates.at(i-1)):left})if(!starts.contains(start))starts.append(start);
   for(const int edge:std::as_const(starts)){
-   int column=0;bool alike=ending;QStringList tried,seen;
+   int column=0;bool alike=ending&&!pieces;QStringList tried,seen;
    for(qsizetype k=0;k<whole.size();++k){
     const auto& there=candidates.at(whole.at(k)).rect;
     if(whole.at(k)==i||(std::abs(there.left()-edge)>height/2&&std::abs(there.left()+numberWidth(candidates.at(whole.at(k)))-edge)>height/2))continue;
     column+=std::abs(there.top()-here.top())<=7*height;
     const auto& end=ends.at(k);const int most=int(end.size()/3);
-    // #3220: nearly the domain of a whole address there (one letter in four may differ), and longer than it is without its
+    // #3220: nearly the domain of a whole address there (one letter in four may differ, in six for pieces), and longer than it is without its
     // ending. A host that starts with the company's own name (mei@saltmarsh1, mei@saltmarsh-nas) must show half of the ending.
-    if(!alike&&!file&&domain.size()>=8&&seen.size()<64&&!seen.contains(domains.at(k))){
+    if(!alike&&!file&&(!pieces||!ending||label==end)&&domain.size()>=8&&seen.size()<64&&!seen.contains(domains.at(k))){
      seen.append(domains.at(k));auto full=domains.at(k);const auto host=full.left(full.lastIndexOf('.')).remove(other);full.remove(other);
-     const auto wrong=full.size()/4;
+     const auto wrong=full.size()/(pieces?6:4);
      alike=domain.size()>host.size()&&std::abs(domain.size()-full.size())<=wrong&&read.count('-')<=domains.at(k).count('-')&&editDistance(domain,full)<=wrong
       &&(!domain.startsWith(host)||editDistance(domain.mid(host.size()),end)<=end.size()/2);
     }
-    if(alike||tried.contains(end))continue;
+    if(alike||pieces||tried.contains(end))continue;
     tried.append(end);
     // The part after a dot or comma is the ending. With no such mark the dot was lost, and the last letters are.
     if(!host.isEmpty())alike=label==end||(domain.size()>=8&&tail==label&&editDistance(label,end)<=most);
