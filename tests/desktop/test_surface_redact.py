@@ -185,10 +185,13 @@ class Secrets(unittest.TestCase):
         def alike(source):
             calls = [n for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Call)]
             keys = [name for c in calls for k in c.keywords
-                    for name in ([k.arg] if k.arg else map(text, k.value.keys) if isinstance(k.value, ast.Dict) else ())]
+                    for name in ([k.arg] if k.arg else map(text, k.value.keys) if isinstance(k.value, ast.Dict)
+                                 else [text(k.value.key)] if isinstance(k.value, ast.DictComp) else ())]
             files = {name.replace('__', '.') for name in keys if name and '__' in name}
-            frames = {name for c in calls if getattr(c.func, 'attr', getattr(c.func, 'id', '')).endswith(('frame', 'picture', '_save'))
-                      for name in map(text, c.args) if name}
+            # The first text of a call is the frame's name, a later one is a picture of the catalog or what is seen.
+            called = [(getattr(c.func, 'attr', getattr(c.func, 'id', '')), c) for c in calls]
+            frames = {next(filter(None, map(text, c.args)), None) for name, c in called
+                      if name.endswith(('frame', 'picture', '_save')) and name not in ('_shown_picture', '_marks_in_picture')} - {None}
             # The search knows a link's file name with and without its ending.
             return sorted({(file, frame) for file in files for frame in frames for name in (file, Path(file).stem)
                            if redact.distinctive(name) and name in frame + '.png'})
@@ -197,8 +200,11 @@ class Secrets(unittest.TestCase):
                 ("_files(ctx, uploaded__png=1)\nctx.frame('uploaded-twice')", ('uploaded.png', 'uploaded-twice')),
                 ("_files(ctx, 'in', **{'holiday%d__png' % n: n})\nctx.frame('holiday%d' % n)", ('holiday10.png', 'holiday10')),
                 ("def files(ctx):\n _files(ctx, uploaded__png=1)\ndef check(ctx):\n _frame(ctx, 'uploaded')", ('uploaded.png', 'uploaded')),
-                ("_files(ctx, uploaded__png=1)\nsettings.frame(ctx, 'uploaded', 5)", ('uploaded.png', 'uploaded'))):
+                ("_files(ctx, uploaded__png=1)\nsettings.frame(ctx, 'uploaded', 5)", ('uploaded.png', 'uploaded')),
+                ("_files(ctx, 'many', **{'meadow%d__txt' % n: n for n in range(9)})\nctx.frame('meadow%d' % n)", ('meadow10.txt', 'meadow10'))):
             self.assertEqual(alike(source), [found], source)
+        for source in ("_frame(ctx, 'changed', '62-uploaded-expanded')", "_shown_picture(ctx, path, 'uploaded')", "_marks_in_picture(ctx, op, 'uploaded')"):
+            self.assertEqual(alike('_files(ctx, uploaded__png=1)\n' + source), [], source)
         recipes = sorted((ROOT/'tools/lab/surface_driver/recipes').glob('*.py'))
         self.assertTrue(recipes)
         self.assertEqual({p.name: v for p in recipes if (v := alike(p.read_text()))}, {})
