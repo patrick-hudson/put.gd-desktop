@@ -7773,6 +7773,14 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   const auto refused = [&](const Candidate& c, bool found) {
     const bool strict = (found || (skipRun_ > 0 && !dynWarmupRecovery)) && !hintSays(c.d);
     const long long at = lastPos_ + c.d, inside = std::min(bottom_, at + height_) - std::max(top_, at);
+    // The latest placed frame's new rows are still pending and not written to
+    // the store yet, so a store lookup only compared rows in [extentLo0_,
+    // extentHi0_). When fewer than a third of a screen was actually written
+    // there, check the full overlap against the reference frame too (#3006).
+    const long long writtenInside = std::min(extentHi0_, at + height_) - std::max(extentLo0_, at);
+    const bool pendingWeak = found && strict && (skipRun_ > 0 || std::abs(c.d - lastMove_) > 2) &&
+                             3 * writtenInside < height_ &&
+                             (std::abs(c.d) >= height_ || wholeCells(cur, ref, c.d) < opts_.recoverCells);
     // A place the image lookup finds is judged against the image as a whole
     // (it holds the page's layers as placed), the pair's against its own layer.
     // A frame placed where the image holds every row of it shows content the
@@ -7791,7 +7799,8 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     // under recoverCells (Sol on #2002), and on a starved X server the frames
     // come late, so the page is often some way past the hint.
     const bool offHint = hinted && !hintSays(c.d) && 2 * std::abs(c.d) > height_;
-    return (strict && ((found ? c.cells : c.cellsKept) < opts_.recoverCells || 3 * inside < height_)) ||
+    return pendingWeak ||
+           (strict && ((found ? c.cells : c.cellsKept) < opts_.recoverCells || 3 * inside < height_)) ||
            (known && !hintSays(c.d) && c.cells < opts_.recoverCells) ||
            (offHint && (found ? c.cells : c.cellsKept) < opts_.recoverCells) ||
            contradicted(cur, at, strict ? std::max(opts_.keepShare, opts_.recoverKeepShare * c.area) : opts_.keepShare);

@@ -5805,6 +5805,19 @@ void testImageMismatch() {
             jump.status != TrackStatus::Placed || jump.position == 1300 || c.totals.mismatched >= 1);
     }
   }
+  {
+    // #3006: after a jump past the screen, the store lookup must not accept a
+    // match whose only written overlap is a narrow strip at the store's edge
+    // while the latest frame's still-pending rows disagree.
+    Buf page = prose;
+    std::memcpy(&page.px[size_t(2600) * W * 4], &page.px[size_t(1700) * W * 4], size_t(100) * W * 4);
+    std::vector<Buf> f;
+    for (const int y : {0, 400, 800, 1200, 1600, 2600, 2800, 3000}) f.push_back(cropFrame(page, y, H));
+    const Captured c = captureAll(f, {}, {}, false);
+    const TrackResult& jump = c.results[5];
+    check("a store lookup over a narrow written strip is refused when pending rows disagree",
+          jump.status == TrackStatus::Skipped && c.results.back().state == TrackState::Lost);
+  }
 
   // Good captures say nothing.
   {
