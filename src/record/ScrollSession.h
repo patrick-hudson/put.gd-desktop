@@ -412,6 +412,7 @@ private:
     // The way to the top was interrupted with a step still under way: the
     // image begins once the page rests, and when the page was last seen moving.
     bool landing_ = false, toTopTurned_ = false;  // toTopTurned_: the step's wheel was really sent
+    int landingResponseMs_ = 0;  // the slowest answer seen, with the step the landing waits for
     int64_t landingChangedAt_ = -1;
     // Lost wheel steps (#3229). The picture watched for an answer while the
     // pointer stays on the page, and when it changed; and whether a still step

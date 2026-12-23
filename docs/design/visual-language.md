@@ -352,7 +352,9 @@ off first. On Wayland the app can't see panels, so the free area there is the wh
 screen. The image editor and the recording review follow the same rule
 (`Ui::fitToScreen` in `src/ui/ScreenFit.h`). A window shown again on the same screen
 keeps the size a person gave it. One moved to another screen keeps its size there
-and is fitted the next time it opens.
+and is fitted the next time it opens. When the scaling or resolution of its
+screen changes, an open window is fitted again right away, and gets its earlier size
+back when that is undone.
 
 The breakpoints were measured, not estimated, on catalog renders: a one-off run
 of the `widths` part at 1530 px (1.0x text, just past the switch) and 2200 px
