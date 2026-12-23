@@ -990,6 +990,68 @@ def cleanup(g):
     return 'After the update from %s and a removal, only this of put.gd is left: %s.' % (old[1:], ', '.join(stay))
 
 
+# --- the two links to the release
+
+def page_closed(g):
+    """The browser is gone again, as if the button had opened nothing."""
+    g.ssh("pkill -f -- '[f]irefox'; sleep 3", check=False)
+
+
+def download_lost(g):
+    """What the browser saved is gone again, as if the button had downloaded nothing."""
+    g.ssh('rm -f -- "$HOME"/Downloads/*.AppImage')
+
+
+def browser_saves(g, seconds=600):
+    """name -> SHA-256 of every AppImage in Downloads, once the browser has ended its download or the time is up."""
+    end, before = time.monotonic() + seconds, None
+    while True:
+        # Firefox writes beside the file, into one that ends in .part. Two looks alike: that one may come a moment after the file's name.
+        now = g.ssh('cd "$HOME/Downloads" 2>/dev/null && stat -c "%s %n" -- *; true', check=False)[1].splitlines()
+        whole = any(line.endswith('.AppImage') for line in now) and not any(line.endswith('.part') for line in now)
+        if whole and now == before or time.monotonic() > end:
+            break
+        before = now
+        time.sleep(3)
+    said = g.ssh('cd "$HOME/Downloads" 2>/dev/null && for f in *.AppImage; do [ ! -e "$f" ] || sha256sum -- "$f"; done; true')
+    return {name: digest for digest, name in (line.split(None, 1) for line in said.splitlines())}
+
+
+# Settings names both links together in the map, so one test shows them: the page first, then the file.
+@guest_check('update.browser-links', packages=APPIMAGE, timeout=1800, red=(page_closed, download_lost), interactions=('settings.update-links',), checks=())
+def browser_links(g):
+    """Release notes and Download VERSION in Settings, with the real release of this build and the browser of the desktop."""
+    old, _ = older(g, use=False)
+    serving = as_newest(g)
+    if serving:
+        g.ask('quit')
+        start(g, environment=serving)
+    g.serving = serving
+    offered(g)
+    before = browser_saves(g, 0)
+    g.expect_lab(not before, 'there is an AppImage in Downloads already')
+    updates_page(g)
+    g.frame('settings')
+    click(g, 'Release notes')
+    time.sleep(10)
+    g.break_here(page_closed)
+    with proves(g, 'settings.update-links', 'Release notes opens the page of the new version in the browser', 'notes.png'):
+        shows(g, 'releases/tag/v' + g.version, 'notes', 90)
+    page_closed(g)      # it would cover the window with the other button
+    updates_page(g)
+    click(g, 'Download ' + g.version)
+    saved = browser_saves(g)
+    g.break_here(download_lost)
+    if g.broken:
+        saved = browser_saves(g, 0)
+    wanted = checksums(g)[g.artifact().name]
+    g.frame('download')
+    g.keep('downloaded', dict(saved=saved, published={g.artifact().name: wanted}))
+    with proves(g, 'settings.update-links', 'Download saves the published AppImage of the new version', 'downloaded.json'):
+        g.expect(list(saved.values()) == [wanted], 'the browser saved %s' % ('another file' if saved else 'nothing'))
+    return 'From %s, Release notes opened the page of %s in the browser, and Download saved the published AppImage.%s' % (old[1:], g.version, told_by(g))
+
+
 # --- the AppImage's own way to the other channel
 
 DIALOG = 'Switch to an older version — put.gd'
@@ -1041,7 +1103,7 @@ def install_other(g, other, found, older, genuine=False):
     click(g, 'Cancel', DIALOG)
     time.sleep(2)
     now = g.ask('call', method='update.status')['install']
-    with proves(g, 'settings.update-install', 'before an older version Settings asks, and Cancel leaves everything as it is', 'asked.png'):
+    with proves(g, 'confirm.switch-older', 'before an older version Settings asks, and Cancel leaves everything as it is', 'asked.png'):
         g.expect(now == install and image(g) == before and settings_copies(g) == copies, 'Cancel did not stop the switch')
     click(g, button)
     click(g, label, DIALOG)
@@ -1079,7 +1141,7 @@ def switch(g, other, tag=None):
 
 
 @guest_check('update.appimage-channel', packages=APPIMAGE, timeout=3000, red=(old_file_back, goes_on),
-             interactions=('settings.update-install',))
+             interactions=('settings.update-install', 'confirm.switch-older'))
 def appimage_channel(g):
     other = 'nightly' if g.channel == 'stable' else 'stable'
     ready_to_use(g)

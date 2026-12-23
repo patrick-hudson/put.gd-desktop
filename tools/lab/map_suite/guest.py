@@ -50,6 +50,7 @@ LAB_PASSWORD = 'putgd-lab'         # the images' documented account password (do
 ASSETS = {
     'ubuntu-gnome-wayland': {'deb': 'ubuntu26.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
     'kubuntu-kde-wayland': {'deb': 'ubuntu26.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
+    'debian-kde-wayland': {'deb': 'debian13-x86_64.deb', 'appimage': 'x86_64.AppImage'},
     'mint-cinnamon-x11': {'deb': 'ubuntu24.04-x86_64.deb', 'appimage': 'x86_64.AppImage'},
     'fedora-gnome-wayland': {'rpm': 'fedora44-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
     'fedora-budgie-wayland': {'rpm': 'fedora45-x86_64.rpm', 'appimage': 'x86_64.AppImage'},
@@ -93,7 +94,8 @@ def channel(tag):
 LOG_OUT = {     # what runs while somebody is signed in, the desktop's own log-out, and the login screen's service
     'gnome': ('gnome-shell', 'gnome-session-quit --logout --no-prompt --force',
               'systemctl restart gdm.service 2>/dev/null || systemctl restart gdm3.service'),
-    'kde-wayland': ('kwin_wayland', 'busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout', 'systemctl restart sddm.service'),
+    'kde-wayland': ('kwin_wayland', 'busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logout',
+                    'systemctl restart sddm.service 2>/dev/null || systemctl restart plasmalogin.service'),
     'cinnamon': ('cinnamon', 'DISPLAY=:0 cinnamon-session-quit --logout --no-prompt --force', 'systemctl restart lightdm.service'),
 }
 
@@ -150,7 +152,7 @@ class Guest:
             raise CouldntRun('a step in the guest printed no JSON') from None
 
     def root(self, script, timeout=300, check=True):
-        """The same as root, with the account's password as its owner would type it, or through apt's own hook."""
+        """The same as root, with the account's password as its owner would type it, or through a hook of apt or dnf."""
         if not self.password and self.package_manager == 'apt':
             # These images let the account run only apt-get as root; it runs our file before an update of nothing.
             code, output = self.ssh('''f=$(mktemp -d)
@@ -162,6 +164,22 @@ sudo -n apt-get -o Debug::NoLocking=1 -o Dir::Etc::sourcelist=/dev/null -o Dir::
  -o APT::Get::List-Cleanup=0 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= \\
  -o "APT::Update::Pre-Invoke::=sh $f/do > $f/out 2>&1; echo \\$? > $f/code; chmod 644 $f/out $f/code; true" update >/dev/null 2>&1
 cat "$f/out"; code=$(cat "$f/code"); rm -f "$f/do" "$f/out" "$f/code"; rmdir "$f"; exit "$code"''' % script, timeout, check=False)
+        elif not self.password and self.package_manager == 'dnf':
+            # And Fedora's only dnf. Its actions plugin, of the same version as dnf, runs our file; asked for its own version, dnf
+            # needs no network and changes no package.
+            code, output = self.ssh('''f=$(mktemp -d); mkdir "$f/actions.d"
+cat > "$f/do" <<'MAP_ROOT'
+%s
+MAP_ROOT
+echo "sh $f/do > $f/out 2>&1; echo \\$? > $f/code; chmod 644 $f/out $f/code" > "$f/run"
+echo "post_base_setup::::/bin/sh $f/run" > "$f/actions.d/map.actions"
+printf '[main]\\nname = actions\\nenabled = 1\\n' > "$f/actions.conf"
+{ rpm -q libdnf5-plugin-actions || sudo -n dnf install -y "libdnf5-plugin-actions-$(rpm -q --qf '%%{version}-%%{release}' libdnf5)"
+} > "$f/said" 2>&1 < /dev/null
+sudo -n dnf --setopt=pluginconfpath="$f" --version >> "$f/said" 2>&1 < /dev/null
+if [ -s "$f/code" ]; then cat "$f/out"; code=$(cat "$f/code"); else cat "$f/said"; code=1; fi
+rm -f "$f"/do "$f"/run "$f"/out "$f"/code "$f"/said "$f"/actions.conf "$f"/actions.d/map.actions; rmdir "$f/actions.d" "$f"
+exit "$code"''' % script, timeout, check=False)
         else:
             code, output = self.ssh('sudo -n sh -c ' + shlex.quote(script), timeout, check=False)
         if check and code:

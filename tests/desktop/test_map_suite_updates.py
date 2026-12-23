@@ -84,3 +84,19 @@ def test_the_way_to_the_other_channel_and_back_is_not_judged_once_a_newer_build_
     monkeypatch.setattr(repositories, 'with_companion', lambda g: pytest.fail('it went on with another build than the one under test'))
     with pytest.raises(CouldntRun, match='offers %s, not the build under test' % (has or 'nothing')):
         repositories.repo_channel(g)
+
+
+def test_a_download_is_read_only_once_the_browser_has_ended_it(monkeypatch):
+    monkeypatch.setattr(updates.time, 'sleep', lambda seconds: None)
+    looks = ['', '0 a.AppImage\n', '0 a.AppImage\n5 x.part\n', '0 a.AppImage\n9 x.part\n', '9 a.AppImage\n', '9 a.AppImage\n']
+
+    def ssh(script, check=True):
+        if 'sha256sum' in script:
+            assert not looks, 'read before it was whole'
+            return 'abc  a.AppImage\n'
+        return 0, looks.pop(0)
+    assert updates.browser_saves(SimpleNamespace(ssh=ssh)) == {'a.AppImage': 'abc'}
+
+
+def test_nothing_downloaded_is_said_so():
+    assert updates.browser_saves(SimpleNamespace(ssh=lambda script, check=True: '' if 'sha256sum' in script else (0, '')), 0) == {}

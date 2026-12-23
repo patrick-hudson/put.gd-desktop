@@ -284,6 +284,44 @@ def whole_ffmpeg():
     return kept
 
 
+CHROME = 'https://dl.google.com/linux/chrome/deb/'
+
+
+def chrome():
+    """The files of Google's current Chrome as a tar for a guest: the scrolling checks want it, and no desktop comes with it.
+    It lies where no check on this computer's own desktop finds it."""
+    kept = BASE / 'chrome-for-guests.tar.xz'
+    if not kept.exists():
+        fresh = kept.with_name('chrome.' + uuid.uuid4().hex[:8])
+        try:
+            with urllib.request.urlopen(CHROME + 'dists/stable/main/binary-amd64/Packages', timeout=60) as reply:
+                rows = [dict(line.split(': ', 1) for line in block.splitlines() if ': ' in line)
+                        for block in reply.read().decode().split('\n\n')]
+            row, = (r for r in rows if r.get('Package') == 'google-chrome-stable')
+            with urllib.request.urlopen(CHROME + row['Filename'], timeout=60) as reply:
+                package = reply.read()
+            if hashlib.sha256(package).hexdigest() != row['SHA256']:
+                raise CouldntRun('the Chrome download is not the file that Google names')
+            fresh.write_bytes(member(package, 'data.tar.xz'))
+            fresh.rename(kept)
+        except (OSError, ValueError, KeyError) as error:
+            raise CouldntRun('Chrome could not be fetched') from error
+        finally:
+            fresh.unlink(missing_ok=True)
+    return kept
+
+
+def member(package, wanted):
+    """One file of a .deb, which is an `ar` archive: Fedora and NixOS come without a program for it."""
+    at = len(b'!<arch>\n')
+    while at < len(package):
+        name, size = package[at:at + 16].decode().strip().rstrip('/'), int(package[at + 48:at + 58])
+        if name == wanted:
+            return package[at + 60:at + 60 + size]
+        at += 60 + size + size % 2
+    raise ValueError('no %s in this package' % wanted)
+
+
 def programs(tag, asset, package):
     """(PATH folder, program hashes): this build's putgd-launcher and putgd-cli and what the driver needs beside them."""
     folder = BASE / 'builds' / tag / (asset + '.bin')
@@ -766,6 +804,17 @@ def this_desktop(run, package, wait):
             run.clear()
 
 
+def reads_albums():
+    """The driver opens encrypted albums with a library that Fedora and NixOS leave out: then the one that put.gd's MCP helper has."""
+    if found('import cryptography'):
+        return {}
+    try:
+        return {'PYTHONPATH': str(mcp_libraries())}
+    except (OSError, CouldntRun, subprocess.SubprocessError) as error:
+        print('checks of encrypted albums will not run: %s' % error, file=sys.stderr)
+        return {}
+
+
 def attempt(run, recipe, place, job):
     """Run one recipe in its own process and private session; always returns a result."""
     plan, name, older = run.plan, recipe['name'], recipe.get('older')
@@ -786,7 +835,7 @@ def attempt(run, recipe, place, job):
                        '--campaign', 'map-suite', '--coverage', str(out) + '-coverage.json']
             with open(str(out) + '.log', 'ab') as log:
                 job.run(command + (['--red'] if red else []), cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log,
-                        stderr=log, env={**environment, **DRIVER, **({proof.OLDER: '1'} if older else {})})
+                        stderr=log, env={**(reads_albums() if plan['mode'] == 'guest' else {}), **environment, **DRIVER, **({proof.OLDER: '1'} if older else {})})
         result, reason = results.verdict(out, name, plan['commit'])
     except CouldntRun as error:
         result, reason = COULDNT_RUN, str(error)
