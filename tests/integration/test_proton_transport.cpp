@@ -67,7 +67,9 @@ private slots:
   QCOMPARE(check.error.code,QString("authentication_required"));
   // #3151: a login that isn't in an open keychain is nothing to delete; a locked keychain may hide it.
   Error forgetting;QCOMPARE(provider.setup("forgetCredentials",destination("auth"),{},forgetting),(QJsonObject{{"deleted",false}}));QVERIFY(!forgetting);
-  collection.isLocked=true;provider.setup("forgetCredentials",destination("auth"),{},forgetting);
+  collection.isLocked=true;
+  // The helper would crash here: it isn't asked, so the link password stays with the login.
+  provider.setup("forgetCredentials",destination("crash"),{{"passwordReference","synthetic-link-password"}},forgetting);
   QCOMPARE(forgetting.code,QString("credential_access_denied"));QVERIFY(forgetting.details["locked"].toBool());collection.isLocked=false;
   QVERIFY(bus.unregisterService("org.freedesktop.secrets"));bus.unregisterObject("/org/freedesktop/secrets/aliases/default");
   r=upload(provider,destination("auth"));

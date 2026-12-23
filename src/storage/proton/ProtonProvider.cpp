@@ -748,10 +748,12 @@ void ProtonProvider::share(const ShareRequest& req,DurableCheckpoint checkpoint,
 }
 QJsonObject ProtonProvider::setup(const QString& method,const Destination& d,const QJsonObject& input,Error& e,SetupEvent event){
  if(method=="forgetCredentials"){
-  // #3151: for a destination about to be removed. A locked keychain says so in the credential store's words.
+  // #3151: for a destination about to be removed. A locked keychain says so in the credential store's words, and
+  // before the helper starts: it can't see the login there, but could still delete the link password.
+  const Error locked{"credential_access_denied",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
+  if(defaultKeyringLocked()){e=locked;return {};}
   auto out=call(method,d,{{"options",input},{"requestTimeoutMs",120000}},e);
-  if(e.code=="keychain_unavailable"&&(e.details["locked"].toBool()||defaultKeyringLocked()))
-   e={"credential_access_denied",putgd::strings::storage::proton_provider::keychain_locked(),{{"locked",true}}};
+  if(e.code=="keychain_unavailable"&&(e.details["locked"].toBool()||defaultKeyringLocked()))e=locked;
   else if(e.code=="authentication_required"){e={};return {{"deleted",false}};}     // nothing was saved
   return out;
  }
