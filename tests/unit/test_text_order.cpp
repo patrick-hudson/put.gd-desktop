@@ -155,6 +155,7 @@ private slots:
   QTest::newRow("3 px letters, read as one")<<"m"<<3<<false;
   QTest::newRow("5 px letters")<<"sea"<<5<<true;
   QTest::newRow("a Chinese character of one stroke")<<QString(QChar(0x4e00))<<2<<true;
+  QTest::newRow("Japanese letters of flat strokes")<<QStringLiteral("ここ")<<2<<true;
   QTest::newRow("a symbol of code")<<"=="<<4<<true;
  }
  void aLineTooSmallToReadIsNotCopied() {
@@ -328,6 +329,16 @@ private slots:
    const auto words=paddle::sliceSpanWords(spans,QRect(0,0,count*8,48),QSize(count*8,48),0,0);
    QCOMPARE(words.size(),1);QCOMPARE(words.first().text,word);
   }
+ }
+ // The pale text of a white field on a grey bar differs from the text by less than from the bar around it.
+ void paleTextInAFieldIsCopied() {
+  QImage page(200,60,QImage::Format_Grayscale8);page.fill(225);
+  const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
+  fill({10,20,100,12},255);for(int x=20;x<60;x+=6)fill({x,22,3,8},195);
+  Recognition job;job.lines={{QRect(18,20,44,12)}};
+  Word word;word.text=QStringLiteral("Search");word.rect=job.lines[0].rect;word.confidence=90;word.lineHeight=12;job.words={word};
+  applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
+  QCOMPARE(copiedText(job),word.text);
  }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {
