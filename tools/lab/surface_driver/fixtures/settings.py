@@ -78,9 +78,10 @@ def observations(scope):
         ctx=scope.ctx
         candidates=ctx.catalog.candidates(name,window,ctx._captures.get(window))
         from ..catalog import control_labels
-        labels={label for candidate in candidates for label in control_labels(candidate)}
         title=ctx.geometry(window)
         rows=ctx.accessible({'owned':True,'pid':title['pid'],'visible':True,'showing':True})
+        exported=any(row.get('objectName') for row in rows)
+        labels={label for candidate in candidates if not (exported and candidate.get('elsewhere')) for label in control_labels(candidate)}
         matches=[row for row in rows if row.get('objectName')==name or
                  (row.get('name') in labels and row.get('role') in ('toggle button','push button','button','check box'))]
         if len(matches)!=1:

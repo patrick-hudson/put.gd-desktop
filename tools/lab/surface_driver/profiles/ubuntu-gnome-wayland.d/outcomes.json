@@ -4,6 +4,7 @@
     "command": ["nautilus", "--new-window"],
     "quit": ["nautilus", "-q"],
     "show_banners": true,
+    "opens_under_a_drag": true,
     "menu": "drawn",
     "window": {"accessible": {"coordinates": "window"}},
     "accessible": {"coordinates": "window"}

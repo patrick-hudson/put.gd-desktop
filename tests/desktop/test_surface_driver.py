@@ -74,6 +74,26 @@ class Mapping(unittest.TestCase):
                 Catalog(p,{}).resolve('text:Upload','editor')
             with self.assertRaises(RecipeBlocked): cat.reference('../escaped')
 
+    def test_a_control_no_inventory_names_is_known_by_what_a_screen_reader_hears(self):
+        with tempfile.TemporaryDirectory() as td:
+            page = Path(td)
+            def picture(name, controls, widgets):
+                (page/(name+'.controls.json')).write_text(json.dumps({'width': 100, 'height': 50, 'controls': controls}))
+                (page/(name+'.text.json')).write_text(json.dumps({'widgets': widgets}))
+            # The page as it opens: Clear logs is folded away, and the help button's inventory has only its explanation.
+            picture('05-settings', [{'name': 'delayHelp', 'text': 'Waits first.', 'class': 'QToolButton', 'rect': [1, 2, 3, 4]}],
+                    [{'path': 'page/delayHelp', 'class': 'QToolButton', 'accessibleName': 'Help for Wait'}])
+            picture('elsewhere', [], [{'path': 'page/card/clearLogs', 'class': 'QPushButton', 'text': 'Clear logs…'},
+                                      {'path': 'page/delayHelp', 'class': 'QToolButton', 'accessibleName': 'Help for something else'}])
+            catalog = Catalog(page, {})
+            self.assertEqual([(c['class'], c['accessibleName']) for c in catalog.candidates('clearLogs', 'settings')],
+                             [('QPushButton', 'Clear logs…')])
+            self.assertEqual([c.get('accessibleName') for c in catalog.candidates('delayHelp', 'settings')], [None, 'Help for Wait'])
+            self.assertEqual(catalog.candidates('Logs', 'settings'), [])
+            self.assertEqual(catalog.candidates('text:Clear logs…', 'settings'), [])
+            with self.assertRaises(RecipeBlocked):      # it has no place there
+                catalog.resolve('clearLogs', 'settings')
+
 
 class FakeTarget:
     root='/tmp/sd-test';socket=root+'/runtime/putgd/session.sock';physical=None

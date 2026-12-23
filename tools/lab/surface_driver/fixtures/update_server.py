@@ -44,12 +44,14 @@ class Handler(BaseHTTPRequestHandler):
     def privacy(self):
         """Booleans/counts only: detect identifying data without retaining it."""
         allowed={'host','user-agent','accept','accept-language','connection','accept-encoding','range','if-range'}
+        # Qt adds these two, always the same, to a request that must not be answered from a cache.
+        fresh={('cache-control','no-cache'),('pragma','no-cache')}
         return {'queryEmpty':not urlsplit(self.path).query,
                 'authorizationAbsent':'Authorization' not in self.headers,
                 'cookieAbsent':'Cookie' not in self.headers,
                 'bodyEmpty':self.headers.get('Content-Length','0')=='0' and 'Transfer-Encoding' not in self.headers,
                 'genericAgent':self.headers.get('User-Agent') in ('put.gd-update-check/1','put.gd-update/1'),
-                'unexpectedHeaderCount':sum(name.lower() not in allowed for name in self.headers)}
+                'unexpectedHeaderCount':sum(name.lower() not in allowed and (name.lower(),value) not in fresh for name,value in self.headers.items())}
 
     def unsupported(self):
         with self.server.lock:

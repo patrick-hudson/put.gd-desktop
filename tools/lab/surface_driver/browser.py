@@ -112,10 +112,11 @@ class default_browser:
     (``restore_abandoned``).
     """
 
-    def __init__(self, ctx, browser='firefox'):
+    def __init__(self, ctx, browser='firefox', comes_forward=False):
+        """COMES_FORWARD: the check hides Firefox, and what it opens must bring the window back (see _prepare's preferences)."""
         if browser != 'firefox':
             raise ValueError('Only Firefox content verification is implemented')
-        self.ctx = ctx
+        self.ctx, self.comes_forward = ctx, comes_forward
 
     def __enter__(self):
         ctx = self.ctx
@@ -123,6 +124,8 @@ class default_browser:
             raise RuntimeError('Nested default_browser transactions are unsupported')
         options = dict(ctx.profile.get('browser', {}))
         options.pop('live_downloads', None)
+        if self.comes_forward:
+            options['comes_forward'] = True
         if (getattr(ctx, '_live_admitted', False) and ctx.placement == 'guest'
                 and ctx.destination == 'proton'):
             options['live_downloads'] = True
@@ -897,6 +900,11 @@ def _prepare(options):
                             'browser.helperApps.neverAsk.saveToDisk': 'image/png,application/octet-stream,application/zip',
                             'browser.cache.disk.enable': False, 'browser.cache.memory.enable': False,
                             'network.http.use-cache': False})
+        if options.get('comes_forward'):
+            # Under remote control Firefox only pretends to raise its windows (focusmanager.testmode is one of Marionette's own
+            # settings), so a hidden one stayed hidden whatever was clicked, and its page still said that it had the focus
+            # (Fedora and Kubuntu, 2026-12-23). A value in user.js goes before that setting.
+            preferences['focusmanager.testmode'] = False
         if options.get('live_downloads'):
             fs = subprocess.run(['stat', '-f', '-c', '%T', str(directory)], capture_output=True, text=True, check=True)
             if fs.stdout.strip() != 'tmpfs':
@@ -943,7 +951,9 @@ def _prepare(options):
             return '"' + value.replace('\\', '\\\\').replace('"', '\\"').replace('`', '\\`').replace('$', '\\$') + '"'
         # Keep the executable token unquoted. GLib ignores handlers whose
         # program token is quoted, although xdg-mime default reports success.
-        desktop.write_text('[Desktop Entry]\nType=Application\nName=put.gd isolated Firefox\n'
+        # StartupNotify as in every distribution's own Firefox entry: GLib gives the token that lets a hidden window come to the
+        # front only to a program with it (Fedora and Kubuntu, 2026-12-23: the page loaded in a Firefox that stayed hidden).
+        desktop.write_text('[Desktop Entry]\nType=Application\nName=put.gd isolated Firefox\nStartupNotify=true\n'
                            'Exec=/usr/bin/env ' + ' '.join(desktop_quote(x) if x != '%u' else x for x in desktop_argv) +
                            '\nTerminal=false\nMimeType=x-scheme-handler/http;x-scheme-handler/https;\n')
         for alternate in desktops[1:]:
@@ -1107,6 +1117,13 @@ def _blank(client, timeout):
         time.sleep(.25)
 
 
+def _only_beside(seen):
+    """On Hyprland: the page is there and right, and only doesn't fill the screen."""
+    bad = ('fullscreen', 'blank', 'networkError', 'certificateError')
+    return ('hyprland' in os.environ.get('XDG_CURRENT_DESKTOP', '').lower() and seen.get('fullscreen') is False
+            and not any(seen.get(key) for key in bad) and all(seen.get(key) for key in ('named', 'hostOK', 'content', 'complete', 'focused')))
+
+
 def _observe(client, expect):
     """The matching, painted page; {} when none yet; {'pending': reason} on a timeout."""
     # Every top-level browsing context (tab) of the private instance.
@@ -1125,6 +1142,10 @@ def _observe(client, expect):
             if not (isinstance(result, dict) and result.get('matched')):
                 if isinstance(result, dict) and result.get('diagnostic'):
                     reason = 'Recipient readiness: '+json.dumps(result['diagnostic'], sort_keys=True)
+                    if _only_beside(result['diagnostic']):
+                        # Hyprland ended the fullscreen for put.gd's window, and the page stands in a tile beside it. The next
+                        # look needs it over the whole screen as everywhere else.
+                        client.call('WebDriver:FullscreenWindow')
                 continue
             if client.script(_PAINTED, asynchronous=True) is not True:
                 continue

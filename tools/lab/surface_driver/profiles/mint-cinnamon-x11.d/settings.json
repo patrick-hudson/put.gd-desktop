@@ -134,6 +134,18 @@
         "name": "Different folders by file type",
         "role": "push button"
       },
+      "sensitiveTextCheck": {"name": "Check captures for sensitive text before uploading", "role": "check box"},
+      "concurrentUploads": {"name": "Uploads at once", "role": "text"},
+      "imagePixels": {"name": "Largest image size", "role": "text"},
+      "clipboardTextBytes": {"name": "Clipboard text limit", "role": "text"},
+      "maxFiles": {"name": "Files in a batch", "role": "text"},
+      "maxFileBytesChoice": {"name": "*", "role": "combo box", "label": "Largest file"},
+      "captureStyleEnabled": {"name": "Style screenshots", "role": "check box"},
+      "captureStyleCorners": {"name": "Rounded corners", "role": "check box"},
+      "captureStyleShadow": {"name": "Soft shadow", "role": "check box"},
+      "captureStyleLook": {"name": "*", "role": "combo box", "label": "Look"},
+      "captureStylePadding": {"name": "*", "role": "combo box", "label": "Padding"},
+      "captureStyleBackdrop": {"name": "*", "role": "combo box", "label": "Backdrop"},
       "launchAtLogin": {
         "name": "Launch at login",
         "role": "check box"
@@ -401,6 +413,13 @@
   "live_controls": {
     "retryAutosave": {"name": "Retry saving", "role": "push button"},
     "updateReleaseNotes": {"name": "Release notes", "role": "push button"},
+    "checkForUpdatesNow": {"name": "Check now", "role": "push button"},
+    "updateStatus": {"name": "*Daily checks are off.", "role": "label"},
+    "updatePrivacyFields": {"name": "Requests GET *", "role": "label"},
+    "copyUpdateCommand": {"name": "Copy the update command", "role": "push button"},
+    "copyOtherChannelCommands": {"name": "Copy the commands that move to the other channel", "role": "push button"},
+    "otherChannelDocs": {"name": "How switching channels works", "role": "push button"},
+    "linkExample": {"name": "http*Screenshot.png", "role": "label"},
     "captureExceptionsToggle": {
       "name": "Different output for some actions",
       "role": "push button"

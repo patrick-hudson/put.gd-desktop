@@ -106,7 +106,7 @@ def native_viewport(ctx, control, geometry, attempt):
     else:
         query['objectName'] = control
         if hasattr(ctx, 'catalog'):
-            candidates = ctx.catalog.candidates(control, 'settings')
+            candidates = [c for c in ctx.catalog.candidates(control, 'settings') if not c.get('elsewhere')]
             if not candidates:
                 # Expanded-state captures still supply class semantics. Live
                 # AT-SPI supplies all geometry and current visibility.
@@ -121,6 +121,8 @@ def native_viewport(ctx, control, geometry, attempt):
             if len(classes) == 1 and next(iter(classes)) in roles:
                 query['role'] = roles[next(iter(classes))]
     rows = ctx.accessible(query)
+    if not rows and query.get('objectName') and query.get('role'):
+        rows = ctx.accessible({key: value for key, value in query.items() if key != 'role'})   # a button with a menu has another role
     if len(rows) > 1:
         ctx.blocked('Native Settings viewport target is ambiguous: ' + control, issue=856)
     if not rows or not rows[0].get('rect'):
@@ -146,11 +148,21 @@ def native_viewport(ctx, control, geometry, attempt):
     return 3 if y < top else -3
 
 
-def native_wheel(ctx, geometry, direction):
+# Controls in a part of the page that scrolls by itself: the wheel over the rest of the page never brings them into view.
+SCROLLS_BY_ITSELF = {'errorLogStep_': 'errorLogDetailsScroll'}
+
+
+def native_wheel(ctx, geometry, direction, control=''):
     ctx.focus('settings')
     scale = geometry.get('scale', 1)
-    ctx.scroll(round((geometry['x'] - geometry.get('screen_x', 0) + geometry['width'] - 24) * scale),
-               round((geometry['y'] - geometry.get('screen_y', 0) + geometry['height'] / 2) * scale),
+    x, y = geometry['x'] + geometry['width'] - 24, geometry['y'] + geometry['height'] / 2
+    for start, part in SCROLLS_BY_ITSELF.items():
+        if control.startswith(start):
+            places = [row['rect'] for row in ctx.accessible({'owned': True, 'pid': geometry['pid'], 'visible': True, 'objectName': part})
+                      if row.get('rect') and min(row['rect'][2:]) > 0]
+            if len(places) == 1:
+                x, y = places[0][0] + places[0][2] - 24, places[0][1] + places[0][3] / 2
+    ctx.scroll(round((x - geometry.get('screen_x', 0)) * scale), round((y - geometry.get('screen_y', 0)) * scale),
                direction, head=geometry.get('head'))
 
 
@@ -169,7 +181,7 @@ def click(ctx, control, *, after_window=None):
                     direction = native_viewport(ctx, control, geometry, attempt)
                     if direction is not None:
                         ctx.note('Scrolling a clipped native Settings control before input: ' + control)
-                        native_wheel(ctx, geometry, direction)
+                        native_wheel(ctx, geometry, direction, control)
                         continue
                 return ctx.click(control, window='settings')
             except RecipeBlocked as error:
@@ -180,14 +192,16 @@ def click(ctx, control, *, after_window=None):
                     raise
                 geometry = live_geometry(ctx)
                 ctx.note('Searching the native Settings page for ' + control)
-                native_wheel(ctx, geometry, 60 if attempt == 0 else SEARCH)
+                native_wheel(ctx, geometry, 60 if attempt == 0 else SEARCH, control)
         ctx.blocked('Settings control remains clipped or absent after bounded wheel search: ' + control, issue=856)
     query = options.get('live_controls', {}).get(control)
     if not query:
         ctx.blocked('Settings live control query missing: ' + control)
     geometry = live_geometry(ctx)
     owner = observe(ctx, geometry, foreground=True)
+    ctx.focus('settings')       # a question or a file window that has closed since is still the target of the input otherwise
     top, bottom = options['viewport_insets']
+    last = None
     for attempt in range(12):
         geometry = live_geometry(ctx)
         rows = controls(ctx, query, owner['pid'])
@@ -217,6 +231,11 @@ def click(ctx, control, *, after_window=None):
             right, lower = min(right, viewport[0]+viewport[2]), min(lower, viewport[1]+viewport[3])
         if left <= x and x + width <= right and upper <= y and y + height <= lower:
             break
+        # At the end of the page the last row can't get further away from the window's edge. All of it has to be seen, though.
+        if y == last and left <= x and x + width <= right and upper <= y and y + height <= geometry['y'] + geometry['height'] and (
+                not viewport or y + height <= viewport[1] + viewport[3]):
+            break
+        last = y
         # Scroll the page at its right edge, never over a choice or spin box.
         ctx.scroll(geometry['x'] + geometry['width'] - 24,
                    geometry['y'] + geometry['height'] // 2,

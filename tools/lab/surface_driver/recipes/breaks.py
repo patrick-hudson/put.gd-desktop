@@ -50,7 +50,8 @@ def python(ctx, code, *arguments, timeout=60):
 
 def write_clipboard(ctx, text):
     # The profile names the type: wl-copy guesses it with xdg-mime, which can't in a KDE session without KDE_SESSION_VERSION.
-    writer = ctx.profile.get('settings', {}).get('clipboard_write_command')
+    writer = ctx.profile.get('settings', {}).get('clipboard_write_command') or {
+        'wayland': 'wl-copy --type text/plain', 'x11': 'xclip -selection clipboard'}.get(ctx.profile.get('session'))
     if not writer:
         raise RecipeBlocked('this desktop has no clipboard writer')
     _done(ctx, 'printf %s ' + shlex.quote(text) + ' | ' + writer + ' >/dev/null 2>&1')

@@ -88,8 +88,9 @@
     "historyPreviousLink": {"name": "Previous link \u2014 unavailable", "role": "text"},
     "copyHistorySavedPath": {"name": "Copy path", "role": "push button"},
     "showHistorySavedCopy": {"name": "Show in folder", "role": "push button"},
-    "retryHistoryDeletion": {"name": "Retry deletion", "role": "push button"},
-    "cancelHistoryDeletion": {"name": "Cancel deletion", "role": "push button"},
+    "dismissHistorySavedCopy": {"name": "Dismiss saved copy", "role": "push button"},
+    "retryHistoryDeletion": {"name": "Retry deletion*", "role": "push button"},
+    "cancelHistoryDeletion": {"name": "Cancel deletion*", "role": "push button"},
     "chooseCommandOutput": {"name": "Change output", "role": "push button"}
   },
   "history_window_anchor": {

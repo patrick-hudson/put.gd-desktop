@@ -22,6 +22,16 @@ def every_monitor(scope):
     return two_monitors(scope, None)
 
 
+# Plasma holds its banners back while this runs. One of its own, "Notifications", lay in a corner of a captured selection for a
+# moment, and the picture was right about that (Kubuntu, 2026-12-22).
+NO_BANNERS = '''from gi.repository import Gio, GLib
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+name = 'org.freedesktop.Notifications'
+bus.call_sync(name, '/org/freedesktop/Notifications', name, 'Inhibit', GLib.Variant('(ssa{sv})', ('putgd-lab', 'a check compares pictures', {})), None, 0, 5000)
+GLib.MainLoop().run()
+'''
+
+
 def two_monitors(scope, covered=(0, 1)):
     """monitors, settle(), set(**scene), drawn(image, head), solid(image, head, size), pill(image, head), expected(rect, **scene),
     move(head, x, y), point_at_square(head), place(spec).
@@ -80,6 +90,8 @@ def two_monitors(scope, covered=(0, 1)):
         scope.defer('panel', lambda: panel('none'))
 
     scope.initialize()
+    if 'kde' in ctx.environment['desktop']:
+        scope.launch(['python3', '-c', NO_BANNERS], name='no-banners')
     script, output = scope.root + '/pattern.py', scope.root + '/pattern'
     scope.write(script, SOURCE.read_bytes())
     scope.launch(['python3', script, '--output', output, '--named', *only],
