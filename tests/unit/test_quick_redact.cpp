@@ -2288,7 +2288,7 @@ private slots:
   const auto brief=QString("AK")+"IAAADAA",moved=QString("AK")+"ITAAAAAAAAAAAAABAAA";
   QCOMPARE(read(brief,0,{"key"},144),QStringList{"key: "+brief});
   QCOMPARE(read(brief,0,{"key"},90),QStringList{});
-  for(const auto* body:{"XXXXXXXX","00000000","XXXXXXXXXXXXXXX"})QCOMPARE(read(QString("AK")+"IA"+body,0,{"key"},180),QStringList{});
+  for(const auto* body:{"XXXXX","00000","O0O0","XXXXXXXX","00000000","XXXXXXXXXXXXXXX"})QCOMPARE(read(QString("AK")+"IA"+body,0,{"key"},180),QStringList{});
   QCOMPARE(read(moved,10,{"key"}),QStringList{"key: "+moved});
   for(const auto* name:{"AKITAKATAGAWARIVERSIDE","AKITAKATAGAWARVERSIDE"})QCOMPARE(read(name,60,{"key"},180),QStringList{});
  }

@@ -2802,7 +2802,7 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
  // #2825: a key ID read with too few characters ("AKIAAADAA"), known by its width: a word of capitals and digits that starts
  // with AKIA and is twelve times as wide as it is tall or more, which takes more characters than were read. A placeholder is none.
  for(int i=0;i<plain.size();++i){
-  static const QRegularExpression head(QStringLiteral("^[=:/\"'(\\[]?AKIA([A-Z0-9]{4,15})$"));
+  static const QRegularExpression head(QStringLiteral("^[=:/\"'(\\[]?AKIA(?![X0O]+$)([A-Z0-9]{4,15})$"));
   const auto& box=candidates.at(i).rect;
   if(!shown.contains(i)&&plain.at(i).size()<=19&&box.height()>0&&box.width()>=12*box.height())
    if(const auto found=head.match(plain.at(i));found.hasMatch()&&!placeholder(found.captured(1))&&!masked(found.captured(1)))add({{i}},QStringLiteral("prefix.0"));
