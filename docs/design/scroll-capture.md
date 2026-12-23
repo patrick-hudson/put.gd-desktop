@@ -1573,7 +1573,7 @@ the page repeats at about half a screen or more and moves by more than half a sc
 made-up pages that repeat every 640 rows of an 800-row screen, 32 of 75 right steps are called unsure;
 at 400 rows it is 3 of 59, and at 200 and 300 rows none. When the image gave the place, its agreeing
 cells are counted on every row, but those of the last screen's steps on every second one, which makes
-the warning rarer there.
+the warning rarer there as a rule.
 
 ## Known limits
 
