@@ -794,7 +794,7 @@ def test_both_pages_say_where_an_action_does_not_apply(site, chrome, tmp_path):
     said = clicked(site[0] / 'details.html')
     assert said[0].endswith(" — doesn't apply") and "doesn't apply: " + entry['notHere'] in said[1] and "don't apply here" in said[2]
     # A check says it in the list of checks, once for all desktops with the same reason.
-    listed = chrome.run("desktop = null; view = 'checks'; render(); return [...document.querySelectorAll('.checks .on-map')].map(r => r.textContent)")
+    listed = chrome.run("document.querySelector('#desktops .chip').click(); document.querySelector('#views [data-v=checks]').click(); return [...document.querySelectorAll('.checks .on-map')].map(r => r.textContent)")
     line = next(t for t in listed if t.startswith("Doesn't apply on ") and t.endswith(': ' + login['notHere']))
     assert names[login['desktop']] in line and line.split(': ')[0].count(',') == sum(a.get('notHere') == login['notHere'] and a['recipe'] == login['recipe'] for a in proven.agreed()) - 1
     # A failure with another package that nobody has confirmed yet is still said, and the action is still open there.
