@@ -6880,7 +6880,8 @@ void testLostWheelSteps() {
   struct Outcome {
     SessionEnd end = SessionEnd::Finished;
     HandBack by = HandBack::None;
-    bool reached = false, whole = false;
+    bool reached = false, whole = false, top = false;
+    int64_t topMs = 0;
     int64_t endMs = 0;
     int ups = 0, steps = 0;
   };
@@ -6900,13 +6901,15 @@ void testLostWheelSteps() {
     ScrollSession session(page, page, page, page, opts);
     out.end = session.run(page.stop, discard);
     out.reached = session.stats().reachedEnd;
+    out.top = session.stats().topReached;
+    out.topMs = session.stats().toTopMs;
     out.whole = page.bottom() - page.top() == page.page.h && page.canvas.image(page.top(), page.bottom()) == page.page.px;
     out.endMs = page.time - page.grewAt;
     out.ups = page.ups;
     out.steps = page.steps;
     if (std::getenv("PUTGD_TEST_VERBOSE"))
-      std::printf("%-44s %s by '%s' reached %d whole %d, %lld ms after the last row, %d steps, %d up, %lld ms\n", name, toString(out.end), toString(out.by), out.reached, out.whole,
-                  static_cast<long long>(out.endMs), out.steps, out.ups, static_cast<long long>(page.time));
+      std::printf("%-44s %s by '%s' reached %d whole %d, %lld ms after the last row, %d steps, %d up, %lld ms, top %d after %lld ms\n", name, toString(out.end), toString(out.by), out.reached, out.whole,
+                  static_cast<long long>(out.endMs), out.steps, out.ups, static_cast<long long>(page.time), out.top, static_cast<long long>(out.topMs));
     return out;
   };
   const auto ended = [](const Outcome& o) { return o.end == SessionEnd::PageEnd && o.reached && o.by == HandBack::None; };
@@ -6988,6 +6991,39 @@ void testLostWheelSteps() {
     });
     check("so does a key that scrolls the page away", key.by == HandBack::Scrolled && !key.reached);
   }
+
+  // #2725: the way to the top, from the middle of a chat with a rail beside it that takes no wheel. The first two
+  // steps go to the rail, and then each other wheel point gets one, which a busy page may lose.
+  const auto toTop = [](Page& p, SessionOptions& opts) {
+    opts.fromTop = true;
+    p.rail = 80;
+    p.from = p.to = 600;
+  };
+  const Outcome calm = run("to the top", toTop);
+  check("the way to the top finds the pane that scrolls", calm.top && ended(calm) && calm.whole);
+  check("with no step more than it needs", calm.ups == 6);
+  for (int busy : {60, 250}) {
+    const Outcome lost = run("to the top, busy", [&](Page& p, SessionOptions& opts) {
+      toTop(p, opts);
+      p.readAfter = [busy](int step) { return step <= 5 ? busy : 0; };
+    });
+    check("a step a busy page lost is not its top", lost.top && ended(lost) && lost.whole);
+    const Outcome way = run("to the top, busy on the way", [&](Page& p, SessionOptions& opts) {
+      toTop(p, opts);
+      p.page = makePage(320, 7000);
+      p.from = p.to = 6000;
+      p.rail = 0;
+      p.readAfter = [busy](int step) { return step % 3 ? busy : 0; };
+    });
+    check("nor are two on the way", way.top && ended(way) && way.whole);
+  }
+  const Outcome atTop = run("at its top already", [&](Page& p, SessionOptions& opts) { toTop(p, opts); p.from = p.to = 0; });
+  check("a page at its top takes no longer", atTop.top && atTop.ups == 5 && atTop.topMs <= 4100 && ended(atTop) && atTop.whole);
+  const Outcome gone = run("to the top, then never again", [&](Page& p, SessionOptions& opts) {
+    toTop(p, opts);
+    p.readAfter = [](int step) { return step > 3 ? -1 : 0; };
+  });
+  check("a page that stops answering on the way is not called done", handedBack(gone));
 }
 
 struct Group {

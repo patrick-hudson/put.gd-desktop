@@ -758,7 +758,7 @@ void ScrollSession::startAuto() {
         toTopNotchesNow_ = opts_.toTopNotches;
         toTopStill_ = 0;
         toTopPointsTried_ = 1;
-        toTopMoved_ = false;
+        toTopMoved_ = toTopLostStep_ = false;
         checkDigest_.clear();
         prevDigest_.clear();
         toTopAnim_.clear();
@@ -945,7 +945,7 @@ bool ScrollSession::visit(int notches) {
     if (opts_.onStep) opts_.onStep(notches, at);
     if (opts_.pointer && returnTo) {
         pump(opts_.leaveDelayMs);
-        if (phase_ == Phase::Prove || (phase_ == Phase::Settle && stillSteps_ > 0)) stayUntilAnswered();
+        if (phase_ == Phase::Prove || (phase_ == Phase::Settle && stillSteps_ > 0) || (phase_ == Phase::ToTop && toTopStill_ > 0)) stayUntilAnswered();
         // The page already owns this step. If the user moved during delivery,
         // leave the pointer with them and keep the step in the accounting.
         if (opts_.checkPointer && !pointerStillHere(WheelStage::AfterSend)) return finishVisit(true);
@@ -963,7 +963,8 @@ void ScrollSession::observe(const FrameView& view) {
 // A Qt application that is busy while the pointer comes, turns the wheel and
 // leaves reads all of it at once, and drops the wheel (#3229: on Plasma two
 // such steps looked like the end of a text view, two thirds down). So after a
-// step that moved nothing the pointer stays until the page answers, or until
+// step that moved nothing, and at each further wheel point on the way to the
+// top (#2725), the pointer stays until the page answers, or until
 // shortly before the step counts as still: what a resting pointer brings up
 // is gone again by then. The first step does not wait, for that same reason.
 void ScrollSession::stayUntilAnswered() {
@@ -1242,7 +1243,9 @@ void ScrollSession::lookAtEnd() {
     // A fallback NoMovement keeps the reference because the new
     // picture could not be placed. Further wheel steps risk losing
     // more of the page. Leave Done and Cancel to the user (#2626).
-    if (!lastProvedStill_ && !lastFrameBlank_) {
+    // Nor is it the end where the way to the top moved the page and no step
+    // down does: the page has stopped answering (#2725).
+    if ((!lastProvedStill_ || !movedYet_) && !lastFrameBlank_) {
         handBack(HandBack::NoMovement);
         return;
     }
@@ -1418,7 +1421,7 @@ void ScrollSession::observeToTop(const FrameView& view, int64_t t) {
         if (diffNow || maskScrolled) {
             if (!toTopChanged_) stats_.maxResponseMs = std::max(stats_.maxResponseMs, int(t - toTopSent_));
             toTopChanged_ = true;
-            toTopChangedAt_ = t;
+            toTopChangedAt_ = changedAt_ = t;
             if (maskScrolled) toTopMaskScrolled_ = true;
         }
     }
@@ -1487,7 +1490,8 @@ void ScrollSession::toTopTick() {
             toTopNotchesNow_ = opts_.toTopNotches;
             return;
         }
-        if (++toTopStill_ < 2) { nextStepAt_ = now + 400; return; }
+        stillSince_ = true;
+        if (++toTopStill_ < (toTopLostStep_ ? 4 : 2)) { nextStepAt_ = now + 400; return; }
         // Twice still where no step of the way has moved the page: the wheel
         // may be over a part that takes no wheel, which says nothing of the
         // top. The top is proved only where the wheel is known to move the
@@ -1498,6 +1502,7 @@ void ScrollSession::toTopTick() {
         if (!toTopMoved_ && toTopPointsTried_ < points) {
             ++toTopPointsTried_;
             wheelAt_ = (wheelAt_ + 1) % points;
+            stillSince_ = false;  // another wheel point says nothing of this one
             toTopStill_ = 1;
             nextStepAt_ = now;
             return;
@@ -1544,7 +1549,9 @@ void ScrollSession::toTopTick() {
             progress();
             return;
         }
-        // It moved: bigger steps while it keeps moving.
+        // It moved: bigger steps while it keeps moving. After a still step
+        // at this wheel point that one was lost, and two prove no top any more.
+        if (toTopStill_ > 0 && stillSince_) toTopLostStep_ = true;
         toTopSent_ = -1;
         toTopStill_ = 0;
         toTopMoved_ = true;
@@ -1570,6 +1577,7 @@ void ScrollSession::endToTop(bool proved, const std::string& gaveUp) {
     stats_.topReached = proved;
     if (!proved) stats_.toTopGaveUp = gaveUp;
     toTopDone_ = true;
+    stillSince_ = false;  // of the way up, not of the image's steps
     // An overscrolled view springs back where the desktop can say the wheel stopped.
     if (stats_.toTopSteps > 0 && auto_ && !stopping() && !pausedNow() && injector_.rest()) pump(opts_.settleMs * 2);
     phase_ = auto_ ? Phase::Step : Phase::Off;

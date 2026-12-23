@@ -402,7 +402,7 @@ private:
     // Wheel points the way has turned the wheel at, and whether a step of the
     // way really moved the page (at the point it is at).
     int toTopPointsTried_ = 0;
-    bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false;
+    bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false, toTopLostStep_ = false;
     bool toTopAnimFailed_ = false, toTopAnimProbed_ = false, toTopMaskScrolled_ = false;
     // Lost wheel steps (#3229). The picture watched for an answer while the
     // pointer stays on the page, and when it changed; and whether a still step
