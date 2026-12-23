@@ -19,6 +19,8 @@ from tools.lab.map_suite import proof  # noqa: E402
 from tools.lab import multi_output_fixture as pattern  # noqa: E402
 from tools.lab.surface_driver import marker  # noqa: E402
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.fixtures import marker_window  # noqa: E402
+from tools.lab.surface_driver.recipes import monitors  # noqa: E402
 
 LEFT, RIGHT = {'x': 0, 'y': 0, 'width': 1280, 'height': 800}, {'x': 1280, 'y': 32, 'width': 1024, 'height': 768}
 
@@ -215,6 +217,21 @@ class CheckTests(unittest.TestCase):
             self.assertEqual(len(notes), noted)
             if taken:
                 self.assertEqual(len(seen), taken)
+
+    def test_the_small_page_opens_on_its_monitor_whichever_is_the_main_one(self):
+        """monitors.tray_monitor on Mint: with monitor 2 as the main one, X11 and GTK list it first, and the page opened on monitor 1."""
+        corners, opened = [(0, 0), (1280, 0)], []
+        display = SimpleNamespace(get_monitor=lambda n: SimpleNamespace(get_geometry=lambda: SimpleNamespace(x=corners[1 - n][0], y=0)))
+        scope = SimpleNamespace(root='/run', initialize=lambda: None, write=lambda *_: None, close=lambda: [],
+                                launch=lambda command, **_: opened.append(marker_window.corner(command[4], display)))
+        wall = type('Wall', (dict,), dict(monitors=[dict(x=x, y=y) for x, y in corners], move=lambda *_: None))()
+        with mock.patch.object(marker, 'Scope', lambda ctx: scope), mock.patch.object(monitors.time, 'sleep'), \
+                mock.patch.object(marker, 'Fixture', lambda **_: SimpleNamespace(show=lambda _: None)):
+            for head in 0, 1:
+                with monitors._page(SimpleNamespace(profile={'session': 'x11'}), wall, head):
+                    pass
+        self.assertEqual(opened, corners)
+        self.assertEqual(marker_window.corner('1', display), (0, 0), 'a check that changes no main monitor may give the number')
 
     def test_a_check_that_never_looks_cannot_pass(self):
         with self.assertRaisesRegex(RecipeBlocked, 'never compared'), fresh():
