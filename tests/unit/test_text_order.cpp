@@ -47,8 +47,8 @@ private:
 };
 QFont font() {QFont f(QStringLiteral("DejaVu Sans"));f.setPixelSize(20);return f;}
 struct Read { TextResult result;QStringList marks; };
-Read read(const QSize& size,const QList<Cell>& cells,bool panels,int rows=-1,const QString& engine=QStringLiteral("paddle")) {
- const QFontMetrics metrics(font());QImage page(size,QImage::Format_Grayscale8);page.fill(255);
+Read read(const QSize& size,const QList<Cell>& cells,bool panels,int rows=-1,const QString& engine=QStringLiteral("paddle"),const QImage& paper={}) {
+ const QFontMetrics metrics(font());QImage page(size,QImage::Format_Grayscale8);page.fill(255);if(!paper.isNull())page=paper;
  {QPainter painter(&page);painter.setFont(font());for(const auto& cell:cells)painter.drawText(cell.x,cell.y+metrics.ascent(),cell.text);}
  RowEngine backend(cells,metrics,rows,engine);
  JobOptions options;options.words=options.candidates=true;options.panels=panels;
@@ -115,7 +115,7 @@ private slots:
   QCOMPARE(lines,left+middle+right);
   // The same when a bar across the top makes the panels overlap by their margins.
   RowEngine backend(cells,QFontMetrics(font()));
-  lines=copiedText(inPanelOrder(backend.recognize({}).recognition,{QRect(40,0,360,1850),QRect(390,0,1290,1850),QRect(1670,0,300,1850)})).split('\n');lines.removeAll(QString());
+  lines=copiedText(inPanelOrder(backend.recognize({}).recognition,{QRect(40,0,360,1850),QRect(390,0,1290,1850),QRect(1670,0,300,1850)},{})).split('\n');lines.removeAll(QString());
   QCOMPARE(lines,left+middle+right);
  }
  void otherPagesAreCopiedAsBefore_data() {
@@ -153,26 +153,45 @@ private slots:
   QTest::newRow("lines between the rows")<<"lines"<<true;
   QTest::newRow("lines around every cell")<<"grid"<<true;
   QTest::newRow("every other row shaded")<<"shaded"<<true;
+  QTest::newRow("a heading almost to the next column")<<"lines heading"<<true;
+  QTest::newRow("two lines in the left cells")<<"lines wrapped"<<true;
   QTest::newRow("nothing between the columns")<<"plain"<<false;
   QTest::newRow("a few lines on the page")<<"few"<<false;
   QTest::newRow("a picture between two windows")<<"picture"<<false;
+  QTest::newRow("a window with lines beside another")<<"window"<<false;
+  QTest::newRow("windows with lines and a gap between them")<<"windows"<<false;
+  QTest::newRow("a slow change of shade")<<"gradient"<<false;
  }
  void aRuledTableIsReadAcross() {
   QFETCH(QString,look);QFETCH(bool,across);
-  QList<Cell> cells;for(int i=0;i<40;++i){cells.append({60,20+i*43,QStringLiteral("the left cell of row %1").arg(i)});cells.append({1060,20+i*43,QStringLiteral("what the right one says %1").arg(i)});}
+  const bool wrapped=look.contains("wrapped");const int pitch=wrapped?70:43,count=wrapped?26:40,end=9+count*pitch;
+  QList<Cell> cells;
+  for(int i=0;i<count;++i){
+   const int y=20+i*pitch;
+   cells.append({60,y,look.contains("heading")&&i==0?QStringLiteral("what every row of this long table holds, in so many words that it ends just before the next"):QStringLiteral("the left cell of row %1").arg(i)});
+   cells.append({1060,y,QStringLiteral("what the right one says %1").arg(i)});
+   if(wrapped)cells.append({60,y+26,QStringLiteral("and more of the cell %1").arg(i)});
+  }
+  if(look.contains("heading")){const int right=60+QFontMetrics(font()).horizontalAdvance(cells[0].text);for(int i=1;i<cells.size();i+=2)cells[i].x=right+12;}
   QImage page(2000,2000,QImage::Format_Grayscale8);page.fill(255);
   const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
-  for(int i=0;i<40;++i){
-   const int line=52+i*43;
-   if(look=="lines"||look=="grid"||(look=="few"&&i%10==0))fill({40,line,1900,1},220);
-   if(look=="shaded"&&i%2)fill({40,line-43,1900,43},246);
+  for(int i=0;i<count;++i){
+   const int line=9+(i+1)*pitch;
+   if(look.startsWith("lines")||look=="grid"||(look=="few"&&i%10==0))fill({40,line,1900,1},220);
+   if(look=="shaded"&&i%2)fill({40,line-pitch,1900,pitch},246);
+   if(look=="window"||look=="windows")fill({0,line,980,1},220);
+   if(look=="windows")fill({1040,line,960,1},220);
   }
-  if(look=="grid")for(const int x:{40,780,1940})fill({x,9,1,1720},220);
+  if(look=="grid")for(const int x:{40,780,1940})fill({x,9,1,end-9},220);
+  if(look=="window")fill({980,0,1,2000},180);
+  if(look=="windows")fill({980,0,60,2000},120);
   if(look=="picture")for(int y=0;y<2000;++y)for(int x=600;x<1000;++x)page.scanLine(y)[x]=uchar((x*7+y*13)%200);
-  const auto read=copiedText(inPanelOrder(RowEngine(cells,QFontMetrics(font())).recognize({}).recognition,{QRect(50,10,600,1740),QRect(1050,10,600,1740)},{page.constBits(),2000,2000,int(page.bytesPerLine())})).split('\n',Qt::SkipEmptyParts);
-  QStringList rows,columns;for(const auto& cell:cells)rows.append(cell.text);
-  for(int side=0;side<2;++side)for(int i=side;i<rows.size();i+=2)columns.append(rows[i]);
-  QCOMPARE(read,across?rows:columns);
+  if(look=="gradient")for(int y=0;y<2000;++y)fill({0,y,2000,1},255-y/8);
+  const auto lines=read(page.size(),cells,true,-1,QStringLiteral("paddle"),page).result.text.split('\n',Qt::SkipEmptyParts);
+  QStringList rows,columns;
+  for(const auto& cell:cells)rows.append(cell.text);
+  for(const bool left:{true,false})for(const auto& cell:cells)if((cell.x==60)==left)columns.append(cell.text);
+  QCOMPARE(lines,across?rows:columns);
  }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {

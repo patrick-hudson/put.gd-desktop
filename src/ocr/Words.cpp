@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
 namespace putgd::ocr {
@@ -302,11 +303,17 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
   QList<int> counts;for(const auto& row:std::as_const(rows[p]))counts.append(row.words);
   if(!counts.isEmpty()){std::nth_element(counts.begin(),counts.begin()+counts.size()/2,counts.end());typical[p]=counts[counts.size()/2];}
  }
- const auto shareRows=[&](int a,int b){
+ // The rows of the panel with fewer that stand beside one of the other's.
+ const auto sharedRows=[&](int a,int b){
   const auto& few=rows[rows[a].size()<=rows[b].size()?a:b];const auto& many=rows[rows[a].size()<=rows[b].size()?b:a];
-  const auto shared=std::count_if(few.cbegin(),few.cend(),[&](const Row& r){return std::any_of(many.cbegin(),many.cend(),[&](const Row& o){
+  QList<Row> shared;
+  std::copy_if(few.cbegin(),few.cend(),std::back_inserter(shared),[&](const Row& r){return std::any_of(many.cbegin(),many.cend(),[&](const Row& o){
    return 2*std::abs(r.top+r.bottom-o.top-o.bottom)<=std::min(r.bottom-r.top,o.bottom-o.top)+1;});});
-  return few.size()>=2&&4*shared>=3*few.size();
+  return shared;
+ };
+ const auto shareRows=[&](int a,int b){
+  const auto few=std::min(rows[a].size(),rows[b].size());
+  return few>=2&&4*sharedRows(a,b).size()>=3*few;
  };
  // A panel between the two with rows of its own is no column of their table: a list on each side of an article.
  const auto apart=[&](int a,int b){
@@ -319,27 +326,41 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const
   }
   return false;
  };
- // Whether the empty space between two panels has a line, or another shade, between most of the rows beside it. Each row
- // of pixels is looked at in seven places, and six have to agree: a table can have an upright line there, while a
- // wallpaper between two windows has no level lines.
+ // Whether the empty space between two panels has a line, or another shade, between most of the rows they share. It has
+ // to reach from the words on one side to those on the other, but for the few pixels of an upright line: a window's own
+ // lines end at its border. And it has to begin sharply, which the slow change of a wallpaper or a gradient does not.
  const auto ruled=[&](int a,int b){
   if(!image.valid())return false;
   const int l=panels[a].center().x()<=panels[b].center().x()?a:b,r=l==a?b:a;
-  int from=0,to=image.width;
-  for(const int i:std::as_const(parts[l]))if(job.words[i].kept)from=std::max(from,job.words[i].rect.right()+1);
-  for(const int i:std::as_const(parts[r]))if(job.words[i].kept)to=std::min(to,job.words[i].rect.left());
-  if(to-from<16)return false;
-  const auto shade=[&](int y){
-   std::array<int,7> seen;for(int k=0;k<7;++k)seen[k]=image.row(y)[from+(to-from)*(k+1)/8];
-   std::sort(seen.begin(),seen.end());
-   return seen[3]-seen[0]<=2&&seen[5]-seen[3]<=2?seen[3]:seen[3]-seen[1]<=2&&seen[6]-seen[3]<=2?seen[3]:-1;
-  };
+  auto shared=sharedRows(a,b);std::sort(shared.begin(),shared.end(),[](const Row& x,const Row& y){return x.top<y.top;});
+  // Two close columns in one panel are two entries of the same row.
+  QList<Row> beside;
+  for(const auto& row:std::as_const(shared)){
+   if(!beside.isEmpty()&&row.top+row.bottom<=2*beside.last().bottom)beside.last().bottom=std::max(beside.last().bottom,row.bottom);
+   else beside.append(row);
+  }
   int pairs=0,parted=0;
-  for(qsizetype i=1;i<rows[l].size();++i){
-   const int top=(rows[l][i-1].top+rows[l][i-1].bottom)/2,bottom=std::min((rows[l][i].top+rows[l][i].bottom)/2,image.height-1);
-   if(top<0||bottom<=top)continue;
-   ++pairs;const int first=shade(top);
-   for(int y=top+1;first>=0&&y<=bottom;++y)if(const int next=shade(y);next>=0&&std::abs(next-first)>=5){++parted;break;}
+  for(qsizetype i=1;i<beside.size();++i){
+   const int top=std::max(0,(beside[i-1].top+beside[i-1].bottom)/2),bottom=std::min((beside[i].top+beside[i].bottom)/2,image.height-1);
+   // Only the words here: a heading or one wide cell elsewhere doesn't narrow the space.
+   int from=std::max(0,panels[l].left()),to=std::min(image.width,panels[r].right()+1);
+   const auto here=[&](const Word& w){return w.kept&&w.rect.top()<=bottom&&w.rect.bottom()>=top;};
+   for(const int w:std::as_const(parts[l]))if(here(job.words[w]))from=std::max(from,job.words[w].rect.right()+1);
+   for(const int w:std::as_const(parts[r]))if(here(job.words[w]))to=std::min(to,job.words[w].rect.left());
+   if(bottom<=top||to-from<16)continue;
+   // The shade of a row of pixels, or -1 when it isn't the same all the way.
+   const auto shade=[&](int y){
+    const auto* row=image.row(y);const int first=row[from],middle=row[(from+to)/2],last=row[to-1];
+    const int level=std::max(std::min(first,middle),std::min(std::max(first,middle),last));int other=0;
+    for(int x=from;x<to;++x)if(std::abs(row[x]-level)>2&&++other>4)return -1;
+    return level;
+   };
+   ++pairs;std::array<int,3> recent{-1,-1,-1};
+   for(int y=top;y<=bottom;++y){
+    const int next=shade(y);
+    if(next>=0&&std::any_of(recent.cbegin(),recent.cend(),[&](int before){return before>=0&&std::abs(next-before)>=5;})){++parted;break;}
+    recent[size_t(y%3)]=next;
+   }
   }
   return pairs>=3&&2*parted>=pairs;
  };
