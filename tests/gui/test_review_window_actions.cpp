@@ -1045,6 +1045,22 @@ private slots:
         }
     }
 
+    // #3340: a folder chooser with no folder to start in opens in the home folder, never where the desktop likes.
+    void aFolderChooserAlwaysStartsInAFolder() {
+        const auto before = qgetenv("PUTGD_FILE_DIALOG");
+        const auto restore = qScopeGuard([&before] { before.isEmpty() ? qunsetenv("PUTGD_FILE_DIALOG") : qputenv("PUTGD_FILE_DIALOG", before); });
+        qputenv("PUTGD_FILE_DIALOG", "fallback");
+        QTemporaryDir set;
+        QWidget owner;
+        owner.show();
+        for (const auto& [folder, opens] : {std::pair<QString, QString>{{}, QDir::homePath()}, {set.filePath("gone"), QDir::homePath()}, {set.path(), set.path()}}) {
+            FileDialog chooser(&owner);
+            QVERIFY(chooser.open({FileDialog::Mode::Folder, "Choose the output folder", folder, {}, {}}, [](const FileDialog::Result&) {}));
+            PUTGD_TRY_VERIFY(chooser.fallbackDialog());
+            QCOMPARE(chooser.fallbackDialog()->directory().canonicalPath(), QDir(opens).canonicalPath());
+            chooser.cancel();
+        }
+    }
     // While recording, Stop keeps the clip and Discard only asks.
     void stoppingKeepsTheClipAndDiscardStillAsks() {
         ControlBar::Options o;

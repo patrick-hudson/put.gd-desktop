@@ -4,7 +4,9 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QLoggingCategory>
@@ -118,6 +120,8 @@ QString FileDialog::parentWindow(const QWidget* owner){
 bool FileDialog::open(const Options& options,Done done){
  if(isOpen()||!owner_)return false;
  options_=options;done_=std::move(done);backend_.clear();parent_.clear();reason_.clear();handle_.clear();
+ // Left to itself, GTK's chooser can open on Recent, where a typed folder can't be chosen (#3340).
+ if(options_.mode==Mode::Folder&&(options_.folder.isEmpty()||!QFileInfo(options_.folder).isDir()))options_.folder=QDir::homePath();
 #ifdef Q_OS_LINUX
  if(qEnvironmentVariable("PUTGD_FILE_DIALOG")=="fallback"){openFallback("disabled");return true;}
  startPortal();

@@ -32,7 +32,7 @@ public:
  struct Options {
   Mode mode=Mode::Open;
   QString title;
-  QString folder; // the starting folder; empty lets the chooser pick
+  QString folder; // the starting folder; empty lets the chooser pick, and is the home folder for Folder (as is one that is gone)
   QString name;   // Save: the suggested file name
   QList<Filter> filters;
  };
