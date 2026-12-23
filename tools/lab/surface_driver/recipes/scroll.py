@@ -1131,7 +1131,7 @@ def by_agent(ctx, call, first=None):
 
     def ask(rect, driver):
         s.asks()
-        s.id = call("prepare", {**({"rect": s.rect} if rect else {}), "driver": driver})["id"]
+        s.id = call("prepare", {**({"rect": s.region} if rect else {}), "driver": driver})["id"]
 
     def reads(page):
         for y in range(page, 3400, 120):   # the page scrolls itself, as an agent's own browser would
@@ -1149,7 +1149,7 @@ def by_agent(ctx, call, first=None):
 
     ask(False, "user")
     s.until(lambda v: v["state"] == "selecting", 15, "without a region the selector opens")
-    call("select", {"id": s.id, "rect": s.rect})
+    call("select", {"id": s.id, "rect": s.region})
     s.until(lambda v: v["state"] == "ready", 15, "a region given to the open selector is taken")
     call("start", {"id": s.id})
     s.until(lambda v: v["state"] == "capturing", 10, "the capture starts")

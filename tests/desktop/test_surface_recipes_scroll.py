@@ -266,6 +266,47 @@ class NothingOverTheRegion(unittest.TestCase):
         self.assertEqual(self.done, ["closed", (50, 260)] * 2)
 
 
+class OnAScaledDisplay(unittest.TestCase):
+    """Mint, 2026-12-23: at 125% put.gd got the region in the page's px and laid its bar over the point where the hand was to go."""
+
+    def page(self, session, dpr, picture=(1920, 1080), size=(1536, 864)):
+        kind = type("OnThisScreen", (Scroll,), {"state": lambda _s: {"dpr": dpr, "size": size}})
+        s = kind.__new__(kind)
+        self.asked = []
+
+        def call(method, options=None):
+            self.asked.append((method, options))
+            return {"available": True, "id": "one"}
+        screen = Image.new("RGB", picture, scroll_fixture.BACKDROP)
+        s.__dict__.update(spec=dict(left=200, top=60, width=800, height=520), origin=(0, 0), asks=lambda: None, until=lambda *_a: None, view={"state": "capturing"},
+                          expect=lambda right, what, seen="": self.assertTrue(right, seen), buttons=lambda: {"bar": (200, 612, 593, 52)},
+                          ctx=SimpleNamespace(profile={"session": session}, call=call, target=SimpleNamespace(capture_image=lambda: screen)))
+        return s, screen
+
+    def test_put_gd_gets_the_region_in_its_own_px(self):
+        for session, dpr, region in (("x11", 2, [400, 120, 1600, 1040]), ("x11", 1.5, [300, 90, 1200, 780]), ("x11", 1, [200, 60, 800, 520]),
+                                     ("wayland", 1.25, [200, 60, 800, 520]), ("wayland", 1, [200, 60, 800, 520])):
+            with self.subTest(session=session, dpr=dpr):
+                self.page(session, dpr)[0].begin()
+                self.assertEqual(self.asked[1], ("scroll.prepare", {"rect": region, "driver": "user"}))
+
+    def test_the_place_of_the_bar_on_a_picture(self):
+        for session, dpr, picture, size, at in (("x11", 2, (1920, 1080), (1536, 864), (288, 798)), ("x11", 2, (3840, 2160), (1920, 1080), (460, 1276)),
+                                                ("x11", 1, (1920, 1080), (1920, 1080), (230, 638)), ("wayland", 1.25, (1920, 1080), (1536, 864), (288, 798))):
+            with self.subTest(session=session, dpr=dpr, picture=picture):
+                self.assertEqual(self.page(session, dpr, picture, size)[0].beside_buttons(), at)
+
+    def test_a_bar_that_stays_is_seen_there(self):
+        s, screen = self.page("x11", 2)
+        s.bar_gone(1)
+        screen.paste((40, 40, 40), (850, 780, 950, 820))        # the bar's right end, 690 to 760 px of the page
+        with patch.object(scroll_fixture, "time") as time, self.assertRaisesRegex(AssertionError, "something is at 850,780 to 950,820 px, by the bar"):
+            time.monotonic.side_effect = range(100).__iter__().__next__
+            s._no_banners = lambda: None
+            s.ctx.click_drawn = lambda *_a: None
+            s.bar_gone(1)
+
+
 class TheHandWaitsForThePage(unittest.TestCase):
     """The page is drawn every FRAME seconds, and what the wheel did since then shows at once."""
     NOTCH, REGION, END = 408, 780, 5220
