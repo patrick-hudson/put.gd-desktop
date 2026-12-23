@@ -174,7 +174,9 @@ made-up addresses it left 120 readable with the lines and 122 without.
   stays as it is, to the pixel: red text, straight or dashed lines, borders, charts and pictures.
 - **Limits.** Green or blue lines (grammar) and dotted ones stay. A strip of the page with more than
   60,000 runs of red pixels is taken for a picture and skipped; the other strips are still searched.
-- **Cost.** The rows are searched while they are written, when the helper is still starting.
+  All lines of a page together hold at most 3 million pixels; lines past that stay.
+- **Cost.** The rows are searched while they are written, when the helper is still starting. The job's deadline
+  and its cancellation stop the search too.
 
 ### Confinement
 
