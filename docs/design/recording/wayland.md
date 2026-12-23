@@ -343,8 +343,8 @@ allows them:
   extension follows the bar window's size changes and places it again with
   that first decision, so a widened bar stays on its monitor and its cutout
   follows. A bar someone moved (**Super** and drag) keeps that place, anchored by its
-  right edge and whole on its monitor, as on X11; only a bar that belongs outside the area
-  goes back when it was left on the area (#2984). While the bar is hidden its place is
+  right edge and whole on its monitor, as on X11. Only a bar that belongs outside the area
+  goes back to its automatic place, when it was left on the area or grew onto it (#2984). While the bar is hidden its place is
   dimmed like the rest (#3096). A bar left
   inside makes the resident report `handle` and send the helper
   `overlay {handle: true}`: from Record on the bar is the dot-and-Stop handle,
