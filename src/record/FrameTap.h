@@ -31,7 +31,7 @@ public:
         quint32 pipewireNode = 0;
         int pipewireFd = -1;
         ImageCopySource* imageCopy = nullptr;
-        // A whole-output source: the region inside its frames, in stream pixels.
+        // A wider source (whole output or aligned region): the region inside its frames, in stream pixels.
         QSize streamSize;
         QRect crop;
         // ximagesrc's grab rate; the other sources send on damage. 60 a

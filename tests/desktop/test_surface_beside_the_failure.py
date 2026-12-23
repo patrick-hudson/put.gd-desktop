@@ -114,6 +114,22 @@ class OnTheRealContext(unittest.TestCase):
             scope.defer('it', finalizer)
             self.assertEqual((scope.close(), found), ([], [DriverFailed]))
 
+    def test_nothing_more_is_asked_when_the_recipes_own_time_is_over(self):
+        """The real wait() notices it here, without any signal."""
+        notice = {'id': 4, 'summary': 'Upload complete', 'at': 1, 'actions': ['default', 'Open']}
+        self.ctx.notifications, self.ctx.keys = lambda: [notice], Mock()
+        self.ctx.notification_action = Mock(side_effect=DriverFailed('did not pick the expected notification control'))
+        clicked = patch.object(tray, '_click_title', return_value=(1, 2))
+        for name, asks, notes in (('the rows of History', lambda: albums.select_rows(self.ctx, (4, 5)), 0), ('a click on a card', lambda: tray._card_clicked(self.ctx, notice), 0),
+                                  ('a click where the words are read', lambda: tray._action(self.ctx, notice, 'default'), 1),       # only where the click goes
+                                  ('the lines of an album', lambda: albums.comes_true(self.ctx, 'a lock', lambda: False, []), 0)):
+            self.ctx.begin(Recipe(('editor.undo',), albums.select_rows, timeout=.3))
+            self.ctx.keys.reset_mock()
+            with self.subTest(name), clicked, patch.object(history, '_state', return_value={'selectedRows': 1, 'selectedIds': []}), \
+                    patch.object(tray, '_click_unreported') as asked:
+                self.assertEqual(list(self.ends(asks)), [Stopped])
+                self.assertEqual((len(self.ctx.notes), asked.call_count, self.ctx.keys.call_count), (notes, 0, name.startswith('the rows')))
+
     def run_one(self, ends, timeout=60):
         went_on = []
 
@@ -179,8 +195,8 @@ class WhereAFailureIsCaught(unittest.TestCase):
     def test_the_pointer_on_a_banner_and_a_click_on_omarchys_card(self):
         with patch.object(tray, '_click_title', side_effect=Stopped('over')), self.assertRaises(Stopped):
             tray._pointer_on_banner(self.ctx(None), self.NOTICE)
-        for error, raised in ((Stopped('over'), Stopped), (RecipeFailed('no'), RecipeBlocked)):
-            with self.subTest(error=error), patch.object(tray, '_click_title'), self.assertRaises(raised):
+        for error, raised in ((Stopped('over'), Stopped), (DriverFailed('input is covered'), DriverFailed), (RecipeFailed('no'), RecipeBlocked)):
+            with self.subTest(error=error), patch.object(tray, '_click_title', return_value=(1, 2)), self.assertRaises(raised):
                 tray._card_clicked(self.ctx(error), self.NOTICE)
 
     def test_the_filename_of_a_recordings_review(self):

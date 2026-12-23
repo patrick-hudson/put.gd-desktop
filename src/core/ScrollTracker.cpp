@@ -7968,12 +7968,14 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     // (#1999). Nearer places keep the lenient check: a sticky header that
     // appears while the page moves shares tiles with it and keeps a true move
     // under recoverCells (Sol on #2002), and on a starved X server the frames
-    // come late, so the page is often some way past the hint.
+    // come late, so the page is often some way past the hint. Pair matches use
+    // c.cells (whole overlap) here too, so a repeating look-alike that drops
+    // disagreeing columns out of c.cellsKept cannot slip past the hint (#2721).
     const bool offHint = hinted && !hintSays(c.d) && 2 * std::abs(c.d) > height_;
     return pendingWeak ||
            (strict && ((found ? c.cells : c.cellsKept) < opts_.recoverCells || 3 * inside < height_)) ||
            (known && !hintSays(c.d) && c.cells < opts_.recoverCells) ||
-           (offHint && (found ? c.cells : c.cellsKept) < opts_.recoverCells) ||
+           (offHint && c.cells < opts_.recoverCells) ||
            contradicted(cur, at, strict ? std::max(opts_.keepShare, opts_.recoverKeepShare * c.area) : opts_.keepShare);
   };
   // A tie the expected offset broke is checked against the whole overlap:

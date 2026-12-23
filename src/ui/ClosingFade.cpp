@@ -28,6 +28,9 @@ std::optional<int> hyprlandMs(const QJsonArray& animations, const QStringList& p
    const auto animation = value.toObject();
    if (animation["name"] != name || !animation["overridden"].toBool()) continue;
    if (!animation["enabled"].isBool() || !animation["speed"].isDouble()) return {};
+   // A spring takes no notice of the speed, and Hyprland doesn't tell its stiffness. The one in its example
+   // configuration leaves a window two pixels off after 500 ms and moves it by parts of one until 800 (#3396).
+   if (animation["enabled"].toBool() && animation["bezier"].toString().startsWith("spring:")) return 800;
    return animation["enabled"].toBool() ? int(qBound(0.0, std::ceil(animation["speed"].toDouble() * 100), double(longestFadeMs))) : 0;
   }
  return 800;     // Hyprland's own default for all of them
@@ -82,7 +85,9 @@ void readHyprland(FadeInputs& in, const QByteArray& animations, const QByteArray
  if (option["int"] == 0 || option["bool"] == false) { in.hyprlandMenuMs = in.hyprlandWindowMs = 0; return; }
  in.hyprlandMenuMs = hyprlandMs(list, {"fadePopupsOut", "fadePopups", "fade", "global"});
  const auto moves = hyprlandMs(list, {"windowsOut", "windows", "global"}), fades = hyprlandMs(list, {"fadeOut", "fade", "global"});
- if (moves && fades) in.hyprlandWindowMs = qMax(*moves, *fades);
+ // A tiled window's neighbours take its place meanwhile, usually for longer than it needs to disappear (#3396).
+ const auto neighbours = hyprlandMs(list, {"windowsMove", "windows", "global"});
+ if (moves && fades && neighbours) in.hyprlandWindowMs = qMax(qMax(*moves, *fades), *neighbours);
 }
 FadeInputs readInputs() {
  FadeInputs in; in.desktop = qEnvironmentVariable("XDG_CURRENT_DESKTOP");
