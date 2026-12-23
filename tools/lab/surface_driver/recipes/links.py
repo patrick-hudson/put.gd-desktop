@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 
 from ..api import recipe
-from ..browser import default_browser, open_and_verify
+from ..browser import default_browser, open_and_verify, private_window
 from ..target import input_release, qcodes
 from . import history, in_turn
 from .breaks import write_clipboard
@@ -64,11 +64,11 @@ def _firefox_forward(ctx):
         time.sleep(1.5)
         return
     # NixOS's Hyprland has no key for the next window, so the paste went to put.gd's window and Firefox stayed blank (2026-12-23).
-    # Its windows stand side by side, and a person clicks into the other one.
+    # open_and_verify has just asked Firefox to fill the screen again, but the keyboard is still put.gd's: a person clicks into Firefox.
     windows = lambda: [w for w in ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
-                       if 'firefox' in (w.get('wm_class') or '').lower() and not w.get('minimized')]
+                       if private_window(ctx, w) and not w.get('minimized')]
     if len(there := windows()) != 1:
-        ctx.blocked('the desktop shows %d windows of Firefox to click into' % len(there))
+        ctx.blocked('the desktop shows %d windows of the private Firefox to click into' % len(there))
     x, y, width, height = there[0]['frame']
     ctx.click_drawn(x + width // 2, y + height // 2, 0, lambda image: True)
     ctx.wait(lambda: any(w.get('focus') for w in windows()), 'a click into Firefox gives it the keyboard')

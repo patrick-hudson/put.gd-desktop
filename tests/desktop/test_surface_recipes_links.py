@@ -282,18 +282,25 @@ class PasteIntoFirefox(unittest.TestCase):
                 left, top, width, height = w['frame']
                 w['focus'] = left <= x < left + width and top <= y < top + height
         ctx.click_drawn = click
-        with patch.object(links, 'qcodes', lambda chord: chord), patch.object(links, 'input_release', lambda *_, **__: contextlib.nullcontext()), \
+        running = {id(ctx): {'state': {'directory': '/home/lab/.cache/x/putgd-surface-k3_x9qab', 'port': 1, 'pid': 4100}}}
+        with patch.dict(browser._ACTIVE, running), patch.object(links, 'qcodes', lambda chord: chord), patch.object(links, 'input_release', lambda *_, **__: contextlib.nullcontext()), \
                 patch.object(links.time, 'sleep'):
             links._paste(ctx, behind=True)
         return done
 
     def test_nixos_has_no_key_for_it_so_the_browser_is_clicked(self):
         # 2026-12-23: Alt+Tab did nothing there, the link was pasted into History, and Firefox stayed blank.
-        mine = {'wm_class': 'gd.put.putgd', 'frame': [960, 30, 960, 1050], 'focus': True}
-        firefox = {'wm_class': 'firefox', 'frame': [0, 30, 960, 1050], 'focus': False}
-        self.assertEqual(self.paste('nixos-hyprland-wayland', [mine, firefox]), [(480, 555), 'Ctrl+L', 'Ctrl+V', 'Return'])
-        with self.assertRaisesRegex(RecipeBlocked, '0 windows of Firefox'):
-            self.paste('nixos-hyprland-wayland', [mine, dict(firefox, minimized=True)])
+        # The window's class is the name that default_browser gives its private Firefox, not "firefox". It fills the screen again by then.
+        mine = {'wm_class': 'gd.put.putgd', 'pid': 7, 'frame': [960, 30, 960, 1050], 'focus': True}
+        firefox = {'wm_class': 'putgdsurfacek3_x9qab', 'pid': 5000, 'frame': [0, 0, 1920, 1080], 'focus': False}
+        clicked = [(960, 540), 'Ctrl+L', 'Ctrl+V', 'Return']
+        self.assertEqual(self.paste('nixos-hyprland-wayland', [mine, dict(firefox)]), clicked)
+        # A wrapper that gives Firefox another name leaves its process.
+        self.assertEqual(self.paste('nixos-hyprland-wayland', [mine, dict(firefox, wm_class='firefox', pid=4100)]), clicked)
+        # A Firefox of somebody else never gets the link.
+        for windows in ([mine, dict(firefox, minimized=True)], [mine, dict(firefox, wm_class='firefox')]):
+            with self.assertRaisesRegex(RecipeBlocked, '0 windows of the private Firefox'):
+                self.paste('nixos-hyprland-wayland', windows)
 
     def test_the_others_keep_their_key(self):
         for desktop in ('omarchy-hyprland-wayland', 'fedora-budgie-wayland', 'mint-cinnamon-x11'):
