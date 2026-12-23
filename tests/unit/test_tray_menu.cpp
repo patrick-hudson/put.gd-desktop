@@ -46,7 +46,7 @@ private slots:
   QCOMPARE(actual, expected);
  }
  // #2928: on Omarchy the tray icon follows the bar's colour, also when the user picks another theme, for which
- // Omarchy replaces the theme's folder. Any other Hyprland bar keeps the icon for dark panels.
+ // Omarchy replaces the theme's folder. Hyprland without a bar that put.gd can read keeps the icon for dark panels.
  void iconFollowsOmarchysBar() {
   QTemporaryDir home;
   const auto oldHome = qgetenv("HOME"), oldDesktop = qgetenv("XDG_CURRENT_DESKTOP");
@@ -94,6 +94,57 @@ private slots:
   PUTGD_TRY_VERIFY(tone.light());
   QVERIFY(own.remove());
   PUTGD_TRY_VERIFY(!tone.light());
+ }
+ // #3415: any other bar on Hyprland is usually Waybar, whose colour is in its style sheet.
+ void waybarsStyleSheetGivesTheBarsColour_data() {
+  QTest::addColumn<QString>("style"); QTest::addColumn<bool>("light"); QTest::addColumn<QString>("source");
+  const auto bar = [](const char* background) { return QString("* { color: #111; }\nwindow#waybar { color: #4c4f69; background: %1; }\n#clock { background: #000000; }\n").arg(background); };
+  QTest::newRow("light") << bar("#eff1f5") << true << "waybar-style";
+  QTest::newRow("dark") << bar("rgba(24, 26, 33, 0.92)") << false << "waybar-style";
+  QTest::newRow("hex with opacity") << bar("#eff1f5e6") << true << "waybar-style";
+  QTest::newRow("name of a colour") << bar("White") << true << "waybar-style";
+  QTest::newRow("defined colour") << "@define-color base #eff1f5;\n@define-color bar @base;\n" + bar("alpha(@bar, 0.9)") << true << "waybar-style";
+  QTest::newRow("the last rule wins") << bar("#eff1f5") + "window#waybar, tooltip { background-color: #1e1e2e; }" << false << "waybar-style";
+  QTest::newRow("a state of the bar") << bar("#1e1e2e") + "window#waybar.empty { background: #ffffff; }" << false << "waybar-style";
+  QTest::newRow("the tray's own colour") << bar("transparent") + "#network, #tray { background: #eff1f5; }" << true << "waybar-style";
+  QTest::newRow("mostly wallpaper") << bar("rgba(255, 255, 255, 0.2)") << false << "default";
+  QTest::newRow("gradient") << bar("linear-gradient(#fff, #eee)") << false << "default";
+  QTest::newRow("a colour defined by itself") << "@define-color a @b; @define-color b @a;" + bar("@a") << false << "default";
+  QTest::newRow("no style sheet") << QString() << false << "default";
+ }
+ void waybarsStyleSheetGivesTheBarsColour() {
+  QFETCH(QString, style); QFETCH(bool, light); QFETCH(QString, source);
+  PanelTone::Inputs in; in.desktop = "Hyprland"; in.waybarStyle = style;
+  QCOMPARE(PanelTone::decide(in), std::make_pair(light, source));
+  in.desktop = "GNOME";
+  QCOMPARE(PanelTone::decide(in).first, false);
+ }
+ void iconFollowsWaybarsStyleSheet() {
+  QTemporaryDir home;
+  const auto oldHome = qgetenv("HOME"), oldDesktop = qgetenv("XDG_CURRENT_DESKTOP"), oldConfig = qgetenv("XDG_CONFIG_HOME");
+  const auto restore = qScopeGuard([&] {
+   qputenv("HOME", oldHome); qputenv("XDG_CURRENT_DESKTOP", oldDesktop);
+   if (oldConfig.isNull()) qunsetenv("XDG_CONFIG_HOME"); else qputenv("XDG_CONFIG_HOME", oldConfig);
+  });
+  qputenv("HOME", home.path().toUtf8()); qputenv("XDG_CURRENT_DESKTOP", "Hyprland"); qunsetenv("XDG_CONFIG_HOME");
+  const auto folder = home.filePath(".config/waybar/");
+  QVERIFY(QDir().mkpath(folder));
+  const auto write = [&](const QString& name, const QByteArray& text) {
+   QFile file(folder + name);
+   return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+  };
+  QVERIFY(write("theme.css", "@define-color base #1e1e2e;"));
+  QVERIFY(write("style.css", "/* @import \"no.css\"; */ @import \"theme.css\";\nwindow#waybar { background: @base; }"));
+  PanelTone tone;
+  QVERIFY(!tone.light()); QCOMPARE(tone.source(), "waybar-style");
+  // Written to in place: the imported file, then the style sheet itself.
+  QVERIFY(write("theme.css", "@define-color base #eff1f5;"));
+  PUTGD_TRY_VERIFY(tone.light());
+  QVERIFY(write("style.css", "window#waybar { background: #1e1e2e; }"));
+  PUTGD_TRY_VERIFY(!tone.light());
+  // Replaced, as an editor saves it.
+  QVERIFY(write("new.css", "window#waybar { background: #eff1f5; }") && QFile::remove(folder + "style.css") && QFile::rename(folder + "new.css", folder + "style.css"));
+  PUTGD_TRY_VERIFY(tone.light());
  }
 };
 

@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -52,6 +53,40 @@ bool lightOmarchyBar(const QStringList& shells,const QString& palette){
  const QColor colour(bar.left(7));
  return colour.isValid()&&lightColour(colour);
 }
+// A colour as GTK's style sheets write it: a hex value, rgb(), rgba(), a name of CSS, or a @name from COLOURS, also in alpha().
+QColor cssColour(const QString& text,const QHash<QString,QString>& colours,int depth=0){
+ static const QRegularExpression alpha(R"(^alpha\(\s*(.+?)\s*,\s*([\d.]+)\s*\)$)"),rgb(R"(^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$)"),hex("^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})$");
+ const auto value=text.trimmed();
+ if(value.startsWith('@'))return depth<8?cssColour(colours.value(value.mid(1)),colours,depth+1):QColor();
+ if(const auto match=alpha.match(value);match.hasMatch()){
+  auto colour=cssColour(match.captured(1),colours,depth);
+  if(colour.isValid())colour.setAlphaF(float(qBound(0.0,colour.alphaF()*match.captured(2).toDouble(),1.0)));
+  return colour;
+ }
+ if(const auto match=rgb.match(value);match.hasMatch()){
+  QColor colour(match.captured(1).toInt(),match.captured(2).toInt(),match.captured(3).toInt());
+  if(colour.isValid()&&match.hasCaptured(4))colour.setAlphaF(float(qBound(0.0,match.captured(4).toDouble(),1.0)));
+  return colour;
+ }
+ if(const auto match=hex.match(value);match.hasMatch())return QColor("#"+match.captured(2)+match.captured(1));
+ return QColor(value);
+}
+// Whether Waybar's bar is light behind the tray: the tray's own background, or else the bar's. One that lets more
+// than half of the wallpaper through, a gradient or none says nothing.
+std::optional<bool> lightWaybar(QString style){
+ static const QRegularExpression definition(R"(@define-color\s+([\w-]+)\s+([^;]+);)"),rule(R"(([^{}]+)\{([^{}]*)\})");
+ QHash<QString,QString> colours;QString tray,bar;
+ for(const auto& match:definition.globalMatch(style))colours[match.captured(1)]=match.captured(2);
+ style.remove(definition);
+ for(const auto& match:rule.globalMatch(style)){
+  QString background;
+  for(const auto& line:match.captured(2).split(';'))if(const auto key=line.section(':',0,0).trimmed();key=="background"||key=="background-color")background=line.section(':',1).trimmed();
+  if(background.isEmpty())continue;
+  for(const auto& selector:match.captured(1).split(',')){if(selector.trimmed()=="#tray")tray=background;if(selector.trimmed()=="window#waybar")bar=background;}
+ }
+ for(const auto& background:{tray,bar})if(const auto colour=cssColour(background,colours);colour.isValid()&&colour.alphaF()>=.5)return lightColour(colour);
+ return {};
+}
 // "r,g,b" as KDE colour schemes write it.
 std::optional<bool> lightColour(const QString& value){
  const auto parts=value.split(',');if(parts.size()<3)return {};
@@ -76,6 +111,23 @@ QString firstSetting(const QString& name,const QString& group,const QString& key
 QString omarchyShell(){return QDir::homePath()+"/.config/omarchy/shell.toml";}
 // Omarchy puts the theme in use here, and replaces the "theme" folder in it when another is chosen.
 QString omarchyCurrent(){return QDir::homePath()+"/.local/state/omarchy/current";}
+// Waybar's style sheet, looked for where Waybar looks, with the files it imports in place. FILES gets all of them.
+QString waybarStyle(const QString& path,QStringList& files){
+ static const QRegularExpression comment(R"(/\*.*?\*/)",QRegularExpression::DotMatchesEverythingOption),imported(R"re(@import\s+(?:url\(\s*)?["']?([^"'();]+)["']?\s*\)?\s*;)re");
+ if(files.contains(path)||files.size()>=16)return {};
+ files.append(path);
+ auto text=readSmall(path);text.remove(comment);
+ QString whole;qsizetype from=0;
+ for(const auto& match:imported.globalMatch(text)){
+  whole+=text.mid(from,match.capturedStart()-from)+waybarStyle(QDir::cleanPath(QFileInfo(path).dir().absoluteFilePath(match.captured(1).trimmed())),files);
+  from=match.capturedEnd();
+ }
+ return whole+text.mid(from);
+}
+QStringList waybarFolders(){
+ QStringList folders{QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)+"/waybar",QDir::homePath()+"/.config/waybar",QDir::homePath()+"/waybar","/etc/xdg/waybar"};
+ folders.removeDuplicates();return folders;
+}
 QStringList desktops(){return qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower().split(':',Qt::SkipEmptyParts);}
 }
 QString PanelTone::kdeSetting(const QString& file,const QString& group,const QString& key){return iniValue(firstSetting(file,group,key),group,key);}
@@ -100,6 +152,7 @@ std::pair<bool,QString> PanelTone::decide(const Inputs& in){
  }
  if(names.contains("hyprland")){
   if(!in.omarchyColors.isEmpty())return {lightOmarchyBar(in.omarchyShell,in.omarchyColors),"omarchy-theme"};
+  if(const auto light=lightWaybar(in.waybarStyle))return {*light,"waybar-style"};
  }
  if(names.contains("gnome")||names.contains("ubuntu")||names.contains("unity")||names.contains("pantheon"))return {false,"gnome-shell"};
  return {false,"default"};
@@ -113,8 +166,9 @@ PanelTone::PanelTone(QObject* parent):QObject(parent){
   watcher_.addPath(config);
   connect(&watcher_,&QFileSystemWatcher::directoryChanged,&debounce_,qOverload<>(&QTimer::start));
  }
- if(desktops().contains("hyprland")&&QDir(omarchyCurrent()).exists()){
-  watcher_.addPath(omarchyCurrent());watcher_.addPath(QFileInfo(omarchyShell()).path());
+ if(desktops().contains("hyprland")){
+  if(QDir(omarchyCurrent()).exists()){watcher_.addPath(omarchyCurrent());watcher_.addPath(QFileInfo(omarchyShell()).path());}
+  else for(const auto& folder:waybarFolders())if(QDir(folder).exists())watcher_.addPath(folder);
   connect(&watcher_,&QFileSystemWatcher::directoryChanged,&debounce_,qOverload<>(&QTimer::start));
   connect(&watcher_,&QFileSystemWatcher::fileChanged,&debounce_,qOverload<>(&QTimer::start));
  }
@@ -146,6 +200,11 @@ void PanelTone::refresh(){
   if(QFile::exists(omarchyShell())&&!watcher_.files().contains(omarchyShell()))watcher_.addPath(omarchyShell());
   in.omarchyShell={readSmall(omarchyShell()),readSmall(theme+"shell.toml")};
   in.omarchyColors=readSmall(theme+"colors.toml");
+  if(in.omarchyColors.isEmpty())for(const auto& folder:waybarFolders())if(QFile::exists(folder+"/style.css")){
+   QStringList files;in.waybarStyle=waybarStyle(folder+"/style.css",files);
+   for(const auto& file:files)if(QFile::exists(file)&&!watcher_.files().contains(file))watcher_.addPath(file);
+   break;
+  }
  }
  if(!names.contains("x-cinnamon")&&!names.contains("cinnamon")){settle(in);return;}
  auto* process=new QProcess(this);process->setProcessChannelMode(QProcess::SeparateChannels);process->setStandardErrorFile(QProcess::nullDevice());
