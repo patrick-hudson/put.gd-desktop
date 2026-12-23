@@ -37,13 +37,19 @@ struct LineShift {
   std::vector<uint8_t> stays;  // rows * cells: 1 where the frame shows what stands still and is not to be moved
 };
 
-// `given` is the new frame, `before` the last one the tracker placed, as it took
-// it (straightened itself), `onScreen` the cells of the last frame as it came:
-// what is the same there didn't move. Cells [lo, hi) are compared; `skip` marks
-// cells of the frame that never are (blocks of blockRows rows, row by row).
+struct LineFrames {
+  CellRows given;                       // the new frame
+  CellRows before;                      // the last one the tracker placed, as it took it: straightened itself
+  const uint16_t* beforeGiven = nullptr;  // the cells of that one as it came
+  const uint16_t* onScreen = nullptr;   // the cells of the last frame as it came: what is the same there may stand still
+};
+
+// Cells [lo, hi) are compared. `excluded` and `pinned` mark blocks of blockRows
+// rows by one cell, row by row, that never are; a pinned one stays where it shows
+// what it showed before.
 // Nothing where one offset explains the frame, no two do, or the two don't take
 // turns line by line.
-std::optional<LineShift> unevenLines(const CellRows& given, const CellRows& before, const uint16_t* onScreen, int lo,
-                                     int hi, const std::vector<uint8_t>& skip, int blockRows);
+std::optional<LineShift> unevenLines(const LineFrames& frames, int lo, int hi, const std::vector<uint8_t>& excluded,
+                                     const std::vector<uint8_t>& pinned, int blockRows);
 
 }  // namespace putgd::scroll

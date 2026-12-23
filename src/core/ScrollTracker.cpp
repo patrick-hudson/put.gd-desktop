@@ -6367,6 +6367,7 @@ void ScrollTracker::placeFrame(const FrameView& f, Signature& cur, const Signatu
                                TrackResult& r) {
   ++frameSerial_;
   compose(f, cur, ref, d, pos, r);
+  lastGiven_ = given_;
   if (!taken_.empty()) {
     for (int y = 0; y < height_; ++y) std::memcpy(&taken_[size_t(y) * width_ * 4], f.row(y), size_t(width_) * 4);
     takenPos_ = pos;
@@ -6637,11 +6638,9 @@ FrameView ScrollTracker::onSameRows(const FrameView& given) {
       same += std::equal(a + cellLo_, a + cellHi_, &given_[size_t(y) * cells_ + cellLo_]);
     }
     if (2 * same < shown || !shown) {
-      std::vector<uint8_t> skip = closed_;
-      for (size_t i = 0; i < skip.size(); ++i) skip[i] |= excl_[i];
-      shift_ = unevenLines({cur.cell.data(), cur.cellTex.data(), height_, cells_},
-                           {last_->cell.data(), last_->cellTex.data(), height_, cells_}, given_.data(), cellLo_, cellHi_,
-                           skip, opts_.blockRows);
+      shift_ = unevenLines({{cur.cell.data(), cur.cellTex.data(), height_, cells_},
+                            {last_->cell.data(), last_->cellTex.data(), height_, cells_}, lastGiven_.data(), given_.data()},
+                           cellLo_, cellHi_, excl_, closed_, opts_.blockRows);
     }
   }
   given_ = cur.cell;
@@ -6654,10 +6653,9 @@ FrameView ScrollTracker::onSameRows(const FrameView& given) {
     std::memcpy(out, given.row(from), bytes);
     if (from == y) continue;
     // What stays on the screen didn't move with the lines.
-    const uint8_t* pinned = &closed_[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * cells_];
     const uint8_t *here = &shift_->stays[size_t(y) * cells_], *there = &shift_->stays[size_t(from) * cells_];
     for (int c = 0; c < cells_; ++c) {
-      if (!pinned[c] && !here[c] && !there[c]) continue;
+      if (!here[c] && !there[c]) continue;
       const size_t at = size_t(c) * opts_.cellPx * 4;
       std::memcpy(out + at, given.row(y) + at, std::min(size_t(opts_.cellPx) * 4, bytes - at));
     }
@@ -6856,6 +6854,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       observeOnce(cur, *prevSig(), lastPos_, lastPos_, nullptr, -1, !still || redrawn);
     if (still) {
       std::swap(last_, work_);
+      lastGiven_ = given_;
       newest_ = &cur;
       exclRef_ = excl_;
       prevIsLast_ = true;

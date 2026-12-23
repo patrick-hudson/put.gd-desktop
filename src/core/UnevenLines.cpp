@@ -11,8 +11,9 @@ namespace {
 // in the other frame before it says nothing.
 constexpr int kPieces = 16;
 constexpr int kSameMax = 16;
-// Offsets that get a closer look.
+// Offsets that get a closer look: so many, with this share of the best one's votes.
 constexpr size_t kLooks = 6;
+constexpr double kLookVotes = 0.125;
 // A row fits an offset when this share of its textured cells is the same.
 constexpr double kRowFits = 0.90;
 // One offset explains the frame from here on.
@@ -36,16 +37,29 @@ constexpr int kLineRows = 8;
 constexpr double kChange = 0.6;
 constexpr double kInside = 3.0;
 constexpr double kCut = 6.0;
+// A row of a header is the same when its cells are no further apart than this
+// (TrackerOptions::cellTolerance): a shade more or less is no movement.
+constexpr int kSameCell = 480;
 // A cell stands still when this many of the five around it in its column do.
 constexpr int kStillRows = 3;
 
 struct Rows {
   const CellRows& cur;
   const CellRows& ref;
+  const uint16_t* refGiven;
   int lo, hi;
   const std::vector<uint8_t>& skip;
   int blockRows;
   int top, bottom;  // the rows between a header and a footer that stand still
+  // Whether the cell is there `d` or `d` + 1 rows further down in the frame
+  // before, straightened or as it came. A straightened cell alone would keep a
+  // mistake alive: where every line begins with the same digit, what was once
+  // left on its row looks as if it stood still for good.
+  bool moved(int y, int c, int d) const {
+    const uint16_t a = cur.row(y)[c];
+    const size_t at = size_t(y + d) * size_t(cur.cells) + size_t(c), below = at + size_t(cur.cells);
+    return a == ref.cell[at] || a == ref.cell[below] || a == refGiven[at] || a == refGiven[below];
+  }
   const uint8_t* skipRow(int y) const { return skip.empty() ? nullptr : &skip[size_t(y / blockRows) * size_t(cur.cells)]; }
 };
 
@@ -66,7 +80,10 @@ std::pair<int, int> betweenBars(const CellRows& f, const uint16_t* onScreen) {
     for (int c = 0; c < C; ++c) h = mix(h, f.row(y)[c]);
     row[size_t(y)] = h;
   }
-  const auto stayed = [&](int y) { return std::equal(f.row(y), f.row(y) + C, onScreen + size_t(y) * size_t(C)); };
+  const auto stayed = [&](int y) {
+    return std::equal(f.row(y), f.row(y) + C, onScreen + size_t(y) * size_t(C),
+                      [](uint16_t a, uint16_t b) { return std::abs(int(a) - int(b)) <= kSameCell; });
+  };
   int a = 0, b = H;
   while (a < H && stayed(a)) ++a;
   while (b > a && stayed(b - 1)) --b;
@@ -161,11 +178,10 @@ Fit fit(const Rows& r, const uint16_t* onScreen, int d) {
   std::vector<int> still(size_t(C), 0), moved(size_t(C), 0);
   for (int y = f.lo; y < f.hi; ++y) {
     const uint16_t *a = r.cur.row(y), *ta = r.cur.textureRow(y), *g = onScreen + size_t(y) * size_t(C);
-    const uint16_t *b0 = r.ref.row(y + d), *b1 = r.ref.row(y + d + 1);
     for (int c = 0; c < C; ++c) {
-      const int t = ta[c] != 0;
-      still[size_t(c)] += t & (a[c] == g[c]);
-      moved[size_t(c)] += t & ((a[c] == b0[c]) | (a[c] == b1[c]));
+      if (!ta[c]) continue;
+      still[size_t(c)] += a[c] == g[c];
+      moved[size_t(c)] += r.moved(y, c, d);
     }
   }
   for (size_t c = 0; c < size_t(C); ++c) f.stays[c] = still[c] > 2 * moved[c];
@@ -199,7 +215,7 @@ Fit fit(const Rows& r, const uint16_t* onScreen, int d) {
 int period(const Fit& f) {
   const int n = f.hi - f.lo, all = f.only[0] + f.only[1];
   std::vector<int> a, b;
-  int from = 0, to = 0;
+  int from = 0, to = 0, least = all / 50 + 1;
   for (int p = 2 * kLineRows; 2 * p <= n; ++p) {
     a.assign(size_t(p), 0);
     b.assign(size_t(p), 0);
@@ -210,28 +226,36 @@ int period(const Fit& f) {
     }
     int off = 0;
     for (size_t k = 0; k < size_t(p); ++k) off += std::min(a[k], b[k]);
-    const bool fits = 50 * off <= all;
-    if (fits && !from) from = p;
-    if (fits) to = p;
-    if (!fits && from) break;
+    // The first stretch of periods that fit; in it the ones that fit best.
+    if (off > all / 50) {
+      if (from) break;
+      continue;
+    }
+    if (off < least) {
+      from = p;
+      least = off;
+    }
+    if (off == least) to = p;
   }
   return (from + to) / 2;
 }
 
 }  // namespace
 
-std::optional<LineShift> unevenLines(const CellRows& cur, const CellRows& ref, const uint16_t* onScreen, int lo, int hi,
-                                     const std::vector<uint8_t>& skip, int blockRows) {
+std::optional<LineShift> unevenLines(const LineFrames& frames, int lo, int hi, const std::vector<uint8_t>& excluded,
+                                     const std::vector<uint8_t>& pinned, int blockRows) {
+  const CellRows &cur = frames.given, &ref = frames.before;
+  const uint16_t* onScreen = frames.onScreen;
   const int H = cur.rows, C = cur.cells;
+  std::vector<uint8_t> skip = excluded;
+  for (size_t i = 0; i < skip.size(); ++i) skip[i] |= pinned[i];
   const auto [top, bottom] = betweenBars(cur, onScreen);
-  const Rows rows{cur, ref, lo, hi, skip, blockRows, top, bottom};
+  const Rows rows{cur, ref, frames.beforeGiven, lo, hi, skip, blockRows, top, bottom};
   const std::vector<int> v = votes(rows, onScreen);
   const auto at = [&](int d) { return std::abs(d) < H ? v[size_t(d + H)] : 0; };
-  // One offset, the usual case.
-  const int best = int(std::max_element(v.begin(), v.end()) - v.begin()) - H;
-  if (!at(best) || fit(rows, onScreen, best).one() >= kOneOffset) return {};
   std::vector<int> looks;
   std::vector<uint8_t> taken(v.size() + 2, 0);
+  int first = 0;
   while (looks.size() < kLooks) {
     int d = 0, most = 0;
     for (int e = 1 - H; e < H - 1; ++e)
@@ -239,10 +263,14 @@ std::optional<LineShift> unevenLines(const CellRows& cur, const CellRows& ref, c
         most = at(e) + at(e + 1);
         d = e;
       }
-    if (!most) break;
+    first = std::max(first, most);
+    if (!most || most < kLookVotes * first) break;
     looks.push_back(d);
     for (int e = d - 1; e <= d + 1; ++e) taken[size_t(e + H)] = 1;
   }
+  // The usual case: nowhere do both of two neighbours have a share of the votes.
+  const auto shared = [&](int d) { return std::min(at(d), at(d + 1)) >= kEach / 2 * (at(d) + at(d + 1)); };
+  if (std::none_of(looks.begin(), looks.end(), shared)) return {};
   std::vector<Fit> fits;
   size_t most = 0;
   for (int d : looks) {
@@ -308,15 +336,27 @@ std::optional<LineShift> unevenLines(const CellRows& cur, const CellRows& ref, c
   // all of those are there. A row that falls out at the other end is known.
   LineShift out;
   out.stays.resize(size_t(H) * size_t(C));
+  const auto same = [&](int y, int c) { return cur.row(y)[c] == onScreen[size_t(y) * size_t(C) + size_t(c)]; };
+  const auto known = [&](int y) { return y >= pick.lo && y < pick.hi; };
   const auto stands = [&](int y, int c) {
-    if (y < pick.lo || y >= pick.hi) return false;
-    const uint16_t a = cur.row(y)[c];
-    return cur.textureRow(y)[c] && a == onScreen[size_t(y) * size_t(C) + size_t(c)] && a != ref.row(y + pick.d + second[size_t(y)])[c];
+    return known(y) && cur.textureRow(y)[c] && same(y, c) && !rows.moved(y, c, pick.d);
   };
   for (int c = 0; c < C; ++c)
     for (int y = 0, n = stands(0, c) + stands(1, c); y < H; ++y) {
       n += stands(y + 2, c) - stands(y - 3, c);
       out.stays[size_t(y) * size_t(C) + size_t(c)] = pick.stays[size_t(c)] | (n >= kStillRows);
+    }
+  // A pinned block that shows what it showed before, and not only what moved there.
+  for (int y0 = 0; y0 < H; y0 += blockRows)
+    for (int c = 0; c < C; ++c) {
+      if (!pinned[size_t(y0 / blockRows) * size_t(C) + size_t(c)]) continue;
+      const int y1 = std::min(y0 + blockRows, H);
+      bool stay = true, moves = false;
+      for (int y = y0; y < y1 && stay; ++y) {
+        stay = same(y, c);
+        moves |= known(y) && cur.textureRow(y)[c] && rows.moved(y, c, pick.d);
+      }
+      for (int y = y0; y < y1 && stay && !moves; ++y) out.stays[size_t(y) * size_t(C) + size_t(c)] = 1;
     }
   const int base = second[size_t(pick.d > 0 ? bottom - 1 : top)];
   out.offset = pick.d + base;

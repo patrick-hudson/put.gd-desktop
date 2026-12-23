@@ -6646,6 +6646,8 @@ struct UnevenText {
   double pitch = 22.5;
   int w = 900, h = 600;
   int header = 0, side = 0;  // rows and columns that stand still
+  bool shade = false;        // the header is a shade lighter in every other frame
+  bool terminal = false;     // every line begins with the same digit, beside a mark that comes and goes
   int lines = 400;
   // The text from its first line on, with line `first` at the top of `rows` rows.
   Buf at(int first, int rows) const {
@@ -6655,8 +6657,11 @@ struct UnevenText {
       if (y >= rows) break;
       if (i % 7 == 5) continue;  // an empty line
       const uint32_t seed = uint32_t(i + 1) * 2654435761u;
-      for (int k = 0; k < 14 && y + 4 + k < rows; ++k)
-        drawSparseText(&f.px[size_t(y + 4 + k) * size_t(w) * 4], w, k / 2, 0, side + 12, side + 200 + int(seed >> 23), seed, 40, 30, 20);
+      for (int k = 0; k < 14 && y + 4 + k < rows; ++k) {
+        uint8_t* row = &f.px[size_t(y + 4 + k) * size_t(w) * 4];
+        if (terminal) drawSparseText(row, w, k / 2, 0, side + 5, side + 13, 0xFFFFFFFFu, 40, 30, 20);
+        drawSparseText(row, w, k / 2, 0, side + 14, side + 200 + int(seed >> 23), seed, 40, 30, 20);
+      }
     }
     return f;
   }
@@ -6664,18 +6669,18 @@ struct UnevenText {
     Buf f{w, h, std::vector<uint8_t>(size_t(w) * size_t(h) * 4, 255)};
     const Buf text = at(first, h - header);
     std::memcpy(&f.px[size_t(header) * size_t(w) * 4], text.px.data(), text.px.size());
-    if (header) std::memset(f.px.data(), 225, size_t(header) * size_t(w) * 4);
+    if (header) std::memset(f.px.data(), 225 + (shade ? first % 2 : 0), size_t(header) * size_t(w) * 4);
     drawLines(f, 12, 500, 8, header - 8, 26, 0, 0, 77u);
     for (int y = header; y < h && side; ++y) std::memset(&f.px[size_t(y) * size_t(w) * 4], 240, size_t(side) * 4);
     drawLines(f, 12, side - 12, header + 6, header + 300, 31, 0, 0, 91u);
+    for (int y = h - (first % 4 + 3) * 60; y < h && terminal; ++y) std::memset(&f.px[(size_t(y) * size_t(w) + size_t(side)) * 4], 120, 4 * 4);
     return f;
   }
 };
 
 // Every line once and whole, on the rows its number gives it: compared pixel by
-// pixel with the text drawn in one piece. `specks` pixels may differ: a row of a
-// cell with the same mean as before is not painted again.
-void checkUnevenText(const char* name, const UnevenText& text, const std::vector<int>& firstLines, long long specks = 0) {
+// pixel with the text drawn in one piece. `spare` pixels may differ.
+void checkUnevenText(const char* name, const UnevenText& text, const std::vector<int>& firstLines, long long spare = 0) {
   MemoryCanvas canvas(text.w);
   ScrollTracker tracker(canvas);
   int most = 0, placed = 0;
@@ -6698,11 +6703,11 @@ void checkUnevenText(const char* name, const UnevenText& text, const std::vector
   const Buf want = text.at(0, int(rows) - text.header);
   long long wrong = 0;
   for (int y = text.header; y < rows; ++y)
-    for (int x = text.side; x < text.w; ++x)
+    for (int x = text.side + (text.terminal ? 4 : 0); x < text.w; ++x)
       wrong += std::memcmp(&got[(size_t(y) * size_t(text.w) + size_t(x)) * 4],
                            &want.px[(size_t(y - text.header) * size_t(text.w) + size_t(x)) * 4], 3) != 0;
-  check((std::string(name) + ": every line is there once and whole").c_str(), wrong <= specks && totals.bottom == rows);
-  if (wrong > specks || totals.bottom != rows)
+  check((std::string(name) + ": every line is there once and whole").c_str(), wrong <= spare && totals.bottom == rows);
+  if (wrong > spare || totals.bottom != rows)
     std::fprintf(stderr, "  %lld pixels differ, %lld rows instead of %lld\n", wrong, totals.bottom, rows);
 }
 
@@ -6713,17 +6718,22 @@ void testUnevenLines() {
     return v;
   };
   const std::vector<int> back = {0, 3, 6, 9, 14, 19, 16, 13, 8, 3, 0, 5, 12, 19, 26};
-  UnevenText plain, chrome;
+  UnevenText plain, chrome, terminal;
   chrome.header = 44;
   chrome.side = 160;
-  UnevenText even = plain, quarter = plain;
+  terminal.terminal = true;
+  UnevenText even = plain, quarter = plain, shade = chrome;
+  shade.shade = true;
   even.pitch = 22;
   quarter.pitch = 18.75;
   checkUnevenText("lines of 22.5 rows, a notch at a time", plain, steps(3, 100));
   checkUnevenText("lines of 22.5 rows, 13 lines at a time", plain, steps(13, 20));
   checkUnevenText("lines of 22.5 rows, one line at a time", plain, steps(1, 60));
   checkUnevenText("lines of 22.5 rows, down and up", plain, back);
-  checkUnevenText("lines of 22.5 rows beside a side bar, under a header", chrome, steps(3, 60), 2);
+  checkUnevenText("lines of 22.5 rows beside a side bar, under a header", chrome, steps(3, 60));
+  // One row of such a header is left in the page, as at whole line heights.
+  checkUnevenText("lines of 22.5 rows under a header that changes its shade", shade, steps(3, 60), 400);
+  checkUnevenText("lines of 22.5 rows that all begin with the same digit", terminal, steps(3, 60));
   checkUnevenText("lines of 18.75 rows", quarter, steps(3, 60));
   checkUnevenText("lines of 22 rows", even, steps(3, 60));
 }
