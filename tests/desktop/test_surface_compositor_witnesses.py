@@ -741,12 +741,12 @@ class PixelWitness(unittest.TestCase):
         ctx = object.__new__(DriverContext)
         ctx.profile = {'session': 'wayland', 'at_spi': {'available': True},
                        'compositor': {'kind': 'toplevel-pixels'}}
-        ctx._current_window, ctx._deadline, ctx._history_known_place = 'confirmAction', float('inf'), None
+        ctx._current_window, ctx._deadline, ctx.HISTORY_SETTLE = 'confirmAction', float('inf'), 0
         ctx.note, ctx._observed = Mock(), Mock()
         ctx.target = Mock(physical=False, info={'vnc_display': 1})
         ctx.target.display_image.side_effect = [Image.frombytes('RGB', screen[:2], screen[2])
                                                 for screen in (stale, self.screen, stale, self.screen, stale, self.screen,
-                                                               stale, stale, stale, twice, moved, self.screen)]
+                                                               stale, stale, stale, twice, moved, self.screen, twice)]
         window = dict(id='owned', title='put.gd', wm_class='putgd-ui')
         def geometry(name, query, source, timeout):
             placement = probe.WaylandPlacement(query['compositor'])
@@ -770,8 +770,8 @@ class PixelWitness(unittest.TestCase):
             self.assertEqual(ctx.accessible(items)['x'], 113)
             menu = ctx._live_control('text:Delete from destination…', 'historyRowMenu', box, [])
             self.assertEqual(menu['x'], 113)
-            # Initial grim, then two fresh window/display pairs for each read.
-            self.assertEqual(sum(c.args == ('owned',) for c in capture.call_args_list), 7)
+            # Two fresh window/display pairs for each read, and never grim's picture of the outputs.
+            self.assertEqual([c.args for c in capture.call_args_list], [('owned',)] * 6)
             self.assertEqual(ctx.target.display_image.call_count, 6)
             with patch.object(ctx, '_probe') as read:
                 ctx.accessible({'owned': True, 'pid': 99})
@@ -789,62 +789,83 @@ class PixelWitness(unittest.TestCase):
             with patch.object(ctx, '_probe') as read:
                 ctx.accessible(items)
                 read.assert_called_once_with('accessible', items)
-            # A reopened History must settle normally even after a previous VNC success; its place is a new one, so it is looked up once more.
+            # A reopened History is looked up on the display again, and what grim shows of the outputs decides nothing.
+            self.assertEqual(ctx.geometry('history')['x'], 113)
             with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else self.screen):
-                self.assertEqual(ctx.geometry('history')['x'], 113)
-            with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else twice):
                 with self.assertRaisesRegex(RecipeBlocked, 'ambiguous'):
                     ctx.geometry('history')
-            self.assertEqual(ctx.target.display_image.call_count, 12)
+            self.assertEqual(ctx.target.display_image.call_count, 13)
 
             # A launch override takes priority over the profile's default.
             for heads in ([{'head': 0}, {'head': 1}], None, []):
                 with patch.dict(ctx.target.info, heads=heads):
                     with self.assertRaisesRegex(RecipeBlocked, 'not found'):
                         ctx.geometry('history')
-            self.assertEqual(ctx.target.display_image.call_count, 12)
+            self.assertEqual(ctx.target.display_image.call_count, 13)
             ctx.target.display_image.side_effect = None
             ctx.target.display_image.return_value = Image.frombytes('RGB', self.screen[:2], self.screen[2])
             for layout in ([], [[0, 0, 320, 200], [320, 0, 320, 200]], [[0, 0, 640, 400]]):
                 outputs.return_value = layout
                 with self.assertRaisesRegex(RecipeBlocked, 'complete single output'):
                     ctx.geometry('history')
-            self.assertEqual(ctx.target.display_image.call_count, 15)
+            self.assertEqual(ctx.target.display_image.call_count, 16)
             ctx.DISPLAY_BYTES = 1
-            with self.assertRaisesRegex(RecipeBlocked, 'not found'):
-                ctx.geometry('history')
-            self.assertIn('compressed image exceeds', ctx.note.call_args.args[0])
+            outputs.return_value = [[0, 0, 320, 200]]
+            with patch.object(probe, 'grim', side_effect=lambda wid=None: self.window if wid else self.screen):
+                with self.assertRaisesRegex(RecipeBlocked, "the display's picture is too large: [0-9]+ bytes compressed, 1 at most"):
+                    ctx.geometry('history')         # grim shows it, and still doesn't stand in
+                del ctx.DISPLAY_BYTES
+                ctx.PROBE_REQUEST_BYTES = 5000
+                with self.assertRaisesRegex(RecipeBlocked, 'the geometry request with the display is [0-9]+ bytes, over 1 MiB'):
+                    ctx.geometry('history')
+                del ctx.PROBE_REQUEST_BYTES
+                ctx.target.display_image.return_value = None
+                tries = ctx.target.display_image.call_count
+                with self.assertRaisesRegex(RecipeBlocked, 'the display could not be read'):
+                    ctx.geometry('history')
+                self.assertEqual(ctx.target.display_image.call_count, tries + 3)
 
-    def test_a_new_place_of_history_is_looked_up_on_the_display_and_a_known_one_is_not(self):
+    def test_a_history_the_display_does_not_show_keeps_its_rows_without_a_place(self):
+        """A question can lie over History. Its rows are read all the same, History's say why they have no place, and grim's picture gives none."""
         from tools.lab.surface_driver.api import RecipeBlocked
         from tools.lab.surface_driver.context import DriverContext
         ctx, asked = object.__new__(DriverContext), []
-        ctx.profile = {'session': 'wayland', 'at_spi': {'available': True}, 'compositor': {'kind': 'toplevel-pixels'}}
-        ctx.target = SimpleNamespace(physical=None, info={'vnc_display': 1})
-        ctx.notes, ctx._history_display_pid, ctx._history_known_place = [], None, None
-        ctx.note, ctx._map_geometry = ctx.notes.append, lambda box: box
-        at = lambda y: dict(pid=42, x=240, y=y, width=1440, height=880)
-        grim, display = [], []
+        ctx.profile = {'at_spi': {'available': True}, 'compositor': {'kind': 'toplevel-pixels'}}
+        ctx._history_display_pid, ctx.HISTORY_SETTLE = 42, 0
+        missed = "the window's pixels are not found on the outputs ((240, 82):0.26)"
 
-        def answer(name, query, history_display=False):
-            asked.append('display' if history_display else 'grim')
-            found = (display if history_display else grim).pop(0)
-            if isinstance(found, Exception):
-                raise found
-            return found
+        def answer(name, query, history_display=False, history_unplaced=None):
+            asked.append('display' if history_display else history_unplaced)
+            if history_display:
+                raise RecipeBlocked(name + ': HistoryDisplayMiss: ' + missed)
+            return ['the question']
         ctx._probe = answer
+        with patch('time.sleep'):
+            self.assertEqual(ctx.accessible({'owned': True, 'pid': 42}), ['the question'])
+            self.assertEqual(asked, ['display'] * 3 + [missed])
+            with self.assertRaisesRegex(RecipeBlocked, 'not found on the outputs'):     # "within" would drop the rows without a word
+                ctx.accessible({'owned': True, 'pid': 42, 'within': [0, 0, 9, 9]})
+        placement = probe.WaylandPlacement({'kind': 'toplevel-pixels', 'history_unplaced': missed})
+        placement._windows = [dict(id='owned', title='put.gd', wm_class='putgd-ui')]
+        with patch.object(probe, 'owned', return_value=True), patch.object(probe, 'app_id_names', return_value=True), \
+             patch.object(probe, 'grim', side_effect=AssertionError('no picture is taken')):
+            with self.assertRaisesRegex(RuntimeError, 'not found on the outputs'):
+                placement.toplevel(42, 'put.gd', [0, 0, 80, 50])
 
-        def places(first, *fresh):
-            grim[:], display[:], asked[:] = [first], fresh, []
-            return ctx.geometry('history')['y'], list(asked), ctx._history_display_pid
-        self.assertEqual(places(at(82), at(82)), (82, ['grim', 'display'], None))
-        self.assertEqual(places(at(82)), (82, ['grim'], None))                          # known: no second look
-        self.assertEqual(places(at(77), at(82)), (82, ['grim', 'display'], 42))         # its controls are read from the display too
-        self.assertIn('not at [240, 77]', ctx.notes[-1])
-        self.assertEqual(places(at(0), at(0)), (0, ['grim', 'display'], None))          # it did move
-        self.assertEqual(places(at(82), RecipeBlocked('geometry: HistoryDisplayError: ambiguous')), (82, ['grim', 'display'], None))
-        ctx.profile['compositor'] = {'kind': 'hyprctl'}
-        self.assertEqual(places(at(50)), (50, ['grim'], None))
+    def test_a_window_just_shown_gets_time_to_settle_on_the_display(self):
+        from tools.lab.surface_driver.api import RecipeBlocked
+        from tools.lab.surface_driver.context import DriverContext
+        ctx, clock, asked = object.__new__(DriverContext), [0.0], []
+
+        def answer(name, query, history_display):
+            asked.append(clock[0])
+            if clock[0] < 1.9:
+                raise RecipeBlocked('geometry: HistoryDisplayMiss: History is resizing')
+            return 'placed'
+        ctx._probe = answer
+        with patch('time.monotonic', lambda: clock[0]), patch('time.sleep', lambda s: clock.__setitem__(0, clock[0] + s)):
+            self.assertEqual(ctx._history_probe('geometry', {}), 'placed')
+        self.assertGreater(len(asked), 3)
 
     def test_a_whole_screen_that_was_too_large_for_zlib_is_sent(self):
         from PIL import Image

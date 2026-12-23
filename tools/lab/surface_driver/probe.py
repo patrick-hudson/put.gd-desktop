@@ -1766,6 +1766,8 @@ class WaylandPlacement:
                 return self.without_open_menu(image, pid, rect)
             return image
 
+        if self.compositor.get('history_unplaced') and title == 'put.gd' and owned(pid):
+            raise RuntimeError(self.compositor['history_unplaced'])     # the display didn't show its place: no older picture may
         image = capture()
         display = self.compositor.get('history_display')
         if display and title == 'put.gd' and owned(pid):
