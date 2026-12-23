@@ -949,7 +949,7 @@ class AClickOnABanner(unittest.TestCase):
         for closed, kind, words in ((gone, RecipeBlocked, 'its time was up'), ({**gone, 'reason': 2}, RecipeBlocked, 'somebody closed it'),
                                     ({**gone, 'reason': 3}, RecipeBlocked, 'a program closed it, not put.gd'), ({**gone, 'reason': 'replaced'}, RecipeBlocked, 'another notice'),
                                     ({**gone, 'reason': 3, 'by': 'put.gd'}, RecipeFailed, 'put.gd closed it'), ({**gone, 'reason': 'replaced', 'by': 'put.gd'}, RecipeFailed, 'put.gd replaced it')):
-            for open_for in range(1, 7):        # asked for: before the first look, at each look and before each input
+            for open_for in range(1, 8):        # asked for: before the first look, at each look, after the rest and before each input
                 with self.subTest(closed=closed, open_for=open_for), self.assertRaisesRegex(kind, words):
                     self.really([108, 3, 106, 14], {'closed': closed}, drawn=False, open_for=open_for)
                 self.assertFalse([m for m in self.moved if m[2]])
