@@ -1378,7 +1378,9 @@ back with `pausedBy: no_movement`, not called finished.
 Done on the way up keeps the screen as it is then. When the mouse moves on the way up, a step
 of up to 40 notches may still be gliding, faster than two frames of it can be joined. The
 image then starts once the page rests, when you scroll down yourself, or three seconds after
-that step at the latest ([#3099](https://github.com/putgd/put.gd-desktop/issues/3099)).
+that step at the latest ([#3099](https://github.com/putgd/put.gd-desktop/issues/3099)). The page
+rests when nothing has changed for three times its slowest answer so far, and for at least 150 ms: a slow browser can
+draw one step in two parts, 600 ms apart ([#3426](https://github.com/putgd/put.gd-desktop/issues/3426)).
 
 **Switching** between the two drivers keeps the image: the tracker follows the page
 through both.
