@@ -23,8 +23,10 @@ keychain entry, so a passed test made with the earlier keys no longer counts
 **Remove destination** deletes the destination's keychain entry before it removes the profile (#3090).
 Settings runs `setup.forgetCredentials`; Nextcloud, Google Drive and Dropbox go through
 `setup.signOut` instead, except a Nextcloud destination whose entry another destination names.
-Proton Drive and Imgur skip both: Proton Drive's helper keeps its own keychain session, which stays,
-and Imgur keeps its sign-in in a browser profile. The entry stays
+For Proton Drive, its helper ends put.gd's own session at Proton (`DELETE /auth/v4?Child=1`), then deletes
+the login and the password for share links, which stays when another destination uses it (#3151). It deletes
+both even when Proton doesn't answer; then `revoked` is false and Settings says where to end the session.
+Imgur skips both: it keeps its sign-in in a browser profile. The entry stays
 when another profile names it, and when put.gd didn't write it: `DestinationStatus` keeps the
 names of the entries put.gd wrote (`keychainWritten`, also called for an imported custom
 uploader) and reports the answer as `savedLogin`. `CredentialStore::eraseEntry` deletes only the
