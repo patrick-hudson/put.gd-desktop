@@ -219,6 +219,57 @@ class Accuracy(unittest.TestCase):
         self.assertIn('was not read', truth.accuracy([capture], {'a': self.PAGE}, {})[1][0])
 
 
+class PageOfNumbers(unittest.TestCase):
+    """The whole check of the accuracy, with made-up readings of its page of 90 numbers."""
+    NUMBERS = [str(n) for n in range(110, 200)]
+
+    def run_with(self, **row):
+        """(the lines of error-rates.txt, what the check says is wrong)"""
+        ctx, said, kept = mock.Mock(), [], []
+        ctx.text = types.SimpleNamespace()
+        documents = {'captures': [{'id': 'g', 'class': 'german', 'image': 'g.png', 'transcript_codepoints': 'g.json'}]}
+
+        @contextlib.contextmanager
+        def lane(_ctx):
+            yield mock.Mock(root='/r')
+        with mock.patch.multiple(text, lane=lane, lend_german=mock.DEFAULT, public_files=lambda *a: lambda name: name, documents=lambda *a: {},
+                                 document=lambda _ctx, path: self.NUMBERS if path.endswith('truth.json') else [] if path.endswith('g.json') else json.loads(json.dumps(documents)),
+                                 use_engine=lambda *a: {'languages': [{'id': 'deu'}]}, evidence_frame=mock.DEFAULT,
+                                 on_target=lambda _ctx, _scope, _do, items, timeout: {i['id']: row for i in items},
+                                 keep=lambda _ctx, name, data: kept.append(data.decode()),
+                                 one_proof=lambda _ctx, wrong, *a, **k: said.extend(wrong)), \
+                mock.patch.multiple(truth, corpus_captures=lambda _: [], accuracy=lambda *a: ({}, [])):
+            text.accuracy(ctx)
+        noted = [call.args[0] for call in ctx.note.call_args_list]
+        self.assertEqual(kept, ['\n'.join(noted)])
+        return noted, said
+
+    def test_a_page_that_ran_out_of_time_says_how_much_was_read_and_how_long_it_took(self):
+        noted, said = self.run_with(state='completed', truncated=True, timings={'totalMs': 16400}, text=' '.join(self.NUMBERS[:80]))
+        for engine in text.ENGINES:
+            end = '80 of 90%s; completed, truncated True, 16.4 s in all (put.gd stops reading after 16 s)'
+            self.assertIn(engine + ': the page of numbers: ' + end % ' read as three digits', noted)
+            self.assertIn(engine + ': the page of numbers was not read: ' + end % '', said)
+        self.assertEqual(len(said), 2)
+
+    def test_a_reading_that_failed_says_so(self):
+        for row, end in ((dict(state='failed', error='helper_timeout', timings=None), 'failed (helper_timeout), truncated None, no time given'),
+                         (dict(state='never ended', error='never ended'), 'never ended (never ended), truncated None, no time given')):
+            with self.subTest(row=row):
+                self.assertTrue(all('was not read: 0 of 90; ' + end in s for s in self.run_with(**row)[1]))
+
+    def test_as_many_numbers_are_wanted_as_ever(self):
+        good = dict(state='completed', truncated=False, timings={'totalMs': 900})
+        self.assertEqual(self.run_with(text=' '.join(self.NUMBERS[:81]), **good)[1], [])
+        noted, said = self.run_with(text=' '.join(['1O0', *self.NUMBERS[1:]]), **good)
+        self.assertEqual([s.split(': ', 1)[1] for s in said], ['1 of 90 numbers have the letter O for a zero: 1O0'] * 2)
+        self.assertIn('paddle: the page of numbers: 89 of 90 read as three digits; completed, truncated False, 0.9 s in all (put.gd stops reading after 16 s)', noted)
+
+    def test_the_limit_is_put_gds_own(self):
+        source = (Path(__file__).resolve().parents[2] / 'src/ocr/main.cpp').read_text()
+        self.assertIn('budgetMs=%d;' % (text.READING_LIMIT * 1000), source)
+
+
 class GermanOnNixOS(unittest.TestCase):
     """#3436: put.gd doesn't look inside NixOS's Tesseract, so the check copies the German data to the person's own folder."""
 
