@@ -1367,7 +1367,11 @@ def _ignores_maximize(ctx):
         return False
     found = ctx.shell('omarchy=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p"); '
                       'cat "${omarchy:-/usr/share/omarchy}"/default/hypr/*.lua ~/.config/hypr/*.lua 2>/dev/null')['stdout']
-    if re.search(r'^(?!\s*--).*suppress_event\s*=\s*"[^"]*\bmaximize\b', found, re.M) is None:
+    # Comments go, strings stay. What is left is read call by call, and only a rule for every window counts.
+    found = re.sub(r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|--\[\[.*?\]\]|--[^\n]*', lambda part: part[1] or '', found, flags=re.S)
+    everyone = re.compile(r'o\.window\(\s*"\.\*"\s*,|hl\.window_rule\((?=.*\bmatch\s*=\s*\{\s*class\s*=\s*"\.\*"\s*,?\s*\})', re.S)
+    if not any(everyone.match(call) and re.search(r'\bsuppress_event\s*=\s*"[^"]*\bmaximize\b', call)
+               for call in re.split(r'\b(?=(?:o|hl)\.\w+\s*\()', found)):
         return False
     ctx.note('Hyprland is told here to ignore Maximize from every app')
     return True
@@ -1719,6 +1723,7 @@ def cli_version(ctx):
 def _close_after_moving(ctx):
     """The click on Close did nothing. On Omarchy the window had opened under the pointer, which had not moved since (#3443):
     say whether the button notices a pointer that comes back, and a click then. The check has failed either way."""
+    closed = None
     with beside_the_failure(ctx, 'whether a click on Close works after the pointer has moved', seconds=20):     # its pauses alone take three
         box, _, (x, y) = _window_node(ctx, 'history', {'name': 'Close window', 'role': 'push button'})
         head = box.get('head', 0)
@@ -1732,8 +1737,9 @@ def _close_after_moving(ctx):
         time.sleep(2)
         left = _main_windows(ctx)
         ctx.note('after the pointer had moved away and back, a click on Close ' + ('did nothing' if left else 'closed the window'))
-        if not left and (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
-            _close_without_animations(ctx, x, y, head)
+        closed = None if left else (x, y, head)
+    if closed and (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        _close_without_animations(ctx, *closed)      # with its own time, on a slow guest as well
 
 
 def _close_without_animations(ctx, x, y, head):

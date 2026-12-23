@@ -643,10 +643,45 @@ class MaximizeOnHyprland(unittest.TestCase):
         with self.assertRaisesRegex(RecipeFailed, 'Close closes the window'):
             self.menu(self.OMARCHY, 'omarchy-hyprland-wayland', red=True)
 
+    def drag(self, config, desktop):
+        ctx = self.ctx(config, desktop=desktop)
+        shell, box = ctx.shell, {'window_id': '0x1', 'x': 100, 'y': 50, 'width': 1900, 'height': 1030}
+
+        def command(words):
+            reply = shell(words)
+            box.update(width=self.size[0], height=self.size[1])
+            return reply
+
+        def drag(begin, end):
+            self.did.append('drag')
+            box.update(x=box['x'] + end[0] - begin[0], y=box['y'] + end[1] - begin[1])
+
+        def double_click(x, y):
+            self.did.append('double click')
+            large = box['width'] > 1440
+            box.update(width=1440 if large else 1900, height=880 if large else 1030)
+        ctx.shell, ctx.drag, ctx.double_click_at, ctx.geometry = command, drag, double_click, lambda _: dict(box)
+        with patch.multiple(history, _row=lambda _: None, _frame=lambda *_: None, _header_point=lambda _, box: (box['x'] + 9, box['y'] + 9)), \
+                patch.object(history.time, 'sleep'):
+            history.header_drag(ctx)
+        return self.did
+
+    def test_the_header_is_dragged_off_its_tile_and_double_clicked_only_where_that_maximizes(self):
+        self.assertEqual(self.drag('', 'nixos-hyprland-wayland'), ['floats', 'resized', 'drag', 'drag', 'double click', 'double click'])
+        self.assertEqual(self.drag(self.OMARCHY, 'omarchy-hyprland-wayland'), ['floats', 'resized', 'drag', 'drag'])
+
     def test_only_a_rule_that_is_in_force_counts(self):
         example = 'hl.window_rule({\n    match = { class = ".*" },\n    suppress_event = "%s",\n})\n'
         for config, kind, ignored in ((self.OMARCHY, 'hyprctl', True), (example % 'maximize', 'hyprctl', True), (example % 'fullscreen maximize', 'hyprctl', True),
-                                      (example % 'fullscreen', 'hyprctl', False), ('  -- ' + self.OMARCHY.splitlines()[2], 'hyprctl', False), (self.OMARCHY, 'kwin', False)):
+                                      (example % 'fullscreen', 'hyprctl', False), ('  -- ' + self.OMARCHY.splitlines()[2], 'hyprctl', False), (self.OMARCHY, 'kwin', False),
+                                      # for one app only, or for some windows of every app
+                                      (self.OMARCHY.replace('.*', 'steam'), 'hyprctl', False), ((example % 'maximize').replace('.*', 'steam'), 'hyprctl', False),
+                                      ((example % 'maximize').replace('".*"', '".*", floating = true'), 'hyprctl', False),
+                                      # the rule for every app says something else, and the next one is for one app
+                                      ('o.window(".*", { opacity = 1 })\n' + self.OMARCHY.replace('.*', 'steam'), 'hyprctl', False),
+                                      # only a comment says so
+                                      ('o.window(".*", { opacity = 1 }) -- not suppress_event = "maximize"\n', 'hyprctl', False),
+                                      ('--[[\n' + self.OMARCHY + ']]\n', 'hyprctl', False), ('o.bind("Print", "x --y")\n' + self.OMARCHY, 'hyprctl', True)):
             self.assertEqual(history._ignores_maximize(self.ctx(config, kind=kind)), ignored, (config, kind))
 
 
@@ -688,6 +723,19 @@ class CloseAfterMoving(unittest.TestCase):
         self.assertEqual(did, ['off', '--history', 'opened', 'open-without-animations', (900, 40), 'on at any time'])
         self.assertIn('closed the window', notes[0])
         self.assertIn('did nothing', self.without_animations(open_after=['a window'])[1][0])
+
+    def test_the_second_question_has_its_own_time(self):
+        """Each question has 20 s, and a slow guest needs most of the first ones."""
+        asked = []
+
+        @contextlib.contextmanager
+        def question(ctx, what, seconds):
+            asked.append('asks')
+            yield
+            asked.append('done')
+        with patch.object(history, 'beside_the_failure', question):
+            self.without_animations()
+        self.assertEqual(asked, ['asks', 'done'] * 2)
 
     def test_animations_come_back_whatever_happens_and_are_left_alone_where_there_are_none(self):
         did, notes = self.without_animations(click=Mock(side_effect=RecipeBlocked('covered')))
