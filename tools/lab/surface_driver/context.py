@@ -8,7 +8,7 @@ import shlex
 import sys
 import time
 from tools.lab import lab
-from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped
+from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure
 from .catalog import Catalog, compare, image_modules
 from .critical import armed, critical, entry
 from .profiles import merge
@@ -281,9 +281,27 @@ class DriverContext(Context):
                 if not error.reason.startswith((name + ': HistoryDisplayMiss: ', DISPLAY_READ_FAILED)):
                     raise
                 if attempt >= 3 and time.monotonic() >= settled:
+                    if getattr(error, 'pictures', None):
+                        with beside_the_failure(self, 'what the window and the display showed when History was not found'):
+                            self._keep_history_miss(*error.pictures)
                     raise
                 attempt += 1
                 time.sleep(.2)
+
+    def _keep_history_miss(self, window, display):
+        """Both pictures of the newest miss, as frames of the check. A later miss of the same check takes their place."""
+        import base64, lzma, zlib
+        from PIL import Image
+        if getattr(self, '_frames_withheld', None):
+            return
+        recipe = self.recipe.name if self.recipe else 'setup'
+        for label, size, pixels in (('history-missed-window', window['size'], zlib.decompress(base64.b64decode(window['zlib']))),
+                                    ('history-missed-display', display['rect'][2:], lzma.decompress(base64.b64decode(display['xz'])))):
+            kept = next((f for f in self.frames if f.label == label), None)
+            path = self.out/(kept.path if kept else 'frames/%s/%02d-%s.png' % (recipe, len(self.frames), label))
+            self.evidence.frame(Image.frombytes('RGB', tuple(size), pixels), path)
+            if not kept:
+                self.frames.append(Frame(label, str(path.relative_to(self.out)), None, None))
 
     def _probe(self, name, query, *, history_display=False, history_unplaced=None):
         self._check_time()
@@ -344,7 +362,10 @@ class DriverContext(Context):
         if not isinstance(result,dict) or 'ok' not in result:
             raise RecipeBlocked(name+' probe returned an invalid response')
         if not result['ok']:
-            raise RecipeBlocked(name+': '+result['error'])
+            error = RecipeBlocked(name+': '+result['error'])
+            if history_display and result.get('window_picture'):
+                error.pictures = result['window_picture'], display
+            raise error
         self._observed(result['result'])
         return result['result']
 
@@ -1737,13 +1758,17 @@ DriverContext.live_gate = staticmethod(_gate)
 
 
 def parse_notifications(text,since=0):
-    """Correlate Notify replies and action/close signals by unique bus owner + ID."""
+    """Correlate Notify replies and action/close signals by unique bus owner + ID.
+
+    A notice that put.gd itself closed or replaced has 'by': 'put.gd' in its 'closed'. The desktop's reason alone
+    doesn't say so: it is 3 also when a tool of the lab closed it.
+    """
     import ast
     def strings(block):
         values = re.findall(r'^\s*string ("(?:[^"\\]|\\.)*")\s*$',block,re.M)
         return [ast.literal_eval(v) for v in values]
     blocks = re.split(r'(?m)(?=^(?:method call|method return|signal) )',text)
-    rows, pending, active = [], {}, {}
+    rows, pending, active, asked = [], {}, {}, set()
     for block in blocks:
         timestamp = re.search(r'time=([0-9.]+)',block)
         if not timestamp:
@@ -1780,8 +1805,12 @@ def parse_notifications(text,since=0):
                 row.update(id=int(identity[1]),server=sender[1])
                 previous = active.get((sender[1],row['id']))
                 if previous:
-                    previous['closed'] = {'at':at,'reason':'replaced'}
+                    previous['closed'] = {'at':at,'reason':'replaced',**({'by':'put.gd'} if row['replaces_id']==row['id'] else {})}
                 active[(sender[1],row['id'])] = row
+        elif block.startswith('method call') and 'member=CloseNotification' in block:
+            identity = re.search(r'^\s*uint32 (\d+)',block,re.M)
+            asked.update(id(row) for (_,number),row in active.items()
+                         if identity and sender and number==int(identity[1]) and row['sender']==sender[1])
         elif sender and ('member=ActionInvoked' in block or 'member=NotificationClosed' in block):
             integers = re.findall(r'^\s*uint32 (\d+)',block,re.M)
             row = active.get((sender[1],int(integers[0]))) if integers else None
@@ -1791,7 +1820,8 @@ def parse_notifications(text,since=0):
                     if values:
                         row['action_events'].append({'action':values[0],'at':at})
                 elif len(integers)>1:
-                    row['closed'] = {'reason':int(integers[1]),'at':at}
+                    row['closed'] = {'reason':int(integers[1]),'at':at,
+                                     **({'by':'put.gd'} if integers[1]=='3' and id(row) in asked else {})}
     return [row for row in rows if row['at']>=since]
 
 

@@ -14,7 +14,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from tools.lab.surface_driver import probe
 from tools.lab.surface_driver.api import RecipeBlocked
-from tools.lab.surface_driver.context import DriverContext
+from tools.lab.surface_driver.context import DriverContext, parse_notifications
 from tools.lab.surface_driver.profiles import load_profile
 
 
@@ -362,6 +362,15 @@ def signal(member,identity,sender=':1.10'):
             f'interface=org.freedesktop.Notifications; member={member}\n   uint32 {identity}\n   string "default"\n')
 
 
+def close(identity,sender):
+    return (f'method call time=1.15 sender={sender} -> destination=org.freedesktop.Notifications serial=8 path=/org/freedesktop/Notifications; '
+            f'interface=org.freedesktop.Notifications; member=CloseNotification\n   uint32 {identity}\n')
+
+
+def closed(identity,reason):
+    return signal('NotificationClosed',identity).replace('string "default"',f'uint32 {reason}')
+
+
 class NotificationPrivacy(unittest.TestCase):
     def setUp(self):
         self.filter=probe.NotificationFilter(':1.10',lambda sender:sender==':1.42')
@@ -379,6 +388,21 @@ class NotificationPrivacy(unittest.TestCase):
                       reply(':1.42',99,6),signal('ActionInvoked',5,sender=':1.55')):
             self.assertFalse(self.filter.keep(block),block)
 
+    def test_only_a_banner_that_put_gd_closed_or_replaced_itself_says_so(self):
+        # The reason is 3 for each program that asks, also for the lab's own tools, which run in the same private family.
+        self.filter=probe.NotificationFilter(':1.10',lambda sender:sender in (':1.42',':1.50'))
+        def end(*blocks):
+            text=''.join(b for b in (notify(':1.42',7),reply(':1.42',7,5),*blocks) if self.filter.keep(b))
+            return parse_notifications(text)[0]['closed']
+        self.assertEqual(end(close(5,':1.42'),closed(5,3)),{'reason':3,'at':1.2,'by':'put.gd'})
+        self.assertEqual(end(close(5,':1.50'),closed(5,3)),{'reason':3,'at':1.2})
+        self.assertEqual(end(close(6,':1.42'),closed(5,3)),{'reason':3,'at':1.2})
+        self.assertEqual(end(close(5,':1.42'),closed(5,1)),{'reason':1,'at':1.2})      # its time was up just then
+        again=notify(':1.42',8),reply(':1.42',8,5)
+        self.assertEqual(end(*again),{'reason':'replaced','at':1.1})
+        self.assertEqual(end(again[0].replace('uint32 0','uint32 5'),again[1]),{'reason':'replaced','at':1.1,'by':'put.gd'})
+        self.assertFalse(self.filter.keep(close(9,':1.42')) or self.filter.keep(close(5,':1.77')))
+
     def test_monitor_keeps_bodies_in_memory_never_a_file(self):
         import inspect
         source=inspect.getsource(probe.notification_monitor)
@@ -387,6 +411,7 @@ class NotificationPrivacy(unittest.TestCase):
         self.assertIn('deque(',source)
         self.assertIn('popup_watch',source)
         self.assertIn('NotificationFilter',source)
+        self.assertIn("member='CloseNotification'",source)      # or nobody knows that put.gd closed a banner
 
     def test_monitor_exits_with_the_probe_channel_and_takes_its_children(self):
         # #817's lifetime binding on the socket monitor: once the run's probe

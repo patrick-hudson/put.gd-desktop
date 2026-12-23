@@ -35,6 +35,7 @@
 #include <QSignalSpy>
 #include <QToolButton>
 #include <QToolTip>
+#include <QWheelEvent>
 #include <QWindow>
 #include <optional>
 
@@ -99,6 +100,21 @@ void rightClickWhileHeld(QWidget* button) {
     QApplication::sendEvent(button, &press);
     QMouseEvent release(QEvent::MouseButtonRelease, at, button->mapToGlobal(at), Qt::RightButton, Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(button, &release);
+}
+// The wheel as Qt 6.12.1 sends it on Wayland (QWaylandInputDevice::Pointer::flushScrollEvent). Since qtbase 4637e1a53a5a a mouse
+// wheel carries pixels too: labwc passes on libinput's 15 for one notch of 120. Only the source still tells it from a trackpad.
+void wheel(QWidget* w, QPoint at, QPoint pixels, QPoint angle, Qt::KeyboardModifiers mods, Qt::ScrollPhase phase, Qt::MouseEventSource source) {
+    QWheelEvent event(QPointF(at), w->mapToGlobal(QPointF(at)), pixels, angle, Qt::NoButton, mods, phase, false, source);
+    QApplication::sendEvent(w, &event);
+}
+void mouseWheel(QWidget* w, QPoint at, int angle, int pixels, Qt::KeyboardModifiers mods = {}) {
+    wheel(w, at, {0, pixels}, {0, angle}, mods, Qt::NoScrollPhase, Qt::MouseEventNotSynthesized);
+}
+// Two fingers: a begin and an end without a distance, and 12 of angle for each pixel in between.
+void trackpad(QWidget* w, QPoint at, const QList<int>& pixels, Qt::KeyboardModifiers mods = {}, bool lift = true) {
+    wheel(w, at, {}, {}, mods, Qt::ScrollBegin, Qt::MouseEventNotSynthesized);
+    for (const int y : pixels) wheel(w, at, {0, y}, {0, y * 12}, mods, Qt::ScrollUpdate, Qt::MouseEventSynthesizedBySystem);
+    if (lift) wheel(w, at, {}, {}, mods, Qt::ScrollEnd, Qt::MouseEventSynthesizedBySystem);
 }
 void doubleClickTail(QWidget* button) {
     const QPointF at = button->rect().center();
@@ -319,6 +335,64 @@ private slots:
         QCOMPARE(more.size(), 0);
         QTest::mouseClick(&strip, Qt::LeftButton, {}, chip->rect.topLeft() + QPoint(3, 3));
         QCOMPARE(more.size(), 1);
+    }
+    // #3626: a notch of a mouse wheel is a whole step, with the pixels Qt 6.12 adds on Wayland and without them.
+    void aNotchOfTheMouseWheelIsAWholeStep_data() {
+        QTest::addColumn<int>("pixels");
+        QTest::newRow("Qt before 6.12") << 0;
+        QTest::newRow("Qt 6.12") << 15;
+    }
+    void aNotchOfTheMouseWheelIsAWholeStep() {
+        QFETCH(int, pixels);
+        FilmstripTimeline strip(std::make_shared<MaskNames>());
+        strip.setDuration(duration, 30);
+        RecordingEdit edit;
+        edit.revision = 1;
+        for (int i = 0; i < 6; ++i) edit.masks.append(mask(QStringLiteral("c%1").arg(i), "solid", 0, duration));
+        strip.setEdit(edit);
+        strip.resize(829, strip.defaultHeight());
+        QVERIFY(strip.zoomLevels().size() >= 4);
+        const QPoint film = strip.stripRect().center(), lanes = strip.coversRect().center();
+        // Ctrl zooms a level a notch, in and out.
+        for (const int level : {2, 3}) {
+            mouseWheel(&strip, film, 120, pixels, Qt::ControlModifier);
+            QCOMPARE(strip.zoom(), level);
+        }
+        for (const int level : {2, 1}) {
+            mouseWheel(&strip, film, -120, -pixels, Qt::ControlModifier);
+            QCOMPARE(strip.zoom(), level);
+        }
+        // A finer wheel sends parts of a notch.
+        mouseWheel(&strip, film, 60, pixels / 2, Qt::ControlModifier);
+        QCOMPARE(strip.zoom(), 1);
+        mouseWheel(&strip, film, 60, pixels / 2, Qt::ControlModifier);
+        QCOMPARE(strip.zoom(), 2);
+        // Without Ctrl a notch moves on by a tenth of what is visible.
+        strip.scrollTo(0);
+        const auto before = strip.visibleSpan();
+        QCOMPARE(before.start, qint64(0));
+        mouseWheel(&strip, film, -120, -pixels);
+        QCOMPARE(strip.visibleSpan().start, (before.end - before.start) / 10);
+        // Over the covers it is one lane.
+        QVERIFY(strip.maxLaneScroll() > strip.laneHeight());
+        mouseWheel(&strip, lanes, -120, -pixels);
+        QCOMPARE(strip.laneScroll(), strip.laneHeight());
+    }
+    // A trackpad goes by its pixels: it zooms smoothly and takes the nearest level when the fingers lift.
+    void aTrackpadStaysSmooth() {
+        FilmstripTimeline strip(std::make_shared<MaskNames>());
+        strip.setDuration(duration, 30);
+        strip.resize(829, strip.defaultHeight());
+        const QPoint film = strip.stripRect().center();
+        trackpad(&strip, film, {15, 15, 15, 15}, Qt::ControlModifier, false);
+        QCOMPARE(strip.zoom(), 1);
+        wheel(&strip, film, {}, {}, Qt::ControlModifier, Qt::ScrollEnd, Qt::MouseEventSynthesizedBySystem);
+        QCOMPARE(strip.zoom(), 2);
+        strip.scrollTo(0);
+        const auto seen = strip.visibleSpan();
+        trackpad(&strip, film, {-20, -20});
+        const double wanted = 40.0 * double(seen.end - seen.start) / strip.stripRect().width();
+        QVERIFY2(std::abs(double(strip.visibleSpan().start) - wanted) < wanted * .02, qPrintable(QStringLiteral("%1, not %2").arg(strip.visibleSpan().start).arg(wanted)));
     }
     // The short timeline keeps every part inside itself, zoomed or not, and the parts don't cover each other.
     void theShortTimelineKeepsItsParts() {

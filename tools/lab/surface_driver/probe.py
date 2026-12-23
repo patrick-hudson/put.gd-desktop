@@ -1576,7 +1576,19 @@ class HistoryDisplayError(Exception):
 
 
 class HistoryDisplayMiss(HistoryDisplayError):
-    pass
+    """With the window's own picture, which the display didn't show: only both side by side tell which of them is out of date."""
+
+    def __init__(self, message, image=None):
+        super().__init__(message)
+        self.image = image
+
+    def probe_reply(self):
+        import base64
+        import zlib
+        if not self.image:
+            return {}
+        width, height, pixels = self.image
+        return {'window_picture': {'size': [width, height], 'zlib': base64.b64encode(zlib.compress(pixels, 1)).decode('ascii')}}
 
 
 class WaylandPlacement:
@@ -1789,7 +1801,7 @@ class WaylandPlacement:
             # Never pair a later repaint with this snapshot or search just one
             # head of a larger desktop. Only a miss permits a new pair.
             if image[:2] != (width, height):
-                raise HistoryDisplayMiss('History is resizing')
+                raise HistoryDisplayMiss('History is resizing', image)
             try:
                 if display['rect'] != [0, 0, *display['size']] or wlr_outputs(strict=True) != [display['rect']]:
                     raise HistoryDisplayError('History placement requires the complete single output')
@@ -1797,7 +1809,7 @@ class WaylandPlacement:
             except RuntimeError as error:
                 if str(error).startswith(("the window's pixels are not found on the outputs (",
                                           'the window has no distinctive pixels on the outputs')):
-                    raise HistoryDisplayMiss(str(error)) from None
+                    raise HistoryDisplayMiss(str(error), image) from None
                 raise HistoryDisplayError(str(error)) from None
             return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
         while image[:2] != (width, height) and time.monotonic() < deadline:
@@ -3646,11 +3658,13 @@ class NotificationFilter:
     ActionInvoked/NotificationClosed signal the server broadcasts. A block is
     kept only when it is a put.gd Notify from a private-family sender, the
     server's reply to that exact call, or a server signal for an ID that reply
-    returned. Everything else is dropped before it reaches the log.
+    returned, or a call to close that ID from the very program that sent the
+    Notify: it tells put.gd's own closing from the lab's. Everything else is
+    dropped before it reaches the log.
     """
     def __init__(self, server, sender_owned):
         self.server, self.sender_owned = server, sender_owned
-        self.pending, self.ids = {}, set()
+        self.pending, self.ids = {}, {}     # ids: who sent the Notify
 
     def keep(self, block):
         header = block.split('\n', 1)[0]
@@ -3665,6 +3679,9 @@ class NotificationFilter:
                 self.pending[(sender, serial[1])] = True
                 return True
             return False
+        if header.startswith('method call') and 'member=CloseNotification' in header and 'interface=' + NOTIFY_INTERFACE in header:
+            identity = re.search(r'^\s*uint32 (\d+)', block, re.M)
+            return bool(sender and identity and self.ids.get(int(identity[1])) == sender)
         if header.startswith('method return'):
             serial = re.search(r'\breply_serial=(\d+)', header)
             destination = re.search(r'\bdestination=(\S+)', header)
@@ -3672,14 +3689,14 @@ class NotificationFilter:
             key = (destination[1], serial[1]) if serial and destination else None
             if sender == self.server and key in self.pending and identity:
                 del self.pending[key]
-                self.ids.add(int(identity[1]))
+                self.ids[int(identity[1])] = destination[1]
                 return True
             return False
         if header.startswith('signal') and sender == self.server and 'interface=' + NOTIFY_INTERFACE in header:
             identity = re.search(r'^\s*uint32 (\d+)', block, re.M)
             if identity and int(identity[1]) in self.ids:
                 if 'member=NotificationClosed' in header:
-                    self.ids.discard(int(identity[1]))
+                    self.ids.pop(int(identity[1]), None)
                 return True
         return False
 
@@ -3803,6 +3820,7 @@ def notification_monitor(query):
         return owners.get(sender, False)
     keeper = NotificationFilter(query['server'], sender_owned)
     rules = [*("type='method_call',interface='" + NOTIFY_INTERFACE + "',member='Notify',arg0='" + name + "'" for name in NOTIFY_NAMES),
+             "type='method_call',interface='" + NOTIFY_INTERFACE + "',member='CloseNotification'",
              "type='method_return',sender='" + query['server'] + "'",
              "type='signal',interface='" + NOTIFY_INTERFACE + "',sender='" + query['server'] + "'"]
     child = subprocess.Popen(['dbus-monitor', '--session', *rules], stdout=subprocess.PIPE,
@@ -4080,7 +4098,7 @@ def main():
                     'raise_toplevel': raise_toplevel}[request['probe']]
         print(json.dumps({'ok': True, 'result': function(request['query'])}))
     except Exception as error:
-        print(json.dumps({'ok': False, 'error': type(error).__name__ + ': ' + str(error)}))
+        print(json.dumps({'ok': False, 'error': type(error).__name__ + ': ' + str(error), **getattr(error, 'probe_reply', dict)()}))
 
 
 if __name__ == '__main__':

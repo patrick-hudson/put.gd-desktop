@@ -983,6 +983,66 @@ class PixelWitness(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'not found on the outputs'):
                 placement.toplevel(42, 'put.gd', [0, 0, 80, 50])
 
+    def test_a_history_that_was_not_found_leaves_both_pictures(self):
+        """Through the probe's real server: the window as it was captured and the display it was looked for on, the newest pair only."""
+        import json
+        import os
+        import subprocess
+        import tempfile
+        from PIL import Image
+        from tools.lab.surface_driver.api import RecipeBlocked
+        from tools.lab.surface_driver.context import DriverContext
+        from tools.lab.surface_driver.target import PROBE_SERVER, probe_limits
+        shown = Image.frombytes('RGB', self.screen[:2], self.screen[2])
+        # The real toplevel(), with a window whose picture isn't on the display. Each capture differs from the one before.
+        source = Path(probe.__file__).read_text() + '''
+def geometry(query):
+    global grim, wlr_outputs, owned, app_id_names
+    grim = lambda wid=None: (80, 50, bytes([query['turn'], 7, 9]) * 4000)
+    wlr_outputs = lambda strict=False: [[0, 0, 320, 200]]
+    owned = app_id_names = lambda *_: True
+    placement = WaylandPlacement(query['compositor'])
+    placement._windows = [dict(id='owned', title='put.gd', wm_class='putgd-ui')]
+    return placement.toplevel(42, 'put.gd', [0, 0, 80, 50])
+'''
+        server = subprocess.Popen([sys.executable, '-c', 'import json, sys; exec(json.loads(sys.stdin.readline()))'],
+                                  env=dict(os.environ, XDG_SESSION_TYPE='wayland'), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        server.stdin.write(json.dumps('SOURCE=%r\nHELPER_DIGESTS={}\nPRELOAD=False\nLIMITS=%r\n%s' % (source, probe_limits(), PROBE_SERVER))+'\n')
+        self.addCleanup(lambda: (server.stdin.close(), server.wait(10), server.stdout.close()))
+        turns = []
+
+        def ask(name, query, source, timeout):
+            turns.append(1)
+            server.stdin.write(json.dumps({'probe': name, 'query': dict(query, turn=len(turns))}) + '\n')
+            server.stdin.flush()
+            return json.loads(server.stdout.readline())
+        with tempfile.TemporaryDirectory() as folder:
+            ctx = object.__new__(DriverContext)
+            ctx.profile = {'session': 'wayland', 'compositor': {'kind': 'toplevel-pixels'}}
+            ctx._deadline, ctx.HISTORY_SETTLE, ctx.frames, ctx.out = float('inf'), 0, [], Path(folder)
+            ctx.recipe, ctx.note = SimpleNamespace(name='history_links.open'), self.fail
+            ctx.evidence = SimpleNamespace(frame=lambda image, path: (path.parent.mkdir(parents=True, exist_ok=True), image.save(path)))
+            ctx.target = SimpleNamespace(probe=ask, display_image=lambda head: shown)
+            for turn in (3, 6):
+                with self.assertRaisesRegex(RecipeBlocked, 'HistoryDisplayMiss: '):
+                    ctx._history_probe('geometry', {})
+                self.assertEqual([(f.label, f.path) for f in ctx.frames], [
+                    ('history-missed-window', 'frames/history_links.open/00-history-missed-window.png'),
+                    ('history-missed-display', 'frames/history_links.open/01-history-missed-display.png')])
+                window, display = (Image.open(ctx.out / f.path) for f in ctx.frames)
+                self.assertEqual((window.size, window.tobytes()), ((80, 50), bytes([turn, 7, 9]) * 4000))
+                self.assertEqual((display.size, display.tobytes()), (shown.size, shown.tobytes()))
+            ctx.frames, ctx._frames_withheld = [], 'a signed link'
+            with self.assertRaisesRegex(RecipeBlocked, 'HistoryDisplayMiss: '):
+                ctx._history_probe('geometry', {})
+            self.assertEqual(ctx.frames, [])
+            # Pictures that can't be kept never take the place of the miss.
+            ctx._frames_withheld, ctx.evidence, notes = None, None, []
+            ctx.note = notes.append
+            with self.assertRaisesRegex(RecipeBlocked, 'HistoryDisplayMiss: '):
+                ctx._history_probe('geometry', {})
+            self.assertIn('when History was not found is not known', notes[0])
+
     def test_a_window_just_shown_gets_time_to_settle_on_the_display(self):
         from tools.lab.surface_driver.api import RecipeBlocked
         from tools.lab.surface_driver.context import DriverContext

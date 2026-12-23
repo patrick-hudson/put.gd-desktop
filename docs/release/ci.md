@@ -517,7 +517,7 @@ D-Bus-using capture and record helpers passed under LeakSanitizer. Suppress noth
 put.gd's own frames; fix it.
 
 To check a fix on a branch, start `ci.yml` by hand with `full_sanitizers` (Actions >
-CI > Run workflow): contracts and the full sanitizer run, about 10 minutes. Locally,
+CI > Run workflow): contracts and the full sanitizer run, about 10 minutes. On a lab machine,
 build the `clang-asan` preset and run `ctest --preset clang-asan-all`.
 
 ### Sanitizers job runtime
@@ -643,7 +643,7 @@ already restored only the newest `nightly` entry, and that is the one kept.
 
 ## Reproduce and investigate
 
-Use normal presets. To reproduce the hosted test schedule locally, select a new
+Use normal presets. To reproduce the hosted test schedule on a lab machine, select a new
 short private TMPDIR, configure with `-DPUTGD_TEST_TIMEOUT_SCALE=3`, then run
 `tools/ci/ctest_preflight.py` and, with `PUTGD_TEST_TIME_SCALE=3`,
 `python3 tools/ci/ctest_retry.py --ledger LEDGER --junit PATH -- --preset dev
@@ -655,7 +655,7 @@ registered tests, environment/version identity, JUnit and LastTest.log for each
 attempt. Preserve failures before retrying; never fix a long path by weakening
 socket checks or silently excluding a test.
 
-Run any contract group with `python3 tools/ci/contracts.py GROUP`; the reports
+Run any contract group on a lab machine with `python3 tools/ci/contracts.py GROUP`; the reports
 land in `build/contracts`. Download the per-job artifacts for hosted failures,
 and compare full commit/build identity and test names first. A workflow
 scheduling or cache change requires hosted validation of both Linux

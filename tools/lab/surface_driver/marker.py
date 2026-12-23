@@ -287,10 +287,11 @@ def _full(ctx, head, seconds=8):
 
 
 @contextmanager
-def window(ctx, head=0, full=False, size=(400, 280)):
+def window(ctx, head=0, full=False, size=(400, 280), at=None):
     """A page of its own on monitor HEAD: all of it (FULL), or a small window that stays on top of the others.
 
     Only X11 lets it choose its place. Elsewhere the desktop puts it where the pointer or the active window is.
+    AT: the monitor's corner on the desktop. A check that changes the main monitor gives it, because GTK's numbers change with that.
     """
     scope = Scope(ctx)
     script, wanted, drawn = (scope.root + '/' + name for name in ('marker_window.py', 'marker.json', 'marker-drawn.json'))
@@ -308,7 +309,7 @@ def window(ctx, head=0, full=False, size=(400, 280)):
     try:
         scope.initialize()
         scope.write(script, Path(marker_window.__file__).read_bytes())
-        scope.launch(['python3', script, wanted, drawn, str(head), *(['full'] if full else map(str, size))], name='marker',
+        scope.launch(['python3', script, wanted, drawn, '%d,%d' % at if at else str(head), *(['full'] if full else map(str, size))], name='marker',
                      environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
         if full:
             _full(ctx, head)

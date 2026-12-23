@@ -57,8 +57,8 @@ back on findings that are wrong.
 4. State the intent and what is out of scope in one or two sentences, from the PR body and
    its linked issue.
 5. Note the checks: the PR's CI result at this head (`gh pr checks <n>`) and any contract
-   groups or tests already run. Don't rerun heavy suites on the workstation; builds and ctest
-   run on build servers.
+   groups or tests already run. Run no test on the workstation, not even a single one; builds and
+   tests run on the lab machines.
 
 ## 2. Select and start the reviewer
 
@@ -109,6 +109,7 @@ Review only. Do not edit, commit, push, comment on GitHub, or start subagents.
 PR: <url>  Base: <sha>  Head: <sha>
 First, in your own checkout: git fetch origin && git switch --detach <head> && git rev-parse HEAD
 (it must print <head>; stop and say so if it doesn't). Touch no other checkout.
+This is Patrick's workstation: read only. Run no test and no put.gd code here, not even one test.
 Intent: <intent>  Out of scope: <scope>  Checks: <results>
 See: git diff <base>..<head>; read AGENTS.md and the docs the change touches.
 Read the surrounding code. Find bugs, broken callers, and mismatches with the intent and with

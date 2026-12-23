@@ -741,6 +741,7 @@ def _ocr(ctx, image, layout=4, gap=None, uneven=False):
     lines = tray_pixels.ocr_lines(read['stdout'], gap and 2 * gap)
     for line in lines:
         line['rect'] = [round(v / 2) for v in line['rect']]
+        line['words'] = [(word, [round(v / 2) for v in rect]) for word, rect in line['words']]
     return lines
 
 
@@ -2096,7 +2097,8 @@ def _mako_action(ctx, notice, action):
         ran = ctx.shell('makoctl invoke -n %d %s' % (notice['id'], shlex.quote(action)))
         ctx.expect(ran['returncode'] == 0, 'makoctl does the action ' + action)
     else:
-        _click_title(ctx, summary)
+        # The red run took the banner away itself.
+        _click_title(ctx, summary, still=lambda: ctx.broken or _banner_open(ctx, notice))
     ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                          for e in n.get('action_events', [])), 'mako reports the action ' + action, timeout=5)
 
@@ -2159,20 +2161,21 @@ def _same_words_away(ctx, notice, words):
 
 def _budgie_clicked(ctx, notice, action):
     """A click on Budgie's banner or on its button, where its words are read."""
-    rows = [n for n in ctx.notifications() if n['id'] == notice['id'] and not n.get('closed')]
+    _banner_open(ctx, notice)
     offered = dict(zip(notice.get('actions', [])[::2], notice.get('actions', [])[1::2]))
-    if len(rows) != 1 or action not in offered:
-        ctx.blocked('the banner is gone already, or does not offer ' + action)
+    if action not in offered:
+        ctx.blocked('the banner does not offer ' + action)
     words = ' '.join((notice['summary'] if action == 'default' else offered[action]).split())
     _same_words_away(ctx, notice, words)
     try:
-        _click_title(ctx, words)
+        _click_title(ctx, words, still=lambda: _banner_open(ctx, notice))
         clicked = time.monotonic()
     except DriverFailed:    # covered input or the time limit is an answer of its own
         raise
     except RecipeFailed:
         with beside_the_failure(ctx, 'how long the banner was there'):
             ctx.note(_how_long(ctx, notice))
+        _banner_open(ctx, notice)       # one that put.gd closed is a failure of put.gd's
         ctx.blocked('"%s" was not found on a banner on the screen' % words)
     try:
         ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
@@ -2182,13 +2185,33 @@ def _budgie_clicked(ctx, notice, action):
     except RecipeFailed:
         with beside_the_failure(ctx, 'how long the banner was there'):
             # The notices' times are the guest's own.
-            made = float(ctx.shell('date +%s.%N')['stdout']) - (time.monotonic() - clicked) - rows[0]['at']
+            made = float(ctx.shell('date +%s.%N')['stdout']) - (time.monotonic() - clicked) - notice['at']
             ctx.note('the click was made %.1f s after the banner came; %s' % (made, _how_long(ctx, notice)))
         ctx.blocked('Budgie did not report a click on "%s"' % words)
 
 
-def _click_title(ctx, summary, button='left'):
-    """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there."""
+def _place_of(lines, words, *, alone):
+    """The rectangle of WORDS in the first of LINES that has them one after the other, in any case, or None. ALONE: the line says nothing else.
+
+    A line that is read can go on into what lies beside the words, so its middle may be somewhere else. What has no letter or digit is no word."""
+    plain = lambda text: ' '.join(filter(None, (re.sub(r'^\W+|\W+$', '', word) for word in text.casefold().split())))
+    for line in lines:
+        read = [(plain(word), rect) for word, rect in line.get('words') or [(line['text'], line['rect'])] if plain(word)]
+        for first in range(len(read)):
+            for last in range(first + 1, len(read) + 1):
+                if ' '.join(word for word, _ in read[first:last]) == plain(words) and (not alone or last - first == len(read)):
+                    boxes = [rect for _, rect in read[first:last]]
+                    x, y = min(b[0] for b in boxes), min(b[1] for b in boxes)
+                    return [x, y, max(b[0] + b[2] for b in boxes) - x, max(b[1] + b[3] for b in boxes) - y]
+    return None
+
+
+def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True):
+    """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there.
+    BESIDE: just below the words, where the pointer covers none of them. That is still on the button or banner that has them; to the
+    right a long label or the banner's × leaves no room. ABOVE: in the line above the title of a banner of Plasma's.
+    STILL raises when the banner is gone: it is asked at each look and just before the input.
+    """
     def banner(image):
         if _budgie(ctx):
             return _words_on_card(ctx, image, summary)
@@ -2197,15 +2220,22 @@ def _click_title(ctx, summary, button='left'):
         # Read as rows, Plasma's banner lost its button where it lay over the review window (Kubuntu, 2026-12-23), and all of its
         # words on Debian's wallpaper, which is darker than the words and lighter than the banner (the same day).
         for how in ({}, {'layout': 11}, {'layout': 11, 'uneven': True}) if _plasma(ctx) else ({},):
-            lines = [(' '.join(l['text'].split()).casefold(), l['rect']) for l in _ocr(ctx, image.crop((left, top, image.width, bottom)), **how)]
-            # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23).
-            found = [rect for text, rect in lines if summary.casefold() in text]
+            lines = _ocr(ctx, image.crop((left, top, image.width, bottom)), **how)
+            # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23). On Plasma other windows and
+            # banners are read too: a click on a longer line with "show" in it went past the banner (Kubuntu, the same day).
+            found = _place_of(lines, summary, alone=True) or (None if _plasma(ctx) else _place_of(lines, summary, alone=False))
             if found:
-                return [found[0][0] + left, found[0][1] + top, *found[0][2:]]
+                return [found[0] + left, found[1] + top, *found[2:]]
         return None
-    x, y, w, h = ctx.wait(lambda: banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
-    ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: not button or banner(image) is not None, button=button)
-    return round(x + w / 2), round(y + h / 2)
+    x, y, w, h = ctx.wait(lambda: still() and banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
+    x, y = x + w / 2, y + h + 3 if beside else y - 1.7 * h if above else y + h / 2
+
+    def there(image):
+        ctx._clicked_on = image         # for a click that nobody reports
+        read = not button or banner(image) is not None
+        return still() and read     # reading takes a while; that the banner closed says more than that its words are gone
+    ctx.click_drawn(x, y, 0, there, button=button)
+    return round(x), round(y)
 
 
 def _pointer_away(ctx):
@@ -2235,9 +2265,12 @@ def _next_banner_can_come(ctx, notice):
 
 
 def _pointer_on_banner(ctx, notice):
-    """Plasma takes a banner away after ten seconds, but not while the pointer rests on it. A banner that can't be read is noted only."""
+    """Plasma takes a banner away after ten seconds, but not while the pointer rests on it. A banner that can't be read is noted only.
+
+    It rests above the title, in the line with put.gd's name. On the title it hid a letter, and the click a moment later found only
+    "Upload camplete" (Aurora, 2026-12-23). Just below it, it became the bar for marking text and hid some of both lines (Debian, the same day)."""
     try:
-        _click_title(ctx, ' '.join(notice['summary'].split()), button=None)
+        _click_title(ctx, ' '.join(notice['summary'].split()), button=None, above=True)
     except Stopped:
         raise
     except (RecipeFailed, RecipeBlocked) as error:
@@ -2251,13 +2284,18 @@ def _click_unreported(ctx, notice, place, clicked):
     with beside_the_failure(ctx, 'where the click went'):
         if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
             ctx.note('it was sent to %d,%d, and Hyprland has the pointer at %s' % (*place, ctx.shell('hyprctl cursorpos')['stdout'].strip() or 'no place it tells'))
+        else:
+            ctx.note('it was sent to %d,%d' % place)
+    if getattr(ctx, '_clicked_on', None):
+        with beside_the_failure(ctx, 'what the screen showed before the click'):
+            in_turn.picture(ctx, 'before-the-click', ctx._clicked_on)
     with beside_the_failure(ctx, 'what the screen showed then'):
         _frame(ctx, 'click-not-reported')
 
 
 def _card_clicked(ctx, notice):
     """Omarchy's cards tell screen readers nothing: the click goes where the title is read."""
-    place, clicked = _click_title(ctx, ' '.join(notice['summary'].split())), time.time()
+    place, clicked = _click_title(ctx, ' '.join(notice['summary'].split()), still=lambda: _banner_open(ctx, notice)), time.time()
     try:
         ctx.wait(lambda: any(e['action'] == 'default' for n in ctx.notifications() if n['id'] == notice['id']
                              for e in n.get('action_events', [])), 'Omarchy reports the click', timeout=5)
@@ -2266,6 +2304,18 @@ def _card_clicked(ctx, notice):
     except RecipeFailed:
         _click_unreported(ctx, notice, place, clicked)
         ctx.blocked('Omarchy did not report a click on this card')
+
+
+def _banner_open(ctx, notice):
+    """This very banner is open: no click goes to a place where one that closed or was replaced has been.
+
+    The check fails when put.gd itself closed or replaced it, and couldn't run when its time was up or somebody else did."""
+    this = [n for n in ctx.notifications() if n['id'] == notice['id'] and all(n.get(k) == notice.get(k) for k in ('at', 'sender', 'server'))]
+    if sum(not n.get('closed') for n in this) != 1:
+        if any((n.get('closed') or {}).get('by') == 'put.gd' for n in this):
+            ctx.expect(False, 'put.gd leaves its banner there until it is clicked; ' + _how_long(ctx, notice))
+        ctx.blocked('the banner closed or was replaced before the click; ' + _how_long(ctx, notice))
+    return True
 
 
 def _action(ctx, notice, action):
@@ -2292,7 +2342,17 @@ def _action(ctx, notice, action):
             ctx.note('the click goes where "' + words + '" is read on the screen: ' + str(error))
             if _cut_short(ctx):
                 _pointer_away(ctx)      # left on the last card's button, it lay over the words of this one: "Show in _older"
-            place, clicked = _click_title(ctx, ' '.join(words.split())), time.time()
+            still = lambda: _banner_open(ctx, notice)
+            still()
+            words = ' '.join(words.split())
+            if not _plasma(ctx) and not _cut_short(ctx):
+                # Cinnamon counts a click only where it already knows of the pointer. Sent together with it, the click on
+                # "Upload complete" did nothing (Mint, 2026-12-23). A picture of a real desktop has the pointer in it, so it rests
+                # below the words. The banner may move under it: they are read again.
+                _same_words_away(ctx, notice, words)
+                _click_title(ctx, words, button=None, beside=True, still=still)
+                time.sleep(.25)
+            place, clicked = _click_title(ctx, words, still=still), time.time()
             try:
                 ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                                      for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
@@ -3182,9 +3242,10 @@ def _how_long(ctx, notice):
     """How long put.gd asked the desktop to show this notice, and when and by whom it was closed."""
     row = next((n for n in ctx.notifications() if n.get('id') == notice['id'] and n.get('at') == notice.get('at')), notice)
     closed = row.get('closed')
-    by = {1: 'its time was up', 2: 'somebody closed it', 3: 'put.gd closed it'}
+    by = {1: 'its time was up', 2: 'somebody closed it', 3: 'a program closed it, not put.gd', 'replaced': 'another notice took its number'}
+    putgd = {3: 'put.gd closed it', 'replaced': 'put.gd replaced it'}
     return 'put.gd asked for %s ms; %s' % (row.get('timeout'), 'not closed so far' if not closed else 'closed after %.1f s: %s' % (
-        closed['at'] - row['at'], by.get(closed['reason'], closed['reason'])))
+        closed['at'] - row['at'], (putgd if closed.get('by') == 'put.gd' else by).get(closed['reason'], closed['reason'])))
 
 
 def _cut_short(ctx):
@@ -3280,9 +3341,15 @@ def _ocr_frame(ctx, notice, frame, by_body=False):
     import io
     stream = io.BytesIO()
     image.crop((left, top, right, bottom)).resize(((right - left) * 2, (bottom - top) * 2)).save(stream, format='PNG')
-    read = ctx.shell('printf %s ' + shlex.quote(base64.b64encode(stream.getvalue()).decode())
-                     + ' | base64 -d | tesseract stdin - --psm 6 2>/dev/null')
-    return not read['returncode'] and wanted in ' '.join(read['stdout'].split())
+    picture = shlex.quote(base64.b64encode(stream.getvalue()).decode())
+    # On Debian's wallpaper the banner is read only where light and dark are told place by place, as before a click (_click_title, 2026-12-23).
+    for how in ('6', '11', '11 -c thresholding_method=1') if _plasma(ctx) else ('6',):
+        read = ctx.shell('printf %s ' + picture + ' | base64 -d | tesseract stdin - --psm ' + how + ' 2>/dev/null')
+        # Scattered words may come from anywhere in the corner: there one line has to say it all.
+        said = [read['stdout']] if how == '6' else read['stdout'].splitlines()
+        if not read['returncode'] and any(wanted in ' '.join(text.split()) for text in said):
+            return True
+    return False
 
 
 def _drawn_notice(ctx, notice, *, by_body=False):
@@ -3386,13 +3453,18 @@ def _kept_behind(ctx, press):
     return None
 
 
+def _gnome_shell(ctx):
+    policy = ctx.profile.get('notifications', {}).get('accessible') or {}
+    return str(policy.get('application', '')).startswith('gnome-shell')
+
+
 def _shown_by_the_message(ctx, notice, press):
     """The person's way when the window stays behind: the message is on the screen, and its Show is clicked."""
     def has_show(notice):
         ctx.expect(notice.get('actions', [])[:2] == ['show-recording', 'Show'], 'the message about the waiting recording has the button Show')
     has_show(notice)
-    policy = ctx.profile.get('notifications', {}).get('accessible') or {}
-    if str(policy.get('application', '')).startswith('gnome-shell'):
+    if _gnome_shell(ctx):
+        policy = ctx.profile['notifications']['accessible']
         # GNOME has a banner of its own for the first press, "... is ready", and puts put.gd's straight in its list. From the second press on it shows put.gd's.
         # It lets a banner go only when somebody was active since it came up.
         _pointer_away(ctx)
@@ -3426,6 +3498,10 @@ def _record_toggle(ctx):
     other = ctx.fixture('settings-focus-loss')
     from tools.lab.surface_driver.recipes import outcomes
     outcomes._show_banners(ctx, ctx._fixture_manager.scope)
+    if _gnome_shell(ctx):
+        # GNOME shows no banner while a full-screen window is on the monitor, also one that others cover (Ubuntu, 2026-12-23). The recording is over.
+        active.small()
+        time.sleep(1)
     other.focus()
     press = lambda: ctx.keys(CHORDS['record'])
     # Before the first look at the window: a look that finds it covered closes the banners.
