@@ -711,7 +711,11 @@ void ControlBar::tick() {
     if (time_->text() == text) return;
     const bool longer = time_->text().size() != text.size();
     time_->setText(text);
-    if (longer) refresh();  // 100 minutes: the bar's size is fixed and does not follow by itself
+    if (!longer) return;
+    // 100 minutes: the bar's size is fixed and does not follow by itself. The label asks for the room, because
+    // adjustSize() holds a bar on a small screen to the least its parts ask for.
+    time_->setMinimumWidth(QFontMetrics(time_->font()).horizontalAdvance(text) + 4);
+    refresh();
 }
 qint64 ControlBar::shownUs() { return clock_.shown(wall_.nsecsElapsed() / 1000); }
 bool ControlBar::ticking() const { return ticker_->isActive(); }
