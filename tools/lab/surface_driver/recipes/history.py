@@ -1687,7 +1687,34 @@ def _close_after_moving(ctx):
         ctx.frame('pointer-back')
         ctx.click_at(x, y, head=head)
         time.sleep(2)
-        ctx.note('after the pointer had moved away and back, a click on Close ' + ('did nothing' if _main_windows(ctx) else 'closed the window'))
+        left = _main_windows(ctx)
+        ctx.note('after the pointer had moved away and back, a click on Close ' + ('did nothing' if left else 'closed the window'))
+        if not left and (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+            _close_without_animations(ctx, x, y, head)
+
+
+def _close_without_animations(ctx, x, y, head):
+    """The window opens once more under a pointer that stands still, this time at once in its place. If the click works now, it was
+    lost because Hyprland had told put.gd where the pointer is while the window still moved (#3443)."""
+    with beside_the_failure(ctx, 'whether a click on Close works without animations', seconds=20):
+        def animations(on):
+            return ctx.shell('hyprctl -i 0 eval ' + shlex.quote('hl.config({ animations = { enabled = %s } })' % on), cleanup=on == 'true')['stdout'].strip()
+        option = json.loads(ctx.shell('hyprctl -i 0 -j getoption animations:enabled')['stdout'])
+        if option.get('bool', option.get('int')) not in (True, 1):
+            return ctx.note('Hyprland had no animations')
+        try:
+            said = animations('false')
+            if said != 'ok':
+                return ctx.note('Hyprland did not switch its animations off: ' + said)
+            _launcher(ctx, '--history')
+            _wait_window(ctx, 'history')
+            time.sleep(2)
+            ctx.frame('open-without-animations')
+            ctx.click_at(x, y, head=head)
+            time.sleep(2)
+            ctx.note('without animations and without a move of the pointer, a click on Close ' + ('did nothing' if _main_windows(ctx) else 'closed the window'))
+        finally:
+            animations('true')
 
 
 @recipe('cli.launcher-history', 'cli.second-launch', needs=('history-row', 'launcher'), timeout=240, red=_on_settings)

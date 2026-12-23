@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -574,7 +574,7 @@ class CloseAfterMoving(unittest.TestCase):
     """Omarchy, 2026-12-23: a click on Close did nothing where the window had opened under a pointer that stood still (#3443)."""
     def note(self, open_after, click=None):
         did, notes = [], []
-        ctx = SimpleNamespace(frame=did.append, note=notes.append, hover=lambda x, y, head: did.append((x, y)),
+        ctx = SimpleNamespace(profile={}, frame=did.append, note=notes.append, hover=lambda x, y, head: did.append((x, y)),
                               click_at=click or (lambda x, y, head: did.append('click')))
         with patch.object(history, '_window_node', lambda *_: ({'head': 0}, {}, (900, 40))), patch.object(history.time, 'sleep'), \
                 patch.object(history, '_main_windows', lambda ctx: open_after):
@@ -586,6 +586,34 @@ class CloseAfterMoving(unittest.TestCase):
         self.assertEqual(did, [(740, 160), 'pointer-away', (900, 40), 'pointer-back', 'click'])
         self.assertIn('closed the window', notes[0])
         self.assertIn('did nothing', self.note(['a window'])[1][0])
+
+    def without_animations(self, had={'bool': True}, takes='ok', click=None, open_after=()):
+        did, notes = [], []
+
+        def shell(command, cleanup=False):
+            if 'getoption' in command:
+                return {'stdout': json.dumps(had)}
+            did.append(('on' if 'enabled = true' in command else 'off') + (' at any time' if cleanup else ''))
+            return {'stdout': takes + '\n'}
+        ctx = SimpleNamespace(profile={'compositor': {'kind': 'hyprctl'}}, frame=did.append, note=notes.append, hover=lambda x, y, head: None, shell=shell,
+                              click_at=lambda x, y, head: click() if click and 'opened' in did else did.append((x, y)))
+        with patch.object(history, '_window_node', lambda *_: ({'head': 0}, {}, (900, 40))), patch.object(history.time, 'sleep'), \
+                patch.object(history, '_main_windows', lambda ctx: open_after if 'opened' in did else []), \
+                patch.object(history, '_wait_window', lambda *_: did.append('opened')), patch.object(history, '_launcher', lambda ctx, flag: did.append(flag)):
+            history._close_after_moving(ctx)
+        return did[3:], notes[1:]
+
+    def test_on_hyprland_it_asks_whether_the_moving_window_is_the_cause(self):
+        did, notes = self.without_animations()
+        self.assertEqual(did, ['off', '--history', 'opened', 'open-without-animations', (900, 40), 'on at any time'])
+        self.assertIn('closed the window', notes[0])
+        self.assertIn('did nothing', self.without_animations(open_after=['a window'])[1][0])
+
+    def test_animations_come_back_whatever_happens_and_are_left_alone_where_there_are_none(self):
+        did, notes = self.without_animations(click=Mock(side_effect=RecipeBlocked('covered')))
+        self.assertEqual((did[-1], notes), ('on at any time', ['whether a click on Close works without animations is not known: RecipeBlocked']))
+        self.assertEqual(self.without_animations(had={'int': 0}), ([], ['Hyprland had no animations']))
+        self.assertEqual(self.without_animations(takes='error')[0], ['off', 'on at any time'])
 
     def test_a_click_that_is_refused_does_not_hide_the_failure(self):
         def refused(x, y, head):
