@@ -641,13 +641,22 @@ class GateTests(unittest.TestCase):
         failed, stuck = dict(row, result='failed', at='2026-12-22T05:00:00Z'), dict(row, result='couldnt-run', at='2026-12-22T07:00:00Z', sentence='firefox is not installed on this desktop')
         title = plain.titles()[ACTION]
         with lab():
-            for rows, wanted in (([row, failed, later, stuck], [('passed', later['at'], title)]), ([row, failed], [('passed', row['at'], title), ('failed', failed['at'], title)]),
+            fell = lambda one: ('failed', one['at'], title)
+            for rows, wanted in (([row, failed, later, stuck], [fell(failed), ('passed', later['at'], title)]), ([row, failed], [('passed', row['at'], title), ('failed', failed['at'], title)]),
                                  ([stuck], [('couldnt-run', stuck['at'], plain.reason('chrome is not installed'))]),
-                                 ([dict(row, source=dict(SOURCE, changed=True)), dict(row, result='failed', red=True), dict(row, build='test-3111')], []),
+                                 ([dict(row, source=dict(SOURCE, changed=True)), dict(row, result='failed', red=True), dict(row, build='test-3111'), dict(row, build='v26.1222.9030-pr3222')], []),
+                                 ([row, dict(failed, issue=7), later], [fell(failed), ('passed', later['at'], title)]),
+                                 ([row, dict(failed, source=dict(SOURCE, changed=True))], [('passed', row['at'], title), fell(failed)]),
+                                 ([row, failed, dict(later, build='v26.1223.1-nightly')], [('passed', row['at'], title), fell(failed), ('passed', later['at'], title)]),
                                  ([row, dict(later, build='v26.1223.1-nightly')], [('passed', row['at'], title), ('passed', later['at'], title)])):
                 found, private = plain.plain(rows)
                 self.assertEqual(([(r['result'], r['at'], r['sentence']) for r in found], private), (wanted, []))
             self.assertEqual([r['sentence'] for r in plain.plain([dict(row, interactions=['destinations.add-credentials'])])[0]], ['The check passed.'], 'its title has a word that stops the file')
+            told = dict(failed, run='20261222-k72', shows='the words of the run', proof=[{'name': ACTION, 'shown_by': 'its words', 'sha256': 'd' * 64}])
+            found, = plain.plain([told])[0]
+            self.assertFalse({'run', 'shows', 'proof'} & set(found), 'what the run says and shows stays here')
+            with self.assertRaisesRegex(automated.ResultError, 'a failure is never left out'):
+                plain.plain([dict(told, desktop='k72')])
 
     def test_a_proven_pass_goes_out_with_its_failures(self):
         self.assertEqual(self.unsigned(run(), LOOK), [])
@@ -1074,6 +1083,7 @@ class GateTests(unittest.TestCase):
             proven.hold([])
             self.assertEqual(len(proven.sift(run())[0]), 3, 'the page weighs it')
             self.assertIsNone(proven.left_out([dict(run()[0], failedAt=[failed['at']])]), 'the list still knows it')
+            self.assertIn('failed in the same run', proven.left_out([dict(run()[0], recipe='review.cut', failedAt=[run()[0]['at']])]), 'in the same second it counts against the pass')
 
     def test_a_fault_of_one_action_leaves_the_others_as_they_are(self):
         other = dict(run()[0], interactions=[ACTION, OTHER], build='v26.1221.1-nightly', proof=[*run()[0]['proof'], dict(name=OTHER, shown_by='another test', sha256=DIGEST)])

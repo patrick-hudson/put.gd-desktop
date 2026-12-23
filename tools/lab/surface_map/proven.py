@@ -284,7 +284,7 @@ def left_out(rows, kept=None, agreements=None):
             if 'failedAt' not in row:
                 return '%s: this file does not say whether the check also failed in that run. Write it again with results.py' % row.get('recipe')
             for at in row['failedAt']:
-                if at > row['at'] and unexplained(dict(row, at=at), agreements) and fact(dict(row, at=at)) not in known:
+                if at >= row['at'] and unexplained(dict(row, at=at), agreements) and fact(dict(row, at=at)) not in known:
                     return '%s failed in the same run at %s, and the batch does not have that failure' % (row.get('recipe'), at)
 
 

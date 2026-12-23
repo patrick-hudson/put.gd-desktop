@@ -3,10 +3,11 @@
 
   plain.py RUN [RUN...] --output FILE.json
 
-One row for each check, place and build: its newest pass, every failure that no later pass followed, and a try that couldn't run where
-there is nothing else. Nothing of the run's own words, pictures or proofs is in it: the sentence is the title of the check, or for a
-try that couldn't run one of REASONS. Failures made on purpose and builds that were never published are left out. evidence_results.py
-publishes the file as any other, so a failure without a confirmed issue goes out only as a fact.
+One row for each check, place and build: its newest pass, every failure, and a try that couldn't run where there is nothing else. Which
+failure a later pass ends is for the page to say, never for this file. Nothing of the run's own words, pictures or proofs is in it: the
+sentence is the title of the check, or for a try that couldn't run one of REASONS. Failures made on purpose and builds that were never
+published are left out. evidence_results.py publishes the file as any other, so a failure without a confirmed issue goes out only as a
+fact.
 """
 import argparse
 import json
@@ -30,6 +31,8 @@ REASONS = (
     (r'the recording (itself|made)|could not be compared|sound output', 'The test’s own recording or picture was no good, so nothing could be judged.'),
     (r'control|geometry|obscured|target|selector|window|pointer|focus|accessib|placement|input|wheel|page|menu', 'The test couldn’t find or reach something on the screen.'))
 OTHER = 'The test stopped before it could judge anything.'
+FIELDS = ('key', 'interactions', 'recipe', 'desktop', 'package', 'placement', 'scale', 'result', 'build', 'commit', 'at', 'issue', 'code',
+          'source', 'failedAt')      # of a run's row; the sentence is written here
 
 
 def reason(words):
@@ -47,25 +50,27 @@ def plain(rows):
     named, claims, required, passes, failures, tries = titles(), automated.claims(), proven.required(), {}, [], {}
     place = lambda row: (row.get('key'), *(row.get(f) for f in proven.SUBJECT))
     for row in sorted(rows, key=lambda row: row['at']):
-        if row.get('red') or proven.undated(row) or proven.void(row) or not re.match(r'v[0-9]', row['build']):      # a build of our own has no such tag
+        if row.get('red') or not re.fullmatch(r'v[0-9.]{1,40}(-nightly)?', row['build']):      # a build of our own has no such tag
             continue
-        if row['result'] == PASSED:
+        if row['result'] == FAILED:
+            failures.append(row)
+        elif proven.undated(row) or proven.void(row):
+            continue
+        elif row['result'] == PASSED:
             if row := evidence_results.still_claimed(row, claims, required):
                 passes[place(row), row['build']] = row
-        elif row['result'] == FAILED:
-            failures.append(row)
         else:
             tries[place(row)] = row
-    done = {(p, row['at'], row['build']) for (p, _), row in passes.items()}
-    failures = [f for f in failures if not any(p == place(f) and at > f['at'] and automated.order(build) >= automated.order(f['build']) for p, at, build in done)]
     known = {p for p, _ in passes} | {place(f) for f in failures}
     found, private = [], set()
     for row in (*passes.values(), *failures, *(row for p, row in tries.items() if p not in known)):
         title = next((named[n] for n in proven.names_of(row, required) if n in named), row['recipe']).replace(';', ',')
-        row = {**row, 'sentence': reason(row['sentence']) if row['result'] == COULDNT_RUN else title[:300]}
+        row = {**{f: row[f] for f in FIELDS if f in row}, 'sentence': reason(row['sentence']) if row['result'] == COULDNT_RUN else title[:300]}
         if automated.private_text(row) and row['result'] != COULDNT_RUN:      # a title may hold a word such as `credentials`
             row['sentence'] = 'The check %s.' % row['result']
-        if automated.private_text(row):
+        if words := automated.private_text(row):
+            if row['result'] == FAILED:
+                raise automated.ResultError('a failure of %s holds private words, and a failure is never left out: %s' % (row['recipe'], ', '.join(words)))
             private.add(row['recipe'])
         else:
             found.append(row)
@@ -78,6 +83,9 @@ def main(argv=None):
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args(argv)
     found, private = plain([row for folder in sorted({run.resolve() for run in args.runs}) for row in results.rows(folder, None)])
+    if not found:
+        print('nothing to publish' + ('; left out as private: ' + ', '.join(private) if private else ''))
+        return 1
     args.output.write_text('{"schemaVersion": 2, "campaign": "map-suite", "checks": [\n %s\n]}\n' % ',\n '.join(json.dumps(r, ensure_ascii=False) for r in found), encoding='utf-8')
     evidence_results.parse(args.output.read_bytes())
     print(', '.join('%d %s' % (sum(r['result'] == name for r in found), name) for name in automated.RESULTS) + ('; left out as private: ' + ', '.join(private) if private else ''))
