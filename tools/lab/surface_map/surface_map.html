@@ -128,8 +128,8 @@ table.matrix td:first-child{white-space:normal;min-width:270px;max-width:350px}
 <script>
 (function(){
 const DATA = JSON.parse(document.getElementById('data').textContent);
-const F = {passed:'var(--ok)', elsewhere:'var(--info)', failed:'var(--bad)', 'not-run':'var(--notrun)', 'couldnt-run':'var(--notrun)', untested:'var(--none)'};
-const FL = {passed:'passed, and failed nowhere', elsewhere:'passed, with a test that was shown to catch the fault on another desktop', failed:'failed somewhere', 'couldnt-run':"tried by itself, but couldn't run", untested:'not tested yet'};
+const F = {passed:'var(--ok)', elsewhere:'var(--info)', failed:'var(--bad)', 'not-run':'var(--notrun)', 'couldnt-run':'var(--notrun)', untested:'var(--none)', 'not-here':'var(--muted)'};
+const FL = {passed:'passed, and failed nowhere', elsewhere:'passed, with a test that was shown to catch the fault on another desktop', failed:'failed somewhere', 'couldnt-run':"tried by itself, but couldn't run", untested:'not tested yet', 'not-here':"doesn't apply on that desktop"};
 const REL = DATA.release, RUNS = DATA.automation;
 // How a check or an interaction is run. Only "automated" has a result from a run with nobody at the keyboard.
 const HOW = {automated:['Automated','var(--ok)'], script:['A script exists','var(--info)'], recipe:['Needs a script','var(--warn)'], lab:['The lab lacks something','var(--blocked)'], manual:['Needs a person','var(--muted)']};
@@ -145,10 +145,11 @@ function syncToolbarHeight(){
 }
 new ResizeObserver(syncToolbarHeight).observe(toolbar);
 
-function status(i){ return desktop ? (i.desktops[desktop] || {}).functional || 'untested' : i.functional; }
+function on(i, id){ return (i.desktops[id] || {}).functional || ((i.notHere || {})[id] && !(id in (i.unexplained || {})) ? 'not-here' : 'untested'); }
+function status(i){ return desktop ? on(i, desktop) : i.functional; }
 // How it passed, if it did, with the rule of the front page: on a desktop where nothing of it failed.
 function passedAs(i){ const s = status(i); return desktop ? (s==='passed' || s==='elsewhere' ? s : '') : i.passed; }
-function word(state){ return {elsewhere:'passed, test shown on another desktop', 'not-run':'not run', 'couldnt-run':"couldn't run", untested:'not tested yet'}[state] || state; }
+function word(state){ return {elsewhere:'passed, test shown on another desktop', 'not-run':'not run', 'couldnt-run':"couldn't run", untested:'not tested yet', 'not-here':"doesn't apply"}[state] || state; }
 function say(i, s){ return i.label + ' — ' + word(s); }
 function swatch(colour){ return '<span class="d" style="background:' + colour + ';cursor:default"></span> '; }
 function longDate(at){ return at ? new Date(at.slice(0,10) + 'T00:00:00Z').toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'}) : 'date not recorded'; }
@@ -182,8 +183,8 @@ function runLine(c, place){
 }
 // One row per desktop with a result of an automated run.
 function resultRows(i, clicked){
- const ds = DATA.desktops.filter(d => !desktop || d.id===desktop || d.id===clicked), rest = ds.filter(d => !i.desktops[d.id]);
- return '<table>' + ds.filter(d => i.desktops[d.id]).map(d => '<tr><td>' + esc(d.label) + '</td><td>' + i.desktops[d.id].automated.map(a => '<div>' + runLine(a) + '</div>').join('') + '</td></tr>').join('') +
+ const ds = DATA.desktops.filter(d => !desktop || d.id===desktop || d.id===clicked), not = d => (i.notHere || {})[d.id] || [], rest = ds.filter(d => on(i, d.id)==='untested');
+ return '<table>' + ds.filter(d => !rest.includes(d) || not(d).length).map(d => '<tr><td>' + esc(d.label) + '</td><td>' + (i.desktops[d.id] || {automated:[]}).automated.map(a => '<div>' + runLine(a) + '</div>').join('') + not(d).map(n => '<div>' + mark('not-here') + '<b>' + esc(word('not-here') + (n.package ? ' (' + pkg(n.package) + ')' : '')) + '</b>: ' + esc(n.why) + '</div>').join('') + '</td></tr>').join('') +
   '</table>' + (rest.length ? '<div class="rest">Not tested yet on ' + esc(rest.map(d => d.label).join(', ')) + '.' + rest.filter(d => d.id in (i.unexplained || {})).map(d => ' A run failed on ' + esc(d.label) + (i.unexplained[d.id] ? " and isn't confirmed yet, issue " + issueLink(i.unexplained[d.id]) : ' and nobody has explained it yet') + '.').join('') + '</div>' : '');
 }
 
@@ -218,7 +219,7 @@ function renderHeader(){
  document.querySelectorAll('#views button').forEach(b => { b.classList.toggle('on', b.dataset.v === view); b.onclick = () => { view = b.dataset.v; render(); }; });
  const n = state => DATA.interactions.filter(i => status(i)===state).length, how = state => DATA.interactions.filter(i => passedAs(i)===state).length, both = DATA.interactions.filter(i => passedAs(i)==='passed' && status(i)==='failed').length;
  document.getElementById('counts').innerHTML = '<span><b>' + how('passed') + '</b> of ' + DATA.interactions.length + ' actions tested and passed' + (desktop ? '' : ' on at least one desktop') + (both ? ', ' + both + ' of them failed on another' : '') + '</span>' +
-  (how('elsewhere') ? '<span><b>' + how('elsewhere') + '</b> more passed with a test that was shown to catch the fault on another desktop</span>' : '') + '<span><b>' + n('failed') + '</b> failed' + (desktop ? '' : ' somewhere') + '</span><span><b>' + n('couldnt-run') + "</b> couldn't run</span><span><b>" + n('untested') + '</b> not tested yet</span>';
+  (how('elsewhere') ? '<span><b>' + how('elsewhere') + '</b> more passed with a test that was shown to catch the fault on another desktop</span>' : '') + '<span><b>' + n('failed') + '</b> failed' + (desktop ? '' : ' somewhere') + '</span><span><b>' + n('couldnt-run') + "</b> couldn't run</span><span><b>" + n('untested') + '</b> not tested yet</span>' + (n('not-here') ? '<span><b>' + n('not-here') + "</b> don't apply here</span>" : '');
  document.getElementById('legend').innerHTML = Object.keys(FL).map(k => '<span>' + mark(k) + esc(FL[k]) + '</span>').join('');
  renderAbout();
 }
@@ -357,7 +358,7 @@ function renderMatrix(main){
   items.forEach(i => {
    h += '<tr><td title="' + esc(i.id) + '">' + esc(i.label) + (i.keys && i.keys.length ? ' ' + keysHtml(i.keys) : '') + '</td><td>' + esc(i.kind) + '</td><td>' + esc(HOW[i.how.state][0]) + '</td>';
    ds.forEach((d, rowIndex) => {
-    const f = (i.desktops[d.id] || {}).functional || 'untested', text = esc(i.label + ' on ' + d.label + ': ' + word(f));
+    const f = on(i, d.id), text = esc(i.label + ' on ' + d.label + ': ' + word(f));
     h += '<td class="c"><button type="button" class="d' + (f==='couldnt-run' ? ' cannot' : '') + '" aria-label="' + text + '" title="' + esc(word(f)) + '" data-i="' + esc(i.id) + '" data-row="' + rowIndex + '" style="' + (f==='couldnt-run' ? '' : 'background:' + F[f]) + '"></button></td>';
    });
    h += '</tr>';
@@ -372,7 +373,7 @@ function gapsText(){
  const lines = ['# Surface map gaps' + (desktop ? ' — ' + desktopLabel[desktop] : ''), ''];
  DATA.surfaces.forEach(s => {
   const items = DATA.interactions.filter(i => i.surface === s.id);
-  const open = items.filter(i => !passedAs(i) || status(i)==='failed');
+  const open = items.filter(i => status(i)!=='not-here' && (!passedAs(i) || status(i)==='failed'));
   if(!open.length && !s.unmodelledControls.length && !s.unmodelledKeys.length) return;
   lines.push('## ' + s.label + ' (' + open.length + ' open)');
   open.forEach(i => lines.push('- [ ] ' + i.label + (i.keys && i.keys.length ? ' [' + i.keys.join(', ') + ']' : '') + ' — ' + word(status(i)) + ' · ' + HOW[i.how.state][0].toLowerCase()));

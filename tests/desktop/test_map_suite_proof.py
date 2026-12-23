@@ -1186,7 +1186,7 @@ class GateTests(unittest.TestCase):
     def test_the_agreements_of_this_repository_are_whole_and_public(self):
         for entry in proven.agreed():
             self.assertEqual('fixed' in entry, 'builds' in entry, entry)
-            self.assertTrue('fault' in entry or 'ours' in entry and {'desktop', 'build', 'at'} <= set(entry)
+            self.assertTrue('fault' in entry or {'notHere', 'desktop'} <= set(entry) or 'ours' in entry and {'desktop', 'build', 'at'} <= set(entry)
                             or {*proven.SUBJECT, 'tests', 'at'} - {'scale'} <= set(entry) and entry['tried'].startswith('nothing found:'), entry)
             self.assertTrue('files' not in entry or {'code', 'run', 'sha256', 'missedBy'} <= set(entry), 'proven.py agree writes it')
             self.assertFalse(entry.get('pictures') is False and 'marker' in entry.get('tests', {}), 'the check does test that its picture is new')
