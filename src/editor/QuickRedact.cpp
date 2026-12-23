@@ -3692,6 +3692,29 @@ QList<Subject> closedSubjects(const QList<Subject>& shown,const QList<Recognized
  }
  return out;
 }
+// #3230: what a pattern sees besides the text as shown and its closed gaps, since it is typed for the text as it is and one
+// misread character hides that. Only a hit that holds a changed character counts (the breaks in find()).
+struct Repaired {Subject subject;QList<qsizetype> changed;bool dots=false;};
+// Each line with the letters beside a digit that recognition often reads for one put back: l and I as 1, O as 0.
+// "nodel17.corp" for "node17.corp" is found as "node117.corp".
+QList<Repaired> digitSubjects(const QList<Subject>& shown) {
+ QList<Repaired> out;
+ for(const auto& subject:shown){
+  if(subject.lineBreak>=0)continue;
+  Repaired line{subject,{}};auto& t=line.subject.text.text;const auto& read=subject.text.text;
+  const auto digit=[&](qsizetype i){return i>=0&&i<read.size()&&read.at(i)>='0'&&read.at(i)<='9';};
+  const auto one=[&](qsizetype i){return read.at(i)=='l'||read.at(i)=='I';};
+  for(qsizetype i=0;i<read.size();){
+   const auto c=read.at(i);auto end=i+1;
+   if(one(i))while(end<read.size()&&one(end))++end;
+   const bool before=digit(i-1),after=digit(end);
+   if((one(i)||c=='O')&&(before||after))for(;i<end;++i){t[i]=c=='O'?'0':'1';line.changed.append(i);}
+   i=end;
+  }
+  if(!line.changed.isEmpty())out.append(line);
+ }
+ return out;
+}
 // The words a pattern itself holds ("printer" and "lan" in \bprinter\.lan\b), case folded: whole runs of letters, digits,
 // "-" and "_", not the letters of its syntax ([[:lower:]], (?<domain>…), \p{Lu}) or of what it must not match ((?!…)).
 QSet<QString> patternWords(const QString& pattern) {
@@ -3746,6 +3769,45 @@ bool crossesGaps(const Subject& subject,const PatternHit& hit,const QSet<QString
  if(gap==subject.gaps.cend()||gap->at>=end)return false;
  for(;gap!=subject.gaps.cend()&&gap->at<end;++gap)
   if(!gap->dotted&&!words.contains(gap->before.toCaseFolded())&&!words.contains(gap->after.toCaseFolded()))return false;
+ return true;
+}
+// Each line with the spaces that may be a lost dot put back ("lab-3.office invalid"): beside a label in `own`, the
+// words of the patterns, and at most 0.6 line heights wide.
+QList<Repaired> dottedSubjects(const QList<Subject>& shown,const QList<RecognizedWord>& candidates,const QSet<QString>& own) {
+ QList<Repaired> out;
+ for(const auto& subject:shown){
+  if(subject.lineBreak>=0)continue;
+  Repaired line{subject,{},true};auto& t=line.subject.text;
+  for(qsizetype k=1;k+1<t.text.size();++k){
+   if(t.owner.at(k)>=0||t.owner.at(k-1)<0||t.owner.at(k+1)<0||!t.text.at(k-1).isLetterOrNumber()||!t.text.at(k+1).isLetterOrNumber())continue;
+   const auto& a=candidates.at(t.owner.at(k-1)).rect;const auto& b=candidates.at(t.owner.at(k+1)).rect;
+   if(b.left()<a.left()||b.left()-(a.right()+1)>0.6*qMax(a.height(),b.height()))continue;
+   const auto& read=subject.text.text;auto from=k,to=k+1;
+   while(from>0&&label(read.at(from-1)))--from;while(to<read.size()&&label(read.at(to)))++to;
+   if(!own.contains(read.mid(from,k-from).toCaseFolded())&&!own.contains(read.mid(k+1,to-k-1).toCaseFolded()))continue;
+   t.text[k]='.';line.changed.append(k);
+  }
+  if(!line.changed.isEmpty())out.append(line);
+ }
+ return out;
+}
+// Whether each dot put back in a hit stands beside labels of the pattern itself: between two of them ("office invalid"), or
+// between one that another follows and a label with a digit or a hyphen ("web12 intra.test" for web[0-9]+\.intra\.test, but
+// not "to corp.example" for [a-z0-9-]+\.corp\.example).
+bool ownDots(const Repaired& line,const PatternHit& hit,const QSet<QString>& words) {
+ const auto& t=line.subject.text.text;const auto end=hit.start+hit.length;
+ const auto labelFrom=[&](qsizetype i){auto to=i;while(to<end&&label(t.at(to)))++to;return t.mid(i,to-i).toCaseFolded();};
+ const auto labelTo=[&](qsizetype i){auto from=i;while(from>hit.start&&label(t.at(from-1)))--from;return t.mid(from,i-from).toCaseFolded();};
+ const auto machine=[](const QString& s){return std::any_of(s.begin(),s.end(),[](QChar c){return c=='-'||(c>='0'&&c<='9');});};
+ for(const auto at:line.changed){
+  if(at<hit.start||at>=end)continue;
+  const auto before=labelTo(at),after=labelFrom(at+1);
+  const auto next=at+1+after.size(),previous=at-before.size()-1;
+  const bool left=words.contains(before),right=words.contains(after);
+  const bool followed=right&&machine(before)&&next<end&&t.at(next)=='.'&&words.contains(labelFrom(next+1));
+  const bool led=left&&machine(after)&&previous>hit.start&&t.at(previous)=='.'&&words.contains(labelTo(previous));
+  if(!(left&&right)&&!followed&&!led)return false;
+ }
  return true;
 }
 // The matches mapped back to the caller's word order, sorted by first word.
@@ -3967,6 +4029,10 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
     if(subject.lineBreak>=0)offsets.append(subject.lineBreak);
     for(const auto& gap:subject.gaps)offsets.append(gap.at);
    }
+   const auto lines=patternSubjects(shown,ordered);const auto asRead=subjects.size();
+   QSet<QString> own;for(const auto& pattern:sources.patterns)own+=patternWords(pattern);
+   const auto repaired=digitSubjects(lines)+dottedSubjects(lines,ordered,own);
+   for(const auto& line:repaired){subjects.append(line.subject);texts.append(line.subject.text.text);breaks.append(line.changed);}
    // The outcomes, by pattern. In process (no matcher), the budget is read
    // between patterns; a pattern still running is not stopped.
    QHash<int,PatternOutcome> outcomes;
@@ -3990,6 +4056,7 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
      // A pair's hit only when it crosses the line break, a closed line's only when it crosses a gap in a name.
      if(subject.lineBreak>=0&&!(hit.start<=subject.lineBreak&&hit.start+hit.length>subject.lineBreak))continue;
      if(!subject.gaps.isEmpty()&&!crossesGaps(subject,hit,words))continue;
+     if(hit.subject>=asRead&&repaired.at(hit.subject-asRead).dots&&!ownDots(repaired.at(hit.subject-asRead),hit,words))continue;
      claim("list",owners(subject.text,hit.start,hit.length),taken,result.matches,QStringLiteral("list.pattern.%1").arg(p+1));
     }
    }

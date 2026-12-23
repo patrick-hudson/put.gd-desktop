@@ -81,7 +81,7 @@ struct PatternOutcome {int pattern=0;bool finished=false;QList<PatternHit> hits;
 // time in process.
 // `Breaks` holds, for each subject, the ascending offsets one of which a hit has
 // to reach: a pair's line break, a closed line's gaps (the first character after
-// each), or none for a line as shown.
+// each), the characters put back in a repaired line, or none for a line as shown.
 using Breaks=QList<QList<qsizetype>>;
 using PatternMatcher=std::function<QList<PatternOutcome>(const QStringList& subjects,const Breaks& breaks,const QStringList& patterns)>;
 // The matching itself, in this process, calling `done` after each pattern in
