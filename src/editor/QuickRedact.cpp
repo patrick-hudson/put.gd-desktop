@@ -1031,12 +1031,12 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
  const auto secondBegun=[&]{const auto& t=current.text;return webBegun()&&web.dot>=web.from-1&&web.dot>=0&&web.dot+3<t.size()&&t.at(web.dot+1)=='e'&&t.at(web.dot+2)=='y'&&QStringLiteral("JjIl1)]}|[").contains(t.at(web.dot+3));};
  // #2825: a key of a known length that has begun in the segment, its separator as read. missing(): how many characters it
  // still lacks, once ten stand there with a digit, or with a capital and a small letter.
- struct Known {int from=-1,length=0;} known;
+ struct Known {int from=-1,body=0,length=0;} known;
  const auto missing=[&]{
   const int length=int(current.text.size())-known.from;
   if(known.from<0||length<10||length>=known.length)return 0;
   bool digit=false,upper=false,lower=false;
-  for(int i=known.from+4;i<current.text.size();++i){const auto c=current.text.at(i);digit=digit||c.isDigit();upper=upper||c.isUpper();lower=lower||c.isLower();}
+  for(int i=known.body;i<current.text.size();++i){const auto c=current.text.at(i);digit=digit||c.isDigit();upper=upper||c.isUpper();lower=lower||c.isLower();}
   return digit||(upper&&lower)?known.length-length:0;
  };
  const auto close=[&]{if(!current.words.isEmpty())out.append(current);current={};web={};known={};};
@@ -1090,9 +1090,9 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])((?:[lI|1!jJ[{](?=eyJ))?ey[JjIl1)\\]}|\\[]|[kb]yJ)"));
    if(const auto m=start.match(plain.at(index));m.hasMatch())web.from=int(current.text.size()+m.capturedStart(1));
   }
-  {static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])(?:(A[KS]IA)|([gaq]h[pousr]_)|(g[lLiI1|]{1,2}pat-)|([xX]{1,2}[o0O][xX]{1,2}[abposr]-)|([sr]k_[lLI1|]{0,2}(?:ive|test)_))"));
+  {static const QRegularExpression start(QStringLiteral("(?:^|[^A-Za-z0-9])(?:(A[KS]IA)|([gaq]h[pousr]_)|(g[lLiI1|]{1,2}pat-)|([xX]{1,2}[o0O][xX]{1,2}[abposr]-)|([sr]k_(?:[lLI1|]{0,2}ive|test)_))"));
    static const std::array<int,5> lengths{20,40,26,56,32};
-   if(const auto m=start.match(plain.at(index));m.hasMatch()){const int kind=m.lastCapturedIndex();known={int(current.text.size()+m.capturedStart(kind)),lengths.at(size_t(kind-1))};}}
+   if(const auto m=start.match(plain.at(index));m.hasMatch()){const int kind=m.lastCapturedIndex();known={int(current.text.size()+m.capturedStart(kind)),int(current.text.size()+m.capturedEnd(kind)),lengths.at(size_t(kind-1))};}}
   if(web.from>=0){
    const auto& box=candidates.at(index).rect;const auto& word=plain.at(index);
    web.capitals+=int(std::count_if(word.cbegin()+qMax<qsizetype>(0,web.from-current.text.size()),word.cend(),[](QChar c){return c.isUpper();}));
@@ -1299,7 +1299,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    }
    // #2825: "glpat" is no word, so its body may follow it without a separator when it is random ("glpatJSULW140ev…").
    if(prefix.boundary&&candidate.capturedLength(2)==0&&!pieceStart(segment,base+int(candidate.capturedStart(3)))
-    &&!(candidate.captured(1).endsWith(QLatin1String("lpat"))&&!afterSeparator&&randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
+    &&!(candidate.captured(1).endsWith(QLatin1String("lpat"))&&randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
    // #1895: a placeholder ("sk_live_XXXXXXXX…", "AKIAXXXXXXXXXXXXXXXX") is no secret: a body, up to the
    // kind's length, of mask characters alone.
    // A kind of one length is judged on its body up to that length (a word can run on past it); any
@@ -1315,6 +1315,13 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    if(prefix.dotted&&!candidate.captured(3).contains('.')&&!candidate.captured(3).contains(','))continue;
    // #3339: "gpat" and "gp" "at-" are also written in ordinary text ("the gp at-home visits").
    if((candidate.captured(1)==QLatin1String("gpat")||candidate.captured(1)==QLatin1String("dpat"))&&(candidate.captured(2)!=QLatin1String("-")||!randomBody(segment,base+int(candidate.capturedStart(3)),base+int(text.size()),candidates,hasConfidence)))continue;
+   // #2825: a dot read into a Stripe key's body stands inside a word or before a random one, not at a sentence's end
+   // ("sk_live_test. Otherwise").
+   if(candidate.captured(1).endsWith(QLatin1String("ive"))&&candidate.captured(3).contains('.')){
+    const int after=base+int(candidate.capturedStart(3)+candidate.captured(3).indexOf('.'))+1,piece=pieceAt(segment,after);
+    const auto shape=wordShape(segment.text.mid(after,(piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size()))-after));
+    if(pieceStart(segment,after)&&shape.odd<=shape.ordinary)continue;
+   }
    // #2825: with a dot read into it, a key ID is a word of its own that has its length besides the dot, a digit and four
    // different characters or more.
    if(index==0&&candidate.captured(3).contains('.')){
@@ -1322,7 +1329,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
     int stop=piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size());
     while(stop>at&&!segment.text.at(stop-1).isLetterOrNumber())--stop;
     const auto word=segment.text.mid(at,stop-at);
-    if(word.size()!=prefix.length+1||word.count('.')!=1||!hasDigit(word)||QSet<QChar>(word.cbegin()+4,word.cend()).size()<5)continue;
+    if(word.size()!=prefix.length+1||base+int(candidate.capturedEnd(3))!=stop||word.count('.')!=1||!hasDigit(word)||QSet<QChar>(word.cbegin()+4,word.cend()).size()<5)continue;
    }
    // #2825: AKTA… starts words too (Turkish and Swedish ones), so its word has to end where a key ID does. The character
    // a misreading adds or loses is allowed only with a digit, which a word doesn't have.

@@ -1396,15 +1396,17 @@ private slots:
   QCOMPARE(one(QString("gl")+"pat-/"+body.first(19)),QStringList{"key: "+QString("gl")+"pat-/"+body.first(19)});
   QCOMPARE(one(QString("AK")+"IA.JFE3MJA2BDBFDONL"),QStringList{"key: "+QString("AK")+"IA.JFE3MJA2BDBFDONL"});
   // A word joined to it, its separator lost, a dot in a Stripe key.
-  for(const auto& text:{QString("token")+"gl"+"pat-"+body.first(20),QString("gl")+"pat"+body.first(20),QString("sk")+"_live_7hWqRt2.LmXc9VbKd4sPzQw8E"})QCOMPARE(one(text),QStringList{"key: "+text});
+  for(const auto& text:{QString("token")+"gl"+"pat-"+body.first(20),QString("gl")+"pat"+body.first(20),"GITLAB="+QString("gl")+"pat"+body.first(20),QString("sk")+"_live_7hWqRt2.LmXc9VbKd4sPzQw8E"})QCOMPARE(one(text),QStringList{"key: "+text});
   // Ordinary words with the same beginnings.
-  for(const auto& text:QStringList{"skive_leather_2026Edition","task_ive_been_putting_off2026","xaxb-2026-report-Draft","glpatInstallationGuide2026",QString("tokengl")+"pat-installation-guide-2026","AKIA.EXAMPLE.COM","AKIA.2026","AKIA.00000000000000000"})QCOMPARE(one(text),QStringList{});
+  for(const auto& text:QStringList{"skive_leather_2026Edition","task_ive_been_putting_off2026","xaxb-2026-report-Draft","glpatInstallationGuide2026",QString("tokengl")+"pat-installation-guide-2026","AKIA.EXAMPLE.COM","AKIA.2026","AKIA.0000000000000000","AKIA.11111111111111AB","ASIA.2026-annual-plan",QString("sk")+"_live_test. Otherwise nothing 2026",QString("sk")+"_live_XXXX. Something"})QCOMPARE(one(text),QStringList{});
   // Pieces of a begun key with more misread characters than another word may have, and a hole as wide as what it lacks.
   const auto at=[](const QString& text,int x,int width){return RecognizedWord{text,QRect(x,20,width,15),30,0};};
   const auto texts=[](const QList<RecognizedWord>& row){QStringList out;for(const auto& word:row)out.append(word.text);return QStringList{"key: "+out.join(' ')};};
   const QList<RecognizedWord> github{at(QString("gh")+"p_1dPQvA14zCGAMn",12,142),at("MpodWP2j]",156,55),at("rZQ71LPR@uUj\u00ae",214,87)},aws{at(QString("AK")+"IAJ3PO3R",12,71),at("33]V5C4H]",85,60),at("7",147,7)},
    hole{at(QString("gh")+"p_1BJrJOX7zsrN",56,106),at("enNMiTynZzl",163,78),at("ERMRCteMgc9",280,82)};
   for(const auto& row:{github,aws,hole})QCOMPARE(found(row,{"key"}),texts(row));
+  // The letters of the beginning itself don't make a key begin: a short example and the next column's cell.
+  QCOMPARE(found({at(QString("sk")+"_live_XXXX",12,100),at("98765A",180,50)},{"key"}),QStringList{});
   // Not a word longer than what the key still lacks.
   auto beside=hole;beside.append(at("Kx7@Qp9]",366,60));
   QCOMPARE(found(beside,{"key"}),texts(hole));
