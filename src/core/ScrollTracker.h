@@ -710,6 +710,8 @@ class ScrollTracker {
   bool viewMoved_ = false;          // the frame being placed: the whole view moved (followPinned)
   int viewRun_ = 0, viewRunFrames_ = 0;  // the way the whole view last moved (-1, 1; 0 none), and frames since
   std::vector<uint32_t> proofAt_;  // per block: the latest placed frame (serial) in which a pair proved the page there
+  std::vector<uint32_t> textAt_;   // per block: the latest placed frame (serial) in which text there moved with the page
+  std::vector<uint16_t> textOn_;   // per block: the plain colour that text stood on
   std::vector<uint8_t> released_;  // per block: where a part that came loose was pinned (drawn once by finish)
   std::vector<uint64_t> followArea_;  // followPinned: the page's area as the last placed frame left it (words per block row)
   std::vector<uint8_t> ghostPrev_;     // followPinned: where loose parts lay in the last placed frame
