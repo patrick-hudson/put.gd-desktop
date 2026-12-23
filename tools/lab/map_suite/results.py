@@ -87,7 +87,7 @@ def evidence(folder, done):
 
 
 def rows(folder, looks=proven.signed):
-    """LOOKS: row -> what is signed for it by hand."""
+    """LOOKS: row -> what is signed for it by hand. With None the rows are without their proof."""
     folder = Path(folder)
     plan = json.loads((folder / 'run.json').read_text())
     kept = folder / 'results.json'
@@ -113,7 +113,7 @@ def rows(folder, looks=proven.signed):
         row.update({k: done[k] for k in ('issue', 'code') if done.get(k)})
         if done.get('source', {}).get('commit'):      # the names of changed files stay in the receipt
             row['source'] = dict(done['source'], changed=bool(done['source']['changed']))
-        out, shown, entry = evidence(folder, done), [], None
+        out, shown, entry = looks and evidence(folder, done), [], None
         if out and done['result'] != COULDNT_RUN:
             missed = done['result'] == FAILED
             entries = looks(row)
@@ -179,10 +179,7 @@ def main(argv=None):
     parser.add_argument('runs', nargs='+', type=Path)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args(argv)
-    found, agreements, required = write(args.runs, args.output), proven.agreed(), proven.required()
-    for row in found:
-        if row['result'] == 'passed' and proven.claims_too_much(row, proven.looks_at(row, agreements, required)):
-            print('HELD BACK %s on %s: %s' % (row['recipe'], row.get('desktop'), proven.UNLIMITED), file=sys.stderr)
+    found = write(args.runs, args.output)
     for name in RESULTS:
         print('%-11s %d' % (name, sum(r['result'] == name and not r.get('red') for r in found)))
     print('%-11s %d' % ('red runs', sum(bool(r.get('red')) for r in found)))

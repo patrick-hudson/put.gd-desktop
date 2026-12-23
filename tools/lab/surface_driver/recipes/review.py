@@ -1631,7 +1631,7 @@ def upload(ctx):
     _tell(ctx)
 
 
-@recipe('review.upload-limit', 'review.upload-instead', 'review.destination-switch', needs=('counter-desktop', 'loopback-s3'),
+@recipe('review.upload-instead', 'review.destination-switch', needs=('counter-desktop', 'loopback-s3'),
         timeout=EXPORT_BUDGET, red=_in_turn)
 def upload_instead(ctx):
     """A destination that takes only images refuses the clip in the window; the server that takes it gets it instead."""
@@ -1650,7 +1650,7 @@ def upload_instead(ctx):
     upload = lambda: _state(ctx, rid)['upload']
 
     def refuses():
-        _proof(ctx, 'review.upload-limit', 'the window says that this destination does not take the clip', refused_here)
+        _proof(ctx, 'review.upload-instead', 'the window says that this destination does not take the clip', refused_here)
 
     def refused_here():
         refused = ctx.wait(lambda: (u if (u := upload()).get('warning') else None), 'the window says the destination does not take the clip', timeout=15)

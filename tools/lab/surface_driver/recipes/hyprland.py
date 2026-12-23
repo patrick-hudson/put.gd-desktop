@@ -268,7 +268,7 @@ def _only_grew(ctx, before, after, what):
     ctx.expect(len(after) - len(before) <= 1, '%s: put.gd added at most its own picture; the list grew by %d' % (what, len(after) - len(before)))
 
 
-@recipe('shell.region-menu-copy-image', 'shell.command-upload-clipboard', needs=('every-monitor',), checks=('hypr.clipboard-history',),
+@recipe('shell.command-upload-clipboard', needs=('every-monitor',), checks=('hypr.clipboard-history',),
         red=m._shift, desktop_drawn=True, timeout=240)
 @_seen_in_the_picture
 def clipboard_history(ctx):
@@ -357,7 +357,7 @@ def _picker(ctx):
     return [w for w in windows if 'share' in w.lower() or 'portal' in w.lower()]
 
 
-@recipe('cli.recording', 'recsel.bounds', needs=('every-monitor',), checks=('hypr.record',), red=m._clip_over, desktop_drawn=True, timeout=240)
+@recipe(needs=('every-monitor',), checks=('hypr.record',), red=m._clip_over, desktop_drawn=True, timeout=240)
 def record_region(ctx):
     """A region is recorded without a picker, and the clip shows what was on the screen."""
     wall, rect = m._wall(ctx), [RECT[0], RECT[1], 560, 420]
@@ -369,7 +369,7 @@ def record_region(ctx):
         selectors._cancel_record(ctx, rid)
 
 
-@recipe('cli.recording', needs=('every-monitor',), checks=('hypr.record',), red=m._clip_over, desktop_drawn=True, timeout=240)
+@recipe(needs=('every-monitor',), checks=('hypr.record',), red=m._clip_over, desktop_drawn=True, timeout=240)
 def record_window(ctx):
     """A window is recorded without a picker, stays as it is meanwhile, and the clip shows what it showed."""
     wall = m._wall(ctx)
@@ -407,7 +407,7 @@ def _dark_again(ctx):
     _theme(ctx, 'tokyo-night')
 
 
-@recipe('tray.context-menu', 'event.panel-theme-changed', 'settings.theme', 'notification.saved-locally', needs=('app-profile',),
+@recipe('tray.context-menu', 'event.panel-theme-changed', 'notification.saved-locally', needs=('app-profile',),
         checks=('hypr.menus-and-themes',), red=_dark_again, desktop_drawn=True, timeout=420)
 def menus_and_themes(ctx):
     """In a dark and in a light theme: the window follows, and the tray menu, a notification and the file manager's menu are readable."""

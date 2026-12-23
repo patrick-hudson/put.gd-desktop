@@ -72,12 +72,12 @@ def test_bad_files_are_skipped_and_the_good_ones_still_reach_the_map(evidence, t
         'records/2026-12-21-something-else/mint.json': results({**ROW, 'result': 'failed'})})
     commit, names = evidence_results.fetch(tmp_path / 'fetched', remote)
     data = build(tmp_path / 'map', '--results', str(tmp_path / 'fetched'))
-    assert [(r['sentence'], r['result']) for r in data['automation']['results']] == [('No window opened.', 'couldnt-run')], 'and not the pass without a proof'
+    assert [(r['sentence'], r['result']) for r in data['automation']['results']] == [('No window opened.', 'couldnt-run')], 'and not the pass of an unknown commit'
     source = data['automation']['source']
     assert source['commit'] == commit and len(commit) == 40 and source['files'] == 1
     assert source['skipped'] == ['%s_%s.json' % (OTHER, n) for n in ('release', 'private', 'deep', 'broken')]
     warnings = ''.join(capsys.readouterr())  # on GitHub they are annotations, on stdout
-    assert '1 results have no kept proof, such as None: it has no proof' in warnings
+    assert '1 results are not shown, such as None: it does not name its check' in warnings
     assert 'large.json is larger' in warnings and "unknown check 'scroll.renamed'" in warnings and 'link.json' not in str(names)
 
 
@@ -150,6 +150,7 @@ def test_the_page_gets_the_sum_of_the_results_that_are_being_run_again(number, s
 
 def test_what_nobody_explained_takes_the_pass_out_of_the_numbers(tmp_path, monkeypatch):
     monkeypatch.setattr(evidence_results.proven, 'sift', lambda rows, *_: (rows, []))     # as if all of them were proven
+    monkeypatch.setattr(evidence_results.automated, 'claims', lambda: {'editor.a': {ROW['key']}})
     at = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)).strftime(automated.TIME)
     later = {'at': at[:-3] + '59Z', 'build': 'v99.1.1-nightly'}
     fact = {'recipe': 'editor.a', **{k: ROW[k] for k in ('desktop', 'package', 'placement')}, **later}

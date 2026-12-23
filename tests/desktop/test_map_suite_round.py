@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import round as rounds, suite  # noqa: E402
 from tools.lab.surface_map import automated, evidence_results, proven  # noqa: E402
-from tests.desktop.test_map_suite_proof import ACTION, DIGEST, FAULT, LOOK, PICTURE, run  # noqa: E402
+from tests.desktop.test_map_suite_proof import ACTION, DIGEST, FAULT, PICTURE, run  # noqa: E402
 
 TAG = 'v26.1222.9030-nightly'
 
@@ -287,9 +287,8 @@ class Machines(unittest.TestCase):
 
     def test_what_is_held_back_is_listed_and_looked_at_again_until_it_can_go_out(self):
         name = '2026-12-22-round-%s-x.json'
-        passed, own, older = run()
-        self.results(**{'010000': passed, '020000': dict(passed, at='2026-01-01T00:00:00Z', issue=None),
-                        '030000': dict(issue=9, build='v26.1222.9000-nightly')})
+        passed = run()[0]
+        self.results(**{'010000': passed, '020000': dict(passed, source=None), '030000': dict(issue=9, at='2026-12-22T05:00:00Z')})
         code, text, asked = self.publish(True)
         self.assertEqual((code, asked), (0, [([name % '030000'], False)]), 'only that this one failed')
         self.assertIn('3 results are held back: 2 passed, 1 failed', text)
@@ -298,15 +297,12 @@ class Machines(unittest.TestCase):
         code, text, asked = self.publish(True)
         self.assertIn('2 results are held back: 1 passed, 1 failed', text)
         self.assertEqual(asked, [], 'the failure is known')
-        self.results(**{'040000': own, '050000': older})      # its failures come later
-        self.agreed.append(LOOK)
-        three = [name % at for at in ('010000', '040000', '050000')]
-        self.assertEqual(self.publish(False)[2], [(three, True)])
-        self.assertEqual(self.publish(True)[2], [(three, False)])
-        self.assertIn('1 results are held back: 0 passed, 1 failed', self.publish(True)[1])
         failed = json.loads((self.state / 'results' / (name % '030000')).read_text())['checks'][0]
         self.agreed.append({**{f: failed[f] for f in ('recipe', 'desktop', 'build', 'at')}, 'ours': 'the lab', 'by': 'x'})
-        self.assertIn('1 of them are not looked at again', self.publish(True)[1])
+        self.assertEqual(self.publish(False)[2], [([name % '010000'], True)])
+        code, text, asked = self.publish(True)
+        self.assertEqual(asked, [([name % '010000'], False)])
+        self.assertIn('1 of them are not looked at again', text)
         self.assertEqual(self.publish(True)[1], 'Nothing new to publish.')
 
     def test_a_confirmed_failure_goes_out_for_the_actions_of_its_issue(self):
@@ -329,38 +325,34 @@ class Machines(unittest.TestCase):
         self.results(**{'010000': dict(passed, source=dict(passed['source'], changed=True)), '020000': dict(passed, source=None)})
         self.assertIn('2 of them are not looked at again', self.publish(True)[1])
 
-    def test_a_pass_waits_with_a_failure_that_the_nightly_refuses(self):
-        passed, own, older = run()
-        self.agreed.append(LOOK)
-        self.results(**{'010000': passed, '020000': dict(own, sentence='a new word'), '040000': older})
-        for _ in range(2):
-            code, text, asked = self.publish(True, refuses='a new word')
-            self.assertEqual((code, asked), (0, []))
-            self.assertIn('1 results wait for a nightly', text)
-        self.assertEqual(len(self.publish(True, tag='v26.1222.9031-nightly')[2][0][0]), 3)
-        self.assertEqual(self.publish(True, tag='v26.1222.9031-nightly')[1], 'Nothing new to publish.')
+    def test_a_pass_goes_out_without_a_failure_on_purpose_that_the_nightly_refuses(self):
+        passed, own, _ = run()
+        self.results(**{'010000': passed, '020000': dict(own, sentence='a new word')})
+        code, text, asked = self.publish(True, refuses='a new word')
+        self.assertEqual((code, asked), (0, [(['2026-12-22-round-010000-x.json', 'review.trim'], False)]))
+        self.assertIn('1 results wait for a nightly', text)
 
-    def test_a_failure_on_the_same_build_keeps_the_pass_here_also_when_it_can_not_go_out_itself(self):
-        passed, own, older = run()
-        self.agreed.append(LOOK)
-        failed = dict(issue=9, sentence='a new word', at='2026-12-22T03:00:00Z')
-        self.results(**{'010000': passed, '020000': own, '030000': older, '040000': failed})
+    def test_a_later_failure_on_the_same_build_keeps_the_pass_here_also_when_it_can_not_go_out_itself(self):
+        failed = dict(issue=9, sentence='a new word', at='2026-12-22T05:00:00Z')
+        self.results(**{'010000': run()[0], '040000': failed})
         code, text, asked = self.publish(True, refuses='a new word')
         self.assertEqual((code, asked), (0, []))
-        self.assertIn('3 results are held back: 1 passed', text)
+        self.assertIn('1 results are held back: 1 passed', text)
         self.agreed.append(dict(recipe='review.trim', desktop='kubuntu-kde-wayland', build=TAG, at=failed['at'], ours='the lab', by='x'))
-        self.assertEqual(len(self.publish(True, refuses='a new word')[2][0][0]), 6)
+        self.assertEqual(self.publish(True, refuses='a new word')[2], [(['2026-12-22-round-010000-x.json', 'review.trim'], False)])
+
+    def test_a_pass_after_a_failure_on_the_same_build_goes_out(self):
+        self.results(**{'010000': dict(issue=9, at='2026-12-22T03:00:00Z'), '040000': run()[0]})
+        self.assertIn('2026-12-22-round-040000-x.json', self.publish(True)[2][0][0])
 
     def test_a_batch_that_leaves_out_a_failure_of_the_same_run_switches_publishing_off(self):
-        self.results(**{'010000': dict(run()[0], failedAt=['2026-12-22T03:00:00Z'])})
+        self.results(**{'010000': dict(run()[0], failedAt=['2026-12-22T05:00:00Z'])})
         code, text, asked = self.publish(True)
         self.assertEqual((code, asked), (rounds.REFUSED, []))
         self.assertIn('review.trim failed in the same run', text)
 
-    def test_a_failure_of_a_round_that_goes_on_proves_nothing_yet(self):
-        passed, own, older = run()
-        self.agreed.append(LOOK)
-        self.results(**{'010000': passed, '020000': older, '040000': own})
+    def test_a_pass_of_a_round_that_goes_on_waits_for_its_end(self):
+        self.results(**{'040000': run()[0]})
         (self.state / 'round.json').write_text(json.dumps(dict(id='20261222T040000Z', started='2026-12-22T04:00:00+00:00', closed=False)))
         self.assertEqual(self.publish(True)[2], [])
 

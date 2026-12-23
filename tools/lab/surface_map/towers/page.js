@@ -123,12 +123,12 @@ function tower(d) {
 const stat = (state, n, link, words, more = '') => n ? `<a class="stat" href="${link}">${mark(state)}<b>${n}</b> ${words}${more && `<small>${more}</small>`}</a>` : '';
 const repaired = rows => rows.some(isFixed) ? rows.filter(isFixed).length + ' fixed since' : '';
 
-// The number of the page: the actions that a proven result says worked. What is left stands beside it.
+// The number of the page: the actions that passed their test. What is left stands beside it.
 function proven() {
   const passed = count(automatic, 'passed'), again = report.rerunning;
   const more = [report.both && `<a href="#actions/both"><b>${report.both}</b> of them</a> failed on another desktop.`,
     report.elsewhere && `<a href="#actions/elsewhere"><b>${report.elsewhere}</b> more</a> passed with a test that was shown to catch the fault on another desktop.`].filter(Boolean).join(' ');
-  return `<div class="lead proven"><div><h1><a href="#actions/passed">${report.passed}</a> of ${report.actionCount} actions tested and passed</h1>${more ? `<p class="second">${more}</p>` : ''}<p class="why">An action counts once it has passed on at least one desktop, and its own page says where. Each test ran by itself, we kept the file that shows the result, the same test failed when we made it go wrong on purpose, and a second agent checked it.${
+  return `<div class="lead proven"><div><h1><a href="#actions/passed">${report.passed}</a> of ${report.actionCount} actions tested and passed</h1>${more ? `<p class="second">${more}</p>` : ''}<p class="why">An action counts once it has passed on at least one desktop, and its own page says where. Each test ran by itself on a published build.${
     again ? ` ${plural(again, 'earlier result is', 'earlier results are')} being run again after a change to ${again === 1 ? 'its check' : 'their checks'}.` : ''}</p></div><div class="stats">${
     stat('passed', passed, '#runs///passed', passed === 1 ? 'result passed' : 'results passed')}${
     stat('elsewhere', count(automatic, 'elsewhere'), '#runs///elsewhere', 'passed, test shown on another desktop')}${
@@ -290,7 +290,7 @@ function check(c) {
     c.olderCheck && `<p class="quiet">${c.result === 'failed' ? 'Found with an older version of this check. No newer run has proven that it works.' : 'This check was changed after this run. The result is for the build named above.'}</p>`,
     c.unrecorded && '<p class="quiet">The version of the check that found this wasn’t recorded. No newer run has proven that it works.</p>',
     c.saw?.length && `<h3>What the test reported</h3><ul class="saw">${c.saw.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`,
-    c.broke && `<p class="quiet">${c.shownOn ? 'Passed. ' + esc(shownElsewhere(c.shownOn)) : 'The same test failed when we made it go wrong on purpose.'} ${esc(c.broke.join(' '))}</p>`,
+    c.shownOn && `<p class="quiet">Passed. ${esc(shownElsewhere(c.shownOn))}</p>`,
     c.result === 'not-run' && '<p class="quiet">This check wasn’t run for the release, or wasn’t finished.</p>'];
   show(c.title, `<div class="checkbody"><div class="record"><div class="outcome">${status(c.result)}${c.issue ? issueLink(c.issue, undefined, 'bad') : ''}</div>${factList(facts)}${more.filter(Boolean).join('')}</div>${
     pictured ? figure(pictured) : ''}</div>${

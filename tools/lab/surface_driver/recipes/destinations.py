@@ -552,7 +552,7 @@ def add(ctx):
     in_turn.end(ctx)
 
 
-@recipe('destinations.remove', 'confirm.remove-destination', 'destinations.empty', needs=NEEDS, destinations=('local',), red=settings_not_saved)
+@recipe('destinations.remove', needs=NEEDS, destinations=('local',), red=settings_not_saved)
 @_failure_frame
 def remove(ctx):
     _, profiles = _open(ctx)

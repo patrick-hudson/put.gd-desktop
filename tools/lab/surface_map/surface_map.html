@@ -131,8 +131,7 @@ const DATA = JSON.parse(document.getElementById('data').textContent);
 const F = {passed:'var(--ok)', elsewhere:'var(--info)', failed:'var(--bad)', 'not-run':'var(--notrun)', 'couldnt-run':'var(--notrun)', untested:'var(--none)'};
 const FL = {passed:'passed, and failed nowhere', elsewhere:'passed, with a test that was shown to catch the fault on another desktop', failed:'failed somewhere', 'couldnt-run':"tried by itself, but couldn't run", untested:'not tested yet'};
 const REL = DATA.release, RUNS = DATA.automation;
-// How a check or an interaction is run. Only "automated" has both a result from a run with nobody
-// at the keyboard and a run that failed when we made it go wrong on purpose.
+// How a check or an interaction is run. Only "automated" has a result from a run with nobody at the keyboard.
 const HOW = {automated:['Automated','var(--ok)'], script:['A script exists','var(--info)'], recipe:['Needs a script','var(--warn)'], lab:['The lab lacks something','var(--blocked)'], manual:['Needs a person','var(--muted)']};
 const WHERE = {native:'real machine', physical:'real machine', guest:'virtual machine', boat:'rented cloud machine'};
 let desktop = null, view = 'map';
@@ -456,7 +455,7 @@ function renderAutomation(main){
    (controls.length ? '<details' + (controls.length < 20 ? ' open' : '') + '><summary>' + controls.length + (controls.length===1 ? ' interaction' : ' interactions') + ' on the map</summary><ul class="why">' + controls.map(i => item(surfaceById[i.surface].label + ': ' + i.label, i.how)).join('') + '</ul></details>' : '');
  };
  const ran = DATA.desktops.filter(d => RUNS.lastRuns[d.id] && (!desktop || d.id===desktop));
- wrap.innerHTML = '<h3>What runs by itself</h3><p>Automated means that a run with nobody at the keyboard gave a result, and that the same check failed when we made it go wrong on purpose. A check counts once for each desktop and package' + (REL ? ', so the ' + REL.checks.length + ' checks of ' + esc(REL.tag) + ' are ' + Object.keys(RUNS.checks).length + ' here: desktops that are no longer tested and second machines of the same desktop are left out' : '') + '.</p>' +
+ wrap.innerHTML = '<h3>What runs by itself</h3><p>Automated means that a run with nobody at the keyboard gave a result. A check counts once for each desktop and package' + (REL ? ', so the ' + REL.checks.length + ' checks of ' + esc(REL.tag) + ' are ' + Object.keys(RUNS.checks).length + ' here: desktops that are no longer tested and second machines of the same desktop are left out' : '') + '.</p>' +
   '<table class="totals">' + head('') + row('Checks' + (desktop ? ' on ' + desktopLabel[desktop] : ''), hows) + (desktop ? '' : row('Interactions', all)) + '</table>' +
   '<h4>Last automated run</h4>' + (ran.length ? '<table>' + ran.map(d => { const l = RUNS.lastRuns[d.id]; return '<tr><td>' + esc(d.label) + '</td><td>' + esc(longDate(l.at)) + '</td><td>' + esc(l.build) + '</td><td>' + esc(WHERE[l.placement]) + '</td></tr>'; }).join('') + '</table>' : '<p>None yet' + (desktop ? ' on ' + esc(desktopLabel[desktop]) : '') + '.</p>') + sourceLine() +
   '<h4>Checks by subject</h4><table class="totals">' + head('') + groups.map(([g, list]) => row(g, list)).join('') + '</table>' +

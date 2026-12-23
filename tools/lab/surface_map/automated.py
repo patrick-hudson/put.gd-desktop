@@ -309,16 +309,10 @@ def plan(model, rules):
     return document
 
 
-def how(entry, names, ran, red):
-    """How one check or interaction is run, as (state, why).
-
-    `ran`: an automated run gave it a real result. `red`: a run failed when we made it
-    go wrong on purpose. Only both together count as automated.
-    """
-    if ran and red:
-        return 'automated', None
+def how(entry, names, ran):
+    """How one check or interaction is run, as (state, why). `ran`: an automated run gave it a real result."""
     if ran:
-        return 'script', 'It runs by itself, but nobody has yet seen it fail when we made it go wrong on purpose.'
+        return 'automated', None
     if names:
         return entry.get('state') if entry.get('state') in ('script', 'lab', 'manual') else 'recipe', \
             entry.get('why') or 'A recipe is written, but it has not given a result yet.'
@@ -337,23 +331,6 @@ def now(path):
 def outdated(row):
     """Whether the file of this row's check has changed since, or is gone."""
     return 'code' in row and now(row['code'].partition('@')[0]) != row['code']
-
-
-def seen_to_fail(rows):
-    """check or interaction -> the runs that failed when we made them go wrong on purpose, each as [code, build]."""
-    found = {}
-    for row in rows:
-        if row.get('red'):
-            for name in {row.get('key'), *row.get('interactions', [])} - {None}:
-                found.setdefault(name, []).append([row.get('code'), row['build']])
-    return found
-
-
-def can_fail(row, name, failures):
-    """Whether one of these `failures` came from the version of the check that gave `row`: a stricter version says
-    nothing about an older one. Where only one of the two names its version, they must be of one build."""
-    return any(code == row.get('code') if code and row.get('code') else not (code or row.get('code')) or build == row['build']
-               for code, build in failures.get(name, ()))
 
 
 def order(build):
