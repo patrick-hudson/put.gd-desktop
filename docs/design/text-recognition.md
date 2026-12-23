@@ -2330,10 +2330,13 @@ other tool active it does not. The user's side is in the
       subject are made of a visual line, each from the line as shown:
       - with every `l` and `I` beside a digit as `1`, and every `O` beside a digit as `0`. An `@` stays, since
         `urllib3@21.1.1` would become a host.
-      - for each pattern, with a space at most 0.6 line heights wide as a dot, only where the dot stands between
-        two of that pattern's own words (`lab-3.office invalid` for `lab-[0-9]+\.office\.invalid`), or between
-        a label with a digit or a hyphen and one of these words that another follows across a dot
-        (`web34 intra.test`). So "welcome to corp.example" keeps its "to".
+      - for each pattern, with a space at most 0.6 line heights wide as a dot, only between two words that have a
+        literal dot (`\.` or `[.]`) between them in the pattern (`lab-3.office invalid` for
+        `lab-[0-9]+\.office\.invalid`), or between a label with a digit or a hyphen and two such words
+        (`web34 intra.test`). So "welcome to corp.example" keeps its "to", and `\.(?:dev|test)` makes no
+        host of "dev test". The words may be choices, as in `corp\.(?:invalid|test)`. These lines together
+        hold at most as much text as the page, or 100,000 characters if that is more; the later patterns
+        do without them after that.
 
       A hit counts only if it holds a character that was put back; every other match comes from the line as
       shown. The two do not combine, neither with each other nor with a closed gap or a pair of lines, so
