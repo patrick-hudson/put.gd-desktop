@@ -480,7 +480,7 @@ void ScrollSession::feedTracker(const FrameView& view, int64_t t) {
     lastFrameAt_ = clock_.nowMs();
     TrackerHint hint = hintFor(t);
     hint.driven = auto_ && phase_ != Phase::Off;
-    if (veil_) keepPointerOut(view);
+    if (veil_) keepPointerOut(view, t);
     const TrackResult r = tracker_->addFrame(view, hint, t);
     accountWaited();
     if (veil_) veilFrame(view, r);
@@ -679,10 +679,9 @@ void ScrollSession::expireSkips(int64_t now) {
     if (tracker_->state() == TrackState::Lost) lostSincePlaced_ = true;
 }
 
-// The pointer painted into a person's frames is not the page (#2831). Its
-// place is asked for after the frame was taken, so where the frame before had
-// it counts too. Auto-scroll leaves the frames with the pointer out instead.
-void ScrollSession::keepPointerOut(const FrameView& view) {
+// The pointer painted into a person's frames is not the page (#2831). Where
+// the frame before had it counts too. Auto-scroll leaves the frames with the pointer out instead.
+void ScrollSession::keepPointerOut(const FrameView& view, int64_t t) {
     veil_->setWidth(view.width);
     const auto cover = [&](const TrackerRect& r) { return veil_->cover(r, view.width, view.height); };
     const auto around = [](const TrackerRect& a, const TrackerRect& b) {
@@ -696,7 +695,7 @@ void ScrollSession::keepPointerOut(const FrameView& view) {
         pointerSeen_.reset();
     } else {
         const int64_t now = clock_.nowMs();
-        const auto at = opts_.pointerBox();
+        const auto at = opts_.pointerBox(t);
         // Not known for a while: it may be anywhere by now.
         if (!at && now - pointerSeenAt_ > pointerForgottenMs) pointerSeen_.reset();
         const TrackerRect here = cover(at ? *at : pointerSeen_.value_or(TrackerRect{})), was = cover(pointerSeen_.value_or(TrackerRect{}));

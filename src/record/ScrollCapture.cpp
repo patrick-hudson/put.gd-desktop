@@ -30,7 +30,10 @@
 #include <QPainter>
 #include <QRegion>
 #include <chrono>
+#include <condition_variable>
+#include <functional>
 #include <mutex>
+#include <thread>
 #include <QScreen>
 #include <QTimer>
 #include <algorithm>
@@ -114,6 +117,60 @@ struct Primed final : RunFrames {
         if (debugLogEnabled()) debugLog(QStringLiteral("scroll fresh frame: %1").arg(frame ? QStringLiteral("t=%1").arg(frame->timestampMs % 1000000) : QStringLiteral("none")));
         return frame;
     }
+};
+// Asks Hyprland where the pointer is, beside the frames of a person's scrolling:
+// while it draws, Hyprland answers only after up to a whole refresh (#2831).
+class PointerAsker {
+public:
+    explicit PointerAsker(std::function<std::optional<QPointF>(int)> ask) : ask_(std::move(ask)), thread_([this] { run(); }) {}
+    ~PointerAsker() {
+        {
+            std::lock_guard lock(mutex_);
+            stop_ = true;
+        }
+        changed_.notify_all();
+        thread_.join();
+    }
+    // Waits only where nothing is known, as for the first frame, and not again
+    // at once when Hyprland did not answer.
+    std::optional<PaintedPointerBox> around(int64_t t) {
+        std::unique_lock lock(mutex_);
+        wantedAt_ = FrameTap::nowMs();
+        changed_.notify_all();
+        auto box = trail_.around(t);
+        if (box || quiet_) return box;
+        changed_.wait_for(lock, std::chrono::milliseconds(answerMs), [&] { return quiet_ || (box = trail_.around(t)); });
+        return box;
+    }
+
+private:
+    static constexpr int answerMs = 50, everyMs = 8, quietMs = 500, unwantedMs = 500;
+    void run() {
+        std::unique_lock lock(mutex_);
+        while (!stop_) {
+            // Auto-scroll keeps the pointer out itself.
+            if (FrameTap::nowMs() - wantedAt_ > unwantedMs) {
+                changed_.wait(lock);
+                continue;
+            }
+            lock.unlock();
+            const int64_t asked = FrameTap::nowMs();
+            const auto at = ask_(answerMs);
+            const int64_t told = FrameTap::nowMs();
+            lock.lock();
+            if (at) trail_.told(asked, told, at->x(), at->y());
+            quiet_ = !at;
+            changed_.notify_all();
+            changed_.wait_for(lock, std::chrono::milliseconds(at ? everyMs : quietMs), [this] { return stop_; });
+        }
+    }
+    const std::function<std::optional<QPointF>(int)> ask_;
+    ScrollPointerTrail trail_;
+    std::mutex mutex_;
+    std::condition_variable changed_;
+    int64_t wantedAt_ = FrameTap::nowMs();
+    bool stop_ = false, quiet_ = false;
+    std::thread thread_;  // last: it uses the others
 };
 // A clear surface that takes the pointer (#1514): the rest pad and the watch.
 class ClearSurface final : public QWidget {
@@ -1535,18 +1592,11 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
             };
             // While a person scrolls nothing moves the pointer off the page:
             // its place is kept out of the image instead (#2831).
-            // A Hyprland that does not answer in time is left alone for a while:
-            // every frame waits for this.
-            options.pointerBox = [pointer, sx, sy, quietUntil = int64_t(0)]() mutable -> std::optional<scroll::TrackerRect> {
-                if (FrameTap::nowMs() < quietUntil) return {};
-                const auto at = pointer(50);
-                if (!at) {
-                    quietUntil = FrameTap::nowMs() + 500;
-                    return {};
-                }
-                const auto box = paintedPointerBox(at->x(), at->y());
-                const int x = int(std::floor(box.left * sx)), y = int(std::floor(box.top * sy));
-                return scroll::TrackerRect{x, y, int(std::ceil(box.right * sx)) - x, int(std::ceil(box.bottom * sy)) - y};
+            options.pointerBox = [asker = std::make_shared<PointerAsker>(pointer), sx, sy](int64_t t) -> std::optional<scroll::TrackerRect> {
+                const auto box = asker->around(t);
+                if (!box) return {};
+                const int x = int(std::floor(box->left * sx)), y = int(std::floor(box->top * sy));
+                return scroll::TrackerRect{x, y, int(std::ceil(box->right * sx)) - x, int(std::ceil(box->bottom * sy)) - y};
             };
             options.checkPointer = [owner, job](std::shared_ptr<std::atomic<PointerCheck>> reply) {
                 // No send lock across IPC. This request can only answer its own

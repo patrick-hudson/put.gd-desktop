@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -44,6 +45,56 @@ inline bool paintedPointerClear(double x, double y, int width, int height) {
 // than the arrow above needs: a text cursor's hot spot is in its middle.
 struct PaintedPointerBox { double left, top, right, bottom; };
 inline PaintedPointerBox paintedPointerBox(double x, double y) { return {x - 20, y - 24, x + 28, y + 36}; }
+
+// Where a person's pointer was, asked beside the frames, so that no frame waits
+// for the answer (#2831). An answer has no time of its own: it held somewhere
+// between the question and the reply.
+class ScrollPointerTrail {
+    struct Place { std::int64_t asked, told; double x, y; };
+    std::array<Place, 32> places_{};
+    std::size_t next_ = 0, count_ = 0;
+    const Place& back(std::size_t i) const { return places_[(next_ + places_.size() - 1 - i) % places_.size()]; }
+
+public:
+    // A frame may show the desktop as it was this much earlier.
+    static constexpr std::int64_t drawnEarlierMs = 40;
+    // An answer older than this says nothing of a frame.
+    static constexpr std::int64_t staleMs = 100;
+
+    void told(std::int64_t asked, std::int64_t told, double x, double y) {
+        if (!std::isfinite(x) || !std::isfinite(y)) return;
+        places_[next_] = {asked, told, x, y};
+        next_ = (next_ + 1) % places_.size();
+        if (count_ < places_.size()) ++count_;
+    }
+
+    // The box that holds the painted pointer in a frame taken at `ms`, wherever
+    // it was meanwhile. Nothing: no answer from around then.
+    std::optional<PaintedPointerBox> around(std::int64_t ms) const {
+        if (!count_ || back(0).told < ms - staleMs) return {};
+        std::optional<PaintedPointerBox> box;
+        const auto add = [&box](double x, double y) {
+            const auto one = paintedPointerBox(x, y);
+            if (!box) box = one;
+            else *box = {std::min(box->left, one.left), std::min(box->top, one.top), std::max(box->right, one.right), std::max(box->bottom, one.bottom)};
+        };
+        for (std::size_t i = 0; i < count_; ++i) {
+            const Place& place = back(i);
+            // Later than the frame, but for the first answer after it.
+            if (i + 1 < count_ && back(i + 1).asked >= ms) continue;
+            add(place.x, place.y);
+            if (place.told <= ms - drawnEarlierMs) break;
+        }
+        // The frame is newer than the last answer: the pointer may have gone on
+        // as it went between the last two.
+        if (const Place& last = back(0); last.asked < ms && count_ > 1) {
+            const Place& before = back(1);
+            const double on = double(ms - last.asked) / double(std::max<std::int64_t>(1, last.told - before.told));
+            add(last.x + (last.x - before.x) * on, last.y + (last.y - before.y) * on);
+        }
+        return box;
+    }
+};
 
 // Hyprland cursorpos has no event timestamp. Only compare a sample taken
 // entirely between two completed placements in the same auto-scroll run.
