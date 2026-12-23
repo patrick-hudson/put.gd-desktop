@@ -41,7 +41,8 @@ struct LineShift {
 // it (straightened itself), `onScreen` the cells of the last frame as it came:
 // what is the same there didn't move. Cells [lo, hi) are compared; `skip` marks
 // cells of the frame that never are (blocks of blockRows rows, row by row).
-// Nothing where one offset explains the frame, or no two do.
+// Nothing where one offset explains the frame, no two do, or the two don't take
+// turns line by line.
 std::optional<LineShift> unevenLines(const CellRows& given, const CellRows& before, const uint16_t* onScreen, int lo,
                                      int hi, const std::vector<uint8_t>& skip, int blockRows);
 

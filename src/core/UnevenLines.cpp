@@ -25,6 +25,9 @@ constexpr int kEachRows = 8;
 // ... in an overlap of at least so many rows, and no other place comes near.
 constexpr int kRowsNeeded = 48;
 constexpr double kClear = 0.15;
+// Lines take turns: from one offset to the other and back at least so often. A
+// single band that moved a row further is a redraw caught half way.
+constexpr int kTurns = 3;
 // No line of text is lower than this; a shorter way is no line's.
 constexpr int kLineRows = 8;
 // What it costs to change from one offset to the other between two blank rows,
@@ -298,6 +301,9 @@ std::optional<LineShift> unevenLines(const CellRows& cur, const CellRows& ref, c
     second[size_t(y)] = uint8_t(k);
     if (change[size_t(2 * y) + k]) k = 1 - k;
   }
+  int turns = 0;
+  for (int y = pick.lo + 1; y < pick.hi; ++y) turns += second[size_t(y)] != second[size_t(y - 1)];
+  if (turns < kTurns) return {};
   // As one offset: that of the rows at the end where new ones come in, so that
   // all of those are there. A row that falls out at the other end is known.
   LineShift out;
