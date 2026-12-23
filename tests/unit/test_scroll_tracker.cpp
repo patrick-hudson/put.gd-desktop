@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <random>
 #include <string>
 #include <vector>
@@ -5675,6 +5676,120 @@ void fillFilm(Buf& f, int x0, int y0, int x1, int y1, int picture) {
     }
 }
 
+// A file manager's list (#2822): rows of 52 px on two shades in turn, all with
+// one icon, one size and one type, told apart by the number in the name only.
+constexpr int kFileRow = 52, kListHead = 30;
+Buf makeFileList(int w, int rows, bool numbered) {
+  Buf page{w, rows * kFileRow, std::vector<uint8_t>(size_t(w) * size_t(rows * kFileRow) * 4, 255)};
+  const auto word = [&](int x0, int y0, int letters, uint32_t seed) {
+    for (int i = 0; i < letters; ++i)
+      for (int part = 0; part < 12; ++part)
+        if (((seed + uint32_t(i) * 7u) * 2654435761u >> (part + 8)) & 1)
+          fillRect(page, x0 + i * 8 + part % 3 * 2, y0 + part / 3 * 3, x0 + i * 8 + part % 3 * 2 + 2, y0 + part / 3 * 3 + 3, 230, 230, 230);
+  };
+  // A seven-segment digit, 7 by 13.
+  const auto digit = [&](int x, int y, int value) {
+    constexpr int lit[] = {0x77, 0x24, 0x5d, 0x6d, 0x2e, 0x6b, 0x7b, 0x25, 0x7f, 0x6f};
+    constexpr int box[][4] = {{0, 0, 7, 2}, {0, 0, 2, 7}, {5, 0, 7, 7}, {0, 5, 7, 7}, {0, 6, 2, 13}, {5, 6, 7, 13}, {0, 11, 7, 13}};
+    for (int k = 0; k < 7; ++k)
+      if ((lit[value] >> k) & 1) fillRect(page, x + box[k][0], y + box[k][1], x + box[k][2], y + box[k][3], 230, 230, 230);
+  };
+  for (int r = 0; r < rows; ++r) {
+    const int y = r * kFileRow, shade = r % 2 ? 30 : 22;
+    fillRect(page, 0, y, w, y + kFileRow, shade, shade + 1, shade + 3);
+    fillRect(page, 72, y + 4, 106, y + 48, 236, 236, 236);
+    for (int line = 0; line < 6; ++line) fillRect(page, 80, y + 18 + line * 4, 96 - line % 3 * 3, y + 19 + line * 4, 140, 140, 140);
+    for (int place = 0, n = numbered ? r + 1 : 0; place < 4; ++place, n /= 10) digit(118 + (3 - place) * 9, y + 20, n % 10);
+    word(160, y + 20, 13, 5);
+    word(w - 300, y + 20, 6, 77);
+    word(w - 170, y + 20, 14, 901);
+  }
+  return page;
+}
+
+// What the list shows scrolled to y: under a strip of headings that stays.
+Buf fileListAt(const Buf& page, int y, int h) {
+  Buf f = cropFrame(page, y, h);
+  fillRect(f, 0, 0, f.w, kListHead - 1, 41, 44, 48);
+  fillRect(f, 0, kListHead - 1, f.w, kListHead, 80, 84, 90);
+  for (int x : {17, 118, f.w - 300, f.w - 170})
+    for (int i = 0; i < 9; ++i) fillRect(f, x + i * 5, 8 + i % 3, x + i * 5 + 3, 20 - i % 2 * 3, 220, 220, 220);
+  return f;
+}
+
+// #2822: a hand scrolls a folder of numbered files. The rows repeat but for
+// their number, and at the first steps the headings aren't known as a strip that
+// stays, so the right step looked bad, and the rows repeated well enough beside
+// that for the page to count as one that repeats. Each step was refused.
+void testNumberedFiles() {
+  constexpr int w = 760, h = 860;
+  const auto walk = [&](const Buf& page, const std::vector<int>& places, const std::function<void(Buf&, int, int)>& also = {}) {
+    MemoryCanvas canvas(w);
+    ScrollTracker tracker(canvas);
+    struct { int placed = 0, wrong = 0; } seen;
+    for (size_t i = 0; i < places.size(); ++i) {
+      Buf f = fileListAt(page, places[i], h);
+      if (also) also(f, int(i), places[i]);
+      const auto r = tracker.addFrame(f.view());
+      if (r.status == TrackStatus::Skipped) continue;
+      if (r.position == places[i] - places[0]) ++seen.placed; else ++seen.wrong;
+    }
+    return seen;
+  };
+  const Buf files = makeFileList(w, 90, true), same = makeFileList(w, 90, false);
+  // The live capture's own steps: 8, 24, then two updates in one.
+  const std::vector<int> down = {0, 8, 32, 116, 144, 156, 164, 192, 232, 316, 344, 356};
+  const auto numbered = walk(files, down);
+  check("a folder of numbered files is followed", numbered.placed == int(down.size()) && numbered.wrong == 0);
+  for (int step : {52, 95, 156}) {
+    const auto far = walk(files, {0, 8, 32, 32 + step, 32 + 2 * step, 32 + 3 * step});
+    check("and so are longer steps", far.placed == 6 && far.wrong == 0);
+  }
+  // Some numbers share a digit with the row they are taken for, so that a few
+  // fit is not enough.
+  for (int step : {88, 140}) check("going up, no number is taken for another", !walk(files, {2600, 2592, 2568, 2568 - step, 2568 - 2 * step}).wrong);
+  // A pixel short of two rows, all but the numbers looks unmoved, as it does
+  // where only a box of such rows scrolls and the page around it stands still.
+  for (int step : {103, 105}) check("a step of almost two rows is not taken for rest", !walk(files, {0, 8, 32, 32 + step, 32 + 2 * step}).wrong);
+  const Buf still = makePage(w, h);
+  const auto box = walk(files, {0, 0, 0, 0}, [&](Buf& f, int i, int) {
+    const Buf inner = fileListAt(files, i * 103, h);
+    f = still;
+    for (int r = 60; r < h - 60; ++r)
+      std::memcpy(&f.px[(size_t(r) * w + 40) * 4], &inner.px[(size_t(r) * w + 40) * 4], size_t(w - 80) * 4);
+  });
+  check("nor is a box of such rows taken for the page", !box.wrong);
+
+  // Rows with nothing to tell them apart do repeat (#2703), whatever else in
+  // the frame changes: that says nothing about which row is which.
+  const auto clock = [&](Buf& f, int i, int) {
+    fillRect(f, w - 90, h - 60, w - 10, h - 20, 60, 60, 90);
+    for (int k = 0; k < 8; ++k) fillRect(f, w - 84 + k * 9, h - 50, w - 84 + k * 9 + 2 + (i * 5 + k * 3) % 6, h - 30, 240, 240, 240);
+  };
+  const auto caret = [&](Buf& f, int i, int y) {
+    if (i % 2 == 0) fillRect(f, 300, 420 - y, 302, 440 - y, 240, 240, 240);
+  };
+  const auto video = [&](Buf& f, int i, int) { fillFilm(f, 330, 300, 570, 460, i); };
+  const auto pageVideo = [&](Buf& f, int i, int y) { fillFilm(f, 330, 300 - y, 570, 460 - y, i); };
+  const auto hover = [&](Buf& f, int, int y) {
+    const int top = (y + 430) / kFileRow * kFileRow - y;
+    for (int r = std::max(0, top); r < std::min(h, top + kFileRow); ++r)
+      for (int x = 0; x < w * 4; ++x)
+        if (uint8_t& v = f.px[size_t(r) * w * 4 + size_t(x)]; x % 4 != 3) v = uint8_t(std::min(255, v + 24));
+  };
+  const struct { const char* name; int step; std::function<void(Buf&, int, int)> paint; } beside[] = {
+      {"rows that are all alike are refused", 40, {}},
+      {"also beside a clock", 84, clock},
+      {"also with a caret in them", 40, caret},
+      {"also beside a video", 84, video},
+      {"also with a video in the page", 84, pageVideo},
+      {"also with a row lit under the pointer", 84, hover}};
+  for (const auto& b : beside) {
+    const auto seen = walk(same, {0, b.step, 2 * b.step}, b.paint);
+    check(b.name, seen.placed == 1 && !seen.wrong);
+  }
+}
+
 // A timeline: every box has the same bar across its top, then one to four
 // lines of its own.
 Buf makeTimeline(int w, int h) {
@@ -6988,6 +7103,7 @@ void testSnapping() {
 }
 
 void testAliases() {
+  testNumberedFiles();
   testRepeatPageAliases();
   testJumpToLookAlikeRows();
   testRepeatedStrip();

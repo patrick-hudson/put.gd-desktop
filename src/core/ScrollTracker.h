@@ -523,8 +523,10 @@ class ScrollTracker {
   bool repeatingMatch(const Signature& cur, const Candidate& c) const;
   // When peerOffsets is supplied (refusal-only pair checks in addFrame), also
   // run the joint-frame check across strictly larger-overlap accepted peers.
+  // toldApart is set where a repeat did not count, because its copies differ
+  // in cells the pair agrees in.
   bool overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut = nullptr,
-                      const std::vector<int>* peerOffsets = nullptr) const;
+                      const std::vector<int>* peerOffsets = nullptr, bool* toldApart = nullptr) const;
   // Frames skipped since the last placed frame (a frame that only stood
   // still while nothing was proved does not end the count).
   int skipsSincePlaced_ = 0;

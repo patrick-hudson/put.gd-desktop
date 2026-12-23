@@ -2575,7 +2575,7 @@ bool ScrollTracker::repeatingMatch(const Signature& cur, const Candidate& c) con
 // from a match anchored by unique content (such as section headers or numbered
 // rows) without preferring smaller offsets (#2703).
 bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, int d, double* shareOut,
-                                   const std::vector<int>* peerOffsets) const {
+                                   const std::vector<int>* peerOffsets, bool* toldApart) const {
   if (shareOut) *shareOut = 0.0;
   const int H = cur.h, B = cur.bands, C = cur.cells;
   const int y0 = std::max(0, -d), y1 = std::min(H, H - d);
@@ -2741,6 +2741,44 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
     return true;
   };
 
+  // A page whose rows differ in little but a number (a folder of numbered
+  // files) repeats in over nine tenths of its cells, and the bar above falls
+  // to that when a strip not yet known as fixed, or icons drawn a pixel off
+  // their row, lower the pair's own agreement (#2822). The cells in which the
+  // two copies differ then decide: where the pair agrees in those, they say
+  // which copy this is, and the repeat is not the whole overlap's.
+  const auto copiesToldApart = [&](const Signature& sig, int from, int rows, int shift, long long sigPos,
+                                   const uint16_t* cellMask) {
+    const bool inCur = &sig == &cur;
+    const Signature& other = inCur ? ref : cur;
+    const uint16_t* otherMask = inCur ? refCellMask : curCellMask;
+    const int across = inCur ? d : -d;
+    const long long otherPos = inCur ? lastPos_ : lastPos_ + d;
+    const auto maskRow = [&](const uint16_t* mask, int y) {
+      return &mask[size_t(std::min(y / opts_.blockRows, blockRowCount_ - 1)) * size_t(C)];
+    };
+    const auto dynRow = [&](long long at) { return hasDyn_ && store_->has(at) ? store_->dynRow(at) : nullptr; };
+    unsigned with = 0, against = 0;
+    for (int y = from; y < from + rows; y += 2) {
+      const int copy = y + shift, there = y + across;
+      const uint16_t *m = maskRow(cellMask, y), *mc = maskRow(cellMask, copy), *mt = maskRow(otherMask, there);
+      const uint8_t *dy = dynRow(sigPos + y), *dc = dynRow(sigPos + copy), *dt = dynRow(otherPos + there);
+      const auto same = [&](const Signature& s, int z, int c) {
+        return absDiff(sig.cellRow(y)[c], s.cellRow(z)[c]) <= tol &&
+               ((sig.cellTexRow(y)[c] | s.cellTexRow(z)[c]) != 0 ||
+                plainSameColour(sig.sampleRow(y)[c], s.sampleRow(z)[c]));
+      };
+      for (int k = 0; k < B; ++k) {
+        if ((dy && dy[k]) || (dc && dc[k]) || (dt && dt[k])) continue;
+        for (int c = sig.bandLo[size_t(k)]; c < sig.bandLo[size_t(k) + 1]; ++c)
+          if (!m[c] && !mc[c] && !mt[c] && !same(sig, copy, c)) ++(same(other, there, c) ? with : against);
+      }
+    }
+    const bool told = with >= minInf && double(with) >= opts_.recoverCells * double(with + against);
+    if (told && toldApart) *toldApart = true;
+    return told;
+  };
+
   const auto sliceRepeats = [&](const Signature& sig, int a0, int a1, long long sigPos, const uint16_t* cellMask,
                                 const uint16_t* bandMask) {
     const int len = a1 - a0;
@@ -2821,7 +2859,8 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
       const unsigned rem = paritySum(a0, len) + paritySum(a0 + s, len);
       const double rep = compareRows(sig, a0, sigPos, cellMask, sig, a0 + s, sigPos, cellMask, len, minRep,
                                      rowTex.data(), rem, &texRows, &inf);
-      if (texRows >= minTexRows && inf >= minInf && rep >= minRep) return true;
+      if (texRows >= minTexRows && inf >= minInf && rep >= minRep && !copiesToldApart(sig, a0, len, s, sigPos, cellMask))
+        return true;
     }
 
     // 2. Full-coverage internal periodicity: period p <= len / 2 so every row in
@@ -2836,7 +2875,8 @@ bool ScrollTracker::overlapRepeats(const Signature& cur, const Signature& ref, i
       const unsigned rem = paritySum(a0, rows) + paritySum(a0 + p, rows);
       const double rep = compareRows(sig, a0, sigPos, cellMask, sig, a0 + p, sigPos, cellMask, rows, minRep,
                                      rowTex.data(), rem, &texRows, &inf);
-      if (texRows >= minTexRows && inf >= minInf && rep >= minRep) return true;
+      if (texRows >= minTexRows && inf >= minInf && rep >= minRep && !copiesToldApart(sig, a0, rows, p, sigPos, cellMask))
+        return true;
     }
     return false;
   };
@@ -7413,12 +7453,16 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     if (c.accepted) peerPool.push_back(c);
   std::vector<std::pair<int, bool>> repeatCache;
   std::vector<std::pair<int, bool>> jointRepeatCache;
+  // Steps whose overlap repeats but for the cells that tell its copies apart.
+  std::vector<int> toldApartSteps;
   const auto cachedRepeats = [&](int step, bool joint = false) {
     auto& cache = joint ? jointRepeatCache : repeatCache;
     for (const auto& [k, v] : cache)
       if (k == step) return v;
     if (!joint) {
-      const bool v = overlapRepeats(cur, ref, step);
+      bool told = false;
+      const bool v = overlapRepeats(cur, ref, step, nullptr, nullptr, &told);
+      if (told && !v) toldApartSteps.push_back(step);
       cache.emplace_back(step, v);
       return v;
     }
@@ -7443,14 +7487,24 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
         }
       }
     }
-    const bool v = overlapRepeats(cur, ref, step, nullptr, peers.empty() ? nullptr : &peers);
+    bool told = false;
+    const bool v = overlapRepeats(cur, ref, step, nullptr, peers.empty() ? nullptr : &peers, &told);
+    if (told && !v) toldApartSteps.push_back(step);
     cache.emplace_back(step, v);
     return v;
+  };
+  // Such rows moved by nearly their own distance look at rest but for those
+  // cells, and so does a still page around a box of them. Which of the two
+  // moved is not said, so the frame is refused, not taken as the page at rest.
+  const auto restsAround = [&](int step, bool verified) {
+    const bool told = std::find(toldApartSteps.begin(), toldApartSteps.end(), step) != toldApartSteps.end();
+    return told ? skip(SkipReason::Ambiguous) : noMovement(verified);
   };
   const auto clearRepeatCache = [&]() {
     pairShareCache.clear();
     repeatCache.clear();
     jointRepeatCache.clear();
+    toldApartSteps.clear();
   };
   // After pruning a repeating match, refuse a survivor when another accepted
   // non-repeating match in the same columns covers a strictly larger overlap
@@ -7921,7 +7975,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     const Candidate& c = cands[size_t(pick)];
     if (!hinted || c.d <= 0 || 2 * c.d > height_ || c.cells != 1.0 || c.bands != 1.0 ||
         !spansPage(c) || !resolvesWeakMatches(c.d, true))
-      return noMovement(true);
+      return restsAround(c.d, true);
   }
   // The image's say on a place. Lenient while following (what changes in
   // place is taken as first seen); after skipped frames the frame must show
@@ -8050,7 +8104,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   };
   if (pick >= 0 && share >= opts_.stillMostly && boxed(cands[size_t(pick)])) {
     const Candidate& c = cands[size_t(pick)];
-    if (fixedMargin(c.d)) return noMovement(false);
+    if (fixedMargin(c.d)) return restsAround(c.d, false);
     // A weak winner can lose even between blank margins. Check for
     // an exact overlap near it, including offsets the coarse search
     // missed. This can veto a placement, never choose one.
@@ -8089,9 +8143,9 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       const int limit = height_ - sliverRows(opts_, height_);
       for (int d = std::max(-limit, c.d - kWalk); d <= std::min(limit, c.d + kWalk); ++d) {
         if (d == 0 || d == c.d) continue;
-        if (matches(std::max(0, -d), std::max(0, d), height_ - std::abs(d), true)) return noMovement(false);
+        if (matches(std::max(0, -d), std::max(0, d), height_ - std::abs(d), true)) return restsAround(c.d, false);
         const auto other = support(d);
-        if (other > picked && double(other) >= kWholeShare * double(changed.size())) return noMovement(false);
+        if (other > picked && double(other) >= kWholeShare * double(changed.size())) return restsAround(c.d, false);
       }
     }
   }
