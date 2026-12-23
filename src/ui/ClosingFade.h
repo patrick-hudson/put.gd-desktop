@@ -1,4 +1,5 @@
 #pragma once
+#include <QByteArray>
 #include <QString>
 #include <optional>
 
@@ -18,6 +19,8 @@ struct FadeInputs {
  QString kwinFade;                      // kwinrc [Plugins] fadeEnabled: the other choice
  QString kwinFadeOutMs;                 // kwinrc [Effect-fade] FadeOutTime
  std::optional<bool> gnomeAnimations;   // org.gnome.desktop.interface enable-animations
+ std::optional<int> hyprlandMenuMs;     // Hyprland's own fades for a closed menu and a closed window
+ std::optional<int> hyprlandWindowMs;
 };
 // One frame at 30 Hz: the compositor's next frame after the popup's last one.
 constexpr int frameMarginMs = 34;
@@ -26,10 +29,13 @@ constexpr int unknownFadeMs = 250;
 // No capture waits longer, whatever the settings say: a menu at Plasma's slowest speed takes 3.8 s.
 constexpr int longestFadeMs = 3900;
 Fade fade(const FadeInputs&);
-// The same for a closed window. Only KWin's closing animation outlasts the wait every desktop gets anyway.
+// The same for a closed window, where the desktop's closing animation can outlast the wait every desktop gets anyway.
 Fade windowFade(const FadeInputs&);
 // What is left of the fade `sinceCloseMs` after the menu closed (never negative).
 int remainingMs(const Fade&, qint64 sinceCloseMs);
+// Hyprland's fades out of its replies to j/animations and j/getoption animations:enabled. A reply that
+// can't be read leaves them unset.
+void readHyprland(FadeInputs&, const QByteArray& animations, const QByteArray& enabled);
 // The settings of this session, without GNOME's, which only the desktop portal knows.
 FadeInputs readInputs();
 }
