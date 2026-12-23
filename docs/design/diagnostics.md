@@ -533,7 +533,7 @@ own pixels.
 | `files[]` | `name`, `bytes` and `sha256` of each picture |
 
 `rule` names what matched: `email`, `card`, `ip.v4`, `ip.v6`, `phone`, `name.account`,
-`name.prompt`, `list.word`, `list.pattern.<n>` (the 1-based position of the saved
+`name.prompt`, `name.home`, `list.word`, `list.pattern.<n>` (the 1-based position of the saved
 pattern, never the word or pattern itself), and for keys `key.<source>`, several
 joined with commas: `key.pem`, `key.jwt`, `key.prefix.<n>` (the index of the known token
 prefix), `key.run` (an unbroken hex or base64 run), `key.structural`, `key.labelled`,
