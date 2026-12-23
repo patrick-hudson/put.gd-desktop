@@ -1795,6 +1795,21 @@ other tool active it does not. The user's side is in the
     - In an AWS key ID, small letters that look like their capitals (`w` for `W`, `l` for `I`), and the
       `I` of `AKIA` read as `T` or as `TI` (`AKTA…`, `AKTIA…`, #2825). Words start with `AKTA` too, so the
       word has to be as long as a key ID; one character more or less is allowed only in a word with a digit.
+      `AKIA` read as `AKITA` counts the same way, and without a digit only when four different letters at most
+      follow it, since long names in capitals begin with `AKITA`.
+    - A key ID read with too few characters (`AKIAAADAA`): a word of `AKIA` and 4 to 15 capitals or digits,
+      with nothing after them, that is at least twelve times as wide as it is tall. That takes more
+      characters than were read. A placeholder stays readable: only `X`, `0` and `O` after `AKIA`, at any
+      length, or one of the placeholders and masks that apply to a whole key ID.
+    - The `@` of an address read as `G`, `Q`, `W`, `®` or `©` (`corpusGexample.invalid`), in a word with a
+      confidence below 90. A lowercase letter or a digit has to stand before it, and a lowercase domain with
+      one of the known endings (`signAsAt` lists them) after it. `G`, `Q` and `W` count only before `example.` or
+      one of ten mail providers (`gmail.`, `proton.` and so on, also after `mail.`): names in mixed case
+      (`myQuery.net`, `docs.openGraph.org`) have the same shape.
+    - A 16-digit number in one word with the border between two long runs of a digit moved by one
+      (`9999999000000006` for `9999990000000006`). It counts when the word is nothing but the digits, both runs
+      have three or more as read, the corrected number is a card's and the confidence is below 80. The numbers
+      read right on the measured pages of small type were at 89 or more.
     - A Slack token's first `x` read as `X` or twice (`xXOxb-…`), and a GitLab token's `l` read as
       `|` (`g|pat-…`), as `i` (`gipat-…`) or as two letters (`glipat-…`, #2825). Only `glpat` gets the
       last two: `gift-` and `girt-` are words.
@@ -1820,6 +1835,8 @@ other tool active it does not. The user's side is in the
       misses. The next piece must not look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`).
       Without such a beginning, a token cut in two by a hole is covered only where a part still looks like
       a key;
+    - a JSON web token that breaks off in its second part (`eyJ….eyJ…`, no dot after it yet) runs on over a hole
+      at most five line heights wide, to a piece of ten characters or more that doesn't look like a word;
     - a known beginning that stands as a word of its own right before a covered hex, base64 or
       repeated-letter run is covered with it.
   - Where a kind's shape fixes the alphabet, the usual confusions are allowed: `O` for `0`, `l` and
