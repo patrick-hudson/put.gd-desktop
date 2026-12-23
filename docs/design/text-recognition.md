@@ -557,12 +557,15 @@ How this was chosen, on Patrick's 10k secret corpus (test split, 978 images):
     1.94 to 2.05 s on any four CPUs, and 1.88 s on eight.
 - **Codes first.** ZXing-cpp reads the full grey image. Above 2.5 megapixels it gets the image in
   tiles of 1280 pixels that overlap by 320, then the image at half the size in the same tiles, and
-  so on until one tile holds it all, so that a code larger than the overlap is whole in some tile. A
-  code found more than once is reported once. ZXing compares every three finder-like marks of an
-  image, and dense small print has thousands: until #2876 one 4K page took 5.5 seconds and a page
-  of 24 megapixels over a minute, longer than the deadline. In tiles they take 0.4 and about 2 seconds
-  on one core of aurora-amd. The search gets at most half of the [time budget](#time-budget). Tiles
-  not begun by then are left out and the result is marked `truncated`. Then each decoded code's area is
+  so on until one tile holds it all, so that a code larger than the overlap is whole in some tile.
+  Two reads with the same content whose areas share at least half of the smaller one are one code.
+  ZXing works a code's corners out and can put one just outside the image. put.gd refuses a result
+  with such a corner, text and all, so the helper moves it to the image's edge. ZXing compares every
+  three finder-like marks of an image, and dense small print has thousands: until #2876 one 4K page
+  took 5.5 seconds and a page of 24 megapixels over a minute, longer than the deadline. In tiles they
+  take about half a second and 2 seconds on one core of aurora-amd. The search gets at most half of
+  the [time budget](#time-budget). Tiles not begun by then are left out and the result is marked
+  `truncated`. Then each decoded code's area is
   filled with the background in every band's copy, so a band never needs a code, and code
   modules never leak into the text. Formats read are QR Code, Micro QR Code, Data Matrix and
   Aztec. The helper uses only `ReadBarcodes(ImageView, ReaderOptions)`, which exists in ZXing-cpp
