@@ -152,12 +152,18 @@ panel (or the reverse) keeps a visible icon. The resident
   `[bar]` in `~/.config/omarchy/shell.toml`, otherwise in the theme's
   `shell.toml`. It is a colour or a name from the theme's `colors.toml`, such as
   `foreground`; without one the bar has the theme's `background`. The theme is in
-  `~/.local/state/omarchy/current/theme`. Hyprland without Omarchy counts as
-  dark.
+  `~/.local/state/omarchy/current/theme`.
+- Hyprland without Omarchy: Waybar's `style.css`, from the folders where Waybar
+  looks for it. The background of `#tray` counts, or else that of
+  `window#waybar`, with colours from `@define-color` and `@import`. A bar that
+  lets more than half of the wallpaper through, a gradient, a style sheet given
+  with `--style` and any other bar count as dark
+  ([#3415](https://github.com/putgd/put.gd-desktop/issues/3415)).
 - Anything else: dark, the tint put.gd always used.
 
 It re-reads them when `~/.config` changes on Plasma, when Omarchy's theme
-or the user's `shell.toml` changes, and on the portal's `SettingChanged`. Cinnamon's XApp portal does not serve `org.cinnamon.theme`, so
+or the user's `shell.toml` changes, when Waybar's style sheet or a file it
+imports changes, and on the portal's `SettingChanged`. Cinnamon's XApp portal does not serve `org.cinnamon.theme`, so
 on Cinnamon the resident also follows dconf's change notice
 (`ca.desrt.dconf.Writer` `Notify`) for that schema: a desktop theme picked on its
 own (Themes, Advanced settings, Desktop) re-tints the tray too
