@@ -643,8 +643,9 @@ void EditorWindow::placeDestination(){
  const int slot=Ui::scaled(Ui::Metric::control);
  footerGrid_->setRowMinimumHeight(1,above?slot:0);document_->setMinimumHeight(slot);
  footerGrid_->removeWidget(document_);footerGrid_->addWidget(document_,above?1:2,0,1,above?5:1);
- // Reflow the footer before its new row can squeeze the sharing controls.
- footerGrid_->activate();layout()->activate();
+ // Reflow the footer before its new row can squeeze the sharing controls. Its own least height
+ // follows its rows: a fixed one lets a short window press them into each other (#3044).
+ footerGrid_->activate();footerGrid_->parentWidget()->setMinimumHeight(std::max(Ui::scaled(56),footerGrid_->minimumSize().height()));layout()->activate();
  const bool feedback=saveFeedbackVisible_&&!busy_&&!savingCopy_;
  saveFeedback_->setVisible(feedback||!message_->isHidden());
  auto* result=findChild<QWidget*>("editorSaveResult");auto* actions=findChild<QWidget*>("editorSaveActions");

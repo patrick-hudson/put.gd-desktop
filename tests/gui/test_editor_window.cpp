@@ -112,6 +112,18 @@ private slots:
   EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1180,820);window.show();QCOMPARE(window.size(),QSize(1069,566));
   auto* upload=window.findChild<QPushButton*>("editorUpload");QVERIFY(upload);PUTGD_TRY_VERIFY(window.rect().contains(QRect(upload->mapTo(&window,QPoint()),upload->size())));
  }
+ // #3044: on a 1280x720 screen at 150% the bottom row keeps its height, and the text beside the buttons its own place.
+ void bottomRowKeepsItsHeightOnASmallScreen(){
+  Ui::setScreenRoomOverride({767,444});const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.setDestination("Project archive","Project archive","private",false);window.resize(1180,820);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));QCOMPARE(window.size(),QSize(767,444));
+  const auto place=[&](const char* name){auto* widget=window.findChild<QWidget*>(name);return QRect(widget->mapTo(&window,QPoint()),widget->size());};
+  const auto text=place("editorDocument");
+  for(const auto* name:{"editorCopyImage","editorSaveCopy","editorCancel","editorUpload"}){
+   auto* button=window.findChild<QPushButton*>(name);QVERIFY2(button&&button->isVisible(),name);
+   QVERIFY2(button->height()>=button->sizeHint().height(),name);QVERIFY2(window.rect().contains(place(name)),name);QVERIFY2(!place(name).intersects(text),name);
+  }
+  QVERIFY(!place("editorFooter").intersects(QRect(window.canvas().mapTo(&window,QPoint()),window.canvas().size())));
+ }
  // #2117: the wheel over a toolbar control changes nothing: not its value, and not the canvas
  // beside it, which pans and zooms only under the pointer.
  void toolbarControlsIgnoreTheWheel(){
