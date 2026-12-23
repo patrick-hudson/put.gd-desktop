@@ -68,9 +68,12 @@ jobs:
           COMMIT: ${{ steps.plan.outputs.commit }}
         run: |
           python3 tools/lab/surface_map/evidence_results.py fetch --output build/map-results | tee -a "$GITHUB_STEP_SUMMARY"
+          # A commit from before --rules existed still draws its page; that page just doesn't name the commit.
+          rules=()
+          if [[ "$(python3 tools/lab/surface_map/surface_map.py build --help)" == *--rules* ]]; then rules=(--rules "$COMMIT"); fi
           python3 tools/lab/surface_map/surface_map.py build --catalog build/ui-catalog \
             --coverage tools/lab/surface_map/coverage/[0-9]*.json --results build/map-results \
-            --output build/surface-map --index --label "$TAG" --rules "$COMMIT"
+            --output build/surface-map --index --label "$TAG" "${rules[@]}"
       - name: Retain the rendered map
         if: steps.plan.outputs.tag != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

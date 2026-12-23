@@ -77,12 +77,14 @@ def plan(get=api):
 
 
 def shown():
-    """The commit of put.gd-evidence that the published page says it was drawn from, and the commit whose rules it used."""
+    """The commit of put.gd-evidence that the published page says it was drawn from, and the commit whose rules it used. A page that a
+    nightly drew names no such commit; its label, the nightly's tag, is given instead."""
     with urllib.request.urlopen(PAGE, timeout=30) as reply:
-        source = json.load(reply)['automation']['source']
+        drawn = json.load(reply)
+    source = drawn['automation']['source']
     if not re.fullmatch('[0-9a-f]{40}', source['commit']):
         raise ValueError
-    return source['commit'], source.get('rules')
+    return source['commit'], source.get('rules') or drawn.get('label')
 
 
 def recorded(commit, get=api):
@@ -94,7 +96,7 @@ def recorded(commit, get=api):
 
 
 def new_results(get=api, page=shown):
-    """(whether put.gd-evidence has results the page doesn't show, why, whose rules the page used)"""
+    """(whether put.gd-evidence has results the page doesn't show, why, whose rules the page used: a commit, or a nightly's tag)"""
     try:
         commit, used = page()
     except (OSError, ValueError, KeyError, TypeError):
@@ -109,6 +111,8 @@ def daily(get=api, page=shown):
     if why.startswith('::warning'):
         return None, why
     values, reason = plan(get)
+    if values and used == values['tag']:     # drawn by the nightly itself, so with its own commit's rules
+        used = get('%s/commits/%s' % (REPOSITORY, used))['sha']
     if values and not new and values['commit'] == used:
         values, reason = None, 'It used the rules and signatures of %s, the newest there are. Nothing to draw.' % used
     return values, why + '\n' + reason

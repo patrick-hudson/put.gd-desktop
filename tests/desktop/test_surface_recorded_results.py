@@ -258,6 +258,8 @@ def test_results_are_judged_by_the_newest_checked_commit_after_the_nightly():
         assert commit(old, (*new[:2], wrong)) == 'e' * 40
     workflow = (ROOT / '.github/workflows/map-redraw.yml').read_text(encoding='utf-8')
     assert 'ref: ${{ steps.plan.outputs.commit }}\n          path: nightly' in workflow and '--rules "$COMMIT"' in workflow
+    # The first redraws after this change can still check out a commit whose surface_map.py doesn't know --rules.
+    assert 'surface_map.py build --help)" == *--rules* ]]' in workflow
 
 
 def test_the_redraw_workflow_shares_nothing_with_the_nightly_and_uploads_as_it_does():
@@ -273,8 +275,8 @@ def test_the_redraw_workflow_shares_nothing_with_the_nightly_and_uploads_as_it_d
 
 
 def test_the_daily_redraw_draws_only_a_new_record_or_newer_signatures():
-    def answers(**records):
-        github = GitHub(checked=(('e' * 40, '2026-12-22T13:00:00Z', {}),))
+    def answers(checked=(('e' * 40, '2026-12-22T13:00:00Z', {}),), **records):
+        github = GitHub(checked=checked)
         def get(path):
             if not path.startswith(redraw.EVIDENCE):
                 return github(path)
@@ -289,6 +291,11 @@ def test_the_daily_redraw_draws_only_a_new_record_or_newer_signatures():
         assert draws(main, 'e' * 40) is new
     # The records were there before their signatures passed CI, or the page is older than this rule.
     assert draws(old, 'c' * 40) and draws(old, None)
+    # A page that the nightly drew names only its tag. It is drawn again for a newer commit, not for the nightly's own.
+    def redrawn(label, **given):
+        return redraw.daily(answers(**{'a' * 40: old, 'main': old, **given}), lambda: ('a' * 40, label))[0] is not None
+    assert redrawn('v26.1222.9030-nightly') and redrawn('v26.1221.9025-nightly', checked=())
+    assert not redrawn('v26.1222.9030-nightly', checked=())
     def unreadable():
         raise KeyError('source')
     wanted, why = redraw.daily(None, unreadable)
