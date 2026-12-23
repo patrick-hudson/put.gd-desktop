@@ -1,4 +1,5 @@
 """Settings of a real desktop that a check changes for a moment."""
+import json
 from pathlib import Path
 import os
 import subprocess
@@ -7,7 +8,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
@@ -112,6 +113,103 @@ class OmarchysLightAndDark(unittest.TestCase):
         (self.home / 'omarchy-theme-set').write_text('#!/bin/bash\nexit 1\n')
         with self.assertRaisesRegex(RecipeBlocked, "Omarchy's own commands"):
             desktop('dark')
+
+
+class LightAndDarkOnBudgieAndNixos(unittest.TestCase):
+    """STYLE of settings_effects.py: Budgie has a switch of its own, and its daemon then tells the programs; NixOS's Hyprland has only the word for them."""
+    WORD, SWITCH = '/org/gnome/desktop/interface/color-scheme', '/com/solus-project/budgie-panel/dark-theme'
+    DCONF = '''#!%s
+import json, os, sys
+from pathlib import Path
+file = Path(os.environ['HOME']) / 'keys.json'
+keys, (what, key, *value) = json.loads(file.read_text()), sys.argv[1:]
+if what == 'read':
+    print(keys.get(key, ''))
+elif what == 'write':
+    keys[key] = value[0]
+elif what == 'reset':
+    keys.pop(key, None)
+file.write_text(json.dumps(keys))
+''' % sys.executable
+    # Settings of Gio over the same file. A changed switch makes Budgie's daemon write the word for the programs.
+    GI = '''import json, os
+from pathlib import Path
+from types import SimpleNamespace
+file = Path(os.environ['HOME']) / 'keys.json'
+class Variant:
+    def __init__(self, kind, value): self.value = value
+    def print_(self, _): return repr(self.value) if isinstance(self.value, str) else str(self.value).lower()
+    @staticmethod
+    def parse(_, text): return Variant('', {'true': True, 'false': False}.get(text, text.strip("'")))
+class Settings:
+    new = classmethod(lambda cls, schema: cls('/' + schema.replace('.', '/') + '/'))
+    sync = staticmethod(lambda: None)
+    def __init__(self, path): self.path = path
+    def get_user_value(self, key):
+        text = json.loads(file.read_text()).get(self.path + key)
+        return Variant.parse(None, text) if text else None
+    def set_value(self, key, value):
+        keys = json.loads(file.read_text())
+        keys[self.path + key] = value.print_(True)
+        if key == 'dark-theme': keys['/org/gnome/desktop/interface/color-scheme'] = "'prefer-dark'" if value.value else "'prefer-light'"
+        file.write_text(json.dumps(keys))
+        return True
+    def set_boolean(self, key, value): return self.set_value(key, Variant('b', value))
+    def set_string(self, key, value): return self.set_value(key, Variant('s', value))
+    def reset(self, key):
+        keys = json.loads(file.read_text())
+        keys.pop(self.path + key, None)
+        if key == 'dark-theme': keys['/org/gnome/desktop/interface/color-scheme'] = "'prefer-dark'"
+        file.write_text(json.dumps(keys))
+Gio, GLib = SimpleNamespace(Settings=Settings), SimpleNamespace(Variant=Variant)
+'''
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        (self.home / 'gi').mkdir()
+        (self.home / 'gi/__init__.py').write_text('')
+        (self.home / 'gi/repository.py').write_text(self.GI)
+        told = 'case "$(cat "$HOME/keys.json")" in *prefer-dark*) echo "v v u 1";; *prefer-light*) echo "v v u 2";; *) echo "v v u 0";; esac'
+        for name, text in {'dconf': self.DCONF, 'busctl': '#!/bin/bash\n' + told + '\n', 'systemctl': '#!/bin/sh\n'}.items():
+            (self.home / name).write_text(text)
+            (self.home / name).chmod(0o755)
+
+    def run_it(self, *arguments):
+        done = subprocess.run([sys.executable, '-', *arguments], input=settings_effects.STYLE, capture_output=True, text=True, timeout=60, env={
+            'PATH': '%s:%s' % (self.home, os.environ['PATH']), 'HOME': str(self.home), 'PYTHONPATH': str(self.home), 'XDG_CONFIG_HOME': '/private',
+            'XDG_RUNTIME_DIR': str(self.home), 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=%s/none' % self.home})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def keys(self):
+        return json.loads((self.home / 'keys.json').read_text())
+
+    def test_there_and_back(self):
+        for desktop, before in (('nixos', {}), ('nixos', {self.WORD: "'prefer-light'"}),
+                                ('budgie', {self.WORD: "'prefer-dark'"}), ('budgie', {self.SWITCH: 'false', self.WORD: "'prefer-light'"}), ('budgie', {self.SWITCH: 'true'})):
+            with self.subTest(desktop=desktop, before=before):
+                (self.home / 'keys.json').write_text(json.dumps(before))
+                own = self.run_it('now', desktop), self.run_it('says', desktop)
+                for colour in ('dark', 'light'):
+                    self.run_it(colour, desktop)
+                    self.assertEqual(self.run_it('says', desktop), colour)
+                    self.assertEqual(self.keys().get(self.SWITCH), {'nixos': None, 'budgie': str(colour == 'dark').lower()}[desktop])
+                self.run_it('back', desktop, *own)
+                self.assertEqual(self.keys(), before)
+
+    def test_the_check_knows_a_switch_for_every_desktop_it_runs_on(self):
+        class Far(Exception):
+            pass
+
+        def far():
+            raise Far
+        for desktop in ('ubuntu-gnome-wayland', 'mint-cinnamon-x11', 'omarchy-hyprland-wayland', 'fedora-budgie-wayland', 'nixos-hyprland-wayland'):
+            for physical in (False, True):
+                with self.subTest(desktop=desktop, physical=physical), self.assertRaises(RecipeBlocked if physical else Far):
+                    settings_effects.themes(Mock(profile={}, desktop=desktop, placement='physical' if physical else 'guest', target=Mock(physical=physical),
+                                                 clear_screen=far, blocked=Mock(side_effect=RecipeBlocked('only in a guest'))))
 
 
 class PlasmasStyle(unittest.TestCase):
