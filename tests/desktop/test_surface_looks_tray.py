@@ -9,9 +9,29 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
-from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed, Stopped  # noqa: E402
 from tools.lab.surface_driver.profiles import load_profile  # noqa: E402
 from tools.lab.surface_driver.recipes import events, monitors, text, tray  # noqa: E402
+
+
+class UploadRowThatIsNotRead(unittest.TestCase):
+    """NixOS, eight times until 2026-12-23: the row was not read, and no picture showed what the menu had instead."""
+    def test_the_open_menu_is_kept_and_the_failure_stays(self):
+        for error, kept in ((RecipeFailed('timeout: visible desktop node: Uploading 1 file*'), 1), (Stopped('the time is over'), 0)):
+            for frame in (None, RecipeBlocked('no answer')):
+                did = []
+                ctx = mock.Mock(_tray_drawn=SimpleNamespace(_lines=lambda: (None, [{'text': 'Cancel upload'}, {'text': 'Settings'}])))
+                ctx.fixture.return_value.operation_id = 'one'
+                ctx.call.return_value = {'items': [{'uploadStatus': 'uploading'}]}
+                ctx.tray.return_value = [{'icon_pixmaps': [1]}]
+                ctx.frame.side_effect = lambda label: did.append(label) or (_ for _ in ()).throw(frame) if frame else did.append(label)
+                with mock.patch.multiple(tray, _menu=mock.DEFAULT, _node=mock.DEFAULT, _row_read=mock.Mock(side_effect=error),
+                                         _dismiss_menu=lambda ctx: did.append('closed')), self.assertRaises(type(error)) as raised:
+                    tray.uploading.__wrapped__(ctx) if hasattr(tray.uploading, '__wrapped__') else tray.uploading(ctx)
+                self.assertIs(raised.exception, error)
+                self.assertEqual(did, ['menu-without-row'] * kept + ['closed'])     # while the menu is still open
+                if kept and not frame:
+                    self.assertEqual(ctx.note.call_args.args[0], 'the open menu reads: Cancel upload | Settings')
 
 
 class Submenu(unittest.TestCase):

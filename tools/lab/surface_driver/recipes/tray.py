@@ -2873,7 +2873,17 @@ def uploading(ctx):
     _menu(ctx)
     try:
         _node(ctx, 'Cancel upload', 'menu item')
-        _row_read(ctx, 'Uploading 1 file*')
+        try:
+            _row_read(ctx, 'Uploading 1 file*')
+        except Stopped:
+            raise
+        except RecipeFailed:
+            # NixOS, eight times (2026-12-23): "Cancel upload" was read and this row was not, and no picture showed the menu.
+            with beside_the_failure(ctx, 'what the open menu showed', seconds=15):
+                ctx.frame('menu-without-row')
+                if drawn := getattr(ctx, '_tray_drawn', None):
+                    ctx.note('the open menu reads: ' + ' | '.join(line['text'] for line in drawn._lines()[1])[:400])
+            raise
         _menu_frame(ctx, 'after', 'uploading')
         ctx.review('Compare native panel progress glyph and status row against the uploading catalog')
     finally:
