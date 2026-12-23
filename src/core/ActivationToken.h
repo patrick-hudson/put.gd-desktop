@@ -1,5 +1,6 @@
 #pragma once
 #include <QString>
+#include <optional>
 
 namespace putgd {
 // An xdg-activation token from a tray host, launcher or the resident (#657):
@@ -10,5 +11,15 @@ inline bool validActivationToken(const QString& token)
     for (const QChar c : token)
         if (c.unicode() < 0x21 || c.unicode() > 0x7e) return false;
     return true;
+}
+// X11 has no such tokens. There a window manager lets a window forward when the request is newer than the last press in
+// the window in use. That time travels as a token too, in startup notification's form: "…_TIME<milliseconds>" (#3536).
+inline QString x11ActivationToken(quint32 time) { return time ? QStringLiteral("putgd_TIME%1").arg(time) : QString(); }
+inline std::optional<quint32> x11ActivationTime(const QString& token)
+{
+    const auto at = token.lastIndexOf(QLatin1String("_TIME"));
+    bool number = false;
+    const auto time = at < 0 ? 0 : token.mid(at + 5).toUInt(&number);
+    return number && time ? std::optional<quint32>(time) : std::nullopt;
 }
 }

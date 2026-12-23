@@ -984,6 +984,7 @@ int main(int argc,char* argv[]) {
  // Native shortcuts use the tray feedback with selection-safe re-entry handling.
  const auto requested=[&tray,&recordingShortcut](const QString& action){if(!recordingShortcut)tray.invokeShortcut(action);};
 #ifdef PUTGD_NATIVE_X11
+ if(coreNative||native)tray.setActivationTokens(&putgd::X11Shortcuts::activationToken);
  if(coreNative)QObject::connect(coreNative,&putgd::X11CoreSourceAdapter::actionRequested,&tray,requested);
  if(native)QObject::connect(native,&putgd::X11SourceAdapter::actionRequested,&tray,requested);
 #endif

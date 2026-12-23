@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -166,6 +167,21 @@ class Aurora(unittest.TestCase):
 
 
 class Image(unittest.TestCase):
+    def test_fedora_s_guests_get_the_labs_tools_beside_an_appimage_and_keep_their_desktop(self):
+        for desktop, profile, kept in (('fedora-budgie-wayland', 'fedora45-budgie', 'labwc*'), ('fedora-gnome-wayland', 'fedora-gnome-wayland-appimage', 'mutter*')):
+            asked, made = [], machine.Machine(types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage')), 'p.AppImage')
+            made.held, made.run_folder = mock.Mock(), Path('r')
+            made.held.run.return_value.returncode = 0
+            with self.subTest(desktop), tempfile.TemporaryDirectory() as out, mock.patch.object(machine.fresh_guest, 'look', return_value=None), \
+                    mock.patch.object(lab, 'ssh', lambda run, command, **_: asked.append(shlex.split(command))), mock.patch.object(lab, 'guest_session'), \
+                    mock.patch.object(machine.nightly_desktop_guest, 'prepare', side_effect=KeyboardInterrupt) as prepare, self.assertRaises(KeyboardInterrupt):
+                made.prepare(dict(profile=profile), Path(out))
+            (command,), row = asked, prepare.call_args.args[1]
+            self.assertEqual((command[:4], row['probePackageManager']), (['sudo', '-n', 'dnf', '--color=never'], 'rpm'))
+            self.assertIn(kept, command[4].removeprefix('--exclude=').split(','))
+            self.assertIn('python3-pyqt6', command)
+            self.assertEqual('kf6-kconfig >= 6.33' in command, 'budgie' in desktop)
+
     def test_a_check_beside_an_appimage_that_lacks_a_library_could_not_run_and_says_which(self):
         place = machine.Machine(mock.Mock(plan=dict(package='appimage', desktop='ubuntu-gnome-wayland')), 'x.AppImage')
         with mock.patch.object(machine.fresh_guest, 'look', return_value=dict(missing={'libOpenGL.so.0': ['usr/bin/putgd']})), \
@@ -282,7 +298,7 @@ time.sleep(60)
     def test_a_desktop_that_is_not_made_ready_for_the_appimage_gets_no_guest(self):
         import datetime as dt
         later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)
-        for desktop, said in (('kubuntu-kde-wayland', 'made ready'), ('debian-kde-wayland', 'made ready'), ('fedora-budgie-wayland', 'made ready'),
+        for desktop, said in (('kubuntu-kde-wayland', 'made ready'), ('debian-kde-wayland', 'made ready'), ('fedora-budgie-wayland', 'came further'),
                               ('ubuntu-gnome-wayland', 'came further'), ('mint-cinnamon-x11', 'came further'), ('fedora-gnome-wayland', 'came further')):
             owner = types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage', host='h', recipes=[]), left=lambda: [], folder=Path('/nowhere'))
             with self.subTest(desktop), mock.patch.object(machine.guard, 'free_until', lambda *_: later), \

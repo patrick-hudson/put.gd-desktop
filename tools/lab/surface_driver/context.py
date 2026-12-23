@@ -1247,8 +1247,9 @@ asyncio.run(main())
         mapped = self._map_geometry(dict(geometry, x=point[0], y=point[1]))
         px, py = (round((point[i]-mapped.get(('screen_x','screen_y')[i],0))*mapped.get('scale',1)) for i in (0,1))
         self._guard(window=owner, point=point, geometry=geometry, popup=node.get('popup'))
-        # A menu of Qt's takes no notice of the first move after it opened. A hand makes many, so this makes two.
-        for beside in (3, 0):
+        # A menu of Qt's takes no notice of the first move after the pointer came in. On Plasma coming in is not a move itself, so the second
+        # one was lost too, and the entry wasn't lit (Aurora, Debian and Kubuntu, 2026-12-23). A hand makes many moves; this makes three.
+        for beside in (6, 3, 0):
             self.target.pointer(px - beside, py, *self._dimensions(mapped['head']), head=mapped['head'])
             time.sleep(.1)
         return node

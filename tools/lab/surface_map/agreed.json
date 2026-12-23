@@ -42555,6 +42555,12 @@
   "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  },
  {
+  "recipe": "tray.shortcut_suffix",
+  "desktop": "fedora-budgie-wayland",
+  "notHere": "This desktop shows no hotkeys in a tray menu. put.gd still sends them, but only the three Plasma desktops (Kubuntu, Debian and Aurora) can show that.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
+ },
+ {
   "recipe": "settings_updates.update_commands",
   "desktop": "aurora-kde-wayland",
   "package": "appimage",

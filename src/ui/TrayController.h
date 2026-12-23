@@ -92,6 +92,8 @@ public:
  // Capturing, Processing, Uploading, Complete instead of skipping a stage.
  static constexpr int stageDwellMs=250,completeMs=1500,failureMs=8000;
  void invokeShortcut(const QString&, const QString& activationToken = {});
+ // Where the desktop hands no permission with a press (X11): makes one for the window the person asks for (#3536).
+ void setActivationTokens(std::function<QString()> make) {makeActivationToken_=std::move(make);}
  // Builds a diagnostics package for one operation (#122); main wires it to
  // DiagnosticsBundles. Failure notifications offer it when it is set.
  void setDiagnosticsSaver(std::function<void(const QString& operationId,JsonReply)> saver) {saveDiagnostics_=std::move(saver);}
@@ -259,6 +261,7 @@ private:
  ViewOpener openView_;
  // The host's token while a native tray click is dispatched; empty otherwise.
  QString activationToken_;
+ std::function<QString()> makeActivationToken_;
  std::function<void()> quit_;
  QSystemTrayIcon* tray_ = nullptr;
 #ifdef Q_OS_LINUX

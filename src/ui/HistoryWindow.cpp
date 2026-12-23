@@ -27,6 +27,7 @@
 #include <QClipboard>
 #include <QComboBox>
 #include "platform/HostOpen.h"
+#include "platform/NativeSession.h"
 #include "ui/OpenLink.h"
 #include <QFile>
 #include <QFileInfo>
@@ -2802,6 +2803,9 @@ QDialog* HistoryWindow::deletionConfirmation(QWidget* parent,const QJsonObject& 
  scroll->setMinimumHeight(0);box->addWidget(Ui::rule(dialog));box->addWidget(scroll,1);box->addWidget(Ui::rule(dialog));
  auto* toggle=new QToolButton(dialog);toggle->setObjectName("deleteConfirmationDetailsExpanded");toggle->setText(strings::history::deletion::technical());Ui::disclosure(toggle);toggle->setProperty("uiFlush",true);toggle->setAccessibleName(strings::history::deletion::technical_name());box->addWidget(toggle,0,Qt::AlignLeft);
  auto* detailsDialog=new Ui::ViewerDialog(dialog,strings::history::deletion::technical_title());
+ // #3529: labwc, under Budgie, gives the keyboard of a window family to its modal dialog, so it would stay with the
+ // question. Elsewhere the question stays usable beside its details.
+ if(desktopNamesBudgie())detailsDialog->setWindowModality(Qt::WindowModal);
  auto* detailsBox=detailsDialog->contentLayout();
  auto* details=new QPlainTextEdit(QString::fromUtf8(QJsonDocument(preparation).toJson(QJsonDocument::Indented)),detailsDialog);details->setObjectName("deleteConfirmationDetails");details->setReadOnly(true);details->setLineWrapMode(QPlainTextEdit::NoWrap);Ui::role(details,"diagnostics");details->setAccessibleName(strings::history::deletion::receipt_name());detailsBox->addWidget(details);auto* copyDetails=new QPushButton(strings::history::deletion::copy_technical(),detailsDialog);copyDetails->setObjectName("copyDeletionTechnicalDetails");detailsBox->addWidget(copyDetails);QObject::connect(copyDetails,&QPushButton::clicked,details,[details]{QApplication::clipboard()->setText(details->toPlainText());});detailsDialog->resize(Ui::scaled(520),Ui::scaled(320));
  QObject::connect(toggle,&QToolButton::toggled,detailsDialog,[detailsDialog](bool on){detailsDialog->setVisible(on);});QObject::connect(detailsDialog,&QDialog::finished,toggle,[toggle]{

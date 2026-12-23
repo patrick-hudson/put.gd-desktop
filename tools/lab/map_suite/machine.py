@@ -164,7 +164,7 @@ class Machine:
         row = guest.rows().get(self.plan['desktop'])
         if not row:
             raise CouldntRun('this machine has no image of that desktop')
-        if self.plan.get('package') == 'appimage' and self.plan['desktop'].startswith(('kubuntu', 'debian', 'fedora-budgie')):
+        if self.plan.get('package') == 'appimage' and self.plan['desktop'].startswith(('kubuntu', 'debian')):
             raise CouldntRun('no virtual machine of this desktop is made ready for the AppImage')
         # An image that takes a distribution's own package takes the AppImage by a profile of its own.
         if self.plan.get('package') == 'appimage' and (ROOT / 'tools/lab/profiles' / (row['profile'] + '-appimage.yaml')).is_file():
@@ -209,9 +209,10 @@ class Machine:
                                  stdout=log, stderr=log, cwd=ROOT, timeout=1200).returncode:
                     raise CouldntRun('put.gd could not be installed in the virtual machine')
         # The nightly's own preparation takes an AppImage's guest for Aurora; elsewhere the test tools come as they do beside the package.
-        if kind == 'appimage' and 'fedora-gnome' in self.plan['desktop']:
+        if kind == 'appimage' and self.plan['desktop'].startswith('fedora'):
+            kept = nightly_desktop_guest.PROTECTED_DESKTOPS.get(row['profile'], nightly_desktop_guest.FEDORA_DESKTOP)
             lab.ssh(run, "sudo -n dnf --color=never --exclude=%s install -y %s" % (
-                ','.join(nightly_desktop_guest.FEDORA_DESKTOP), nightly_desktop_guest.FEDORA_TOOLS), timeout=900)
+                shlex.quote(','.join(kept)), nightly_desktop_guest.fedora_tools(row['profile'])), timeout=900)
             row = dict(row, probePackageManager='rpm')     # the tray extension comes too
         elif kind == 'appimage' and self.plan['desktop'].split('-')[0] in ('ubuntu', 'mint'):
             lab.ssh(run, 'sudo -n apt-get -q update', timeout=300)      # the image's own package lists are old

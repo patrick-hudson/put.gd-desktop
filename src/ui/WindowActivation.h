@@ -16,7 +16,10 @@ namespace putgd {
 // Shows (or restores) `window`, raises it and asks the desktop to activate it,
 // with `token` when one is given. Qt's Wayland plugin reads the token from
 // XDG_ACTIVATION_TOKEN; this sets it only around the request and clears it.
+// On X11 a token carries the time of the press, and the request goes out with it (#3536).
 void activateWindow(QWidget* window, const QString& token = {});
+// Whether one of this process's windows is the one in use, by the desktop's own word where X11 has it.
+bool hasActiveWindow();
 // Calls `done(true)` once `window` is the active window, or `done(false)` after
 // `timeoutMs`: the desktop's actual answer. Nothing is called if `window` is
 // destroyed first.
