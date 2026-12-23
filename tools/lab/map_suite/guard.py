@@ -62,7 +62,7 @@ from tools.lab import desktop_lock, storage_preflight  # noqa: E402
 GIB = 2**30
 DISK_FLOOR, RAM_FLOOR = 30, 4  # GiB that stay free; the variables below can only raise them
 MAX_JOBS, MAX_JOBS_LOCKED = {'nixos66': 7}, {'nixos66': 7}  # every other builder: 4, and 2 while a session holds the desktop
-MAX_GUESTS = {'nixos66': 5}  # every other builder: 1
+MAX_GUESTS = {'nixos66': 5, 'd69': 3, 'f44': 3, 'k72': 3, 'm74': 3, 'aurora-amd': 3}  # every other builder: 1; disk and memory decide before that
 EVERY = 5  # seconds between two looks at a running job
 TERM_GRACE, KILL_GRACE, END_TIMEOUT, LOCK_WAIT = 20, 10, 300, 120
 COULDNT_RUN = 75
