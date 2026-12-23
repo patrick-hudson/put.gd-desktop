@@ -472,11 +472,11 @@ class ABrowserThatEnds(unittest.TestCase):
                 start = Path(f"/proc/{running.pid}/stat").read_text().split(") ", 1)[1].split()[19]
                 s = SimpleNamespace(windows=[{"pid": running.pid, "start": start}], shown=2, app="chrome", scope=SimpleNamespace(
                     root=folder, json=lambda code: json.loads(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout)))
-                self.assertIsNone(Scroll._browser_ended(s))
+                self.assertIsNone(Scroll._page_ended(s))
             finally:
                 running.kill()
                 running.wait()
-            self.assertEqual(Scroll._browser_ended(s), "chrome ended, it said: error while loading shared libraries: libnspr4.so")
+            self.assertEqual(Scroll._page_ended(s), "chrome ended, it said: error while loading shared libraries: libnspr4.so")
 
 
 class LastScreen(unittest.TestCase):

@@ -124,7 +124,7 @@ class Scroll:
         s = self.spec
         self._soon("state.json", 40, "the page never showed", lambda now: now["ready"]
                    and now["size"][0] >= s["left"] + s["width"] and now["size"][1] >= s["top"] + s["height"],
-                   ended=None if app in VIEWS else self._browser_ended)
+                   ended=self._page_ended)
         time.sleep(.5)
         self.origin = self._found() if s.get("window") else (0, 0)
         if app in VIEWS:
@@ -259,6 +259,7 @@ names={'chromium':['chromium','chromium-browser','google-chrome','google-chrome-
 chrome=[str(Path.home()/'work/map-suite/borrowed/google-chrome/opt/google/chrome/google-chrome')]
 beside={'chromium':chrome,'chrome':chrome,'firefox':[str(Path.home()/'.local/share/putgd-lab-firefox/firefox/firefox')]}
 choice={'any':list(names),'usual':['firefox','chromium','chrome']}.get(APP,[APP])
+if APP=='chrome' and Path('/etc/NIXOS').exists():choice=['chromium']   # Google's own package doesn't start there
 found=[(app,shutil.which(n)) for kind in (names,beside) for app in choice for n in kind[app] if shutil.which(n)]
 app=found[0][0] if found else APP
 command=[found[0][1]] if found else []
@@ -298,8 +299,8 @@ assert not p.exists()
             *(["--start-maximized", "--app=" + url] if self.spec.get("window") else ["--kiosk", url])]
         return self.scope.launch(self._native(folder["command"] + argv), name=f"browser{self.shown}")
 
-    def _browser_ended(self):
-        """What the newest browser said last, when its process is gone."""
+    def _page_ended(self):
+        """What the newest browser or text window said last, when its process is gone."""
         return self.scope.json('''import json
 from pathlib import Path
 why=None
@@ -311,7 +312,7 @@ if gone:
  why=NAME+' ended'+(', it said: '+said[-1].replace(str(Path.home()),'~')[-160:] if said else ' without a word')
 print(json.dumps(why))
 '''.replace("PID", str(self.windows[-1]["pid"])).replace("START", repr(self.windows[-1]["start"]))
-            .replace("LOG", repr(f"{self.scope.root}/browser{self.shown}.log")).replace("NAME", repr(self.app)))
+            .replace("LOG", repr(f"{self.scope.root}/{'page' if self.app in VIEWS else 'browser'}{self.shown}.log")).replace("NAME", repr(self.app)))
 
     def _drop_hand(self):
         self.scope.python('''import time

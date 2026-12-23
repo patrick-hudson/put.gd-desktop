@@ -1,9 +1,35 @@
-"""The systems a NixOS guest can start: its image's, with nix-ld or appimage-run for AppImages, or neither."""
+"""What a NixOS guest gets from this machine's Nix store: the lab's own programs, and the systems it can start: its image's,
+with nix-ld or appimage-run for AppImages, or neither."""
 import shutil
 import subprocess
 
+from tools.lab import lab
 from tools.lab.map_suite.api import CouldntRun
-from tools.lab.map_suite.suite import ROOT
+from tools.lab.map_suite.suite import BASE, ROOT
+
+
+def lend_tools(run):
+    """Put the programs of nixos_tools.nix first on the PATH of this running guest's user. Its system stays the image's own.
+
+    Only the store paths that the guest lacks are sent. A folder shared with it would keep QEMU from saving its state."""
+    if not shutil.which('nix'):
+        raise CouldntRun("this builder has no Nix to build the lab's programs with")
+    # The link keeps them when somebody clears the store of what nothing uses.
+    built = subprocess.run(['nix', 'build', '--impure', '--file', str(ROOT / 'tools/lab/map_suite/nixos_tools.nix'), '--out-link',
+                            str(BASE / 'nixos-tools'), '--print-out-paths'], capture_output=True, text=True, timeout=900, check=False)
+    if built.returncode:
+        raise CouldntRun("the lab's programs for NixOS could not be built")
+    tools = built.stdout.strip()
+    needed = subprocess.check_output(['nix-store', '-qR', tools], text=True, timeout=60)
+    missing = lab.ssh(run, "nix-store --check-validity --print-invalid $(cat <<'PATHS'\n%sPATHS\n)\n" % needed, timeout=120).split()
+    if missing:
+        with subprocess.Popen(['nix-store', '--export', *missing], stdout=subprocess.PIPE) as archive:
+            subprocess.run([*map(str, lab.ssh_args(run)), 'sudo -n nix-store --import > /dev/null'], stdin=archive.stdout,
+                           capture_output=True, check=True, timeout=600)
+        if archive.returncode:
+            raise CouldntRun("the lab's programs could not be read from this machine's Nix store")
+    lab.ssh(run, 'nix-env -i %s 2> /dev/null' % tools, timeout=120)
+    return len(missing)
 
 
 def other_system(g, appimage):
