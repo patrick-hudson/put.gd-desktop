@@ -1837,6 +1837,18 @@ other tool active it does not. The user's side is in the
       capital, a small letter and a digit among them, and change between those at least six times. And at least
       twice as many of them stand in parts that are no word or number as in parts that are. Without a digit it
       takes eight changes and a word with a confidence below 60 among them, since a `5` can be read as `S`.
+    - More beginnings that small type spoils (#2825). Each needs something after it that ordinary text doesn't have:
+      - an `AKIA` or `ASIA` key ID with a dot read into it (`AKIA.JFE3…`): a word of the key ID's length and that dot,
+        with a digit and at least four different letters or digits after the beginning;
+      - a Slack `xoxb-` token whose `o` is read as `a`, as a letter no token has or twice, or whose second `x` is read as
+        `r` or `t` (`xaxb-`, `xo0xb-`, `xarb-`): a number of nine digits or more and another hyphen have to follow;
+      - a Stripe key whose `l` in `live` is lost or read twice (`sk_ive_`, `sk_lLive_`), and a dot in a live key's body, unless it
+        ends a word and an ordinary word follows (`sk_live_test. Otherwise`);
+      - a `/` between the `-` or `_` of a GitLab, GitHub, Slack or Stripe beginning and a letter or digit, which counts as a
+        letter there;
+      - `glpat` with its hyphen lost, when the 20 characters after it look random as above;
+      - a word of 2 to 12 letters joined to the token (`usexoxb-…`): only a Slack token that goes on with two numbers of
+        nine digits or more, or a `glpat-` token whose body looks random as above and has a digit.
     - A capitalized word read into the token after it (`Refxoxb-…`), only when the prefix's own
       separator was read and the rest of that word changes between capitals, small letters and digits
       six times or more, so `Frisk_test_Case12345` is no key.
@@ -1860,6 +1872,11 @@ other tool active it does not. The user's side is in the
       misses. The next piece must not look like a word (`ghp_koft7JctiSv28K`, a hole, `kyypOpVaZQ…`).
       Without such a beginning, a token cut in two by a hole is covered only where a part still looks like
       a key;
+    - an AWS key ID, or a GitHub, GitLab, Slack or Stripe token with its separator as read, that has begun (ten
+      characters, with a digit or with both a capital and a small letter after the beginning) is followed the same way.
+      The next piece may also hold characters that no token has, a third of it rounded up, when it is at most two
+      characters longer than what the token still misses, stands no farther than the taller of the two words is tall
+      and looks more random than like a word;
     - a JSON web token that breaks off in its second part (`eyJ….eyJ…`, no dot after it yet) runs on over a hole
       at most five times as wide as the taller word beside it is tall, to a piece of ten characters or more that
       doesn't look like a word;
