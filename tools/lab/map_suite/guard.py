@@ -548,19 +548,19 @@ class Job:
         finally:
             try:
                 self._holds.close()     # not before the guest is gone
-            except Exception as error:
-                problems.append(f'what the job held could not be let go ({type(error).__name__})')
-        if self._outer is None:
-            os.environ.pop(VARIABLE, None)
-        else:
-            os.environ[VARIABLE] = self._outer
-        if self._undertaker:
-            with contextlib.suppress(OSError):
-                self._undertaker.communicate(b'done')
-        for number, handler in self._handlers.items():
-            signal.signal(number, handler)
-        for problem in problems:
-            print(f'guard: {self.name}: {problem}', file=sys.stderr)
+            except Exception as wrong:
+                problems.append(f'what the job held could not be let go ({type(wrong).__name__})')
+            if self._outer is None:
+                os.environ.pop(VARIABLE, None)
+            else:
+                os.environ[VARIABLE] = self._outer
+            if self._undertaker:
+                with contextlib.suppress(OSError):
+                    self._undertaker.communicate(b'done')
+            for number, handler in self._handlers.items():
+                signal.signal(number, handler)
+            for problem in problems:
+                print(f'guard: {self.name}: {problem}', file=sys.stderr)
         if self.reason and not isinstance(error, (SystemExit, KeyboardInterrupt)):
             raise CouldntRun(self.reason) from error
 

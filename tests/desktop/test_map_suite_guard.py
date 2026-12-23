@@ -418,31 +418,39 @@ class Cleanup(unittest.TestCase):
         ''').communicate(timeout=30)[0]
         self.assertEqual(said.split('\n'), ['at work False', 'let go True'] * 2 + [''])
 
-    def test_a_job_lets_go_when_its_cleanup_fails_and_ends_in_order_when_that_fails(self):
+    def test_a_job_ends_in_order_when_its_cleanup_or_letting_go_fails(self):
         said = self.script('''
-            import contextlib, io
+            import contextlib, io, signal
             @contextlib.contextmanager
             def held(broken):
                 yield
                 print('let go')
                 if broken:
                     raise OSError('made up')
-            real, errors = guard.finish, io.StringIO()
+            for number in (signal.SIGTERM, signal.SIGHUP):
+                signal.signal(number, signal.SIG_DFL)   # nohup leaves the second one ignored
+            real = guard.finish
             def fails(record):
                 real(record)
                 raise RuntimeError('cleanup')
-            for guard.finish, broken in (fails, False), (real, True):
+            for guard.finish, broken, end in ((fails, False, None), (fails, True, None), (real, True, None), (real, True, lambda job: job.stop('doomed')),
+                                              (real, True, lambda job: os.kill(os.getpid(), signal.SIGTERM) or time.sleep(5))):
+                said = io.StringIO()
                 try:
-                    with contextlib.redirect_stderr(errors), guard.job('t', 1, 1, 60, output, 1) as job:
+                    with contextlib.redirect_stderr(said), guard.job('t', 1, 1, 60, output, 1) as job:
                         lock = held(broken)
                         lock.__enter__()
                         job.hold(lock)
-                    print(guard.VARIABLE in os.environ, errors.getvalue().strip())
-                except RuntimeError as error:
-                    print(error)
-                    os.environ.pop(guard.VARIABLE)
-        ''').communicate(timeout=30)[0]
-        self.assertEqual(said.split('\n'), ['let go', 'cleanup', 'let go', 'False guard: t: what the job held could not be let go (OSError)', ''])
+                        if end:
+                            end(job)
+                    print('no error')
+                except (Exception, SystemExit) as error:
+                    print(type(error).__name__, error)
+                print(guard.VARIABLE in os.environ, job._undertaker.poll(), [signal.getsignal(n) is signal.SIG_DFL for n in (signal.SIGTERM, signal.SIGHUP)], said.getvalue().strip())
+        ''').communicate(timeout=60)[0]
+        order, told = 'False 0 [True, True] ', 'guard: t: what the job held could not be let go (OSError)'
+        self.assertEqual(said.splitlines(), ['let go', 'RuntimeError cleanup', order, 'let go', 'RuntimeError cleanup', order + told, 'let go', 'no error', order + told,
+                                             'let go', 'CouldntRun stopped early: doomed', order + told, 'let go', 'SystemExit %d' % guard.COULDNT_RUN, order + told])
 
     def test_a_reused_pid_is_not_the_job(self):
         with mock.patch.object(guard, 'STATE', self.state):
