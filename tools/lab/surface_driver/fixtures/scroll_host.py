@@ -416,7 +416,7 @@ class Hand:
 
     SILENT = 10     # seconds without a word from the page
     ARRIVED = 60    # seconds for the way to a point
-    FELT = 8        # steps of the mouse that move the pointer by a px of the page on every desktop
+    DEAF = 8        # seconds a page that has said nothing yet gets to tell of one push
 
     def state(self):
         value = get(self.folder / "state.json")
@@ -435,54 +435,91 @@ class Hand:
             time.sleep(.02)
 
     def to(self, x, y, near=12):
-        """Move there the way a hand does: look, correct, look again. A hand that is told to stop stays where it is."""
-        self.devices.rel(3, 2)
-        last, until, force, unheard, pushed = None, time.time() + self.ARRIVED, .6, 0, 0
+        """Move there the way a hand does: push, wait until the page tells where that went, correct. One told to stop stays where it is.
+
+        Only one push is on its way at a time, so the page's next word is about that one, however late it comes. How far a push goes
+        is measured: pushes for a common mouse covered so little of the way at 125% on Mint that the minute was up 24 px beside the
+        point (2026-12-23). A model of it stops there when the page tells only every two or three seconds."""
+        began, until = time.time(), time.time() + self.ARRIVED
+        at, gain, care, slowest, pushes, corners = self.state()["point"], None, .8, 0, 0, 0
+        if at is None:       # no mouse has moved over it so far
+            self.devices.rel(3, 2)
+            at = self.told(None, .4)
         while time.time() < until and not self.halt():
-            time.sleep(.06)
-            point = self.state()["point"]
-            # Where drawing is slow the page tells late: correct only what the last push did, not what is still under way. After
-            # 0.4 s the hand pushed again, and on a very slow guest it went to and fro beside the point until it gave up.
-            for _ in range(40):
-                if point is None or point != last:
-                    break
-                if self.halt():
-                    return
-                time.sleep(.05)
-                point = self.state()["point"]
-            unheard = unheard + 1 if point is not None and point == last else 0
-            if unheard and pushed < self.FELT and force < .6:
-                # So small a push may not move the pointer by a px of the page. At 125% on Mint the hand had become careful after
-                # two silences, and went back to the corner from beside the point until its time was up (2026-12-23).
-                force, unheard = min(.6, force * 2), 0
-            if point is None or unheard > 2:
-                # It is somewhere beside the page: at first, or because the page was silent while the hand pushed on (#3413).
-                self.come_in(point, until)
-                last, unheard, force = None, 0, force if point is None else max(.15, force / 2)
+            if at is None:       # it is somewhere beside the page
+                corners += 1
+                at = self.come_in(None, until)
                 continue
-            last = point
-            dx, dy = x - point[0], y - point[1]
-            if abs(dx) <= near and abs(dy) <= near:
+            way = x - at[0], y - at[1]
+            if max(map(abs, way)) <= near:
                 return
-            # Acceleration makes a long push overshoot, so push less than the way left.
-            push = [round(max(-90, min(90, way * force))) or (way > 0) - (way < 0) for way in (dx, dy)]
+            # Acceleration makes a long push go further than a short one, so push less than the way left, and still less after going past it.
+            part, most = (.6, 90) if gain is None else (care / gain, max(90, min(400, 200 / gain)))
+            push = [round(max(-most, min(most, v * part))) or (v > 0) - (v < 0) for v in way]
+            sent = time.time()
             self.devices.rel(*push)
-            pushed = max(map(abs, push))
+            pushes += 1
+            now = self.told(at, self.DEAF if not slowest else min(self.DEAF, max(2, 4 * slowest)))
+            if self.halt():
+                return
+            if now != at:
+                slowest = max(slowest, time.time() - sent)
+                moved = now[0] - at[0], now[1] - at[1]
+                went = max(map(abs, moved)) / max(map(abs, push))
+                if moved[0] * push[0] + moved[1] * push[1] <= 0 or not (gain or 1) / 3 < went < (gain or 1) * 3:
+                    # That was the word about an earlier push, or something else moved the pointer: from here on in step again.
+                    heard, wait = now, min(self.DEAF, max(1, 3 * slowest))
+                    now = self.steady(now, wait)
+                    if now != heard:
+                        slowest = max(slowest, time.time() - sent - wait)
+                gain = max(.05, min(20, max((gain or 1) / 3, min((gain or 1) * 3, went))))
+                if way[0] * (x - now[0]) + way[1] * (y - now[1]) < 0:
+                    care = max(.2, care / 2)
+                at = now
+            else:
+                # It is beside the page, or the page was silent while the hand pushed on (#3413).
+                corners += 1
+                at = self.come_in(at, until)
         if self.halt():
             return
-        raise Stuck("the pointer never reached the page" + ("" if last is None else f"'s point {x},{y}: at the end it was at {last[0]:.0f},{last[1]:.0f}"))
+        raise Stuck("the pointer never reached the page" + ("" if at is None else f"'s point {x},{y}: at the end it was at {at[0]:.0f},{at[1]:.0f}")
+                    + f" ({pushes} pushes in {time.time() - began:.0f} s, {corners} times in from the corner; the page's slowest answer took {slowest:.1f} s"
+                    + ("" if gain is None else f"; one step of the mouse was {gain:.2f} px") + ")")
+
+    def pause(self, seconds):
+        end = time.time() + seconds
+        while time.time() < end and not self.halt():
+            time.sleep(min(.05, max(.001, end - time.time())))
+
+    def told(self, before, seconds):
+        """The page's word about the pointer, as soon as it is another one than BEFORE, or BEFORE after SECONDS."""
+        end = time.time() + seconds
+        while True:
+            self.pause(.05)
+            point = self.state()["point"]
+            if point != before or time.time() >= end or self.halt():
+                return point
+
+    def steady(self, at, seconds):
+        """The page's word about the pointer once it has been the same for SECONDS."""
+        while not self.halt():
+            now = self.told(at, seconds)
+            if now == at:
+                break
+            at = now
+        return at
 
     def come_in(self, before, until):
-        """From the corner no desktop has an action on, until the page says another point than BEFORE."""
+        """From the corner no desktop has an action on, until the page says another point than BEFORE. Returns where it then is."""
         pushes = 0
         while time.time() < until and not self.halt():
             # From the corner again before it has crossed the page: until then the page may only have been silent.
             self.devices.rel(*((30, -30) if pushes % 16 else (-6000, 6000)))
             pushes += 1
-            for _ in range(10):
-                time.sleep(.04)
-                if self.halt() or self.state()["point"] != before:
-                    return
+            now = self.told(before, .4)
+            if now != before:
+                return now
+        return before
 
     def notch(self, step):
         before = self.state()
