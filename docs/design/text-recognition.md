@@ -2192,6 +2192,16 @@ other tool active it does not. The user's side is in the
     other way round, a website is covered by mistake when its name ends in such a letter and another
     address's whole domain (`officemail.example` beside `ada@mail.example`), and so is
     `lunch @ mail.example` when the text engine reads its spaces as very narrow.
+  - Tesseract can read the border of a table cell as `_`, `—` or `|` in front of an address
+    (`_lena.moss@mail.example`, `—_kai@mail.example`, #3225). An address may start right after a `—` or `|`,
+    and also right after one or two `_` that stand at the start of the line or after a space, `—`, `|`, `(`,
+    `<`, `"`, `'` or `“`. After any other character a `_` starts no address, nor do three in a row. A lost
+    dot and a comma in the domain are put back behind the same characters. The rules that compare a word
+    that has its `@` with its column allow any number of `_`, `—` and `|` in front of the name.
+    What follows must still be an address, so `_lena@intranet`, `__init__` and `_invoice.py` stay as read.
+    Two `_` at the start of a line are no sign that it goes on from the line above, while one may be the rest
+    of a name. The mark covers the whole word, border included; when recognition read that border over several
+    rows, the mark also covers cells beside it in those rows.
   - Small type can also be read with the part after the `@` in pieces (`nadia@examp` `le.org`, #2921).
     While that part has no known ending, the next words of the line go on with it, up to eight, each at
     most 0.28 line heights away (a hyphen of its own at most 0.15). After a known ending only the rest of
