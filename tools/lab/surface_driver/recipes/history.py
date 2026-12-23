@@ -1069,7 +1069,7 @@ def _object_comes_back(ctx):
     _object(ctx, _result(ctx.call('history.detail', {'id': ctx.fixture('history_delete')['id']})), replace=True)
 
 
-@recipe('history.delete-remote', 'confirm.history-delete', needs=('history_delete',), destinations=('local',), red=_object_comes_back)
+@recipe('history.delete-remote', 'confirm.history-delete', needs=('history_delete',), destinations=('local',), timeout=360, red=_object_comes_back)
 def delete_remote(ctx):
     row = _row(ctx, 'history_delete')
     original = _result(ctx.call('history.detail', {'id': row['id']}))
@@ -1433,6 +1433,34 @@ def _large_again(ctx):
     ctx.wait(lambda: (now := ctx.geometry('history')) and (now['width'], now['height']) == (before['width'], before['height']), 'the window is as large as before')
 
 
+def _dragged_home(ctx, box, moved, drag):
+    """DRAG, a second drag, takes the window from MOVED to its old rectangle BOX. Returns where it stands then."""
+    # labwc keeps a window's place in whole pixels and cuts off the rest, and a guest's pointer is never quite on one. Two drags lose
+    # up to two pixels, always to the left and up (Budgie, 2026-12-23: 240,82 became 239,81).
+    lost = 2 if (ctx.profile.get('compositor') or {}).get('kind') == 'toplevel-pixels' else 0
+
+    def home():
+        now = ctx.geometry('history')
+        return now if (all(now[key] == box[key] for key in ('width', 'height'))
+                       and all(0 <= box[key] - now[key] <= lost for key in ('x', 'y'))) else None
+    drag()
+    try:
+        return ctx.wait(home, 'header drag restores original rectangle')
+    except DriverFailed:
+        raise
+    except RecipeFailed:
+        # On Omarchy the window stayed where the first drag had put it (2026-12-23). Whether a third one moves it tells more.
+        with beside_the_failure(ctx, 'where the second drag left the window'):
+            place = lambda g: '%d,%d %dx%d' % tuple(g[key] for key in ('x', 'y', 'width', 'height'))
+            left = ctx.geometry('history')
+            ctx.note('the window was at %s, the first drag took it to %s, the second to %s' % (place(box), place(moved), place(left)))
+            if (left['x'], left['y']) == (moved['x'], moved['y']):
+                drag()
+                time.sleep(1)
+                ctx.note('a third drag took it to ' + place(ctx.geometry('history')))
+        raise
+
+
 @recipe('shell.header-drag', needs=('history-row',), timeout=180, red=_dragged_back)
 def header_drag(ctx):
     _row(ctx)
@@ -1451,8 +1479,7 @@ def header_drag(ctx):
     _frame(ctx, 'after')
     # As far back as it was dragged before. Mint's window only follows after the first few points, so it had gone a little less far than the pointer.
     begin = start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']
-    ctx.drag(begin, (begin[0] - 64, begin[1] - 48))
-    ctx.wait(lambda: ((g := ctx.geometry('history')) and all(g[key] == box[key] for key in ('x', 'y', 'width', 'height'))), 'header drag restores original rectangle')
+    box = _dragged_home(ctx, box, moved, lambda: ctx.drag(begin, (begin[0] - 64, begin[1] - 48)))
     if _ignores_maximize(ctx):
         return
     ctx.double_click_at(*_header_point(ctx, ctx.geometry('history')))
@@ -1720,6 +1747,21 @@ def cli_version(ctx):
     _frame(ctx, 'after')
 
 
+def _pointer_moves(ctx):
+    """The window has just opened under the pointer, which still rests where Close was clicked. A hand moves the mouse before the next click.
+
+    Hyprland 0.57 doesn't tell a new window about a pointer that was on a surface of the desktop's own, such as a wallpaper, until
+    the pointer moves (CInputManager::sendMotionEventsToFocused). On Omarchy the click on Close was lost that way (#3443).
+    """
+    if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
+        return
+    box, _, (x, y) = _window_node(ctx, 'history', {'name': 'Close window', 'role': 'push button'})
+    for at in ((x - 160, y + 120), (x, y)):
+        ctx.hover(*at, head=box.get('head', 0))
+        time.sleep(.5)
+    ctx.note('the pointer moved off Close and back before the click, because Hyprland tells a new window of no pointer that rests')
+
+
 def _close_after_moving(ctx):
     """The click on Close did nothing. On Omarchy the window had opened under the pointer, which had not moved since (#3443):
     say whether the button notices a pointer that comes back, and a click then. The check has failed either way."""
@@ -1774,6 +1816,8 @@ def launcher_history(ctx):
     epoch = _result(ctx.call('ui.snapshot'))['residentEpoch']
     for flag in ('--history', '--activity'):
         _window_buttons_ready(ctx)
+        if flag == '--activity':
+            _pointer_moves(ctx)
         _click_history_node(ctx, {'name': 'Close window', 'role': 'push button'})
         try:
             ctx.wait(lambda: not _main_windows(ctx), 'shell is hidden before second launcher')

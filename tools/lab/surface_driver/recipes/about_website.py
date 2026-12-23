@@ -14,18 +14,21 @@ ADDRESS = 'https://put.gd'
 ONLINE = '''import urllib.request
 print(urllib.request.urlopen('https://put.gd', timeout=15).status)
 '''
-# A PATH with every program but the two that open links.
-NO_OPENER = '''import sys
+# A PATH with every program but the two that open links. Its programs come from every folder that the desktop looks in: NixOS has
+# hardly any in /usr/bin, and there the program that starts put.gd found nothing that it needs (2026-12-23).
+NO_OPENER = '''import os, sys
 from pathlib import Path
-folder = Path(sys.argv[1])
+folder, ours = Path(sys.argv[1]), Path(sys.argv[2])
 folder.mkdir(mode=0o700)
-for program in Path('/usr/bin').iterdir():
-    if program.name not in ('gio', 'xdg-open'):
-        (folder / program.name).symlink_to(program)
-ours = Path(sys.argv[2])
-if ours.parent != Path('/usr/bin'):
-    (folder / ours.name).unlink(missing_ok=True)
-    (folder / ours.name).symlink_to(ours)
+programs = {}
+for place in [*map(Path, os.environ.get('PATH', '').split(':')), Path('/usr/bin')]:
+    if place.is_absolute() and place.is_dir():
+        for program in place.iterdir():
+            programs.setdefault(program.name, program)     # as a shell does it: the first folder counts
+programs[ours.name] = ours
+for name, program in programs.items():
+    if name not in ('gio', 'xdg-open'):
+        (folder / name).symlink_to(program)
 '''
 PORTAL = '''import gi
 gi.require_version('Gio', '2.0')

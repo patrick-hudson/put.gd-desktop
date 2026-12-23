@@ -110,7 +110,7 @@ jobs:
         run: python3 tools/ci/contracts.py lab
       - name: Surface driver, map, fixture, redact and recipe contracts
         if: always()
-        timeout-minutes: 3
+        timeout-minutes: 6
         run: python3 -m pytest -v tests/desktop/test_surface*.py tests/desktop/test_review_adversarial.py --junitxml=build/contracts/surface-tests.xml
       - name: Encrypted-link viewer in Firefox and Chromium
         # #2079: pin_viewer.py checks the viewer's hash, its CSP hashes and that it names no

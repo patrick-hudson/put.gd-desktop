@@ -21,6 +21,8 @@ public:
  // Which key paths are listening and which one fired last (#341):
  // {passive, raw:{available, xinput}, lastActivation:{action, path, ...}}.
  QJsonObject keyPaths()const;
+ // For a window that a person asks for now: the X server's own time, on a connection of its own (#3536).
+ static QString activationToken();
 signals:
  // Ahead of activated and its logging, for what must show at the press itself.
  void pressed(const QString& action);

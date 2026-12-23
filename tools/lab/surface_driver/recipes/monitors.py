@@ -554,12 +554,12 @@ def _nothing_over(ctx):
             plain = image.getpixel((m['width'] // 2, m['height'] // 2 + 40))
             over = lambda shown: ImageChops.difference(shown, Image.new('RGB', shown.size, plain)).convert('L').point(lambda v: 255 if v > 8 else 0).getbbox()
             box, wall = over(image), _wall(ctx)
-            if box and _inside(box, wall.drawn_pointer([0, 0], at=points[-1])):
-                # Hyprland drew the pointer into the screen. With the pointer elsewhere nothing may be left in its first place.
+            if box and _inside(box, wall.drawn_pointer([0, 0], at=points[-1], on_screen=True)):
+                # Hyprland drew the pointer into the screen, or Budgie after a recording. With the pointer elsewhere nothing may be left in its first place.
                 wall.move(head, 600, 560)
                 time.sleep(.4)
                 box = over(ctx.target.capture_image(head).convert('RGB'))
-                if box and _inside(box, wall.drawn_pointer(_rect(m))):
+                if box and _inside(box, wall.drawn_pointer(_rect(m), on_screen=True)):
                     ctx.note('on monitor %d there is only the mouse pointer, which the guest draws into its own screen' % (head + 1))
                     box = None
             ctx.expect(box is None and abs(plain[0]) <= 8 and abs(plain[1] - 128) <= 8,
@@ -1035,6 +1035,13 @@ def _unlock(ctx):
     ctx.target.key(['shift'])
 
 
+def _no_lock(ctx, chord):
+    """The key did not lock the screen. The lab's NixOS comes without a program that could."""
+    if 'nixos' in ctx.environment['desktop'] and ctx.shell('command -v hyprlock || command -v swaylock || command -v gtklock')['returncode']:
+        ctx.blocked('no screen locker is set up on this machine')
+    ctx.blocked('this desktop did not lock with ' + chord)
+
+
 @recipe(needs=('two-monitors',), checks=('two.lock',), red=_in_turn, desktop_drawn=True, timeout=240)
 @_every_break
 def lock_during_countdown(ctx):
@@ -1058,7 +1065,7 @@ def lock_during_countdown(ctx):
                     try:
                         ctx.wait(lambda: _locked(ctx), 'the screen locked', timeout=5)
                     except RecipeFailed:
-                        ctx.blocked('this desktop did not lock with ' + chord)
+                        _no_lock(ctx, chord)
                     # The session says so a moment before the lock screen is up, or the monitors are off.
                     ctx.wait(lambda: not any(wall.drawn(ctx.target.capture_image(head), head) for head in (0, 1)),
                              'neither monitor shows the desktop any more', timeout=8, interval=.3)
@@ -1592,12 +1599,57 @@ def _differs(picture, screen, plasma=False):
     return (moved, 'the place') if moved < .005 else (shade, 'the shade')
 
 
+BORDER = 4      # pixels: Hyprland's border around a window is 1 to 3 wide on the lab's desktops
+INACTIVE = 56, 148      # what each channel of its inactive border, #595959aa, can be over any wallpaper: 59 to 144
+
+
+def _border_since(picture, screen):
+    """PICTURE with the border that SCREEN draws around its active window, or None when more than such a border differs around it.
+
+    Hyprland gives a window its active border back only some time after the tray menu has closed. A border is a frame a few pixels wide,
+    of one colour on the SCREEN, where the PICTURE has the inactive border's grey: everything inside it and outside it still has to be the same."""
+    Image, ImageChops, _ = image_modules()
+    changed = ImageChops.difference(picture, screen).convert('L').point(lambda v: 255 if v > 8 else 0)
+    colours = Image.composite(screen, Image.new('RGB', screen.size, 'black'), changed).getcolors(screen.width * screen.height)
+    count, colour = max((found for found in colours if found[1] != (0, 0, 0)), default=(0, None))
+    if not count:
+        return None
+    is_it = ImageChops.difference(screen, Image.new('RGB', screen.size, colour)).convert('L').point(lambda v: 255 if v == 0 else 0)
+    frame = ImageChops.darker(changed, is_it)
+    left, top, right, bottom = frame.getbbox()
+    if min(right - left, bottom - top) <= 4 * BORDER:
+        return None
+    ring = frame.copy()
+    ring.paste(0, (left + BORDER, top + BORDER, right - BORDER, bottom - BORDER))
+    many = lambda mask: mask.histogram()[255]
+    # Most of all that differs is this frame, and the PICTURE has the inactive border's grey there, which the wallpaper shines through.
+    grey = [band.point(lambda v: 255 if INACTIVE[0] <= v <= INACTIVE[1] else 0) for band in picture.split()]
+    before = ImageChops.darker(ring, ImageChops.darker(grey[0], ImageChops.darker(grey[1], grey[2])))
+    if many(ring) < .9 * many(changed) or many(before) < .9 * many(ring):
+        return None
+    # All four sides are there along their length, and the SCREEN has another colour just inside them: it draws a border, not a plain area.
+    for side in ((left, top, right, top + BORDER), (left, bottom - BORDER, right, bottom), (left, top, left + BORDER, bottom), (right - BORDER, top, right, bottom)):
+        part = ring.crop(side)
+        flat = (part.width, 1) if part.width > part.height else (1, part.height)
+        if many(part.reduce((part.width // flat[0], part.height // flat[1])).point(lambda v: 255 if v else 0)) < .8 * max(flat):
+            return None
+    inside = ((left + BORDER, top + BORDER, right - BORDER, top + BORDER + 1), (left + BORDER, bottom - BORDER - 1, right - BORDER, bottom - BORDER),
+              (left + BORDER, top + BORDER, left + BORDER + 1, bottom - BORDER), (right - BORDER - 1, top + BORDER, right - BORDER, bottom - BORDER))
+    if any(many(is_it.crop(line)) > .2 * max(line[2] - line[0], line[3] - line[1]) for line in inside):
+        return None
+    return Image.composite(screen, picture, ring)
+
+
 def _shown_monitor(ctx, picture, head, what, where, proof):
     """PICTURE is monitor HEAD as its own display shows it, but for a clock that may tick. WHERE: the menu; PROOF: PICTURE's label or None, as in _same."""
     screen = ctx.target.capture_image(head).convert('RGB')
     with _proves(ctx, '%s is what monitor %d shows, from %s' % (what, head + 1, where), proof):
         ctx.expect(picture.size == screen.size, '%s is %dx%d; saved %dx%d' % (what, *screen.size, *picture.size))
         share, shade = _differs(picture.convert('RGB'), screen, 'kde' in ctx.environment['desktop'])
+        if share >= .005 and where == 'the tray menu' and 'hyprland' in ctx.environment['desktop'] and (
+                now := _border_since(picture.convert('RGB'), screen)):
+            share, _ = _differs(now, screen)
+            ctx.note('the border of the active window had another colour when the picture was taken; %.1f%% differs beside it' % (100 * share))
         if shade:
             ctx.note("only %s of Plasma's panel differs, as put.gd's window had just gone" % shade)
         if share >= .005:
@@ -1729,7 +1781,7 @@ def _page(ctx, wall, head=0):
     """A small window with the marker on monitor HEAD, for the captures of _monitor_from."""
     wall.move(head, 600, 560)
     time.sleep(.5)
-    with marker.window(ctx, head=head) as page:
+    with marker.window(ctx, head=head, at=(wall.monitors[head]['x'], wall.monitors[head]['y'])) as page:
         page.show([])   # it opens where the pointer is, so the pointer may only leave when it is there
         before, wall['page'] = wall.get('page'), page
         try:

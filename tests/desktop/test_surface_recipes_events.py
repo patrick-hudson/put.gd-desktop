@@ -1,4 +1,5 @@
 """Settings of a real desktop that a check changes for a moment."""
+import json
 from pathlib import Path
 import os
 import subprocess
@@ -7,7 +8,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
@@ -114,6 +115,192 @@ class OmarchysLightAndDark(unittest.TestCase):
             desktop('dark')
 
 
+class LightAndDarkOnBudgieAndNixos(unittest.TestCase):
+    """STYLE of settings_effects.py: Budgie has a switch of its own, and its daemon then tells the programs; NixOS's Hyprland has only the word for them."""
+    WORD, SWITCH = '/org/gnome/desktop/interface/color-scheme', '/com/solus-project/budgie-panel/dark-theme'
+    DCONF = '''#!%s
+import json, os, sys
+from pathlib import Path
+file = Path(os.environ['HOME']) / 'keys.json'
+keys, (what, key, *value) = json.loads(file.read_text()), sys.argv[1:]
+if what == 'read':
+    print(keys.get(key, ''))
+elif what == 'write':
+    keys[key] = value[0]
+elif what == 'reset':
+    keys.pop(key, None)
+file.write_text(json.dumps(keys))
+''' % sys.executable
+    # Settings of Gio over the same file. A changed switch makes Budgie's daemon write the word for the programs.
+    GI = '''import json, os
+from pathlib import Path
+from types import SimpleNamespace
+file = Path(os.environ['HOME']) / 'keys.json'
+class Variant:
+    def __init__(self, kind, value): self.value = value
+    def print_(self, _): return repr(self.value) if isinstance(self.value, str) else str(self.value).lower()
+    @staticmethod
+    def parse(_, text): return Variant('', {'true': True, 'false': False}.get(text, text.strip("'")))
+class Settings:
+    new = classmethod(lambda cls, schema: cls('/' + schema.replace('.', '/') + '/'))
+    sync = staticmethod(lambda: None)
+    def __init__(self, path): self.path = path
+    def get_user_value(self, key):
+        text = json.loads(file.read_text()).get(self.path + key)
+        return Variant.parse(None, text) if text else None
+    def set_value(self, key, value):
+        keys = json.loads(file.read_text())
+        keys[self.path + key] = value.print_(True)
+        if key == 'dark-theme': keys['/org/gnome/desktop/interface/color-scheme'] = "'prefer-dark'" if value.value else "'prefer-light'"
+        file.write_text(json.dumps(keys))
+        return True
+    def set_boolean(self, key, value): return self.set_value(key, Variant('b', value))
+    def set_string(self, key, value): return self.set_value(key, Variant('s', value))
+    def reset(self, key):
+        keys = json.loads(file.read_text())
+        keys.pop(self.path + key, None)
+        if key == 'dark-theme': keys['/org/gnome/desktop/interface/color-scheme'] = "'prefer-dark'"
+        file.write_text(json.dumps(keys))
+Gio, GLib = SimpleNamespace(Settings=Settings), SimpleNamespace(Variant=Variant)
+'''
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        (self.home / 'gi').mkdir()
+        (self.home / 'gi/__init__.py').write_text('')
+        (self.home / 'gi/repository.py').write_text(self.GI)
+        told = 'case "$(cat "$HOME/keys.json")" in *prefer-dark*) echo "v v u 1";; *prefer-light*) echo "v v u 2";; *) echo "v v u 0";; esac'
+        for name, text in {'dconf': self.DCONF, 'busctl': '#!/bin/bash\n' + told + '\n', 'systemctl': '#!/bin/sh\n'}.items():
+            (self.home / name).write_text(text)
+            (self.home / name).chmod(0o755)
+
+    def run_it(self, *arguments):
+        done = subprocess.run([sys.executable, '-', *arguments], input=settings_effects.STYLE, capture_output=True, text=True, timeout=60, env={
+            'PATH': '%s:%s' % (self.home, os.environ['PATH']), 'HOME': str(self.home), 'PYTHONPATH': str(self.home), 'XDG_CONFIG_HOME': '/private',
+            'XDG_RUNTIME_DIR': str(self.home), 'DBUS_SESSION_BUS_ADDRESS': 'unix:path=%s/none' % self.home})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.strip()
+
+    def keys(self):
+        return json.loads((self.home / 'keys.json').read_text())
+
+    def test_there_and_back(self):
+        for desktop, before in (('nixos', {}), ('nixos', {self.WORD: "'prefer-light'"}),
+                                ('budgie', {self.WORD: "'prefer-dark'"}), ('budgie', {self.SWITCH: 'false', self.WORD: "'prefer-light'"}), ('budgie', {self.SWITCH: 'true'})):
+            with self.subTest(desktop=desktop, before=before):
+                (self.home / 'keys.json').write_text(json.dumps(before))
+                own = self.run_it('now', desktop), self.run_it('says', desktop)
+                for colour in ('dark', 'light'):
+                    self.run_it(colour, desktop)
+                    self.assertEqual(self.run_it('says', desktop), colour)
+                    self.assertEqual(self.keys().get(self.SWITCH), {'nixos': None, 'budgie': str(colour == 'dark').lower()}[desktop])
+                self.run_it('back', desktop, *own)
+                self.assertEqual(self.keys(), before)
+
+    def test_the_check_knows_a_switch_for_every_desktop_it_runs_on(self):
+        class Far(Exception):
+            pass
+
+        def far():
+            raise Far
+        for desktop in ('ubuntu-gnome-wayland', 'mint-cinnamon-x11', 'omarchy-hyprland-wayland', 'fedora-budgie-wayland', 'nixos-hyprland-wayland'):
+            for physical in (False, True):
+                with self.subTest(desktop=desktop, physical=physical), self.assertRaises(RecipeBlocked if physical else Far):
+                    settings_effects.themes(Mock(profile={}, desktop=desktop, placement='physical' if physical else 'guest', target=Mock(physical=physical),
+                                                 clear_screen=far, blocked=Mock(side_effect=RecipeBlocked('only in a guest'))))
+
+
+class PlasmasStyle(unittest.TestCase):
+    """Kubuntu's panel has the colours of its Plasma style, whatever the colour scheme is. put.gd watches the private folder for the file that names it."""
+    # As plasma-apply-desktoptheme of Plasma 6.6 writes and lists it. The global theme names its style in a file that comes after the user's.
+    PLASMA = '''#!%s
+import os, re, sys
+from pathlib import Path
+file = Path.home() / '.config/plasmarc'
+assert 'XDG_CONFIG_HOME' not in os.environ and os.environ['XDG_RUNTIME_DIR'].startswith('/run/user/')
+named = lambda path: re.findall('name=(.+)', path.read_text() if path.exists() else '')
+if sys.argv[1] == '--list-themes':
+    now = (named(file) or named(Path(os.environ['XDG_CONFIG_DIRS'].split(':')[0]) / 'plasmarc'))[0]
+    print('You have the following Plasma themes on your system:')
+    for name in ('default', 'breeze-dark', 'breeze-light', 'kubuntu'):
+        print(' * ' + name + ' (current theme for this Plasma session)' * (name == now))
+elif sys.argv[1] in ('breeze-dark', 'breeze-light', 'kubuntu'):
+    file.write_text('[Theme]\\nname=' + sys.argv[1] + '\\n')
+else:
+    sys.exit('Could not find the theme')
+''' % sys.executable
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        for name in ('.config/kdedefaults', 'private', 'scope', 'bin'):
+            (self.home / name).mkdir(parents=True)
+        (self.home / '.config/kdedefaults/plasmarc').write_text('[Theme]\nname=kubuntu\n')
+        for name, text in (('plasma-apply-desktoptheme', self.PLASMA), ('systemctl', '#!/bin/sh\necho XDG_CONFIG_DIRS=%s/.config/kdedefaults:/etc/xdg\n' % self.home)):
+            (self.home / 'bin' / name).write_text(text)
+            (self.home / 'bin' / name).chmod(0o755)
+        self.file, self.seen, self.ends = self.home / '.config/plasmarc', self.home / 'private/plasmarc', []
+
+    def run_it(self, arguments):
+        return subprocess.run(arguments, capture_output=True, text=True, env={'HOME': str(self.home), 'XDG_CONFIG_HOME': str(self.home / 'private'),
+                                                                              'PATH': '%s:%s' % (self.home / 'bin', os.environ['PATH'])})
+
+    def spec(self, source='plasma-style'):
+        def shell(script, **_):
+            reply = self.run_it(['sh', '-c', script])
+            return {'returncode': reply.returncode, 'stdout': reply.stdout}
+
+        def expect(right, what):
+            if not right:
+                raise RecipeFailed(what)
+        scope = SimpleNamespace(root=str(self.home / 'scope'), initialize=lambda: None, write=lambda path, data: Path(path).write_bytes(data),
+                                defer=lambda label, do, **_: self.ends.append(do))
+        return events._plasma_colour_schemes(SimpleNamespace(
+            shell=shell, expect=expect, fixture=lambda _: None, _fixture_manager=SimpleNamespace(scope=scope),
+            call=lambda *_: {'diagnostics': {'trayTint': {'source': source}}}))
+
+    def test_the_style_is_changed_and_the_file_gets_its_own_words_back(self):
+        for own in (None, '', '[Theme]\nname=breeze-dark\n', '[Wallpapers]\nusersWallpapers=\n'):
+            with self.subTest(own=own):
+                self.setUp()
+                if own is not None:
+                    self.file.write_text(own)
+                spec = self.spec()
+                now = self.run_it(spec['read']).stdout.strip()
+                self.assertEqual(now, 'breeze-dark' if own and 'breeze' in own else 'kubuntu')
+                self.assertEqual(self.run_it([*spec['write'], spec['light']]).returncode, 0)
+                self.assertEqual((self.run_it(spec['read']).stdout.strip(), self.seen.read_text()), ('breeze-light', '[Theme]\nname=breeze-light\n'))
+                self.assertEqual(self.run_it([*spec['write'], now]).returncode, 0)
+                for file in (self.file, self.seen):
+                    self.assertEqual(file.read_text() if file.exists() else None, own)
+                self.assertEqual(self.run_it(spec['read']).stdout.strip(), now)
+                self.ends[0]()
+                self.assertFalse(self.seen.exists())
+
+    def test_the_file_put_gd_watches_is_replaced_and_not_written_into(self):
+        spec = self.spec()
+        self.run_it([*spec['write'], 'breeze-light'])
+        before = self.seen.stat().st_ino
+        with self.seen.open():
+            self.run_it([*spec['write'], 'breeze-dark'])
+            self.assertNotEqual(self.seen.stat().st_ino, before)
+        self.assertEqual([path.name for path in self.seen.parent.iterdir()], ['plasmarc'])
+
+    def test_a_style_plasma_does_not_know_is_no_change(self):
+        spec = self.spec()
+        self.assertNotEqual(self.run_it([*spec['write'], 'no-such-style']).returncode, 0)
+        self.assertFalse(self.file.exists() or self.seen.exists())
+
+    def test_a_file_put_gd_has_already_is_left_alone(self):
+        self.seen.write_text('mine')
+        with self.assertRaisesRegex(RecipeFailed, "keep the desktop's own Plasma style"):
+            self.spec()
+        self.assertEqual((self.seen.read_text(), self.ends), ('mine', []))
+
+
 class WaybarsStyle(unittest.TestCase):
     """A person gives Waybar a style of their own and a signal. Afterwards nothing of it is left."""
     def setUp(self):
@@ -122,18 +309,24 @@ class WaybarsStyle(unittest.TestCase):
         self.home = Path(folder.name)
         self.style = self.home / '.config/waybar/style.css'
         (self.home / '.config').mkdir()
+        # The processes that the recipe's program sees. A Waybar of this machine's desktop, or of another run of these tests, is none of its business.
+        self.proc = self.home / 'proc'
+        self.proc.mkdir()
 
-    def waybar(self):
-        """Its name is all that counts. At each signal it writes down the style it would take."""
-        program = self.home / '.waybar-wrapped'
+    def waybar(self, home=None):
+        """Its name is all that counts. At each signal it writes down the style it would take. With a HOME it is a stranger's."""
+        stranger, home = home is not None, home or self.home
+        program = home / '.waybar-wrapped'
         program.write_text('#!/bin/bash\ntrap \'cat "$HOME/.config/waybar/style.css" > "$HOME/new" 2>/dev/null || echo system > "$HOME/new"; mv "$HOME/new" "$HOME/taken"\' USR2\n'
                            'touch "$HOME/ready"\nwhile true; do sleep .02; done\n')
         program.chmod(0o755)
-        process = subprocess.Popen([program], env={'HOME': str(self.home), 'PATH': os.environ['PATH']})
+        process = subprocess.Popen([program], env={'HOME': str(home), 'PATH': os.environ['PATH']})
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
-        while not (self.home / 'ready').exists():
+        while not (home / 'ready').exists():
             time.sleep(.01)
+        if not stranger:
+            (self.proc / str(process.pid)).symlink_to('/proc/%d' % process.pid)
 
     def taken(self):
         deadline = time.monotonic() + 5
@@ -144,7 +337,8 @@ class WaybarsStyle(unittest.TestCase):
         return text
 
     def run_it(self, arguments):
-        arguments = [word.replace('time.sleep(2)', 'pass') for word in arguments]
+        self.assertIn("'/proc'", events.WAYBAR)
+        arguments = [word.replace('time.sleep(2)', 'pass').replace('/proc', str(self.proc)) for word in arguments]
         return subprocess.run(arguments, capture_output=True, text=True, timeout=20, env={'HOME': str(self.home), 'PATH': os.environ['PATH']})
 
     def spec(self):
@@ -177,6 +371,14 @@ class WaybarsStyle(unittest.TestCase):
         self.assertEqual(self.run_it([*spec['write'], spec['dark']]).returncode, 0)
         self.assertFalse((self.home / 'taken').exists())
 
+    def test_a_waybar_that_is_not_the_tests_own_gets_no_signal_and_disturbs_nothing(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.waybar(Path(folder.name))
+        self.test_without_one_single_waybar_nothing_is_written()
+        self.test_the_light_style_is_taken_and_the_old_one_comes_back()
+        self.assertFalse((Path(folder.name) / 'taken').exists())
+
     def test_a_users_own_configuration_is_never_touched(self):
         self.waybar()
         self.style.parent.mkdir()
@@ -197,9 +399,9 @@ class BudgiesPanel(unittest.TestCase):
     """Budgie's own style draws a #161616 panel, and a white one with the theme HighContrast. put.gd's icon has to be seen on both."""
     WHITE, BLACK = (223, 223, 223), (35, 38, 41)
 
-    def run_it(self, follows=True, turns=True, own_style='true', gone=False):
-        self.theme, self.notes, self.found, cleanup, waited = 'Pocillo-dark', [], [], [], []
-        light = lambda: turns and self.theme == 'HighContrast'
+    def run_it(self, follows=True, turns=True, own_style='true', gone=False, start='Pocillo-dark'):
+        self.theme, self.notes, self.found, cleanup, waited = start, [], [], [], []
+        light = lambda: (self.theme if turns else start) == 'HighContrast'
         tint = lambda: {'panel': 'light', 'color': '#ff232629'} if follows and light() else {'panel': 'dark', 'color': '#ffdfdfdf'}
 
         def shell(script, timeout=60, cleanup=False):
@@ -243,7 +445,7 @@ class BudgiesPanel(unittest.TestCase):
             finally:
                 for undo in cleanup:
                     undo()
-                self.assertEqual(self.theme, 'Pocillo-dark')        # also when the check stops halfway
+                self.assertEqual(self.theme, start)        # also when the check stops halfway
 
     def fail_with(self, words):
         raise RecipeFailed(words)
@@ -268,6 +470,12 @@ class BudgiesPanel(unittest.TestCase):
         self.assertIn('which colour the panel has is not known: RecipeBlocked', self.notes)
         with self.assertRaisesRegex(RecipeBlocked, "own style is off"):
             self.run_it(own_style='false')
+
+    def test_a_light_panel_has_to_become_dark(self):
+        self.run_it(start='HighContrast')
+        self.assertEqual(self.found[-1]['the_panel'], '#161616')
+        with self.assertRaisesRegex(RecipeBlocked, 'the panel did not become dark with Pocillo-dark; it is #ffffff'):
+            self.run_it(turns=False, start='HighContrast')
 
     def test_contrast_is_counted_as_everybody_does(self):
         self.assertAlmostEqual(events._contrast((0, 0, 0), (255, 255, 255)), 21, places=3)

@@ -78,6 +78,7 @@ class Scroll:
         self.plans = self.commands = self.shown = 0
         self.own_windows = None        # put.gd's windows from before the capture
         self.windows, self.spec, self.origin = [], {}, (0, 0)
+        self.profile = None     # the folder of the browser that shows the page now
         self.started = 0.0
         self.scaled = False
         self.patience = 5       # how long something may still lie where the capture was; longer where put.gd's notifications come up
@@ -117,6 +118,7 @@ class Scroll:
         """Put one page on the screen, instead of the one shown before."""
         for running in self.windows:
             self.scope.stop(running)
+        self._drop_profile()
         self.scope.python("from pathlib import Path\nfor name in ('state','address','command'):"
                           f"(Path({self.folder!r})/(name+'.json')).unlink(missing_ok=True)")
         self.app, self.spec, self.id, self.commands, self.shown = app, {**self.spec, **spec}, None, 0, self.shown + 1
@@ -127,7 +129,7 @@ class Scroll:
         s = self.spec
         self._soon("state.json", 40, "the page never showed", lambda now: now["ready"]
                    and now["size"][0] >= s["left"] + s["width"] and now["size"][1] >= s["top"] + s["height"],
-                   ended=None if app in VIEWS else self._browser_ended)
+                   ended=self._page_ended)
         time.sleep(.5)
         self.origin = self._found() if s.get("window") else (0, 0)
         if app in VIEWS:
@@ -266,6 +268,7 @@ names={'chromium':['chromium','chromium-browser','google-chrome','google-chrome-
 chrome=[str(Path.home()/'work/map-suite/borrowed/google-chrome/opt/google/chrome/google-chrome')]
 beside={'chromium':chrome,'chrome':chrome,'firefox':[str(Path.home()/'.local/share/putgd-lab-firefox/firefox/firefox')]}
 choice={'any':list(names),'usual':['firefox','chromium','chrome']}.get(APP,[APP])
+if APP=='chrome' and Path('/etc/NIXOS').exists():choice=['chromium']   # Google's own package doesn't start there
 found=[(app,shutil.which(n)) for kind in (names,beside) for app in choice for n in kind[app] if shutil.which(n)]
 app=found[0][0] if found else APP
 command=[found[0][1]] if found else []
@@ -288,8 +291,25 @@ print(json.dumps({'app':app,'command':command,'folder':str(folder)}))
             .replace("BARE", repr(bool(self.spec.get("window")))))   # a window with the page alone, as Chromium's --app
         if not folder["command"]:
             raise RecipeBlocked(app + " is not installed on this desktop" if app not in ("any", "usual") else "there is no browser on this desktop")
+        if (app, folder["app"]) == ("chrome", "chromium"):
+            self.ctx.note("Chromium shows the page in Chrome's place: Google's own package doesn't start on NixOS")
         self.app = app = folder["app"]
-        self.scope.defer("browser profile", priority=-900, function=lambda: self.scope.python('''import shutil,time
+        self.profile = folder["folder"]
+        self.scope.defer("browser profile", self._drop_profile, priority=-900)
+        kind = ["--width", "1900", "--height", "1000"] if self.spec.get("window") else ["--kiosk"]
+        argv = [*kind, "--new-instance", "--profile", folder["folder"], url] if app == "firefox" else [
+            "--user-data-dir=" + folder["folder"], *CHROMIUM,
+            *(["--start-maximized", "--app=" + url] if self.spec.get("window") else ["--kiosk", url])]
+        return self.scope.launch(self._native(folder["command"] + argv), name=f"browser{self.shown}")
+
+    def _drop_profile(self):
+        """Remove the profile of a browser that was stopped.
+
+        It lies in memory beside put.gd's own data. Seven of them left less than the 1 GB that put.gd keeps free, and it saved
+        no more pictures (Fedora, Mint and Aurora, 2026-12-22, #3256).
+        """
+        if self.profile:
+            self.scope.python('''import shutil,time
 from pathlib import Path
 p=Path(FOLDER)
 assert p.name.startswith('putgd-scroll-'+TOKEN) and not p.is_symlink()
@@ -298,15 +318,11 @@ for _ in range(20):
  if not p.exists():break
  time.sleep(.25)
 assert not p.exists()
-'''.replace("FOLDER", repr(folder["folder"])).replace("TOKEN", repr(self.scope.token[:8]))))
-        kind = ["--width", "1900", "--height", "1000"] if self.spec.get("window") else ["--kiosk"]
-        argv = [*kind, "--new-instance", "--profile", folder["folder"], url] if app == "firefox" else [
-            "--user-data-dir=" + folder["folder"], *CHROMIUM,
-            *(["--start-maximized", "--app=" + url] if self.spec.get("window") else ["--kiosk", url])]
-        return self.scope.launch(self._native(folder["command"] + argv), name=f"browser{self.shown}")
+'''.replace("FOLDER", repr(self.profile)).replace("TOKEN", repr(self.scope.token[:8])))
+        self.profile = None
 
-    def _browser_ended(self):
-        """What the newest browser said last, when its process is gone."""
+    def _page_ended(self):
+        """What the newest browser or text window said last, when its process is gone."""
         return self.scope.json('''import json
 from pathlib import Path
 why=None
@@ -318,7 +334,7 @@ if gone:
  why=NAME+' ended'+(', it said: '+said[-1].replace(str(Path.home()),'~')[-160:] if said else ' without a word')
 print(json.dumps(why))
 '''.replace("PID", str(self.windows[-1]["pid"])).replace("START", repr(self.windows[-1]["start"]))
-            .replace("LOG", repr(f"{self.scope.root}/browser{self.shown}.log")).replace("NAME", repr(self.app)))
+            .replace("LOG", repr(f"{self.scope.root}/{'page' if self.app in VIEWS else 'browser'}{self.shown}.log")).replace("NAME", repr(self.app)))
 
     def _drop_hand(self):
         self.scope.python('''import time
@@ -526,7 +542,10 @@ t.write_text(TEXT);t.replace(p)
             place = (height, self.poll()["state"]["y"], view["state"], view.get("activity"))
             if place != tall:
                 tall, since = place, time.monotonic()
-            if view.get("activity") in ("lost", "paused") and time.monotonic() - since > 2:
+            # "lost" while put.gd still has the wheel: it is on its way back to where it lost the page, and on a slow guest three
+            # seconds lie between two of its steps (Debian, 2026-12-22). Once it gave up, the capture says "paused".
+            waits = view.get("activity") == "paused" or view.get("activity") == "lost" and (view.get("paused") or view.get("driver") != "putgd")
+            if waits and time.monotonic() - since > 2:
                 return view
             if time.monotonic() - since > quiet or time.monotonic() > deadline:
                 return view
@@ -935,10 +954,16 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             raise
         except RecipeFailed:
             in_turn.found(self.ctx, capture=result["sha256"][:12], rows_of_history_with_it=seen, newest_rows_of_history=newest)
-            self.expect(False, "History has the picture saved during this capture", *older)
+            self.expect(False, "History has the picture saved during this capture", "; ".join([*older, *self._refused()]))
         in_turn.found(self.ctx, capture=result["sha256"][:12], rows_of_history_with_it=seen)
         self.record = found
         return self._fetched(found["local"]["path"])
+
+    def _refused(self):
+        """What put.gd says went wrong with this capture's picture after the capture itself was done."""
+        operation = next((o for o in self.ctx.call("operation.recent")["operations"] if o["id"] == self.id), {})
+        errors = [operation.get("error"), *(part for item in operation.get("items", []) for part in (item.get("error"), (item.get("local") or {}).get("error")))]
+        return list(dict.fromkeys(f"put.gd says {e['code']}: {e.get('message')}" for e in errors if isinstance(e, dict) and e.get("code")))
 
     def _fetched(self, path):
         """A picture on the desktop, kept as this run's evidence."""
@@ -1020,7 +1045,11 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
             self.finish()
             wanted = {"state": "done", "endReason": "done", "scrolledBy": "user"}
         if self.view["state"] not in ENDED:
+            if driver == "putgd":
+                self.picture("where put.gd stopped")
             self.finish()
+        elif driver == "putgd" and self._end_after_skipped():
+            wanted["endReason"] = "done"
         wrong = [f"{name} is {self.view.get(name)} instead of {value}" for name, value in wanted.items()
                  if self.view.get(name) != value]
         if not self.view.get("result"):
@@ -1028,6 +1057,18 @@ print(json.dumps(sum(p.is_file() for d in Path(ROOT).rglob('putgd/scroll') for p
         wrong += read(self.saved()) if read else self.rows().problems
         self.over()
         return "; ".join(wrong)
+
+    def _end_after_skipped(self):
+        """put.gd ended the capture itself at the end of the page, and says that it left out frames on the way.
+
+        It calls that "done" and not "end_of_content" (docs/design/scroll-capture.md). Whether the picture is whole is judged all the same.
+        """
+        result = self.view.get("result") or {}
+        ended = self.view.get("endReason") == "done" and result.get("reachedEnd") is True and result.get("endedLost") is False \
+            and (result.get("framesSkipped") or 0) > 0
+        if ended:
+            self.ctx.note(f"put.gd came to the end of the page and left out {result['framesSkipped']} frames on the way")
+        return ended
 
     def expect_all(self, outcomes, known=None):
         """Every case of one check, told together: {name: what is wrong}."""

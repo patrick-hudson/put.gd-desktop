@@ -171,13 +171,18 @@ def _counter(ctx, rid, label, dimmed=False):
     return number
 
 
+def _numbers_until(ctx, rid, moment):
+    """How far the numbers have gone from the recording's first picture to the one at MOMENT."""
+    # What the recording itself holds there: its first picture may be up to clips.FIRST off the clock of all others.
+    if frames := getattr(ctx, '_each_frame', {}).get(rid):
+        return next((n for at, n in frames if at >= moment / 1000 - 1), frames[-1][1]) - frames[0][1]
+    return moment * RATE / 1_000_000
+
+
 def _shows(ctx, rid, label, zero, moment):
     """The picture on screen is the one recorded at MOMENT; ZERO is the number the recording starts with."""
     number = _counter(ctx, rid, label)
-    since = moment * RATE / 1_000_000
-    # What the recording itself holds there: its first picture may be up to clips.FIRST off the clock of all others.
-    if frames := getattr(ctx, '_each_frame', {}).get(rid):
-        since = next((n for at, n in frames if at >= moment / 1000 - 1), frames[-1][1]) - frames[0][1]
+    since = _numbers_until(ctx, rid, moment)
     ctx.expect(abs(number - zero - since) <= RATE / 10, 'the window shows the picture of that moment')
     return number
 
@@ -1565,11 +1570,12 @@ def wheel_lanes(ctx):
     _tell(ctx)
 
 
-@recipe('review.timeline-zoom', needs=('recording',), timeout=EXPORT_BUDGET, red=_in_turn)
+@recipe('review.timeline-zoom', needs=('recording-long',), timeout=EXPORT_BUDGET, red=_in_turn)
 def timeline_zoom(ctx):
     """Every level of the zoom menu, every key and Ctrl with the wheel; a click then lands on the moment the zoomed strip shows there."""
-    rid = _open(ctx)
-    # In a wide window a short recording has two levels only: the deepest one shows eight pixels for each picture.
+    # A short recording has two levels only: the deepest one shows eight pixels for each picture. Even in the small window it takes
+    # about 220 pictures for a third, and the usual recording had as few as 203.
+    rid = _open(ctx, 'recording-long')
     small = _state(ctx, rid)['minimumSize']
     _drive(ctx, rid, 'resize', width=small[0], height=small[1])
     ctx.wait(lambda: _state(ctx, rid)['size'] == small, 'the window is small')
@@ -1592,7 +1598,7 @@ def timeline_zoom(ctx):
         ctx.wait(lambda: abs((s := _state(ctx, rid))['playheadUs'] - moment) <= 50_000 and s['preview']['shownUs'] is not None and not s['preview']['stale'], 'the click goes there')
         _shows(ctx, rid, 'clicked-when-zoomed', zero, moment)
     levels = timeline()['zoomLevels']
-    ctx.expect(levels[0] == 1 and len(levels) > 2, 'this recording has more than one zoom')
+    ctx.expect(levels[0] == 1 and len(levels) > 2, 'this recording can be zoomed in by more than one level')
     for level in [*levels[1:], 1]:
         def choose():
             _press_button(ctx, 'timelineZoom')
@@ -2067,6 +2073,12 @@ def stop_notice(ctx):
     _frame(ctx, 'after')
 
 
+def _a_second_in(ctx, rid, right, zero, before):
+    """RIGHT is the number recorded a second in, ZERO the recording's first, BEFORE the one that was on screen with the error."""
+    since = _numbers_until(ctx, rid, 1_000_000)
+    ctx.expect(abs(right - zero - since) <= 6 and before != right, 'the picture is the one recorded a second in: %d after %d, where the recording has %d, and %d before' % (right, zero, zero + since, before))
+
+
 @recipe('review.preview-error', needs=('recording-preview-error',), timeout=CAPTURE_BUDGET, red=_in_turn)
 def preview_error(ctx):
     """A picture that can't be read is named with an earlier one on screen, and Retry preview brings the right one."""
@@ -2098,6 +2110,6 @@ def preview_error(ctx):
     _seek(ctx, rid, 0)
     _shown(ctx, rid, 0)
     zero = _counter(ctx, rid, 'first-picture')
-    ctx.expect(abs(right - zero - 120) <= 6 and number != right, 'the picture is the one recorded a second in: %d after %d, and %d before' % (right, zero, number))
+    _a_second_in(ctx, rid, right, zero, number)
     _frame(ctx, 'after')
     _tell(ctx)

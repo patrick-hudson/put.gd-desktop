@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab import lab  # noqa: E402
-from tools.lab.map_suite import guest, login, machine, suite  # noqa: E402
+from tools.lab.map_suite import guest, login, machine, nixos, suite  # noqa: E402
 from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED  # noqa: E402
 
 
@@ -125,6 +126,46 @@ class Chrome(unittest.TestCase):
         self.assertIn('no network', said.getvalue())
 
 
+class NixTools(unittest.TestCase):
+    """What a NixOS guest gets instead of packages of its own distribution."""
+
+    def lend(self, missing='', export=0, build=0):
+        """The scripts that ran in the guest, and what was exported."""
+        asked, sent = [], []
+
+        def ssh(_run, script, timeout=60):
+            asked.append(script)
+            return missing
+
+        def run(command, **_):
+            return subprocess.CompletedProcess(command, build, '/nix/store/x-map-suite-tools\n', '')
+        archive = mock.MagicMock(returncode=export)
+        archive.__enter__.return_value = archive
+        with mock.patch.multiple(nixos.subprocess, run=run, check_output=lambda *a, **k: '/nix/store/a\n/nix/store/b\n',
+                                 Popen=lambda command, **_: sent.append(command) or archive), \
+                mock.patch.object(nixos.shutil, 'which', lambda _: '/bin/nix'), mock.patch.multiple(nixos.lab, ssh=ssh, ssh_args=lambda _: ['ssh']):
+            nixos.lend_tools(Path('/run'))
+        return asked, sent
+
+    def test_only_what_the_guest_lacks_is_sent(self):
+        asked, sent = self.lend('/nix/store/b\n')
+        self.assertEqual(sent, [['nix-store', '--export', '/nix/store/b']])
+        self.assertIn('/nix/store/a\n/nix/store/b\n', asked[0])
+        self.assertIn('/nix/var/nix/profiles/default --set /nix/store/x-map-suite-tools', asked[-1])
+        self.assertEqual(self.lend()[1], [])
+
+    def test_programs_that_were_not_built_or_not_read_are_not_installed(self):
+        for trouble in dict(build=1), dict(missing='/nix/store/b\n', export=1):
+            with self.assertRaises(CouldntRun):
+                self.lend(**trouble)
+
+    def test_a_guest_without_them_is_still_a_guest(self):
+        for error in CouldntRun('no Nix here'), subprocess.TimeoutExpired('nix', 900), lab.LabError('no answer'):
+            with mock.patch.object(nixos, 'lend_tools', side_effect=error), contextlib.redirect_stderr(io.StringIO()) as said:
+                FakeMachine(types.SimpleNamespace(plan={})).lend_nixos_tools()
+            self.assertIn("the lab's programs are not in this virtual machine", said.getvalue())
+
+
 class Aurora(unittest.TestCase):
     """Its system is read-only: every tool comes in one layer, and that takes more of the builder's disk."""
 
@@ -166,6 +207,21 @@ class Aurora(unittest.TestCase):
 
 
 class Image(unittest.TestCase):
+    def test_fedora_s_guests_get_the_labs_tools_beside_an_appimage_and_keep_their_desktop(self):
+        for desktop, profile, kept in (('fedora-budgie-wayland', 'fedora45-budgie', 'labwc*'), ('fedora-gnome-wayland', 'fedora-gnome-wayland-appimage', 'mutter*')):
+            asked, made = [], machine.Machine(types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage')), 'p.AppImage')
+            made.held, made.run_folder = mock.Mock(), Path('r')
+            made.held.run.return_value.returncode = 0
+            with self.subTest(desktop), tempfile.TemporaryDirectory() as out, mock.patch.object(machine.fresh_guest, 'look', return_value=None), \
+                    mock.patch.object(lab, 'ssh', lambda run, command, **_: asked.append(shlex.split(command))), mock.patch.object(lab, 'guest_session'), \
+                    mock.patch.object(machine.nightly_desktop_guest, 'prepare', side_effect=KeyboardInterrupt) as prepare, self.assertRaises(KeyboardInterrupt):
+                made.prepare(dict(profile=profile), Path(out))
+            (command,), row = asked, prepare.call_args.args[1]
+            self.assertEqual((command[:4], row['probePackageManager']), (['sudo', '-n', 'dnf', '--color=never'], 'rpm'))
+            self.assertIn(kept, command[4].removeprefix('--exclude=').split(','))
+            self.assertIn('python3-pyqt6', command)
+            self.assertEqual('kf6-kconfig >= 6.33' in command, 'budgie' in desktop)
+
     def test_a_check_beside_an_appimage_that_lacks_a_library_could_not_run_and_says_which(self):
         place = machine.Machine(mock.Mock(plan=dict(package='appimage', desktop='ubuntu-gnome-wayland')), 'x.AppImage')
         with mock.patch.object(machine.fresh_guest, 'look', return_value=dict(missing={'libOpenGL.so.0': ['usr/bin/putgd']})), \
@@ -282,7 +338,7 @@ time.sleep(60)
     def test_a_desktop_that_is_not_made_ready_for_the_appimage_gets_no_guest(self):
         import datetime as dt
         later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)
-        for desktop, said in (('kubuntu-kde-wayland', 'made ready'), ('debian-kde-wayland', 'made ready'), ('fedora-budgie-wayland', 'made ready'),
+        for desktop, said in (('kubuntu-kde-wayland', 'made ready'), ('debian-kde-wayland', 'made ready'), ('fedora-budgie-wayland', 'came further'),
                               ('ubuntu-gnome-wayland', 'came further'), ('mint-cinnamon-x11', 'came further'), ('fedora-gnome-wayland', 'came further')):
             owner = types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage', host='h', recipes=[]), left=lambda: [], folder=Path('/nowhere'))
             with self.subTest(desktop), mock.patch.object(machine.guard, 'free_until', lambda *_: later), \

@@ -8,7 +8,7 @@ import shlex
 import sys
 import time
 from tools.lab import lab
-from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped
+from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure
 from .catalog import Catalog, compare, image_modules
 from .critical import armed, critical, entry
 from .profiles import merge
@@ -27,6 +27,19 @@ RECORDING_CLEANUP_METHODS = frozenset(('recording.capabilities', 'recording.canc
 
 
 from .fixtures import Fixture, FixtureManager
+
+# SQLite's own code behind a history_io, read before cleanup removes the private log: put.gd's answer only says that
+# the database failed (albums.one_private_item, Linux Mint, 2026-12-23). Codes and times leave the target, no text.
+DATABASE_CODES = r'''import glob,json,os,re
+rows=[]
+for path in glob.glob(os.environ['XDG_STATE_HOME']+'/putgd/logs/*.jsonl'):
+ for line in open(path,errors='replace'):
+  try:
+   r=json.loads(line);code=str(r['fields']['sqliteCode'])
+   if r['message']=='The History database reported an error' and re.fullmatch('[0-9]{1,5}',code):rows.append([str(r['time'])[:24],int(code)])
+  except (ValueError,KeyError,TypeError):continue
+print(json.dumps(sorted(rows)[-4:]))
+'''
 
 
 class DriverContext(Context):
@@ -170,7 +183,23 @@ class DriverContext(Context):
                 continue
             if code in ('editor_starting','initializing') and not cleanup:
                 self._stop_if_over(method)
+            if code=='history_io' and not cleanup:
+                self.note('SQLite reported (time, code): '+self._database_codes())
             raise DriverFailed('resident '+method+': '+code)
+
+    def _database_codes(self):
+        """For a note only: the failure being reported stays the failure, whatever happens here."""
+        try:
+            result=self.shell("python3 - <<'SD_CODES'\n"+DATABASE_CODES+'SD_CODES\n',timeout=10)
+            rows=json.loads(result['stdout']) if not result['returncode'] else None
+        except Stopped:
+            self.note('put.gd answered history_io; the check was over before SQLite\'s code was read')
+            raise
+        except Exception as error:
+            return 'not read, '+type(error).__name__
+        if rows is None:
+            return 'not read, exit '+str(result['returncode'])
+        return ', '.join('%s %d' % (at,code) for at,code in rows) or 'nothing in the log'
 
     def view(self, method, params=None):
         params = dict(params or {})
@@ -252,9 +281,27 @@ class DriverContext(Context):
                 if not error.reason.startswith((name + ': HistoryDisplayMiss: ', DISPLAY_READ_FAILED)):
                     raise
                 if attempt >= 3 and time.monotonic() >= settled:
+                    if getattr(error, 'pictures', None):
+                        with beside_the_failure(self, 'what the window and the display showed when History was not found'):
+                            self._keep_history_miss(*error.pictures)
                     raise
                 attempt += 1
                 time.sleep(.2)
+
+    def _keep_history_miss(self, window, display):
+        """Both pictures of the newest miss, as frames of the check. A later miss of the same check takes their place."""
+        import base64, lzma, zlib
+        from PIL import Image
+        if getattr(self, '_frames_withheld', None):
+            return
+        recipe = self.recipe.name if self.recipe else 'setup'
+        for label, size, pixels in (('history-missed-window', window['size'], zlib.decompress(base64.b64decode(window['zlib']))),
+                                    ('history-missed-display', display['rect'][2:], lzma.decompress(base64.b64decode(display['xz'])))):
+            kept = next((f for f in self.frames if f.label == label), None)
+            path = self.out/(kept.path if kept else 'frames/%s/%02d-%s.png' % (recipe, len(self.frames), label))
+            self.evidence.frame(Image.frombytes('RGB', tuple(size), pixels), path)
+            if not kept:
+                self.frames.append(Frame(label, str(path.relative_to(self.out)), None, None))
 
     def _probe(self, name, query, *, history_display=False, history_unplaced=None):
         self._check_time()
@@ -315,7 +362,10 @@ class DriverContext(Context):
         if not isinstance(result,dict) or 'ok' not in result:
             raise RecipeBlocked(name+' probe returned an invalid response')
         if not result['ok']:
-            raise RecipeBlocked(name+': '+result['error'])
+            error = RecipeBlocked(name+': '+result['error'])
+            if history_display and result.get('window_picture'):
+                error.pictures = result['window_picture'], display
+            raise error
         self._observed(result['result'])
         return result['result']
 
@@ -1247,8 +1297,9 @@ asyncio.run(main())
         mapped = self._map_geometry(dict(geometry, x=point[0], y=point[1]))
         px, py = (round((point[i]-mapped.get(('screen_x','screen_y')[i],0))*mapped.get('scale',1)) for i in (0,1))
         self._guard(window=owner, point=point, geometry=geometry, popup=node.get('popup'))
-        # A menu of Qt's takes no notice of the first move after it opened. A hand makes many, so this makes two.
-        for beside in (3, 0):
+        # A menu of Qt's takes no notice of the first move after the pointer came in. On Plasma coming in is not a move itself, so the second
+        # one was lost too, and the entry wasn't lit (Aurora, Debian and Kubuntu, 2026-12-23). A hand makes many moves; this makes three.
+        for beside in (6, 3, 0):
             self.target.pointer(px - beside, py, *self._dimensions(mapped['head']), head=mapped['head'])
             time.sleep(.1)
         return node
@@ -1707,13 +1758,17 @@ DriverContext.live_gate = staticmethod(_gate)
 
 
 def parse_notifications(text,since=0):
-    """Correlate Notify replies and action/close signals by unique bus owner + ID."""
+    """Correlate Notify replies and action/close signals by unique bus owner + ID.
+
+    A notice that put.gd itself closed or replaced has 'by': 'put.gd' in its 'closed'. The desktop's reason alone
+    doesn't say so: it is 3 also when a tool of the lab closed it.
+    """
     import ast
     def strings(block):
         values = re.findall(r'^\s*string ("(?:[^"\\]|\\.)*")\s*$',block,re.M)
         return [ast.literal_eval(v) for v in values]
     blocks = re.split(r'(?m)(?=^(?:method call|method return|signal) )',text)
-    rows, pending, active = [], {}, {}
+    rows, pending, active, asked = [], {}, {}, set()
     for block in blocks:
         timestamp = re.search(r'time=([0-9.]+)',block)
         if not timestamp:
@@ -1750,8 +1805,12 @@ def parse_notifications(text,since=0):
                 row.update(id=int(identity[1]),server=sender[1])
                 previous = active.get((sender[1],row['id']))
                 if previous:
-                    previous['closed'] = {'at':at,'reason':'replaced'}
+                    previous['closed'] = {'at':at,'reason':'replaced',**({'by':'put.gd'} if row['replaces_id']==row['id'] else {})}
                 active[(sender[1],row['id'])] = row
+        elif block.startswith('method call') and 'member=CloseNotification' in block:
+            identity = re.search(r'^\s*uint32 (\d+)',block,re.M)
+            asked.update(id(row) for (_,number),row in active.items()
+                         if identity and sender and number==int(identity[1]) and row['sender']==sender[1])
         elif sender and ('member=ActionInvoked' in block or 'member=NotificationClosed' in block):
             integers = re.findall(r'^\s*uint32 (\d+)',block,re.M)
             row = active.get((sender[1],int(integers[0]))) if integers else None
@@ -1761,7 +1820,8 @@ def parse_notifications(text,since=0):
                     if values:
                         row['action_events'].append({'action':values[0],'at':at})
                 elif len(integers)>1:
-                    row['closed'] = {'reason':int(integers[1]),'at':at}
+                    row['closed'] = {'reason':int(integers[1]),'at':at,
+                                     **({'by':'put.gd'} if integers[1]=='3' and id(row) in asked else {})}
     return [row for row in rows if row['at']>=since]
 
 

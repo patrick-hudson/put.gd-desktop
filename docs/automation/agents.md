@@ -50,7 +50,8 @@ from passing tests.
 | Build, dependency pins, sanitizers | `CMakePresets.json`, `CMakeLists.txt` (a table of contents that includes `cmake/*.cmake` in build order), `tools/verify_dependencies.py` | [build](../release/build.md), [thread checks](../testing/thread-sanitizer.md) |
 | Commit/build identity and package versions | `cmake/BuildVersion.cmake`, `src/core/BuildInfo.h` | `tests/cmake/version_contract.cmake`, `tests/integration/test_version.cpp`, [versioning](../release/versioning.md) |
 
-Use `cmake --preset dev`, `cmake --build --preset dev`, and `ctest --preset dev`.
+On a lab machine, never on the workstation, use `cmake --preset dev`,
+`cmake --build --preset dev`, and `ctest --preset dev`.
 After each commit, run the ordinary build before reporting that commit as the
 running version. Retain `--version`, `build-info.json` and binary hashes with test
 receipts. Archive/VM builds must carry the exact exported commit/tree/count as
@@ -118,13 +119,13 @@ show.
 
 Use the [Linux acceptance matrix](../testing/acceptance-matrix.md): Mint, Ubuntu, Kubuntu,
 Fedora, Debian and NixOS; Cinnamon, GNOME, KDE and Hyprland; native X11 and Wayland coverage.
-Choose physical hosts and VMs per gate, prefer builders, provision missing
-profiles, and keep physical-hardware release gates on physical machines.
+Choose physical hosts and VMs per gate, provision missing profiles
+on the builders, and keep physical-hardware release gates on physical machines.
 
-Prefer the [Fedora, Debian, Kubuntu, Mint, Aurora and NixOS physical servers](../lab/remote-builders.md)
+Use the [Fedora, Debian, Kubuntu, Mint, Aurora and NixOS physical servers](../lab/remote-builders.md)
 for builds, VMs and native graphical acceptance on their GNOME/Plasma/Cinnamon/Hyprland
-desktops; use local VMs only when the required remote host/profile
-is unavailable or unsuitable, and record why. Passwordless `sudo -n` setup is
+desktops, never a VM on the workstation. If none can run the required profile,
+record the gate as blocked. Passwordless `sudo -n` setup is
 authorized on all six servers. Use nixos66 for NixOS acceptance on
 Hyprland or Plasma 6. Preserve other sessions' projects and desktop work there;
 keep the workstation SSH key local. Check KVM, capacity and ports on the actual

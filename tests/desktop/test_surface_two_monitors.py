@@ -411,6 +411,75 @@ class ThePanelMayChangeItsShade(unittest.TestCase):
         self.assertGreater(monitors._differs(self.picture, self.screen, True)[0], .05)
 
 
+class TheActiveBorderMayComeBackLater(unittest.TestCase):
+    """Omarchy, 2026-12-23: the window still had its inactive border just after the tray menu, and its active one a moment later."""
+    def screen(self, border, window=(10, 36, 1269, 789), extra=None, width=2):
+        from PIL import Image, ImageDraw
+        image = Image.new('RGB', (1280, 800), (130, 60, 100))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle(window, fill=border)
+        draw.rectangle((window[0] + width, window[1] + width, window[2] - width, window[3] - width), fill='white')
+        if extra:
+            draw.rectangle(extra, fill=(121, 161, 247))
+        return image
+
+    def drawn(self, *bars, colours=((200, 40, 40),)):
+        """The screen with its active border, and thin BARS that only the picture has."""
+        from PIL import ImageDraw
+        image = self.screen((121, 161, 247))
+        for number, bar in enumerate(bars):
+            ImageDraw.Draw(image).rectangle(bar, fill=colours[number % len(colours)])
+        return image
+
+    def border_in_pieces(self):
+        from PIL import ImageDraw
+        image = self.screen((98, 75, 103))
+        ImageDraw.Draw(image).rectangle((10, 36, 1269, 37), fill=(200, 40, 40))
+        return image
+
+    def half_a_border(self):
+        """The active border along a part of each side only; four pixels wide, so that it is more than the limit."""
+        from PIL import ImageDraw
+        image = self.screen((98, 75, 103), width=4)
+        for bar in ((10, 36, 700, 39), (560, 786, 1269, 789), (10, 36, 13, 400), (1266, 400, 1269, 789)):
+            ImageDraw.Draw(image).rectangle(bar, fill=(121, 161, 247))
+        return image
+
+    def share(self, picture, screen, desktop='omarchy-hyprland-wayland', where='the tray menu'):
+        """What _shown_monitor says to PICTURE: None when it is right."""
+        def expect(right, words, **_):
+            if not right:
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=lambda head: screen), environment={'desktop': desktop}, note=lambda words: None, expect=expect)
+        with mock.patch.object(monitors, '_proves', lambda *_: contextlib.nullcontext()), mock.patch.object(monitors, '_save'):
+            try:
+                monitors._shown_monitor(ctx, picture, 0, 'it', where, None)
+            except RecipeFailed as error:
+                return str(error)
+
+    def test_only_its_colour_and_only_on_hyprland(self):
+        grey, blue = (98, 75, 103), (121, 161, 247)
+        self.assertIsNone(self.share(self.screen(grey), self.screen(blue)))
+        self.assertIn('0.8% of it differs', self.share(self.screen(grey), self.screen(blue), 'mint-cinnamon-x11'))
+        self.assertIn('0.8% of it differs', self.share(self.screen(grey), self.screen(blue), where="the window's menu"))
+        around = (100, 100, 1180, 102), (100, 698, 1180, 700), (100, 100, 102, 700), (1178, 100, 1180, 700)
+        pieces = (100, 100, 500, 103), (780, 697, 1180, 700), (100, 100, 103, 400), (1177, 400, 1180, 700)
+        for name, picture, screen in (
+                ('a frame inside the window that the screen has not', self.drawn(*around), self.screen(blue)),
+                ('one as grey as an inactive border', self.drawn(*around, colours=((98, 75, 103),)), self.screen(blue)),
+                ('pieces of a frame', self.drawn(*pieces), self.screen(blue)),
+                ('a border that is partly red', self.border_in_pieces(), self.screen(blue)),
+                ('half of each side', self.screen(grey, width=4), self.half_a_border()),
+                ('something else is in the picture too', self.screen(grey, extra=(600, 300, 700, 380)), self.screen(blue)),
+                ('a block, and no border', self.screen(blue, extra=(600, 300, 700, 380)), self.screen(blue)),
+                ('a block that is gone', self.screen(blue), self.screen(blue, extra=(600, 300, 700, 380))),
+                ('one side only', self.screen(blue), self.screen(blue, extra=(14, 40, 22, 785))),
+                ('a window of another size', self.screen(blue, window=(10, 36, 1200, 789)), self.screen(blue)),
+                ('a wide frame', self.screen(grey, width=12), self.screen(blue, width=12))):
+            with self.subTest(name):
+                self.assertIn('of it differs', self.share(picture, screen))
+
+
 class AFloatingPanelMayGlideBack(unittest.TestCase):
     """Debian, 2026-12-23: put.gd's window had just gone, and Plasma's floating panel stood two pixels lower in the picture than a moment later."""
     def screen(self, down=0, extra=False, colour=(33, 44, 51)):
@@ -602,20 +671,20 @@ class TheDesktopDrawsItsOwnPointer(unittest.TestCase):
         self.assertFalse(inside((597, 558, 624, 589), 'nixos-hyprland-wayland'))
         self.assertFalse(inside((597, 558, 598, 559), 'kubuntu-kde-wayland'))
 
-    def look(self, desktop, left_over=None, drawn=True):
+    def look(self, desktop, left_over=None, drawn=True, size=(-3, -1, 22, 28)):
         """_nothing_over() on one monitor of 1280 by 800, with the drop where the pointer is. LEFT_OVER: what else is on the page."""
         at, moves, m = [(1240, 740)], [], dict(x=0, y=0, width=1280, height=800)
 
         def screen(head):
             page = Image.new('RGB', (1280, 800), (0, 128, 64))
-            for box in [left_over] * bool(left_over) + [(at[0][0] - 3, at[0][1] - 1, at[0][0] + 22, at[0][1] + 28)] * drawn:
+            for box in [left_over] * bool(left_over) + [tuple(at[0][i % 2] + size[i] for i in range(4))] * drawn:
                 page.paste((20, 200, 230), box)
             return page
 
         def move(head, x, y):
             at[0] = (x, y)
             moves.append((x, y))
-        wall = SimpleNamespace(monitors=[m], move=move, drawn_pointer=lambda rect, at=None, now=at: fixture.pointer_box(desktop, rect, at or now[0]))
+        wall = SimpleNamespace(monitors=[m], move=move, drawn_pointer=lambda rect, at=None, on_screen=False, now=at: fixture.pointer_box(desktop, rect, at or now[0], on_screen))
 
         def expect(right, words):
             if not right:
@@ -652,6 +721,16 @@ class TheDesktopDrawsItsOwnPointer(unittest.TestCase):
     def test_a_page_with_nothing_but_the_pointer_is_free(self):
         self.assertEqual(self.look('nixos-hyprland-wayland'), [(600, 560)])
         self.assertEqual(self.look('omarchy-hyprland-wayland', drawn=False), [])
+
+    def test_budgie_draws_the_pointer_into_the_screen_after_a_recording(self):
+        """monitors.bar_other_monitor, 2026-12-23: only the arrow was left on monitor 2, at (983, 708, 997, 730) for the point (984, 708)."""
+        arrow = (-1, 0, 13, 22)
+        self.assertEqual(self.look('fedora-budgie-wayland', size=arrow), [(600, 560)])
+        for left_over in (1241, 741, 1250, 750), (100, 100, 110, 110):
+            with self.assertRaisesRegex(RecipeFailed, 'there is something at'):
+                self.look('fedora-budgie-wayland', left_over, size=arrow)
+        # A picture of put.gd's has no such excuse.
+        self.assertIsNone(fixture.pointer_box('fedora-budgie-wayland', [0, 0, 1024, 768], (984, 708)))
 
     def test_what_lies_under_the_pointer_is_still_found(self):
         for desktop, left_over in (('nixos-hyprland-wayland', (1241, 741, 1250, 750)), ('nixos-hyprland-wayland', (100, 100, 110, 110)), ('kubuntu-kde-wayland', None)):

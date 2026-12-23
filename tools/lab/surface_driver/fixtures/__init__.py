@@ -61,6 +61,7 @@ FACTORIES={
     'counter-desktop':recordings.counted,
     'private-sound':recordings.private_output,
     'recording':recordings.recording,
+    'recording-long':partial(recordings.recording,seconds=9),
     'recording-copy':recordings.copy_recording,
     'recording-review':lambda scope:scope.ctx.fixture('recording'),
     'recording-lifecycle':lifecycle.recording,

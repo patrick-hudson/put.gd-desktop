@@ -1120,14 +1120,15 @@ def region_hint(ctx):
             while time.monotonic() - began < 3:
                 looks.append((time.monotonic() - began, seen.screen(ctx)))
             hint = [look for look in looks if new(look[1])]
+            clear = hint[len(hint) // 2:][:1]      # the first and the last looks can show it fading in or out, too faint to read
             path = ctx.out / "frames" / ctx.recipe.name / ("%02d-hint-at-once.png" % len(ctx.frames))
             path.parent.mkdir(parents=True, exist_ok=True)
-            ctx.evidence.frame((hint or looks[len(looks) // 4:])[0][1], path)       # without a hint, the screen when it should be there
+            ctx.evidence.frame((clear or looks[len(looks) // 4:])[0][1], path)       # without a hint, the screen when it should be there
             ctx.frames.append(Frame("hint-at-once", str(path.relative_to(ctx.out))))
             ctx.note("%d looks in 3 s; %s" % (len(looks), "the hint is there from %.2f to %.2f s" % (hint[0][0], hint[-1][0]) if hint else "no hint"))
             ctx.expect(len(hint) > 1 and hint[-1][0] > 1, "the hint is drawn for more than a second")
-            place.append(box := new(hint[0][1]))
-            words = _hint_words(ctx, hint[0][1].crop((box[0] - 8, 0, box[2] + 8, box[3] + 40)))
+            place.append(box := new(clear[0][1]))
+            words = _hint_words(ctx, clear[0][1].crop((box[0] - 8, 0, box[2] + 8, box[3] + 40)))
             ctx.note("the hint says: " + words)
             ctx.expect(all(part in words for part in HINT), "the hint says what to do")
             # Red: as if the hint stayed.
