@@ -207,6 +207,8 @@ void PanelTone::refresh(){
   if(!QDir(omarchyCurrent()).exists()){
    QStringList files,paths;
    for(const auto& folder:waybarFolders()){paths<<folder;if(files.isEmpty()&&QFile::exists(folder+"/style.css"))in.waybarStyle=waybarStyle(folder+"/style.css",files);}
+   // Where Waybar's own folder would be: it can be made later, or replaced as a whole.
+   paths<<QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)<<QDir::homePath()+"/.config";
    // Watched anew each time: a replaced file, or a link that now leads elsewhere, has lost its watch. The folders tell of both.
    for(const auto& file:files)paths<<file<<QFileInfo(file).path();
    paths.removeDuplicates();

@@ -163,6 +163,23 @@ private slots:
   QVERIFY(QFile::link(themes + "light.css", themes + "next.css") && ::rename(qPrintable(themes + "next.css"), qPrintable(themes + "current.css")) == 0);
   PUTGD_TRY_VERIFY(tone.light());
  }
+ // A Waybar folder of one's own, made after put.gd started, and then replaced as a whole, as a theme switcher does.
+ void iconFollowsANewWaybarFolder() {
+  QTemporaryDir home;
+  const auto restore = hyprlandAt(home.path());
+  const auto folder = home.filePath(".config/waybar");
+  const auto bar = [](const QString& path, const QByteArray& colour) {
+   QFile file(path + "/style.css");
+   return QDir().mkpath(path) && file.open(QIODevice::WriteOnly) && file.write("window#waybar { background: " + colour + "; }") > 0;
+  };
+  QVERIFY(QDir().mkpath(home.filePath(".config")) && bar(home.filePath("dark"), "#1e1e2e"));
+  PanelTone tone;
+  QVERIFY(!tone.light());
+  QVERIFY(bar(folder, "#eff1f5"));
+  PUTGD_TRY_VERIFY(tone.light());
+  QVERIFY(QFile::rename(folder, home.filePath("light")) && QFile::link(home.filePath("dark"), folder));
+  PUTGD_TRY_VERIFY(!tone.light());
+ }
 };
 
 QTEST_GUILESS_MAIN(TrayMenuTest)
