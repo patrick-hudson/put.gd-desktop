@@ -7,7 +7,7 @@ import shlex
 import time
 
 from .. import marker
-from ..api import RecipeBlocked, RecipeFailed
+from ..api import RecipeBlocked, RecipeFailed, beside_the_failure
 from ..clips import EDGE, RATE
 from . import consent, counter_pattern, media
 from .base import Fixture, require_owned_session
@@ -249,16 +249,32 @@ def remember(ctx, identity, end, since, until):
 # Per cent of the processor time that a virtual machine asked for and its host gave to something else. A recording that
 # comes out wrong while more than this was missing says nothing about put.gd.
 STOLEN = 5
+# Beside it stands the processor time of every program, by its name alone: which one kept a slow machine busy. A record; it decides nothing.
 PROCESSOR = """
-import json,sys,time
+import glob,json,os,re,sys,time
+def programs():
+ used={}
+ for path in glob.glob('/proc/[0-9]*/stat'):
+  try:
+   name,rest=open(path,errors='replace').read().split('(',1)[1].rsplit(')',1);rest=rest.split()
+   if re.fullmatch('python[0-9.]*',name):   # its script instead, if that is its very first word, without the folder: the pattern is one of these
+    script=open(path[:-4]+'cmdline',errors='replace').read().split(chr(0))[1:2]
+    if script and re.fullmatch('((/[^/]*)*/)?[A-Za-z0-9_]+[.]py',script[0]):name=os.path.basename(script[0])
+   used[path.split('/')[2]+' '+rest[19]]=[name,(int(rest[11])+int(rest[12]))/os.sysconf('SC_CLK_TCK')]
+  except (OSError,ValueError,IndexError):continue   # it has just ended, or can't be read
+ return used
 def now():
  cpu=[int(v) for v in open('/proc/stat').readline().split()[1:9]]
  try:waited=int(open('/proc/pressure/cpu').readline().rsplit('=',1)[1])
  except OSError:waited=0
- return [sum(cpu),cpu[7],time.monotonic(),waited]
+ return [sum(cpu),cpu[7],time.monotonic(),waited,programs()]
 for second in range(int(sys.argv[1])):print(json.dumps(now()),flush=True);time.sleep(1)
 print(json.dumps(now()))
 """
+
+
+# What put.gd counts itself, about once a second: pictures that came, those it kept, and the rate it wants or has gone down to.
+COUNTED = ('framesDelivered','framesCaptured','frameRate','frameRateReduced')
 
 
 def _processor(ctx, seconds=0):
@@ -270,6 +286,15 @@ def _processor(ctx, seconds=0):
 def _share(before, after):
     """In per cent: what the host kept from this machine, and how long something here waited for a processor."""
     return {'stolen':round(100*(after[1]-before[1])/max(1,after[0]-before[0]),1),'waited':round((after[3]-before[3])/1e4/max(.01,after[2]-before[2]),1)}
+
+
+def _busiest(before, after):
+    """The eight programs that used the most processor time in between, in per cent of one processor. All that have one name count together."""
+    used={}
+    for one,(name,seconds) in after[4].items():
+        used[name]=used.get(name,0)+seconds-before[4].get(one,[name,0])[1]
+    most=sorted(used.items(),key=lambda row:-row[1])[:8]
+    return {name:round(100*seconds/max(.01,after[2]-before[2])) for name,seconds in most if seconds>0}
 
 
 def quiet(ctx, identity):
@@ -287,7 +312,11 @@ def quiet(ctx, identity):
 
 def load(ctx, identity):
     """The recording has ended: how busy the machine was meanwhile."""
-    ctx._load[identity]={**_share(ctx._load[identity],_processor(ctx)[0]),'picturesMeanwhile':_pictures(ctx)-ctx._pictures_before}
+    before,after=ctx._load[identity],_processor(ctx)[0]
+    ctx._load[identity]={**_share(before,after),'busiest':_busiest(before,after),'picturesMeanwhile':_pictures(ctx)-ctx._pictures_before}
+    with beside_the_failure(ctx,'how many pictures put.gd got from the desktop'):
+        told=ctx.call('recording.inspect',{'id':identity}).get('progress',{})
+        ctx._load[identity]['putgd']={key:told[key] for key in COUNTED if key in told}
 
 
 def _pictures(ctx):

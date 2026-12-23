@@ -14,7 +14,7 @@ import time
 import types
 import uuid
 
-from tools.lab import guest_reboot, hyprland_permission, lab, nightly_desktop_guest, nightly_desktops as nightly, old_gnome_extension
+from tools.lab import fresh_guest, guest_reboot, hyprland_permission, lab, nightly_desktop_guest, nightly_desktops as nightly, old_gnome_extension
 from tools.lab.map_suite import guard, guest, suite
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.surface_driver.profiles import load_profile
@@ -197,6 +197,8 @@ class Machine:
         elif kind == 'arch':
             nightly_desktop_guest.install_arch(run, self.package, out, 'nightly' if self.plan['tag'].endswith('-nightly') else 'stable')
         else:
+            if kind == 'appimage' and (missing := fresh_guest.lacking(fresh_guest.look(run, self.package, out))):
+                raise CouldntRun(missing)
             with (out / 'install.log').open('wb') as log:
                 if self.held.run([sys.executable, ROOT / 'tools/lab/lab.py', 'install', '--run', run, '--' + kind, self.package],
                                  stdout=log, stderr=log, cwd=ROOT, timeout=1200).returncode:
@@ -223,6 +225,9 @@ class Machine:
         # Without them those checks say so themselves.
         if not aurora:
             self.guest.ssh('sudo -n ' + READERS.get(self.guest.package_manager, 'true'), timeout=600, check=False)
+        if (out / 'lab-libraries.json').exists():
+            brought = fresh_guest.added(run, out)['libraries']
+            print("the lab's own tools brought %d system libraries; %s/lab-libraries.json has them" % (len(brought), out.name), flush=True)
         # Fedora's own FFmpeg decodes no H.264 or H.265, which the check of a recording's exports reads (clips.py).
         lab.ssh(run, 'mkdir -p "$HOME/.local/bin"')
         lab.put(run, str(suite.whole_ffmpeg()), '.local/bin/ffmpeg-full')

@@ -8,7 +8,7 @@ import shlex
 import sys
 import time
 from tools.lab import lab
-from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed
+from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped
 from .catalog import Catalog, compare, image_modules
 from .critical import armed, critical, entry
 from .profiles import merge
@@ -86,10 +86,21 @@ class DriverContext(Context):
         self._noted_ids=set()
         self._notifications_since = time.time()
         self._deadline = time.monotonic() + (recipe.timeout if recipe else 120)
+        self._recipe_ends = self._deadline if recipe else None
 
     def _check_time(self):
         if time.monotonic() > self._deadline:
-            raise DriverFailed('recipe deadline exceeded')
+            raise self._time_is_over('recipe deadline exceeded')
+
+    def _time_is_over(self, words):
+        """Stopped when the recipe's own time is over: that ends it, and nothing in it may make another answer of that. A shorter limit
+        inside it (beside_the_failure, fixtures/media.py) and the time that a clean-up gets for itself set another _deadline."""
+        return (Stopped if self._deadline == self._recipe_ends else DriverFailed)(words)
+
+    def _stop_if_over(self, during, error=None):
+        """After a question: the recipe's own time may have run out meanwhile, and then no answer, and no missing one, counts."""
+        if self._deadline == self._recipe_ends and time.monotonic() >= self._deadline:
+            raise self._time_is_over('recipe deadline exceeded during '+during+(': '+error.reason if error else '')) from error
 
     def before_recording(self):
         """Note which windows there are. A check that sends recording.prepare by another way than call asks for this first."""
@@ -147,6 +158,7 @@ class DriverContext(Context):
                 if time.monotonic()<min(self._deadline,asked+STARTING_SECONDS):
                     time.sleep(.5)
                     continue
+                self._stop_if_over(method)
                 raise DriverFailed('resident %s: initializing; put.gd had not finished starting %.0f s after it was first asked'
                                    % (method, time.monotonic()-asked))
             # Startup acknowledgement precedes helper construction. Retry only
@@ -155,6 +167,8 @@ class DriverContext(Context):
             if observational and code in ('editor_starting','initializing') and time.monotonic()<deadline:
                 time.sleep(.2)
                 continue
+            if code in ('editor_starting','initializing') and not cleanup:
+                self._stop_if_over(method)
             raise DriverFailed('resident '+method+': '+code)
 
     def view(self, method, params=None):
@@ -195,6 +209,7 @@ class DriverContext(Context):
             if value:
                 self._prove(what)
                 return value
+            self._stop_if_over('the wait for '+what)
             if time.monotonic() >= deadline:
                 error = RecipeFailed('timeout: '+what)
                 error.expected = True
@@ -258,11 +273,12 @@ class DriverContext(Context):
         if persistent:
             remaining = self._deadline-time.monotonic()
             if remaining <= 0:
-                raise DriverFailed('recipe deadline exceeded before '+name+' probe; no request sent')
+                raise self._time_is_over('recipe deadline exceeded before '+name+' probe; no request sent')
             try:
                 result = persistent(name, query, source, timeout=min(probe_limits()['reply'],remaining))
             except RecipeBlocked as error:
-                if remaining < probe_limits()['reply'] and time.monotonic() >= self._deadline:
+                self._stop_if_over(name+' probe', error)
+                if time.monotonic() >= self._deadline:
                     raise RecipeBlocked('recipe deadline exhausted during '+name+' probe; '+error.reason) from error
                 raise
             except RecipeFailed:
@@ -885,6 +901,7 @@ class DriverContext(Context):
                     if proof:
                         self.note('resize-start '+json.dumps(dict(proof,epoch=after['epoch']),sort_keys=True))
                         break
+                    self._stop_if_over('the start of the resize')
                     if time.monotonic() >= deadline:
                         raise RecipeBlocked('resize-start not witnessed: Mutter emitted no new interactive resize begin '
                                             'for window '+str(resize_target['window_id'])+' after guarded press and first motion')
@@ -935,7 +952,13 @@ class DriverContext(Context):
             with input_release(self.review, label='a key chord'):
                 self.target.key(chord)
 
-    def scroll(self,x,y,clicks,head=None):
+    SEARCH_NOTCHES = 10
+
+    def scroll(self,x,y,clicks,head=None,search=False):
+        """Turn the wheel over a point. In a guest every notch asks first whether the target is still there. SEARCH is for a way to
+        a control: that question, which takes a second on some desktops, then comes only before the first notch, with every tenth
+        and after the last. So up to nine notches can reach a window that comes in front meanwhile. That is accepted because a guest
+        is thrown away, and because every caller looks for its control anew before it clicks. A physical desktop knows no SEARCH."""
         head = self._input_head if head is None else head
         w,h = self._dimensions(head)
         if not 0 <= x < w or not 0 <= y < h:
@@ -947,8 +970,13 @@ class DriverContext(Context):
             self.target.scroll_vnc(x,y,clicks)
         else:
             self.target.pointer(x,y,w,h,head=head)
-            for _ in range(abs(clicks)):
-                self._guard(point=self._global_point(x,y,head))
+            for notch in range(abs(clicks)):
+                if not search:
+                    self._guard(point=self._global_point(x,y,head))
+                elif notch:
+                    time.sleep(.02)
+                    if notch % self.SEARCH_NOTCHES == 0:
+                        self._guard(point=self._global_point(x,y,head))
                 button = 'wheel-up' if clicks>0 else 'wheel-down'
                 with armed(self.review):
                     try:
@@ -957,6 +985,9 @@ class DriverContext(Context):
                             self.target.events([{'type':'btn','data':{'button':button,'down':True}}],head)
                     finally:
                         self._release_events([{'type':'btn','data':{'button':button,'down':False}}],head)
+            if search:
+                time.sleep(.2)      # the page draws its new place
+                self._guard(point=self._global_point(x,y,head))
 
     @entry
     def _release_events(self, events, head=None):
@@ -987,7 +1018,11 @@ class DriverContext(Context):
                         raise RecipeBlocked('cleanup refused: '+str(error)) from error
                 result = self.target.cli(*args,timeout=min(timeout,30,CLEANUP_TIMEOUT_CAP))
         else:
-            result = self.target.cli(*args,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            try:
+                result = self.target.cli(*args,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            except RecipeBlocked as error:
+                self._stop_if_over('a put.gd command', error)
+                raise
         self.evidence.command('cli', result)
         try:
             self.evidence.redactor.remember(json.loads(result['stdout']))
@@ -1019,7 +1054,11 @@ class DriverContext(Context):
         else:
             self._check_time()
             timeout=60 if timeout is None else timeout
-            result = self.target.execute(script,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            try:
+                result = self.target.execute(script,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            except RecipeBlocked as error:
+                self._stop_if_over('a command', error)
+                raise
         self.evidence.command('shell', result)
         try:
             self.evidence.redactor.remember(json.loads(result['stdout']))

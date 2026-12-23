@@ -14,7 +14,7 @@ import time
 from contextlib import contextmanager
 
 from tools.lab.surface_driver import marker
-from tools.lab.surface_driver.api import DriverFailed, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeFailed, beside_the_failure, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import clipboard
 from tools.lab.surface_driver.fixtures.base import Scope
@@ -57,10 +57,8 @@ def _changed(ctx):
     def others():
         now = monitors()
         return [one for name, one in before.items() if name not in now or any(now[name][key] != one[key] for key in ('width', 'height', 'transform', 'scale'))]
-    before = monitors()
-    try:
-        yield
-    finally:
+
+    def back():
         ctx.shell('hyprctl -i 0 reload', cleanup=True)
         time.sleep(1.5)
         for one in (wrong := others()):
@@ -73,6 +71,14 @@ def _changed(ctx):
             time.sleep(1.5)
             ctx.note('after the reload the desktop had another picture size, and got its own back')
             ctx.expect(not others(), "the desktop's screen has the size back that it had before the check")
+    before = monitors()
+    try:
+        yield
+    except BaseException:
+        with beside_the_failure(ctx, 'whether the desktop is as it was'):
+            back()
+        raise
+    back()
 
 
 OMARCHY = ('export OMARCHY_PATH=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p") '

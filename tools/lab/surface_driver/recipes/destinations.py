@@ -169,7 +169,7 @@ def _wheel(ctx, clicks):
     scale = geometry.get('scale', 1)
     ctx.scroll(round((geometry['x'] - geometry.get('screen_x', 0) + geometry['width'] - 24) * scale),
                round((geometry['y'] - geometry.get('screen_y', 0) + geometry['height']/2) * scale),
-               clicks, head=geometry.get('head', 0))
+               clicks, head=geometry.get('head', 0), search=True)
 
 
 def _click(ctx, control, *, window='destinations'):

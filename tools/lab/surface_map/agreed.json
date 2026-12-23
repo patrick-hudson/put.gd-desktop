@@ -43232,5 +43232,11 @@
   "recipe": "review.frame_steps",
   "fault": 3502,
   "by": "the agent that traces the failures, from the clips and the code, 2026-12-23"
+  },
+  {
+  "recipe": "history.maximize",
+  "desktop": "omarchy-hyprland-wayland",
+  "notHere": "Omarchy's own rule for Hyprland ignores Maximize from every app.",
+  "by": "the agent that repairs the checks, with the Sr Manager's yes, 2026-12-23"
  }
 ]
