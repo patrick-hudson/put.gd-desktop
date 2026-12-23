@@ -479,6 +479,33 @@ class ABrowserThatEnds(unittest.TestCase):
             self.assertEqual(Scroll._browser_ended(s), "chrome ended, it said: error while loading shared libraries: libnspr4.so")
 
 
+class NoticesOnGnome(unittest.TestCase):
+    """The lab's GNOME guests show no banners: put.gd's own never came, and Ubuntu's word about the disk was taken for it (2026-12-23)."""
+
+    def test_banners_are_on_before_the_page_opens_and_go_back_after_the_check(self):
+        class Opened(Exception):
+            pass
+        state, later, ctx = {"banners": "false"}, [], MagicMock()
+
+        def shell(command, cleanup=False):
+            if " set " in command:
+                state["banners"] = command.split()[-1]
+            return {"returncode": 0, "stdout": state["banners"] + "\n"}
+
+        def opens(*_args, **_look):
+            self.assertEqual(state["banners"], "true")
+            raise Opened
+        ctx.shell.side_effect = shell
+        fixture = ctx.fixture.return_value
+        fixture.scope.defer.side_effect = lambda _name, undo: later.append(undo)
+        fixture.open.side_effect = opens
+        with self.assertRaises(Opened):
+            scroll.no_notices(ctx)
+        for undo in later:
+            undo()
+        self.assertEqual(state["banners"], "false")
+
+
 class LastScreen(unittest.TestCase):
     """The last lines of two captures put.gd really damaged (#3047), beside the same lines of the page."""
 

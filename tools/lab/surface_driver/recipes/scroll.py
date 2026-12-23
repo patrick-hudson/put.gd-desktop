@@ -963,8 +963,10 @@ def rearranging_page(ctx):
 
 @recipe(needs=("scroll",), checks=("scroll.no-notices",), red=notices_stay, timeout=240)
 def no_notices(ctx):
+    from .outcomes import _show_banners
     s = ctx.fixture("scroll")
     s.patience = 20
+    _show_banners(ctx, s.scope)     # the lab's GNOME guests keep every banner back but an urgent one
     # An ordinary window: many desktops hold notifications back over a full-screen one.
     s.open("any", window=True, left=90, top=10, width=1750, height=840)
     plain = s.on_screen()
