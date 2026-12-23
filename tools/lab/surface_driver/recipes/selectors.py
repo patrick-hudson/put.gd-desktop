@@ -26,7 +26,7 @@ from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, Rec
 from tools.lab.surface_driver.critical import critical, entry
 from tools.lab.surface_driver.fixtures import consent
 from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
-from tools.lab.surface_driver.fixtures.recordings import actual_working, grade, grade_source, is_new, keep_source, on_disk, take, while_shown
+from tools.lab.surface_driver.fixtures.recordings import actual_working, grade, grade_source, is_new, keep_source, on_disk, take, while_shown, whole_again
 from tools.lab.surface_driver.target import input_release, qcodes
 
 # Fixture setup/cleanup belongs to the core; profile fragments hold only desktop differences.
@@ -511,6 +511,7 @@ def _ready(ctx, entire=False):
     # gate. Selection gestures have their own recipes; every bar transition
     # below still comes from real input, never recording.start/pause/stop.
     rect = _screen(ctx) if entire else _env(ctx)["rect"]
+    whole_again(ctx)
     rid = _open_record(ctx, rect=rect, fps=30)
     try:
         ctx.expect(_inspect(ctx, rid)["target"]["rect"] == rect, "bar setup uses the requested synthetic region")
