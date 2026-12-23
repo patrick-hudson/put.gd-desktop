@@ -2207,7 +2207,8 @@ def _place_of(lines, words, *, alone):
 def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True):
     """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there.
     BESIDE: just below the words, where the pointer covers none of them. That is still on the button or banner that has them; to the
-    right a long label or the banner's × leaves no room. ABOVE: in the line above the title of a banner of Plasma's. STILL raises when the banner is gone: it is asked at each look and just before the input.
+    right a long label or the banner's × leaves no room. ABOVE: in the line above the title of a banner of Plasma's.
+    STILL raises when the banner is gone: it is asked at each look and just before the input.
     """
     def banner(image):
         if _budgie(ctx):
@@ -3337,9 +3338,15 @@ def _ocr_frame(ctx, notice, frame, by_body=False):
     import io
     stream = io.BytesIO()
     image.crop((left, top, right, bottom)).resize(((right - left) * 2, (bottom - top) * 2)).save(stream, format='PNG')
-    read = ctx.shell('printf %s ' + shlex.quote(base64.b64encode(stream.getvalue()).decode())
-                     + ' | base64 -d | tesseract stdin - --psm 6 2>/dev/null')
-    return not read['returncode'] and wanted in ' '.join(read['stdout'].split())
+    picture = shlex.quote(base64.b64encode(stream.getvalue()).decode())
+    # On Debian's wallpaper the banner is read only where light and dark are told place by place, as before a click (_click_title, 2026-12-23).
+    for how in ('6', '11', '11 -c thresholding_method=1') if _plasma(ctx) else ('6',):
+        read = ctx.shell('printf %s ' + picture + ' | base64 -d | tesseract stdin - --psm ' + how + ' 2>/dev/null')
+        # Scattered words may come from anywhere in the corner: there one line has to say it all.
+        said = [read['stdout']] if how == '6' else read['stdout'].splitlines()
+        if not read['returncode'] and any(wanted in ' '.join(text.split()) for text in said):
+            return True
+    return False
 
 
 def _drawn_notice(ctx, notice, *, by_body=False):
