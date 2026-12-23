@@ -188,7 +188,8 @@ design was agreed by a council in the
   keeps 180 px, or about a third of the window when that is less, and the timeline gives up
   the room, whether or not a tool is armed, so nothing moves when one is:
   - The timeline can shrink to 88 px: the ruler, a 30 px filmstrip and one lane, which is the
-    selected cover's. The wheel and the scrollbar reach the others. The divider is hidden.
+    selected cover's. The wheel and the scrollbar reach the others. The divider is
+    hidden, and a timeline made higher before waits until the window is large again.
   - A placement prompt, frame error or short note too wide for the tool row takes the
     inspector's row instead of a strip above the picture. A selected edit keeps its controls
     there: the prompt and the hint about the arrows don't show then, and an error or a short
