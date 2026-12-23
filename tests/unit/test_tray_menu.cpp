@@ -62,8 +62,10 @@ private slots:
  void iconFollowsOmarchysBar() {
   QTemporaryDir home;
   const auto restore = hyprlandAt(home.path());
+  // Found before the style sheet of a Waybar that is installed on the machine that runs this.
+  QVERIFY(QDir().mkpath(home.filePath(".config/omarchy")) && QDir().mkpath(home.filePath(".config/waybar")));
+  QVERIFY(QFile(home.filePath(".config/waybar/style.css")).open(QIODevice::WriteOnly));
   QVERIFY(!PanelTone().light());
-  QVERIFY(QDir().mkpath(home.filePath(".config/omarchy")));
   const auto current = home.filePath(".local/state/omarchy/current/");
   const auto choose = [&](const char* background, const char* bar) {
    QDir(current + "theme").removeRecursively();
