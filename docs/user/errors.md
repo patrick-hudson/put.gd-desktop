@@ -167,7 +167,8 @@ without hashing files (preliminary availability, not verified integrity). `putgd
 returns the same block and can re-probe ONNX Runtime or request full SHA-256 verification of
 installed PaddleOCR files (`{"verify":true}`; check `paddle.model.verified` and
 `paddle.model.state`). A completed operation that found nothing is not a failure: it ends as
-"No text found".
+"No text found", or as "Couldn't read any text in time. Try a smaller area." when the
+time ran out first.
 
 | Code | `details` | Message and user action |
 |---|---|---|

@@ -83,8 +83,8 @@ public:
     void setLinkedHover(const QString& coverId);
     bool skimming() const { return !skim_.isNull(); }
     qint64 skimTime() const { return skimUs_; }
-    // A failed refresh: a frame still shown is dimmed and marked as an earlier
-    // one; the window shows the message with Retry preview. Empty clears it.
+    // A failed refresh: a frame still shown is dimmed and its time named; the
+    // window shows the message with Retry preview. Empty clears it.
     void setPreviewError(const QString& message);
     QString previewError() const { return error_; }
     // The error with which frame is still shown, as the window's message says it.
