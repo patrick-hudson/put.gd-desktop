@@ -32,7 +32,7 @@ public:
  struct Options {
   Mode mode=Mode::Open;
   QString title;
-  QString folder; // the starting folder; empty lets the chooser pick, and is the home folder for Folder (as is one that is gone)
+  QString folder; // the starting folder; empty lets the chooser pick, and is the home folder for Folder (as for one that is gone or not absolute)
   QString name;   // Save: the suggested file name
   QList<Filter> filters;
  };
@@ -82,6 +82,7 @@ private slots:
 private:
  enum class Phase { Idle, Portal, Fallback };
  void startPortal();
+ void checkFolder();
  void requestPortal();
  void abandonPortal();
  void openFallback(const QString& reason);

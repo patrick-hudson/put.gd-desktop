@@ -1051,9 +1051,12 @@ private slots:
         const auto restore = qScopeGuard([&before] { before.isEmpty() ? qunsetenv("PUTGD_FILE_DIALOG") : qputenv("PUTGD_FILE_DIALOG", before); });
         qputenv("PUTGD_FILE_DIALOG", "fallback");
         QTemporaryDir set;
+        // Not home, where Qt's own window would start by itself.
+        const auto back = qScopeGuard([was = QDir::currentPath()] { QDir::setCurrent(was); });
+        QVERIFY(QDir::setCurrent(set.path()));
         QWidget owner;
         owner.show();
-        for (const auto& [folder, opens] : {std::pair<QString, QString>{{}, QDir::homePath()}, {set.filePath("gone"), QDir::homePath()}, {set.path(), set.path()}}) {
+        for (const auto& [folder, opens] : {std::pair<QString, QString>{{}, QDir::homePath()}, {".", QDir::homePath()}, {set.filePath("gone"), QDir::homePath()}, {set.path(), set.path()}}) {
             FileDialog chooser(&owner);
             QVERIFY(chooser.open({FileDialog::Mode::Folder, "Choose the output folder", folder, {}, {}}, [](const FileDialog::Result&) {}));
             PUTGD_TRY_VERIFY(chooser.fallbackDialog());
