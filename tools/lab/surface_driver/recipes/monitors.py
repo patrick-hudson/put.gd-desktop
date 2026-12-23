@@ -812,19 +812,16 @@ def _dimmer(ctx):
         return
     before = []
 
-    def opacity(value):
-        reply = ctx.shell('hyprctl -i 0 eval ' + shlex.quote('hl.config({ decoration = { fullscreen_opacity = %s } })' % value))
+    def opacity(value, **more):
+        reply = ctx.shell('hyprctl -i 0 eval ' + shlex.quote('hl.config({ decoration = { fullscreen_opacity = %s } })' % value), **more)
         if reply['stdout'].strip() != 'ok':
             ctx.blocked('Hyprland did not take the opacity: ' + reply['stdout'].strip())
 
     def dim():
         before.append(json.loads(ctx.shell('hyprctl -i 0 -j getoption decoration:fullscreen_opacity')['stdout'])['float'])
         opacity(.6)
-    try:
+    with _put_back(ctx, "Hyprland's opacity", lambda: opacity(before[0], cleanup=True) if before else None):
         yield dim
-    finally:
-        if before:
-            opacity(before[0])
 
 
 def _changes_under(ctx, live):

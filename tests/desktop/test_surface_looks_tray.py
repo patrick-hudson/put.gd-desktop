@@ -25,6 +25,23 @@ class Submenu(unittest.TestCase):
             self.assertEqual([(row['rect'], row['enabled']) for row in tray._rows_by_pixels(ctx, 'Capture window')], [([1672, 734, 99, 14], True)])
             self.assertEqual(tray._rows_by_pixels(ctx, 'Capture monitor'), [])
 
+    def test_a_row_read_without_its_space_keeps_what_putgd_said_about_it(self):
+        # Kubuntu: "Copy from region" was read as "Copy fromregion".
+        menu = SimpleNamespace(box=lambda: (1590, 668, 1920, 1036), _lines=lambda gap=24: (None, [{'text': 'Copy fromregion', 'rect': [1604, 730, 99, 14]}]))
+        ctx = SimpleNamespace(profile={'tray': {}}, _tray_drawn=menu, note=mock.Mock())
+        told = [{'label': 'Copy from region', 'enabled': False, 'children': [{'label': 'Copy text'}]}]
+        with mock.patch.object(tray, '_menu_activity', return_value={'rows': told}):
+            row, = tray._rows_by_pixels(ctx, 'Copy from region')
+        self.assertEqual((row['enabled'], row['submenu']), (False, True))
+
+    def test_resting_on_a_row_opens_its_submenu_on_plasma_and_cinnamon(self):
+        for desktop, server, opens in (('kubuntu-kde-wayland', 'plasmashell', True), ('mint-cinnamon-x11', 'cinnamon', True), ('omarchy-hyprland-wayland', 'mako', False)):
+            drawn = mock.Mock()
+            ctx = SimpleNamespace(profile={'notification_server': server}, environment={'desktop': desktop}, _tray_drawn=drawn, expect=lambda right, words: None)
+            with mock.patch.object(tray, '_node', return_value={'by_pixels': True, 'submenu': True}):
+                tray._press(ctx, 'other-captures')
+            drawn.press.assert_called_once_with('Other captures', opens=opens)
+
 
 class MenuBesideAMovingPicture(unittest.TestCase):
     def test_only_the_menu_has_to_stand_still_and_only_it_is_read(self):
@@ -68,11 +85,17 @@ class MessageOfTheCrash(unittest.TestCase):
             def wait(ready, words, timeout=10):
                 if not ready():
                     raise RecipeFailed(words)
-            ctx = SimpleNamespace(profile={'notification_server': 'plasmashell', 'compositor': {}}, wait=wait, clear_screen=lambda: asked.append(True),
+            ctx = SimpleNamespace(profile={'notification_server': 'plasmashell', 'compositor': {'kind': 'kwin-script'}}, wait=wait, clear_screen=lambda: asked.append(True),
                                   _probe=lambda name, query, stays=stays: {'windows': [{'notification': stays}]})
             with self.assertRaisesRegex(RecipeBlocked, 'stays on the screen') if stays else contextlib.nullcontext():
                 events._message_closed(ctx)
             self.assertEqual(asked, [True])
+
+    def test_a_plasma_whose_windows_nothing_lists_is_only_cleared(self):
+        for desktop in ('kubuntu-kde-x11', 'neon-kde-wayland'):
+            ctx = SimpleNamespace(profile=load_profile(desktop), clear_screen=mock.Mock())
+            tray._earlier_banners_away(ctx)
+            ctx.clear_screen.assert_called_once_with()
 
 
 class UrgentBanner(unittest.TestCase):

@@ -258,12 +258,15 @@ class ThePictureIsFullScreenAgain(unittest.TestCase):
         self.assertEqual(self.run_on('ubuntu-gnome-wayland'), [])
 
     def test_the_picture_is_dimmed_there_without_a_window_and_put_back(self):
-        told = []
+        told, later, late = [], [], []
 
-        def shell(command):
+        def shell(command, cleanup=False):
+            if late and not cleanup:
+                raise DriverFailed('recipe deadline exceeded')
             told.append(command)
             return {'stdout': '{"float": 0.95}' if 'getoption' in command else 'ok'}
-        ctx = SimpleNamespace(environment={'desktop': 'omarchy-hyprland-wayland'}, shell=shell)
+        ctx = SimpleNamespace(environment={'desktop': 'omarchy-hyprland-wayland'}, shell=shell,
+                              _fixture_manager=SimpleNamespace(scope=SimpleNamespace(defer=lambda label, back: later.append(back))))
         with self.assertRaises(RecipeFailed), monitors._dimmer(ctx) as dim:
             dim()
             raise RecipeFailed('undimmed')
@@ -272,6 +275,11 @@ class ThePictureIsFullScreenAgain(unittest.TestCase):
         with monitors._dimmer(ctx):
             pass
         self.assertEqual(told, [])
+        with self.assertRaisesRegex(DriverFailed, 'deadline'), monitors._dimmer(ctx) as dim:     # the time is up while it is dim
+            dim()
+            late.append(True)
+            shell('anything')
+        self.assertIn('0.95', told[-1])
 
     def test_a_refusal_is_said(self):
         with self.assertRaisesRegex(RuntimeError, 'full screen again: no such window'):
