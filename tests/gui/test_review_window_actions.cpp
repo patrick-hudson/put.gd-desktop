@@ -294,6 +294,8 @@ private slots:
         ReviewWindow window(options(), config());
         window.show();
         QVERIFY(putgd::test::waitForWindowExposed(&window));
+        window.activateWindow();
+        QVERIFY(putgd::test::waitForWindowActive(&window));
         auto* timeline = window.findChild<QWidget*>("timeline");
         auto* format = window.findChild<QWidget*>("format");
         auto* close = window.findChild<QWidget*>("windowClose");
@@ -329,6 +331,31 @@ private slots:
         close->setFocus(Qt::TabFocusReason);
         window.setExporting(false, {});
         QCOMPARE(window.focusWidget(), close);
+        // Cancel export goes away with the bar it is in.
+        auto* cancel = window.findChild<QWidget*>("reviewExportCancel");
+        QVERIFY(cancel);
+        format->setFocus();
+        window.setExporting(true, "MP4");
+        cancel->setFocus(Qt::MouseFocusReason);
+        QCOMPARE(window.focusWidget(), cancel);
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), format);
+        QVERIFY(enterKeepsTheWindow());
+        // Another window is active when the saving begins, and this one again before it ends or only after it.
+        QWidget other;
+        other.setFocusPolicy(Qt::StrongFocus);
+        other.show();
+        for (const bool before : {true, false}) {
+            timeline->setFocus();
+            other.activateWindow();
+            QVERIFY(putgd::test::waitForWindowActive(&other));
+            window.setExporting(true, "MP4");
+            if (before) { window.activateWindow(); QVERIFY(putgd::test::waitForWindowActive(&window)); }
+            window.setExporting(false, {});
+            if (!before) { window.activateWindow(); QVERIFY(putgd::test::waitForWindowActive(&window)); }
+            QCOMPARE(window.focusWidget(), timeline);
+            QVERIFY(enterKeepsTheWindow());
+        }
     }
     void videoStylesSeedDrawingAndAllowExplicitOverrides() {
         auto start = options();

@@ -673,7 +673,9 @@ private:
     bool playing_ = false;
     double speed_ = 1.0;
     bool exporting_ = false, closing_ = false;
-    QPointer<QWidget> keyboardBefore_, keyboardDuring_;  // the control with the keyboard before and while a copy is saved (#3499)
+    // The control with the keyboard before a copy is saved, and the one the person moved it to meanwhile (#3499).
+    QPointer<QWidget> keyboardBefore_, keyboardChosen_;
+    bool switchingControls_ = false;
     qint64 animationMaxUs_ = 0;
     int animationMaxEdge_ = 0;
 };

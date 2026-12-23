@@ -50,6 +50,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QScopedValueRollback>
 #include <QScreen>
 #include <QScrollArea>
 #include <QSet>
@@ -1708,6 +1709,11 @@ ReviewWindow::ReviewWindow(const Options& options, const RecordingConfig& config
         applyAudio();
         emitConfig();
     });
+    // While a copy is saved, only a move from one control of this window to another is the person's own. Qt moves the keyboard
+    // too: when controls are switched off, and, to the first one that is still on, when the window becomes active again.
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget* from, QWidget* to) {
+        if (exporting_ && !switchingControls_ && from && to && from->window() == this && to->window() == this) keyboardChosen_ = to;
+    });
     connect(formatBox_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
         if (exporting_ || idx < 0) return;
         const auto value = formatBox_->itemData(idx).toStringList();
@@ -3083,7 +3089,8 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
     // Qt moves the keyboard on when its control is switched off, and Minimize in the header was next: the first Enter after
     // a saved copy hid the window (#3499). The control that had it gets it back, unless the person moved it meanwhile.
     const bool ends = exporting_ && !exporting;
-    if (exporting && !exporting_) keyboardBefore_ = focusWidget();
+    if (exporting && !exporting_) { keyboardBefore_ = focusWidget(); keyboardChosen_.clear(); }
+    const QScopedValueRollback switching(switchingControls_, true);
     if (exporting) finishText(true);
     stopPlayback();
     // #2079: the resident ignores the Encrypt toggle while an export runs, so it can't change then.
@@ -3115,8 +3122,7 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
     // Progress lives in Band 3 Row 2 while exporting; a finished label still surfaces in statusRow_.
     message_ = (!exporting && !label.isEmpty()) ? StatusEntry{label, QStringLiteral("success"), {{putgd::strings::record::review_window::dismiss(), QJsonObject{{"action", "dismissStatus"}}}}} : StatusEntry{};
     refreshAll();
-    if (exporting) keyboardDuring_ = focusWidget();
-    else if (ends && (!focusWidget() || focusWidget() == keyboardDuring_)) {
+    if (ends && (!keyboardChosen_ || focusWidget() != keyboardChosen_)) {
         auto* back = keyboardBefore_ && keyboardBefore_->isEnabled() && keyboardBefore_->isVisibleTo(this) ? keyboardBefore_.data() : timeline_;
         back->setFocus(Qt::OtherFocusReason);
     }
