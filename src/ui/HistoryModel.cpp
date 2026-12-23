@@ -585,8 +585,9 @@ QVariant HistoryModel::data(const QModelIndex& i,int role)const{
  if(role==ThumbnailRole){const auto path=r["previewPath"].toString();if(path.isEmpty())return {};if(auto* img=thumbnails_.object(path))return *img;loadThumbnail(path);}
  return {};
 }
-void HistoryModel::setQuery(const UiHistoryQuery& query){query_=query;query_.limit=qBound(1,query.limit,200);query_.offset=qMax(0,query.offset);++request_;if(!queryBusy_){queryBusy_=true;emit busyChanged(true);}beginResetModel();rows_.clear();createdAt_.clear();facts_.clear();dayLabelsFor_={};multipleDestinations_=false;records_={};total_=0;dayCounts_.clear();continued_={};countsKey_.clear();++countsRequest_;endResetModel();refresh();}
-void HistoryModel::setShowCancelled(bool show){if(showCancelled_==show)return;showCancelled_=show;if(!queryBusy_)rebuild();}
+void HistoryModel::setQuery(const UiHistoryQuery& query){query_=query;query_.limit=qBound(1,query.limit,200);query_.offset=qMax(0,query.offset);++request_;queryBusy_=true;initialLoading_=false;emit busyChanged(true);beginResetModel();rows_.clear();createdAt_.clear();facts_.clear();dayLabelsFor_={};multipleDestinations_=false;records_={};total_=0;dayCounts_.clear();continued_={};countsKey_.clear();++countsRequest_;endResetModel();refresh();}
+void HistoryModel::retryLoad(){if(!rows_.isEmpty()&&!queryBusy_){refresh();return;}if(!initialLoading_){initialLoading_=true;emit busyChanged(true);}refresh();}
+void HistoryModel::setShowCancelled(bool show){if(showCancelled_==show)return;showCancelled_=show;if(!busy())rebuild();}
 void HistoryModel::refresh(){
  if(loadInFlight_){loadPending_=true;return;}const auto seq=request_;loadInFlight_=true;
  // Read the operation snapshot first: its ledger rows must already exist when
@@ -599,7 +600,7 @@ void HistoryModel::refresh(){
   g->history_.request("history.list",{{"limit",query.limit},{"offset",query.offset},{"search",query.search},{"category",query.category},{"mime",query.mime},{"profileId",query.profileId},{"uploadStatus",storeUploadStatus(query.uploadStatus)},{"localStatus",query.localStatus},{"remoteStatus",query.remoteStatus},{"from",query.from},{"to",query.to}},g,[g,seq,operationError](Error e,QJsonObject data){
    if(!g)return;
    g->loadInFlight_=false;const bool again=std::exchange(g->loadPending_,false);
-   if(g->request_==seq){if(g->queryBusy_){g->queryBusy_=false;emit g->busyChanged(false);}if(e)emit g->error(e.message);else{g->records_=data["records"].toArray();g->total_=data["total"].toInteger();g->rebuild();if(operationError)emit g->error(strings::history::model::recent_unavailable(operationError.message));}}
+   if(g->request_==seq){if(g->queryBusy_||g->initialLoading_){g->queryBusy_=false;g->initialLoading_=false;emit g->busyChanged(false);}if(e)emit g->error(e.message);else{g->records_=data["records"].toArray();g->total_=data["total"].toInteger();g->rebuild();if(operationError)emit g->error(strings::history::model::recent_unavailable(operationError.message));}}
    if(again)g->refresh();
   });
  });

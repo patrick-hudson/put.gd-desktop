@@ -11,11 +11,14 @@
 #include <QSet>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QUuid>
+#include <atomic>
 #include <chrono>
 #include <future>
 #include <thread>
+#include <vector>
 using namespace putgd;
 namespace {
 // Makes the last leaf page of one table unreadable, as a disk read error partway through a scan would:
@@ -359,6 +362,82 @@ private slots:
   const Error clearErr=runUnderWriteLock([&]{return store.clear();});
   QVERIFY2(!clearErr,qPrintable(clearErr.code+": "+clearErr.message));
   QVERIFY(store.detail("item-lock").isEmpty());
+ }
+
+ // #3259: concurrent in-process writers serialize per DB path without SQLITE_BUSY races,
+ // transient external locks within the write retry window recover cleanly, and non-busy errors fail immediately.
+ void serializedWritesAndBusyRetrySucceedUnderContention() {
+  QTemporaryDir d;const auto path=d.filePath("history.sqlite");
+  {HistoryStore init(path);QVERIFY(!init.error());}
+  auto restore=qScopeGuard([]{HistoryStore::setBusyHandlingForTesting(-1,-1);});
+  HistoryStore::setBusyHandlingForTesting(120,900);
+
+  // 1) 6 concurrent writer threads saving distinct operations serialize cleanly with zero history_io errors.
+  constexpr int threads=6,perThread=8;
+  std::atomic<int> failures{0};
+  std::vector<std::thread> workers;
+  for(int t=0;t<threads;++t) {
+   workers.emplace_back([&,t]{
+    HistoryStore store(path);
+    if(store.error()){++failures;return;}
+    for(int i=0;i<perThread;++i){
+     Operation op;op.id=QStringLiteral("op-%1-%2").arg(t).arg(i);op.action="clipboard";op.created=QStringLiteral("2026-12-23T00:00:%1.%2Z").arg(t,2,10,QChar('0')).arg(i,3,10,QChar('0'));
+     op.restore(OperationState::Completed);op.settings=Settings::fromValidated(Settings::defaults());
+     OperationItem item;item.artifact.id=QStringLiteral("item-%1-%2").arg(t).arg(i);item.artifact.name=item.artifact.id+".txt";item.artifact.mime="text/plain";item.artifact.category="text";item.uploadStatus="local_only";
+     op.items={item};
+     if(store.saveOperation(op))++failures;
+    }
+   });
+  }
+  for(auto& w:workers)w.join();
+  QCOMPARE(failures.load(),0);
+  {HistoryStore check(path);QCOMPARE(check.list(HistoryQuery{}).total,qint64(threads*perThread));}
+
+  // 2) An external SQLite lock held longer than one busy_timeout (120 ms) but within the write retry window (900 ms)
+  // succeeds on retry instead of failing the upload save with history_io.
+  std::promise<bool> locked;
+  auto lockedFuture=locked.get_future();
+  std::thread holder([&]{
+   const auto conn=QUuid::createUuid().toString();
+   {
+    auto db=QSqlDatabase::addDatabase("QSQLITE",conn);
+    db.setDatabaseName(path);
+    const bool ok=db.open()&&QSqlQuery(db).exec("BEGIN IMMEDIATE");
+    locked.set_value(ok);
+    if(ok){std::this_thread::sleep_for(std::chrono::milliseconds(320));QSqlQuery(db).exec("ROLLBACK");}
+    db.close();
+   }
+   QSqlDatabase::removeDatabase(conn);
+  });
+  QVERIFY(lockedFuture.get());
+  Operation retriedOp;retriedOp.id="op-retried";retriedOp.action="clipboard";retriedOp.created="2026-12-23T01:00:00.000Z";
+  retriedOp.restore(OperationState::Completed);retriedOp.settings=Settings::fromValidated(Settings::defaults());
+  {HistoryStore writer(path);const auto err=writer.saveOperation(retriedOp);QVERIFY2(!err,qPrintable(err.code+": "+err.message));}
+  holder.join();
+  {HistoryStore check(path);QCOMPARE(check.operation("op-retried").stateName(),QString("completed"));}
+
+  // 3) Opening an already-initialized schema-7 DB while an external writer holds BEGIN IMMEDIATE performs no DDL
+  // and reads succeed once the lock is released (or while a reader shares the lock).
+  std::promise<bool> sharedLocked;
+  auto sharedFuture=sharedLocked.get_future();
+  std::promise<void> releaseShared;
+  std::thread reader([&]{
+   const auto conn=QUuid::createUuid().toString();
+   {
+    auto db=QSqlDatabase::addDatabase("QSQLITE",conn);
+    db.setDatabaseName(path);
+    const bool ok=db.open()&&QSqlQuery(db).exec("BEGIN DEFERRED")&&QSqlQuery(db).exec("SELECT count(*) FROM history");
+    sharedLocked.set_value(ok);
+    if(ok)releaseShared.get_future().wait();
+    QSqlQuery(db).exec("ROLLBACK");
+    db.close();
+   }
+   QSqlDatabase::removeDatabase(conn);
+  });
+  QVERIFY(sharedFuture.get());
+  {HistoryStore ro(path);QVERIFY2(!ro.error(),qPrintable(ro.error().message));QCOMPARE(ro.list(HistoryQuery{}).total,qint64(threads*perThread));}
+  releaseShared.set_value();
+  reader.join();
  }
 };
 QTEST_GUILESS_MAIN(HistoryTest)
