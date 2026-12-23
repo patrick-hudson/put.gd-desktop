@@ -3771,43 +3771,42 @@ bool crossesGaps(const Subject& subject,const PatternHit& hit,const QSet<QString
   if(!gap->dotted&&!words.contains(gap->before.toCaseFolded())&&!words.contains(gap->after.toCaseFolded()))return false;
  return true;
 }
-// Each line with the spaces that may be a lost dot put back ("lab-3.office invalid"): beside a label in `own`, the
-// words of the patterns, and at most 0.6 line heights wide.
+// Whether a dot at `at` stands beside labels of the patterns themselves: between two of them ("office invalid"), or between
+// a label with a digit or a hyphen and one of them that has another across a dot ("web12 intra.test" for
+// web[0-9]+\.intra\.test, but not "to corp.example" for [a-z0-9-]+\.corp\.example).
+bool ownDot(const QString& text,qsizetype at,const QSet<QString>& own) {
+ const auto before=[&](qsizetype end){auto from=end;while(from>0&&label(text.at(from-1)))--from;return text.mid(from,end-from).toCaseFolded();};
+ const auto after=[&](qsizetype from){auto end=from;while(end<text.size()&&label(text.at(end)))++end;return text.mid(from,end-from).toCaseFolded();};
+ const auto machine=[](const QString& s){return std::any_of(s.begin(),s.end(),[](QChar c){return c=='-'||(c>='0'&&c<='9');});};
+ const auto a=before(at),b=after(at+1);const bool left=own.contains(a),right=own.contains(b);
+ if(left&&right)return true;
+ const auto next=at+1+b.size(),previous=at-a.size()-1;
+ return (right&&machine(a)&&next<text.size()&&text.at(next)=='.'&&own.contains(after(next+1)))||(left&&machine(b)&&previous>0&&text.at(previous)=='.'&&own.contains(before(previous)));
+}
+// Each line with the spaces that may be a lost dot put back ("lab-3.office invalid"): beside labels in `own`, the words of
+// the patterns, and at most 0.6 line heights wide.
 QList<Repaired> dottedSubjects(const QList<Subject>& shown,const QList<RecognizedWord>& candidates,const QSet<QString>& own) {
- QList<Repaired> out;
+ QList<Repaired> out;if(own.isEmpty())return out;
  for(const auto& subject:shown){
   if(subject.lineBreak>=0)continue;
   Repaired line{subject,{},true};auto& t=line.subject.text;
-  for(qsizetype k=1;k+1<t.text.size();++k){
-   if(t.owner.at(k)>=0||t.owner.at(k-1)<0||t.owner.at(k+1)<0||!t.text.at(k-1).isLetterOrNumber()||!t.text.at(k+1).isLetterOrNumber())continue;
+  // Twice, since a dot can stand beside one that is put back after it ("web34 intra test").
+  for(int pass=0;pass<2;++pass)for(qsizetype k=1;k+1<t.text.size();++k){
+   if(t.owner.at(k)>=0||t.owner.at(k-1)<0||t.owner.at(k+1)<0||t.text.at(k)=='.'||!t.text.at(k-1).isLetterOrNumber()||!t.text.at(k+1).isLetterOrNumber())continue;
    const auto& a=candidates.at(t.owner.at(k-1)).rect;const auto& b=candidates.at(t.owner.at(k+1)).rect;
-   if(b.left()<a.left()||b.left()-(a.right()+1)>0.6*qMax(a.height(),b.height()))continue;
-   const auto& read=subject.text.text;auto from=k,to=k+1;
-   while(from>0&&label(read.at(from-1)))--from;while(to<read.size()&&label(read.at(to)))++to;
-   if(!own.contains(read.mid(from,k-from).toCaseFolded())&&!own.contains(read.mid(k+1,to-k-1).toCaseFolded()))continue;
+   if(b.left()<a.left()||b.left()-(a.right()+1)>0.6*qMax(a.height(),b.height())||!ownDot(t.text,k,own))continue;
    t.text[k]='.';line.changed.append(k);
   }
+  std::sort(line.changed.begin(),line.changed.end());
   if(!line.changed.isEmpty())out.append(line);
  }
  return out;
 }
-// Whether each dot put back in a hit stands beside labels of the pattern itself: between two of them ("office invalid"), or
-// between one that another follows and a label with a digit or a hyphen ("web12 intra.test" for web[0-9]+\.intra\.test, but
-// not "to corp.example" for [a-z0-9-]+\.corp\.example).
+// Whether each dot put back in a hit stands inside it and beside labels of its own pattern.
 bool ownDots(const Repaired& line,const PatternHit& hit,const QSet<QString>& words) {
- const auto& t=line.subject.text.text;const auto end=hit.start+hit.length;
- const auto labelFrom=[&](qsizetype i){auto to=i;while(to<end&&label(t.at(to)))++to;return t.mid(i,to-i).toCaseFolded();};
- const auto labelTo=[&](qsizetype i){auto from=i;while(from>hit.start&&label(t.at(from-1)))--from;return t.mid(from,i-from).toCaseFolded();};
- const auto machine=[](const QString& s){return std::any_of(s.begin(),s.end(),[](QChar c){return c=='-'||(c>='0'&&c<='9');});};
- for(const auto at:line.changed){
-  if(at<hit.start||at>=end)continue;
-  const auto before=labelTo(at),after=labelFrom(at+1);
-  const auto next=at+1+after.size(),previous=at-before.size()-1;
-  const bool left=words.contains(before),right=words.contains(after);
-  const bool followed=right&&machine(before)&&next<end&&t.at(next)=='.'&&words.contains(labelFrom(next+1));
-  const bool led=left&&machine(after)&&previous>hit.start&&t.at(previous)=='.'&&words.contains(labelTo(previous));
-  if(!(left&&right)&&!followed&&!led)return false;
- }
+ const auto end=hit.start+hit.length;auto at=std::lower_bound(line.changed.cbegin(),line.changed.cend(),hit.start);
+ if(at==line.changed.cend()||*at>=end)return false;
+ for(;at!=line.changed.cend()&&*at<end;++at)if(*at==hit.start||*at+1==end||!ownDot(line.subject.text.text,*at,words))return false;
  return true;
 }
 // The matches mapped back to the caller's word order, sorted by first word.
@@ -4022,14 +4021,14 @@ Result findRead(const QList<RecognizedWord>& candidates,const QStringList& chose
    // NFKC, digit or case folding, which are for list words and names only.
    QList<QString> shown;for(const auto& word:ordered)shown.append(word.text);
    // The closed lines first: a name found whole is one match, not the part before its gap and the rest.
-   auto subjects=patternSubjects(shown,ordered);subjects=closedSubjects(subjects,ordered)+subjects;
+   const auto lines=patternSubjects(shown,ordered);auto subjects=closedSubjects(lines,ordered)+lines;
    QStringList texts;Breaks breaks;
    for(const auto& subject:std::as_const(subjects)){
     texts.append(subject.text.text);auto& offsets=breaks.emplace_back();
     if(subject.lineBreak>=0)offsets.append(subject.lineBreak);
     for(const auto& gap:subject.gaps)offsets.append(gap.at);
    }
-   const auto lines=patternSubjects(shown,ordered);const auto asRead=subjects.size();
+   const auto asRead=subjects.size();
    QSet<QString> own;for(const auto& pattern:sources.patterns)own+=patternWords(pattern);
    const auto repaired=digitSubjects(lines)+dottedSubjects(lines,ordered,own);
    for(const auto& line:repaired){subjects.append(line.subject);texts.append(line.subject.text.text);breaks.append(line.changed);}

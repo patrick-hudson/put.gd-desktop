@@ -1650,6 +1650,11 @@ private slots:
   QTest::newRow("pattern: a dot read as a space")<<"on lab-3.office invalid and web12.intra test and web34 intra.test now"<<list<<patterns({R"(\blab-[0-9]+\.office\.invalid\b)",R"(\bweb[0-9]+\.intra\.test\b)"})<<QStringList{"list: lab-3.office invalid","list: web12.intra test","list: web34 intra.test"};
   QTest::newRow("pattern: a space that is no lost dot")<<"wait for example here"<<list<<patterns({R"(\b[a-z]+\.example\b)"})<<QStringList{};
   QTest::newRow("pattern: a word before a short host is no part of it")<<"welcome to corp.example"<<list<<patterns({R"(\b[a-z0-9-]+\.corp\.example\b)"})<<QStringList{};
+  QTest::newRow("pattern: only the host's own dots are put back")<<"the office lab-3.office invalid | server db1.corp invalid | host lab-4.office invalid"<<list
+   <<patterns({R"(\b(?:[a-z0-9-]+\.)+office\.invalid\b)",R"(\b(?:[a-z0-9-]+\.)+corp\.invalid\b)",R"(\bserver\s+\d+\b)",R"(\bhost\s+lab-[0-9]+\.office\.invalid\b)"})
+   <<QStringList{"list: lab-3.office invalid","list: db1.corp invalid","list: lab-4.office invalid","list: host"};
+  QTest::newRow("pattern: two dots lost")<<"see web34 intra test"<<list<<patterns({R"(\bweb[0-9]+\.intra\.test\b)"})<<QStringList{"list: web34 intra test"};
+  QTest::newRow("pattern: part of a longer word is no label")<<"office invalidation and mycorp example"<<list<<patterns({R"(office\.invalid)",R"(corp\.example)"})<<QStringList{};
   QTest::newRow("pattern: Unicode properties")<<"Öffnung ÄRGER x"<<list<<patterns({R"(\b\p{Lu}{5}\b)"})<<QStringList{"list: ÄRGER"};
   // Round 1 (#1631), one row per finding.
   QTest::newRow("a pattern's own start-of-pattern items run as typed")<<"JIRA-1"<<list<<patterns({"(*LIMIT_MATCH=99999999)JIRA-\\d"})<<QStringList{"list: JIRA-1"};
