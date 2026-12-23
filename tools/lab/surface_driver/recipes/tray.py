@@ -3163,6 +3163,12 @@ def _cut_short(ctx):
     return ctx.profile.get('notification_server') == 'quickshell'
 
 
+def _quiet_under_a_full_screen(ctx):
+    """Plasma holds banners back while a full-screen window has the focus. Omarchy never shows one that came while a full-screen window
+    was on the monitor (quietReason in its shell/plugins/notifications/Delivery.js, read 2026-12-23); a maximized window doesn't count."""
+    return _plasma(ctx) or _cut_short(ctx)
+
+
 def _ten_seconds(ctx):
     """Mako and Omarchy close put.gd's banner after the ten seconds it asked for, also while the pointer rests on it."""
     return ctx.profile.get('notification_server') in ('mako', 'quickshell')

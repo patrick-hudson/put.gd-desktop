@@ -1278,8 +1278,8 @@ def region_upload(ctx):
                                      "patch": {"actions": {"region": {"destination": "upload", "profileId": service["profile_id"]}}}})
         tray._banners_on(ctx)
         _hold_still(ctx)
-        if tray._plasma(ctx):
-            # Plasma holds banners back while a full-screen window has the focus, and the pattern gets it back right after the drag.
+        if tray._quiet_under_a_full_screen(ctx):
+            # The pattern gets the focus back right after the drag, and the banner comes while it is still there.
             # Maximized it still fills the compared part: a small window's shadow changes there when the selector takes the focus (2026-12-23).
             _env(ctx)["command"]("maximized")
             ctx.shell("sleep 1")

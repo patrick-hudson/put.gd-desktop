@@ -770,6 +770,24 @@ class AClickOnABanner(unittest.TestCase):
             click()
         self.assertEqual(notes[-3:], [what + ' is not known: RecipeBlocked' for what in ('how long the banner was there', 'where the click went', 'what the screen showed then')])
 
+    def test_the_desktops_that_show_no_banner_beside_a_full_screen_window_are_known(self):
+        quiet = {name for name in ('omarchy-hyprland-wayland', 'nixos-hyprland-wayland', 'debian-kde-wayland', 'ubuntu-gnome-wayland', 'mint-cinnamon-x11')
+                 if tray._quiet_under_a_full_screen(SimpleNamespace(profile=json.loads((ROOT / 'tools/lab/surface_driver/profiles' / (name + '.json')).read_text())))}
+        self.assertEqual(quiet, {'omarchy-hyprland-wayland', 'debian-kde-wayland'})
+
+    def test_an_upload_leaves_the_full_screen_there_before_it_starts(self):
+        class Looked(Exception):
+            """The check has got as far as its first look at the screen."""
+        for quiet, wanted in (True, ['maximized']), (False, []):
+            told, service = [], {'isolated': True, 'loopback': True, 'address': '127.0.0.1', 'profile_id': 'one'}
+            ctx = Mock(fixture=lambda name: service)
+            with patch.multiple(selectors, _local=lambda _: contextlib.nullcontext(), _hold_still=Mock(), _env=lambda _: {'command': told.append},
+                                _call=lambda *_: {'metadata': {'acceptedRevision': 1}}), \
+                    patch.multiple(tray, _banners_on=Mock(), _quiet_under_a_full_screen=lambda _: quiet), \
+                    patch.object(selectors.seen, 'screen', side_effect=Looked), self.assertRaises(Looked):
+                selectors.region_upload(ctx)
+            self.assertEqual(told, wanted)
+
     def test_a_card_that_omarchy_does_not_report_leaves_the_same(self):
         def click(end):
             notes, notice = [], {'id': 4, 'summary': 'Upload  complete', 'at': 100, 'timeout': 10000, 'actions': ['default', 'Open']}
