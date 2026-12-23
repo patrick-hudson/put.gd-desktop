@@ -2884,7 +2884,24 @@ def uploading(ctx):
     _menu(ctx)
     try:
         _node(ctx, 'Cancel upload', 'menu item')
-        _row_read(ctx, 'Uploading 1 file*')
+        try:
+            _row_read(ctx, 'Uploading 1 file*')
+        except Stopped:
+            raise
+        except RecipeFailed:
+            # NixOS, eight times (2026-12-23): "Cancel upload" was read and this row was not, and no picture showed the menu.
+            with beside_the_failure(ctx, 'what the open menu showed', seconds=15):
+                ctx.frame('menu-without-row')
+                if _profile(ctx).get('menu', {}).get('names_can_be_old'):
+                    # NixOS: AT-SPI finds the rows, so there is no _tray_drawn. These are the words that _row_read compares.
+                    said = [said for _, said in _rows_said(ctx)]
+                elif drawn := getattr(ctx, '_tray_drawn', None):
+                    said = [line['text'] for line in drawn._lines()[1]]
+                else:
+                    said = None
+                if said is not None:
+                    ctx.note('the open menu reads: ' + (' | '.join(said)[:400] or 'no rows'))
+            raise
         _menu_frame(ctx, 'after', 'uploading')
         ctx.review('Compare native panel progress glyph and status row against the uploading catalog')
     finally:
