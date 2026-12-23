@@ -347,6 +347,7 @@ class Target:
         self.app_executable = app_executable
         self.monitor_pid = None
         self._rfb = None
+        self.before_picture = None      # what must happen before the display is read; it returns what must happen after (recordings.viewer_away)
         self._lock = None
         self._last_heartbeat = 0
         self._lock_valid_until = 0
@@ -831,6 +832,14 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
         useful beside something else, which must not wait 20 s for it.
         """
         self.pictures_taken = getattr(self, 'pictures_taken', 0) + 1
+        after = self.before_picture() if getattr(self, 'before_picture', None) else None
+        try:
+            return self._read_display(head, patience)
+        finally:
+            if after:
+                after()
+
+    def _read_display(self, head, patience):
         Image,_,_ = image_modules()
         port = self.physical.config['vnc_port'] if self.physical else 5900+self.info['vnc_display']+head
         if self.info.get('heads'):
@@ -873,6 +882,8 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
                     self.vnc().pointer_button(x,y,button,False)
 
     def vnc(self):
+        if getattr(self, 'before_picture', None):
+            self.before_picture()       # and never held again in this recording: this connection stays open
         if self._rfb is None:
             self._rfb = rfb.RFB(self.physical.config['vnc_port'])
         return self._rfb

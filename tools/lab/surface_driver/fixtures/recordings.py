@@ -10,7 +10,7 @@ from .. import marker
 from ..api import RecipeBlocked, RecipeFailed, beside_the_failure
 from ..clips import EDGE, RATE
 from . import consent, counter_pattern, media
-from .base import Fixture, require_owned_session
+from .base import Fixture, on_physical_desktop, require_owned_session
 from .uploads import track
 
 PATTERN_PLUGINS = '''import gi
@@ -320,8 +320,57 @@ def _busiest(before, after):
     return {name:round(100*seconds/max(.01,after[2]-before[2])) for name,seconds in most if seconds>0}
 
 
+# On the lab's real Hyprland desktop this viewer for the display wall copies the screen all the time, which no user has. It slows
+# the desktop and the recording (#3571). It is held still, not ended: the driver checks before every click that it still listens.
+VIEWER, AWAY, HOLDER = 'wall-vnc.service', 120, 'putgd-viewer-away.service'
+# The unit that holds it lets it go when it ends, however it ends: by viewer_back, or by itself after AWAY seconds if this run was killed.
+HOLD = """systemctl --user is-active --quiet VIEWER || exit 4
+systemctl --user stop HOLDER 2>/dev/null   # left by a run that was killed: it would let go in the middle of this one
+s=$(command -v systemctl) && systemd-run --user --quiet --collect --unit=HOLDER -p ExecStartPre="$s --user freeze VIEWER" \
+ -p ExecStopPost="$s --user thaw VIEWER" -p RuntimeMaxSec=AWAY sleep infinity"""
+LET_GO = """systemctl --user is-active --quiet HOLDER && echo held
+systemctl --user stop HOLDER 2>/dev/null
+[ "$(systemctl --user show -p FreezerState --value VIEWER)" = running ] || systemctl --user thaw VIEWER   # HOLDER was gone already"""
+
+
+def _viewer(ctx, script, **how):
+    for name,value in (('HOLDER',HOLDER),('VIEWER',VIEWER),('AWAY',str(AWAY))):script=script.replace(name,value)
+    return ctx.shell('export XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR"\n'+script,**how)      # the run's own folder has no way to the user's services
+
+
+def viewer_away(ctx):
+    """Hold the wall's viewer still until viewer_back, which comes with the end of the check at the latest. The driver's own pictures
+    come through that viewer: it goes on for each of them, and is held again after it."""
+    if not on_physical_desktop(ctx):return
+    scope=ctx._fixture_manager.scope        # each check of a run has its own
+    if getattr(ctx,'_viewer_scope',None) is not scope:
+        scope.defer('wall viewer',lambda:viewer_back(ctx,cleanup=True),priority=900)
+        ctx._viewer_scope=scope
+    if getattr(ctx.target,'before_picture',None):return
+    def picture():
+        viewer_back(ctx)
+        return lambda:viewer_away(ctx)
+    ctx.target.before_picture=picture
+    held=_viewer(ctx,HOLD)['returncode']
+    if held==4:ctx.target.before_picture=None       # this desktop has none
+    elif held:
+        viewer_back(ctx)
+        raise RecipeBlocked("the lab's screen viewer could not be held still for the recording",issue=3571)
+
+
+def viewer_back(ctx, cleanup=False):
+    """Let it go on, and note whether it was still until now, each time since the recording began."""
+    if not getattr(ctx.target,'before_picture',None):return
+    reply=_viewer(ctx,LET_GO,cleanup=cleanup)
+    ctx._viewer=getattr(ctx,'_viewer',None) is not False and 'held' in reply['stdout'].split()
+    if reply['returncode']:raise RecipeBlocked("the lab's screen viewer did not go on after the recording",issue=3571)
+    ctx.target.before_picture=None      # only now: after a try that failed or was cut off, the next picture or the end of the check tries again
+
+
 def quiet(ctx, identity):
     """Wait until the host leaves this machine alone, up to half a minute, and note where its counters stand."""
+    ctx._viewer=None
+    viewer_away(ctx)
     until=time.monotonic()+30
     while True:
         before,after=_processor(ctx,1)
@@ -336,7 +385,11 @@ def quiet(ctx, identity):
 def load(ctx, identity):
     """The recording has ended: how busy the machine was meanwhile."""
     before,after=ctx._load[identity],_processor(ctx)[0]
+    whole=bool(getattr(getattr(ctx,'target',None),'before_picture',None))       # it was not let go for good meanwhile
+    if whole:viewer_back(ctx)
     ctx._load[identity]={**_share(before,after),'busiest':_busiest(before,after),'picturesMeanwhile':_pictures(ctx)-ctx._pictures_before}
+    if getattr(ctx,'_viewer',None) is not None:
+        ctx._load[identity]['wallViewer']='held still, except for our own pictures' if whole and ctx._viewer else 'held still for only a part of it'
     with beside_the_failure(ctx,'how many pictures put.gd got from the desktop'):
         told=ctx.call('recording.inspect',{'id':identity}).get('progress',{})
         ctx._load[identity]['putgd']={key:told[key] for key in COUNTED if key in told}
