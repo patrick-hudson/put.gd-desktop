@@ -57,8 +57,8 @@ and `PKG` is the directory the package was unpacked into.
    the host's distribution without installing it (`dpkg-deb -x`, or `rpm2cpio | cpio -idm`) into `PKG`. Its
    `PKG/usr/share/putgd/build-info.json` is the build object the helper checks (the CI artifact carries the same
    file beside the package).
-2. Put a `git archive` of that commit's `src/` and `tools/strings/` next to it, and copy `tools/lab/redact_fuzz` and
-   `tools/lab/desktop_lock.py` to the host.
+2. Put a `git archive` of that commit's `src/` and `tools/strings/` next to it, and copy
+   `tools/lab/redact_fuzz` and `tools/lab/desktop_lock.py` to the host.
 3. Build the driver, which takes about 40 s at 4 compile jobs:
    `python3 tools/lab/desktop_lock.py guard && nice -n 10 fuzz.py build --source SRC_TREE --out build`, typed on the
    builder.
