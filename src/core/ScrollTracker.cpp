@@ -2219,13 +2219,6 @@ int ScrollTracker::onlyExactFit(const Signature& cur, const Signature& ref, int 
   const auto sameCell = [&](int y, int refY, int c) {
     return cur.cellRow(y)[c] == ref.cellRow(refY)[c] && cur.sampleRow(y)[c] == ref.sampleRow(refY)[c];
   };
-  // What moves in a side margin is let be: a scrollbar goes its own way. A
-  // margin that stood still must fit too, since a fixed mark beside a pane
-  // says that the page stayed (#2652).
-  std::vector<int> margin;
-  for (int c = 0; c < C; ++c)
-    if (c < cellLo_ || c >= cellHi_) margin.push_back(c);
-  for (int y = 0; y < H; ++y) std::erase_if(margin, [&](int c) { return !sameCell(y, y, c); });
   // Per row of blocks: how much of it is pinned, none (0), some (1) or all (2).
   const auto pinnedRows = [&](const std::vector<uint8_t>& excluded) {
     std::vector<uint8_t> pinned(static_cast<size_t>(blockRowCount_));
@@ -2240,15 +2233,13 @@ int ScrollTracker::onlyExactFit(const Signature& cur, const Signature& ref, int 
   const auto sameRow = [&](int y, int refY) {
     const size_t b = size_t(y / opts_.blockRows), refB = size_t(refY / opts_.blockRows);
     const uint8_t *e = &excl_[b * C], *refE = &exclRef_[refB * C];
-    if (!pinned[b] && !refPinned[refB]) {
-      if (!std::equal(cur.cellRow(y) + cellLo_, cur.cellRow(y) + cellHi_, ref.cellRow(refY) + cellLo_) ||
-          !std::equal(cur.sampleRow(y) + cellLo_, cur.sampleRow(y) + cellHi_, ref.sampleRow(refY) + cellLo_))
-        return false;
-    } else if (pinned[b] < 2 && refPinned[refB] < 2) {
-      for (int c = cellLo_; c < cellHi_; ++c)
-        if (!e[c] && !refE[c] && !sameCell(y, refY, c)) return false;
-    }
-    return std::all_of(margin.begin(), margin.end(), [&](int c) { return e[c] || refE[c] || sameCell(y, refY, c); });
+    if (!pinned[b] && !refPinned[refB])
+      return std::equal(cur.cellRow(y) + cellLo_, cur.cellRow(y) + cellHi_, ref.cellRow(refY) + cellLo_) &&
+             std::equal(cur.sampleRow(y) + cellLo_, cur.sampleRow(y) + cellHi_, ref.sampleRow(refY) + cellLo_);
+    if (pinned[b] == 2 || refPinned[refB] == 2) return true;
+    for (int c = cellLo_; c < cellHi_; ++c)
+      if (!e[c] && !refE[c] && !sameCell(y, refY, c)) return false;
+    return true;
   };
   // The rows that show something, and how many of them lie above each row.
   std::vector<int> shown, above(size_t(H) + 1, 0);
@@ -2295,7 +2286,25 @@ int ScrollTracker::onlyExactFit(const Signature& cur, const Signature& ref, int 
   if (above[size_t(y1)] - above[size_t(y0)] < opts_.minEvidenceRows || tiles < kExactFitTiles ||
       2 * tiles * kTileRows < y1 - y0 || 2 * unchanged >= tiles)
     return 0;
-  if (only == picked) return only;
+  if (only == picked) {
+    // The search found the step as well. Then what stood still in the side
+    // margins must fit too: a fixed mark there can mean that only a pane moved
+    // (#2649). A step the search missed is not lost to such a mark, and
+    // fixedMargin() still turns down the one beside a pane (#2652).
+    const auto visible = [&](int y, int c) {
+      const size_t i = size_t(y / opts_.blockRows) * C + c;
+      return !excl_[i] && !exclRef_[i];
+    };
+    for (int c = 0; c < C; ++c) {
+      if (c >= cellLo_ && c < cellHi_) continue;
+      bool still = true, fits = true;
+      for (int y = 0; still && y < H; ++y) still = !visible(y, c) || sameCell(y, y, c);
+      for (int y = y0; still && fits && y < y1; ++y)
+        fits = !visible(y, c) || !visible(y + only, c) || sameCell(y, y + only, c);
+      if (still && !fits) return 0;
+    }
+    return only;
+  }
   // Equal lines above a fixed blank strip: the strip spoils every step but one
   // of a few rows, less than the gap between two lines. Where another step
   // fits most of the rows, the page repeats, and one exact fit proves nothing.

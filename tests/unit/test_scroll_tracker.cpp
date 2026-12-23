@@ -2831,6 +2831,23 @@ void testClampedSnap() {
   Buf changed = after;
   changed.px[4 * (100 * page.w + 4)] ^= 1;
   check("scrollbar margin does not vote", track(changed, wheel).position == 240);
+  // A thin mark that stands still in the outer 4% takes nothing from the step.
+  for (const auto hint : {wheel, TrackerHint{true, 320, 132}}) {
+    Buf marked[] = {before, after};
+    MemoryCanvas canvas(page.w);
+    ScrollTracker tracker(canvas);
+    TrackResult r;
+    for (Buf& frame : marked) {
+      for (int y = 300; y < 303; ++y) std::memset(&frame.px[size_t(y * page.w + 4) * 4], 20, 8 * 4);
+      r = tracker.addFrame(frame.view(), &frame == marked ? TrackerHint{} : hint);
+    }
+    const auto totals = tracker.finish();
+    bool same = totals.bottom - totals.top == page.h;
+    const auto image = canvas.image(totals.top, totals.bottom);
+    for (int y = 0; same && y < page.h; ++y)
+      same = !std::memcmp(&image[size_t(y * page.w + 16) * 4], &page.px[size_t(y * page.w + 16) * 4], size_t(page.w - 16) * 4);
+    check("fixed mark in the margin", r.position == 240 && same);
+  }
   changed.px[4 * (100 * page.w + 316)] ^= 1;
   check("changed plain cell preserves ambiguity", track(changed, wheel).reason == SkipReason::Ambiguous);
   for (int barTop : {96, 336}) {
