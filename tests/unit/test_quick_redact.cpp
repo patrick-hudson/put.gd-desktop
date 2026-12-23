@@ -2071,9 +2071,11 @@ private slots:
   QTest::addColumn<QString>("row");QTest::addColumn<QStringList>("expected");
   const auto row=[](const QString& text,const QStringList& matches){QTest::newRow(qPrintable(text))<<text<<matches;};
   // The dot as a space, with a comma, and with letters misread too.
-  for(const auto* text:{"emil@papermoon example.org","emil@papermoon, example.org","emil@papermeon exauple.orq","emil@paper moon example org","emil@papermoon exampleorg,","emil@papermoon example"})row(text,{QStringLiteral("email: ")+text});
+  for(const auto* text:{"emil@papermoon example.org","emil@papermoon, example.org","emil@papermeon exauple.orq","emil@paper moon example org","emil@papermoon exampleorg,","emil@papermoon example",
+   // Where the first pieces look like an address by themselves, or nearly like the domain.
+   "emil@papermoon example org","emil@papermoon ex ample.org","emil@papermoon example.or g","emil@papermoon exam ple.org"})row(text,{QStringLiteral("email: ")+text});
   // A sentence after a mention or a prompt, another domain, and the domain's words in the next column.
-  for(const auto* text:{"emil@papermoon next week","emil@papermoon tells","emil@workstation example.org","emil@workstation: ls","ask@noor example.org","emil@papermoon   example.org"})row(text,{});
+  for(const auto* text:{"emil@papermoon next week","emil@papermoon tells","emil@workstation example.org","emil@workstation: ls","ask@noor example.org","emil@papermoon   example.org","emil@papermeon example.com"})row(text,{});
  }
  void anAddressWithItsDomainInPieces() {
   QFETCH(QString,row);QFETCH(QStringList,expected);
@@ -2085,6 +2087,11 @@ private slots:
   auto actual=found(page,{"email"});actual.sort();
   expected<<"email: noor@papermoon.example.org"<<"email: liv@papermoon.example.org";expected.sort();
   QCOMPARE(actual,expected);
+ }
+ // A domain whose first piece ends like a country's ("rowanporch" as rowanpor.ch).
+ void anAddressInPiecesThatEndsLikeACountry() {
+  const auto rows=QStringList{"noor@rowanporch.example.org","emil@rowanporch example.org","liv@rowanporch.example.org"};
+  QCOMPARE(found(words(rows.join(" | ")),{"email"}),(QStringList{"email: "+rows.at(0),"email: "+rows.at(1),"email: "+rows.at(2)}));
  }
  // #3225: a table's border read as "_", "—" or "|" in front of an address, which is whole, or lost its last dot, or stands in a column.
  void anAddressWithABorderReadInFront() {
