@@ -191,6 +191,9 @@ class DriverContext(Context):
         try:
             result=self.shell("python3 - <<'SD_CODES'\n"+DATABASE_CODES+'SD_CODES\n',timeout=10)
             rows=json.loads(result['stdout']) if not result['returncode'] else None
+        except Stopped:
+            self.note('put.gd answered history_io; the check was over before SQLite\'s code was read')
+            raise
         except Exception as error:
             return 'not read, '+type(error).__name__
         if rows is None:

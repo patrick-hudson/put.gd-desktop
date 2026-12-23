@@ -19,7 +19,7 @@ from unittest.mock import Mock, call, patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
-from tools.lab.surface_driver.api import DriverFailed, Recipe, RecipeBlocked, RecipeFailed, ReceiptRow
+from tools.lab.surface_driver.api import DriverFailed, Recipe, RecipeBlocked, RecipeFailed, ReceiptRow, Stopped
 from tools.lab.surface_driver.catalog import Catalog, compare
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.profiles import load_profile
@@ -369,6 +369,9 @@ class StillStarting(unittest.TestCase):
             with patch.object(DriverContext,'shell',side_effect=[answer]):
                 result,notes=self.ask('albums.one_private_item','history_io',method='operation.inspect')
             self.assertEqual((result,notes),('resident operation.inspect: history_io',['SQLite reported (time, code): '+words]))
+        with patch.object(DriverContext,'shell',side_effect=[Stopped('its time is over')]):
+            self.assertEqual(self.ask('albums.one_private_item','history_io',method='operation.inspect'),
+                             ('its time is over',["put.gd answered history_io; the check was over before SQLite's code was read"]))
 
 
 class CleanupShellBounds(unittest.TestCase):
