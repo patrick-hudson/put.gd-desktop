@@ -38,6 +38,10 @@ struct TextResult {
  // The top edge of each line of `text` in source pixels, one per line. A code's
  // line goes before the first text line whose top edge is below its centre.
  QList<int> lineTops;
+ // The left and right edges of the words in each of those lines, for a result with codes: which column of a page a
+ // line stands in (#3026). Empty when they aren't known.
+ struct Sides {int left=0,right=0;bool operator==(const Sides&) const=default;};
+ QList<Sides> lineSides;
  QList<TextWord> words; // the filtered words of `text`, in its order; only when asked for
  QList<TextWord> candidates; // every recognized word, unfiltered, in the engine's order; the editor only
  QList<TextCode> codes; // top to bottom, then left to right, by centre
@@ -181,7 +185,9 @@ QString sanitizeCodeContent(const QString&);
 qsizetype characters(const QString&);
 // The clipboard text of the action and of Copy all text: the text with each
 // text code's content on a line of its own, before the first text line whose
-// top edge is below the code's centre. Binary codes are left out.
+// top edge is below the code's centre. In a text that gives one column after
+// the other, only the lines above and below the code count. Binary codes are
+// left out.
 QString copyText(const TextResult&);
 // The notification of the Copy text action (behaviour 1.4): never recognized
 // text, a host name or code content. copyStatus is copied, suppressed or failed.

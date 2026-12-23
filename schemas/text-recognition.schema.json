@@ -220,6 +220,11 @@
        "items": {"type": "integer", "minimum": 0},
        "description": "The top edge of each line of text in source pixels, one per line. A code's line goes before the first text line whose top edge is below the code's centre."
       },
+      "lineSides": {
+       "type": "array",
+       "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 0}},
+       "description": "#3026: the left and right edges of the words of each line of text in source pixels, one pair per line. Present only with codes: in a text that gives one column after the other, a code's line goes among the lines of its own column."
+      },
       "words": {
        "type": "array",
        "maxItems": 20000,

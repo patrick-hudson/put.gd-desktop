@@ -1430,10 +1430,10 @@ JobResult recognizeImage(const GreyView& image, const JobOptions& options, Recog
  }
  if (columns.size() > 1) {
   auto ordered = inPanelOrder(result.recognition, columns, image);
-  result.text = copiedText(ordered, &result.lineTops);
+  result.text = copiedText(ordered, &result.lineTops, &result.lineSides);
   result.ordered = std::move(ordered.words);
  } else {
-  result.text = copiedText(result.recognition, &result.lineTops);
+  result.text = copiedText(result.recognition, &result.lineTops, &result.lineSides);
  }
 
  // Quick-redact-only rereads join after copiedText() so they never enter the
@@ -1467,6 +1467,7 @@ TextResult toTextResult(const JobResult& job, const JobOptions& options) {
  TextResult out;
  out.text = job.text;
  out.lineTops = job.lineTops;
+ if (!job.recognition.codes.isEmpty()) out.lineSides = job.lineSides;
  out.truncated = job.truncated;
  out.banded = job.recognition.banded;
  out.languagesUsed = job.used;

@@ -109,7 +109,7 @@ private:
  editor::TextLayer layer_;
  QList<editor::RecognizedWord> candidates_;
  QList<SecretCode> secretCodes_;
- QString text_;QList<int> lineTops_;  // text_: the result's own text, empty when the words left no longer make it up
+ QString text_;QList<int> lineTops_;QList<TextResult::Sides> lineSides_;  // text_: the result's own text, empty when the words left no longer make it up
  bool truncated_=false,active_=false,restart_=false;QStringList languagesSkipped_;
  QJsonValue detection_;  // #1981: the result's script check, null when it did not run
  QJsonObject details_;

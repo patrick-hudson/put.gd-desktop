@@ -1,6 +1,7 @@
 // #2852: PaddleOCR reads a page in rows across its columns. The copied text of a tall page has to give one column
 // after the other, while everything Quick redact and the check before uploading work with stays as the engine gave it.
 #include "core/QrImage.h"
+#include "core/TextJobProtocol.h"
 #include "editor/QuickRedact.h"
 #include "editor/TextLayer.h"
 #include "ocr/CodeReader.h"
@@ -146,6 +147,62 @@ private slots:
   const auto now=read(size,cells,true,-1,engine),before=read(size,cells,false,-1,engine);
   QCOMPARE(now.result.text,before.result.text);QCOMPARE(now.result.lineTops,before.result.lineTops);
   QCOMPARE(plain(now.result.words),plain(before.result.words));QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
+ }
+ // #3026: a code in one of two columns is copied beside the lines around it, in the column it stands in.
+ void aCodeStaysInItsColumn_data() {
+  QTest::addColumn<QRect>("code");QTest::addColumn<QString>("before");
+  QTest::newRow("right column")<<QRect(1100,1000,120,120)<<rightLine(25);
+  QTest::newRow("left column")<<QRect(100,1000,120,120)<<leftLine(25);
+  QTest::newRow("under the right column")<<QRect(1100,1960,30,30)<<QString();
+  QTest::newRow("under the left column")<<QRect(100,1960,30,30)<<rightLine(0);
+ }
+ void aCodeStaysInItsColumn() {
+  QFETCH(QRect,code);QFETCH(QString,before);
+  auto result=read({2000,2000},columns(),true).result;QVERIFY(result.lineSides.isEmpty());
+  // The sides go to the parent only with a code to place; here they come from the words.
+  int word=0;for(const auto& line:result.text.split('\n')){
+   if(line.isEmpty()){result.lineSides.append(TextResult::Sides{});continue;}
+   const int last=word+int(line.count(' '));result.lineSides.append({result.words[word].rect.left(),result.words[last].rect.right()});word=last+1;
+  }
+  for(qsizetype i=result.lineSides.size()-2;i>=0;--i)if(result.lineSides[i]==TextResult::Sides{})result.lineSides[i]=result.lineSides[i+1];
+  TextCode qr;qr.format="QRCode";qr.text="https://example.com/menu";qr.length=qr.text.size();qr.quad={code.topLeft(),code.topRight(),code.bottomRight(),code.bottomLeft()};result.codes={qr};
+  textjob::Options options;options.words=true;options.languages={"eng"};TextResult decoded;
+  QVERIFY(textjob::decodeResult(textjob::encodeResult(result,options),{2000,2000,2000,6000},options,decoded));QCOMPARE(decoded.lineSides,result.lineSides);
+  auto lines=textjob::copyText(decoded).split('\n');lines.removeAll(QString());
+  const auto at=lines.indexOf(qr.text);QVERIFY(at>0);QCOMPARE(lines.value(at+1),before);
+  // In a text read across the page it goes where it always went: by its height alone.
+  auto across=read({2000,2000},columns(),false).result;across.codes={qr};auto plain=across;
+  across.lineSides=QList<TextResult::Sides>(across.lineTops.size(),{0,10});QCOMPARE(textjob::copyText(across),textjob::copyText(plain));
+ }
+ // Few lines, a code far taller than they stand apart, and rows whose cells don't start at quite the same height.
+ void aCodeAmongFewLines() {
+  const auto copied=[](const QString& text,const QList<int>& tops,const QList<TextResult::Sides>& sides,const QRect& at){
+   TextResult result;result.text=text;result.lineTops=tops;result.lineSides=sides;
+   TextCode qr;qr.format="QRCode";qr.text="code";qr.length=4;qr.quad={at.topLeft(),at.topRight(),at.bottomRight(),at.bottomLeft()};result.codes={qr};return textjob::copyText(result);
+  };
+  const TextResult::Sides left{10,90},right{200,290};
+  // Above the first line of the right column, after the space that parts the columns.
+  QCOMPARE(copied("a\nb\nc\n\nd\ne",{300,330,360,330,330,360},{left,left,left,right,right,right},{200,20,300,300}),QString("a\nb\nc\n\ncode\nd\ne"));
+  QCOMPARE(copied("a\nb\nc\nd",{100,92,130,122},{left,right,left,right},{200,100,20,20}),QString("a\nb\ncode\nc\nd"));
+  // Between two paragraphs of the right column, the first of which ends with a short line; and under the left column,
+  // which ends with one, with a line across the foot of the page.
+  const TextResult::Sides end{200,220},wide{10,290};
+  QCOMPARE(copied("a\nb\n\nc\nd\n\ne",{100,130,100,100,130,300,300},{left,left,right,right,end,wide,wide},{240,160,40,40}),QString("a\nb\n\nc\nd\n\ncode\ne"));
+  QCOMPARE(copied("a\nb\n\nc\nd\n\ne",{100,130,100,100,130,300,300},{left,{10,20},right,right,right,wide,wide},{40,160,40,40}),QString("a\nb\ncode\n\nc\nd\n\ne"));
+  // Under a heading in the middle of the page and above the right column.
+  QCOMPARE(copied("h\n\na\nb\nc\n\nd\ne",{10,100,100,130,160,130,130,160},{{80,220},left,left,left,left,right,right,right},{200,60,60,60}),QString("h\n\na\nb\nc\n\ncode\nd\ne"));
+ }
+ // The sides come from the words, a word one pixel wide at the edge of the picture included, and only with a code.
+ void theSidesOfALineAreThoseOfItsWords() {
+  JobResult job;job.recognition.lines={{QRect(0,10,100,20),0},{QRect(0,60,1,20),1},{QRect(30,90,60,20),1}};
+  const auto word=[&](const QString& text,const QRect& rect,int line){Word w;w.text=text;w.rect=rect;w.line=line;w.kept=true;job.recognition.words.append(w);};
+  word("one",{10,10,30,20},0);word("two",{50,10,50,20},0);word("l",{0,60,1,20},1);word("three",{30,90,60,20},2);
+  job.text=copiedText(job.recognition,&job.lineTops,&job.lineSides);
+  QCOMPARE(job.text,QString("one two\n\nl\nthree"));QCOMPARE(job.lineTops,(QList<int>{10,60,60,90}));
+  const QList<TextResult::Sides> sides{{10,99},{0,0},{0,0},{30,89}};QCOMPARE(job.lineSides,sides);
+  QVERIFY(toTextResult(job,{}).lineSides.isEmpty());
+  Code code;code.text=true;code.content="code";code.length=4;code.quad={QPoint(10,120),QPoint(40,120),QPoint(40,150),QPoint(10,150)};job.recognition.codes={code};
+  QCOMPARE(toTextResult(job,{}).lineSides,sides);
  }
  // #3020: every column of this table has three or more words, like text set in columns. Its lines or its shaded rows
  // show that it is read across. Two windows with a picture between them have neither.

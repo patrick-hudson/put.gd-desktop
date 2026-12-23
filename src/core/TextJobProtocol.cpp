@@ -60,6 +60,8 @@ QByteArray serialize(const TextResult& result){
  QJsonObject object{{"text",result.text},{"lineTops",tops},{"words",wordsJson(result.words)},{"candidates",wordsJson(result.candidates)},{"codes",codesJson(result.codes)},
   {"truncated",result.truncated},{"banded",result.banded},{"languagesUsed",strings(result.languagesUsed)},{"languagesSkipped",strings(result.languagesSkipped)},
   {"timings",QJsonObject{{"engineStartMs",double(result.engineStartMs)},{"recognizeMs",double(result.recognizeMs)}}}};
+ // #3026: only with codes to place.
+ if(!result.lineSides.isEmpty()){QJsonArray sides;for(const auto& side:result.lineSides)sides.append(QJsonArray{side.left,side.right});object["lineSides"]=sides;}
  // #1981: only when the script check ran.
  if(!result.detectionOutcome.isEmpty())object["detection"]=detectionJson(result);
  // #2134: only from an engine that says.
@@ -70,7 +72,7 @@ void boundWords(QList<TextWord>& words,bool& cut){
  if(words.size()>maximumWords){words.resize(maximumWords);cut=true;}
  for(auto& word:words)word.text=cutUtf8(word.text,maximumWordBytes,cut);
 }
-void trimLines(TextResult& result){const auto lines=result.text.isEmpty()?0:result.text.count('\n')+1;if(result.lineTops.size()>lines)result.lineTops.resize(lines);while(result.lineTops.size()<lines)result.lineTops.append(result.lineTops.isEmpty()?0:result.lineTops.last());}
+void trimLines(TextResult& result){const auto lines=result.text.isEmpty()?0:result.text.count('\n')+1;if(result.lineTops.size()>lines)result.lineTops.resize(lines);while(result.lineTops.size()<lines)result.lineTops.append(result.lineTops.isEmpty()?0:result.lineTops.last());if(result.lineSides.size()>lines)result.lineSides.resize(lines);if(result.lineSides.size()<lines)result.lineSides.clear();}
 // `second` (#1911) belongs to candidates only.
 bool decodeWords(const QJsonValue& value,bool wanted,const InputHeader& input,QList<TextWord>& out,bool candidates=false){
  if(!value.isArray()||value.toArray().size()>maximumWords||(!wanted&&!value.toArray().isEmpty()))return false;
@@ -276,6 +278,7 @@ bool decodeResult(const QByteArray& json,const InputHeader& input,const Options&
  QStringList expected{"text","lineTops","words","candidates","codes","truncated","banded","languagesUsed","languagesSkipped","timings"};
  if(object.contains("detection"))expected<<"detection";
  if(object.contains("engine"))expected<<"engine";
+ if(object.contains("lineSides"))expected<<"lineSides";
  if(parse.error!=QJsonParseError::NoError||!document.isObject()||!keys(object,expected)
     ||!object["text"].isString()||object["text"].toString().toUtf8().size()>maximumTextBytes||!object["lineTops"].isArray()||!object["truncated"].isBool()||!object["banded"].isBool()
     ||!languageList(object["languagesUsed"],0,result.languagesUsed)||!languageList(object["languagesSkipped"],0,result.languagesSkipped)||(options.languagesRequired&&!result.languagesSkipped.isEmpty()))return false;
@@ -300,12 +303,15 @@ bool decodeResult(const QByteArray& json,const InputHeader& input,const Options&
  const auto timings=object["timings"].toObject();
  if(!keys(timings,{"engineStartMs","recognizeMs"})||!integer(timings["engineStartMs"],0,3600000,result.engineStartMs)||!integer(timings["recognizeMs"],0,3600000,result.recognizeMs))return false;
  const auto raw=object["text"].toString();const auto lines=raw.isEmpty()?QStringList{}:raw.split('\n');const auto tops=object["lineTops"].toArray();
- if(tops.size()!=lines.size())return false;
+ const auto sides=object["lineSides"].toArray();const bool sided=object.contains("lineSides");
+ if(tops.size()!=lines.size()||(sided&&(!object["lineSides"].isArray()||sides.size()!=lines.size())))return false;
  QStringList kept;
  for(qsizetype i=0;i<lines.size();++i){
   qint64 top=0;if(!integer(tops[i],0,input.height,top))return false;
+  qint64 left=0,right=0;
+  if(sided){const auto side=sides[i].toArray();if(side.size()!=2||!integer(side[0],0,input.width,left)||!integer(side[1],left,input.width,right))return false;}
   // A line separator inside a line becomes lines of its own, at the same height.
-  for(const auto& line:sanitizeText(lines[i]).split('\n')){kept.append(line);result.lineTops.append(int(top));}
+  for(const auto& line:sanitizeText(lines[i]).split('\n')){kept.append(line);result.lineTops.append(int(top));if(sided)result.lineSides.append({int(left),int(right)});}
  }
  result.text=kept.join('\n');
  if(!decodeWords(object["words"],options.words,input,result.words)||!decodeWords(object["candidates"],options.candidates,input,result.candidates,true))return false;
@@ -328,12 +334,62 @@ qsizetype characters(const QString& text){
 }
 QString sanitizeText(const QString& text){return sanitize(text,true);}
 QString sanitizeCodeContent(const QString& text){return sanitize(text,false);}
+namespace {
+// #3026: whether the text gives one column after the other: somewhere it goes back up the page to an earlier line of the
+// column it was in, or above that. The uneven tops of a row read across don't reach half that far.
+bool inColumns(const TextResult& result,const QStringList& lines){
+ if(result.lineSides.size()!=lines.size()||result.lineTops.size()!=lines.size())return false;
+ qsizetype last=-1;
+ for(qsizetype i=0;i<lines.size();++i){
+  if(lines[i].isEmpty())continue;
+  if(last>=0&&result.lineTops[i]<result.lineTops[last]){
+   const auto side=result.lineSides[last];
+   // The line before it in its column is close by, also in a table's cells.
+   for(qsizetype j=last-1;j>=0&&j>=last-32;--j){
+    if(lines[j].isEmpty()||result.lineTops[j]>=result.lineTops[last]||result.lineSides[j].right<side.left||result.lineSides[j].left>side.right)continue;
+    if(2*qint64(result.lineTops[i])<qint64(result.lineTops[j])+result.lineTops[last])return true;
+    break;
+   }
+  }
+  last=i;
+ }
+ return false;
+}
+// The line of the text a code's content goes before.
+qsizetype codeLine(const TextResult& result,const TextCode& code,const QStringList& text,bool columns){
+ const int middle=code.centre().y();const auto lines=text.size();
+ qsizetype line=0;while(line<lines&&result.lineTops.value(line)<=middle)++line;
+ if(!columns||code.quad.isEmpty())return line;
+ int left=code.quad.first().x(),right=left;
+ for(const auto& corner:code.quad){left=qMin(left,corner.x());right=qMax(right,corner.x());}
+ // The nearest lines above and below the code that share some of its width: its own column's, or a line across the page.
+ qsizetype above=-1,below=-1;
+ for(qsizetype i=0;i<lines;++i){
+  if(text[i].isEmpty()||result.lineSides[i].right<left||result.lineSides[i].left>right)continue;
+  if(result.lineTops[i]<=middle){if(above<0||result.lineTops[i]>=result.lineTops[above])above=i;}
+  else if(below<0||result.lineTops[i]<result.lineTops[below])below=i;
+ }
+ if(above<0)return below<0?line:below;
+ const auto meet=[&](qsizetype a,qsizetype b){return result.lineSides[a].left<=result.lineSides[b].right&&result.lineSides[b].left<=result.lineSides[a].right;};
+ // Lines of the same column that end before the code's left edge, such as the last one of a paragraph, stay above it.
+ qsizetype at=above+1,next=at;
+ for(;next<lines;++next){
+  if(text[next].isEmpty())continue;
+  if(result.lineTops[next]<result.lineTops[above]||result.lineTops[next]>middle||!meet(next,above))break;
+  at=next+1;
+ }
+ if(next>=lines||below<0||next==below)return next==below?below:at;
+ // The column ends here, and the line below is one across the foot of the page. Or the line above is a heading across
+ // the page, and the column of the line below comes later.
+ return result.lineTops[next]<result.lineTops[above]||meet(next,below)?at:below;
+}
+}
 QString copyText(const TextResult& result){
  const auto lines=result.text.isEmpty()?QStringList{}:result.text.split('\n');QList<QStringList> before(lines.size()+1);
+ const bool columns=!result.codes.isEmpty()&&inColumns(result,lines);
  for(const auto& code:result.codes){
   if(code.binary||code.text.isEmpty())continue;
-  qsizetype line=0;while(line<lines.size()&&result.lineTops.value(line)<=code.centre().y())++line;
-  before[line].append(code.text);
+  before[codeLine(result,code,lines,columns)].append(code.text);
  }
  QStringList out;for(qsizetype i=0;i<=lines.size();++i){out.append(before[i]);if(i<lines.size())out.append(lines[i]);}
  return out.join('\n');
