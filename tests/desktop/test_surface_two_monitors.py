@@ -302,7 +302,7 @@ class TheMessageIsClosedFirst(unittest.TestCase):
         for stays in (False, True):
             ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': 'gnome-shell*'}}}, accessible=lambda query: ['it'] * stays, wait=wait,
                                   blocked=mock.Mock(side_effect=RecipeBlocked('GNOME keeps it')), _fixture_manager=SimpleNamespace(scope=None))
-            with mock.patch.object(monitors.outcomes, '_show_banners', lambda ctx, scope: None), mock.patch.object(monitors.time, 'sleep'), \
+            with mock.patch.object(monitors.outcomes, '_show_banners', lambda ctx, scope: lambda: None), mock.patch.object(monitors.time, 'sleep'), \
                     mock.patch.multiple(monitors.tray, no_banner=mock.Mock(), _pointer_away=mock.Mock()), \
                     self.assertRaisesRegex(RecipeBlocked, 'GNOME keeps') if stays else contextlib.nullcontext():
                 with monitors._notifications_shown(ctx):
@@ -341,6 +341,29 @@ class WhatPutGdSaysOnTheScreen(unittest.TestCase):
     def test_a_message_and_another_one(self):
         self.assertEqual(self.says(['Update the', 'extension.']), ('said', ['as read']))
         self.assertEqual(self.says(['Saved']), ('put.gd says "Update the extension."; the screen reads: Saved', ['as read']))
+
+    def test_a_message_that_has_gone_is_read_from_the_pictures(self):
+        """GNOME shows an ordinary notification for four seconds only."""
+        empty, message, later, clock = (Image.new('RGB', (400, 300), 'white') for _ in range(4))
+        ImageDraw.Draw(message).rectangle((50, 40, 350, 140), fill='black')
+        ImageDraw.Draw(later).rectangle((50, 200, 90, 260), fill='gray')
+        ImageDraw.Draw(clock).rectangle((190, 5, 210, 20), fill='black')      # the clock alone is nothing new
+        screens, moment = [empty, clock, message, message, later, empty], iter(range(99))
+        target = SimpleNamespace(capture_image=lambda head: screens.pop(0) if len(screens) > 1 else screens[0])
+        with mock.patch.multiple(monitors.time, sleep=mock.DEFAULT, monotonic=lambda: next(moment)):
+            pictures = monitors._watched(SimpleNamespace(target=target), empty)
+        self.assertEqual([one.tobytes() for one in pictures], [message.tobytes(), later.tobytes()])
+
+        def expect(holds, words):
+            if not holds:
+                raise RecipeFailed(words)
+        for words, wanted in (('Update the extension.', message), ('Saved locally', message)):
+            menu, saved = SimpleNamespace(), []
+            menu._lines = lambda: (menu._now(), [{'text': words if menu._now() is pictures[0] else 'x', 'rect': [0, 0, 9, 9]}])
+            with mock.patch.multiple(monitors, Menu=lambda *a, **how: menu, _save=lambda ctx, label, image: saved.append(image)), \
+                    self.assertRaisesRegex(RecipeFailed, 'the screen reads: Saved locally') if words != 'Update the extension.' else contextlib.nullcontext():
+                monitors._says(SimpleNamespace(expect=expect), 'Update the extension.', before=empty, pictures=pictures)
+            self.assertIs(saved[0], pictures[0])
 
     def test_no_message_at_all_is_the_answer_no_and_no_fault_of_the_driver(self):
         """The failure on purpose on Fedora, 2026-12-23: an extension that is up to date takes the picture and says nothing (#3207)."""
