@@ -32,6 +32,34 @@ GLib.MainLoop().run()
 '''
 
 
+def plasma_panel(ctx, hiding):
+    """Set when Plasma's panel hides. Fedora and Aurora call Plasma's command qdbus-qt6. On Aurora nobody saw that it wasn't found, and
+    the panel lay over the picture that put.gd was compared with (2026-12-23), so without it nothing is compared."""
+    done = ctx.shell('for q in qdbus6 qdbus-qt6; do command -v $q >/dev/null && exec $q org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript '
+                     '"panels().forEach(p => p.hiding = \'%s\')"; done; echo "no qdbus6 and no qdbus-qt6" >&2; exit 127' % hiding)
+    if done['returncode']:
+        raise RecipeBlocked("Plasma's panel did not take its setting: " + done['stderr'].strip()[-200:])
+
+
+def reach(desktop):
+    """How far the pointer that Hyprland draws reaches to the right of its point and below it: Omarchy's arrow, and the larger drop of a
+    Hyprland without a pointer theme (#3398)."""
+    return (17, 26) if 'omarchy' in desktop else (23, 30)
+
+
+def pointer_box(desktop, rect, at):
+    """Where in a picture of RECT this guest's own compositor may have drawn the pointer, which is at the point AT of the desktop, or None.
+
+    Hyprland draws the pointer into the screen where there is no hardware one, as in a VM, and then
+    gives it to every capture tool (grim too). Only there, only this box may differ from the screen.
+    """
+    if 'hyprland' not in desktop:
+        return None
+    x, y = at[0] - rect[0], at[1] - rect[1]
+    right, below = reach(desktop)
+    return (x - 3, y - 3, x + right, y + below)
+
+
 def two_monitors(scope, covered=(0, 1)):
     """monitors, settle(), set(**scene), drawn(image, head), solid(image, head, size), pill(image, head), expected(rect, **scene),
     move(head, x, y), point_at_square(head), place(spec).
@@ -84,10 +112,8 @@ def two_monitors(scope, covered=(0, 1)):
 
     if 'kde' in ctx.environment['desktop'] and 0 in covered:
         # Plasma draws its panel over a full-screen window that isn't the active one, unless the panel makes room.
-        def panel(hiding):
-            ctx.shell('qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "panels().forEach(p => p.hiding = \'%s\')"' % hiding)
-        panel('dodgewindows')
-        scope.defer('panel', lambda: panel('none'))
+        plasma_panel(ctx, 'dodgewindows')
+        scope.defer('panel', lambda: plasma_panel(ctx, 'none'))
 
     scope.initialize()
     if 'kde' in ctx.environment['desktop']:
@@ -153,6 +179,10 @@ def two_monitors(scope, covered=(0, 1)):
         ctx.wait(lambda: read('scene-drawn.json') == wall['scene'], 'the monitors changed their picture', interval=.2)
         settle()
 
+    def changed_at():
+        """When the pictures last changed, by the guest's clock."""
+        return float(ctx.shell('stat -c %.3Y ' + output + '/scene-drawn.json')['stdout'])
+
     def settle():
         ctx.wait(lambda: all(drawn(target.capture_image(head), head) for head in covered),
                  'each covered monitor shows its own picture and nothing else', timeout=15, interval=.4)
@@ -171,16 +201,10 @@ def two_monitors(scope, covered=(0, 1)):
         hx, hy, hw, hh = pattern.HOVER
         wall['hover'] = (head,) if hx <= x < hx + hw and hy <= y < hy + hh else ()
 
-    def drawn_pointer(rect):
-        """Where in a picture of RECT this guest's own compositor may have drawn the pointer, or None.
-
-        Hyprland draws the pointer into the screen where there is no hardware one, as in a VM, and then
-        gives it to every capture tool (grim too). Only there, only this box may differ from the screen.
-        """
-        if not hyprland or not wall.get('pointer'):
-            return None
-        x, y = wall['pointer'][0] - rect[0], wall['pointer'][1] - rect[1]
-        return (x - 3, y - 3, x + 17, y + 26)
+    def drawn_pointer(rect, at=None):
+        """pointer_box() for a picture of RECT. AT: the pointer's point on the desktop, else where move() left it."""
+        at = at or wall.get('pointer')
+        return pointer_box(ctx.environment['desktop'], rect, at) if at else None
 
     def point_at_square(head):
         """Point at the square that lights up while it is pointed at, and see it light up."""
@@ -193,7 +217,7 @@ def two_monitors(scope, covered=(0, 1)):
         def lit():
             box = difference(target.capture_image(head), head)[0]
             return box is None or not (box[0] < hx + hw and box[1] < hy + hh and box[2] > hx and box[3] > hy) or (
-                hyprland and box[2] - box[0] < 24 and box[3] - box[1] < 30)
+                hyprland and all(size <= most + 3 for size, most in zip((box[2] - box[0], box[3] - box[1]), reach(ctx.environment['desktop']))))
         ctx.wait(lit, 'the square under the pointer lights up', timeout=8, interval=.4)
 
     def moved(spec):
@@ -204,6 +228,6 @@ def two_monitors(scope, covered=(0, 1)):
         """The picture of RECT, a rectangle of the whole desktop, with this scene instead of the usual one."""
         return pattern.expected_picture(wall.monitors, rect, wall.hover, {**pattern.SCENE, **changes})
 
-    wall.update(settle=settle, set=scene, drawn=drawn, solid=solid, pill=pill, difference=difference, expected=expected, move=move, point_at_square=point_at_square, drawn_pointer=drawn_pointer, place=moved)
+    wall.update(settle=settle, changed_at=changed_at, set=scene, drawn=drawn, solid=solid, pill=pill, difference=difference, expected=expected, move=move, point_at_square=point_at_square, drawn_pointer=drawn_pointer, place=moved)
     settle()
     return wall

@@ -184,7 +184,8 @@ class DriverContext(Context):
         if text not in self.proved:
             self.proved.append(text)
 
-    def wait(self, predicate, what, timeout=10.0, interval=.2):
+    def wait(self, predicate, what, timeout=10.0, interval=.2, known=None):
+        """KNOWN, asked only when the time is up, returns the issue if the failure shows a known fault of put.gd, or None."""
         if timeout < 0 or interval <= 0:
             raise ValueError('wait needs a nonnegative timeout and positive interval')
         deadline = min(self._deadline, time.monotonic()+timeout)
@@ -197,6 +198,7 @@ class DriverContext(Context):
             if time.monotonic() >= deadline:
                 error = RecipeFailed('timeout: '+what)
                 error.expected = True
+                error.issue = known() if known else None
                 raise error
             time.sleep(min(interval,max(0,deadline-time.monotonic())))
 

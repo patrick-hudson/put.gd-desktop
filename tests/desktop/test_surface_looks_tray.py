@@ -42,6 +42,24 @@ class Submenu(unittest.TestCase):
                 tray._press(ctx, 'other-captures')
             drawn.press.assert_called_once_with('Other captures', opens=opens)
 
+    def test_a_submenu_that_opens_over_its_own_row_isnt_clicked(self):
+        # Debian, 2026-12-23: "Other captures" is as wide as the menu, and the click took a row of it, which closed both.
+        from PIL import Image, ImageDraw
+        menu_only = Image.new('RGB', (400, 400), 'navy')
+        ImageDraw.Draw(menu_only).rectangle((120, 60, 370, 380), fill='white')
+        over = menu_only.copy()
+        ImageDraw.Draw(over).rectangle((130, 90, 390, 240), fill='lightgrey')
+        for server, clicks in (('plasmashell', 0), ('mako', 1)):
+            shown, target = [menu_only], mock.Mock()
+            target.capture_image.side_effect = lambda head: shown[0]
+            target.pointer.side_effect = lambda *_, **__: shown.__setitem__(0, over)
+            ctx = SimpleNamespace(target=target, environment={'desktop': 'debian-kde-wayland'}, profile={'notification_server': server}, note=mock.Mock(), click_drawn=mock.Mock())
+            menu = monitors.Menu(ctx)
+            with mock.patch.object(menu, 'find', return_value=(menu_only, {'text': 'Other captures', 'rect': [133, 100, 92, 14]})), \
+                    mock.patch.object(monitors.time, 'sleep'):
+                monitors._submenu(ctx, menu, 'Other captures')
+            self.assertEqual(ctx.click_drawn.call_count, clicks, server)
+
 
 class MenuBesideAMovingPicture(unittest.TestCase):
     def test_only_the_menu_has_to_stand_still_and_only_it_is_read(self):
@@ -98,6 +116,18 @@ class MessageOfTheCrash(unittest.TestCase):
             ctx.clear_screen.assert_called_once_with()
 
 
+class MenuWithoutAWindow(unittest.TestCase):
+    def test_plasma_closes_the_menu_with_a_click_when_putgd_has_no_window(self):
+        # Debian and Aurora, 2026-12-23: Esc was meant for a window that the restart of put.gd had closed.
+        for desktop, windows, click in (('debian-kde-wayland', [], True), ('aurora-kde-wayland', [], True), ('debian-kde-wayland', [{'name': 'put.gd'}], False),
+                                        ('another desktop', [], False)):
+            ctx = mock.Mock(profile=load_profile(desktop) if '-' in desktop else {}, _tray_by_pixels=False)
+            ctx.windows.return_value = windows
+            with mock.patch.object(tray, '_click_beside') as beside:
+                tray._dismiss_menu(ctx, depth=2)
+            self.assertEqual((beside.called, ctx.keys.called), (click, not click), desktop)
+
+
 class UrgentBanner(unittest.TestCase):
     def test_an_urgent_notification_of_another_program_is_closed_before_the_screen_is_recorded(self):
         from PIL import Image
@@ -105,7 +135,8 @@ class UrgentBanner(unittest.TestCase):
             shown,clicks=[[702,4,516,102]]*waiting,[]
             def look(query):
                 return [{'rect':r} for r in shown[:1]] if query['role']=='notification' else [{'rect':[1180,16,24,24]}]
-            def click(x,y,*_):
+            def click(x,y,*_,button='left'):
+                if not button:return        # the pointer goes there first
                 clicks.append((x,y))
                 if obeys:shown.pop()
             def blocked(reason):raise RecipeBlocked(reason)
@@ -164,6 +195,48 @@ class RowThatDoesNotSay(unittest.TestCase):
             self.assertEqual(tray._told_enabled(None, lambda text: text.startswith('Default')), {'enabled': False})
             self.assertEqual(tray._told_enabled(None, lambda text: 'o' in text), {})
             self.assertEqual(tray._told_enabled(None, lambda text: False), {})
+
+
+class TheNextBannerComes(unittest.TestCase):
+    def test_the_pointer_moves_even_when_it_is_in_the_middle_already(self):
+        """Fedora, 2026-12-22 and 23: the pointer was sent where it stood. GNOME saw nobody, kept that banner, and the album's behind it never came."""
+        at, moves = [(640, 400)], []
+
+        def click(x, y, head, drawn, button):
+            self.assertIsNone(button)
+            if (x, y) != at[0]:     # the kernel reports a pointer only when its place changes
+                moves.append((x, y))
+            at[0] = x, y
+        ctx = SimpleNamespace(target=SimpleNamespace(capture_image=lambda head: SimpleNamespace(size=(1280, 800))), click_drawn=click)
+        tray._pointer_away(ctx)
+        self.assertTrue(moves)
+        self.assertEqual(at[0], (640, 400))
+
+    def test_on_gnome_it_is_sent_only_when_the_one_before_has_gone(self):
+        """Fedora and Ubuntu, 2026-12-23: without animations GNOME forgets a banner that waits behind the one it takes away."""
+        def looks(application, there):
+            asked = []
+
+            def accessible(query):
+                asked.append(query['name'])
+                return ['a node'] if len(asked) <= there else []
+
+            def wait(ready, words, timeout):
+                for _ in range(5):
+                    if ready():
+                        return
+                raise RecipeFailed(words)
+            ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': application}, 'title_name_glob': '*{summary}*'}}, accessible=accessible, wait=wait)
+            with mock.patch.object(tray, '_pointer_away') as away:
+                try:
+                    tray._next_banner_can_come(ctx, {'summary': 'Upload complete'})
+                finally:
+                    away.assert_called_once_with(ctx)
+            return asked
+        self.assertEqual(looks('gnome-shell*', 2), ['*Upload complete*'] * 3)
+        self.assertEqual(looks('plasmashell*', 2), [])
+        with self.assertRaisesRegex(RecipeFailed, 'the banner "Upload complete" leaves the screen'):
+            looks('gnome-shell*', 9)
 
 
 if __name__ == '__main__':

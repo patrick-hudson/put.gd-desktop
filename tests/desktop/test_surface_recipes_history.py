@@ -540,5 +540,58 @@ class HistoryRecipeTests(unittest.TestCase):
             history._result({'ok': False, 'error': {'code': 'fixture_missing'}, 'result': {}})
 
 
+class RetryPreview(unittest.TestCase):
+    """Budgie, 2026-12-23: put.gd had loaded the picture by itself before the driver had found the button, and again while it looked at what was under the pointer."""
+    def steps(self, red=False, states=()):
+        states, did = iter([*states, {'canRetryPreview': True, 'previewExpanded': False}, {'canRetryPreview': False, 'previewExpanded': False}]), []
+
+        def blocked(words):
+            raise RecipeBlocked(words)
+        ctx = SimpleNamespace(red=red, blocked=blocked, expect=lambda right, words: self.assertTrue(right, words), focus=lambda *_, **__: did.append('focus'),
+                              shell=lambda script: did.append(script.split()[0]) or {'returncode': 0}, hover=lambda x, y, head: did.append('aims'),
+                              _pointer_click=lambda x, y, button, head, guarded: did.append((x, y, head) if guarded else 'looks again'))
+        with patch.object(history, '_window_node', lambda *_: did.append('found') or ({'head': 0}, {}, (7, 9))), \
+                patch.object(history, '_state', lambda ctx: next(states)), patch.object(history.time, 'sleep'), \
+                patch.object(history.in_turn, 'act', lambda ctx, do, seen, **_: (did.append('looks') if red else None, do(), seen())):
+            try:
+                history._retried(ctx, '/tmp/a.png', lambda: did.append('shown'), [])
+            except RecipeBlocked as error:
+                did.append(str(error))
+        return did
+
+    def test_the_button_is_found_before_the_picture_can_be_read_again(self):
+        self.assertEqual(self.steps(), ['found', 'focus', 'aims', 'mv', (7, 9, 0), 'shown'])
+        self.assertEqual(self.steps(red=True), ['found', 'focus', 'aims', 'mv', 'looks', (7, 9, 0), 'shown'])
+
+    def test_a_picture_that_came_by_itself_does_not_count(self):
+        itself = 'put.gd showed the picture by itself before Retry preview was pressed'
+        self.assertEqual(self.steps(states=[{'canRetryPreview': False}]), ['found', 'focus', 'aims', 'mv', itself])
+        came = [{'canRetryPreview': True}, {'previewExpanded': True}]
+        self.assertEqual(self.steps(states=came), ['found', 'focus', 'aims', 'mv', (7, 9, 0), itself])
+
+
+class CloseAfterMoving(unittest.TestCase):
+    """Omarchy, 2026-12-23: a click on Close did nothing where the window had opened under a pointer that stood still (#3443)."""
+    def note(self, open_after, click=None):
+        did, notes = [], []
+        ctx = SimpleNamespace(frame=did.append, note=notes.append, hover=lambda x, y, head: did.append((x, y)),
+                              click_at=click or (lambda x, y, head: did.append('click')))
+        with patch.object(history, '_window_node', lambda *_: ({'head': 0}, {}, (900, 40))), patch.object(history.time, 'sleep'), \
+                patch.object(history, '_main_windows', lambda ctx: open_after):
+            history._close_after_moving(ctx)
+        return did, notes
+
+    def test_it_says_whether_a_click_works_once_the_pointer_has_moved(self):
+        did, notes = self.note([])
+        self.assertEqual(did, [(740, 160), 'pointer-away', (900, 40), 'pointer-back', 'click'])
+        self.assertIn('closed the window', notes[0])
+        self.assertIn('did nothing', self.note(['a window'])[1][0])
+
+    def test_a_click_that_is_refused_does_not_hide_the_failure(self):
+        def refused(x, y, head):
+            raise RecipeBlocked('covered')
+        self.assertEqual(self.note([], refused)[1], ['a second click on Close was not possible: covered'])
+
+
 if __name__ == '__main__':
     unittest.main()

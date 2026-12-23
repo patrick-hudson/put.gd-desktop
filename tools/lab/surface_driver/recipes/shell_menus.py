@@ -60,7 +60,10 @@ def _next(ctx, previous):
 def _one(ctx, identity):
     """The file of the one picture this operation saved."""
     state = _settle(ctx, identity)
-    ctx.expect(state['state'] == 'completed' and len(state.get('items', [])) == 1, 'one picture is saved')
+    if state['state'] != 'completed' or len(state.get('items', [])) != 1:
+        in_turn.found(ctx, the_capture_ended=state['state'], pictures=len(state.get('items', [])), error=(state.get('error') or {}).get('code'),
+                      message=(state.get('error') or {}).get('message'))
+        ctx.expect(False, 'one picture is saved')
     return state['items'][0]['local']['path']
 
 
@@ -127,7 +130,7 @@ def _share(one, other, edge=0):
 def _whole_screen(ctx):
     """What the first screen shows. put.gd's window is away since the capture before this."""
     ctx.fixture('selector-desktop').command('raise')
-    if ctx.profile.get('notification_server') in ('mako', 'quickshell'):
+    if ctx.profile.get('notification_server') in ('mako', 'quickshell', 'budgie-daemon'):
         ctx.clear_screen()      # put.gd's "Saved locally" stays for ten seconds, further in than the strip that isn't compared
     time.sleep(1)
     return seen.screen(ctx)

@@ -586,6 +586,32 @@ def _preview_fails(ctx, path):
     ctx.wait(lambda: _result(ctx.call('ui.snapshot')).get('operationsReady'), 'put.gd has started')
 
 
+def _retried(ctx, path, shown, names):
+    """Retry preview is pressed with the picture readable again. put.gd also loads it by itself some seconds later, and on Budgie the driver
+    needs those to find the button and to see that nothing lies over it (2026-12-23): so both come first and only the click is left. The button
+    still has to be offered then."""
+    box, _, point = _window_node(ctx, 'history', {'name': 'Retry preview', 'role': 'push button'})
+    ctx.focus('history', raise_window=False)
+    ctx.hover(*point, head=box.get('head', 0))      # looks at what is under the pointer
+
+    def readable():
+        ctx.expect(ctx.shell('mv -- ' + shlex.quote(path + '.good') + ' ' + shlex.quote(path))['returncode'] == 0, 'the picture can be read again')
+
+    def press():
+        if not ctx.red:
+            readable()
+        itself = 'put.gd showed the picture by itself before Retry preview was pressed'
+        if not _state(ctx)['canRetryPreview']:
+            ctx.blocked(itself)
+        ctx._pointer_click(*point, 'left', box.get('head', 0), guarded=True)
+        time.sleep(.5)
+        if _state(ctx)['previewExpanded']:      # the picture had come back under the pointer, and that was clicked
+            ctx.blocked(itself)
+    if ctx.red:
+        readable()      # a red run looks before the click, and only the click may be missing
+    in_turn.act(ctx, press, shown, shows='Retry preview shows the picture itself', names=names, kept=in_turn.SCREEN)
+
+
 def _enlarged(ctx):
     """The large preview is open, as a window of its own on the desktop."""
     return _state(ctx)['previewExpanded'] and len(ctx.windows({'name': 'Preview: *', 'visible': True, 'showing': True})) == 1
@@ -646,9 +672,7 @@ def preview(ctx):
     _row(ctx)
     ctx.wait(lambda: _state(ctx)['canRetryPreview'] and not _state(ctx)['canExpandPreview'], 'the preview failed and offers Retry preview')
     _frame(ctx, 'failed')
-    ctx.expect(ctx.shell('mv -- ' + shlex.quote(path + '.good') + ' ' + shlex.quote(path))['returncode'] == 0, 'the picture can be read again')
-    in_turn.act(ctx, lambda: _click_history_node(ctx, {'name': 'Retry preview', 'role': 'push button'}),
-                lambda: _shown_picture(ctx, path, 'Retry preview shows the picture itself'), shows='Retry preview shows the picture itself', names=first, kept=in_turn.SCREEN)
+    _retried(ctx, path, lambda: _shown_picture(ctx, path, 'Retry preview shows the picture itself'), first)
     _frame(ctx, 'retried')
     in_turn.end(ctx)
 
@@ -1649,6 +1673,25 @@ def cli_version(ctx):
     _frame(ctx, 'after')
 
 
+def _close_after_moving(ctx):
+    """The click on Close did nothing. On Omarchy the window had opened under the pointer, which had not moved since (#3443):
+    say whether the button notices a pointer that comes back, and a click then. The check has failed either way."""
+    try:
+        box, _, (x, y) = _window_node(ctx, 'history', {'name': 'Close window', 'role': 'push button'})
+        head = box.get('head', 0)
+        ctx.hover(x - 160, y + 120, head=head)
+        time.sleep(.5)
+        ctx.frame('pointer-away')
+        ctx.hover(x, y, head=head)
+        time.sleep(.5)
+        ctx.frame('pointer-back')
+        ctx.click_at(x, y, head=head)
+        time.sleep(2)
+        ctx.note('after the pointer had moved away and back, a click on Close ' + ('did nothing' if _main_windows(ctx) else 'closed the window'))
+    except (DriverFailed, RecipeFailed, RecipeBlocked) as error:
+        ctx.note('a second click on Close was not possible: %s' % error)
+
+
 @recipe('cli.launcher-history', 'cli.second-launch', needs=('history-row', 'launcher'), timeout=240, red=_on_settings)
 def launcher_history(ctx):
     _launcher_identity(ctx)
@@ -1658,7 +1701,11 @@ def launcher_history(ctx):
     for flag in ('--history', '--activity'):
         _window_buttons_ready(ctx)
         _click_history_node(ctx, {'name': 'Close window', 'role': 'push button'})
-        ctx.wait(lambda: not _main_windows(ctx), 'shell is hidden before second launcher')
+        try:
+            ctx.wait(lambda: not _main_windows(ctx), 'shell is hidden before second launcher')
+        except RecipeFailed:
+            _close_after_moving(ctx)
+            raise
         ctx.frame('closed-' + flag)
         reply = _launcher(ctx, flag)
         ctx.expect(reply['returncode'] == 0, 'second launcher forwards ' + flag)
