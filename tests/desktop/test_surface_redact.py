@@ -309,6 +309,16 @@ class Secrets(unittest.TestCase):
         with Image.open(self.path/'legacy.png') as image:
             self.assertIsNotNone(image.getbbox())
 
+    @unittest.skipUnless(Image, 'requires python3-pil')
+    def test_a_display_that_says_nothing_gets_two_tries_or_one_short_one(self):
+        target = Target.__new__(Target)
+        target.heartbeat = lambda **kw: None
+        target.physical = None; target.info = {'vnc_display': 20}
+        for given, tries in (({}, [unittest.mock.call(5920)] * 2), ({'patience': 3}, [unittest.mock.call(5920, timeout=3)])):
+            with patch('tools.lab.surface_driver.target.rfb.RFB', side_effect=TimeoutError) as connect, self.assertRaises(RecipeBlocked):
+                target.capture_image(0, **given)
+            self.assertEqual(connect.call_args_list, tries)
+
 
 if __name__ == '__main__':
     unittest.main()

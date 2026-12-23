@@ -1003,24 +1003,26 @@ def _unlock(ctx):
     ctx.shell('loginctl unlock-session $(loginctl list-sessions --no-legend | awk \'$4=="seat0"{print $1}\')')
     try:
         ctx.wait(lambda: not _locked(ctx), 'the guest unlocked', timeout=5)
+    except DriverFailed:    # the end of the run or of the time is an answer of its own
+        raise
     except RecipeFailed:
         # Shift only wakes it. Return would try an empty password, after which Budgie's takes no more keys.
         ctx.target.key(['shift'])
         time.sleep(1)
         seen = []
         with beside_the_failure(ctx, 'what the lock screen showed before the password'):
-            seen.append(('before-the-password', ctx.target.capture_image(0)))
+            seen.append(('before-the-password', ctx.target.capture_image(0, patience=3)))
         if _locked(ctx):    # it can have unlocked meanwhile, and then this would go into some window
             for letter in 'putgd-lab':
                 ctx.target.key(['minus' if letter == '-' else letter])
             ctx.target.key(['ret'])
         try:
             ctx.wait(lambda: not _locked(ctx), 'the guest unlocked', timeout=10)
-        except Stopped:
+        except DriverFailed:
             raise
         except RecipeFailed:
             with beside_the_failure(ctx, 'what the lock screen showed after the password'):
-                seen.append(('after-the-password', ctx.target.capture_image(0)))
+                seen.append(('after-the-password', ctx.target.capture_image(0, patience=3)))
             with beside_the_failure(ctx, 'the pictures of the lock screen'):
                 for label, image in seen:
                     in_turn.picture(ctx, label, image)

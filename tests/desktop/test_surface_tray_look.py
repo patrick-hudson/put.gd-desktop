@@ -788,7 +788,7 @@ class AClickOnABanner(unittest.TestCase):
             return notes
         self.assertEqual(click(RecipeFailed), ['the click was sent 9.5 s after the banner; put.gd asked for 10000 ms; not closed so far',
                                                'it was sent to 1725,126, and Hyprland has the pointer at 1725, 126', 'click-not-reported'])
-        self.assertEqual(click(Stopped), [])
+        self.assertEqual((click(Stopped), click(DriverFailed)), ([], []))
 
     def test_the_words_are_looked_for_where_the_desktop_puts_its_banners(self):
         # Omarchy's and NixOS's compositors say as little of a banner's place as Budgie's, and were taken for it (2026-12-23).

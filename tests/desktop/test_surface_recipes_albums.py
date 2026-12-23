@@ -311,13 +311,15 @@ class Albums(unittest.TestCase):
 class RowsPicked(unittest.TestCase):
     """On Omarchy one row was selected instead of two, and the run didn't say which key had done nothing (2026-12-23)."""
 
-    def pick(self, deaf, end=RecipeFailed('the rows are selected in History')):
-        """A list of five rows. DEAF says whether the key with this number does nothing."""
+    def pick(self, deaf, end=RecipeFailed('the rows are selected in History'), gone=99):
+        """A list of five rows. DEAF says whether the key with this number does nothing. From the key GONE on the guest answers nothing."""
         at, sent, notes = {'row': 0, 'from': 0}, [], []
 
         def keys(*names):
             for name in names:
                 sent.append(name)
+                if len(sent) >= gone:
+                    raise RecipeBlocked('key desktop transport unavailable')
                 if deaf(len(sent)):
                     continue
                 key = name.split('+')[-1]
@@ -347,6 +349,10 @@ class RowsPicked(unittest.TestCase):
                                                          'the same keys again, one by one: after Shift+Down: 4 5'))
         always = self.pick(lambda n: n % 6 == 0)[1]
         self.assertEqual((len(always), always[-1]), (7, 'the same keys again, one by one: after Shift+Down: 4'))
+
+    def test_a_guest_that_answers_no_more_keeps_the_failure(self):
+        sent, notes = self.pick(lambda n: n == 6, gone=9)      # pick() asserts that the failure itself comes out
+        self.assertEqual((len(sent), len(notes), notes[-1]), (9, 4, 'what each key selects is not known: RecipeBlocked'))
 
     def test_the_end_of_the_run_sends_no_more_keys(self):
         sent, notes = self.pick(lambda n: n == 6, Stopped('the time is over'))

@@ -168,35 +168,41 @@ class SettingsTests(unittest.TestCase):
             def wait(_right, words, timeout):
                 if timeout == 5:
                     raise RecipeFailed(words)
-            ctx = SimpleNamespace(shell=lambda _command: None, wait=wait, target=SimpleNamespace(key=keys.append, capture_image=lambda head: None))
+            ctx = SimpleNamespace(shell=lambda _command: None, wait=wait, target=SimpleNamespace(key=keys.append, capture_image=lambda head, patience: None))
             with mock.patch.multiple(monitors, _locked=lambda _ctx: still, time=mock.Mock()):
                 monitors._unlock(ctx)
             self.assertEqual(['ret'] in keys, still)
             self.assertEqual(len(keys), 12 if still else 2)
 
     def test_a_guest_that_stays_locked_leaves_the_screen_before_and_after_the_password(self):
-        def run(capture, end=RecipeFailed):
+        def run(capture, end=RecipeFailed, at=10):
             keys, kept, notes = [], [], []
 
             def wait(_right, words, timeout):
-                raise (RecipeFailed if timeout == 5 else end)(words)
+                raise (end if timeout == at else RecipeFailed)(words)
+
+            def capture_image(head, patience):
+                self.assertLess(patience, 5)    # the password must not wait for a display that says nothing
+                return capture(len(keys))
 
             def blocked(words):
                 raise RecipeBlocked(words)
             ctx = SimpleNamespace(shell=lambda _command: None, wait=wait, blocked=blocked, note=notes.append,
-                                  target=SimpleNamespace(key=keys.append, capture_image=lambda head: capture(len(keys))))
+                                  target=SimpleNamespace(key=keys.append, capture_image=capture_image))
             with mock.patch.multiple(monitors, _locked=lambda _ctx: True, time=mock.Mock()), \
                     mock.patch.object(monitors.in_turn, 'picture', lambda _ctx, label, image: kept.append((label, image))), \
                     self.assertRaises(RecipeBlocked if end is RecipeFailed else end):
                 monitors._unlock(ctx)
-            return kept, notes
+            return kept, notes, len(keys)
         # The number of keys sent by then: the wake-up, and that, the nine of the password and Return.
-        self.assertEqual(run(lambda keys: keys), ([('before-the-password', 1), ('after-the-password', 11)], []))
-        self.assertEqual(run(lambda keys: keys, Stopped), ([], []))
+        self.assertEqual(run(lambda keys: keys), ([('before-the-password', 1), ('after-the-password', 11)], [], 11))
+        for end in Stopped, DriverFailed:   # the run ends, or its time is over: that stays the answer, and no more keys are sent
+            self.assertEqual(run(lambda keys: keys, end), ([], [], 11))
+            self.assertEqual(run(lambda keys: keys, end, at=5), ([], [], 0))
 
         def dark(keys):
             raise RecipeBlocked('no picture')
-        self.assertEqual(run(dark), ([], ['what the lock screen showed %s the password is not known: RecipeBlocked' % when for when in ('before', 'after')]))
+        self.assertEqual(run(dark), ([], ['what the lock screen showed %s the password is not known: RecipeBlocked' % when for when in ('before', 'after')], 11))
 
 
 class ProofTests(unittest.TestCase):
