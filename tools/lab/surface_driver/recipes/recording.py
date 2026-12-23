@@ -14,7 +14,7 @@ import time
 
 from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.clips import RATE, Picture
-from tools.lab.surface_driver.fixtures.recordings import grade, grade_source, keep_source, recording, shown as at_the_ends, take, while_shown
+from tools.lab.surface_driver.fixtures.recordings import grade, grade_source, keep_source, recording, shown as at_the_ends, take, while_shown, whole_again
 from tools.lab.surface_driver.fixtures.uploads import track
 from tools.lab.surface_driver.recipes import in_turn, tray
 from tools.lab.surface_driver.recipes.selectors import (
