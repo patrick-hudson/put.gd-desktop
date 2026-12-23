@@ -173,7 +173,7 @@ class Image(unittest.TestCase):
             made.held, made.run_folder = mock.Mock(), Path('r')
             made.held.run.return_value.returncode = 0
             with self.subTest(desktop), tempfile.TemporaryDirectory() as out, mock.patch.object(machine.fresh_guest, 'look', return_value=None), \
-                    mock.patch.object(lab, 'ssh', lambda run, command, **_: asked.append(shlex.split(command))), \
+                    mock.patch.object(lab, 'ssh', lambda run, command, **_: asked.append(shlex.split(command))), mock.patch.object(lab, 'guest_session'), \
                     mock.patch.object(machine.nightly_desktop_guest, 'prepare', side_effect=KeyboardInterrupt) as prepare, self.assertRaises(KeyboardInterrupt):
                 made.prepare(dict(profile=profile), Path(out))
             (command,), row = asked, prepare.call_args.args[1]
