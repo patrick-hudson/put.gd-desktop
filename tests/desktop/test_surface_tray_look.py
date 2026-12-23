@@ -475,8 +475,9 @@ class GnomesBannerThatNeverComes(unittest.TestCase):
         colours, kept = ['grey', 'grey', 'black', 'black', 'red'], []
 
         def waits(ready, words, timeout):
-            while colours:
+            for left in range(len(colours), 0, -1):     # no endless loop where a look takes no picture
                 self.assertFalse(ready())
+                self.assertEqual(len(colours), left - 1, 'each look takes one picture')
             raise RecipeFailed(words)
         ctx = SimpleNamespace(recipe=SimpleNamespace(name='tray.upload_complete', red=None), profile={'notifications': {'accessible': {'application': 'gnome-shell*'}}},
                               accessible=lambda query: [], expect=lambda ok, words: self.assertTrue(ok, words), wait=waits, notifications=lambda: [],
@@ -769,6 +770,24 @@ class AClickOnABanner(unittest.TestCase):
             click()
         self.assertEqual(notes[-3:], [what + ' is not known: RecipeBlocked' for what in ('how long the banner was there', 'where the click went', 'what the screen showed then')])
 
+    def test_the_desktops_that_show_no_banner_beside_a_full_screen_window_are_known(self):
+        quiet = {name for name in ('omarchy-hyprland-wayland', 'nixos-hyprland-wayland', 'debian-kde-wayland', 'ubuntu-gnome-wayland', 'mint-cinnamon-x11')
+                 if tray._quiet_under_a_full_screen(SimpleNamespace(profile=json.loads((ROOT / 'tools/lab/surface_driver/profiles' / (name + '.json')).read_text())))}
+        self.assertEqual(quiet, {'omarchy-hyprland-wayland', 'debian-kde-wayland'})
+
+    def test_an_upload_leaves_the_full_screen_there_before_it_starts(self):
+        class Looked(Exception):
+            """The check has got as far as its first look at the screen."""
+        for quiet, wanted in (True, ['maximized']), (False, []):
+            told, service = [], {'isolated': True, 'loopback': True, 'address': '127.0.0.1', 'profile_id': 'one'}
+            ctx = Mock(fixture=lambda name: service)
+            with patch.multiple(selectors, _local=lambda _: contextlib.nullcontext(), _hold_still=Mock(), _env=lambda _: {'command': told.append},
+                                _call=lambda *_: {'metadata': {'acceptedRevision': 1}}), \
+                    patch.multiple(tray, _banners_on=Mock(), _quiet_under_a_full_screen=lambda _: quiet), \
+                    patch.object(selectors.seen, 'screen', side_effect=Looked), self.assertRaises(Looked):
+                selectors.region_upload(ctx)
+            self.assertEqual(told, wanted)
+
     def test_a_card_that_omarchy_does_not_report_leaves_the_same(self):
         def click(end):
             notes, notice = [], {'id': 4, 'summary': 'Upload  complete', 'at': 100, 'timeout': 10000, 'actions': ['default', 'Open']}
@@ -838,7 +857,7 @@ class AClickOnBudgiesBanner(unittest.TestCase):
         ctx = SimpleNamespace(profile={'notifications': {'placement': 'unplaced'}, 'notification_server': 'budgie-daemon'}, recipe=SimpleNamespace(name=recipe),
                               target=SimpleNamespace(capture_image=lambda head: self.screen(card)), click_drawn=click_drawn, wait=wait, blocked=blocked,
                               notifications=lambda: [row()], note=lambda words: None, expect=lambda ok, words: self.assertTrue(ok, words),
-                              notification_action=lambda *_: blocked('the way of Tier 1'))
+                              notification_action=lambda *_: blocked('the way of Tier 1'), shell=lambda script: {'stdout': '9.0\n'})
         read = lambda ctx, image, gap: [{'text': text, 'rect': [x - 1528, y - 30, w, h]} for text, (x, y, w, h) in lines]
         with patch.object(tray, '_ocr', read), patch.object(tray, '_how_long', return_value='not closed so far'):
             try:
@@ -1177,7 +1196,7 @@ class RecordHotkey(unittest.TestCase):
 class WhatIsLeftOutOnPurpose(unittest.TestCase):
     def test_a_known_fault_of_putgd_is_no_reason_there(self):
         asked, ctx = [], DriverContext.__new__(DriverContext)
-        ctx._deadline, ctx._missed, ctx._prove, ctx.break_here = time.monotonic() + 60, [], lambda what: None, lambda: None
+        ctx._deadline, ctx._recipe_ends, ctx._missed, ctx._prove, ctx.break_here = time.monotonic() + 60, None, [], lambda what: None, lambda: None
         looks = iter([False, True])
         with patch.object(tray.time, 'monotonic', side_effect=itertools.count(time.monotonic(), 5).__next__), patch.object(tray.time, 'sleep'):
             selectors._each(ctx, lambda: None, lambda: ctx.wait(lambda: next(looks), 'the window is in front', known=lambda: asked.append(1) or 3156))
@@ -1257,6 +1276,35 @@ class WhosePicker(unittest.TestCase):
     def test_a_desktop_nobody_wrote_down_stays_unanswered(self):
         with self.assertRaisesRegex(RecipeBlocked, 'not written down'):
             self.run_it('arch-sway-wayland', 'putgd-record')
+
+
+class WhatABudgieRunKeeps(unittest.TestCase):
+    """Two failures on Budgie said too little to be explained (2026-12-23)."""
+
+    def blocked(self, why, issue=None):
+        raise RecipeBlocked(why, issue=issue)
+
+    def test_a_click_that_budgie_does_not_report_says_when_it_was_made(self):
+        def wait(asked, what, timeout=None):
+            raise RecipeFailed('timeout: ' + what)
+        notice = {'id': 4, 'at': 100.0, 'summary': 'Upload complete', 'actions': ['default', 'Open'], 'timeout': 10000}
+        notes = []
+        ctx = SimpleNamespace(notifications=lambda: [dict(notice)], shell=lambda script: {'stdout': '109.25\n'}, wait=wait, blocked=self.blocked, note=notes.append)
+        with patch.object(tray, '_click_title'), patch.object(tray.time, 'monotonic', side_effect=[50.0, 55.0]), \
+                self.assertRaisesRegex(RecipeBlocked, 'did not report a click'):
+            tray._budgie_clicked(ctx, notice, 'default')
+        self.assertRegex(notes[0], r'made 4\.2 s after the banner came; put\.gd asked for 10000 ms')
+
+    def test_a_portal_that_does_not_come_back_says_what_systemd_says(self):
+        from tools.lab.surface_driver.fixtures import dialogs
+        def shell(script, timeout=None, cleanup=False):
+            if 'restart xdg-desktop-portal' in script:
+                return {'returncode': 1, 'stdout': '', 'stderr': 'Dependency failed\n'}
+            return {'returncode': 0, 'stderr': '', 'stdout': 'Id=graphical-session.target\nActiveState=inactive\n' if ' show ' in script else ''}
+        ctx = SimpleNamespace(placement='guest', host='lab', profile={}, shell=shell)
+        scope = SimpleNamespace(ctx=ctx, root='/run/x', **{name: lambda *a, **k: None for name in ('initialize', 'write', 'python', 'launch', 'defer')})
+        with self.assertRaisesRegex(RecipeBlocked, 'could not be restarted: Dependency failed Id=graphical-session.target ActiveState=inactive'):
+            dialogs.failure(scope)
 
 
 if __name__ == "__main__":
