@@ -2210,10 +2210,12 @@ other tool active it does not. The user's side is in the
         An ending that stands as a word of its own may have one letter in six wrong. After a host that no address
         on the page has, it counts only when four other cells near it have an `@`, so `emil@workstation example.org`
         between two addresses stays as read. No ending counts right after a hyphen (`mei@northmail-nat` beside
-        `northmail.net`), nor when only the company's name is there (`mei@devsaltmarsh` beside
-        `mail.saltmarsh.com`). A domain with more hyphens than any whole address, or a domain that is no nearer to an address than to a host's name alone
-        (`mei@northmail`, `mei@northmail-nas`) stays too, and so do prompts, `git@…`, paths, and an ending of two or three
-        letters that was read with its dot or comma, which the rules above judge.
+        `northmail.net`) or inside a word (`mei@workstation trample` beside `papermoon.example`). When the company's name
+        is there as written, half of the last label has to follow it, or `com`, `net`, `org`, `edu` or `gov`
+        (`mei@devsaltmarsh` and `mei@devsaltmarshvpn` stay beside `mail.saltmarsh.com`). A domain with more hyphens than
+        any whole address, or one that is no nearer to an address than to a host's name alone (`mei@northmail`,
+        `mei@northmail-nas`), stays too, and so do prompts, `git@…`, paths, and an ending of two or three letters that
+        was read with its dot or comma, which the rules above judge.
 
         Only the first 64 different domains of a page and 24 endings are compared.
 
