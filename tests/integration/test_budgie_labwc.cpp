@@ -10,7 +10,10 @@
 // ext-image-copy-capture-v1, which labwc first offers in 0.9.0 (labwc NEWS.md,
 // #2740). An unreadable version runs the test as before.
 #include "platform/budgie/BudgieSourceAdapter.h"
+#include "putgd/strings/platform.h"
+#include "platform/wayland/CursorOutputProbe.h"
 #include "platform/wayland/ImageCopyCapture.h"
+#include "platform/wayland/VirtualPointer.h"
 #include "platform/wayland/WaylandOutputs.h"
 #include <QDir>
 #include <QFile>
@@ -81,8 +84,52 @@ private:
 }
 class BudgieLabwcTest:public QObject {
  Q_OBJECT
- QTemporaryDir runtime_{QStringLiteral("/tmp/pgl-XXXXXX")};QString config_;
+ QTemporaryDir runtime_{QStringLiteral("/tmp/pgl-XXXXXX")};QString program_;
  QProcess labwc_;
+ // Starts a labwc of its own with this many monitors, and makes it the one that this process's clients use.
+ void launch(QProcess& labwc,const QTemporaryDir& runtime,int monitors){
+  QVERIFY(runtime.isValid());QFile::setPermissions(runtime.path(),QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
+  const QString config=runtime.filePath("labwc");QDir().mkpath(config);
+  QFile rc(config+"/rc.xml");QVERIFY(rc.open(QIODevice::WriteOnly));rc.write("<?xml version=\"1.0\"?>\n<labwc_config><core><decoration>server</decoration></core><keyboard></keyboard></labwc_config>\n");rc.close();
+  auto environment=QProcessEnvironment::systemEnvironment();
+  for(const auto& name:{"WAYLAND_DISPLAY","DISPLAY","XDG_CURRENT_DESKTOP"})environment.remove(name);
+  environment.insert("XDG_RUNTIME_DIR",runtime.path());environment.insert("WLR_BACKENDS","headless");environment.insert("WLR_RENDERER","pixman");
+  environment.insert("WLR_HEADLESS_OUTPUTS",QString::number(monitors));environment.insert("WLR_LIBINPUT_NO_DEVICES","1");
+  labwc.setProcessEnvironment(environment);labwc.setProcessChannelMode(QProcess::MergedChannels);
+  labwc.start(program_,{"-C",config});QVERIFY(labwc.waitForStarted(5000));
+  QString socket;QVERIFY2(waitFor([&]{for(const auto& name:QDir(runtime.path()).entryList({"wayland-*"},QDir::System)){if(!name.endsWith(".lock")){socket=name;return true;}}return false;}),labwc.readAll().constData());
+  qputenv("XDG_RUNTIME_DIR",runtime.path().toUtf8());qputenv("WAYLAND_DISPLAY",socket.toUtf8());
+  qputenv("XDG_SESSION_TYPE","wayland");qputenv("XDG_CURRENT_DESKTOP","Budgie");qunsetenv("QT_QPA_PLATFORM");
+  WaylandOutputs outputs;QVERIFY(waitFor([&]{return outputs.layout().size()==monitors;}));
+ }
+ static void end(QProcess& labwc){if(labwc.state()!=QProcess::NotRunning){labwc.terminate();if(!labwc.waitForFinished(3000)){labwc.kill();labwc.waitForFinished(1000);}}}
+ static void close(QProcess& window){if(window.state()!=QProcess::NotRunning){window.closeWriteChannel();if(!window.waitForFinished(3000)){window.kill();window.waitForFinished(1000);}}}
+ static QString firstMonitor(){WaylandOutputs outputs;waitFor([&]{return !outputs.layout().isEmpty();});const auto layout=outputs.layout();return layout.isEmpty()?QString{}:layout.first().identity;}
+ static QSize monitorSize(){WaylandOutputs outputs;waitFor([&]{return !outputs.layout().isEmpty();});const auto layout=outputs.layout();return layout.isEmpty()?QSize{}:layout.first().nativeRect.size();}
+ static void point(VirtualPointer& pointer){
+  QString reason;QVERIFY2(pointer.open(firstMonitor(),&reason),qPrintable(reason));
+  QVERIFY(pointer.moveTo(1,1,4,4));QVERIFY(pointer.moveTo(1,1,2,2));
+ }
+ static void hidePointer(QProcess& window,VirtualPointer& pointer){
+  auto environment=QProcessEnvironment::systemEnvironment();environment.insert("QT_QPA_PLATFORM","wayland");window.setProcessEnvironment(environment);
+  window.start(QCoreApplication::applicationDirPath()+"/putgd-title-window-fixture",{"pointerless",firstMonitor()});
+  QVERIFY2(waitFor([&]{return window.readAllStandardOutput().contains("shown");}),window.readAllStandardError().constData());
+  // The window hides the pointer once labwc gives it that, and labwc says when: it reports none any more.
+  CursorOutputProbe probe;bool asking=false,hidden=false;
+  QVERIFY(waitFor([&]{
+   if(asking||hidden)return hidden;
+   if(!pointer.moveTo(1,1,4,4)||!pointer.moveTo(1,1,2,2))return false;
+   asking=true;probe.probe([&](QList<CursorOutputProbe::Position>,Error error){asking=false;hidden=error.details.value("reason")=="no output reported the cursor";});
+   return false;
+  }));
+ }
+ static PayloadResult captureMonitor(){
+  BudgieSourceAdapter adapter;PayloadResult result;bool done=false;
+  if(!waitFor([&]{return adapter.capabilities()["capture"].toObject()["monitor"].toObject()["available"].toBool();}))return {{},{"test","capture is unavailable",{}}};
+  adapter.prepareAcquisition("monitor")(ResourceLimits{},[&](PayloadResult value){result=std::move(value);done=true;});
+  if(!waitFor([&]{return done;}))return {{},{"test","no answer",{}}};
+  return result;
+ }
 private slots:
  void initTestCase(){
   const auto labwcProgram=QStandardPaths::findExecutable("labwc");
@@ -90,23 +137,9 @@ private slots:
   const QVersionNumber minimum(0,9,0);
   if(const auto version=labwcVersion(labwcProgram);!version.isNull()&&version<minimum)
    QSKIP(qPrintable(QStringLiteral("labwc %1 is installed; this test needs %2 or later for ext-image-copy-capture-v1").arg(version.toString(),minimum.toString())));
-  QVERIFY(runtime_.isValid());QFile::setPermissions(runtime_.path(),QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner);
-  config_=runtime_.filePath("labwc");QDir().mkpath(config_);
-  QFile rc(config_+"/rc.xml");QVERIFY(rc.open(QIODevice::WriteOnly));rc.write("<?xml version=\"1.0\"?>\n<labwc_config><core><decoration>server</decoration></core><keyboard></keyboard></labwc_config>\n");rc.close();
-  auto environment=QProcessEnvironment::systemEnvironment();
-  for(const auto& name:{"WAYLAND_DISPLAY","DISPLAY","XDG_CURRENT_DESKTOP"})environment.remove(name);
-  environment.insert("XDG_RUNTIME_DIR",runtime_.path());environment.insert("WLR_BACKENDS","headless");environment.insert("WLR_RENDERER","pixman");
-  environment.insert("WLR_HEADLESS_OUTPUTS","2");environment.insert("WLR_LIBINPUT_NO_DEVICES","1");
-  labwc_.setProcessEnvironment(environment);labwc_.setProcessChannelMode(QProcess::MergedChannels);
-  labwc_.start(labwcProgram,{"-C",config_});QVERIFY(labwc_.waitForStarted(5000));
-  QString socket;QVERIFY2(waitFor([&]{for(const auto& name:QDir(runtime_.path()).entryList({"wayland-*"},QDir::System)){if(!name.endsWith(".lock")){socket=name;return true;}}return false;}),labwc_.readAll().constData());
-  qputenv("XDG_RUNTIME_DIR",runtime_.path().toUtf8());qputenv("WAYLAND_DISPLAY",socket.toUtf8());
-  qputenv("XDG_SESSION_TYPE","wayland");qputenv("XDG_CURRENT_DESKTOP","Budgie");qunsetenv("QT_QPA_PLATFORM");
-  WaylandOutputs outputs;QVERIFY(waitFor([&]{return outputs.layout().size()==2;}));
+  program_=labwcProgram;launch(labwc_,runtime_,2);
  }
- void cleanupTestCase(){
-  if(labwc_.state()!=QProcess::NotRunning){labwc_.terminate();if(!labwc_.waitForFinished(3000))labwc_.kill();}
- }
+ void cleanupTestCase(){end(labwc_);}
  // Every capabilitiesChanged() makes the UI load its data again. A window that opens
  // or closes changes what the diagnostics say; another title does not. The window list tells of
  // both, with or without window capture.
@@ -127,6 +160,28 @@ private slots:
   };
   QVERIFY(titled("second"));QVERIFY(titled("third"));PUTGD_COMPARE_STEADY(changes.size(),0,100);
   window.write("close\n");QVERIFY(waitFor([&]{return listed()==before;}));QVERIFY(!changes.isEmpty());
+ }
+ // labwc reports the pointer only while it is shown, and a video player hides it (#3463).
+ void theOnlyMonitorIsCapturedWhateverThePointerDoes(){
+  const auto runtime=qgetenv("XDG_RUNTIME_DIR"),display=qgetenv("WAYLAND_DISPLAY");
+  QTemporaryDir own(QStringLiteral("/tmp/pgl-XXXXXX"));QProcess labwc,window;
+  auto cleanup=qScopeGuard([&]{close(window);end(labwc);qputenv("XDG_RUNTIME_DIR",runtime);qputenv("WAYLAND_DISPLAY",display);});
+  launch(labwc,own,1);if(QTest::currentTestFailed())return;
+  VirtualPointer pointer;point(pointer);if(QTest::currentTestFailed())return;
+  hidePointer(window,pointer);if(QTest::currentTestFailed())return;
+  const auto result=captureMonitor();
+  QVERIFY2(!result.error,qPrintable(result.error.message));QCOMPARE(result.payload.image.size(),monitorSize());
+ }
+ // Which of two monitors a hidden pointer is on stays unknown: the refusal says what to do, and nothing is captured.
+ void aHiddenPointerOnOneOfTwoMonitorsIsNoGuess(){
+  VirtualPointer pointer;point(pointer);if(QTest::currentTestFailed())return;
+  auto result=captureMonitor();
+  QVERIFY2(!result.error,qPrintable(result.error.message));QCOMPARE(result.payload.image.size(),monitorSize());
+  QProcess window;auto cleanup=qScopeGuard([&]{close(window);});
+  hidePointer(window,pointer);if(QTest::currentTestFailed())return;
+  result=captureMonitor();
+  QCOMPARE(result.error.code,QString("capture_target"));QVERIFY(result.payload.image.isNull());
+  QCOMPARE(result.error.message,putgd::strings::platform::cursor_output_probe::the_pointer_may_be_hidden());
  }
  void lockDuringCopyIsRefused(){
   const QString action("desktop");BudgieSourceAdapter adapter;ImageCopyCapture probe;
