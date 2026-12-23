@@ -29,6 +29,7 @@ const QHash<int,QString> namedKeys{{Qt::Key_Print,"Print"},{Qt::Key_Escape,"Esca
  {Qt::Key_PageUp,"Prior"},{Qt::Key_PageDown,"Next"},{Qt::Key_Space,"space"},{Qt::Key_Menu,"Menu"},{Qt::Key_ScrollLock,"Scroll_Lock"}};
 constexpr int debounceMs=300;
 constexpr int maximumReloadsPerApply=2;
+constexpr int refusalRetryDelaysMs[]={200,400,800,1600,3200};
 // Lower-case keysym name, or empty for a name xkb does not know.
 QString canonicalKey(const QString& name){
  if(name.isEmpty())return {};
@@ -90,7 +91,7 @@ struct HyprlandShortcuts::Registry:QObject {
   for(auto it=q.requested_.cbegin();it!=q.requested_.cend();++it)if(!it.value().isEmpty())ensure(it.key());
   flush();
   // A reconnect registers the shortcuts again; read j/binds and put back any bind that is gone.
-  if(everConnected)q.schedule(0);
+  if(everConnected){q.refusalRetries_=0;q.schedule(0);}
   everConnected=true;emit q.changed();
  }
  bool roundTrip(){
@@ -314,7 +315,7 @@ HyprlandShortcuts::HyprlandShortcuts(HyprlandIpc* ipc,QObject* parent):ShortcutB
  debounce_.setSingleShot(true);connect(&debounce_,&QTimer::timeout,this,&HyprlandShortcuts::apply);
  connect(ipc_,&HyprlandIpc::event,this,[this](const QString& name,const QString&){if(name=="configreloaded")configReloaded();});
  // A reload while the event socket was away went unseen: read j/binds and put back what's gone.
- connect(ipc_,&HyprlandIpc::listeningChanged,this,[this](bool listening){if(listening&&applied_){layerRule_=false;schedule(debounceMs);}});
+ connect(ipc_,&HyprlandIpc::listeningChanged,this,[this](bool listening){if(listening&&applied_){layerRule_=false;refusalRetries_=0;schedule(debounceMs);}});
  ipc_->listen();
  registry_=std::make_unique<Registry>(*this);
 }
@@ -329,18 +330,20 @@ QString HyprlandShortcuts::error()const{
 void HyprlandShortcuts::bind(const QHash<QString,QString>& desired){
  requested_=desired;
  for(auto it=desired.cbegin();it!=desired.cend();++it)if(!it.value().isEmpty())registry_->ensure(it.key());
+ refusalRetries_=0;
  schedule();emit changed();
 }
 void HyprlandShortcuts::rebind(){
  if(!registry_->connected)registry_->open();
+ refusalRetries_=0;
  schedule(0);emit changed();
 }
 void HyprlandShortcuts::schedule(int delayMs){
- if(applying_){reapply_=true;return;}
+ if(applying_){reapplyDelayMs_=reapply_?std::min(reapplyDelayMs_,delayMs):delayMs;reapply_=true;return;}
  debounce_.start(delayMs);
 }
 void HyprlandShortcuts::configReloaded(){
- ++reloadsSeen_;layerRule_=false;
+ ++reloadsSeen_;layerRule_=false;refusalRetries_=0;
  // Our own binds and rule are gone; put back what is still wanted.
  schedule(debounceMs);
 }
@@ -416,7 +419,7 @@ void HyprlandShortcuts::applyBinds(QJsonArray binds,int reloads){
   });
   return;
  }
- conflicts_=planned.conflicts;invalid_=planned.invalid;failed_.clear();
+ conflicts_=planned.conflicts;invalid_=planned.invalid;failed_.clear();evalError_.clear();
  QList<QPair<QString,Chord>> queue;
  for(auto it=planned.apply.cbegin();it!=planned.apply.cend();++it){registry_->ensure(it.key());queue.append({it.key(),it.value()});}
  std::sort(queue.begin(),queue.end(),[](const auto& a,const auto& b){return a.first<b.first;});
@@ -433,7 +436,7 @@ void HyprlandShortcuts::evalNext(QList<QPair<QString,Chord>> queue){
    if(text.contains("lua",Qt::CaseInsensitive)||text.contains("legacy",Qt::CaseInsensitive)||text.contains("eval",Qt::CaseInsensitive))
     evalError_=putgd::strings::platform::hyprland_shortcuts::legacy_parser(text);
    else failed_.insert(action,putgd::strings::platform::hyprland_shortcuts::bind_refused(text));
-  }else evalError_.clear();
+  }
   evalNext(std::move(queue));
  });
 }
@@ -453,28 +456,46 @@ void HyprlandShortcuts::readBack(){
   applied_=true;finish();
  });
 }
+bool HyprlandShortcuts::needsBindRetry()const{
+ if(paused_||!ipcError_.isEmpty())return false;
+ if(!failed_.isEmpty()||!evalError_.isEmpty())return true;
+ for(auto it=requested_.cbegin();it!=requested_.cend();++it){
+  if(it.value().isEmpty())continue;
+  if(invalid_.contains(it.key())||conflicts_.contains(it.key())||bound_.contains(it.key()))continue;
+  return true;
+ }
+ return false;
+}
 void HyprlandShortcuts::finish(){
  applying_=false;
  // A change that came during this apply still has to run. Whoever waits for it,
  // a pause above all, is answered by the apply that makes it (#1308).
- if(reapply_){reapply_=false;emit changed();debounce_.start(0);return;}
+ if(reapply_){
+  reapply_=false;const int delay=pauseReplies_.isEmpty()?reapplyDelayMs_:0;reapplyDelayMs_=0;
+  emit changed();debounce_.start(delay);return;
+ }
  auto replies=std::move(pauseReplies_);pauseReplies_.clear();
  const Error result=ipcError_.isEmpty()?Error{}:Error{"shortcut_unavailable",ipcError_,{}};
  for(auto& reply:replies)if(reply)reply(result);
  emit changed();
  // A Hyprland that did not answer (restarting, reloading) is asked again, more slowly each time.
- if(!ipcError_.isEmpty()){ipcRetryMs_=std::min(30000,std::max(1000,ipcRetryMs_*2));debounce_.start(ipcRetryMs_);}
- else ipcRetryMs_=0;
+ if(!ipcError_.isEmpty()){ipcRetryMs_=std::min(30000,std::max(1000,ipcRetryMs_*2));debounce_.start(ipcRetryMs_);return;}
+ ipcRetryMs_=0;
+ // A refused or missing bind (for example during an Omarchy theme reload) is tried again a few
+ // times against a fresh j/binds read with growing pauses, then left with its error (#3682).
+ if(needsBindRetry()){
+  if(refusalRetries_<int(std::size(refusalRetryDelaysMs)))debounce_.start(refusalRetryDelaysMs[refusalRetries_++]);
+ }else refusalRetries_=0;
 }
 void HyprlandShortcuts::setPaused(bool paused,std::function<void(Error)> reply){
  if(paused==paused_&&!applying_){if(reply)reply({});return;}
- paused_=paused;
+ paused_=paused;refusalRetries_=0;
  // Paused: every put.gd bind leaves so the recorder gets the keys.
  if(reply)pauseReplies_.append(std::move(reply));
  schedule();emit changed();
 }
 void HyprlandShortcuts::clear(){
- debounce_.stop();
+ debounce_.stop();refusalRetries_=0;
  QByteArray reply;
  if(HyprlandIpc::requestBlocking("j/binds",&reply))return;
  const auto planned=plan(QJsonDocument::fromJson(reply).array(),{});

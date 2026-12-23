@@ -36,6 +36,19 @@
     add_test(NAME hyprland_activation_contract COMMAND test_hyprland_activation)
     set_tests_properties(hyprland_activation_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
   endif()
+  if(TARGET putgd_hyprland)
+    pkg_check_modules(PUTGD_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
+    set(hyprland_shortcuts_xml "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/wayland/protocols/hyprland-global-shortcuts-v1.xml")
+    add_custom_command(OUTPUT "${protocol_dir}/hyprland-global-shortcuts-v1-server-protocol.h"
+      COMMAND "${PUTGD_WAYLAND_SCANNER}" server-header "${hyprland_shortcuts_xml}" "${protocol_dir}/hyprland-global-shortcuts-v1-server-protocol.h"
+      DEPENDS "${hyprland_shortcuts_xml}" VERBATIM)
+    add_executable(test_hyprland_shortcuts tests/unit/test_hyprland_shortcuts.cpp
+      "${protocol_dir}/hyprland-global-shortcuts-v1-server-protocol.h")
+    target_include_directories(test_hyprland_shortcuts PRIVATE src tests "${protocol_dir}")
+    target_link_libraries(test_hyprland_shortcuts PRIVATE putgd_hyprland Qt6::Test PkgConfig::PUTGD_WAYLAND_SERVER Threads::Threads)
+    add_test(NAME hyprland_shortcuts_contract COMMAND test_hyprland_shortcuts)
+    set_tests_properties(hyprland_shortcuts_contract PROPERTIES TIMEOUT 120)
+  endif()
 # A window that changes its size while it is copied, against a small compositor in the test itself.
 if(BUILD_TESTING AND TARGET putgd_wayland)
   pkg_check_modules(PUTGD_WAYLAND_SERVER REQUIRED IMPORTED_TARGET wayland-server)
