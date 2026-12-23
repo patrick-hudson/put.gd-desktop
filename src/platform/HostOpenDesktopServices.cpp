@@ -13,7 +13,7 @@ void opened(const Opened& done,const QUrl& target){
 }
 void setOpenTimeoutsMs(int,int){}
 void setTestOpener(std::function<void(const QUrl&)> opener){testOpener=std::move(opener);}
-void openLink(const QUrl& link,Opened done){
+void openLink(const QUrl& link,Opened done,const QString&){
  if(!link.isValid()||(link.scheme()!="https"&&link.scheme()!="http")){if(done)done({{"route","none"},{"opened",false},{"error","unsupported_link"}});return;}
  opened(done,link);
 }

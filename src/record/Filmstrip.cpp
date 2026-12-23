@@ -126,7 +126,9 @@ struct Source {
     // Matroska cluster with no cue point overshoots) the clip is reopened and
     // starts from its first packet, as ClipExporter's Input::seekTo does.
     bool seekKey(qint64 target) {
-        if (!format || !decoder.context()) return false;
+        if (!decoder.context()) return false;
+        // A reopen that failed left no container: the file may be readable again by now (#3114).
+        if (!format && !reopenFormat()) return false;
         av_packet_unref(packet);
         pending = false;
         drained = false;

@@ -27,15 +27,17 @@ def focus_loss(scope):
     title='putgd external focus '+scope.token[:8]
     role='fixture-external-'+scope.token[:8]
     # It inherits private XDG identity, but is a distinct real process/window.
-    process=scope.launch(['python3','-c','''from PyQt6.QtWidgets import QApplication,QPushButton
+    process=scope.launch(['python3','-c','''from PyQt6.QtWidgets import QApplication,QPushButton,QVBoxLayout,QWidget
 app=QApplication([])
-button=QPushButton('Synthetic external focus target');button.setWindowTitle(TITLE);button.resize(360,120);button.show()
+window=QWidget();window.setWindowTitle(TITLE);window.resize(360,120)
+QVBoxLayout(window).addWidget(QPushButton('Synthetic external focus target'));window.show()
 app.exec()
 '''.replace('TITLE',repr(title))],name='external-focus')
     previous=ctx.profile.get('windows',{})
     ctx.profile['windows']={**previous,role:{'title':title}}
     scope.defer('external window role',lambda:ctx.profile.__setitem__('windows',previous))
-    ctx.wait(lambda:ctx.windows({'pid':process['pid']}),'external focus window',timeout=15)
+    # On X11 the list of windows knows no pid, so any window of put.gd's was taken for this one (Mint, 2026-12-23).
+    ctx.wait(lambda:ctx.windows({'pid':process['pid'],'title':title}),'external focus window',timeout=15)
     def hide():
         if ctx.profile.get('session')!='x11':
             raise RecipeBlocked('native hide needs a compositor minimize operation; focus/deactivate remains available',issue=681)

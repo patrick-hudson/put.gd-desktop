@@ -1,10 +1,10 @@
 """Minimal RFB 3.8 client for physical-desktop acceptance over loopback tunnels.
 Security type None only (the wall's tunnels are loopback-only, unauthenticated).
 Provides real key/pointer input and raw framebuffer screenshots saved as PNG."""
-import socket, struct, time, zlib
+import select, socket, struct, time, zlib
 
 KEYSYMS = {'ctrl': 0xffe3, 'shift': 0xffe1, 'alt': 0xffe9, 'super': 0xffeb, 'ret': 0xff0d, 'esc': 0xff1b,
-           'tab': 0xff09, 'home': 0xff50, 'end': 0xff57, 'pageup': 0xff55, 'pagedown': 0xff56, 'insert': 0xff63, 'menu': 0xff67, 'backspace': 0xff08, 'delete': 0xffff, 'left': 0xff51, 'up': 0xff52, 'right': 0xff53, 'down': 0xff54,
+           'tab': 0xff09, 'home': 0xff50, 'end': 0xff57, 'pageup': 0xff55, 'pagedown': 0xff56, 'insert': 0xff63, 'menu': 0xff67, 'backspace': 0xff08, 'delete': 0xffff, 'left': 0xff51, 'up': 0xff52, 'right': 0xff53, 'down': 0xff54, 'kp_enter': 0xff8d,
            **{f'f{i}': 0xffbd + i for i in range(1, 13)}}
 
 class RFB:
@@ -33,6 +33,7 @@ class RFB:
         self.sock.sendall(struct.pack('>BxHi', 2, 1, 0))  # raw encoding only
         self.buttons = 0
         self.pixels = bytearray(self.width * self.height * 4)
+        self.unseen = bytearray(b'\1') * (self.width * self.height)
 
     def _read(self, n):
         data = b''
@@ -95,8 +96,14 @@ class RFB:
         # Framebuffer updates may contain only damaged rectangles, including
         # updates already queued before this nonincremental request. Retain the
         # pixels outside those rectangles just as a normal VNC viewer does.
-        pixels = self.pixels
+        # A new connection has none to keep: read on until every pixel came once.
+        # A server may split one answer, so ask again only when no more of it is
+        # arriving: the answer to a needless request would wait for the next call.
+        pixels, updates, partial = self.pixels, 0, False
         while True:
+            if partial and not select.select([self.sock], [], [], .05)[0]:
+                self.sock.sendall(struct.pack('>BBHHHH', 3, 0, 0, 0, self.width, self.height))
+                partial = False
             kind = self._read(1)[0]
             if kind == 0:
                 self._read(1); rects = struct.unpack('>H', self._read(2))[0]
@@ -105,6 +112,7 @@ class RFB:
                     if enc == -223:  # DesktopSize
                         self.width, self.height = w, h
                         self.pixels = pixels = bytearray(w * h * 4)
+                        self.unseen = bytearray(b'\1') * (w * h)
                         continue
                     if enc != 0:
                         raise RuntimeError(f'unexpected encoding {enc}')
@@ -112,6 +120,13 @@ class RFB:
                     for row in range(h):
                         start = ((y + row) * self.width + x) * 4
                         pixels[start:start + w * 4] = data[row * w * 4:(row + 1) * w * 4]
+                        if self.unseen:
+                            self.unseen[start // 4:start // 4 + w] = bytes(w)
+                updates += 1
+                partial = bool(self.unseen) and 1 in self.unseen and updates < 10
+                if partial:
+                    continue
+                self.unseen = None
                 return self.width, self.height, bytes(pixels)
             if kind == 1:  # colour map
                 self._read(3); n = struct.unpack('>H', self._read(2))[0]; self._read(n * 6)

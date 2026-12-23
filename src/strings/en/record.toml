@@ -1513,10 +1513,6 @@ text = "clip · rec %{playhead}"
 params = {playhead = "string"}
 context = "Short label in the recording review controls."
 
-[record.review_window.clip_time]
-text = "Clip time"
-context = "Accessible name for a control in the recording review window."
-
 [record.review_window.clip_time_label]
 text = "clip time"
 context = "Short label in the recording review window."
@@ -1658,10 +1654,6 @@ context = "Short label in the recording review window."
 [record.review_window.every_cover_is_shown_in]
 text = "Every cover is shown in the lanes"
 context = "Text shown to users in recording review controls and commands."
-
-[record.review_window.excluded_from_output]
-text = ", excluded from output"
-context = "Screen reader description in the recording review controls."
 
 [record.review_window.failed]
 text = "Export failed"
@@ -2306,8 +2298,9 @@ text = "Found the page again"
 context = "Short label in the scrolling capture toolbar."
 
 [record.scroll_bar.height_so_far]
-text = "Height so far"
-context = "Accessible name for a control in the scrolling capture toolbar."
+text = "Height so far: %{height}"
+params = {height = "string"}
+context = "Accessible name of the height in the scrolling capture toolbar. height is record.scroll_bar.height_px, such as 1,548 px."
 
 [record.scroll_bar.let_go_of_the_mouse]
 text = "Let go of the mouse"
@@ -3078,9 +3071,9 @@ text = "Set cut end to the playhead"
 context = "Tooltip of Set to playhead beside a cut's end time."
 
 [record.review_window.error_showing_an_earlier_frame]
-text = "%{error} Showing an earlier frame (%{at})."
+text = "%{error} Still showing the frame from %{at}."
 params = {error = "string", at = "string"}
-context = "Review preview error while an older frame stays on screen. error is a whole sentence, at the older frame's time."
+context = "Review preview error while the last frame shown stays on screen. error is a whole sentence; at is that frame's time, before or after the time asked for."
 
 [record.review_window.without_audio]
 text = "without audio"

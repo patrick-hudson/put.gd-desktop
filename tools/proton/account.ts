@@ -679,6 +679,18 @@ export async function openAccount(request: JsonObject) {
         // A new link's password verifier needs the SRP modulus: read it beside the share's creation.
         modulusAhead: () => ahead(account.accountApi, 'modulus') };
 }
+// How long removing a destination waits for Proton to end the session. The login goes either way.
+export const SIGN_OUT_WAIT_MS = 20000;
+// Ends the session at Proton and says whether it is over there. `Child` limits it to put.gd's own
+// session: without it Proton may also end the browser session the sign-in came from.
+export async function endProtonSession(account: { auth: { isLoggedIn(): boolean }; apiClient: ApiClient }): Promise<boolean> {
+    if (!account.auth.isLoggedIn()) return false;
+    apiFetch?.settle();
+    const response = await account.apiClient.authenticatedRequest.delete(`${account.apiClient.baseUrlWithProtocol}/auth/v4`,
+        { searchParams: { Child: 1 }, throwHttpErrors: false, signal: AbortSignal.timeout(SIGN_OUT_WAIT_MS) });
+    // Proton refusing to refresh the session means that it had ended already.
+    return response.ok || !account.auth.isLoggedIn();
+}
 // A Drive client for the account. Uploads use their publication's client identity, so a
 // retry may replace its own unfinished draft and nobody else's.
 export async function openClient(opened: Awaited<ReturnType<typeof openAccount>>, request: JsonObject) {

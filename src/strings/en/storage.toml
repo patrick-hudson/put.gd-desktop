@@ -5903,6 +5903,10 @@ context = "Deletion feedback for users and agents from S3 destination actions."
 text = "Invalid S3 settings. Check Bucket, Endpoint, Addressing, Upload access request, Storage class, and Advanced connection settings."
 context = "Upload feedback for users and agents from S3 destination actions."
 
+[storage.s3_provider.settings_link_domain]
+text = "Invalid S3 settings: Link domain must be an HTTPS URL."
+context = "User feedback and command results for S3 settings and request validation."
+
 [storage.s3_provider.too_many_s3_requests_are]
 text = "Too many S3 requests are already waiting. Wait for current uploads to finish and try again."
 context = "Upload feedback for users and agents from S3 destination actions."

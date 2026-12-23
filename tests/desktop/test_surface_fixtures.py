@@ -23,7 +23,7 @@ from tools.lab.surface_driver.fixtures import FixtureManager
 from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
 from tools.lab.surface_driver.fixtures import privileges
 from tools.lab.surface_driver.fixtures.profile import seeded_config
-from tools.lab.surface_driver.fixtures.s3_server import Server
+from tools.lab.surface_driver.fixtures.s3_server import Server, signature
 
 
 class Context:
@@ -126,6 +126,22 @@ class Fixtures(FixtureCase):
         self.assertIn('rm -- /etc/sudoers.d/putgd-surface-',hooks[1])
         self.assertEqual(order,['nft','unmount'])
 
+    def test_fedora_stages_its_rule_through_dnf_and_asks_sudo_about_it(self):
+        scope=self.ctx.manager.scope;hooks=[];rules=[]
+        def shell(command,**kwargs):
+            if 'pluginconfpath' in command:
+                hooks.append(command)
+                rules[:]=['rule'] if 'NOPASSWD: '+privileges.COMMANDS in command.split('chmod 440')[0] and 'printf %s' in command else []
+            refused='/usr/bin/apt-get' in command or command.startswith('test -f /etc/sudoers.d/')   # no apt; root's folder
+            return {'returncode':int(refused),'stdout':str(len(rules)),'stderr':''}
+        with patch.object(self.ctx,'shell',shell):
+            privileges.ensure(scope)
+            self.assertEqual(rules,['rule'])
+            self.assertEqual(scope.close(),[])
+        self.assertEqual((rules,len(hooks)),([],2))
+        for hook in hooks:
+            subprocess.run(['sh','-n'],input=hook,text=True,check=True,timeout=10)
+
     def test_privilege_removal_retries_and_is_proven_by_sudo_listing(self):
         # #762: a held apt lists lock skips the removal hook; retry, bounded,
         # and accept removal only once sudo -l no longer grants the commands.
@@ -158,6 +174,14 @@ class Fixtures(FixtureCase):
             subprocess.run(['sh','-c','set -eu; '+script],check=True,timeout=10)
             self.assertEqual(sorted(p.name[-3:] for p in Path(directory).iterdir()),['bbb','ccc','xyz'])
 
+    def test_a_failed_script_names_the_kind_of_its_error_and_none_of_its_words(self):
+        from tools.lab.surface_driver.fixtures.base import kind_of_error
+        ran=subprocess.run([sys.executable,'-'],input='def f():\n raise ValueError("a secret")\nf()\n',text=True,capture_output=True,timeout=10)
+        self.assertEqual(kind_of_error(ran.stderr),' (line 2, ValueError)')
+        self.assertEqual(kind_of_error('gi.repository.GLib.GError: g-io-error-quark: GDBus.Error:org.kde.Failed: a secret (36)\n'),
+                         ' (gi.repository.GLib.GError, org.kde.Failed)')
+        self.assertEqual(kind_of_error('a secret'),'')
+
     def test_s3_live_blocks_before_starting_any_dependencies(self):
         self.ctx.destination='s3'
         with self.assertRaisesRegex(RecipeBlocked,'sensitive_transport'):
@@ -174,6 +198,20 @@ class Fixtures(FixtureCase):
         self.assertIn("'CreateItem'",source)
         self.assertNotIn('SetAlias',source);self.assertNotIn('GetSecret',source)
         self.assertIn("'Delete'",source)
+
+    def test_an_upload_is_held_at_the_server_that_runs_and_not_in_the_folder_of_the_check(self):
+        """A text check has a scope of its own; the order to wait must still reach the server of the fixtures."""
+        from tools.lab.surface_driver.fixtures import uploads
+        from tools.lab.surface_driver.fixtures.destinations import control
+        self.ctx.manager.scope.initialize()
+        picture=self.root/'files'/'picture.png';picture.write_bytes(b'x')
+        made={'loopback-s3':SimpleNamespace(profile_id='local',control=lambda **values:control(self.ctx.manager.scope,**values)),
+              'image':SimpleNamespace(path=str(picture))}
+        own=Scope(self.ctx);own.initialize()
+        with patch.object(self.ctx,'fixture',lambda name,**options:made.get(name) or self.ctx.manager.get(name,**options)):
+            row=uploads.submit(own,remote=True,active=True)
+            self.assertEqual(self.ctx.operations[row.operationId]['state'],'uploading')
+            self.assertEqual(own.close(),[])
 
     def test_remote_receipts_cannot_be_mislabelled_as_proton_or_b2(self):
         for destination in ('proton','b2'):
@@ -198,10 +236,17 @@ class Fixtures(FixtureCase):
         self.assertEqual(self.ctx.manager.close(),[])
 
     def test_unknown_fixture_and_live_provider_are_specific_blocks(self):
-        for name,issue in [('live-provider',669),('chooser-failure',671),('tray-proton-busy',670)]:
+        for name,issue in [('live-provider',669),('tray-proton-busy',670)]:
             with self.subTest(name=name),self.assertRaises(RecipeBlocked) as caught:self.ctx.fixture(name)
             self.assertEqual(caught.exception.issue,issue)
         with self.assertRaisesRegex(RecipeBlocked,'unknown fixture'):self.ctx.fixture('misspelled')
+
+    def test_the_stand_in_file_dialog_never_touches_the_portal_of_a_shared_desktop(self):
+        for place in ('native',None):
+            self.ctx.placement=place
+            with self.subTest(place=place),patch.object(self.ctx,'shell',side_effect=AssertionError('reached the desktop')),\
+                 self.assertRaises(RecipeBlocked) as caught:self.ctx.fixture('chooser-failure')
+            self.assertEqual(caught.exception.issue,671)
 
     def test_a_scope_that_could_not_reach_the_guest_leaves_guest_local_errors_only(self):
         from tools.lab.surface_driver.api import GuestUnreachable
@@ -266,7 +311,87 @@ class Loopback(unittest.TestCase):
         self.assertEqual(caught.exception.code,404)
         raw=json.dumps(self.server.events)
         self.assertNotIn('Authorization',raw);self.assertNotIn('synthetic never retain',raw)
-        self.assertNotIn('synthetic.png',raw)
+        # The name of the object is there, what the request was signed with is not.
+        self.assertEqual(self.server.events[0]['object'],'bucket/synthetic.png')
+        self.assertEqual({'method','bytes','multipart','object','acl','storageClass','region','host','signed','madeWith'},set(self.server.events[0]))
+        self.assertEqual(self.server.events[0]['madeWith'],{'accessKey':False,'secretKey':False,'sessionToken':False})
+        self.assertIs(self.server.events[0]['signed'],True)       # yes or no, never the signature
+
+    def test_of_files_that_arrive_together_the_full_server_takes_no_more_than_it_holds(self):
+        (self.root/'control.json').write_text('{"holdsAtMost":1}')
+        from concurrent.futures import ThreadPoolExecutor
+        from tools.lab.surface_driver.fixtures import s3_server
+        together=threading.Barrier(8);ask=s3_server.Server.control
+        def control(server):    # all of them have read what the server holds before any of them is stored
+            said=ask(server)
+            together.wait(timeout=5)
+            return said
+        def put(n):
+            try:return self.request('/bucket/%d'%n,'PUT',b'').status
+            except HTTPError as error:error.close();return error.code
+        with patch.object(s3_server.Handler,'receive',lambda *_:b''),patch.object(s3_server.Server,'control',control),ThreadPoolExecutor(8) as pool:
+            answers=sorted(pool.map(put,range(8)))
+        self.assertEqual(answers,[200]+[403]*7);self.assertEqual(len(self.server.objects),1)
+
+    def test_an_upload_that_is_held_is_taken_in_the_end(self):
+        from tools.lab.surface_driver.fixtures import s3_server
+        (self.root/'control.json').write_text('{"holdBytes":1}')
+        self.request('/bucket/first','PUT',b'x').close()    # the next one waits before its first byte
+        started=time.monotonic()
+        with patch.object(s3_server,'HOLD_SECONDS',.4):self.request('/bucket/a','PUT',b'abc').close()
+        self.assertGreater(time.monotonic()-started,.35);self.assertEqual(self.server.objects['bucket/a'][0],b'abc')
+        self.assertGreater(s3_server.Handler.timeout,60);self.assertGreater(s3_server.HOLD_SECONDS,420)
+
+    def signed(self,secret,token='',access='SYNTHETIC1'):
+        path,names='/bucket/a%20b.png',['host','x-amz-content-sha256','x-amz-date']+(['x-amz-security-token'] if token else [])
+        headers={'host':self.url.removeprefix('http://'),'x-amz-content-sha256':'UNSIGNED-PAYLOAD','x-amz-date':'20261222T000000Z'}
+        if token:headers['x-amz-security-token']=token
+        made=signature(secret,'20261222','us-east-1','PUT',path,'',headers,names)
+        headers['Authorization']='AWS4-HMAC-SHA256 Credential='+access+'/20261222/us-east-1/s3/aws4_request, SignedHeaders='+';'.join(names)+', Signature='+made
+        try:
+            with urlopen(Request(self.url+path,data=b'x',method='PUT',headers=headers),timeout=2) as reply:status=reply.status
+        except HTTPError as error:status=error.code;error.close()
+        return status,self.server.events[-1]['madeWith']
+    def test_it_knows_the_made_up_keys_and_refuses_others_only_when_told(self):
+        (self.root/'fake-input.json').write_text(json.dumps({'accessKey':'SYNTHETIC1','secretKey':'synthetic-2','sessionToken':'three'}))
+        right={'accessKey':True,'secretKey':True,'sessionToken':True}
+        self.assertEqual(self.signed('other','three'),(200,dict(right,secretKey=False)))
+        (self.root/'control.json').write_text('{"checksKeys":true}')
+        self.assertEqual(self.signed('synthetic-2','three'),(200,right))
+        self.assertEqual(self.signed('synthetic-2'),(403,dict(right,sessionToken=False)))
+        self.assertEqual(self.signed('SYNTHETIC1','three','synthetic-2'),(403,{'accessKey':False,'secretKey':False,'sessionToken':True}))
+        self.assertNotIn('synthetic-2',json.dumps(self.server.events))
+
+    def test_a_signed_link_is_judged_by_its_signature(self):
+        # The presigned GET of Amazon's own documentation of Signature Version 4.
+        known={'accessKey':'AKIAIOSFODNN7EXAMPLE','secretKey':'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY'}
+        (self.root/'fake-input.json').write_text(json.dumps(known))
+        query=('X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z'
+               '&X-Amz-Expires=86400&X-Amz-SignedHeaders=host&X-Amz-Signature=')
+        right='aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404'
+        self.server.objects['test.txt']=(b'x',{})
+        def status(signature):
+            try:
+                with urlopen(Request(self.url+'/test.txt?'+query+signature,headers={'Host':'examplebucket.s3.amazonaws.com'}),timeout=2) as reply:return reply.status
+            except HTTPError as error:error.close();return error.code
+        self.assertEqual(status('0'*64),200)      # until it is told to look
+        (self.root/'control.json').write_text('{"checksLinks":true}')
+        self.assertEqual([status(right),status('0'*64)],[200,403])
+        (self.root/'control.json').write_text('{"checksLinks":true,"otherSecret":"another"}')
+        self.assertEqual(status(right),403)
+
+    def test_a_bucket_that_is_not_public_gives_a_visitor_nothing(self):
+        self.server.objects['bucket/test.txt']=(b'x',{})
+        def status(query='',**headers):
+            try:
+                with urlopen(Request(self.url+'/bucket/test.txt'+query,headers=headers),timeout=2) as reply:return reply.status
+            except HTTPError as error:error.close();return error.code
+        self.assertEqual((status(),self.server.events[-1]['signed']),(200,False))
+        (self.root/'control.json').write_text('{"onlySigned":true}')
+        asked=len(self.server.events)
+        self.assertEqual((status(),len(self.server.events)),(403,asked))      # not given out, so not on the list either
+        self.assertEqual([status('?X-Amz-Signature=x'),status(Authorization='x')],[200,200])
+        self.assertTrue(self.server.events[-1]['signed'])
 
 
 class PhysicalDesktopTests(unittest.TestCase):

@@ -17,7 +17,7 @@ dropped on 2026-10-31; CI no longer compiles or provisions Windows.
 | `ci-images.yml` | called first by `ci.yml`; 00:17 UTC daily and manual | check the prebuilt images the container jobs run in and build any whose inputs changed; daily, build the new week's images ([CI images](#ci-images)) |
 | `package.yml` | called by `ci.yml` | five native packages, AppImage, their SBOMs and vulnerability scan, and with a tag the collected `release-assets` |
 | `nightly.yml` | 10:23 UTC daily and manual | skip unchanged source, or tag the commit and publish the packages push CI built for it (testing and packaging here when it can't), then notify put.gd-site; run every test under clang ASan/UBSan; re-scan the latest stable release's SBOMs |
-| `map-redraw.yml` | manual, or started by `tools/lab/surface_map/evidence_results.py publish` | draw [map.put.gd](https://map.put.gd) again for the newest published nightly, with the automated test results recorded in put.gd-evidence since; it does nothing while a nightly is running, and `-f dry_run=true` uploads nothing |
+| `map-redraw.yml` | manual, or started by `tools/lab/surface_map/evidence_results.py publish` | draw [map.put.gd](https://map.put.gd) again for the newest published nightly, with the automated test results recorded in put.gd-evidence since; it does nothing while a nightly is running, and `-f dry_run=true` uploads nothing. Like the nightly, it writes the front page as `index.html` and the detailed map as `details.html`. If the front page can't be drawn or its numbers don't match the data, the run warns and the detailed map is published as both |
 | `release.yml` | pushes to `main` and manual | tag the stable merge commit, test, package and stage a draft |
 | `renovate.yml` | 04:17 UTC Mondays and manual; pull requests that change it | open dependency-update pull requests against `nightly`; on pull requests, a read-only lookup ([dependency updates](#dependency-updates)) |
 
@@ -429,6 +429,22 @@ input it runs for real. Each run's summary has the same dependency table and
 its log is an artifact. The Renovate image is pinned by version and digest in
 `renovate.yml`.
 
+## Secret scan before a push
+
+Run `python3 tools/git-hooks/install.py` before the first push from any checkout or
+worktree. It fetches the gitleaks version CI pins into `~/.cache/putgd-tools/` (under
+`XDG_CACHE_HOME` when set) and copies `tools/git-hooks` to `putgd-hooks` in the git common
+directory, so branches without the hooks stay covered. It points `core.hooksPath` there: for
+this worktree only when `extensions.worktreeConfig` is on, otherwise for every worktree of
+the repository.
+
+The pre-push hook scans only the outgoing commits, with the checkout's `.gitleaks.toml`, and
+fails closed. It refuses the push on a finding, or when that config, the pinned gitleaks or
+the scan itself fails. Other hooks forward to the hooks directory it replaced; rerun the
+installer after adding one there. `PUTGD_SKIP_GITLEAKS=1 git push` is the emergency
+override. It skips only the scan, not a replaced pre-push hook. CI still scans every
+branch's history, so rewrite a flagged commit instead of adding a fix-up commit.
+
 ## Notifying put.gd-site
 
 The download site ([putgd/put.gd-site](https://github.com/putgd/put.gd-site))
@@ -687,11 +703,19 @@ preflight, the `putgd-ci` user and JUnit retention are as before.
   `collision_policy_integration` 18 s instead of 9 s, closer to the explicit
   15-second collision bound. Every test that keeps at least half a core busy
   for two seconds or more in that profile declares `RESOURCE_GROUPS`, one `cpu`
-  slot per core it uses, in `cmake/TestPolicy.cmake`: 13 tests with one slot
-  and `export_av_sync_contract` (1.7 cores) with two. `tools/ci/ctest-resources.json`
-  gives the runner three `cpu` slots, so at most three cores' worth of them run
-  at once while idle tests use the other slots. Without a resource spec, as in
-  a plain local `ctest`, the property has no effect.
+  slot per core it uses: two for `export_av_sync_contract` (1.7 cores) and one
+  for the others. They are listed in `cmake/TestPolicy.cmake`, and the
+  `scroll_tracker_contract_*` tests in `cmake/TestsScroll.cmake`.
+  `tools/ci/ctest-resources.json` gives the runner three `cpu` slots, so at
+  most three cores' worth of them run at once while idle tests use the other
+  slots. Without a resource spec, as in a plain local `ctest`, the property has
+  no effect.
+  Two tests run alone instead (`RUN_SERIAL`), because the text reader gets 16
+  seconds for the 4K picture each one reads: `ocr_confinement_integration`,
+  which keeps three of four cores busy (#1718), and
+  `sensitive_check_large_capture_integration` (#3019). The second is one case
+  of `test_sensitive_check`; `sensitive_check_integration` runs the others in
+  the pool and skips that one (`PUTGD_SKIP_LARGE_CAPTURE`).
 - **Shared resources.** The audit found one: Xvfb display numbers. Concurrent
   `xvfb-run -a` calls that start from the same display race for the X server's
   per-display lock, and the loser sleeps two seconds per attempt;

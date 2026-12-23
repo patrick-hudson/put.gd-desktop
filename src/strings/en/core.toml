@@ -411,6 +411,10 @@ context = "User feedback and command results for credentials in the system keych
 text = "This destination's secret values can't be over 128 KB together, including names."
 context = "User feedback and command results for credentials in the system keychain."
 
+[core.credential_store.keychain_locked_not_deleted]
+text = "The system keychain is locked, so the saved credentials couldn't be deleted. Unlock it, then try again."
+context = "Signing out of a destination: the keychain was locked, so the credentials couldn't be deleted."
+
 [core.credential_store.named_values_are_stored_without]
 text = "Named values are stored without an access key"
 context = "User feedback and command results for credentials in the system keychain."
@@ -683,6 +687,10 @@ context = "User feedback and command results for the History database."
 
 [core.history_store.an_earlier_deletion_of_file]
 text = "An earlier deletion of this file saved its progress. Select Retry deletion in History instead."
+context = "User feedback and command results for the History database."
+
+[core.history_store.couldnt_read_save_history]
+text = "Couldn't read or save History. Try again."
 context = "User feedback and command results for the History database."
 
 [core.history_store.couldnt_read_save_history_free]
@@ -2308,6 +2316,10 @@ context = "A file over the Largest file limit in Settings, with where to raise i
 [core.text_job_protocol.no_text_found]
 text = "No text found"
 context = "Copy text notification when the region held no readable text or codes."
+
+[core.text_job_protocol.out_of_time]
+text = "Couldn't read any text in time. Try a smaller area."
+context = "Copy text notification, and the status in History and the image editor, when reading reached its time limit before any text or code was read. The picture can be full of text."
 
 [core.text_job_protocol.not_copied_clipboard_changed]
 text = "Text not copied because your clipboard changed"

@@ -340,6 +340,7 @@ QString copyText(const TextResult& result){
 }
 QString notification(const TextResult& result,const QString& copyStatus,const QStringList& missing){
  const auto characters=textjob::characters(result.text);const int codes=result.textCodes();QString message;
+ if(!characters&&!codes&&result.truncated)return strings::core::text_job_protocol::out_of_time();
  if(!characters&&!codes)message=strings::core::text_job_protocol::no_text_found();
  else if(copyStatus=="suppressed")return strings::core::text_job_protocol::not_copied_clipboard_changed();
  else if(copyStatus!="copied")return strings::core::text_job_protocol::copy_failed();

@@ -408,8 +408,14 @@ class Redactor:
             # host/path quoted anyway is replaced by its derivative by pattern.
             message = LINKISH.sub(lambda m: '[url '+json.dumps(self.url('https://'+m[0]), sort_keys=True)+']', str(error))
             return self.text(message)
-        # Exception arguments/chains/traceback locals can contain raw commands.
-        return 'driver error: '+type(error).__name__
+        # Exception arguments/chains/traceback locals can contain raw commands: name only our own line.
+        place, trace = '', error.__traceback__
+        while trace:
+            source = Path(trace.tb_frame.f_code.co_filename)
+            if source.parent.name == 'recipes':
+                place = ' at %s:%d' % (source.name, trace.tb_lineno)
+            trace = trace.tb_next
+        return 'driver error: '+type(error).__name__+place
 
 
 def rect(value):

@@ -9,6 +9,7 @@
   "default_browser_kind": "firefox",
   "at_spi": {
     "available": true,
+    "object_names": false,
     "reason": ""
   },
   "session": "x11",

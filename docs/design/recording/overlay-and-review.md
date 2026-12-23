@@ -39,6 +39,14 @@ with `recording.overlay {visible: false}` (CLI `recording.overlay`, MCP
 `recording.raise`, and stop with the recording hotkey, the tray,
 `putgd-cli` or MCP.
 
+No window manager gives the bar the keyboard, so it watches for **Esc** itself
+(`X11EscapeWatch`, as scrolling capture does), whatever window has the keyboard. It does so
+only while it is visible and either ready to start or asking whether to discard the
+recording. At Ready, Esc cancels. At the discard question it keeps the recording, like
+**Keep recording** or **Keep paused**. The window with the keyboard gets the key too. Esc
+that closes the open format list only closes it. At any other time, and while the bar is
+hidden, Esc does nothing to the bar (#3238).
+
 The bar can be dragged by its background (not its buttons). A bar placed
 outside the rectangle cannot be dragged into it; a handle can go anywhere on
 its monitor. After a drag the bar keeps its spot, anchored by its right edge,
@@ -101,7 +109,17 @@ remembered microphone toggle and the click-highlight preference
 ([Microphone and click highlights](microphone-and-clicks.md)). With one
 active, mode `open` (the tray and the rail) raises the bar or review window,
 and mode `toggle` (the hotkey) starts a `ready` session, stops a `recording`
-or `paused` one, and otherwise raises. The reply carries the step taken
+or `paused` one, and otherwise raises. A Wayland desktop may keep the review
+window behind the one in use. If none of the helper's windows has the focus one
+second after such a raise, the helper sends `reviewBehind` and the tray posts
+one notification, "Your recording is waiting for review.", with **Show**
+([#3156](https://github.com/putgd/put.gd-desktop/issues/3156)).
+**Show** raises the window again with the notification's activation token.
+The Qt tray posts none: put.gd uses it on X11 outside Cinnamon, where the window comes
+forward, and on Wayland desktops without an adapter. None is posted while
+notifications are off either.
+Another press replaces the notification. It closes when the window gets the focus
+or the recording leaves review. The reply carries the step taken
 (`prepare`, `start`, `stop`, `raise`) beside the command's own result. The MCP
 `perform_action` tool accepts `record` and the CLI passes `mode` through. An
 open image edit refuses the action with `editor_active`, as a recording refuses
@@ -131,8 +149,8 @@ design was agreed by a council in the
 
 ### Size and layout
 
-- **Opens at 1440×900**, bounded by the work area. The 1366×768 rule that every
-  other put.gd window follows is lifted for this window only.
+- **Opens at 1440×900**, or smaller to fit the screen, by the same rule as the other
+  put.gd windows ([responsive layout](../visual-language.md#responsive-layout)).
 - **Five full-width bands** fill the window (retiring the permanent 280 px right
   sidebar, #2518):
   1. **Unified header & tools** (`Ui::WindowHeader(Density::Compact)` on CSD
@@ -667,7 +685,11 @@ squeezed in, and nothing is truncated to an unreadable fragment at 1440 px. In o
    "Draw the blur (text can be recovered) · …", with a **Cancel** button (Esc); "Loading the frame
    to draw on…" while the frame waits more than 100 ms.
 2. **A frame error** with **Retry preview**. While a placement waits for its frame the error
-   comes before the prompt, so the reason shows.
+   comes before the prompt, so the reason shows. A frame left on screen is dimmed and its time
+   named ("Still showing the frame from 0:06.0."); it can come from before or after the chosen
+   time. After a read failed, Retry preview and every later seek try the file again, so the
+   picture returns once the file can be read. If the clip couldn't be opened in the first place,
+   only Retry preview opens it again.
 3. **A short note,** for its time only: what an undo or redo changed ("Undid: Cut 0:13.0–0:19.5",
    "Redid: …", 1.5 s), the new speed ("Speed 2×", 1 s; J at 1× says "Paused"), the Delete note above (2 s), and
    "Arrows move the box · Esc for frames".
@@ -987,8 +1009,10 @@ exceed `limits.recordingAnimationEdge`, the resident sets `maxEdge` to the limit
 prepare and whenever the format changes, and pushes the result to the review. The
 duration limit counts **kept** time (the trim minus the cuts), so a cut can bring a
 long clip under it; when the kept time is still over, the status line says so ("GIF is
-limited to 60 s: trim the clip") using the limits the resident sends with every
-`setEdit`.
+limited to 60 s and the clip is 1:12.0. …") with **Keep the first 60 s**. The resident sends
+the limits with the review's options at `prepare`, so an unedited clip is warned about too,
+and with every `setEdit`. The warning comes before the line of an earlier saved copy, which
+returns once the warning is settled; the line of a copy that is still current comes first.
 
 ### Tray feedback
 
@@ -1015,6 +1039,7 @@ round of [removed tests](../../testing/removed-tests.md#second-round).
 | `started`, `paused`, `resumed` | the bar's Record / Pause / Resume |
 | `stopped {durationUs, canvas, reason: user\|budget}` | the clip is finalized and under review; after `budget` the resident sends the helper `notice {text}`, which the review window shows as its banner |
 | `cancelled` | Cancel on the bar, Discard in the review, the window closed |
+| `reviewBehind {behind}` | the review window was asked for with the record action (tray, dashboard, shortcut, CLI or MCP) and has no focus after a second (`true`), or has it since (`false`) |
 | `configChanged {config, microphoneRequested?, seq?}` | format/codec/audio changed on the bar (ready) or in review (where `seq` numbers the change; the resident echoes the last one it applied and the window ignores older config); `microphoneRequested` is the Microphone toggle as the user left it, which the resident remembers |
 | `edit {revision, commands, proposal}` | a review-window proposal at the revision it displayed, numbered by `proposal` |
 | `uploadRequested {revision, config}`, `saveCopyRequested {path, revision}`, `retryExportRequested` | the review's Upload (with the output it shows) / Save copy / Try again |

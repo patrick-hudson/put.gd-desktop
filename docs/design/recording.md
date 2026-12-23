@@ -2,7 +2,7 @@
 
 Status: **slices 1 to 7 of the [recording plan](../history/plans/2026-10-17-2230-feat-screen-recording-plan.md)**,
 with the open items listed in its slice status. Recording ships in the DEB,
-RPM and AppImage; see "Packages and codecs".
+RPM, pacman package, AppImage and Nix flake; see "Packages and codecs".
 The contract below is implemented and tested against a fake backend and the
 real helper. On **X11 sessions** the `putgd-record` helper records monitors, the
 desktop, regions and windows through `ximagesrc`, pauses and resumes on one

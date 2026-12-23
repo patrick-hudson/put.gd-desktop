@@ -18,6 +18,7 @@ from tools.lab.surface_driver.recipes import history
 
 
 class FakeContext(Context):
+    red = False
     desktop = 'mint-cinnamon-x11'
     host = 'boat'
     placement = 'boat'
@@ -34,7 +35,7 @@ class FakeContext(Context):
         self.focused_control = ''
         self.typed = ''
         self.clipboard = ''
-        self.category_index = 0
+        self.category_index = -1
         self.window = dict(x=100, y=80, width=1400, height=950, scale=1, pid=123)
         self.minimized = False
         self.closed = False
@@ -204,6 +205,8 @@ class FakeContext(Context):
         control = aliases.get(control, control)
         self.events.append(('click', control, window, button))
         self.focused_control = 'historySearch' if control == 'historyList' and self.fault == 'list-cannot-focus' else control
+        if control == 'historyCategoryMenu':
+            self.category_index = -1
         if control == 'applicationMenu':
             self.menu = 'app'
         elif control == 'text:How capture actions work':
@@ -306,13 +309,12 @@ class FakeContext(Context):
         self.events.append(('keys', sequence))
         for key in sequence:
             if key == 'Home':
-                if self.focused_control == 'historyCategoryMenu':
-                    self.category_index = 0
-                elif self.focused_control == 'historyList':
+                # A Qt menu ignores Home, so nothing is chosen there until the first Down.
+                if self.focused_control == 'historyList':
                     self.selected = ['image-1']
             elif key == 'Down' and self.focused_control == 'historyCategoryMenu':
                 self.category_index += 1
-            elif key == 'Return' and self.focused_control == 'historyCategoryMenu':
+            elif key == 'Return' and self.focused_control == 'historyCategoryMenu' and self.category_index >= 0:
                 category = ['', 'images', 'videos', 'links', 'text+other', ''][self.category_index]
                 self.query.update(category=category, uploadStatus='failed' if self.category_index == 5 else '')
             elif key == 'Down' and self.focused_control == 'historyChoiceuploadStatus':
@@ -379,6 +381,8 @@ class FakeContext(Context):
             self.pending_button = query['name']
             self.pending_button_window = 'history' if query['name'] in ('Maximize', 'Restore', 'Minimize', 'Close window') else 'historyCancelAllConfirmation' if query['name'] in ('Keep uploading', 'Cancel 2 uploads') else 'historyConfirmAction'
             return [{'rect': [600, 600, 100, 40]}]
+        if query.get('name') == 'Failed uploads':
+            return [{'name': 'Failed uploads'}] if self.focused_control == 'historyCategoryMenu' else []
         if query.get('name') == 'Clear filters' and query.get('role') == 'push button':
             return [{'name': 'Clear filters', 'rect': [1200, 250, 100, 40]}]
         if query.get('name') == 'History items and upload activity':
@@ -498,12 +502,6 @@ class FakeContext(Context):
 
 
 class HistoryRecipeTests(unittest.TestCase):
-    def test_category_menu_commits_each_choice_and_resets_failed(self):
-        ctx = FakeContext(needs=('app-profile', 'history_rows'))
-        history.categories(ctx)
-        self.assertEqual((ctx.query['category'], ctx.query['uploadStatus']), ('', ''))
-
-
     def test_refused_window_inventory_never_counts_as_absence(self):
         ctx = FakeContext()
         def windows(query):

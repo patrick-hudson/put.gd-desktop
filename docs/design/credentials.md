@@ -20,6 +20,21 @@ when it succeeds, for the destination and for every destination that names the s
 keychain entry, so a passed test made with the earlier keys no longer counts
 ([destination checks](configuration.md#destination-checks)); Unlock does not.
 
+**Remove destination** deletes the destination's keychain entry before it removes the profile (#3090).
+Settings runs `setup.forgetCredentials`; Nextcloud, Google Drive and Dropbox go through
+`setup.signOut` instead, except a Nextcloud destination whose entry another destination names.
+For Proton Drive, its helper ends put.gd's own session at Proton (`DELETE /auth/v4?Child=1`), then deletes
+the login and the password for share links, which stays when another destination uses it (#3151). It deletes
+both even when Proton doesn't answer; then `revoked` is false and Settings says where to end the session.
+Imgur skips both: it keeps its sign-in in a browser profile. The entry stays
+when another profile names it, and when put.gd didn't write it: `DestinationStatus` keeps the
+names of the entries put.gd wrote (`keychainWritten`, also called for an imported custom
+uploader) and reports the answer as `savedLogin`. `CredentialStore::eraseEntry` deletes only the
+stored entry. The cached values stay until the resident exits, so accepted uploads finish. A
+locked keychain keeps the destination. After any other failure the profile goes, and Settings
+says the login may still be there. The encrypted links passphrase has an entry of its own and
+always stays, because links made with it may still need it.
+
 A destination's [encrypted links](encrypted-links.md) passphrase (#2079) is a secret of its own,
 beside the destination's keys. Its reference is the profile's `encrypt.passphraseCredentials`
 ([configuration](configuration.md#encrypted-links-setting)), and the store caches it under
@@ -74,8 +89,9 @@ not an app password, or already revoked) gives `revoked` false with no error, so
 signed out; after the Server's origin changed, the binding check stops the old app password
 from being sent to revoke it, so users sign out first and remove leftovers under Devices &
 sessions; a keychain entry not read yet is read first so
-it can be revoked. Removing a Nextcloud destination in Destinations waits for that sign-out and says
-when the server didn't confirm the revocation, then removes it. Sign-in and sign-out run one at a
+it can be revoked. Removing a Nextcloud destination in Destinations waits for that sign-out, unless
+another destination names the same entry. A locked keychain keeps the destination; otherwise put.gd
+removes it and says when the server didn't confirm the revocation. Sign-in and sign-out run one at a
 time per destination. A sign-in that finishes after it was cancelled, after the destination was
 removed or changed its server, or whose account lookup or keychain save fails, revokes the new
 app password instead of keeping it, in a helper of its own, and says when the server didn't

@@ -152,9 +152,11 @@ FRAME_MS = 1000 / 30
 # How long before each scripted press the pointer is moved to its place.
 CLICK_LEAD_S = 2.5
 ANIMATIONS = ('gif', 'webp')
+# XDG_CONFIG_DIRS and XDG_DATA_DIRS tell put.gd which Plasma style is in use; without them it takes a
+# dark panel for a light one and draws a dark icon on it. lab.guest_session passes them on too.
 SESSION_VARIABLES = ('DISPLAY', 'XAUTHORITY', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP',
                      'WAYLAND_DISPLAY', 'XDG_SESSION_DESKTOP', 'DESKTOP_SESSION', 'KDE_FULL_SESSION', 'KDE_SESSION_VERSION',
-                     'XDG_DATA_HOME', 'HYPRLAND_INSTANCE_SIGNATURE')
+                     'XDG_CONFIG_DIRS', 'XDG_DATA_DIRS', 'XDG_DATA_HOME', 'HYPRLAND_INSTANCE_SIGNATURE')
 
 
 def log(message):
@@ -164,12 +166,13 @@ def log(message):
 def session_environment():
     """The desktop session's environment for clients started from SSH."""
     uid = os.getuid()
-    for process in ('plasmashell', 'gnome-shell', 'cinnamon', 'quickshell', 'budgie-panel'):
+    # .waybar-wrapped is NixOS's name for the Waybar of a plain Hyprland session.
+    for process in ('plasmashell', 'gnome-shell', 'cinnamon', 'quickshell', 'budgie-panel', '.waybar-wrapped'):
         pids = subprocess.run(['pgrep', '-u', str(uid), '-x', process], capture_output=True, text=True).stdout.split()
         if pids:
             break
     else:
-        raise RunError('no desktop session process (plasmashell, gnome-shell, cinnamon, quickshell, budgie-panel) for this user')
+        raise RunError('no desktop session process (plasmashell, gnome-shell, cinnamon, quickshell, budgie-panel, waybar) for this user')
     pairs = Path('/proc/%s/environ' % pids[0]).read_bytes().decode(errors='replace').split('\0')
     found = dict(pair.split('=', 1) for pair in pairs if '=' in pair)
     runtime = '/run/user/%d' % uid

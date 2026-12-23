@@ -179,13 +179,15 @@ void ScrollCaptureService::complete(QJsonObject r){
  if(QFileInfo(path).absolutePath()!=directory_||bytes<33||bytes>op_.settings.limits.imageBytes||w<1||h<1||qint64(w)*h>op_.settings.limits.imagePixels||cap<1||cap>requestedCap_||h>cap||qint64(w)*h*4>op_.settings.limits.imageBytes||!QStringList{"end_of_content","top_not_reached","height_cap","done","lost_track"}.contains(reason)||(r.contains("topReached")&&!r.value("topReached").isBool())||(reason=="top_not_reached"&&r.value("topReached")!=QJsonValue(false))||(reason=="end_of_content"&&!r.value("topReached").toBool(true))
   // How it was made (#1515), and what each end reason promises of it.
   ||!QStringList{"user","putgd","both","none"}.contains(r["scrolledBy"].toString())||!r["framesPlaced"].isDouble()||r["framesPlaced"].toInt()<1||!r["framesSkipped"].isDouble()||r["framesSkipped"].toInt()<0||!r["endedLost"].isBool()||!r["reachedEnd"].isBool()||(r.contains("foundAgain")&&(!r["foundAgain"].isDouble()||r["foundAgain"].toDouble()<0||r["foundAgain"].toDouble()>r["framesPlaced"].toDouble()+r["framesSkipped"].toDouble()))
+  // toInt gives its default for anything but a whole number in an int's range.
+  ||(r.contains("mismatched")&&r["mismatched"].toInt(-1)<0)||(r.contains("orderUnsure")&&r["orderUnsure"].toInt(-1)<0)
   ||((reason=="end_of_content"||reason=="top_not_reached")&&(!r["reachedEnd"].toBool()||r["framesSkipped"].toInt()!=0||r["endedLost"].toBool()))||(reason=="lost_track"&&!r["endedLost"].toBool())||r.value("truncated")!=QJsonValue(reason=="height_cap"||reason=="lost_track"||reason=="top_not_reached")){terminate(bad);return;}
  const int fd=::open(QFile::encodeName(path).constData(),O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_NONBLOCK);struct stat st{};
  if(fd<0){terminate(bad);return;}QFile file;if(!file.open(fd,QIODevice::ReadOnly,QFileDevice::AutoCloseHandle)){::close(fd);terminate(bad);return;}
  if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_uid!=getuid()||st.st_size!=bytes){terminate(bad);return;}
  const auto png=file.read(bytes+1);if(png.size()!=bytes||!png.startsWith(QByteArray::fromHex("89504e470d0a1a0a0000000d49484452"))||qFromBigEndian<quint32>(png.constData()+16)!=quint32(w)||qFromBigEndian<quint32>(png.constData()+20)!=quint32(h)||QString::fromLatin1(QCryptographicHash::hash(png,QCryptographicHash::Sha256).toHex())!=r["sha256"].toString()){terminate(bad);return;}
  r.remove("path");view_.remove("paused");view_.remove("pausedBy");view_.remove("activity");view_.remove("autoScrollAvailable");view_["result"]=r;view_["endReason"]=reason;view_["truncated"]=r["truncated"];view_["height"]=h;
- for(const auto* key:{"scrolledBy","framesPlaced","framesSkipped","endedLost","reachedEnd"})view_[key]=r[key];const int foundAgain=r["foundAgain"].toInt();view_["foundAgain"]=foundAgain;view_["bytes"]=double(bytes);view_["stats"]=r.value("stats");const auto stats=r.value("stats").toObject();
+ for(const auto* key:{"scrolledBy","framesPlaced","framesSkipped","endedLost","reachedEnd"})view_[key]=r[key];const int foundAgain=r["foundAgain"].toInt();view_["foundAgain"]=foundAgain;const int mismatched=r["mismatched"].toInt();view_["mismatched"]=mismatched;const int orderUnsure=r["orderUnsure"].toInt();view_["orderUnsure"]=orderUnsure;view_["bytes"]=double(bytes);view_["stats"]=r.value("stats");const auto stats=r.value("stats").toObject();
  // Only the known statistics, and only numbers: the helper's output is not trusted to name view keys.
  for(const char* key:{"steps","pixelsPerNotch","lowConfidenceSteps","elapsedMs","frames","recovered","pinnedRegions","framesPerSecond","rowsAtDone"})if(stats.value(key).isDouble())view_[key]=stats.value(key);
  for(const char* key:{"hiddenCells","hiddenRows"})if(r.value(key).isDouble()&&r.value(key).toDouble()>=0)view_[key]=r.value(key);
@@ -206,6 +208,18 @@ void ScrollCaptureService::complete(QJsonObject r){
  // between are then missing. Said with any end reason, which stays as it is.
  if(foundAgain>0){const auto again=putgd::strings::resident::scroll_capture_service::lost_track(foundAgain);
   note=note.isEmpty()?again:putgd::strings::resident::scroll_capture_service::notes(note,again);if(warn.isEmpty())warn="found_again";}
+ // The image does not show what a frame showed at its place, though the
+ // tracker never lost the page: rows taken for others that look alike, or
+ // movement taken for standing still (#2828, #2819). Kept and sent as it is.
+ // Not after a loss, whose note already asks for the same check.
+ // Nor beside the warning below: screens in the wrong order fail this comparison too.
+ else if(mismatched>0&&orderUnsure==0){const auto check=putgd::strings::resident::scroll_capture_service::mismatch();
+  note=note.isEmpty()?check:putgd::strings::resident::scroll_capture_service::notes(note,check);if(warn.isEmpty())warn="mismatch";}
+ // A piece of the page appears again, and a screen may have been joined on the
+ // wrong side of the one before (#2804). Also after a loss, whose note asks
+ // only for missing sections.
+ if(orderUnsure>0){const auto order=putgd::strings::resident::scroll_capture_service::wrong_order();
+  note=note.isEmpty()?order:putgd::strings::resident::scroll_capture_service::notes(note,order);if(warn.isEmpty())warn="wrong_order";}
  if(!note.isEmpty()){op_.note=note;view_["note"]=note;}
  if(!warn.isEmpty())emit warning(id_,note,warn);
  backend_->discard(id_);

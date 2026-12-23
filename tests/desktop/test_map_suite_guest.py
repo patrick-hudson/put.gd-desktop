@@ -1,0 +1,307 @@
+"""The guest checks of the map: what counts as passed, failed and couldn't run, and what they are called."""
+import argparse
+import contextlib
+import json
+from pathlib import Path
+import subprocess
+
+import pytest
+
+from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
+from tools.lab import lab, multi_output_checks
+from tools.lab.map_suite import feeds, guest, login, proof, results, suite
+from tools.lab.map_suite.api import COULDNT_RUN, CouldntRun, FAILED, PASSED, recipe_version, version
+from tools.lab.map_suite.checks import updates
+
+TAG = 'v26.1221.9027'
+
+
+class FakeGuest(guest.Guest):
+    """A guest without a machine: snapshots and pictures do nothing."""
+
+    def __init__(self, out):
+        super().__init__(out, {'desktop': 'ubuntu-gnome-wayland', 'package': 'deb', 'asset': 'x.deb'}, TAG, out, None)
+
+    def go_back(self, name):
+        self.at = name
+
+    def frame(self, name):
+        pass
+
+
+def attempt(tmp_path, run, red=None, broken=False, needs=None):
+    check = argparse.Namespace(name='some.check', run=run, red=red, needs=needs, timeout=5, interactions=['cli.version'], checks=['some.check'], code='x@1')
+    g = FakeGuest(tmp_path)
+    return guest.every_break(g, check) if broken else guest.attempt(g, check)
+
+
+def looked(g):
+    g.keep('seen', {'version': 1})
+    g.break_here()
+    g.expect(not getattr(g, 'wrong', False), 'the version is wrong')
+    return 'It has the version.'
+
+
+def spoil(g):
+    g.wrong = True
+
+
+def test_a_pass_needs_evidence(tmp_path):
+    assert attempt(tmp_path, looked)['result'] == PASSED
+    (tmp_path / 'other').mkdir()
+    done = attempt(tmp_path / 'other', lambda g: 'Fine.')
+    assert (done['result'], done['reason']) == (COULDNT_RUN, 'it left no evidence')
+
+
+def test_every_deliberate_failure_must_be_noticed(tmp_path):
+    def two_things(g):
+        g.keep('seen', {})
+        g.wrong = g.other = False
+        g.break_here(spoil)
+        g.expect(not g.wrong, 'the version is wrong')
+        g.break_here(other)
+        return 'It has the version.'
+
+    def other(g):
+        g.other = True
+    done = attempt(tmp_path, two_things, (spoil, other), broken=True)
+    assert done['result'] == PASSED and [b['result'] for b in done['breaks']] == [FAILED, PASSED]
+    (tmp_path / 'again').mkdir()
+    done = attempt(tmp_path / 'again', two_things, (spoil, spoil), broken=True)
+    assert (done['result'], done['reason']) == (FAILED, 'the version is wrong; the version is wrong')
+
+
+def test_a_red_run_fails_only_after_the_thing_was_broken(tmp_path):
+    assert attempt(tmp_path, looked, spoil, broken=True)['result'] == FAILED
+
+    def never_there(g):
+        g.keep('seen', {})
+        return 'Fine.'
+
+    def early(g):
+        g.expect(False, 'something else is wrong')
+    for number, run in enumerate((never_there, early)):
+        (tmp_path / str(number)).mkdir()
+        assert attempt(tmp_path / str(number), run, spoil, broken=True)['result'] == COULDNT_RUN
+
+
+def test_only_the_test_of_a_promise_notices_a_break(tmp_path, monkeypatch):
+    def run(g):
+        g.keep('seen', {})
+        g.break_here()
+        if g.gives:
+            with contextlib.suppress(guest.Failed), proof.proves(g, 'some.check', 'the first thing works'):
+                g.expect(False, 'the first thing is broken')
+        g.expect(not g.trouble, 'something else did not come in time')
+        g.all_noticed('the second break was noticed too')
+    for number, (gives, trouble, result) in enumerate(((True, True, COULDNT_RUN), (True, False, FAILED), (False, True, FAILED))):
+        monkeypatch.setattr(FakeGuest, 'gives', gives, raising=False)
+        (tmp_path / str(number)).mkdir()
+        monkeypatch.setattr(FakeGuest, 'trouble', trouble, raising=False)
+        assert attempt(tmp_path / str(number), run, spoil, broken=True)['result'] == result
+
+
+@pytest.mark.parametrize('trouble, result, missed', [(None, FAILED, ['one', 'two']), ('installed', COULDNT_RUN, ['one']), ('silent', COULDNT_RUN, ['one'])])
+def test_a_failure_with_several_obstacles_counts_only_what_it_broke(tmp_path, monkeypatch, trouble, result, missed):
+    """At the second obstacle put.gd itself goes wrong before anything was broken there: that is no deliberate miss."""
+    def says_nothing(g):
+        g.shown = ''
+
+    def pressed(g):
+        second = g.obstacle == 'two' and trouble
+        g.file = 'new' if second == 'installed' else 'old'
+        g.shown = '' if second == 'silent' else 'the reason is told'
+        return dict(error=dict(message='the reason is told'), restartRequired=False)
+
+    def run(g):
+        g.silent, g.file = {}, 'old'
+        for g.obstacle in ('one', 'two'):
+            updates.refused(g, g.obstacle, g.obstacle, 'code', 'reason', None)
+        g.all_noticed('Settings gave no reason')
+    ticks = iter(range(0, 10000, 10))
+    for name, new in dict(says_nothing=says_nothing, pressed=pressed, image=lambda g: (g.file,), updates_page=lambda g: None, checksums=lambda g: {'x.deb': 'new'},
+                          backups=lambda g: ['put.gd.AppImage'], time=argparse.Namespace(monotonic=lambda: next(ticks), sleep=lambda _: None)).items():
+        monkeypatch.setattr(updates, name, new)
+    g = FakeGuest(tmp_path)
+    g.read = lambda name: g.shown
+    g.artifact = lambda: Path('x.deb')
+    g.ask = lambda command, **_: [] if command == 'requests' else dict(code='code', message='the reason is told')
+    check = argparse.Namespace(name='update.refusals', run=run, red=says_nothing, needs=None, timeout=5, interactions=[], checks=['update.refusals'], code='x@1')
+    done = guest.every_break(g, check)
+    assert done['result'] == result, done['reason']
+    assert [m['shown_by'].rpartition(' ')[2] for m in proof.read(tmp_path / done['evidence'])['missed']] == missed
+
+
+@pytest.mark.parametrize('error', [CouldntRun('no network'), lab.LabError('ssh failed'), OSError('gone'), KeyError('Exec')])
+def test_trouble_in_the_lab_is_never_a_failure_of_the_app(tmp_path, error):
+    def run(g):
+        raise error
+    assert attempt(tmp_path, run)['result'] == COULDNT_RUN
+
+
+def test_a_build_the_check_does_not_fit_is_not_run(tmp_path):
+    done = attempt(tmp_path, looked, needs=lambda tag: 'needs a nightly')
+    assert (done['result'], done['reason']) == (COULDNT_RUN, 'needs a nightly')
+
+
+def test_every_check_is_one_of_the_map_and_can_be_broken():
+    found = [c for d in guest.ASSETS for p in guest.ASSETS[d] for c in guest.choose('*', d, p)]
+    keys = {row['key'] for row in json.loads((guest.ROOT / 'tools/lab/surface_map/release/checks.json').read_text())['checks']}
+    assert found and all(c.red for c in found)
+    assert {k for c in found for k in c.checks} <= keys and all(c.checks or c.interactions for c in found)
+    model = json.loads((guest.ROOT / 'tools/lab/surface_map/model.json').read_text())
+    assert {i for c in found for i in c.interactions} <= {i['id'] for i in model['interactions']}
+
+
+def test_a_result_names_the_version_of_its_check_and_the_actions_it_shows(tmp_path, monkeypatch):
+    source = guest.ROOT / 'tools/lab/map_suite/checks/packages.py'
+    blob = subprocess.run(['git', 'hash-object', str(source)], capture_output=True, text=True, check=True).stdout.strip()
+    guest.choose('*', 'ubuntu-gnome-wayland', 'deb')
+    assert guest.CHECKS['package.identity'].code == 'tools/lab/map_suite/checks/packages.py@' + blob
+    monkeypatch.setattr(guest, 'CHECKS', {})
+    guest.guest_check('some.check', packages=['deb'], interactions=('cli.version',))(looked)
+    assert guest.CHECKS['some.check'].interactions == ['cli.version']
+    done = attempt(tmp_path, looked)
+    assert (done['code'], done['interactions'], done['checks']) == ('x@1', ['cli.version'], ['some.check'])
+
+
+def test_the_debian_guest_gets_the_package_that_the_installer_picks_there(tmp_path):
+    release = tmp_path / 'os-release'
+    release.write_text('ID=debian\nVERSION_ID="13"\nVERSION_CODENAME=trixie\n')
+    picked = {kind: suite.asset_name(kind, release, tmp_path / 'ostree') for kind in guest.ASSETS['debian-kde-wayland']}
+    assert guest.ASSETS['debian-kde-wayland'] == picked and set(picked) == {'deb', 'appimage'}
+
+
+def test_a_key_typed_on_the_nixos_console_arrives_as_it_is(monkeypatch, tmp_path):
+    typed = []
+
+    class Console:
+        def __init__(self, *_, **__):
+            self.held = set()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def execute(self, _, arguments):
+            for event in arguments['events']:
+                key, down = event['data']['key']['data'], event['data']['down']
+                (self.held.add if down else self.held.discard)(key)
+                if down and key != 'shift' and 'ctrl' not in self.held:
+                    typed.append(({v: k for k, v in login.SHIFTED.items()}.get(key) or key.upper()) if 'shift' in self.held
+                                 else {v: k for k, v in login.PLAIN.items()}.get(key, key))
+    monkeypatch.setattr(login.lab, 'QMP', Console)
+    monkeypatch.setattr(login.time, 'sleep', lambda _: None)
+    login.on_console(tmp_path, 'ssh-ed25519 AAAAC3Nz+a/B')
+    lines = ''.join(typed).split('\n')
+    assert lines[0] == 'lab'
+    assert lines[2] == "printf '\\nssh-ed25519 AAAAC3Nz+a/B\\n' | sudo tee -a /etc/ssh/authorized_keys.d/lab; exit"
+
+
+def test_a_result_of_the_update_servers_names_no_desktop(tmp_path):
+    (tmp_path / 'run.json').write_text(json.dumps(dict(tag=TAG, commit='0dddb5d091ae', mode='guest', red=False)))
+    (tmp_path / 'results.json').write_text(json.dumps({'results': [dict(
+        recipe='update.feeds-agree', checks=['update.feeds-agree'], interactions=[], result=PASSED, reason='All agree.', at='2026-12-22T00:00:00Z')]}))
+    row, = results.rows(tmp_path)
+    assert row['key'] == 'update.feeds-agree' and not {'desktop', 'package', 'interactions'} & set(row)
+
+
+def test_the_update_servers_check_leaves_no_folder_without_its_release(tmp_path, monkeypatch):
+    def unreachable(*_):
+        raise CouldntRun('GitHub does not answer')
+    monkeypatch.setattr(feeds, 'published', unreachable)
+    monkeypatch.setattr(feeds, 'BASE', tmp_path)
+    assert feeds.main([TAG]) == 75 and not list(tmp_path.iterdir())
+
+
+def test_the_update_servers_check_names_its_version(tmp_path, monkeypatch, capsys):
+    for name, value in dict(BASE=tmp_path, published=lambda *_: (None, '0dddb5d091ae'), check=lambda servers: {}).items():
+        monkeypatch.setattr(feeds, name, value)
+    assert feeds.main([TAG]) == 0
+    done, = json.loads(next(tmp_path.glob('runs/*/results.json')).read_text())['results']
+    assert (done['result'], done['code']) == (PASSED, version(feeds.__file__))
+
+
+def test_a_result_of_a_two_monitor_guest_has_the_version_that_ran(tmp_path, monkeypatch, capsys):
+    (tmp_path / 'guest.json').write_text(json.dumps(dict(desktop='kubuntu-kde-wayland', profile='kubuntu', package='deb')))
+
+    def driver(command, env=None, **_):
+        assert bool(env.get(multi_output_checks.proof.OLDER)) == args.older and env['PUTGD_PROBE_WALK_SECONDS'] == '25'
+        folder = Path(command[command.index('--out') + 1])
+        folder.mkdir()
+        row = dict(recipe='monitors.menus', functional='passed', at='2026-12-22T00:00:00Z')
+        (folder / 'receipt.json').write_text(json.dumps(dict(interactions=[row])))
+        (folder / 'coverage.json').write_text(json.dumps(dict(entries=[row])))
+        (folder / 'menu.png').write_bytes(b'x')
+        Path(str(folder) + '-proof.json').write_text(json.dumps(dict(shown=[dict(name='two.menus', shown_by='the menu is there', file='menu.png')], missed=[])))
+    made_by = dict(commit='a' * 40, changed=[], files='b' * 64)
+    monkeypatch.setattr(multi_output_checks.subprocess, 'run', driver)
+    monkeypatch.setattr(multi_output_checks.source, 'now', lambda: made_by)
+    monkeypatch.setattr(multi_output_checks.results, 'verdict', lambda *_: (PASSED, 'Fine.'))
+    monkeypatch.setattr(multi_output_checks.results, 'write', lambda *_: [])
+    args = argparse.Namespace(recipes='monitors.menus', red=False, older=False, catalog='c', build='b')
+    assert multi_output_checks.check(args, 'run', tmp_path) == 0
+    args.older = True
+    assert multi_output_checks.check(args, 'run', tmp_path) == 1, 'an older picture must be refused'
+    ran = recipe_version('monitors.menus')
+    monkeypatch.setattr(multi_output_checks.api, 'recipe_version', lambda name: 'a newer one')
+    multi_output_checks.collect(argparse.Namespace(recipes='monitors', issue=[], build='b', tag=TAG, output='x'), [tmp_path])
+    done, = json.loads((tmp_path / 'results/results.json').read_text())['results']
+    assert (done['code'], done['source']) == (ran, made_by)
+    monkeypatch.setenv('PUTGD_MAP_KEPT', str(tmp_path / 'kept'))
+    row = next(results.rows(tmp_path / 'results'))
+    assert [(p['name'], len(p['sha256'])) for p in row['proof']] == [('two.menus', 64)]
+    assert len(json.loads((tmp_path / 'results-red/results.json').read_text())['results']) == 1
+
+
+def test_a_two_monitor_guest_keeps_the_failure_before_a_pass(tmp_path, monkeypatch, capsys):
+    (tmp_path / 'guest.json').write_text(json.dumps(dict(desktop='kubuntu-kde-wayland', package='deb')))
+    for number in range(3):
+        folder = tmp_path / ('monitors.menus-%d' % number)
+        folder.mkdir()
+        (folder / 'receipt.json').write_text(json.dumps(dict(interactions=[dict(recipe='monitors.menus', at='2026-12-22T0%d:00:00Z' % number)])))
+    monkeypatch.setattr(multi_output_checks.results, 'verdict', lambda out, *_: (FAILED, 'Gone.') if out.name.endswith('0') else (PASSED, 'Fine.'))
+    args = argparse.Namespace(recipes='monitors', issue=[], build='0a1b2c3d4e5f', tag=TAG, output=tmp_path / '2026-12-22-x.json')
+    multi_output_checks.collect(args, [tmp_path])
+    rows = {(r['result'], r['at'], tuple(r.get('failedAt', ()))) for r in json.loads(args.output.read_text())['checks']}
+    first = '2026-12-22T00:00:00Z'
+    assert rows == {('failed', first, ()), ('passed', '2026-12-22T02:00:00Z', (first,))}
+
+
+def test_root_in_a_guest_that_allows_only_dnf(monkeypatch, tmp_path):
+    """Fedora's image lets its account run only dnf as root, so its checks had no mouse of their own."""
+    tools = tmp_path / 'tools'
+    tools.mkdir()
+    calls, installed = tmp_path / 'calls', tmp_path / 'installed'
+    programs = {
+        'sudo': f'echo "$*" >> {calls}; [ "$1 $2" = "-n dnf" ] || {{ echo "sudo: a password is required" >&2; exit 1; }}; shift 2; AS_ROOT=yes exec dnf "$@"',
+        'rpm': f'case "$*" in *--qf*) printf 5.4.1.0-1.fc44 ;; *) [ -e {installed} ] ;; esac',
+        # As dnf 5.4.1: with the plugin, the actions beside the plugin's own settings run, and nothing of the rest of our script is read.
+        'dnf': f"""cat > /dev/null
+case "$*" in
+"install -y libdnf5-plugin-actions-5.4.1.0-1.fc44") touch {installed} ;;
+--setopt=pluginconfpath=*" --version") [ -e {installed} ] || exit 0
+ d=${{1#*=*=}}; grep -q "name = actions" "$d/actions.conf" && sed -n "s/^post_base_setup:::://p" "$d"/actions.d/*.actions | sh ;;
+*) exit 2 ;;
+esac"""}
+    for name, text in programs.items():
+        (tools / name).write_text('#!/bin/sh\n' + text + '\n')
+        (tools / name).chmod(0o755)
+    monkeypatch.setenv('PATH', f'{tools}:/usr/bin:/bin')
+    monkeypatch.setenv('TMPDIR', str(tmp_path))
+    monkeypatch.setattr(guest.lab, 'state', lambda _: {'profile': 'fedora-gnome-wayland'})
+    monkeypatch.setattr(guest.lab, 'ssh_args', lambda _: [])
+    g = FakeGuest(tmp_path)
+    g.job, g.password = argparse.Namespace(check=lambda: None), False
+
+    assert g.root("printf '%s ' \"$AS_ROOT\" 100%; echo it\\'s") == "yes 100% it's\n"
+    assert g.root('echo no such module; exit 3', check=False) == (3, 'no such module\n')
+    with pytest.raises(CouldntRun, match='no such module'):
+        g.root('echo no such module; exit 3')
+    assert calls.read_text().count('install') == 1
+    assert not list(tmp_path.glob('tmp.*'))
+    (tools / 'sudo').write_text('#!/bin/sh\necho "sudo: a password is required" >&2; exit 1\n')
+    with pytest.raises(CouldntRun, match='a password is required'):
+        g.root('true')

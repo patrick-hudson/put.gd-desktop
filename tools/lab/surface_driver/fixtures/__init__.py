@@ -5,7 +5,7 @@ import time
 from ..api import RecipeBlocked
 from ..critical import armed, critical, entry
 from .base import Fixture, Scope
-from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, multipart, notifications, profile, recordings, resident, settings, tray, updates, uploads
+from . import desktop, destinations, dialogs, events, history, images, lifecycle, live, monitors, multipart, notifications, profile, proof, recordings, resident, scroll, settings, tray, updates, uploads
 from .geometry import history_window
 
 
@@ -14,12 +14,21 @@ def blocked(reason, issue):
     return create
 
 
+def open_wallet(scope):
+    from ..recipes import keyring   # the recipes import the fixtures
+    return Fixture(keyring.opened_by_the_login(scope))
+
+
 FACTORIES={
     'app-profile':profile.app_profile,
     'profile':lambda scope,**options:scope.ctx.fixture('app-profile',**options),
     'image':images.image,
+    'two-monitors':monitors.two_monitors,
+    'second-monitor':monitors.second_monitor,
+    'every-monitor':monitors.every_monitor,
     'fake-keyring':destinations.fake_keyring,
     'locked-keyring':destinations.locked_keyring,
+    'open-wallet':open_wallet,
     'loopback-s3':destinations.loopback,
     'upload':uploads.upload,
     'linked-upload':lambda scope:scope.ctx.fixture('upload'),
@@ -49,6 +58,8 @@ FACTORIES={
     'events.config-change':events.conflict,
     'destinations-empty':partial(destinations.destinations,kind='empty'),
     'destination':destinations.destination,
+    'counter-desktop':recordings.counted,
+    'private-sound':recordings.private_output,
     'recording':recordings.recording,
     'recording-copy':recordings.copy_recording,
     'recording-review':lambda scope:scope.ctx.fixture('recording'),
@@ -84,6 +95,7 @@ FACTORIES={
     'tray-update-available':tray.update,
     'tray-output':settings.action_routes,
     'shortcut-other-menu':tray.other_menu,
+    'shortcut-grabbed-menu':tray.grabbed_menu,
     'shortcut-settings-recorder':tray.shortcut_recorder,
     'shortcut-keyboard-layout':tray.keyboard_layout,
     'diagnostics-upload':settings.diagnostics_upload,
@@ -94,7 +106,10 @@ FACTORIES={
     'events.update-lifecycle':lambda scope:scope.ctx.fixture('settings-update-lifecycle'),
     'events.recording-source':lifecycle.source,
     'selector-desktop':recordings.pattern,
+    'scroll':scroll.scroll,
     'text-desktop':lambda scope,lines:recordings.pattern(scope,text=lines),
+    'proof-page':proof.page,
+    'paste-target':proof.paste_target,
     'events.record-storage':events.storage,
     'events.import-storage':events.storage,
     'events.incomplete-multipart':events.incomplete,

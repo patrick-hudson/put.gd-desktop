@@ -580,6 +580,10 @@ bool ImageCopySource::pointer(QPoint* at,bool* ever)const{
 QString ImageCopySource::caps()const{return d_->capsFor(d_->declared);}
 void ImageCopySource::attach(GstElement* appsrc,std::function<void(Error)> lost){
  if(d_->thread.joinable()||!appsrc)return;
+ // Attached again after stop(), for the next encoder's attempt: with a new session, whose first frame is
+ // the source as it is now, whether or not it changed since the last attempt.
+ if(d_->appsrc){gst_object_unref(d_->appsrc);d_->refreshWanted.fetch_add(1);}
+ d_->stopping=false;
  d_->appsrc=GST_ELEMENT(gst_object_ref(appsrc));d_->lost=std::move(lost);
  d_->thread=std::thread([impl=d_.get()]{impl->run();});
 }

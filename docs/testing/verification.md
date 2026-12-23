@@ -3,7 +3,7 @@
 ## Required Linux coverage
 
 The [acceptance matrix](acceptance-matrix.md) requires Mint, Ubuntu, Kubuntu,
-Fedora and Debian, with Cinnamon plus GNOME/KDE and native X11/Wayland coverage.
+Fedora, Debian and NixOS, with Cinnamon, GNOME, KDE and Hyprland and native X11/Wayland coverage.
 Prefer the build servers for direct desktop tests and VM hosting; provision
 missing profiles, and run physical-hardware release gates on physical machines.
 This requirement is separate from the historical results below; missing new

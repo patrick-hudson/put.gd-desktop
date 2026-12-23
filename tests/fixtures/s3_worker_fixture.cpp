@@ -150,6 +150,21 @@ int main(int argc, char** argv) {
                 app.exit(0);
                 return;
             }
+            // A helper kept for many requests. It says a lot in each, but too much only in the one that floods.
+            if (mode == "many_requests" || mode == "flooded_request") {
+                if (type == "checkpointAccepted") { control.send("idle", envelope()); return; }
+                state["requests"] = state["requests"].toInt() + 1;
+                if (!saveState()) { app.exit(3); return; }
+                const auto send = [&](const QString& kind, const QJsonObject& data) {
+                    auto value = envelope(); value["kind"] = kind; value["data"] = data;
+                    return !control.send(kind == "result" ? "checkpoint" : "observed", value).isEmpty();
+                };
+                send("activated", {{"method", "checkName"}});
+                const int alive = mode == "flooded_request" && state["requests"] == 2 ? 300 : 40;
+                for (int i = 0; i < alive; ++i) if (!send("alive", {})) return;
+                send("result", s3wire::encode(NameCheck{"absent", {{"schemaVersion", 1}, {"key", object["request"].toObject()["candidate"]}}, {}, {}}));
+                return;
+            }
             if (type == "activate" && !state["activated"].toBool()) {
                 const auto method = object["method"].toString();
                 if ((method != "checkName" && !((mode == "cancel_ignores_alive" || mode.startsWith("progress_")) && method == "upload")) || !object["request"].isObject() ||

@@ -1,13 +1,16 @@
 """Fresh production captures of the existing visible cover_player pattern."""
+from contextlib import contextmanager, nullcontext
 import json
 from pathlib import Path
 import re
 import shlex
 import time
 
+from .. import marker
 from ..api import RecipeBlocked, RecipeFailed
-from . import consent, media
-from .base import Fixture
+from ..clips import EDGE, RATE
+from . import consent, counter_pattern, media
+from .base import Fixture, require_owned_session
 from .uploads import track
 
 PATTERN_PLUGINS = '''import gi
@@ -81,9 +84,14 @@ def pattern(scope, text=None):
         source=source.replace(bars, 'framerate=30/1 ! timeoverlay font-desc="Sans Bold 40" '
                                    'shaded-background=true ! videoconvert ! gtksink name=video')
     source=source.replace('def on_stdin(channel, condition):', 'def on_stdin(channel, condition):\n        from gi.repository import Gst')
-    source=source.replace("if command == 'quit':", "if command == 'freeze' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PAUSED)\n        if command == 'resume' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PLAYING)\n        if command == 'raise':\n            window.present()\n        if command == 'quit':")
-    scope.write(scope.root+'/cover_player.py',source.encode())
+    source=source.replace("if command == 'quit':", "if command == 'freeze' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PAUSED)\n        if command == 'resume' and state['pipeline'] is not None:\n            state['pipeline'].set_state(Gst.State.PLAYING)\n        if command == 'raise':\n            window.present()\n        if command == 'small':\n            window.unfullscreen()\n            window.resize(900, 600)\n        if command == 'maximized':\n            window.unfullscreen()\n            window.maximize()\n        if command == 'quit':")
     media_preflight(scope)
+    return _play(scope, source)
+
+
+def _play(scope, source):
+    """Stage SOURCE as cover_player.py and wait until it covers the first screen."""
+    scope.write(scope.root+'/cover_player.py',source.encode())
     desktop=desktop_contract(scope)
     fifo=scope.root+'/pattern.fifo'
     scope.python('import os\nos.mkfifo('+repr(fifo)+',0o600)')
@@ -104,7 +112,8 @@ os.execvp('python3',['python3',COVER,'play','--output',OUTPUT,'--pattern','--med
             try:records.append(json.loads(line))
             except ValueError:pass
         covered=next((r for r in records if r.get('state')=='covered' and r.get('ok')),None)
-        return covered if covered and any(r.get('state')=='playing' for r in records) else None
+        playing=next((r for r in records if r.get('state')=='playing'),None)
+        return dict(covered,began=playing.get('began')) if covered and playing else None
     info=scope.ctx.wait(ready,'visible synthetic scrolling pattern',timeout=20)
     x,y,w,h=info['rect']
     rect=[x+(w-640)//2,y+(h-320)//2,640,320]
@@ -112,10 +121,244 @@ os.execvp('python3',['python3',COVER,'play','--output',OUTPUT,'--pattern','--med
         scope.python('import os\nfd=os.open('+repr(fifo)+',os.O_WRONLY|os.O_NONBLOCK)\nos.write(fd,'+repr((value+'\n').encode())+');os.close(fd)')
     if info['rect']!=desktop['logical'][0]['rect']:
         raise RecipeBlocked('synthetic cover moved away from the observed first logical head',issue=664)
-    return Fixture(synthetic=True,rect=rect,screens=[group['rect'] for group in desktop['logical']],output_dir=scope.root+'/out',
+    return Fixture(synthetic=True,rect=rect,began=info['began'],screens=[group['rect'] for group in desktop['logical']],output_dir=scope.root+'/out',
                    record_helper=desktop['record_helper'],
                    command=command,prepare={'target':{'kind':'region','rect':rect},'format':'mp4','audio':{'system':False}},
                    prepare_command="python3 -c "+shlex.quote('import os;f=os.open('+repr(fifo)+',os.O_WRONLY|os.O_NONBLOCK);os.write(f,b"raise\n");os.close(f)'))
+
+
+CLIPS = Path(__file__).resolve().parents[1]/'clips.py'
+VIRTUAL_MIC = Path(__file__).resolve().parents[2]/'virtual_mic.py'
+# Clip time, in seconds. The marker tone sits well inside the footage the recipes cut away.
+TAKE = {'before':5.1,'pause':.7,'after':3.25,'marker':(2.7,3.3)}
+TAKE_PROGRAM = r"""
+import json,os,subprocess,sys,time
+p=json.loads(sys.argv[1])
+def call(method):
+ reply=subprocess.run(['putgd-cli','--socket',p['socket'],method,json.dumps({'id':p['id']})],stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=30)
+ value=json.loads(reply.stdout)
+ if not value.get('ok'):
+  print(json.dumps({'refused':method,'code':value['error']['code']}));raise SystemExit
+ return value['result']
+tone=subprocess.Popen(['pacat','--playback','--device='+p['sink'],'--latency-msec=40','--rate=48000','--channels=1','--format=s16le','--raw',p['tone']],
+                      stdin=subprocess.DEVNULL,env=dict(os.environ,PULSE_SERVER=p['server'])) if p.get('tone') else None
+try:
+ first=time.monotonic();call('recording.start');began=time.monotonic()
+ time.sleep(p['before'])
+ asked=time.monotonic();call('recording.pause');paused=time.monotonic()
+ time.sleep(p['pause'])
+ again=time.monotonic();call('recording.resume');resumed=time.monotonic()
+ time.sleep(p['after'])
+ ending=time.monotonic();stopped=call('recording.stop');ended=time.monotonic()
+ if tone and tone.poll() is not None:print(json.dumps({'silent':True}));raise SystemExit
+finally:
+ if tone:tone.terminate();tone.wait()
+print(json.dumps({'pauses':[[(asked-began)*1000,(paused-first)*1000,(again-paused)*1000,(resumed-asked)*1000]],'stopped':stopped,'first':[first,began],'last':[ending,ended]}))
+"""
+
+
+def counted(scope):
+    """The numbered pattern on screen, and the grader that reads it (clips.py) on the target."""
+    scope.ctx.fixture('app-profile')
+    for tool in ('ffmpeg','ffprobe'):
+        if scope.ctx.shell('command -v '+tool+' >/dev/null')['returncode']:
+            raise RecipeBlocked('grading an export needs '+tool+' on this machine',issue=672)
+    if scope.ctx.shell("python3 -c 'from PIL import Image'")['returncode']:
+        raise RecipeBlocked('grading GIF and WebP needs Pillow on this machine',issue=672)
+    media.register(scope, outside_receipts=True)
+    scene=_play(scope, counter_pattern.source())
+    scope.write(scope.root+'/clips.py',CLIPS.read_bytes())
+    return scene
+
+
+def private_output(scope):
+    """Make a silent private output the default for this recipe, and put the old default back.
+
+    System audio is whatever the default output plays, so the test tone goes there and never to a
+    speaker. The resident needs the desktop's sound server; its own runtime folder is private.
+    """
+    ctx=scope.ctx
+    ctx.fixture('counter-desktop')
+    require_owned_session(ctx,'a private sound output',issue=1364)
+    tool,state=scope.root+'/virtual_mic.py',scope.root+'/sound.json'
+    scope.write(tool,VIRTUAL_MIC.read_bytes())
+    name='putgd_lab_'+scope.token[:8]
+    runtime='XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" '
+    def remove():
+        if ctx.shell('test -e '+shlex.quote(state))['returncode']:return
+        reply=ctx.shell(runtime+'python3 '+shlex.quote(tool)+' remove --state '+shlex.quote(state))
+        if reply['returncode'] or json.loads(reply['stdout'])['left']:
+            raise RecipeFailed('the private sound output is still there')
+    scope.defer('private sound output',remove,priority=60)
+    made=ctx.shell(runtime+'python3 '+shlex.quote(tool)+' create --no-microphone --system-sink --name '+name+' --state '+shlex.quote(state))
+    if made['returncode']:raise RecipeBlocked('this desktop has no sound server a private output can be added to',issue=1364)
+    server=ctx.shell('test -S "$PIPEWIRE_RUNTIME_DIR/pulse/native" && printf %s "$PIPEWIRE_RUNTIME_DIR/pulse/native"')['stdout']
+    if not server:raise RecipeBlocked('no PulseAudio socket on this desktop',issue=1364)
+    sink=json.loads(made['stdout'])['systemSink']
+    # Heard outside put.gd first, so a silent lab output can't look like a silent recording.
+    # The desktop's sound server may take some seconds before it carries anything to a new output (Fedora's real desktop, 2026-12-22).
+    # Only our own tone is repeated here, before put.gd records anything: a recording without the sound is judged once.
+    for tries in range(1,4):
+        heard=ctx.shell(runtime+'python3 -c '+shlex.quote('import sys;sys.path.insert(0,sys.argv[1]);import virtual_mic;print(virtual_mic.heard_peak(*sys.argv[2:]))')
+                        +' '+' '.join(map(shlex.quote,(scope.root,sink,sink+'.monitor'))))
+        if not heard['returncode'] and heard['stdout'].strip().isdigit() and int(heard['stdout'])>=500:
+            ctx.note('our own test sound was heard on the output, without put.gd, at try %d of 3'%tries)
+            break
+    else:
+        raise RecipeBlocked('the private sound output carries no sound here, in 3 tries: '+(heard['stdout'] or heard['stderr'] or '').strip()[-80:],issue=1364)
+    scope.restart({'PULSE_SERVER':'unix:'+server})
+    tone=scope.root+'/tone.s16'
+    grade(scope.ctx,'tone',tone,str(sum(TAKE[k] for k in ('before','pause','after'))+4),*map(str,TAKE['marker']))
+    return Fixture(sink=sink,tone=tone,server='unix:'+server)
+
+
+def grade(ctx, mode, *arguments):
+    """Run clips.py on the target. (problems, facts), or None for the tone and a picture taken out."""
+    root=ctx._fixture_manager.scope.root
+    reply=ctx.shell('python3 '+shlex.quote(root+'/clips.py')+' '+' '.join(shlex.quote(a) for a in (mode,*arguments)),timeout=150)
+    if mode in ('tone','take-one-out') and not reply['returncode']:return None
+    if reply['returncode'] not in (0,3):raise RecipeBlocked('the clip grader itself failed')
+    value=json.loads(reply['stdout'])
+    if 'unjudged' in value:raise RecipeBlocked('the clip could not be judged here: '+value['unjudged'],issue=672)
+    return value['problems'],value['facts']
+
+
+@contextmanager
+def while_shown(ctx, identity, end):
+    """The recording's END, its 'first' or 'last' picture, is one that the pattern showed while this ran: an older recording has another."""
+    if 'counter-desktop' not in ctx._fixture_manager.scope.values:      # another scene has no numbers
+        yield
+        return
+    if end=='first':quiet(ctx,identity)
+    before=since_zero(ctx)
+    yield
+    remember(ctx,identity,end,before,since_zero(ctx))
+    if end=='last':load(ctx,identity)
+
+
+def since_zero(ctx):
+    """Seconds since the pattern showed the number 0."""
+    return float(ctx.shell("python3 -c 'import time;print(time.monotonic())'")['stdout'])-ctx.fixture('counter-desktop').began
+
+
+def remember(ctx, identity, end, since, until):
+    """SINCE and UNTIL are in seconds after the pattern's number 0."""
+    ctx._shown={**getattr(ctx,'_shown',{}),(identity,end):[since*1000,until*1000]}
+
+
+# Per cent of the processor time that a virtual machine asked for and its host gave to something else. A recording that
+# comes out wrong while more than this was missing says nothing about put.gd.
+STOLEN = 5
+PROCESSOR = """
+import json,sys,time
+def now():
+ cpu=[int(v) for v in open('/proc/stat').readline().split()[1:9]]
+ try:waited=int(open('/proc/pressure/cpu').readline().rsplit('=',1)[1])
+ except OSError:waited=0
+ return [sum(cpu),cpu[7],time.monotonic(),waited]
+for second in range(int(sys.argv[1])):print(json.dumps(now()),flush=True);time.sleep(1)
+print(json.dumps(now()))
+"""
+
+
+def _processor(ctx, seconds=0):
+    reply=ctx.shell('python3 -c '+shlex.quote(PROCESSOR)+' '+str(seconds))
+    if reply['returncode']:raise RecipeBlocked('the load of this machine cannot be read')
+    return [json.loads(line) for line in reply['stdout'].splitlines()]
+
+
+def _share(before, after):
+    """In per cent: what the host kept from this machine, and how long something here waited for a processor."""
+    return {'stolen':round(100*(after[1]-before[1])/max(1,after[0]-before[0]),1),'waited':round((after[3]-before[3])/1e4/max(.01,after[2]-before[2]),1)}
+
+
+def quiet(ctx, identity):
+    """Wait until the host leaves this machine alone, up to half a minute, and note where its counters stand."""
+    until=time.monotonic()+30
+    while True:
+        before,after=_processor(ctx,1)
+        if (share:=_share(before,after))['stolen']<=STOLEN:break
+        if time.monotonic()>until:
+            raise RecipeBlocked('the host is busy with something else: %s %% of the processor time is missing here'%share['stolen'])
+        time.sleep(3)
+    ctx._load={**getattr(ctx,'_load',{}),identity:after}
+    ctx._pictures_before=_pictures(ctx)
+
+
+def load(ctx, identity):
+    """The recording has ended: how busy the machine was meanwhile."""
+    ctx._load[identity]={**_share(ctx._load[identity],_processor(ctx)[0]),'picturesMeanwhile':_pictures(ctx)-ctx._pictures_before}
+
+
+def _pictures(ctx):
+    """How many pictures of the screen this run has taken so far: each can make a virtual machine's screen stall (#3084)."""
+    return getattr(getattr(ctx,'target',None),'pictures_taken',0)
+
+
+def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
+    """(problems, facts) of a recording as put.gd holds it; the load is always among the facts. ITS_OWN: PATH is this
+    recording, and not another one that a red run gives in its place. TIMED: False leaves out how smoothly it runs, up to a second,
+    where our own pictures of the screen had to be taken meanwhile (#3084)."""
+    problems,facts=grade(ctx,'source',json.dumps({'path':path,'size':real_size(ctx,area),**plan,**shown(ctx,identity)}))
+    if share:=its_own and getattr(ctx,'_load',{}).get(identity):facts.update(share)
+    if not timed:
+        facts['notJudged']=[p for p in problems if p in facts.get('slow',[])]
+        problems=[p for p in problems if p not in facts['notJudged']]
+    ctx.note('recording '+identity+': '+json.dumps(facts,sort_keys=True))
+    # Size, place, sound or anything else in the picture is never the load's fault, nor is more than a second (clips.py).
+    if problems and share and share['stolen']>STOLEN and set(problems)<=set(facts.get('slow',[])):
+        raise RecipeBlocked('the host was busy with something else: %s %% of the processor time was missing during the recording. %s'%(share['stolen'],'; '.join(problems)))
+    if not problems:
+        ctx._numbers={**getattr(ctx,'_numbers',{}),identity:[facts[end][1] for end in ('first','last') if end in facts]}
+    return problems,facts
+
+
+def is_new(ctx, identity):
+    """The marker's test of a recording that grade_source found right: it begins and ends with what the screen showed when
+    this one was started and stopped, so it is no older one."""
+    ends=[shown(ctx,identity)[end] for end in ('first','last')]
+    count=lambda ms:int(ms*RATE/1000)%marker.COUNTS
+    slack=(max(late-early for early,late in ends)/2+EDGE)/1000
+    with marker.recording(ctx,lambda:count(since_zero(ctx)*1000),slack) as clock:
+        clock.ends=[count((early+late)/2) for early,late in ends]
+        clock.check(*ctx._numbers[identity])
+
+
+def real_size(ctx, rect):
+    """The pixels RECT has on the first screen, by the scale this desktop is set to: never put.gd's word."""
+    screens=ctx.profile.get('screens') or [{}]
+    scale=1 if ctx.profile.get('session')=='x11' else screens[0].get('scale',ctx.profile.get('scale',1))
+    return [round(side*scale) for side in rect[2:]]
+
+
+def shown(ctx, identity):
+    """What clips.py must find at both ends of this recording, as far as it was watched, and when its marker tone begins."""
+    return {end:at for (which,end),at in getattr(ctx,'_shown',{}).items() if which==identity}
+
+
+def take(ctx, identity, sound=None):
+    """Start, pause, resume and stop on the target's own clock: SSH is too slow to time a pause."""
+    quiet(ctx,identity)
+    request={'socket':ctx.target.socket,'id':identity,**{k:TAKE[k] for k in ('before','pause','after')},**(sound or {})}
+    reply=ctx.shell('python3 -c '+shlex.quote(TAKE_PROGRAM)+' '+shlex.quote(json.dumps(request)),timeout=60)
+    if reply['returncode']:raise RecipeBlocked('the timed recording commands did not run')
+    value=json.loads(reply['stdout'])
+    if 'silent' in value:raise RecipeBlocked('the test tone stopped playing',issue=1364)
+    if 'refused' in value:raise RecipeFailed(value['refused']+' was refused: '+value['code'])
+    load(ctx,identity)
+    began=ctx.fixture('counter-desktop').began
+    for end in ('first','last'):remember(ctx,identity,end,*(at-began for at in value[end]))
+    if sound:       # the tone began just before the recording did, which was somewhere inside that call
+        remember(ctx,identity,'marker',TAKE['marker'][0]-(value['first'][1]-value['first'][0]),TAKE['marker'][0])
+    return value
+
+
+def keep_source(ctx, identity):
+    """A private copy of the recording as put.gd holds it, taken before any edit."""
+    scope=ctx._fixture_manager.scope
+    path=scope.root+'/source-'+identity[-8:]+'.mkv'
+    scope.python('import shutil\nshutil.copyfile('+repr(actual_working(scope,identity))+','+repr(path)+')')
+    return path
 
 
 def review_catalog(scope, name):
@@ -134,7 +377,13 @@ def actual_working(scope, identity):
     return root+'/recording/'+identity+'/working.mkv'
 
 
-def capture(scope, scene, *, seconds=4.5, automatic=False):
+def on_disk(ctx, identity):
+    """Whether put.gd's own file of this recording is there."""
+    return not ctx.shell('test -e '+shlex.quote(actual_working(ctx._fixture_manager.scope,identity)))['returncode']
+
+
+def started(scope, scene, watched=None):
+    """The ID of a recording of SCENE that has just begun. It is cancelled when the check ends."""
     ctx=scope.ctx
     scene.command('raise')
     # Observe the portal before prepare: consent is driven only for this request.
@@ -144,21 +393,31 @@ def capture(scope, scene, *, seconds=4.5, automatic=False):
     if not identity:raise RecipeBlocked('recording.prepare returned no identity',issue=672)
     track(scope,'recording.cancel',identity)
     consent.await_ready(scope,identity,watch,timeout=40)
-    ctx.call('recording.start',{'id':identity})
-    if automatic:
+    with watched(identity) if watched else nullcontext():ctx.call('recording.start',{'id':identity})
+    return identity
+
+
+def capture(scope, scene, *, seconds=4.5, automatic=False):
+    ctx=scope.ctx
+    identity=started(scope,scene,None if automatic else lambda identity:while_shown(ctx,identity,'first'))
+    beyond=automatic and getattr(ctx,'_file_limit',None)     # a failure run put the limit out of reach: it ends by a stop
+    if beyond:
+        time.sleep(8)
+        ctx.call('recording.stop',{'id':identity})
+    elif automatic:
         ctx.wait(lambda:ctx.call('recording.inspect',{'id':identity})['state']=='reviewing',
                  'authentic recording byte-budget stop',timeout=75)
     else:
         # Keep wall output live and honor the recipe deadline while recording.
         until=time.monotonic()+seconds
         ctx.wait(lambda:time.monotonic()>=until,'four-second synthetic capture',timeout=seconds+2,interval=.2)
-        ctx.call('recording.stop',{'id':identity})
+        with while_shown(ctx,identity,'last'):ctx.call('recording.stop',{'id':identity})
     state=ctx.wait(lambda:(r if (r:=ctx.call('recording.inspect',{'id':identity}))['state']=='reviewing' else None),'private recording review',timeout=40)
     if state.get('durationUs',0)<4_000_000:
         raise RecipeFailed('synthetic recording is shorter than four seconds')
     path=scope.root+'/working/'+identity+'.mkv'
     if automatic:
-        if state.get('stopReason')!='budget':
+        if state.get('stopReason')!='budget' and not beyond:
             raise RecipeFailed('recording stopped without the required byte-budget reason')
         source=actual_working(scope,identity)
         scope.python('import shutil\nshutil.copyfile('+repr(source)+','+repr(path)+')')
@@ -168,23 +427,30 @@ def capture(scope, scene, *, seconds=4.5, automatic=False):
 
 
 def recording(scope, *, automatic=False):
+    """A fresh recording of the numbered pattern, open in review, and a copy of it from before any edit."""
     ctx=scope.ctx
     ctx.fixture('destination') # route/settings snapshot must precede prepare
-    media.register(scope, outside_receipts=True) # preserve raw clips outside the shareable audit root
-    scene=ctx.fixture('events.recording-source')
-    scene.command('freeze')
-    frozen,frozen_path=capture(scope,scene)
-    ctx.call('recording.cancel',{'id':frozen})
-    scene.command('resume')
     if automatic:
-        scope.patch({'limits':{'maxFileBytes':65*1024**2}})
-    identity,working_path=capture(scope,scene,automatic=automatic)
+        # Only the noisy test picture fills a byte budget in time; the numbered one compresses too well.
+        media.register(scope, outside_receipts=True)
+        scene=ctx.fixture('events.recording-source')
+        scope.patch({'limits':{'maxFileBytes':getattr(ctx,'_file_limit',65*1024**2)}})
+    else:
+        scene=ctx.fixture('counter-desktop')
+    identity,_=capture(scope,scene,seconds=6,automatic=automatic)
+    source=None
+    if not automatic:       # the review recipes need a good clip to edit
+        source=keep_source(ctx,identity)
+        problems,facts=grade_source(ctx,identity,source,scene.rect,pauses=[])
+        if problems and set(problems)<=set(facts.get('slow',[])):      # the recording checks answer for its clock
+            raise RecipeBlocked('the recording made to be edited is late: '+'; '.join(problems))
+        if problems:raise RecipeFailed('the recording itself is wrong: '+'; '.join(problems))
     ctx._ids['review']=identity
     ctx.call('recording.review',{'id':identity,'action':'pause'})
     ctx.call('recording.review',{'id':identity,'action':'seek','time':0})
     review_catalog(scope,'30-review')
     return Fixture(id=identity,recording_id=identity,operation_id=identity,extension='mp4',
-                   output_dir=scope.root+'/out',working_path=working_path,frozen_path=frozen_path,synthetic=True)
+                   output_dir=scope.root+'/out',source=source,synthetic=True)
 
 
 def controls(scope):
@@ -199,40 +465,52 @@ def copy_recording(scope):
     return ctx.fixture('recording')
 
 
-def _replace_working(scope, identity):
-    """Temporarily replace the owned working file and register its restoration."""
-    working=actual_working(scope,identity)
-    backup=scope.root+'/decoder-backup.mkv'
-    scope.python('''import os
+def break_working(scope, identity):
+    """Put rubbish in the owned working file, and register its restoration.
+
+    The same file keeps its place: the review window's decoder has it open, so a file swapped in by
+    name would leave that decoder reading the good one.
+    """
+    names={'WORKING':repr(actual_working(scope,identity)),'BACKUP':repr(scope.root+'/decoder-backup.mkv')}
+    def run(step):
+        script="""import os,shutil
 from pathlib import Path
 p=Path(WORKING);backup=Path(BACKUP)
-assert p.resolve()==p and p.is_file() and not backup.exists()
-os.rename(p,backup)
-try:
- with open(p,'xb') as f:f.write(b'synthetic invalid media')
-except BaseException:
- os.rename(backup,p)
- raise
-'''.replace('WORKING',repr(working)).replace('BACKUP',repr(backup)))
+def fill(source):
+ with open(p,'r+b') as f:
+  f.truncate(0);shutil.copyfileobj(source,f);f.flush();os.fsync(f.fileno())
+"""+step
+        for name,value in names.items():
+            script=script.replace(name,value)
+        scope.python(script)
     def restore():
-        scope.python('''import os
-from pathlib import Path
-p=Path(WORKING);backup=Path(BACKUP)
-if backup.exists():
+        run("""if backup.exists():
  assert backup.resolve()==backup and p.resolve()==p
- os.replace(backup,p)
-'''.replace('WORKING',repr(working)).replace('BACKUP',repr(backup)))
+ with open(backup,'rb') as good:fill(good)
+ backup.unlink()
+""")
     scope.defer('recording working bytes',restore,priority=300)
+    run("""import io
+assert p.resolve()==p and p.is_file() and not backup.exists()
+shutil.copyfile(p,backup)
+fill(io.BytesIO(b'synthetic invalid media'))
+""")
     return restore
 
 
 def preview_error(scope):
     """Latch a genuine decoder failure, then restore bytes before real Retry."""
-    value=scope.ctx.fixture('recording')
-    restore=_replace_working(scope,value.id)
-
-    scope.ctx.call('recording.review',{'id':value.id,'action':'seek','time':1_000_000})
-    scope.ctx.wait(lambda:scope.ctx.call('recording.review',{'id':value.id,'action':'inspect'})['preview'].get('error'),
+    ctx=scope.ctx
+    value=ctx.fixture('recording')
+    preview=lambda:ctx.call('recording.review',{'id':value.id,'action':'inspect'})['preview']
+    # From a late frame back to an early one: the decoder has to read the file again. Going forward
+    # it reads on to the end, and shows the last frame it still had.
+    late=ctx.call('recording.inspect',{'id':value.id})['durationUs']-1_000_000
+    ctx.call('recording.review',{'id':value.id,'action':'seek','time':late})
+    ctx.wait(lambda:(preview().get('shownUs') or 0)>=late-100_000,'a late frame is on screen')
+    restore=break_working(scope,value.id)
+    ctx.call('recording.review',{'id':value.id,'action':'seek','time':1_000_000})
+    ctx.wait(lambda:preview().get('error'),
                    'genuine decoder preview failure',timeout=20)
     restore()
     review_catalog(scope,'40-review-preview-error')
@@ -244,7 +522,7 @@ def export_failure(scope):
 
     value=scope.ctx.fixture('recording-copy')
     path=value['output_dir']+'/retry.mp4'
-    restore=_replace_working(scope,value.id)
+    restore=break_working(scope,value.id)
     try:
         # Only a chooser save tells the review to show a failed export banner.
         # Force the worker to fail inside that event, with a valid save path.

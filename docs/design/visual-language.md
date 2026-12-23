@@ -345,6 +345,15 @@ Hotkeys, from 1440:  [Screen capture]  |  [Copy to clipboard] [Upload] [Albums]
 History list, wide:  [list .....................................]  [details: 30%, up to 560, larger preview]
 ```
 
+On a smaller screen the main window opens no larger than the screen's free area
+less 24 px in width and 48 px in height, and its minimum shrinks to fit too. With no
+panel, that is 829×432 on a 1280×720 screen at 150% scaling. On X11 any panel comes
+off first. On Wayland the app can't see panels, so the free area there is the whole
+screen. The image editor and the recording review follow the same rule
+(`Ui::fitToScreen` in `src/ui/ScreenFit.h`). A window shown again on the same screen
+keeps the size a person gave it. One moved to another screen keeps its size there
+and is fitted the next time it opens.
+
 The breakpoints were measured, not estimated, on catalog renders: a one-off run
 of the `widths` part at 1530 px (1.0x text, just past the switch) and 2200 px
 (1.5x text) windows showed every Settings card keeping its rows inline in two
@@ -558,9 +567,10 @@ completed feedback on an unrelated page.
 **History.** List is the initial view. Silver keeps the category menu, search,
 filters and view switcher above List, Gallery and Filmstrip. Choosing a view
 saves its name in `$XDG_STATE_HOME/putgd/history.ini` (normally
-`~/.local/state/putgd/history.ini`). Selection, search and filters stay in
+`~/.local/state/putgd/history.ini`), where the list's details choice is kept
+too. Selection, search and filters stay in
 the in-memory session checkpoint. A live checkpoint takes precedence over the
-saved view when the window reopens.
+saved view and details choice when the window reopens.
 
 Filmstrip places the current preview above a keyboard-navigable strip of
 thumbnails. Space enlarges it in place. Left and Right still move the
@@ -654,8 +664,9 @@ The details pane always has a title row with the file name (or `3 selected
 files`) and a close button; Esc closes it. In the wide list it shows whenever
 details are wanted and something is selected; once closed it stays closed
 until Enter, a double-click or the header's details toggle asks for it. That
-choice lives in the view state: it survives closing and reopening the window
-while put.gd runs and starts as shown after put.gd restarts. The gallery and the compact window open it on request over the current
+choice survives closing the window and restarting put.gd: `details` in
+`history.ini`, beside the chosen view, keeps it. A new install starts with
+details wanted. The gallery and the compact window open it on request over the current
 selection. With the pane closed and two or more rows selected, the selection bar
 replaces the header's heading and tools: `3 selected` at the page size, a note
 with size and upload states (and an active search), Copy N links, Make an album

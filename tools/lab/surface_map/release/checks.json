@@ -128,6 +128,7 @@
   {"key": "two.capture-monitor", "profile": "two-display", "starts": "1.", "title": "Capture monitor takes the monitor under the pointer"},
   {"key": "two.repeat-region", "profile": "two-display", "starts": "2.", "title": "Repeat last region takes the same area again"},
   {"key": "two.delay-desktop", "profile": "two-display", "starts": "3.", "title": "A delayed desktop capture shows a countdown that stays out of the picture"},
+  {"key": "two.countdown-monitor", "profile": "two-display", "starts": "3.", "title": "The countdown shows on the monitor with the pointer"},
   {"key": "two.delay-region", "profile": "two-display", "starts": "4.", "title": "A delayed region counts down in both selection modes", "on": ["region.live-mode", "region.screenshot-first"]},
   {"key": "two.delay-cancel", "profile": "two-display", "starts": "5.", "title": "Clicking the countdown cancels it"},
   {"key": "two.lock", "profile": "two-display", "starts": "6.", "title": "Locking the screen during the countdown cancels it"},

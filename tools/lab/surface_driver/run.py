@@ -26,11 +26,12 @@ import struct
 import subprocess
 import sys
 import time
+import traceback
 
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0,str(ROOT))
-from tools.lab.surface_driver.api import REGISTRY, ReceiptRow, RecipeBlocked, RecipeFailed, PACKAGES, PLACEMENTS, DESTINATIONS, HOSTS
+from tools.lab.surface_driver.api import REGISTRY, DriverFailed, ReceiptRow, RecipeBlocked, RecipeFailed, PACKAGES, PLACEMENTS, DESTINATIONS, HOSTS
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.critical import armed, critical, entry
 from tools.lab.surface_driver.profiles import load_profile
@@ -334,8 +335,9 @@ def discover(pattern, recipe_dir=None):
         if path.name != '__init__.py':
             importlib.import_module('tools.lab.surface_driver.recipes.'+path.stem)
     patterns = [p for p in pattern.split(',') if p]
-    selected = [r for r in REGISTRY if any(fnmatch.fnmatchcase(r.name,p) or fnmatch.fnmatchcase(r.name.split('.')[0],p)
-                   or any(fnmatch.fnmatchcase(i,p) for i in r.interactions) for p in patterns)]
+    names = {r.name for r in REGISTRY}  # A recipe's full name means that one, even where it is also an interaction id.
+    selected = [r for r in REGISTRY if r.name in patterns or any(p not in names and (fnmatch.fnmatchcase(r.name,p) or fnmatch.fnmatchcase(r.name.split('.')[0],p)
+                   or any(fnmatch.fnmatchcase(i,p) for i in r.interactions)) for p in patterns)]
     if not selected:
         raise RecipeBlocked('no recipes match '+pattern)
     return selected
@@ -345,7 +347,9 @@ def validate_recipes(recipes):
     model = json.loads((ROOT/'tools/lab/surface_map/model.json').read_text())
     known = {i['id'] for i in model['interactions']}
     for recipe in recipes:
-        if not recipe.interactions or any(i not in known for i in recipe.interactions):
+        if not recipe.interactions and not recipe.checks:
+            raise ValueError(recipe.name+': recipe names neither an interaction nor a check')
+        if any(i not in known for i in recipe.interactions):
             raise ValueError(recipe.name+': recipe names an unknown interaction')
         if recipe.timeout <= 0:
             raise ValueError(recipe.name+': timeout must be positive')
@@ -400,7 +404,7 @@ def run_recipes(context, recipes, environment, out, campaign, coverage):
     termination=[]
     def terminate(signum, _frame):
         termination.append(signum)
-        raise RecipeFailed('runner interrupted by '+signal.Signals(signum).name)
+        raise DriverFailed('runner interrupted by '+signal.Signals(signum).name)
     previous={sig:signal.signal(sig,terminate) for sig in (signal.SIGTERM,signal.SIGHUP)}
     try:
         # Armed (critical.py): a termination due as fixture cleanup starts waits for it.
@@ -436,7 +440,7 @@ def keep_window_state(context):
     """Drop the seeded versionCount=false, once the count is proven off another way.
 
     With that setting put.gd refuses its own window state (#2844): ui.viewState stays empty and no
-    window closes. settings.version_count_off keeps reporting the bug. Delete this with #2844.
+    window closes. That is repaired since 26.1222.9186; delete this once no older build is tested.
     """
     def save(change):
         current=context.call('settings.get')
@@ -491,6 +495,31 @@ def _cleanup_fixtures(context, previous, failed):
     return errors,None
 
 
+def ended_by(_kind, error, _trace):
+    """Python's last words when an error ends the program. They go to a log that nobody scans, so they are the lines of code it
+    came through and its kind, and the same for the errors inside it.
+
+    Never a message: it can hold a signed link, a share key or what a command answered."""
+    said, seen = [], set()
+    while error is not None and id(error) not in seen:
+        seen.add(id(error))
+        said.insert(0, ''.join(traceback.format_tb(error.__traceback__)) + type(error).__name__ + '\n')
+        error = error.__cause__ or (None if error.__suppress_context__ else error.__context__)
+    sys.stderr.write('while handling it:\n'.join(said))
+
+
+def failure_cause(error):
+    """'outcome' only when the recipe saw the app do the wrong thing; a fault of the driver is 'driver'."""
+    seen = (isinstance(error, RecipeFailed) and not isinstance(error, DriverFailed)
+            and not getattr(error, 'in_setup', False))
+    return 'outcome' if seen else 'driver'
+
+
+def result_sentence(failure, error):
+    """A failed expectation reads "Expected: the file is saved"; the bare words would say the opposite."""
+    return 'Expected: '+failure.removeprefix('timeout: ') if failure and getattr(error,'expected',False) else failure
+
+
 def _run_recipes(context, recipes, environment, out, campaign, coverage, termination):
     export_coverage = Path(coverage)
     coverage = Path(out)/'coverage.json'
@@ -506,20 +535,20 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         shell_block=shell_block or shell_check(context)
         if shell_block:
             # A crashed shell ends the run: no frames, fixtures or input on it.
-            for identity in recipe.interactions:
+            for identity in recipe.interactions or (None,):   # None: it proves only its named check
                 rows.append(ReceiptRow(identity,environment['desktop'],environment['package'],'blocked',None,
                     receipt_name,814,shell_block,environment['host'],environment['placement'],environment.get('guest'),
-                    environment['destination'],False,None,[],recipe.name,environment['build'],stamp()))
+                    environment['destination'],False,None,[],recipe.name,environment['build'],stamp(),'shell',shell_block))
             write_receipts(out,environment,rows,campaign,coverage)
             print(json.dumps({'recipe':recipe.name,'functional':'blocked','shell':'crashed'}),flush=True)
             continue
         context.begin(recipe)
         for note in getattr(getattr(context, 'target', None), 'clipboard_report', {}).get('reviews', []):
             context.review(note)
-        functional, issue, failure = 'passed',None,None
+        functional, issue, failure, cause, proved, seen = 'passed',None,None,None,None,None
         interrupted = False
         def deadline(_signum,_frame):
-            raise RecipeFailed('recipe deadline exceeded: '+recipe.name)
+            raise DriverFailed('recipe deadline exceeded: '+recipe.name)
         previous = signal.signal(signal.SIGALRM,deadline)
         signal.setitimer(signal.ITIMER_REAL,recipe.timeout)
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -533,10 +562,11 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
                 for need in recipe.needs:
                     context.fixture(need)
                 recipe.function(context)
+            proved='; '.join(getattr(context,'proved',()))   # before the cleanup's own waits
         except RecipeBlocked as error:
-            functional,issue,failure='blocked',error.issue,context.evidence.redactor.exception(error)
+            functional,issue,failure,cause='blocked',error.issue,context.evidence.redactor.exception(error),'blocked'
         except BaseException as error:
-            functional,issue='failed',getattr(error,'issue',None)
+            functional,issue,cause,seen='failed',getattr(error,'issue',None),failure_cause(error),error
             # Driver exceptions may contain command payloads. Only declared
             # RecipeFailed messages are safe to put in coverage by default.
             failure=context.evidence.redactor.exception(error)
@@ -593,7 +623,9 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
             # The shell died while this recipe ran: its own verdict is not evidence either.
             if failure != shell_block:
                 failure = shell_block + '; recipe result on the crashed desktop: ' + functional + (' (' + failure + ')' if failure else '')
-            functional, issue = 'blocked', 814
+            functional, issue, cause = 'blocked', 814, 'shell'
+        if functional!='passed':
+            cause = cause or 'cleanup'
         if failure:
             context.note(failure)
         if recipe.desktop_drawn and context.frames:
@@ -601,11 +633,12 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         frames = [dataclasses.asdict(f) for f in context.frames]
         compared = [f for f in context.frames if f.distance is not None]
         visual = 'reviewed-ok' if compared and not context.reviews and all(f.distance<=f.tolerance for f in compared) else ('frames' if frames else None)
-        for identity in recipe.interactions:
+        for identity in recipe.interactions or (None,):   # None: it proves only its named check
             rows.append(ReceiptRow(identity,environment['desktop'],environment['package'],functional,visual,
                 receipt_name,issue,'; '.join(context.notes) or None,environment['host'],environment['placement'],
                 environment.get('guest'),environment['destination'],bool(context.reviews),'; '.join(context.reviews) or None,
-                frames,recipe.name,environment['build'],stamp()))
+                frames,recipe.name,environment['build'],stamp(),cause,result_sentence(failure,seen if cause=='outcome' else None),
+                proved if functional=='passed' and proved else None))
         write_receipts(out,environment,rows,campaign,coverage,evidence=context.evidence)
         print(json.dumps({'recipe':recipe.name,'functional':functional,'visual':visual,'review':bool(context.reviews)}),flush=True)
         if interrupted or termination:
@@ -683,7 +716,7 @@ def export_coverage(evidence, out, rows, campaign, destination):
         return state
     if kinds := detected(str(destination), redactor.audit_literals, redactor.link_hosts):
         return refuse([{'kind': 'coverage-export-filename-'+kind} for kind in kinds])
-    entries = [redactor.safe(row.to_json()) for row in rows]
+    entries = [redactor.safe(row.to_json()) for row in rows if row.interaction]
     own, merged = out/'coverage-export.json', out/'.coverage-merged.json'
     write_json(own, {'schemaVersion': SCHEMA_VERSION, 'campaign': campaign, 'entries': entries}, redactor=redactor)
     audit = lambda name, **kw: scan_run(out, paths=(name,), literals=redactor.audit_literals,
@@ -745,6 +778,8 @@ def parser():
     p.add_argument('--campaign',default='surface-driver')
     p.add_argument('--coverage',type=Path)
     p.add_argument('--profiles',type=Path)
+    p.add_argument('--scroll-into-view',action='store_true',help='wheel a control that its panel cuts off into view before a click; without it the click is refused')
+    p.add_argument('--red',action='store_true',help="break the real thing where each recipe calls ctx.break_here(); it must then fail")
     return p
 
 
@@ -783,7 +818,12 @@ def main(argv=None):
     evidence=Evidence(args.out)
     try:
         profile=load_profile(args.desktop,args.profiles)
+        if args.bin_dir and (Path(args.bin_dir)/'putgd-mcp-python').exists():   # the map suite brings its own
+            profile.update(mcp_python='putgd-mcp-python',mcp_helper='putgd-mcp')
+        profile['scroll_into_view']=args.scroll_into_view
         recipes=discover(args.recipes);validate_recipes(recipes)
+        if args.red and (unbreakable := [r.name for r in recipes if not r.red]):
+            raise RecipeBlocked('no red= function, so a red run proves nothing: '+', '.join(unbreakable))
         target=Target(run=run,host_profile=args.host_profile,bin_dir=args.bin_dir,session_root=args.session_root,
                       app_executable='putgd-launcher' if args.package=='appimage' else 'putgd', placement=args.placement)
         # Only the boat native-head proof invokes this CLI. Owned guests do
@@ -806,6 +846,8 @@ def main(argv=None):
         if isinstance(clipboard_report, dict):
             environment['clipboard_preservation'] = clipboard_report
         context=DriverContext(target,environment,profile,args.catalog,args.out)
+        if args.red:
+            context.red=environment['red_run']=True
         evidence=context.evidence
         snapshot=context.call('ui.snapshot')
         observed=snapshot.get('build',{})
@@ -846,7 +888,7 @@ def main(argv=None):
         if not rows:
             rows=[ReceiptRow(i,args.desktop,args.package,'blocked',receipt=str(args.out/'receipt.json'),
                   note=failure,host=args.host,placement=args.placement,guest=args.guest,
-                  destination=args.destination,recipe=r.name,build=args.build,at=stamp()) for r in recipes for i in r.interactions]
+                  destination=args.destination,recipe=r.name,build=args.build,at=stamp()) for r in recipes for i in r.interactions or (None,)]
         write_receipts(args.out,environment,rows,args.campaign,args.out/'coverage.json',evidence=evidence)
         print(json.dumps({'blocked':failure}),file=sys.stderr)
         exit_code=2
@@ -885,4 +927,5 @@ def main(argv=None):
 
 
 if __name__=='__main__':
+    sys.excepthook=ended_by
     raise SystemExit(main())

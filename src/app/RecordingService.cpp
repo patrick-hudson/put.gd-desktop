@@ -242,7 +242,7 @@ QJsonObject RecordingService::withMicrophone(QJsonObject capabilities, const QJs
     capabilities["audio"] = audio;
     return capabilities;
 }
-void RecordingService::invoke(const QString& mode, JsonReply reply) {
+void RecordingService::invoke(const QString& mode, JsonReply reply, const QString& activationToken) {
     QString step = "raise";
     if (!session_) step = "prepare";
     else if (mode == "toggle" && session_->state == RecordingState::Ready) step = "start";
@@ -255,7 +255,12 @@ void RecordingService::invoke(const QString& mode, JsonReply reply) {
         if (settings.recordingClickHighlights) prepare["clickHighlights"] = true;
         rememberedPreferences_ = true;
     }
-    const auto params = step == "prepare" ? prepare : QJsonObject{{"id", session_->op.id}};
+    auto params = step == "prepare" ? prepare : QJsonObject{{"id", session_->op.id}};
+    if (step == "raise") {
+        // A person asked for the window: the helper says when the desktop keeps it behind another one (#3156).
+        params["watch"] = true;
+        if (!activationToken.isEmpty()) params["activationToken"] = activationToken;
+    }
     command(step, params, [step, reply](Error error, QJsonObject result) {
         result["step"] = step;
         reply(error, result);
@@ -402,6 +407,8 @@ void RecordingService::handleEvent(const QJsonObject& event) {
         recording::clampAnimationSize(s.config, s.canvas, limits(s.op.settings));
         if (s.stopReason == "budget") stoppedOnBudget(s, event["stopDetails"].toObject());
         transition(s, RecordingState::Reviewing);
+    } else if (kind == "reviewBehind" && s.state == RecordingState::Reviewing) {
+        emit reviewBehind(s.op.id, event["behind"].toBool());
     } else if (kind == "selecting" && s.state == RecordingState::Preparing) {
         // The helper's own selector is open (X11, KDE): recording.select can drive it.
         s.selector = "helper";
@@ -855,7 +862,10 @@ void RecordingService::beginPrepare(quint64 generation) {
 }
 void RecordingService::prepareBackend(quint64 generation) {
     auto& s = *session_;
-    backend_->prepare(s.op.id, s.target, s.config, s.staging, marshal(generation, [this](Error error, QJsonObject result) { prepared(error, result); }), host_.reviewOptions ? host_.reviewOptions(s.op) : QJsonObject{});
+    auto review = host_.reviewOptions ? host_.reviewOptions(s.op) : QJsonObject{};
+    // The review warns of a GIF or WebP over its limits from the start, before any edit is answered (#3085).
+    review["limits"] = limitsJson(s);
+    backend_->prepare(s.op.id, s.target, s.config, s.staging, marshal(generation, [this](Error error, QJsonObject result) { prepared(error, result); }), review);
 }
 void RecordingService::prepared(Error error, const QJsonObject& result) {
     auto& s = *session_;
@@ -941,6 +951,7 @@ void RecordingService::commandSession(const QString& command, const QJsonObject&
     if (command == "raise" || command == "overlay") {
         QJsonObject forwarded;
         if (command == "overlay") forwarded["visible"] = params["visible"].toBool(true);
+        else for (const auto* key : {"watch", "activationToken"}) if (params.contains(key)) forwarded[key] = params[key];
         backend_->control(s.op.id, command, forwarded, marshal(s.generation, [this, reply](Error error, QJsonObject) { reply(error, error ? QJsonObject{} : publicJson(*session_)); }));
         return;
     }

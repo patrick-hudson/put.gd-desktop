@@ -501,8 +501,10 @@ what the editor itself guarantees.
   URL's row shows the whole URL so it is in view before Open link is pressed, and Open link opens it
   at once with no dialog. A binary code shows its kind and length only.
 - **Quick redact** adds ordinary Redact marks as one undo step and says "Added 3 suggested
-  redactions" or "No matches found. Check the image manually.". It always carries "Check the image before
-  uploading. Detection can miss text.". It never says a page is safe. **Redact is what removes pixels.** If a
+  redactions" or "No matches found. Check the image manually.". When it stopped at a time or size limit, it
+  says "No matches found in the part that was checked." in place of the second, and always adds that it
+  stopped before checking every line and that the whole picture needs a check by hand. It always carries
+  "Check the image before uploading. Detection can miss text.". It never says a page is safe. **Redact is what removes pixels.** If a
   Redact mark or the crop changes while Quick redact waits for recognition or while it matches, it
   ends with `edit_stale` and adds nothing. Its menu is Email addresses, Phone numbers, IP
   addresses, Card numbers, Keys and tokens, **My username and name**, **My redaction list**, All
@@ -522,7 +524,10 @@ what the editor itself guarantees.
     named as skipped ("Pattern 3 didn't finish and was skipped."; PCRE2's own limits can end a
     pattern before the deadline). A pattern sees the OCR text as shown: each visual line, and each
     pair of consecutive lines joined with a line break, so `quick\sredact` matches across a
-    wrapped line and a literal space does not. The child cannot write files, has an environment
+    wrapped line and a literal space does not. A line in which recognition split a name at a dot
+    (`node17.corp. invalid`) is also tried with that gap closed, and a line
+    with `l`, `I` or `O` beside a digit, or with a lost dot where the pattern has one, with that put right;
+    see [text recognition](text-recognition.md). The child cannot write files, has an environment
     of only `LC_ALL=C.UTF-8` and no new privileges, and (best effort, with Landlock) cannot open
     files once it has its input, which it reads after those limits are in place. It never logs and dies with the editor.
     Closing the editor kills it.
@@ -592,7 +597,9 @@ matches empty text (the shape of a pattern is not judged), fails the whole comma
 or the batch is refused with `edit_command_invalid` before any recognition. It answers when it is
 done, not at once, and returns the created shape IDs and counts per category, and `skippedPatterns`
 (0-based indexes) when a pattern did not finish, and `nameUnchecked: true` when `name` was chosen and
-the account lookup did not answer within 1 s (the other categories ran without it). A request for `list` alone with nothing saved and no
+the account lookup did not answer within 1 s (the other categories ran without it). `truncated: true` means
+recognition stopped at its time or size limit, and `unfinished: true` that matching stopped
+at its time limit: part of the image was not checked. A request for `list` alone with nothing saved and no
 `terms` or `patterns` answers `created: []` and `counts: {list: 0}` at once, without recognition. Marks it adds report `suggested` in the shape's state; `add` cannot set
 it and `update` keeps it.
 A `result` that is no longer current is refused with `edit_stale` by every method that takes

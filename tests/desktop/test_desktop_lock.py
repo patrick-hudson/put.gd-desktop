@@ -19,8 +19,8 @@ START = datetime.datetime(2026, 10, 19, 3, 0, tzinfo=datetime.timezone.utc)
 
 
 def inventory(*args, **kwargs):
-    """collect_inventory without this machine's own /tmp and process cgroups."""
-    return lock.collect_inventory(*args, **dict({'tmp': lambda: None, 'cgroup': lambda pid: None}, **kwargs))
+    """collect_inventory without this machine's own /tmp, process cgroups and process states."""
+    return lock.collect_inventory(*args, **dict({'tmp': lambda: None, 'cgroup': lambda pid: None, 'ended': lambda pid: False}, **kwargs))
 
 
 def deb(version):
@@ -527,6 +527,25 @@ class HostInventory(unittest.TestCase):
             self.assertTrue(lock.process_orphaned(grandchild))
         finally:
             os.kill(grandchild, 15)
+
+    def test_an_ended_process_that_nobody_collected_is_noted_and_a_live_one_of_that_name_is_listed(self):
+        ended, live = (subprocess.Popen(['sleep', seconds]) for seconds in ('0', '60'))
+        self.addCleanup(ended.wait)
+        self.addCleanup(live.wait)
+        self.addCleanup(live.kill)
+        os.waitid(os.P_PID, ended.pid, os.WEXITED | os.WNOWAIT)     # it has ended and stays uncollected
+        run = self.fake({'pgrep': (0, f'{ended.pid} putgd\n{live.pid} putgd\n')})
+        items, notes = inventory(Path('/nonexistent'), run, own=set(), environment=lambda pid: {'DISPLAY'}, ended=lock.process_ended)
+        self.assertEqual([item['id'] for item in items], [str(live.pid)])
+        self.assertIn(f'1 process(es) left out: ended, but not collected by their parent (state Z): {ended.pid}', notes)
+
+    def test_a_process_whose_main_thread_ended_first_still_runs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / '7').mkdir()
+            for threads, ended in ((1, True), (3, False)):
+                (Path(folder) / '7' / 'stat').write_text(f'7 (a) S name) Z {"0 " * 16}{threads} 0 5\n')
+                self.assertEqual(lock.process_ended(7, Path(folder)), ended)
+        self.assertFalse(lock.process_ended(2**31))
 
     def test_reads_environment_names_and_tells_an_exited_process_from_an_unreadable_one(self):
         self.assertIn('PATH', lock.process_environment(os.getpid()))
@@ -1215,9 +1234,13 @@ class GnomeTrayHost(LockTest):
 
         def run(command, input, **kwargs):
             sent.append(input)
-            return lock.subprocess.run([sys.executable, '-'], input=input, **kwargs)
+            # An empty home and no processes: put.gd may be running on the machine that runs this test.
+            return lock.subprocess.run([sys.executable, '-'], input=input, **dict(kwargs, env=dict(
+                os.environ, HOME=empty, PATH=empty + os.pathsep + os.environ['PATH'])))
 
-        with tempfile.TemporaryDirectory() as pins:
+        with tempfile.TemporaryDirectory() as pins, tempfile.TemporaryDirectory() as empty:
+            (Path(empty) / 'pgrep').write_text('#!/bin/sh\nexit 1\n')
+            (Path(empty) / 'pgrep').chmod(0o755)
             (Path(pins) / 'f44').mkdir()
             (Path(pins) / 'f44' / 'known_hosts').write_text('')
             with mock.patch.object(lock, 'tray_host_module', lambda: stale), \

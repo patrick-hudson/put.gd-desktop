@@ -75,10 +75,10 @@ public:
   process_=std::make_unique<QProcess>();process_->setProcessChannelMode(QProcess::SeparateChannels);
   process_->setReadChannel(QProcess::StandardOutput);
   control_=std::make_unique<UiControl>(*process_);
-  QObject::connect(control_.get(),&UiControl::failed,process_.get(),[this](Error){failed_=true;});
+  QObject::connect(control_.get(),&UiControl::failed,process_.get(),[this](Error error){refuse(error.code);});
   QObject::connect(process_.get(),&QProcess::readyReadStandardError,process_.get(),[this]{
    // AWS SDK warnings and errors arrive here; the resident log redacts them.
-   const auto bytes=process_->readAllStandardError();stderrBytes_+=bytes.size();output_.append(bytes);if(stderrBytes_>1024*1024)failed_=true;
+   const auto bytes=process_->readAllStandardError();stderrBytes_+=bytes.size();output_.append(bytes);if(stderrBytes_>1024*1024)refuse("too_much_output");
   });
   QObject::connect(control_.get(),&UiControl::frame,process_.get(),[this](const QString& type,const QString& sequence,const QJsonObject& value){receive(type,sequence,value);});
   auto environment=QProcessEnvironment::systemEnvironment();
@@ -95,14 +95,14 @@ public:
   }
   output_.started(process_->processId(),{{"generation",qint64(generation_)}});
   auto boot=envelope();boot["build"]=build();boot["contract"]=QString::fromUtf8(PUTGD_S3_BUILD_ID);boot["safeDelete"]=bool(PUTGD_SDK_CURL_TRANSPORT);boot["modulePath"]=path_;
-  if(control_->send("bootstrap",boot).isEmpty())failed_=true;
+  if(control_->send("bootstrap",boot).isEmpty())refuse("send_failed");
   QElapsedTimer clock;clock.start();
   const auto stop=[&]{return (kill&&kill->load())||(cancellation&&cancellation->load());};
   while(!ready_&&!failed_&&process_->state()!=QProcess::NotRunning&&clock.elapsed()<10000){
-   if(stop()){process_->kill();process_->waitForFinished(5000);startError_={"cancelled",putgd::strings::storage::s3_process_driver::cancelled_before_s3_support_started(),{}};failed_=true;break;}
+   if(stop()){output_.killing("cancelled");process_->kill();process_->waitForFinished(5000);startError_={"cancelled",putgd::strings::storage::s3_process_driver::cancelled_before_s3_support_started(),{}};failed_=true;break;}
    process_->waitForReadyRead(20);
   }
-  if(!ready_||failed_){failed_=true;resetProcess();return false;}
+  if(!ready_||failed_){refuse("start_deadline");resetProcess();return false;}
   return true;
  }
  void checkName(const Destination& destination,const QString& candidate,std::function<void(NameCheck)> callback, std::shared_ptr<std::atomic_bool> cancellation = {})override{
@@ -148,20 +148,22 @@ public:
  }
 private:
  // A result that doesn't decode means the worker can't be trusted: a kept one is not used again.
- bool decoded(bool valid){if(!valid&&process_)resetProcess();return valid;}
+ bool decoded(bool valid){if(!valid&&process_){refuse("result_invalid");resetProcess();}return valid;}
+ // put.gd gives this helper up. The first reason is the one its log names (#3078).
+ void refuse(const QString& reason){failed_=true;if(stopReason_.isEmpty())stopReason_=reason;}
  qint64 checkpointLimit()const{return limits_.checkpointDeadlineMs>0?limits_.checkpointDeadlineMs:300000;}
  QJsonObject envelope()const{return {{"role","s3-worker"},{"nonce",nonce_},{"generation",QString::number(generation_)}};}
  bool validEnvelope(const QJsonObject& object)const{return object["role"]=="s3-worker"&&object["nonce"]==nonce_&&object["generation"]==QString::number(generation_);}
- void answer(const QString& kind,const QString& rpc,const QJsonObject& data){auto value=envelope();value["kind"]=kind;value["replyTo"]=rpc;value["data"]=data;if(control_->send("checkpointAccepted",value).isEmpty())failed_=true;}
+ void answer(const QString& kind,const QString& rpc,const QJsonObject& data){auto value=envelope();value["kind"]=kind;value["replyTo"]=rpc;value["data"]=data;if(control_->send("checkpointAccepted",value).isEmpty())refuse("send_failed");}
  void receive(const QString& type,const QString& sequence,const QJsonObject& object){
-  if(failed_||!validEnvelope(object)){failed_=true;return;}
+  if(failed_||!validEnvelope(object)){refuse("unexpected_message");return;}
   if(type=="ready"&&!ready_&&!activated_&&object.size()==6&&object["build"].toObject()==build()&&object["contract"]==QString::fromUtf8(PUTGD_S3_BUILD_ID)&&object["safeDelete"]==bool(PUTGD_SDK_CURL_TRANSPORT)){ready_=true;return;}
   if(type=="observed"&&activated_&&!terminal_&&object.size()==5&&object["data"].isObject()){
    if(object["kind"]=="activated"&&!activationAcknowledged_&&object["data"].toObject()==QJsonObject{{"method",activeMethod_}}){activationAcknowledged_=true;activity_.restart();return;}
    if(object["kind"]=="alive"&&activationAcknowledged_&&object["data"].toObject().isEmpty()){activity_.restart();return;}
    if(object["kind"]=="uploadProgress"&&activationAcknowledged_&&activeMethod_=="upload"){
     const auto progress=UploadProgress::fromJson(object["data"].toObject());
-    if(!progress||!progress->bytesTransferred||progress->bytesTotal!=uploadBytes_){failed_=true;return;}
+    if(!progress||!progress->bytesTransferred||progress->bytesTotal!=uploadBytes_){refuse("unexpected_message");return;}
     activity_.restart();
     if(progress_)try{progress_(*progress);}catch(...){}
     answer("uploadProgress",sequence,{});activity_.restart();return;
@@ -169,35 +171,35 @@ private:
    // Per-request diagnostics (#148), batched by the worker; informational only.
    if(object["kind"]=="uploadTrace"&&activationAcknowledged_&&activeMethod_=="upload"){
     const auto data=object["data"].toObject();
-    if(data.size()!=2||!data["records"].isArray()||data["records"].toArray().size()>64||!data["dropped"].isDouble()||data["dropped"].toInteger()<0){failed_=true;return;}
-    for(const auto& value:data["records"].toArray())if(!value.isObject()||!s3wire::decodeUploadTrace(value.toObject())){failed_=true;return;}
+    if(data.size()!=2||!data["records"].isArray()||data["records"].toArray().size()>64||!data["dropped"].isDouble()||data["dropped"].toInteger()<0){refuse("unexpected_message");return;}
+    for(const auto& value:data["records"].toArray())if(!value.isObject()||!s3wire::decodeUploadTrace(value.toObject())){refuse("unexpected_message");return;}
     activity_.restart();
     if(trace_)for(const auto& value:data["records"].toArray())try{trace_(value.toObject());}catch(...){}
     if(const auto dropped=data["dropped"].toInteger())logging::debug(logS3(),"Upload diagnostics dropped",{{"records",dropped}});
     return;
    }
-   failed_=true;return;
+   refuse("unexpected_message");return;
   }
   if(type=="checkpoint"&&activated_&&activationAcknowledged_&&!terminal_&&object.size()==5&&object["kind"]=="result"&&object["data"].isObject()&&!pending_){terminal_=true;reply_=object["data"].toObject();exitDeadline_.start();answer("result","terminal",{});return;}
   // A kept worker says it is ready for the next call once it has the acknowledgement: in place of a
   // normal exit, the sign that nothing went wrong after its result.
   if(type=="idle"&&activeKeep_&&terminal_&&!idle_&&object.size()==3){idle_=true;return;}
-  if(type!="observed"||!activated_||!activationAcknowledged_||terminal_||object.size()!=6||!object["kind"].isString()||!object["rpc"].isString()||!object["data"].isObject()||pending_){failed_=true;return;}
+  if(type!="observed"||!activated_||!activationAcknowledged_||terminal_||object.size()!=6||!object["kind"].isString()||!object["rpc"].isString()||!object["data"].isObject()||pending_){refuse("unexpected_message");return;}
   activity_.restart();
   const auto kind=object["kind"].toString(),rpc=object["rpc"].toString();bool ok=false;const auto number=rpc.toULongLong(&ok);
-  if(!ok||number!=rpc_+1||QString::number(number)!=rpc){failed_=true;return;}rpc_=number;
+  if(!ok||number!=rpc_+1||QString::number(number)!=rpc){refuse("unexpected_message");return;}rpc_=number;
   const auto data=object["data"].toObject();
   if(kind=="credentials"){
-   if(data.size()!=2||data["profileId"]!=destination_.profileId||data["reference"].toObject()!=destination_.credentialReference||!data["reference"].isObject()){failed_=true;return;}
+   if(data.size()!=2||data["profileId"]!=destination_.profileId||data["reference"].toObject()!=destination_.credentialReference||!data["reference"].isObject()){refuse("unexpected_message");return;}
    const auto credentials=credentials_(destination_.profileId,destination_.credentialReference);
    answer(kind,rpc,{{"credentials",credentials?QJsonValue(s3wire::encode(*credentials)):QJsonValue(QJsonValue::Null)}});activity_.restart();return;
   }
   if(kind=="readiness"){
-   if(data.size()!=1||data["destination"].toObject()!=destination_.toJson()||!data["destination"].isObject()){failed_=true;return;}
+   if(data.size()!=1||data["destination"].toObject()!=destination_.toJson()||!data["destination"].isObject()){refuse("unexpected_message");return;}
    answer(kind,rpc,{{"error",s3wire::encode(readiness_(destination_))}});activity_.restart();return;
   }
   if(kind=="checkpoint"&&checkpoint_){
-   if(data.size()!=1||!data["progress"].isObject()){failed_=true;return;}
+   if(data.size()!=1||!data["progress"].isObject()){refuse("unexpected_message");return;}
    pending_=std::make_shared<Ack>();pendingRpc_=rpc;checkpointDeadline_.start();
    const auto ack=pending_;
    try{checkpoint_(data["progress"].toObject(),[ack](Error error){std::lock_guard lock(ack->mutex);if(!ack->closed&&!ack->complete){ack->error=std::move(error);ack->complete=true;}});}
@@ -207,11 +209,11 @@ private:
    activity_.restart();
    return;
   }
-  failed_=true;
+  refuse("unexpected_message");
  }
  void flushAck(){
   if(!pending_)return;
-  if(checkpointDeadline_.elapsed()>checkpointLimit()){failed_=true;return;}
+  if(checkpointDeadline_.elapsed()>checkpointLimit()){refuse("checkpoint_deadline");return;}
   Error error;
   {std::lock_guard lock(pending_->mutex);if(!pending_->complete)return;error=pending_->error;pending_->closed=true;}
   answer("checkpoint",pendingRpc_,{{"error",s3wire::encode(error)}});pending_.reset();pendingRpc_.clear();activity_.restart();
@@ -265,21 +267,24 @@ private:
   QElapsedTimer workDeadline;workDeadline.start();activity_.start();
   // A multipart upload learns how many idle upload slots it may borrow (#174).
   QElapsedTimer lanesPoll;lanesPoll.start();int lentLanes=0;const bool borrows=lanes_&&parts>1;
-  activated_=true;if(control_->send("activate",activate).isEmpty())failed_=true;
+  activated_=true;control_->startRequest();if(control_->send("activate",activate).isEmpty())refuse("send_failed");
   while(process_->state()!=QProcess::NotRunning&&!failed_){
    // Quit (#1602): the helper is killed, not asked to stop, so it sends nothing more;
    // the work ends uncertain and keeps the last acknowledged progress.
-   if(kill&&kill->load()){process_->kill();process_->waitForFinished(5000);failed_=true;break;}
+   if(kill&&kill->load()){output_.killing("cancelled");process_->kill();process_->waitForFinished(5000);refuse("cancelled");break;}
    flushAck();
    if(borrows&&activationAcknowledged_&&!terminal_&&lanesPoll.elapsed()>=100){
     lanesPoll.restart();int lent=0;try{lent=qBound(0,lanes_(s3MaximumPartLanes-1),s3MaximumPartLanes-1);}catch(...){}
-    if(lent!=lentLanes){auto value=envelope();value["lanes"]=lent;if(control_->send("lanes",value).isEmpty())failed_=true;lentLanes=lent;}
+    if(lent!=lentLanes){auto value=envelope();value["lanes"]=lent;if(control_->send("lanes",value).isEmpty())refuse("send_failed");lentLanes=lent;}
    }
-   if(cancellation&&cancellation->load()&&!cancelSent_){auto cancel=envelope();cancel["cancel"]=true;if(control_->send("shutdown",cancel).isEmpty())failed_=true;cancelSent_=true;cancelDeadline.start();}
+   if(cancellation&&cancellation->load()&&!cancelSent_){auto cancel=envelope();cancel["cancel"]=true;if(control_->send("shutdown",cancel).isEmpty())refuse("send_failed");cancelSent_=true;cancelDeadline.start();}
    process_->waitForReadyRead(20);
-   if((!activationAcknowledged_&&workDeadline.elapsed()>10000)||
-      (activationAcknowledged_&&!pending_&&activity_.elapsed()>(limits_.childSilenceMs>0?limits_.childSilenceMs:15000))||workDeadline.elapsed()>totalBudget||
-      (pending_&&checkpointDeadline_.elapsed()>checkpointLimit())||(terminal_&&exitDeadline_.elapsed()>5000)||(cancelSent_&&cancelDeadline.elapsed()>cancellationGrace))failed_=true;
+   if(!activationAcknowledged_&&workDeadline.elapsed()>10000)refuse("activation_deadline");
+   if(activationAcknowledged_&&!pending_&&activity_.elapsed()>(limits_.childSilenceMs>0?limits_.childSilenceMs:15000))refuse("silent");
+   if(workDeadline.elapsed()>totalBudget)refuse("work_deadline");
+   if(pending_&&checkpointDeadline_.elapsed()>checkpointLimit())refuse("checkpoint_deadline");
+   if(terminal_&&exitDeadline_.elapsed()>5000)refuse("exit_deadline");
+   if(cancelSent_&&cancelDeadline.elapsed()>cancellationGrace)refuse("cancellation_deadline");
    if(activeKeep_&&idle_)break;
   }
   // Process EOF may leave a final complete frame buffered.
@@ -291,7 +296,7 @@ private:
   retryable=!success&&reused&&!activationAcknowledged_&&!cancelSent_&&!(kill&&kill->load())&&!(cancellation&&cancellation->load());
   // A kept worker that was asked to cancel is not used again.
   if(success&&activeKeep_&&!cancelSent_){activated_=activationAcknowledged_=terminal_=idle_=cancelSent_=checkpointException_=false;reply_={};pending_.reset();}
-  else resetProcess();
+  else {if(cancelSent_)refuse("cancelled");else if(checkpointException_)refuse("checkpoint_failed");resetProcess();}
   activeKeep_=false;checkpoint_={};progress_={};destination_={};return success?Error{}:uncertain(method);
  }
  void closePrepared(){
@@ -302,14 +307,14 @@ private:
   if(pending_){std::lock_guard lock(pending_->mutex);pending_->closed=true;}pending_.reset();
   if(control_)control_->stop();
   bool requested=false;
-  if(process_&&process_->state()!=QProcess::NotRunning){requested=true;process_->closeWriteChannel();process_->terminate();if(!process_->waitForFinished(1000)){process_->kill();process_->waitForFinished(2000);}}
+  if(process_&&process_->state()!=QProcess::NotRunning){requested=true;if(!stopReason_.isEmpty())output_.killing(stopReason_,{{"messages",control_?control_->recentFrames():0}});process_->closeWriteChannel();process_->terminate();if(!process_->waitForFinished(1000)){process_->kill();process_->waitForFinished(2000);}}
   if(process_&&output_.pid()>0) {
    output_.append(process_->readAllStandardError());
    output_.finished(process_->exitCode(),process_->exitStatus(),requested);
   }
-  control_.reset();process_.reset();ready_=false;stderrBytes_=0;
+  control_.reset();process_.reset();ready_=false;stderrBytes_=0;stopReason_.clear();
  }
- QString path_,nonce_,pendingRpc_,activeMethod_;QElapsedTimer activity_,checkpointDeadline_,exitDeadline_;quint64 generation_=0,rpc_=0;CredentialLookup credentials_;ReadinessCheck readiness_;
+ QString path_,nonce_,pendingRpc_,activeMethod_,stopReason_;QElapsedTimer activity_,checkpointDeadline_,exitDeadline_;quint64 generation_=0,rpc_=0;CredentialLookup credentials_;ReadinessCheck readiness_;
  std::unique_ptr<QProcess> process_;std::unique_ptr<UiControl> control_;std::shared_ptr<Ack> pending_;
  S3ProcessLimits limits_;Destination destination_;DurableCheckpoint checkpoint_;QJsonObject reply_;
  std::function<void(const UploadProgress&)> progress_;qint64 uploadBytes_=0;

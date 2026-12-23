@@ -11,6 +11,9 @@ credential interface without placing their values in command arguments, saved
 configuration, logs or evidence. Configuration records credential references
 only. Never commit `credentials.txt`. Record the credential mode, not its values.
 
+Never change the bucket's policy or versioning, and never modify objects the test
+didn't create.
+
 1. Save the original settings document and accepted/observed revision. Configure
    one test profile and route only the tested action to it. Validate and save with
    the current revision; preserve other actions and hotkeys. Use a unique

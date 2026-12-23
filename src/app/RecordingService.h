@@ -84,7 +84,8 @@ public:
     // The tray and shortcut entry: with no session, prepare a dragged region with
     // the default configuration; otherwise "open" raises the session's window and
     // "toggle" starts a ready session or stops a recording (paused) one.
-    void invoke(const QString& mode, JsonReply);
+    // activationToken: the desktop's permission to bring that window forward, when the click or key brought one.
+    void invoke(const QString& mode, JsonReply, const QString& activationToken = {});
     void shutdown();
     // Abandoned exports never survive their resident.
     static void discardStaging(const QString& root);
@@ -95,6 +96,8 @@ signals:
     void changed(const QString& operationId);
     // The capture ended itself on its byte budget (#225); `stop` is recording.inspect's stopDetails.
     void budgetStopped(const QString& operationId, const QJsonObject& stop);
+    // #3156: the review window was asked for (invoke) and the desktop kept it behind another one, or it came forward since.
+    void reviewBehind(const QString& operationId, bool behind);
 private:
     struct Session {
         Operation op;

@@ -106,6 +106,23 @@ private slots:
         QVERIFY2(!error, qPrintable(error.code));
         QCOMPARE(store.cached("profile", reference)->sessionToken, QString("synthetic-token"));
     }
+    // Uploads that still run or wait finish with the login of a destination that was removed (#3090).
+    void aRemovedDestinationsLoginStaysLoaded() {
+        wallet.mode = "ready";
+        CredentialStore store;
+        const QJsonObject reference{{"mode", "keychain"}, {"reference", "synthetic-reference"}};
+        std::optional<Error> answer;
+        store.save("profile", reference, {"synthetic-key", "synthetic-secret", {}}, [&](auto result) { answer = result; });
+        PUTGD_TRY_VERIFY(answer);
+        QVERIFY2(!*answer, qPrintable(answer->code));
+        const auto removesBefore = wallet.removes;
+        answer.reset();
+        store.eraseEntry("profile", reference, [&](auto result) { answer = result; });
+        PUTGD_TRY_VERIFY(answer);
+        QVERIFY2(!*answer, qPrintable(answer->code));
+        QVERIFY(wallet.removes > removesBefore);
+        QVERIFY(store.cached("profile", reference));
+    }
     // What an import stored for a destination that was then not created is taken out
     // of the secret store again, not only out of the cache (#1361).
     void eraseRemovesTheEntryAndTheCache() {

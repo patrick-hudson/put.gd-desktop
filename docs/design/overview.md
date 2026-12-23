@@ -104,8 +104,8 @@ GNOME and KDE residents keep independent native integrations without initializin
 Qt's graphical platform. KDE retains screenshot authorization in the resident;
 its selector returns a rectangle. GNOME delegates compositor-owned work to Shell.
 Other X11 sessions use the graphical X11 route. Required test coverage includes
-Mint, Ubuntu, Kubuntu, Fedora and Debian, with real Cinnamon, GNOME/KDE and
-X11/Wayland combinations specified by the [acceptance matrix](../testing/acceptance-matrix.md).
+Mint, Ubuntu, Kubuntu, Fedora, Debian and NixOS, with real Cinnamon, GNOME, KDE,
+Hyprland and X11/Wayland combinations specified by the [acceptance matrix](../testing/acceptance-matrix.md).
 
 ## Storage providers
 
@@ -225,7 +225,7 @@ and earlier results establish their stated scope; hardware gates use the require
 | --- | --- |
 | [README](../../README.md) | Product introduction, downloads and quick start. |
 | [AGENTS](../../AGENTS.md) | Repository rules and authorized development workflow. |
-| [CLAUDE](../../CLAUDE.md) | Agent documentation entry points. |
+| [CLAUDE](../../CLAUDE.md) | Imports AGENTS.md for Claude Code. |
 | [Third-party notices](../../THIRD_PARTY_NOTICES.md) | Dependency licenses and attribution. |
 | [Acceptance matrix](../testing/acceptance-matrix.md) | Required distro, desktop, package and hardware gates. |
 | [Agents](../automation/agents.md) | Production interfaces and agent operating procedures. |
