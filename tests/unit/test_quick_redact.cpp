@@ -2024,6 +2024,9 @@ private slots:
   QTest::newRow("a prompt with a folder's name")<<"mei@prodorg docs % ls | mei@prodorg big docs $ ls"<<QStringList{};
   QTest::newRow("git's own account")<<"git clone git@prodorg | ssh git@buildcom"<<QStringList{};
   QTest::newRow("units and images are no list of addresses")<<"getty@tty1.service, x | getty@tty2.service, x | wg-quick@homenet x | icon@2x.png x | logo@2x.png x | ada@studio x"<<QStringList{};
+  // #3220: and its last dot as a comma.
+  QTest::newRow("a bracket and a comma")<<"ada@sparrowpass.example x | abernathy(@sparrowpass,example x | leif(@hazelmoor.test x"<<QStringList{"email: ada@sparrowpass.example","email: abernathy(@sparrowpass,example","email: leif(@hazelmoor.test"};
+  QTest::newRow("a call with two arguments")<<"ada@sparrowpass.example x | set(@Param,id x | run(@Nullable,test x"<<QStringList{"email: ada@sparrowpass.example"};
   QTest::newRow("a call's annotation")<<"run(@javax.annotation.Nullable String) get(@Param url(@import.css) require(@app.js) open(@file.py) import(@my.dev)"<<QStringList{};
  }
  void anAddressWithoutItsLastDot() {

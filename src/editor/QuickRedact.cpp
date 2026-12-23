@@ -459,11 +459,11 @@ QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>
  if(guess)for(qsizetype i=0;i<plain.size();++i)if(wholeAddress(plain.at(i)))whole.append(i);
  if(guess)for(qsizetype i=0;i<plain.size();++i){
   // #2954: an "@" read as "(@" ("ada(@mail.example"), before a domain that ends like one, not a call's
-  // annotation (run(@javax.annotation.Nullable).
-  static const QRegularExpression bracket(QStringLiteral("^[(<]?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*(\\()@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.(?:[a-z]{2}|com|net|org|edu|gov|mil|int|info|biz|app|dev|example|invalid)[.,;)>]*$"));
+  // annotation (run(@javax.annotation.Nullable). A dot in it can be read as a comma (#3220).
+  static const QRegularExpression bracket(QStringLiteral("^[(<]?[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*(\\()@[A-Za-z0-9-]+(?:[.,][A-Za-z0-9-]+)*[.,](?:[a-z]{2}|com|net|org|edu|gov|mil|int|info|biz|app|dev|example|invalid|test)[.,;)>]*$"));
   if(!out.at(i).contains('@'))continue;
   // A closing bracket belongs to one before the name, or it is a call's (require(@app.js)).
-  if(const auto m=bracket.match(out.at(i));m.hasMatch()&&(out.at(i).front()=='('||!out.at(i).contains(')')))out[i].remove(m.capturedStart(1),1);
+  if(const auto m=bracket.match(out.at(i));m.hasMatch()&&(out.at(i).front()=='('||!out.at(i).contains(')'))){out[i].remove(m.capturedStart(1),1);if(const auto dotted=commaAsDot(out.at(i));!dotted.isEmpty())out[i]=dotted;}
   else if(const auto dot=out.at(i)==plain.at(i)?lostDot(plain,candidates,i,whole):-1;dot>0)out[i].insert(dot,'.');
  }
  return out;
