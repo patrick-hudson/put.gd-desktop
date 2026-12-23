@@ -783,6 +783,13 @@ private slots:
   QVERIFY(error);QVERIFY(refused.isEmpty());
   ask(dir_.filePath("rt/none/session.sock"),"capabilities",{},error);
   QCOMPARE(error.code,QString("client_unavailable"));QVERIFY(!error.details.contains("outcomeUnknown"));
+  // #3384: a refusal only the client knows of is kept in the error log, so a missed notice can be looked up.
+  ErrorLog log(*operations_);server.setErrorLog(&log);
+  std::atomic<bool> kept{false},done{false};
+  std::thread client([&]{kept=UploadClient::recordNotice(path,"upload_not_started","No files were selected.");done=true;});
+  if(!putgd::test::waitFor([&]{return done.load();},20000))qWarning("request timed out");client.join();QVERIFY(kept);
+  const auto entry=ask(path,"errors.list",{},error)["entries"].toArray().first().toObject();
+  QCOMPARE(entry["code"].toString(),QString("upload_not_started"));QCOMPARE(entry["kind"].toString(),QString("upload"));QCOMPARE(entry["message"].toString(),QString("No files were selected."));
  }
  void clientRefusesWithoutLocalPaths() {
   const auto putgd=qEnvironmentVariable("PUTGD_BINARY");

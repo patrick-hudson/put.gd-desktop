@@ -65,6 +65,9 @@ QJsonObject request(const QString& socketPath,const QString& method,const QJsonO
  if(!exchange.errorCode.isEmpty()||!SessionProtocol::decodeReply(exchange.response,wireId,error,result)){error=SessionProtocol::invalidResponse(exchange.sent);return {};}
  return result;
 }
+bool recordNotice(const QString& socketPath,const QString& code,const QString& message){
+ Error error;request(socketPath,"errors.record",{{"kind","upload"},{"code",code},{"message",message.left(4096)}},error);return !error;
+}
 namespace {
 // Every systemd-run call: newer systemd expands ${...} in a scope's arguments,
 // so a selected /somewhere/${USER}.txt would otherwise become another file.
@@ -125,7 +128,8 @@ constexpr int noticeHoldMs=120000;
 // The client stays on the session bus until the notice is closed or used, for at
 // most noticeHoldMs: Cinnamon ties a notice named "put.gd" to an open put.gd
 // window and removes it the moment its sender leaves the bus.
-void notify(const QString& title,const QString& body,bool failure){
+// `unrecorded`: the error log's code for a refusal the resident doesn't know of, empty when it recorded it itself.
+void notify(const QString& title,const QString& body,const QString& unrecorded){
  const auto bytes=(title+": "+body).toUtf8();std::fwrite(bytes.constData(),1,size_t(bytes.size()),stderr);std::fputc('\n',stderr);
  // No notification server: the same notice in a dialog, or nothing shows at all.
  const auto dialog=[&]{
@@ -140,14 +144,9 @@ void notify(const QString& title,const QString& body,bool failure){
  const auto icon=QDir::isAbsolutePath(iconFile)&&QFileInfo(iconFile).isFile()?iconFile:QStringLiteral("putgd");
  auto call=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","Notify");
  // Resident: Cinnamon otherwise removes put.gd's notices at once while a put.gd window has focus.
- QVariantMap hints{{"urgency",QVariant::fromValue(static_cast<uchar>(failure?2:1))},{"desktop-entry","putgd"},{"resident",true}};
- // Critical until seen; transient only where the server would restore it after a restart (#1298).
- if(failure){
-  const auto server=bus.call(QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","GetServerInformation"),QDBus::Block,2000);
-  if(server.type()==QDBusMessage::ReplyMessage&&!server.arguments().isEmpty()&&putgd::notifications::failuresTransient(server.arguments().constFirst().toString()))hints.insert("transient",true);
- }
+ auto hints=putgd::notifications::noticeHints(true);hints.insert("desktop-entry","putgd");hints.insert("resident",true);
  // A default action: clicking the notice then reports ActionInvoked, which ends the client's wait.
- call.setArguments({QStringLiteral("put.gd"),uint(0),icon,title.left(512),body.left(4096),QStringList{"default",putgd::strings::resident::upload_client::dismiss()},hints,failure?0:10000});
+ call.setArguments({QStringLiteral("put.gd"),uint(0),icon,title.left(512),body.left(4096),QStringList{"default",putgd::strings::resident::upload_client::dismiss()},hints,10000});
  // Subscribed before Notify: a close that comes at once is delivered once the loop runs.
  QEventLoop loop;NotificationWait held(loop);
  bus.connect("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","NotificationClosed",&held,SLOT(closed(uint,uint)));
@@ -155,13 +154,15 @@ void notify(const QString& title,const QString& body,bool failure){
  const auto reply=bus.call(call,QDBus::Block,5000);
  if(reply.type()!=QDBusMessage::ReplyMessage||reply.arguments().isEmpty()){dialog();return;}
  held.track(reply.arguments().first().toUInt());
+ // The notice goes by itself, so it is kept where the person can look it up. No resident is started for it.
+ if(!unrecorded.isEmpty())UploadClient::recordNotice(LocalServer::defaultSocketPath(),unrecorded,body);
  QTimer::singleShot(noticeHoldMs,&loop,&QEventLoop::quit);
  loop.exec();
 }
-void refuse(const QString& body){notify(putgd::strings::resident::upload_client::upload_didnt_start(),body,true);}
+void refuse(const QString& body,bool recorded=false){notify(putgd::strings::resident::upload_client::upload_didnt_start(),body,recorded?QString():QStringLiteral("upload_not_started"));}
 // After the resident accepted the files it may have got further than reading them,
 // so these never say the upload didn't start.
-void unconfirmed(const QString& body){notify(putgd::strings::resident::upload_client::upload_status_unknown(),body,true);}
+void unconfirmed(const QString& body){notify(putgd::strings::resident::upload_client::upload_status_unknown(),body,QStringLiteral("upload_unconfirmed"));}
 
 // Leaving the file manager's .service: re-exec under a scope of our own. The
 // re-executed client reports that it started through an inherited pipe, so a
@@ -585,6 +586,7 @@ int run(int argc,char** argv){
  // ("Choose what happens"), not as a failure, so this client posts nothing of its own (build note 3).
  if(isRuleRefusal(error))return 1;
  if(error){
+  const bool recorded=error.details.contains("errorLogId");
   const auto fuseGone=unreachableOverFuse(error.details["files"].toArray(),qEnvironmentVariable("XDG_RUNTIME_DIR"));
   if(residentLacksUpload(error.code,[]{Error probe;request("upload.files",{},probe);return probe.code;}))refuse(putgd::strings::resident::upload_client::put_gd_was_just_updated());
   // #2119: a resident without capabilities.uploadFiles.encrypt never receives an encrypted upload.
@@ -594,12 +596,12 @@ int run(int argc,char** argv){
    const bool others=error.details["files"].toArray().size()>fuseGone.size();
    auto names=fuseGone.value(0);for(qsizetype i=1;i<qMin<qsizetype>(8,fuseGone.size());++i)names=putgd::strings::core::list::middle(names,fuseGone[i]);
    const auto unreachable=putgd::strings::resident::upload_client::network_items_unreachable(names);
-   refuse(others?putgd::strings::resident::upload_client::lines(unreachable,error.message):unreachable);
+   refuse(others?putgd::strings::resident::upload_client::lines(unreachable,error.message):unreachable,recorded);
   }
-  else if(error.details["outcomeUnknown"].toBool())notify(putgd::strings::resident::upload_client::upload_status_unknown(),putgd::strings::resident::upload_client::put_gd_didnt_confirm_the(),true);
+  else if(error.details["outcomeUnknown"].toBool())notify(putgd::strings::resident::upload_client::upload_status_unknown(),putgd::strings::resident::upload_client::put_gd_didnt_confirm_the(),QStringLiteral("upload_unconfirmed"));
   else if(error.code=="client_unavailable"||error.code=="client_timeout")refuse(putgd::strings::resident::upload_client::put_gd_isnt_responding_again());
   else if(error.code=="initializing")refuse(putgd::strings::resident::upload_client::put_gd_is_still_starting());
-  else refuse(error.message.isEmpty()?error.code:error.message);
+  else refuse(error.message.isEmpty()?error.code:error.message,recorded);
   return 1;
  }
  // Wait until put.gd holds its own copy: a KIO temporary copy or a GVfs file
@@ -619,7 +621,7 @@ int run(int argc,char** argv){
   const auto state=operation["state"].toString();
   if(state=="accepted"||state=="acquiring"){sleepMs(pollIntervalMs);continue;}
   // The resident announces a failed operation itself; an interrupted one it doesn't.
-  if(state=="interrupted"){notify(putgd::strings::resident::upload_client::upload_interrupted(),putgd::strings::resident::upload_client::put_gd_stopped_before_the(),true);return 1;}
+  if(state=="interrupted"){notify(putgd::strings::resident::upload_client::upload_interrupted(),putgd::strings::resident::upload_client::put_gd_stopped_before_the(),{});return 1;}
   if(state=="failed"||state=="cancelled")result=1;
   break;
  }

@@ -15,6 +15,7 @@ using namespace putgd;
 class DesktopFixture : public QDBusVirtualObject {
 public:
     QStringList actions;
+    QVariantMap hints;
     QString opened;
     QVariantMap options;
     QString introspect(const QString&) const override { return {}; }
@@ -23,6 +24,7 @@ public:
         if (message.member() == "GetServerInformation") return connection.send(message.createReply(QVariantList{"fixture", "", "", ""}));
         if (message.member() == "Notify") {
             actions = args.value(5).toStringList();
+            hints = qdbus_cast<QVariantMap>(args.value(6).value<QDBusArgument>());
             return connection.send(message.createReply(QVariantList{7u}));
         }
         if (message.member() == "OpenURI") {
@@ -56,6 +58,25 @@ private slots:
         watch.watch();
         PUTGD_COMPARE_STEADY(said.size(), 2, 2200);
         QVERIFY(early.isEmpty());
+    }
+    // #3384: Cinnamon holds every program's later notifications behind a critical one until the person closes it.
+    void aWarningIsNotCritical() {
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "desktop");
+        DesktopFixture desktop;
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/Notifications", &desktop) && bus.registerService("org.freedesktop.Notifications"));
+        NativeTray tray(QDBusConnection::sessionBus());
+        for (const bool warning : {true, false}) {
+            desktop.hints.clear();
+            tray.notify("Scrolling capture stopped", "Stopped at 2,500 px.", warning);
+            PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+            // GNOME Shell shows no banner for an int or for 0 (#1105).
+            QCOMPARE(desktop.hints["urgency"].metaType(), QMetaType::fromType<uchar>());
+            QCOMPARE(desktop.hints["urgency"].toInt(), 1);
+            QVERIFY(!desktop.hints.contains("transient"));
+            QCOMPARE(desktop.hints.contains("x-putgd-warning"), warning);
+        }
+        bus.unregisterObject("/org/freedesktop/Notifications");
+        QDBusConnection::disconnectFromBus("desktop");
     }
     // #3109: a click on a notification with a link hands the desktop's permission on, so a hidden browser comes forward.
     void clickBringsTheBrowserForward() {

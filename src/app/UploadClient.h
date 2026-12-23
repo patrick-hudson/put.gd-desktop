@@ -27,6 +27,8 @@ int run(int argc,char** argv);
 // One request to the resident at socketPath and its reply, over the raw
 // session socket; error holds the resident's refusal or the transport failure.
 QJsonObject request(const QString& socketPath,const QString& method,const QJsonObject& params,Error& error);
+// Keeps a refusal only this client knows of in the resident's error log (#3384); false when no resident took it.
+bool recordNotice(const QString& socketPath,const QString& code,const QString& message);
 // Whether the leaf unit of a /proc/self/cgroup text is a .service: a file
 // manager started by D-Bus activation runs in one, and stopping it stops
 // everything left in its cgroup. Every user process sits under

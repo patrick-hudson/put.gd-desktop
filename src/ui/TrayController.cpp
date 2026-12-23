@@ -281,7 +281,7 @@ TrayController::TrayController(OperationService& operations,
   if(operations_.scroll().active())return;
   holdNotices_=false;
 #ifdef Q_OS_LINUX
-  for(const auto& n:std::exchange(heldTrayMessages_,{}))sendTrayMessage(n.title,n.message,n.warning,n.actions,n.transient);
+  for(const auto& n:std::exchange(heldTrayMessages_,{}))sendTrayMessage(n.title,n.message,n.warning,n.actions);
 #endif
   for(const auto& managers:std::exchange(heldFileManagerNotices_,{}))notifyFileManagerMenu(managers);
   // A prompt announced during the capture, if it still waits (#1829).
@@ -1285,7 +1285,7 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
    const bool configuration=QStringList{"output_required","profile_not_found","provider_unavailable","invalid_destination","destination_unavailable","s3_settings_invalid","b2_settings_invalid","config_invalid","archive_failed"}.contains(error.code);
    if(configuration&&!fromShortcut){const QJsonObject recovery{{"action",action},{"code",error.code},{"message",error.message}};guard->showView("actionRecovery:"+QString::fromUtf8(QJsonDocument(recovery).toJson(QJsonDocument::Compact)));}
    else if (!fromShortcut) guard->showHistory();
-   if (guard){guard->notifyFailure(error);guard->latchFailure(error,{{"action",action}});}
+   if (guard){guard->notifyFailure(error,true);guard->latchFailure(error,{{"action",action}});}
   }
  }, effective);
 }
@@ -1368,7 +1368,6 @@ void TrayController::notifyMessage(const QString& code, const QString& title, co
 // time out, 10-20 s with every session request unanswered (#597). Send Qt's own
 // request without waiting; only a bus with no notification server falls back to
 // Qt, whose tray then shows the message itself.
-// The urgency is a D-Bus byte: GNOME Shell shows no banner for an int or for 0 (#1105).
 void TrayController::closeTrayNotification(uint id,int attempt) {
  if(trayKnownClosed_.contains(id)){trayClosingIds_.removeAll(id);return;}
  if(!trayClosingIds_.contains(id))trayClosingIds_.append(id);
@@ -1402,31 +1401,21 @@ void TrayController::showTrayMessage(const QString& title, const QString& messag
  if(!trayMessagesInFlight_&&!trayClosesInFlight_)trayKnownClosed_.clear();
  auto bus=QDBusConnection::sessionBus();
  if(!trayClosedConnected_&&bus.isConnected())trayClosedConnected_=bus.connect("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","NotificationClosed",this,SLOT(trayNotificationClosed(uint,uint)));
- // A warning is transient only where the server would restore it after a restart (#1298): ask its name first.
- if(warning&&bus.isConnected()){
-  auto* named=new QDBusPendingCallWatcher(bus.asyncCall(QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","GetServerInformation")),this);
-  connect(named,&QDBusPendingCallWatcher::finished,this,[this,title,message,actions](QDBusPendingCallWatcher* p) {
-   p->deleteLater();
-   const QDBusPendingReply<QString,QString,QString,QString> server=*p;
-   askCapabilities(title,message,true,actions,server.isValid()&&putgd::notifications::failuresTransient(server.argumentAt<0>()));
-  });
-  return;
- }
- askCapabilities(title,message,warning,actions,false);
+ askCapabilities(title,message,warning,actions);
 }
-void TrayController::askCapabilities(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions, bool transient) {
+void TrayController::askCapabilities(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions) {
  auto bus=QDBusConnection::sessionBus();
- if(actions.isEmpty()||!bus.isConnected()){sendTrayMessage(title,message,warning,actions,transient);return;}
+ if(actions.isEmpty()||!bus.isConnected()){sendTrayMessage(title,message,warning,actions);return;}
  // A server with no buttons, like UKUI's, would keep the notice up with nothing to press.
  auto* asked=new QDBusPendingCallWatcher(bus.asyncCall(QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","GetCapabilities")),this);
- connect(asked,&QDBusPendingCallWatcher::finished,this,[this,title,message,warning,actions,transient](QDBusPendingCallWatcher* p) {
+ connect(asked,&QDBusPendingCallWatcher::finished,this,[this,title,message,warning,actions](QDBusPendingCallWatcher* p) {
   p->deleteLater();
   const QDBusPendingReply<QStringList> capabilities=*p;
-  sendTrayMessage(title,message,warning,capabilities.isValid()&&!capabilities.value().contains("actions")?QList<NotificationAction>{}:actions,transient);
+  sendTrayMessage(title,message,warning,capabilities.isValid()&&!capabilities.value().contains("actions")?QList<NotificationAction>{}:actions);
  });
 }
-void TrayController::sendTrayMessage(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions, bool transient) {
- if(holdNotices_){if(heldTrayMessages_.size()<32)heldTrayMessages_.append({title,message,warning,actions,transient});return;}
+void TrayController::sendTrayMessage(const QString& title, const QString& message, bool warning, const QList<NotificationAction>& actions) {
+ if(holdNotices_){if(heldTrayMessages_.size()<32)heldTrayMessages_.append({title,message,warning,actions});return;}
  static constexpr int balloonMs=30000;
  const auto fallback=[this,tray=QPointer<QSystemTrayIcon>(tray_),title,message,warning,actions]{
   if(!tray||holdNotices_)return;
@@ -1457,8 +1446,7 @@ void TrayController::sendTrayMessage(const QString& title, const QString& messag
  if(!bus.isConnected()){fallback();return;}
  if(trayMessagesInFlight_>=8)return;
  auto call=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","Notify");
- QStringList names;QHash<QString,QString> values;QVariantMap hints{{"urgency",QVariant::fromValue(static_cast<uchar>(warning?2:1))}};
- if(transient)hints.insert("transient",true);
+ QStringList names;QHash<QString,QString> values;auto hints=putgd::notifications::noticeHints(warning);
  for(const auto& action:actions){names<<action.key<<action.label;values.insert(action.key,action.value);}
  for(const auto& action:actions)if(action.onClick){names<<"default"<<action.label;values.insert("default",action.key+'\n'+action.value);break;}
  // Buttons stay until used, as NativeTray's do where the server has no list to keep them in.
@@ -1517,8 +1505,9 @@ void TrayController::logError(const QString& kind,const Error& error,const QStri
  ErrorLog::Entry context;context.subject=subject;context.action=action;
  errorLog_->record(kind,error,context);
 }
-void TrayController::notifyFailure(const Error& error) {
+void TrayController::notifyFailure(const Error& error,bool logged) {
  if(isRuleRefusal(error)){notifyRefusal(error);return;}
+ if(!logged)logError("other",error,"notice:"+error.code);
  if(error)latchFailure(error);
  if (error) notifyMessage(error.code,strings::tray::tray_controller::action_failed(), error.message, true);
 }
