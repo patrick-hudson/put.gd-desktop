@@ -1964,10 +1964,12 @@ other tool active it does not. The user's side is in the
     is written whole or grouped as a card is printed, and passes the card check. So a longer number
     printed in groups of four is sometimes covered in part: in made-up ones of 20 to 24 digits, 2 to 4
     in 100 more than before.
+    When the number before it and its first groups pass the card check together (`1111 4111 1111 1111 1111`),
+    all of them are covered.
   - Narrow cells beside each other can be read as one word: a card number's end and the IP address after it
     (`4111 1111 1111 1111203.0.113.250:8443`, #3667). When such a card stands there, written whole or grouped
-    with spaces, Card numbers covers all of it, and IP addresses covers the word that holds the address. That
-    goes for an IPv4 address, and for an IPv6 address whose first group has only digits (`2001:db8::1f`).
+    with spaces or dashes, Card numbers covers all of it, whatever the address. IP addresses covers the word
+    that holds the address, if it covers that address by itself (not `127.0.0.1`).
   - A card read across several words is grouped as a card is printed, or close to it: groups of
     four or more with a shorter last group, plus at most one group of two or three digits where
     recognition moved a digit across a space (three when it is the first: `4111 11 111111 1111`,
