@@ -1,5 +1,5 @@
 """Real synthetic tray states; no SNI/notification activation is used as input."""
-from ..api import RecipeBlocked,RecipeFailed
+from ..api import DriverFailed,RecipeBlocked,RecipeFailed
 from .base import Fixture, require_owned_session
 from .uploads import submit,track
 from .desktop import shortcut_status
@@ -120,6 +120,7 @@ def shortcut_recorder(scope):
         buttons=lambda name:[n.get('name') for n in ctx.accessible({'owned':True,'name':name,'role':'push button','visible':True,'showing':True})]
         try:
             ctx.wait(lambda:len(buttons(label+' hotkey: *'))==1,'the button of the row '+label,timeout=15)
+        except DriverFailed:raise     # covered input or the time limit is an answer of its own
         except RecipeFailed:
             raise RecipeBlocked('no single button of the row '+label+' in the accessibility tree; its buttons: '+', '.join(sorted(filter(None,buttons('*')))))
         button={'region':'recordRegionShortcut','window':'recordWindowShortcut','desktop':'recordDesktopShortcut','clipboard':'recordClipboardShortcut',
@@ -140,6 +141,7 @@ def shortcut_recorder(scope):
             return True
         try:
             ctx.wait(pressed,'the click finds the row '+label,timeout=15)
+        except DriverFailed:raise     # covered input or the time limit is an answer of its own
         except RecipeFailed:
             raise RecipeBlocked('a click found no button of the row '+label+' for 15 s')
         return ctx.wait(recording,'native shortcut recording ready',timeout=20)

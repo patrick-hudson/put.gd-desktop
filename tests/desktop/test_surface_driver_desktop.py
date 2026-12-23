@@ -227,6 +227,28 @@ class X11Geometry(unittest.TestCase):
             self.assertEqual([call.kwargs['timeout'] for call in search.call_args_list], [5] * 4)
 
 
+class HiddenPanel(unittest.TestCase):
+    PANEL="cinnamon panel at [0, 1040, 1920, 40]"
+    PAGE=('_NET_WM_STATE_FULLSCREEN',(0,0,1920,1080))
+    LARGE=('_NET_WM_STATE_MAXIMIZED_VERT, _NET_WM_STATE_MAXIMIZED_HORZ',(0,0,1920,1040))
+
+    def hidden(self,*windows,cover=PANEL):
+        """WINDOWS from the back to the front, as X11 lists them."""
+        told={hex(n):w for n,w in enumerate(windows,1)}
+        info=lambda wid:dict(zip(('x','y','width','height'),told[wid][1]),viewable=True)
+        with patch.object(probe,'run',return_value=' '.join(told)),patch.object(probe,'xprop',side_effect=lambda wid,_:told[wid][0]),\
+             patch.object(probe,'xwininfo',side_effect=info):
+            return probe.hidden_panel(cover)
+
+    def test_a_maximized_window_in_front_of_the_full_screen_one_brings_it_back(self):
+        self.assertTrue(self.hidden(self.PAGE))
+        self.assertTrue(self.hidden(self.LARGE,self.PAGE))
+        self.assertTrue(self.hidden(self.PAGE,('',(300,200,800,600))))
+        self.assertFalse(self.hidden(self.PAGE,self.LARGE))
+        self.assertTrue(self.hidden(self.PAGE,(self.LARGE[0],(1920,0,1920,1080))))     # on the other monitor
+        self.assertFalse(self.hidden(self.LARGE))
+
+
 class UnmanagedForeground(unittest.TestCase):
     bar={'x':500,'y':700,'width':300,'height':40,'pid':7,'window_id':'90','override_redirect':True}
 
