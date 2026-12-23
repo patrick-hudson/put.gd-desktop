@@ -2346,12 +2346,14 @@ QSize ReviewWindow::minimumSizeHint() const {
 int ReviewWindow::minTimelineHeight() const {
     return timeline_ ? timeline_->defaultHeight() : 168;
 }
+// A row that has just been shown still has the size of a new widget until the layout places it.
+static int rowHeight(const QWidget* row, int width) { return row->hasHeightForWidth() ? row->heightForWidth(width) : row->sizeHint().height(); }
 int ReviewWindow::toolsHeight() const {
     int tools = 0;
     if (header_ && header_->isVisibleTo(this)) tools += header_->height();
     if (toolRow_ && toolRow_->isVisibleTo(this) && (!header_ || !header_->isAncestorOf(toolRow_))) tools += toolRow_->height();
     if (workbench_ && workbench_->isVisibleTo(this)) tools += workbench_->height();
-    if (uploadWarningStrip_ && uploadWarningStrip_->isVisibleTo(this)) tools += uploadWarningStrip_->height();
+    if (uploadWarningStrip_ && uploadWarningStrip_->isVisibleTo(this)) tools += rowHeight(uploadWarningStrip_, width());
     return tools;
 }
 // Counts the message's row and the footer at its full height, so neither a message nor the small layout itself changes the answer.
@@ -2365,13 +2367,15 @@ int ReviewWindow::maxTimelineHeight() const {
     const int minH = minTimelineHeight();
     if (!timeline_ || !view_) return minH;
     int chrome = toolsHeight();
-    if (viewerToolBand_ && viewerToolBand_->isVisibleTo(this)) chrome += viewerToolBand_->height();
+    if (viewerToolBand_ && viewerToolBand_->isVisibleTo(this)) chrome += rowHeight(viewerToolBand_, width());
     if (timelineDivider_ && timelineDivider_->isVisibleTo(this)) chrome += timelineDivider_->height();
     if (footer_ && footer_->isVisibleTo(this)) chrome += footer_->height();
     const auto inset = view_->contentsMargins();
-    const int minStage = std::max(smallWindow() ? std::min(kStageHeight, height() / 3 + inset.top() + inset.bottom()) : kStageHeight, view_->minimumSizeHint().height());
+    const bool small = smallWindow();
+    const int minStage = std::max(small ? std::min(kStageHeight, height() / 3 + inset.top() + inset.bottom()) : kStageHeight, view_->minimumSizeHint().height());
     const int avail = height() - chrome - minStage;
-    return std::max(timeline_->smallestHeight(), avail);
+    // A small window hides the divider, the only way to make a wide timeline low again.
+    return std::max(timeline_->smallestHeight(), small ? std::min(minH, avail) : avail);
 }
 void ReviewWindow::setTimelineHeight(int px) {
     if (!timeline_) return;
@@ -3463,6 +3467,8 @@ void ReviewWindow::refreshFooter() {
         encrypt_->setIcon(Ui::icon(encrypt_->isChecked() ? QStringLiteral("lock") : QStringLiteral("lock-open")));
     }
     layoutFooter();
+    // The footer's height can make the window small, or not: a message then changes its row.
+    refreshNote();
 }
 void ReviewWindow::layoutFooter() {
     if (!footerGrid_ || !footer_ || !actionsHost_) return;

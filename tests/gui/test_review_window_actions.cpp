@@ -272,6 +272,25 @@ private slots:
             }
         }
     }
+    // A timeline made higher in a large window is low in a small one, where the divider can't make it low again, and high afterwards.
+    void aHighTimelineGivesWayInASmallWindow() {
+        ReviewWindow review(options(), config());
+        review.setMinimumSize(640, 400);
+        review.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&review));
+        review.resize(1440, 900);
+        QVERIFY(review.drive({{"action", "timelineHeight"}, {"lanes", 6}}).code.isEmpty());
+        const int high = timeline(review)->height();
+        QVERIFY(high > timeline(review)->defaultHeight());
+        for (int height = 440; height <= 700; height += 10) {
+            review.resize(1440, height);
+            QCoreApplication::processEvents();
+            if (!review.findChild<QWidget*>("timelineDivider")->isVisible()) QVERIFY2(timeline(review)->height() <= timeline(review)->defaultHeight(), qPrintable(QString::number(height)));
+        }
+        review.resize(1440, 900);
+        QCoreApplication::processEvents();
+        QCOMPARE(timeline(review)->height(), high);
+    }
     // At the clip's end the playhead's cap lies over the short timeline's "+n" chip: it is what a press there takes.
     void theShortTimelineKeepsThePlayheadInReach() {
         FilmstripTimeline strip(std::make_shared<MaskNames>());

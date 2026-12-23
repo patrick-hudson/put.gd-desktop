@@ -1130,7 +1130,7 @@ FilmstripTimeline::Hit FilmstripTimeline::hitAt(QPointF pos) const {
     const auto inside = [&](const Zone& z) { return QRectF(z.rect).contains(pos); };
     const auto hit = [](const Zone& z) { return Hit{z.target, z.id, z.rect}; };
     // The playhead's cap is drawn over a short timeline's "+n" chip, which else owns its reserved space.
-    for (const auto& z : list) if (z.target == Target::Playhead && bands().isShort && moreRect().intersects(z.rect) && inside(z)) return hit(z);
+    for (const auto& z : list) if (z.target == Target::Playhead && bands().isShort && QRectF(moreRect()).contains(pos) && inside(z)) return hit(z);
     for (const auto& z : list) if (z.target == Target::More && inside(z)) return hit(z);
     // (1) The nearest edge within its zone; overlapping zones split at the
     // midpoint. A selected cut's grip wins over a bracket body under it (R11).
