@@ -181,7 +181,8 @@ while True:
                                 "PROCESS_STARTED = _time.monotonic()\n"
                                 "try:\n    _reply = {'ok': True, 'result': " + functions[name] + '(' + repr(query) + ")}\n"
                                 "except Exception as _error:\n"
-                                "    _reply = {'ok': False, 'error': type(_error).__name__ + ': ' + str(_error)}\n"
+                                "    _reply = {'ok': False, 'error': type(_error).__name__ + ': ' + str(_error),"
+                                " **getattr(_error, 'probe_reply', dict)()}\n"
                                 "print(_json.dumps(_reply))\n")
                 child = fresh_child(child_source)
             except subprocess.TimeoutExpired as expired:
