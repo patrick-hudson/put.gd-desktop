@@ -284,11 +284,13 @@ class TheMessageIsClosedFirst(unittest.TestCase):
         ctx.call.return_value = {'document': {'preferences': {}}}
         with mock.patch.multiple(monitors, **{name: mock.MagicMock() for name in helpers}), \
                 mock.patch.object(monitors, 'marker', mock.MagicMock()), mock.patch.object(monitors.time, 'sleep'), \
+                mock.patch.object(monitors.tray, '_banners_on', lambda ctx: order.append('notifications on')), \
                 mock.patch.object(monitors.tray, 'no_banner', lambda ctx: order.append('message closed')), \
                 mock.patch.object(monitors, '_close_window', lambda ctx: order.append('window closed')), \
                 mock.patch.object(monitors, '_afterwards', lambda ctx: order.append('looked')):
             monitors.gnome_outdated(ctx)
-        self.assertEqual(order, ['window closed', 'message closed', 'looked'])
+        # Since #3384 a refusal is an ordinary notification, which the lab's GNOME guests don't show by themselves (Fedora, 2026-12-23, run 1d22).
+        self.assertEqual(order, ['notifications on', 'window closed', 'message closed', 'looked'])
 
 
 class WhatPutGdSaysOnTheScreen(unittest.TestCase):

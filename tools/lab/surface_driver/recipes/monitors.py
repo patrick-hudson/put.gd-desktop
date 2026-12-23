@@ -2113,6 +2113,7 @@ def gnome_outdated(ctx):
     Window and desktop pictures still work.
     """
     _outdated(ctx, 19)
+    tray._banners_on(ctx)     # the refusal is an ordinary notification, and the lab's GNOME guests show none of those
     ctx.break_here()
     _count_from_here(ctx)
     wall, before = _wall(ctx), _saved(ctx)
@@ -2154,7 +2155,7 @@ def gnome_outdated(ctx):
     ctx.view('ui.show', {'view': 'history'})   # its menu was opened above, and it hid itself for the captures
     time.sleep(1)
     _close_window(ctx)
-    tray.no_banner(ctx)   # what put.gd said about the refusals stays until a person closes it, and would take the first click below
+    tray.no_banner(ctx)   # what put.gd said about the refusals can still be on the screen, and would take the first click below
     _afterwards(ctx)
 
 
