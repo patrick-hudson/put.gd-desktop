@@ -91,13 +91,14 @@ private:
  // The status line's notes put.gd clears later carry a kind, so clearing one never reads its words.
  enum class StatusNote { None, DeletionProgress, DeletionAccepted };
  void setStatus(const QString& text,StatusNote note);StatusNote statusNote()const;StatusNote statusNote_=StatusNote::None;QString statusNoteText_;
- void notify(const Error&,const QString& success={},StatusNote note=StatusNote::None);void showError(const QString& text,const QJsonObject& target);void notice(const QString& text);void dismissNotice();
+ void notify(const Error&,const QString& success={},StatusNote note=StatusNote::None);void showError(const QString& text,const QJsonObject& target);void notice(const QString& text);void dismissNotice();void notifyLocked(const Error&,const QString& entry);void credentialsUnlocked(const QString& entry);static QString keychainEntry(const QJsonObject& item);
  void localError(const QString& kind,const QString& code,const QString& text,const QString& historyId={},const QString& operationId={});
  static QJsonObject errorTarget(const Error&,const QString& historyId={},const QString& kind={});
  Ui::Banner* errorNotice_=nullptr;QTimer* errorNoticeTimer_=nullptr;QJsonObject errorNoticeTarget_;
  QPushButton *deletionUnlock_=nullptr,*deletionDestination_=nullptr;
  // A deletion or link change seen running in this window: its outcome is announced once.
  bool deletionAnnounce_=false,sharingAnnounce_=false,deletionProgressShown_=false;quint64 noticeSerial_=0;
+ QString lockedEntry_; // the keychain entry the shown notice says is locked, if it says only that
  void refreshPreview(const QString& id,bool remote=false,const QString& job={});
  void startPreview();void previewFailure(const Error&);void updatePreviewState();void updateActions();
  bool expandPreview();void updateSavedCopy();void showSavedCopy();void copySavedPath();void dismissSavedCopy();
