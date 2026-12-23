@@ -156,8 +156,9 @@ panel (or the reverse) keeps a visible icon. The resident
 - Hyprland without Omarchy: Waybar's `style.css`, from the folders where Waybar
   looks for it. The background of `#tray` counts, or else that of
   `window#waybar`, with colours from `@define-color` and `@import`. A bar that
-  lets more than half of the wallpaper through, a gradient, a style sheet given
-  with `--style` and any other bar count as dark
+  lets more than half of the wallpaper through, a gradient and any other bar
+  count as dark. put.gd doesn't see a style sheet given with `--style`; it still
+  goes by the `style.css` in those folders
   ([#3415](https://github.com/putgd/put.gd-desktop/issues/3415)).
 - Anything else: dark, the tint put.gd always used.
 
