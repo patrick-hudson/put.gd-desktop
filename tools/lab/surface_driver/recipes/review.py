@@ -1885,6 +1885,11 @@ def _minimized(ctx):
     return bool(rows) and not ctx.windows({'title': '^Review recording'})
 
 
+def _on_screen_again(ctx):
+    """The review window is there and not minimized: one that put.gd closed instead isn't minimized either."""
+    return bool(ctx.windows({'title': '^Review recording'})) and not _minimized(ctx)
+
+
 @recipe('review.window-close', needs=('recording',), timeout=CAPTURE_BUDGET, red=_in_turn)
 def window_close(ctx):
     rid = _open(ctx)
@@ -1916,7 +1921,7 @@ def window_close(ctx):
         ctx.frame('minimized')
         if 'gnome' not in ctx.desktop:
             said = ctx.call('recording.raise', {'id': rid})
-            back = lambda **options: ctx.wait(lambda: not _minimized(ctx), 'it can be brought back', **options)
+            back = lambda **options: ctx.wait(lambda: _on_screen_again(ctx), 'it can be brought back', **options)
             try:
                 back(**({'timeout': 5} if ctx.desktop.startswith('debian-kde') else {}))
             except RecipeFailed:

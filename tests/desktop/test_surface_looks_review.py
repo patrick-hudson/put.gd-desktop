@@ -82,6 +82,11 @@ class Minimized(unittest.TestCase):
             ctx = SimpleNamespace(profile={'session': 'wayland'}, windows=lambda query, there=there, shown=shown: there if query.get('include_hidden') else shown)
             self.assertIs(review._minimized(ctx), wanted)
 
+    def test_a_window_that_was_closed_instead_did_not_come_back(self):
+        for rows, wanted in (([], False), ([{'states': {}}], True), ([{'states': {'minimized': True}}], False)):
+            ctx = SimpleNamespace(profile={'session': 'x11'}, windows=lambda _query, rows=rows: rows)
+            self.assertIs(review._on_screen_again(ctx), wanted, rows)
+
 
 if __name__ == '__main__':
     unittest.main()
