@@ -144,18 +144,15 @@ class ClipboardLeaseTests(unittest.TestCase):
             target.physical.ssh_arguments, target.physical.endpoint = ['ssh'], 'unit'
             target.execute.return_value = {'returncode': 0, 'stdout': '[]'}
             lines = [(line.encode(), b'') for line in says]
-            if len(says) == 2:
-                def reap_hangs(command, **_):
-                    if command.startswith("python3 - <<'SD_CLIP_REAP'"):
-                        raise RuntimeError('clipboard readiness timed out')
-                    return {'returncode': 0, 'stdout': '[]'}
-                target.execute.side_effect = reap_hangs
+            if len(says) == 2:      # a hang there has the target's own words, "target session command unavailable"
+                target.execute.side_effect = lambda command, **_: {
+                    'returncode': 0, 'stdout': 'cut off' if command.startswith("python3 - <<'SD_CLIP_REAP'") else '[]'}
             with mock.patch('subprocess.Popen', return_value=process), \
                     mock.patch.object(clipboard, 'read_line', side_effect=[*lines, RuntimeError('clipboard readiness timed out')]):
                 with self.assertRaises(RecipeBlocked) as blocked:
                     clipboard.Lease(target, []).start()
             self.assertEqual(str(blocked.exception), 'clipboard preservation unavailable; no resident started: ' + where +
-                             ', clipboard readiness timed out; then clipboard keeper restoration deadline exceeded')
+                             (', JSONDecodeError' if len(says) == 2 else ', clipboard readiness timed out') + '; then clipboard keeper restoration deadline exceeded')
 
     def test_exact_pid_guard_refuses_reused_identity(self):
         from tools.lab.surface_driver.clipboard import process_identity, stop_exact
