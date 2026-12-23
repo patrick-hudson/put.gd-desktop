@@ -27,7 +27,7 @@ from tools.lab.surface_driver.critical import armed
 from tools.lab.surface_driver.fixtures.base import Scope
 from tools.lab.surface_driver.target import qcodes
 
-from . import history, outcomes, selectors, tray
+from . import history, in_turn, outcomes, selectors, tray
 
 KEYS = {'region': 'Ctrl+Shift+F6', 'desktop': 'Ctrl+Shift+F7', 'monitor': 'Ctrl+Shift+F8', 'repeat': 'Ctrl+Shift+F9'}
 AWAY = (0, 600, 560)   # head, x, y: a place for the pointer that no picture mark or test region uses
@@ -1007,13 +1007,23 @@ def _unlock(ctx):
         # Shift only wakes it. Return would try an empty password, after which Budgie's takes no more keys.
         ctx.target.key(['shift'])
         time.sleep(1)
+        seen = []
+        with beside_the_failure(ctx, 'what the lock screen showed before the password'):
+            seen.append(('before-the-password', ctx.target.capture_image(0)))
         if _locked(ctx):    # it can have unlocked meanwhile, and then this would go into some window
             for letter in 'putgd-lab':
                 ctx.target.key(['minus' if letter == '-' else letter])
             ctx.target.key(['ret'])
         try:
             ctx.wait(lambda: not _locked(ctx), 'the guest unlocked', timeout=10)
+        except Stopped:
+            raise
         except RecipeFailed:
+            with beside_the_failure(ctx, 'what the lock screen showed after the password'):
+                seen.append(('after-the-password', ctx.target.capture_image(0)))
+            with beside_the_failure(ctx, 'the pictures of the lock screen'):
+                for label, image in seen:
+                    in_turn.picture(ctx, label, image)
             ctx.blocked('the guest stayed locked')
     # Locking may also have put the displays to sleep; a key press wakes them.
     ctx.target.key(['shift'])

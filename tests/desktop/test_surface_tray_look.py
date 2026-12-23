@@ -22,7 +22,7 @@ from tools.lab.surface_driver import probe, tray_pixels  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
 from tools.lab.surface_driver.fixtures import tray as tray_fixtures  # noqa: E402
 from tools.lab.surface_driver.recipes import history, monitors, recording, selectors, tray, tray_rows  # noqa: E402
-from tools.lab.surface_driver.recipes.tray import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
+from tools.lab.surface_driver.recipes.tray import DriverFailed, RecipeBlocked, RecipeFailed, Stopped  # noqa: E402
 from tools.lab.surface_driver.tray_look import Look, neighbours_colour  # noqa: E402
 
 GREEN, BLUE, THIN = (98, 214, 155), (141, 180, 232), (42, 57, 71)
@@ -768,6 +768,27 @@ class AClickOnABanner(unittest.TestCase):
         with patch.object(tray, '_how_long', side_effect=RecipeBlocked('no answer')):
             click()
         self.assertEqual(notes[-3:], [what + ' is not known: RecipeBlocked' for what in ('how long the banner was there', 'where the click went', 'what the screen showed then')])
+
+    def test_a_card_that_omarchy_does_not_report_leaves_the_same(self):
+        def click(end):
+            notes, notice = [], {'id': 4, 'summary': 'Upload  complete', 'at': 100, 'timeout': 10000, 'actions': ['default', 'Open']}
+
+            def wait(ready, words, timeout):
+                self.assertFalse(ready())
+                raise end(words)
+
+            def blocked(words):
+                raise RecipeBlocked(words)
+            ctx = SimpleNamespace(profile={'notification_server': 'quickshell', 'compositor': {'kind': 'hyprctl'}}, recipe=SimpleNamespace(name='tray.upload_complete'),
+                                  note=notes.append, wait=wait, blocked=blocked, notifications=lambda: [notice], frame=notes.append,
+                                  shell=lambda command: {'stdout': '1725, 126\n'})
+            with patch.object(tray, '_click_title', return_value=(1725, 126)), patch.object(tray.time, 'time', return_value=109.5), \
+                    self.assertRaises(RecipeBlocked if end is RecipeFailed else end):
+                tray._action(ctx, notice, 'default')
+            return notes
+        self.assertEqual(click(RecipeFailed), ['the click was sent 9.5 s after the banner; put.gd asked for 10000 ms; not closed so far',
+                                               'it was sent to 1725,126, and Hyprland has the pointer at 1725, 126', 'click-not-reported'])
+        self.assertEqual(click(Stopped), [])
 
     def test_the_words_are_looked_for_where_the_desktop_puts_its_banners(self):
         # Omarchy's and NixOS's compositors say as little of a banner's place as Budgie's, and were taken for it (2026-12-23).
