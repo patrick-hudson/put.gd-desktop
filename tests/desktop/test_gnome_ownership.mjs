@@ -64,7 +64,7 @@ const context = {
     St: {Widget, BoxLayout: class extends Widget {}, Label: class extends Widget {}},
     Extension: class {},
     Main: {sessionMode: new Widget({isLocked: false}), panel: new Widget({height: 32}), uiGroup: new Widget(), layoutManager: null},
-    global: {display: {focus_window: null, get_current_monitor: () => 1}},
+    global: {display: new Widget({focus_window: null, get_current_monitor: () => 1})},
     Meta: {TabList: {NORMAL_ALL: 2}},
 };
 const {Clutter, Gio, GLib, Shell, GObject, St, Extension, Main, global, Meta} = context;
@@ -225,6 +225,60 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     assert.deepEqual([handle.frame.x, answer.bar.rect], [1630, [1630, 1010, 280, 60]]);
     extension._hideRecordingFrame();
     print('PASS recording controls that grow while they are placed stay on the screen');
+
+    // Controls that someone dragged stay there when they change size, and come back there (#2984).
+    const settle = async request => {
+        let done = false;
+        request.then(() => {done = true;});
+        for (let attempt = 0; attempt < 6 && !done; attempt++) {
+            await flush();
+            tick(100);
+        }
+        return request;
+    };
+    const place = window => [window.frame.x, window.frame.y];
+    const drop = (window, x, y) => {
+        Object.assign(window.frame, {x, y});
+        emit(context.global.display, 'grab-op-end', window, 1);
+    };
+    const moved = barWindow();
+    Object.assign(moved.frame, {width: 160});
+    windows[0] = moved;
+    await settle(wholeScreen('recording'));
+    assert.deepEqual(place(moved), [1750, 1010]);
+    drop(moved, 900, 0);
+    moved.frame.width = 280;
+    emit(moved, 'size-changed');
+    assert.deepEqual(place(moved), [780, 0]);
+    assert.deepEqual((await settle(wholeScreen('paused'))).bar.rect, [780, 0, 280, 60]);
+    moved.frame.width = 160;
+    emit(moved, 'size-changed');
+    assert.deepEqual(place(moved), [900, 0]);
+    // Near an edge they stay whole on the screen.
+    drop(moved, 20, 1040);
+    moved.frame.width = 280;
+    emit(moved, 'size-changed');
+    assert.deepEqual(place(moved), [0, 1020]);
+    windows.pop();
+    emit(moved, 'unmanaged');
+    const shownAgain = barWindow();
+    Object.assign(shownAgain.frame, {width: 280});
+    windows.push(shownAgain);
+    emit(mapped, 'map', {meta_window: shownAgain});
+    assert.deepEqual(place(shownAgain), [0, 1020]);
+    extension._hideRecordingFrame();
+    assert.equal(context.global.display._s.size, 0);
+    // Controls that belong outside the recorded area don't stay on it.
+    windows[0] = barWindow();
+    await settle(frame('recording'));
+    drop(windows[0], 100, 100);
+    emit(windows[0], 'size-changed');
+    assert.deepEqual(place(windows[0]), [100, 100]);
+    drop(windows[0], 700, 400);
+    emit(windows[0], 'size-changed');
+    assert.deepEqual(place(windows[0]), [600, 710]);
+    extension._hideRecordingFrame();
+    print('PASS recording controls that were moved keep their place');
 }
 
 // 3. With animations off, ease() ends at once whatever its delay is. The region hint still shows for its hold time (#2861).
