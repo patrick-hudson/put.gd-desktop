@@ -203,6 +203,7 @@ class StartedByTheClick(unittest.TestCase):
             ended = stack.enter_context(patch.object(browser, '_terminate'))
             state = browser._prepare({'on_click': True})
             browser.subprocess.Popen.assert_not_called()
+            self.assertIsNone(state['pid'])     # #3621 gives the process back too, and here is none
             handlers = list(home.rglob('putgdsurface*.desktop'))
             self.assertEqual(len(handlers), 2)      # the portal reads one profile, gio the other
             for handler in handlers:
@@ -238,6 +239,30 @@ class StartedByTheClick(unittest.TestCase):
         with patch.object(browser, '_remote', remote), browser.default_browser(ctx, on_click=True), self.assertRaisesRegex(RuntimeError, 'on_click'):
             browser.open_and_verify(ctx, lambda: None, {'kind': 'local', 'name': 'a', 'preview': False})
         self.assertEqual(asked, [('prepare', True), ('restore', None)])
+
+
+class WhatWentWrongThere(unittest.TestCase):
+    """The real Debian desktop, 2026-12-23: "driver error: RuntimeError at tray.py:3152" was all that the run said."""
+
+    def test_an_error_nobody_expected_says_its_kind_and_the_line_and_nothing_private(self):
+        import base64
+        import re
+        file = Path(browser.__file__)
+        given = base64.b64encode(json.dumps({'private': 'made-up-token'}).encode()).decode()
+        done = subprocess.run([sys.executable, '-', 'restore', given], input=file.read_text(), capture_output=True, text=True, timeout=30)
+        error = json.loads(done.stdout)['error']
+        line = re.fullmatch(r'KeyError at browser\.py:(\d+)', error)
+        self.assertTrue(line, error)
+        self.assertIn("state['directory']", file.read_text().splitlines()[int(line[1]) - 1])
+        self.assertNotIn('made-up-token', done.stdout + done.stderr)
+
+    def test_the_receipt_has_its_words(self):
+        from tools.lab.surface_driver.redact import Redactor
+        ctx = SimpleNamespace(shell=lambda *_, **__: {'returncode': 0, 'stdout': '{"error": "Firefox is not installed"}'})
+        with self.assertRaises(RuntimeError) as raised:
+            browser._remote(ctx, 'prepare', {})
+        self.assertEqual(Redactor().exception(raised.exception), 'driver error: HelperError: Target browser helper: Firefox is not installed')
+        self.assertEqual(Redactor().exception(RuntimeError('made-up-token')), 'driver error: RuntimeError')
 
 
 class FailurePath(unittest.TestCase):
