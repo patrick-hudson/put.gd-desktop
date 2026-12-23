@@ -416,6 +416,7 @@ class Hand:
 
     SILENT = 10     # seconds without a word from the page
     ARRIVED = 60    # seconds for the way to a point
+    FELT = 8        # steps of the mouse that move the pointer by a px of the page on every desktop
 
     def state(self):
         value = get(self.folder / "state.json")
@@ -436,7 +437,7 @@ class Hand:
     def to(self, x, y, near=12):
         """Move there the way a hand does: look, correct, look again. A hand that is told to stop stays where it is."""
         self.devices.rel(3, 2)
-        last, until, force, unheard = None, time.time() + self.ARRIVED, .6, 0
+        last, until, force, unheard, pushed = None, time.time() + self.ARRIVED, .6, 0, 0
         while time.time() < until and not self.halt():
             time.sleep(.06)
             point = self.state()["point"]
@@ -450,6 +451,10 @@ class Hand:
                 time.sleep(.05)
                 point = self.state()["point"]
             unheard = unheard + 1 if point is not None and point == last else 0
+            if unheard and pushed < self.FELT and force < .6:
+                # So small a push may not move the pointer by a px of the page. At 125% on Mint the hand had become careful after
+                # two silences, and went back to the corner from beside the point until its time was up (2026-12-23).
+                force, unheard = min(.6, force * 2), 0
             if point is None or unheard > 2:
                 # It is somewhere beside the page: at first, or because the page was silent while the hand pushed on (#3413).
                 self.come_in(point, until)
@@ -460,8 +465,9 @@ class Hand:
             if abs(dx) <= near and abs(dy) <= near:
                 return
             # Acceleration makes a long push overshoot, so push less than the way left.
-            self.devices.rel(round(max(-90, min(90, dx * force))) or (dx > 0) - (dx < 0),
-                             round(max(-90, min(90, dy * force))) or (dy > 0) - (dy < 0))
+            push = [round(max(-90, min(90, way * force))) or (way > 0) - (way < 0) for way in (dx, dy)]
+            self.devices.rel(*push)
+            pushed = max(map(abs, push))
         if self.halt():
             return
         raise Stuck("the pointer never reached the page" + ("" if last is None else f"'s point {x},{y}: at the end it was at {last[0]:.0f},{last[1]:.0f}"))
