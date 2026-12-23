@@ -1201,6 +1201,13 @@ place the pointer had before it. Until the pointer has been seen at its rest, th
 reported on the watch is therefore only noted. A report more than four logical pixels from it
 is the user ([#2826](https://github.com/putgd/put.gd-desktop/issues/2826)).
 
+GNOME can be late with a report too. The helper notes each target before it asks the Shell to
+move the pointer there, and Mutter moves it on a thread of its own. When that thread is short of
+time, the Shell still finds the pointer at the target before, at a time when the next one is
+already noted. Such a report counts as the helper's own until the pointer has been seen at the
+newer target ([#3338](https://github.com/putgd/put.gd-desktop/issues/3338)). A hand that moves in
+that time is still seen, because it is at neither place.
+
 A mouse on its way to the pause sign on the **Auto-scroll** button pauses auto-scroll before
 it can click. After a pause by the mouse the button therefore keeps its pause sign for one
 second, and for as long as a pointer that has reached it by then stays on it. A click on
