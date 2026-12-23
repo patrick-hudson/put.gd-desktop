@@ -1417,7 +1417,7 @@ helper exit until the resident has admitted them.
 | `note` | Why, for `lost_track`, `top_not_reached`, the idle bound and auto-scroll stopped at a blank stretch |
 | `hiddenCells`, `hiddenRows` | Cells of the page that only the bar inside the region ever covered (filled with their column's plain colour), and the rows that hold them. `hiddenRows` also counts rows that no placed frame covered (since a frame is placed on the hint only where it overlaps the image, none should occur). Absent when there are none |
 | `foundAgain` | Times the tracker lost the page while the user scrolled and found it again; included in the helper result, `scroll.inspect`, `putgd-cli` and MCP `get_scroll_capture` |
-| `mismatched` | Frames that did not show what the image holds at their place ([below](#comparing-the-image-with-the-screen)); 0 when there are none. Reported in the same places as `foundAgain` |
+| `mismatched` | Frames that did not show what the image holds at their place, or that may be joined at the wrong one ([below](#comparing-the-image-with-the-screen)); 0 when there are none. Reported in the same places as `foundAgain` |
 | `stats` | `steps`, `pixelsPerNotch` (auto-scroll's), `lowConfidenceSteps` (frames placed by expectation or on the hint), `elapsedMs`, `frames`, `recovered`, `pinnedRegions`, `framesPerSecond`, `rowsAtDone` (rows that Done's fresh frame added), and for X11 `sourceRate`: `asked` and `atEnd` (frames a second), `delivered` (the source's average frames a second while the session read, over both rates when it fell back; frames the tracker took are `framesPerSecond`), `fallback` (why it went down to 30, only when it did) and `atAsked` (while it ran at the rate asked for: `ms` and `framesTaken`, and `loopCpuMsPerFrame`, `loopWaitedMs`, `grabCpuMsPerFrame`, `grabWaitedMs`, `copyCpuMsPerFrame` and `copyWaitedMs`, the waits being time ready to run without a CPU) and `fallbackWindows` (the same fields over the two pace windows that made it go down, only when it did and both windows were measured). Either is absent when no time was measured. Their six thread-time fields are absent unless every read of the threads' times succeeded, the loop took at least one frame, and at least two grabs and two copies were measured (in `fallbackWindows`, each window needs a measurable grab interval and copy interval: one new grab and one new copy in the window when that thread had a frame before it began, or two when it had none) |
 
 | `endReason` | `truncated` | Meaning |
@@ -1483,6 +1483,17 @@ differ, and at least 40% of the compared bands across (up to 32) differ. A row o
 tenth of its cells do. In 160 recorded captures of real pages no frame differed in more than 72% of the
 rows. The last frames of #2828 and #2819 differ in 95% or more.
 
+A frame also counts when its own step is doubtful (`doubtfulStep`). If the page moves further than a
+screen between two frames, they share no rows, and the frame can still be placed where part of it
+fits, such as the same column of boxes further down
+([#3006](https://github.com/putgd/put.gd-desktop/issues/3006)). A step is doubted when the compared
+cells that lie in whole bands, or in whole rows of 32 px, that agree throughout are fewer than 45% of
+all compared cells. A step the page really made has such bands and rows beside whatever changes by
+itself, a film for example. These steps are never doubted: one that agrees in at least 95% of what was
+compared, one of the first two, one shorter than 40% of the screen, one as long as the step before,
+one that `verifiedRedraw` proved, and one placed on the wheel's hint. Pinned cells and the bar's own
+area are left out here too, in both frames.
+
 Nothing is refused or drawn differently for it. A positive `mismatched` adds the History note "Parts
 of this image may be missing or repeated, so check it against the page." and, when there is no
 other warning and notifications are on, the notice `scroll_mismatch`, titled **Scrolling capture
@@ -1491,7 +1502,8 @@ sentence is used.
 
 The comparison misses wrong rows that never come back on the screen: a wrong join after which the
 page only goes on downwards (the last screen matches the image there), or a single frame joined above
-the start. Auto-scroll goes downwards, so rows it leaves out on the way get no warning, such as the
+the start. The doubt about the step itself finds some of the wrong joins after a jump past the screen,
+56 of 127 in simulated captures of a real page. Auto-scroll goes downwards, so rows it leaves out on the way get no warning, such as the
 two rows missing in [#3036](https://github.com/putgd/put.gd-desktop/issues/3036). The comparison
 also misses damaged columns whose rows are all in place. It can warn about a good image when most of
 the screen changes at rest: a paused film, or a page that swaps its content.
