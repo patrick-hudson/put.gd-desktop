@@ -415,6 +415,33 @@ private slots:
         QVERIFY(kdeEvenRecordingGeometry(QSize(1, 100), {}).canvas.isEmpty());
         QVERIFY(kdeEvenRecordingGeometry(QSize(100, 100), QRect(0, 0, 1, 10)).canvas.isEmpty());
     }
+
+    void outputPhysicalSizeHandlesScaleRotationAndOddModes() {
+        using putgd::record::KdeRecordingGeometry;
+        using putgd::record::kdeEvenRecordingGeometry;
+        using putgd::record::kdeOutputPhysicalSize;
+        // Normal scaled monitor (125%–200%): physical size is the output's mode.
+        const QSize p1080 = kdeOutputPhysicalSize(QSize(1920, 1080), false);
+        QCOMPARE(p1080, QSize(1920, 1080));
+        const KdeRecordingGeometry g1080 = kdeEvenRecordingGeometry(p1080, {});
+        QCOMPARE(g1080.streamSize, QSize(1920, 1080));
+        QVERIFY(g1080.crop.isEmpty());
+        QCOMPARE(g1080.canvas, QSize(1920, 1080));
+        // 4K 200% monitor.
+        QCOMPARE(kdeOutputPhysicalSize(QSize(3840, 2160), false), QSize(3840, 2160));
+        // 90/270 degree rotated output transposes the panel mode.
+        const QSize prot = kdeOutputPhysicalSize(QSize(1920, 1080), true);
+        QCOMPARE(prot, QSize(1080, 1920));
+        QCOMPARE(kdeEvenRecordingGeometry(prot, {}).canvas, QSize(1080, 1920));
+        // Odd physical mode trims 1 px to even canvas with explicit crop.
+        const KdeRecordingGeometry godd = kdeEvenRecordingGeometry(kdeOutputPhysicalSize(QSize(1365, 768), false), {});
+        QCOMPARE(godd.streamSize, QSize(1365, 768));
+        QCOMPARE(godd.crop, QRect(0, 0, 1364, 768));
+        QCOMPARE(godd.canvas, QSize(1364, 768));
+        // Missing or degenerate mode returns empty size so callers fall back cleanly.
+        QVERIFY(!kdeOutputPhysicalSize(QSize(), false).isValid());
+        QVERIFY(!kdeOutputPhysicalSize(QSize(1, 1080), false).isValid());
+    }
 };
 
 QTEST_GUILESS_MAIN(KdeRegionPlanTest)

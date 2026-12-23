@@ -2,6 +2,7 @@
 #include "core/KeptSpans.h"
 #include "core/RecordingModel.h"
 #include "core/StorageProvider.h"
+#include "FrameTimes.h"
 #include "MaskNames.h"
 #include <QElapsedTimer>
 #include <QImage>
@@ -458,7 +459,7 @@ private:
     // Time and selection.
     qint64 playhead() const { return playhead_; }
     void seek(qint64 us, bool user = true);
-    void stepFrames(int frames);
+    void stepFrames(int direction);  // 1 or -1
     void stepTime(qint64 us);
     qint64 frameUs() const;
     qint64 frameIndex(qint64 us) const;
@@ -628,6 +629,7 @@ private:
     EditsOverlay* overlay_ = nullptr;
     Filmstrip* filmstrip_ = nullptr;
     FrameSkimmer* skimmer_ = nullptr;
+    FrameTimes frameTimes_;  // for the frame buttons and keys
     FrameSkimmer* frames_ = nullptr;  // the playhead's frames (its own decoder)
     QString playbackDecoder_;         // diagnostic label of the last/active playback decoder
     QTimer tileTimer_;
@@ -677,6 +679,9 @@ private:
     bool playing_ = false;
     double speed_ = 1.0;
     bool exporting_ = false, closing_ = false;
+    // The control with the keyboard before a copy is saved, and the one the person moved it to meanwhile (#3499).
+    QPointer<QWidget> keyboardBefore_, keyboardChosen_;
+    bool switchingControls_ = false;
     qint64 animationMaxUs_ = 0;
     int animationMaxEdge_ = 0;
 };

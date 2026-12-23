@@ -478,6 +478,142 @@ private slots:
     }
     void cleanupTestCase() { Ui::WindowHeader::setCustomFrameOverride(0); }
 
+    // #3499: the keyboard stayed on the header's Minimize, and the next Enter hid the window.
+    void aSavedCopyGivesTheKeyboardBack() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        window.activateWindow();
+        QVERIFY(putgd::test::waitForWindowActive(&window));
+        auto* timeline = window.findChild<QWidget*>("timeline");
+        auto* format = window.findChild<QWidget*>("format");
+        auto* close = window.findChild<QWidget*>("windowClose");
+        QVERIFY(timeline && format && close);
+        const auto enterKeepsTheWindow = [&] {
+            QTest::keyClick(&window, Qt::Key_Return);
+            return !window.isMinimized() && window.isVisible();
+        };
+        for (auto* had : {timeline, format}) {
+            had->setFocus();
+            QCOMPARE(window.focusWidget(), had);
+            window.setExporting(true, "MP4");
+            QVERIFY(!had->isEnabled());
+            QVERIFY(enterKeepsTheWindow());
+            window.setExporting(true, "MP4");
+            window.setExporting(false, {});
+            QCOMPARE(window.focusWidget(), had);
+            QVERIFY(enterKeepsTheWindow());
+        }
+        // Try again goes away with its message.
+        window.showError("It failed", true);
+        QPushButton* again = nullptr;
+        for (auto* button : window.findChildren<QPushButton*>("statusAction")) if (button->property("driveAction").toJsonObject()["action"] == "retryExport") again = button;
+        QVERIFY(again);
+        again->setFocus();
+        QCOMPARE(window.focusWidget(), again);
+        window.setExporting(true, "MP4");
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), timeline);
+        // A person who moved the keyboard while the copy was saved keeps it there.
+        window.setExporting(true, "MP4");
+        QVERIFY(window.focusWidget() != close);
+        close->setFocus(Qt::TabFocusReason);
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), close);
+        // Cancel export goes away with the bar it is in.
+        auto* cancel = window.findChild<QWidget*>("reviewExportCancel");
+        QVERIFY(cancel);
+        format->setFocus();
+        window.setExporting(true, "MP4");
+        cancel->setFocus(Qt::MouseFocusReason);
+        QCOMPARE(window.focusWidget(), cancel);
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), format);
+        QVERIFY(enterKeepsTheWindow());
+        // Another window is active when the saving begins, and this one again before it ends or only after it.
+        QWidget other;
+        other.setFocusPolicy(Qt::StrongFocus);
+        other.show();
+        for (const bool before : {true, false}) {
+            timeline->setFocus();
+            other.activateWindow();
+            QVERIFY(putgd::test::waitForWindowActive(&other));
+            window.setExporting(true, "MP4");
+            if (before) { window.activateWindow(); QVERIFY(putgd::test::waitForWindowActive(&window)); }
+            window.setExporting(false, {});
+            if (!before) QVERIFY(other.isActiveWindow());
+            if (!before) { window.activateWindow(); QVERIFY(putgd::test::waitForWindowActive(&window)); }
+            QCOMPARE(window.focusWidget(), timeline);
+            QVERIFY(enterKeepsTheWindow());
+        }
+    }
+    // #3499: a button of the status line that was just used goes away with the line, and the keyboard went on to Minimize.
+    void aStatusLineThatGoesAwayLeavesTheKeyboardInTheWindow() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        window.activateWindow();
+        QVERIFY(putgd::test::waitForWindowActive(&window));
+        auto* timeline = window.findChild<QWidget*>("timeline");
+        QVERIFY(timeline);
+        const auto button = [&](const char* action) -> QAbstractButton* {
+            for (auto* candidate : window.findChildren<QAbstractButton*>())
+                if (candidate->isVisible() && candidate->property("driveAction").toJsonObject()["action"] == QLatin1String(action)) return candidate;
+            return nullptr;
+        };
+        // As a click with the mouse does on every desktop.
+        const auto press = [&](const char* action) {
+            auto* pressed = button(action);
+            if (!pressed) return false;
+            pressed->setFocus(Qt::MouseFocusReason);
+            QTest::mouseClick(pressed, Qt::LeftButton);
+            return true;
+        };
+        const auto enterKeepsTheWindow = [&] {
+            QTest::keyClick(&window, Qt::Key_Return);
+            return !window.isMinimized() && window.isVisible();
+        };
+        // The line of a saved copy: dismissed, and said in other words once another format was picked.
+        for (const bool dismissed : {true, false}) {
+            window.setConfig(config());
+            window.setSavedCopy(dismissed ? "/tmp/first.mp4" : "/tmp/second.mp4", 1, config());
+            QVERIFY(press("copyPath"));
+            QCOMPARE(window.focusWidget(), button("copyPath"));
+            if (dismissed) {
+                QVERIFY(press("dismissSavedCopy"));
+                QVERIFY(!button("copyPath"));
+            } else QVERIFY(window.drive({{"action", "format"}, {"format", "gif"}}).code.isEmpty());
+            QCOMPARE(window.focusWidget(), timeline);
+            QVERIFY(enterKeepsTheWindow());
+        }
+        // An error, dismissed; and its Details, left behind by the next message.
+        window.showError("It failed", true);
+        QVERIFY(press("dismissStatus"));
+        QCOMPARE(window.focusWidget(), timeline);
+        QVERIFY(enterKeepsTheWindow());
+        window.showError("It failed", true);
+        QVERIFY(button("showAdvice"));
+        button("showAdvice")->setFocus();
+        QCOMPARE(window.focusWidget(), button("showAdvice"));
+        window.showError({});
+        QCOMPARE(window.focusWidget(), timeline);
+        QVERIFY(enterKeepsTheWindow());
+        // Try again: its line is gone while the copy is saved, and Enter leaves the window alone then too.
+        window.showError("It failed", true);
+        QVERIFY(press("retryExport"));
+        window.setExporting(true, "MP4");
+        QVERIFY(enterKeepsTheWindow());
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), timeline);
+        QVERIFY(enterKeepsTheWindow());
+        // A line that comes while the keyboard is elsewhere leaves it there.
+        auto* format = window.findChild<QWidget*>("format");
+        QVERIFY(format);
+        format->setFocus();
+        window.showError("It failed", true);
+        window.showError({});
+        QCOMPARE(window.focusWidget(), format);
+    }
     void videoStylesSeedDrawingAndAllowExplicitOverrides() {
         auto start = options();
         start.annotationDefaults = {{"step", QJsonObject{{"size", 48}, {"color", "#009933"}}},
@@ -1094,6 +1230,80 @@ private slots:
         QVERIFY(window.drive({{"action", "setCoverEdgeToPlayhead"}, {"edge", "end"}}).code.isEmpty());
         const double end = proposed(proposals)["mask"].toObject()["end"].toDouble();
         QVERIFY2(end > shown, qPrintable(QStringLiteral("cover ends at %1, the frame shown is at %2").arg(end).arg(shown)));
+    }
+    // #3502: a click leaves the playhead between two frames, where the frame at
+    // or after it is on screen. Each press shows the frame the clip has beside
+    // that one, whether it is shown yet or not, also where the adaptive rate or
+    // a still screen left frames out.
+    void aStepGoesToTheFrameBesideTheOneOnScreen_data() {
+        QTest::addColumn<QList<int>>("times");  // each frame's stored time in ms
+        QTest::addColumn<QList<int>>("clicks"); // in us
+        const auto onGrid = [](const std::function<bool(int)>& has) {
+            QList<int> times;
+            for (int i = 0; times.size() < 2 * test::gopclip::gop; ++i) if (has(i)) times.append(int(std::lround(i * 1000.0 / test::gopclip::fps)));
+            return times;
+        };
+        // Both halves of a frame, just after a frame, on one, on its stored time, over the second keyframe and at both ends.
+        const QList<int> clicks{0, 33500, 170000, 180000, 190000, 200000, 233000, 985000, 1000000, -1};
+        QTest::newRow("every frame") << onGrid([](int) { return true; }) << clicks;
+        QTest::newRow("one missing") << onGrid([](int i) { return i != 5; }) << clicks;
+        QTest::newRow("three missing") << onGrid([](int i) { return i < 5 || i > 7; }) << clicks;
+        QTest::newRow("30 to 15 to 10 a second") << onGrid([](int i) { return i < 4 || (i < 20 ? i % 2 == 0 : i % 3 == 0); }) << clicks;
+        QTest::newRow("a still screen") << onGrid([](int i) { return i < 4 || i % 30 == 0; }) << clicks;
+        QList<int> between;
+        for (int i = 0; i < 2 * test::gopclip::gop; ++i) between.append(i * 37);
+        QTest::newRow("between the grid's times") << between << clicks;
+    }
+    void aStepGoesToTheFrameBesideTheOneOnScreen() {
+        QFETCH(QList<int>, times);
+        QFETCH(QList<int>, clicks);
+        QTemporaryDir dir;
+        const QString clip = dir.filePath("gops.mkv");
+        QVERIFY(test::gopclip::write(clip, 2, 320, 180, test::gopclip::fps, [&](int i) { return qint64(times[i]); }));
+        auto o = options();
+        o.workingClip = clip;
+        o.durationUs = times.last() * qint64(1000) + 33333;
+        o.canvas = QSize(320, 180);
+        ReviewWindow window(o, config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        // The frame on screen for the playhead, by its place in the clip.
+        const auto onScreen = [&] {
+            const QJsonValue time = window.inspect()["preview"].toObject()["shownUs"];
+            return time.isNull() ? -1 : int(times.indexOf(int(std::lround(time.toDouble() / 1000))));
+        };
+        const auto playhead = [&] { return qint64(window.inspect()["playheadUs"].toDouble()); };
+        const auto goTo = [&](qint64 at) { return window.drive({{"action", "seek"}, {"time", double(at)}}).code.isEmpty(); };
+        const int last = int(times.size()) - 1;
+        for (const int click : std::as_const(clicks)) {
+            const qint64 at = click < 0 ? o.durationUs - 1 : click;
+            const auto shown = [&] {
+                for (int i = 0; i <= last; ++i) if (times[i] >= std::lround(at / 1000.0)) return i;
+                return last;
+            }();
+            for (const bool wait : {true, false}) for (const int step : {1, -1}) {
+                // Another frame first, or the one asked for is there already.
+                QVERIFY(goTo(shown > 10 ? 0 : o.durationUs - 1));
+                PUTGD_TRY_COMPARE(onScreen(), shown > 10 ? 0 : last);
+                QVERIFY(goTo(at));
+                if (wait) PUTGD_TRY_COMPARE(onScreen(), shown);
+                QTest::keyClick(&window, step > 0 ? Qt::Key_Period : Qt::Key_Comma);
+                if (step > 0) QVERIFY2(playhead() >= at, qPrintable(QStringLiteral("Next went back from %1 to %2").arg(at).arg(playhead())));
+                else QVERIFY2(playhead() < at || at == 0, qPrintable(QStringLiteral("Previous stayed at %1 or went on: %2").arg(at).arg(playhead())));
+                PUTGD_TRY_COMPARE(onScreen(), std::clamp(shown + step, 0, last));
+            }
+        }
+        // From end to end, waiting for each picture, and back with the key held.
+        QVERIFY(goTo(0));
+        for (int i = 1; i <= last; ++i) {
+            QTest::keyClick(&window, Qt::Key_Right);
+            PUTGD_TRY_COMPARE(onScreen(), i);
+        }
+        for (int i = 0; i < last - 2; ++i) QTest::keyClick(&window, Qt::Key_Left);
+        PUTGD_TRY_COMPARE(onScreen(), 2);
+        for (int i = 0; i < 5; ++i) QTest::keyClick(&window, Qt::Key_Left);
+        PUTGD_TRY_COMPARE(onScreen(), 0);
+        QCOMPARE(playhead(), qint64(0));
     }
     // r5-neon H6: at 100 % with no cover selected, a click on empty picture or
     // Esc gives held arrows back to frame stepping (no arrow trap).
