@@ -1128,7 +1128,9 @@ void LocalServer::actOnError(const QJsonObject& entry,const QString& action,Json
  }
  QString method;QJsonObject params;
  if(action=="unlock_credentials"){
-  if(!historyId.isEmpty()){method="history.unlockCredentials";params={{"id",historyId}};}
+  // A failed upload has no receipt to unlock by (#3125). Its Retry uses the destination as it is now.
+  const bool upload=(kind=="upload"||kind=="diagnostics")&&!profileId.isEmpty();
+  if(!historyId.isEmpty()&&!upload){method="history.unlockCredentials";params={{"id",historyId}};}
   else{method="setup.unlockCredentials";params={{"profileId",profileId},{"expectedRevision",settings_.revision()}};}
  }
  else if(action=="retry"){
