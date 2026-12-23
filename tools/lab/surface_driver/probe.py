@@ -3634,12 +3634,13 @@ class NotificationFilter:
     dbus-monitor sees every application's Notify replies and every
     ActionInvoked/NotificationClosed signal the server broadcasts. A block is
     kept only when it is a put.gd Notify from a private-family sender, the
-    server's reply to that exact call, or a server signal for an ID that reply
-    returned. Everything else is dropped before it reaches the log.
+    server's reply to that exact call, a server signal for an ID that reply
+    returned, or anybody's CloseNotification for such an ID, which holds the
+    ID alone. Everything else is dropped before it reaches the log.
     """
     def __init__(self, server, sender_owned):
         self.server, self.sender_owned = server, sender_owned
-        self.pending, self.ids = {}, set()
+        self.pending, self.ids, self.given = {}, set(), set()
 
     def keep(self, block):
         header = block.split('\n', 1)[0]
@@ -3662,8 +3663,12 @@ class NotificationFilter:
             if sender == self.server and key in self.pending and identity:
                 del self.pending[key]
                 self.ids.add(int(identity[1]))
+                self.given.add(int(identity[1]))
                 return True
             return False
+        if header.startswith('method call') and 'member=CloseNotification' in header and 'interface=' + NOTIFY_INTERFACE in header:
+            identity = re.search(r'^\s*uint32 (\d+)', block, re.M)
+            return bool(identity) and int(identity[1]) in self.given
         if header.startswith('signal') and sender == self.server and 'interface=' + NOTIFY_INTERFACE in header:
             identity = re.search(r'^\s*uint32 (\d+)', block, re.M)
             if identity and int(identity[1]) in self.ids:
@@ -3792,6 +3797,7 @@ def notification_monitor(query):
         return owners.get(sender, False)
     keeper = NotificationFilter(query['server'], sender_owned)
     rules = [*("type='method_call',interface='" + NOTIFY_INTERFACE + "',member='Notify',arg0='" + name + "'" for name in NOTIFY_NAMES),
+             "type='method_call',interface='" + NOTIFY_INTERFACE + "',member='CloseNotification'",
              "type='method_return',sender='" + query['server'] + "'",
              "type='signal',interface='" + NOTIFY_INTERFACE + "',sender='" + query['server'] + "'"]
     child = subprocess.Popen(['dbus-monitor', '--session', *rules], stdout=subprocess.PIPE,

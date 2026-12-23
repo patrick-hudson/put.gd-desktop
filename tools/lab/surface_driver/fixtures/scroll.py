@@ -77,7 +77,7 @@ class Scroll:
         self.stays = False      # the editor stays open after the look at it
         self.plans = self.commands = self.shown = 0
         self.own_windows = None        # put.gd's windows from before the capture
-        self.windows, self.spec, self.origin = [], {}, (0, 0)
+        self.windows, self.spec, self.origin, self.mouse = [], {}, (0, 0), None
         self.started = 0.0
         self.scaled = False
         self.patience = 5       # how long something may still lie where the capture was; longer where put.gd's notifications come up
@@ -644,15 +644,28 @@ print(json.dumps(used))
         return page
 
     def card_over(self, plain):
-        """What lies over the page seen in PLAIN, if it is at least as large as a small card; the page round it is white."""
+        """What lies over the page seen in PLAIN, if it is at least as large as a small card; the page round it is white.
+
+        Its info has the place on the screen. The mouse pointer is no part of it where point_at() has put it into the region."""
         from PIL import Image, ImageChops
         inside = (8, 8, plain.width - 8, plain.height - 8)   # the capture's own ring runs along the edge
         screen = self.on_screen().crop(inside)
         other = ImageChops.difference(plain.crop(inside), screen).convert("L").point(lambda v: 255 * (v > 24))
+        left, top = (round(v * self.state()["dpr"]) + 8 for v in self.rect[:2])
+        if self.mouse:
+            x, y = self.mouse[0] - left, self.mouse[1] - top
+            other.paste(0, (x - 8, y - 8, x + 40, y + 48))
         box = other.getbbox()
         if not box or box[2] - box[0] <= 120 or box[3] - box[1] <= 40:
             return None
-        return Image.composite(screen, Image.new("RGB", screen.size, "white"), other).crop(box)
+        card = Image.composite(screen, Image.new("RGB", screen.size, "white"), other).crop(box)
+        card.info["place"] = left + box[0], top + box[1]
+        return card
+
+    def point_at(self, x, y):
+        """The pointer rests at X, Y of the screen. The page doesn't hear of one that is over a banner, so the hand can't take it there."""
+        self.ctx.click_drawn(x, y, 0, lambda _image: True, None)
+        self.mouse = round(x), round(y)
 
     def covered(self, plain):
         """Whether something at least as large as a small card lies over the page seen in PLAIN."""

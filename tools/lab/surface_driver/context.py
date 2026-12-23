@@ -1738,7 +1738,7 @@ def parse_notifications(text,since=0):
                        'sender':sender[1],'server':None,'timeout':int(timeout[-1]) if timeout else None,
                        'hints':hints, 'resident':hints.get('resident',False),
                        'replaces_id':int(integers[0]) if integers else 0,'at':at,
-                       'action_events':[], 'closed':None}
+                       'action_events':[], 'closed':None, 'close_calls':[]}
                 rows.append(row);pending[(sender[1],serial[1])]=row
         elif block.startswith('method return'):
             serial = re.search(r'\breply_serial=(\d+)',block)
@@ -1752,6 +1752,12 @@ def parse_notifications(text,since=0):
                 if previous:
                     previous['closed'] = {'at':at,'reason':'replaced'}
                 active[(sender[1],row['id'])] = row
+        elif sender and 'member=CloseNotification' in block:
+            # Also one that comes after the notification has gone: who asked, and when, is for the reader to judge.
+            identity = re.search(r'^\s*uint32 (\d+)',block,re.M)
+            row = next((row for row in reversed(rows) if identity and row['id'] == int(identity[1])),None)
+            if row is not None:
+                row['close_calls'].append({'sender':sender[1],'at':at})
         elif sender and ('member=ActionInvoked' in block or 'member=NotificationClosed' in block):
             integers = re.findall(r'^\s*uint32 (\d+)',block,re.M)
             row = active.get((sender[1],int(integers[0]))) if integers else None

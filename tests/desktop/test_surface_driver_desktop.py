@@ -14,7 +14,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from tools.lab.surface_driver import probe
 from tools.lab.surface_driver.api import RecipeBlocked
-from tools.lab.surface_driver.context import DriverContext
+from tools.lab.surface_driver.context import DriverContext, parse_notifications
 from tools.lab.surface_driver.profiles import load_profile
 
 
@@ -378,6 +378,16 @@ class NotificationPrivacy(unittest.TestCase):
                       signal('ActionInvoked',9),signal('NotificationClosed',9),
                       reply(':1.42',99,6),signal('ActionInvoked',5,sender=':1.55')):
             self.assertFalse(self.filter.keep(block),block)
+
+    def test_who_asked_to_close_a_notification(self):
+        def call(sender,identity):
+            return (f'method call time=1.3 sender={sender} -> destination=org.freedesktop.Notifications serial=9 path=/org/freedesktop/Notifications; '
+                    f'interface=org.freedesktop.Notifications; member=CloseNotification\n   uint32 {identity}\n')
+        blocks=[notify(':1.42',7),reply(':1.42',7,5),call(':1.42',5),signal('NotificationClosed',5),call(':1.77',5),call(':1.42',6),call(':1.77',9)]
+        kept=[b for b in blocks if self.filter.keep(b)]
+        self.assertEqual(kept,blocks[:5])      # also one that comes after the answer; none about another program's
+        row,=parse_notifications(''.join(kept))
+        self.assertEqual(row['close_calls'],[{'sender':':1.42','at':1.3},{'sender':':1.77','at':1.3}])
 
     def test_monitor_keeps_bodies_in_memory_never_a_file(self):
         import inspect
