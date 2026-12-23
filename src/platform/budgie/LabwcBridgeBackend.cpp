@@ -516,6 +516,8 @@ void LabwcBridgeBackend::setPaused(bool paused,std::function<void(Error)> reply)
  for(const auto& action:std::as_const(keys)){
   ++*remaining;
   if(desktopChanged_.contains(action)&&!desktopKey_.value(action).isEmpty()){pausedDesktopKeys_.insert(action,desktopKey_.value(action));resumedDesktopBatchOk_.remove(action);}
+  // put.gd empties this key itself: until resuming has written it again, its absence is no removal in Budgie Control Center (#3389).
+  else settled_.remove(action);
   run({"set",entrySchema+':'+pathFor(action),"binding","''"},[remaining,failure,reply](int code,QString){if(code!=0)*failure={"shortcut_recording_failed",putgd::strings::platform::labwc_bridge_backend::budgie_did_not_accept_pausing(),{}};if(--*remaining==0&&reply)reply(*failure);});
  }
  report();

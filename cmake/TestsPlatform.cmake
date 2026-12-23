@@ -49,4 +49,10 @@ if(BUILD_TESTING AND TARGET putgd_budgie)
   add_test(NAME budgie_labwc_integration COMMAND dbus-run-session -- $<TARGET_FILE:test_budgie_labwc>)
   # A whole-suite skip (labwc missing or too old) shows as Skipped, not Passed.
   set_tests_properties(budgie_labwc_integration PROPERTIES TIMEOUT 120 SKIP_REGULAR_EXPRESSION "SKIP +: [A-Za-z_]+::initTestCase\\(\\)")
+  # A field in Settings that waits for a new chord loses no hotkey (#3389); the test brings its own gsettings.
+  add_executable(test_budgie_hotkeys tests/integration/test_budgie_hotkeys.cpp)
+  target_link_libraries(test_budgie_hotkeys PRIVATE putgd_budgie Qt6::Test)
+  target_compile_definitions(test_budgie_hotkeys PRIVATE PUTGD_BUDGIE_GSETTINGS="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/budgie_gsettings.sh")
+  add_test(NAME budgie_hotkeys_contract COMMAND test_budgie_hotkeys)
+  set_tests_properties(budgie_hotkeys_contract PROPERTIES TIMEOUT 60)
 endif()
