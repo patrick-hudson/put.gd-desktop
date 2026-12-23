@@ -3,6 +3,7 @@
 #include "HelperFiles.h"
 #include "BuildInfo.h"
 #include "PaddleModel.h"
+#include "SpellingLine.h"
 #include "ParentDeath.h"
 #include "ipc/UiControl.h"
 #include <QCoreApplication>
@@ -88,13 +89,17 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
  const QFileInfo helper(helperPath_);if(!helper.isFile()||!helper.isExecutable()){error=textjob::failure("text_helper_missing");return {};}
  Descriptor input{memfd("putgd-text-input",true)},output{memfd("putgd-text-output",false)};
  if(input.fd<0||output.fd<0||!writeAt(input.fd,textjob::encodeInputHeader(header).constData(),textjob::inputHeaderBytes,0)){error=textjob::failure("text_job_failed");return {};}
+ const QString effectiveEngine=!options.engine.isEmpty()?options.engine:engine_;
+ // #3220: PaddleOCR reads letters better without a red spelling line through them. Tesseract doesn't: in small type the
+ // line holds a word together, and without it the word is read in pieces ("dovecote@hol lowoak .de").
+ const bool spellingLinesOut=effectiveEngine.isEmpty()||effectiveEngine==QLatin1String("paddle");
  // In strips of 256 rows, so the parent never holds a second full copy: each
  // strip is flattened onto white, then written as packed grey rows and packed
  // RGB rows at their places in the two planes. Then sealed, so the child reads
  // exactly what was written here and nothing can change under it.
  const auto writePixels=[&]()->bool{
   constexpr int strip=256;const int width=header.width;
-  QByteArray grey,colour;
+  QByteArray grey,colour;SpellingLines lines(header.height);
   for(int y=0;y<header.height;y+=strip){
    if(stopped())return false;
    const int rows=std::min(strip,header.height-y);
@@ -102,6 +107,7 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
    // An explicit target: drawn at a point, an image with a device pixel ratio
    // (a scaled screen's capture) would be drawn at its logical size.
    flat.fill(Qt::white);{QPainter painter(&flat);painter.drawImage(QRect(0,0,width,rows),image,QRect(0,y,width,rows));}
+   if(spellingLinesOut)lines.add(flat);
    const auto greyRows=flat.convertToFormat(QImage::Format_Grayscale8),colourRows=flat.convertToFormat(QImage::Format_RGB888);
    if(greyRows.isNull()||colourRows.isNull())return false;
    grey.resize(qsizetype(width)*rows);colour.resize(qsizetype(width)*3*rows);
@@ -111,6 +117,16 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
    }
    if(!writeAt(input.fd,grey.constData(),grey.size(),textjob::inputHeaderBytes+qint64(y)*header.stride)
       ||!writeAt(input.fd,colour.constData(),colour.size(),textjob::colourOffset(header)+qint64(y)*header.colourStride))return false;
+  }
+  // In this copy only: the picture itself keeps its lines.
+  for(const auto& [at,pixels]:lines.clean()){
+   const auto greyRows=pixels.convertToFormat(QImage::Format_Grayscale8),colourRows=pixels.convertToFormat(QImage::Format_RGB888);
+   if(stopped()||greyRows.isNull()||colourRows.isNull())return false;
+   for(int row=0;row<pixels.height();++row){
+    const qint64 y=at.y()+row;
+    if(!writeAt(input.fd,reinterpret_cast<const char*>(greyRows.constScanLine(row)),pixels.width(),textjob::inputHeaderBytes+y*header.stride+at.x())
+       ||!writeAt(input.fd,reinterpret_cast<const char*>(colourRows.constScanLine(row)),3*qint64(pixels.width()),textjob::colourOffset(header)+y*header.colourStride+3*qint64(at.x())))return false;
+   }
   }
   // The memfd holds the pixels now; the image never counts in this process again.
   image=QImage();
@@ -151,7 +167,6 @@ TextResult TextJob::recognize(QImage image,const Options& options,Error& error,C
   for(int fd=textjob::outputDescriptor+1;fd<last;++fd)::fcntl(fd,F_SETFD,FD_CLOEXEC);
  });
  QStringList helperArgs;
- const QString effectiveEngine=!options.engine.isEmpty()?options.engine:engine_;
  const QString effectiveModelDir=!options.modelDirectory.isEmpty()?options.modelDirectory:modelDirectory_;
  if(!effectiveEngine.isEmpty())helperArgs<<QStringLiteral("--engine")<<effectiveEngine;
  if(!effectiveModelDir.isEmpty())helperArgs<<QStringLiteral("--model-dir")<<effectiveModelDir;

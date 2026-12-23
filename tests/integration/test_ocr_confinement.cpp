@@ -353,6 +353,25 @@ private slots:
   }
   QVERIFY2(lost.isEmpty(),qPrintable(QStringLiteral("%1 of %2 not read whole: ").arg(lost.size()).arg(placed.size())+lost.join(QStringLiteral("; "))));
  }
+ // #3220: the copy PaddleOCR reads has no red spelling line, Tesseract's keeps it. A stand-in helper saves what it was given.
+ void onlyPaddleReadsWithoutSpellingLines(){
+  constexpr int wave[4][8]={{0,4,68,96,67,4,0,0},{2,71,61,6,62,70,2,0},{62,70,2,0,2,71,61,6},{70,4,0,0,0,4,71,96}};
+  QImage page(300,80,QImage::Format_RGB32);page.fill(Qt::white);
+  for(int y=0;y<4;++y)for(int x=0;x<200;++x){const int rest=255-wave[y][x%8]*255/100;page.setPixel(20+x,40+y,qRgb(255,rest,rest));}
+  QTemporaryDir folder;QVERIFY(folder.isValid());const QString saved=folder.filePath(QStringLiteral("saved")),helper=folder.filePath(QStringLiteral("helper"));
+  QFile script(helper);QVERIFY(script.open(QIODevice::WriteOnly));
+  // The first byte on its input comes once the pixels are written.
+  script.write(QStringLiteral("#!/bin/sh\nPATH=/usr/bin:/bin\ndd bs=1 count=1 >/dev/null 2>&1\ncat <&3 >'%1'\nexit 1\n").arg(saved).toUtf8());script.close();
+  QVERIFY(script.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner));
+  const auto darkest=[&](const QString& engine){
+   QFile::remove(saved);putgd::TextJob job(helper);job.setEngine(engine);putgd::TextJob::Options options;options.languages={QStringLiteral("eng")};putgd::Error error;(void)job.recognize(page,options,error);
+   QFile file(saved);if(!file.open(QIODevice::ReadOnly))return -1;
+   const auto grey=file.readAll().mid(putgd::textjob::inputHeaderBytes,qsizetype(page.width())*page.height());int least=255;for(const char c:grey)least=qMin(least,int(uchar(c)));
+   return grey.size()==qsizetype(page.width())*page.height()?least:-1;
+  };
+  const int tesseract=darkest(QStringLiteral("tesseract"));QVERIFY2(tesseract>=0&&tesseract<160,qPrintable(QString::number(tesseract)));
+  for(const auto& engine:{QString(),QStringLiteral("paddle")}){const int paddle=darkest(engine);QVERIFY2(paddle>235,qPrintable(QString::number(paddle)));}
+ }
 };
 QTEST_MAIN(OcrConfinement)
 #include "test_ocr_confinement.moc"
