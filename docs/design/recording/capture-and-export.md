@@ -40,8 +40,11 @@ surface pool ([#3519](https://github.com/putgd/put.gd-desktop/issues/3519));
 pinning system-memory `video/x-raw` ahead of `vapostproc` keeps throttled
 PipeWire streams from negotiating `DMA_DRM` past frame stamping and colour
 tagging, and an untagged RGB caps event arriving at `vapostproc`'s sink pad is
-tagged `sRGB` (`tagRgbColorimetry`) so VA-API VPP preserves colour range and
-matrix without a transfer-curve or primaries shift. On PipeWire window streams
+tagged `sRGB` (`tagRgbColorimetry`) and `vapostproc`'s output caps pin
+limited-range BT.709 matrix with sRGB transfer and BT.709 primaries (`2:3:7:1`,
+`gpuOutputColorimetry`) so Intel's `iHD` driver does not apply a BT.709 matrix
+to `smpte170m`-tagged clips below 720p while Mesa avoids an sRGB-to-BT.709
+gamma lift or primaries shift. On PipeWire window streams
 with GPU conversion, `videoscale` (`add-borders=true`, `n-threads` matching the
 CPU share) runs ahead of `vapostproc` so unresized frames pass through, resized
 frames keep black borders, and `vapostproc` stays directly coupled to the VA
