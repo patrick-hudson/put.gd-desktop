@@ -113,8 +113,8 @@ Result find(const QList<RecognizedWord>& candidates,const QStringList& categorie
 // and without `image` it stops short of that word's box. A word joined to the
 // match by ink between their boxes that neither holds, such as the dot of an
 // address recognition dropped, is covered with the match. Above and below, the
-// margin leaves out the letters of the next line where the picture shows a blank
-// row between them (clearOfLines). It never cuts into the match's own boxes.
+// margin leaves out the letters of the next line where the picture shows enough
+// blank rows between them (clearOfLines). It never cuts into the match's own boxes.
 QList<QRect> marks(const QList<RecognizedWord>& candidates,const Match&,const QRect& bounds,const QImage& image={});
 // The same marks, each with the recognized words' own box it was padded from
 // (what a deleted suggestion is remembered by). One per visual row of the

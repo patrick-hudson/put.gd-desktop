@@ -2230,17 +2230,17 @@ private slots:
   QTest::addColumn<Bars>("bars");QTest::addColumn<int>("top");QTest::addColumn<int>("bottom");
   const QRect above(40,10,100,22),below(40,68,100,20);
   QTest::newRow("nothing near")<<Bars{above,below}<<35<<64;
-  QTest::newRow("a tail above and tall letters below")<<Bars{above,{80,32,3,6},below,{50,62,3,6},{90,61,3,7}}<<38<<60;
-  QTest::newRow("a tail that reaches the match's box")<<Bars{above,{80,32,3,9},below}<<40<<64;
-  // The dot of an "i" below is that line's: two rows from its stem, and far from the match.
-  QTest::newRow("a dot below")<<Bars{above,below,{50,61,3,7},{70,61,3,3},{70,66,3,2}}<<35<<60;
-  // The same dot close under the match's letters can be the match's own.
-  QTest::newRow("a dot under a letter")<<Bars{above,below,{50,61,3,7},{70,61,3,3},{70,58,3,1},{70,66,3,2}}<<35<<64;
-  // An underscore of the match beside the tall letters below, and a ring above beside a tail.
-  QTest::newRow("an underscore")<<Bars{above,below,{50,61,3,7},{70,61,10,2}}<<35<<64;
+  QTest::newRow("a tail above and tall letters below")<<Bars{above,{80,32,3,6},below,{65,63,3,5},{90,64,3,4}}<<38<<62;
+  QTest::newRow("a tail close to the match")<<Bars{above,{80,32,3,9},below}<<35<<64;
+  QTest::newRow("a dot of the line below")<<Bars{above,below,{70,63,3,2},{70,66,3,2}}<<35<<62;
+  // The match's own ink outside its box, alone and touched by a letter of the next line.
+  QTest::newRow("an underscore")<<Bars{above,below,{65,63,3,5},{70,60,10,2}}<<35<<64;
+  QTest::newRow("an underscore on a tall letter")<<Bars{above,below,{74,62,3,6},{70,60,10,2}}<<35<<64;
   QTest::newRow("a ring over a letter")<<Bars{above,{80,32,3,7},{60,36,4,3},{60,41,4,1},below}<<35<<64;
+  QTest::newRow("a ring that a tail touches")<<Bars{above,{61,32,3,4},{60,36,4,3},{60,41,4,1},below}<<35<<64;
+  QTest::newRow("a tail through an underline")<<Bars{above,below,{65,63,3,5},{40,60,99,1},{70,58,3,5}}<<35<<64;
   // Lines so tight that no row between them is blank.
-  QTest::newRow("no blank row")<<Bars{above,{80,32,3,11},below,{50,57,3,11}}<<35<<64;
+  QTest::newRow("no blank row")<<Bars{above,{80,32,3,11},below,{65,57,3,11}}<<35<<64;
  }
  void marksStayClearOfTheNextLine() {
   QFETCH(QList<QRect>,bars);QFETCH(int,top);QFETCH(int,bottom);
@@ -2256,6 +2256,10 @@ private slots:
   QVERIFY(whole({page.at(1)},image));QVERIFY(whole(page,{}));
   auto clear=image.convertToFormat(QImage::Format_ARGB32);for(int y=0;y<clear.height();++y)clear.setPixel(50,y,qRgba(255,255,255,128));
   QVERIFY(whole(page,clear));
+  // A faint match beside black lines: its own tail, below its box, counts all the same.
+  for(int y=42;y<58;++y)for(int x=60;x<100;++x)image.setPixel(x,y,qRgb(240,240,240));
+  for(int y=58;y<63;++y)for(int x=70;x<73;++x)image.setPixel(x,y,qRgb(240,240,240));
+  QCOMPARE(quickRedact::markBoxes(page,{"list",{1}},image.rect(),image).first().mark.bottom(),64);
  }
  // #1846: one match whose words sit in two columns of a row (two windows side by side, as k72's
  // capture showed) gets a mark per column, so no mark spans the space between them; words a word
