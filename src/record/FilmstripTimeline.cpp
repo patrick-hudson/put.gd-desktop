@@ -37,6 +37,11 @@ constexpr int kOverviewHeight = 8; // the overview track, shown above Fit (T9)
 constexpr int kOverviewHit = 16;   // its hit height
 constexpr int kOverviewThumb = 24; // its thumb's least width
 constexpr int kBottom = 4;
+// On a small window the picture comes first (#3336): below its default height the timeline is short.
+constexpr int kShortStrip = 30;    // the filmstrip at the smallest height
+constexpr int kShortGap = 4;       // strip to the covers track
+constexpr int kShortBottom = 2;    // under the covers track
+constexpr int kShortOverview = 12; // the same, with the overview track in it
 constexpr int kBracketWidth = 13;  // a trim bracket's body, outside the kept range
 constexpr int kBracketArm = 16;    // its arms along the strip's top and bottom
 constexpr int kTilesAtFit = 12;    // across the default strip width
@@ -653,13 +658,23 @@ double FilmstripTimeline::viewLength() const { return paintLive_ && zoomLive() ?
 int FilmstripTimeline::stripLeft() const { return kMargin; }
 int FilmstripTimeline::stripWidth() const { return std::max(1, width() - 2 * kMargin); }
 int FilmstripTimeline::defaultHeight() const { return metrics().height; }
+int FilmstripTimeline::smallestHeight() const { return metrics().stripY + kShortStrip + kShortGap + metrics().laneHeight + 4 + kShortBottom; }
 int FilmstripTimeline::laneHeight() const { return metrics().laneHeight; }
+// Short, the "+n" chip moves up to the ruler, one lane always stays, and the filmstrip gets the rest up to its full height.
+FilmstripTimeline::Bands FilmstripTimeline::bands() const {
+    const auto& L = metrics();
+    const int all = customHeight_ > 0 ? customHeight_ : std::max(height(), L.height);
+    if (all >= L.height) return {kStripHeight, L.lanesTop, all - L.lanesTop - kOverviewGap - L.footerHeight - kBottom, false};
+    const int room = all - L.stripY - kShortGap - (zoom_ > 1 ? kShortOverview : kShortBottom);
+    const int strip = std::clamp(room - L.laneHeight - 4, 1, kStripHeight);
+    return {strip, L.stripY + strip + kShortGap, room - strip, true};
+}
 int FilmstripTimeline::heightForLanes(int lanes) const {
     const auto& L = metrics();
     return L.lanesTop + std::max(2, lanes) * L.laneHeight + 4 + kOverviewGap + L.footerHeight + kBottom;
 }
 void FilmstripTimeline::setTimelineHeight(int px) {
-    const int clamped = std::max(metrics().height, px);
+    const int clamped = std::max(smallestHeight(), px);
     if (customHeight_ == clamped && height() == clamped) return;
     customHeight_ = clamped;
     setFixedHeight(clamped);
@@ -667,17 +682,15 @@ void FilmstripTimeline::setTimelineHeight(int px) {
     const int beforeScroll = laneScrollPx_;
     laneScrollPx_ = std::clamp(laneScrollPx_, 0, maxLaneScroll());
     refreshCoverVisibility();
+    // The lane being worked on is the one that stays.
+    if (selectedKind_ == "cover") if (const int lane = coverLane(selectedId_); lane >= 0 && !laneVisible(lane)) ensureLaneVisible(lane);
     if (laneScrollPx_ != beforeScroll) emit laneScrollChanged();
     if (drag_ == Drag::None && lastMove_) updateHover(*lastMove_);
     update();
 }
-int FilmstripTimeline::lanesHeight() const {
-    const auto& L = metrics();
-    const int targetH = customHeight_ > 0 ? customHeight_ : height();
-    return std::max(L.lanesHeight, targetH - L.lanesTop - kOverviewGap - L.footerHeight - kBottom);
-}
+int FilmstripTimeline::lanesHeight() const { return bands().lanes; }
 int FilmstripTimeline::visibleLaneCount() const {
-    return std::max(2, (lanesHeight() - 4) / metrics().laneHeight);
+    return std::max(1, (lanesHeight() - 4) / metrics().laneHeight);
 }
 int FilmstripTimeline::maxLaneScroll() const {
     return std::max(0, totalLanes_ * metrics().laneHeight + 4 - lanesHeight());
@@ -712,11 +725,12 @@ int FilmstripTimeline::coverLane(const QString& id) const {
     return -1;
 }
 QRect FilmstripTimeline::rulerRect() const { return QRect(stripLeft(), kTop, stripWidth(), metrics().rulerHeight); }
-QRect FilmstripTimeline::stripRect() const { return QRect(stripLeft(), metrics().stripY, stripWidth(), kStripHeight); }
-QRect FilmstripTimeline::coversRect() const { return QRect(stripLeft(), metrics().lanesTop, stripWidth(), lanesHeight()); }
+QRect FilmstripTimeline::stripRect() const { return QRect(stripLeft(), metrics().stripY, stripWidth(), bands().strip); }
+QRect FilmstripTimeline::coversRect() const { return QRect(stripLeft(), bands().lanesTop, stripWidth(), lanesHeight()); }
 // A lane's whole row (a bar's hit area); the bar fills it minus 1 px above and below.
-QRect FilmstripTimeline::laneRect(int lane) const { return QRect(stripLeft(), metrics().lanesTop + 2 + lane * metrics().laneHeight - laneScrollPx_, stripWidth(), metrics().laneHeight); }
+QRect FilmstripTimeline::laneRect(int lane) const { return QRect(stripLeft(), bands().lanesTop + 2 + lane * metrics().laneHeight - laneScrollPx_, stripWidth(), metrics().laneHeight); }
 QRect FilmstripTimeline::footerRect() const {
+    if (bands().isShort) return QRect(stripLeft(), coversRect().bottom() + 1 + 3, stripWidth(), kOverviewHeight);
     return QRect(stripLeft(), coversRect().bottom() + 1 + kOverviewGap, stripWidth(), metrics().footerHeight);
 }
 QRect FilmstripTimeline::laneScrollTrackRect() const {
@@ -738,7 +752,7 @@ QRect FilmstripTimeline::laneScrollThumbRect() const {
 QRect FilmstripTimeline::overviewRect() const {
     if (zoom_ <= 1) return {};
     const auto footer = footerRect();
-    const auto more = moreRect();
+    const auto more = bands().isShort ? QRect() : moreRect();
     const int right = more.isNull() ? footer.right() + 1 : more.left() - 8;
     const int w = std::max(0, right - footer.left());
     if (w < kOverviewThumb) return {};
@@ -981,26 +995,28 @@ QRect FilmstripTimeline::coverBarRect(const QString& id) const {
 QRect FilmstripTimeline::cutRect(const QString& id) const {
     for (const auto& cut : edit_.cuts) if (cut.id == id) {
         const int left = xFor(cut.start);
-        return QRect(left, metrics().stripY, std::max(1, xFor(cut.end) - left), kStripHeight);
+        return QRect(left, metrics().stripY, std::max(1, xFor(cut.end) - left), bands().strip);
     }
     return {};
 }
 QRect FilmstripTimeline::trimHandleRect(bool start) const {
     const int x = xFor(start ? edit_.trimStart : edit_.exportEnd(duration_));
-    return QRect(start ? x - kBracketWidth : x, metrics().stripY - 2, kBracketWidth, kStripHeight + 4);
+    return QRect(start ? x - kBracketWidth : x, metrics().stripY - 2, kBracketWidth, bands().strip + 4);
 }
 // The "+n" chip sits in the bottom-right footer strip below the covers track so
-// it never overlaps or evicts any visible lane bar or edge grip (#2538).
+// it never overlaps or evicts any visible lane bar or edge grip (#2538). A short
+// timeline has no such strip: the chip is at the right end of the ruler, in the caption's place.
 QRect FilmstripTimeline::moreRect() const {
     if (hiddenCovers_ <= 0) return {};
     const QFontMetrics fm(metrics().bar);
     const int w = fm.horizontalAdvance(QStringLiteral("+%1").arg(hiddenCovers_)) + 12;
+    if (bands().isShort) return QRect(rulerRect().right() + 1 - w, kTop, w, metrics().rulerHeight - 4);
     const auto footer = footerRect();
     return QRect(footer.right() + 1 - w, footer.top(), w, footer.height());
 }
 
 // ---- size ----
-QSize FilmstripTimeline::sizeHint() const { return {480, customHeight_ > 0 ? std::max(metrics().height, customHeight_) : metrics().height}; }
+QSize FilmstripTimeline::sizeHint() const { return {480, customHeight_ > 0 ? customHeight_ : metrics().height}; }
 QSize FilmstripTimeline::minimumSizeHint() const { return {240, metrics().height}; }
 
 // ---- hit geometry: one list for hover, cursor, press and parts (A1, A2, A12) ----
@@ -1010,7 +1026,7 @@ QList<FilmstripTimeline::Zone> FilmstripTimeline::zones() const {
     const auto span = visibleSpan();
     const double stripL = strip.left(), stripR = strip.right() + 1;
     // The gap between strip and lanes belongs to the nearer of the two (T17).
-    const int gapMid = (strip.bottom() + 1 + metrics().lanesTop) / 2;
+    const int gapMid = (strip.bottom() + 1 + bands().lanesTop) / 2;
     const auto shown = [&](qint64 t) { return t >= span.start && t <= span.end; };
     const auto box = [](double l, double r, int top, int bottom) {
         const int a = int(std::floor(l)), b = int(std::ceil(r));
@@ -1152,7 +1168,7 @@ FilmstripTimeline::Hit FilmstripTimeline::hitAt(QPointF pos) const {
     for (const auto& z : list) if ((z.target == Target::LaneScroll || z.target == Target::Overview) && inside(z)) return hit(z);
     // (4) Empty ruler, strip or lane; the gap between strip and lanes splits at its middle.
     const auto strip = stripRect();
-    const int gapMid = (strip.bottom() + 1 + metrics().lanesTop) / 2;
+    const int gapMid = (strip.bottom() + 1 + bands().lanesTop) / 2;
     const auto lanes = coversRect();
     if (pos.y() >= 0 && pos.y() < strip.top()) return {Target::Ruler, {}, {}};
     if (pos.y() >= strip.top() && pos.y() < gapMid) return {Target::Strip, {}, {}};
@@ -1221,7 +1237,7 @@ QJsonObject FilmstripTimeline::inspect() const {
             {"laneScroll", laneScrollPx_},
             {"maxLaneScroll", maxLaneScroll()},
             {"height", height()},
-            {"minHeight", defaultHeight()},
+            {"minHeight", std::min(defaultHeight(), height())},
             {"tiles", QJsonObject{{"shown", shown}, {"placeholders", placeholders}}}};
 }
 QList<FilmstripTimeline::Part> FilmstripTimeline::parts() const {
@@ -1302,8 +1318,9 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
     {
         const QFontMetrics rulerMetrics(L.ruler), captionMetrics(L.caption);
         const bool hours = duration_ >= 3600LL * 1000000;
-        const QString caption = putgd::strings::record::filmstrip_timeline::recording_time();
-        const int captionWidth = captionMetrics.horizontalAdvance(caption) + 8;
+        const QRect chip = bands().isShort ? moreRect() : QRect();
+        const QString caption = chip.isNull() ? putgd::strings::record::filmstrip_timeline::recording_time() : QString();
+        const int captionWidth = (chip.isNull() ? captionMetrics.horizontalAdvance(caption) : chip.width()) + 8;
         const int labelWidth = rulerMetrics.horizontalAdvance(hours ? QStringLiteral("0:00:00") : QStringLiteral("0:00.0"));
         const double pxPerSecond = double(strip.width()) / (viewLength() / 1e6);
         Steps steps = kSteps[std::size(kSteps) - 1];
@@ -1357,7 +1374,7 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
         p.save();
         p.setClipRect(QRectF(a, strip.top(), b - a, strip.height()), Qt::IntersectClip);
         p.setPen(QPen(c.hatch, 1.5));
-        for (double x = a - kStripHeight; x < b; x += 10) p.drawLine(QPointF(x, strip.bottom() + 1), QPointF(x + kStripHeight, strip.top()));
+        for (double x = a - strip.height(); x < b; x += 10) p.drawLine(QPointF(x, strip.bottom() + 1), QPointF(x + strip.height(), strip.top()));
         p.restore();
         // A hovered cut body lifts (A10).
         if (hovered(Target::Cut, cut.id) || (linkedKind_ == "cut" && linkedId_ == cut.id)) p.fillRect(QRectF(a, strip.top(), b - a, strip.height()), c.lift);
@@ -1412,16 +1429,17 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
         const double visibleA = std::max(a, left), visibleB = std::min(b, right);
         const QPointF centre((visibleA + visibleB) / 2, strip.center().y() + 0.5);
         const QFontMetrics fm(L.chip);
+        const int chipHeight = std::min(L.chipHeight, strip.height() - 4);
         const QString label = cutLabel(live.end - live.start);
         const double chipWidth = fm.horizontalAdvance(label) + 24, room = visibleB - visibleA - 8;
         p.setPen(Qt::NoPen);
         p.setBrush(c.chip);
         if (chipWidth <= room) {
-            Ui::paintRoundedBox(&p, QRectF(centre.x() - chipWidth / 2, centre.y() - L.chipHeight / 2.0, chipWidth, L.chipHeight), c.chip, {}, L.chipHeight / 2.0);
-            Ui::paintText(p, QRectF(centre.x() - chipWidth / 2, centre.y() - L.chipHeight / 2.0, chipWidth, L.chipHeight), label, c.chipText, L.chip, Qt::AlignCenter, Qt::ElideNone);
-        } else if (room >= L.chipHeight) {
-            p.drawEllipse(QRectF(centre.x() - L.chipHeight / 2.0, centre.y() - L.chipHeight / 2.0, L.chipHeight, L.chipHeight));
-            const double glyph = L.chipHeight * 0.6;
+            Ui::paintRoundedBox(&p, QRectF(centre.x() - chipWidth / 2, centre.y() - chipHeight / 2.0, chipWidth, chipHeight), c.chip, {}, chipHeight / 2.0);
+            Ui::paintText(p, QRectF(centre.x() - chipWidth / 2, centre.y() - chipHeight / 2.0, chipWidth, chipHeight), label, c.chipText, L.chip, Qt::AlignCenter, Qt::ElideNone);
+        } else if (room >= chipHeight) {
+            p.drawEllipse(QRectF(centre.x() - chipHeight / 2.0, centre.y() - chipHeight / 2.0, chipHeight, chipHeight));
+            const double glyph = chipHeight * 0.6;
             paintScissors(p, QRectF(centre.x() - glyph / 2, centre.y() - glyph / 2, glyph, glyph), c.chipText);
         }
     }
@@ -1535,9 +1553,10 @@ void FilmstripTimeline::paintEvent(QPaintEvent*) {
             if (t < span.start || t > span.end) continue;
             const bool lit = hovered(start ? Target::CutStart : Target::CutEnd, cut.id) || (dragId_ == cut.id && drag_ == (start ? Drag::CutStart : Drag::CutEnd));
             const double x = xAt(t), y = strip.center().y();
+            const double half = std::min(13.0, strip.height() / 2.0);
             // The outline is translucent: lay it under the grip, not over its fill.
-            Ui::paintRoundedBox(&p, QRectF(x - 5, y - 13, 10, 26), c.playOutline, {}, 3);
-            Ui::paintRoundedBox(&p, QRectF(x - 4, y - 12, 8, 24), lit ? c.accentHover : c.accent, {}, Ui::innerRadius(3, 1));
+            Ui::paintRoundedBox(&p, QRectF(x - 5, y - half, 10, 2 * half), c.playOutline, {}, 3);
+            Ui::paintRoundedBox(&p, QRectF(x - 4, y - half + 1, 8, 2 * half - 2), lit ? c.accentHover : c.accent, {}, Ui::innerRadius(3, 1));
         }
     }
 

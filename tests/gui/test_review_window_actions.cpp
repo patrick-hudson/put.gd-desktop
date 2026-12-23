@@ -179,6 +179,121 @@ private slots:
         QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
         QCOMPARE(covered(), QString());
     }
+    // #3336: on a small screen the picture keeps about a third of the window while a cover is drawn and adjusted.
+    // The timeline gives up the room: it shows the lane being worked on, and scrolling reaches the others.
+    void thePictureComesFirstInASmallWindow_data() { fitShowsTheWholePictureInASmallWindow_data(); }
+    void thePictureComesFirstInASmallWindow() {
+        QFETCH(QSize, room);
+        QFETCH(bool, sound);
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        Ui::setScreenRoomOverride(room);
+        QTemporaryDir dir;
+        auto o = options();
+        o.workingClip = dir.filePath("small.mkv");
+        o.durationUs = 1000000;
+        o.audioRecorded = sound;
+        QVERIFY(test::gopclip::write(o.workingClip, 1, o.canvas.width(), o.canvas.height()));
+        ReviewWindow review(o, config());
+        review.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&review));
+        review.resize(1, 1);
+        QCoreApplication::processEvents();
+        auto* view = review.findChild<FrameView*>("frame");
+        auto* strip = timeline(review);
+        auto* prompt = review.findChild<QWidget*>("placementBanner");
+        auto* title = review.findChild<QLabel*>("reviewPanelTitle");
+        QVERIFY(view && strip && prompt);
+        QStringList wrong;
+        const auto check = [&](const char* when, double share) {
+            QCoreApplication::processEvents();
+            const int got = view->imageRect().height(), least = int(share * std::min(review.height(), 540));
+            if (got < least) wrong << QStringLiteral("%1: %2 px of %3, not %4").arg(QString::fromLatin1(when)).arg(got).arg(review.height()).arg(least);
+        };
+        check("open", 0.3);
+        RecordingEdit edit;
+        edit.revision = 2;
+        for (const char* kind : {"armRedact", "armBlur"}) {
+            QVERIFY(review.drive({{"action", kind}}).code.isEmpty());
+            check(kind, 0.3);
+            QVERIFY(prompt->isVisible());
+            // Placed, the cover is selected with its controls in reach, and the tool stays armed for the next one.
+            const QString id = QStringLiteral("c%1").arg(edit.revision);
+            edit.masks.append(mask(id, kind == QByteArray("armBlur") ? "blur" : "solid", 0, 1000000));
+            ++edit.revision;
+            review.setEdit(edit);
+            QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", id}}).code.isEmpty());
+            check("placed", 0.3);
+            title = review.findChild<QLabel*>("reviewPanelTitle");
+            QVERIFY(title && title->isVisible());
+            QVERIFY(!strip->coverBarRect(id).isEmpty());
+        }
+        // The warning about the selected blur has a row of its own once no tool is armed.
+        QVERIFY(review.drive({{"action", "cancelPlacement"}}).code.isEmpty());
+        QVERIFY(review.findChild<QWidget*>("blurWarning")->isVisible());
+        check("selected blur", 0.2);
+        // A cover on every lane: the one selected shows, and the lanes scroll to the others.
+        for (int i = 0; i < 4; ++i) edit.masks.append(mask(QStringLiteral("more%1").arg(i), "solid", 0, 1000000));
+        ++edit.revision;
+        review.setEdit(edit);
+        for (const auto& cover : std::as_const(edit.masks)) {
+            QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", cover.id}}).code.isEmpty());
+            QCoreApplication::processEvents();
+            const QRect bar = strip->coverBarRect(cover.id);
+            QVERIFY2(!bar.isEmpty() && strip->rect().contains(bar) && !bar.intersects(strip->stripRect()), qPrintable(cover.id));
+        }
+        QVERIFY(strip->maxLaneScroll() > 0);
+        QVERIFY(review.drive({{"action", "scrollLanes"}, {"offset", 0}}).code.isEmpty());
+        QVERIFY(!strip->coverBarRect(edit.masks.first().id).isEmpty());
+        QVERIFY2(wrong.isEmpty(), qPrintable(wrong.join("; ")));
+    }
+    // The short timeline keeps every part inside itself, zoomed or not, and the parts don't cover each other.
+    void theShortTimelineKeepsItsParts() {
+        FilmstripTimeline strip(std::make_shared<MaskNames>());
+        strip.setDuration(duration, 30);
+        RecordingEdit edit;
+        edit.revision = 1;
+        for (int i = 0; i < 3; ++i) edit.masks.append(mask(QStringLiteral("c%1").arg(i), "solid", 0, duration));
+        edit.cuts = {{"cut", 2000000, 4000000}};
+        strip.setEdit(edit);
+        QVERIFY(strip.smallestHeight() < strip.defaultHeight());
+        for (int height = strip.smallestHeight(); height <= strip.defaultHeight() + 60; ++height) {
+            for (const int zoom : {1, 4}) {
+                strip.setTimelineHeight(height);
+                strip.resize(829, height);
+                strip.setZoom(zoom);
+                const QRect ruler = strip.rulerRect(), film = strip.stripRect(), lanes = strip.coversRect(), overview = strip.overviewRect();
+                const auto where = QStringLiteral("height %1, zoom %2").arg(height).arg(zoom);
+                QVERIFY2(film.top() > ruler.bottom() && lanes.top() > film.bottom() && lanes.bottom() < height, qPrintable(where));
+                QVERIFY2(film.height() >= 20 && film.height() <= 72, qPrintable(where));
+                QVERIFY2(lanes.height() >= strip.laneHeight() + 4 && strip.visibleLaneCount() >= 1, qPrintable(where));
+                QCOMPARE(overview.isEmpty(), zoom == 1);
+                QVERIFY2(overview.isEmpty() || (overview.top() > lanes.bottom() && overview.bottom() < height), qPrintable(where));
+                bool more = false;
+                for (const auto& part : strip.parts())
+                    if (part.kind == "more") { more = true; QVERIFY2(strip.rect().contains(part.rect) && !part.rect.intersects(film) && !part.rect.intersects(lanes), qPrintable(where)); }
+                QCOMPARE(more, strip.inspect()["hiddenCovers"].toInt() > 0);
+            }
+        }
+    }
+    // With enough room nothing gives way: the timeline has its full height, two lanes and its divider, also with a message.
+    void aLargeWindowKeepsTheWholeTimeline() {
+        for (const QSize size : {QSize(1440, 900), QSize(1000, 640)}) {
+            ReviewWindow review(options(), config());
+            review.show();
+            QVERIFY(putgd::test::waitForWindowExposed(&review));
+            review.resize(size);
+            QCOMPARE(review.size(), size);
+            for (const char* action : {"clearSelection", "armRedact", "armBlur"}) {
+                QVERIFY(review.drive({{"action", action}}).code.isEmpty());
+                QCoreApplication::processEvents();
+                QCOMPARE(timeline(review)->height(), timeline(review)->defaultHeight());
+                QCOMPARE(timeline(review)->stripRect().height(), 72);
+                QCOMPARE(timeline(review)->visibleLaneCount(), 2);
+                QVERIFY(review.findChild<QWidget*>("timelineDivider")->isVisible());
+                QVERIFY(!review.findChild<QWidget*>("reviewMessageRow")->isVisible());
+            }
+        }
+    }
     // #3444: the display scaling goes up while the review is open, so the same screen has less room.
     void theOpenWindowFitsItsScreenAfterAChangeOfScaling() {
         const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
