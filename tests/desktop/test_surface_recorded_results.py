@@ -173,7 +173,8 @@ def test_text_of_a_result_cannot_end_the_data_or_start_a_script(tmp_path):
     text = '<!--<script></script><img src=x onerror=alert(1)>'
     (folder / 'a.json').write_text(results({**COULDNT, 'sentence': text}), encoding='utf-8')
     (folder / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json']}), encoding='utf-8')
-    assert build(tmp_path / 'map', '--results', str(folder))['automation']['results'][0]['sentence'] == text
+    drawn = build(tmp_path / 'map', '--results', str(folder), '--rules', 'b' * 40)['automation']
+    assert drawn['results'][0]['sentence'] == text and drawn['source']['rules'] == 'b' * 40
     page = (tmp_path / 'map/index.html').read_text(encoding='utf-8')
     assert 'onerror=alert' in page and '<img src=x' not in page and '<!--<script' not in page
 
@@ -198,8 +199,8 @@ def test_a_batch_is_published_once_under_a_lasting_name_and_redrawn_once(tmp_pat
 
 class GitHub:
     """The few answers of GitHub's API that a redraw asks for."""
-    def __init__(self, status=None, expired=False):
-        self.status, self.expired = status, expired
+    def __init__(self, status=None, expired=False, checked=(), head='1' * 40):
+        self.status, self.expired, self.checked, self.head = status, expired, checked, head
         self.releases = [{'tag_name': t, 'published_at': at, 'prerelease': pre, 'draft': False} for t, at, pre in (
             ('v26.1222.9040', '2026-12-22T12:00:00Z', False), ('v26.1222.9030-nightly', '2026-12-22T11:00:00Z', True),
             ('sources-v26.1222.9040-files', '2026-12-22T13:00:00Z', True), ('v26.1221.9025-nightly', '2026-12-21T19:00:00Z', True))]
@@ -207,6 +208,19 @@ class GitHub:
     def __call__(self, path):
         if '/releases' in path:
             return self.releases
+        if path.endswith('/git/ref/heads/nightly'):
+            return {'object': {'sha': self.head}}
+        if '/ci.yml/runs?' in path:
+            # Without these three, cancelled runs and those of pull requests fill the one page that is read.
+            assert {'branch=nightly', 'event=push', 'status=success'} <= set(path.split('?')[1].split('&'))
+            return {'workflow_runs': [dict({'event': 'push', 'head_branch': 'nightly', 'conclusion': 'success'}, head_sha=sha, created_at=at, **more)
+                                      for sha, at, more in self.checked]}
+        if '/compare/' in path:
+            # b, c (the nightly), e, f, 1 follow each other on the branch; 9 left it after c, and 8 was taken off it.
+            older, newer = (sha[0] for sha in path.rsplit('/', 1)[1].split('...'))
+            if older in '89' or newer == '9':
+                return {'status': 'diverged'}
+            return {'status': 'ahead' if 'bcef81'.index(older) < 'bcef81'.index(newer) else 'behind'}
         if '?status=' in path:
             return {'total_count': int('?status=%s&' % self.status in path)}
         if '/commits/' in path:
@@ -218,7 +232,7 @@ class GitHub:
 
 
 def test_a_redraw_draws_only_the_newest_nightly_and_never_beside_a_running_one():
-    assert redraw.plan(GitHub())[0] == {'tag': 'v26.1222.9030-nightly', 'run_id': 2, 'artifact_id': 7}
+    assert redraw.plan(GitHub())[0] == {'tag': 'v26.1222.9030-nightly', 'run_id': 2, 'artifact_id': 7, 'commit': 'c' * 40}
     assert redraw.plan(GitHub(expired=True))[0] is None
     for status in redraw.UNFINISHED:
         assert redraw.plan(GitHub(status))[0] is None and not redraw.clear('v26.1222.9030-nightly', GitHub(status))
@@ -227,6 +241,25 @@ def test_a_redraw_draws_only_the_newest_nightly_and_never_beside_a_running_one()
     states = iter(['requested'])
     assert redraw.running(lambda path: (setattr(moving, 'status', next(states, 'queued')), moving(path))[1])
     assert redraw.clear('v26.1222.9030-nightly', GitHub()) and not redraw.clear('v26.1221.9025-nightly', GitHub())
+
+
+def test_results_are_judged_by_the_newest_checked_commit_after_the_nightly():
+    def commit(*checked):
+        return redraw.plan(GitHub(checked=checked))[0]['commit']
+    old, new, before, aside = (('e' * 40, '2026-12-22T13:00:00Z', {}), ('f' * 40, '2026-12-22T14:00:00Z', {}),
+                               ('b' * 40, '2026-12-22T15:00:00Z', {}), ('9' * 40, '2026-12-22T16:00:00Z', {}))
+    assert commit(old, new) == commit(new, old) == commit(old, new, before, aside) == 'f' * 40
+    # A commit that was taken off the branch keeps its green run, but nothing of it is used any more.
+    assert commit(old, ('8' * 40, '2026-12-22T17:00:00Z', {})) == 'e' * 40
+    assert redraw.plan(GitHub(checked=(old, new), head='f' * 40))[0]['commit'] == 'f' * 40
+    assert commit(before, aside) == commit(('c' * 40, '2026-12-22T11:00:00Z', {})) == commit() == 'c' * 40
+    # A run that a pull request started, or that failed, is no proof of the branch.
+    for wrong in ({'event': 'pull_request'}, {'head_branch': 'other'}, {'conclusion': 'failure'}):
+        assert commit(old, (*new[:2], wrong)) == 'e' * 40
+    workflow = (ROOT / '.github/workflows/map-redraw.yml').read_text(encoding='utf-8')
+    assert 'ref: ${{ steps.plan.outputs.commit }}\n          path: nightly' in workflow and '--rules "$COMMIT"' in workflow
+    # The first redraws after this change can still check out a commit whose surface_map.py doesn't know --rules.
+    assert 'surface_map.py build --help)" == *--rules* ]]' in workflow
 
 
 def test_the_redraw_workflow_shares_nothing_with_the_nightly_and_uploads_as_it_does():
@@ -241,20 +274,32 @@ def test_the_redraw_workflow_shares_nothing_with_the_nightly_and_uploads_as_it_d
     assert len(uploads) == 4 and all(line in nightly for line in uploads)
 
 
-def test_the_daily_redraw_draws_only_when_the_page_lacks_a_record():
-    def trees(**records):
+def test_the_daily_redraw_draws_only_a_new_record_or_newer_signatures():
+    def answers(checked=(('e' * 40, '2026-12-22T13:00:00Z', {}),), **records):
+        github = GitHub(checked=checked)
         def get(path):
+            if not path.startswith(redraw.EVIDENCE):
+                return github(path)
             commit = path.removeprefix(redraw.EVIDENCE).removesuffix(':records')
             return {'truncated': False, 'tree': [{'path': p, 'sha': s} for p, s in records[commit].items()]}
         return get
-    old, page = {GOOD: '1', '2026-12-21-other-evidence': '2'}, lambda: 'a' * 40
+    old = {GOOD: '1', '2026-12-21-other-evidence': '2'}
+    def draws(main, used):
+        return redraw.daily(answers(**{'a' * 40: old, 'main': main}), lambda: ('a' * 40, used))[0] is not None
     # Evidence that is no map result doesn't count; a new record and a record that grew do.
     for main, new in ((old, False), ({**old, '2026-12-22-other-evidence': '3'}, False), ({**old, OTHER: '3'}, True), ({**old, GOOD: '4'}, True)):
-        assert redraw.new_results(trees(**{'a' * 40: old, 'main': main}), page)[0] is new
+        assert draws(main, 'e' * 40) is new
+    # The records were there before their signatures passed CI, or the page is older than this rule.
+    assert draws(old, 'c' * 40) and draws(old, None)
+    # A page that the nightly drew names only its tag. It is drawn again for a newer commit, not for the nightly's own.
+    def redrawn(label, **given):
+        return redraw.daily(answers(**{'a' * 40: old, 'main': old, **given}), lambda: ('a' * 40, label))[0] is not None
+    assert redrawn('v26.1222.9030-nightly') and redrawn('v26.1221.9025-nightly', checked=())
+    assert not redrawn('v26.1222.9030-nightly', checked=())
     def unreadable():
         raise KeyError('source')
-    wanted, why = redraw.new_results(None, unreadable)
-    assert not wanted and why.startswith('::warning')
+    wanted, why = redraw.daily(None, unreadable)
+    assert wanted is None and why.startswith('::warning')
 
 
 def test_only_our_own_whole_names_may_hold_the_word_credential():

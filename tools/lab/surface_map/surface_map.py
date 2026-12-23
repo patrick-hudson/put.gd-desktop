@@ -854,6 +854,8 @@ def build(args):
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
     recorded, source = evidence_results.load(args.results, model) if getattr(args, 'results', None) else ((), None)
+    if source and getattr(args, 'rules', ''):
+        source = {**source, 'rules': args.rules}
     data = build_page_data(model, entries, args.catalog, output, embed=args.embed, label=getattr(args, 'label', '') or '',
                            releases=load_releases(args.coverage, model), rows=load_runs(args.coverage, model, recorded), recorded_at=source)
     detailed, index = render(data), getattr(args, 'index', False)
@@ -1168,6 +1170,7 @@ def main(argv=None):
     p.add_argument('--embed', action='store_true', help='inline the pictures (one portable file)')
     p.add_argument('--open', action='store_true', help='open the page in the browser after building')
     p.add_argument('--label', default='', help='what this map describes, shown in the header (a nightly tag)')
+    p.add_argument('--rules', default='', help='the commit whose rules and signatures judged the results; map.json names it')
     p.add_argument('--index', action='store_true', help='for a web root: the front page as index.html and this map as details.html')
     p.add_argument('--watch', action='store_true', help='rebuild when the inputs change')
     p.add_argument('--interval', type=float, default=2.0)
