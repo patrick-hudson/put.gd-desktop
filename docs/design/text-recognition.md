@@ -2326,15 +2326,14 @@ other tool active it does not. The user's side is in the
       (`user@node17.corp. invalid:~$`) is joined the same way before the login is looked for. Copy
       text still copies the space.
     - **A host or number read wrong (#3230).** A pattern is typed for the text as it is, so one misread
-      character hides its match: `nodeI7.corp.invalid` for `node17.corp.invalid`. Up to two more subjects are
-      made of a visual line, each from the line as shown:
+      character hides its match: `nodeI7.corp.invalid` for `node17.corp.invalid`. Two more kinds of
+      subject are made of a visual line, each from the line as shown:
       - with every `l` and `I` beside a digit as `1`, and every `O` beside a digit as `0`. An `@` stays, since
         `urllib3@21.1.1` would become a host.
-      - with a space at most 0.6 line heights wide as a dot, only where the dot stands between two words of the
-        saved patterns (`lab-3.office invalid` for `lab-[0-9]+\.office\.invalid`), or between a label with a
-        digit or a hyphen and one of these words that has another beside it across a dot (`web34 intra.test`,
-        `intra.test web34`). A hit counts only when that holds for the words of its own pattern. So "welcome
-        to corp.example" keeps its "to".
+      - for each pattern, with a space at most 0.6 line heights wide as a dot, only where the dot stands between
+        two of that pattern's own words (`lab-3.office invalid` for `lab-[0-9]+\.office\.invalid`), or between
+        a label with a digit or a hyphen and one of these words that another follows across a dot
+        (`web34 intra.test`). So "welcome to corp.example" keeps its "to".
 
       A hit counts only if it holds a character that was put back; every other match comes from the line as
       shown. The two do not combine, neither with each other nor with a closed gap or a pair of lines, so
