@@ -1851,9 +1851,10 @@ def _submenu(ctx, menu, label, evidence=None):
 
     Mint opens it for a pointer that rests on the row, and a click closes it again once it has been open for a second. So there is no click there.
     Nor on Plasma: Debian's opens a wide submenu right over its row the first time, and a click there takes a row of the submenu.
+    Nor on Waybar: resting had opened the submenu, the click closed it, and "Capture monitor" was gone (NixOS in a VM, 2026-12-23).
     """
     if 'cinnamon' not in ctx.environment['desktop']:
-        menu.press(label, evidence, opens=tray._plasma(ctx))
+        menu.press(label, evidence, opens=tray._plasma(ctx) or menu.told)
         return
     _, ImageChops, _ = image_modules()
     image, line = menu.find(label)
