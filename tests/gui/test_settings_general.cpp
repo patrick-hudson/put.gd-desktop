@@ -645,7 +645,7 @@ private slots:
   const auto open=[&]{command({{"action","openPackage"}});return putgd::test::waitFor([&]{return save->isEnabled()&&package()["uploadTarget"].toObject()["available"].toBool();},15000);};
   QVERIFY(open());
   // #2986: it opens with a marked control, and Tab only stops at controls.
-  QVERIFY(dialog->testAttribute(Qt::WA_KeyboardFocusChange));PUTGD_TRY_COMPARE(dialog->focusWidget(),dialog->findChild<QWidget*>("includeFileNames"));
+  PUTGD_TRY_VERIFY(dialog->testAttribute(Qt::WA_KeyboardFocusChange));PUTGD_TRY_COMPARE(dialog->focusWidget(),dialog->findChild<QWidget*>("includeFileNames"));
   auto* first=dialog->focusWidget();int stops=0;
   do{QTest::keyClick(dialog->focusWidget(),Qt::Key_Tab);QVERIFY(qobject_cast<QAbstractButton*>(dialog->focusWidget()));}while(dialog->focusWidget()!=first&&++stops<20);
   QCOMPARE(dialog->focusWidget(),first);QVERIFY(stops>0);
@@ -666,7 +666,7 @@ private slots:
   // #2986: the scroll area takes no focus, so Page Down on a control in it scrolls the text.
   {auto* bar=scroll->verticalScrollBar();QVERIFY(bar->maximum()>0);bar->setValue(0);contents->setFocus();bar->setValue(0);QTest::keyClick(contents,Qt::Key_PageDown);QVERIFY(bar->value()>0);}
   save->click();PUTGD_TRY_VERIFY(package().contains("saved"));PUTGD_TRY_VERIFY(inView(result));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2").arg(dialog->height()).arg(lowest)));
-  command({{"action","closePackage"}});QVERIFY(open());QVERIFY(dialog->testAttribute(Qt::WA_KeyboardFocusChange));QCOMPARE(dialog->focusWidget(),first);QVERIFY(inView(first));
+  command({{"action","closePackage"}});QVERIFY(open());PUTGD_TRY_VERIFY(dialog->testAttribute(Qt::WA_KeyboardFocusChange));QCOMPARE(dialog->focusWidget(),first);QVERIFY(inView(first));
   command({{"action","closePackage"}});
   operations.shutdown();
  }

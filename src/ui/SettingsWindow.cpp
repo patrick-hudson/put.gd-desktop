@@ -738,10 +738,12 @@ public:
   connect(close_,&QPushButton::clicked,this,&QDialog::reject);
   connect(save_,&QPushButton::clicked,this,[this]{save({});});
   connect(show_,&QPushButton::clicked,this,[this]{reveal({});});
+  // Qt takes the keyboard mark off when the desktop activates a window, so it goes on once the focus is there (#2986).
+  connect(qApp,&QApplication::focusChanged,this,[this](QWidget*,QWidget* now){if(now&&now->window()==this&&std::exchange(markFocus_,false))setAttribute(Qt::WA_KeyboardFocusChange);});
  }
  // Each opening starts with names hashed and without uploading, the privacy defaults.
  // So do the keyboard focus, on the first control and with its frame (#2986), and the height (#2970).
- void setScope(const QString& operation,const QString& folder){if(!isVisible()){openedHeight_=0;includeNames_->setFocus();scroll_->verticalScrollBar()->setValue(0);}operation_=operation;custom_=QFileInfo(folder).isDir()?folder:QString{};{const QSignalBlocker block(includeNames_);includeNames_->setChecked(false);}{const QSignalBlocker block(upload_);upload_->setChecked(false);}chooserFailure_->hide();saved_={};error_={};result_->hide();show_->hide();close_->setText(putgd::strings::settings::settings_window::cancel());checkUploadTarget();save_->setText(saveLabel());refreshPreview();if(!isVisible()&&windowHandle())fit(true);}
+ void setScope(const QString& operation,const QString& folder){if(!isVisible()){openedHeight_=0;includeNames_->setFocus();markFocus_=true;scroll_->verticalScrollBar()->setValue(0);}operation_=operation;custom_=QFileInfo(folder).isDir()?folder:QString{};{const QSignalBlocker block(includeNames_);includeNames_->setChecked(false);}{const QSignalBlocker block(upload_);upload_->setChecked(false);}chooserFailure_->hide();saved_={};error_={};result_->hide();show_->hide();close_->setText(putgd::strings::settings::settings_window::cancel());checkUploadTarget();save_->setText(saveLabel());refreshPreview();if(!isVisible()&&windowHandle())fit(true);}
  void setIncludeNames(bool include){if(includeNames_->isChecked()!=include)includeNames_->setChecked(include);}
  Error setFolder(const QString& folder,bool remember){
   if(!folder.isEmpty()&&!QFileInfo(folder).isDir())return {"diagnostics_output_unavailable",putgd::strings::settings::settings_window::choose_an_existing_folder(),{{"path",folder}}};
@@ -855,9 +857,6 @@ public:
   if(error_)state["error"]=error_.toJson();
   return state;
  }
-protected:
- // Qt takes the keyboard mark off a window each time it is shown, so it goes on here (#2986).
- void showEvent(QShowEvent* event)override{QDialog::showEvent(event);if(!event->spontaneous())setAttribute(Qt::WA_KeyboardFocusChange);}
 private:
  void showPreview(){
   useDefault_->setVisible(!custom_.isEmpty());
@@ -905,6 +904,7 @@ private:
  }
  UiSession& session_;
  QLabel *scope_,*contents_,*operations_,*redaction_,*folder_,*result_,*never_=nullptr;QCheckBox* includeNames_;QPushButton *useDefault_,*show_,*close_,*save_;FileDialog* chooser_=nullptr;
+ bool markFocus_=false; // the next focus here comes from opening the window
  int openedHeight_=0;QScrollArea* scroll_=nullptr;QFrame* rule_=nullptr;QHBoxLayout* footer_=nullptr;QWidget* chooserFailure_=nullptr;QLabel* chooserError_=nullptr;
  QCheckBox* upload_;QLabel* uploadNote_;QJsonObject target_;bool checkingTarget_=false,uploadRequested_=false;quint64 targetSequence_=0;
  QString operation_,custom_;QJsonObject preview_,saved_;Error error_;bool previewing_=false,saving_=false;quint64 previewSequence_=0;QList<Reply> previewReplies_;
