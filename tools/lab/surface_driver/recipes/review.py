@@ -34,6 +34,7 @@ EXPORT_BUDGET = 480
 MULTI_EXPORT_BUDGET = 720
 
 RETRY_PREVIEW = 3114      # Retry preview does not bring the picture back.
+STEP_BETWEEN = 3502       # After a click between two pictures Next frame shows the same one again.
 
 
 def _state(ctx, rid):
@@ -173,8 +174,25 @@ def _counter(ctx, rid, label, dimmed=False):
 def _shows(ctx, rid, label, zero, moment):
     """The picture on screen is the one recorded at MOMENT; ZERO is the number the recording starts with."""
     number = _counter(ctx, rid, label)
-    ctx.expect(abs(number - zero - moment * RATE / 1_000_000) <= RATE / 10, 'the window shows the picture of that moment')
+    since = moment * RATE / 1_000_000
+    # What the recording itself holds there: its first picture may be up to clips.FIRST off the clock of all others.
+    if frames := getattr(ctx, '_each_frame', {}).get(rid):
+        since = next((n for at, n in frames if at >= moment / 1000 - 1), frames[-1][1]) - frames[0][1]
+    ctx.expect(abs(number - zero - since) <= RATE / 10, 'the window shows the picture of that moment')
     return number
+
+
+def _moving(ctx, rid, fps, near=.7):
+    """Places in the recording, the nearest to NEAR first: (index, numbers of that frame, the one before and two after). All four
+    differ, so a step by one frame is seen, and one that stands still or goes two too far as well."""
+    frames = ctx._each_frame[rid]
+    at = lambda i: frames[i][0] * fps / 1000        # its place, in frames: a few ms are the container's rounding
+    places = [(i, [n for _, n in frames[i - 1:i + 3]]) for i in range(1, len(frames) - 2)
+              if all(abs(at(j) - j) < .1 for j in range(i - 1, i + 3)) and len({n for _, n in frames[i - 1:i + 3]}) == 4]
+    places = sorted((p for p in places if abs(p[0] / len(frames) - near) < .15), key=lambda p: abs(p[0] / len(frames) - near))
+    if not places:
+        ctx.blocked('this recording has no four different pictures in a row where the steps are tried')
+    return places
 
 
 def _nominal_frame_time(time, fps, step=0):
@@ -715,6 +733,36 @@ def trim_reset(ctx):
     _tell(ctx)
 
 
+def _step_between(ctx, rid, fps, step, name):
+    """A click on the filmstrip leaves the playhead between two frames, where the window shows the later one. One press
+    of the button NAME must show the picture beside that one, and not the same one again or the one after next."""
+    _, at = _strip(ctx, rid)
+    tried = []
+    for index, numbers in _moving(ctx, rid, fps):
+        if any(abs(index - other) < 8 for other in tried):      # not a double click, and not the same pixel again
+            continue
+        tried.append(index)
+        ctx.click_at(*at((index + .25) * 1_000_000 / fps))
+        time.sleep(.6)
+        state = _state(ctx, rid)
+        if .05 < state['playheadUs'] * fps / 1_000_000 - index < .45 or len(tried) == 6:
+            break
+    if not .05 < state['playheadUs'] * fps / 1_000_000 - index < .45:
+        ctx.blocked('no click on the filmstrip left the playhead in the first half of a frame')
+    clicked = _shown(ctx, rid, state['playheadUs'])['playheadUs']
+    before = _counter(ctx, rid, 'clicked-between')
+    ctx.expect(before == numbers[2], 'the click shows the frame after that place')
+
+    def beside():
+        ctx.wait(lambda: (s := _state(ctx, rid))['playheadUs'] != clicked and s['preview']['shownUs'] is not None and not s['preview']['stale'],
+                 'the time moves on')
+        number = _counter(ctx, rid, 'stepped-from-between')
+        ctx.note('%s from frame %.2f: the picture goes from %d to %d' % (name, clicked * fps / 1_000_000, before, number))
+        ctx.expect(number - before == numbers[2 + step] - numbers[2], 'after a click between two frames the %s frame button shows the picture beside it'
+                   % ('next' if step > 0 else 'previous'), issue=STEP_BETWEEN)
+    _each(ctx, lambda: _press_button(ctx, name), beside)
+
+
 def _steps(ctx, buttons):
     rid = _open(ctx)
     cut, fps = _cut(ctx, rid), _inspect(ctx, rid)['config']['fps']
@@ -722,7 +770,9 @@ def _steps(ctx, buttons):
     _picture(ctx, rid)
     _shown(ctx, rid, _seek(ctx, rid, 0)['playheadUs'])
     zero = _counter(ctx, rid, 'first-picture')
-    now = _shown(ctx, rid, _seek(ctx, rid, .7)['playheadUs'])['playheadUs']
+    # On a picture that differs from its neighbours: a busy desktop can leave the same one in two frames of the recording.
+    start = _nominal_frame_time(0, fps, _moving(ctx, rid, fps)[0][0])
+    now = _shown(ctx, rid, _drive(ctx, rid, 'seek', time=start)['playheadUs'])['playheadUs']
 
     def lands(act, target, what):
         nonlocal now
@@ -747,6 +797,8 @@ def _steps(ctx, buttons):
         one_frame(act, step, what)
         ctx.expect(0 < (_counter(ctx, rid, 'after-a-step') - before) * step < RATE / 8, 'the picture on screen is the next one that way')
     if buttons:
+        for step, name in ((1, 'nextFrame'), (-1, 'previousFrame')):
+            _step_between(ctx, rid, fps, step, name)
         return _frame(ctx, 'after', None)
     lands(key('Shift+Right'), now + 1_000_000, 'Shift+Right goes a second on')
     lands(key('Shift+Left'), now - 1_000_000, 'Shift+Left goes a second back')
