@@ -3340,6 +3340,32 @@ void testPaneMargins() {
   for (int x : {128, 316, 1104}) trial(320, 640, 640, x, {}, false);
   trial(320, 640, 640, 0, {}, false, 0);
 
+  // The same mark with a scrollbar that moved on the other side, with a second
+  // mark, or a wider one. Still only the pane moved.
+  for (int kind = 0; kind < 3; ++kind)
+    for (TrackerHint hint : {TrackerHint{true, 272, 143, 64, 5}, TrackerHint{}}) {
+      Buf page = rows;
+      for (int y = 0; y < page.h; ++y) {
+        auto* row = page.px.data() + y * page.w * 4;
+        std::memset(row, 240, page.w * 4);
+        std::memcpy(row + 48 * 4, rows.px.data() + (y * page.w + 192) * 4, 1088 * 4);
+      }
+      MemoryCanvas canvas(page.w);
+      ScrollTracker tracker(canvas);
+      TrackResult r;
+      for (int at : {0, 400}) {
+        Buf frame = cropFrame(page, at, 800);
+        const auto fill = [&](int x, int y, int width, int height, int value) {
+          for (int i = 0; i < height; ++i) std::memset(&frame.px[size_t((y + i) * frame.w + x) * 4], value, width * 4);
+        };
+        fill(16, 100, kind == 2 ? 24 : 8, 1, 0);
+        if (kind == 0) fill(1272, at / 4, 8, 60, 120);
+        if (kind == 1) fill(1240, 100, 16, 1, 0);
+        r = tracker.addFrame(frame.view(), at ? hint : TrackerHint{});
+      }
+      check("marked pane stays put", r.position == 0);
+    }
+
   // A stationary scrollbar or header must allow the first move and
   // subsequent moves once the tracker has learned the pinned blocks.
   for (bool header : {false, true}) {
