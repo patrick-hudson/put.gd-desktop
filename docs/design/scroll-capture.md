@@ -430,7 +430,9 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   - A glow that starts a moment after the last movement (GTK on X11) comes and goes over
     rows that were clean, which looks like an animation. `flushPending()` does not write
     waiting rows that change in place, and at the end no later frame brings them. If the
-    fresh frame passes the checks above, `clearVeil()` writes these rows from it.
+    fresh frame passes the checks above, `clearVeil()` writes these rows from it. If it
+    doesn't, `fillDynamic()` writes them from the last placed frame (see "Content that
+    changes in place" below).
   - The fresh frame normally reaches the tracker first, as a frame in which the page has not
     moved. At Done the tracker may have left it out for one that waits (`half_drawn`, below).
     `clearVeil()` therefore first compares it with the newest frame that has a place, moved
@@ -831,7 +833,14 @@ up or down, and composes the page into a canvas the helper owns. In brief:
   With a wheel hint, the distance must also fit the estimate or be a forward
   jump ahead of it by whole notches already sent and still unaccounted for.
 - Content that changes in place (a video, a carousel, a hover effect) is taken as first
-  seen and ends nothing. Once the tracker has lost the page, a frame matched at a guessed
+  seen and ends nothing. `snapshotDynamic()` takes such a part whole, from a frame in which
+  the page moved, so that it is one picture. After the last movement no such frame comes.
+  When the capture ends, `fillDynamic()` therefore writes what the image has nothing of yet
+  from the last placed frame
+  ([#3068](https://github.com/putgd/put.gd-desktop/issues/3068)). It takes nothing from the
+  screen at the end: a tooltip or a link's address that comes up at rest changes in place
+  too. A video can still be put together from more than one of its pictures.
+- Once the tracker has lost the page, a frame matched at a guessed
   place marks no rows as changing in place: over look-alike rows (a pull request's tables)
   the guess is often wrong, and its marks let a sticky header be written over text the image
   already held ([#1795](https://github.com/putgd/put.gd-desktop/issues/1795)). The
