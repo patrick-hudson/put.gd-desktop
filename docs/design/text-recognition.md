@@ -2104,7 +2104,7 @@ other tool active it does not. The user's side is in the
     `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
     repairs.
   - A line drawn under the text, such as the red spelling line in LibreOffice Calc, spoils the end of an
-    address (#3001). Two rules cover part of these addresses:
+    address (#3001). Three rules cover part of these addresses:
     - It hides the domain's dot, which is then read as a comma (`noor@mail,example`). A comma right
       before `com`, `net`, `org`, `edu`, `gov`, `example` or `invalid` at the end of an address is read
       as the dot, on any page. Earlier commas in that domain become dots too (`kai@north,post,com`),
@@ -2126,14 +2126,38 @@ other tool active it does not. The user's side is in the
       This rule runs after the key rules and the other email rules, and takes only words that none of
       them holds. Hosts (`mei@laptop`, `mei@web-de`), mentions and versions in such a column stay as
       read unless they end almost like an address there. It never takes a shell prompt or `git@…`.
+    - It takes the last dot on every row alike, so no address of the column is whole (`hugo74@windmerefr`,
+      #3220). Rows at one left edge then count as addresses when at least three different names stand at
+      nearly the same domain, where one letter in four may differ, and that domain shows its ending:
+      - on one row, after a dot or comma (`leif@windmere,fr`), as `test` or one of the endings the second
+        rule knows. Three names must have that row's domain with at most one letter wrong. Of the rows at
+        this domain with a comma, or with a dot before a known ending, more than half must show the same
+        one, so `mei@workstation,de` and `ada@workstation,us` in a list of hosts and country codes stay as
+        read; or
+      - on at least half the rows, as `com`, `net`, `org`, `edu`, `gov`, `example`, `invalid`, `test` or
+        `info` right after at least four other characters, with no dot or comma before it
+        (`liv@mossmailnet`) or in a whole address.
 
-    On 40 made-up Calc sheets with 1,221 addresses, the mostly readable ones went from 202 to 97 with
-    PaddleOCR and from 166 to 113 with Tesseract. Limits: a number of the next column read as part of
-    the address (#3181), and an ending
-    too garbled to compare or a column with no address read whole (#3220). A host with a comma and one
-    of those seven endings in the same word (`mei@laptop,net`) is covered by mistake, and so is a host
-    in a column of `.example` addresses that ends almost like that (`mei@greentemple`).
-  - The `@` itself may be read with spaces beside it or as a letter (#3180). The column rule above also
+      Rows at that left edge with one of these nine endings also count on their own, even at different
+      domains, when at least three names there share that ending, with or without a dot or comma before it.
+      The message identifiers of a mail header are left out. A domain with fewer than eight letters never
+      counts, nor do words that only end like that (`intranet`, `ethernet`, `telecom`, `latest`) or an ending
+      right after a hyphen (`build-test`). So a list of logins at one host (`mei@greentemple`,
+      `ada@greentemple`) stays readable.
+
+    With the first two rules, the mostly readable addresses on 40 made-up Calc sheets with 1,221 of them went
+    from 202 to 97 with PaddleOCR and from 166 to 113 with Tesseract. What stays readable:
+    - an address with a number of the next column read as part of it (#3181);
+    - an address whose ending is too garbled to compare;
+    - a column with no whole address where no ending shows (garbled on every row, or a country ending without
+      its dot on all of them, `ada@windmerefr`), or where fewer than three names share the domain or one of
+      the nine endings (#3220).
+
+    Covered by mistake: a host with a comma and one of the first rule's seven endings in the same word
+    (`mei@laptop,net`), a host in a column of `.example` addresses that ends almost like that
+    (`mei@greentemple`), and logins of three or more people in one column at a host that ends like a domain
+    (`mei@localnet`).
+  - The `@` itself may be read with spaces beside it or as a letter (#3180). The second rule above also
     takes these readings, under all its conditions:
     - An address in two or three words around its `@` (`ashgrove @ wexley,example`) counts as one when
       the gaps are too narrow for two real spaces: together at most 1.25 times the page's usual space,
