@@ -6808,6 +6808,8 @@ void testLostWheelSteps() {
     int height = 480, from = 0, to = 0, steps = 0, ups = 0, more = 0, film = 0;
     int rail = 0, over = 0;            // the page's left part that takes no wheel, and where the pointer is
     bool plays = false;                // a video that stays in place
+    bool glows = false;                // a part lights up under the pointer, and goes out 100 ms after it left
+    int64_t litUntil = -1;
     int slack = 0;                     // how far past its end it can be pulled (GTK 4 on Plasma)
     bool here = true, header = false, up = false;
     std::function<int(int)> readAfter;  // when the page reads this step, in ms; never if less than 0
@@ -6819,6 +6821,7 @@ void testLostWheelSteps() {
     void sleepMs(int ms) override { time += ms; }
     bool movePointer(int x, int y) override {
       over = x;
+      if (here) litUntil = time + 100;
       here = x >= 0 && y >= 0 && x < page.w && y < height;
       read();
       if (!here) due.clear();
@@ -6860,6 +6863,7 @@ void testLostWheelSteps() {
       if (header && up) fillRect(shot, 0, 0, shot.w, 40, 30, 60, 90);
       if (film && offset() >= end() - 100 && offset() <= end()) fillFilm(shot, 80, film + end() - offset(), 240, film + 80 + end() - offset(), int(time / 40));
       if (plays) fillFilm(shot, 80, 200, 240, 280, int(time / 40));
+      if (glows && (here || time < litUntil)) fillRect(shot, 40, 200, 280, 240, 200, 220, 255);
       return {shot.view(), time};
     }
     std::optional<RunFrame> nextFrame(int ms) override {
@@ -6942,6 +6946,8 @@ void testLostWheelSteps() {
   check("within twelve seconds", dead.endMs <= 12000);
   const Outcome playing = run("loses one step, then all, beside a video", [&](Page& p, SessionOptions&) { p.plays = true; lose(p, 9, 100000); });
   check("a video that plays on is no answer", !playing.reached && !playing.whole);
+  const Outcome lit = run("loses one step, then all, and lights up", [&](Page& p, SessionOptions&) { p.glows = true; lose(p, 9, 100000); });
+  check("nor is what lights up under the pointer", !lit.reached && !lit.whole);
   // A side bar that sticks once the page has moved takes the wheel at the first wheel point.
   const Outcome bar = run("a side bar sticks", [](Page& p, SessionOptions&) { p.tick = [&p] { p.rail = p.offset() > 300 ? 80 : 0; }; });
   check("a wheel point that stops scrolling lost no step", ended(bar) && bar.whole && bar.ups == 0);

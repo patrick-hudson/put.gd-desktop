@@ -1314,10 +1314,12 @@ void ScrollSession::proofTick() {
     const bool rested = changedAt_ < 0 || now - changedAt_ >= std::clamp(2 * stats_.maxResponseMs, opts_.settleMs, opts_.responseMs);
     const bool late = now - proofSentAt_ >= std::min(opts_.responseMaxMs, responseWaitMs() * patience_);
     if (!proofBack_) {
-        if (!late && !(away() && rested)) return;
-        if (!away()) look();  // the stream may have gone quiet: the screen itself
-        // A video that plays on is no answer.
-        answered_ = away() && (rested || looksLikeVerticalScroll(watched_, endDigest_));
+        // What the pointer lit up on its way in, before the wheel, is no answer.
+        const auto answered = [&] { return changedAt_ >= 0 && away(); };
+        if (!late && !(answered() && rested)) return;
+        if (!answered()) look();  // the stream may have gone quiet: the screen itself
+        // Nor is a video that plays on.
+        answered_ = answered() && (rested || looksLikeVerticalScroll(watched_, endDigest_));
         proofBack_ = true;
         proofSentAt_ = -1;
         return;
