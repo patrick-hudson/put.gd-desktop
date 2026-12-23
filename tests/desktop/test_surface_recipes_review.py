@@ -44,6 +44,47 @@ def run_target_python(script, *, timeout):
     return {'returncode': code, 'stdout': stdout.getvalue(), 'stderr': stderr.getvalue()}
 
 
+class TheSizeOfTheReviewWindow(unittest.TestCase):
+    def context(self, kind):
+        window = {'address': '0xab', 'monitor': 0, 'fullscreen': 2, 'at': [0, 0], 'size': [1920, 1080]}
+        monitor = {'id': 0, 'x': 0, 'y': 0, 'width': 3840, 'height': 2160, 'scale': 2}
+        said, asked = [], []
+
+        def shell(command):
+            said.append(command)
+            if '-j' in command:
+                return {'returncode': 0, 'stdout': json.dumps([window if 'clients' in command else monitor])}
+            for call, change in (('fullscreen(', {'fullscreen': 0}), ('resize(', {'size': [915, 554]}), ('move(', {'at': [502, 263]})):
+                if 'hl.dsp.window.' + call in command:
+                    window.update(change)
+            return {'returncode': 0, 'stdout': ''}
+
+        def call(method, params):
+            if params['action'] == 'resize':
+                asked.append([params['width'], params['height']])
+            return {'size': (asked or [window['size']])[-1]}
+
+        def wait(test, words):
+            self.assertTrue(test(), words)
+        ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, shell=shell, call=call, wait=wait,
+                              expect=self.assertTrue, geometry=lambda _: {'window_id': '0xab'})
+        return ctx, said, asked
+
+    def test_hyprland_itself_floats_the_window_and_gives_it_the_size(self):
+        # put.gd asked for it alone, and Hyprland went on counting the window as large as the screen.
+        ctx, said, asked = self.context('hyprctl')
+        review._sized(ctx, 'one', [915, 554])
+        self.assertEqual([next(call for call in ('fullscreen', 'float', 'resize', 'move') if 'window.' + call + '(' in command) for command in said if '-j' not in command],
+                         ['fullscreen', 'float', 'resize', 'move'])
+        self.assertIn('x=502,y=263', said[-2] + said[-3])
+        self.assertEqual(asked, [])
+
+    def test_elsewhere_put_gd_does(self):
+        ctx, said, asked = self.context('kwin-script')
+        review._sized(ctx, 'one', [915, 554])
+        self.assertEqual((said, asked), ([], [[915, 554]]))
+
+
 class ARecordingLongEnoughToZoomTwice(unittest.TestCase):
     def test_the_check_of_the_zoom_takes_the_longer_recording(self):
         scope, asked = Mock(), []

@@ -1212,11 +1212,31 @@ def viewer_covers(ctx):
     _tell(ctx)
 
 
+def _sized(ctx, rid, size, words='the window is small'):
+    """The review window is SIZE. put.gd can ask for that itself, but Hyprland goes on counting such a window as large as its place among
+    the others: it was drawn at 915x554 and nothing could be clicked (Omarchy, NixOS, 2026-12-23). There Hyprland floats it and sets its size."""
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        from tools.lab.surface_driver.recipes import editor
+        address = ctx.geometry('review')['window_id']
+        mine = lambda: next(w for w in json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout']) if w['address'] == address)
+        window, screen = 'address:' + address, json.loads(ctx.shell('hyprctl -i 0 -j monitors')['stdout'])
+        if mine()['fullscreen']:
+            editor._hyprland(ctx, 'fullscreen({action="unset",mode="fullscreen",window="%s"})' % window, 'fullscreenstate 0 0')
+        editor._hyprland(ctx, 'float({action="enable",window="%s"})' % window, 'setfloating ' + window)
+        editor._hyprland(ctx, 'resize({x=%d,y=%d,window="%s"})' % (*size, window), 'resizewindowpixel exact %d %d,%s' % (*size, window))
+        screen = next(m for m in screen if m['id'] == mine()['monitor'])
+        # In the middle, so that a small one lies clear of the panel.
+        x, y = (screen[at] + max(0, round(screen[whole] / screen['scale']) - part) // 2 for at, whole, part in zip('xy', ('width', 'height'), size))
+        editor._hyprland(ctx, 'move({x=%d,y=%d,window="%s"})' % (x, y, window), 'movewindowpixel exact %d %d,%s' % (x, y, window))
+        ctx.wait(lambda: (now := mine()) and (now['size'], now['at']) == (list(size), [x, y]), 'the desktop gave the window its size')
+    else:
+        _drive(ctx, rid, 'resize', width=size[0], height=size[1])
+    ctx.wait(lambda: _state(ctx, rid)['size'] == list(size), words)
+
+
 def _full_size(ctx, rid):
     """The picture at 100% in the smallest window, where it does not fit; returns where its corner is, in points."""
-    small = _state(ctx, rid)['minimumSize']
-    _drive(ctx, rid, 'resize', width=small[0], height=small[1])
-    ctx.wait(lambda: _state(ctx, rid)['size'] == small, 'the window is small')
+    _sized(ctx, rid, _state(ctx, rid)['minimumSize'])
     ctx.click('pictureZoomActual', window='review')
     at = lambda: _state(ctx, rid)['video']['rect']
     ctx.wait(lambda: abs(at()[2] * ctx.geometry('review').get('scale', 1) - _inspect(ctx, rid)['canvas'][0]) <= 2, 'the picture is at 100%')
@@ -1456,8 +1476,7 @@ def edits_panel(ctx):
     ctx.keys('Esc')
     wide = _state(ctx, rid)['size']
     for name, size in (('small', [1100, 700]), ('wide', wide)):
-        _drive(ctx, rid, 'resize', width=size[0], height=size[1])
-        ctx.wait(lambda: _state(ctx, rid)['size'] == size, 'the window has its ' + name + ' size')
+        _sized(ctx, rid, size, 'the window has its ' + name + ' size')
         ctx.expect(not _rows(ctx), 'the list is closed')
         toggle = lambda: _press_button(ctx, 'editsToggle')
         _each(ctx, toggle, lambda: ctx.wait(lambda: len(_rows(ctx)) == 1, 'Edits opens the list, and it holds the one cover'))
@@ -1576,9 +1595,7 @@ def timeline_zoom(ctx):
     # A short recording has two levels only: the deepest one shows eight pixels for each picture. Even in the small window it takes
     # about 220 pictures for a third, and the usual recording had as few as 203.
     rid = _open(ctx, 'recording-long')
-    small = _state(ctx, rid)['minimumSize']
-    _drive(ctx, rid, 'resize', width=small[0], height=small[1])
-    ctx.wait(lambda: _state(ctx, rid)['size'] == small, 'the window is small')
+    _sized(ctx, rid, _state(ctx, rid)['minimumSize'])
     duration = _inspect(ctx, rid)['durationUs']
     _shown(ctx, rid, _seek(ctx, rid, 0)['playheadUs'])
     zero = _counter(ctx, rid, 'first-picture')
