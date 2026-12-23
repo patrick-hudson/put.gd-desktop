@@ -3170,7 +3170,7 @@ void ReviewWindow::reopen(const QString& error, bool retry, const QJsonObject& e
             return;
         }
         refreshAll();
-        if (const auto* active = activeChoice(); active && uploadProblem(*active)) { uploadWarning_->announce(); return; }
+        if (const auto* active = activeChoice(); active && uploadProblem(*active)) { Ui::announceShown(uploadWarning_, {}); uploadWarning_->announce(); return; }
     }
     if (!error.isEmpty()) showError(error, retry, code, namesStep);
 }
@@ -3203,7 +3203,7 @@ void ReviewWindow::upload(std::optional<quint64> refusalsAtPress) {
     // Mid-gesture there is a change not yet made: nothing to upload.
     if (exporting_ || closing_ || view_->dragging() || timeline_->dragging() || (timelineDivider_ && timelineDivider_->dragging())) return;
     // Where Upload goes can't take this clip (Ctrl+Enter with the button off): the warning says why.
-    if (uploadBlocked()) { uploadWarning_->announce(); return; }
+    if (uploadBlocked()) { Ui::announceShown(uploadWarning_, {}); uploadWarning_->announce(); return; }
     if (uploadWaiting_) {
         uploadNotice_ = {putgd::strings::record::review_window::upload_already_waiting_your_last(), QStringLiteral("info"), {}};
         refreshStatus();

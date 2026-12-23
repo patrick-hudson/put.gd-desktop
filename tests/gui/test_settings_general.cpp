@@ -579,6 +579,11 @@ private slots:
   folder->setText("not/a/full/path");emit folder->editingFinished();
   PUTGD_TRY_VERIFY(status->isVisible()&&!status->text().isEmpty());
   QCOMPARE(window.findChild<QLabel*>("destinationStatus")->text(),status->text());PUTGD_COMPARE_STEADY(Announcements::said().count(status->text()),1,50);
+  // A change made elsewhere moves the words from the line to a banner, which says them then.
+  auto* banner=window.findChild<QWidget*>("settingsConflictBanner");QVERIFY(banner);
+  fixture.client.failOnce.insert("settings.save",{"config_conflict","Synthetic: changed elsewhere",{}});
+  folder->setText(dir.filePath("captures"));emit folder->editingFinished();PUTGD_TRY_VERIFY(banner->isVisible());
+  PUTGD_COMPARE_STEADY(Announcements::said().count(banner->accessibleName()),1,50);
  }
  // #2956: a screen reader says what Check now found, and the button keeps the keyboard focus while put.gd looks.
  void checkNowSaysWhatItFound(){

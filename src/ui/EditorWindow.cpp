@@ -990,6 +990,7 @@ void EditorWindow::showSaved(const QString& path){
  lastSave_={{"status","saved"},{"path",file.absoluteFilePath()},{"name",file.fileName()}};savedGeneration_=doc_.generation();
  savedLabel_->setToolTip(file.absoluteFilePath());savedLabel_->setAccessibleDescription(file.absoluteFilePath());savedLabel_->show();
  saveError_->hide();saveTarget_->hide();showFolder_->show();copyPath_->show();chooseAnother_->hide();
+ Ui::announceShown(saveFeedback_,{});     // the same failure after this is news again
  saveFeedbackVisible_=true;syncSaved();placeDestination();saveFeedbackTimer_->start(6000);
 }
 void EditorWindow::syncSaved(){
