@@ -92,7 +92,13 @@
       "release": "73.2",
       "commit": "680f521746a3bd6a86f25f25ee50a62d88b489cf",
       "patchSha256": "6a36eba4cc1b144cb7f944fe8460a1dc76d01fdf45a79d02daceacd465c23995",
-      "configure": ["--disable-static", "--disable-tests", "--disable-samples", "--disable-extras", "--with-data-packaging=library"]
+      "configure": [
+        "--disable-static",
+        "--disable-tests",
+        "--disable-samples",
+        "--disable-extras",
+        "--with-data-packaging=library"
+      ]
     },
     "qtKeychain": {
       "repository": "https://github.com/frankosterfeld/qtkeychain.git",
@@ -111,8 +117,8 @@
     },
     "tesseract": {
       "repository": "https://github.com/tesseract-ocr/tesseract.git",
-      "release": "5.5.5",
-      "commit": "4292f6890aa86ef64eba32090358f40f69dd6d28",
+      "release": "5.5.6",
+      "commit": "fd17c671c51d6f752f5497345b8cd789297042a6",
       "configure": [
         "-DDISABLED_LEGACY_ENGINE=OFF",
         "-DDISABLE_CURL=ON",
