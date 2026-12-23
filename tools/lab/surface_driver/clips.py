@@ -418,12 +418,15 @@ def check_export(plan):
         if not held and abs(shown - moment) > frame + slack:
             removed = not any(at - frame <= shown < at + high - low for _, low, high, at in seams)
             note('from footage that was cut away' if removed else 'from the wrong moment', index)
-        for number, mask in enumerate(plan.get('masks') or []):
-            inside, outside = picture.cover(mask['rect'], others=[m['rect'] for m in plan['masks'] if m is not mask])
-            # Needed when the picture was captured under the cover, or its place in the output is.
-            hidden = (shown < mask['end'] - .01 and until > mask['start'] + .01
-                      or moment < mask['end'] - .01 and moment + tick > mask['start'] + .01)
-            edge = min(abs(shown - mask['start']), abs(shown - mask['end']), abs(until - mask['start'])) <= frame + slack
+        # Needed when the picture was captured under the cover, or its place in the output is.
+        needed = [shown < mask['end'] - .01 and until > mask['start'] + .01
+                  or moment < mask['end'] - .01 and moment + tick > mask['start'] + .01 for mask in plan.get('masks') or []]
+        edges = [min(abs(shown - mask['start']), abs(shown - mask['end']), abs(until - mask['start'])) <= frame + slack
+                 for mask in plan.get('masks') or []]
+        for number, (mask, hidden, edge) in enumerate(zip(plan.get('masks') or [], needed, edges)):
+            # Only a cover that is there in this very frame can be what makes the place beside this one dark.
+            there = [m['rect'] for i, m in enumerate(plan['masks']) if i != number and (needed[i] or edges[i])]
+            inside, outside = picture.cover(mask['rect'], others=there)
             if inside < 24:
                 covered[number].append(index)
                 if not hidden and not edge:
