@@ -216,6 +216,15 @@ TRAY_HOST_READY = ("python3 - <<'NIGHTLY_TRAY_HOST'\n" + gnome_tray_host.probe_s
                    + 'NIGHTLY_TRAY_HOST\n')
 
 
+def fedora_tools(profile):
+    """What dnf brings to a Fedora guest for the lab, as words of a shell command."""
+    # On Budgie the Qt probe install can advance Dolphin and KIO while the
+    # RPM soname requirements still accept older KF6 libraries missing
+    # KConfig::copyFrom and KFormat::formatByteSize (#2579).
+    # Bare names leave the golden's already installed 6.31 providers in place.
+    return FEDORA_TOOLS + (" 'kf6-kconfig >= 6.33' 'kf6-kcoreaddons >= 6.33'" if profile == 'fedora45-budgie' else '')
+
+
 def install_rpm(run, package, out, password=''):
     """Install the published RPM through the golden's authorized package manager.
 
@@ -237,14 +246,7 @@ def install_rpm(run, package, out, password=''):
     def protected(packages):
         return protected_packages(packages, desktop)
 
-    # On Budgie the Qt probe install can advance Dolphin and KIO while the
-    # RPM soname requirements still accept older KF6 libraries missing
-    # KConfig::copyFrom and KFormat::formatByteSize (#2579).
-    tools = FEDORA_TOOLS
-    if info.get('profile') == 'fedora45-budgie':
-        # Bare names leave the golden's already installed 6.31 providers in place.
-        tools += " 'kf6-kconfig >= 6.33' 'kf6-kcoreaddons >= 6.33'"
-
+    tools = fedora_tools(info.get('profile'))
     before = inventory()
     lab.write_json(out/'rpm-before.json', before)
     lab.put(run, str(package), 'putgd-nightly.rpm')
