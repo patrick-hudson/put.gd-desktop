@@ -31,6 +31,7 @@
 #include <QVBoxLayout>
 #include <QWidgetAction>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include "putgd/strings/record.h"
 
@@ -482,16 +483,7 @@ bool ReviewPanel::eventFilter(QObject* watched, QEvent* event) {
         const int w = inspectorHost_->width();
         const int prevW = inspectorWidth_;
         inspectorWidth_ = w;
-        const bool nextFoldBlur = w > 0 && w < Ui::scaled(1080);
-        auto tier = [&](int width) {
-            if (width <= 0) return 0;
-            const auto* cover = selectedCover();
-            if (width < Ui::scaled(cover && cover->annotation() ? 930 : 680)) return 2;
-            const bool isBlur = cover && (cover->kind == "blur" || cover->annotation());
-            const int threshold = isBlur ? Ui::scaled(1080) : Ui::scaled(860);
-            return width < threshold ? 1 : 0;
-        };
-        if (tier(prevW) != tier(w) || nextFoldBlur != foldBlurWorkbench_) {
+        if (workbenchTier(prevW) != workbenchTier(w)) {
             struct Draft { QString name, text, shown; };
             QList<Draft> drafts;
             if (top_) {
@@ -501,7 +493,6 @@ bool ReviewPanel::eventFilter(QObject* watched, QEvent* event) {
                         drafts.append({field->objectName(), field->text(), shown});
                 }
             }
-            foldBlurWorkbench_ = nextFoldBlur;
             rebuild(true, false);
             if (top_) {
                 for (const auto& d : drafts) {
@@ -1154,6 +1145,24 @@ void ReviewPanel::commitEdge(QLineEdit* field, const QString& id, bool start, qi
     emit coverEdgeEdited(id, start, snapped);
 }
 
+// How far the selected edit's row folds in `width`, so that no label is cut (#3332). 0: everything; 1: shorter
+// playhead buttons, and a blur's strength as one button; 2: those as glyphs; 3: Remove as a glyph too, and less space between the controls. The widths
+// are what each step needs, measured, and a little more for a longer name.
+int ReviewPanel::workbenchTier(int width) const {
+    if (width <= 0) return 0;
+    const auto* cover = selectedCover();
+    const std::array<int, 3> needs = mode_ == "trim" ? std::array{750, 710, 0}
+                                   : !cover ? std::array{900, 860, 0}
+                                   : cover->annotation() ? std::array{1080, 995, 860}
+                                   : cover->kind == "blur" ? std::array{1195, 1070, 935}
+                                                           : std::array{1005, 965, 825};
+    // "Excluded from output" stands in the row as well.
+    const int excluded = cover && !state_.coverFirstKept && !state_.coverLastKept ? 150 : 0;
+    int tier = 0;
+    while (tier < 3 && width < Ui::scaled(needs[tier] + excluded)) ++tier;
+    return tier;
+}
+
 void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
     auto addSep = [&] {
         auto* line = Ui::rule(top_, Qt::Vertical);
@@ -1175,9 +1184,8 @@ void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
         return field;
     };
     const int w = inspectorWidth_ > 0 ? inspectorWidth_ : (inspectorHost_ ? inspectorHost_->width() : 0);
-    const auto* activeCover = selectedCover();
-    const bool isBlurCover = activeCover && (activeCover->kind == "blur" || activeCover->annotation());
-    const int playheadTier = (w <= 0) ? 0 : (w < Ui::scaled(activeCover && activeCover->annotation() ? 930 : 680)) ? 2 : (w < (isBlurCover ? Ui::scaled(1080) : Ui::scaled(860))) ? 1 : 0;
+    const int tier = workbenchTier(w);
+    const int playheadTier = std::min(tier, 2);
     auto makePlayheadBtn = [&](const QString& objName, const QString& accName, const QString& tip, const QString& compactGlyph) {
         const QString label = playheadTier == 0 ? putgd::strings::record::review_panel::set_to_playhead()
                             : playheadTier == 1 ? putgd::strings::record::review_panel::at_playhead()
@@ -1419,7 +1427,7 @@ void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
     if (blur) {
         addSep();
         const int cur = std::clamp(mask.strength, 2, 64);
-        if (foldBlurWorkbench_) {
+        if (tier > 0) {
             auto* compactBtn = Ui::toolButton(putgd::strings::record::review_panel::radius_compact(cur), {}, "secondary", top_);
             compactBtn->setObjectName("reviewPanelStrengthCompact");
             compactBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
@@ -1506,10 +1514,15 @@ void ReviewPanel::buildWorkbenchInspector(QHBoxLayout* h) {
         h->addWidget(ph, 0, Qt::AlignVCenter);
     }
     addSep();
-    auto* remove = makeButton(top_, putgd::strings::record::review_panel::remove(), QStringLiteral("remove"), "quiet",
+    auto* remove = makeButton(top_, tier == 3 ? QString() : putgd::strings::record::review_panel::remove(), QStringLiteral("remove"), "quiet",
                               putgd::strings::record::review_panel::remove_cover(title_), QStringLiteral("reviewPanelRemove"));
     remove->setProperty("uiDensity", "compact");
     remove->setFixedHeight(ctrlHeight);
+    if (tier == 3) {
+        remove->setFixedWidth(ctrlHeight);
+        remove->setToolTip(remove->accessibleName());
+        h->setSpacing(Ui::space(Space::xs));
+    }
     PressSource::watch(remove);
     connect(remove, &QPushButton::clicked, this, [this, id, remove] {
         focusAfter_ = PressSource::byPointer(remove) ? QString() : neighbourOf(QStringLiteral("cover/") + id);

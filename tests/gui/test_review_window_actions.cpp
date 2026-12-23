@@ -178,6 +178,59 @@ private slots:
         QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
         QCOMPARE(covered(), QString());
     }
+    // #3332: the row for the selected edit shows its labels whole on a small screen.
+    void theSelectedEditsLabelsAreWholeInASmallWindow_data() {
+        QTest::addColumn<QSize>("room");
+        QTest::addColumn<QString>("kind");
+        for (const QString kind : {"solid", "blur", "text", "step", "arrow", "highlighter", "cut", "trim"}) {
+            const QByteArray with = ", " + kind.toUtf8();
+            QTest::newRow(("1280x720 at 150%" + with).constData()) << QSize(829, 432) << kind;
+            QTest::newRow(("1366x768 at 150%" + with).constData()) << QSize(886, 464) << kind;
+            QTest::newRow(("every width" + with).constData()) << QSize(1896, 1032) << kind;
+        }
+    }
+    void theSelectedEditsLabelsAreWholeInASmallWindow() {
+        QFETCH(QSize, room);
+        QFETCH(QString, kind);
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        Ui::setScreenRoomOverride(room);
+        ReviewWindow review(options(), config());
+        review.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&review));
+        RecordingEdit edit;
+        edit.revision = 2;
+        if (kind == "cut") edit.cuts = {{"cover", 2000000, 4000000}};
+        else if (kind == "trim") edit.trimStart = 2000000;
+        else edit.masks = {mask("cover", kind, 0, 1000000)};
+        if (kind == "arrow") edit.masks[0].mark.points = {{100, 80}, {420, 200}};
+        if (kind == "text") edit.masks[0].mark.text = "Caption";
+        review.setEdit(edit);
+        if (kind == "cut" || kind == "trim") emit review.findChild<ReviewPanel*>()->editActivated(kind, "cover");
+        else QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
+        QStringList cut;
+        const auto check = [&] {
+            QCoreApplication::processEvents();
+            auto* title = review.findChild<QLabel*>("reviewPanelTitle");
+            if (!title) { cut << "no row"; return; }
+            const auto* row = title->parentWidget();
+            for (auto* control : row->findChildren<QWidget*>()) {
+                const auto* button = qobject_cast<QAbstractButton*>(control);
+                const auto* label = qobject_cast<QLabel*>(control);
+                if (!control->isVisible() || (!button && !label)) continue;
+                const bool text = !(button ? button->text() : label->text()).isEmpty();
+                const int right = control->mapTo(row, QPoint(control->width(), 0)).x();
+                if ((text && control->width() < control->sizeHint().width()) || right > row->width())
+                    cut << QStringLiteral("%1 %2<%3, ends at %4 of %5").arg(control->objectName()).arg(control->width()).arg(control->sizeHint().width()).arg(right).arg(row->width());
+            }
+        };
+        check();
+        if (room.width() > 1300)
+            for (int width = 1300; width > review.minimumWidth(); width -= 10) {
+                review.resize(width, 640);
+                check();
+            }
+        QVERIFY2(cut.isEmpty(), qPrintable(cut.mid(0, 12).join("; ")));
+    }
     void initTestCase() {
         // A case must never restore Qt's pre-install font after the app style's lazy
         // install: later data rows would then measure smaller text.
