@@ -1487,7 +1487,10 @@ def _tray(ctx, head=0):
             yield menu
         except BaseException as error:
             if isinstance(error, RecipeFailed) and asked is not None:
-                ctx.note('since the right-click on the icon the desktop asked put.gd %s times for its menu' % ((_menu_asked(ctx) or 0) - asked))
+                try:
+                    ctx.note('since the right-click on the icon the desktop asked put.gd %s times for its menu' % ((_menu_asked(ctx) or 0) - asked))
+                except (DriverFailed, RecipeFailed, RecipeBlocked) as unanswered:
+                    ctx.note('how often the desktop asked put.gd for its menu is not known: %s' % unanswered)
             for _ in range(2):   # an open menu would cover the icon for the next recipe
                 ctx.target.key(['esc'])
             raise

@@ -667,7 +667,8 @@ def _without(ctx, seen, what="the press"):
     if missed is None:
         return
     wait = ctx.wait
-    ctx.wait = lambda predicate, about, timeout=10.0, interval=0.2: wait(predicate, about, min(timeout, 3), interval)
+    # KNOWN stays out: what fails on purpose here is no known fault of put.gd.
+    ctx.wait = lambda predicate, about, timeout=10.0, interval=0.2, known=None: wait(predicate, about, min(timeout, 3), interval)
     try:
         with _is_broken(ctx):
             seen()

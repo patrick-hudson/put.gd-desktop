@@ -400,10 +400,16 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
     def open(self, asked, head=0):
         did, notes, row = [], [], {'icon_pixmaps': [{'sha256': 'a'}], 'tooltip': {'title': 'put.gd'}}
         answers = iter(asked)
+
+        def shows():
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
         ctx = SimpleNamespace(
             tray=lambda pixels: [row], wait=lambda look, words, timeout: look(), note=notes.append,
             target=SimpleNamespace(capture_image=lambda head: did.append('look') or SimpleNamespace(size=(1280, 800)), key=lambda codes: did.append(codes[0])),
-            call=lambda method: {'diagnostics': {'trayMenu': {'shows': next(answers), 'opened': 0}}},
+            call=lambda method: {'diagnostics': {'trayMenu': {'shows': shows(), 'opened': 0}}},
             click_drawn=lambda x, y, head, drawn, button: did.append((x, y, head, button, drawn(None))))
         with mock.patch.multiple(monitors.tray, _profile=lambda ctx: {'pixels': {'edge': 'bottom'}}, _published_glyphs=lambda ctx: ([], {}),
                                  _pixel_icon=lambda ctx, glyphs, at: did.append(('panel', at)) or ({'rect': [1018, 760, 16, 20]}, None, None), _same_icon=lambda *a: 'the icon',
@@ -458,6 +464,11 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
         self.assertEqual(did[-3:], ['esc', 'esc', 'failed'])
         self.assertEqual(notes, ['since the right-click on the icon the desktop asked put.gd 0 times for its menu'])
         self.assertIn('asked put.gd 1 times', self.open([3, 4])[1][0])
+
+    def test_put_gd_that_does_not_answer_hides_neither_the_failure_nor_the_open_menu(self):
+        did, notes = self.open([3, RecipeBlocked('put.gd does not answer')])
+        self.assertEqual(did[-3:], ['esc', 'esc', 'failed'])
+        self.assertEqual(notes, ['how often the desktop asked put.gd for its menu is not known: put.gd does not answer'])
 
     def test_the_window_s_menu_on_monitor_2_too(self):
         """Debian, 2026-12-23: the right-click landed 199 px left of Capture region, in the title bar, and opened Minimize, Maximize, Close."""

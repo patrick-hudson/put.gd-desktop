@@ -1,5 +1,6 @@
 """The level of green in put.gd's tray icon, on the rows a real panel drew during an upload."""
 import contextlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 from tools.lab import record_run  # noqa: E402
 from tools.lab.surface_driver import probe, tray_pixels  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
+from tools.lab.surface_driver.fixtures import tray as tray_fixtures  # noqa: E402
 from tools.lab.surface_driver.recipes import history, monitors, recording, selectors, tray, tray_rows  # noqa: E402
 from tools.lab.surface_driver.recipes.tray import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.tray_look import Look, neighbours_colour  # noqa: E402
@@ -1128,6 +1130,23 @@ class RecordHotkey(unittest.TestCase):
             with self.subTest(kind=kind), patch.object(tray.time, 'sleep'), self.assertRaises(Stop):
                 tray._record_toggle(ctx)
             self.assertEqual(did, frozen)
+
+    def test_the_recording_of_this_check_has_a_pattern_that_can_stand_still(self):
+        did = []
+        capture = SimpleNamespace(prepare_recording=lambda: {'id': 'r1'}, scene=SimpleNamespace(command=did.append))
+        ctx = SimpleNamespace(fixture=lambda name: capture, wait=lambda *a, **how: None, call=lambda *a: {'state': 'ready'})
+        tray_fixtures.recording(SimpleNamespace(ctx=ctx)).freeze()
+        self.assertEqual(did, ['freeze'])
+
+
+class WhatIsLeftOutOnPurpose(unittest.TestCase):
+    def test_a_known_fault_of_putgd_is_no_reason_there(self):
+        asked, ctx = [], DriverContext.__new__(DriverContext)
+        ctx._deadline, ctx._missed, ctx._prove, ctx.break_here = time.monotonic() + 60, [], lambda what: None, lambda: None
+        looks = iter([False, True])
+        with patch.object(tray.time, 'monotonic', side_effect=itertools.count(time.monotonic(), 5).__next__), patch.object(tray.time, 'sleep'):
+            selectors._each(ctx, lambda: None, lambda: ctx.wait(lambda: next(looks), 'the window is in front', known=lambda: asked.append(1) or 3156))
+        self.assertEqual((ctx._missed, asked), (['the window is in front'], []))
 
 
 class TheSelectorIsRead(unittest.TestCase):
