@@ -172,8 +172,8 @@ made-up addresses it left 120 readable with the lines and 122 without.
   of 5 % or less. Shorter lines, and long ones made of several words, count only when they fit a pattern
   learnt on the same page. The paper's color must show in two thirds of the rows. Anything else
   stays as it is, to the pixel: red text, straight or dashed lines, borders, charts and pictures.
-- **Limits.** Green or blue lines (grammar) and dotted ones stay. A page with more than 60,000 runs of red
-  pixels in one strip is taken for a picture.
+- **Limits.** Green or blue lines (grammar) and dotted ones stay. A strip of the page with more than
+  60,000 runs of red pixels is taken for a picture and skipped; the other strips are still searched.
 - **Cost.** The rows are searched while they are written, when the helper is still starting.
 
 ### Confinement
@@ -2215,8 +2215,9 @@ other tool active it does not. The user's side is in the
         ending, what follows must also have at least half of the ending right. So this rule leaves other
         hosts with the company's name as read (`ada@saltmarsh`, `ada@saltmarsh1`, `ada@saltmarsh-nas`), and
         image files (`logo@saltmarsh.png`) and systemd units too. The third rule can still cover such a host
-        when three different names stand at nearly that domain and the host has more letters than the company's
-        name (`ada@saltmarshnas`).
+        when three different names stand at nearly that domain. With PaddleOCR, when one of those words shows the
+        ending after a dot or comma, that takes a host with more letters than the company's name
+        (`ada@saltmarshnas`).
       - The domain may be read in pieces (`emil@papermeon exauple.orq`, #2921). The word with the `@` is then
         joined with up to three words after it on its line, each at most 0.7 line heights from the one before.
         Joined, their domain must be nearly that of a whole address at that left edge as above, but with only one
