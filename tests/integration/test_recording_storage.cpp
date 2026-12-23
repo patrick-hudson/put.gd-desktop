@@ -3,6 +3,7 @@
 #include "fixtures/Waits.h"
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -94,6 +95,8 @@ private slots:
         QFETCH(bool, paused); QFETCH(bool, byteLimit); QFETCH(bool, diskLow);
         QTemporaryDir dir; QVERIFY(dir.isValid());
         RecordSession session; setup(session, dir);
+        session.capabilities_ = {{"formats", QJsonArray{"mp4", "gif"}}, {"codecs", QJsonObject{{"mp4", QJsonArray{"h264"}}}}};
+        session.reviewOptions_ = {{"limits", QJsonObject{{"animationSeconds", 1}, {"animationEdge", 160}}}};
         auto& pipeline = session.pipeline_;
         RecordingStorage sample = healthy();
         int samples = 0;
@@ -132,6 +135,11 @@ private slots:
         QCOMPARE(budgets.count(), 1);
         QVERIFY(!pipeline.running()); QVERIFY(!pipeline.bus_.isActive());
         QVERIFY(session.phase_ == HelperPhase::Recorded); QVERIFY(session.review_); QVERIFY(session.review_->isVisible());
+        // #3085: the review warns of a GIF over the resident's limits before anything is edited.
+        QVERIFY(session.review_->drive({{"action", "format"}, {"format", "gif"}}).code.isEmpty());
+        const auto facts = QString::fromUtf8(QJsonDocument(session.review_->inspect()["statusFacts"].toArray()).toJson());
+        QVERIFY2(facts.contains("160 px"), qPrintable(facts));
+        if (session.durationUs_ > 1000000) QVERIFY2(facts.contains("trimToLimit"), qPrintable(facts));
         QVERIFY(QFileInfo(session.workingClip_).size() > 0);
         QImage frame;
         QVERIFY(!previewFrame(session.workingClip_, {}, session.config_, 0, 64, session.resolved_.canvas, frame));

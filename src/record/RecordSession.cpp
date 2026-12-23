@@ -257,8 +257,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
         const auto configSeq = quint64(std::max(0.0, params["answer"].toObject()["configSeq"].toDouble()));
         if (!configJson.isEmpty() && !recording::parseConfig(configJson, config)) { config.budgetBytes = config_.budgetBytes; if (!review_ || review_->setConfig(config, configSeq)) config_ = config; }
         if (review_) {
-            const auto limits = params["limits"].toObject();
-            if (!limits.isEmpty()) review_->setLimits(qint64(limits["animationSeconds"].toDouble()) * 1000000, limits["animationEdge"].toInt());
+            applyLimits(params["limits"].toObject());
             // answer: {proposal, refused?} when this push answers the window's proposal.
             review_->setEdit(edit, params["answer"].toObject());
         }
@@ -939,6 +938,10 @@ void RecordSession::stop(Reply reply) {
         reply({}, result);
     });
 }
+// The resident's limits for GIF and WebP: with the recording's review options, and with every edit it answers.
+void RecordSession::applyLimits(const QJsonObject& limits) {
+    if (!limits.isEmpty()) review_->setLimits(qint64(limits["animationSeconds"].toDouble()) * 1000000, limits["animationEdge"].toInt());
+}
 void RecordSession::openReview() {
     debugLog("review: open");
     if (bar_) bar_->hide();
@@ -961,6 +964,7 @@ void RecordSession::openReview() {
     options.systemRecorded = capturedSystem_;
     options.microphoneRecorded = capturedMicrophone_;
     review_ = new ReviewWindow(options, config_);
+    applyLimits(reviewOptions_["limits"].toObject());
     QPointer<RecordSession> guard(this);
     connect(review_, &ReviewWindow::editProposed, this, [guard](quint64 revision, const QJsonArray& commands, quint64 proposal) { if (guard) emit guard->event({{"event", "edit"}, {"revision", double(revision)}, {"commands", commands}, {"proposal", double(proposal)}}); });
     connect(review_, &ReviewWindow::configChanged, this, [guard](const RecordingConfig& config, quint64 seq) {
