@@ -29,8 +29,6 @@
  {"recipe": "settings_updates.update_commands", "desktops": ["debian-kde-wayland"], "modes": ["physical"],
   "reason": "the AppImage runs there, and the system doesn't update that"},
  {"recipe": "settings.shortcut_refresh", "modes": ["physical"], "reason": "the check changes the state of the desktop, so it only starts in a virtual machine"},
- {"recipe": "settings.shortcut_refresh", "desktops": ["fedora-gnome-wayland", "ubuntu-gnome-wayland"],
-  "reason": "put.gd notices by itself that its GNOME extension is on again, so the button that would check again is gone before anyone can click it"},
  {"recipe": "shorteners.shlink", "modes": ["physical"], "reason": "the key goes to the desktop's keyring, so it only starts in a virtual machine"},
  {"recipe": "albums.check_settings", "modes": ["physical"], "reason": "the check shows the machine's own account name, so it only starts in a virtual machine"},
  {"recipe": "selectors.bar_handle", "desktops": ["aurora-kde-wayland", "kubuntu-kde-wayland"], "reason": "Plasma leaves put.gd's own windows out of a recording, so the controls stay whole there and never become the small handle"},

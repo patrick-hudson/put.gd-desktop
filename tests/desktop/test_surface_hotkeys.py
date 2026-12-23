@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """What each desktop says about the hotkeys it holds for put.gd, read from its own answer."""
+import ast
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -14,8 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
-from tools.lab.surface_driver.fixtures import hotkeys, tray
+from tools.lab.surface_driver.fixtures import desktop, hotkeys, tray
 from tools.lab.surface_driver.probe import matches
+from tools.lab.surface_driver.recipes import settings
 
 CHORDS = {'region': 'Ctrl+Shift+1', 'window': 'Ctrl+Shift+2'}
 
@@ -69,6 +72,159 @@ class Held(unittest.TestCase):
                                   capture_output=True, text=True, timeout=10)
         self.assertEqual((said.stdout, said.returncode), ('region\n', 0), said.stderr)
         self.assertEqual(asked('labwc-bridge', said.stdout), {'region'})
+
+
+class Desktop:
+    """One key, whoever has it first, and put.gd, which asks for it when its settings change or when Check again is clicked."""
+
+    def __init__(self, channel, saved='@as []'):
+        self.channel, self.owner, self.asked, self.ran, self.finalizers = channel, None, '', [], []
+        self.settings, self.entry, self.refused = saved, {}, False
+        self.ctx = SimpleNamespace(profile={'tray': {'shortcut_channel': channel}, 'guest': True, 'session': 'wayland'}, placement='guest',
+                                   fixture=self.fixture, shell=self.shell, call=lambda name: self.status(), wait=self.wait,
+                                   blocked=self.stop, expect=self.assert_)
+        self.scope = SimpleNamespace(ctx=self.ctx, patch=self.patch, defer=lambda label, function, **more: self.finalizers.append(function))
+
+    def assert_(self, right, words):
+        if not right:
+            raise RecipeFailed(words)
+
+    def stop(self, words):
+        raise RecipeBlocked(words)
+
+    def wait(self, seen, words, timeout=0):
+        self.assert_(seen(), words)
+
+    def fixture(self, name):
+        return desktop.binding(self.scope) if name == 'settings-binding-conflict' else None
+
+    def patch(self, patch):
+        self.asked = patch['actions']['region']['shortcut']
+        self.check_again()
+
+    def check_again(self):
+        if self.owner == 'put.gd':
+            self.owner = None
+        self.refused = bool(self.asked and self.owner)
+        if self.asked and not self.owner:
+            self.owner = 'put.gd'
+
+    def status(self):
+        region = {'requested': self.asked, 'bound': self.owner == 'put.gd'}
+        if self.refused:
+            region['error' if self.channel == 'gnome-extension' else 'state'] = 'shortcut_conflict'
+        return {'diagnostics': {'shortcuts': {'available': True, 'bindings': {'region': region}}}}
+
+    def other(self, wants):
+        if wants and not self.owner:
+            self.owner = 'other'
+        elif not wants and self.owner == 'other':
+            self.owner = None
+        return self.owner == 'other'
+
+    def shell(self, script):
+        self.ran.append(script)
+        words, answer = shlex.split(script), ''
+        if 'setShortcutKeys' in words:      # as KDE answers: the keys it gave
+            has = self.other('117440571' in words)
+            answer = 'a(ai) 1 4 117440571 0 0 0' if has else 'a(ai) 0'
+        elif 'eval' in words:
+            self.other(words[-1].startswith('hl.bind('))
+            answer = 'ok'
+        elif 'gsettings' in words:
+            verb, schema, *rest = words[words.index('gsettings') + 1:]
+            if verb == 'get':
+                answer = self.settings
+            elif verb == 'reset-recursively':
+                self.entry = {}
+            elif ':' in schema:
+                self.entry[rest[0]] = ast.literal_eval(rest[1])
+            else:
+                self.settings = rest[1]
+                self.other('putgd-lab/' in rest[1] and self.entry.get('binding') == '<Control><Shift>F12')
+        return {'returncode': 0, 'stdout': answer + '\n', 'stderr': ''}
+
+
+CHANNELS = ('kglobalaccel', 'gnome-extension', 'hyprland-global-shortcuts')
+
+
+@mock.patch('time.sleep', lambda seconds: None)
+class AnotherProgram(unittest.TestCase):
+    def test_the_desktop_refuses_putgd_the_hotkey_until_the_other_program_is_gone(self):
+        for channel in CHANNELS:
+            with self.subTest(channel):
+                seen = Desktop(channel)
+                held = desktop.binding(seen.scope)
+                self.assertEqual((held.state, seen.owner, seen.refused), ('conflict', 'other', True))
+                held.release()
+                self.assertEqual((seen.owner, seen.refused), (None, True))      # free, but put.gd hasn't asked again
+                ran = len(seen.ran)
+                for function in seen.finalizers:
+                    function()
+                self.assertEqual(len(seen.ran), ran)        # given back once
+
+    def test_the_other_program_goes_too_when_the_check_stops_early(self):
+        for channel in CHANNELS:
+            with self.subTest(channel):
+                seen = Desktop(channel)
+                desktop.binding(seen.scope)
+                for function in seen.finalizers:
+                    function()
+                self.assertIsNone(seen.owner)
+
+    def test_gnome_keeps_the_shortcuts_a_person_already_had(self):
+        for saved in ('@as []', "['/org/gnome/x/custom0/']"):
+            seen = Desktop('gnome-extension', saved)
+            held = desktop.binding(seen.scope)
+            self.assertEqual(len(ast.literal_eval(seen.settings)), saved.count('/org') + 1)
+            held.release()
+            self.assertEqual((seen.settings, seen.entry), (saved, {}))
+
+    def test_a_desktop_that_says_no_to_the_other_program_stops_the_check(self):
+        for channel, answer in (('kglobalaccel', 'a(ai) 1 4 0 0 0 0'), ('hyprland-global-shortcuts', 'error: no lua here')):
+            ctx = SimpleNamespace(profile={'tray': {'shortcut_channel': channel}}, shell=lambda script: {'returncode': 0, 'stdout': answer})
+            with self.assertRaises(RecipeBlocked):
+                hotkeys.another_program(ctx)[0]()
+
+    def test_other_desktops_have_no_such_program_here(self):
+        for channel in ('x11', 'labwc-bridge', None):
+            self.assertIsNone(hotkeys.another_program(SimpleNamespace(profile={'tray': {'shortcut_channel': channel}})))
+
+    def checked(self, seen, click):
+        def act(ctx, do, right, **words):       # as a red run does it: first without the click
+            with self.assertRaises(RecipeFailed):
+                right()
+            do()
+            right()
+
+        seen.ctx.red, clicked = False, mock.Mock(side_effect=click)
+        with mock.patch.multiple(settings, opened=mock.Mock(), frame=mock.Mock(), live_click=clicked,
+                                 get=lambda ctx: {'document': {'actions': seen.asked}}), \
+                mock.patch.multiple(settings.in_turn, act=act, found=mock.Mock(), end=mock.Mock()):
+            settings.shortcut_refresh(seen.ctx)
+        return clicked.call_args.args[1]
+
+    def test_check_again_and_nothing_else_brings_the_hotkey_back(self):
+        for channel in CHANNELS:
+            with self.subTest(channel):
+                seen = Desktop(channel)
+                self.assertEqual(self.checked(seen, lambda *a: seen.check_again()), 'refreshShortcutSupport')
+                with self.assertRaises(RecipeFailed):
+                    self.checked(Desktop(channel), lambda *a: None)
+
+    def test_a_key_that_this_check_cannot_free_stops_it(self):
+        seen = Desktop('labwc-bridge')
+        seen.owner = 'other'
+        seen.patch({'actions': {'region': {'shortcut': hotkeys.TAKEN}}})
+        with self.assertRaises(RecipeBlocked):
+            self.checked(seen, lambda *a: seen.check_again())
+
+    def test_a_putgd_that_notices_by_itself_is_no_pass(self):
+        seen = Desktop('kglobalaccel')
+        gone = seen.other
+        seen.other = lambda wants: gone(wants) or (not wants and seen.check_again()) or False
+        with self.assertRaises(RecipeBlocked):
+            self.checked(seen, lambda *a: None)
 
 
 class Row(unittest.TestCase):

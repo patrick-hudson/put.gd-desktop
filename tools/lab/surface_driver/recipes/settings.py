@@ -1007,27 +1007,22 @@ def capture_help(ctx):
 @recipe('shortcuts-page.refresh', timeout=240, red=in_turn.red)
 @in_turn.check
 def shortcut_refresh(ctx):
-    """Another program had the hotkey, or the desktop's helper was away: once that is over, Check again gets put.gd its hotkeys."""
+    """Another program had the hotkey, so the desktop refused it to put.gd: once that program is gone, Check again gets put.gd the hotkey."""
     opened(ctx, 2)
-    fixture = ctx.fixture('settings-binding-conflict' if ctx.profile.get('session') == 'x11' else 'settings-binding-unavailable')
-    # The fixture restarts the private helper to establish actual channel state.
+    fixture = ctx.fixture('settings-binding-conflict')
+    if not fixture.controlled:
+        ctx.blocked("another program already has one of put.gd's hotkeys here, and this check can't make it let go")
+    # Setting that up may restart put.gd.
     opened(ctx, 2)
     before = get(ctx)['document']['actions']
-    if fixture.state == 'conflict':
-        ctx.wait(lambda: fixture.observe().get('bindings', {}).get('region', {}).get('bound') is False,
-                 'external contender prevents native region binding')
-        fixture.release()
-        control, works, shows = 'refreshShortcutSupport', lambda: fixture.observe().get('bindings', {}).get('region', {}).get('bound') is True, 'the desktop gives put.gd the hotkey'
-    else:
-        ctx.expect(fixture.observe().get('available') is False, 'native shortcut channel is actually unavailable')
-        if not fixture.get('controlled'):
-            ctx.blocked('this desktop has no hotkeys for put.gd, and nothing that could bring them')
-        ctx.expect(ctx.shell('gnome-extensions enable ' + shlex.quote(fixture.helper_uuid))['returncode'] == 0, "the desktop's helper is on again")
-        control, works, shows = 'refreshShortcutBanner', lambda: fixture.observe().get('available') is True, "put.gd finds the desktop's helper"
+    works = lambda: fixture.observe().get('bindings', {}).get('region', {}).get('bound') is True
+    ctx.wait(lambda: fixture.observe().get('bindings', {}).get('region', {}).get('bound') is False,
+             'external contender prevents native region binding')
+    fixture.release()
+    shows = 'the desktop gives put.gd the hotkey'
     time.sleep(3)
-    if fixture.state != 'conflict' and works():
-        # GNOME's helper tells put.gd as soon as it is on again (Ubuntu, 2026-12-23, twice).
-        ctx.blocked('put.gd has its hotkeys back before anyone can click Check again, and the button is gone')
+    if works():
+        ctx.blocked('put.gd has its hotkey back before anyone can click Check again')
 
     def checked():
         try:
@@ -1036,7 +1031,7 @@ def shortcut_refresh(ctx):
             status = fixture.observe()
             in_turn.found(ctx, the_desktop_has_hotkeys_for_putgd=status.get('available'), the_region_hotkey_works=status.get('bindings', {}).get('region', {}).get('bound'))
     # Red: put.gd finds out before anyone clicks Check again, or the click does nothing.
-    in_turn.act(ctx, lambda: live_click(ctx, control), checked, shows=shows)
+    in_turn.act(ctx, lambda: live_click(ctx, 'refreshShortcutSupport'), checked, shows=shows)
     ctx.expect(get(ctx)['document']['actions'] == before, 'refresh preserves configured shortcuts')
     frame(ctx, 'shortcuts-refreshed', 2)
     in_turn.end(ctx)
