@@ -446,6 +446,9 @@ ControlBar::ControlBar(const Options& options, const RecordingConfig& config, QW
     ticker_->setObjectName("timeTicker");
     ticker_->setTimerType(Qt::PreciseTimer);
     connect(ticker_, &QTimer::timeout, this, &ControlBar::tick);
+    rest_.setSingleShot(true);
+    rest_.setInterval(50);
+    connect(&rest_, &QTimer::timeout, this, &ControlBar::finishDragStep);
     choices_ = new QWidget(this);
     choices_->setObjectName("choices");
     auto* choices = new QHBoxLayout(choices_);
@@ -726,6 +729,7 @@ void ControlBar::showEvent(QShowEvent* event) {
 }
 void ControlBar::hideEvent(QHideEvent* event) {
     QWidget::hideEvent(event);
+    endDrag();
     updateTicker();
     updateEscapeWatch();
 }
@@ -818,6 +822,8 @@ bool ControlBar::placeOnLayer(const QRect& logical) {
 }
 void ControlBar::reposition() {
     if (placed_ == Placed::None) return;
+    // The bar changed its size under the pointer, which no longer holds it where it did.
+    if (dragging_ && placed_ == Placed::Layer && size() != spot_.size()) endDrag();
     const QList<QRect> screens = screenRects();
     if (dragged_ && screen_ >= 0 && screen_ < screens.size()) {
         // Keep the user's spot, anchored by its right edge, on the same screen.
@@ -857,10 +863,71 @@ void ControlBar::mousePressEvent(QMouseEvent* e) {
         e->accept();
         return;
     }
+    if (e->button() == Qt::LeftButton && placed_ == Placed::Layer) {
+        dragging_ = true;
+        dragOffset_ = e->position().toPoint();
+        moveFrames_ = 0;
+        late_.reset();
+        windowHandle()->installEventFilter(this);
+        e->accept();
+        return;
+    }
+    // An ordinary window: the desktop moves it. That is every bar on GNOME, whose extension keeps it where it is
+    // dropped, and the bar of a window recording on Plasma and Budgie.
+    if (e->button() == Qt::LeftButton && placed_ == Placed::None && surfaceMode() != SurfaceMode::X11 && windowHandle() && windowHandle()->startSystemMove()) {
+        e->accept();
+        return;
+    }
     QWidget::mousePressEvent(e);
 }
+// A layer surface learns where the pointer is only from its own corner. What it
+// hears between asking for a new place and being drawn there is still measured
+// from the old one, and following that makes the bar shake (see eventFilter).
+// Only the last of those is kept, for a pointer that then rests or lets go.
+void ControlBar::dragLayer(const QPoint& local) {
+    const auto screens = QGuiApplication::screens();
+    if (moveFrames_ > 0) {
+        // Once the bar is at its new place, the pointer's own jumps back by as much as the bar went.
+        const QPoint heard = late_.value_or(lastLocal_);
+        if ((local + lastStep_ - heard).manhattanLength() < (local - heard).manhattanLength()) lateFromNew_ = true;
+        late_ = local;
+        return;
+    }
+    late_.reset();
+    rest_.stop();
+    if (local == dragOffset_ || screen_ < 0 || screen_ >= screens.size()) return;
+    const QPoint before = spot_.topLeft();
+    const QRect rect = clampToScreen(spot_.translated(local - dragOffset_), screens[screen_]->geometry());
+    // A bar that stays out of the clip cannot be dragged into it.
+    if (rect == spot_ || (outside_ && rect.intersects(recorded_))) return;
+    dragged_ = true;
+    apply(rect, screen_);
+    lastStep_ = spot_.topLeft() - before;
+    lastLocal_ = local;
+    lateFromNew_ = false;
+    // One frame carries the new place, the next begins once that one is on the screen.
+    moveFrames_ = 2;
+    windowHandle()->requestUpdate();
+}
+// The pointer rests, or let go, right after a move: go the rest of the way. The place it was last heard at counts
+// from the bar's old corner, or already from the new one; when that wasn't seen, the shorter way is the right one.
+void ControlBar::finishDragStep() {
+    if (!late_) return;
+    const QPoint fromNew = *late_, fromOld = *late_ - lastStep_;
+    moveFrames_ = 0;
+    dragLayer(!lateFromNew_ && (fromOld - dragOffset_).manhattanLength() < (fromNew - dragOffset_).manhattanLength() ? fromOld : fromNew);
+}
+void ControlBar::endDrag() {
+    dragging_ = false;
+    moveFrames_ = 0;
+    late_.reset();
+    rest_.stop();
+}
 void ControlBar::mouseMoveEvent(QMouseEvent* e) {
+    // A release that went to someone else, as when the desktop's overview opened, ends the drag too.
+    if (dragging_ && !(e->buttons() & Qt::LeftButton)) endDrag();
     if (!dragging_) { QWidget::mouseMoveEvent(e); return; }
+    if (placed_ == Placed::Layer) { dragLayer(e->position().toPoint()); return; }
     const QPoint global = e->globalPosition().toPoint();
     const QList<QRect> screens = screenRects();
     int screen = -1;
@@ -873,7 +940,11 @@ void ControlBar::mouseMoveEvent(QMouseEvent* e) {
     apply(rect, screen);
 }
 void ControlBar::mouseReleaseEvent(QMouseEvent* e) {
-    if (dragging_ && e->button() == Qt::LeftButton) { dragging_ = false; return; }
+    if (dragging_ && e->button() == Qt::LeftButton) {
+        if (placed_ == Placed::Layer) finishDragStep();
+        endDrag();
+        return;
+    }
     QWidget::mouseReleaseEvent(e);
 }
 void ControlBar::keyPressEvent(QKeyEvent* e) {
@@ -888,6 +959,13 @@ void ControlBar::escapePressed(quint64 time) {
     else if (state_ == "ready") emit cancelRequested();
 }
 bool ControlBar::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::UpdateRequest && watched == windowHandle() && moveFrames_ > 0) {
+        if (--moveFrames_ == 0) {
+            if (dragging_) rest_.start();
+            return true;  // it only told that the move is on the screen; there is nothing new to draw
+        }
+        QMetaObject::invokeMethod(this, [this] { if (windowHandle()) windowHandle()->requestUpdate(); }, Qt::QueuedConnection);
+    }
     // Esc that closes the open format list is the list's, also when the watch reports it afterwards.
     if (event->type() == QEvent::KeyPress && QApplication::activePopupWidget()) {
         const auto* key = static_cast<QKeyEvent*>(event);
