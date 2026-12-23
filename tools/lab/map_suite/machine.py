@@ -72,7 +72,9 @@ DIALOGS = {
                  'Switch to an older version', "Upload didn't start", 'Upload encrypted files', 'Upload files',
                  'Use an untested destination'),
     'putgd-record': ('Discard recording', 'Export failed', 'Recording error', 'Save a copy')}
-LABWC_RULES = [dict(app_id=app, title=topic + ' — put.gd', position=[120, 100]) for app, topics in DIALOGS.items() for topic in topics]
+# "How capture actions work" is 991 px high: from 100 down its Close button lies behind the panel, and its end below the screen.
+LABWC_RULES = [dict(app_id=app, title=topic + ' — put.gd', position=[120, 20 if topic == 'Help' else 100])
+               for app, topics in DIALOGS.items() for topic in topics]
 # A state that is saved while the screen draws can be a bad one: after every `loadvm` of it the screen stands still for good, while
 # everything else works, and each picture from then on is an old one. This window has another shade in every frame, on every
 # monitor, so a living screen changes with it.
