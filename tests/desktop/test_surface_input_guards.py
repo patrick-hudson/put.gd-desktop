@@ -55,6 +55,26 @@ class FocusAndRoles(unittest.TestCase):
         self.assertTrue(ctx.focus('review')['ok'])       # before input the profile's word still counts
         self.assertTrue(ctx.focus('review', looks_only=True)['ok'])
 
+    def test_a_look_changes_nothing_on_the_desktop_and_not_the_target_of_the_next_input(self):
+        # On X11 the probe activates a window that came just now, and the driver closes the banners and windows over one it is to click in.
+        ctx, directory = context({'session': 'x11'})
+        self.addCleanup(directory.cleanup)
+        ctx._popup, asked = {'menu': 1}, []
+        ctx._probe = lambda name, query: asked.append((name, query)) or {'ok': False, 'obscuring_window': 'a banner', 'obscuring_window_id': 42}
+        for role in ('review', 'region'):
+            with self.subTest(role), self.assertRaisesRegex(RecipeFailed, 'is obscured by'):
+                ctx.focus(role, looks_only=True)
+        self.assertEqual([(name, query['settle'], query['raise'], query['popup']) for name, query in asked], [('foreground', False, False, None)] * 2)
+        self.assertEqual((ctx._current_window, ctx._popup), ('main', {'menu': 1}))
+        with self.assertRaises(ValueError):
+            ctx.focus('review', raise_window=True, looks_only=True)
+        asked.clear()
+        with self.assertRaises(RecipeFailed):       # before input all of that stays as it was
+            ctx.focus('review')
+        self.assertTrue(asked[0][1]['settle'])
+        self.assertIn('clear_screen', [name for name, _ in asked])
+        self.assertEqual((ctx._current_window, ctx._popup), ('review', None))
+
     def test_live_control_refuses_any_part_clipped_by_a_viewport(self):
         sys.path.insert(0, str(Path(__file__).parent))
         from test_surface_driver_desktop import row

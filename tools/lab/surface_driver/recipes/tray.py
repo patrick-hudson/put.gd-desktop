@@ -1669,8 +1669,9 @@ def _drag_and_compare(ctx, identity, action, shown):
         ctx.expect(settled['state'] == 'completed' and settled['items'][0]['uploadStatus'] == 'local_only', 'the picture was saved here only')
         path = _saved_paths(ctx, settled)[0]
     else:
+        from tools.lab.surface_driver.recipes import editor
         _editor_opens(ctx, identity)
-        ctx.focus('editor', raise_window=False)
+        editor.in_front_by_itself(ctx, 'the editor comes to the front')
         path = ctx.target.root + '/files/from-the-editor.png'
         ctx.call('editor.saveCopy', {'id': identity, 'path': path, 'overwrite': True})
     _frame(ctx, 'captured')
@@ -3504,7 +3505,7 @@ def _record_toggle(ctx):
         time.sleep(1)
     other.focus()
     press = lambda: ctx.keys(CHORDS['record'])
-    # Before the first look at the window: a look that finds it covered closes the banners.
+    # Before the first look at the window: put.gd's message stays only for a few seconds.
     notice = _kept_behind(ctx, press)
     if notice:
         _shown_by_the_message(ctx, notice, press)

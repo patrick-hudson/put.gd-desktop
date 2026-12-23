@@ -263,7 +263,8 @@ class Context:
         """Select and verify an input target; optionally raise it using desktop policy.
 
         Without raise_window a profile's raise_before_input still raises it. A check whose verdict
-        is that a window is in front, or isn't, passes looks_only: then nothing raises it here.
+        is that a window is in front, or isn't, passes looks_only: then nothing
+        here raises or activates it, closes what lies over it, or makes it the target of the next input.
 
         Every input rechecks focus/stacking. Obstruction is RecipeFailed naming
         the window (including shell-drawn banners/panels); unavailable witnesses

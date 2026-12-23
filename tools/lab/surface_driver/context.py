@@ -506,11 +506,14 @@ class DriverContext(Context):
                 time.sleep(1)
 
     def focus(self, window, raise_window=False, looks_only=False):
-        """Select an input target and verify/optionally raise it before input. LOOKS_ONLY: a check asks what the desktop did, so the
-        window is not raised here either way. A profile may ask for that before each input (raise_before_input): the check then
-        brought the review window to the front itself and found it there (Fedora, 2026-12-23)."""
+        """Select an input target and verify/optionally raise it before input. LOOKS_ONLY: a check asks what the desktop did, so
+        nothing is raised, activated, closed or selected here. A profile may ask for a raise before each input (raise_before_input):
+        the check then brought the review window to the front itself and found it there (Fedora, 2026-12-23)."""
+        if raise_window and looks_only:
+            raise ValueError('a look raises no window')
         owner = self.profile.get('windows',{}).get(window,{}).get('owner',window)
-        self._current_window, self._popup = owner, None
+        if not looks_only:
+            self._current_window, self._popup = owner, None
         try:
             geometry = self.geometry(owner)
         except RecipeBlocked as error:
@@ -522,7 +525,7 @@ class DriverContext(Context):
             # by a server hit-test at their centre. Keyboard input to them is
             # still refused unless the X input focus is really inside them.
             centre = (geometry['x']+geometry['width']/2, geometry['y']+geometry['height']/2)
-            return self._guard(window=owner, point=centre, geometry=geometry)
+            return self._guard(window=owner, point=centre, geometry=geometry, looks_only=looks_only)
         return self._guard(window=owner, geometry=geometry, raise_window=raise_window, looks_only=looks_only)
 
     def covered(self, error):
@@ -600,13 +603,13 @@ class DriverContext(Context):
         if not role:
             raise RecipeBlocked('real input has no target window; use view(), focus(), or click(window=...)')
         geometry = geometry or self.geometry(role)
-        query = {'geometry': geometry, 'point': point, 'popup': popup or self._popup,
+        query = {'geometry': geometry, 'point': point, 'popup': popup or (None if looks_only else self._popup),
                  'raise': not looks_only and (raise_window or self.profile.get('focus',{}).get('raise_before_input',False)),
                  'compositor_script': self.profile.get('focus', {}).get('compositor_script')}
         if self.profile.get('session') == 'x11':
             # A just-mapped target may not be active yet (#750): the probe may
             # activate it once if the foreground is 0 or the same private process.
-            query['settle'] = True
+            query['settle'] = not looks_only
             # NativeRegionAccessible's focused bit is the capture helper's
             # successful keyboard-grab reply, rather than X input focus.
             query['keyboard_grab'] = role == 'region'
@@ -621,7 +624,7 @@ class DriverContext(Context):
             return found
         witness = look()
         for _ in range(3):
-            if witness.get('ok'):
+            if witness.get('ok') or looks_only:
                 break
             if not self._try_clear_screen(obscuring=witness.get('obscuring_window_id')):
                 break
