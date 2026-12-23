@@ -80,6 +80,11 @@ private slots:
    }
   }
  }
+ // #3183: where Return presses the focused button, it still closes About, also when the window opens again.
+ void aboutOpensWithCloseFocused(){
+  AboutWindow about(QJsonObject{});about.show();QVERIFY(about.focusWidget());QCOMPARE(about.focusWidget()->objectName(),QString("closeAbout"));
+  about.findChild<QToolButton*>("buildDetails")->setFocus();about.close();about.show();QCOMPARE(about.focusWidget()->objectName(),QString("closeAbout"));
+ }
  // A capture started from the rail saves the open edits first and hides every
  // put.gd window for a screen action, so none of them lands in the image.
  void railActionsFlushSettingsAndHideScreenWindowsBeforeDispatch_data(){QTest::addColumn<QString>("action");for(const auto& name:Settings::actionNames())QTest::newRow(qPrintable(name))<<name;}
