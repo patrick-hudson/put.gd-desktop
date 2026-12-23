@@ -282,6 +282,8 @@ print(json.dumps({'app':app,'command':command,'folder':str(folder)}))
             .replace("BARE", repr(bool(self.spec.get("window")))))   # a window with the page alone, as Chromium's --app
         if not folder["command"]:
             raise RecipeBlocked(app + " is not installed on this desktop" if app not in ("any", "usual") else "there is no browser on this desktop")
+        if (app, folder["app"]) == ("chrome", "chromium"):
+            self.ctx.note("Chromium shows the page in Chrome's place: Google's own package doesn't start on NixOS")
         self.app = app = folder["app"]
         self.scope.defer("browser profile", priority=-900, function=lambda: self.scope.python('''import shutil,time
 from pathlib import Path

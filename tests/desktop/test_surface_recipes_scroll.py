@@ -501,7 +501,8 @@ class ChromeOnNixOS(unittest.TestCase):
                 return json.loads(subprocess.run([sys.executable, "-c", code], env={"PATH": str(programs), "HOME": folder},
                                                  capture_output=True, text=True, check=True).stdout)
             scope = SimpleNamespace(root=folder, token="0123456789", json=on_the_desktop, defer=lambda *a, **k: None, launch=lambda argv, name: argv)
-            s = SimpleNamespace(scope=scope, shown=1, spec={}, app=None, _native=lambda argv: argv)
+            self.said = []
+            s = SimpleNamespace(scope=scope, ctx=SimpleNamespace(note=self.said.append), shown=1, spec={}, app=None, _native=lambda argv: argv)
             try:
                 command = Scroll._browser(s, asked, "http://127.0.0.1/")
             except RecipeBlocked as error:
@@ -510,8 +511,12 @@ class ChromeOnNixOS(unittest.TestCase):
 
     def test_only_there_chromium_is_taken(self):
         self.assertEqual(self.starts("chrome", True, "chromium", "firefox"), ("chromium", "chromium"))
+        self.assertIn("Chromium shows the page in Chrome's place", " ".join(self.said))
+        self.assertEqual(self.starts("chromium", True, "chromium"), ("chromium", "chromium"))
+        self.assertEqual(self.said, [])
         self.assertEqual(self.starts("chrome", False, "chromium", "firefox"), "chrome is not installed on this desktop")
         self.assertEqual(self.starts("chrome", False, "chromium", "google-chrome"), ("chrome", "google-chrome"))
+        self.assertEqual(self.said, [])
 
 
 class LastScreen(unittest.TestCase):

@@ -20,7 +20,7 @@ let
       --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${lib.makeSearchPath "lib/gstreamer-1.0" gst}"
   '';
   # nixpkgs builds this library without its program ZXingReader.
-  zxing = pkgs.zxing-cpp.overrideAttrs (old: { cmakeFlags = old.cmakeFlags ++ [ "-DZXING_EXAMPLES=ON" ]; });
+  zxing = pkgs.zxing-cpp.overrideAttrs (old: { cmakeFlags = (old.cmakeFlags or [ ]) ++ [ "-DZXING_EXAMPLES=ON" ]; });
 in pkgs.buildEnv {
   name = "map-suite-tools";
   paths = [ probes ] ++ map lib.getBin ([ zxing ] ++ (with pkgs; [
