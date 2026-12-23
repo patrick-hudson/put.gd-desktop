@@ -114,6 +114,95 @@ class OmarchysLightAndDark(unittest.TestCase):
             desktop('dark')
 
 
+class PlasmasStyle(unittest.TestCase):
+    """Kubuntu's panel has the colours of its Plasma style, whatever the colour scheme is. put.gd watches the private folder for the file that names it."""
+    # As plasma-apply-desktoptheme of Plasma 6.6 writes and lists it. The global theme names its style in a file that comes after the user's.
+    PLASMA = '''#!%s
+import os, re, sys
+from pathlib import Path
+file = Path.home() / '.config/plasmarc'
+assert 'XDG_CONFIG_HOME' not in os.environ and os.environ['XDG_RUNTIME_DIR'].startswith('/run/user/')
+named = lambda path: re.findall('name=(.+)', path.read_text() if path.exists() else '')
+if sys.argv[1] == '--list-themes':
+    now = (named(file) or named(Path(os.environ['XDG_CONFIG_DIRS'].split(':')[0]) / 'plasmarc'))[0]
+    print('You have the following Plasma themes on your system:')
+    for name in ('default', 'breeze-dark', 'breeze-light', 'kubuntu'):
+        print(' * ' + name + ' (current theme for this Plasma session)' * (name == now))
+elif sys.argv[1] in ('breeze-dark', 'breeze-light', 'kubuntu'):
+    file.write_text('[Theme]\\nname=' + sys.argv[1] + '\\n')
+else:
+    sys.exit('Could not find the theme')
+''' % sys.executable
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        for name in ('.config/kdedefaults', 'private', 'scope', 'bin'):
+            (self.home / name).mkdir(parents=True)
+        (self.home / '.config/kdedefaults/plasmarc').write_text('[Theme]\nname=kubuntu\n')
+        for name, text in (('plasma-apply-desktoptheme', self.PLASMA), ('systemctl', '#!/bin/sh\necho XDG_CONFIG_DIRS=%s/.config/kdedefaults:/etc/xdg\n' % self.home)):
+            (self.home / 'bin' / name).write_text(text)
+            (self.home / 'bin' / name).chmod(0o755)
+        self.file, self.seen, self.ends = self.home / '.config/plasmarc', self.home / 'private/plasmarc', []
+
+    def run_it(self, arguments):
+        return subprocess.run(arguments, capture_output=True, text=True, env={'HOME': str(self.home), 'XDG_CONFIG_HOME': str(self.home / 'private'),
+                                                                              'PATH': '%s:%s' % (self.home / 'bin', os.environ['PATH'])})
+
+    def spec(self, source='plasma-style'):
+        def shell(script, **_):
+            reply = self.run_it(['sh', '-c', script])
+            return {'returncode': reply.returncode, 'stdout': reply.stdout}
+
+        def expect(right, what):
+            if not right:
+                raise RecipeFailed(what)
+        scope = SimpleNamespace(root=str(self.home / 'scope'), initialize=lambda: None, write=lambda path, data: Path(path).write_bytes(data),
+                                defer=lambda label, do, **_: self.ends.append(do))
+        return events._plasma_colour_schemes(SimpleNamespace(
+            shell=shell, expect=expect, fixture=lambda _: None, _fixture_manager=SimpleNamespace(scope=scope),
+            call=lambda *_: {'diagnostics': {'trayTint': {'source': source}}}))
+
+    def test_the_style_is_changed_and_the_file_gets_its_own_words_back(self):
+        for own in (None, '', '[Theme]\nname=breeze-dark\n', '[Wallpapers]\nusersWallpapers=\n'):
+            with self.subTest(own=own):
+                self.setUp()
+                if own is not None:
+                    self.file.write_text(own)
+                spec = self.spec()
+                now = self.run_it(spec['read']).stdout.strip()
+                self.assertEqual(now, 'breeze-dark' if own and 'breeze' in own else 'kubuntu')
+                self.assertEqual(self.run_it([*spec['write'], spec['light']]).returncode, 0)
+                self.assertEqual((self.run_it(spec['read']).stdout.strip(), self.seen.read_text()), ('breeze-light', '[Theme]\nname=breeze-light\n'))
+                self.assertEqual(self.run_it([*spec['write'], now]).returncode, 0)
+                for file in (self.file, self.seen):
+                    self.assertEqual(file.read_text() if file.exists() else None, own)
+                self.assertEqual(self.run_it(spec['read']).stdout.strip(), now)
+                self.ends[0]()
+                self.assertFalse(self.seen.exists())
+
+    def test_the_file_put_gd_watches_is_replaced_and_not_written_into(self):
+        spec = self.spec()
+        self.run_it([*spec['write'], 'breeze-light'])
+        before = self.seen.stat().st_ino
+        with self.seen.open():
+            self.run_it([*spec['write'], 'breeze-dark'])
+            self.assertNotEqual(self.seen.stat().st_ino, before)
+        self.assertEqual([path.name for path in self.seen.parent.iterdir()], ['plasmarc'])
+
+    def test_a_style_plasma_does_not_know_is_no_change(self):
+        spec = self.spec()
+        self.assertNotEqual(self.run_it([*spec['write'], 'no-such-style']).returncode, 0)
+        self.assertFalse(self.file.exists() or self.seen.exists())
+
+    def test_a_file_put_gd_has_already_is_left_alone(self):
+        self.seen.write_text('mine')
+        with self.assertRaisesRegex(RecipeFailed, "keep the desktop's own Plasma style"):
+            self.spec()
+        self.assertEqual((self.seen.read_text(), self.ends), ('mine', []))
+
+
 class WaybarsStyle(unittest.TestCase):
     """A person gives Waybar a style of their own and a signal. Afterwards nothing of it is left."""
     def setUp(self):
