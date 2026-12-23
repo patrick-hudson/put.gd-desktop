@@ -368,10 +368,11 @@ class PixelWitness(unittest.TestCase):
 
     def test_a_refused_click_says_which_window_is_active_and_where_it_was_found(self):
         listed = lambda active: {'windows': [{'id': 'a', 'title': 'Details', 'wm_class': 'putgd-ui', 'focus': active == 'a'},
-                                             {'id': 'b', 'title': 'Question', 'wm_class': 'putgd-ui', 'focus': active == 'b'}]}
+                                             {'id': 'b', 'title': 'Question', 'wm_class': 'putgd-ui', 'focus': active == 'b'},
+                                             {'id': 'c', 'title': 'a letter', 'wm_class': 'mousepad', 'focus': active == 'c'}]}
         query = {'compositor': {'kind': 'toplevel-pixels'}, 'geometry': {'window_id': 'a'}, 'point': (1, 1), 'raise': True,
                  'display': {'size': [320, 200]}}
-        for after, says in (('a', 'read it again'), ('b', "that is 'Question'"), (None, 'none the compositor names')):
+        for after, says in (('a', 'read it again'), ('b', "that is 'Question'"), ('c', "that is 'mousepad'"), (None, 'none the compositor names')):
             states = iter([listed('b')] + [listed(after)] * 99)
             clock = iter(range(0, 99, 2))
             with patch.object(probe, 'compositor_windows', side_effect=lambda *_: next(states)), \

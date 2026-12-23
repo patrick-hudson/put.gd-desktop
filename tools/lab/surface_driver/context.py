@@ -97,6 +97,11 @@ class DriverContext(Context):
         inside it (beside_the_failure, fixtures/media.py) and the time that a clean-up gets for itself set another _deadline."""
         return (Stopped if self._deadline == self._recipe_ends else DriverFailed)(words)
 
+    def _stop_if_over(self, during, error=None):
+        """After a question: the recipe's own time may have run out meanwhile, and then no answer, and no missing one, counts."""
+        if self._deadline == self._recipe_ends and time.monotonic() >= self._deadline:
+            raise self._time_is_over('recipe deadline exceeded during '+during+(': '+error.reason if error else '')) from error
+
     def before_recording(self):
         """Note which windows there are. A check that sends recording.prepare by another way than call asks for this first."""
         if self.profile.get('compositor', {}).get('kind') == 'kwin-script':
@@ -153,6 +158,7 @@ class DriverContext(Context):
                 if time.monotonic()<min(self._deadline,asked+STARTING_SECONDS):
                     time.sleep(.5)
                     continue
+                self._stop_if_over(method)
                 raise DriverFailed('resident %s: initializing; put.gd had not finished starting %.0f s after it was first asked'
                                    % (method, time.monotonic()-asked))
             # Startup acknowledgement precedes helper construction. Retry only
@@ -161,6 +167,8 @@ class DriverContext(Context):
             if observational and code in ('editor_starting','initializing') and time.monotonic()<deadline:
                 time.sleep(.2)
                 continue
+            if code in ('editor_starting','initializing') and not cleanup:
+                self._stop_if_over(method)
             raise DriverFailed('resident '+method+': '+code)
 
     def view(self, method, params=None):
@@ -201,6 +209,7 @@ class DriverContext(Context):
             if value:
                 self._prove(what)
                 return value
+            self._stop_if_over('the wait for '+what)
             if time.monotonic() >= deadline:
                 error = RecipeFailed('timeout: '+what)
                 error.expected = True
@@ -268,9 +277,8 @@ class DriverContext(Context):
             try:
                 result = persistent(name, query, source, timeout=min(probe_limits()['reply'],remaining))
             except RecipeBlocked as error:
-                if remaining < probe_limits()['reply'] and time.monotonic() >= self._deadline:
-                    if self._deadline == self._recipe_ends:
-                        raise self._time_is_over('recipe deadline exceeded during '+name+' probe; '+error.reason) from error
+                self._stop_if_over(name+' probe', error)
+                if time.monotonic() >= self._deadline:
                     raise RecipeBlocked('recipe deadline exhausted during '+name+' probe; '+error.reason) from error
                 raise
             except RecipeFailed:
@@ -893,6 +901,7 @@ class DriverContext(Context):
                     if proof:
                         self.note('resize-start '+json.dumps(dict(proof,epoch=after['epoch']),sort_keys=True))
                         break
+                    self._stop_if_over('the start of the resize')
                     if time.monotonic() >= deadline:
                         raise RecipeBlocked('resize-start not witnessed: Mutter emitted no new interactive resize begin '
                                             'for window '+str(resize_target['window_id'])+' after guarded press and first motion')
@@ -1009,7 +1018,11 @@ class DriverContext(Context):
                         raise RecipeBlocked('cleanup refused: '+str(error)) from error
                 result = self.target.cli(*args,timeout=min(timeout,30,CLEANUP_TIMEOUT_CAP))
         else:
-            result = self.target.cli(*args,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            try:
+                result = self.target.cli(*args,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            except RecipeBlocked as error:
+                self._stop_if_over('a put.gd command', error)
+                raise
         self.evidence.command('cli', result)
         try:
             self.evidence.redactor.remember(json.loads(result['stdout']))
@@ -1041,7 +1054,11 @@ class DriverContext(Context):
         else:
             self._check_time()
             timeout=60 if timeout is None else timeout
-            result = self.target.execute(script,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            try:
+                result = self.target.execute(script,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            except RecipeBlocked as error:
+                self._stop_if_over('a command', error)
+                raise
         self.evidence.command('shell', result)
         try:
             self.evidence.redactor.remember(json.loads(result['stdout']))

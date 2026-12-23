@@ -1178,7 +1178,7 @@ class RecordHotkey(unittest.TestCase):
 class WhatIsLeftOutOnPurpose(unittest.TestCase):
     def test_a_known_fault_of_putgd_is_no_reason_there(self):
         asked, ctx = [], DriverContext.__new__(DriverContext)
-        ctx._deadline, ctx._missed, ctx._prove, ctx.break_here = time.monotonic() + 60, [], lambda what: None, lambda: None
+        ctx._deadline, ctx._recipe_ends, ctx._missed, ctx._prove, ctx.break_here = time.monotonic() + 60, None, [], lambda what: None, lambda: None
         looks = iter([False, True])
         with patch.object(tray.time, 'monotonic', side_effect=itertools.count(time.monotonic(), 5).__next__), patch.object(tray.time, 'sleep'):
             selectors._each(ctx, lambda: None, lambda: ctx.wait(lambda: next(looks), 'the window is in front', known=lambda: asked.append(1) or 3156))

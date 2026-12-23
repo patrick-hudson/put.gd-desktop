@@ -3257,8 +3257,10 @@ def witness_foreground(query):
             windows = compositor_windows(compositor)['windows']
             why = 'activated after the display was read; read it again'
             if not any(w['id'] == wid and w.get('focus') for w in windows):
-                why = 'activated, but not the active window 2.5 s later: that is %s' % (
-                    ', '.join(repr(w['title']) for w in windows if w.get('focus')) or 'none the compositor names')
+                own = next((w.get('wm_class') for w in windows if w['id'] == wid), None)
+                why = 'activated, but not the active window 2.5 s later: that is %s' % (    # another program's title is its own affair
+                    ', '.join(repr(w['title'] if own and w.get('wm_class') == own else w.get('wm_class') or 'another program')
+                              for w in windows if w.get('focus')) or 'none the compositor names')
             return {'ok': False, 'unverified': True, 'backend': 'toplevel-pixels-pick', 'target': wid,
                     'obscuring_window': why, 'obscuring_window_id': None}
     if point is not None and query.get('popup') and compositor.get('kind') in ('toplevel-pixels', 'hyprctl'):

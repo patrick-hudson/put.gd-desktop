@@ -96,6 +96,30 @@ class OnTheRealContext(unittest.TestCase):
         self.ctx.begin(Recipe(('editor.undo',), late, timeout=.05))
         self.ctx.target.probe = late        # it runs out while the desktop is asked
         self.assertEqual(list(self.ends(probe)), [Stopped])
+        # It runs out while a condition is looked at, while a command runs, and while put.gd is still starting.
+        def slow(answer):
+            def ask(*_, **__):
+                time.sleep(.1)
+                return answer
+            return ask
+        starting = {'returncode': 0, 'stderr': '', 'stdout': '{"ok": false, "error": {"code": "initializing"}}'}
+        known = Mock(side_effect=AssertionError('asked too late'))
+        for ask in (lambda: self.ctx.wait(slow(False), 'never', timeout=5, known=known), lambda: self.ctx.shell('true'), beside, lambda: self.ctx.cli('ui.show'),
+                    lambda: self.ctx.call('ui.show'), lambda: self.ctx.call('history.list')):
+            target = {'execute': late, 'cli': late}
+            if ask.__code__.co_names[-1:] == ('call',):
+                target['cli'] = slow(starting)
+            with patch.multiple(self.ctx.target, **target):
+                self.ctx.begin(Recipe(('editor.undo',), late, timeout=.05))
+                self.assertEqual(list(self.ends(ask)), [Stopped])
+                self.assertEqual([note for note in self.ctx.notes if 'is not known' in note], [])
+        # What fails before that stays what it was.
+        self.ctx.begin(Recipe(('editor.undo',), late, timeout=60))
+        with patch.multiple(self.ctx.target, execute=late, cli=late):
+            for ask, error in ((lambda: self.ctx.wait(lambda: False, 'never', timeout=.01, interval=.01), RecipeFailed), (shell, RecipeBlocked),
+                               (lambda: self.ctx.cli('ui.show'), RecipeBlocked)):
+                with self.assertRaises(error):
+                    ask()
         # A shorter limit inside the recipe.
         self.ctx.begin(Recipe(('editor.undo',), late, timeout=60))
         with beside_the_failure(self.ctx, 'it', seconds=.05):
