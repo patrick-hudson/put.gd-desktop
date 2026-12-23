@@ -76,6 +76,42 @@ class TheScreenAfterAReload(unittest.TestCase):
         with self.assertRaisesRegex(RecipeFailed, 'the check itself'):
             self.after({'width': 1024, 'height': 768}, takes_it=False, fails=RecipeFailed('the check itself'))
 
+    def turned(self, modes, size=(1920, 1080)):
+        """What rotated_monitor tells Hyprland on a screen with these MODES, and the size it then has. The check ends after that."""
+        one = dict(name='HDMI-A-2', width=size[0], height=size[1], refreshRate=60.0, x=0, y=0, scale=1, transform=0, availableModes=modes)
+        told, notes = [], []
+
+        def tell(ctx, lua):
+            told.append(lua)
+            named = lua.split('mode = "')[1].split('"')[0]
+            if not ('modeline' in named or any(named.split('@')[0] == mode.split('@')[0] for mode in modes)):
+                one.update(width=1024, height=768)      # as on NixOS's real desktop: "ok", and another size
+            one['transform'] = int(lua.split('transform = ')[1].split(' ')[0])
+
+        def blocked(words):
+            raise RecipeBlocked(words)
+        ctx = SimpleNamespace(call=lambda *_: {'pid': 7}, wait=lambda look, *_, **__: look(), note=notes.append, blocked=blocked, target=SimpleNamespace(root='/r'),
+                              shell=lambda *_, **__: self.fail('nothing else is asked'))
+        wall = SimpleNamespace(monitors=[one], move=lambda *_: None)
+        with patch.object(hyprland, '_tell', tell), patch.object(hyprland, '_ask', lambda *_: [dict(one)]), patch.object(hyprland.m, '_wall', return_value=wall), \
+                patch.object(hyprland, '_changed', lambda ctx: contextlib.nullcontext()), patch.object(hyprland, '_no_banners', lambda ctx: contextlib.nullcontext()), \
+                patch.object(hyprland.m, '_keys', lambda *_: contextlib.nullcontext(wall)), patch.object(hyprland.time, 'sleep', side_effect=RecipeFailed('far enough')):
+            try:
+                hyprland.rotated_monitor(ctx)
+            except RecipeFailed:
+                pass
+        return told, (one['width'], one['height'])
+
+    def test_a_screen_without_a_list_of_its_sizes_is_turned_in_the_size_it_has(self):
+        for modes, words in ((['1024x768@60.00Hz'], 'mode = "modeline 148.5 '), (['1920x1080@60.00Hz', '1024x768@60.00Hz'], 'mode = "1920x1080@60.00"')):
+            with self.subTest(modes=modes):
+                told, size = self.turned(modes)
+                self.assertEqual(size, (1920, 1080))
+                self.assertEqual([lua.count(words) for lua in told], [1, 1])       # turned, and turned back
+                self.assertEqual([lua.split('transform = ')[1] for lua in told], ['1 })', '0 })'])
+        with self.assertRaisesRegex(RecipeBlocked, 'HDMI-A-2 has 1280x800, which is not among its own sizes .1024x768@60.00Hz.'):
+            self.turned(['1024x768@60.00Hz'], (1280, 800))
+
 
 class ButtonsOnBudgie(unittest.TestCase):
     """Budgie keeps the place of the window buttons in GNOME's key. A layout that nobody chose is nobody's choice afterwards either."""
