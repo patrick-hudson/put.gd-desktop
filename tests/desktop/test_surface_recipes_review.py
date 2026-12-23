@@ -712,6 +712,43 @@ class RecordingIsNew(unittest.TestCase):
         with self.assertRaisesRegex(RecipeBlocked, 'did not go on after the recording'):
             self.record(self.viewer(back=1))
 
+    def test_each_check_of_a_run_lets_it_go_at_its_own_end(self):
+        ctx = self.viewer()
+        for number in (1, 2):
+            with recordings.while_shown(ctx, 'one', 'first'):       # and it breaks off, or cancels the recording
+                pass
+            self.assertEqual(len(ctx.ends), number)
+            ctx.ends[-1]()
+            self.assertEqual(ctx.viewer, ['hold', 'back'] * number)
+            ctx._fixture_manager.scope = Mock(values=['counter-desktop'], root='/run', defer=ctx._fixture_manager.scope.defer)      # as after a check
+
+    def test_a_let_go_that_was_cut_off_is_made_up_for(self):
+        for cut in (TimeoutError, KeyboardInterrupt):
+            for again in ('the end of the check', 'the picture after it'):
+                with self.subTest(cut=cut.__name__, again=again):
+                    ctx = self.viewer()
+                    ctx.target._read_display = lambda *_: None
+                    with recordings.while_shown(ctx, 'one', 'first'):
+                        pass
+                    answers, ctx.shell = ctx.shell, Mock(side_effect=cut)
+                    with self.assertRaises(cut):
+                        recordings.viewer_back(ctx)
+                    ctx.shell = answers
+                    if again == 'the end of the check':
+                        ctx.ends[0]()
+                    else:
+                        Target.capture_image.__wrapped__(ctx.target)
+                    self.assertEqual(ctx.viewer[:2], ['hold', 'back'])
+
+    def test_it_goes_on_even_when_the_unit_that_held_it_is_gone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            state, stand_in = Path(folder) / 'state', Path(folder) / 'systemctl'
+            state.write_text('frozen')
+            stand_in.write_text('#!/bin/sh\ncase "$*" in\n*is-active*|*stop*) exit 3;;\n*thaw*) echo running > %s;;\n*show*) cat %s;;\nesac\n' % (state, state))
+            stand_in.chmod(0o755)
+            ran = subprocess.run(['sh', '-c', recordings.LET_GO], env={**os.environ, 'PATH': folder + ':' + os.environ['PATH']}, capture_output=True, text=True)
+            self.assertEqual((ran.returncode, ran.stdout, state.read_text()), (0, '', 'running\n'))
+
     def test_an_older_one_is_refused(self):
         ctx = self.ctx(0)
         self.record(ctx, old=10 * recordings.RATE)

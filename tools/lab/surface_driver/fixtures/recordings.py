@@ -307,7 +307,7 @@ s=$(command -v systemctl) && systemd-run --user --quiet --collect --unit=HOLDER 
  -p ExecStopPost="$s --user thaw VIEWER" -p RuntimeMaxSec=AWAY sleep infinity"""
 LET_GO = """systemctl --user is-active --quiet HOLDER && echo held
 systemctl --user stop HOLDER 2>/dev/null
-[ "$(systemctl --user show -p FreezerState --value VIEWER)" = running ]"""
+[ "$(systemctl --user show -p FreezerState --value VIEWER)" = running ] || systemctl --user thaw VIEWER   # HOLDER was gone already"""
 
 
 def _viewer(ctx, script, **how):
@@ -318,10 +318,12 @@ def _viewer(ctx, script, **how):
 def viewer_away(ctx):
     """Hold the wall's viewer still until viewer_back, which comes with the end of the check at the latest. The driver's own pictures
     come through that viewer: it goes on for each of them, and is held again after it."""
-    if not on_physical_desktop(ctx) or getattr(ctx.target,'before_picture',None):return
-    if not getattr(ctx,'_viewer_deferred',False):
-        ctx._fixture_manager.scope.defer('wall viewer',lambda:viewer_back(ctx,cleanup=True),priority=900)
-        ctx._viewer_deferred=True
+    if not on_physical_desktop(ctx):return
+    scope=ctx._fixture_manager.scope        # each check of a run has its own
+    if getattr(ctx,'_viewer_scope',None) is not scope:
+        scope.defer('wall viewer',lambda:viewer_back(ctx,cleanup=True),priority=900)
+        ctx._viewer_scope=scope
+    if getattr(ctx.target,'before_picture',None):return
     def picture():
         viewer_back(ctx)
         return lambda:viewer_away(ctx)
@@ -336,10 +338,10 @@ def viewer_away(ctx):
 def viewer_back(ctx, cleanup=False):
     """Let it go on, and note whether it was still until now, each time since the recording began."""
     if not getattr(ctx.target,'before_picture',None):return
-    ctx.target.before_picture=None      # first: what follows may want a picture
     reply=_viewer(ctx,LET_GO,cleanup=cleanup)
     ctx._viewer=getattr(ctx,'_viewer',None) is not False and 'held' in reply['stdout'].split()
     if reply['returncode']:raise RecipeBlocked("the lab's screen viewer did not go on after the recording",issue=3571)
+    ctx.target.before_picture=None      # only now: after a try that failed or was cut off, the next picture or the end of the check tries again
 
 
 def quiet(ctx, identity):
