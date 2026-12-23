@@ -144,6 +144,29 @@ class MadeUpWord(unittest.TestCase):
             self.assertEqual((len(word), len(set(word))), (14, 14), word)
 
 
+class OnlyTheReadableLines(unittest.TestCase):
+    """text.hidden on Budgie, 2026-12-23: the readable WILLOW VIOLET 1938 came without its space, and the check called it text that nobody could see."""
+    LINES = ['ORCHARD MESA 4721', 'WILLOW VIOLET 1938']
+
+    def wrong(self, copied):
+        spaced = []
+        return text.only_two_lines('paddle', copied.encode(), self.LINES, spaced), spaced
+
+    def test_a_wrong_space_fails_with_its_own_words(self):
+        self.assertEqual(self.wrong('ORCHARD MESA 4721\n\nWILLOW VIOLET 1938'), ([], []))
+        for copied in 'ORCHARD MESA 4721\n\nWILLOWVIOLET 1938', 'ORCHARD MESA 4721\nWILLO W VIOLET 1938':
+            wrong, spaced = self.wrong(copied)
+            self.assertEqual((len(wrong), wrong), (1, spaced))
+            self.assertIn('the spaces are wrong', wrong[0])
+
+    def test_anything_more_is_still_text_that_nobody_could_see(self):
+        for copied in ('ORCHARD MESA 4721\nmuT\nWILLOWVIOLET 1938', 'ORCHARD MESA 4721\nALMOST WHITE 5512\nWILLOW VIOLET 1938',
+                       'ORCHARD MESA 4721', 'ORCHARD MESA 4721 WILLOW VIOLET 1938', 'WILLOW VIOLET 1938\nORCHARD MESA 4721', ''):
+            wrong, spaced = self.wrong(copied)
+            self.assertEqual((len(wrong), spaced), (1, []), copied)
+            self.assertIn('not only its two readable lines', wrong[0])
+
+
 class NothingOnDisk(unittest.TestCase):
     """The failure run leaves a word in each place that is searched. The search has to find it there, and only there."""
     def run_in(self, root, code):
