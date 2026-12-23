@@ -2183,10 +2183,10 @@ other tool active it does not. The user's side is in the
     `lunch @ mail.example` when the text engine reads its spaces as very narrow.
   - Tesseract can read the border of a table cell as `_`, `—` or `|` in front of an address
     (`_lena.moss@mail.example`, `—_kai@mail.example`, #3225). An address may start right after a `—` or `|`,
-    and also right after one or two `_` when a space, the start of the line, a `—`, a `|`, an opening
-    bracket or a quotation mark stands before them. After any other character a `_` starts no address, nor do
-    three in a row. A lost dot and a comma in the domain are put back behind the same characters. The rules
-    that compare a word with its column allow any number of `_`, `—` and `|` in front of the name.
+    and also right after one or two `_` that stand at the start of the line or after a space, `—`, `|`, `(`,
+    `<`, `"`, `'` or `“`. After any other character a `_` starts no address, nor do three in a row. A lost
+    dot and a comma in the domain are put back behind the same characters. The rules that compare a word
+    that has its `@` with its column allow any number of `_`, `—` and `|` in front of the name.
     What follows must still be an address, so `_lena@intranet`, `__init__` and `_invoice.py` stay as read.
     Two `_` at the start of a line are no sign that it goes on from the line above, while one may be the rest
     of a name. The mark covers the whole word, border included; when recognition read that border over several
