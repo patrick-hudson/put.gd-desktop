@@ -1,7 +1,9 @@
 // #2852: PaddleOCR reads a page in rows across its columns. The copied text of a tall page has to give one column
 // after the other, while everything Quick redact and the check before uploading work with stays as the engine gave it.
+#include "core/QrImage.h"
 #include "editor/QuickRedact.h"
 #include "editor/TextLayer.h"
+#include "ocr/CodeReader.h"
 #include "ocr/OrtLoader.h"
 #include "ocr/PaddleEngine.h"
 #include "ocr/RecognitionBackend.h"
@@ -11,6 +13,7 @@
 #include <QPainter>
 #include <QScopeGuard>
 #include <QTest>
+#include <cmath>
 #include <fcntl.h>
 #include <unistd.h>
 using namespace putgd;
@@ -157,6 +160,53 @@ private slots:
   QList<PaddleBox> list;for(const auto& r:{QRect(400,190,100,20),QRect(10,100,300,20),QRect(10,186,300,20),QRect(10,150,300,20)})list.append({r,0.9f});
   QCOMPARE(paddle::sortReadingOrder(list,205),2);QCOMPARE(list[2].rect,QRect(10,186,300,20));QCOMPARE(list[3].rect,QRect(400,190,100,20));
   QCOMPARE(paddle::sortReadingOrder(list),4);
+ }
+ // #2876: a large page is searched for codes in tiles. A code on the edges of tiles or larger than one is found once, and
+ // two equal ones side by side are two. After its time nothing more is searched.
+ void codesOnALargePageAreFoundOnce() {
+  QImage page(3000,2000,QImage::Format_Grayscale8);page.fill(255);QList<QPoint> written;
+  const auto paint=[&](const QByteArray& text,int left,int top,int module){
+   qr::Matrix code;QVERIFY(!qr::encode(text,code));for(int y=0;y<code.size*module;++y)for(int x=0;x<code.size*module;++x)if(code.dark(x/module,y/module))page.setPixel(left+x,top+y,qRgb(0,0,0));
+   written.append({left+code.size*module/2,top+code.size*module/2});
+  };
+  paint("https://example.invalid/twice",300,60,4);paint("https://example.invalid/twice",460,60,4);paint("https://example.invalid/corner",900,900,8);paint("https://example.invalid/large",1500,500,48);
+  const GreyView view{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())};bool cut=true;
+  const auto codes=readCodes(view,std::chrono::steady_clock::time_point::max(),cut);QVERIFY(!cut);QCOMPARE(codes.size(),4);
+  for(const auto& point:written)QCOMPARE(std::count_if(codes.begin(),codes.end(),[&](const Code& c){return (c.centre()-point).manhattanLength()<20;}),1);
+  QVERIFY(readCodes(view,std::chrono::steady_clock::now(),cut).isEmpty());QVERIFY(cut);
+ }
+ // #2876: ZXing works out a turned code's corners, and one can fall past the edge of the page. The contract refuses such a
+ // result, and the text is lost with it.
+ void cornersOfACodeStayOnThePage_data() {
+  QTest::addColumn<QSize>("size");QTest::newRow("whole")<<QSize(601,601);QTest::newRow("in tiles")<<QSize(2501,1301);
+ }
+ void cornersOfACodeStayOnThePage() {
+  QFETCH(QSize,size);qr::Matrix code;QVERIFY(!qr::encode("https://example.invalid/edge",code));int read=0;
+  // The last two pixels of the code are cut off, as in a tight selection.
+  for(int turn=5;turn<90;turn+=5){
+   QImage page(size,QImage::Format_Grayscale8);page.fill(255);const double angle=turn*M_PI/180,side=code.size*6,half=side/2*(std::cos(angle)+std::sin(angle))-2;
+   {QPainter painter(&page);painter.setRenderHint(QPainter::Antialiasing);painter.translate(size.width()-half,size.height()-half);painter.rotate(turn);painter.translate(-side/2,-side/2);
+    for(int y=0;y<code.size;++y)for(int x=0;x<code.size;++x)if(code.dark(x,y))painter.fillRect(x*6,y*6,6,6,Qt::black);}
+   bool cut=false;const auto codes=readCodes({page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},std::chrono::steady_clock::time_point::max(),cut);
+   read+=codes.size()==1;for(const auto& found:codes)for(const auto& corner:found.quad)QVERIFY2(corner.x()>=0&&corner.y()>=0&&corner.x()<=size.width()&&corner.y()<=size.height(),qPrintable(QStringLiteral("%1 degrees: %2,%3").arg(turn).arg(corner.x()).arg(corner.y())));
+  }
+  QVERIFY2(read>=12,qPrintable(QString::number(read)));
+ }
+ // #2876: two equal codes on their points, side by side at a slant: the boxes around them overlap, the codes do not.
+ void equalCodesAtASlantAreTwo() {
+  qr::Matrix code;QVERIFY(!qr::encode("https://example.invalid/slant",code));const int side=code.size*6;
+  QImage page(2000,1500,QImage::Format_Grayscale8);page.fill(255);
+  {QPainter painter(&page);painter.setRenderHint(QPainter::Antialiasing);painter.translate(600,400);painter.rotate(45);
+   for(const int left:{0,side+48})for(int y=0;y<code.size;++y)for(int x=0;x<code.size;++x)if(code.dark(x,y))painter.fillRect(left+x*6,y*6,6,6,Qt::black);}
+  bool cut=true;QCOMPARE(readCodes({page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},std::chrono::steady_clock::time_point::max(),cut).size(),2);
+  // A strip one pixel high has no half size.
+  const QByteArray strip(2600000,char(255));cut=true;QVERIFY(readCodes({reinterpret_cast<const uint8_t*>(strip.constData()),2600000,1,2600000},std::chrono::steady_clock::time_point::max(),cut).isEmpty());QVERIFY(!cut);
+ }
+ // #2876: a search for codes that ran out of time costs no word of a second read, which Quick redact works with.
+ void secondReadsStayWhenTheCodesAreCut() {
+  JobResult job;job.truncated=true;Word first;first.text="first";first.rect=QRect(10,10,50,20);Word again=first;again.text="again";again.kept=false;again.reread=true;job.recognition.words={first,again};
+  JobOptions options;options.candidates=true;const auto result=toTextResult(job,options);
+  QVERIFY(result.truncated);QCOMPARE(result.candidates.size(),2);QCOMPARE(result.candidates.last().text,QStringLiteral("again"));
  }
  // #3116: when the time runs out on a large page, the result is its text from the top, without holes.
  void aCutLargePageKeepsItsTop() {
