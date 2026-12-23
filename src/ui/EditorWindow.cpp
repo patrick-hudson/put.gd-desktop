@@ -1396,15 +1396,16 @@ QString codeKind(const QString& format){
 void EditorWindow::textSelectionEdited(){canvas_->update();refresh();}
 void EditorWindow::syncText(){
  const auto& layer=text_->layer();const auto state=text_->state();const int words=int(layer.words().size());
+ const bool outOfTime=!words&&layer.codes().isEmpty()&&text_->truncated();
  QString line;
  if(state=="recognizing")line=putgd::strings::editor::editor_window::recognizing();
  else if(state=="failed")line=text_->error().message;
- else if(state=="completed")line=words?putgd::strings::editor::editor_window::word_count(words):putgd::strings::editor::editor_window::no_text_found();
+ else if(state=="completed")line=words?putgd::strings::editor::editor_window::word_count(words):outOfTime?putgd::strings::core::text_job_protocol::out_of_time():putgd::strings::editor::editor_window::no_text_found();
  textState_->setText(line);textState_->setVisible(!line.isEmpty());
  copySelection_->setEnabled(!busy_&&layer.hasSelection());
  bool codeText=false;for(const auto& code:layer.codes())codeText=codeText||!code.binary;
  copyAllText_->setEnabled(!busy_&&(words>0||codeText));
- textTruncated_->setVisible(state=="completed"&&text_->truncated());
+ textTruncated_->setVisible(state=="completed"&&text_->truncated()&&!outOfTime);
  if(codesShown_!=layer.identity())rebuildCodes();
 }
 // One row a code: its kind, its content on one elided line (a link whole and
