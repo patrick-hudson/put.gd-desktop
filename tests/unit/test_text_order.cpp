@@ -146,6 +146,34 @@ private slots:
   QCOMPARE(now.result.text,before.result.text);QCOMPARE(now.result.lineTops,before.result.lineTops);
   QCOMPARE(plain(now.result.words),plain(before.result.words));QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
  }
+ // #3020: every column of this table has three or more words, like text set in columns. Its lines or its shaded rows
+ // show that it is read across. Two windows with a picture between them have neither.
+ void aRuledTableIsReadAcross_data() {
+  QTest::addColumn<QString>("look");QTest::addColumn<bool>("across");
+  QTest::newRow("lines between the rows")<<"lines"<<true;
+  QTest::newRow("lines around every cell")<<"grid"<<true;
+  QTest::newRow("every other row shaded")<<"shaded"<<true;
+  QTest::newRow("nothing between the columns")<<"plain"<<false;
+  QTest::newRow("a few lines on the page")<<"few"<<false;
+  QTest::newRow("a picture between two windows")<<"picture"<<false;
+ }
+ void aRuledTableIsReadAcross() {
+  QFETCH(QString,look);QFETCH(bool,across);
+  QList<Cell> cells;for(int i=0;i<40;++i){cells.append({60,20+i*43,QStringLiteral("the left cell of row %1").arg(i)});cells.append({1060,20+i*43,QStringLiteral("what the right one says %1").arg(i)});}
+  QImage page(2000,2000,QImage::Format_Grayscale8);page.fill(255);
+  const auto fill=[&](const QRect& r,int shade){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=uchar(shade);};
+  for(int i=0;i<40;++i){
+   const int line=52+i*43;
+   if(look=="lines"||look=="grid"||(look=="few"&&i%10==0))fill({40,line,1900,1},220);
+   if(look=="shaded"&&i%2)fill({40,line-43,1900,43},246);
+  }
+  if(look=="grid")for(const int x:{40,780,1940})fill({x,9,1,1720},220);
+  if(look=="picture")for(int y=0;y<2000;++y)for(int x=600;x<1000;++x)page.scanLine(y)[x]=uchar((x*7+y*13)%200);
+  const auto read=copiedText(inPanelOrder(RowEngine(cells,QFontMetrics(font())).recognize({}).recognition,{QRect(50,10,600,1740),QRect(1050,10,600,1740)},{page.constBits(),2000,2000,int(page.bytesPerLine())})).split('\n',Qt::SkipEmptyParts);
+  QStringList rows,columns;for(const auto& cell:cells)rows.append(cell.text);
+  for(int side=0;side<2;++side)for(int i=side;i<rows.size();i+=2)columns.append(rows[i]);
+  QCOMPARE(read,across?rows:columns);
+ }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {
   const auto boxes=[](std::initializer_list<QRect> rects){QList<PaddleBox> list;for(const auto& r:rects)list.append({r,0.9f});paddle::sortReadingOrder(list);paddle::joinLinePieces(list);QList<QRect> out;for(const auto& b:list)out.append(b.rect);return out;};

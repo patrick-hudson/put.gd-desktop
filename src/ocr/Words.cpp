@@ -274,7 +274,7 @@ void applyCopyFilter(Recognition& job,const GreyView& source,const CopyFilter& f
   if(strong<std::max<qint64>(3,area/200))word.kept=false;
  }
 }
-Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels){
+Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const GreyView& image){
  if(panels.size()<2)return job;
  QList<QList<int>> parts(panels.size());
  for(int i=0;i<job.words.size();++i){
@@ -288,7 +288,8 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels){
  }
  // A table with wide gaps looks like columns too, and is read across: two panels stay together, in the engine's
  // order, when three in four lines of the shorter one share a row with the other and one of them typically holds
- // one or two words a line (a size, a date, a name).
+ // one or two words a line (a size, a date, a name). With more words in every column the words alone look like text set
+ // in columns, but the picture can tell: a table's lines and its shaded rows run on between its columns (#3020).
  struct Row { int top=0,bottom=0,words=0; };
  QList<QList<Row>> rows(panels.size());QList<int> typical(panels.size(),0),whole(panels.size());
  for(int p=0;p<panels.size();++p){
@@ -318,8 +319,32 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels){
   }
   return false;
  };
+ // Whether the empty space between two panels has a line, or another shade, between most of the rows beside it. Each row
+ // of pixels is looked at in seven places, and six have to agree: a table can have an upright line there, while a
+ // wallpaper between two windows has no level lines.
+ const auto ruled=[&](int a,int b){
+  if(!image.valid())return false;
+  const int l=panels[a].center().x()<=panels[b].center().x()?a:b,r=l==a?b:a;
+  int from=0,to=image.width;
+  for(const int i:std::as_const(parts[l]))if(job.words[i].kept)from=std::max(from,job.words[i].rect.right()+1);
+  for(const int i:std::as_const(parts[r]))if(job.words[i].kept)to=std::min(to,job.words[i].rect.left());
+  if(to-from<16)return false;
+  const auto shade=[&](int y){
+   std::array<int,7> seen;for(int k=0;k<7;++k)seen[k]=image.row(y)[from+(to-from)*(k+1)/8];
+   std::sort(seen.begin(),seen.end());
+   return seen[3]-seen[0]<=2&&seen[5]-seen[3]<=2?seen[3]:seen[3]-seen[1]<=2&&seen[6]-seen[3]<=2?seen[3]:-1;
+  };
+  int pairs=0,parted=0;
+  for(qsizetype i=1;i<rows[l].size();++i){
+   const int top=(rows[l][i-1].top+rows[l][i-1].bottom)/2,bottom=std::min((rows[l][i].top+rows[l][i].bottom)/2,image.height-1);
+   if(top<0||bottom<=top)continue;
+   ++pairs;const int first=shade(top);
+   for(int y=top+1;first>=0&&y<=bottom;++y)if(const int next=shade(y);next>=0&&std::abs(next-first)>=5){++parted;break;}
+  }
+  return pairs>=3&&2*parted>=pairs;
+ };
  for(int a=0;a<panels.size();++a)for(int b=a+1;b<panels.size();++b){
-  if(whole[a]==whole[b]||std::min(typical[a],typical[b])>2||!shareRows(a,b)||apart(a,b))continue;
+  if(whole[a]==whole[b]||!shareRows(a,b)||apart(a,b)||(std::min(typical[a],typical[b])>2&&!ruled(a,b)))continue;
   const int from=std::max(whole[a],whole[b]),to=std::min(whole[a],whole[b]);
   for(auto& w:whole)if(w==from)w=to;
  }
