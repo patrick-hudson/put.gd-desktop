@@ -285,7 +285,7 @@ private slots:
    QCOMPARE(launcher.exitStatus(),QProcess::NormalExit);
    QCOMPARE(launcher.exitCode(),1);
    const auto err=QString::fromUtf8(launcher.readAllStandardError());
-   QVERIFY2(err.contains("put.gd 26.1223.1-nightly didn't finish quitting in time."),qPrintable(err));
+   QVERIFY2(err.contains("put.gd 26.1223.1-nightly is still closing."),qPrintable(err));
    QCOMPARE(fixture.state(),QProcess::Running);
   }
  }

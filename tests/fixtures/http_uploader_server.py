@@ -21,7 +21,8 @@ A rule: {"call": "upload" | "delete" | "file", "status", "body", "remaining",
 "drop": true (close without a reply), "store": true (store first; with drop or status this is a
 reply lost after the file was stored), "location" (a Location header for a status reply)}.
 A "file" rule can also hold its reply: "stall": seconds before it answers, as a stalled
-server does, or "barrier": a name it waits on until POST /__release {barrier} (at most 60 s),
+server does, or "barrier": a name it waits on until POST /__release {barrier} (at most 60 s;
+"upload" and "shorten" rules support "barrier" too),
 or answer 404 only to a request sending a cookie: "notFoundFor": "name=value". A "delete"
 rule can set one: "setCookie": "name=value". A "delete" rule {"form": true} answers with a
 confirmation page whose form posts to /confirm/<file id>/<token>, as XBackBone 3.8.2 does; that
@@ -414,6 +415,10 @@ class Handler(BaseHTTPRequestHandler):
             target = '%s/upload/json%s' % (self.origin(OTHER_HOST), ('?' + parsed.query) if parsed.query else '')
             return self.reply(307, '', 'text/plain', {'Location': target})
         rule = self.rule('upload')
+        if rule.get('barrier'):
+            with lock:
+                barrier = barriers.setdefault(rule['barrier'], threading.Event())
+            barrier.wait(60)
         if rule and not rule.get('store') and (rule.get('drop') or rule.get('status')):
             if rule.get('drop'):
                 return self.drop()

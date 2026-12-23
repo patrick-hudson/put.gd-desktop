@@ -124,8 +124,7 @@ void notifyLauncherNotice(const QString& title,const QString& body,bool urgent) 
   auto call=QDBusMessage::createMethodCall("org.freedesktop.Notifications","/org/freedesktop/Notifications","org.freedesktop.Notifications","Notify");
   auto hints=putgd::notifications::noticeHints(urgent);
   hints.insert("desktop-entry","putgd");
-  if(urgent)hints.insert("urgency",QVariant::fromValue(uchar(2)));
-  call.setArguments({QStringLiteral("put.gd"),uint(0),icon,title.left(512),body.left(4096),QStringList{},hints,urgent?0:10000});
+  call.setArguments({QStringLiteral("put.gd"),uint(0),icon,title.left(512),body.left(4096),QStringList{},hints,10000});
   const auto reply=bus.call(call,QDBus::Block,5000);
   sent=reply.type()==QDBusMessage::ReplyMessage&&!reply.arguments().isEmpty();
  }
@@ -247,6 +246,7 @@ int activateResident(const QString& view,bool background,QJsonObject& replaced,Q
      else notifyLauncherNotice(putgd::strings::resident::handover::busy_title(),body,false);
      return 0;
     }
+    if(ok&&result["inProgress"].toBool())return 0;
     if(!ok&&error["code"].toString()==QLatin1String("unknown_method")) {
      // Older resident (e.g. stable 26.1221.9027) has no atomic handover method.
      // Never send blind ui.quit (which could interrupt an upload or recording);
@@ -259,7 +259,7 @@ int activateResident(const QString& view,bool background,QJsonObject& replaced,Q
      if(statusReply.connected&&statusReply.errorCode.isEmpty()&&parseActivationReply(statusReply.response,statusId,statusOk,statusResult,statusError)&&statusOk)
       legacy=putgd::handover::parseLegacyUpdateStatus(statusResult);
      const int shown=background?0:showExisting();
-     if(putgd::handover::shouldWarnLegacyResident(legacy,image,build.version)) {
+     if(!statusOk||putgd::handover::shouldWarnLegacyResident(legacy,image,build.version)) {
       const auto body=legacy.version.isEmpty()?putgd::strings::resident::handover::older_body_unknown_version()
                                               :putgd::strings::resident::handover::older_body(legacy.version);
       notifyLauncherNotice(putgd::strings::resident::handover::older_title(),body,false);
@@ -1109,7 +1109,7 @@ int main(int argc,char* argv[]) {
  bool handingOver=false,handoverChecking=false;
  // Deletions stop first, before the UI helper is waited for: none is admitted from here
  // on, and running ones have their helpers killed (#1602).
- const auto quitApplication=[&]{handingOver=true;server.setStopping(true);history.stopDeletions();ui.shutdown([&]{app.quit();});};
+ const auto quitApplication=[&]{handingOver=true;history.stopDeletions();ui.shutdown([&]{app.quit();});};
  QTimer startupRecovery;startupRecovery.setSingleShot(true);startupRecovery.setTimerType(Qt::PreciseTimer);
  // A window that refuses to open (a picker already open) says why in the tray, as the tray's other refusals do. A helper
  // that failed already reports through ui.failure below, and one that is stopping is put.gd quitting: neither repeats.
@@ -1206,7 +1206,8 @@ int main(int argc,char* argv[]) {
    params["image"].toString(),params["version"].toString(),params["channel"].toString(),
    params["view"].toString(),params["background"].toBool()
   };
-  if(handingOver||handoverChecking){deferHandoverBusy(candidate,QStringLiteral("ui_busy"),putgd::strings::resident::handover::busy_ui_busy(),std::move(reply));return;}
+  if(handingOver){reply({"ui_stopping",putgd::strings::resident::handover::stopping(),{}},{});return;}
+  if(handoverChecking){reply({},{{"handedOver",false},{"eligible",true},{"busy",false},{"inProgress",true},{"runningVersion",runningAppImage.version}});return;}
   const auto eligibility=putgd::handover::evaluateEligibility(runningAppImage,candidate);
   if(!eligibility.eligible){
    reply({},{{"handedOver",false},{"eligible",false},{"reason",eligibility.reason},{"runningVersion",runningAppImage.version}});

@@ -3789,12 +3789,12 @@ text = "New version didn't start"
 context = "Desktop notification title when the previous AppImage resident approved handover but did not exit within the wait timeout."
 
 [resident.handover.timeout_body]
-text = "put.gd %{version} didn't finish quitting in time. Quit it from its menu and open the new one again."
+text = "put.gd %{version} is still closing. Wait a moment or quit it from its menu, then open the new one again."
 params = {version = "string"}
 context = "Desktop notification body and stderr line when the previous AppImage resident approved handover but did not exit in time. version is the previous version."
 
 [resident.handover.timeout_body_unknown_version]
-text = "The previous put.gd didn't finish quitting in time. Quit it from its menu and open the new one again."
+text = "The previous put.gd is still closing. Wait a moment or quit it from its menu, then open the new one again."
 context = "Fallback notification body and stderr line when the previous AppImage resident approved handover without reporting a version and did not exit in time."
 
 [resident.handover.start_failed_title]
