@@ -444,6 +444,18 @@ class WaybarsRowsAreReadOffTheScreen(unittest.TestCase):
             self.assertIsNone(tray._row_read(ctx, 'Failed uploads (2)'))
             self.assertEqual(tray._row_names(ctx, ('Show recording*', 'Record screen'), recording.RECORDING_ROWS), ['Show recording (live)'])
 
+    def test_a_row_that_had_no_words_at_first_is_read_too(self):
+        """NixOS, 2026-12-23: "Uploading 1 file…" stood in the menu, and screen readers knew that row by its first name, which was empty (#3646)."""
+        ctx, reads = self.menu()
+        nodes = ctx.accessible({})
+        nodes[0]['name'] = ''
+        nodes += [{**nodes[0], 'role': 'menu', 'rect': [1693, 20, 213, 75]},       # the menu itself
+                  {**nodes[0], 'rect': None}, {**nodes[0], 'showing': False}]        # one without a place, one that is hidden
+        with patch.object(tray, '_profile', return_value={'icon': {'application': 'waybar'}, 'menu': {'names_can_be_old': True, 'roles': ['menu item', 'menu']}}), reads:
+            self.assertEqual(tray._row_read(ctx, 'Failed uploads*')['rect'], [1693, 20, 213, 25])
+            self.assertEqual([said for _, said in tray._rows_said(ctx)], list(self.DRAWN))
+            self.assertEqual(len(tray._old_rows(ctx, submenu=True)), 0)
+
 
 class PlasmasBannerIsReadOffTheScreen(unittest.TestCase):
     """Debian, 2026-12-22: the banner was on the screen, and nothing about it in what screen readers get."""
@@ -794,6 +806,8 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
         self.assertEqual(tray._place_of(lines, 'Upload complete', alone=False), [138, 402, 123, 16])
         self.assertIsNone(tray._place_of(lines, 'Upload complete', alone=True))
         self.assertEqual(tray._place_of([row(('=', [2, 380, 9, 9]), ('Show', [421, 426, 32, 10]))], 'Show', alone=True), [421, 426, 32, 10])     # a mark is no word
+        aurora = [row(('_', [136, 381, 4, 16]), ('Upload', [140, 382, 50, 16]), ('complete', [194, 382, 66, 16]))]
+        self.assertEqual(tray._place_of(aurora, 'Upload complete', alone=True), [140, 382, 120, 16])       # nor is an underscore
 
     def test_what_the_rows_have_is_read_once(self):
         self.assertEqual(self.click('Recording', button=None), ([(1593.5, 925, None)], [4]))

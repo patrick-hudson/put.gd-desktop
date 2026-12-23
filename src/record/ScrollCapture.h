@@ -158,6 +158,7 @@ private:
     // whose pointer events tell the user's motion from the capture's.
     QWidget* pad_ = nullptr;
     QWidget* watch_ = nullptr;
+    QRect padRect_;
     QPointer<QWindow> restWindow_, watchWindow_;
     QPointF restLocal_, restOrigin_;
     // The last pointer event seen on a surface of the helper's (desktop

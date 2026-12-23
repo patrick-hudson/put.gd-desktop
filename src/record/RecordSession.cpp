@@ -688,17 +688,29 @@ void RecordSession::prepareImageCopy(Reply reply) {
         screen = screens.first();
     }
     if (screen) { source.identity = screen->name(); shared = screen->geometry(); }
+    if (target_.kind == "region") { source.area = target_.rect.translated(-shared.topLeft()); source.outputSize = shared.size(); }
     imageCopy_ = std::make_unique<ImageCopySource>();
     QSize size; QString identity, appId;
-    // #1364: with click highlights the pointer's place has to come from this source (labwc tells
-    // nobody else), so it draws the cursor itself; a window source has no cursor to read.
+    // #1364: with click highlights on labwc, the pointer's place has to come from this source
+    // (labwc tells nobody else), so it draws the cursor itself; Hyprland reports clicks with
+    // desktop coordinates through hyprland-mouse-binds, so it keeps the compositor cursor and
+    // can copy only the recorded area (#3505).
     imageCopyPointer_ = false;
-    if (auto e = imageCopy_->open(source, &size, &identity, &appId, config_.clickHighlights && !source.window, &imageCopyPointer_)) { imageCopy_.reset(); reply(e, {}); return; }
+    const bool needPointer = config_.clickHighlights && !source.window && !desktopNamesHyprland();
+    if (auto e = imageCopy_->open(source, &size, &identity, &appId, needPointer, &imageCopyPointer_)) { imageCopy_.reset(); reply(e, {}); return; }
     imageCopySize_ = size;
     portalTarget_ = true;
     portalCrop_ = {};
     ResolvedTarget resolved;
-    if (target_.kind == "region") {
+    if (imageCopy_->copiesArea()) {
+        resolved.rect = shared = target_.rect;
+        resolved.canvas = QSize(size.width() & ~1, size.height() & ~1);
+        if (resolved.canvas.isEmpty()) {
+            imageCopy_.reset();
+            reply({"recording_target", putgd::strings::record::record_session::region_too_small_to_record(), {}}, {});
+            return;
+        }
+    } else if (target_.kind == "region") {
         // The stream is the output in native pixels; the region is logical.
         const double sx = double(size.width()) / shared.width(), sy = double(size.height()) / shared.height();
         const QRect logical = target_.rect.translated(-shared.topLeft());

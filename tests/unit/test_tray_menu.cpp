@@ -46,6 +46,15 @@ private slots:
   const auto lost = notice("credential_setup_required", {});
   QVERIFY2(lost.contains(strings::tray::reason::setup_again()), qPrintable(lost));
  }
+ // #3663: when an outdated GNOME extension just needs a re-login, the notice title
+ // names the updated extension instead of the generic "Finished with errors".
+ void gnomeExtensionUpdatedTitle() {
+  const auto title = [](const QJsonObject& details) {
+   return TrayController::completionTitle({{"state", "failed"}, {"error", QJsonObject{{"code", "helper_outdated"}, {"message", "synthetic"}, {"details", details}}}});
+  };
+  QCOMPARE(title({{"loginRequired", true}}), strings::tray::completion::gnome_extension_updated());
+  QCOMPARE(title({}), strings::tray::completion::finished_with_errors());
+ }
  void laneMenuMatchesTheOracleFixture() {
   traymenu::State lane;
   lane.encryptedUpload = true;

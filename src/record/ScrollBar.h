@@ -27,6 +27,10 @@ public:
     // Inside the rectangle's bottom-right corner; false when it does not fit.
     bool placeInside(const QRect& captured);
     bool outside() const { return outside_; }
+    // The desktop logical rectangle where place() or placeInside() put the bar
+    // (or geometry() when unplaced): Qt 6.8 / LayerShellQt 6.3 resets geometry()
+    // to 0,0 after Wayland configure (#3662).
+    QRect placedRect() const;
     // ready | waiting | following | lost | scrollingToTop | autoScrolling | paused | resuming | finishing.
     // lost with by "lost": auto-scroll gave up there and handed the page back.
     void setState(const QString& state, const QString& by = QString());
@@ -70,6 +74,7 @@ private:
     QString state_ = QStringLiteral("ready"), pausedBy_, finishKey_;
     int rows_ = 0;
     bool outside_ = false, auto_ = false, picture_ = false;
+    QRect placed_;
     // The pause sign kept after a pause by the mouse, the second it is kept
     // for, and the pointer that has come to the button by then.
     bool pauseSign_ = false, onPauseSign_ = false;

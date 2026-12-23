@@ -4,7 +4,7 @@ set(native_license_names qrcodegen-LICENSE paddleocr-LICENSE onnxruntime-LICENSE
   wayland-wlr-data-control-unstable-v1.xml wayland-zkde-screencast-unstable-v1.xml
   wayland-ext-image-copy-capture-v1.xml wayland-ext-image-capture-source-v1.xml wayland-ext-foreign-toplevel-list-v1.xml wayland-wlr-foreign-toplevel-management-unstable-v1.xml
   wayland-hyprland-global-shortcuts-v1.xml wayland-hyprland-toplevel-mapping-v1.xml wayland-wlr-layer-shell-unstable-v1.xml
-  wayland-wlr-virtual-pointer-unstable-v1.xml wayland-fake-input.xml)
+  wayland-wlr-virtual-pointer-unstable-v1.xml wayland-wlr-screencopy-unstable-v1.xml wayland-fake-input.xml)
 file(GLOB native_aws_notices RELATIVE "${PROJECT_BINARY_DIR}/packaging/linux/package-inputs/${CMAKE_INSTALL_DATADIR}/doc/putgd"
   "${PROJECT_BINARY_DIR}/packaging/linux/package-inputs/${CMAKE_INSTALL_DATADIR}/doc/putgd/aws-*")
 # Snapshot files and extracted leading comments are in two directories.

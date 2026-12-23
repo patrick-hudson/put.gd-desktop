@@ -86,8 +86,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   # with its output and toplevel sources, and both toplevel lists.
   set(putgd_capture_protocol_sources)
   # wlr-virtual-pointer (wlr-protocols, unmodified): the scroll capture's wheel
-  # steps and pointer placement on labwc and Hyprland (#1376).
-  foreach(protocol_name ext-image-copy-capture-v1 ext-image-capture-source-v1 ext-foreign-toplevel-list-v1 wlr-foreign-toplevel-management-unstable-v1 wlr-virtual-pointer-unstable-v1)
+  # steps and pointer placement on labwc and Hyprland (#1376). wlr-screencopy: an
+  # area recording on Hyprland (#3505).
+  foreach(protocol_name ext-image-copy-capture-v1 ext-image-capture-source-v1 ext-foreign-toplevel-list-v1 wlr-foreign-toplevel-management-unstable-v1 wlr-virtual-pointer-unstable-v1 wlr-screencopy-unstable-v1)
     set(protocol_xml "${CMAKE_CURRENT_SOURCE_DIR}/src/platform/wayland/protocols/${protocol_name}.xml")
     add_custom_command(OUTPUT "${protocol_dir}/${protocol_name}-client-protocol.h"
       COMMAND "${PUTGD_WAYLAND_SCANNER}" client-header "${protocol_xml}" "${protocol_dir}/${protocol_name}-client-protocol.h"

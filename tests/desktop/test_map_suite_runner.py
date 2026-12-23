@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import traceback
 import types
 import unittest
 from unittest import mock
@@ -619,6 +620,115 @@ class Sweep(unittest.TestCase):
             everyone = [(p.pid, table[p.pid][0]) for p in running.values()]
             self.assertEqual(suite.guard.stop(lambda: [row for row in everyone if suite.guard.alive(*row)]), [])
             self.assertEqual({n for n, p in running.items() if p.poll() is None}, {'catatonit', 'conmon', 'podman'})
+
+
+class LeftNotifications(unittest.TestCase):
+    """What an earlier run left on a real desktop's screen, before the first check of the next one."""
+
+    def clear(self, shown, stays=(), server='mako', takes=0.0, slow=(), breaks=None, caps=()):
+        """(what is left, what the run says, why it stops) after the clean-up of a desktop that shows SHOWN: {number: program}.
+        SERVER shows its notifications, and makoctl is installed whoever that is. Each call TAKES seconds; one of the SLOW words doesn't
+        answer in time; list BREAKS: what it prints and its exit status."""
+        clock, said, self.looks = [0.0], io.StringIO(), []
+
+        def run(command, timeout=None, check=False, **_):
+            if command[0] == suite.PYTHON or command[0] == 'sudo':
+                if '-c' in command and command[0] == suite.PYTHON:
+                    self.looks.append(command[2])
+                    return types.SimpleNamespace(stdout=caps[len(self.looks) - 1] if caps else 'plain')
+                return types.SimpleNamespace(stdout='')
+            if command[0] == 'busctl':
+                self.assertIn('org.freedesktop.Notifications', command)
+                return types.SimpleNamespace(returncode=0 if server else 1, stdout='u 4100\n' if server else '')
+            self.assertLessEqual(timeout, 10)
+            clock[0] += takes
+            if command[1] in slow:
+                clock[0] += timeout
+                raise subprocess.TimeoutExpired(command, timeout, output=b'private words')
+            if command[1] == 'list':
+                out, status = breaks or (json.dumps([{'id': n, 'app_name': who, 'summary': 'private words'} for n, who in shown.items()]), 0)
+                if status and check:
+                    raise subprocess.CalledProcessError(status, command, output=out)
+                return types.SimpleNamespace(stdout=out, returncode=status)
+            self.assertEqual(command[1:3], ['dismiss', '-n'])
+            if int(command[3]) not in stays:
+                del shown[int(command[3])]
+            return types.SimpleNamespace(stdout='', returncode=0)
+        with (mock.patch.object(suite, 'desktop_environment', lambda: ({'HYPRLAND_INSTANCE_SIGNATURE': 'x'}, None)), mock.patch.object(suite.shutil, 'which', lambda name: '/bin/' + name),
+              mock.patch.object(suite, 'program_of', lambda pid: {4100: server}[pid], create=True), mock.patch.object(suite.subprocess, 'run', run),
+              mock.patch.object(suite.time, 'monotonic', lambda: clock[0]), mock.patch.object(suite.time, 'sleep', lambda s: clock.__setitem__(0, clock[0] + s)),
+              contextlib.redirect_stdout(said)):
+            try:
+                suite.tidy_desktop()
+            except CouldntRun as error:
+                self.assertNotIn('private words', ''.join(traceback.format_exception(error)))
+                self.seconds = clock[0]
+                return shown, said.getvalue(), str(error)
+        self.seconds = clock[0]
+        return shown, said.getvalue(), None
+
+    def test_put_gds_own_are_closed_and_counted_however_high_their_number(self):
+        # NixOS, 2026-12-23: numbers 3937 to 3947 lay over the review window, and only 1 to 1999 were ever closed.
+        left, said, problem = self.clear({3937: 'put.gd', 3939: 'putgd', 3947: 'put.gd'})      # putgd: what Qt calls the tray's
+        self.assertEqual((left, problem), ({}, None))
+        self.assertIn("closed 3 of put.gd's notifications", said)
+
+    def test_another_programs_is_never_closed_and_the_run_says_whose_is_in_the_way(self):
+        left, said, problem = self.clear({7: 'put.gd', 8: 'Backup'})
+        self.assertEqual((left, problem), ({8: 'Backup'}, 'a notification stays on the screen, from Backup'))
+        self.assertIn('closed 1 of', said)
+
+    def test_one_of_put_gds_that_stays_stops_the_run(self):
+        left, said, problem = self.clear({7: 'put.gd'}, stays=(7,))
+        self.assertEqual((left, problem), ({7: 'put.gd'}, 'a notification stays on the screen, from put.gd'))
+        self.assertIn('closed 0 of', said)
+
+    def test_only_a_desktop_whose_notifications_are_makos_asks_it(self):
+        # makoctl is installed there too. With another server, or none, it prints nothing.
+        for server in ('dunst', 'quickshell', None):
+            self.assertEqual(self.clear({7: 'put.gd'}, server=server, breaks=('', 1)), ({7: 'put.gd'}, '', None))
+            self.assertIn('CloseNotification', self.looks[0])
+
+    def test_after_mako_nothing_is_closed_by_its_number(self):
+        # It would close another program's too. Caps Lock is looked at once more after it was turned off.
+        self.assertEqual(self.clear({7: 'put.gd'}, caps=('caps', 'plain'))[2], None)
+        self.assertEqual(len(self.looks), 2)
+        for script in self.looks:
+            self.assertNotIn('CloseNotification', script)
+            self.assertNotIn("'Notify'", script)
+            self.assertIn('get_caps_lock_state', script)
+
+    def test_a_mako_that_does_not_answer_stops_the_run_with_words_of_its_own(self):
+        for how in ({'slow': ('list',)}, {'breaks': ('', 0)}, {'breaks': ('[]', 1)}, {'breaks': ('{"private words"', 0)}, {'breaks': ('["private words"]', 0)}):
+            self.assertEqual(self.clear({7: 'put.gd'}, **how)[2], 'the desktop did not say which notifications are on the screen')
+        self.assertEqual(self.clear({7: 'put.gd'}, slow=('dismiss',))[2], 'the desktop did not close an old notification in time')
+
+    def test_many_old_ones_do_not_hold_the_run_up(self):
+        problem = self.clear({number: 'put.gd' for number in range(500)}, takes=.5)[2]
+        self.assertEqual(problem, 'a notification stays on the screen, from put.gd')
+        self.assertLess(self.seconds, 15)
+
+    def test_the_other_desktops_close_back_from_the_newest_number(self):
+        # Nothing there says whose a notification is, so each is closed by its number, also after the desktop has counted past 2000.
+        for newest, closed in ((3947, (3947, 1948)), (12, (12, 1)), (None, (2000, 1))):
+            asked = []
+            class Bus:
+                def call_sync(self, *arguments):
+                    if newest is None:
+                        raise OSError
+                    return types.SimpleNamespace(unpack=lambda: (newest,))
+
+                def call(self, *arguments):
+                    asked.append(arguments[4][0])
+                def flush_sync(self):
+                    asked.append('sent')
+            # The script imports its library itself. Without these two it would clear the desktop of whoever runs this test.
+            fake = types.SimpleNamespace(GLib=types.SimpleNamespace(Variant=lambda kind, value: value, Error=OSError),
+                                         Gio=mock.Mock(bus_get_sync=lambda kind: Bus()), Gtk=None)
+            with mock.patch.dict(sys.modules, {'gi': types.SimpleNamespace(repository=fake, require_version=lambda *_: None), 'gi.repository': fake}):
+                exec(suite.CLOSE_OLD, {})
+            self.assertEqual(asked.pop(), 'sent')
+            self.assertEqual((asked[0], asked[-1]), closed)
 
 
 class DesktopEntries(unittest.TestCase):

@@ -67,7 +67,7 @@ GStreamer comes from the Ubuntu 24.04 builder: the core libraries, the plugins
 the live pipeline uses (`coreelements`, `videotestsrc` for the probe,
 `videoconvertscale`, `videorate`, `videocrop`, `audioconvert`, `audioresample`,
 `audiomixer` (the microphone's mix with system audio, #1364), `ximagesrc`, `pipewire`, `pulseaudio`, `matroska`, `audioparsers`,
-`videoparsersbad`, `va`, `vaapi`, `x264`, `voaacenc`) and `gst-plugin-scanner`
+`videoparsersbad`, `va` (which provides `vapostproc` alongside `vah264lpenc`/`vah264enc` when the host VA driver exposes video processing, reported in `gstreamer.elements`), `vaapi`, `x264`, `voaacenc`) and `gst-plugin-scanner`
 under `usr/libexec/gstreamer-1.0/`. VA-API (`libva*`), PipeWire's client
 library, the NVIDIA libraries (including `libnvcuvid.so.*` for NVDEC) and any OpenH264 stay the host's: libva must
 match the host's VA drivers and libpipewire its daemon and modules. On a host

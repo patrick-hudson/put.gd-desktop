@@ -1326,6 +1326,10 @@ context = "Short label in History."
 text = "Filtering history…"
 context = "Label in the History toolbar, filters and item list."
 
+[history.window.loading_history]
+text = "Loading history…"
+context = "Label shown while History loads its initial list."
+
 [history.window.forget_key]
 text = "Forget key…"
 context = "Action or status in History."
@@ -2108,6 +2112,10 @@ context = "Notice after Clear temporary files left incomplete uploads; reason is
 [history.window.filtering_description]
 text = "Filtering history. Press Enter for details or Menu for actions."
 context = "Accessible description of the list while History filters."
+
+[history.window.loading_description]
+text = "Loading history. Press Enter for details or Menu for actions."
+context = "Accessible description of the list while History loads its initial list."
 
 [history.window.nothing_in]
 text = "Nothing in %{category}"
