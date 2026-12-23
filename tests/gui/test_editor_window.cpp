@@ -114,7 +114,7 @@ private slots:
  // #3044: on a 1280x720 screen at 150% the bottom row keeps its height, and the text beside the buttons its own place.
  void bottomRowKeepsItsHeightOnASmallScreen(){
   Ui::setScreenRoomOverride({767,444});const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});
-  EditDocument doc(canvasImage());EditorWindow window(doc);window.setDestination("Project archive","Project archive","private",false);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));QCOMPARE(window.size(),QSize(767,444));
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.setDestination("Project archive","Project archive","private",false);window.resize(1180,820);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));QCOMPARE(window.size(),QSize(767,444));
   const auto place=[&](const char* name){auto* widget=window.findChild<QWidget*>(name);return QRect(widget->mapTo(&window,QPoint()),widget->size());};
   const auto text=place("editorDocument");
   for(const auto* name:{"editorCopyImage","editorSaveCopy","editorCancel","editorUpload"}){
