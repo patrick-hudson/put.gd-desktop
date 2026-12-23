@@ -1474,6 +1474,18 @@ def _come_over(ctx, head):
     time.sleep(.1)
 
 
+def _menu_away(ctx, keys=1):
+    """Close the tray's menu. KEYS: an open submenu takes the first Escape for itself.
+
+    Omarchy's menu takes no Escape at all: it stayed open, and the next right-click on the icon brought no new one
+    (monitors.tray_delay, 2026-12-23). A click beside it closes it.
+    """
+    for _ in range(keys):
+        ctx.target.key(['esc'])
+    if (tray._profile(ctx).get('pixels') or {}).get('reveal') == 'omarchy-pin':
+        tray._click_beside(ctx)
+
+
 @contextmanager
 def _tray(ctx, head=0):
     """put.gd's tray menu, opened with a real right-click on its icon, which is on monitor HEAD."""
@@ -1508,8 +1520,7 @@ def _tray(ctx, head=0):
                         ctx.note('since the right-click on the icon the desktop asked put.gd %s times for its menu' % ((_menu_asked(ctx) or 0) - asked))
             finally:
                 with beside_the_failure(ctx, 'whether the menu closed'):
-                    for _ in range(2):   # an open menu would cover the icon for the next recipe
-                        ctx.target.key(['esc'])
+                    _menu_away(ctx, keys=2)     # an open menu would cover the icon for the next recipe
             raise
 
 
@@ -1916,13 +1927,12 @@ def tray_delay(ctx):
             with _tray(ctx) as menu:
                 menu.press('Capture delay', opens=tray._plasma(ctx))
                 _save(ctx, 'hotkeys-capture-at-once', menu.find('Hotkeys capture at once')[0])
-                for _ in range(2):
-                    ctx.target.key(['esc'])
+                _menu_away(ctx, keys=2)
 
         def names():
             with _tray(ctx) as menu:
                 _save(ctx, 'names-the-delay', menu.find('Capture delay: 3s')[0])
-                ctx.target.key(['esc'])
+                _menu_away(ctx)
 
         def hotkeys(wait):
             Scope(ctx).patch({'preferences': {'captureDelayShortcuts': wait}})
@@ -1930,8 +1940,7 @@ def tray_delay(ctx):
         def mended():
             hotkeys(False)
             time.sleep(1)
-            for _ in range(2):   # an open menu takes the first key for its submenu
-                ctx.target.key(['esc'])
+            _menu_away(ctx, keys=2)
             time.sleep(2)
 
         def three():

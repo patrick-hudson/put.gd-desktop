@@ -530,6 +530,33 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
                 move(*step[:2])
         self.assertEqual(at, [1026, 770])
 
+    def test_omarchys_menu_is_closed_with_a_click_beside_it(self):
+        """It takes no Escape: the menu of the look before stayed open, and the next right-click brought no new one (2026-12-23)."""
+        for pixels, beside in (({'reveal': 'omarchy-pin'}, 1), ({'edge': 'bottom'}, 0), (None, 0)):
+            did = []
+            ctx = SimpleNamespace(target=SimpleNamespace(key=lambda codes: did.append(codes[0])))
+            with self.subTest(pixels=pixels), mock.patch.multiple(
+                    monitors.tray, _profile=lambda ctx: {'pixels': pixels}, _click_beside=lambda ctx: did.append('beside')):
+                monitors._menu_away(ctx, keys=2)
+                self.assertEqual(did, ['esc', 'esc'] + ['beside'] * beside)
+
+    def test_every_look_into_the_tray_menu_closes_it_before_the_next(self):
+        opened, ctx = [], mock.MagicMock()
+
+        @contextlib.contextmanager
+        def menu(ctx):
+            self.assertFalse(opened, 'the menu is still open')
+            opened.append('menu')
+            yield mock.MagicMock()
+
+        def look(ctx, seen, *rest):
+            if rest[0].startswith('the menu shows'):
+                seen()
+                self.assertFalse(opened, rest[0])
+        with mock.patch.multiple(monitors, _tray=menu, _menu_away=lambda ctx, keys=1: opened.clear(), _behaves=look, _save=mock.Mock(), _keys=mock.MagicMock(),
+                                 _choose_delay=mock.Mock(), _delays=mock.Mock()), mock.patch.object(monitors.tray, '_plasma', return_value=False):
+            monitors.tray_delay.__wrapped__(ctx)
+
     def test_a_menu_that_does_not_come_says_whether_put_gd_was_asked(self):
         did, notes = self.open([3, 3])
         self.assertEqual(did[-3:], ['esc', 'esc', 'failed'])
