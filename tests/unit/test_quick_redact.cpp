@@ -2237,12 +2237,46 @@ private slots:
   auto page=words("ada@mail.example Cork | liv@mail.example Porto | petra kestrel@mailexauple Riga | petra kestrel@mailexauple Riga");
   // The first cut is as wide as an underscore, the second a real space's width and more.
   for(auto& word:page)if(word.line==3&&word.text!="petra")word.rect.translate(30,0);
-  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: ada@mail.example","email: liv@mail.example","email: kestrel@mailexauple"}));
+  QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: ada@mail.example","email: liv@mail.example","email: petra kestrel@mailexauple"}));
   // One address at each of the two edges is no column.
   page=words("ada@mail.example Cork | petra kestrel@mailexauple Riga | Porto liv@mail.example");
   const auto edge=page.at(3).rect.left();
   for(auto& word:page)if(word.text.startsWith("liv"))word.rect.moveLeft(edge);
   QCOMPARE(found(page,quickRedact::find(page,{"email"},{})),(QStringList{"email: ada@mail.example","email: liv@mail.example"}));
+ }
+ // #3220: addresses that a spelling line made hard to read, among rows that are no whole address either. A letter is 8 wide, a "~" a gap of 3.
+ void anAddressAmongGarbledOnes_data() {
+  QTest::addColumn<QString>("row");QTest::addColumn<QStringList>("expected");
+  const auto covered=[](const QString& text,const QString& match){QTest::newRow(qPrintable(text))<<text<<QStringList{"email: "+match};};
+  const auto kept=[](const QString& text){QTest::newRow(qPrintable(text))<<text<<QStringList{};};
+  // Cut in the middle, with the dots lost and letters misread.
+  covered("keviholis@~othmailexamplenet Riga","keviholis@ othmailexamplenet");
+  covered("callowaxe@rave~makexampleorg Riga","callowaxe@rave makexampleorg");
+  covered("ma~yarow@paperwoonexampl Riga","ma yarow@paperwoonexampl");
+  // After a host that no row shows, an ending that other rows have.
+  covered("silveron@vallexaupleorq Riga","silveron@vallexaupleorq");
+  covered("tamsin@coraldale example.org   Riga","tamsin@coraldale example.org");
+  // The "@" read as Q.
+  covered("callowayQraven~markexampleorg Riga","callowayQraven markexampleorg");
+  // Logins, versions, websites and sentences stay.
+  for(const auto* text:{"mei@northmail Riga","mei@northmail-nas Riga","mei@northmail nas","mei@workstation example.org","mei@workstation first","mei@northmail:~$ example.net","git@northmail:example","vite@7.0.1-example Riga",
+   "lunch @ northmail.example.net","openQnorthmail Riga"})kept(text);
+ }
+ void anAddressAmongGarbledOnes() {
+  QFETCH(QString,row);QFETCH(QStringList,expected);
+  QList<RecognizedWord> page;int line=0;
+  const auto add=[&](const QString& text,int left){
+   int x=left;for(const auto& word:text.split(' ')){for(const auto& piece:word.split('~',word.contains(":~")?Qt::KeepEmptyParts:Qt::SkipEmptyParts)){if(word.contains(":~")){page.append({word,QRect(x,line*30,int(word.size())*8,20),90,line});x+=int(word.size())*8+3;break;}page.append({piece,QRect(x,line*30,int(piece.size())*8,20),90,line});x+=int(piece.size())*8+3;}x+=5;}
+   ++line;};
+  // The whole addresses stand in another column, further up.
+  for(const auto* text:{"noor@northmail.example.net","liv@ravenmark.example.org","ada@papermoon.example"})add(text,40);
+  line=12;
+  for(const auto& text:{QStringLiteral("evhil@l inemmok"),row,QStringLiteral("sybil@Malexq Cork"),QStringLiteral("hester@clovets Cork")})add(text,400);
+  // In a dense column also a host that no row shows with a perfect ending after a space.
+  if(row.startsWith("tamsin"))for(int k=0;k<2;++k)add("hester@clovets Cork",400);
+  auto actual=found(page,{"email"});actual.sort();
+  expected<<"email: noor@northmail.example.net"<<"email: liv@ravenmark.example.org"<<"email: ada@papermoon.example";expected.sort();
+  QCOMPARE(actual,expected);
  }
  // A pattern that backtracks for minutes stops within the budget, is named as
  // skipped, and the other patterns' marks are kept.

@@ -397,6 +397,87 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
    found.append(words);break;
   }
  }
+ // #3220: a cell that recognition cut anywhere, or whose domain no row near it shows whole ("uma elderwood@n thmail.example.org",
+ // "kevi@ othmailexamplenet"). The words from the column's edge on are read without their spaces. The part after the "@" has
+ // to be a host and an ending that whole addresses on the page have, each nearly as read, so mei@northmail and mei@northmail-nas
+ // stay. An ending of seven letters or more counts after an unknown host too. An "@" read as Q, G or a round sign counts between a
+ // small letter and a known host with its ending.
+ QStringList hosts,names,endings;
+ {
+  QSet<QString> seen;
+  for(qsizetype k=0;k<whole.size()&&seen.size()<64;++k){
+   if(seen.contains(domains.at(k)))continue;
+   seen.insert(domains.at(k));auto rest=domains.at(k),ending=QString();
+   for(int labels=0;labels<2&&rest.contains('.');++labels){
+    const auto cut=rest.lastIndexOf('.');ending=rest.mid(cut+1)+ending;rest=rest.left(cut);
+    auto host=rest;host.remove(other);if(host.size()>=3&&!hosts.contains(host))hosts.append(host);
+    if(!rest.contains('.')&&!names.contains(host))names.append(host);
+    if(!endings.contains(ending))endings.append(ending);
+   }
+  }
+ }
+ // How many letters of a domain without its marks differ from the nearest host and ending, or INT_MAX. "Label" is the length of
+ // what follows its last dot or comma: an ending of two or three letters read with its mark is the rule above's to judge
+ // ("mei@server,co"). An ending that is a word of its own has one letter in six wrong at most, and follows an unknown host only in
+ // a dense column of addresses (not "emil@workstation example.org" between two of them).
+ const auto offMade=[&](const QString& domain,const QList<qsizetype>& starts,qsizetype label,bool sure,bool dense){
+  int least=INT_MAX;
+  const auto apart=[&](qsizetype front){return std::any_of(starts.cbegin(),starts.cend(),[&](qsizetype at){return std::abs(at-front)<=1;});};
+  for(const auto& ending:std::as_const(endings)){
+   if(ending.size()<4&&label>=0&&label<=ending.size()+2)continue;
+   const int most=int(ending.size()/(sure?3:5));int nearest=most+1;qsizetype front=0;
+   for(auto n=ending.size()-most;n<=ending.size()+most&&n<domain.size();++n){
+    const int last=editDistance(domain.right(n),ending);if(last>most)continue;
+    if(last<nearest){nearest=last;front=domain.size()-n;}
+    if(last*6>ending.size()&&apart(domain.size()-n))continue;
+    for(const auto& host:std::as_const(hosts)){
+     const int wrong=int(host.size()/(sure?4:6));if(last>=least)break;
+     if(host.size()+ending.size()>=8&&std::abs(domain.size()-n-host.size())<=wrong)if(const int first=editDistance(domain.chopped(n),host);first<=wrong)least=qMin(least,last+first);
+    }
+   }
+   if(sure&&ending.size()>=7&&nearest*10<=ending.size()*3&&front>=3&&domain.front().isLetter()&&(!apart(front)||(dense&&nearest*6<=ending.size())))least=qMin(least,nearest+100);
+  }
+  // A login at the company's own host is nearer to that host than to an address there (mei@northmail, mei@northmail-nas).
+  if(least<INT_MAX&&std::any_of(names.cbegin(),names.cend(),[&](const QString& host){return std::abs(host.size()-domain.size())<=least%100&&editDistance(domain,host)<=least%100;}))return INT_MAX;
+  return least;
+ };
+ QList<bool> marked;
+ for(int i=0;i<plain.size()&&!hosts.isEmpty();++i){
+  static const QRegularExpression mark(QStringLiteral("[@QG\\x{ae}\\x{a9}]")),path(QStringLiteral("[:/~$#=]")),cell(QStringLiteral("\\p{L}.*@.*\\p{L}{4}"));
+  if(i==0)for(const auto& read:plain)marked.append(read.contains(mark));
+  const auto near=marked.cbegin()+i;
+  if(std::none_of(near,near+qMin<qsizetype>(6,plain.size()-i),[](bool sign){return sign;})||whole.contains(i)||!QString(plain.at(i)).remove(other).size())continue;
+  const auto& here=candidates.at(i).rect;const int height=here.height();
+  QString text;QList<int> words,best;QList<qsizetype> joints;int least=INT_MAX,column=0;
+  for(int k=i;k<plain.size()&&k<i+6&&candidates.at(k).line==candidates.at(i).line;++k){
+   if(k>i){const auto& before=candidates.at(k-1).rect;if(candidates.at(k).rect.left()<=before.left()||(candidates.at(k).rect.left()-before.right()-1)*10>9*qMax(before.height(),candidates.at(k).rect.height()))break;}
+   const bool open=text.endsWith(',')||text.endsWith('.');
+   if(k>i)joints.append(text.size());
+   text+=plain.at(k);words.append(k);
+   // An "@" with a space on both sides stands in a phrase ("lunch @ mail.example"), and only a lost underscore puts a word before the name.
+   if(text.count('@')>1||plain.at(k)==QLatin1String("@")||(plain.at(k).contains('@')&&(wholeAddress(email.at(k))||k-i>(plain.at(k).startsWith('@')?2:1))))break;
+   if(!text.contains(mark))continue;
+   if(k==i||least==INT_MAX){
+    // Two more cells with an "@" at that edge, within seven rows.
+    if(column==0)for(int w=0;w<plain.size()&&column<4;++w)if(const auto& there=candidates.at(w).rect;w!=i&&std::abs(there.left()-here.left())<=height/2&&std::abs(there.top()-here.top())<=7*height)column+=cell.match(plain.at(w)).hasMatch();
+    if(column<2)break;
+   }
+   const bool sure=text.contains('@');
+   for(auto at=sure?text.indexOf('@'):text.indexOf(mark,3);at>0;at=sure?-1:text.indexOf(mark,at+1)){
+    const auto name=text.left(at);auto domain=text.mid(at+1).toLower();
+    if(name.count(letter)<(sure?2:3)||name==QLatin1String("git")||(!sure&&!name.back().isLower()&&!name.back().isDigit()&&!mark.match(name.back()).hasMatch()&&name.back()!='.')||unit.match(domain).hasMatch()||domain.contains(path))continue;
+    domain.remove(other);if(domain.size()<8||domain.size()>64)continue;
+    // A word that follows a comma ("mei@desktop, es") is a word.
+    if(open&&k>i&&plain.at(k).size()<4)continue;
+    QList<qsizetype> starts;for(const auto joint:std::as_const(joints))if(joint>at+1)starts.append(text.mid(at+1,joint-at-1).toLower().remove(other).size());
+    const auto raw=text.mid(at+1);const auto dotAt=raw.lastIndexOf(dot);
+    if(const int off=offMade(domain,starts,dotAt<0?-1:raw.mid(dotAt+1).remove(other).size(),sure,column>3);off<least){least=off;best=words;}
+   }
+  }
+  if(best.isEmpty()||promptAfter(plain,candidates,best.last()))continue;
+  found.removeIf([&](const QList<int>& prior){return std::all_of(prior.cbegin(),prior.cend(),[&](int w){return best.contains(w);});});
+  found.append(best);i=best.last();
+ }
  return found;
 }
 // #2825: the "@" of an address read as a letter or sign that looks like it ("corpusGexample.invalid"): one of G, Q, W, ® or ©
