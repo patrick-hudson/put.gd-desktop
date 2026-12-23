@@ -225,12 +225,21 @@ bool everyMaskedColHasEvidence(const std::vector<uint64_t>& cur, const std::vect
     return true;
 }
 constexpr int samePictureRows = 2;
+constexpr int pointerForgottenMs = 1000;
 constexpr int proofRounds = 3;  // of a page that does not answer, before auto-scroll hands it back
 }
 
 ScrollSession::ScrollSession(RunInjector& injector, RunFrames& source, RunClock& clock, SessionCanvas& canvas, SessionOptions opts)
     : injector_(injector), source_(source), clock_(clock), canvas_(canvas), opts_(std::move(opts)),
-      tracker_(std::make_unique<scroll::ScrollTracker>(canvas_, opts_.tracker)), away_(opts_.away) {
+      away_(opts_.away) {
+    makeTracker();
+}
+void ScrollSession::makeTracker() {
+    // put.gd's bar inside the frame takes the one rectangle the tracker leaves out.
+    const bool veiled = opts_.pointerBox && opts_.excluded.empty();
+    tracker_.reset();
+    veil_ = veiled ? std::make_unique<ScrollPointerVeil>(canvas_, opts_.tracker) : nullptr;
+    tracker_ = std::make_unique<scroll::ScrollTracker>(veil_ ? static_cast<scroll::TrackerCanvas&>(*veil_) : canvas_, opts_.tracker);
     if (!opts_.excluded.empty()) tracker_->setExcluded(opts_.excluded);
 }
 ScrollSession::~ScrollSession() = default;
@@ -399,6 +408,7 @@ void ScrollSession::finishTracker() {
     // No frame comes after this one: skipped frames still pending are Lost.
     expireSkips(LLONG_MAX);
     stats_.endedLost = tracker_->state() == TrackState::Lost;
+    if (veil_) veil_->finishing();
     const auto totals = tracker_->finish(screen_ ? &*screen_ : nullptr);
     stats_.frames = totals.frames;
     stats_.placed = totals.placed;
@@ -410,8 +420,8 @@ void ScrollSession::finishTracker() {
     stats_.onHint = totals.onHint;
     stats_.pinnedRegions = totals.pinnedRegions;
     stats_.capReached = totals.capReached || capped_;
-    if (pointerVeiled()) {
-        veil_.restore(canvas_, *tracker_, totals.top, totals.bottom, height_);
+    if (veil_) {
+        veil_->restore(*tracker_, totals.top, totals.bottom, height_);
     } else {
         stats_.hiddenCells = totals.hiddenCells;
         stats_.hiddenRows = totals.hiddenRows;
@@ -470,10 +480,10 @@ void ScrollSession::feedTracker(const FrameView& view, int64_t t) {
     lastFrameAt_ = clock_.nowMs();
     TrackerHint hint = hintFor(t);
     hint.driven = auto_ && phase_ != Phase::Off;
-    if (pointerVeiled()) keepPointerOut(view);
+    if (veil_) keepPointerOut(view);
     const TrackResult r = tracker_->addFrame(view, hint, t);
     accountWaited();
-    if (pointerVeiled()) veilFrame(view, r);
+    if (veil_) veilFrame(view, r);
     // A frame that shows nothing of the page: fewer rows with texture than
     // the tracker needs as evidence, outside what it has learned as pinned (a
     // header, a footer), put.gd's bar inside the region and the side margins.
@@ -673,40 +683,66 @@ void ScrollSession::expireSkips(int64_t now) {
 // place is asked for after the frame was taken, so where the frame before had
 // it counts too. Auto-scroll leaves the frames with the pointer out instead.
 void ScrollSession::keepPointerOut(const FrameView& view) {
+    veil_->setWidth(view.width);
+    const auto cover = [&](const TrackerRect& r) { return veil_->cover(r, view.width, view.height); };
+    const auto around = [](const TrackerRect& a, const TrackerRect& b) {
+        if (a.empty() || b.empty()) return a.empty() ? b : a;
+        const int x = std::min(a.x, b.x), y = std::min(a.y, b.y);
+        return TrackerRect{x, y, std::max(a.x + a.w, b.x + b.w) - x, std::max(a.y + a.h, b.y + b.h) - y};
+    };
+    const TrackerRect set = tracker_->excluded();
     TrackerRect box;
     if (auto_) {
         pointerSeen_.reset();
     } else {
-        const auto now = opts_.pointerBox();
-        const TrackerRect at = now ? *now : pointerSeen_.value_or(TrackerRect{});
-        const auto cover = [&](const TrackerRect& r) { return veil_.cover(r, view.width, view.height, opts_.tracker); };
-        box = cover(at);
-        if (pointerSeen_ && !cover(*pointerSeen_).empty()) {
-            const TrackerRect& was = *pointerSeen_;
-            const int x = std::min(at.x, was.x), y = std::min(at.y, was.y);
-            const TrackerRect both = cover({x, y, std::max(at.x + at.w, was.x + was.w) - x, std::max(at.y + at.h, was.y + was.h) - y});
-            if (!both.empty()) box = both;
+        const int64_t now = clock_.nowMs();
+        const auto at = opts_.pointerBox();
+        // Not known for a while: it may be anywhere by now.
+        if (!at && now - pointerSeenAt_ > pointerForgottenMs) pointerSeen_.reset();
+        const TrackerRect here = cover(at ? *at : pointerSeen_.value_or(TrackerRect{})), was = cover(pointerSeen_.value_or(TrackerRect{}));
+        box = cover(around(here, was));
+        if (box.empty()) box = here.empty() ? was : here;
+        if (at) {
+            pointerSeen_ = at;
+            pointerSeenAt_ = now;
         }
-        if (now) pointerSeen_ = now;
+        // Looking for the lost page again takes two frames with the same rectangle.
+        if (tracker_->state() == TrackState::Lost)
+            if (const TrackerRect both = cover(around(box, set)); !both.empty()) box = both;
     }
-    const TrackerRect set = tracker_->excluded();
+    // The frame that waits is drawn with the rectangle of the one after it.
+    if (!heldPixels_.empty())
+        if (const TrackerRect both = cover(around(box, set)); !both.empty()) box = both;
     if (box.x != set.x || box.y != set.y || box.w != set.w || box.h != set.h) tracker_->setExcluded(box);
 }
 
 void ScrollSession::veilFrame(const FrameView& view, const TrackResult& r) {
-    if (r.status == TrackStatus::Placed) veil_.placed(view, r.position, tracker_->excluded(), false);
-    else if (r.status == TrackStatus::NoMovement && !r.hintsKept) veil_.placed(view, r.position, tracker_->excluded(), true);
-    if (r.reason != scroll::SkipReason::HalfDrawn) return;
-    heldPixels_.resize(size_t(view.width) * view.height * 4);
-    for (int y = 0; y < view.height; ++y) std::memcpy(&heldPixels_[size_t(y) * view.width * 4], view.row(y), size_t(view.width) * 4);
+    // The frame that reaches the cap is drawn too, those after it are not.
+    if (r.status == TrackStatus::Placed || (r.status == TrackStatus::CapReached && !capped_)) veil_->placed(view, r.position, tracker_->excluded());
+    else if (r.status == TrackStatus::NoMovement && !r.hintsKept) veil_->still(view, r.position, tracker_->excluded());
+    if (r.reason != scroll::SkipReason::HalfDrawn) {
+        heldPixels_.clear();
+        return;
+    }
+    // Which frame waits is not said: a blank one that comes meanwhile is passed over.
+    const size_t row = size_t(view.width) * 4;
+    int lines = 0;
+    for (int y = 0; y < view.height; ++y) lines += std::memcmp(view.row(y), view.row(y) + 4, row - 4) != 0;
+    if (!heldPixels_.empty() && 2 * lines < heldLines_) return;
+    heldLines_ = lines;
+    heldPixels_.resize(row * size_t(view.height));
+    for (int y = 0; y < view.height; ++y) std::memcpy(&heldPixels_[size_t(y) * row], view.row(y), row);
 }
 
 // A frame that waited for another, once it is placed (#3037).
 void ScrollSession::accountWaited() {
     const auto waited = tracker_->takeWaited();
     if (!waited) return;
-    if (pointerVeiled() && waited->status == TrackStatus::Placed && !heldPixels_.empty())
-        veil_.placed({heldPixels_.data(), width_, height_, std::ptrdiff_t(width_) * 4}, waited->position, tracker_->excluded(), false);
+    if (veil_ && !heldPixels_.empty()) {
+        if (waited->status == TrackStatus::Placed || (waited->status == TrackStatus::CapReached && !capped_))
+            veil_->placed({heldPixels_.data(), width_, height_, std::ptrdiff_t(width_) * 4}, waited->position, tracker_->excluded());
+        heldPixels_.clear();
+    }
     if (opts_.onFrame) opts_.onFrame(*waited, {}, clock_.nowMs());
     account(*waited, clock_.nowMs());
 }
@@ -1665,9 +1701,7 @@ void ScrollSession::endToTop(bool proved, const std::string& gaveUp) {
 
 void ScrollSession::resetTracker() {
     canvas_.clear();
-    tracker_ = std::make_unique<scroll::ScrollTracker>(canvas_, opts_.tracker);
-    if (!opts_.excluded.empty()) tracker_->setExcluded(opts_.excluded);
-    veil_ = {};
+    makeTracker();
     pointerSeen_.reset();
     heldPixels_.clear();
     movedYet_ = false;

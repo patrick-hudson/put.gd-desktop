@@ -1535,9 +1535,15 @@ void ScrollCapture::work(std::shared_ptr<Job> job) {
             };
             // While a person scrolls nothing moves the pointer off the page:
             // its place is kept out of the image instead (#2831).
-            options.pointerBox = [pointer, sx, sy]() -> std::optional<scroll::TrackerRect> {
+            // A Hyprland that does not answer in time is left alone for a while:
+            // every frame waits for this.
+            options.pointerBox = [pointer, sx, sy, quietUntil = int64_t(0)]() mutable -> std::optional<scroll::TrackerRect> {
+                if (FrameTap::nowMs() < quietUntil) return {};
                 const auto at = pointer(50);
-                if (!at) return {};
+                if (!at) {
+                    quietUntil = FrameTap::nowMs() + 500;
+                    return {};
+                }
                 const auto box = paintedPointerBox(at->x(), at->y());
                 const int x = int(std::floor(box.left * sx)), y = int(std::floor(box.top * sy));
                 return scroll::TrackerRect{x, y, int(std::ceil(box.right * sx)) - x, int(std::ceil(box.bottom * sy)) - y};

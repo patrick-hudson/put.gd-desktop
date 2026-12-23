@@ -302,7 +302,7 @@ private:
     void placeWaiting();
     void feedTracker(const scroll::FrameView&, int64_t t);
     void account(const scroll::TrackResult&, int64_t t);
-    bool pointerVeiled() const { return opts_.pointerBox && opts_.excluded.empty(); }
+    void makeTracker();
     void keepPointerOut(const scroll::FrameView&);
     void veilFrame(const scroll::FrameView&, const scroll::TrackResult&);
     scroll::TrackerHint hintFor(int64_t t);
@@ -349,13 +349,15 @@ private:
     RunClock& clock_;
     SessionCanvas& canvas_;
     SessionOptions opts_;
+    std::unique_ptr<ScrollPointerVeil> veil_;  // before the tracker, which writes through it
     std::unique_ptr<scroll::ScrollTracker> tracker_;
     std::optional<scroll::FrameView> screen_;  // the frame given last, taken fresh; no other is asked for after it
     // The pointer in a person's scrolling (pointerBox): where the last frame
     // had it, and the frame the tracker holds back until the next one.
-    ScrollPointerVeil veil_;
     std::optional<scroll::TrackerRect> pointerSeen_;
+    int64_t pointerSeenAt_ = 0;
     std::vector<uint8_t> heldPixels_;
+    int heldLines_ = 0;
     SessionStats stats_;
     const std::atomic<bool>* stop_ = nullptr;
     const std::atomic<bool>* discard_ = nullptr;

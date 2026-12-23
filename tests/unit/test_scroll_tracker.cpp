@@ -3725,12 +3725,13 @@ void testPointerInHandScrolling() {
   using namespace putgd::record;
   struct Look { int offset; RunPoint pointer; };
   struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
-    Buf page = makePage(1280, 2400), shot;
+    Buf page = makePage(1280, 2400), bar = makePage(240, 800), shot;
     MemoryCanvas canvas{page.w};
     std::vector<Look> looks;
     size_t at = 0;
     int64_t time = 0;
     int header = 0;
+    bool side = false, late = false;  // a side bar that stays; the pointer's place comes a frame late
     std::atomic<bool> stop{false};
     int64_t nowMs() override { return time; }
     void sleepMs(int ms) override { time += ms; }
@@ -3740,12 +3741,13 @@ void testPointerInHandScrolling() {
       if (at == looks.size()) { stop = true; time += ms; return {}; }
       const Look& look = looks[at++];
       shot = cropFrame(page, look.offset, 800, header);
-      paint(shot, 0, look.pointer);
+      for (int y = 0; side && y < 800; ++y) std::memcpy(&shot.px[size_t(y) * shot.w * 4], &bar.px[size_t(y) * bar.w * 4], bar.w * 4);
+      paint(shot, look.pointer);
       return RunFrame{shot.view(), time += 40};
     }
-    static void paint(Buf& to, int top, RunPoint p) {
-      for (int y = std::max(0, p.y); y < std::min(800, p.y + 24); ++y)
-        for (int x = std::max(0, p.x); x < std::min(to.w, p.x + 16); ++x) std::memset(to.px.data() + ((top + y) * to.w + x) * 4, 0, 4);
+    static void paint(Buf& to, RunPoint p) {
+      for (int y = std::max(0, p.y); y < std::min(to.h, p.y + 24); ++y)
+        for (int x = std::max(0, p.x); x < std::min(to.w, p.x + 16); ++x) std::memset(&to.px[(size_t(y) * to.w + x) * 4], 0, 4);
     }
     void clear() override { canvas = MemoryCanvas(page.w); }
     long long top() const override { return canvas.top(); }
@@ -3760,43 +3762,62 @@ void testPointerInHandScrolling() {
     SessionOptions opts;
     opts.blindVisits = true;
     opts.pointerBox = [&page]() -> std::optional<TrackerRect> {
-      const RunPoint p = page.looks[page.at - 1].pointer;
+      const RunPoint p = page.looks[std::min(page.at - !page.late, page.looks.size() - 1)].pointer;
       return TrackerRect{p.x - 20, p.y - 24, 48, 60};
     };
     ScrollSession session(page, page, page, page, opts);
     session.run(page.stop, discard);
     stats = session.stats();
-    return page.canvas.image(page.top(), page.bottom());
+    Buf image{page.page.w, int(page.bottom() - page.top()), page.canvas.image(page.top(), page.bottom())};
+    return image;
   };
-  const auto expected = [](const Page& page, int height) {
-    return std::vector<uint8_t>(page.page.px.begin(), page.page.px.begin() + size_t(height) * page.page.w * 4);
+  const auto same = [](const Buf& image, const Buf& page, int height, int from = 0) {
+    if (image.h != height) return false;
+    for (int y = 0; y < height; ++y)
+      if (std::memcmp(&image.px[(size_t(y) * image.w + from) * 4], &page.px[(size_t(y) * page.w + from) * 4], size_t(image.w - from) * 4)) return false;
+    return true;
   };
-  std::vector<Look> down;
-  for (int offset = 0; offset <= 1600; offset += 80) down.push_back({offset, {600, 300}});
+  const auto scrolled = [](int to, int step, auto pointer) {
+    std::vector<Look> looks{{0, pointer(0)}, {0, pointer(0)}};
+    for (int offset = step, i = 1; offset <= to; offset += step, ++i) looks.push_back({offset, pointer(i)});
+    return looks;
+  };
   Page rests;
-  check("a resting pointer is not in the picture", run(rests, down) == expected(rests, 2400));
-  check("the pointer's place is not reported as hidden", stats.hiddenCells == 0 && stats.hiddenRows == 0);
-  for (size_t i = 0; i < down.size(); ++i) down[i].pointer = {300 + int(i) * 30, 500 - int(i) * 12};
+  check("a resting pointer is not in the picture", same(run(rests, scrolled(1600, 80, [](int) { return RunPoint{600, 300}; })), rests.page, 2400));
   Page moves;
-  check("a moving pointer is not in the picture", run(moves, down) == expected(moves, 2400));
+  moves.late = true;
+  check("a moving pointer is not in the picture",
+        same(run(moves, scrolled(1600, 80, [](int i) { return RunPoint{300 + i * 30, 500 - i * 12}; })), moves.page, 2400));
+  // Every row under it is seen clear only in halves, from two frames.
+  Page sideways;
+  check("a pointer that goes from side to side is not in the picture",
+        same(run(sideways, scrolled(800, 16, [](int i) { return RunPoint{600 + 24 * (i % 2), 60}; })), sideways.page, 1600));
+  Page side;
+  side.side = true;
+  check("a pointer beside a side bar is not in the picture",
+        same(run(side, scrolled(800, 16, [](int) { return RunPoint{280, 60}; })), side.page, 1600, 248));  // the bar's own edge takes a cell more
   // Nothing scrolled: only the frames themselves can show what is there.
   Page aside;
   check("a pointer moved away without scrolling uncovers the page",
-        run(aside, {{0, {600, 300}}, {0, {600, 300}}, {0, {900, 600}}, {0, {900, 600}}}) == expected(aside, 800));
+        same(run(aside, {{0, {600, 300}}, {0, {600, 300}}, {0, {900, 600}}, {0, {900, 600}}}), aside.page, 800));
   // No frame shows the page there: it stays as it was seen, not blanked.
   Page still;
   Buf seen = cropFrame(still.page, 0, 800);
-  Page::paint(seen, 0, {600, 300});
-  check("a place no frame showed clear stays as it was seen", run(still, {{0, {600, 300}}, {0, {600, 300}}}) == seen.px);
-  // The same under a header that stays: no later frame shows it either.
-  Page header;
-  header.header = 96;
-  std::vector<Look> under;
-  for (int offset = 0; offset <= 800; offset += 40) under.push_back({offset, {600, 40}});
-  const auto image = run(header, under);
-  Buf top = cropFrame(header.page, 0, 96);
-  Page::paint(top, 0, {600, 40});
-  check("a pointer over a header blanks nothing", image.size() >= top.px.size() && std::equal(top.px.begin(), top.px.end(), image.begin()));
+  Page::paint(seen, {600, 300});
+  check("a place no frame showed clear stays as it was seen", same(run(still, {{0, {600, 300}}, {0, {600, 300}}}), seen, 800));
+  check("the pointer's place is not reported as hidden", stats.hiddenCells == 0 && stats.hiddenRows == 0);
+  // The same under a header that stays, with text under the pointer or
+  // without: no later frame shows it either, and it is there once.
+  for (const bool plain : {false, true}) {
+    Page header;
+    header.header = 96;
+    for (int y = 0; plain && y < 96; ++y)
+      for (int x = 200; x < 1080; ++x) std::memset(&header.page.px[(size_t(y) * header.page.w + x) * 4], 250, 3);
+    const Buf image = run(header, scrolled(800, 40, [](int) { return RunPoint{600, 40}; }));
+    Buf expected = header.page;
+    Page::paint(expected, {600, 40});
+    check(plain ? "a pointer over a header's empty middle is there once" : "a pointer over a header is there once, and blanks nothing", same(image, expected, 1600));
+  }
 }
 
 // #2820: a page that redraws once per wheel step, where the desktop paints the
