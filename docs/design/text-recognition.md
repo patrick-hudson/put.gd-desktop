@@ -1846,7 +1846,7 @@ other tool active it does not. The user's side is in the
         ends a word and an ordinary word follows (`sk_live_test. Otherwise`);
       - a `/` between the `-` or `_` of a GitLab, GitHub, Slack or Stripe beginning and a letter or digit, which counts as a
         letter there;
-      - `glpat` at the start of a word with its hyphen lost, when the 20 characters after it look random as above;
+      - `glpat` with its hyphen lost, when the 20 characters after it look random as above;
       - a word of 2 to 12 letters joined to the token (`usexoxb-…`): only a Slack token that goes on with two numbers of
         nine digits or more, or a `glpat-` token whose body looks random as above and has a digit.
     - A capitalized word read into the token after it (`Refxoxb-…`), only when the prefix's own
