@@ -141,6 +141,14 @@ std::function<void(PayloadResult)> KdeSourceAdapter::remembering(QRectF selectio
 }
 void KdeSourceAdapter::lockGate(int delay,std::function<void(Error)> next){
  if(delay<=0){next({});return;}
+ // The screen may lock while the picture still waits for the tray menu (#3331), so the check waits with it.
+ if(pixelsHeld()){
+  afterHold([guard=QPointer<KdeSourceAdapter>(this),generation=generation_,delay,next=std::move(next)]{
+   if(!guard||guard->generation_!=generation){next({"cancelled",putgd::strings::platform::failure::desktop_cancelled(),{}});return;}
+   guard->lockGate(delay,next);
+  });
+  return;
+ }
  sessionLocked([next=std::move(next)](bool locked){next(locked?lockedError():Error{});});
 }
 void KdeSourceAdapter::countdown(int seconds,std::function<void(Error)> reply){
@@ -248,7 +256,8 @@ void KdeSourceAdapter::capture(QString action,QList<CaptureFrame> frozen,quint64
      captureScreens(frozen,revision,selection,limits,remembering(selection,frozen,std::move(*reply),remember));
     };
     // Area first, then the countdown, then the pixels (#1363).
-    if(delay>0)delayed(delay,read);else read({});
+    if(delay<=0){read({});return;}
+    countdown(delay,[this,delay,read](Error error){if(error)read(std::move(error));else lockGate(delay,read);});
    });
    selector->deleteLater();
   });
@@ -323,7 +332,7 @@ void KdeSourceAdapter::compose(QList<CaptureFrame> frames,QList<CaptureFrame> fr
  const auto generation=generation_;auto result=std::make_shared<PayloadResult>();auto* worker=QThread::create([frames=std::move(frames),selection,limits,result]{result->payload.image=composeOutputFrames(frames,selection,std::min(limits.imagePixels,limits.imageBytes/4),result->error);result->payload.kind="image";result->payload.mime="image/png";});workers_.append(worker);
  connect(worker,&QThread::finished,this,[this,worker,generation,frozen=std::move(frozen),revision,result,cb=std::move(cb)]()mutable{workers_.removeOne(worker);worker->deleteLater();if(generation!=generation_)cb({{},{"cancelled",putgd::strings::platform::failure::capture_cancelled(),{}}});else if(!unchanged(frozen,revision))cb({{},{"display_changed",putgd::strings::platform::failure::layout_changed(),{}}});else cb(std::move(*result));});worker->start();
 }
-void KdeSourceAdapter::cancelAcquisition(){countdown_.cancel();++generation_;capture_.cancel();clipboard_.cancel();region_.cancel();if(overlay_)overlay_->cancel();}
+void KdeSourceAdapter::cancelAcquisition(){countdown_.cancel();++generation_;capture_.cancel();clipboard_.cancel();region_.cancel();if(overlay_)overlay_->cancel();runHeldReads();}
 void KdeSourceAdapter::copy(const CopyPayload& payload,std::function<void(Error)> cb){clipboard_.copy(payload,std::move(cb));}
 void KdeSourceAdapter::invalidateCopyEligibility(){clipboard_.invalidateCopyEligibility();}
 void KdeSourceAdapter::bindShortcuts(const QHash<QString,QString>& desired){shortcuts_.bind(desired);}
