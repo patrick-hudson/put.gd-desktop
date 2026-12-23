@@ -70,8 +70,8 @@ public:
  // #2134: how the current result was read, for a false-alarm report: engine (name, version, scale, bands),
  // languages used and skipped, the script check, truncated, banded, timings and the crop's offset. No text.
  QJsonObject details() const {return details_;}
- // The Copy all text clipboard text: the words by line with each text code
- // on a line of its own (textjob::copyText's rule), rebuilt from what is left.
+ // The Copy all text clipboard text: what Copy text from region gives, with each text code on a line of
+ // its own (textjob::copyText's rule). When a Redact mark dropped a word, rebuilt from what is left.
  // withhold (#1941): a copy an agent asked for, a secret code's content replaced by quickRedact::withheldText.
  QString allText(bool withhold=false) const;
  // Recognizes the current revision unless it has a result or a job for it
@@ -109,7 +109,7 @@ private:
  editor::TextLayer layer_;
  QList<editor::RecognizedWord> candidates_;
  QList<SecretCode> secretCodes_;
- QList<int> lineTops_;
+ QString text_;QList<int> lineTops_;  // text_: the result's own text, empty when the words left no longer make it up
  bool truncated_=false,active_=false,restart_=false;QStringList languagesSkipped_;
  QJsonValue detection_;  // #1981: the result's script check, null when it did not run
  QJsonObject details_;
@@ -246,6 +246,7 @@ public:
  // How long Quick redact's result waits for a drag in progress before it gives up and adds nothing; the agent
  // supervisor answers editor_timeout after about this long, so a late result must not add marks nobody asked for.
  void setQuickRedactGestureWaitMs(int ms){quickRedactGestureWaitMs_=ms;}
+ void setQuickRedactBudgetMs(int ms){quickRedactBudgetMs_=ms;}
  // The saved Quick redact words and patterns (Settings), from the bootstrap.
  void setRedactList(QStringList terms,QStringList patterns);
  // #1893: the look saved in Settings → Capture → Capture style, offered as Saved look when it
@@ -358,6 +359,7 @@ private:
  QWidget *canvasViewport_=nullptr,*side_=nullptr,*document_=nullptr;QScrollArea* propertiesScroll_=nullptr;
  QVBoxLayout *properties_=nullptr;
  // Feedback overlays the canvas without changing its geometry or zoom.
+ void announceFeedback(const QString& text);
  Ui::Banner* saveFeedback_=nullptr;QTimer* saveFeedbackTimer_=nullptr;bool saveFeedbackVisible_=false;
  QWidget* notice_=nullptr;QGridLayout* footerGrid_=nullptr;
  QLabel* noticeText_=nullptr;QPushButton *keepEditing_=nullptr,*saveInstead_=nullptr;
@@ -381,6 +383,6 @@ private:
  QWidget* quickRedactRow_=nullptr;QToolButton* quickRedact_=nullptr;QLabel* quickRedactResult_=nullptr;bool quickRedacting_=false;
  QuickRedactRun lastQuickRedact_;
  QPushButton* falseAlarm_=nullptr;QLabel* falseAlarmResult_=nullptr;bool falseAlarmOffered_=false;QString falseAlarmState_=QStringLiteral("none"),falseAlarmName_;QBoxLayout* quickRedactButtons_=nullptr;
- QStringList redactTerms_,redactPatterns_;int quickRedactGestureWaitMs_=textjob::maximumDeadlineMs;QAction *quickRedactList_=nullptr,*quickRedactRemove_=nullptr;QLabel* suggested_=nullptr;
+ QStringList redactTerms_,redactPatterns_;int quickRedactGestureWaitMs_=textjob::maximumDeadlineMs,quickRedactBudgetMs_=2000;QAction *quickRedactList_=nullptr,*quickRedactRemove_=nullptr;QLabel* suggested_=nullptr;
 };
 }

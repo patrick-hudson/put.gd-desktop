@@ -1,6 +1,7 @@
 #include "LabwcSession.h"
 #include "BudgieClicks.h"
 #include "core/Log.h"
+#include "core/SaveFile.h"
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDir>
@@ -243,7 +244,7 @@ Error BudgieClicks::sync() {
     if (!error.isEmpty()) return {"labwc_config_invalid", error, {}};
     if (wanted == text) return {};
     QSaveFile out(rcPath_);
-    if (!out.open(QIODevice::WriteOnly) || out.write(wanted.toUtf8()) < 0 || !out.commit()) return {"labwc_config_read_only", putgd::strings::platform::budgie_clicks::cannot_write_config(rcPath_), {}};
+    if (!out.open(QIODevice::WriteOnly) || out.write(wanted.toUtf8()) < 0 || !putgd::commitSaved(out)) return {"labwc_config_read_only", putgd::strings::platform::budgie_clicks::cannot_write_config(rcPath_), {}};
     // What `labwc --reconfigure` does: SIGHUP has labwc read rc.xml again.
     if (!fixedPath_) {
         if (!isLabwc(labwc_)) labwc_ = runningLabwc().value_or(LabwcSession{}).pid;

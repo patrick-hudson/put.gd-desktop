@@ -26,9 +26,10 @@ def job(text, name):
 
 
 class Workflows(unittest.TestCase):
-    def test_exactly_seven_workflows_and_no_tag_or_cross_workflow_triggers(self):
+    def test_exactly_eight_workflows_and_no_tag_or_cross_workflow_triggers(self):
         self.assertEqual(sorted(path.name for path in WORKFLOWS.glob('*.yml')),
-                         ['ci-images.yml', 'ci.yml', 'nightly.yml', 'nix.yml', 'package.yml', 'release.yml', 'renovate.yml'])
+                         ['ci-images.yml', 'ci.yml', 'map-redraw.yml', 'nightly.yml', 'nix.yml', 'package.yml',
+                          'release.yml', 'renovate.yml'])
         for path in WORKFLOWS.glob('*.yml'):
             text = path.read_text()
             with self.subTest(workflow=path.name):

@@ -2,6 +2,7 @@
 #include "record/ClipExporter.h"
 #include "record/Annotation.h"
 #include "record/ReviewPanel.h"
+#include "ui/ScreenFit.h"
 #include "ui/Ui.h"
 #include "ui/FileDialog.h"
 #include "record/Filmstrip.h"
@@ -12,8 +13,10 @@
 #include "ui/Fonts.h"
 #include "ui/Theme.h"
 #include "fixtures/Waits.h"
+#include <QAccessible>
 #include <QAction>
 #include <QApplication>
+#include <QComboBox>
 #include <QFileDialog>
 #include <QLineEdit>
 #include <QMenu>
@@ -26,10 +29,12 @@
 #include <QShortcut>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QToolButton>
 #include <QToolTip>
+#include <QWindow>
 #include <optional>
 
 using namespace putgd;
@@ -115,6 +120,64 @@ class ReviewWindowTest : public QObject {
     Theme::Scheme baselineScheme_;
     static FilmstripTimeline* timeline(ReviewWindow& w) { return w.findChild<FilmstripTimeline*>("timeline"); }
 private slots:
+    // #3042: made while the small screen is the main one and opened on a large one, the review has its full size;
+    // on the small one it fits.
+    void opensWholeOnTheLargerScreen() {
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        Ui::setScreenRoomOverride({1000, 640});
+        ReviewWindow review(options(), config());
+        review.show();
+        QCOMPARE(review.size(), QSize(1000, 640));
+        Ui::setScreenRoomOverride({1896, 1032});
+        emit review.windowHandle()->screenChanged(review.screen());
+        QCOMPARE(review.size(), ReviewWindow::defaultSize());
+    }
+    // #3045: Fit shows the whole picture above the playback bar on 1280x720 and 1366x768 at 150% and in the
+    // smallest window on a large screen, also with the rows that sound or a selected blur adds.
+    void fitShowsTheWholePictureInASmallWindow_data() {
+        QTest::addColumn<QSize>("room");
+        QTest::addColumn<bool>("sound");
+        for (const bool sound : {false, true}) {
+            const QByteArray with = sound ? ", with sound" : "";
+            QTest::newRow(("1280x720 at 150%" + with).constData()) << QSize(829, 432) << sound;
+            QTest::newRow(("1366x768 at 150%" + with).constData()) << QSize(886, 464) << sound;
+            QTest::newRow(("smallest window" + with).constData()) << QSize(1896, 1032) << sound;
+        }
+    }
+    void fitShowsTheWholePictureInASmallWindow() {
+        QFETCH(QSize, room);
+        QFETCH(bool, sound);
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        Ui::setScreenRoomOverride(room);
+        QTemporaryDir dir;
+        auto o = options();
+        o.workingClip = dir.filePath("small.mkv");  // without a clip, the preview's error adds a row at any moment
+        o.durationUs = 1000000;
+        o.audioRecorded = sound;
+        QVERIFY(test::gopclip::write(o.workingClip, 1, o.canvas.width(), o.canvas.height()));
+        ReviewWindow review(o, config());
+        review.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&review));
+        review.resize(1, 1);
+        auto* view = review.findChild<FrameView*>("frame");
+        QVERIFY(view);
+        const auto covered = [&] {
+            QCoreApplication::processEvents();
+            const QRect picture(view->mapTo(&review, view->imageRect().topLeft()), view->imageRect().size());
+            for (auto* other : review.findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+                if (other != view && !other->isAncestorOf(view) && other->isVisible() && !other->isWindow() && other->geometry().intersects(picture)) return other->objectName() + " covers the picture";
+            return QString();
+        };
+        QCOMPARE(covered(), QString());
+        QVERIFY2(view->imageRect().height() >= 10, qPrintable(QString::number(view->imageRect().height())));
+        // The blur's row can take the last of the room on the smallest screens. What is left is still never covered.
+        RecordingEdit edit;
+        edit.revision = 2;
+        edit.masks = {mask("cover", sound ? "solid" : "blur", 0, 1000000)};
+        review.setEdit(edit);
+        QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
+        QCOMPARE(covered(), QString());
+    }
     void initTestCase() {
         // A case must never restore Qt's pre-install font after the app style's lazy
         // install: later data rows would then measure smaller text.
@@ -689,6 +752,41 @@ private slots:
         if (auto* menu = window.findChild<QToolButton*>("uploadDestinationMenu")->menu()) menu->close();
         QToolTip::hideText();
     }
+    // #3086: the status row says one thing at a time. The copy just saved is said; once GIF is chosen for a clip over
+    // its length limit, the row warns and offers to shorten it, and the earlier copy waits until that is settled.
+    void theLengthLimitComesBeforeAnEarlierCopy() {
+        ReviewWindow window(options(), config());
+        window.setLimits(4000000, 1280);
+        window.show();
+        const auto row = [&] {
+            const auto lines = window.inspect()["statusRow"].toArray();
+            return lines.size() == 1 ? lines[0].toObject() : QJsonObject{};
+        };
+        const auto firstAction = [&] { return row()["actions"].toArray()[0].toObject()["drive"].toObject()["action"].toString(); };
+        window.setSavedCopy("/tmp/holiday.mp4", 1, config());
+        QCOMPARE(row()["tone"].toString(), QString("success"));
+        QCOMPARE(firstAction(), QString("copyPath"));
+
+        QVERIFY(window.drive({{"action", "format"}, {"format", "gif"}}).code.isEmpty());
+        QCOMPARE(row()["tone"].toString(), QString("warning"));
+        QCOMPARE(firstAction(), QString("trimToLimit"));
+        QCOMPARE(window.inspect()["statusFacts"].toArray().size(), 2);
+
+        RecordingEdit shorter;
+        shorter.revision = 2;
+        shorter.trimEnd = 4000000;
+        window.setEdit(shorter);
+        QCOMPARE(row()["tone"].toString(), QString("info"));
+        QVERIFY(row()["text"].toString().contains("holiday.mp4"));
+        QCOMPARE(firstAction(), QString("copyPath"));
+    }
+
+    void theTimeIsReadAloud() {
+        ReviewWindow window(options(), config());
+        auto* time = window.findChild<QLabel*>("time");
+        QVERIFY(time && time->text().contains(" / "));
+        QCOMPARE(QAccessible::queryAccessibleInterface(time)->text(QAccessible::Name), time->text());
+    }
     // U46: dismissing the status leaves the cancel notice; it stays until Upload is pressed again.
     // U44 on a real clip: the decoded frame's own time decides, so the cover set
     // to the playhead covers the frame on screen.
@@ -929,6 +1027,24 @@ private slots:
     // then doesn't ask for a second retry itself.
     // U29: a paused playback's queued frames and end are dropped: its end never
     // seeks after the user paused.
+    // #3103: the frame left on screen can come from before or after the time that couldn't be read. The message
+    // names its time and never calls it earlier.
+    void thePreviewErrorNamesTheFrameStillShown() {
+        ReviewWindow window(options(), config());
+        auto* view = window.findChild<FrameView*>("frame");
+        QVERIFY(view);
+        const QString error = QStringLiteral("Couldn't read the recording at 0:03.0.");
+        view->setPreviewError(error);
+        QCOMPARE(view->previewErrorText(), error);
+        QImage frame(64, 36, QImage::Format_RGB32);
+        frame.fill(Qt::gray);
+        for (const auto& [at, text] : {std::pair<qint64, QString>{1000000, "0:01.0"}, {6000000, "0:06.0"}}) {
+            view->setFrame(frame, at);
+            view->setPreviewError(error);
+            QCOMPARE(view->previewErrorText(), error + QStringLiteral(" Still showing the frame from %1.").arg(text));
+        }
+    }
+
     // While recording, Stop keeps the clip and Discard only asks.
     void stoppingKeepsTheClipAndDiscardStillAsks() {
         ControlBar::Options o;
@@ -988,6 +1104,10 @@ private slots:
         window.findChild<QPushButton*>("upload")->click();
         QCOMPARE(uploads.size(), 1);
         QVERIFY(uploads[0][2].toString().isEmpty());
+        // #2962: the format's description says its title. Orca skips the whole of it when it repeats the chosen format.
+        const auto* format = window.findChild<QComboBox*>("format");
+        QVERIFY(format->accessibleDescription().startsWith(format->accessibleName() + "\n"));
+        QVERIFY(!format->accessibleDescription().contains(format->currentText()));
     }
     // Sol R1 S1/S3/S4: exporting disables FormatBox and System audio, exposes
     // cancelExport via drive() while exporting, and opening EditsRail with a
@@ -1275,8 +1395,9 @@ private slots:
         QTest::keyClick(divider, Qt::Key_Down);
         QVERIFY2(tl->height() < maxExpandedH, qPrintable(QStringLiteral("expected Down after End to shrink from %1, got %2").arg(maxExpandedH).arg(tl->height())));
 
-        // Shrinking the window clamps timeline height so the video stage stays >= 180 px.
-        window.resize(1280, 560);
+        // Shrinking the window clamps timeline height so the video stage stays >= 180 px,
+        // for as long as the lanes are above their own smallest height; below that the stage gives way (#3045).
+        window.resize(1280, 640);
         QCoreApplication::processEvents();
         QVERIFY2(view->height() >= 180, qPrintable(QStringLiteral("stage height %1 < 180").arg(view->height())));
     }
@@ -1298,6 +1419,13 @@ private slots:
         QVERIFY(state && hint && autoScroll && done);
         bar.setState(QStringLiteral("following"));
         QVERIFY(autoScroll->isEnabled());
+        // #2998: a screen reader gets the height that the bar shows.
+        auto* height = bar.findChild<QLabel*>(QStringLiteral("height"));
+        QVERIFY(height);
+        QCOMPARE(height->accessibleName(), QStringLiteral("Height so far: ") + ScrollBar::heightText(12340));
+        bar.setHeight(1548);
+        QCOMPARE(height->accessibleName(), QStringLiteral("Height so far: ") + ScrollBar::heightText(1548));
+        bar.setHeight(12340);
         bar.setState(QStringLiteral("lost"));
         QCOMPARE(state->text(), QStringLiteral("Lost the page"));
         QCOMPARE(hint->text(), QStringLiteral("Scroll back a little"));
@@ -1323,6 +1451,213 @@ private slots:
         QCOMPARE(autoScroll->toolTip(), QStringLiteral("Scroll automatically. Move the mouse to pause."));
         QCOMPARE(bar.size(), size);
         QCOMPARE(hint->text(), ScrollBar::words(QStringLiteral("following"), QString(), QStringLiteral("Esc"))[1]);
+    }
+    // #2937: the way to the pause sign moves the mouse, which has paused
+    // auto-scroll before the click lands. The click does what the sign said.
+    void clickOnThePauseSignStaysOff() {
+        ScrollBar bar;
+        bar.setPicture(true);
+        bar.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&bar));
+        auto* button = bar.findChild<QPushButton*>(QStringLiteral("autoScroll"));
+        auto* second = bar.findChild<QTimer*>(QStringLiteral("pauseSign"));
+        QVERIFY(button);
+        const auto enter = [&] { QEnterEvent e(QPointF(5, 5), QPointF(5, 5), QPointF(5, 5)); QApplication::sendEvent(button, &e); };
+        const auto leave = [&] { QEvent e(QEvent::Leave); QApplication::sendEvent(button, &e); };
+        const auto pause = [&](const QString& by, bool onButton = false) {
+            if (onButton) enter(); else leave();
+            bar.setAutoScroll(true);
+            bar.setState(QStringLiteral("autoScrolling"));
+            QVERIFY(button->isChecked());
+            bar.setAutoScroll(false);
+            bar.setPaused(by);
+        };
+        // The clock: a second after the pause.
+        const auto aSecondLater = [&] { if (second && second->isActive()) { second->stop(); QMetaObject::invokeMethod(second, "timeout"); } };
+        QSignalSpy asked(&bar, &ScrollBar::autoScrollRequested);
+        const auto click = [&] { asked.clear(); button->click(); return asked.size() == 1 && asked[0][0].toBool(); };
+        const QString pointer = QStringLiteral("pointer");
+        // On the button within the second: the sign stays, and so does what it does.
+        pause(pointer);
+        enter();
+        QVERIFY(button->isChecked());
+        QCOMPARE(click(), false);
+        QVERIFY(!button->isChecked());
+        QCOMPARE(click(), true);
+        // However long the pointer rests there first.
+        pause(pointer);
+        enter();
+        aSecondLater();
+        QCOMPARE(click(), false);
+        // On the button before the bar has heard of the pause.
+        pause(pointer, true);
+        aSecondLater();
+        QCOMPARE(click(), false);
+        pause(pointer, true);
+        leave();
+        QVERIFY(!button->isChecked());
+        // Left and come back: the button starts.
+        pause(pointer);
+        enter();
+        leave();
+        QVERIFY(!button->isChecked());
+        enter();
+        QCOMPARE(click(), true);
+        // Paused a while ago, or by something else than the mouse: as ever.
+        pause(pointer);
+        aSecondLater();
+        QVERIFY(!button->isChecked());
+        enter();
+        QCOMPARE(click(), true);
+        pause(QStringLiteral("no_movement"));
+        enter();
+        QCOMPARE(click(), true);
+        // Another reason after the mouse's, or the page lost and found again.
+        pause(pointer);
+        enter();
+        bar.setPaused(QStringLiteral("no_movement"));
+        QCOMPARE(click(), true);
+        pause(pointer);
+        enter();
+        bar.setState(QStringLiteral("lost"));
+        bar.setPaused(pointer);
+        QCOMPARE(click(), true);
+        // On again (scroll.auto): nothing is left of the pause.
+        pause(pointer);
+        enter();
+        bar.setAutoScroll(true);
+        bar.setAutoScroll(false);
+        QVERIFY(!button->isChecked());
+    }
+
+    // #3117: selecting a cover shows a hint, which takes a row of its own above the picture in a small window. The
+    // row waits until the button is up: a click never moves a cover, and a dragged cover stays under the pointer.
+    void clickNeverMovesACover_data() {
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<QString>("zoom");
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<bool>("hintRow");
+        for (const QString zoom : {"fit", "actual"})
+            for (const QString kind : {"solid", "blur"}) {
+                const auto row = [&](const char* name, QSize size, bool hintRow) {
+                    QTest::addRow("%s, %s, %s", name, qPrintable(zoom), qPrintable(kind)) << size << zoom << kind << hintRow;
+                };
+                row("smallest", QSize(), true);
+                row("small", {1000, 700}, true);
+                row("default", ReviewWindow::defaultSize(), false);
+                row("large", {1800, 1000}, false);
+            }
+    }
+    void clickNeverMovesACover() {
+        QFETCH(QSize, size);
+        QFETCH(QString, zoom);
+        QFETCH(QString, kind);
+        QFETCH(bool, hintRow);
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        Ui::setScreenRoomOverride({1896, 1032});
+        QTemporaryDir dir;
+        auto o = options();
+        o.workingClip = dir.filePath("click.mkv");  // without a clip, the preview's error takes the hint's row
+        o.durationUs = 1000000;
+        QVERIFY(test::gopclip::write(o.workingClip, 1, o.canvas.width(), o.canvas.height()));
+        for (const bool otherSelected : {true, false})
+            for (const QPointF& travel : {QPointF(), QPointF(30, 20)}) {
+                ReviewWindow window(o, config());
+                QSignalSpy edits(&window, &ReviewWindow::editProposed);
+                window.show();
+                QVERIFY(putgd::test::waitForWindowExposed(&window));
+                window.activateWindow();
+                PUTGD_TRY_VERIFY(window.isActiveWindow());
+                PUTGD_TRY_VERIFY(!window.inspect()["preview"].toObject()["shownUs"].isNull());
+                window.resize(size.isValid() ? size : QSize(1, 1));
+                QVERIFY(window.drive({{"action", "viewerZoom"}, {"mode", zoom}}).code.isEmpty());
+                RecordingEdit edit;
+                edit.revision = 2;
+                edit.masks = {mask("cover", kind, 0, o.durationUs), mask("other", "solid", 0, o.durationUs)};
+                edit.masks[0].rect = QRect(540, 300, 200, 120);
+                edit.masks[1].rect = QRect(40, 40, 100, 60);
+                window.setEdit(edit);
+                QVERIFY(window.drive({{"action", "selectMask"}, {"maskId", otherSelected ? "other" : ""}}).code.isEmpty());
+                QCoreApplication::processEvents();
+                auto* view = window.findChild<FrameView*>("frame");
+                QVERIFY(view);
+                QCOMPARE(window.inspect()["selectedMaskId"].toString(), QString(otherSelected ? "other" : ""));
+
+                // The pointer keeps its place on the screen while the window lays itself out.
+                const auto send = [&](QEvent::Type type, QPointF global, Qt::MouseButton button, Qt::MouseButtons held) {
+                    QMouseEvent event(type, view->mapFromGlobal(global), global, button, held, Qt::NoModifier);
+                    QApplication::sendEvent(view, &event);
+                    QCoreApplication::processEvents();
+                };
+                const auto picture = [&] { return view->imageRect().translated(view->mapToGlobal(QPoint(0, 0))); };
+                const QPointF at = view->mapToGlobal(QPointF(view->textPosition(QRect(640, 360, 1, 1))));
+                const QRectF before = picture();
+                view->setFocus(Qt::MouseFocusReason);
+                send(QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton);
+                QCOMPARE(window.inspect()["selectedMaskId"].toString(), QString("cover"));
+                QCOMPARE(QRectF(picture()), before);
+                send(QEvent::MouseMove, at + travel, Qt::NoButton, Qt::LeftButton);
+                QCOMPARE(QRectF(picture()), before);
+                send(QEvent::MouseButtonRelease, at + travel, Qt::LeftButton, Qt::NoButton);
+                if (hintRow) PUTGD_TRY_VERIFY(picture().top() - before.top() > 8);
+                else QCOMPARE(QRectF(picture()), before);
+                if (travel.isNull()) {
+                    QCOMPARE(edits.size(), 0);
+                    continue;
+                }
+                QCOMPARE(edits.size(), 1);
+                const double scale = double(o.canvas.width()) / before.width();
+                const auto rect = proposed(edits)["mask"].toObject()["rect"].toArray();
+                QVERIFY(std::abs(rect[0].toInt() - 540 - travel.x() * scale) <= 1);
+                QVERIFY(std::abs(rect[1].toInt() - 300 - travel.y() * scale) <= 1);
+            }
+    }
+
+    // #3114: the clip's file can't be read for a moment, then holds its content again. The message stays while the
+    // file is damaged; afterwards Retry preview shows the playhead's picture, and so does going to another time.
+    void theFrameComesBackOnceTheFileReadsAgain_data() {
+        QTest::addColumn<bool>("retry");
+        QTest::newRow("Retry preview") << true;
+        QTest::newRow("another time") << false;
+    }
+    void theFrameComesBackOnceTheFileReadsAgain() {
+        QFETCH(bool, retry);
+        QTemporaryDir dir;
+        auto o = options();
+        o.workingClip = dir.filePath("retry.mkv");
+        o.durationUs = 8000000;
+        QVERIFY(test::gopclip::write(o.workingClip, 8, 640, 360));
+        QFile file(o.workingClip);
+        QVERIFY(file.open(QIODevice::ReadWrite));
+        const QByteArray content = file.readAll();
+        // Other bytes in the same file, which the window's readers have open.
+        const auto fill = [&](const QByteArray& bytes) { return file.seek(0) && file.write(bytes) == bytes.size() && file.flush(); };
+        ReviewWindow window(o, config());
+        window.show();
+        const auto shownUs = [&] { return window.inspect()["preview"].toObject()["shownUs"].toDouble(-1); };
+        const auto seek = [&](qint64 at) { return window.drive({{"action", "seek"}, {"time", double(at)}}).code.isEmpty(); };
+        QVERIFY(seek(7000000));
+        PUTGD_TRY_COMPARE(shownUs(), 7000000.0);
+        auto* view = window.findChild<FrameView*>("frame");
+        auto* button = window.findChild<QPushButton*>("retryPreview");
+        auto* frames = window.findChild<FrameSkimmer*>("playheadFrames");
+        QVERIFY(view && button && frames);
+
+        QSignalSpy failures(frames, &FrameSkimmer::frameFailed);
+        QVERIFY(fill(QByteArray(content.size(), 'Z')));
+        QVERIFY(seek(1000000));
+        PUTGD_TRY_COMPARE(failures.size(), 1);
+        QVERIFY(!view->previewError().isEmpty());
+        button->click();
+        PUTGD_TRY_COMPARE(failures.size(), 2);
+        QVERIFY(!view->previewError().isEmpty());
+        QCOMPARE(shownUs(), -1.0);
+
+        QVERIFY(fill(content));
+        if (retry) button->click();
+        else QVERIFY(seek(2000000));
+        PUTGD_TRY_COMPARE(shownUs(), retry ? 1000000.0 : 2000000.0);
+        QCOMPARE(view->previewError(), QString());
     }
 };
 

@@ -8,10 +8,16 @@ All desktop-specific selectors belong in profile fragments.
 """
 from __future__ import annotations
 
+import time
+
 from ..api import recipe
 from ..browser import default_browser, open_and_verify
+from ..target import input_release, qcodes
+from . import history, in_turn
+from .breaks import write_clipboard
 
 _DESTINATIONS = ('local', 's3', 'proton')
+PAGE = 'default Firefox loaded the expected page content'      # open_and_verify's own test of what a link opened
 
 
 def _value(fixture, key, default=None):
@@ -50,34 +56,64 @@ def _history(ctx, upload, details=True):
         ctx.view('ui.history', {'action': 'closeDetails'})
 
 
-def _accessible_click(ctx, query):
-    nodes = ctx.wait(lambda: ctx.accessible(query), 'visible desktop control', timeout=10)
-    visible = [node for node in nodes if node.get('visible', True) and node.get('enabled', True)
-               and (node.get('bounds') or (node.get('rect') and node['rect'][2] > 0 and node['rect'][3] > 0))]
-    ctx.expect(len(visible) == 1, 'one unambiguous visible desktop control')
-    bounds = visible[0].get('bounds')
-    if bounds is None and visible[0].get('rect'):
-        bounds = dict(zip(('x', 'y', 'width', 'height'), visible[0]['rect']))
-    if not isinstance(bounds, dict) or not all(key in bounds for key in ('x', 'y', 'width', 'height')):
-        ctx.blocked('AT-SPI control needs screen bounds for real input')
-    ctx.expect(bounds['width'] > 0 and bounds['height'] > 0, 'desktop control has positive bounds')
-    ctx.click_at(round(bounds['x'] + bounds['width'] / 2), round(bounds['y'] + bounds['height'] / 2))
+def _paste(ctx, behind=False):
+    """Paste into Firefox's address line. BEHIND: put.gd's window lies over Firefox, and the desktop's own key brings Firefox back."""
+    # From the desktop clipboard: no URL appears in type_text/logs. The keys go to the desktop itself, because Firefox is no
+    # window of put.gd that ctx.keys could ask for. Sent through History they stayed in History, and Firefox's page stayed blank.
+    for chord in (('Alt+Tab',) if behind else ()) + ('Ctrl+L', 'Ctrl+V', 'Return'):
+        with input_release(ctx.review, label='a key chord'):
+            ctx.target.key(qcodes(chord))
+        time.sleep(1.5 if chord == 'Alt+Tab' else .3)
 
 
-def _paste(ctx):
-    # Firefox is already focused by default_browser's blank operation. Paste
-    # directly from the desktop clipboard: no URL appears in type_text/logs.
-    ctx.keys('Ctrl+L', 'Ctrl+V', 'Return')
-
-
-@recipe('notification.open-in-browser', needs=('notification_upload',),
-        destinations=_DESTINATIONS, desktop_drawn=True)
+@recipe('notification.open-in-browser', needs=('notification_upload',), timeout=480,
+        destinations=_DESTINATIONS, desktop_drawn=True, checks=('notification.open-browser',), red=in_turn.red)
+@in_turn.check
 def notification_open(ctx):
+    """A click on the banner of an upload shows the uploaded picture in the desktop's own browser."""
+    from . import outcomes, tray
+    from ..fixtures.uploads import submit
+    scope = ctx._fixture_manager.scope
+    names = ['notification.open-in-browser', 'notification.open-browser']
+    outcomes._show_banners(ctx, scope)
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        _upload_fixture(ctx, 'notification_upload')
+        tray.banner_opens_browser(ctx, names)
+        in_turn.end(ctx)
+        return
     _guest(ctx)
-    with default_browser(ctx, 'firefox'):
-        upload = _upload_fixture(ctx, 'notification_upload')
-        query = ctx.profile.get('links', {}).get('notification_query', {'name': 'Upload complete'})
-        open_and_verify(ctx, lambda: _accessible_click(ctx, query), _expect(ctx, upload))
+    with default_browser(ctx, 'firefox', comes_forward=True):
+        clicking, known = [True], set()
+
+        def opens():
+            # An error banner of an earlier check stays, and the new one comes up in another place (Aurora, 2026-12-23).
+            tray._earlier_banners_away(ctx)
+            known.update(n['id'] for n in ctx.notifications())
+            upload = submit(scope, remote=True)
+            expected = dict(_expect(ctx, upload))
+
+            def click():
+                if clicking:
+                    # Firefox fills the screen, and GNOME holds an ordinary banner back until nothing does.
+                    # The key goes to the desktop itself: no put.gd window is in front that ctx.keys could ask for.
+                    with input_release(ctx.review, label='a key chord'):
+                        # Fedora's GNOME has no key for the desktop itself; this one puts the window in front away.
+                        ctx.target.key(qcodes('Meta+H' if ctx.desktop.startswith('fedora-gnome') else 'Meta+D'))
+                    if 'gnome' not in ctx.desktop:
+                        # The others show a banner for a few seconds only, and Firefox needed them for its new tab: the file goes up again.
+                        known.update(n['id'] for n in ctx.notifications())
+                        sent = ctx.call('upload.files', {'paths': [ctx.fixture('image').path], 'profileId': ctx.fixture('loopback-s3').profile_id})
+                        notice, identity = tray._notice(ctx, 'Upload complete', exclude=known), sent.get('operationId') or sent['id']
+                        rows = ctx.call('history.list', {'limit': 100})['records']
+                        expected['name'] = next(row['name'] for row in rows if row.get('operationId') == identity)
+                    else:
+                        notice = tray._notice(ctx, 'Upload complete', exclude=known)
+                    tray._action(ctx, notice, 'default')
+            open_and_verify(ctx, click, expected)
+        # Red: nobody clicks the banner.
+        in_turn.look(ctx, clicking.clear, opens, lambda: clicking.append(True), shows=PAGE,
+                     names=names, kept='browser-content')
+    in_turn.end(ctx)
 
 
 @recipe('notification.link-copy-result', needs=('notification_upload',),
@@ -94,17 +130,38 @@ def notification_copy_result(ctx):
         open_and_verify(ctx, lambda: _paste(ctx), _expect(ctx, upload))
 
 
-@recipe('history.link-field', needs=('upload',), destinations=_DESTINATIONS, desktop_drawn=True)
+@recipe('history.link-field', needs=('upload',), destinations=_DESTINATIONS, desktop_drawn=True, timeout=480, red=in_turn.red)
+@in_turn.check
 def history_link_field(ctx):
+    """The link in an upload's details can be selected and copied by hand, and it opens the uploaded file."""
     _guest(ctx)
-    upload = _upload_fixture(ctx, 'upload')
+    upload, copying = _upload_fixture(ctx, 'upload'), [True]
+    link = _value(upload, 'link')
     with default_browser(ctx, 'firefox'):
-        _history(ctx, upload)
-        # The read-only field itself is selectable with actual keyboard input.
-        ctx.click('historyLink', window='history')
-        ctx.keys('Ctrl+A', 'Ctrl+C')
-        ctx.expect(ctx.clipboard_text() == _value(upload, 'link'), 'stored link field copies exactly')
-        open_and_verify(ctx, lambda: _paste(ctx), _expect(ctx, upload))
+        def copy():
+            write_clipboard(ctx, 'about:blank')
+            _history(ctx, upload)
+            # The read-only field itself is selectable with actual keyboard input.
+            ctx.click('historyLink', window='history')
+            if copying:
+                ctx.keys('Ctrl+A', 'Ctrl+C')
+
+        def same():
+            try:
+                ctx.wait(lambda: ctx.clipboard_text() == link, 'the clipboard has exactly the link of this upload')
+            finally:
+                in_turn.found(ctx, the_clipboard_has='the link' if ctx.clipboard_text() == link else 'the text from before')
+
+        def opens():
+            copy()
+            if copying:
+                same()
+            open_and_verify(ctx, lambda: _paste(ctx, behind=True), _expect(ctx, upload))
+        # Red, both times: the field is clicked, but nobody copies what is in it.
+        again = lambda: copying.append(True)
+        in_turn.look(ctx, copying.clear, lambda: (copy(), same()), again, shows='the clipboard has exactly the link of this upload')
+        in_turn.look(ctx, copying.clear, opens, again, shows=PAGE, kept='browser-content')
+    in_turn.end(ctx)
 
 
 @recipe('history.copy-link', needs=('upload',), destinations=_DESTINATIONS, desktop_drawn=True)
@@ -115,42 +172,59 @@ def history_copy_link(ctx):
         _history(ctx, upload)
         ctx.click('copyHistoryLink', window='history')
         ctx.wait(lambda: ctx.clipboard_text() == _value(upload, 'link'), 'History Copy reaches desktop clipboard')
-        open_and_verify(ctx, lambda: _paste(ctx), _expect(ctx, upload))
+        open_and_verify(ctx, lambda: _paste(ctx, behind=True), _expect(ctx, upload))
 
 
 @recipe('history.open-link', needs=('upload',), destinations=_DESTINATIONS,
-        desktop_drawn=True, timeout=240)
+        desktop_drawn=True, timeout=600, red=in_turn.red)
+@in_turn.check
 def history_open_link(ctx):
+    """Open in the details of an upload, Open in browser in its row's menu, and an agent's request each show the uploaded file."""
     _guest(ctx)
-    upload = _upload_fixture(ctx, 'upload')
+    upload, opening = _upload_fixture(ctx, 'upload'), [True]
     with default_browser(ctx, 'firefox'):
-        def inspector():
+        def details():
             _history(ctx, upload)
-            ctx.click('openHistoryLink', window='history')
-        open_and_verify(ctx, inspector, _expect(ctx, upload))
-        ctx.note('History inspector Open verified')
+            if opening:
+                ctx.click('openHistoryLink', window='history')
+
         def row_menu():
             _history(ctx, upload, details=False)
-            ctx.click('historyList', window='history')
+            history._click_history_node(ctx, {'name': 'History items and upload activity'})     # waits until the details are closed
             ctx.view('ui.history', {'action': 'select', 'ids': [_value(upload, 'history_id')]})
-            ctx.keys('Shift+F10')
-            query = ctx.profile.get('links', {}).get('row_open_query', {'name': 'Open in browser', 'role': 'menu item'})
-            _accessible_click(ctx, query)
-        open_and_verify(ctx, row_menu, _expect(ctx, upload))
-        ctx.note('History row menu Open verified')
-        open_and_verify(ctx, lambda: ctx.mcp('open_history_link', {'id': _value(upload, 'history_id')}),
-                        _expect(ctx, upload))
-        ctx.note('MCP open_history_link verified')
+            if opening:
+                ctx.keys('Shift+F10')
+                history._wait_menu(ctx, 'Open in browser')
+                ctx.click('text:Open in browser', window='historyRowMenu')
+
+        def agent():
+            if opening:
+                ctx.mcp('open_history_link', {'id': _value(upload, 'history_id')})
+        # Red, each time: everything but the last step, the one that opens the link.
+        for way, opens in (('Open in the details', details), ('Open in browser in the menu of the row', row_menu), ('open_history_link', agent)):
+            in_turn.look(ctx, opening.clear, lambda: open_and_verify(ctx, opens, _expect(ctx, upload)), lambda: opening.append(True),
+                         shows=PAGE, kept='browser-content')
+            ctx.note(way + ' shows the page of this upload')
+    in_turn.end(ctx)
 
 
-@recipe('shell.version-link', needs=('release',), destinations=('local',), desktop_drawn=True)
+@recipe('shell.version-link', needs=('release',), destinations=('local',), desktop_drawn=True, timeout=300, red=in_turn.red)
+@in_turn.check
 def shell_version_link(ctx):
+    """The version in put.gd's menu opens the page of that release."""
     _guest(ctx)
-    release = ctx.fixture('release')
+    release, opening = ctx.fixture('release'), [True]
     with default_browser(ctx, 'firefox'):
         def trigger():
             ctx.view('ui.show', {'view': 'history'})
             ctx.click('applicationMenu', window='history')
-            _accessible_click(ctx, {'owned': True, 'pid': ctx.geometry('history')['pid'],
-                                    'name': 'put.gd version *', 'role': 'menu item'})
-        open_and_verify(ctx, trigger, _value(release, 'expect'))
+            version = {'owned': True, 'pid': ctx.geometry('history')['pid'], 'name': 'put.gd version *', 'role': 'menu item'}
+            ctx.wait(lambda: ctx.accessible(version), 'the menu shows the version')
+            if opening:
+                ctx.click('text-glob:put.gd version *', window='applicationMenuPopup')
+            else:
+                ctx.keys('Escape')
+        # Red: the menu is opened, and closed again without a click on the version.
+        in_turn.look(ctx, opening.clear, lambda: open_and_verify(ctx, trigger, _value(release, 'expect')), lambda: opening.append(True),
+                     shows=PAGE, kept='browser-content')
+    in_turn.end(ctx)

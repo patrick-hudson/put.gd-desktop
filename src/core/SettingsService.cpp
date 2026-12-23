@@ -1,5 +1,6 @@
 #include "core/ByteSize.h"
 #include "SettingsService.h"
+#include "SaveFile.h"
 #include "AnnotationDefaults.h"
 #include "Log.h"
 #include <QCryptographicHash>
@@ -162,9 +163,7 @@ bool copyConfig(const QString& path, const QString& kind, const QByteArray& byte
     } while (QFileInfo::exists(target) || QFileInfo(target).isSymLink());
     QSaveFile output(target);
     output.setDirectWriteFallback(false);
-    // flush() first, here and in writeCandidate: Qt 6.4's commit() puts a file in place that a full disk
-    // cut short, and still reports success.
-    if (!output.open(QIODevice::WriteOnly) || !output.setPermissions(ownerOnly) || output.write(bytes) != bytes.size() || !output.flush() || !output.commit())
+    if (!output.open(QIODevice::WriteOnly) || !output.setPermissions(ownerOnly) || output.write(bytes) != bytes.size() || !putgd::commitSaved(output))
         return false;
     keep(target);
     return true;
@@ -211,7 +210,7 @@ Error writeCandidate(const QString& path,const ProfileValidator& validator,const
     QSaveFile output(path);
     output.setDirectWriteFallback(false);
     if (!output.open(QIODevice::WriteOnly) || !output.setPermissions(QFile::ReadOwner | QFile::WriteOwner) ||
-        output.write(bytes) != bytes.size() || !output.flush() || !output.commit())
+        output.write(bytes) != bytes.size() || !putgd::commitSaved(output))
         return {"config_unwritable", putgd::strings::core::settings_service::couldnt_save_settings_your_earlier(), {}};
     // Only once the save went through.
     if (!kept.isEmpty()) pruneCopies(unreadableCopy, kept);

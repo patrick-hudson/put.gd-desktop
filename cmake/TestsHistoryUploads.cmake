@@ -10,9 +10,10 @@ if(BUILD_TESTING)
   endforeach()
   # Only the tests that instantiate a provider need its worker dependencies.
   target_link_libraries(test_gui_settings_general PRIVATE putgd_b2 putgd_proton)
+  target_compile_definitions(test_gui_settings_general PRIVATE "PUTGD_SOURCE_DIR=\"${PROJECT_SOURCE_DIR}\"")
   target_link_libraries(test_gui_settings_credentials PRIVATE putgd_s3)
-  target_link_libraries(test_gui_settings_destination_drafts PRIVATE putgd_s3 putgd_http)
-  target_link_libraries(test_gui_settings_destinations PRIVATE putgd_s3 putgd_sftp putgd_gcs
+  target_link_libraries(test_gui_settings_destination_drafts PRIVATE putgd_s3 putgd_http putgd_proton)
+  target_link_libraries(test_gui_settings_destinations PRIVATE putgd_s3 putgd_b2 putgd_sftp putgd_gcs
     putgd_gdrive putgd_dropbox putgd_catbox putgd_imgur)
   # The destination edits are two binaries of about 46 s each on a 4-core builder (#2265: one ran up to
   # its 120 s budget under load). The save-queue model test alone takes about 16 s.

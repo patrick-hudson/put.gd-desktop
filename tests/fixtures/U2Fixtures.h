@@ -33,6 +33,9 @@ public:
  Error downloadPreviewSource(const StorageReceipt&,const Artifact& target,std::shared_ptr<std::atomic_bool>)override{
   return previewDownload(target);
  }
+ // Unlocking the saved credentials an item's receipt names (#3174) always succeeds here.
+ std::atomic_int unlocks{0};
+ void unlockLinkCredentials(const StorageReceipt&,std::function<void(Error)> reply) override {++unlocks;reply({});}
  bool prepareUploads=false,deferChecks=false;QList<std::function<void()>> checkCompletions;
  // Read on upload worker threads and set by tests: atomic.
  std::atomic_bool deferUploads{false};QList<std::function<void()>> completions;QList<UploadRequest> requests;

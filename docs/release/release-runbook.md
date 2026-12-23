@@ -151,8 +151,9 @@ Mutter and portal capture, OpenH264 and placeholder behavior, scrolling at
 required. Keep every other desktop’s placement and acceptance criteria.
 
 Execution rules, including parallel Cinnamon/GNOME/KDE rows, physical gates,
-socket-path checks, the visible display wall and saved visuals, come from
-`AGENTS.md`. For each row:
+socket-path checks, the visible display wall and saved visuals, are in
+[desktop and release gates](../automation/agents.md#desktop-and-release-gates) and the
+[acceptance matrix](../testing/acceptance-matrix.md#ordering-evidence-and-status). For each row:
 
 - Install the asset that [Releases](release.md#formats-and-build-environments)
   assigns to that distro. Use `tools/lab/lab.py install --run RUN --deb DEB` in a
@@ -185,16 +186,21 @@ sums = dict(reversed(line.split('  ', 1)) for line in (root / 'assets/SHA256SUMS
 commit = subprocess.check_output(['git', 'rev-parse', tag + '^{commit}'], text=True).strip()
 (root / 'acceptance.json').write_text(json.dumps({
     'tag': tag, 'gitCommit': commit, 'status': 'pending', 'assetSha256': sums,
-    'evidence': 'records/YYYY-MM-DD-' + tag + '-acceptance/README.md', 'rows': []}, indent=2) + '\n')
+    'evidence': 'records/YYYY-MM-DD-' + tag + '-acceptance/README.md', 'counts': {}, 'rows': []}, indent=2) + '\n')
 PY
 ```
 
-Fill in `rows` with each distro, session, asset and result. Set `status` to
-`passed` only when every required row passed on these exact bytes. If any gate
-failed or is blocked, leave it `pending`, report to the user and stop. A failure
-means leaving the draft unpublished, fixing on `nightly` and starting again from
-step 2; the next promotion is a new version. The failed tag stays unreleased, and
-the release notes and CHANGELOG skip it.
+Fill in `rows` with one row per check: a unique `id`, the matrix line as `requirement`,
+the `profile` and `desktop` (distro, session and asset) as named in
+`tools/lab/surface_map/release/checks.json`, and a `status` of `passed`, `failed` or
+`not run or not finished`. Give a failed row the full GitHub URL of its `issue`. Put the
+number of rows with each status in `counts`.
+
+Set the receipt's own `status` to `passed` only when every required row passed on these
+exact bytes. If any gate failed or is blocked, leave it `pending`, report to the user and
+stop. A failure means leaving the draft unpublished, fixing on `nightly` and starting again
+from step 2; the next promotion is a new version. The failed tag stays unreleased, and the
+release notes and CHANGELOG skip it.
 
 ## 5. Publish stable
 
@@ -216,6 +222,32 @@ Latest. Confirm it:
 ```sh
 gh api repos/putgd/put.gd-desktop/releases/latest --jq .tag_name
 ```
+
+Once the release is public, put its acceptance results on [map.put.gd](https://map.put.gd):
+
+```sh
+python3 tools/lab/surface_map/release_checks.py "work/releases/$tag/acceptance.json"
+```
+
+It writes `tools/lab/surface_map/coverage/YYYY-MM-DD-$tag.json`. Before landing it, correct
+two files in `tools/lab/surface_map/release/`, then run the command again:
+
+- `checks.json`: add any check title or desktop the command says is missing. Give a new
+  title its own `key`, a short lasting name such as `scroll.sticky`, and add that key to
+  `tools/lab/surface_map/automation.json`. Never change or reuse a key: results of
+  automated runs are stored under it. `python3 tools/lab/surface_map/surface_map.py check`
+  says which keys `automation.json` still lacks.
+- `$tag.json`: record what this release's tests really did. Under `failures`, name the
+  controls each issue broke. Under `exercised`, list checks that used other controls than
+  `checks.json` assumes, such as the command line instead of a button; the command can't
+  notice these, and would mark an untested control as passed. Under `builds`, list checks
+  that ran on another build. `v26.1221.9027.json` shows the format.
+
+When a failed check of the newest stable release is fixed on `nightly`, add its issue and the
+pull request that fixed it to `fixedSince` in that release's file, such as `"2816": 2817`. The
+check stays failed on the page and says that the fix comes with the next release.
+
+Land the files through a pull request into `nightly`. The next nightly updates the page.
 
 ## 6. Sign the stable repositories
 
@@ -302,7 +334,7 @@ build the promotion by hand:
    push it.
 2. Open the promotion pull request into `main` from that branch, and say in its
    body which later merges it leaves out. This is the one promotion that
-   `promote.py --open` does not open (AGENTS.md allows it for this case only).
+   `promote.py --open` does not open (opening it by hand is allowed for this case only).
 3. Push the same `CHANGELOG.md` commit as a second branch, `changelog/<name>`,
    and open a pull request into `nightly` from it. Unlike an ordinary promotion,
    curating the changelog pull request doesn't update the promotion: push any

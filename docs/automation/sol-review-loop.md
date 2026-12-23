@@ -1,8 +1,8 @@
 # Independent PR review loop
 
 Every pull request gets an independent review before it merges, and the
-result goes on the pull request as a comment. CodeRabbit and cubic are rate-limited and often
-skip or stall, so they are optional extras; this loop is the required review. The `sol-loop`
+result goes on the pull request as a comment. Macroscope is the only review app installed on
+the repository. Answer what it posts, but this loop is the required review. The `sol-loop`
 skill (Claude Code, `~/.claude/skills/sol-loop/`) runs this document.
 
 The loop makes the change more correct with the fewest edits. Watch for scope creep and push
@@ -68,15 +68,23 @@ documentation PRs, including every recheck.
 
 | Author | Reviewer | T3 `target` |
 | --- | --- | --- |
-| Astra, Claude, other non-Neon models or humans | Gemini 4 Neon | `{"providerInstanceId":"antigravity","model":"gemini-4-neon","options":{"thought_level":"high"}}` |
-| Gemini 4 Neon | GPT-6.1 Sol | `{"providerInstanceId":"codex","model":"gpt-6.1-sol","options":{"reasoningEffort":"high","serviceTier":"default"}}` |
+| No Gemini 4 Neon author | Gemini 4 Neon | `{"providerInstanceId":"antigravity","model":"gemini-4-neon","options":{"thought_level":"high"}}` |
+| Gemini 4 Neon contributed, Claude Opus 5.5 did not | Claude Opus 5.5 | `{"providerInstanceId":"claudeAgent","model":"claude-opus-5-5","options":{"effort":"high"}}` |
 
-Reassess authorship before each round, including fixes made by the coordinator.
-If Neon authored any part of the change, use Sol so Neon never reviews its own work.
-A previous round's model choice does not override this rule.
-Check the task history if authorship is unclear. A review alone does not count as authorship.
-Follow any explicit reviewer override from Patrick. If the selected model is unavailable,
-report the blocker and stop instead of silently switching models.
+Never let a model review its own work. Before every round, check the whole pull request for
+contributions by the lead, subagents and coordinator, review fixes included. A previous
+round's model choice does not override this rule. A review alone does not count as
+authorship, and another thread, provider, account or effort level does not make the same
+model independent.
+
+If both Neon and Opus 5.5 contributed, ask Patrick to pick a third model. An explicit
+reviewer override from Patrick follows the same independence rule. If authorship is still
+unclear after checking the task history, or the selected model is unavailable, stop and
+report the blocker instead of silently switching models.
+
+Patrick allows implementation and planning material to be sent to Anthropic for review. That
+does not choose who implements a change. Send any reviewer only the code and specification
+the review needs, never secrets or users' payloads.
 
 1. Confirm the selected model in this thread's `orchestrator_capabilities` result.
    Look it up once before the first delegation, then only after an error or a user-named
@@ -129,8 +137,8 @@ credential, loses data or corrupts state keeps its severity.
 - **Out of scope or nit:** decline in one line. A real bug outside the change becomes a
   GitHub issue, and whoever files it fixes it.
 
-Commit fixes on the PR branch in the worktree, run the checks the fix needs (contract groups
-per AGENTS.md, on a build server), and keep documentation fixes in the separate docs pull
+Commit fixes on the PR branch in the worktree, run the checks the fix needs
+([contract groups](../release/ci.md#jobs), on a build server), and keep documentation fixes in the separate docs pull
 request. Check `git diff --shortstat <base>..HEAD`; if review grew the change, cut first. Don't
 agree just to end the loop.
 

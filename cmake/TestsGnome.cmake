@@ -21,4 +21,10 @@
     add_executable(test_kwin_transfer tests/integration/test_kwin_transfer.cpp)
     target_link_libraries(test_kwin_transfer PRIVATE putgd_kde Qt6::Test)
     add_test(NAME kwin_transfer_contract COMMAND test_kwin_transfer)
+    # Actions that trade hotkeys on Plasma all keep one (#3160).
+    add_executable(test_kde_shortcut_trade tests/integration/test_kde_shortcut_trade.cpp)
+    target_include_directories(test_kde_shortcut_trade PRIVATE tests)
+    target_link_libraries(test_kde_shortcut_trade PRIVATE putgd_kde Qt6::Test Qt6::DBus)
+    add_test(NAME kde_shortcut_trade_integration COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_kde_shortcut_trade>)
+    set_tests_properties(kde_shortcut_trade_integration PROPERTIES TIMEOUT 30)
   endif()

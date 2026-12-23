@@ -63,7 +63,6 @@ void SftpPanel::build(const RowBuilder& row, const RowBuilder& signInRow) {
     connect(server_, &QLineEdit::textChanged, this, [this](const QString& text) { if (text != offeredServerSetting_) hideCreateFolder(); });
     resolved_ = new QLabel(this);
     resolved_->setObjectName("sftpResolved");
-    resolved_->setAccessibleName(putgd::strings::settings::sftp_panel::resolved_connection());
     resolved_->setWordWrap(true);
     resolved_->setTextFormat(Qt::PlainText);
     resolved_->setProperty("uiStatus", true);

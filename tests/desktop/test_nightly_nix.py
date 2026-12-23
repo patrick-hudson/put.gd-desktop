@@ -15,6 +15,7 @@ from urllib.error import HTTPError
 
 from tools.lab import lab, nightly_desktops, nightly_nix, overlay_cleanup
 from tools.lab.surface_driver.api import RecipeBlocked
+from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.fixtures.live_outcomes import admit
 from tools.lab.surface_driver.profiles import load_profile
 
@@ -181,3 +182,25 @@ class GuestImage(unittest.TestCase):
         self.assertEqual(policy['compositor']['kind'], 'hyprctl')
         self.assertEqual(policy['notification_server'], 'mako')
         self.assertNotIn('reveal', policy['tray']['pixels'])
+
+    def test_tier_1_reads_the_same_profile_whatever_the_map_checks_need(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = SimpleNamespace(root=folder, physical=None)
+            environment = dict(desktop='nixos-hyprland-wayland', host='boat', placement='boat', package='appimage', destination='local')
+            ctx = DriverContext(target, environment, load_profile('nixos-hyprland-wayland'), folder, folder)
+            for name in (None, 'outcomes.tray_menu', 'tray.context_menu', 'outcomes_live.live_upload'):
+                ctx.begin(name and SimpleNamespace(name=name, timeout=60))
+                with self.subTest(recipe=name):
+                    tray, banner = ctx.profile['tray'], ctx.profile['notifications']['ocr_area']
+                    self.assertEqual(banner['anchor'], 'top-right')
+                    self.assertEqual(ctx.profile['compositor']['kind'], 'hyprctl')
+                    self.assertNotIn('map_checks', ctx.profile)
+                    if name == 'tray.context_menu':
+                        self.assertEqual(tray['icon'], {'name': '*', 'role': 'icon', 'application': 'waybar'})
+                        self.assertEqual((tray['resident_notifications'], tray['menu']['names_can_be_old'], banner['width']), (True, True, 312))
+                        self.assertEqual(ctx.profile['compositor']['shell_application'], 'waybar')
+                        continue
+                    # What the nightly recipes were written for: no label "put.gd" on the bar, so they read the menu's pixels.
+                    self.assertEqual(tray['icon'], {'name': 'put.gd', 'role': 'label', 'application': 'waybar*'})
+                    self.assertEqual((tray['resident_notifications'], tray.get('menu'), banner['width']), (False, None, 400))
+                    self.assertFalse(ctx.profile['compositor'].get('shell_application'))

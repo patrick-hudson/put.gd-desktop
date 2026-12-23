@@ -4,6 +4,14 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Plasma on Wayland draws put.gd's own windows alike everywhere, and so do GNOME and Hyprland: these selectors for them serve the others too.
+# Budgie takes them from GNOME. What a desktop has of its own in such a file goes on top.
+OWN_WINDOWS_AS = {'aurora-kde-wayland': 'kubuntu-kde-wayland', 'debian-kde-wayland': 'kubuntu-kde-wayland',
+                  'fedora-gnome-wayland': 'ubuntu-gnome-wayland', 'fedora-budgie-wayland': 'ubuntu-gnome-wayland',
+                  'omarchy-hyprland-wayland': 'nixos-hyprland-wayland'}
+OWN_WINDOWS = ('editor.json', 'history.json', 'settings.json')
+# Hyprland's own profile has the other windows. Settings, History and their dialogs are found there by the same names as on Plasma.
+SETTINGS_AS = {'omarchy-hyprland-wayland': 'kubuntu-kde-wayland'}
 
 
 def merge(base, fragment):
@@ -25,8 +33,25 @@ def load_profile(desktop, directory=None):
         for key in ('notifications', 'file_manager', 'tray'):
             base.pop(key, None)
         value = merge(base, value)
-    for fragment in sorted((directory / (desktop + '.d')).glob('*.json')):
-        value = merge(value, json.loads(fragment.read_text()))
+    fragments = {path.name: path for path in (directory / (desktop + '.d')).glob('*.json')}
+    if desktop in OWN_WINDOWS_AS:
+        for name in OWN_WINDOWS:
+            shared = directory / (OWN_WINDOWS_AS[desktop] + '.d') / name
+            if shared.exists():
+                fragments.setdefault(name, shared)
+    for name in sorted(fragments):
+        fragment = json.loads(fragments[name].read_text())
+        shared = directory / (OWN_WINDOWS_AS.get(desktop, desktop) + '.d') / name
+        if name in OWN_WINDOWS and shared != fragments[name] and shared.exists():
+            fragment = merge(json.loads(shared.read_text()), fragment)
+        value = merge(value, fragment)
+    for name in ('settings.json', 'history.json') if desktop in SETTINGS_AS else ():
+        shared = directory / (SETTINGS_AS[desktop] + '.d') / name
+        if shared.exists():
+            theirs = json.loads(shared.read_text())
+            for key in ('mcp_python', 'mcp_helper'):    # where Kubuntu's guest has them
+                theirs.pop(key, None)
+            value = merge(theirs, value)
     if value.get('desktop') != desktop:
         raise ValueError('profile desktop does not match requested desktop')
     tolerance = value.get('catalog_tolerance')

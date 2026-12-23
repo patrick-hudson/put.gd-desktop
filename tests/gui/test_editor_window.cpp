@@ -1,8 +1,10 @@
 // The editor window never uploads without an explicit action, and uploads what the user cropped to.
+#include "Announcements.h"
 #include "ui/EditorWindow.h"
 #include "ui/SensitivePrompt.h"
 #include "core/PaddleModel.h"
 #include "ui/FileDialog.h"
+#include "ui/ScreenFit.h"
 #include "ui/Theme.h"
 #include "ui/BlurRadius.h"
 #include "editor/EditorCommands.h"
@@ -104,6 +106,24 @@ private slots:
   QCOMPARE(doc.shapes().last().color,QColor(Qt::white));
   QCOMPARE(doc.shapes().last().width,7);
  }
+ // #3042: sized on a large screen and shown on a 1366x768 one at 125%, the editor and its Upload button stay on it.
+ void fitsTheScreenItOpensOn(){
+  Ui::setScreenRoomOverride({1069,566});const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1180,820);window.show();QCOMPARE(window.size(),QSize(1069,566));
+  auto* upload=window.findChild<QPushButton*>("editorUpload");QVERIFY(upload);PUTGD_TRY_VERIFY(window.rect().contains(QRect(upload->mapTo(&window,QPoint()),upload->size())));
+ }
+ // #3044: on a 1280x720 screen at 150% the bottom row keeps its height, and the text beside the buttons its own place.
+ void bottomRowKeepsItsHeightOnASmallScreen(){
+  Ui::setScreenRoomOverride({767,444});const auto anyScreen=qScopeGuard([]{Ui::setScreenRoomOverride({});});
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.setDestination("Project archive","Project archive","private",false);window.resize(1180,820);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));QCOMPARE(window.size(),QSize(767,444));
+  const auto place=[&](const char* name){auto* widget=window.findChild<QWidget*>(name);return QRect(widget->mapTo(&window,QPoint()),widget->size());};
+  const auto text=place("editorDocument");
+  for(const auto* name:{"editorCopyImage","editorSaveCopy","editorCancel","editorUpload"}){
+   auto* button=window.findChild<QPushButton*>(name);QVERIFY2(button&&button->isVisible(),name);
+   QVERIFY2(button->height()>=button->sizeHint().height(),name);QVERIFY2(window.rect().contains(place(name)),name);QVERIFY2(!place(name).intersects(text),name);
+  }
+  QVERIFY(!place("editorFooter").intersects(QRect(window.canvas().mapTo(&window,QPoint()),window.canvas().size())));
+ }
  // #2117: the wheel over a toolbar control changes nothing: not its value, and not the canvas
  // beside it, which pans and zooms only under the pointer.
  void toolbarControlsIgnoreTheWheel(){
@@ -128,6 +148,20 @@ private slots:
   QTest::keyClicks(text,"Ready");
   QTest::keyClick(text,Qt::Key_Return);QCOMPARE(uploads.size(),0);QCOMPARE(doc.shapes().size(),1);QCOMPARE(doc.shapes().first().text,QString("Ready"));
   QTest::keyClick(&window,Qt::Key_Return,Qt::ControlModifier);QCOMPARE(uploads.size(),1);
+ }
+ // #2857: the crop fields follow a crop drawn, moved or resized with the mouse. Stale, they put the old area
+ // back over the drag as soon as one of them was changed.
+ void cropFieldsFollowTheMouseAndKeepTheDrag(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);window.resize(1000,700);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  QString code,message;window.viewCommand({{"action","tool"},{"tool","crop"}},code,message);QVERIFY2(code.isEmpty(),qPrintable(message));
+  auto& canvas=window.canvas();QList<QSpinBox*> fields;for(const auto* name:{"geometryX","geometryY","geometryWidth","geometryHeight"})fields<<window.findChild<QSpinBox*>(name);
+  const auto shown=[&]{return QRect(fields[0]->value(),fields[1]->value(),fields[2]->value(),fields[3]->value());};
+  const auto drag=[&](QPoint from,QPoint to){QTest::mousePress(&canvas,Qt::LeftButton,{},from);QTest::mouseMove(&canvas,to);QTest::mouseRelease(&canvas,Qt::LeftButton,{},to);};
+  const auto center=canvas.rect().center();QCOMPARE(shown(),doc.imageRect());
+  drag(center-QPoint(60,40),center+QPoint(60,40));const auto drawn=*canvas.selectionGeometry();QVERIFY(drawn!=doc.imageRect());QCOMPARE(shown(),drawn);
+  drag(center,center+QPoint(20,10));const auto moved=*canvas.selectionGeometry();QVERIFY(moved!=drawn);QCOMPARE(shown(),moved);
+  drag(center+QPoint(80,50),center+QPoint(50,30));const auto resized=*canvas.selectionGeometry();QVERIFY(resized.size()!=moved.size());QCOMPARE(shown(),resized);
+  fields[0]->setValue(resized.x()+1);QCOMPARE(*canvas.selectionGeometry(),resized.translated(1,0));
  }
  // Round 2 (U1): switching tools while a mark is being drawn abandons the drag, and its document gesture with it.
  // Left open, the gesture would hold every later edit (Quick redact's marks among them) out of the undo history.
@@ -248,6 +282,13 @@ private slots:
   window.viewCommand({{"action","tool"},{"tool","crop"}},code,message);window.viewCommand({{"action","geometry"},{"rect",QJsonArray{20,30,50,40}}},code,message);
   QString reason;const auto png=writeCopy(window,dir.filePath("second.png"),reason);QVERIFY2(!png.isEmpty(),qPrintable(reason));
   QCOMPARE(QImage::fromData(png,"PNG").size(),QSize(50,40));
+ }
+ // #2977: a failure is said when it shows, and said again when the same thing fails again.
+ void aRepeatedFailureIsSaidAgain(){
+  if(!Announcements::supported)QSKIP("Qt before 6.8 can't make announcements");
+  Announcements heard;EditDocument doc(canvasImage());EditorWindow window(doc);window.show();QVERIFY(putgd::test::waitForWindowExposed(&window));
+  window.setFailure("Synthetic failure");PUTGD_TRY_COMPARE(heard.said().count("Synthetic failure"),1);
+  window.setFailure("Synthetic failure");PUTGD_TRY_COMPARE(heard.said().count("Synthetic failure"),2);
  }
  // #1898: the sensitive text prompt offers Redact and upload (the default, one step), Open in editor, Upload anyway
  // and Cancel, each choosing its own decision once; a variant drops only what it can't do.
@@ -421,6 +462,27 @@ private slots:
   // Back to the capture's own destination.
   QVERIFY(window.chooseDestination({},&refusal));QCOMPARE(chosen.size(),2);QCOMPARE(chosen[1][0].toString(),QString());
   QCOMPARE(window.findChild<QWidget*>("editorDestination")->accessibleName(),QString("Catbox"));
+ }
+ // Padding is a choice of its own: another size keeps the name of the look, a preset's or the saved one's (#2887).
+ void styleLookStaysWithAnotherPadding(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);
+  auto own=CaptureStyle::preset("paper");own.color="#335577";window.setSavedStyle(own);window.selectTool(Tool::Style);
+  auto* look=window.findChild<QComboBox*>("editorStyleLook");QVERIFY(look);
+  for(const auto* id:{"paper","graphite","clear","saved"})for(const auto* padding:{"Large","Small"}){
+   emit look->activated(look->findData(id));
+   window.findChild<QToolButton*>(QStringLiteral("editorStylePadding")+QLatin1String(padding))->click();
+   QCOMPARE(doc.captureStyle().padding,QString(padding).toLower());
+   QCOMPARE(look->currentData().toString(),QString(id));
+  }
+ }
+ // On Linux a drop-down's accessible name is its chosen text, so its title has to come from its label (#2962).
+ void fieldsTellScreenReadersTheirTitle(){
+  EditDocument doc(canvasImage());EditorWindow window(doc);
+  for(const auto& [name,title]:{std::pair{"lineWidth","Line width"},{"textFont","Font"},{"editorStyleLook","Look"}}){
+   auto* field=QAccessible::queryAccessibleInterface(window.findChild<QWidget*>(name));QVERIFY(field);
+   const auto labels=field->relations(QAccessible::Label);QCOMPARE(labels.size(),1);
+   QCOMPARE(labels[0].first->text(QAccessible::Name),QString(title));
+  }
  }
 };
 QTEST_MAIN(EditorWindowTest)

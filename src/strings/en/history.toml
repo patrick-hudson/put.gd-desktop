@@ -1370,10 +1370,6 @@ context = "Accessible name for a control in the History toolbar, filters and ite
 text = "History"
 context = "Window title in the History toolbar, filters and item list. The window's topic: core.window.title puts it in the window title, and a dialog drawn without a title bar shows it as its heading."
 
-[history.window.history_status]
-text = "History status"
-context = "Accessible name for a control in the History toolbar, filters and item list."
-
 [history.window.history_unavailable]
 text = "History unavailable"
 context = "Text shown to users in the History toolbar, filters and item list."

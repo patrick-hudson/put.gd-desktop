@@ -1,4 +1,5 @@
 #include "RecordSession.h"
+#include "core/SaveFile.h"
 #include <algorithm>
 #include <chrono>
 #include "EffectiveAudio.h"
@@ -19,6 +20,7 @@
 #include <QTimer>
 #include <cmath>
 #include <unistd.h>
+#include "platform/NativeSession.h"
 #include "putgd/strings/record.h"
 #ifdef PUTGD_RECORD_LAYER_SHELL
 #include "platform/wayland/LayerShellRegionOverlay.h"
@@ -255,8 +257,7 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
         const auto configSeq = quint64(std::max(0.0, params["answer"].toObject()["configSeq"].toDouble()));
         if (!configJson.isEmpty() && !recording::parseConfig(configJson, config)) { config.budgetBytes = config_.budgetBytes; if (!review_ || review_->setConfig(config, configSeq)) config_ = config; }
         if (review_) {
-            const auto limits = params["limits"].toObject();
-            if (!limits.isEmpty()) review_->setLimits(qint64(limits["animationSeconds"].toDouble()) * 1000000, limits["animationEdge"].toInt());
+            applyLimits(params["limits"].toObject());
             // answer: {proposal, refused?} when this push answers the window's proposal.
             review_->setEdit(edit, params["answer"].toObject());
         }
@@ -266,7 +267,8 @@ void RecordSession::command(const QString& command, const QJsonObject& params, R
     if (command == "raise") {
         barHidden_ = false;
         if (bar_) { if (reviewing()) bar_->hide(); else { bar_->show(); bar_->raise(); } }
-        if (review_) review_->reopen(params["error"].toString(), params["retry"].toBool(true), params["export"].toObject(), params["code"].toString(), params["namesStep"].toBool());
+        if (review_) review_->reopen(params["error"].toString(), params["retry"].toBool(true), params["export"].toObject(), params["code"].toString(), params["namesStep"].toBool(), params["activationToken"].toString());
+        if (review_ && params["watch"].toBool()) raised_.watch();
         reply({}, {});
         return;
     }
@@ -578,7 +580,7 @@ void RecordSession::storePortalToken(const QString& token) const {
     if (!save.open(QIODevice::WriteOnly)) return;
     save.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
     save.write(QJsonDocument(tokens).toJson(QJsonDocument::Compact));
-    save.commit();
+    putgd::commitSaved(save);
 }
 void RecordSession::preparePortal(Reply reply) {
     // The compositor's picker chooses the monitor or window; a region needs an
@@ -823,6 +825,12 @@ void RecordSession::finishPrepare(Reply reply) {
         // A window stream carries only that window's pixels, never the bar.
         overlayExcluded_ = true;
         overlayPlacement_ = QStringLiteral("outside");
+        // Hyprland tiles an ordinary window, and the recorded one shrinks to make
+        // room for it (#2866): there the bar floats above the desktop instead.
+        if (mode == SurfaceMode::LayerShell && desktopNamesHyprland()) {
+            const QRect window = rectFromJson(window_["rect"]);
+            bar_->placeOnLayer(window.isEmpty() ? resolved_.rect : window);
+        }
     } else if (mode == SurfaceMode::LayerShell) {
         // Below or above the recorded area, or on another output; KWin 6.6 and
         // later also leave the requesting client's windows out of its own stream.
@@ -930,6 +938,10 @@ void RecordSession::stop(Reply reply) {
         reply({}, result);
     });
 }
+// The resident's limits for GIF and WebP: with the recording's review options, and with every edit it answers.
+void RecordSession::applyLimits(const QJsonObject& limits) {
+    if (!limits.isEmpty()) review_->setLimits(qint64(limits["animationSeconds"].toDouble()) * 1000000, limits["animationEdge"].toInt());
+}
 void RecordSession::openReview() {
     debugLog("review: open");
     if (bar_) bar_->hide();
@@ -951,7 +963,12 @@ void RecordSession::openReview() {
     options.audioRecorded = audioCaptured_;
     options.systemRecorded = capturedSystem_;
     options.microphoneRecorded = capturedMicrophone_;
+    // As the resident does at stop, which it tells the window only with the next edit: a large GIF or WebP is made
+    // smaller, not warned about.
+    const auto limits = reviewOptions_["limits"].toObject();
+    if (const int edge = limits["animationEdge"].toInt(); edge > 0) recording::clampAnimationSize(config_, options.canvas, {.animationMaxEdge = edge});
     review_ = new ReviewWindow(options, config_);
+    applyLimits(limits);
     QPointer<RecordSession> guard(this);
     connect(review_, &ReviewWindow::editProposed, this, [guard](quint64 revision, const QJsonArray& commands, quint64 proposal) { if (guard) emit guard->event({{"event", "edit"}, {"revision", double(revision)}, {"commands", commands}, {"proposal", double(proposal)}}); });
     connect(review_, &ReviewWindow::configChanged, this, [guard](const RecordingConfig& config, quint64 seq) {

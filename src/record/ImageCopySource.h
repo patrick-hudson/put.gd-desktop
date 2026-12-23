@@ -59,6 +59,7 @@ public:
  QString caps()const;
  // Starts pushing frames; lost() runs on the capture thread when the source
  // ends (the window closed, the output went away, the compositor stopped it).
+ // After stop() it can be attached again, to another pipeline's appsrc.
  void attach(GstElement* appsrc,std::function<void(Error)> lost);
  // Any thread, while attached: the capture session is opened anew, and the first frame of a new session
  // is the source as it is then, whether or not it changed (the scroll capture's proof that a still
@@ -68,6 +69,7 @@ public:
  void stop();
  QJsonObject status()const;
 private:
+ friend class RecordingImageCopyStart;
  struct Impl;
  std::unique_ptr<Impl> d_;
 };

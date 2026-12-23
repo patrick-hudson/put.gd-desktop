@@ -2,7 +2,7 @@
 import json
 
 from ..api import RecipeBlocked, RecipeFailed
-from .base import Fixture
+from .base import Fixture, require_owned_session
 from .destinations import control
 
 TERMINAL={'completed','failed','partial','cancelled','interrupted'}
@@ -76,8 +76,9 @@ def submit(scope, *, remote=False, local_failure=False, active=False, failure=Fa
     if remote:
         service=ctx.fixture('loopback-s3')
         scope.patch({'actions':{'edit':{'destination':'upload','profileId':service.profile_id}}})
-        if active or cancelled:control(scope,stallSeconds=120)
-        elif failure:control(scope,failWrites=True)
+        # The server listens to the folder it was started in, which need not be this scope's.
+        if active or cancelled:service.control(stallSeconds=120)
+        elif failure:service.control(failWrites=True)
     else:
         scope.patch({'actions':{'edit':{'destination':'local','profileId':None}}})
     if local_failure:
@@ -121,7 +122,7 @@ def submit(scope, *, remote=False, local_failure=False, active=False, failure=Fa
     value=Fixture(id=row['id'],history_id=row['id'],operation_id=operation,operationId=operation,
                   name=name,path=local.get('path'),link=link,row=Fixture(row,name=name),state=state,
                   expect={'kind':'s3' if remote else 'local','name':name,'preview':True,'url_host':'127.0.0.1','text':None})
-    if failure:control(scope) # Remove the fault BEFORE the recipe's real Retry.
+    if failure:service.control() # Remove the fault BEFORE the recipe's real Retry.
     if local_failure:
         scope.python('from pathlib import Path\np=Path('+repr(scope.root+'/blocked')+');p.unlink();p.mkdir(mode=0o700)')
     return value
@@ -138,8 +139,7 @@ def local_history(scope):return submit(scope)
 def clipboard_files(scope, paths):
     """Own a native URI-list clipboard source; never read a prior clipboard."""
     ctx=scope.ctx
-    if ctx.placement not in ('guest','boat') or (ctx.host=='boat' and not ctx.profile.get('guest')):
-        raise RecipeBlocked('file clipboard fixture requires a disposable nested guest')
+    require_owned_session(ctx,'file clipboard fixture')
     from .clipboard import owner
     scope.initialize()
     uri=scope.root+'/clipboard-uris'

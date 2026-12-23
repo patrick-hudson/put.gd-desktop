@@ -7,8 +7,12 @@
 #include <QClipboard>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QTimer>
 #include <QTest>
+#include <QToolButton>
+#include <QVBoxLayout>
+#include <algorithm>
 #include <memory>
 #include "fixtures/Waits.h"
 
@@ -41,6 +45,20 @@ private slots:
     void initTestCase() { Ui::apply(*qApp); Ui::WindowHeader::setCustomFrameOverride(1); }
     void cleanupTestCase() { Ui::WindowHeader::setCustomFrameOverride(0); }
 
+    // #3250: Hyprland tells every window that it is maximized. It still offers Maximize and has edges to drag.
+    void aWindowAlwaysToldItIsMaximizedKeepsItsEdges() {
+        for (const bool always : {false, true}) {
+            Ui::WindowHeader::setAlwaysToldMaximized(always);
+            const auto restore = qScopeGuard([] { Ui::WindowHeader::setAlwaysToldMaximized(false); });
+            QWidget window;
+            Ui::WindowHeader::install(&window, new QVBoxLayout(&window));
+            window.showMaximized();
+            PUTGD_TRY_VERIFY(window.isVisible() && window.isMaximized());
+            QCOMPARE(window.findChild<QToolButton*>("windowMaximize")->accessibleName(), always ? QStringLiteral("Maximize") : QStringLiteral("Restore"));
+            const auto parts = window.findChildren<QWidget*>(Qt::FindDirectChildrenOnly);
+            QCOMPARE(std::any_of(parts.begin(), parts.end(), [](auto* part) { return part->isVisible() && part->cursor().shape() == Qt::SizeHorCursor; }), always);
+        }
+    }
     void confirmationKeepsTheSafeChoiceOnEnterAndEscape() {
         QWidget parent;
         parent.show();

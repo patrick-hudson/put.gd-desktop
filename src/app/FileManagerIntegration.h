@@ -54,7 +54,8 @@ public:
  static bool announceOnce(const FileManagerContext&,const Error&);
  // What the cleanup service runs when the AppImage is gone: remove owned files and our COSMIC entry only.
  // The service itself runs the launcher's shell copy (no put.gd binary is left
- // then); this is the same cleanup in process, for any put.gd resident.
+ // then), which also removes the commands in ~/.local/bin, the icon copy and put.gd's own notes
+ // (#2939); this is its menu cleanup in process, for any put.gd resident.
  static Error cleanupIfMissing(const FileManagerContext&);
  // The menu labels and the per-user file paths, for tests and diagnostics.
  static QString label();

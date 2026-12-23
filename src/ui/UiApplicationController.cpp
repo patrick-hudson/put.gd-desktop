@@ -2,6 +2,7 @@
 #include "core/Log.h"
 #include "Theme.h"
 #include <QSettings>
+#include "ClosingFade.h"
 #include "Dialog.h"
 #include "FileDialog.h"
 #include "SettingsWindow.h"
@@ -9,6 +10,7 @@
 #include "MainWindow.h"
 #include "AboutWindow.h"
 #include "PageComposer.h"
+#include "PopupBlank.h"
 #include "ViewState.h"
 #include "WindowActivation.h"
 #include <QApplication>
@@ -25,8 +27,8 @@
 #include "putgd/strings/ui.h"
 namespace putgd {
 UiApplicationController::UiApplicationController(UiSession& session,UiControl& control,QJsonObject state,QObject* parent)
- :QObject(parent),session_(session),control_(control),saved_(std::move(state)) {
- captureDelay_.setSingleShot(true);captureDelay_.setInterval(200);connect(&captureDelay_,&QTimer::timeout,this,&UiApplicationController::invokeAction);
+ :QObject(parent),session_(session),control_(control),saved_(std::move(state)),popupWatch_(std::make_unique<PopupBlank>(menuClosed_)) {
+ captureDelay_.setSingleShot(true);captureDelay_.setTimerType(Qt::PreciseTimer);connect(&captureDelay_,&QTimer::timeout,this,&UiApplicationController::invokeAction);
  actionDelay_.setSingleShot(true);actionDelay_.setInterval(40);connect(&actionDelay_,&QTimer::timeout,this,&UiApplicationController::prepareAction);
  quitDelay_.setSingleShot(true);quitDelay_.setInterval(40);connect(&quitDelay_,&QTimer::timeout,this,&UiApplicationController::requestQuit);
  recordingDeadline_.setSingleShot(true);recordingDeadline_.setInterval(12000);
@@ -174,8 +176,10 @@ QWidget* UiApplicationController::view(const QString& name){
     if(!saved_.contains("history")){
      const auto mode=layout->value("view").toString();
      if(mode=="gallery"||mode=="filmstrip")history->chooseView(mode);
+     history->startWithDetails(layout->value("details",true).toBool());
     }
     connect(history,&HistoryWindow::viewChosen,layout,[layout](const QString& mode){layout->setValue("view",mode);});
+    connect(history,&HistoryWindow::detailsChosen,layout,[layout](bool wanted){layout->setValue("details",wanted);});
    }
    if(saved_.contains("history")&&!main_->history()->restoreViewState(saved_["history"].toObject()))notify({"ui_state_invalid",putgd::strings::ui::ui_application_controller::couldnt_restore_your_saved_history(),{}});
    if(saved_.contains("main"))main_->restoreViewState(saved_["main"].toObject(),name=="editFile");
@@ -433,6 +437,7 @@ void UiApplicationController::receive(const QString& type,const QString& sequenc
 bool UiApplicationController::eventFilter(QObject* object,QEvent* event){
  auto* window=qobject_cast<QWidget*>(object);
  if(!window||exiting_)return QObject::eventFilter(object,event);
+ if(event->type()==QEvent::Show&&!event->spontaneous()&&window->isWindow()&&window->windowOpacity()<1)window->setWindowOpacity(1);
  if(event->type()==QEvent::Move||event->type()==QEvent::Resize||event->type()==QEvent::WindowStateChange){dirtyCheckpoint_=true;checkpointDelay_.start();}
  if(event->type()==QEvent::Hide&&window==about_.get()&&!event->spontaneous()&&openViews_.remove(window)){
   // QDialog::accept/reject hides directly, bypassing QCloseEvent. Defer until
@@ -485,9 +490,22 @@ void UiApplicationController::prepareAction(){
  for(auto* widget:QApplication::topLevelWidgets())if(auto* dialog=qobject_cast<QDialog*>(widget);dialog&&dialog!=about_.get()&&dialog->isVisible()){
   pendingAction_.clear();dialog->raise();dialog->activateWindow();return;
  }
- for(auto* window:QList<QWidget*>{about_.get(),main_.get(),page_.get()})if(window&&window->isVisible()){actionWindows_.append(window);window->hide();}
+ for(auto* window:QList<QWidget*>{about_.get(),main_.get(),page_.get()})if(window&&window->isVisible()){
+  actionWindows_.append(window);
+  // An X11 desktop that fades a closed window out fades nothing when it is
+  // transparent already (#3076). The next show makes it opaque again.
+  // Qt cannot do this on Wayland.
+  if(!QGuiApplication::platformName().startsWith(QLatin1String("wayland")))window->setWindowOpacity(0);
+  window->hide();
+ }
  // Let the compositor unmap our windows and restore the external focus.
- captureDelay_.start();
+ captureDelay_.start(closingMs());
+}
+int UiApplicationController::closingMs()const{
+ const auto desktop=closingfade::readInputs();
+ int wait=qMax(200,closingfade::windowFade(desktop).ms);
+ if(menuClosed_.isValid())wait=qMax(wait,closingfade::remainingMs(closingfade::fade(desktop),menuClosed_.elapsed()));
+ return wait;
 }
 void UiApplicationController::invokeAction(){
  if(exiting_||quitting_||closing_||pendingAction_.isEmpty()||actionDispatching_)return;

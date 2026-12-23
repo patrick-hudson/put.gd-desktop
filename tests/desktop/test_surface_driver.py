@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Fast host contracts: no app, desktop, credentials, network or VM required."""
+import ast
 import dataclasses
 import importlib
 import json
 import os
 from pathlib import Path
+import re
+import signal
 import socket
 import subprocess
 import sys
@@ -16,7 +19,7 @@ from unittest.mock import Mock, call, patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
-from tools.lab.surface_driver.api import Recipe, RecipeBlocked, RecipeFailed, ReceiptRow
+from tools.lab.surface_driver.api import DriverFailed, Recipe, RecipeBlocked, RecipeFailed, ReceiptRow
 from tools.lab.surface_driver.catalog import Catalog, compare
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.profiles import load_profile
@@ -35,6 +38,12 @@ except ImportError:
 
 
 class UpdateMenu(unittest.TestCase):
+    def test_only_a_shortcut_mark_is_taken_out_of_a_label(self):
+        from tools.lab.surface_driver import catalog, probe
+        for text, shown in (('Save & share', 'Save & share'), ('&Open\tCtrl+O', 'Open'), ('Region && edit', 'Region & edit')):
+            self.assertEqual(probe.label(text), shown)
+            self.assertEqual(catalog.control_labels({'text': text}), [shown])
+
     def test_current_label_before_and_after_first_check(self):
         from tools.lab.surface_driver.recipes import events
         for result, label in [(None, 'Check for updates'), ({'updateAvailable': False}, 'Check for updates'),
@@ -64,6 +73,26 @@ class Mapping(unittest.TestCase):
             with self.assertRaisesRegex(RecipeBlocked,'distinct matches'):
                 Catalog(p,{}).resolve('text:Upload','editor')
             with self.assertRaises(RecipeBlocked): cat.reference('../escaped')
+
+    def test_a_control_no_inventory_names_is_known_by_what_a_screen_reader_hears(self):
+        with tempfile.TemporaryDirectory() as td:
+            page = Path(td)
+            def picture(name, controls, widgets):
+                (page/(name+'.controls.json')).write_text(json.dumps({'width': 100, 'height': 50, 'controls': controls}))
+                (page/(name+'.text.json')).write_text(json.dumps({'widgets': widgets}))
+            # The page as it opens: Clear logs is folded away, and the help button's inventory has only its explanation.
+            picture('05-settings', [{'name': 'delayHelp', 'text': 'Waits first.', 'class': 'QToolButton', 'rect': [1, 2, 3, 4]}],
+                    [{'path': 'page/delayHelp', 'class': 'QToolButton', 'accessibleName': 'Help for Wait'}])
+            picture('elsewhere', [], [{'path': 'page/card/clearLogs', 'class': 'QPushButton', 'text': 'Clear logs…'},
+                                      {'path': 'page/delayHelp', 'class': 'QToolButton', 'accessibleName': 'Help for something else'}])
+            catalog = Catalog(page, {})
+            self.assertEqual([(c['class'], c['accessibleName']) for c in catalog.candidates('clearLogs', 'settings')],
+                             [('QPushButton', 'Clear logs…')])
+            self.assertEqual([c.get('accessibleName') for c in catalog.candidates('delayHelp', 'settings')], [None, 'Help for Wait'])
+            self.assertEqual(catalog.candidates('Logs', 'settings'), [])
+            self.assertEqual(catalog.candidates('text:Clear logs…', 'settings'), [])
+            with self.assertRaises(RecipeBlocked):      # it has no place there
+                catalog.resolve('clearLogs', 'settings')
 
 
 class FakeTarget:
@@ -135,19 +164,29 @@ class Running(unittest.TestCase):
                 target.probe=lambda name,query,source,timeout=15:{'ok':True,'result':shell} if name=='shell_state' else {'ok':False,'error':name}
                 touched=[]
                 recipe=Recipe(('editor.undo',),lambda ctx:touched.append(ctx.destination),destinations=(destination,))
+                check=Recipe((),recipe.function,destinations=(destination,),checks=('start.tray',))   # it proves no interaction
+                runner.validate_recipes([check])
                 out=self.path/('admitted-'+destination)
                 args=['--desktop',self.env['desktop'],'--host','boat','--placement','boat','--boat-id','bx_test',
                       '--guest','cinnamon-x11','--run',str(self.path),'--package','deb','--destination',destination,
                       '--recipes','core_demo','--catalog',str(write_catalog(self.path/'catalog')),'--build','abcdef012345','--out',str(out),
                       '--coverage',str(out/'coverage.json')]
-                with patch.object(runner,'Target',return_value=target),patch.object(runner,'guard_target'),patch.object(runner,'discover',return_value=[recipe]), \
+                with patch.object(runner,'Target',return_value=target),patch.object(runner,'guard_target'),patch.object(runner,'discover',return_value=[recipe,check]), \
                         patch.object(runner,'prove_disposable'),pinned(self.path/'catalog'):
                     self.assertEqual(runner.main(args),0)
-                self.assertEqual(touched,[destination])
+                self.assertEqual(touched,[destination]*2)
                 receipt=json.loads((out/'receipt.json').read_text())
+                self.assertEqual([(r.get('interaction'),r['functional']) for r in receipt['interactions']],[('editor.undo','passed'),(None,'passed')])
+                self.assertEqual([e['interaction'] for e in json.loads((out/'coverage.json').read_text())['entries']],['editor.undo'])
                 self.assertTrue(receipt['secret_scan']['passed'])
                 self.assertEqual(receipt['environment']['shell_health'],{'process':'cinnamon','pid':5,'start':1,'cores_readable':True})
 
+
+    def test_a_recipe_names_what_it_proves(self):
+        from tools.lab.surface_driver.run import validate_recipes
+        for interactions,said in (((),'neither an interaction nor a check'),(('no.such',),'unknown interaction')):
+            with self.assertRaisesRegex(ValueError,said):
+                validate_recipes([Recipe(interactions,lambda ctx:None)])
 
     def test_target_removes_only_its_private_session_root_after_exit(self):
         target=Target.__new__(Target)
@@ -273,6 +312,46 @@ class CleanupShell(unittest.TestCase):
                 with self.assertRaisesRegex(RecipeBlocked,'limited to recording'):
                     self.ctx.cli(method,'{}',cleanup=True)
         self.target.cli.assert_not_called()
+
+
+class StillStarting(unittest.TestCase):
+    """put.gd refuses with "initializing" until it has read its saved credentials; nothing has begun then."""
+    def ask(self, recipe, *answers, method='upload.files'):
+        clock=[100.0]
+        target=FakeTarget();self.asked=[]
+        def cli(*args,timeout=60):
+            self.asked.append(args[0]);clock[0]+=1
+            code=answers[min(len(self.asked),len(answers))-1]
+            reply={'ok':True,'result':{'done':1}} if code is None else {'ok':False,'error':{'code':code}}
+            return {'returncode':0,'stdout':json.dumps(reply),'stderr':''}
+        target.cli=cli
+        ctx=DriverContext(target,dict(desktop='mint-cinnamon-x11',host='boat',placement='guest',package='deb',destination='local'),
+                          load_profile('mint-cinnamon-x11'),'/tmp',self.enterContext(tempfile.TemporaryDirectory()))
+        with patch('tools.lab.surface_driver.context.time.monotonic',lambda:clock[0]), \
+             patch('tools.lab.surface_driver.context.time.sleep',lambda seconds:clock.__setitem__(0,clock[0]+seconds)):
+            function=lambda ctx:None
+            function.__module__,function.__name__=recipe.split('.')
+            ctx.begin(Recipe((),function,timeout=300))
+            try:
+                return ctx.call(method),ctx.notes
+            except DriverFailed as error:
+                return str(error),ctx.notes
+
+    def test_a_request_is_made_again_until_putgd_has_started(self):
+        result,notes=self.ask('albums.blocking','initializing','initializing',None)
+        self.assertEqual((result,len(self.asked)),({'done':1},3))
+        self.assertEqual(notes,['put.gd was still starting: it took upload.files 4.0 s after it was first asked'])
+        result,notes=self.ask('albums.blocking',*['initializing']*20,None)
+        self.assertRegex(notes[0],'unusually long')
+
+    def test_it_ends_after_a_minute_and_says_so(self):
+        result,_=self.ask('albums.blocking','initializing')
+        self.assertRegex(result,'^resident upload.files: initializing; put.gd had not finished starting 6[01] s')
+
+    def test_no_other_refusal_and_no_tier_1_recipe_is_asked_twice(self):
+        for recipe,code in (('albums.blocking','editor_starting'),('albums.blocking','busy'),('outcomes.upload','initializing')):
+            result,notes=self.ask(recipe,code,None)
+            self.assertEqual((result,len(self.asked),notes),('resident upload.files: '+code,1,[]),(recipe,code))
 
 
 class CleanupShellBounds(unittest.TestCase):
@@ -475,7 +554,7 @@ class InputFoundations(unittest.TestCase):
             if args[0]=='xwininfo':return '  Absolute upper-left X:  0\n  Absolute upper-left Y:  0\n  Width: 100\n  Height: 80\n  Override Redirect State: no\n'
             if args[1]=='getwindowname':return 'Other client without PID'
             return ''
-        with patch.object(probe.subprocess,'run',return_value=SimpleNamespace(stdout='20')),patch.object(probe,'run',side_effect=run):
+        with patch.object(probe.subprocess,'run',return_value=SimpleNamespace(stdout='20',stderr='')),patch.object(probe,'run',side_effect=run):
             rows=probe.x11_windows({'owned':False})
         self.assertEqual(rows[0]['name'],'Other client without PID')
         self.assertIsNone(rows[0]['pid'])
@@ -502,7 +581,9 @@ class InputFoundations(unittest.TestCase):
         app=Node('putgd-ui','application',children=[Node('Open image','file chooser',children=[field,secret]),
                  Node('Edit image','filler',children=[Node('Image being edited','filler')])])
         fake=SimpleNamespace(DESKTOP_COORDS=0,**{'STATE_'+k.upper():k for k in ('visible','showing','enabled')})
-        with patch.dict(sys.modules,pyatspi=fake),patch.object(probe,'owned',return_value=True),\
+        # On Wayland a query without a compositor gets no position (#2808).
+        with patch.dict(os.environ,XDG_SESSION_TYPE='x11'),\
+             patch.dict(sys.modules,pyatspi=fake),patch.object(probe,'owned',return_value=True),\
              patch.object(probe,'desktop_root',return_value=Node('desktop','desktop frame',children=[app])):
             rows=probe.accessible({'text':'/tmp/*.png','role':'text','owned':True})
             self.assertEqual(len(rows),1)
@@ -852,6 +933,70 @@ class EndpointSafety(unittest.TestCase):
             self.assertEqual(main(args),2)
         self.target.require_lock.assert_called_once_with('f44','owned')
         for operation in (self.target.start,self.target.identity,self.target.screenshot):operation.assert_not_called()
+
+
+class ProbeInterpreter(unittest.TestCase):
+    """Each observation has its own interpreter; only on request is the next one started ahead of time."""
+    SOURCE = 'import os, sys\nWALK_SECONDS = 7.5\ndef accessible(query):\n    return [os.getpid(), sys.argv, WALK_SECONDS]\n'
+
+    def server(self, preload):
+        from tools.lab.surface_driver.target import PROBE_SERVER, probe_limits
+        process = subprocess.Popen([sys.executable, '-c', 'SOURCE=%r\nHELPER_DIGESTS={}\nPRELOAD=%r\nLIMITS=%r\n%s' % (
+                                    self.SOURCE, preload, probe_limits(), PROBE_SERVER)],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        def close():
+            process.stdin.close(); process.wait(10); process.stdout.close()
+        self.addCleanup(close)
+        def ask():
+            process.stdin.write('{"probe": "accessible", "query": {}}\n'); process.stdin.flush()
+            reply = json.loads(process.stdout.readline())
+            self.assertTrue(reply['ok'], reply)
+            return reply['result']
+        children = lambda: [int(pid) for pid in Path('/proc/%d/task/%d/children' % (process.pid, process.pid)).read_text().split()]
+        return ask, children
+
+    def test_starts_an_interpreter_for_each_request_by_default(self):
+        ask, children = self.server(False)
+        first, second = ask(), ask()
+        self.assertNotEqual(first[0], second[0])
+        self.assertEqual([first[1], second[1]], [['-'], ['-']])
+        self.assertEqual(children(), [])
+
+    def test_preloaded_interpreter_serves_one_request_and_a_dead_one_is_replaced(self):
+        ask, children = self.server(True)
+        first, second, third = ask(), ask(), ask()
+        self.assertEqual([first[1], second[1], third[1]], [['-'], ['-c'], ['-c']])
+        self.assertEqual(len({first[0], second[0], third[0]}), 3)
+        waiting, = _until(children)
+        os.kill(waiting, signal.SIGKILL)
+        _until(lambda: Path('/proc/%d/stat' % waiting).read_text().split(') ')[1][0] == 'Z')
+        self.assertEqual(ask()[1], ['-'])
+
+    def test_only_the_map_suite_gives_a_walk_more_time(self):
+        from tools.lab.surface_driver.target import probe_limits
+        with patch.dict(os.environ):
+            os.environ.pop('PUTGD_PROBE_WALK_SECONDS', None)
+            self.assertEqual(probe_limits(), {'walk': 7.5, 'dump': 11, 'kill': 12, 'reply': 15})
+            self.assertEqual(self.server(False)[0]()[2], 7.5)
+            os.environ['PUTGD_PROBE_WALK_SECONDS'] = '25'
+            self.assertEqual(probe_limits(), {'walk': 25, 'dump': 28.5, 'kill': 29.5, 'reply': 32.5})
+            self.assertEqual([self.server(preload)[0]()[2] for preload in (False, True)], [25, 25])
+
+    def test_knows_every_probe_that_the_driver_asks_for(self):
+        from tools.lab.surface_driver import probe, target
+        known = ast.literal_eval(re.search(r'^functions = (\{.*?\})', target.PROBE_SERVER, re.S | re.M)[1])
+        asked = {name for path in Path(target.__file__).parent.rglob('*.py') for name in re.findall(r"\._probe\('(\w+)'", path.read_text())}
+        self.assertIn('live_controls', asked)
+        self.assertEqual(asked - set(known), set())
+        self.assertEqual([name for name in known.values() if not callable(getattr(probe, name, None))], [])
+
+
+def _until(ready):
+    for _ in range(100):
+        if value := ready():
+            return value
+        time.sleep(.05)
+    raise AssertionError('not ready in 5 s')
 
 
 if __name__=='__main__':unittest.main()

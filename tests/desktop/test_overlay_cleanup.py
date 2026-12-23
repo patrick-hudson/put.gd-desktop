@@ -111,6 +111,30 @@ class ProcessInventory(unittest.TestCase):
                         self.probe()
             (self.process / 'fd/0').unlink()
 
+    def test_a_file_in_another_users_fuse_mount_is_not_the_overlay(self):
+        # A running AppImage keeps files of its own mount open, and not even root may look at them.
+        original = Path.stat
+        device = os.stat(self.disk).st_dev
+
+        def opaque(path, *args, **kwargs):
+            if path == self.process / 'fd/9':
+                raise PermissionError('a FUSE mount of another user')
+            return original(path, *args, **kwargs)
+        (self.process / 'fd/9').touch()
+        (self.process / 'fdinfo').mkdir()
+        (self.process / 'fdinfo/9').write_text('pos:\t0\nflags:\t0100000\nmnt_id:\t77\n')
+        mine = '%d:%d' % (os.major(device), os.minor(device))
+        for kind, where, refused in (('fuse.putgd', '0:4095', False), ('fuse.putgd', mine, True),
+                                     ('ext4', '0:4095', True), (None, None, True)):
+            line = '' if kind is None else '77 1 %s / /tmp/.mount ro,nosuid - %s put.gd ro\n' % (where, kind)
+            (self.process / 'mountinfo').write_text('1 0 8:1 / / rw - ext4 /dev/sda1 rw\n' + line)
+            with self.subTest(kind=kind, where=where), patch.object(Path, 'stat', opaque):
+                scan = lambda: cleanup._scan_processes(self.proc, self.root, device, os.stat(self.disk).st_ino, 0)
+                if refused:
+                    self.assertRaises(PermissionError, scan)
+                else:
+                    scan()
+
     def test_hidepid_and_nested_pid_namespace_never_try_sudo(self):
         with patch.object(cleanup, '_privileged_process_inventory') as privileged:
             for option in ('1', '2', '4', 'invisible', 'ptraceable'):
@@ -342,6 +366,35 @@ class OverlayCleanup(unittest.TestCase):
         with self.assertRaisesRegex(cleanup.CleanupError, 'depend'):
             cleanup.cleanup(self.run)
         self.assertTrue((self.run / 'disk.qcow2').exists())
+
+    def test_an_overlay_follows_its_moved_golden_only_when_it_is_the_same_image(self):
+        images = self.root / 'work/lab-images'
+        old, new, other = (images / name / 'image.qcow2' for name in ('before', 'after', 'other'))
+        for path, size in ((old, '1M'), (other, '2M')):
+            path.parent.mkdir(parents=True)
+            self.qemu('create', '-f', 'qcow2', path, size)
+        disk = self.run / 'disk.qcow2'
+        disk.unlink()
+        self.qemu('create', '-f', 'qcow2', '-F', 'qcow2', '-b', old, disk)
+        state = json.loads((self.run / 'state.json').read_text())
+        self.write(self.run / 'state.json', {**state, 'golden': str(old), 'golden_sha256': cleanup._sha256(old)})
+        with self.assertRaisesRegex(cleanup.CleanupError, 'still there'):
+            cleanup.follow_moved_golden(self.run, other)
+        new.parent.mkdir()
+        old.rename(new)
+        with self.assertRaisesRegex(cleanup.CleanupError, 'prerequisite failed'):
+            cleanup.cleanup(self.run)
+        with self.assertRaisesRegex(cleanup.CleanupError, 'differs'):
+            cleanup.follow_moved_golden(self.run, other)
+        self.qemu('rebase', '-u', '-f', 'qcow2', '-F', 'qcow2', '-b', other, disk)
+        with self.assertRaisesRegex(cleanup.CleanupError, 'does not name the recorded'):
+            cleanup.follow_moved_golden(self.run, new)
+        self.assertEqual(cleanup._chain(disk), [disk, other])
+        self.qemu('rebase', '-u', '-f', 'qcow2', '-F', 'qcow2', '-b', old, disk)
+        cleanup.follow_moved_golden(self.run, new)
+        self.assertEqual(cleanup._chain(disk), [disk, new])
+        self.assertEqual(cleanup.cleanup(self.run)['base'], str(new))
+        self.assertTrue(new.exists())
 
     def test_scratch_checkout_run_needs_an_explicit_validated_images_root(self):
         # A lab.py copy outside the main tree keeps its runs beside itself,

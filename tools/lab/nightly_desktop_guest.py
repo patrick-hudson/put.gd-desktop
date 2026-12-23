@@ -190,8 +190,10 @@ TRAY_HOST_READY = ("python3 - <<'NIGHTLY_TRAY_HOST'\n" + gnome_tray_host.probe_s
                    + 'NIGHTLY_TRAY_HOST\n')
 
 
-def install_rpm(run, package, out):
+def install_rpm(run, package, out, password=''):
     """Install the published RPM through the golden's authorized package manager.
+
+    PASSWORD is the guest login's own, for a golden whose sudo asks for it.
 
     Runtime dependencies may advance in this disposable overlay; the desktop
     under test must retain its exact installed packages. Record the full RPM
@@ -222,7 +224,8 @@ def install_rpm(run, package, out):
     lab.put(run, str(package), 'putgd-nightly.rpm')
     exclude = shlex.quote('--exclude='+','.join(desktop))
     result = lab.command(lab.ssh_args(run)+['sh', '-s'], check=False, timeout=900,
-        input=f'sudo -n dnf --color=never {exclude} install -y "$HOME/putgd-nightly.rpm" {tools}\n')
+        input=(f"printf '%s\\n' {shlex.quote(password)} | sudo -S -p '' -v\n" if password else '')
+              + f'sudo -n dnf --color=never {exclude} install -y "$HOME/putgd-nightly.rpm" {tools}\n')
     (out/'rpm-install.txt').write_text(result.stdout+'\n'+result.stderr)
     after = inventory()
     lab.write_json(out/'rpm-after.json', after)
@@ -790,8 +793,8 @@ def prepare(run, row, out):
             if line.startswith('Inst ') and re.search(r'\b(?:mutter|gnome-shell|kwin|plasma|xorg|mesa|pipewire|xdg-desktop-portal)', line):
                 raise RuntimeError('desktop-package transaction refused')
         (out/'probe-install.txt').write_text(lab.ssh(run, 'sudo -n apt-get install -y --no-install-recommends '+DEB_TOOLS, timeout=300))
-    elif package == 'rpm':
-        # install_rpm provisions the distro probes in its protected transaction.
+    elif package in ('rpm', 'installed'):
+        # The package's own transaction already brought the distro probes.
         pass  # Individual probe diagnostics are recorded below.
     else:
         # Reuse Phase A's Atomic overlay layering; the immutable source stays
@@ -839,7 +842,7 @@ NIGHTLY_IMAGE_EXTENSION
             (out/'appimage-gnome-extension.json').write_text(lab.guest_session(run, extension))
         from tools.lab.surface_driver.compositor.stage_gnome_witness import stage
         from tools.lab.guest_reboot import reboot
-        if row['desktop'] == 'fedora-gnome-wayland':
+        if row['desktop'] == 'fedora-gnome-wayland' and package != 'installed':
             # The Shell loads a newly installed extension only when it starts: the reboot below.
             install_tray_host(run, out)
         (out/'witness.txt').write_text(stage(run, Path(__file__).parent/'surface_driver/compositor/gnome-witness'))

@@ -16,10 +16,24 @@
   endif()
   # The tray menu Tier 1's lane expects (tests/fixtures/tray/lane-menu.txt, shared with the lab oracle).
   add_executable(test_tray_menu tests/unit/test_tray_menu.cpp)
-  target_include_directories(test_tray_menu PRIVATE src)
+  target_include_directories(test_tray_menu PRIVATE tests src)
   target_link_libraries(test_tray_menu PRIVATE putgd_tray Qt6::Test)
   target_compile_definitions(test_tray_menu PRIVATE "PUTGD_SOURCE_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
   add_test(NAME tray_menu_contract COMMAND test_tray_menu)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # A click on a notification's link carries the desktop's activation token to the portal (#3109).
+    add_executable(test_notification_link tests/integration/test_notification_link.cpp)
+    target_include_directories(test_notification_link PRIVATE tests src)
+    target_link_libraries(test_notification_link PRIVATE putgd_tray putgd_host_open Qt6::Test Qt6::DBus)
+    add_test(NAME notification_link_integration COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_notification_link>)
+    set_tests_properties(notification_link_integration PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    # A recording whose review window the desktop kept behind is announced, with Show (#3156).
+    add_executable(test_recording_notice tests/integration/test_recording_notice.cpp)
+    target_include_directories(test_recording_notice PRIVATE tests src)
+    target_link_libraries(test_recording_notice PRIVATE putgd_tray Qt6::Test Qt6::DBus)
+    add_test(NAME recording_notice_integration COMMAND dbus-run-session --config-file=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/dbus-session-isolated.conf -- $<TARGET_FILE:test_recording_notice>)
+    set_tests_properties(recording_notice_integration PROPERTIES TIMEOUT 30)
+  endif()
   # #237: theme switch timing with History (gallery) and Settings open.
   add_executable(putgd-bench-theme-switch tests/performance/bench_theme_switch.cpp)
   target_include_directories(putgd-bench-theme-switch PRIVATE tests src)

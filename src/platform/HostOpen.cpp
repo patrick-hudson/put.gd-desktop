@@ -1,4 +1,5 @@
 #include "platform/HostOpen.h"
+#include "core/ActivationToken.h"
 #include "core/HostEnvironment.h"
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -50,12 +51,14 @@ public:
  // to be tried another way. Anything else: the D-Bus error or response.
  using Finished=std::function<void(const QString& failure)>;
  explicit PortalRequest(Finished finished):finished_(std::move(finished)){}
- void start(const QString& method,QVariantList arguments){
+ void start(const QString& method,QVariantList arguments,const QString& activationToken={}){
   auto bus=QDBusConnection::sessionBus();
   if(!bus.isConnected()){finish("no_session_bus");return;}
   const auto token="putgd"+QUuid::createUuid().toString(QUuid::Id128).left(16);
   subscribe(portalPath+"/request/"+bus.baseService().mid(1).replace('.','_')+"/"+token);
-  arguments.append(QVariantMap{{"handle_token",token}});
+  QVariantMap options{{"handle_token",token}};
+  if(validActivationToken(activationToken))options.insert("activation_token",activationToken);
+  arguments.append(options);
   auto call=QDBusMessage::createMethodCall(portalService,portalPath,openUriInterface,method);
   call.setArguments(arguments);
   auto* watcher=new QDBusPendingCallWatcher(bus.asyncCall(call,callTimeoutMs),this);
@@ -86,7 +89,7 @@ private:
 void setOpenTimeoutsMs(int callMs,int responseMs){callTimeoutMs=qMax(1,callMs);responseTimeoutMs=qMax(1,responseMs);}
 void setTestOpener(std::function<void(const QUrl&)> opener){testOpener=std::move(opener);}
 
-void openLink(const QUrl& link,Opened done){
+void openLink(const QUrl& link,Opened done,const QString& activationToken){
  if(!link.isValid()||(link.scheme()!="https"&&link.scheme()!="http")){report(done,{{"route","none"},{"opened",false},{"error","unsupported_link"}});return;}
  if(tested(link,done))return;
  const auto uri=link.toString(QUrl::FullyEncoded);
@@ -95,7 +98,7 @@ void openLink(const QUrl& link,Opened done){
   else if(failure=="cancelled"||failure=="no_answer")report(done,{{"route","portal"},{"opened",false},{"error",failure}});
   else report(done,launch(uri,{{"fallbackFrom",failure}}));
  });
- request->start("OpenURI",{QString(),uri});
+ request->start("OpenURI",{QString(),uri},activationToken);
 }
 
 namespace {

@@ -4,10 +4,11 @@
 Fast host tests: no app, desktop, credentials, network or VM required.
 """
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
@@ -51,6 +52,141 @@ XWININFO="""xwininfo: Window id: 0x3a00007 "About put.gd"
 """
 
 
+class ClipboardComparison(unittest.TestCase):
+    """The real script, with a wl-paste that answers as version 2.2.1 did in a Kubuntu guest."""
+    def matches(self, answer, desktop='kubuntu-kde-wayland'):
+        ctx, directory = context(desktop)
+        self.addCleanup(directory.cleanup)
+        tool = Path(directory.name) / ('wl-paste' if 'wayland' in desktop else 'xclip')
+        if answer is not None:
+            tool.write_text('#!/bin/sh\n' + answer)
+            tool.chmod(0o755)
+        (Path(directory.name) / 'python3').symlink_to(sys.executable)
+
+        def shell(script, timeout=None):
+            done = subprocess.run(['/bin/sh', '-c', script.replace('timeout=5)', 'timeout=1)')], env={'PATH': directory.name}, capture_output=True, text=True)
+            return {'returncode': done.returncode, 'stdout': done.stdout, 'stderr': done.stderr}
+        ctx.shell = shell
+        return ctx.clipboard_matches('the text')
+
+    def test_text_is_compared_and_a_clipboard_without_text_is_a_no(self):
+        self.assertTrue(self.matches('printf "the text"'))
+        self.assertFalse(self.matches('printf "other text"'))
+        self.assertFalse(self.matches('echo "Nothing is copied" >&2; exit 1'))
+        self.assertFalse(self.matches("""echo 'Clipboard content is not available as requested type "text"' >&2
+echo 'Use "wl-paste --list-types" to view available types.' >&2; exit 1"""))
+        self.assertFalse(self.matches('echo "Error: target STRING not available" >&2; exit 1', 'mint-cinnamon-x11'))
+
+    def test_the_reason_has_what_the_program_said_and_nothing_from_the_clipboard(self):
+        for answer, reason in (('echo "Failed to connect to a Wayland server" >&2; exit 1', 'wl-paste: Failed to connect to a Wayland server'),
+                               ('printf secret; echo broken >&2; exit 1', 'wl-paste: broken'),
+                               ('exec /bin/sleep 9', 'wl-paste: TimeoutExpired'), (None, 'wl-paste: FileNotFoundError')):
+            with self.subTest(reason), self.assertRaises(RecipeBlocked) as blocked:
+                self.matches(answer)
+            self.assertTrue(str(blocked.exception).endswith(reason), blocked.exception)
+            self.assertNotIn('secret', str(blocked.exception))
+
+    def test_what_a_check_copies_is_always_offered_as_text(self):
+        for desktop in ('kubuntu-kde-wayland', 'ubuntu-gnome-wayland'):
+            self.assertIn('--type text/plain', load_profile(desktop)['settings']['clipboard_write_command'])
+
+
+class BetweenChecks(unittest.TestCase):
+    def test_what_one_check_left_out_is_forgotten_before_the_next(self):
+        ctx,directory=context()
+        self.addCleanup(directory.cleanup)
+        ctx._missed,ctx._told=['the row is there'],object()
+        ctx.begin(None)
+        self.assertIsNone(ctx._missed)
+        self.assertIsNone(ctx._told)
+
+
+class WindowsByTitle(unittest.TestCase):
+    """A check asks for a window by its title on X11 and on Wayland alike."""
+    ROWS=[dict(row('Album \u2014 put.gd','frame'),ancestors=[]),dict(row('Edit image \u2014 put.gd','frame'),ancestors=[]),dict(row('Album','push button'),ancestors=[{'role':'frame'}])]
+
+    def test_wayland_compares_the_title_with_the_names(self):
+        asked=[]
+        def accessible(query,toplevel=False):
+            self.assertFalse(set(query)-probe.QUERY_KEYS)
+            asked.append(query)
+            return self.ROWS
+        with patch.dict(probe.os.environ,XDG_SESSION_TYPE='wayland'),patch.object(probe,'accessible',accessible):
+            found=lambda **query:[r['name'] for r in probe.windows({'owned':True,**query})]
+            self.assertEqual(found(title=r'^album\b'),[self.ROWS[0]['name']])
+            self.assertEqual(found(title=r'^image'),[])
+            self.assertEqual(asked[-1],{'owned':True,'visible':True,'showing':True})
+            self.assertEqual(found(title='Edit image*',minimized=False),[self.ROWS[1]['name']])
+            found(title='.*',include_hidden=True)
+            self.assertEqual(asked[-1],{'owned':True})
+            self.assertEqual(len(found(name='*',visible=True)),2)       # without a title the query goes on as it is
+            self.assertEqual(asked[-1],{'owned':True,'name':'*','visible':True})
+
+    def test_x11_asks_the_window_manager(self):
+        with patch.dict(probe.os.environ,XDG_SESSION_TYPE='x11'),patch.object(probe,'x11_windows',lambda query:[query]):
+            self.assertEqual(probe.windows({'title':'^Album'}),[{'title':'^Album'}])
+
+
+class RowsRead(unittest.TestCase):
+    def test_a_line_belongs_to_the_row_it_starts_in_not_to_the_menu_beside_it(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from PIL import Image
+        from tools.lab.surface_driver.recipes import tray
+        menu,submenu=row('Other captures','menu',rect=(100,50,200,24)),row('Capture window','menu item',rect=(300,50,200,24))
+        ctx=SimpleNamespace(target=SimpleNamespace(capture_image=lambda head:Image.new('RGB',(800,600))))
+        lines=[{'text':'Other captures','rect':[20,5,90,12]},{'text':'Capture monitor','rect':[220,5,90,12]}]
+        with mock.patch.object(tray,'_ocr',lambda *_:lines):
+            self.assertEqual([n['name'] for n in tray._rows_drawn(ctx,'Capture monitor',[menu,submenu])],['Capture window'])
+            self.assertEqual([n['name'] for n in tray._rows_drawn(ctx,'Other captures',[menu,submenu])],['Other captures'])
+
+
+class Banners(unittest.TestCase):
+    def test_banners_can_be_turned_on_before_the_check_has_any_fixture(self):
+        from tools.lab.surface_driver.recipes import outcomes, tray
+        ctx,directory=context('ubuntu-gnome-wayland')
+        self.addCleanup(directory.cleanup)
+        self.assertFalse(hasattr(ctx,'_fixture_manager'))
+        with patch('tools.lab.surface_driver.fixtures.FixtureManager.get') as get,patch.object(outcomes,'_show_banners') as show,\
+                patch.object(ctx,'call',return_value={'operationsReady':True}) as asked:
+            tray._banners_on(ctx)
+        get.assert_called_once_with('app-profile')
+        show.assert_called_once_with(ctx,ctx._fixture_manager.scope)
+        asked.assert_called_once_with('ui.snapshot')      # put.gd has started before the check uploads something
+
+    def gone(self,answers,cross=()):
+        """Take a banner away; ANSWERS says at each look whether the desktop still shows it, until its CROSS is clicked. Returns what the pointer did."""
+        from types import SimpleNamespace
+        from PIL import Image
+        from tools.lab.surface_driver.recipes import tray
+        now,moves=[0],[]
+        def look(query):
+            self.assertEqual(query['application'],'gnome-shell*')
+            if 'role' in query:return [{'rect':list(cross)}] if cross else []
+            self.assertEqual(query['name'],'*Saved locally*')
+            closed=any(button=='left' for _,button in moves)
+            return [dict(row(),ancestors=[{'role':'notification','rect':[200,0,400,100]}])] if not closed and answers.pop(0) else []
+        def blocked(reason):raise RecipeBlocked(reason)
+        ctx=SimpleNamespace(profile=load_profile('ubuntu-gnome-wayland'),clear_screen=lambda:None,accessible=look,blocked=blocked,
+                            notifications=lambda:[{'summary':'Saved locally'}],click_drawn=lambda *a,button='left':moves.append((a[:2],button)),
+                            target=SimpleNamespace(capture_image=lambda head:Image.new('RGB',(800,600))))
+        with patch.object(tray,'time',SimpleNamespace(monotonic=lambda:now[0],sleep=lambda s:now.__setitem__(0,now[0]+s))):
+            tray._banners_gone(ctx)
+        return moves
+
+    def test_a_banner_the_desktop_keeps_goes_after_the_pointer_moved(self):
+        self.assertEqual(self.gone([False]),[])
+        self.assertEqual(self.gone([True,True,False]),[((420,560),None),((400,560),None)])
+
+    def test_a_warning_stays_until_it_is_closed_by_hand(self):
+        moves=self.gone([True]*100,[560,12,24,24])
+        self.assertEqual([move for move in moves if move[1]],[((572,24),'left')])
+
+    def test_a_red_run_whose_banner_stays_could_not_do_its_work(self):
+        with self.assertRaisesRegex(RecipeBlocked,'still shows the banner'):
+            self.gone([True]*100)
+
+
 class X11Geometry(unittest.TestCase):
     def test_unnamed_native_cover_requires_mapped_owned_pid(self):
         from types import SimpleNamespace
@@ -64,7 +200,7 @@ class X11Geometry(unittest.TestCase):
             if args[1] == 'getwindowname':
                 raise AssertionError('unnamed native covers do not expose WM_NAME')
             return ''
-        with patch.object(probe.subprocess, 'run', return_value=SimpleNamespace(stdout='')), \
+        with patch.object(probe.subprocess, 'run', return_value=SimpleNamespace(stdout='', stderr='')), \
              patch.object(probe, 'run', side_effect=run), patch.object(probe, 'owned', return_value=True), \
              patch.object(probe, 'native_capture_process', return_value=True):
             query = {'selector_screens': [[410,354,460,292]]}
@@ -74,6 +210,48 @@ class X11Geometry(unittest.TestCase):
                 self.assertEqual(probe.x11_windows(query), [])
             with patch.object(probe, 'owned', return_value=False):
                 self.assertEqual(probe.x11_windows(query), [])
+
+
+    def test_a_menu_that_closes_during_the_search_does_not_hide_the_other_windows(self):
+        from types import SimpleNamespace
+        broken = SimpleNamespace(stdout='', stderr='X Error of failed request:  BadWindow (invalid Window parameter)')
+        answers = lambda *wid: {'xprop': '', 'xwininfo': XWININFO % 'no'}.get(wid[0]) or {'getwindowpid': '7', 'getwindowname': 'put.gd'}.get(wid[1], '')
+        with patch.object(probe, 'run', side_effect=answers), patch.object(probe, 'owned', return_value=True), patch.object(probe.time, 'sleep'):
+            with patch.object(probe.subprocess, 'run', side_effect=[broken, SimpleNamespace(stdout='20', stderr='')]):
+                self.assertEqual([w['name'] for w in probe.x11_windows({'title': 'put.gd'})], ['put.gd'])
+            with patch.object(probe.subprocess, 'run', side_effect=[SimpleNamespace(stdout='', stderr='')]):
+                self.assertEqual(probe.x11_windows({'title': 'put.gd'}), [])
+            # A list that never comes out whole is no list, and a search that hangs ends.
+            with patch.object(probe.subprocess, 'run', return_value=broken) as search, self.assertRaisesRegex(RuntimeError, 'not complete'):
+                probe.x11_windows({'title': 'put.gd'})
+            self.assertEqual([call.kwargs['timeout'] for call in search.call_args_list], [5] * 4)
+
+
+class HiddenPanel(unittest.TestCase):
+    PANEL="cinnamon panel at [0, 1040, 1920, 40]"
+    PAGE=('_NET_WM_STATE_FULLSCREEN',(0,0,1920,1080))
+    LARGE=('_NET_WM_STATE_MAXIMIZED_VERT, _NET_WM_STATE_MAXIMIZED_HORZ',(0,0,1920,1040))
+
+    def hidden(self,*windows,cover=PANEL):
+        """WINDOWS from the back to the front, as X11 lists them: state, place and, if it isn't a normal one, kind."""
+        told={hex(n):w for n,w in enumerate(windows,1)}
+        info=lambda wid:dict(zip(('x','y','width','height'),told[wid][1]),viewable=True)
+        with patch.object(probe,'run',return_value=' '.join(told)),patch.object(probe,'xprop',side_effect=lambda wid,name:told[wid][0] if name=='_NET_WM_STATE' else (*told[wid],'_NET_WM_WINDOW_TYPE_NORMAL')[2]),\
+             patch.object(probe,'xwininfo',side_effect=info):
+            return probe.hidden_panel(cover)
+
+    def test_a_normal_window_in_front_of_the_full_screen_one_brings_it_back(self):
+        self.assertTrue(self.hidden(self.PAGE))
+        self.assertTrue(self.hidden(self.LARGE,self.PAGE))
+        self.assertTrue(self.hidden(('',(300,200,800,600)),self.PAGE))
+        self.assertFalse(self.hidden(self.PAGE,('',(300,200,800,600))))
+        self.assertFalse(self.hidden(self.PAGE,('',(300,200,800,600),'')))      # it names no kind
+        self.assertTrue(self.hidden(self.PAGE,('',(300,200,60,20))))
+        self.assertTrue(self.hidden(self.PAGE,('_NET_WM_STATE_ABOVE',(300,200,800,600))))
+        self.assertTrue(self.hidden(self.PAGE,('',(300,200,800,600),'_NET_WM_WINDOW_TYPE_DIALOG')))
+        self.assertFalse(self.hidden(self.PAGE,self.LARGE))
+        self.assertTrue(self.hidden(self.PAGE,(self.LARGE[0],(1920,0,1920,1080))))     # on the other monitor
+        self.assertFalse(self.hidden(self.LARGE))
 
 
 class UnmanagedForeground(unittest.TestCase):
@@ -113,6 +291,15 @@ class UnmanagedForeground(unittest.TestCase):
             self.assertFalse(probe.x11_foreground({'geometry':self.bar,'point':[600,720]})['ok'])
 
 
+class DimmedPanel(unittest.TestCase):
+    def test_a_click_goes_through_a_dim_strip_but_not_through_the_selector_or_the_bar(self):
+        window=lambda name,frame,**more:{'wm_class':name,'frame':frame,'output':[0,0,1920,1080],'focus':False,'minimized':False,'desktop':False,**more}
+        panel=window('plasmashell',[0,1036,1920,44])
+        for over,on_top in (([0,700,1920,380],'plasmashell'),([0,0,1920,1080],'putgd-record'),([600,1030,830,50],'putgd-record')):
+            with patch.object(probe,'kwin_windows',return_value={'windows':[panel,window('putgd-record',over)]}):
+                self.assertEqual(probe.kwin_pick((900,1050))['window']['wm_class'],on_top,over)
+
+
 class WithheldInput(unittest.TestCase):
     def test_desktop_pointer_paths_refuse_after_unconfirmed_release(self):
         ctx,directory=context();self.addCleanup(directory.cleanup)
@@ -124,6 +311,40 @@ class WithheldInput(unittest.TestCase):
             with self.assertRaisesRegex(RecipeBlocked,'input is withheld'):
                 action()
         self.assertEqual(ctx.target.sent,[])
+
+    def test_a_row_listed_twice_in_one_place_is_one_row_and_two_places_are_refused(self):
+        ctx,directory=context();self.addCleanup(directory.cleanup)
+        row={'name':'Edit','role':'menu item','pid':8,'enabled':True,'rect':[10,10,80,20]}
+        clicked=[]
+        ctx._desktop_guard=lambda *node,**options:None
+        ctx._pointer_click=lambda x,y,*more,**options:clicked.append((x,y))
+        ctx.accessible=lambda query:[dict(row),dict(row)]
+        ctx.click_accessible({'application':'plasmashell','name':'Edit'})
+        self.assertEqual(clicked,[(50,20)])
+        ctx.accessible=lambda query:[dict(row),dict(row,rect=[10,40,80,20])]
+        with self.assertRaisesRegex(RecipeBlocked,'missing or ambiguous'):
+            ctx.click_accessible({'application':'plasmashell','name':'Edit'})
+        self.assertEqual(len(clicked),1)
+
+    def test_an_entry_of_put_gds_own_menu_is_hovered_under_its_windows_guard(self):
+        ctx,directory=context();self.addCleanup(directory.cleanup)
+        entry={'name':'Capture delay: none','role':'menu item','pid':8,'enabled':True,'rect':[10,10,80,20],
+               'coordinate_space':'desktop','popup':{'pid':8,'rect':[0,0,200,300]}}
+        asked,moved=[],[]
+        ctx._current_window='history'
+        ctx.accessible=lambda query:[entry]
+        ctx.geometry=lambda window:{'pid':8,'x':0,'y':0,'width':900,'height':700}
+        ctx._dimensions=lambda head:(1920,1080)
+        ctx._guard=lambda **query:asked.append(query)
+        ctx.target.pointer=lambda *point,**options:moved.append(point)
+        ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
+        self.assertEqual((asked[0]['window'],asked[0]['point'],asked[0]['popup']),('history',(50,20),entry['popup']))
+        # Qt takes no notice of the first move over a menu that just opened, so there are two.
+        self.assertEqual(moved,[(47,20,1920,1080),(50,20,1920,1080)])
+        ctx.geometry=lambda window:{'pid':9,'x':0,'y':0,'width':900,'height':700}
+        with self.assertRaisesRegex(RecipeBlocked,'no verified point'):
+            ctx.hover_accessible({'owned':True,'pid':8,'name':'Capture delay*'})
+        self.assertEqual(len(moved),2)
 
 
 def notify(sender,serial,app='put.gd',summary='Done'):
@@ -171,14 +392,25 @@ class NotificationPrivacy(unittest.TestCase):
         # #817's lifetime binding on the socket monitor: once the run's probe
         # channel is gone, the watcher and dbus-monitor end and the socket goes.
         import os,signal,subprocess,time
-        for server in (':1.42',None):
-            with self.subTest(server=server),tempfile.TemporaryDirectory() as temp:
+        # `late` holds dbus-monitor between fork and exec until the monitor is gone (#2871).
+        late=('import os,subprocess,time\n'
+              'popen,monitor=subprocess.Popen,os.getpid()\n'
+              'def held(args,**options):\n'
+              '    prepare=options["preexec_fn"]\n'
+              '    def wait():\n'
+              '        end=time.monotonic()+20\n'
+              '        while os.getppid()==monitor and time.monotonic()<end: time.sleep(.01)\n'
+              '        prepare()\n'
+              '    return popen(args,**dict(options,preexec_fn=wait if args[0]=="dbus-monitor" else prepare))\n'
+              'subprocess.Popen=held\n')
+        for server,before in ((':1.42',''),(':1.42',late),(None,'')):
+            with self.subTest(server=server,late=bool(before)),tempfile.TemporaryDirectory() as temp:
                 temp=Path(temp);(temp/'bin').mkdir()
                 stub=temp/'bin'/'dbus-monitor';stub.write_text('#!/bin/sh\nexec sleep 60\n');stub.chmod(0o700)
                 watcher=temp/'watcher.py';watcher.write_text('import time\ntime.sleep(60)\n')
                 parent=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)'])
                 path=str(temp/'notify.sock')
-                code=('import sys; sys.path.insert(0,%r); sys.argv[0]=%r\n'
+                code=before+('import sys; sys.path.insert(0,%r); sys.argv[0]=%r\n'
                       'from tools.lab.surface_driver.probe import notification_monitor, process_start\n'
                       'notification_monitor({"server":%r,"socket":%r,"parent":{"pid":%d,"start":process_start(%d)}})\n'
                       )%(str(ROOT),str(watcher),server,path,parent.pid,parent.pid)
@@ -186,7 +418,8 @@ class NotificationPrivacy(unittest.TestCase):
                 children=[]
                 try:
                     deadline=time.monotonic()+10
-                    while time.monotonic()<deadline and len(children)<(2 if server else 1):
+                    # The first child starts before the socket is there.
+                    while time.monotonic()<deadline and (len(children)<(2 if server else 1) or not os.path.exists(path)):
                         time.sleep(.1)
                         children=[int(c) for c in Path('/proc/%d/task/%d/children'%(monitor.pid,monitor.pid)).read_text().split()]
                     self.assertEqual(len(children),2 if server else 1)
@@ -196,9 +429,9 @@ class NotificationPrivacy(unittest.TestCase):
                     self.assertEqual(monitor.wait(timeout=10),0)
                     self.assertFalse(os.path.exists(path))
                     def running(pid):
-                        # A reaped child can vanish between any two /proc reads.
+                        # An ended child is Z, then X while it is reaped, and can vanish between any two /proc reads.
                         try:
-                            return Path('/proc/%d/stat'%pid).read_text().split(') ')[1][0]!='Z'
+                            return Path('/proc/%d/stat'%pid).read_text().split(') ')[1][0] not in 'ZX'
                         except (FileNotFoundError, ProcessLookupError):
                             return False
                     for child in children:
@@ -269,6 +502,25 @@ class ShellChrome(unittest.TestCase):
         with patch.object(probe,'shell_cover',return_value='cinnamon notification at [781, 10, 479, 138]'):
             result=probe.x11_foreground({'geometry':target,'point':[850,140],'shell_cover':'cinnamon*'})
         self.assertFalse(result['ok']);self.assertIn('notification',result['obscuring_window'])
+
+
+class SettingsAfterAQuestion(unittest.TestCase):
+    """On Mint a control of Settings is found by its spoken name and clicked at its place."""
+
+    def test_a_question_that_has_closed_is_no_longer_the_target_of_the_click(self):
+        from tools.lab.surface_driver.recipes import settings_input
+        geometry = {"x": 0, "y": 0, "width": 800, "height": 600, "pid": 7}
+        rows = [{"pid": 7, "name": "Reset", "role": "push button", "enabled": True, "rect": [300, 200, 90, 30]}]
+        steps = []
+        ctx = Mock()
+        ctx.profile = {"session": "x11", "settings": {"foreground_script": "x", "viewport_insets": [0, 0],
+                                                      "live_controls": {"reset": {"name": "Reset", "role": "push button"}}}}
+        ctx.focus.side_effect = lambda window, **_: steps.append(window)
+        ctx.click_at.side_effect = lambda x, y: steps.append((x, y))
+        with patch.object(settings_input, "live_geometry", return_value=geometry), patch.object(settings_input, "controls", return_value=rows), \
+                patch.object(settings_input, "observe", return_value={"pid": 7, "x": 330, "y": 215}):
+            settings_input.click(ctx, "reset")
+        self.assertEqual(steps, ["settings", (330, 215)])
 
 
 class LockedProbe(unittest.TestCase):

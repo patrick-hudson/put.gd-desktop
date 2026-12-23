@@ -5,7 +5,9 @@
 #include <QColor>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <optional>
 #ifdef Q_OS_LINUX
@@ -24,13 +26,37 @@ QString iniValue(const QString& text,const QString& group,const QString& key){
  }
  return {};
 }
-// "r,g,b" as KDE colour schemes write it: light when white text would be the
-// weaker choice on it.
+// Light when white text would be the weaker choice on it.
+bool lightColour(const QColor& colour){return Theme::contrast(colour,Qt::black)>Theme::contrast(colour,Qt::white);}
+// One key of one [section] in Omarchy's TOML files ("" before the first), quoted or bare.
+QString tomlValue(const QString& text,const QString& section,const QString& key){
+ static const QRegularExpression heading(R"(^\s*\[([\w-]+)\])"),entry(R"re(^\s*([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+)))re");
+ QString inside,value;
+ for(const auto& line:text.split('\n')){
+  if(const auto match=heading.match(line);match.hasMatch()){inside=match.captured(1);continue;}
+  if(const auto match=entry.match(line);match.hasMatch()&&inside==section&&match.captured(1)==key)value=match.captured(2)+match.captured(3)+match.captured(4);
+ }
+ return value;
+}
+// Whether Omarchy's bar is light, as its Color.qml reads the files: the user's shell.toml wins over the
+// theme's, and a colour there can be a name from the theme's palette. Without one the bar has the background.
+bool lightOmarchyBar(const QStringList& shells,const QString& palette){
+ QString bar;for(const auto& shell:shells)if(bar.isEmpty())bar=tomlValue(shell,"bar","background");
+ const auto first=[&](const QStringList& keys){for(const auto& key:keys)if(const auto value=tomlValue(palette,{},key);!value.isEmpty())return value;return QString();};
+ const auto name=bar.toLower();
+ if(name=="foreground"||name=="text")bar=first({"foreground","color7"});
+ else if(name=="accent")bar=first({"accent","color4"});
+ else if(name=="urgent")bar=first({"red","color1"});
+ else if(name=="muted")bar=first({"muted","color8","foreground"});
+ else if(!bar.startsWith('#'))bar=first({"background","color0"});
+ const QColor colour(bar.left(7));
+ return colour.isValid()&&lightColour(colour);
+}
+// "r,g,b" as KDE colour schemes write it.
 std::optional<bool> lightColour(const QString& value){
  const auto parts=value.split(',');if(parts.size()<3)return {};
  int rgb[3];for(int i=0;i<3;++i){bool ok=false;rgb[i]=parts[i].trimmed().toInt(&ok);if(!ok||rgb[i]<0||rgb[i]>255)return {};}
- const QColor colour(rgb[0],rgb[1],rgb[2]);
- return Theme::contrast(colour,Qt::black)>Theme::contrast(colour,Qt::white);
+ return lightColour(QColor(rgb[0],rgb[1],rgb[2]));
 }
 QString readSmall(const QString& path){QFile file(path);return file.open(QIODevice::ReadOnly)&&file.size()<(1<<20)?QString::fromUtf8(file.readAll()):QString();}
 // KDE reads ~/.config, then ~/.config/kdedefaults (written by the global theme),
@@ -46,6 +72,10 @@ QString firstSetting(const QString& name,const QString& group,const QString& key
  for(const auto& path:cascade(name)){const auto text=readSmall(path);if(!iniValue(text,group,key).isEmpty())return text;}
  return {};
 }
+// The user's own colours for Omarchy's shell, which it reads again when they change.
+QString omarchyShell(){return QDir::homePath()+"/.config/omarchy/shell.toml";}
+// Omarchy puts the theme in use here, and replaces the "theme" folder in it when another is chosen.
+QString omarchyCurrent(){return QDir::homePath()+"/.local/state/omarchy/current";}
 QStringList desktops(){return qEnvironmentVariable("XDG_CURRENT_DESKTOP").toLower().split(':',Qt::SkipEmptyParts);}
 }
 QString PanelTone::kdeSetting(const QString& file,const QString& group,const QString& key){return iniValue(firstSetting(file,group,key),group,key);}
@@ -68,6 +98,9 @@ std::pair<bool,QString> PanelTone::decide(const Inputs& in){
   const auto theme=in.cinnamonTheme.toLower();
   return theme.isEmpty()?std::pair<bool,QString>{false,"default"}:std::pair<bool,QString>{!theme.contains("dark"),"cinnamon-theme"};
  }
+ if(names.contains("hyprland")){
+  if(!in.omarchyColors.isEmpty())return {lightOmarchyBar(in.omarchyShell,in.omarchyColors),"omarchy-theme"};
+ }
  if(names.contains("gnome")||names.contains("ubuntu")||names.contains("unity")||names.contains("pantheon"))return {false,"gnome-shell"};
  return {false,"default"};
 }
@@ -79,6 +112,11 @@ PanelTone::PanelTone(QObject* parent):QObject(parent){
   const auto config=QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation);
   watcher_.addPath(config);
   connect(&watcher_,&QFileSystemWatcher::directoryChanged,&debounce_,qOverload<>(&QTimer::start));
+ }
+ if(desktops().contains("hyprland")&&QDir(omarchyCurrent()).exists()){
+  watcher_.addPath(omarchyCurrent());watcher_.addPath(QFileInfo(omarchyShell()).path());
+  connect(&watcher_,&QFileSystemWatcher::directoryChanged,&debounce_,qOverload<>(&QTimer::start));
+  connect(&watcher_,&QFileSystemWatcher::fileChanged,&debounce_,qOverload<>(&QTimer::start));
  }
 #ifdef Q_OS_LINUX
  // A colour-scheme switch through the desktop's settings reaches the portal;
@@ -101,6 +139,13 @@ void PanelTone::refresh(){
   in.kdeglobals=firstSetting("kdeglobals","Colors:Header","BackgroundNormal");
   if(in.kdeglobals.isEmpty())in.kdeglobals=firstSetting("kdeglobals","Colors:Window","BackgroundNormal");
   in.styleColors=readSmall(QStandardPaths::locate(QStandardPaths::GenericDataLocation,"plasma/desktoptheme/"+plasmaStyle()+"/colors"));
+ }
+ if(names.contains("hyprland")){
+  const auto theme=omarchyCurrent()+"/theme/";
+  // The folder's watch doesn't see a write into the file, and a replaced file loses its own watch.
+  if(QFile::exists(omarchyShell())&&!watcher_.files().contains(omarchyShell()))watcher_.addPath(omarchyShell());
+  in.omarchyShell={readSmall(omarchyShell()),readSmall(theme+"shell.toml")};
+  in.omarchyColors=readSmall(theme+"colors.toml");
  }
  if(!names.contains("x-cinnamon")&&!names.contains("cinnamon")){settle(in);return;}
  auto* process=new QProcess(this);process->setProcessChannelMode(QProcess::SeparateChannels);process->setStandardErrorFile(QProcess::nullDevice());

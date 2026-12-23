@@ -1,5 +1,6 @@
 #include "DiagnosticsBundle.h"
 #include "core/BuildInfo.h"
+#include "core/SaveFile.h"
 #include "core/HostEnvironment.h"
 #include "core/Log.h"
 #include "core/ZipWriter.h"
@@ -596,7 +597,7 @@ QJsonObject DiagnosticsBundles::build(const Context& context,const BundleRequest
   else path=info.absoluteFilePath();
  }
  QSaveFile file(path);file.setDirectWriteFallback(false);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(archiveBytes)!=archiveBytes.size()||!file.commit()){error={"diagnostics_output_unavailable",putgd::strings::resident::diagnostics_bundle::cannot_write_the_diagnostics_package(),{{"path",path}}};return {};}
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(archiveBytes)!=archiveBytes.size()||!putgd::commitSaved(file)){error={"diagnostics_output_unavailable",putgd::strings::resident::diagnostics_bundle::cannot_write_the_diagnostics_package(),{{"path",path}}};return {};}
  const int pruned=inDefaultFolder?prune(context.defaultFolder,now):0;
  QJsonArray names;names.append("manifest.json");for(const auto& entry:entries)names.append(entry.first);
  return {{"path",path},{"bytes",archiveBytes.size()},{"sha256",sha256(archiveBytes)},{"redaction",request.includeNames?"names":"hashed"},

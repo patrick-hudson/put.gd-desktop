@@ -84,6 +84,7 @@ struct JobResult {
  Recognition recognition;
  QString text;
  QList<int> lineTops;       // one per line of text, source pixels
+ QList<Word> ordered;       // the words in the order of text; empty when that is recognition's own
  bool truncated=false;
  QStringList used,skipped,dataFiles;
  JobTimings timings;

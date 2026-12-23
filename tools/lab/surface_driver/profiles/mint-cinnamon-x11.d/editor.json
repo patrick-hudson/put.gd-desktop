@@ -18,11 +18,37 @@
     }
   },
   "control_names": {
+    "editorCancel": [
+      "Cancel",
+      "Discard\u2026"
+    ],
+    "editorStyleEnabled": [
+      "Style this image"
+    ],
+    "editorStyleLook": [
+      "Style look",
+      "Graphite",
+      "Amber",
+      "Paper",
+      "Clear"
+    ],
+    "editorStylePaddingSmall": [
+      "Padding: small"
+    ],
+    "editorStylePaddingMedium": [
+      "Padding: medium"
+    ],
+    "editorStylePaddingLarge": [
+      "Padding: large"
+    ],
+    "blurStyleBlur": [
+      "Blur style: blur"
+    ],
+    "blurStylePixelate": [
+      "Blur style: pixelate"
+    ],
     "lineWidth": [
       "Line width"
-    ],
-    "textFont": [
-      "Font"
     ],
     "colorSwatchRed": [
       "Color Red"

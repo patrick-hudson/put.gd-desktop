@@ -8,7 +8,7 @@
 #include "putgd/strings/storage.h"
 namespace putgd {
 namespace {
-Error accessError() { return {"credential_setup_required", putgd::strings::storage::b2_provider::credentials_destination_are_locked_missing(), {}}; }
+Error accessError(QJsonObject details) { return {"credential_setup_required", putgd::strings::storage::b2_provider::credentials_destination_are_locked_missing(), std::move(details)}; }
 Error parseError(const QJsonObject& value) { return {value["code"].toString("b2_failed"), value["message"].toString(putgd::strings::storage::b2_provider::backblaze_b2_request_failed()), value["details"].toObject()}; }
 // Errors the worker reports before any request that could change B2.
 bool definite(const QString& code) {
@@ -70,7 +70,7 @@ QJsonObject B2Provider::call(const QString& method, const Destination& destinati
     if (stopping_.load()) { error = {"operation_cancelled", putgd::strings::storage::common::put_gd_is_closing_so(), {}}; return {}; }
     if (auto e = b2::validateSettings(destination.settings)) { error = e; return {}; }
     const auto credential = credentials_.cached(destination.profileId, destination.credentialReference);
-    if (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty()) { error = accessError(); return {}; }
+    if (!credential || credential->accessKey.isEmpty() || credential->secretKey.isEmpty()) { error = accessError(credentials_.notLoaded(destination.profileId, destination.credentialReference)); return {}; }
     params["schemaVersion"] = 1;
     params["method"] = method;
     params["destination"] = destination.toJson();

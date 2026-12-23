@@ -143,7 +143,7 @@ Records at the default level:
 - **Notifications:** `Notification shown` (`putgd.ui`) for each toast, with a
   `notificationId` counted from 1 in each resident, a `summary` code (the error code
   for a failure, `operation_completed`, `operation_failed`, `recording_budget_stopped`,
-  `scroll_height_cap`, `scroll_top_not_reached`, `scroll_blank_stretch`, `scroll_found_again`,
+  `scroll_height_cap`, `scroll_top_not_reached`, `scroll_blank_stretch`, `scroll_found_again`, `scroll_mismatch`, `scroll_wrong_order`,
   `diagnostics_saved` and so on), the `title` and the text as `notificationText`,
   which a package hashes unless `includeNames` is set. `Tray tooltip changed` is a
   debug record with the tooltip's `title` and `activity` lines.
@@ -533,7 +533,7 @@ own pixels.
 | `files[]` | `name`, `bytes` and `sha256` of each picture |
 
 `rule` names what matched: `email`, `card`, `ip.v4`, `ip.v6`, `phone`, `name.account`,
-`name.prompt`, `list.word`, `list.pattern.<n>` (the 1-based position of the saved
+`name.prompt`, `name.home`, `list.word`, `list.pattern.<n>` (the 1-based position of the saved
 pattern, never the word or pattern itself), and for keys `key.<source>`, several
 joined with commas: `key.pem`, `key.jwt`, `key.prefix.<n>` (the index of the known token
 prefix), `key.run` (an unbroken hex or base64 run), `key.structural`, `key.labelled`,
@@ -908,7 +908,7 @@ operation, item, deletion, link change or setup IDs, and its next steps as butto
 
 | Button | Does |
 | --- | --- |
-| Unlock saved credentials | `history.unlockCredentials` for the item's original destination (the keyring may prompt), or `setup.unlockCredentials` for the destination. Offered only when the credentials aren't loaded (`credential_setup_required`, or the keyring didn't answer or refused access), never for a key the destination refused (`s3_permission_denied`, `credential_invalid` …), which offers Open destination settings |
+| Unlock saved credentials | For a failed upload, `setup.unlockCredentials` for the destination, which Retry uses too. The same for an entry about a destination only, such as a failed test. For an item already uploaded, `history.unlockCredentials` for the destination its receipt names. The keyring may prompt. Offered only when the credentials aren't loaded (`credential_setup_required`, or the keyring didn't answer or refused access), never for a key the destination refused (`s3_permission_denied`, `credential_invalid` …), which offers Open destination settings |
 | Open destination settings | opens Destinations on that destination |
 | Retry deletion, Retry upload, Retry local copy, Copy again, Test connection again | `delete.retry`, `operation.retry`, `operation.retryLocalSave`, `operation.copy` or `setup.testDestination`; offered only for a failed outcome, never for a refused call, whose repeat could do something else (a refused share-only retry is not an upload retry) |
 | Remove from History only | offered for `destination_removed` while the item is in History. Opens History's deletion dialog for the file from a new `delete.prepare`, so it says the same and refuses the same: no button while an earlier deletion may have reached the destination or a link change hasn't finished, and none when the destination is in Destinations again (`destination_not_removed`). Its button runs `history.forget`; the file stays where it was uploaded |

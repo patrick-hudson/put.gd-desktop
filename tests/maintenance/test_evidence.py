@@ -1,5 +1,6 @@
 import base64
 import importlib.util
+import json
 import os
 from pathlib import Path
 import shutil
@@ -102,9 +103,11 @@ class EvidenceBase(unittest.TestCase):
         self.argv_log = self.root / 'argv.log'
         self.gitleaks_log = self.root / 'gitleaks.log'
         # A copy of the tool outside any checkout, so runs carry no Source trailer unless a test asks.
-        self.script = self.root / 'installed/evidence.py'
-        self.script.parent.mkdir()
-        shutil.copy(TOOL, self.script)
+        self.script = self.root / 'installed/tools/maintenance/evidence.py'
+        links = self.root / 'installed/tools/lab/surface_map/link_keys.py'
+        for path, original in ((self.script, TOOL), (links, TOOL.parents[1] / 'lab/surface_map/link_keys.py')):
+            path.parent.mkdir(parents=True)
+            shutil.copy(original, path)
 
     def seed_remote(self):
         real_git('init', '-q', '--bare', '-b', 'main', str(self.bare))
@@ -179,6 +182,21 @@ class RemoteTests(EvidenceBase):
         self.assertIn('Set PUTGD_EVIDENCE_DIR to another directory', result.stderr)
 
 
+class MapResultTests(EvidenceBase):
+    def test_private_text_stops_a_record_of_map_results(self):
+        # The map shows these files to everyone, whichever command publishes them.
+        row = {'key': 'scroll.sticky', 'placement': 'guest', 'result': 'couldnt-run', 'build': 'v26.1221.9025-nightly',
+               'commit': '0a1b2c3', 'at': '2026-12-21T20:00:00Z', 'sentence': 'It works.'}
+        for name, file, sentence, expect in (('good', 'mint', 'It works.', 0), ('text', 'mint', 'It works on k72.', 1),
+                                             ('file', 'k72', 'It works.', 1), ('k72', 'mint', 'It works.', 1)):
+            text = json.dumps({'schemaVersion': 2, 'campaign': 'test', 'checks': [{**row, 'sentence': sentence}]})
+            source = self.source(f'2026-12-21-map-results-{name}', {'README.md': '# Results\n', file + '.json': text})
+            result = self.tool('publish', str(source), expect=expect, script=TOOL)
+            self.assertEqual('private text' in result.stderr, bool(expect), result.stderr)
+        published = real_git('ls-tree', '--name-only', 'main', 'records/', cwd=self.bare)
+        self.assertEqual([name for name in published.split() if '-map-results-' in name], ['records/2026-12-21-map-results-good'])
+
+
 class SecretScanTests(EvidenceBase):
     def test_mistyped_gitleaks_bin_stops_the_publish(self):
         before = self.main_head()
@@ -186,6 +204,20 @@ class SecretScanTests(EvidenceBase):
                            env=self.env(GITLEAKS_BIN=str(self.root / 'no-such-gitleaks')))
         self.assertIn('GITLEAKS_BIN is set to', result.stderr)
         self.assertEqual(self.main_head(), before)
+
+    def test_links_that_give_access_stop_the_commit_and_are_not_printed(self):
+        before, value = self.main_head(), 'made' + 'up0' * 7       # put together here, so that no secret scan takes it for one
+        files = {'README.md': '# T\n', 'fine.md': 'A signed link has X-Amz-Signature=<signature> and "deletehash": "[redacted]".\n',
+                 'logs/s3.log': 'GET /a.png?X-Amz-Signature%3D' + value, 'page.html': '<a href="https://drive.proton.me/urls/' + value + '&#35;' + value + '">',
+                 'reply.json': json.dumps({'data': json.dumps({'delete' + 'hash': value})}), 'cut.log': 'a\0b https://imgur.com/delete/' + value,
+                 'wide.txt': ('see https://imgur.com/delete/' + value).encode('utf-16'), 'film.webm': b'\x1a\x45\0\xff' + ('https://imgur.com/delete/' + value).encode() + b'\0\xfe'}
+        result = self.tool('publish', str(self.source(files=files)), expect=1)
+        for said in ('logs/s3.log: the signature of an S3 link', 'page.html: a Proton link with its key', 'reply.json: an Imgur delete key', *(name + ': an Imgur delete link' for name in ('cut.log', 'wide.txt', 'film.webm'))):
+            self.assertIn(said, result.stderr)
+        self.assertNotIn(value, result.stderr + result.stdout)
+        self.assertNotIn('fine.md', result.stderr)
+        self.assertEqual(self.main_head(), before)
+        self.tool('publish', str(self.source('2026-11-05-fine', {k: files[k] for k in ('README.md', 'fine.md')})))
 
     def test_findings_stop_the_commit_with_redacted_scan(self):
         before = self.main_head()

@@ -1,5 +1,6 @@
 #include "PageService.h"
 #include "core/Log.h"
+#include "core/SaveFile.h"
 #include "core/UploadNaming.h"
 #include "encrypt/PageBundle.h"
 #include <QCryptographicHash>
@@ -253,7 +254,7 @@ void PageService::load() {
 }
 Error PageService::persist(const QJsonObject& draft,qint64 revision) const {
  QSaveFile file(path_);
- if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(QJsonDocument(QJsonObject{{"revision",double(revision)},{"draft",draft},{"nextRowId",double(nextRowId_)}}).toJson(QJsonDocument::Compact))<0||!file.commit()){
+ if(!file.open(QIODevice::WriteOnly)||!file.setPermissions(QFile::ReadOwner|QFile::WriteOwner)||file.write(QJsonDocument(QJsonObject{{"revision",double(revision)},{"draft",draft},{"nextRowId",double(nextRowId_)}}).toJson(QJsonDocument::Compact))<0||!putgd::commitSaved(file)){
   logging::warning(logOperation(),"Page draft not saved",{{"path",path_}});
   return {"history_io",putgd::strings::resident::page_service::couldnt_save_the_unfinished_album(),{}};
  }

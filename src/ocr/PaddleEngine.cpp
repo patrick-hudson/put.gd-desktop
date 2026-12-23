@@ -21,9 +21,13 @@
 #include <exception>
 #include <fcntl.h>
 #include <limits>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include <memory>
 #include <mutex>
 #include <new>
+#include <numeric>
 #include <sched.h>
 #include <string>
 #include <sys/stat.h>
@@ -875,14 +879,6 @@ double boxOverlapSmaller(const QRect& a, const QRect& b) {
  return smaller > 0.0 ? double(inter.width()) * inter.height() / smaller : 0.0;
 }
 
-double boxIoU(const QRect& a, const QRect& b) {
- const QRect inter = a.intersected(b);
- if (inter.isEmpty()) return 0.0;
- const double ia = double(inter.width()) * inter.height();
- const double ua = double(a.width()) * a.height() + double(b.width()) * b.height() - ia;
- return ua > 0.0 ? ia / ua : 0.0;
-}
-
 bool budgetExpired(int budgetMs, std::chrono::steady_clock::time_point startedAt) {
  if (budgetMs <= 0) return false;
  const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startedAt).count();
@@ -1143,33 +1139,14 @@ bool loadDictionary(const QString& dictPath, QStringList& vocab, QString& error,
  return true;
 }
 
-QSize dbNetResizeSize(int width, int height, int limitSideLen) {
+QSize dbNetInputSize(int width, int height) {
  if (width <= 0 || height <= 0) return {};
- const int limit = std::max(32, limitSideLen);
- double ratio = 1.0;
- const int maxSide = std::max(width, height);
- if (maxSide > limit) {
-  ratio = double(limit) / double(maxSide);
- }
- int rw = std::max(32, int(std::round(double(width) * ratio / 32.0)) * 32);
- int rh = std::max(32, int(std::round(double(height) * ratio / 32.0)) * 32);
- return {rw, rh};
+ return {std::max(32, int(std::round(double(width) / 32.0)) * 32), std::max(32, int(std::round(double(height) / 32.0)) * 32)};
 }
 
 QList<PaddleTile> planTiles(int width, int height, const PaddleOptions& options) {
  QList<PaddleTile> tiles;
  if (width <= 0 || height <= 0) return tiles;
-
- const qint64 pixels = qint64(width) * height;
- const int maxSide = std::max(width, height);
- const int minSide = std::max(1, std::min(width, height));
- const bool extremeAspect = maxSide > 2048 && maxSide >= 3 * minSide;
- const bool needsTiling = pixels > options.tileTriggerPixels || maxSide > options.tileTriggerEdge || extremeAspect;
-
- if (!needsTiling) {
-  tiles.append({QRect(0, 0, width, height), false, false, false, false});
-  return tiles;
- }
 
  const int tileMax = std::max(256, options.tileMaxSide);
  const int overlap = std::clamp(options.tileOverlap, 16, tileMax / 4);
@@ -1182,7 +1159,7 @@ QList<PaddleTile> planTiles(int width, int height, const PaddleOptions& options)
   }
   const int stride = std::max(1, tileMax - overlap);
   const int count = int(std::ceil(double(total - overlap) / double(stride)));
-  // Give every tile the exact same span length so dbNetResizeSize produces one
+  // Give every tile the exact same span length so dbNetInputSize produces one
   // uniform input shape across all tiles (ORT MemPattern reuses one activation
   // buffer instead of allocating multiple per-shape buffers).
   const int uniformLen = std::min(tileMax, int(std::ceil(double(total + (count - 1) * overlap) / double(count))));
@@ -1346,20 +1323,22 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
                                              bool* truncated) {
  if (boxes.size() <= 1) return boxes;
 
- // Step 1: Reconcile complementary clipped seam fragments crossing tile
- // boundaries into a single united crop before duplicate suppression and
- // ultra-wide recognition chunking. Only seam-touching boxes are indexed
- // into spatial buckets (Y buckets for horizontal seams, X buckets for
- // vertical seams), avoiding all-pairs scans on dense pages.
+ // Step 1: Join the pieces of a line that crosses a tile boundary into a
+ // single united crop before duplicate suppression and ultra-wide recognition
+ // chunking. Y buckets find the boxes of a row and X buckets the ones cut at a
+ // tile's top, avoiding all-pairs scans on dense pages.
+ // One piece cut at the seam is enough when the two overlap: the other tile can
+ // start its box at the next letter, clear of its own edge (#2851).
  const auto stitchHorizontal = [](const PaddleBox& a, const PaddleBox& b) -> bool {
-  if (!(a.internalEdges & PaddleEdgeRight) || !(b.internalEdges & PaddleEdgeLeft)) return false;
+  const bool cutA = a.internalEdges & PaddleEdgeRight, cutB = b.internalEdges & PaddleEdgeLeft;
+  if (!cutA && !cutB) return false;
   if (a.rect.left() >= b.rect.left() || a.rect.right() >= b.rect.right()) return false;
   const int overlapY = std::min(a.rect.bottom(), b.rect.bottom()) - std::max(a.rect.top(), b.rect.top()) + 1;
   const int minH = std::max(1, std::min(a.rect.height(), b.rect.height()));
   const int maxH = std::max(a.rect.height(), b.rect.height());
   if (overlapY * 2 < minH || maxH > 2 * minH) return false;
   const int horizGap = b.rect.left() - (a.rect.right() + 1);
-  return horizGap <= std::max(8, minH / 2);
+  return horizGap < 0 || (cutA && cutB && horizGap <= std::max(8, minH / 2));
  };
  const auto stitchVertical = [](const PaddleBox& a, const PaddleBox& b) -> bool {
   if (!(a.internalEdges & PaddleEdgeBottom) || !(b.internalEdges & PaddleEdgeTop)) return false;
@@ -1397,25 +1376,22 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
    if (consumed[size_t(i)]) continue;
    maxRight = std::max(maxRight, boxes[i].rect.right());
    maxBottom = std::max(maxBottom, boxes[i].rect.bottom());
-   if (boxes[i].internalEdges & (PaddleEdgeRight | PaddleEdgeBottom)) {
-    seamSources.push_back(i);
-   }
+   if (boxes[i].touchesInternalEdge) seamSources.push_back(i);
   }
   if (seamSources.empty()) break;
 
   const int yBucketCount = std::max(1, maxBottom / kBucketSize + 2);
   const int xBucketCount = std::max(1, maxRight / kBucketSize + 2);
-  std::vector<std::vector<int>> leftYBuckets(static_cast<size_t>(yBucketCount));
+  std::vector<std::vector<int>> rowBuckets(static_cast<size_t>(yBucketCount));
   std::vector<std::vector<int>> topXBuckets(static_cast<size_t>(xBucketCount));
   for (int i = 0; i < boxes.size(); ++i) {
    if (consumed[size_t(i)]) continue;
-   const uint8_t e = boxes[i].internalEdges;
-   if (e & PaddleEdgeLeft) {
+   {
     const int b0 = std::clamp(boxes[i].rect.top() / kBucketSize, 0, yBucketCount - 1);
     const int b1 = std::clamp(boxes[i].rect.bottom() / kBucketSize, 0, yBucketCount - 1);
-    for (int b = b0; b <= b1; ++b) leftYBuckets[size_t(b)].push_back(i);
+    for (int b = b0; b <= b1; ++b) rowBuckets[size_t(b)].push_back(i);
    }
-   if (e & PaddleEdgeTop) {
+   if (boxes[i].internalEdges & PaddleEdgeTop) {
     const int b0 = std::clamp(boxes[i].rect.left() / kBucketSize, 0, xBucketCount - 1);
     const int b1 = std::clamp(boxes[i].rect.right() / kBucketSize, 0, xBucketCount - 1);
     for (int b = b0; b <= b1; ++b) topXBuckets[size_t(b)].push_back(i);
@@ -1432,24 +1408,26 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
    const int i = seamSources[si];
    if (consumed[size_t(i)]) continue;
    auto& a = boxes[i];
-   if (!(a.internalEdges & (PaddleEdgeRight | PaddleEdgeBottom))) continue;
    int bestJ = -1;
    int bestOverlap = -1;
    bool bestIsHoriz = true;
+   bool bestIsRight = true;
    ++visitTick;
-   if (a.internalEdges & PaddleEdgeRight) {
+   if (a.internalEdges & (PaddleEdgeLeft | PaddleEdgeRight)) {
     const int b0 = std::clamp(a.rect.top() / kBucketSize, 0, yBucketCount - 1);
     const int b1 = std::clamp(a.rect.bottom() / kBucketSize, 0, yBucketCount - 1);
     for (int b = b0; b <= b1; ++b) {
-     for (const int j : leftYBuckets[size_t(b)]) {
+     for (const int j : rowBuckets[size_t(b)]) {
       if (j == i || consumed[size_t(j)] || visitStamp[size_t(j)] == visitTick) continue;
       visitStamp[size_t(j)] = visitTick;
-      if (stitchHorizontal(a, boxes[j])) {
+      const bool right = stitchHorizontal(a, boxes[j]);
+      if (right || stitchHorizontal(boxes[j], a)) {
        const int ov = std::min(a.rect.bottom(), boxes[j].rect.bottom()) - std::max(a.rect.top(), boxes[j].rect.top()) + 1;
        if (ov > bestOverlap) {
         bestOverlap = ov;
         bestJ = j;
         bestIsHoriz = true;
+        bestIsRight = right;
        }
       }
      }
@@ -1479,7 +1457,8 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
     a.rect = a.rect.united(b.rect);
     a.score = std::max(a.score, b.score);
     if (bestIsHoriz) {
-     a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeRight) | (b.internalEdges & ~PaddleEdgeLeft));
+     const uint8_t left = bestIsRight ? a.internalEdges : b.internalEdges, right = bestIsRight ? b.internalEdges : a.internalEdges;
+     a.internalEdges = uint8_t((left & ~PaddleEdgeRight) | (right & ~PaddleEdgeLeft));
     } else {
      a.internalEdges = uint8_t((a.internalEdges & ~PaddleEdgeBottom) | (b.internalEdges & ~PaddleEdgeTop));
     }
@@ -1498,11 +1477,10 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
  }
  boxes = std::move(stitched);
 
- // Step 2: Suppress duplicate and contained clipped detections using vertical
- // spatial buckets so deduplication stays bounded on dense pages.
- // Prefer unclipped (non-internal-edge) boxes, then larger area, then higher score.
+ // Step 2: Drop a box that lies mostly inside a larger one, using vertical
+ // spatial buckets so deduplication stays bounded on dense pages. Never the
+ // larger of the two, cut at a seam or not: its text would go unread (#2851).
  std::stable_sort(boxes.begin(), boxes.end(), [](const PaddleBox& a, const PaddleBox& b) {
-  if (a.touchesInternalEdge != b.touchesInternalEdge) return !a.touchesInternalEdge;
   const qint64 areaA = qint64(a.rect.width()) * a.rect.height();
   const qint64 areaB = qint64(b.rect.width()) * b.rect.height();
   if (areaA != areaB) return areaA > areaB;
@@ -1534,15 +1512,7 @@ QList<PaddleBox> deduplicateTileBoxesBounded(QList<PaddleBox> boxes,
     seenStamp[size_t(idx)] = stamp;
     const auto& k = kept[idx];
     if (!cand.rect.intersects(k.rect)) continue;
-    const double iou = boxIoU(cand.rect, k.rect);
-    const double overlapSmall = boxOverlapSmaller(cand.rect, k.rect);
-    if (iou >= 0.40 || overlapSmall >= 0.65) {
-     duplicate = true;
-     break;
-    }
-    // If candidate was clipped at an internal tile boundary and an unclipped
-    // box covers at least half of it, suppress the clipped fragment.
-    if (cand.touchesInternalEdge && !k.touchesInternalEdge && overlapSmall >= 0.45) {
+    if (boxOverlapSmaller(cand.rect, k.rect) >= 0.65) {
      duplicate = true;
      break;
     }
@@ -1561,8 +1531,36 @@ QList<PaddleBox> deduplicateTileBoxes(QList<PaddleBox> boxes) {
  return deduplicateTileBoxesBounded(std::move(boxes), 0, {}, nullptr);
 }
 
-void sortReadingOrder(QList<PaddleBox>& boxes) {
- if (boxes.size() <= 1) return;
+void widenBoxes(QList<PaddleBox>& boxes, int imageWidth, double share) {
+ // By top edge, so each box meets only those that start above its bottom.
+ std::vector<int> order(static_cast<size_t>(boxes.size()));
+ std::iota(order.begin(), order.end(), 0);
+ std::sort(order.begin(), order.end(), [&](int a, int b) { return boxes[a].rect.top() < boxes[b].rect.top(); });
+ std::vector<QRect> wide;
+ wide.reserve(order.size());
+ for (const auto& box : std::as_const(boxes)) {
+  const int by = int(std::lround(share * box.rect.height()));
+  wide.push_back(QRect(QPoint(std::max(0, box.rect.left() - by), box.rect.top()),
+                       QPoint(std::min(imageWidth - 1, box.rect.right() + by), box.rect.bottom())));
+ }
+ for (size_t i = 0; i < order.size(); ++i) {
+  for (size_t j = i + 1; j < order.size() && boxes[order[j]].rect.top() <= boxes[order[i]].rect.bottom(); ++j) {
+   const bool ordered = boxes[order[i]].rect.center().x() <= boxes[order[j]].rect.center().x();
+   const size_t l = size_t(ordered ? order[i] : order[j]), r = size_t(ordered ? order[j] : order[i]);
+   const QRect& left = boxes[int(l)].rect;
+   const QRect& right = boxes[int(r)].rect;
+   const int overlap = std::min(left.bottom(), right.bottom()) - std::max(left.top(), right.top()) + 1;
+   if (overlap * 4 < std::min(left.height(), right.height())) continue;
+   // Boxes that already touch keep their own edges.
+   const int middle = (left.right() + right.left()) / 2;
+   wide[l].setRight(std::min(wide[l].right(), std::max(left.right(), middle)));
+   wide[r].setLeft(std::max(wide[r].left(), std::min(right.left(), middle + 1)));
+  }
+ }
+ for (int i = 0; i < boxes.size(); ++i) boxes[i].rect = wide[size_t(i)];
+}
+
+int sortReadingOrder(QList<PaddleBox>& boxes, int above) {
  // Step 1: Strict weak ordering by top edge, then left edge.
  std::stable_sort(boxes.begin(), boxes.end(), [](const PaddleBox& a, const PaddleBox& b) {
   if (a.rect.top() != b.rect.top()) return a.rect.top() < b.rect.top();
@@ -1599,7 +1597,9 @@ void sortReadingOrder(QList<PaddleBox>& boxes) {
 
  QList<PaddleBox> ordered;
  ordered.reserve(boxes.size());
+ int ready = -1;
  for (auto& row : rows) {
+  if (ready < 0 && row.bottom >= above) ready = int(ordered.size());
   std::stable_sort(row.items.begin(), row.items.end(), [](const PaddleBox& a, const PaddleBox& b) {
    if (a.rect.left() != b.rect.left()) return a.rect.left() < b.rect.left();
    return a.rect.top() < b.rect.top();
@@ -1607,6 +1607,26 @@ void sortReadingOrder(QList<PaddleBox>& boxes) {
   for (auto& item : row.items) ordered.append(std::move(item));
  }
  boxes = std::move(ordered);
+ return ready < 0 ? int(boxes.size()) : ready;
+}
+
+void joinLinePieces(QList<PaddleBox>& boxes) {
+ QList<PaddleBox> joined;
+ joined.reserve(boxes.size());
+ for (const auto& box : std::as_const(boxes)) {
+  if (!joined.isEmpty()) {
+   auto& line = joined.last();
+   const int overlap = std::min(line.rect.bottom(), box.rect.bottom()) - std::max(line.rect.top(), box.rect.top()) + 1;
+   const int taller = std::max(line.rect.height(), box.rect.height());
+   if (overlap * 10 >= taller * 7 && box.rect.left() >= line.rect.left() && box.rect.left() - line.rect.right() - 1 <= taller * 2 / 5) {
+    line.rect = line.rect.united(box.rect);
+    line.score = std::max(line.score, box.score);
+    continue;
+   }
+  }
+  joined.append(box);
+ }
+ boxes = std::move(joined);
 }
 
 QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
@@ -1621,6 +1641,9 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
  const int spaceClass = (numClasses == int(vocab.size()) + 1 && !vocab.contains(QStringLiteral(" ")))
                             ? int(vocab.size())
                             : -1;
+
+ // #3098: the classes of the letter O and the digit 0, looked up at the first O.
+ int letterClass = -2, zeroClass = -2;
 
  int prevClass = 0;
  for (int t = 0; t < timesteps; ++t) {
@@ -1679,7 +1702,8 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
 
   // Compute probability: use directly if already post-Softmax in [0, 1], else apply softmax.
   float prob = bestVal;
-  if (minVal < -0.01f || bestVal > 1.01f) {
+  const bool logits = minVal < -0.01f || bestVal > 1.01f;
+  if (logits) {
    double denom = 0.0;
    for (int c = 0; c < numClasses; ++c) {
     const float v = row[c];
@@ -1688,10 +1712,16 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
    prob = denom > 0.0 ? float(1.0 / denom) : 0.0f;
   }
   prob = std::clamp(prob, 0.0f, 1.0f);
+  // Whether an O at this step is at most twice as likely as a 0.
+  const auto nearlyZero = [&] {
+   if (zeroClass < 0 || zeroClass >= numClasses || !std::isfinite(row[zeroClass])) return false;
+   return logits ? bestVal - row[zeroClass] <= std::log(2.0f) : bestVal <= 2.0f * row[zeroClass];
+  };
 
   if (bestClass == prevClass) {
    if (!tokens.isEmpty()) {
     tokens.last().endStep = t + 1;
+    if (prob > tokens.last().confidence && bestClass == letterClass) tokens.last().nearlyZero = nearlyZero();
     tokens.last().confidence = std::max(tokens.last().confidence, prob);
    }
    continue;
@@ -1708,7 +1738,13 @@ QList<PaddleCtcToken> decodeCtcGreedy(const float* output,
    continue;
   }
   if (text.isEmpty()) continue;
-  tokens.append({std::move(text), prob, t, t + 1});
+  bool zero = false;
+  if (text == QLatin1String("O")) {
+   letterClass = bestClass;
+   if (zeroClass == -2) zeroClass = int(vocab.indexOf(QStringLiteral("0")));
+   zero = nearlyZero();
+  }
+  tokens.append({std::move(text), prob, t, t + 1, zero});
  }
  return tokens;
 }
@@ -1735,7 +1771,7 @@ QList<PaddleSpanToken> tokensToCropSpans(const QList<PaddleCtcToken>& tokens,
   if (rawX0 >= double(cropWidth)) continue;
   const double x0 = std::clamp(rawX0, 0.0, double(cropWidth));
   const double x1 = std::clamp(std::max(rawX1, x0 + pxPerStep * 0.25), x0, double(cropWidth));
-  spans.append({tok.text, tok.confidence, cropOffsetX + x0, cropOffsetX + x1, pxPerStep});
+  spans.append({tok.text, tok.confidence, cropOffsetX + x0, cropOffsetX + x1, pxPerStep, tok.nearlyZero});
  }
  return spans;
 }
@@ -1758,6 +1794,7 @@ QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
   double x1 = 0.0;
   double stepWidth = 1.0;
   bool whitespace = false;
+  bool nearlyZero = false;
  };
  QList<Piece> pieces;
  pieces.reserve(spans.size());
@@ -1777,7 +1814,7 @@ QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
    }
   }
   if (!hasSpace) {
-   pieces.append({clean, s.confidence, s.x0, s.x1, s.stepWidth, false});
+   pieces.append({clean, s.confidence, s.x0, s.x1, s.stepWidth, false, s.nearlyZero});
    continue;
   }
   // Rare case: token itself contains internal whitespace; partition span proportionally.
@@ -1851,6 +1888,19 @@ QList<Word> sliceSpanWords(const QList<PaddleSpanToken>& spans,
  flushGroup();
 
  if (groups.isEmpty()) return words;
+
+ // #3098: in a word of digits, an O the model took for a 0 almost as readily is a 0 ("O08"). An O it was sure of stays
+ // ("O365"), and so does one beside another letter.
+ for (auto& group : groups) {
+  bool number = false;
+  for (const auto& piece : std::as_const(group)) {
+   if (piece.nearlyZero) continue;
+   const auto letter = std::any_of(piece.text.cbegin(), piece.text.cend(), [](QChar c) { return c.isLetter() || c.isSurrogate(); });
+   if (letter) { number = false; break; }
+   number |= std::any_of(piece.text.cbegin(), piece.text.cend(), [](QChar c) { return c.isDigit(); });
+  }
+  if (number) for (auto& piece : group) if (piece.nearlyZero) piece.text = QStringLiteral("0");
+ }
 
  const int gy0 = std::clamp(cropRect.top(), 0, imageSize.height() - 1);
  const int gy1 = std::clamp(cropRect.bottom(), gy0, imageSize.height() - 1);
@@ -2310,7 +2360,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
 
   // SHARED_SESSION mode (compact pure-CNN recognizers like PP-OCRv6_tiny_rec):
   // 1 shared OrtSession with intra_op=1, DisableMemPattern, CPU arena enabled,
-  // use_env_allocators=0, invoked concurrently by up to 6 LPT worker threads.
+  // use_env_allocators=0, invoked concurrently by up to 6 worker threads.
   // Large SVTR models fall back to 1xN intra-op with MemPattern + env arena.
   const int recIntraThreads = rec.useSharedSession ? 1 : workerCount;
   rec.recSession = createOrtSessionFromBytes(api, warm->ortCtx.env.get(), recBytes, modelNames.recIsOrt,
@@ -2388,24 +2438,21 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   out.truncated = true;
  };
 
- // 4. Phase 1: DBNet text detection (run across tiles, then destroy detSession before rec runs).
+ // 4. Detection of the tiles FROM to TO, added to rawBoxes. False after an error.
  QList<PaddleBox> rawBoxes;
  double maxDetScale = 0.0;
- qint64 detRunMs = 0;
- {
-  QElapsedTimer detClock;
-  detClock.start();
+ const auto detect = [&](int from, int to) -> bool {
   const std::array<float, 3> detScaleBgr{1.0f / (255.0f * 0.229f), 1.0f / (255.0f * 0.224f), 1.0f / (255.0f * 0.225f)};
   const std::array<float, 3> detBiasBgr{-0.485f / 0.229f, -0.456f / 0.224f, -0.406f / 0.225f};
   std::vector<float> detInput;
 
-  for (int ti = 0; ti < tiles.size(); ++ti) {
+  for (int ti = from; ti < to; ++ti) {
    if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
     out.truncated = true;
     break;
    }
    const auto& tile = tiles[ti];
-   const QSize resized = paddle::dbNetResizeSize(tile.rect.width(), tile.rect.height(), options_.detLimitSideLen);
+   const QSize resized = paddle::dbNetInputSize(tile.rect.width(), tile.rect.height());
    if (resized.isEmpty()) continue;
    maxDetScale = std::max(maxDetScale, double(resized.width()) / double(tile.rect.width()));
 
@@ -2417,7 +2464,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
                                                             inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
        !rawInVal) {
     out.error = QStringLiteral("engine_unavailable");
-    return out;
+    return false;
    }
    ValuePtr inVal(api, rawInVal);
 
@@ -2427,10 +2474,10 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
     if ((options_.testHooks && options_.testHooks->failRunOptionsCreate) ||
         !checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
      out.error = QStringLiteral("engine_unavailable");
-     return out;
+     return false;
     }
     runOpts.reset(api, rawRun);
-    if (warm->ortCtx.useEnvAllocator && ti + 1 == tiles.size()) {
+    if (warm->ortCtx.useEnvAllocator && ti + 1 == to) {
      (void)checkStatus(api, api->AddRunConfigEntry(runOpts.get(), "memory.enable_memory_arena_shrinkage", "cpu:0"));
     }
    }
@@ -2450,7 +2497,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
     DeadlineWatchdog detWatch(api, std::move(targets), jobOpts.budgetMs, input.startedAt, &detTimedOut, nullptr, onDetFired);
     if (jobOpts.budgetMs > 0 && !detWatch.armed()) {
      out.error = QStringLiteral("engine_unavailable");
-     return out;
+     return false;
     }
     if (options_.testHooks && options_.testHooks->onBeforeDetRun) {
      options_.testHooks->onBeforeDetRun(&detTimedOut);
@@ -2466,14 +2513,14 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
      break;
     }
     out.error = QStringLiteral("engine_unavailable");
-    return out;
+    return false;
    }
    ValuePtr outVal(api, rawOutVal);
 
    OrtTensorTypeAndShapeInfo* rawOutInfo = nullptr;
    if (!checkStatus(api, api->GetTensorTypeAndShape(outVal.get(), &rawOutInfo)) || !rawOutInfo) {
     out.error = QStringLiteral("engine_unavailable");
-    return out;
+    return false;
    }
    TensorInfoPtr outInfo(api, rawOutInfo);
 
@@ -2482,12 +2529,12 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    if (!checkStatus(api, api->GetTensorElementType(outInfo.get(), &outType)) || outType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
        !checkStatus(api, api->GetDimensionsCount(outInfo.get(), &outRank)) || (outRank != 4 && outRank != 3)) {
     out.error = QStringLiteral("engine_unavailable");
-    return out;
+    return false;
    }
    std::vector<int64_t> outDims(outRank, 0);
    if (!checkStatus(api, api->GetDimensions(outInfo.get(), outDims.data(), outDims.size()))) {
     out.error = QStringLiteral("engine_unavailable");
-    return out;
+    return false;
    }
    const int64_t batch = outDims[0];
    const int64_t channels = outRank == 4 ? outDims[1] : 1;
@@ -2499,13 +2546,13 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
        outH > maxOutH || outW > maxOutW ||
        outH > kMaxDetMapElements / outW) {
     out.error = QStringLiteral("engine_unavailable");
-    return out;
+    return false;
    }
 
    float* probPtr = nullptr;
    if (!checkStatus(api, api->GetTensorMutableData(outVal.get(), reinterpret_cast<void**>(&probPtr))) || !probPtr) {
     out.error = QStringLiteral("engine_unavailable");
-    return out;
+    return false;
    }
 
    QList<PaddleBox> tileBoxes = paddle::extractDbNetBoxes(probPtr, int(outW), int(outH), tile, options_, &out.truncated, rawCap);
@@ -2515,83 +2562,443 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
     capBoxesByScore(rawBoxes, rawCap);
    }
   }
-  detRunMs = detClock.elapsed();
-  // Destroy detSession immediately so det's weights and activation memory are
-  // freed before rec workers allocate crop activation buffers (keeping the
-  // shared warm->ortCtx alive for recSession).
-  warm->detSession.reset();
- }
+  return true;
+ };
 
- out.recognition.scale = maxDetScale > 0.0 ? std::clamp(maxDetScale, 0.0, 64.0) : 1.0;
-
- QList<PaddleBox> boxes = tiles.size() > 1
-                              ? paddle::deduplicateTileBoxesBounded(std::move(rawBoxes), jobOpts.budgetMs, input.startedAt, &out.truncated)
-                              : std::move(rawBoxes);
- capBoxesByScore(boxes, maxBoxes);
- paddle::sortReadingOrder(boxes);
-
- // 5. Phase 2: Join preloaded recSession (or create synchronously).
+ // 5. Join the preloaded recSession (or create it synchronously). False after an error or when the time is up.
  // Actively signal cancelRecPreload if the recognition budget expires BEFORE
  // or DURING the join/init (Sol Round 1 #2, Round 2 #1).
  qint64 recWaitMs = 0;
- if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
-  cancelRecPreload.store(true, std::memory_order_release);
-  if (recPreloadThread.joinable()) recPreloadThread.join();
-  out.engineStartMs = detStartMs;
-  out.truncated = true;
-  out.recognitionMs = detRunMs;
-  return out;
- }
- if (recPreloadStarted) {
-  QElapsedTimer waitClock;
-  waitClock.start();
-  {
-   DeadlineWatchdog recJoinWatch(nullptr, {}, jobOpts.budgetMs, input.startedAt, nullptr, &cancelRecPreload);
-   if (jobOpts.budgetMs > 0 && !recJoinWatch.armed()) {
-    cancelRecPreload.store(true, std::memory_order_release);
-    if (recPreloadThread.joinable()) recPreloadThread.join();
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
-   }
-   if (options_.testHooks && options_.testHooks->onRecJoinWatchdogArmed) {
-    options_.testHooks->onRecJoinWatchdogArmed(recJoinWatch.asyncArmed(),
-                                               cancelRecPreload.load(std::memory_order_acquire));
-   }
+ const auto startReader = [&]() -> bool {
+  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+   cancelRecPreload.store(true, std::memory_order_release);
    if (recPreloadThread.joinable()) recPreloadThread.join();
+   out.truncated = true;
+   return false;
   }
-  recWaitMs = waitClock.elapsed();
- } else {
-  std::atomic<bool> syncRecCancel{false};
-  DeadlineWatchdog syncRecWatch(nullptr, {}, jobOpts.budgetMs, input.startedAt, nullptr, &syncRecCancel);
-  if (jobOpts.budgetMs > 0 && !syncRecWatch.armed()) {
+  if (recPreloadStarted) {
+   QElapsedTimer waitClock;
+   waitClock.start();
+   {
+    DeadlineWatchdog recJoinWatch(nullptr, {}, jobOpts.budgetMs, input.startedAt, nullptr, &cancelRecPreload);
+    if (jobOpts.budgetMs > 0 && !recJoinWatch.armed()) {
+     cancelRecPreload.store(true, std::memory_order_release);
+     if (recPreloadThread.joinable()) recPreloadThread.join();
+     out.error = QStringLiteral("engine_unavailable");
+     return false;
+    }
+    if (options_.testHooks && options_.testHooks->onRecJoinWatchdogArmed) {
+     options_.testHooks->onRecJoinWatchdogArmed(recJoinWatch.asyncArmed(),
+                                                cancelRecPreload.load(std::memory_order_acquire));
+    }
+    if (recPreloadThread.joinable()) recPreloadThread.join();
+   }
+   recWaitMs = waitClock.elapsed();
+  } else {
+   std::atomic<bool> syncRecCancel{false};
+   DeadlineWatchdog syncRecWatch(nullptr, {}, jobOpts.budgetMs, input.startedAt, nullptr, &syncRecCancel);
+   if (jobOpts.budgetMs > 0 && !syncRecWatch.armed()) {
+    out.error = QStringLiteral("engine_unavailable");
+    return false;
+   }
+   recPrep = prepareRecSession(&syncRecCancel);
+   recWaitMs = recPrep.initMs;
+  }
+  out.engineStartMs = detStartMs + recWaitMs;
+
+  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+   out.truncated = true;
+   return false;
+  }
+
+  if (!recPrep.ok || !recPrep.recSession) {
    out.error = QStringLiteral("engine_unavailable");
-   return out;
+   return false;
   }
-  recPrep = prepareRecSession(&syncRecCancel);
-  recWaitMs = recPrep.initMs;
- }
- out.engineStartMs = detStartMs + recWaitMs;
-
- if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
-  out.truncated = true;
-  out.recognitionMs = detRunMs;
-  return out;
- }
-
- if (!recPrep.ok || !recPrep.recSession) {
-  out.error = QStringLiteral("engine_unavailable");
-  return out;
- }
+  return true;
+ };
 
  const int recMinW = std::max(8, options_.recMinWidth);
  const int recMaxW = std::max(recMinW, options_.recMaxWidth);
 
- QElapsedTimer recClock;
- recClock.start();
- if (boxes.isEmpty()) {
+ // Flatten all crops (including ultra-wide line chunks) into independent tasks
+ // so several workers can take them in reading order while final
+ // stitching and line assembly remain 100% deterministic in reading order.
+ struct RecChunkTask {
+  int boxIndex = 0;
+  int chunkIndex = 0;
+  QRect cropRect;
+  double cropOffsetX = 0.0;
+  double stitchX = 0.0;
+  int contentW = 0;
+  int inputW = 0;
+  int drawW = 0;
+ };
+ struct BoxSlot {
+  QRect cropRect;
+  QRect lineRect;
+  size_t firstTask = 0;
+  size_t taskCount = 0;
+ };
+
+ std::vector<BoxSlot> boxSlots;
+ std::vector<RecChunkTask> tasks;
+ std::vector<QList<PaddleSpanToken>> taskSpans;
+ std::vector<uint8_t> taskDone;
+
+ // Read BOXES, whose lines were found as DETECTED, after those read before. False after an error.
+ const auto read = [&](const QList<PaddleBox>& boxes, const QList<PaddleBox>& detected) -> bool {
+  const size_t firstTask = tasks.size();
+  for (int bi = 0; bi < boxes.size(); ++bi) {
+   const QRect cropRect = boxes[bi].rect.intersected(QRect(0, 0, image.width, image.height));
+   if (cropRect.isEmpty()) continue;
+
+   BoxSlot slot;
+   slot.cropRect = cropRect;
+   slot.lineRect = detected[bi].rect.intersected(cropRect);
+   slot.firstTask = tasks.size();
+
+   const int targetW = std::max(1, int(std::ceil(double(cropRect.width()) * double(recH) / double(cropRect.height()))));
+   if (targetW <= recMaxW) {
+    const int inputW = std::max(recMinW, std::min(targetW, recMaxW));
+    const int drawW = std::min(targetW, inputW);
+    tasks.push_back({int(boxSlots.size()), 0, cropRect, 0.0, 0.0, targetW, inputW, drawW});
+   } else {
+    const int chunkSrcW = std::max(cropRect.height(), int(std::floor(double(recMaxW) * double(cropRect.height()) / double(recH))));
+    const int overlapSrcW = std::clamp(2 * cropRect.height(), 16, std::max(16, chunkSrcW / 4));
+    int x = 0;
+    int prevChunkEnd = 0;
+    int chunkIdx = 0;
+    while (x < cropRect.width()) {
+     const int xEnd = std::min(cropRect.width(), x + chunkSrcW);
+     const QRect chunkRect(cropRect.x() + x, cropRect.y(), xEnd - x, cropRect.height());
+     const int contentW = std::max(1, int(std::ceil(double(chunkRect.width()) * double(recH) / double(chunkRect.height()))));
+     const int inputW = std::max(recMinW, std::min(contentW, recMaxW));
+     const int drawW = std::min(contentW, inputW);
+     const double stitchX = chunkIdx > 0 ? 0.5 * (double(x) + double(prevChunkEnd)) : 0.0;
+     tasks.push_back({int(boxSlots.size()), chunkIdx, chunkRect, double(x), stitchX, contentW, inputW, drawW});
+     prevChunkEnd = xEnd;
+     ++chunkIdx;
+     if (xEnd >= cropRect.width()) break;
+     x = std::max(x + 1, xEnd - overlapSrcW);
+    }
+   }
+   slot.taskCount = tasks.size() - slot.firstTask;
+   boxSlots.push_back(slot);
+  }
+
+  const std::array<float, 3> recScaleBgr{1.0f / 127.5f, 1.0f / 127.5f, 1.0f / 127.5f};
+  const std::array<float, 3> recBiasBgr{-1.0f, -1.0f, -1.0f};
+
+  taskSpans.resize(tasks.size());
+  taskDone.resize(tasks.size(), 0);
+  const size_t taskCount = tasks.size() - firstTask;
+  const int numWorkers = (recPrep.useSharedSession && taskCount > 1)
+                             ? std::min<int>(workerCount, int(taskCount))
+                             : 1;
+  const bool releaseInRec = releaseColourPages && numWorkers == 1;
+
+  auto runRecTask = [&](const RecChunkTask& task,
+                        std::vector<float>& recInput,
+                        OrtRunOptions* runOpts,
+                        QList<PaddleSpanToken>& spansOut,
+                        bool& runFailed,
+                        bool& modelError) {
+   runFailed = false;
+   modelError = false;
+   spansOut.clear();
+   if (task.cropRect.isEmpty()) return;
+
+   resizeBilinearToNchw(image, jobOpts.colour, task.cropRect, task.drawW, recH, task.inputW,
+                        recScaleBgr, recBiasBgr, 0.0f, maskedCodes, recInput, releaseInRec);
+
+   const std::array<int64_t, 4> inShape{1, 3, int64_t(recH), int64_t(task.inputW)};
+   OrtValue* rawInVal = nullptr;
+   if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(warm->ortCtx.memInfo.get(), recInput.data(), recInput.size() * sizeof(float),
+                                                            inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
+       !rawInVal) {
+    modelError = true;
+    return;
+   }
+   ValuePtr inVal(api, rawInVal);
+
+   const char* inNames[] = {recPrep.recInName.c_str()};
+   const char* outNames[] = {recPrep.recOutName.c_str()};
+   const OrtValue* inVals[] = {inVal.get()};
+   OrtValue* rawOutVal = nullptr;
+   if (!checkStatus(api, api->Run(recPrep.recSession.get(), runOpts, inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
+    runFailed = true;
+    return;
+   }
+   ValuePtr outVal(api, rawOutVal);
+
+   OrtTensorTypeAndShapeInfo* rawOutInfo = nullptr;
+   if (!checkStatus(api, api->GetTensorTypeAndShape(outVal.get(), &rawOutInfo)) || !rawOutInfo) {
+    modelError = true;
+    return;
+   }
+   TensorInfoPtr outInfo(api, rawOutInfo);
+
+   ONNXTensorElementDataType outType = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+   size_t outRank = 0;
+   if (!checkStatus(api, api->GetTensorElementType(outInfo.get(), &outType)) || outType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
+       !checkStatus(api, api->GetDimensionsCount(outInfo.get(), &outRank)) || outRank != 3) {
+    modelError = true;
+    return;
+   }
+   std::array<int64_t, 3> outDims{};
+   if (!checkStatus(api, api->GetDimensions(outInfo.get(), outDims.data(), outDims.size()))) {
+    modelError = true;
+    return;
+   }
+   const int64_t timesteps = outDims[1];
+   const int64_t numClasses = outDims[2];
+   if (outDims[0] != 1 || timesteps <= 0 || numClasses <= 1 ||
+       timesteps > std::numeric_limits<int>::max() || numClasses > std::numeric_limits<int>::max() ||
+       timesteps > kMaxTensorElements / numClasses ||
+       !validRecClassCount(numClasses, vocab)) {
+    modelError = true;
+    return;
+   }
+   float* outPtr = nullptr;
+   if (!checkStatus(api, api->GetTensorMutableData(outVal.get(), reinterpret_cast<void**>(&outPtr))) || !outPtr) {
+    modelError = true;
+    return;
+   }
+
+   const auto tokens = paddle::decodeCtcGreedy(outPtr, int(timesteps), int(numClasses), vocab);
+   spansOut = paddle::tokensToCropSpans(tokens, int(timesteps), task.inputW, task.drawW, task.cropRect.width(), task.cropOffsetX);
+  };
+
+  bool anyModelError = false;
+  if (numWorkers > 1) {
+   // Allocate one dedicated OrtRunOptions per worker slot before spawning threads
+   // so any worker hitting the budget deadline (or DeadlineWatchdog) can terminate
+   // sibling Run() calls. Fail closed if CreateRunOptions fails (Sol Round 2 #5).
+   std::vector<RunOptionsPtr> workerRunOpts(static_cast<size_t>(numWorkers));
+   for (int w = 0; w < numWorkers; ++w) {
+    OrtRunOptions* rawRun = nullptr;
+    if ((options_.testHooks && options_.testHooks->failRunOptionsCreate) ||
+        !checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+     out.error = QStringLiteral("engine_unavailable");
+     return false;
+    }
+    workerRunOpts[size_t(w)].reset(api, rawRun);
+   }
+
+   std::atomic<size_t> nextOrder{0};
+   std::atomic<bool> stopFlag{false};
+   std::atomic<bool> truncatedFlag{false};
+   std::atomic<bool> modelErrorFlag{false};
+
+   const auto terminateAllRuns = [&] {
+    for (int w = 0; w < numWorkers; ++w) {
+     if (workerRunOpts[size_t(w)]) {
+      (void)checkStatus(api, api->RunOptionsSetTerminate(workerRunOpts[size_t(w)].get()));
+     }
+    }
+   };
+
+   const auto workerLoop = [&](int workerId) {
+    try {
+     std::vector<float> recInput;
+     OrtRunOptions* runOpts = workerRunOpts[size_t(workerId)].get();
+     while (!stopFlag.load(std::memory_order_acquire)) {
+      if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+       truncatedFlag.store(true, std::memory_order_release);
+       stopFlag.store(true, std::memory_order_release);
+       terminateAllRuns();
+       break;
+      }
+      const size_t pos = nextOrder.fetch_add(1, std::memory_order_relaxed);
+      if (pos >= taskCount) break;
+      const size_t taskIdx = firstTask + pos; // in reading order: a cut leaves no holes in the text
+      bool runFailed = false;
+      bool err = false;
+      runRecTask(tasks[taskIdx], recInput, runOpts, taskSpans[taskIdx], runFailed, err);
+      if (err) {
+       // Tensor/shape/class-count validation errors always fail closed regardless of deadline.
+       modelErrorFlag.store(true, std::memory_order_release);
+       stopFlag.store(true, std::memory_order_release);
+       terminateAllRuns();
+       break;
+      }
+      if (runFailed) {
+       if (truncatedFlag.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+        truncatedFlag.store(true, std::memory_order_release);
+        stopFlag.store(true, std::memory_order_release);
+        terminateAllRuns();
+       } else {
+        modelErrorFlag.store(true, std::memory_order_release);
+        stopFlag.store(true, std::memory_order_release);
+        terminateAllRuns();
+       }
+       break;
+      }
+      taskDone[taskIdx] = 1;
+     }
+    } catch (...) {
+     modelErrorFlag.store(true, std::memory_order_release);
+     stopFlag.store(true, std::memory_order_release);
+     terminateAllRuns();
+    }
+   };
+
+   {
+    // Active deadline observer strictly scoped inside workerRunOpts + recSession
+    // lifetimes so in-flight OrtApi::Run() calls are terminated on expiry even
+    // when no worker is between tasks (Sol Round 1 #3).
+    std::vector<OrtRunOptions*> watchTargets;
+    watchTargets.reserve(static_cast<size_t>(numWorkers));
+    for (int w = 0; w < numWorkers; ++w) {
+     watchTargets.push_back(workerRunOpts[size_t(w)].get());
+    }
+    DeadlineWatchdog recWatch(api, std::move(watchTargets), jobOpts.budgetMs, input.startedAt, &truncatedFlag, &stopFlag);
+    if (jobOpts.budgetMs > 0 && !recWatch.armed()) {
+     out.error = QStringLiteral("engine_unavailable");
+     return false;
+    }
+
+    std::vector<std::thread> workers;
+    workers.reserve(size_t(numWorkers - 1));
+    struct WorkerJoiner {
+     std::vector<std::thread>& list;
+     ~WorkerJoiner() {
+      for (auto& t : list) {
+       if (t.joinable()) t.join();
+      }
+     }
+    } joinWorkers{workers};
+
+    for (int w = 1; w < numWorkers; ++w) {
+     try {
+      workers.emplace_back(workerLoop, w);
+     } catch (const std::system_error&) {
+      break;
+     }
+    }
+    workerLoop(0);
+    for (auto& t : workers) {
+     if (t.joinable()) t.join();
+    }
+    workers.clear();
+   }
+
+   if (truncatedFlag.load(std::memory_order_acquire)) out.truncated = true;
+   anyModelError = modelErrorFlag.load(std::memory_order_acquire);
+  } else {
+   std::vector<float> recInput;
+   RunOptionsPtr runOpts;
+   {
+    OrtRunOptions* rawRun = nullptr;
+    if ((options_.testHooks && options_.testHooks->failRunOptionsCreate) ||
+        !checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
+     out.error = QStringLiteral("engine_unavailable");
+     return false;
+    }
+    runOpts.reset(api, rawRun);
+   }
+   std::atomic<bool> singleTimedOut{false};
+   std::vector<OrtRunOptions*> singleTargets{runOpts.get()};
+   DeadlineWatchdog singleWatch(api, std::move(singleTargets), jobOpts.budgetMs, input.startedAt, &singleTimedOut);
+   if (jobOpts.budgetMs > 0 && !singleWatch.armed()) {
+    out.error = QStringLiteral("engine_unavailable");
+    return false;
+   }
+   for (size_t i = firstTask; i < tasks.size(); ++i) {
+    if (singleTimedOut.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+     out.truncated = true;
+     break;
+    }
+    bool runFailed = false;
+    bool err = false;
+    runRecTask(tasks[i], recInput, runOpts.get(), taskSpans[i], runFailed, err);
+    if (err) {
+     anyModelError = true;
+     break;
+    }
+    if (runFailed) {
+     if (singleTimedOut.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+      out.truncated = true;
+     } else {
+      anyModelError = true;
+     }
+     break;
+    }
+    taskDone[i] = 1;
+   }
+  }
+  if (anyModelError) {
+   out.error = QStringLiteral("engine_unavailable");
+   return false;
+  }
+  return true;
+ };
+
+ const bool byRows = qint64(image.width) * image.height >= options_.byRowsPixels;
+ // Finding and reading take turns with the memory. What one freed goes back to the system before the other starts:
+ // the C library keeps it otherwise, and a page of 24 megapixels peaked 30 MiB higher than in a single pass.
+ const auto giveMemoryBack = [&] {
+#ifdef __GLIBC__
+  if (byRows) ::malloc_trim(0);
+#endif
+ };
+
+ QElapsedTimer runClock;
+ runClock.start();
+ int boxesRead = 0;
+ bool readerStarted = false;
+ // A line that reaches the next row of tiles waits for it.
+ for (int from = 0, to = 0; from < tiles.size(); from = to) {
+  to = from + 1;
+  while (to < tiles.size() && (!byRows || tiles[to].rect.top() == tiles[from].rect.top())) ++to;
+  const bool last = to == tiles.size();
+  if (!detect(from, to)) return out;
   if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
    out.truncated = true;
-   out.recognitionMs = detRunMs + recClock.elapsed();
+   break;
+  }
+  // Free det's weights and activation memory as soon as nothing needs them
+  // (keeping the shared warm->ortCtx alive for recSession).
+  if (last) warm->detSession.reset();
+  giveMemoryBack();
+
+  QList<PaddleBox> boxes = tiles.size() > 1
+                               ? paddle::deduplicateTileBoxesBounded(std::move(rawBoxes), jobOpts.budgetMs, input.startedAt, &out.truncated)
+                               : std::move(rawBoxes);
+  const int ready = paddle::sortReadingOrder(boxes, last ? image.height : tiles[to].rect.top());
+  rawBoxes = boxes.sliced(ready);
+  boxes.resize(ready);
+  paddle::joinLinePieces(boxes);
+  const bool full = boxes.size() > maxBoxes - boxesRead;
+  if (full) {
+   boxes.resize(maxBoxes - boxesRead);
+   out.truncated = true;
+  }
+  boxesRead += int(boxes.size());
+  if (boxes.isEmpty() && !last && !full) continue;
+  if (!readerStarted && !startReader()) {
+   if (!out.error.isEmpty()) return out;
+   break;
+  }
+  readerStarted = true;
+  if (boxes.isEmpty()) break;
+  // Lines are put together from the boxes as detected: widened ones would close the gap between two columns.
+  const QList<PaddleBox> detected = boxes;
+  boxes += rawBoxes;
+  paddle::widenBoxes(boxes, image.width, options_.detWiden);
+  boxes.resize(detected.size());
+  if (!read(boxes, detected)) return out;
+  if (full) break;
+  giveMemoryBack();
+ }
+ out.recognition.scale = maxDetScale > 0.0 ? std::clamp(maxDetScale, 0.0, 64.0) : 1.0;
+ out.engineStartMs = detStartMs + recWaitMs;
+
+ if (tasks.empty()) {
+  if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
+   out.truncated = true;
+   out.recognitionMs = runClock.elapsed() - recWaitMs;
    return out;
   }
   // Always probe recognizer runtime output shape (batch, timesteps, class count)
@@ -2635,7 +3042,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   if (!probeOk) {
    if (probeTimedOut.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
     out.truncated = true;
-    out.recognitionMs = detRunMs + recClock.elapsed();
+    out.recognitionMs = runClock.elapsed() - recWaitMs;
     return out;
    }
    out.error = QStringLiteral("engine_unavailable");
@@ -2661,321 +3068,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
    out.error = QStringLiteral("engine_unavailable");
    return out;
   }
-  out.recognitionMs = detRunMs + recClock.elapsed();
-  return out;
- }
-
- // Flatten all crops (including ultra-wide line chunks) into independent tasks
- // so LPT multi-worker execution schedules widest crops first while final
- // stitching and line assembly remain 100% deterministic in reading order.
- struct RecChunkTask {
-  int boxIndex = 0;
-  int chunkIndex = 0;
-  QRect cropRect;
-  double cropOffsetX = 0.0;
-  double stitchX = 0.0;
-  int contentW = 0;
-  int inputW = 0;
-  int drawW = 0;
- };
- struct BoxSlot {
-  QRect cropRect;
-  size_t firstTask = 0;
-  size_t taskCount = 0;
- };
-
- std::vector<BoxSlot> boxSlots;
- boxSlots.reserve(size_t(boxes.size()));
- std::vector<RecChunkTask> tasks;
- tasks.reserve(size_t(boxes.size()));
-
- for (int bi = 0; bi < boxes.size(); ++bi) {
-  const QRect cropRect = boxes[bi].rect.intersected(QRect(0, 0, image.width, image.height));
-  if (cropRect.isEmpty()) continue;
-
-  BoxSlot slot;
-  slot.cropRect = cropRect;
-  slot.firstTask = tasks.size();
-
-  const int targetW = std::max(1, int(std::ceil(double(cropRect.width()) * double(recH) / double(cropRect.height()))));
-  if (targetW <= recMaxW) {
-   const int inputW = std::max(recMinW, std::min(targetW, recMaxW));
-   const int drawW = std::min(targetW, inputW);
-   tasks.push_back({int(boxSlots.size()), 0, cropRect, 0.0, 0.0, targetW, inputW, drawW});
-  } else {
-   const int chunkSrcW = std::max(cropRect.height(), int(std::floor(double(recMaxW) * double(cropRect.height()) / double(recH))));
-   const int overlapSrcW = std::clamp(2 * cropRect.height(), 16, std::max(16, chunkSrcW / 4));
-   int x = 0;
-   int prevChunkEnd = 0;
-   int chunkIdx = 0;
-   while (x < cropRect.width()) {
-    const int xEnd = std::min(cropRect.width(), x + chunkSrcW);
-    const QRect chunkRect(cropRect.x() + x, cropRect.y(), xEnd - x, cropRect.height());
-    const int contentW = std::max(1, int(std::ceil(double(chunkRect.width()) * double(recH) / double(chunkRect.height()))));
-    const int inputW = std::max(recMinW, std::min(contentW, recMaxW));
-    const int drawW = std::min(contentW, inputW);
-    const double stitchX = chunkIdx > 0 ? 0.5 * (double(x) + double(prevChunkEnd)) : 0.0;
-    tasks.push_back({int(boxSlots.size()), chunkIdx, chunkRect, double(x), stitchX, contentW, inputW, drawW});
-    prevChunkEnd = xEnd;
-    ++chunkIdx;
-    if (xEnd >= cropRect.width()) break;
-    x = std::max(x + 1, xEnd - overlapSrcW);
-   }
-  }
-  slot.taskCount = tasks.size() - slot.firstTask;
-  boxSlots.push_back(slot);
- }
-
- const std::array<float, 3> recScaleBgr{1.0f / 127.5f, 1.0f / 127.5f, 1.0f / 127.5f};
- const std::array<float, 3> recBiasBgr{-1.0f, -1.0f, -1.0f};
-
- std::vector<QList<PaddleSpanToken>> taskSpans(tasks.size());
- std::vector<uint8_t> taskDone(tasks.size(), 0);
- const int numWorkers = (recPrep.useSharedSession && tasks.size() > 1)
-                            ? std::min<int>(workerCount, int(tasks.size()))
-                            : 1;
- const bool releaseInRec = releaseColourPages && numWorkers == 1;
-
- auto runRecTask = [&](const RecChunkTask& task,
-                       std::vector<float>& recInput,
-                       OrtRunOptions* runOpts,
-                       QList<PaddleSpanToken>& spansOut,
-                       bool& runFailed,
-                       bool& modelError) {
-  runFailed = false;
-  modelError = false;
-  spansOut.clear();
-  if (task.cropRect.isEmpty()) return;
-
-  resizeBilinearToNchw(image, jobOpts.colour, task.cropRect, task.drawW, recH, task.inputW,
-                       recScaleBgr, recBiasBgr, 0.0f, maskedCodes, recInput, releaseInRec);
-
-  const std::array<int64_t, 4> inShape{1, 3, int64_t(recH), int64_t(task.inputW)};
-  OrtValue* rawInVal = nullptr;
-  if (!checkStatus(api, api->CreateTensorWithDataAsOrtValue(warm->ortCtx.memInfo.get(), recInput.data(), recInput.size() * sizeof(float),
-                                                           inShape.data(), inShape.size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &rawInVal)) ||
-      !rawInVal) {
-   modelError = true;
-   return;
-  }
-  ValuePtr inVal(api, rawInVal);
-
-  const char* inNames[] = {recPrep.recInName.c_str()};
-  const char* outNames[] = {recPrep.recOutName.c_str()};
-  const OrtValue* inVals[] = {inVal.get()};
-  OrtValue* rawOutVal = nullptr;
-  if (!checkStatus(api, api->Run(recPrep.recSession.get(), runOpts, inNames, inVals, 1, outNames, 1, &rawOutVal)) || !rawOutVal) {
-   runFailed = true;
-   return;
-  }
-  ValuePtr outVal(api, rawOutVal);
-
-  OrtTensorTypeAndShapeInfo* rawOutInfo = nullptr;
-  if (!checkStatus(api, api->GetTensorTypeAndShape(outVal.get(), &rawOutInfo)) || !rawOutInfo) {
-   modelError = true;
-   return;
-  }
-  TensorInfoPtr outInfo(api, rawOutInfo);
-
-  ONNXTensorElementDataType outType = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
-  size_t outRank = 0;
-  if (!checkStatus(api, api->GetTensorElementType(outInfo.get(), &outType)) || outType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ||
-      !checkStatus(api, api->GetDimensionsCount(outInfo.get(), &outRank)) || outRank != 3) {
-   modelError = true;
-   return;
-  }
-  std::array<int64_t, 3> outDims{};
-  if (!checkStatus(api, api->GetDimensions(outInfo.get(), outDims.data(), outDims.size()))) {
-   modelError = true;
-   return;
-  }
-  const int64_t timesteps = outDims[1];
-  const int64_t numClasses = outDims[2];
-  if (outDims[0] != 1 || timesteps <= 0 || numClasses <= 1 ||
-      timesteps > std::numeric_limits<int>::max() || numClasses > std::numeric_limits<int>::max() ||
-      timesteps > kMaxTensorElements / numClasses ||
-      !validRecClassCount(numClasses, vocab)) {
-   modelError = true;
-   return;
-  }
-  float* outPtr = nullptr;
-  if (!checkStatus(api, api->GetTensorMutableData(outVal.get(), reinterpret_cast<void**>(&outPtr))) || !outPtr) {
-   modelError = true;
-   return;
-  }
-
-  const auto tokens = paddle::decodeCtcGreedy(outPtr, int(timesteps), int(numClasses), vocab);
-  spansOut = paddle::tokensToCropSpans(tokens, int(timesteps), task.inputW, task.drawW, task.cropRect.width(), task.cropOffsetX);
- };
-
- bool anyModelError = false;
- if (numWorkers > 1) {
-  // Longest-Processing-Time-first (widest crop first) dynamic work queue.
-  std::vector<size_t> order(tasks.size());
-  for (size_t i = 0; i < tasks.size(); ++i) order[i] = i;
-  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-   return tasks[a].inputW > tasks[b].inputW;
-  });
-
-  // Allocate one dedicated OrtRunOptions per worker slot before spawning threads
-  // so any worker hitting the budget deadline (or DeadlineWatchdog) can terminate
-  // sibling Run() calls. Fail closed if CreateRunOptions fails (Sol Round 2 #5).
-  std::vector<RunOptionsPtr> workerRunOpts(static_cast<size_t>(numWorkers));
-  for (int w = 0; w < numWorkers; ++w) {
-   OrtRunOptions* rawRun = nullptr;
-   if ((options_.testHooks && options_.testHooks->failRunOptionsCreate) ||
-       !checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
-   }
-   workerRunOpts[size_t(w)].reset(api, rawRun);
-  }
-
-  std::atomic<size_t> nextOrder{0};
-  std::atomic<bool> stopFlag{false};
-  std::atomic<bool> truncatedFlag{false};
-  std::atomic<bool> modelErrorFlag{false};
-
-  const auto terminateAllRuns = [&] {
-   for (int w = 0; w < numWorkers; ++w) {
-    if (workerRunOpts[size_t(w)]) {
-     (void)checkStatus(api, api->RunOptionsSetTerminate(workerRunOpts[size_t(w)].get()));
-    }
-   }
-  };
-
-  const auto workerLoop = [&](int workerId) {
-   try {
-    std::vector<float> recInput;
-    OrtRunOptions* runOpts = workerRunOpts[size_t(workerId)].get();
-    while (!stopFlag.load(std::memory_order_acquire)) {
-     if (budgetExpired(jobOpts.budgetMs, input.startedAt)) {
-      truncatedFlag.store(true, std::memory_order_release);
-      stopFlag.store(true, std::memory_order_release);
-      terminateAllRuns();
-      break;
-     }
-     const size_t pos = nextOrder.fetch_add(1, std::memory_order_relaxed);
-     if (pos >= order.size()) break;
-     const size_t taskIdx = order[pos];
-     bool runFailed = false;
-     bool err = false;
-     runRecTask(tasks[taskIdx], recInput, runOpts, taskSpans[taskIdx], runFailed, err);
-     if (err) {
-      // Tensor/shape/class-count validation errors always fail closed regardless of deadline.
-      modelErrorFlag.store(true, std::memory_order_release);
-      stopFlag.store(true, std::memory_order_release);
-      terminateAllRuns();
-      break;
-     }
-     if (runFailed) {
-      if (truncatedFlag.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
-       truncatedFlag.store(true, std::memory_order_release);
-       stopFlag.store(true, std::memory_order_release);
-       terminateAllRuns();
-      } else {
-       modelErrorFlag.store(true, std::memory_order_release);
-       stopFlag.store(true, std::memory_order_release);
-       terminateAllRuns();
-      }
-      break;
-     }
-     taskDone[taskIdx] = 1;
-    }
-   } catch (...) {
-    modelErrorFlag.store(true, std::memory_order_release);
-    stopFlag.store(true, std::memory_order_release);
-    terminateAllRuns();
-   }
-  };
-
-  {
-   // Active deadline observer strictly scoped inside workerRunOpts + recSession
-   // lifetimes so in-flight OrtApi::Run() calls are terminated on expiry even
-   // when no worker is between tasks (Sol Round 1 #3).
-   std::vector<OrtRunOptions*> watchTargets;
-   watchTargets.reserve(static_cast<size_t>(numWorkers));
-   for (int w = 0; w < numWorkers; ++w) {
-    watchTargets.push_back(workerRunOpts[size_t(w)].get());
-   }
-   DeadlineWatchdog recWatch(api, std::move(watchTargets), jobOpts.budgetMs, input.startedAt, &truncatedFlag, &stopFlag);
-   if (jobOpts.budgetMs > 0 && !recWatch.armed()) {
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
-   }
-
-   std::vector<std::thread> workers;
-   workers.reserve(size_t(numWorkers - 1));
-   struct WorkerJoiner {
-    std::vector<std::thread>& list;
-    ~WorkerJoiner() {
-     for (auto& t : list) {
-      if (t.joinable()) t.join();
-     }
-    }
-   } joinWorkers{workers};
-
-   for (int w = 1; w < numWorkers; ++w) {
-    try {
-     workers.emplace_back(workerLoop, w);
-    } catch (const std::system_error&) {
-     break;
-    }
-   }
-   workerLoop(0);
-   for (auto& t : workers) {
-    if (t.joinable()) t.join();
-   }
-   workers.clear();
-  }
-
-  if (truncatedFlag.load(std::memory_order_acquire)) out.truncated = true;
-  anyModelError = modelErrorFlag.load(std::memory_order_acquire);
- } else {
-  std::vector<float> recInput;
-  RunOptionsPtr runOpts;
-  {
-   OrtRunOptions* rawRun = nullptr;
-   if ((options_.testHooks && options_.testHooks->failRunOptionsCreate) ||
-       !checkStatus(api, api->CreateRunOptions(&rawRun)) || !rawRun) {
-    out.error = QStringLiteral("engine_unavailable");
-    return out;
-   }
-   runOpts.reset(api, rawRun);
-  }
-  std::atomic<bool> singleTimedOut{false};
-  std::vector<OrtRunOptions*> singleTargets{runOpts.get()};
-  DeadlineWatchdog singleWatch(api, std::move(singleTargets), jobOpts.budgetMs, input.startedAt, &singleTimedOut);
-  if (jobOpts.budgetMs > 0 && !singleWatch.armed()) {
-   out.error = QStringLiteral("engine_unavailable");
-   return out;
-  }
-  for (size_t i = 0; i < tasks.size(); ++i) {
-   if (singleTimedOut.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
-    out.truncated = true;
-    break;
-   }
-   bool runFailed = false;
-   bool err = false;
-   runRecTask(tasks[i], recInput, runOpts.get(), taskSpans[i], runFailed, err);
-   if (err) {
-    anyModelError = true;
-    break;
-   }
-   if (runFailed) {
-    if (singleTimedOut.load(std::memory_order_acquire) || budgetExpired(jobOpts.budgetMs, input.startedAt)) {
-     out.truncated = true;
-    } else {
-     anyModelError = true;
-    }
-    break;
-   }
-   taskDone[i] = 1;
-  }
- }
-
- if (anyModelError) {
-  out.error = QStringLiteral("engine_unavailable");
+  out.recognitionMs = runClock.elapsed() - recWaitMs;
   return out;
  }
 
@@ -2985,14 +3078,16 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  int currentBlock = 0;
  QRect currentLineRect;
 
+ // The crops are read in order, so everything after the first one that wasn't read is missing or a stray piece.
+ const size_t done = size_t(std::find(taskDone.begin(), taskDone.end(), uint8_t(0)) - taskDone.begin());
  for (const auto& slot : boxSlots) {
   QList<PaddleSpanToken> lineSpans;
   bool anyChunkDone = false;
   for (size_t k = 0; k < slot.taskCount; ++k) {
    const size_t ti = slot.firstTask + k;
-   if (!taskDone[ti]) {
+   if (ti >= done) {
     out.truncated = true;
-    continue;
+    break;
    }
    if (!anyChunkDone) {
     lineSpans = std::move(taskSpans[ti]);
@@ -3011,13 +3106,13 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   }
   if (!anyChunkDone) continue;
 
-  const QRect& cropRect = slot.cropRect;
+  const QRect& lineRect = slot.lineRect;
   bool sameVisualLine = false;
   if (currentLineIdx >= 0) {
-   const int overlapY = std::min(currentLineRect.bottom(), cropRect.bottom()) - std::max(currentLineRect.top(), cropRect.top()) + 1;
-   const int minH = std::max(1, std::min(currentLineRect.height(), cropRect.height()));
-   const int horizGap = cropRect.left() - (currentLineRect.right() + 1);
-   const int maxSameLineGap = 3 * std::max(currentLineRect.height(), cropRect.height());
+   const int overlapY = std::min(currentLineRect.bottom(), lineRect.bottom()) - std::max(currentLineRect.top(), lineRect.top()) + 1;
+   const int minH = std::max(1, std::min(currentLineRect.height(), lineRect.height()));
+   const int horizGap = lineRect.left() - (currentLineRect.right() + 1);
+   const int maxSameLineGap = 3 * std::max(currentLineRect.height(), lineRect.height());
    if (overlapY * 2 >= minH && horizGap >= -minH / 2 && horizGap <= maxSameLineGap) {
     sameVisualLine = true;
    }
@@ -3027,22 +3122,22 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   // Retain every non-empty recognized word (minConfidence = 0.0f) so unfiltered
   // Quick redact candidates receive low-confidence words; copied text filters
   // them separately via out.minCopyConfidence.
-  QList<Word> lineWords = paddle::sliceSpanWords(lineSpans, cropRect, imageSize, tentativeLineIdx, 0.0f);
+  QList<Word> lineWords = paddle::sliceSpanWords(lineSpans, slot.cropRect, imageSize, tentativeLineIdx, 0.0f);
   if (lineWords.isEmpty()) continue;
 
   if (!sameVisualLine) {
    if (currentLineIdx >= 0) {
-    const int vertGap = cropRect.top() - (currentLineRect.bottom() + 1);
-    const int refH = std::max(1, std::max(currentLineRect.height(), cropRect.height()));
+    const int vertGap = lineRect.top() - (currentLineRect.bottom() + 1);
+    const int refH = std::max(1, std::max(currentLineRect.height(), lineRect.height()));
     if (vertGap > (refH * 6) / 5) {
      ++currentBlock;
     }
    }
    currentLineIdx = int(out.recognition.lines.size());
-   currentLineRect = cropRect;
-   out.recognition.lines.append(Line{cropRect, currentBlock, 0, false});
+   currentLineRect = lineRect;
+   out.recognition.lines.append(Line{lineRect, currentBlock, 0, false});
   } else {
-   currentLineRect = currentLineRect.united(cropRect);
+   currentLineRect = currentLineRect.united(lineRect);
    out.recognition.lines[currentLineIdx].rect = currentLineRect;
   }
 
@@ -3053,7 +3148,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   }
  }
 
- out.recognitionMs = detRunMs + recClock.elapsed();
+ out.recognitionMs = runClock.elapsed() - recWaitMs;
  return out;
 }
 
