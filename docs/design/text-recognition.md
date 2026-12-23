@@ -2106,7 +2106,8 @@ other tool active it does not. The user's side is in the
   - A line drawn under the text, such as the red spelling line in LibreOffice Calc, spoils the end of an
     address (#3001). PaddleOCR also reads the dot and the `i` of an ending as `j` or `ji` (`ada@mailjnvalid`,
     `ada@mossmailjit`), which the second and third rule below read as `.i` in `invalid`, `info`, `it` and
-    `io`, but not in a name such as `codingdojo` (#3220). Three rules cover part of these addresses:
+    `io`, but not in a name such as `codingdojo` or, with fewer than eight letters
+    and no dot, `navajo` (#3220). Three rules cover part of these addresses:
     - It hides the domain's dot, which is then read as a comma (`noor@mail,example`). A comma right
       before `com`, `net`, `org`, `edu`, `gov`, `example` or `invalid` at the end of an address is read
       as the dot, on any page. Earlier commas in that domain become dots too (`kai@north,post,com`),
@@ -2126,19 +2127,22 @@ other tool active it does not. The user's side is in the
         before that ending.
       - Whatever its ending looks like, the whole domain may instead be nearly that of a whole address at
         that left edge (`gladwell@saltmarshinvl` in a column with `ada@saltmarsh.invalid`, #3220). It needs eight
-        letters or digits and more of them than that domain without its ending, and one letter in four may
-        differ. So the company's name as a host (`ada@saltmarsh`) stays as read, and so
-        does a host with a hyphen that the domain doesn't have (`ada@saltmarsh-nas`).
+        letters or digits, more of them than that domain has without its ending, and no more hyphens than that
+        domain. One letter in four may differ. When the word starts with exactly that domain without its
+        ending, what follows must also have at least half of the ending right. So this rule leaves other
+        hosts with the company's name as read (`ada@saltmarsh`, `ada@saltmarsh1`, `ada@saltmarsh-nas`), and
+        image files (`logo@saltmarsh.png`) and systemd units too. The third rule doesn't know the company's name
+        and can still cover such a host when three different names stand at nearly that domain (`ada@saltmarshnas`).
 
       This rule runs after the key rules and the other email rules, and takes only words that none of
       them holds. Hosts (`mei@laptop`, `mei@web-de`), mentions and versions in such a column stay as
       read unless they end almost like an address there. It never takes a shell prompt or `git@…`.
     - It takes the last dot on every row alike, so no address of the column is whole (`hugo74@windmerefr`,
       #3220). Rows at one left edge then count as addresses when at least three different names stand at
-      nearly the same domain, with as many hyphens, where one letter in four may differ, and that domain
+      nearly the same domain, with the same number of hyphens, where one letter in four may differ, and that domain
       shows its ending:
-      - on one row, after a dot or comma (`leif@windmere,fr`), as `test` or one of the endings the second
-        rule knows. Three names must have that row's domain with at most one letter wrong. Of the rows at
+      - on one row, after a dot or comma (`leif@windmere,fr`), as one of the endings the second rule
+        knows. Three names must have that row's domain with at most one letter wrong. Of the rows at
         this domain with a comma, or with a dot before a known ending, more than half must show the same
         one, so `mei@workstation,de` and `ada@workstation,us` in a list of hosts and country codes stay as
         read; or
