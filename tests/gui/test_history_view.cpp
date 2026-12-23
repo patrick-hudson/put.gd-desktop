@@ -260,6 +260,16 @@ private slots:
   drive(first,{{"action","setView"},{"view","gallery"}});drive(first,{{"action","openDetails"}});QVERIFY(shown(first));drive(first,{{"action","closeDetails"}});QVERIFY(!shown(first));
   QCOMPARE(chosen.size(),2);
  }
+ // #2983: a screen reader calls Manage a button that opens a menu, not a check box that isn't checked.
+ void manageIsAButtonWithAMenu(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;OperationService operations(d.filePath("data"),settings,registry,source);PUTGD_TRY_VERIFY(operations.ready());
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);HistoryWindow view(fixture.session);view.show();
+  auto* button=view.findChild<QToolButton*>("historyManagementExpanded");auto* spoken=QAccessible::queryAccessibleInterface(button);QVERIFY(spoken);
+  QCOMPARE(spoken->role(),QAccessible::Button);QCOMPARE(spoken->text(QAccessible::Name),QString("Manage history"));
+  spoken->actionInterface()->doAction(QAccessibleActionInterface::pressAction());PUTGD_TRY_VERIFY(view.findChild<QMenu*>("historyManagementMenu")->isVisible());
+  const auto state=spoken->state();QVERIFY(state.hasPopup&&!state.checkable&&!state.checked&&!state.expandable);
+ }
  // A journal whose recovery failed says why, not "waiting to initialize" forever (#1576).
  void failedJournalRecoveryShowsItsError(){
   QTemporaryDir d;SettingsService settings(d.filePath("config.json"));QVERIFY(settings.save(configuration(d.path(),true),{}));ProviderRegistry registry;Source source;

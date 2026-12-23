@@ -2670,7 +2670,7 @@ void transparentView(QAbstractScrollArea* view) {
 
 namespace {
 // Qt reports every checkable button as a check box. One that opens and closes something is a button
-// that is expanded or collapsed (#2951).
+// that is expanded or collapsed (#2951), or a button with a menu when that is what it opens (#2983).
 class AccessibleExpander final : public QAccessibleWidget {
 public:
     explicit AccessibleExpander(QToolButton* button) : QAccessibleWidget(button, QAccessible::Button) {}
@@ -2680,6 +2680,7 @@ public:
     }
     QAccessible::State state() const override {
         auto state = QAccessibleWidget::state();
+        if (button()->menu()) { state.hasPopup = true; return state; }
         state.expandable = true;
         // Never "collapsed" too: Qt tells a screen reader about one change only, so Orca still had "collapsed" from
         // before and said it when the button opened. It says so by itself when an expandable button isn't expanded.
@@ -2698,7 +2699,8 @@ public:
 private:
     QToolButton* button() const { return static_cast<QToolButton*>(widget()); }
 };
-void makeExpander(QToolButton* button) {
+}
+void opener(QToolButton* button) {
     static const bool factory = [] {
         QAccessible::installFactory([](const QString&, QObject* object) -> QAccessibleInterface* {
             auto* button = qobject_cast<QToolButton*>(object);
@@ -2713,6 +2715,10 @@ void makeExpander(QToolButton* button) {
     // screen reader is running.
     if (auto* kept = QAccessible::queryAccessibleInterface(button); kept && !dynamic_cast<AccessibleExpander*>(kept))
         QAccessible::deleteAccessibleInterface(QAccessible::uniqueId(kept));
+}
+namespace {
+void makeExpander(QToolButton* button) {
+    opener(button);
     QObject::connect(button, &QToolButton::toggled, button, [button](bool open) {
         QAccessible::State changed;
         changed.expanded = true;

@@ -465,6 +465,8 @@ QString tooltipText(const QString&);
 // A disclosure button: a quiet, checkable button with one chevron (right when
 // collapsed, down when expanded) whose accessible description says which.
 void disclosure(QToolButton*);
+// Makes a button checkable that stays pressed while what it opens is open. Screen readers hear a button, not a check box.
+void opener(QToolButton*);
 // Builds a button in a role (see Style): "primary", "lead", "secondary" (default),
 // "quiet", "danger", "link". glyph is an IconArt name, or empty.
 QToolButton* toolButton(const QString& text, const QString& glyph = {}, const char* role = nullptr, QWidget* parent = nullptr);
