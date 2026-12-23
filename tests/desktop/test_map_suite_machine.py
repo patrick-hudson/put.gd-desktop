@@ -148,6 +148,10 @@ class Aurora(unittest.TestCase):
         self.assertIn('donationmessage', layer)
         self.assertEqual(self.prepare('kubuntu-kde-wayland'), [])
 
+    def test_gnome_does_not_warn_of_a_disk_that_is_nearly_full(self):
+        for desktop in ('ubuntu-gnome-wayland', 'mint-cinnamon-x11'):
+            self.assertEqual(self.prepare(desktop, versions=['']), [machine.LOW_DISK_OFF] if 'gnome' in desktop else [], desktop)
+
     def test_a_layer_that_changes_the_desktop_makes_no_guest(self):
         self.prepare('aurora-kde-wayland', ('kwin 6.5', 'kwin 6.6'), CouldntRun)
 
