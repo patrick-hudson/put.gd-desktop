@@ -189,13 +189,26 @@ class TwoMonitors(unittest.TestCase):
         for name, passing, broken in (('before_login', [25], []), ('after_login', [25, machine.REBOOT], [25]), ('gnome_outdated', [19], []), ('menus', [], [])):
             did = []
             made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='ubuntu-gnome-wayland', red=False)), None)
-            made.profile, made.run_folder, made.profiles, made.load_extension = 'p', Path('r'), 'x', did.append
+            made.profile, made.run_folder, made.profiles, made.load_step = 'p', Path('r'), 'x', did.append
             for more, wanted in (({}, passing), ({'red': True}, broken), ({'red': True, 'older': True}, passing)):
                 did.clear()
                 made.recipe = dict(name='monitors.' + name, timeout=300, **more)
                 with made.session(None):
                     self.assertEqual(did, wanted, (name, more))
-                self.assertEqual(made.seconds(made.recipe), 300 + suite.SETUP_SECONDS + machine.EXTENSION_SECONDS * len(wanted))
+                self.assertEqual(made.seconds(made.recipe), 300 + suite.SETUP_SECONDS + machine.STEP_SECONDS * len(wanted))
+
+    def test_hyprland_is_told_about_the_screen_before_each_permission_check_and_the_next_check_gets_a_clean_guest(self):
+        known = {r.name for r in suite.choose('hyprland', 'omarchy-hyprland-wayland', None, 'arch')}
+        self.assertLessEqual(set(machine.PERMISSION), known)
+        for name, passing, broken in (('permission', ['deny'], ['allow']), ('permission_allowed', ['allow'], ['deny']), ('hotkeys', [], [])):
+            for red, wanted in ((False, passing), (True, broken)):
+                made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='omarchy-hyprland-wayland', red=red)), None)
+                made.profile, made.run_folder, made.profiles, made.guest, made.hang_up, made.screens = 'p', Path('r'), 'x', mock.Mock(), mock.Mock(), lambda: True
+                made.recipe = dict(name='hyprland.' + name, timeout=180)
+                with mock.patch.object(machine.hyprland_permission, 'load') as load, made.session(None):
+                    self.assertEqual([call.args for call in load.call_args_list], [(Path('r'), step) for step in wanted], (name, red))
+                made.passed()
+                self.assertEqual(made.clean, not wanted, (name, red))
 
     def test_a_state_that_did_not_load_is_loaded_again_and_the_machine_goes_on(self):
         """QEMU leaves the machine standing still after a load that failed, also when the next load works."""
@@ -214,7 +227,7 @@ class TwoMonitors(unittest.TestCase):
     def test_an_extension_that_does_not_load_is_no_result_about_the_app(self):
         made = machine.Machine(types.SimpleNamespace(plan=dict(desktop='ubuntu-gnome-wayland', red=False)), None)
         made.recipe = dict(name='monitors.before_login', timeout=300)
-        made.load_extension = mock.Mock(side_effect=lab.LabError('no'))
+        made.load_step = mock.Mock(side_effect=lab.LabError('no'))
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(CouldntRun), made.session(None):
             pass
 

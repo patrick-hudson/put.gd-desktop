@@ -14,7 +14,7 @@ import time
 import types
 import uuid
 
-from tools.lab import guest_reboot, lab, nightly_desktop_guest, nightly_desktops as nightly, old_gnome_extension
+from tools.lab import guest_reboot, hyprland_permission, lab, nightly_desktop_guest, nightly_desktops as nightly, old_gnome_extension
 from tools.lab.map_suite import guard, guest, suite
 from tools.lab.map_suite.api import CouldntRun
 from tools.lab.surface_driver.profiles import load_profile
@@ -53,7 +53,9 @@ TWO_SCREENS = '1280x800+0+0,1024x768+1280+0'   # for the checks that need two mo
 REBOOT = 'reboot'
 EXTENSION = {'monitors.gnome_outdated': ([19], []), 'monitors.gnome_update_waiting': ([25], []), 'monitors.before_login': ([25], []),
              'monitors.after_login': ([25, REBOOT], [25])}
-EXTENSION_SECONDS = 500                 # for one of these steps: a download and a reboot
+# What Hyprland is told about put.gd's screen capture before the check, and before its deliberate failure. It reads that only at its start.
+PERMISSION = {'hyprland.permission': (['deny'], ['allow']), 'hyprland.permission_allowed': (['allow'], ['deny'])}
+STEP_SECONDS = 500                      # for one of these steps: a download and a reboot
 # Budgie's compositor gives a dialog no place, so the checks need it at a known one (see the profile's own rules).
 # Without a rule here a check never finds the dialog it has opened. These are all of put.gd's dialogs that belong to another window.
 DIALOGS = {
@@ -305,9 +307,12 @@ class Machine:
             subprocess.run([*map(str, lab.ssh_args(self.run_folder)), '-O', 'exit', '-S', str(self.run_folder / 'ssh.sock')],
                            capture_output=True, timeout=20)
 
-    def load_extension(self, step):
+    def load_step(self, step):
         self.hang_up()
-        if step == REBOOT:
+        if 'hyprland' in self.plan['desktop']:
+            hyprland_permission.load(self.run_folder, step)
+            self.guest.root('modprobe uinput; chmod 666 /dev/uinput', check=False)   # the restart took that back
+        elif step == REBOOT:
             guest_reboot.reboot(self.run_folder)
         else:
             old_gnome_extension.load(self.run_folder, step)
@@ -316,10 +321,11 @@ class Machine:
 
     def steps(self, recipe):
         broken = (recipe.get('red') or self.plan['red']) and not recipe.get('older')
-        return EXTENSION.get(recipe['name'], ([], []))[bool(broken)] if 'gnome' in self.plan['desktop'] else []
+        known = EXTENSION if 'gnome' in self.plan['desktop'] else PERMISSION if 'hyprland' in self.plan['desktop'] else {}
+        return known.get(recipe['name'], ([], []))[bool(broken)]
 
     def seconds(self, recipe):
-        return recipe['timeout'] + suite.SETUP_SECONDS + EXTENSION_SECONDS * len(self.steps(recipe))
+        return recipe['timeout'] + suite.SETUP_SECONDS + STEP_SECONDS * len(self.steps(recipe))
 
     def go_back(self):
         """To the state right after the setup. The next try can work after one that was refused, see loads()."""
@@ -368,14 +374,15 @@ class Machine:
         """What the driver must know to work in this guest, and its environment."""
         try:
             for step in self.steps(self.recipe):
-                self.load_extension(step)
+                self.load_step(step)
         except TROUBLE as error:
-            print('GNOME did not load the extension: %s' % error, file=sys.stderr, flush=True)
-            raise CouldntRun('GNOME did not load the extension that this check needs') from error
+            print('the virtual machine was not prepared for this check: %s' % error, file=sys.stderr, flush=True)
+            raise CouldntRun('the virtual machine did not load what this check needs before it') from error
         yield (['--placement', 'guest', '--guest', self.profile, '--run', str(self.run_folder), '--profiles', str(self.profiles),
                 '--session-root', '/dev/shm/m' + uuid.uuid4().hex[:8]],
                dict(os.environ, PUTGD_LAB_SSH_SHARE='1', PUTGD_PROBE_PRELOAD='1'))
 
     def passed(self):
-        self.clean = self.monitors == 1   # with two, a check may leave another extension or main monitor
+        # With two, a check may leave another extension or main monitor. A permission stays until the guest goes back.
+        self.clean = self.monitors == 1 and not self.steps(self.recipe)
 
