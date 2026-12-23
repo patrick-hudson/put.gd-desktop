@@ -2289,15 +2289,14 @@ other tool active it does not. The user's side is in the
       `(*LIMIT_MATCH=10000)(*LIMIT_DEPTH=10000)` in front of it, which can stop a search but never
       change a match, and the child's kill supplies the wall-clock bound (below); the save-time
       check compiles the pattern as written. A pattern sees the OCR word text as shown, with no
-      NFKC, digit or case folding (those are for words and names only; two items down are the misreadings
-      that are put back). Its subjects are each
+      NFKC, digit or case folding (those are for words and names only). Its subjects are each
       visual line on its own, its words joined by one space, and each pair of consecutive visual
       lines in reading order joined with `\n`. A pair's hit counts only if its matched span
       includes the joining newline; a hit inside one line is found in that line, once. A use of
       the break that is not part of the match, such as `foo(?=\nbar)`, matches the pair but adds no
       mark. So `quick\sredact` matches across a
       wrapped line, a literal space does not, and nothing spans three lines. A line in which
-      recognition split a dotted name is one more subject, described in the next item. Each subject is
+      recognition split a dotted name is one more subject, and so is one with a likely misreading: the next two items describe them. Each subject is
       searched once, from its start, as global matching does. Examples: `\bJIRA-\d+\b` and
       `(?i)\b[a-z0-9-]+\.corp\.example\b`. A hit marks every word box it touches. An empty hit
       marks nothing. A pattern that matches everything (`.+`) is allowed, and the result says
@@ -2327,17 +2326,19 @@ other tool active it does not. The user's side is in the
       (`user@node17.corp. invalid:~$`) is joined the same way before the login is looked for. Copy
       text still copies the space.
     - **A host or number read wrong (#3230).** A pattern is typed for the text as it is, so one misread
-      character hides its match: `nodel17.corp.invalid` for `node17.corp.invalid`. Two more subjects are
-      made of a line that may hold one:
-      - `l` and `I` beside a digit as `1`, and `O` beside a digit as `0`. An `@` stays, since
+      character hides its match: `nodeI7.corp.invalid` for `node17.corp.invalid`. Up to two more subjects are
+      made of a visual line, each from the line as shown:
+      - with every `l` and `I` beside a digit as `1`, and every `O` beside a digit as `0`. An `@` stays, since
         `urllib3@21.1.1` would become a host.
-      - a space at most 0.6 line heights wide as a dot, when a label beside it is one of the pattern's own words.
-        A hit counts only when each such dot stands between two of these words (`lab-3.office invalid`
-        for `lab-[0-9]+\.office\.invalid`), or between a label with a digit or a hyphen and one of them that
-        another follows (`web34 intra.test`). So "welcome to corp.example" keeps its "to".
+      - with a space at most 0.6 line heights wide as a dot, when a label beside it is one of the pattern's
+        own words. A hit counts only when each such dot stands between two of these words
+        (`lab-3.office invalid` for `lab-[0-9]+\.office\.invalid`), or between a label with a digit or a
+        hyphen and one of them that has another beside it across a dot (`web34 intra.test`,
+        `intra.test web34`). So "welcome to corp.example" keeps its "to".
 
       A hit counts only if it holds a character that was put back; every other match comes from the line as
-      shown. Other misread letters still hide a match.
+      shown. The two do not combine, neither with each other nor with a closed gap or a pair of lines, so
+      `nodeI7.corp invalid` is missed. Other misread letters still hide a match.
     - **Limits and the save-time check.** Up to 200 words and up to 50 patterns. A word is 1 to
       100 code points after trimming. A pattern is up to 500 code points as written: it is not
       trimmed when it runs, so its spaces can matter, and trimming only decides whether it is
@@ -2356,8 +2357,8 @@ other tool active it does not. The user's side is in the
       and the editor kills it at the deadline (2 s by default, counted from the start of the
       matching worker, which includes the account lookup's wait). The editor is already
       `putgd-ui`, so no new binary or package change is needed. The child gets the subject
-      texts, the offsets of the line breaks in the pair subjects and of the closed gaps in the
-      closed lines, and the patterns as JSON on stdin and
+      texts, the offsets of the line breaks in the pair subjects, of the closed gaps in the closed lines
+      and of the characters put back in the repaired lines, and the patterns as JSON on stdin and
       writes one line per pattern as each ends: the pattern's index, whether it finished, and
       (subject, start, length) ranges. Word ownership and the one-match-per-word rule stay in
       the editor. Patterns that finished, the saved words and every other category still land. A

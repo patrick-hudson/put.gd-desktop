@@ -525,8 +525,9 @@ what the editor itself guarantees.
     pattern before the deadline). A pattern sees the OCR text as shown: each visual line, and each
     pair of consecutive lines joined with a line break, so `quick\sredact` matches across a
     wrapped line and a literal space does not. A line in which recognition split a name at a dot
-    (`node17.corp. invalid`) is also tried with that gap closed; see
-    [text recognition](text-recognition.md). The child cannot write files, has an environment
+    (`node17.corp. invalid`) is also tried with that gap closed, and a line
+    with `l`, `I` or `O` beside a digit, or with a lost dot beside the pattern's own words, with that put right;
+    see [text recognition](text-recognition.md). The child cannot write files, has an environment
     of only `LC_ALL=C.UTF-8` and no new privileges, and (best effort, with Landlock) cannot open
     files once it has its input, which it reads after those limits are in place. It never logs and dies with the editor.
     Closing the editor kills it.
