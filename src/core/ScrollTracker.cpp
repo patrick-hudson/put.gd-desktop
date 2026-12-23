@@ -5534,6 +5534,8 @@ void ScrollTracker::compose(const FrameView& f, const Signature& cur, const Sign
     pend.plain.resize((slot + 1) * size_t(words));
     pend.cells.resize((slot + 1) * size_t(C));
     std::memcpy(&pend.cells[slot * size_t(C)], cur.cellRow(y), size_t(C) * 2);
+    pend.passed.resize((slot + 1) * size_t(words));
+    std::fill_n(&pend.passed[slot * size_t(words)], words, 0);
     {
       uint64_t* pl = &pend.plain[slot * size_t(words)];
       std::fill(pl, pl + words, 0);
@@ -5864,6 +5866,27 @@ void ScrollTracker::flushPending(const std::vector<uint64_t>& blocked, const std
         }
       }
       put(C);
+      // What is left was seen outside the page's area. In a column that is
+      // blank most of the way (the avatars beside a page's comments) nothing
+      // proves the page. Where the next frame showed something else at that
+      // place of the screen, it did not stay there (as the plain strip beside
+      // a side bar does): its pixels wait in the image for finish() (#3177).
+      const uint64_t* passed = &pend.passed[slot * size_t(words)];
+      const auto left = [&](int c) {
+        const size_t w = size_t(c >> 6);
+        return ((open[w] & passed[w] & ~(blk[w] | store_->prov[at + w] | store_->ver[at + w] | (rowHasDyn ? dynWords[w] : 0ull))) >> (c & 63) & 1) && !votes[c];
+      };
+      for (int c = 0; c < C;) {
+        if (!left(c)) {
+          ++c;
+          continue;
+        }
+        int e = c + 1;
+        while (e < C && left(e)) ++e;
+        canvas_.writeSpan(p, c * P, std::min(width_, e * P), px + size_t(c * P) * 4);
+        seenOnce_.push_back({p, y, c, e});
+        c = e;
+      }
     }
     // Provisional capture of scrolling sub-pixels in a cell shared with a
     // static side pane from capture-time `pend.edges` (covers single-frame
@@ -6021,7 +6044,20 @@ void ScrollTracker::narrowPending(Pending& pend, const std::vector<uint64_t>& bl
     const int brow = std::min(y / R, blockRowCount_ - 1);
     uint64_t* open = &pend.open[slot * size_t(words)];
     for (int w = 0; w < words; ++w) open[w] &= ~blocked[size_t(brow) * words + size_t(w)];
-    if (!moved || (y >= R && y < (blockRowCount_ - 1) * R)) continue;
+    if (!moved) continue;
+    const uint16_t* was = &pend.cells[slot * size_t(C)];
+    const uint16_t* now = cur.cellRow(y);
+    // What stays on the screen looks the same there, all but exactly: the faint
+    // edge of a round picture on a blank page is close to blank, but has texture.
+    const uint16_t* nowTex = cur.cellTexRow(y);
+    for (int w = 0; w < words; ++w)
+      for (uint64_t bits = open[w]; bits; bits &= bits - 1) {
+        const int c = w * 64 + std::countr_zero(bits);
+        const uint64_t bit = bits & -bits;
+        const bool wasPlain = (pend.plain[slot * size_t(words) + size_t(w)] & bit) != 0;
+        if (absDiff(was[c], now[c]) > tol / 4 || wasPlain != !nowTex[c]) pend.passed[slot * size_t(words) + size_t(w)] |= bit;
+      }
+    if (y >= R && y < (blockRowCount_ - 1) * R) continue;
     // And the next frame must show something else where the page row moved
     // to: page content that repeats at the step (a rule every step rows)
     // agrees there too. Only cells in sight and not held back there are
@@ -6056,8 +6092,6 @@ void ScrollTracker::narrowPending(Pending& pend, const std::vector<uint64_t>& bl
     // A line along the edge: most of the row's cells with texture stay, not
     // a few cells of text that happen to look alike.
     const uint64_t* plain = &pend.plain[slot * size_t(words)];
-    const uint16_t* was = &pend.cells[slot * size_t(C)];
-    const uint16_t* now = cur.cellRow(y);
     const uint16_t* there = gone ? nullptr : cur.cellRow(int(ya));
     std::vector<uint64_t> same(static_cast<size_t>(words), 0);
     int judged = 0, kept = 0;
@@ -9618,6 +9652,14 @@ TrackTotals ScrollTracker::finish(const FrameView* screen) {
   for (long long p = top_; p < bottom_; ++p)
     for (int c = 0; c < C; ++c)
       if (store_->level(p, c) == 0 && store_->plain(p, c)) store_->set(p, c, 1);
+  // Cells one frame showed where nothing proved the page (flushPending), but
+  // not where something is known to stay on the screen.
+  for (const SeenOnce& s : seenOnce_) {
+    if (s.pos < top_ || s.pos >= bottom_) continue;
+    const size_t row = size_t(std::min(s.y / BR, R - 1)) * size_t(store_->words);
+    for (int c = s.c; c < s.e; ++c)
+      if (store_->level(s.pos, c) == 0 && !((blocked[row + size_t(c >> 6)] >> (c & 63)) & 1)) store_->set(s.pos, c, 1);
+  }
   // What no frame showed clear: a plain colour, in each column the most
   // common colour of the cell over up to 16 written rows above it (below,
   // where there are none). Under a pinned group a third of the screen tall
