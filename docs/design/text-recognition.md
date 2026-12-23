@@ -2114,8 +2114,9 @@ other tool active it does not. The user's side is in the
       nearly the same domain, where one letter in four may differ, and that domain shows its ending:
       - on one row, after a dot or comma (`leif@windmere,fr`), as `test` or one of the endings the second
         rule knows. Three names must have that row's domain with at most one letter wrong. Of the rows at
-        this domain with a dot or comma before a known ending, more than half must show the same one, so
-        `mei@workstation,de` and `ada@workstation,us` in a list of hosts and country codes stay as read; or
+        this domain with a comma, or with a dot before a known ending, more than half must show the same
+        one, so `mei@workstation,de` and `ada@workstation,us` in a list of hosts and country codes stay as
+        read; or
       - on at least half the rows, as `com`, `net`, `org`, `edu`, `gov`, `example`, `invalid`, `test` or
         `info` right after at least four other characters (`liv@mossmailnet`), or in a whole address.
 
