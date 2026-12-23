@@ -187,6 +187,59 @@ def _real_setup(home, configs, originals, private_data=None):
             patch.object(Path, 'read_text', read)]
 
 
+class StartedByTheClick(unittest.TestCase):
+    """The real Debian and Kubuntu desktops, 2026-12-23: no browser was chosen there, so the link of a banner opened in the first program that takes http."""
+
+    def setup(self, home, stack):
+        originals = [b'a', b'b']
+        for item in _real_setup(home, [home / '.config', home / 'isolated/config'], originals):
+            stack.enter_context(item)
+
+    def test_nothing_starts_before_it_and_the_handler_is_an_ordinary_firefox_of_the_check(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as stack:
+            home = Path(temporary)
+            self.setup(home, stack)
+            stack.enter_context(patch.object(browser.shutil, 'which', return_value='/usr/bin/firefox'))
+            ended = stack.enter_context(patch.object(browser, '_terminate'))
+            state = browser._prepare({'on_click': True})
+            browser.subprocess.Popen.assert_not_called()
+            handlers = list(home.rglob('putgdsurface*.desktop'))
+            self.assertEqual(len(handlers), 2)      # the portal reads one profile, gio the other
+            for handler in handlers:
+                line = next(row for row in handler.read_text().splitlines() if row.startswith('Exec='))
+                self.assertIn('"--profile" "%s"' % state['directory'], line)
+                self.assertTrue(line.endswith(' %u'))
+                # Over the whole screen it would hold back GNOME's next banner.
+                self.assertNotIn('--kiosk', line)
+                self.assertNotIn('--marionette', line)
+            # The Firefox that the click started ends with the check, and one that ran before stays.
+            browser._firefox_mains.return_value = [(41, '5', [b'firefox', b'--profile', state['directory'].encode()]), (42, '5', [b'firefox'])]
+            self.assertEqual(browser._restore(state), {'restored': True, 'foreign': 0})
+            self.assertEqual([call.args for call in ended.call_args_list], [(41, '5')])
+            self.assertEqual([(home / name / 'mimeapps.list').read_bytes() for name in ('.config', 'isolated/config')], [b'a', b'b'])
+            self.assertFalse(list(home.rglob('putgdsurface*.desktop')))
+
+    def test_without_firefox_nothing_is_changed(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.ExitStack() as stack:
+            home = Path(temporary)
+            self.setup(home, stack)
+            stack.enter_context(patch.object(browser.shutil, 'which', return_value=None))
+            with self.assertRaisesRegex(RuntimeError, 'Firefox is not installed'):
+                browser._prepare({'on_click': True})
+            self.assertEqual((home / '.config/mimeapps.list').read_bytes(), b'a')
+            self.assertFalse(list(home.rglob('putgdsurface*.desktop')))
+
+    def test_its_page_is_not_looked_at(self):
+        ctx, asked = FakeContext(), []
+
+        def remote(ctx, action, values, **_):
+            asked.append((action, values.get('on_click')))
+            return {'directory': '/private/firefox', 'port': 1234, 'restored': True}
+        with patch.object(browser, '_remote', remote), browser.default_browser(ctx, on_click=True), self.assertRaisesRegex(RuntimeError, 'on_click'):
+            browser.open_and_verify(ctx, lambda: None, {'kind': 'local', 'name': 'a', 'preview': False})
+        self.assertEqual(asked, [('prepare', True), ('restore', None)])
+
+
 class FailurePath(unittest.TestCase):
     def remote(self, events, **overrides):
         def remote(ctx, action, values, timeout=None, cleanup=False):
