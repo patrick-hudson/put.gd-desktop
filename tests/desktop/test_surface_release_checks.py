@@ -620,7 +620,8 @@ class Chrome:
     """Headless Chrome over its DevTools pipe, with the standard library only."""
 
     def __init__(self, profile):
-        found = [exe for exe in map(shutil.which, ('google-chrome', 'chromium', 'chromium-browser')) if exe]
+        # A snap starts only through the session bus of a real login, which no test has (tests/__init__.py).
+        found = [exe for exe in map(shutil.which, ('google-chrome', 'chromium', 'chromium-browser')) if exe and not exe.startswith('/snap/')]
         if not found:
             assert not os.environ.get('GITHUB_ACTIONS'), 'CI has Chrome'
             pytest.skip('needs Chrome')
