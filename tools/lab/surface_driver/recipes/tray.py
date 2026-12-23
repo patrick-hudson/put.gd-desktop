@@ -3582,38 +3582,47 @@ def upload_failed_notice(ctx):
 FAILED_ROW = 'Failed uploads (1)'
 
 
-def _refused_upload(ctx, server):
-    """One small file that the storage server refuses."""
-    path = ctx.target.root + '/files/refused.txt'
-    _shell(ctx, 'mkdir -p -m 700 -- %s && echo refused > %s' % (shlex.quote(ctx.target.root + '/files'), shlex.quote(path)))
-    server.control(failWrites=True)
+def _sent(ctx, server, name, *, refused):
+    """One small file goes to the storage server, which takes it or refuses it."""
+    path = ctx.target.root + '/files/' + name
+    _shell(ctx, 'mkdir -p -m 700 -- %s && echo lantern > %s' % (shlex.quote(ctx.target.root + '/files'), shlex.quote(path)))
+    server.control(failWrites=refused)
     try:
         sent = ctx.call('upload.files', {'paths': [path], 'profileId': server.profile_id})
-        if _settled(ctx, {'id': sent.get('operationId') or sent['id']})['state'] not in ('failed', 'partial'):
-            ctx.blocked('the storage server took the file that it should refuse')
+        done = _settled(ctx, {'id': sent.get('operationId') or sent['id']})
     finally:
         server.control()
-    _earlier_banners_away(ctx)
+    if [item.get('uploadStatus') for item in done.get('items', [])] != ['failed' if refused else 'uploaded']:
+        ctx.blocked('the upload of %s did not end as the check needs it' % name)
 
 
-@recipe('tray.menu-failed-uploads', desktop_drawn=True, timeout=600, red=in_turn.red)
+@recipe('tray.menu-failed-uploads', desktop_drawn=True, timeout=900, red=in_turn.red)
 @in_turn.check
 def failed_uploads_row(ctx):
-    """A failed upload leaves a row in the menu. The row opens the failed uploads in History, and then it is gone."""
+    """A failed upload leaves a row in the menu. The row opens History, which lists that upload and not the one that went well. Then the row is gone."""
+    from .history import _listed_names
     _begin(ctx)
     server = ctx.fixture('loopback-s3')
-    _refused_upload(ctx, server)
+    _patch(ctx, {'preferences': {'notifications': False}})      # a banner can lie over the menu
+    _earlier_banners_away(ctx)
+    _sent(ctx, server, 'taken.txt', refused=False)
+    refuse = lambda: _sent(ctx, server, 'refused.txt', refused=True)
 
-    def has_row(name):
+    def yes(look):
+        """Only a wait that ran out says no. Everything else that goes wrong ends the run."""
         try:
-            return bool(_row_read(ctx, name))
-        except RecipeFailed:
+            look()
+        except RecipeFailed as error:
+            if not error.expected:
+                raise
             return False
+        return True
 
-    def in_menu(right, words, label):
+    def in_menu(name, right, words, label):
         _menu(ctx)
         try:
-            row, whole = has_row(FAILED_ROW), has_row('Open put.gd')
+            # The second row stands at the top too: Omarchy's menu isn't scrolled for it, and the picture has both.
+            row, whole = yes(lambda: _row_read(ctx, name)), yes(lambda: _row_read(ctx, 'Capture region'))
             _menu_frame(ctx, label)
         finally:
             _dismiss_menu(ctx)
@@ -3627,21 +3636,28 @@ def failed_uploads_row(ctx):
         time.sleep(1)
 
     def opened():
-        try:
-            _page(ctx, 'History')
-            ctx.wait(lambda: ctx.call('ui.history', {'action': 'inspect'})['query']['uploadStatus'] == 'failed', 'the list has the failed uploads', timeout=10)
-            right = True
-        except RecipeFailed:
-            right = False
+        right = yes(lambda: _page(ctx, 'History'))
+        _frame(ctx, 'history')
+        ctx.expect(right, 'the row opens History')
+
+    def listed():
+        def right():
+            state, rows = ctx.call('ui.history', {'action': 'inspect'}), _listed_names(ctx)
+            return not state['busy'] and state['query']['uploadStatus'] == 'failed' and len(rows) == 1 and 'refused.txt' in rows[0]
+        ctx.wait(right, 'the list has the failed upload and no other')
         _frame(ctx, 'failed-uploads')
-        ctx.expect(right, 'the row opens the failed uploads in History')
-    there = lambda: in_menu(True, 'the menu has the row ' + FAILED_ROW, 'with-the-row')
-    # A person who opened the row before takes it away.
-    in_turn.look(ctx, press, there, lambda: _refused_upload(ctx, server), shows='the menu has the row ' + FAILED_ROW, kept='with-the-row')
+
+    def every_upload():
+        ctx.view('ui.history', {'action': 'showCategory', 'category': 'all'})
+        time.sleep(1)   # the list follows a moment later, and the check must see the changed one
+    there, gone = 'the menu has the row ' + FAILED_ROW, 'the row is gone once it was opened'
+    in_turn.act(ctx, refuse, lambda: in_menu(FAILED_ROW, True, there, 'with-the-row'), shows=there, kept='with-the-row')
     ctx.view('ui.show', {'view': 'settings'})
-    in_turn.act(ctx, press, opened, shows='the row opens the failed uploads in History', kept='failed-uploads')
-    in_turn.look(ctx, lambda: _refused_upload(ctx, server), lambda: in_menu(False, 'the row is gone once it was opened', 'without-the-row'), press,
-                 shows='the row is gone once it was opened', kept='without-the-row')
+    in_turn.act(ctx, press, opened, shows='the row opens History', kept='history')
+    in_turn.look(ctx, every_upload, listed, lambda: ctx.view('ui.history', {'action': 'showCategory', 'category': 'failed'}),
+                 shows='the list has the failed upload and no other', kept='failed-uploads')
+    # With any number behind it, it is still the row.
+    in_turn.look(ctx, refuse, lambda: in_menu('Failed uploads*', False, gone, 'without-the-row'), press, shows=gone, kept='without-the-row')
     in_turn.end(ctx)
 
 
