@@ -182,31 +182,38 @@ private slots:
     // #3444: the display scaling goes up while the review is open, so the same screen has less room.
     void theOpenWindowFitsItsScreenAfterAChangeOfScaling() {
         const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
-        const auto scaled = [](ReviewWindow& window, QSize room) {
-            Ui::setScreenRoomOverride(room);
-            emit window.screen()->geometryChanged(QRect(QPoint(), room + QSize(24, 48)));
-        };
-        const QSize whole(1896, 1032), small(829, 432);
+        const QSize whole(1896, 1032), small(829, 432), full = ReviewWindow::defaultSize();
         Ui::setScreenRoomOverride(whole);
         ReviewWindow review(options(), config());
         review.show();
         QVERIFY(putgd::test::waitForWindowExposed(&review));
-        QCOMPARE(review.size(), QSize(1440, 900));
+        const auto screenIsNow = [&](QSize room) { emit review.screen()->geometryChanged(QRect(QPoint(), room + QSize(24, 48))); };
+        const auto scaled = [&](QSize room) { Ui::setScreenRoomOverride(room); screenIsNow(room); };
+        screenIsNow(whole);
+        PUTGD_COMPARE_STEADY(review.size(), full, 700);
         const QSize smallest = review.minimumSize();
         QVERIFY(smallest.width() > small.width());
-        scaled(review, small);
+        scaled(small);
         QCOMPARE(review.size(), small);
-        // Set back, the window has its size again.
-        scaled(review, whole);
-        QCOMPARE(review.size(), QSize(1440, 900));
+        QCOMPARE(review.minimumSize(), small);
+        // KWin answers the new scaling with a size of its own, from the smallest size it knew. The person didn't choose that.
+        review.resize(smallest);
+        PUTGD_TRY_COMPARE(review.size(), small);
+        PUTGD_COMPARE_STEADY(review.size(), small, 700);
+        // Set back, the window has its size again. On X11 the room without the panels follows a moment later.
+        screenIsNow(whole);
+        QCOMPARE(review.size(), small);
+        Ui::setScreenRoomOverride(whole);
+        PUTGD_TRY_COMPARE(review.size(), full);
         QCOMPARE(review.minimumSize(), smallest);
+        PUTGD_COMPARE_STEADY(review.size(), full, 700);
         // A size the person chose stays when it fits, and so does any size when only the screen's place changes.
         review.resize(1000, 700);
-        scaled(review, {1256, 720});
-        QCOMPARE(review.size(), QSize(1000, 700));
+        scaled({1256, 720});
+        PUTGD_COMPARE_STEADY(review.size(), QSize(1000, 700), 700);
         review.resize(1270, 740);
         emit review.screen()->geometryChanged(QRect(QPoint(1920, 0), QSize(1280, 768)));
-        QCOMPARE(review.size(), QSize(1270, 740));
+        PUTGD_COMPARE_STEADY(review.size(), QSize(1270, 740), 700);
     }
     // #3332: the row for the selected edit shows its labels whole on a small screen.
     void theSelectedEditsLabelsAreWholeInASmallWindow_data() {
