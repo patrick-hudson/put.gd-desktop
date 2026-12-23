@@ -2063,25 +2063,24 @@ def _of_monitor_2(wall, picture):
     return picture.crop((m['x'] - left, m['y'] - top, m['x'] - left + m['width'], m['y'] - top + m['height']))
 
 
-REFUSED = ('capture one monitor', 'repeat a region', 'delay a capture')
-NEEDS_NEWER = ('Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture. '
-               'Log out and back in once to load the new version.')
+# What put.gd's message about its older extension has to tell, in whatever words and order (#3663): what to do, and what is unavailable until then.
+LOG_OUT = {'log out': r'\blog(?:ging)? out\b', 'and back in': r'\b(?:back in|log(?:ging)? in)\b'}
+REFUSED = {'one monitor': r'\bmonitor', 'a repeat': r'\brepeat', 'of a region': r'\bregion', 'a delay': r'\bdelay'}
 NO_HOTKEY = ('register the hotkey for Copy image from region. '
              'The put.gd GNOME Shell extension was updated. Log out and back in once to load the new version.')
 NO_HOTKEY_PARTS = ('register the hotkey for Copy image from region', 'Log out and back in')
 
 
-def _says(ctx, text, parts=(), under=None, proof=None, before=None):
+def _says(ctx, text, parts=(), under=None, proof=None):
     """Wait until monitor 1 shows TEXT, read off the screen: nine words in ten, and each of PARTS as it stands.
 
     UNDER is the row of a page with columns that the text belongs to: only what stands directly below it is read.
-    PROOF: these words prove the check's name. BEFORE: the monitor without the text; only what is new since then is read,
-    so that nothing of the wallpaper gets in between two of its words.
+    PROOF: these words prove the check's name.
     """
     def words(value):
         return value.lower().replace('.', ' ').replace(',', ' ').split()
     shown, wanted, read = Menu(ctx, layout=11), words(text), []
-    shown.before = before
+    shown.before = None
     def said():
         image, lines = shown._lines()
         if under:
@@ -2105,26 +2104,54 @@ def _says(ctx, text, parts=(), under=None, proof=None, before=None):
         ctx.expect(right, 'put.gd says "%s"' % text + ('' if right else '; the screen reads: ' + said_instead[:400]))
 
 
-def _message_opened(ctx, known):
-    """Open put.gd's message about a failure, which is none of the notifications KNOWN, as a person does who wants to read all of it.
+def _missing(ctx, banner, wanted):
+    """(what of WANTED can't be read in the picture BANNER, what is read there). One reading has to have a whole phrase."""
+    _, ImageChops, _ = image_modules()
+    from PIL import ImageFilter
+    page = banner.convert('L')
+    page = ImageChops.difference(page, page.filter(ImageFilter.MedianFilter(21))).point(lambda v: max(0, 255 - 2 * v))     # as in Menu._lines
+    alike, read = str.maketrans('i1|', 'lll'), []       # read off the screen they look the same
+    for picture, layout in ((page, 4), (page, 11), (banner, 4)):
+        read.append(' '.join(line['text'] for line in tray._ocr(ctx, picture, layout)))
+        plain = [' '.join(re.findall(r'\w+', text.lower().translate(alike))) for text in read]
+        missing = [name for name, words in wanted.items() if not any(re.search(words.replace('i', 'l'), text) for text in plain)]
+        if not missing:
+            break
+    return missing, read[-1]
 
-    Returns it if there was something to open. Without a message it opens nothing: what the screen shows then is for _says to judge.
+
+def _message_read(ctx, known):
+    """put.gd's message about its older extension, which is none of the notifications KNOWN, tells a person what to do and why.
+
+    Without opening it they read that they have to log out and back in: GNOME cuts the banner to one line (#3663). Opened, it says what
+    is unavailable. Returns the message, for what comes after it.
     """
     _wall(ctx).move(0, 600, 560)    # the menu's row was just below the banner, and GNOME opens none that comes up under the pointer
-    try:
-        message = tray._notice(ctx, 'Finished with errors', exclude=known)
-    except RecipeFailed as error:
-        if not getattr(error, 'expected', False):
-            raise
-        ctx.note('put.gd sent no message about a failure')
-        return None
-    return message if tray._open_banner(ctx, message) else None
+
+    def sent():
+        return next((n for n in reversed(ctx.notifications()) if n['id'] not in known and (
+            n['hints'].get('x-putgd-warning') or n['hints'].get('urgency') == 2 or 'extension' in (n['summary'] + n['body']).lower())), None)
+    with _proves(ctx, 'put.gd says to log out and back in, and that one monitor, a repeat and a delay need that', 'message'):
+        try:
+            message = ctx.wait(sent, 'put.gd sends a message about the refusal')
+        except RecipeFailed as error:
+            if not getattr(error, 'expected', False):       # the time is up or the guest is gone: put.gd is not to blame
+                raise
+            _save(ctx, 'message', ctx.target.capture_image(0))      # as with an extension that is up to date
+            ctx.expect(False, 'put.gd says that its extension is too old; it sent no message')
+        first, opened = tray._open_banner(ctx, message)
+        _save(ctx, 'message-opened', opened)
+        _save(ctx, 'message', first)
+        for banner, how, wanted in ((first, "without opening put.gd's banner a person reads in it: ", LOG_OUT), (opened, "put.gd's opened banner names ", REFUSED)):
+            missing, read = _missing(ctx, banner, wanted)
+            ctx.expect(not missing, how + ', '.join(wanted) + ('; missing: %s; it reads: %s' % (', '.join(missing), read[:400]) if missing else ''))
+    return message
 
 
 @recipe(needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
         desktop_drawn=True, timeout=360)
 def gnome_outdated(ctx):
-    """With an extension from before these captures, one monitor, a repeat and a delay are refused and put.gd says why.
+    """With an extension from before these captures, one monitor, a repeat and a delay are refused. put.gd says why, and what to do.
 
     Window and desktop pictures still work.
     """
@@ -2133,18 +2160,16 @@ def gnome_outdated(ctx):
     ctx.break_here()
     _count_from_here(ctx)
     wall, before = _wall(ctx), _saved(ctx)
-    m, empty = wall.monitors[1], ctx.target.capture_image(0)
+    m = wall.monitors[1]
     known = {n['id'] for n in ctx.notifications()}
 
     def refused(operation):
         _leaves_nothing(ctx, before, operation, 'helper_outdated')
-        if message:     # an ordinary banner goes by itself, and the next menu is read off what changes on the screen
+        if message['hints'].get('urgency') != 2:     # an ordinary banner goes by itself, and the next menu is read off what changes on the screen
             tray._next_banner_can_come(ctx, message)
     with _window_menu(ctx) as menu:
         operation = _started(ctx, lambda: menu.press('Capture monitor', 'menu'))
-    message = _message_opened(ctx, known)
-    _says(ctx, NEEDS_NEWER, REFUSED, proof='put.gd says that one monitor, a repeat and a delay need the newer extension', before=empty)
-    ctx.expect(True, 'the message names all three: ' + ', '.join(REFUSED))
+    message = _message_read(ctx, known)
     refused(operation)
     # From the tray: an urgent notification, as before #3384, covers the window's button.
     with _tray(ctx) as menu:

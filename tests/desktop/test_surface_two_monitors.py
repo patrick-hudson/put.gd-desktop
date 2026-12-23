@@ -277,19 +277,19 @@ class TheWindowIsReallyClosed(unittest.TestCase):
 
 class TheMessageIsClosedFirst(unittest.TestCase):
     """GNOME opens the program whose notification is clicked. The first click on the plain page did that (Fedora, 2026-12-23, run 5786)."""
-    def order(self, message):
-        """The steps of the check when put.gd's MESSAGE could be opened, or None."""
-        order, helpers = [], ('_outdated', '_count_from_here', '_wall', '_saved', '_window_menu', '_started', '_tray',
-                              '_marked', '_of_monitor_2', '_picture', '_rect')
+    def order(self, urgency):
+        """The steps of the check when put.gd's message has this URGENCY."""
+        order, message, helpers = [], {'id': 4, 'hints': {'urgency': urgency}}, (
+            '_outdated', '_count_from_here', '_wall', '_saved', '_window_menu', '_started', '_tray', '_marked', '_of_monitor_2', '_picture', '_rect')
         ctx = mock.MagicMock()
         ctx.call.return_value = {'document': {'preferences': {}}}
+        ctx.notifications.return_value = [{'id': 3}]
         with mock.patch.multiple(monitors, **{name: mock.MagicMock() for name in helpers}), \
                 mock.patch.object(monitors, 'marker', mock.MagicMock()), mock.patch.object(monitors.time, 'sleep'), \
                 mock.patch.object(monitors.tray, '_banners_on', lambda ctx: order.append('notifications on')), \
-                mock.patch.object(monitors, '_message_opened', lambda ctx, known: order.append('message opened') or message), \
-                mock.patch.object(monitors, '_says', lambda ctx, text, parts, **_: order.append('all of it read' if (text, parts) == (monitors.NEEDS_NEWER, monitors.REFUSED) else text)), \
+                mock.patch.object(monitors, '_message_read', lambda ctx, known: order.append('message read, not %s' % known) or message), \
                 mock.patch.object(monitors, '_leaves_nothing', lambda *_: order.append('nothing left')), \
-                mock.patch.object(monitors.tray, '_next_banner_can_come', lambda ctx, gone: order.append('banner gone') if gone is message else self.fail(gone)), \
+                mock.patch.object(monitors.tray, '_next_banner_can_come', lambda ctx, gone: order.append('banner %d gone' % gone['id'])), \
                 mock.patch.object(monitors.tray, 'no_banner', lambda ctx: order.append('message closed')), \
                 mock.patch.object(monitors, '_close_window', lambda ctx: order.append('window closed')), \
                 mock.patch.object(monitors, '_afterwards', lambda ctx: order.append('looked')):
@@ -297,33 +297,32 @@ class TheMessageIsClosedFirst(unittest.TestCase):
         return order
 
     def test_before_anything_is_looked_for_on_the_monitors(self):
-        # Since #3384 a refusal is an ordinary notification. The lab's GNOME guests don't show those by themselves (Fedora, 2026-12-23, run 1d22),
-        # and GNOME cuts them to one line until the pointer is on them (the same day, run 2fb3).
-        self.assertEqual(self.order({'id': 4}), ['notifications on', 'message opened', 'all of it read', *['nothing left', 'banner gone'] * 3,
-                                                 'window closed', 'message closed', 'looked'])
-
-    def test_an_urgent_one_stays_and_isn_t_waited_for(self):
-        self.assertEqual(self.order(None), ['notifications on', 'message opened', 'all of it read', *['nothing left'] * 3, 'window closed', 'message closed', 'looked'])
-
-    def test_the_whole_sentence_is_asked_for(self):
-        self.assertIn('Log out and back in once to load the new version.', monitors.NEEDS_NEWER)
+        # Since #3384 a refusal is an ordinary notification, which the lab's GNOME guests don't show by themselves (Fedora, 2026-12-23, run 1d22).
+        # An urgent one, as before, stays until a person closes it.
+        for urgency, gone in ((1, ['banner 4 gone']), (2, [])):
+            self.assertEqual(self.order(urgency), ['notifications on', 'message read, not {3}', *['nothing left', *gone] * 3, 'window closed', 'message closed', 'looked'])
 
 
-class GnomeCutsAnOrdinaryNotification(unittest.TestCase):
-    """Fedora, 2026-12-23, run 2fb3: "Update the put.gd GNOME extension to capture one monitor, repe..." The pointer on the banner opens it."""
-    NOTICE = {'id': 4, 'at': 104.0, 'sender': ':1.42', 'server': ':1.10', 'timeout': -1, 'summary': 'Finished with errors', 'hints': {'urgency': 1}}
+class WhatGnomeShowsOfTheMessage(unittest.TestCase):
+    """GNOME cuts an ordinary notification to one line, and the pointer on it opens it. What a person has to do must be in that line (#3663)."""
+    TODAY = {'id': 4, 'at': 104.0, 'sender': ':1.42', 'server': ':1.10', 'timeout': -1, 'summary': 'Finished with errors', 'hints': {'urgency': 1, 'x-putgd-warning': True},
+             'body': 'Update the put.gd GNOME extension to capture one monitor, repeat a region or delay a capture. Log out and back in once to load the new version.'}
+    # As GNOME drew it on Fedora, 2026-12-23, run 2fb3.
+    CUT = 'put.gd Just now Finished with errors Update the put.gd GNOME extension to capture one monitor, repe...'
+    PROPOSED = {**TODAY, 'summary': 'Log out and back in once',
+                'body': "This loads put.gd's updated GNOME extension. Until then it can't capture one monitor, repeat a region or delay a capture."}
 
-    def opened(self, notice=NOTICE, shown=True, opens=True, closed=None, desktop='gnome-shell*', earlier=(), known=(), over=False):
-        """What came of opening NOTICE, the places the pointer went to, and what was noted."""
-        moved, notes, clock = [], [], [0.0]
+    def read(self, notice, first=None, opened=None, shown=True, opens=True, closed=None, over=False, known=()):
+        """The real _message_read on a banner that reads FIRST before the pointer is on it and OPENED after that. Returns what the pointer did."""
+        self.moved, self.saved, clock = [], [], [0.0]
+        whole = lambda: opens and 'title' in self.moved
 
         def accessible(query):
-            self.assertEqual((query['application'], query['name']), (desktop, '*Finished with errors*'))
-            # The heights of the banner in the pictures of run 2fb3 and of run 94f3, where it was open.
-            banner = [383, 36, 513, 179 if opens and 'title' in moved else 102]
-            title = {'name': 'Finished with errors', 'role': 'label', 'rect': [396, 84, 475, 18], 'ancestors': [
+            self.assertEqual((query['application'], query['name']), ('gnome-shell*', '*%s*' % notice['summary']))
+            banner = [383, 36, 513, 179 if whole() else 102]       # their heights in the pictures of runs 94f3 and 2fb3
+            title = {'name': notice['summary'], 'role': 'label', 'rect': [396, 84, 475, 18], 'ancestors': [
                 {'role': 'window', 'rect': [0, 0, 1280, 800]}, {'role': 'notification', 'rect': banner}, {'role': 'panel', 'rect': [396, 84, 475, 40]}]}
-            return [{'name': 'put.gd Finished with errors', 'role': 'notification', 'rect': banner, 'ancestors': []}, title] if shown else []
+            return [{'name': 'put.gd ' + notice['summary'], 'role': 'notification', 'rect': banner, 'ancestors': []}, title] if shown else []
 
         def wait(ready, words, timeout=10):
             until = clock[0] + timeout
@@ -346,41 +345,64 @@ class GnomeCutsAnOrdinaryNotification(unittest.TestCase):
 
         def pointer(query, button, node):
             self.assertEqual((query, button, node['role']), (None, None, 'label'))      # it rests there: a click would open put.gd's window
-            moved.append('title')
-        sent = [*earlier, *([{**notice, 'closed': closed}] if notice else [])]
-        ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': desktop}, 'title_name_glob': '*{summary}*'}}, accessible=accessible, wait=wait,
-                              expect=expect, blocked=blocked, note=notes.append, notifications=lambda: sent, _accessible_pointer=pointer)
-        with mock.patch.object(monitors, '_wall', lambda ctx: SimpleNamespace(move=lambda *place: moved.append(place))):
-            return monitors._message_opened(ctx, set(known)), moved, notes
+            self.moved.append('title')
+        sent = [{**self.TODAY, 'id': 3, 'summary': 'Saved locally', 'body': 'Saved locally', 'hints': {'urgency': 1}}, *([{**notice, 'closed': closed}] if notice else [])]
+        ctx = SimpleNamespace(profile={'notifications': {'accessible': {'application': 'gnome-shell*'}, 'title_name_glob': '*{summary}*'}}, accessible=accessible, wait=wait,
+                              expect=expect, blocked=blocked, notifications=lambda: sent, _accessible_pointer=pointer,
+                              target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1280, 800), (9, 9, 9) if whole() else (0, 0, 0))))
+        ocr = lambda ctx, picture, layout: [{'text': text} for text in ((opened if picture.height == 179 else first) or '').split('|')]
+        with mock.patch.object(monitors, '_wall', lambda ctx: SimpleNamespace(move=lambda *place: self.moved.append(place))), \
+                mock.patch.object(monitors, '_proves', lambda *_: contextlib.nullcontext()), mock.patch.object(monitors.tray, '_ocr', ocr), \
+                mock.patch.object(monitors.time, 'sleep'), mock.patch.object(monitors, '_save', lambda ctx, label, image: self.saved.append((label, image.size))):
+            return monitors._message_read(ctx, {3, *known})
 
-    def test_the_pointer_comes_from_elsewhere_and_rests_on_the_title(self):
-        message, moved, _ = self.opened()
-        self.assertEqual((message['id'], moved), (4, [(0, 600, 560), 'title']))
+    def test_todays_message_is_cut_before_it_says_what_to_do(self):
+        with self.assertRaisesRegex(RecipeFailed, "without opening put.gd's banner .*; missing: log out, and back in; it reads: .*repe\\.\\.\\."):
+            self.read(self.TODAY, self.CUT, self.TODAY['summary'] + '|' + self.TODAY['body'])
+        self.assertEqual(self.saved, [('message-opened', (513, 179)), ('message', (513, 102))])     # both are there to look at
+
+    def test_other_words_in_another_order_pass(self):
+        opened = 'put.gd Just now|Log out and back in once|' + self.PROPOSED['body']
+        for first in ("put.gd Just now|Log out and back in once|This loads put.gd's updated GNOME extension. Until then it...",
+                      'Finished with errors|To use the new version, 1og out and|back 1n once. Until then...', 'put.gd|Log out, then log in again, to load...'):
+            with self.subTest(first=first):
+                self.assertEqual(self.read(self.PROPOSED, first, opened)['id'], 4)
+                self.assertEqual(self.moved, [(0, 600, 560), 'title'])      # from elsewhere: GNOME opens no banner that comes up under the pointer
+
+    def test_half_of_what_to_do_is_not_enough(self):
+        with self.assertRaisesRegex(RecipeFailed, 'missing: and back in;'):
+            self.read(self.PROPOSED, 'Finished with errors|Until you log out and ba...', self.PROPOSED['summary'] + '|' + self.PROPOSED['body'])
+
+    def test_opened_it_names_all_that_is_unavailable(self):
+        for left, missing in (('one monitor', 'one monitor'), ('repeat', 'a repeat'), ('region', 'of a region'), ('delay', 'a delay')):
+            with self.subTest(left=left), self.assertRaisesRegex(RecipeFailed, "opened banner names .*; missing: %s;" % missing):
+                self.read(self.PROPOSED, self.PROPOSED['summary'], self.PROPOSED['body'].replace(left, ''))
 
     def test_an_urgent_one_is_open_from_the_start(self):
-        self.assertEqual(self.opened({**self.NOTICE, 'hints': {'urgency': 2}})[:2], (None, [(0, 600, 560)]))
-        self.assertEqual(self.opened(desktop='cinnamon')[:2], (None, [(0, 600, 560)]))
+        """put.gd's warnings before #3384, such as nightly 9898's."""
+        self.read({**self.TODAY, 'hints': {'urgency': 2}}, self.TODAY['body'])
+        self.assertEqual(self.moved, [(0, 600, 560)])
 
-    def test_without_a_message_the_screen_is_judged_as_it_is(self):
-        """The failure on purpose: an extension that is up to date takes the picture, and put.gd has nothing to say about a failure."""
-        for sent in ({'notice': None}, {'notice': {**self.NOTICE, 'summary': 'Saved locally'}}, {'known': [4]}):
-            with self.subTest(sent=sent):
-                message, moved, notes = self.opened(**sent)
-                self.assertEqual((message, moved, notes), (None, [(0, 600, 560)], ['put.gd sent no message about a failure']))
+    def test_the_failure_on_purpose_stays_one(self):
+        """An extension that is up to date takes the picture: put.gd sends nothing about a failure, or only what was there before."""
+        for case in ({'notice': None}, {'notice': self.TODAY, 'known': (4,)}):
+            with self.subTest(case=case), self.assertRaisesRegex(RecipeFailed, 'extension is too old; it sent no message'):
+                self.read(**case)
+            self.assertEqual((self.moved, self.saved), ([(0, 600, 560)], [('message', (1280, 800))]))
 
-    def test_a_banner_that_did_not_open_is_no_fault_of_put_gds(self):
+    def test_a_banner_that_did_not_come_or_open_is_no_fault_of_put_gds(self):
         with self.assertRaisesRegex(RecipeBlocked, 'did not open under the pointer'):
-            self.opened(opens=False)
+            self.read(self.TODAY, self.CUT, opens=False)
         with self.assertRaisesRegex(RecipeBlocked, 'GNOME did not show the banner'):
-            self.opened(shown=False)
+            self.read(self.TODAY, shown=False)
 
     def test_one_that_put_gd_took_away_itself_is(self):
         with self.assertRaisesRegex(RecipeFailed, 'put.gd leaves its banner there'):
-            self.opened(shown=False, closed={'reason': 3, 'at': 105.0, 'by': 'put.gd'})
+            self.read(self.TODAY, shown=False, closed={'reason': 3, 'at': 105.0, 'by': 'put.gd'})
 
     def test_the_end_of_the_time_stays_what_it_is(self):
         with self.assertRaisesRegex(Stopped, 'deadline'):
-            self.opened(over=True)
+            self.read(self.TODAY, over=True)
 
 
 class WhatPutGdSaysOnTheScreen(unittest.TestCase):

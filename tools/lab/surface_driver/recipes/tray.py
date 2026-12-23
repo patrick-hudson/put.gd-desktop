@@ -2278,23 +2278,21 @@ def _pointer_on_banner(ctx, notice):
 
 
 def _open_banner(ctx, notice):
-    """GNOME cuts an ordinary notification to one line, and shows the whole of it once the pointer rests on it: as a person opens it, and as
-    ctx.notification_action does before a click. True once the banner of NOTICE is taller than it was.
+    """(the banner of NOTICE as GNOME draws it, the same one opened): two pictures of the banner alone.
 
-    False where there is nothing to open: GNOME draws an urgent one open from the start (put.gd's warnings before #3384)."""
-    policy = ctx.profile.get('notifications', {}).get('accessible') or {}
-    if not str(policy.get('application', '')).startswith('gnome-shell') or notice.get('hints', {}).get('urgency') == 2:
-        return False
+    GNOME cuts an ordinary notification to one line, and shows the whole of it once the pointer rests on it: so a person opens it, and so
+    does ctx.notification_action before a click. An urgent one (put.gd's warnings before #3384) is open from the start."""
+    policy = ctx.profile['notifications']['accessible']
     name = ctx.profile['notifications'].get('title_name_glob', '{summary}').replace('{summary}', glob.escape(notice['summary']))
 
     def banner():
-        """Its title, and how tall it is."""
+        """Its title, and its place."""
         titles = [n for n in ctx.accessible({**policy, 'name': name, 'visible': True, 'showing': True}) if n.get('rect') and min(n['rect'][2:]) > 0]
         titles = [n for n in titles if n['name'] == notice['summary']] or titles
         if len(titles) != 1:
             return None
-        whole = next((a['rect'] for a in (titles[0], *reversed(titles[0].get('ancestors', []))) if a.get('role') == 'notification' and a.get('rect')), None)
-        return (titles[0], whole[3]) if whole else None
+        place = next((a['rect'] for a in (titles[0], *reversed(titles[0].get('ancestors', []))) if a.get('role') == 'notification' and a.get('rect')), None)
+        return (titles[0], place) if place else None
 
     def seen_to(ready, words, otherwise, timeout):
         try:
@@ -2304,10 +2302,20 @@ def _open_banner(ctx, notice):
                 raise
             _banner_open(ctx, notice)       # if put.gd took it away itself, that is the answer
             ctx.blocked(otherwise)
-    title, height = seen_to(banner, 'the banner "%s" is on the screen' % notice['summary'], 'GNOME did not show the banner that the pointer should open', 8)
+
+    def drawn(place):
+        time.sleep(.3)      # it may still be coming up or growing
+        x, y, w, h = map(round, place)
+        return ctx.target.capture_image(0).convert('RGB').crop((x, y, x + w, y + h))
+    title, place = seen_to(banner, 'the banner "%s" is on the screen' % notice['summary'], 'GNOME did not show the banner', 8)
+    first = drawn(place)
+    if notice.get('hints', {}).get('urgency') == 2:
+        return first, first
     ctx._accessible_pointer(None, None, node=title)
-    seen_to(lambda: (now := banner()) and now[1] > height + 10, 'the banner opens under the pointer', 'the banner did not open under the pointer', 5)
-    return True
+    # That it grew also says that it was there all the time, and so in the first picture.
+    taller = lambda: (now := banner()) and now[1][3] > place[3] + 10 and now
+    _, place = seen_to(taller, 'the banner opens under the pointer', 'the banner did not open under the pointer', 5)
+    return first, drawn(place)
 
 
 def _click_unreported(ctx, notice, place, clicked):
