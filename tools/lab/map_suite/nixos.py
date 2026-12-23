@@ -9,7 +9,7 @@ from tools.lab.map_suite.suite import BASE, ROOT
 
 
 def lend_tools(run):
-    """Put the programs of nixos_tools.nix first on the PATH of this running guest's user. Its system stays the image's own.
+    """Put the programs of nixos_tools.nix on the PATH of this running guest, before its system's. That stays the image's own.
 
     Only the store paths that the guest lacks are sent. A folder shared with it would keep QEMU from saving its state."""
     if not shutil.which('nix'):
@@ -28,7 +28,8 @@ def lend_tools(run):
                            capture_output=True, check=True, timeout=600)
         if archive.returncode:
             raise CouldntRun("the lab's programs could not be read from this machine's Nix store")
-    lab.ssh(run, 'nix-env -i %s 2> /dev/null' % tools, timeout=120)
+    # `nix-env -i` would build a profile, and this image builds nothing.
+    lab.ssh(run, 'sudo -n nix-env -p /nix/var/nix/profiles/default --set ' + tools, timeout=120)
     return len(missing)
 
 

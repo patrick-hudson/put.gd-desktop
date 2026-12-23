@@ -150,7 +150,7 @@ class NixTools(unittest.TestCase):
         asked, sent = self.lend('/nix/store/b\n')
         self.assertEqual(sent, [['nix-store', '--export', '/nix/store/b']])
         self.assertIn('/nix/store/a\n/nix/store/b\n', asked[0])
-        self.assertIn('nix-env -i /nix/store/x-map-suite-tools', asked[-1])
+        self.assertIn('/nix/var/nix/profiles/default --set /nix/store/x-map-suite-tools', asked[-1])
         self.assertEqual(self.lend()[1], [])
 
     def test_programs_that_were_not_built_or_not_read_are_not_installed(self):
