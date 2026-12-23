@@ -450,6 +450,7 @@ class ScrollTracker {
   void computeExcluded(const Signature& cur, const Signature& ref, long long refPos);
   void refreshRefIncl(long long refPos);
   bool leaveOutRowInFront(const Signature& cur, const Signature& ref);
+  void leaveOutFront(const Signature& cur, const Signature& ref);
   void bandTally(const Signature& cur, const Signature& ref, int d, Tally& t) const;
   void cellTally(const Signature& cur, const Signature& ref, int d, Tally& t, int every = 2) const;
   void storeBandTally(const Signature& cur, long long pos, int rowStep, Tally& t) const;

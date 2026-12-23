@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -5928,17 +5929,21 @@ void testListUnderRestingPointer() {
   struct Walk {
     int placed = 0, rested = 0, wrong = 0;
   };
-  // The page at each place, with the row under a pointer at `at` lit, if any.
-  const auto walk = [&](const Buf& page, const std::vector<int>& places, int at) {
+  // The page at each place, with the row under a pointer at `at` lit, if any. With
+  // `late`, auto-scroll turned the wheel and says how far, but for that many pixels.
+  const auto walk = [&](const Buf& page, const std::vector<int>& places, int at, std::optional<int> late = {},
+                        const std::function<void(Buf&, int)>& paint = {}) {
     MemoryCanvas canvas(w);
     ScrollTracker tracker(canvas);
     Walk seen;
-    int before = places.front();
+    int before = places.front(), i = 0;
     long long was = 0;
     for (int y : places) {
       Buf f = cropFrame(page, y, h);
       if (at >= 0) light(f, (y + at) / kFileRow * kFileRow - y);
-      const auto r = tracker.addFrame(f.view());
+      if (paint) paint(f, i);
+      const auto r = tracker.addFrame(f.view(), late && i ? TrackerHint{true, y - before - *late, 40} : TrackerHint{});
+      ++i;
       if (r.status == TrackStatus::Skipped) continue;
       ++(r.position - was == y - before ? seen.placed : r.status == TrackStatus::NoMovement ? seen.rested : seen.wrong);
       before = y;
@@ -5972,6 +5977,25 @@ void testListUnderRestingPointer() {
   light(selected, 14 * kFileRow);
   light(selected, 30 * kFileRow);
   check("a selected row that moves with the list changes nothing", all(walk(selected, notches, -1), notches));
+  // Also while a caret blinks beside it.
+  const auto caret = [](Buf& f, int i) {
+    if (i % 2) fillRect(f, 420, 300, 422, 318, 236, 236, 236);
+  };
+  check("nor beside a caret that blinks", all(walk(selected, notches, -1, {}, caret), notches));
+  check("nor when it scrolls smoothly", !walk(selected, smooth, -1, {}, caret).wrong);
+  for (int at : {20, 430, 840})
+    for (int late : {0, 30})
+      check("auto-scroll follows a list under a resting pointer", all(walk(named, notches, at, late), notches));
+  // The page is found again after a picture of something else.
+  const auto hidden = [&](Buf& f, int i) {
+    if (i == 5) f = cropFrame(makeProse(w, h), 0, h);
+  };
+  for (int at : {20, 430, 840})
+    for (int by : {0, -8, 40}) {
+      const Walk seen = walk(shaded(named, by), notches, at, {}, hidden);
+      check("nor is it lost after a picture of something else",
+            seen.placed == int(notches.size()) - 1 && !seen.rested && !seen.wrong);
+    }
   for (int at : {20, 430, 840}) {
     for (const auto* places : {&notches, &back, &smooth, &pairs}) {
       const Walk digits = walk(numbered, *places, at);

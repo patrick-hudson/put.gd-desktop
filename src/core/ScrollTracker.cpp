@@ -2695,7 +2695,7 @@ constexpr double kFitsAll = .998, kFitsNearlyAll = .995;
 // one row stands in front in each frame, and one pointer can be on both: a row that
 // moves with the page belongs to it.
 bool ScrollTracker::leaveOutRowInFront(const Signature& cur, const Signature& ref) {
-  const int B = cur.bands, C = cur.cells;
+  const int C = cur.cells;
   const int step = rowStep(cur, closed16_.data());
   if (!step) return false;
   int first[2] = {-1, -1}, last[2] = {-1, -1};
@@ -2718,6 +2718,12 @@ bool ScrollTracker::leaveOutRowInFront(const Signature& cur, const Signature& re
   if (first[0] > last[1] || first[1] > last[0]) return false;
   front_[0] = std::move(front[0]);
   front_[1] = std::move(front[1]);
+  leaveOutFront(cur, ref);
+  return true;
+}
+
+void ScrollTracker::leaveOutFront(const Signature& cur, const Signature& ref) {
+  const int B = cur.bands, C = cur.cells;
   for (int y = 0; y < cur.h; ++y) {
     if (inFront(cur, y)) {
       std::fill_n(&bandIncl_[size_t(y) * B], B, uint16_t(0));
@@ -2728,7 +2734,6 @@ bool ScrollTracker::leaveOutRowInFront(const Signature& cur, const Signature& re
       std::fill_n(&refCellIncl_[size_t(y) * C], C, uint16_t(0));
     }
   }
-  return true;
 }
 
 // A cell stands beside the list, as in a side panel, where nothing changed since
@@ -7691,20 +7696,30 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     SkipReason ow = SkipReason::None;
     int op = decide(open, expected, uncertainty, hinted, &ob, &ow, nullptr, dropPhantom, &cur, &ref);
     // A page that scrolls on at the same pace keeps its step, unless one that fits is as
-    // near to it.
-    const auto paced = [&](const Candidate& c) { return !byExp || std::abs(c.d - expected) <= uncertainty; };
-    const auto nearly = [](const Candidate& c) { return std::min(c.cells, c.bands) >= kFitsNearlyAll; };
+    // near to it. Auto-scroll knows how far it went.
+    const auto paced = [&](const Candidate& c) { return (!byExp && !hinted) || std::abs(c.d - expected) <= uncertainty; };
+    // As in wholeRescue: a few rows, or stripes whose edges disagree, say nothing.
+    const auto nearly = [&](const Candidate& c) {
+      return std::min(c.cells, c.bands) >= kFitsNearlyAll && c.rows >= opts_.minEvidenceRows &&
+             !(dropPhantom && c.edgeKept < 0.50);
+    };
     // Where little of the picture changed, as in a list on one shade, none is accepted
     // yet (wholeRescue does that further down).
     const bool accepted = std::any_of(open.begin(), open.end(), [&](const Candidate& c) { return c.accepted && nearly(c); });
-    int fits = -1, others = 0;
+    int fits = -1, others = 0, unaccepted = 0;
     for (size_t i = 0; i < open.size(); ++i) {
-      if (open[i].accepted != accepted || !nearly(open[i])) continue;
+      if (!nearly(open[i])) continue;
+      if (open[i].accepted != accepted) {
+        ++unaccepted;
+        continue;
+      }
       others += fits >= 0;
       fits = int(i);
     }
-    const bool one = fits >= 0 && !others && std::min(open[size_t(fits)].cells, open[size_t(fits)].bands) >= kFitsAll;
-    if (one && accepted && op < 0 && ow == SkipReason::Ambiguous) {
+    const bool one = fits >= 0 && !others && !unaccepted &&
+                     std::min(open[size_t(fits)].cells, open[size_t(fits)].bands) >= kFitsAll;
+    // With a hint, choose() has its own reasons to refuse a tie (#2708).
+    if (one && accepted && !hinted && op < 0 && ow == SkipReason::Ambiguous) {
       op = fits;
       ow = SkipReason::None;
     }
@@ -7761,11 +7776,13 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   const bool noMatch = why == SkipReason::NoMatch ||
                        (why == SkipReason::NoEvidence && texturedRows_.back() >= 4 * opts_.minEvidenceRows &&
                         texturedRowCount(ref) >= 4 * opts_.minEvidenceRows);
+  // A step that fits with the lit row left out needs no video marked: wholeRescue has it.
+  const bool maybeVideo = noMatch && front_[0].empty();
   // The lower floor is only a probe for dynamic content. Its candidates
   // can be accepted under looser area rules, which would hide them from
   // wholeRescue below even if the probe marked nothing (#2626).
   std::vector<Candidate> retry;
-  if (pick < 0 && noMatch && unexplainedPick < 0 && !viewMoved_) {
+  if (pick < 0 && maybeVideo && unexplainedPick < 0 && !viewMoved_) {
     std::vector<Candidate> lowCands = searchPair(cur, ref, expected, std::min(opts_.minArea, 0.08));
     bool lb = false;
     SkipReason lw = SkipReason::None;
@@ -7782,7 +7799,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       }
     }
   }
-  if (pick < 0 && noMatch && unexplainedPick >= 0) {
+  if (pick < 0 && maybeVideo && unexplainedPick >= 0) {
     const auto& probe = retry.empty() ? cands : retry;
     const int ud = probe[size_t(unexplainedPick)].d;
     const long long upos = lastPos_ + ud;
@@ -7814,7 +7831,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       hasRefusedCand = true;
       refusedUnexplained = true;
     }
-  } else if (pick < 0 && noMatch && unexplainedPick < 0 && !prevViewMoved_ && prevHasPos_ && !prevIsLast_ && prevSig()) {
+  } else if (pick < 0 && maybeVideo && unexplainedPick < 0 && !prevViewMoved_ && prevHasPos_ && !prevIsLast_ && prevSig()) {
     computeExcluded(cur, *prevSig(), prevPos_);
     std::vector<Candidate> prevCands = searchPair(cur, *prevSig(), 0, std::min(opts_.minArea, 0.10));
     bool pb = false;
@@ -8690,6 +8707,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
           observeOnce(cur, *other, pos, otherPos, &cands, pick, true)) {
         clearRepeatCache();
         refreshRefIncl(lastPos_);
+        leaveOutFront(cur, ref);
         Tally tb, tc;
         bandTally(cur, ref, d, tb);
         cellTally(cur, ref, d, tc);
