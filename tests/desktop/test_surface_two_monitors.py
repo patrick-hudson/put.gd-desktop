@@ -558,6 +558,22 @@ class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
                 next(monitors._window_menu.__wrapped__(ctx, head=head))
             self.assertEqual(did, ['look', *([(512, 384, 1, None)] if head else []), 'look', (460, 31, head, 'right')])
 
+    def test_the_key_that_takes_the_window_to_monitor_2_is_the_desktop_s_own(self):
+        right = ['meta_l', 'shift', 'right']
+        for desktop, keys in {'ubuntu-gnome-wayland': right, 'kubuntu-kde-wayland': right, 'mint-cinnamon-x11': right, 'fedora-budgie-wayland': right,
+                              'omarchy-hyprland-wayland': ['meta_l', 'shift', 'ctrl', 'right'], 'nixos-hyprland-wayland': None}.items():
+            pressed = []
+            ctx = SimpleNamespace(
+                recipe='shell.region-menu', environment={'desktop': desktop}, view=lambda *a: None, click_drawn=lambda *a, **how: None,
+                blocked=mock.Mock(side_effect=RecipeBlocked('no key is known')), target=SimpleNamespace(
+                    capture_image=lambda at: SimpleNamespace(size=(1280, 800)), key=pressed.append))
+            with self.subTest(desktop=desktop), mock.patch.object(monitors.time, 'sleep', lambda s: None), mock.patch.multiple(
+                    monitors, _use_monitor_1=lambda ctx: None, _show=lambda *a: None, _wall=lambda ctx: {},
+                    Menu=lambda *a, **how: SimpleNamespace(find=lambda words: (None, {'rect': [413, 22, 94, 18]}))):
+                with self.assertRaises(RecipeBlocked) if keys is None else contextlib.nullcontext():
+                    next(monitors._window_menu.__wrapped__(ctx, head=1))
+                self.assertEqual(pressed, [keys] if keys else [])
+
 
 class TheLitRowIsReadToo(unittest.TestCase):
     """Aurora, 2026-12-23: Plasma draws a line around the lit row. "None" stood there, and the reader lost it at every look."""

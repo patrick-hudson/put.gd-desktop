@@ -1515,6 +1515,10 @@ def _capture_button(ctx):
     return node, x + node['rect'][2] / 2 - 9, y
 
 
+# The desktop's own key that takes the active window to the monitor on the right. Omarchy's Super+Shift+Right swaps two windows instead.
+TO_MONITOR_2 = {**dict.fromkeys(('gnome', 'kde', 'cinnamon', 'budgie'), 'Super+Shift+Right'), 'omarchy': 'Super+Shift+Ctrl+Right'}
+
+
 @contextmanager
 def _window_menu(ctx, how='right-click', head=0):
     """The menu of the window's Capture region button, opened by a person: right-click, its arrow or Alt+Down.
@@ -1528,9 +1532,10 @@ def _window_menu(ctx, how='right-click', head=0):
     ctx.opened_window = ctx.recipe
     time.sleep(1)
     if head:
-        if not any(name in ctx.environment['desktop'] for name in ('gnome', 'kde', 'cinnamon')):
+        key = next((key for name, key in TO_MONITOR_2.items() if name in ctx.environment['desktop']), None)
+        if not key:
             ctx.blocked('no key is known here that takes a window to the other monitor')
-        ctx.target.key(qcodes('Super+Shift+Right'))
+        ctx.target.key(qcodes(key))
         time.sleep(1.5)
         _show(ctx, 'window-on-monitor-2')
     page = _wall(ctx).get('page')
