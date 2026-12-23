@@ -1997,6 +1997,7 @@ def gnome_outdated(ctx):
     ctx.view('ui.show', {'view': 'history'})   # its menu was opened above, and it hid itself for the captures
     time.sleep(1)
     _close_window(ctx)
+    tray.no_banner(ctx)   # what put.gd said about the refusals stays until a person closes it, and would take the first click below
     _afterwards(ctx)
 
 

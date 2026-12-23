@@ -235,6 +235,22 @@ class TheWindowIsReallyClosed(unittest.TestCase):
             self.assertEqual(clicked, [wanted])
 
 
+class TheMessageIsClosedFirst(unittest.TestCase):
+    """GNOME opens the program whose notification is clicked. The first click on the plain page did that (Fedora, 2026-12-23, run 5786)."""
+    def test_before_anything_is_looked_for_on_the_monitors(self):
+        order, helpers = [], ('_outdated', '_count_from_here', '_wall', '_saved', '_window_menu', '_started', '_says', '_leaves_nothing', '_tray',
+                              '_marked', '_of_monitor_2', '_picture', '_rect')
+        ctx = mock.MagicMock()
+        ctx.call.return_value = {'document': {'preferences': {}}}
+        with mock.patch.multiple(monitors, **{name: mock.MagicMock() for name in helpers}), \
+                mock.patch.object(monitors, 'marker', mock.MagicMock()), mock.patch.object(monitors.time, 'sleep'), \
+                mock.patch.object(monitors.tray, 'no_banner', lambda ctx: order.append('message closed')), \
+                mock.patch.object(monitors, '_close_window', lambda ctx: order.append('window closed')), \
+                mock.patch.object(monitors, '_afterwards', lambda ctx: order.append('looked')):
+            monitors.gnome_outdated(ctx)
+        self.assertEqual(order, ['window closed', 'message closed', 'looked'])
+
+
 class ThePictureIsFullScreenAgain(unittest.TestCase):
     """Omarchy, 2026-12-22: after the lab's page closed, the numbered picture was an ordinary window under the bar."""
     def run_on(self, desktop, answer='ok'):
