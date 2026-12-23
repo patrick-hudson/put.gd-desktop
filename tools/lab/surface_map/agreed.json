@@ -40479,6 +40479,235 @@
   ]
  },
  {
+  "recipe": "scroll.auto_midway",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on NixOS, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ],
+  "names": [
+   "scroll.auto-midway",
+   "scrollbar.auto-scroll"
+  ]
+ },
+ {
+  "recipe": "scroll.by_itself",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on Omarchy, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.from_an_agent",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on NixOS, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.from_the_command_line",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on NixOS and Omarchy, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.height_limit",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on NixOS, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.long_page",
+  "fault": 3110,
+  "by": "the agent that traces the failures, from put.gd's log on Omarchy, 2026-12-23",
+  "fixed": 3119,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.auto_midway",
+  "fault": 3338,
+  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23",
+  "names": [
+   "scroll.auto-midway",
+   "scrollbar.auto-scroll"
+  ]
+ },
+ {
+  "recipe": "scroll.cancel",
+  "fault": 3338,
+  "by": "the agent that traces the failures, from put.gd's log on Ubuntu, 2026-12-23",
+  "names": [
+   "scroll.cancel"
+  ]
+ },
+ {
+  "recipe": "error_log.unlock",
+  "fault": 3125,
+  "by": "the agent that traces the failures, from the pictures and words of Mint, Ubuntu and five more desktops, 2026-12-23",
+  "fixed": 3191,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "recording.tray_menu_status",
+  "fault": 3156,
+  "by": "the agent that traces the failures, from the pictures of Debian and Ubuntu, 2026-12-23",
+  "fixed": 3193,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "settings.about_close",
+  "fault": 3183,
+  "by": "the agent that traces the failures, from the pictures of Mint, Fedora and Ubuntu, 2026-12-23",
+  "fixed": 3253,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.cancel",
+  "fault": 3099,
+  "by": "the agent that traces the failures, from the words of Aurora, 2026-12-23",
+  "names": [
+   "scroll.cancel"
+  ]
+ },
+ {
+  "recipe": "text.accuracy",
+  "fault": 3098,
+  "by": "the agent that traces the failures, from the lines that Debian names, 2026-12-23"
+ },
+ {
+  "recipe": "recording.mcp_recording",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9658-nightly"
+  ]
+ },
+ {
+  "recipe": "review.destination_menu",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_handle",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_pause",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS and Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.bar_sound",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS and Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.recording_bounds",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS and Budgie, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9658-nightly",
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "selectors.recording_drag",
+  "fault": 3100,
+  "by": "the agent that traces the failures, from the clock in the clips of NixOS, 2026-12-23",
+  "fixed": 3107,
+  "builds": [
+   "v26.1222.9898-nightly"
+  ]
+ },
+ {
+  "recipe": "scroll.back_and_forth",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.from_the_tray",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS and Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.from_the_window",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.hotkey_and_drag",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of NixOS and Omarchy, 2026-12-23",
+  "names": [
+   "scroll.hotkey-drag"
+  ]
+ },
+ {
+  "recipe": "scroll.hotkey_edit",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.lost_and_found",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.no_notices",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.tray_edit",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
+  "recipe": "scroll.window_edit",
+  "fault": 2831,
+  "by": "the agent that traces the failures, from the saved pictures of Omarchy, 2026-12-23"
+ },
+ {
   "recipe": "tray.resident_close",
   "desktop": "nixos-hyprland-wayland",
   "package": "appimage",
