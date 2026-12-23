@@ -3774,7 +3774,8 @@ void testPointerInHandScrolling() {
   const auto same = [](const Buf& image, const Buf& page, int height, int from = 0) {
     if (image.h != height) return false;
     for (int y = 0; y < height; ++y)
-      if (std::memcmp(&image.px[(size_t(y) * image.w + from) * 4], &page.px[(size_t(y) * page.w + from) * 4], size_t(image.w - from) * 4)) return false;
+      for (int x = from; x < image.w; ++x)  // the fourth byte is no colour
+        if (std::memcmp(&image.px[(size_t(y) * image.w + x) * 4], &page.px[(size_t(y) * page.w + x) * 4], 3)) return false;
     return true;
   };
   const auto scrolled = [](int to, int step, auto pointer) {
@@ -3815,9 +3816,33 @@ void testPointerInHandScrolling() {
       for (int x = 200; x < 1080; ++x) std::memset(&header.page.px[(size_t(y) * header.page.w + x) * 4], 250, 3);
     const Buf image = run(header, scrolled(800, 40, [](int) { return RunPoint{600, 40}; }));
     Buf expected = header.page;
-    Page::paint(expected, {600, 40});
-    check(plain ? "a pointer over a header's empty middle is there once" : "a pointer over a header is there once, and blanks nothing", same(image, expected, 1600));
+    if (!plain) Page::paint(expected, {600, 40});
+    check(plain ? "a pointer over a header's empty middle is not in the picture" : "a pointer over a header is there once, and blanks nothing", same(image, expected, 1600));
   }
+  // A page as they mostly are: text on plain white, which looks like a place nobody saw.
+  Buf text = makePage(1280, 2400);
+  for (int y = 0; y < text.h; ++y)
+    for (int x = 0; x < text.w; ++x)
+      if (x < 320 || x >= 1040 || y % 40 >= 20 || (x / 24 + y / 40) % 5 == 0) std::memset(&text.px[(size_t(y) * text.w + x) * 4], 255, 3);
+  const auto margin = [](Buf buf) {
+    for (int y = 0; y < buf.h; ++y)
+      for (int x = 0; x < 256; ++x) std::memset(&buf.px[(size_t(y) * buf.w + x) * 4], 224, 3);
+    return buf;
+  };
+  for (const int step : {80, 200, 570})
+    for (const int x : {600, 120, 1150})
+      for (const bool grey : {false, true})
+        for (const int steps : {2, 3, 20}) {
+          if (steps * step > 1600) continue;
+          Page plain;
+          plain.page = grey ? margin(text) : text;
+          const Buf image = run(plain, scrolled(steps * step, step, [&](int) { return RunPoint{x, 400}; }));
+          Buf expected = plain.page;
+          // A step so long that no other frame shows the page there: it stays as it was seen.
+          for (int at = 0; step > 400 && x == 600 && at <= steps * step; at += step) Page::paint(expected, {x, at + 400});
+          const auto name = "a pointer resting on a plain page, x " + std::to_string(x) + ", step " + std::to_string(step) + " x " + std::to_string(steps) + (grey ? ", grey margin" : "");
+          check(name.c_str(), same(image, expected, 800 + steps * step));
+        }
 }
 
 // #2820: a page that redraws once per wheel step, where the desktop paints the

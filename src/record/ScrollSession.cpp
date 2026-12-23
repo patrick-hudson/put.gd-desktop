@@ -706,13 +706,20 @@ void ScrollSession::keepPointerOut(const FrameView& view) {
             pointerSeen_ = at;
             pointerSeenAt_ = now;
         }
-        // Looking for the lost page again takes two frames with the same rectangle.
-        if (tracker_->state() == TrackState::Lost)
-            if (const TrackerRect both = cover(around(box, set)); !both.empty()) box = both;
+        // Looking for the lost page again takes two frames with the same rectangle, also while the pointer drags the scroll bar.
+        if (tracker_->state() == TrackState::Lost && !box.empty()) {
+            const TrackerRect both = cover(around(box, set));
+            const bool within = both.x == set.x && both.y == set.y && both.w == set.w && both.h == set.h;
+            const TrackerRect strip = within ? set : cover({box.x - 64, 0, box.w + 128, view.height});
+            if (!strip.empty()) box = strip;
+            else if (!both.empty()) box = both;
+        }
     }
     // The frame that waits is drawn with the rectangle of the one after it.
-    if (!heldPixels_.empty())
-        if (const TrackerRect both = cover(around(box, set)); !both.empty()) box = both;
+    if (!heldPixels_.empty()) {
+        if (const TrackerRect both = cover(around(box, set)); !both.empty() || (box.empty() && set.empty())) box = both;
+        else placeWaiting();
+    }
     if (box.x != set.x || box.y != set.y || box.w != set.w || box.h != set.h) tracker_->setExcluded(box);
 }
 
