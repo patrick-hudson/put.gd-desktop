@@ -1,6 +1,8 @@
 #include "record/RecordSession.h"
+#include "record/ClipExporter.h"
 #include "record/Overlays.h"
 #include "fixtures/Waits.h"
+#include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -11,8 +13,14 @@
 #include <QScopeGuard>
 #include <QTest>
 #include <QTimer>
+#include <atomic>
+#include <cstring>
 #include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <thread>
 #include <unistd.h>
+#include <vector>
 
 namespace putgd::record {
 // Only storage values and prepared target metadata are injected. The production
@@ -211,6 +219,252 @@ private slots:
             QCOMPARE(replyError.code, QStringLiteral("recording_target"));
         }
     }
+#ifdef PUTGD_RECORD_KDE_SCREENCAST
+    // #3518: KDE Plasma monitor/desktop recordings (`streamOutput`) must carry
+    // the output's physical pixel size (transposed when rotated 90/270 deg) so
+    // `RecordSession::finishWayland` sets physical `canvas` and `exportClip`
+    // matches `working.mkv` instead of failing with a frame-size mismatch.
+    void kdeMonitorPhysicalCanvasExportsWithoutMismatch() {
+        auto writeAll = [](int fd, const void* data, size_t len) -> bool {
+            const auto* p = static_cast<const uint8_t*>(data);
+            while (len > 0) {
+                const ssize_t n = ::write(fd, p, len);
+                if (n <= 0) return false;
+                p += n;
+                len -= size_t(n);
+            }
+            return true;
+        };
+        auto readAll = [](int fd, void* data, size_t len) -> bool {
+            auto* p = static_cast<uint8_t*>(data);
+            while (len > 0) {
+                const ssize_t n = ::read(fd, p, len);
+                if (n <= 0) return false;
+                p += n;
+                len -= size_t(n);
+            }
+            return true;
+        };
+        auto packStr = [](std::vector<uint32_t>& words, const char* text) {
+            const uint32_t bytes = uint32_t(std::strlen(text) + 1);
+            words.push_back(bytes);
+            const size_t nWords = (bytes + 3) / 4;
+            const size_t base = words.size();
+            words.resize(base + nWords, 0);
+            std::memcpy(&words[base], text, bytes);
+        };
+        auto sendMsg = [&](int fd, uint32_t obj, uint16_t op, const std::vector<uint32_t>& body) {
+            std::vector<uint32_t> frame;
+            frame.reserve(2 + body.size());
+            frame.push_back(obj);
+            frame.push_back((uint32_t((2 + body.size()) * 4) << 16) | op);
+            frame.insert(frame.end(), body.begin(), body.end());
+            return writeAll(fd, frame.data(), frame.size() * sizeof(uint32_t));
+        };
+        auto runOutputCase = [&](const QRect& logical, const QSize& mode, int32_t transform,
+                                 const QSize& expectedStream, const QSize& expectedCanvas, const QRect& expectedCrop,
+                                 const QString& workingMkv, const QString& exportedMp4) {
+            QTemporaryDir runtimeDir(QDir::tempPath() + QStringLiteral("/putgd-wl-XXXXXX"));
+            QVERIFY(runtimeDir.isValid());
+            const QByteArray sockPath = (runtimeDir.path() + QStringLiteral("/wl-test-0")).toUtf8();
+            QVERIFY(sockPath.size() < 100);
+            const int listenFd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+            QVERIFY(listenFd >= 0);
+            sockaddr_un addr{};
+            addr.sun_family = AF_UNIX;
+            std::memcpy(addr.sun_path, sockPath.constData(), size_t(sockPath.size()) + 1);
+            QCOMPARE(::bind(listenFd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)), 0);
+            QCOMPARE(::listen(listenFd, 2), 0);
+
+            std::atomic<bool> stop{false};
+            std::thread server([&] {
+                while (!stop.load()) {
+                    pollfd pfd{listenFd, POLLIN, 0};
+                    if (::poll(&pfd, 1, 20) <= 0) continue;
+                    const int cfd = ::accept4(listenFd, nullptr, nullptr, SOCK_CLOEXEC);
+                    if (cfd < 0) continue;
+                    uint32_t regId = 0, xdgMgrId = 0, scId = 0;
+                    while (!stop.load()) {
+                        pollfd cp{cfd, POLLIN, 0};
+                        if (::poll(&cp, 1, 20) <= 0) continue;
+                        uint32_t hdr[2]{};
+                        if (!readAll(cfd, hdr, sizeof(hdr))) break;
+                        const uint32_t obj = hdr[0];
+                        const uint16_t op = uint16_t(hdr[1] & 0xffffu);
+                        const uint16_t bytes = uint16_t(hdr[1] >> 16);
+                        if (bytes < 8 || (bytes % 4) != 0) break;
+                        std::vector<uint32_t> args((bytes - 8) / 4, 0);
+                        if (!args.empty() && !readAll(cfd, args.data(), bytes - 8)) break;
+
+                        if (obj == 1 && op == 0 && args.size() >= 1) {  // wl_display::sync
+                            sendMsg(cfd, args[0], 0, {1});
+                            sendMsg(cfd, 1, 1, {args[0]});
+                        } else if (obj == 1 && op == 1 && args.size() >= 1) {  // wl_display::get_registry
+                            regId = args[0];
+                            auto emitGlobal = [&](uint32_t name, const char* iface, uint32_t ver) {
+                                std::vector<uint32_t> b{name};
+                                packStr(b, iface);
+                                b.push_back(ver);
+                                sendMsg(cfd, regId, 0, b);
+                            };
+                            emitGlobal(1, "wl_output", 4);
+                            emitGlobal(2, "zxdg_output_manager_v1", 3);
+                            emitGlobal(3, "zkde_screencast_unstable_v1", 5);
+                        } else if (regId && obj == regId && op == 0 && args.size() >= 4) {  // wl_registry::bind
+                            const uint32_t name = args[0];
+                            const size_t sw = (args[1] + 3) / 4;
+                            if (args.size() < 4 + sw) break;
+                            const uint32_t newId = args[3 + sw];
+                            if (name == 1) {  // wl_output
+                                std::vector<uint32_t> geom{0, 0, 500, 280, 0};
+                                packStr(geom, "TestMake");
+                                packStr(geom, "TestModel");
+                                geom.push_back(uint32_t(transform));
+                                sendMsg(cfd, newId, 0, geom);
+                                if (mode.isValid()) {
+                                    sendMsg(cfd, newId, 1, {1u, uint32_t(mode.width()), uint32_t(mode.height()), 60000u});
+                                }
+                                std::vector<uint32_t> outName;
+                                packStr(outName, "DP-2");
+                                sendMsg(cfd, newId, 4, outName);
+                                sendMsg(cfd, newId, 2, {});
+                            } else if (name == 2) {
+                                xdgMgrId = newId;
+                            } else if (name == 3) {
+                                scId = newId;
+                            }
+                        } else if (xdgMgrId && obj == xdgMgrId && op == 1 && args.size() >= 2) {  // get_xdg_output
+                            const uint32_t xdgOut = args[0];
+                            sendMsg(cfd, xdgOut, 0, {uint32_t(logical.x()), uint32_t(logical.y())});
+                            sendMsg(cfd, xdgOut, 1, {uint32_t(logical.width()), uint32_t(logical.height())});
+                            std::vector<uint32_t> outName;
+                            packStr(outName, "DP-2");
+                            sendMsg(cfd, xdgOut, 3, outName);
+                            sendMsg(cfd, xdgOut, 2, {});
+                        } else if (scId && obj == scId && op == 0 && args.size() >= 3) {  // stream_output
+                            sendMsg(cfd, args[0], 1, {42u});  // zkde_screencast_stream_unstable_v1::created
+                        }
+                    }
+                    ::close(cfd);
+                }
+            });
+            auto stopServer = qScopeGuard([&] {
+                stop.store(true);
+                if (server.joinable()) server.join();
+                ::close(listenFd);
+            });
+
+            const QByteArray oldRuntime = qgetenv("XDG_RUNTIME_DIR");
+            const QByteArray oldWayland = qgetenv("WAYLAND_DISPLAY");
+            qputenv("XDG_RUNTIME_DIR", runtimeDir.path().toUtf8());
+            qputenv("WAYLAND_DISPLAY", "wl-test-0");
+            auto restoreEnv = qScopeGuard([&] {
+                if (oldRuntime.isNull()) qunsetenv("XDG_RUNTIME_DIR"); else qputenv("XDG_RUNTIME_DIR", oldRuntime);
+                if (oldWayland.isNull()) qunsetenv("WAYLAND_DISPLAY"); else qputenv("WAYLAND_DISPLAY", oldWayland);
+            });
+
+            KdeScreencast sc;
+            bool gotStream = false;
+            Error scErr;
+            KdeScreencast::Stream stream;
+            sc.streamOutput(QStringLiteral("DP-2"), [&](Error e, KdeScreencast::Stream s) {
+                scErr = e;
+                stream = s;
+                gotStream = true;
+            });
+            QVERIFY(putgd::test::waitFor([&] { return gotStream; }, 3000));
+            QVERIFY2(!scErr, qPrintable(scErr.message));
+            QCOMPARE(stream.node, 42u);
+            QCOMPARE(stream.logical, logical);
+            QCOMPARE(stream.streamSize, expectedStream);
+            QCOMPARE(stream.crop, QRect());
+
+            RecordSession session;
+            session.target_ = {QStringLiteral("monitor"), QStringLiteral("DP-2"), {}, {}};
+            session.config_.format = QStringLiteral("mp4");
+            session.config_.codec = QStringLiteral("h264");
+            session.config_.fps = 15;
+            session.barHidden_ = true;
+            session.capabilities_ = {{"formats", QJsonArray{"mp4"}},
+                                     {"codecs", QJsonObject{{"mp4", QJsonArray{"h264"}}}},
+                                     {"acquisition", QStringLiteral("kde-screencast")}};
+            Error replyError;
+            QJsonObject replyResult;
+            session.finishWayland(stream.node, -1, stream.logical, stream.logical, QStringLiteral("kde-screencast"),
+                                  [&](Error e, QJsonObject r) { replyError = e; replyResult = r; },
+                                  stream.streamSize, stream.crop);
+            QVERIFY2(!replyError, qPrintable(replyError.message));
+            QCOMPARE(session.resolved_.rect, logical);
+            QCOMPARE(session.resolved_.canvas, expectedCanvas);
+            QCOMPARE(session.portalStreamSize_, expectedStream);
+            QCOMPARE(session.portalCrop_, expectedCrop);
+
+            if (!workingMkv.isEmpty()) {
+                ExportRequest req;
+                req.input = workingMkv;
+                req.output = exportedMp4;
+                req.config = session.config_;
+                req.durationUs = 500000;
+                req.canvas = session.resolved_.canvas;
+                ExportResult exported;
+                std::atomic_bool cancelled{false};
+                const Error exportErr = exportClip(req, exported, cancelled);
+                QVERIFY2(!exportErr, qPrintable(exportErr.code + ": " + exportErr.message));
+                QCOMPARE(exported.size, expectedCanvas);
+                QVERIFY(QFileInfo(exportedMp4).size() > 0);
+                qint64 probedDur = 0;
+                QSize probedSize;
+                QVERIFY2(!probeClip(exportedMp4, probedDur, probedSize), "exported clip must probe cleanly");
+                QCOMPARE(probedSize, expectedCanvas);
+            }
+        };
+
+        // Produce one real 640x360 H.264 Matroska working clip (modeling KWin's physical stream).
+        QTemporaryDir clipDir;
+        QVERIFY(clipDir.isValid());
+        const QString mkv = clipDir.filePath(QStringLiteral("working.mkv"));
+        QString enc;
+        for (const char* name : {"x264enc", "openh264enc", "vah264enc"}) {
+            if (GstElementFactory* f = gst_element_factory_find(name)) {
+                gst_object_unref(f);
+                enc = QString::fromLatin1(name);
+                break;
+            }
+        }
+        QVERIFY2(!enc.isEmpty(), "need an H.264 GStreamer encoder to create the test working.mkv");
+        const QString pipelineDesc = QStringLiteral(
+            "videotestsrc num-buffers=12 ! video/x-raw,width=640,height=360,framerate=15/1 ! videoconvert ! "
+            "video/x-raw,format=%1 ! %2 ! h264parse ! matroskamux ! filesink location=\"%3\"")
+            .arg(enc == "vah264enc" ? "NV12" : "I420", enc == "x264enc" ? "x264enc speed-preset=ultrafast" : enc, mkv);
+        GError* gerr = nullptr;
+        GstElement* gen = gst_parse_launch(pipelineDesc.toUtf8().constData(), &gerr);
+        QVERIFY2(!gerr && gen, gerr ? gerr->message : "gst_parse_launch failed");
+        QVERIFY(gst_element_set_state(gen, GST_STATE_PLAYING) != GST_STATE_CHANGE_FAILURE);
+        GstBus* bus = gst_element_get_bus(gen);
+        GstMessage* msg = gst_bus_timed_pop_filtered(bus, 10 * GST_SECOND, GstMessageType(GST_MESSAGE_EOS | GST_MESSAGE_ERROR));
+        QVERIFY2(msg && GST_MESSAGE_TYPE(msg) == GST_MESSAGE_EOS, "failed to create synthetic working.mkv");
+        if (msg) gst_message_unref(msg);
+        gst_object_unref(bus);
+        gst_element_set_state(gen, GST_STATE_NULL);
+        gst_object_unref(gen);
+
+        // 125% scaled monitor: logical 512x288, physical mode 640x360 -> canvas 640x360, MP4 export succeeds.
+        runOutputCase(QRect(0, 0, 512, 288), QSize(640, 360), 0, QSize(640, 360), QSize(640, 360), QRect(),
+                      mkv, clipDir.filePath(QStringLiteral("out_125.mp4")));
+        // 200% scaled monitor: logical 320x180, physical mode 640x360 -> canvas 640x360, MP4 export succeeds.
+        runOutputCase(QRect(0, 0, 320, 180), QSize(640, 360), 0, QSize(640, 360), QSize(640, 360), QRect(),
+                      mkv, clipDir.filePath(QStringLiteral("out_200.mp4")));
+        // 90-degree rotated output: mode 640x360 + WL_OUTPUT_TRANSFORM_90 (1) -> physical 360x640.
+        runOutputCase(QRect(0, 0, 288, 512), QSize(640, 360), 1, QSize(360, 640), QSize(360, 640), QRect(),
+                      QString(), QString());
+        // Odd physical mode: 641x360 -> cropped to even 640x360 canvas.
+        runOutputCase(QRect(0, 0, 513, 288), QSize(641, 360), 0, QSize(641, 360), QSize(640, 360), QRect(0, 0, 640, 360),
+                      QString(), QString());
+        // Unreported mode fallback: empty streamSize -> falls back cleanly to logical even size.
+        runOutputCase(QRect(0, 0, 640, 360), QSize(), 0, QSize(), QSize(640, 360), QRect(),
+                      QString(), QString());
+    }
+#endif
 };
 }
 QTEST_MAIN(putgd::record::RecordingStorageContract)

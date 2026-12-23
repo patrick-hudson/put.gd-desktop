@@ -717,10 +717,11 @@ void RecordSession::prepareImageCopy(Reply reply) {
 }
 // `shared` is the monitor or area the stream covers; `streamRect` is what the
 // stream frames show (equal unless a region is cropped out of a portal share).
-// When `streamSize` is valid (a KWin physical-pixel region stream, #3455), it
-// names the PipeWire buffer size in physical pixels and `streamCrop` (if valid)
-// names the selected region inside it; `resolved.rect` stays in logical desktop
-// coordinates while `resolved.canvas` and `portalCrop_` use physical pixels.
+// When `streamSize` is valid (a KWin physical-pixel output or region stream,
+// #3455, #3518), it names the PipeWire buffer size in physical pixels and
+// `streamCrop` (if valid) names the selected region inside it; `resolved.rect`
+// stays in logical desktop coordinates while `resolved.canvas` and `portalCrop_`
+// use physical pixels.
 void RecordSession::finishWayland(quint32 node, int fd, const QRect& shared, const QRect& streamRect, const QString& source, Reply reply, const QSize& streamSize, const QRect& streamCrop) {
     portalFd_ = fd;
     portalNode_ = node;
