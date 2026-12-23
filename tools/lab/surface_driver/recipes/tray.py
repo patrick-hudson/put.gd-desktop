@@ -3341,7 +3341,7 @@ def _kept_behind(ctx, press):
     until = time.monotonic() + 4
     while time.monotonic() < until:
         for n in ctx.notifications():
-            if n.get('body') == WAITS_FOR_REVIEW and n.get('id') and (n['id'], n['at']) not in known and not n.get('closed'):
+            if n.get('body') == WAITS_FOR_REVIEW and n.get('summary') and n.get('id') and (n['id'], n['at']) not in known and not n.get('closed'):
                 return n
         time.sleep(.25)
     return None
@@ -3349,13 +3349,18 @@ def _kept_behind(ctx, press):
 
 def _shown_by_the_message(ctx, notice, press):
     """The person's way when the window stays behind: the message is on the screen, and its Show is clicked."""
-    ctx.expect(notice.get('actions', [])[:2] == ['show-recording', 'Show'], 'the message about the waiting recording has the button Show')
+    def has_show(notice):
+        ctx.expect(notice.get('actions', [])[:2] == ['show-recording', 'Show'], 'the message about the waiting recording has the button Show')
+    has_show(notice)
     policy = ctx.profile.get('notifications', {}).get('accessible') or {}
     if str(policy.get('application', '')).startswith('gnome-shell'):
         # GNOME has a banner of its own for the first press, "... is ready", and puts put.gd's straight in its list. From the second press on it shows put.gd's.
+        # It lets a banner go only when somebody was active since it came up.
+        _pointer_away(ctx)
         ctx.wait(lambda: not ctx.accessible({**policy, 'name': '*is ready*', 'visible': True, 'showing': True}), "GNOME's own banner leaves the screen", timeout=20)
         notice = _kept_behind(ctx, press)
         ctx.expect(notice is not None, 'the next press says again that the recording waits')
+        has_show(notice)
     ctx.note('the desktop keeps the review window behind, and put.gd says that the recording waits')
     _drawn_notice(ctx, notice)
     _frame(ctx, 'recording-waits')

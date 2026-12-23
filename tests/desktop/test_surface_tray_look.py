@@ -1074,18 +1074,21 @@ class RecordToggle(unittest.TestCase):
             tray._record_toggle(ctx)
         return [call.args[0] for call in ctx.focus.call_args_list]
 
-    def told(self, presses, application="plasmashell*", offers=("show-recording", "Show"), **refusals):
-        """What the check does where the desktop keeps the window behind, and put.gd says so after these PRESSES (1 is the first)."""
-        ctx, did, notices = self.context(refusals), [], [dict(id=3, at=1., body=tray.WAITS_FOR_REVIEW, actions=list(offers))]    # an old one
+    def told(self, presses, application="plasmashell*", offers=("show-recording", "Show"), then=None, summary="Recording", **refusals):
+        """What the check does where the desktop keeps the window behind, and put.gd says so after these PRESSES (1 is the first).
+        Its message OFFERS that button, and THEN from the second one on."""
+        ctx, did, notices = self.context(refusals), [], [dict(id=3, at=1., body=tray.WAITS_FOR_REVIEW, summary=summary, actions=list(offers))]    # an old one
         ctx.profile["notifications"] = {"accessible": {"application": application}}
         ctx.accessible.return_value, ctx.notifications.side_effect = [], lambda: list(notices)
 
         def keys(chord):
             did.append("press")
             if did.count("press") - 1 in presses:       # the press before the first one stops the recording
-                notices.append(dict(id=7, at=float(len(did)), body=tray.WAITS_FOR_REVIEW, actions=list(offers), summary="Recording"))
+                notices.append(dict(id=7, at=float(len(did)), body=tray.WAITS_FOR_REVIEW, summary=summary,
+                                    actions=list(offers if then is None or did.count("press") == 2 else then)))
         ctx.keys.side_effect = keys
         with patch.object(tray, "_recent", return_value=[]), patch.object(tray, "_frame"), \
+                patch.object(tray, "_pointer_away", lambda ctx: did.append("the pointer moves")), \
                 patch.object(tray, "_drawn_notice", lambda ctx, notice: did.append(("drawn", notice["id"], notice["at"]))), \
                 patch.object(tray, "_action", lambda ctx, notice, action: did.append((action, notice["id"]))):
             try:
@@ -1099,12 +1102,18 @@ class RecordToggle(unittest.TestCase):
         self.assertEqual(self.told([1]), ["press", "press", ("drawn", 7, 2.), ("show-recording", 7)])
 
     def test_gnome_shows_the_message_from_the_second_press_on(self):
-        self.assertEqual(self.told([1, 2], "gnome-shell*"), ["press"] * 3 + [("drawn", 7, 3.), ("show-recording", 7)])
-        self.assertEqual(self.told([1], "gnome-shell*"), ["press"] * 3 + ["the next press says again that the recording waits"])
+        # Its own banner goes only when somebody was active since it came up.
+        again = ["press", "press", "the pointer moves", "press"]
+        self.assertEqual(self.told([1, 2], "gnome-shell*"), again + [("drawn", 7, 4.), ("show-recording", 7)])
+        self.assertEqual(self.told([1], "gnome-shell*"), again + ["the next press says again that the recording waits"])
+        self.assertEqual(self.told([1, 2], "gnome-shell*", then=()), again + ["the message about the waiting recording has the button Show"])
 
     def test_the_message_alone_is_not_enough(self):
         self.assertEqual(self.told([1], review=["the other window"] * 9)[-1], "timeout: Show brings the review window to the front")
         self.assertEqual(self.told([1], offers=())[-1], "the message about the waiting recording has the button Show")
+
+    def test_a_message_without_a_title_says_nothing(self):
+        self.assertEqual(self.told([1], summary="", review=["the other window"] * 9)[-1], "timeout: the hotkey brings the review window to the front")
 
     def test_a_message_from_before_the_press_says_nothing(self):
         self.assertEqual(self.told([], review=["the other window"] * 9)[-1], "timeout: the hotkey brings the review window to the front")
