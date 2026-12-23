@@ -711,29 +711,75 @@ class TheChooserAmongTheDesktopsWindows(unittest.TestCase):
 class AClickOnABanner(unittest.TestCase):
     REFUSED = "desktop input is obscured by 'compositor shell stage did not pick the expected notification control'"
 
-    def click(self, error, action='default', recipe='tray.upload_complete', kind=DriverFailed, server='cinnamon'):
-        self.rested, clicked, notice = [], [], {'id': 4, 'summary': 'Upload complete', 'actions': ['save-diagnostics', 'Save diagnostics for this upload']}
+    def click(self, error, action='default', recipe='tray.upload_complete', kind=DriverFailed, server='cinnamon', becomes=None, beside=()):
+        """BECOMES: what is different about the banner once the pointer rests on it. BESIDE: put.gd's other notices."""
+        self.rested, self.closed, clicked, notice = [], [], [], {'id': 4, 'at': 104.0, 'summary': 'Upload complete', 'actions': ['save-diagnostics', 'Save diagnostics for this upload']}
+        rows = [dict(notice), *beside]
 
         def refuses(identity, action):
             raise kind(error)
 
         def wait(ready, words, timeout):
             return ready() or self.fail(words)
-        ctx = SimpleNamespace(profile={'notifications': {}, 'notification_server': server}, recipe=SimpleNamespace(name=recipe), notification_action=refuses, note=lambda words: None, wait=wait,
-                              notifications=lambda: [{**notice, 'action_events': [{'action': action} for _ in clicked]}],
+        ctx = SimpleNamespace(profile={'notifications': {}, 'notification_server': server}, recipe=SimpleNamespace(name=recipe), notification_action=refuses, note=lambda words: None, wait=wait, blocked=self.blocked,
+                              notifications=lambda: [{**row, 'action_events': [{'action': action} for _ in clicked]} for row in rows],
                               expect=lambda ok, words: self.assertTrue(ok, words))
-        with patch.object(tray, '_click_title', lambda ctx, summary, button='left': clicked.append(summary) if button else self.rested.append(summary)), \
-                patch.object(tray, '_pointer_away', lambda ctx: clicked.append('the pointer goes away')):
-            tray._action(ctx, notice, action)
+
+        def click_title(ctx, summary, button='left', beside=False, still=lambda: True):
+            self.assertTrue(still())
+            if button:
+                return clicked.append(summary)
+            self.rested.append((summary, 'beside it') if beside else summary)
+            rows[0].update(becomes or {})
+
+        def shell(ctx, script):
+            if script.startswith('date'):
+                return '200.0'
+            self.closed.append(int(script.split()[-1]))
+            next(n for n in rows if n['id'] == self.closed[-1])['closed'] = {'reason': 3, 'at': 150.0}
+        try:
+            with patch.object(tray, '_click_title', click_title), patch.object(tray, '_shell', shell), \
+                    patch.object(tray, '_pointer_away', lambda ctx: clicked.append('the pointer goes away')):
+                tray._action(ctx, notice, action)
+        finally:
+            self.clicked = clicked
         return clicked
+
+    @staticmethod
+    def blocked(words):
+        raise RecipeBlocked(words)
 
     def test_where_the_desktop_names_another_part_the_click_goes_to_the_words(self):
         self.assertEqual(self.click(self.REFUSED), ['Upload complete'])
-        self.assertEqual(self.rested, ['Upload complete'])      # Cinnamon counts no click that comes together with the pointer (Mint, 2026-12-23)
+        self.assertEqual(self.rested, [('Upload complete', 'beside it')])       # Cinnamon counts no click that comes together with the pointer (Mint, 2026-12-23)
         self.assertEqual(self.click(self.REFUSED, 'save-diagnostics'), ['Save diagnostics for this upload'])     # Mint, 2026-12-22: the button too
         for case in ((self.REFUSED, 'not-offered'), (self.REFUSED, 'default', 'outcomes.upload'), ('notification generation changed',)):
             with self.assertRaises(DriverFailed):
                 self.click(*case)
+
+    def test_a_banner_that_closed_or_was_replaced_gets_no_click(self):
+        for becomes in ({'closed': {'reason': 1, 'at': 109.0}}, {'at': 108.0}, {'id': 5}):
+            with self.subTest(becomes=becomes), self.assertRaisesRegex(RecipeBlocked, 'closed or was replaced before the click'):
+                self.click(self.REFUSED, becomes=becomes)
+            self.assertEqual(self.clicked, [])
+
+    def test_an_older_banner_with_the_same_words_is_closed_first(self):
+        older = {'id': 3, 'at': 90.0, 'summary': 'Upload complete', 'actions': []}
+        self.assertEqual(self.click(self.REFUSED, beside=[older]), ['Upload complete'])
+        self.assertEqual(self.closed, [3])
+        self.click(self.REFUSED, beside=[{**older, 'summary': 'Saved locally'}, {**older, 'at': 110.0}])
+        self.assertEqual(self.closed, [])       # another one, and a newer one
+
+    def test_the_pointer_rests_beside_the_words_and_the_banner_is_asked_for_last(self):
+        lines, moved, asked = [{'rect': [108, 3, 106, 14], 'text': 'Upload complete'}], [], []
+        ctx = SimpleNamespace(profile={'notification_server': 'cinnamon', 'notifications': {}}, wait=lambda ready, words, timeout: ready(),
+                              target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1920, 1080))),
+                              click_drawn=lambda x, y, head, drawn, button: moved.append((x, y, button, drawn(Image.new('RGB', (1920, 1080))))))
+        with patch.object(tray, '_ocr', lambda ctx, image: lines):
+            tray._click_title(ctx, 'Upload complete', button=None, beside=True, still=lambda: asked.append(1) or True)
+            tray._click_title(ctx, 'Upload complete', still=lambda: asked.append(2))
+        self.assertEqual(moved, [(1654, 40, None, True), (1581, 40, 'left', None)])       # the words end at 1634
+        self.assertEqual(asked, [1, 2])
 
     def test_a_banner_plasma_does_not_name_is_clicked_where_it_is_read(self):
         missing = 'notification is not uniquely drawn in the desktop accessibility tree'       # k72, 2026-12-22: it lay there in full

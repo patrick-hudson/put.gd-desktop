@@ -2185,8 +2185,10 @@ def _budgie_clicked(ctx, notice, action):
         ctx.blocked('Budgie did not report a click on "%s"' % words)
 
 
-def _click_title(ctx, summary, button='left'):
-    """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there."""
+def _click_title(ctx, summary, button='left', beside=False, still=lambda: True):
+    """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there.
+    BESIDE: right of the words, where the pointer covers none of them. STILL is asked last, just before the input.
+    """
     def banner(image):
         if _budgie(ctx):
             return _words_on_card(ctx, image, summary)
@@ -2197,8 +2199,9 @@ def _click_title(ctx, summary, button='left'):
         found = [l['rect'] for l in lines if summary.casefold() in ' '.join(l['text'].split()).casefold()]
         return [found[0][0] + left, found[0][1] + top, *found[0][2:]] if found else None
     x, y, w, h = ctx.wait(lambda: banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
-    ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: not button or banner(image) is not None, button=button)
-    return round(x + w / 2), round(y + h / 2)
+    x, y = x + w + 20 if beside else x + w / 2, y + h / 2
+    ctx.click_drawn(x, y, 0, lambda image: (not button or banner(image) is not None) and still(), button=button)
+    return round(x), round(y)
 
 
 def _pointer_away(ctx):
@@ -2261,6 +2264,13 @@ def _card_clicked(ctx, notice):
         ctx.blocked('Omarchy did not report a click on this card')
 
 
+def _banner_open(ctx, notice):
+    """Whether this very banner is open: no click goes to a place where one that closed or was replaced has been."""
+    if sum(n['id'] == notice['id'] and not n.get('closed') and all(n.get(k) == notice.get(k) for k in ('at', 'sender', 'server')) for n in ctx.notifications()) != 1:
+        ctx.blocked('the banner closed or was replaced before the click')
+    return True
+
+
 def _action(ctx, notice, action):
     if ctx.profile.get('notification_server') == 'mako':
         _mako_action(ctx, notice, action)
@@ -2285,12 +2295,17 @@ def _action(ctx, notice, action):
             ctx.note('the click goes where "' + words + '" is read on the screen: ' + str(error))
             if _cut_short(ctx):
                 _pointer_away(ctx)      # left on the last card's button, it lay over the words of this one: "Show in _older"
-            elif not _plasma(ctx):
+            still = lambda: _banner_open(ctx, notice)
+            still()
+            words = ' '.join(words.split())
+            if not _plasma(ctx) and not _cut_short(ctx):
                 # Cinnamon counts a click only where it already knows of the pointer. Sent together with it, the click on
-                # "Upload complete" did nothing (Mint, 2026-12-23). The banner may move under the pointer, so it is read again.
-                _click_title(ctx, ' '.join(words.split()), button=None)
+                # "Upload complete" did nothing (Mint, 2026-12-23). A picture of a real desktop has the pointer in it, so it rests
+                # beside the words. The banner may move under it: they are read again.
+                _same_words_away(ctx, notice, words)
+                _click_title(ctx, words, button=None, beside=True, still=still)
                 time.sleep(.25)
-            place, clicked = _click_title(ctx, ' '.join(words.split())), time.time()
+            place, clicked = _click_title(ctx, words, still=still), time.time()
             try:
                 ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                                      for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
