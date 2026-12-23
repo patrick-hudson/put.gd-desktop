@@ -833,7 +833,7 @@ class ScrollTracker {
   long long waitingSince_ = -1;
   std::optional<TrackResult> waited_;
   // The pinned mask, per block: steps it stayed, steps it moved, pinned.
-  std::vector<uint8_t> stayed_, wandering_, pinned_, closed_, stillNow_;
+  std::vector<uint8_t> stayed_, wandering_, everWandering_, pinned_, closed_, stillNow_;
   // Page position span [min, max] seen while wandering_ > 0, so an in-page
   // playing video scrolled slowly or back and forth through the page's area
   // cannot build up pinning evidence until the page actually moves a full

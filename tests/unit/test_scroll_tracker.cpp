@@ -7053,7 +7053,406 @@ void testEditorWindows() {
   testEditorLineNumbers(kEditor125, "auto-scroll", {0, 90, 495, 900, 1305, 1710, 1733});
 }
 
+// #3658 Part 1: a sticky slideshow beside scrolling text changes slide width
+// into margins already saved as plain white. observeDynamic must not mark
+// those rows dynamic and paint the later slide halfway down the page.
+void testSideSlideshowDoesNotOverwriteSavedRows() {
+  constexpr int W = 960, H = 560, kStep = 64, kFrames = 18;
+  const int pageH = (kFrames - 1) * kStep + H;
+  Buf page = makeProse(W, pageH);
+  fillBox(page, 0, 0, 360, pageH, 0xFFFFFFu);
+  const auto drawPhoto = [](Buf& dst, int x0, int y0, int x1, int y1, uint32_t seed) {
+    for (int y = std::max(0, y0); y < std::min(dst.h, y1); ++y)
+      for (int x = std::max(0, x0); x < std::min(dst.w, x1); ++x) {
+        const uint32_t h = (uint32_t(x / 3) * 2654435761u) ^ (uint32_t(y / 3) * 2246822519u) ^ (seed * 3266489917u);
+        uint8_t* p = &dst.px[(size_t(y) * size_t(dst.w) + size_t(x)) * 4];
+        p[0] = uint8_t(30 + (h & 127));
+        p[1] = uint8_t(50 + ((h >> 8) & 127));
+        p[2] = uint8_t(80 + ((h >> 16) & 127));
+        p[3] = 255;
+      }
+  };
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  bool followed = true;
+  for (int k = 0; k < kFrames; ++k) {
+    const int pos = k * kStep;
+    Buf f = cropFrame(page, pos, H);
+    // Frames 0..9: narrow centre slideshow [120, 240) x [48, 420) plus a fixed
+    // slideshow caption/dots strip [24, 336) x [440, 472) so outer bands hold
+    // interior pinned blocks while margins [24, 112) and [248, 336) stay plain
+    // white and get saved. At frames 10..12 three wide animated frames expand
+    // into [24, 336) x [48, 420) over those already-saved white margin rows,
+    // before returning to a narrow slide.
+    if (k < 4) drawPhoto(f, 120, 48, 240, 420, 1);
+    else if (k < 10) drawPhoto(f, 120, 48, 240, 420, 2);
+    else if (k == 10) drawPhoto(f, 24, 48, 336, 420, 3);
+    else if (k == 11) drawPhoto(f, 24, 48, 336, 420, 4);
+    else if (k == 12) drawPhoto(f, 24, 48, 336, 420, 5);
+    else drawPhoto(f, 120, 48, 240, 420, 6);
+    drawPhoto(f, 24, 440, 336, 472, 99);
+    const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+    followed &= r.status == TrackStatus::Placed && r.position == pos;
+  }
+  const TrackTotals t = tracker.finish();
+  check("side slideshow: followed every frame", followed && t.top == 0 && t.bottom == pageH);
+  if (t.bottom - t.top != pageH) return;
+  const auto image = canvas.image(t.top, t.bottom);
+  int mainBad = 0, marginScraps = 0;
+  for (int y = 0; y < pageH; ++y) {
+    for (int x = 368; x < W; ++x) {
+      const size_t o = (size_t(y) * W + size_t(x)) * 4;
+      mainBad += image[o] != page.px[o] || image[o + 1] != page.px[o + 1] || image[o + 2] != page.px[o + 2];
+    }
+    // Rows [688, 960) were already saved as plain white by frames 4..9 before
+    // the wide animated transition at frames 10..12. observeDynamic must not
+    // overwrite them.
+    if (y >= 688 && y < 960) {
+      for (int x = 24; x < 104; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        marginScraps += image[o] < 245 || image[o + 1] < 245 || image[o + 2] < 245;
+      }
+      for (int x = 256; x < 336; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        marginScraps += image[o] < 245 || image[o + 1] < 245 || image[o + 2] < 245;
+      }
+    }
+  }
+  check("side slideshow: main text stays identical", mainBad == 0);
+  // Without Part 1, observeDynamic/snapshotDynamic overwrites >5,400 saved
+  // margin pixels; with Part 1, those dynamic overwrites stay blocked.
+  check("side slideshow: no scraps painted over saved margins", marginScraps < 2000);
+}
+
+// #3658 Part 3: a sticky photo advert beside scrolling prose above a fixed
+// bottom bar leaves holes on larger scroll steps. finish() must not smear the
+// advert's textured pixels down as vertical stripes, and must keep main text
+// and the full-width dark footer intact.
+void testStickyAdvertDoesNotSmearStripes() {
+  constexpr int W = 800, H = 560, kStep = 180, kFrames = 14, kFooterH = 120;
+  const int pageH = (kFrames - 1) * kStep + H;
+  Buf page = makeProse(W, pageH);
+  fillBox(page, 544, 0, W, pageH - kFooterH, 0xFFFFFFu);
+  // Full-width dark footer at the end of the page.
+  fillBox(page, 0, pageH - kFooterH, W, pageH, 0x1A2030u);
+  drawLetters(page, 40, pageH - kFooterH + 36, "Footer Copyright Notice", 0xE6ECF5u, 10, 14);
+  const auto drawAd = [](Buf& dst, int x0, int y0, int x1, int y1, uint32_t seed) {
+    for (int y = std::max(0, y0); y < std::min(dst.h, y1); ++y)
+      for (int x = std::max(0, x0); x < std::min(dst.w, x1); ++x) {
+        const uint32_t h = (uint32_t(x) * 2654435761u) ^ (uint32_t(y) * 2246822519u) ^ (seed * 3266489917u);
+        uint8_t* p = &dst.px[(size_t(y) * size_t(dst.w) + size_t(x)) * 4];
+        p[0] = uint8_t(30 + (h & 180));
+        p[1] = uint8_t(25 + ((h >> 8) & 170));
+        p[2] = uint8_t(45 + ((h >> 16) & 190));
+        p[3] = 255;
+      }
+  };
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  bool followed = true;
+  for (int k = 0; k < kFrames; ++k) {
+    const int pos = k * kStep;
+    Buf f = cropFrame(page, pos, H);
+    // Sticky top header y = [0, 48), sticky animated photo advert in right
+    // column [560, 768), y = [48, 464), and fixed bottom cookie bar
+    // y = [464, 560) so holes span directly below the advert down to the footer.
+    fillBox(f, 0, 0, W, 48, 0xF2F2F2u);
+    drawLetters(f, 40, 16, "Daily News   World   Live", 0x202020u, 10, 14);
+    drawAd(f, 560, 48, 768, 464, uint32_t(k / 3 + 1));
+    fillBox(f, 0, 464, W, H, 0x1B1F3Bu);
+    drawLetters(f, 40, 496, "Accept Cookies   Reject", 0xFFFFFFu, 10, 14);
+    const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+    followed &= r.status == TrackStatus::Placed && r.position == pos;
+  }
+  const TrackTotals t = tracker.finish();
+  check("sticky advert: followed every frame", followed && t.top == 0 && t.bottom == pageH);
+  if (t.bottom - t.top != pageH) return;
+  const auto image = canvas.image(t.top, t.bottom);
+  int mainBad = 0, holeScraps = 0, footerDark = 0;
+  for (int y = 56; y < pageH - kFooterH - 16; ++y) {
+    for (int x = 0; x < 528; ++x) {
+      const size_t o = (size_t(y) * W + size_t(x)) * 4;
+      mainBad += image[o] != page.px[o] || image[o + 1] != page.px[o + 1] || image[o + 2] != page.px[o + 2];
+    }
+    // Below the initial warmup steps, holes under the sticky advert must fill
+    // with white page background instead of vertical stripes of advert pixels.
+    if (y >= H + 3 * kStep && y < pageH - kFooterH - 80) {
+      for (int x = 560; x < 768; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        holeScraps += image[o] < 245 || image[o + 1] < 245 || image[o + 2] < 245;
+      }
+    }
+  }
+  for (int y = pageH - kFooterH + 16; y < pageH - 88; ++y)
+    for (int x = 40; x < 520; ++x) {
+      const size_t o = (size_t(y) * W + size_t(x)) * 4;
+      footerDark += image[o] < 100 && image[o + 1] < 100 && image[o + 2] < 100;
+    }
+  check("sticky advert: main text stays identical", mainBad == 0);
+  check("sticky advert: dark footer preserved", footerDark > 1000);
+  // Without Part 3, all 332,800 hole pixels fill with smeared advert stripes;
+  // with Part 3, holes fill with plain white (>99% clean).
+  check("sticky advert: no vertical stripes smeared into holes", holeScraps < 4096);
+}
+
+// #3658 regression guard: an in-page playing video (scrolling with the page,
+// surrounded by prose) is still recognized as dynamic and written cleanly from
+// a single frame rather than mixed across frames or blanked.
+void testInPageVideoNotBrokenBySideColumnGuard() {
+  constexpr int W = 800, H = 560, kStep = 64, kFrames = 16;
+  constexpr int vx0 = 560, vx1 = 768, vy0 = 640, vy1 = 840;
+  const int pageH = (kFrames - 1) * kStep + H;
+  Buf page = makePage(W, pageH);
+  const auto paintVideo = [](Buf& dst, int pos, int frameIdx) {
+    // Distinct solid colour + moving bars per frame so any frame mixing shows
+    // up immediately as mixed hues across rows.
+    const uint8_t r = uint8_t(40 + (frameIdx * 37) % 180);
+    const uint8_t g = uint8_t(60 + (frameIdx * 73) % 160);
+    const uint8_t b = uint8_t(90 + (frameIdx * 53) % 140);
+    for (int py = vy0; py < vy1; ++py) {
+      const int y = py - pos;
+      if (y < 0 || y >= dst.h) continue;
+      for (int x = vx0; x < vx1; ++x) {
+        const bool bar = ((py - vy0) / 8 + (x - vx0) / 8 + frameIdx) % 3 == 0;
+        uint8_t* p = &dst.px[(size_t(y) * size_t(dst.w) + size_t(x)) * 4];
+        p[0] = bar ? uint8_t(b / 2) : b;
+        p[1] = bar ? uint8_t(g / 2) : g;
+        p[2] = bar ? uint8_t(r / 2) : r;
+        p[3] = 255;
+      }
+    }
+  };
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  bool followed = true;
+  for (int k = 0; k < kFrames; ++k) {
+    const int pos = k * kStep;
+    Buf f = cropFrame(page, pos, H);
+    paintVideo(f, pos, k);
+    const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+    followed &= r.status == TrackStatus::Placed && r.position == pos;
+  }
+  const TrackTotals t = tracker.finish();
+  check("in-page side video: followed every frame", followed && t.top == 0 && t.bottom == pageH);
+  if (t.bottom - t.top != pageH) return;
+  const auto image = canvas.image(t.top, t.bottom);
+  int bestMismatch = INT_MAX;
+  for (int k = 0; k < kFrames; ++k) {
+    Buf ref = page;
+    paintVideo(ref, 0, k);
+    int bad = 0;
+    for (int y = vy0 + 8; y < vy1 - 8; ++y)
+      for (int x = vx0 + 8; x < vx1 - 8; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        bad += image[o] != ref.px[o] || image[o + 1] != ref.px[o + 1] || image[o + 2] != ref.px[o + 2];
+      }
+    bestMismatch = std::min(bestMismatch, bad);
+  }
+  check("in-page side video: rendered cleanly from one frame", bestMismatch == 0);
+}
+
+// #3658 regression guard: dark and coloured UI sidebars keep their uniform
+// background colour when holes below them are filled by finish(), instead of
+// turning into pageColour_.
+void testDarkAndColouredSidebarsKeepBackground() {
+  struct Case {
+    const char* name;
+    uint32_t pageBg, barBg, textFg;
+  };
+  const Case cases[] = {
+      {"dark sidebar on light page", 0xFFFFFFu, 0x2B303Au, 0xE8ECF2u},
+      {"coloured sidebar on off-white page", 0xF5F5F5u, 0x1D4E89u, 0xFFFFFFu},
+  };
+  for (const Case& tc : cases) {
+    constexpr int W = 800, H = 560, kBarW = 224, kStep = 140, kFrames = 16;
+    const int pageH = (kFrames - 1) * kStep + H;
+    Buf page = makeProse(W, pageH);
+    fillBox(page, 0, 0, kBarW, pageH, tc.pageBg);
+    // Sidebar has a uniform background with menu labels; it sticks until the
+    // final frames where it comes loose above a footer, leaving holes in
+    // [H, barEnd - H) below its first-screen copy.
+    Buf bar{kBarW, H, std::vector<uint8_t>(size_t(kBarW) * size_t(H) * 4, 255)};
+    fillBox(bar, 0, 0, kBarW, H, tc.barBg);
+    for (int i = 0; i < 10; ++i) drawLetters(bar, 20, 28 + 48 * i, "Menu Item", tc.textFg, 10, 14);
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    bool followed = true;
+    const int barEnd = pageH - 180;
+    for (int k = 0; k < kFrames; ++k) {
+      const int pos = k * kStep;
+      Buf f = cropFrame(page, pos, H);
+      const int top = std::min(0, barEnd - H - pos);
+      for (int y = std::max(0, top); y < std::min(H, top + H); ++y)
+        std::memcpy(&f.px[size_t(y) * W * 4], &bar.px[size_t(y - top) * kBarW * 4], size_t(kBarW) * 4);
+      const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+      followed &= r.status == TrackStatus::Placed && r.position == pos;
+    }
+    const TrackTotals t = tracker.finish();
+    check(tc.name, followed && t.top == 0 && t.bottom == pageH);
+    if (t.bottom - t.top != pageH) continue;
+    const auto image = canvas.image(t.top, t.bottom);
+    int wrongBg = 0;
+    for (int y = H + 40; y < barEnd - H - 40; ++y)
+      for (int x = 16; x < kBarW - 16; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        const uint32_t got = uint32_t(image[o]) | (uint32_t(image[o + 1]) << 8) | (uint32_t(image[o + 2]) << 16);
+        wrongBg += got != tc.barBg;
+      }
+    check(tc.name, wrongBg == 0);
+  }
+}
+
+// #3658 regression guard: lazy-loaded pictures in a side column that start
+// blank when entering the viewport and appear on subsequent frames are still
+// captured cleanly rather than left blank or smeared.
+void testLazyLoadedPicturesInSideColumn() {
+  constexpr int W = 800, H = 560, kStep = 100, kFrames = 16;
+  const int pageH = (kFrames - 1) * kStep + H;
+  Buf page = makeProse(W, pageH);
+  fillBox(page, 560, 0, W, pageH, 0xFFFFFFu);
+  const int picsY[] = {680, 1080, 1480};
+  Buf loaded = page;
+  for (int i = 0; i < 3; ++i) fillNoise(loaded, 592, picsY[i], 752, picsY[i] + 120, uint32_t(10 + i));
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  bool followed = true;
+  for (int k = 0; k < kFrames; ++k) {
+    const int pos = k * kStep;
+    Buf f = cropFrame(page, pos, H);
+    // Each picture stays blank on the first frame it enters the viewport,
+    // then finishes loading once its top is >= 160 px inside the viewport.
+    for (int i = 0; i < 3; ++i) {
+      if (picsY[i] <= pos + H - 160) {
+        for (int py = picsY[i]; py < picsY[i] + 120; ++py) {
+          const int y = py - pos;
+          if (y >= 0 && y < H)
+            std::memcpy(&f.px[(size_t(y) * W + 592) * 4], &loaded.px[(size_t(py) * W + 592) * 4], 160 * 4);
+        }
+      }
+    }
+    const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+    followed &= r.status == TrackStatus::Placed && r.position == pos;
+  }
+  const TrackTotals t = tracker.finish();
+  check("lazy-loaded side pictures: followed every frame", followed && t.top == 0 && t.bottom == pageH);
+  if (t.bottom - t.top != pageH) return;
+  const auto image = canvas.image(t.top, t.bottom);
+  int picBad = 0;
+  for (int i = 0; i < 3; ++i)
+    for (int y = picsY[i] + 8; y < picsY[i] + 112; ++y)
+      for (int x = 600; x < 744; ++x) {
+        const size_t o = (size_t(y) * W + size_t(x)) * 4;
+        picBad += image[o] != loaded.px[o] || image[o + 1] != loaded.px[o + 1] || image[o + 2] != loaded.px[o + 2];
+      }
+  check("lazy-loaded side pictures: captured whole", picBad == 0);
+}
+
+// #3658 regression guard (25% vs 50% flat-background cutoff): dense monospace
+// code on a light-grey code block (#EDEEF0) and dense bold words on a grey
+// sidebar (#EEEEEE) leave ~35-49% exact background pixels in the 16 written
+// rows above a hole. Even when those columns also held a changing header
+// widget, finish() must keep the flat grey fill instead of cutting white
+// stripes through the box (fails with a 50% cutoff, passes at 25%).
+void testGreyCodeBlockAndSidebarKeepBackground() {
+  struct Case {
+    const char* name;
+    int x0, x1;
+    uint32_t boxBg;
+  };
+  const Case cases[] = {
+      {"grey code block keeps background below dense text", 320, 512, 0xF0EEEDu},
+      {"grey sidebar keeps background below bold words", 0, 192, 0xEEEEEEu},
+  };
+  const auto drawTicker = [](Buf& dst, int x0, int y0, int x1, int y1, uint32_t seed) {
+    // Alternating dark/bright per-row-striped frames so every row has strong
+    // vertical cellTex (8/8 rows per block), pinning over k=0..3 then marking
+    // everWandering_ across 100% of [0, 128) on k>=4.
+    const bool bright = (seed & 1u) != 0;
+    for (int y = std::max(0, y0); y < std::min(dst.h, y1); ++y)
+      for (int x = std::max(0, x0); x < std::min(dst.w, x1); ++x) {
+        const bool stripe = (((x - x0) / 8 + (y - y0)) & 1) != 0;
+        const uint32_t col = bright ? (stripe ? 0xF0D050u : 0xD88030u) : (stripe ? 0x182858u : 0x285848u);
+        uint8_t* p = &dst.px[(size_t(y) * size_t(dst.w) + size_t(x)) * 4];
+        p[0] = uint8_t(col & 0xFFu);
+        p[1] = uint8_t((col >> 8) & 0xFFu);
+        p[2] = uint8_t((col >> 16) & 0xFFu);
+        p[3] = 255;
+      }
+  };
+  constexpr int W = 1120, H = 512;
+  // Twelve 45 px steps (45 % 4 == 1 so the 4-row text cycle never aliases at
+  // d = 0) establish both the pinned changing header widget [0, 128) and page
+  // motion across [128, 352), followed by a 240 px jump (495 -> 735, < H/2)
+  // that leaves an unwritten hole band [839, 871) directly below dense text.
+  const int positions[] = {0, 45, 90, 135, 180, 225, 270, 315, 360, 405, 450, 495, 735, 780, 825, 870, 915, 960, 1005};
+  const int pageH = positions[std::size(positions) - 1] + H;
+  for (const Case& tc : cases) {
+    Buf page = makeProse(W, pageH);
+    // Dense antialiased text rows over the flat grey box in a 4-row luminance
+    // cycle so every row has vertical cellTex (pageMoved_ fires across the
+    // whole scrolling band) while any 16-row (8x16 = 128 px) cell sample has
+    // 56/128 (43.75%) exact boxBg (strictly modal: 56 vs 32 dark, 24 mid AA,
+    // 16 light AA) — failing a 50% cutoff and passing at 25%.
+    for (int y = 128; y < pageH - 64; ++y) {
+      const int rm = y & 3;
+      for (int x = tc.x0; x < tc.x1; ++x) {
+        const uint32_t shift = (((uint32_t(y) * 2654435761u) ^ (uint32_t(x / 8) * 2246822519u)) >> 24) & 7u;
+        const uint32_t m = (uint32_t(x & 7) + shift) & 7u;
+        uint32_t col = tc.boxBg;
+        if (rm == 0) {
+          col = m < 6 ? tc.boxBg : 0xB2ACA6u;
+        } else if (rm == 1) {
+          col = m < 2 ? tc.boxBg : (m < 6 ? 0x221E1Au : 0x7A746Eu);
+        } else if (rm == 2) {
+          col = m < 4 ? tc.boxBg : (m < 6 ? 0x221E1Au : 0xB2ACA6u);
+        } else {
+          col = m < 2 ? tc.boxBg : (m < 4 ? 0x221E1Au : 0x7A746Eu);
+        }
+        uint8_t* p = &page.px[(size_t(y) * size_t(W) + size_t(x)) * 4];
+        p[0] = uint8_t(col & 0xFFu);
+        p[1] = uint8_t((col >> 8) & 0xFFu);
+        p[2] = uint8_t((col >> 16) & 0xFFu);
+        p[3] = 255;
+      }
+    }
+    MemoryCanvas canvas(W);
+    ScrollTracker tracker(canvas);
+    bool followed = true;
+    for (size_t k = 0; k < std::size(positions); ++k) {
+      const int pos = positions[k];
+      Buf f = cropFrame(page, pos, H);
+      // Tall changing widget in [0, 128) pins over k=0..3 then alternates on
+      // k>=4 so everWandering_ marks these columns as having held a changing
+      // part, while a static sticky card in [352, 512) (< H/3) leaves a real
+      // hole band [839, 871) across the 495 -> 735 scroll jump.
+      drawTicker(f, tc.x0, 0, tc.x1, 128, uint32_t(k < 4 ? 1 : k));
+      fillBox(f, tc.x0, 352, tc.x1, H, 0x243040u);
+      for (int i = 0; i < 4; ++i) drawLetters(f, tc.x0 + 16, 356 + 38 * i, "Notice Banner", 0xFFFFFFu, 10, 14);
+      const TrackResult r = tracker.addFrame(f.view(), {}, static_cast<long long>(k) * 100);
+      followed &= r.status == TrackStatus::Placed && r.position == pos;
+    }
+    const TrackTotals t = tracker.finish();
+    check(tc.name, followed && t.top == 0 && t.bottom == pageH);
+    if (t.bottom - t.top != pageH) continue;
+    const auto image = canvas.image(t.top, t.bottom);
+    int wrongBg = 0;
+    for (int y = 847; y < 863; ++y)
+      for (int x = tc.x0 + 16; x < tc.x1 - 16; ++x) {
+        const size_t o = (size_t(y) * size_t(W) + size_t(x)) * 4;
+        const uint32_t got = uint32_t(image[o]) | (uint32_t(image[o + 1]) << 8) | (uint32_t(image[o + 2]) << 16);
+        wrongBg += got != tc.boxBg;
+      }
+    check(tc.name, wrongBg == 0);
+  }
+}
+
 void testSidebars() {
+  testSideSlideshowDoesNotOverwriteSavedRows();
+  testStickyAdvertDoesNotSmearStripes();
+  testInPageVideoNotBrokenBySideColumnGuard();
+  testDarkAndColouredSidebarsKeepBackground();
+  testLazyLoadedPicturesInSideColumn();
+  testGreyCodeBlockAndSidebarKeepBackground();
   testEditorWindows();
   testSideMenuComesLoose();
   testBarsReachTheirPlace();
