@@ -2264,7 +2264,7 @@ private slots:
    // A host or version whose part after the hyphen is nearly an ending, and websites.
    "mei@northmail-nat Riga","mei@northmail-org Riga","mei@coraldale-example Riga","vite@v7.0.1-example Riga",
    // A word whose end is nearly an ending.
-   "mei@workstation trample","mei@northmail trample","www.northmail.example.net Riga","openGnorthmail Riga"})kept(text);
+   "mei@workstation trample","mei@northmail trample","mei@workstation upsample","mei@workstation downsample","www.northmail.example.net Riga","openGnorthmail Riga"})kept(text);
  }
  void anAddressAmongGarbledOnes() {
   QFETCH(QString,row);QFETCH(QStringList,expected);
@@ -2300,7 +2300,12 @@ private slots:
   add("ada@mail.saltmarsh.de | liv@ops.saltmarsh.de",{"mei@devsaltmarsh01","mei@devsaltmarshv2"});
   // A part after a hyphen or a word of its own that is nearly an ending, on a page whose whole address has a hyphen too.
   add("ada@paper-moon.example | liv@northmail.example",{"vite@v7.0.1-example","mei@srv01.northmail-example"});
-  add("ops@my-org.support | liv@ravenmark.support",{"mei@northmail-support","mei@northmail rapport"});
+  add("ops@my-org.support | liv@ravenmark.support",{"mei@northmail-support","mei@northmail rapport","mei@northmail passport","mei@workstation transport","mei@northmail-passport"});
+  add("ops@my-org.network | liv@ravenmark.network",{"mei@workstation framework","mei@workstation homework"});
+  // A hyphen before the last label.
+  add("ada@mail-eu.saltmarsh.net | liv@ops.saltmarsh.net",{"mei@devsaltmarsh-nat"});
+  add("ada@mail-eu.saltmarsh.com | liv@ops.saltmarsh.com",{"mei@devsaltmarsh-net"});
+  add("ada@mail-eu.saltmarsh.de | liv@ops.saltmarsh.de",{"mei@devsaltmarsh-de","mei@devsaltmarsh-db"});
   add("ada@north-mail.museum | liv@ravenmark.museum",{"mei@northmail-museum"});
  }
  void aHostNearACompanysAddresses() {

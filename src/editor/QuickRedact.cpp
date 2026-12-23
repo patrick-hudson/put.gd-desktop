@@ -422,13 +422,15 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
  // How many letters of a domain without its marks differ from the nearest host and ending, or INT_MAX. "Label" is the length of
  // what follows its last dot or comma: an ending of two or three letters read with its mark is the rule above's to judge
  // ("mei@server,co"). No ending follows a hyphen (mei@northmail-nat beside northmail.net). An ending that is a word of its own
- // has one letter in six wrong at most, and follows an unknown host only in a dense column of addresses (not
- // "emil@workstation example.org" between two of them).
+ // has one letter in six wrong at most. After an unknown host it has none wrong there, and counts only in a dense column of
+ // addresses (not "emil@workstation example.org" between two of them).
  struct Read {QString domain;QList<qsizetype> starts,hyphens;qsizetype label;bool sure,dense;};
  const auto offMade=[&](const Read& read){
   const auto& domain=read.domain;const bool sure=read.sure;int least=INT_MAX,unknown=INT_MAX;
   // An ending with "off" letters wrong may seem to start that many letters into a word ("trample"), or on either side of a hyphen.
   const auto beside=[](const QList<qsizetype>& places,qsizetype front,int before,int off){return std::any_of(places.cbegin(),places.cend(),[&](qsizetype at){return at-front<=qMax(1,before)&&front-at<=qMax(1,off);});};
+  // Whether a separate word or a part after a hyphen begins before the ending ("mei@workstation framework", "mei@northmail-passport").
+  const auto broken=[&](qsizetype front){const auto before=[&](qsizetype at){return at<=front+1;};return std::any_of(read.starts.cbegin(),read.starts.cend(),before)||std::any_of(read.hyphens.cbegin(),read.hyphens.cend(),before);};
   // The nearest host for each length of the domain's front, of at least "from" letters.
   QHash<qsizetype,int> nearest;
   const auto offHost=[&](qsizetype front,qsizetype from){
@@ -452,6 +454,9 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
    for(auto n=ending.size()-most;n<=ending.size()+most&&n<domain.size();++n){
     const auto tail=QStringView(domain).right(n);const int last=editDistance(tail,ending);
     if(last>most||beside(read.hyphens,domain.size()-n,last,last))continue;
+    // Across a hyphen only as read, and not when it stands before the last label (mei@devsaltmarsh-net beside saltmarsh.net).
+    const auto lastLabel=domain.size()-(ending.size()-name.size());
+    if(std::any_of(read.hyphens.cbegin(),read.hyphens.cend(),[&](qsizetype at){return at>domain.size()-n&&(last>0||std::abs(at-lastLabel)<=1);}))continue;
     if(last<closest){closest=last;front=domain.size()-n;}
     if(last*6<=ending.size()||!beside(read.starts,domain.size()-n,1,named<0?last:1))tails.append({domain.size()-n,last});
    }
@@ -459,7 +464,7 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
    if(!name.isEmpty())for(auto n=ending.size()-most;n<=ending.size()+most&&n<domain.size();++n)bare=qMin(bare,editDistance(QStringView(domain).right(n),name));
    if(closest>bare)continue;
    for(const auto& [at,last]:std::as_const(tails))if(last<least)if(const int first=offHost(at,qMax<qsizetype>(3,8-ending.size()));first<INT_MAX)least=qMin(least,last+first);
-   if(sure&&ending.size()>=7&&closest*10<=ending.size()*3&&front>=3&&domain.front().isLetter()&&(!beside(read.starts,front,1,named<0?closest:1)||(read.dense&&closest*6<=ending.size())))unknown=qMin(unknown,closest);
+   if(sure&&ending.size()>=7&&closest*10<=ending.size()*3&&front>=3&&domain.front().isLetter()&&(closest>0?!broken(front):!beside(read.starts,front,1,1)||read.dense))unknown=qMin(unknown,closest);
   }
   // A login at the company's own host is nearer to that host than to an address there.
   const int off=qMin(least,unknown);
