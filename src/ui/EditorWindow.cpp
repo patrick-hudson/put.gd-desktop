@@ -12,6 +12,7 @@
 #include "QuickRedactRunner.h"
 #include "core/TextJobProtocol.h"
 #include "platform/HostOpen.h"
+#include "ui/OpenLink.h"
 #include <QAccessible>
 #include <QAction>
 #include <QApplication>
@@ -1458,7 +1459,7 @@ void EditorWindow::openCode(int index,TextDone done){
  const auto link=EditorTextRecognition::openableLink(codes.at(index).binary?QString():codes.at(index).text);
  if(!link.isValid()){if(done)done({"link_unsupported",putgd::strings::editor::editor_window::only_an_http_https_link(),{}},{});return;}
  // At once, with no dialog: the whole link is already in the code's row.
- host::openLink(link,[g=QPointer<EditorWindow>(this),done](const QJsonObject& result){
+ Ui::openLink(link,[g=QPointer<EditorWindow>(this),done](const QJsonObject& result){
   if(g&&!result["opened"].toBool()){g->textFeedback_->setText(putgd::strings::editor::editor_window::couldnt_open_the_link());Ui::role(g->textFeedback_,"danger");g->textFeedback_->show();}
   if(done){if(result["opened"].toBool())done({},result);else done({"link_not_opened",putgd::strings::editor::editor_window::couldnt_open_the_link_on(),result},{});}
  });

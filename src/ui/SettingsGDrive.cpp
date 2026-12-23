@@ -4,7 +4,7 @@
 #include "SettingsWindow.h"
 #include "GDrivePanel.h"
 #include "Ui.h"
-#include "platform/HostOpen.h"
+#include "ui/OpenLink.h"
 #include "storage/gdrive/GDriveCommon.h"
 #include <QApplication>
 #include <QComboBox>
@@ -47,7 +47,7 @@ void SettingsWindow::openGDriveBrowser() {
     const auto settings = gdrivePanel_->settings();
     if (!gdrive::authUrlAllowed(gdrivePanel_->signInUrl(), settings)) return;
     const auto id = gdriveSignInSetup_;
-    host::openLink(gdrivePanel_->signInUrl(), [guard = QPointer<SettingsWindow>(this), id](const QJsonObject& result) {
+    Ui::openLink(gdrivePanel_->signInUrl(), [guard = QPointer<SettingsWindow>(this), id](const QJsonObject& result) {
         if (!guard || guard->gdriveSignInSetup_ != id ||
             guard->gdrivePanel_->signIn() == GDrivePanel::SignIn::Idle)
             return;
