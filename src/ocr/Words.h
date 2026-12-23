@@ -20,7 +20,7 @@ struct CopyFilter {
  float symbolConfidence=85;
  // ...and a word of symbols alone must hold only code symbols ("&&", "+=", "{"),
  // never a dash, quote or sign an icon produced ("——", "(®)").
- int minimumLineHeight=5;     // its line's box, source pixels
+ int minimumLineHeight=5;     // its line's box, and the letters inside it, source pixels
  int contrast=32;             // grey levels a glyph pixel differs from the word's background
 };
 // Appends a band's words and lines in source pixels. At a seam (a band cut

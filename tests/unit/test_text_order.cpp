@@ -146,6 +146,27 @@ private slots:
   QCOMPARE(now.result.text,before.result.text);QCOMPARE(now.result.lineTops,before.result.lineTops);
   QCOMPARE(plain(now.result.words),plain(before.result.words));QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
  }
+ // #2940: PaddleOCR's box around a line has a margin, so letters 3 px high arrive in a box of 11 px. The letters decide.
+ void aLineTooSmallToReadIsNotCopied_data() {
+  QTest::addColumn<QString>("text");QTest::addColumn<int>("ink");QTest::addColumn<bool>("copied");
+  QTest::newRow("3 px letters")<<"Tmmut2"<<3<<false;
+  QTest::newRow("3 px letters, read as one")<<"m"<<3<<false;
+  QTest::newRow("5 px letters")<<"sea"<<5<<true;
+  QTest::newRow("a Chinese character of one stroke")<<QString(QChar(0x4e00))<<2<<true;
+  QTest::newRow("a symbol of code")<<"=="<<4<<true;
+ }
+ void aLineTooSmallToReadIsNotCopied() {
+  QFETCH(QString,text);QFETCH(int,ink);QFETCH(bool,copied);
+  QImage page(200,60,QImage::Format_Grayscale8);page.fill(255);
+  const auto bar=[&](const QRect& r){for(int y=r.top();y<=r.bottom();++y)for(int x=r.left();x<=r.right();++x)page.scanLine(y)[x]=0;};
+  // The word below reaches into the last row of the small line's box.
+  for(int x=20;x<60;x+=6)bar({x,24,3,ink});
+  bar({20,30,40,14});
+  Recognition job;job.lines={{QRect(16,20,48,11)},{QRect(16,30,48,16)}};
+  for(int i=0;i<2;++i){Word word;word.text=i==0?text:QStringLiteral("TIMBER");word.rect=job.lines[i].rect;word.confidence=90;word.line=i;word.lineHeight=word.rect.height();job.words.append(word);}
+  applyCopyFilter(job,{page.constBits(),page.width(),page.height(),int(page.bytesPerLine())},{});
+  QCOMPARE(copiedText(job),copied?text+"\nTIMBER":QStringLiteral("TIMBER"));
+ }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {
   const auto boxes=[](std::initializer_list<QRect> rects){QList<PaddleBox> list;for(const auto& r:rects)list.append({r,0.9f});paddle::sortReadingOrder(list);paddle::joinLinePieces(list);QList<QRect> out;for(const auto& b:list)out.append(b.rect);return out;};

@@ -252,6 +252,10 @@ void placeEmoji(Recognition& job,const QList<EmojiHit>& hits){
  }
 }
 void applyCopyFilter(Recognition& job,const GreyView& source,const CopyFilter& filter){
+ // #2940: the rows of the picture where a line's kept words have ink, and its letters and digits. An engine's box can
+ // have a margin around the letters: PaddleOCR gives a line whose letters are 3 px high a box of 11 px.
+ struct Ink { int top=0,letters=0;bool latin=false;QList<bool> rows; };
+ QHash<int,Ink> lines;
  for(auto& word:job.words){
   word.kept=true;
   // An emoji the colour plane named is copied whatever Tesseract would make of its pixels.
@@ -271,7 +275,24 @@ void applyCopyFilter(Recognition& job,const GreyView& source,const CopyFilter& f
   const qint64 area=qint64(r.width())*r.height();qint64 seen=0;int background=0;
   for(int i=0;i<256;++i){seen+=histogram[i];if(seen*2>=area){background=i;break;}}
   qint64 strong=0;for(int i=0;i<256;++i)if(std::abs(i-background)>=filter.contrast)strong+=histogram[i];
-  if(strong<std::max<qint64>(3,area/200))word.kept=false;
+  if(strong<std::max<qint64>(3,area/200)){word.kept=false;continue;}
+  auto& ink=lines[word.line];
+  if(ink.rows.isEmpty())ink.top=r.top();
+  if(r.top()<ink.top){ink.rows=QList<bool>(ink.top-r.top(),false)+ink.rows;ink.top=r.top();}
+  if(r.bottom()-ink.top>=ink.rows.size())ink.rows.resize(r.bottom()-ink.top+1);
+  for(int y=r.top();y<=r.bottom();++y){
+   auto& inked=ink.rows[y-ink.top];const auto* row=source.row(y);
+   for(int x=r.left();!inked&&x<=r.right();++x)inked=std::abs(row[x]-background)>=filter.contrast;
+  }
+  for(const auto c:points)if(QChar::isLetterOrNumber(c)){++ink.letters;ink.latin|=c<0x250;}
+ }
+ // The height of the letters is the longest run of rows with ink: a box can also hold the edge of the next line. A lone
+ // Chinese character may be a single stroke, so it isn't measured.
+ for(auto& word:job.words){
+  const auto ink=lines.constFind(word.line);
+  if(!word.kept||word.emoji||ink==lines.cend()||(!ink->latin&&ink->letters<2))continue;
+  int height=0,run=0;for(const bool inked:ink->rows){run=inked?run+1:0;height=std::max(height,run);}
+  if(height<filter.minimumLineHeight)word.kept=false;
  }
 }
 Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels){
