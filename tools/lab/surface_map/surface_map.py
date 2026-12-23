@@ -154,9 +154,14 @@ def load_releases(paths, model):
 
 
 def load_runs(paths, model, recorded=()):
-    """Rows of the automated runs among the coverage files; like the other loaders it skips a missing file."""
-    return automated.load([p for p in paths if Path(p).exists()], model, recorded,
-                          lambda rows: evidence_results.current(evidence_results.set_apart(rows)))
+    """(rows, open failures) of the automated runs among the coverage files; like the other loaders it skips a missing file."""
+    failures = []
+
+    def keep(rows):
+        rows = evidence_results.set_apart(rows)
+        failures.extend(evidence_results.open_failures(rows))
+        return evidence_results.current(rows)
+    return automated.load([p for p in paths if Path(p).exists()], model, recorded, keep), failures
 
 
 def check_scale(check):
@@ -343,18 +348,10 @@ def of_today(build):
     return automated.order(build) >= automated.order(FIRST_BUILD)
 
 
-def open_failures(rows):
-    """The rows that say that something failed in a build of today and nobody has confirmed or explained it, and that the map doesn't show
-    for that. An older result may be the one that carries the newer failure. One that is confirmed for some of its actions isn't open."""
-    agreements, confirmed = evidence_results.proven.agreed(), [evidence_results.proven.fact(r) for r in rows if evidence_results.proven.failed(r)]
-    return [row for row in rows if 'newerFailure' in row and of_today(row['newerFailure']['build']) and (row['result'] == 'no-proof' or not of_today(row['build']))
-            or row['result'] == 'no-proof' and row.get('was') == 'failed' and of_today(row['build'])
-            and evidence_results.proven.fact(row) not in confirmed and evidence_results.proven.unexplained(row, agreements)]
-
-
-def build_page_data(model, catalog, output, embed=False, label='', releases=(), rows=(), recorded_at=None):
+def build_page_data(model, catalog, output, embed=False, label='', releases=(), rows=(), recorded_at=None, failures=()):
+    """FAILURES: as evidence_results.open_failures finds them."""
     # A result that isn't proven, or was taken back, is on the map again once a new run proves it.
-    open_, today = open_failures(rows), [row for row in rows if of_today(row['build'])]
+    open_, today = [f for f in failures if of_today(f['build'])], [row for row in rows if of_today(row['build'])]
     if named := sorted({'%s on %s' % (r.get('recipe') or r.get('key'), r.get('desktop')) for r in open_}):
         evidence_results.warn('%d failures that nobody has confirmed yet are not on the map: %s' % (len(named), '; '.join(named)))
     rows = [{k: v for k, v in row.items() if k != 'shownOn' or not automated.shown_here(row)} for row in today if row['result'] != 'no-proof']
@@ -363,7 +360,7 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
         for name in row.get('interactions', ()):
             if name in summary and 'desktop' in row and row['desktop'] not in summary[name]['desktops']:
                 said = summary[name].setdefault('unexplained', {})
-                said[row['desktop']] = said.get(row['desktop']) or (None if 'newerFailure' in row else row.get('issue'))
+                said[row['desktop']] = said.get(row['desktop']) or row.get('issue')
     by_surface = {}
     for item in model['interactions']:
         by_surface.setdefault(item['surface'], []).append(item)
@@ -453,11 +450,12 @@ def build(args):
     model = load_model(args.model)
     output = Path(args.output)
     output.mkdir(parents=True, exist_ok=True)
-    recorded, source = evidence_results.load(args.results, model) if getattr(args, 'results', None) else ((), None)
+    recorded, source, failures = evidence_results.load(args.results, model) if getattr(args, 'results', None) else ((), None, [])
+    rows, more = load_runs(args.coverage, model, recorded)
     if source and getattr(args, 'rules', ''):
         source = {**source, 'rules': args.rules}
     data = build_page_data(model, args.catalog, output, embed=args.embed, label=getattr(args, 'label', '') or '',
-                           releases=load_releases(args.coverage, model), rows=load_runs(args.coverage, model, recorded), recorded_at=source)
+                           releases=load_releases(args.coverage, model), rows=rows, recorded_at=source, failures=failures + more)
     detailed, index = render(data), getattr(args, 'index', False)
     texts = {'map.json': json.dumps(data, indent=1, sort_keys=True), 'details.html' if index else 'map.html': detailed}
     refuse_link_keys(texts)     # before the front page is drawn: when that fails, the detailed map takes its place

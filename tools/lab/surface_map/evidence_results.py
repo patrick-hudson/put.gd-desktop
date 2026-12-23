@@ -278,23 +278,37 @@ def current(rows, facts=(), now=None):
                 if row['result'] == 'passed':
                     row.update(result='no-proof', was='passed')
         out.append(row)
-    # An open failure without a result beside it stands for itself, so that the build and its actions can say so.
-    for one in sorted(open_, key=lambda f: f['at'], reverse=True):
-        beside = [r for r in out if not r.get('red') and all(r.get(k) == one.get(k) for k in proven.SUBJECT)]
-        if not any(r['result'] in ('passed', 'failed') or 'newerFailure' in r or r.get('was') == 'failed' and automated.order(r['build']) >= automated.order(one['build'])
-                   for r in beside):
-            out.append({**one, 'result': 'no-proof', 'was': 'failed', 'interactions': sorted(claims.get(one['recipe'], ()))})
     return out
 
 
+def open_failures(rows, facts=()):
+    """The failures that nobody has confirmed or said to be ours, each with those of its names that no run has proven since. ROWS: as
+    set_apart returns them. FACTS: the published ones that only this much is known of. This reads the record itself and never what
+    current() makes of it, where a failure can stand behind another result. One that is confirmed for some of its names isn't open: nobody
+    has said that the others failed. Only a pass of the same check in the same place ends one, later and on a newer build."""
+    agreements, required, claims, found = proven.agreed(), proven.required(), automated.claims(), {}
+    confirmed = [proven.fact(r) for r in rows if proven.failed(r)]
+    for one in (*(r for r in rows if (r['result'], r.get('was')) == ('no-proof', 'failed')), *facts):
+        fact = proven.fact(one)
+        if fact in confirmed or tuple(fact.items()) in found or not proven.unexplained(fact, agreements):
+            continue
+        names, claimed = set(proven.names_of(one, required)), claims.get(one.get('recipe'), set())
+        later = [p for p in rows if p['result'] == 'passed' and p['at'] > one['at'] and automated.order(p['build']) > automated.order(one['build'])
+                 and all(p.get(k) == one.get(k) for k in proven.SUBJECT)]
+        left = (names & claimed if names else claimed) - {n for p in later for n in proven.names_of(p, required)}
+        if left or not later:
+            found[tuple(fact.items())] = {**fact, 'interactions': sorted(left or names), **({'issue': one['issue']} if 'issue' in one else {})}
+    return list(found.values())
+
+
 def load(folder, model):
-    """(rows, source) of what `fetch` wrote. What can't be used is skipped with a warning, never an error."""
+    """(rows, source, open failures) of what `fetch` wrote. What can't be used is skipped with a warning, never an error."""
     folder, rules = Path(folder), automated.read('release/checks.json')['checks']
     try:
         fetched = json.loads((folder / 'source.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         warn('the recorded results could not be fetched; the map shows only those in this repository')
-        return [], None
+        return [], None, []
     rows, facts, skipped, rerunning = [], [], [], 0
     for name in fetched['files']:
         try:
@@ -311,9 +325,9 @@ def load(folder, model):
         if any(wrong):
             warn('%s: %d of %d results are left out: %s' % (
                 name, sum(map(bool, wrong)), len(found), ', '.join(sorted({w for names in wrong for w in names}))))
-    rows = current(set_apart(rows), facts)
-    return rows, {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped,
-                  **({'rerunning': rerunning} if rerunning else {})}
+    rows = set_apart(rows)
+    source = {'commit': fetched['commit'], 'files': len(fetched['files']) - len(skipped), 'skipped': skipped, **({'rerunning': rerunning} if rerunning else {})}
+    return current(rows, facts), source, open_failures(rows, facts)
 
 
 # ---------------------------------------------------------------- publishing

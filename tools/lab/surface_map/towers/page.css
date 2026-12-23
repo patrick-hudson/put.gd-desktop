@@ -140,7 +140,6 @@ summary:after{content:'+';font-size:20px;color:var(--muted)}
 details[open]>summary:after{content:'−'}
 summary .area{flex:1}
 .breakdown{display:flex;gap:18px;font-size:15px;flex-wrap:wrap}
-.breakdown span{white-space:nowrap}
 .overlap{margin:10px 0 0;color:var(--muted)}
 .breakdown .untested,.breakdown .not-run{color:var(--sub)}
 .item{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 8px;border-top:1px solid var(--line)}
@@ -281,7 +280,6 @@ footer li{break-inside:avoid;margin-bottom:10px;max-width:68ch}
  .feature .area{padding-right:4px}
  .feature .area:after{content:'›';font-size:20px;margin-left:auto}
  .breakdown{max-width:40%;gap:4px 12px}
- .breakdown span{white-space:normal}
  .marks{max-width:42%}
  .actionhead{gap:20px}
  .fabric{gap:1px}

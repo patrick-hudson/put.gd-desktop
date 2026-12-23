@@ -698,9 +698,11 @@ class GateTests(unittest.TestCase):
                                                     dict(old, recipe='review.x', result='failed', red=True)))
             apart = [dict(old, result='no-proof', was='passed'), dict(unseen, desktop='mint-cinnamon-x11', result='no-proof', was='failed')]
             (folder / 'source.json').write_text(json.dumps(dict(commit='a' * 40, files=['a.json'])))
-            shown, _ = evidence_results.load(folder, model)
+            shown, _, open_ = evidence_results.load(folder, model)
+            self.assertEqual([(f['recipe'], f['issue'], f['desktop']) for f in open_], [('review.play', 8, 'mint-cinnamon-x11')])
             self.assertEqual(shown, [*proven_, real, apart[0], dict(newer, result='no-proof', was='passed'), apart[1]])
-            self.assertEqual(len(surface_map.load_runs([folder / 'a.json'], model)), 7)
+            rows, again = surface_map.load_runs([folder / 'a.json'], model)
+            self.assertEqual((len(rows), again), (7, open_))
         self.assertEqual(said.getvalue().count('4 results have no kept proof, such as review.play'), 2)
 
     def test_a_confirmed_failure_stays_red_only_on_the_builds_and_for_the_actions_of_its_issue(self):
@@ -770,6 +772,56 @@ class GateTests(unittest.TestCase):
         self.assertEqual(sorted(r['result'] for r in self.page([old, *run()], LOOK, FAULT, facts=[later]) if not r.get('red')), ['failed', 'no-proof'])
         # Somebody has confirmed since that the known failure is put.gd's: it isn't in doubt any more.
         self.assertNotIn('newerFailure', self.page([dict(old, **{k: later[k] for k in ('at', 'build')})], FAULT, facts=[later])[0])
+
+    def test_a_failure_is_open_until_somebody_explains_or_confirms_exactly_that_one_or_a_later_pass_ends_it(self):
+        """The list is worked out from the record alone, so nothing that stands beside a failure can hide it."""
+        def build(n):
+            return 'v26.1222.%d-nightly' % n
+
+        def failure(n, hour, **more):
+            return dict(PLACE, build=build(n), at='2026-12-22T%s:00Z' % hour, **more)
+
+        def confirmed(n, hour, **more):
+            bare = {k: v for k, v in run()[0].items() if k != 'proof'}
+            return dict(bare, result='failed', issue=7, build=build(n), at='2026-12-22T%s:00Z' % hour, **more)
+
+        def passed(n, hour, **more):
+            return run(build=build(n), at='2026-12-22T%s:00Z' % hour, **more)
+        ours = dict(recipe='review.trim', desktop=PLACE['desktop'], build=build(9030), at='2026-12-22T09:00:00Z', ours='the test clicked too early', by='x')
+        both, narrow = {'review.trim': {ACTION, OTHER}}, dict(FAULT, names=[ACTION])
+        one, two = failure(9030, '10:00'), failure(9031, '11:00')
+        cases = {
+            'alone': ([], [one], (), [(one, [ACTION])]),
+            'beside a pass of an older build': (passed(9020, '09:00'), [one], (), [(one, [ACTION])]),
+            'beside a pass of an older build that ran later': (passed(9020, '12:00'), [one], (), [(one, [ACTION])]),
+            'beside a pass of its own build that ran later': (passed(9030, '12:00'), [one], (), [(one, [ACTION])]),
+            'beside a newer pass': (passed(9031, '12:00'), [one], (), []),
+            'beside a newer pass in another place': (passed(9031, '12:00', placement='guest'), [one], (), [(one, [ACTION])]),
+            'beside a newer build\'s pass that ran before': (passed(9031, '09:00'), [one], (), [(one, [ACTION])]),
+            'beside a newer pass for one of two actions': (passed(9031, '12:00'), [one], (both,), [(one, [OTHER])]),
+            'beside an older confirmed one': ([confirmed(9020, '09:00')], [one], (), [(one, [ACTION])]),
+            'beside an older confirmed one that ran later': ([confirmed(9020, '12:00')], [one], (), [(one, [ACTION])]),
+            'beside an older one that ran later, and a pass': (passed(9020, '09:00'), [one, failure(9025, '11:00')], (), [(one, [ACTION]), (failure(9025, '11:00'), [ACTION])]),
+            'beside one of ours on its build': ([], [failure(9030, '09:00'), one], (ours,), [(one, [ACTION])]),
+            'beside one of ours that was published whole': ([{k: v for k, v in confirmed(9030, '09:00').items() if k != 'issue'}], [one], (ours,), [(one, [ACTION])]),
+            'ours': ([], [failure(9030, '09:00')], (ours,), []),
+            'confirmed': ([confirmed(9030, '10:00')], [one], (), []),
+            'confirmed for one of two actions': ([confirmed(9030, '10:00', interactions=[ACTION, OTHER])], [], (both, narrow), []),
+            'confirmed for one of two, and repaired': ([confirmed(9030, '10:00', interactions=[ACTION, OTHER]), *passed(9031, '12:00')], [], (both, narrow), []),
+            'after one that is confirmed for one of two': ([confirmed(9030, '10:00', interactions=[ACTION, OTHER])], [two], (both, narrow), [(two, [ACTION, OTHER])]),
+            'two': ([], [one, two], (), [(one, [ACTION]), (two, [ACTION])]),
+            'two, the first of them followed by a pass': (passed(9031, '10:30'), [one, two], (), [(two, [ACTION])]),
+            'with an issue that nobody has confirmed': ([confirmed(9030, '10:00', interactions=[ACTION]) | dict(issue=9)], [], (), [(dict(one, issue=9), [ACTION])])}
+        for name, (rows, facts, more, wanted) in cases.items():
+            claims = next((m for m in more if 'review.trim' in m), {'review.trim': {ACTION}})
+            fault = narrow if narrow in more else FAULT
+            looks = [LOOK, dict(LOOK, placement='guest'), fault, *(m for m in more if 'ours' in m)]
+            with self.subTest(name), lab(*looks), contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch.object(automated, 'claims', lambda: claims):
+                apart = evidence_results.set_apart(rows)
+                self.assertEqual(sum(r['result'] == 'passed' for r in apart), sum(r['result'] == 'passed' for r in rows), 'every pass is a proven one')
+                found = evidence_results.open_failures(apart, facts)
+                self.assertCountEqual(found, [dict(f, interactions=sorted(names)) for f, names in wanted])
 
     def test_a_fault_stays_red_on_its_build_and_ends_with_a_pass_on_a_newer_one(self):
         failed = {k: v for k, v in run()[0].items() if k != 'proof'} | dict(result='failed', issue=7, build='v26.1222.9000-nightly')

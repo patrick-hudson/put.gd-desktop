@@ -34,7 +34,7 @@ DESCRIPTION = 'What we test in put.gd, a Linux app for screenshots, screen recor
 # Words that a control's name may hold. An address, a home folder or a lab machine never is one.
 HARMLESS = ('credential', '~/')
 # With the name of its check, recipe or app action, what tells one line of the list from another.
-SAME_RUN = 'desktop', 'package', 'scale', 'placement', 'at', 'result', 'issue'
+SAME_RUN = 'desktop', 'package', 'scale', 'placement', 'at', 'result', 'issue', 'shownOn'
 
 
 class PageError(ValueError):
@@ -110,8 +110,8 @@ def automated_runs(data, places):
                 *([row['result'], row.get('issue')] if row['result'] == 'failed' and 'key' not in row else []),    # each for other actions
                 *([automated.state(row)] if 'shownOn' in row and 'key' not in row else []))
 
-    def fault(row):
-        return row['result'], row.get('issue')
+    def says_of_it(row):
+        return automated.state(row), row.get('issue')
 
     def says(row, line):
         """Whether this line of a result tells a reader something, and may be told."""
@@ -128,15 +128,15 @@ def automated_runs(data, places):
         for cell in action['desktops'].values():
             for row in cell.get('automated', ()):
                 name = subject(row, action['id'])
-                if name in found and 'key' in row and row['result'] == 'failed' and fault(row) != fault(found[name][0]):
-                    # What the check says today is about something else, and this action is still red: it gets a line of its own,
-                    # unless the part of the check that failed has one already.
-                    if any('key' not in r and fault(r) == fault(row) and subject(r)[1:5] == name[1:5] for r in cell['automated']):
+                if name in found and 'key' in row and says_of_it(row) != says_of_it(found[name][0]):
+                    # What the check says today is about something else, and this action is still red, or its pass was shown in another
+                    # place: it gets a line of its own, unless that part of the check has one already.
+                    if any('key' not in r and says_of_it(r) == says_of_it(row) and subject(r)[1:5] == name[1:5] for r in cell['automated']):
                         continue
                     row = {k: v for k, v in row.items() if k != 'key'}
                     name = subject(row, action['id'])
                 whole = found.get((parts.get(row.get('recipe')), *name[1:5], True))
-                if 'key' not in row and whole and (row['result'] != 'failed' or fault(row) == fault(whole[0])):
+                if 'key' not in row and whole and says_of_it(row) == says_of_it(whole[0]):
                     continue
                 if name not in found or 'key' not in row and automated.rank(row) > automated.rank(found[name][0]):
                     found[name] = (row, [])

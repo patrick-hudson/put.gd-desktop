@@ -157,17 +157,18 @@ def test_what_nobody_explained_takes_the_pass_out_of_the_numbers(tmp_path, monke
     document = json.loads(results(unexplained=[fact]))
     (tmp_path / 'b.json').write_text(json.dumps({**document, 'checks': []}), encoding='utf-8')
     (tmp_path / 'source.json').write_text(json.dumps({'commit': 'a' * 40, 'files': ['a.json', 'b.json']}), encoding='utf-8')
-    row, = evidence_results.load(tmp_path, MODEL)[0]
+    (row,), _, failures = evidence_results.load(tmp_path, MODEL)
     assert (row['result'], row['was'], row['newerFailure']) == ('no-proof', 'passed', later)
     said = []
     monkeypatch.setattr(evidence_results, 'warn', said.append)
-    shown = surface_map.build_page_data(MODEL, None, '.', rows=[row])
+    shown = surface_map.build_page_data(MODEL, None, '.', rows=[row], failures=failures)
     assert shown['counts']['untested'] == shown['counts']['total'] and 'editor.a on ' in said[0], 'the build names it'
     # Without a pass that it could outweigh, the build and the action still say that it failed.
     action = MODEL['interactions'][0]['id']
     monkeypatch.setattr(evidence_results.automated, 'claims', lambda: {'editor.a': {action}})
     (tmp_path / 'a.json').write_text(json.dumps({**document, 'checks': []}), encoding='utf-8')
-    shown = surface_map.build_page_data(MODEL, None, '.', rows=evidence_results.load(tmp_path, MODEL)[0])
+    rows, _, failures = evidence_results.load(tmp_path, MODEL)
+    shown = surface_map.build_page_data(MODEL, None, '.', rows=rows, failures=failures)
     assert (shown['counts']['untested'], shown['interactions'][0]['unexplained']) == (shown['counts']['total'], {ROW['desktop']: None}) and 'editor.a on ' in said[1]
 
 

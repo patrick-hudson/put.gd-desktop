@@ -100,25 +100,23 @@ def cell(rows):
 
 def test_the_map_shows_only_what_a_proven_run_said_of_the_app_of_today(tmp_path, capsys):
     """No older record, no result without a proof and no check of a release gives an action a result."""
-    def page(*rows, checks=()):
-        data = surface_map.build_page_data(MODEL, None, '.', releases=[stable(*checks)], rows=list(rows))
+    def page(*rows, checks=(), failures=()):
+        data = surface_map.build_page_data(MODEL, None, '.', releases=[stable(*checks)], rows=list(rows), failures=failures)
         return data, {i['id']: i for i in data['interactions']}
-    data, items = page(auto('no-proof', was='passed', recipe='x.y', interactions=[OTHER]), auto('no-proof', was='failed', recipe='x.w', interactions=[OTHER]),
-                       auto('failed', recipe='x.z', interactions=[THEME], build='v26.1221.9025-nightly'), checks=[(STICKY, 'passed'), (STICKY, 'failed')])
+    failed = auto('no-proof', was='failed', recipe='x.w', interactions=[OTHER])
+    data, items = page(auto('no-proof', was='passed', recipe='x.y', interactions=[OTHER]), failed, auto('failed', recipe='x.z', interactions=[THEME], build='v26.1221.9025-nightly'),
+                       checks=[(STICKY, 'passed'), (STICKY, 'failed')], failures=[failed])
     assert data['counts'] == {'total': len(items), 'failed': 0, 'passed': 0, 'elsewhere': 0, 'couldnt-run': 0, 'untested': len(items)}
     assert not any(i['desktops'] for i in items.values()) and [c['result'] for c in data['release']['checks']] == ['passed', 'failed']
     assert '1 failures that nobody has confirmed yet are not on the map: x.w on ' + MINT in ''.join(capsys.readouterr()), 'the build says so'
-    # What failed today is said even where only an older result, which isn't shown, carries it, and never twice or as something else.
-    later = {'at': '2026-12-22T10:00:00Z', 'build': 'v26.1222.9030-nightly'}
-    old = dict(build='v26.1220.9020-nightly', recipe='x.y', interactions=[OTHER], newerFailure=later)
-    for rows, said, issue in (([auto('no-proof', was='passed', **old)], 'x.y', None), ([auto('failed', issue=6, **old)], 'x.y', None),
-                              ([auto('no-proof', was='failed', **{**old, 'newerFailure': {**later, 'build': old['build']}})], None, None),
-                              ([auto('no-proof', was='failed', recipe='x.y', interactions=[OTHER], issue=7), auto('no-proof', was='passed', recipe='x.y', interactions=[OTHER], newerFailure=later)], 'x.y', 7),
-                              ([auto('failed', recipe='x.y', interactions=[THEME], issue=7), auto('no-proof', was='failed', recipe='x.y', interactions=[OTHER])], None, None)):
-        data, items = page(*rows)
+    # What failed today and is still open is said once, and by an action where nothing else is known of it.
+    fact = {k: AUTO[k] for k in ('desktop', 'package', 'placement', 'build', 'at')} | {'recipe': 'x.y', 'interactions': [OTHER, STICKY]}
+    for rows, failures, issue in (((), [fact], None), ((), [{**fact, 'issue': 7}, fact], 7), ((), [{**fact, 'build': 'v26.1221.9025-nightly'}], ''),
+                                  ([auto('passed', recipe='x.z', interactions=[OTHER])], [fact], '')):
+        data, items = page(*rows, failures=failures)
         warned = ''.join(capsys.readouterr())
-        assert ('1 failures' in warned and warned.count(said + ' on ') == 1 if said else 'not on the map' not in warned), rows
-        assert items[OTHER].get('unexplained') == ({MINT: issue} if said else None) and not items[OTHER]['desktops'], rows
+        assert ('1 failures that nobody has confirmed yet are not on the map: x.y on ' + MINT in warned) == (failures[0]['build'] == AUTO['build']), failures
+        assert items[OTHER].get('unexplained') == (None if issue == '' else {MINT: issue}) and bool(items[OTHER]['desktops']) == bool(rows)
     # A pass counts on one desktop, and a failure elsewhere hides it no more than it hides the failure.
     data, items = page(auto('passed', recipe='x.y', interactions=[SCROLL]), auto('failed', recipe='x.y', interactions=[SCROLL], desktop=FEDORA, package='rpm'))
     assert (items[SCROLL]['functional'], {d: c['functional'] for d, c in items[SCROLL]['desktops'].items()}) == ('failed', {MINT: 'passed', FEDORA: 'failed'})
@@ -140,6 +138,28 @@ def test_the_map_shows_only_what_a_proven_run_said_of_the_app_of_today(tmp_path,
     assert [(r['shownOn'], r['interactions']) for r in report['runs'] if 'shownOn' in r] == [(FEDORA, [THEME])] and (report['passed'], report['elsewhere']) == (1, 1)
     links = {i['id']: [run[4] for c in i['cells'] if c for run in c[1]] for i in catalog['items'] if i['id'] in (SCROLL, THEME)}
     assert all(links.values()) and {x for some in links.values() for x in some} == {r['id'] for r in report['runs']}
+    # The same for a check of the release, whichever ran first, for two runs of one second, and for a part of a check that needs several.
+    region, window = 'shortcut.region', 'shortcut.window'
+    joined = automated.join([auto('passed', key='k', recipe='a', interactions=[SCROLL]), auto('passed', key='k', recipe='b', interactions=[THEME], shownOn=FEDORA)], {'k': ['a', 'b']})
+    for rows, found, elsewhere in (
+            ([auto('passed', key=STICKY, recipe='x.y', interactions=[region], at='2026-12-22T09:00:00Z'),
+              auto('passed', key=STICKY, recipe='x.y', interactions=[region, window], at='2026-12-22T11:00:00Z', shownOn=FEDORA)], (region, window), [window]),
+            ([auto('passed', key=STICKY, recipe='x.y', interactions=[region, window], at='2026-12-22T09:00:00Z', shownOn=FEDORA),
+              auto('passed', key=STICKY, recipe='x.y', interactions=[region], at='2026-12-22T11:00:00Z')], (region, window), [window]),
+            ([auto('passed', recipe='x.y', interactions=[region]), auto('passed', recipe='x.y', interactions=[window], shownOn=FEDORA)], (region, window), [window]),
+            ([{**r, 'key': STICKY} if 'key' in r else r for r in joined], (SCROLL, THEME), [THEME])):
+        data, items = page(*rows)
+        report, catalog = towers.compile_page(data, tmp_path)
+        shown = {r['id']: 'shownOn' in r for r in report['runs']}
+        links = {i['id']: {run[4]: run[2] for c in i['cells'] if c for run in c[1]} for i in catalog['items'] if i['id'] in found}
+        assert (report['passed'], report['elsewhere']) == (1, 1) and len(shown) == len(report['runs']) and True in shown.values(), rows
+        assert all(None not in runs and all(shown[n] == (state == 'elsewhere') for n, state in runs.items()) for runs in links.values()), (rows, links, report['runs'])
+        assert [i for i in found if 'passed' not in links[i].values()] == elsewhere, links
+    # The pass of one action is listed also where the same check has failed for another since.
+    data, items = page(auto('passed', key=STICKY, recipe='x.y', interactions=[window], at='2026-12-22T09:00:00Z'),
+                       auto('failed', key=STICKY, recipe='x.y', interactions=[region], issue=7, at='2026-12-22T11:00:00Z'))
+    report, _ = towers.compile_page(data, tmp_path)
+    assert (report['passed'], sorted((r['result'], r['interactions']) for r in report['runs'])) == (1, [('failed', [region]), ('passed', [window])])
     # The records of October are still in the repository, and nothing of them is on the page.
     old = sorted(map(str, (surface_map.HERE / 'coverage').glob('2026-10-30-*.json')))
     assert old and surface_map.main(['build', '--coverage', *old, '--output', str(tmp_path)]) == 0
