@@ -313,6 +313,13 @@ private slots:
         QVERIFY(scaler.scale(frame, {kWidth, kHeight}, ScaleFilter::Point, out));
         verifySwatches(out, "reuse/bt709_full");
 
+        // Fourth frame: untagged range restores libswscale's default (limited for YUV420P)
+        frame->colorspace = AVCOL_SPC_UNSPECIFIED;
+        frame->color_range = AVCOL_RANGE_UNSPECIFIED;
+        fillSwatches(frame, false, false);
+        QVERIFY(scaler.scale(frame, {kWidth, kHeight}, ScaleFilter::Point, out));
+        verifySwatches(out, "reuse/untagged_default");
+
         av_frame_free(&frame);
     }
 

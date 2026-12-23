@@ -45,10 +45,12 @@ AVPixelFormat normalizedPixelFormat(AVPixelFormat format, bool& isJpegFormat) {
     }
 }
 
+// Returns 1 for full range, 0 for limited range, or -1 to keep libswscale's
+// default for the pixel format (limited for YUV, full for grayscale).
 int swsSourceRangeFor(const AVFrame* frame, bool isJpegFormat) {
     if (frame->color_range == AVCOL_RANGE_JPEG) return 1;
     if (frame->color_range == AVCOL_RANGE_MPEG) return 0;
-    return isJpegFormat ? 1 : 0;
+    return isJpegFormat ? 1 : -1;
 }
 
 }  // namespace
@@ -65,6 +67,7 @@ void FrameScaler::reset() {
     srcFormat_ = int(AV_PIX_FMT_NONE);
     filter_ = ScaleFilter::Bilinear;
     colorspace_ = -1;
+    defaultSrcRange_ = 0;
     srcRange_ = -1;
 }
 
@@ -92,6 +95,7 @@ bool FrameScaler::scale(const AVFrame* source, const QSize& targetSize, ScaleFil
             srcWidth_ = srcHeight_ = dstWidth_ = dstHeight_ = 0;
             srcFormat_ = int(AV_PIX_FMT_NONE);
             colorspace_ = -1;
+            defaultSrcRange_ = 0;
             srcRange_ = -1;
             return false;
         }
@@ -101,12 +105,21 @@ bool FrameScaler::scale(const AVFrame* source, const QSize& targetSize, ScaleFil
         dstWidth_ = dstW;
         dstHeight_ = dstH;
         filter_ = filter;
+        defaultSrcRange_ = 0;
+        int* invTable = nullptr;
+        int* table = nullptr;
+        int initSrcRange = 0, dstRange = 0, brightness = 0, contrast = 1 << 16, saturation = 1 << 16;
+        if (sws_getColorspaceDetails(context_, &invTable, &initSrcRange, &table, &dstRange,
+                                     &brightness, &contrast, &saturation) >= 0) {
+            defaultSrcRange_ = initSrcRange;
+        }
     }
 
     const bool needsColor = !(desc->flags & (AV_PIX_FMT_FLAG_RGB | AV_PIX_FMT_FLAG_PAL));
     if (needsColor) {
         const int cs = swsColorspaceFor(source->colorspace);
-        const int range = swsSourceRangeFor(source, isJpegFormat);
+        const int requestedRange = swsSourceRangeFor(source, isJpegFormat);
+        const int range = requestedRange >= 0 ? requestedRange : defaultSrcRange_;
         if (geometryChanged || colorspace_ != cs || srcRange_ != range) {
             int* invTable = nullptr;
             int* table = nullptr;

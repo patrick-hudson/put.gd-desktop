@@ -110,8 +110,8 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       target_link_libraries(test_poster PRIVATE putgd_record_export Qt6::Test)
       add_test(NAME poster_contract COMMAND test_poster)
       # #3683: preview, playback, filmstrip, skimmer and poster follow each frame's colorspace and range.
-      add_executable(test_frame_colorspace tests/unit/test_frame_colorspace.cpp)
-      target_link_libraries(test_frame_colorspace PRIVATE putgd_record_review Qt6::Test)
+      add_executable(test_frame_colorspace tests/unit/test_frame_colorspace.cpp src/record/Filmstrip.cpp)
+      target_link_libraries(test_frame_colorspace PRIVATE putgd_record_export Qt6::Test)
       add_test(NAME frame_colorspace_contract COMMAND test_frame_colorspace)
       set_tests_properties(frame_colorspace_contract PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
       # #283: discarding a recording only after its confirmation, upload waiting for edits, and cover masks.

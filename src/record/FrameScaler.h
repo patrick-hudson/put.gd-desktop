@@ -39,6 +39,7 @@ private:
     int dstHeight_ = 0;
     ScaleFilter filter_ = ScaleFilter::Bilinear;
     int colorspace_ = -1;
+    int defaultSrcRange_ = 0;
     int srcRange_ = -1;
 };
 
