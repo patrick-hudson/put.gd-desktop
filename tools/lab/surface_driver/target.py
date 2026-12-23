@@ -125,7 +125,8 @@ functions = {'accessible':'accessible', 'geometry':'geometry', 'control':'contro
              'foreground':'foreground', 'windows':'windows', 'tray':'tray', 'layout':'layout',
              'notification_read':'notification_read', 'server_pid':'server_pid', 'resize':'resize_witness',
              'shell_state':'shell_state', 'compositor_windows':'compositor_windows_probe',
-             'clear_screen':'clear_screen', 'live_controls':'live_controls'}
+             'clear_screen':'clear_screen', 'live_controls':'live_controls',
+             'raise_toplevel':'raise_toplevel'}
 waiting = None
 def fresh_child(source):
     # With PRELOAD, the interpreter for this request was started after the last one and has already imported gi,
@@ -823,8 +824,12 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
             lab.pointer(self.run,x,y,width,height,down,button)
 
     @desktop_transport
-    def capture_image(self, head=0):
-        """Read pixels through shared VNC, with no raw QMP witness on disk."""
+    def capture_image(self, head=0, patience=None):
+        """Read pixels through shared VNC, with no raw QMP witness on disk.
+
+        With PATIENCE there is one try, which ends when the display says nothing for so many seconds: for a picture that is only
+        useful beside something else, which must not wait 20 s for it.
+        """
         self.pictures_taken = getattr(self, 'pictures_taken', 0) + 1
         Image,_,_ = image_modules()
         port = self.physical.config['vnc_port'] if self.physical else 5900+self.info['vnc_display']+head
@@ -833,11 +838,11 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
         for attempt in range(2):
             client = None
             try:
-                client = rfb.RFB(port)
+                client = rfb.RFB(port) if patience is None else rfb.RFB(port, timeout=patience)
                 width, height, pixels = client.frame()
                 return Image.frombytes('RGB', (width, height), pixels, 'raw', 'BGRX')
             except TimeoutError:
-                if attempt:
+                if attempt or patience is not None:
                     raise
             finally:
                 if client is not None:

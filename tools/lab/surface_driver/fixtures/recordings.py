@@ -7,7 +7,7 @@ import shlex
 import time
 
 from .. import marker
-from ..api import RecipeBlocked, RecipeFailed
+from ..api import RecipeBlocked, RecipeFailed, beside_the_failure
 from ..clips import EDGE, RATE
 from . import consent, counter_pattern, media
 from .base import Fixture, require_owned_session
@@ -249,16 +249,32 @@ def remember(ctx, identity, end, since, until):
 # Per cent of the processor time that a virtual machine asked for and its host gave to something else. A recording that
 # comes out wrong while more than this was missing says nothing about put.gd.
 STOLEN = 5
+# Beside it stands the processor time of every program, by its name alone: which one kept a slow machine busy. A record; it decides nothing.
 PROCESSOR = """
-import json,sys,time
+import glob,json,os,re,sys,time
+def programs():
+ used={}
+ for path in glob.glob('/proc/[0-9]*/stat'):
+  try:
+   name,rest=open(path,errors='replace').read().split('(',1)[1].rsplit(')',1);rest=rest.split()
+   if re.fullmatch('python[0-9.]*',name):   # its script instead, if that is its very first word, without the folder: the pattern is one of these
+    script=open(path[:-4]+'cmdline',errors='replace').read().split(chr(0))[1:2]
+    if script and re.fullmatch('((/[^/]*)*/)?[A-Za-z0-9_]+[.]py',script[0]):name=os.path.basename(script[0])
+   used[path.split('/')[2]+' '+rest[19]]=[name,(int(rest[11])+int(rest[12]))/os.sysconf('SC_CLK_TCK')]
+  except (OSError,ValueError,IndexError):continue   # it has just ended, or can't be read
+ return used
 def now():
  cpu=[int(v) for v in open('/proc/stat').readline().split()[1:9]]
  try:waited=int(open('/proc/pressure/cpu').readline().rsplit('=',1)[1])
  except OSError:waited=0
- return [sum(cpu),cpu[7],time.monotonic(),waited]
+ return [sum(cpu),cpu[7],time.monotonic(),waited,programs()]
 for second in range(int(sys.argv[1])):print(json.dumps(now()),flush=True);time.sleep(1)
 print(json.dumps(now()))
 """
+
+
+# What put.gd counts itself, about once a second: pictures that came, those it kept, and the rate it wants or has gone down to.
+COUNTED = ('framesDelivered','framesCaptured','frameRate','frameRateReduced')
 
 
 def _processor(ctx, seconds=0):
@@ -270,6 +286,15 @@ def _processor(ctx, seconds=0):
 def _share(before, after):
     """In per cent: what the host kept from this machine, and how long something here waited for a processor."""
     return {'stolen':round(100*(after[1]-before[1])/max(1,after[0]-before[0]),1),'waited':round((after[3]-before[3])/1e4/max(.01,after[2]-before[2]),1)}
+
+
+def _busiest(before, after):
+    """The eight programs that used the most processor time in between, in per cent of one processor. All that have one name count together."""
+    used={}
+    for one,(name,seconds) in after[4].items():
+        used[name]=used.get(name,0)+seconds-before[4].get(one,[name,0])[1]
+    most=sorted(used.items(),key=lambda row:-row[1])[:8]
+    return {name:round(100*seconds/max(.01,after[2]-before[2])) for name,seconds in most if seconds>0}
 
 
 def quiet(ctx, identity):
@@ -287,7 +312,11 @@ def quiet(ctx, identity):
 
 def load(ctx, identity):
     """The recording has ended: how busy the machine was meanwhile."""
-    ctx._load[identity]={**_share(ctx._load[identity],_processor(ctx)[0]),'picturesMeanwhile':_pictures(ctx)-ctx._pictures_before}
+    before,after=ctx._load[identity],_processor(ctx)[0]
+    ctx._load[identity]={**_share(before,after),'busiest':_busiest(before,after),'picturesMeanwhile':_pictures(ctx)-ctx._pictures_before}
+    with beside_the_failure(ctx,'how many pictures put.gd got from the desktop'):
+        told=ctx.call('recording.inspect',{'id':identity}).get('progress',{})
+        ctx._load[identity]['putgd']={key:told[key] for key in COUNTED if key in told}
 
 
 def _pictures(ctx):
@@ -295,11 +324,45 @@ def _pictures(ctx):
     return getattr(getattr(ctx,'target',None),'pictures_taken',0)
 
 
+# A clip has room for 30 pictures a second, and clips.py wants seven of ten to be different ones. A desktop that drew fewer than that
+# before anything was recorded can't fill a clip.
+ENOUGH = 21
+
+
+def drawn(ctx, since, until):
+    """How many different pictures a second the pattern itself drew, from SINCE to UNTIL seconds after its number 0."""
+    since,until=max(0,round(since,3)),round(until,3)
+    ctx.fixture('counter-desktop').command('drawn %s %s'%(since,until))
+    def answer():
+        log=ctx.shell('grep '+shlex.quote('"state": "drawn"')+' '+shlex.quote(ctx._fixture_manager.scope.root+'/pattern.log'))
+        return next((one for one in map(json.loads,log['stdout'].splitlines()) if (one['since'],one['until'])==(since,until)),None)
+    return round(ctx.wait(answer,'the pattern says how often it was drawn',timeout=10)['pictures']/(until-since),1)
+
+
+def drawing(ctx, identity):
+    """The same before this recording and during it, or nothing where nobody watched both ends.
+
+    Before is the second in which quiet() waited, or the pattern's first ones where that was more: a selector may have lain over it then.
+    Only that number may excuse a clip. What put.gd's own recording slows down is what a person would see too."""
+    ends=shown(ctx,identity)
+    if not {'first','last'}<=set(ends):return {}
+    pressed,until=ends['first'][0]/1000,ends['last'][0]/1000
+    since=ends['first'][1]/1000
+    if until-since<1:return {}
+    return {'drawnBefore':max(drawn(ctx,.5,2),drawn(ctx,pressed-1.2,pressed)),'drawnDuring':drawn(ctx,since,until)}
+
+
 def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     """(problems, facts) of a recording as put.gd holds it; the load is always among the facts. ITS_OWN: PATH is this
     recording, and not another one that a red run gives in its place. TIMED: False leaves out how smoothly it runs, up to a second,
     where our own pictures of the screen had to be taken meanwhile (#3084)."""
     problems,facts=grade(ctx,'source',json.dumps({'path':path,'size':real_size(ctx,area),**plan,**shown(ctx,identity)}))
+    rates=drawing(ctx,identity) if its_own else {}
+    facts.update(rates)
+    few=facts.get('few',[])
+    if few and rates:
+        said=few[0]+' (the desktop drew the pattern %s times a second before the recording and %s times during it)'%tuple(rates.values())
+        problems,few=[said if p==few[0] else p for p in problems],[said]
     if share:=its_own and getattr(ctx,'_load',{}).get(identity):facts.update(share)
     if not timed:
         facts['notJudged']=[p for p in problems if p in facts.get('slow',[])]
@@ -308,6 +371,8 @@ def grade_source(ctx, identity, path, area, its_own=True, timed=True, **plan):
     # Size, place, sound or anything else in the picture is never the load's fault, nor is more than a second (clips.py).
     if problems and share and share['stolen']>STOLEN and set(problems)<=set(facts.get('slow',[])):
         raise RecipeBlocked('the host was busy with something else: %s %% of the processor time was missing during the recording. %s'%(share['stolen'],'; '.join(problems)))
+    if few and rates and rates['drawnBefore']<ENOUGH and set(problems)<={*few,*facts.get('slow',[])}:
+        raise RecipeBlocked('this desktop is too slow to judge a recording on, also with nothing recording: '+'; '.join(problems))
     if not problems:
         ctx._numbers={**getattr(ctx,'_numbers',{}),identity:[facts[end][1] for end in ('first','last') if end in facts]}
     return problems,facts

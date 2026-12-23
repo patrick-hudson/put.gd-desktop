@@ -1604,8 +1604,8 @@ def worker(config, tag, identity, artifacts, out):
 
 def worker_run(config, tag, identity, artifacts, out, deadline):
     """Observe one configured desktop and retain ownership of unfinished cleanup."""
-    from tools.lab import lab
-    from tools.lab.nightly_desktop_guest import hold_package_updates, install_rpm, prepare, prepare_live_keyring
+    from tools.lab import fresh_guest, lab
+    from tools.lab.nightly_desktop_guest import before_install, install_rpm, prepare, prepare_live_keyring
     out.mkdir(mode=0o700, parents=True)
     if command(['git', 'rev-parse', 'HEAD']).strip() != identity['driver']:
         raise NotRun('worker checkout differs from the controller source identity')
@@ -1679,7 +1679,7 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                         '--golden', row['golden'], '--run', run, '--bootstrap-key', row['bootstrapKey'],
                         *pin_args, '--ssh-port', str(ssh_port), '--vnc-display', str(vnc_display), '--timeout', '420'],
                         log=rowout/'launch.log', timeout=600)
-                    hold_package_updates(run, rowout)
+                    before_install(run, rowout)
                     if row['package'] == 'nix':
                         receipt = nightly_nix.install(run, output, identity['gitCommit'])
                         save(rowout/'substitution.json', receipt)
@@ -1688,6 +1688,16 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                         package = package_path(artifacts, tag, row, identity)
                         if digest(package) != identity['packages'][package.name]:
                             raise RuntimeError('worker package checksum mismatch')
+                        if row['package'] == 'appimage':
+                            looked = fresh_guest.look(run, package, rowout)
+                            if missing := fresh_guest.lacking(looked):
+                                # put.gd's own fault, so red and not "not run". Nothing else can be tried: from here on
+                                # the lab's tools would bring the library and hide it.
+                                record['packageSha256'] = digest(package)
+                                first = next((value for value in cells.values() if value['status'] != 'unsupported'), None)
+                                if first is not None:
+                                    first.update(cell('red', missing))
+                                raise RuntimeError(missing)
                         if row['package'] == 'rpm':
                             install_rpm(run, package, rowout)
                         else:
@@ -1696,6 +1706,8 @@ def worker_run(config, tag, identity, artifacts, out, deadline):
                                 log=rowout/'install.log', timeout=1600)
                         record['packageSha256'] = digest(package)
                     profiles = prepare(run, row, rowout)
+                    if (rowout/'lab-libraries.json').exists():
+                        record['labLibraries'] = json.loads((rowout/'lab-libraries.json').read_text())
                     save(rowout/'identity.json', dict(lab.state(run), driver=identity['driver']))
                     record.update(runId=lab.state(run)['id'], goldenSha256=lab.state(run)['golden_sha256'])
                     record['setupSeconds'] = round(time.monotonic()-setup_started, 3)
@@ -1984,6 +1996,8 @@ def publish(github, result, out, *, previous=None):
             identity={k:row.get(k) for k in ('profile','driver','session','runId','goldenSha256','packageSha256','narHash','storePath')},
             seconds=row.get('totalSeconds', row.get('seconds')), waitSeconds=row.get('waitSeconds', 0),
             attachments=row['evidence']+'/attachments.tgz', notRunReason=row.get('notRunReason'))
+        if row.get('labLibraries'):
+            receipt['labLibraries'] = row['labLibraries']
         if row.get('hostBlockedNights'):
             receipt.update(hostBlockedNights=row['hostBlockedNights'], hostBlockedDate=row.get('hostBlockedDate'))
         alert = host_alert(row)

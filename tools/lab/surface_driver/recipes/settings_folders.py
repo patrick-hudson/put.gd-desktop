@@ -30,17 +30,24 @@ OPEN = '''import json, subprocess, sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 name, pid, folder = sys.argv[1:]
+errors = []
 def ask(*args):
     done = subprocess.run(['busctl', '--user', '--json=short', *args], capture_output=True, text=True, timeout=10)
-    return json.loads(done.stdout)['data'] if done.returncode == 0 else None
+    if done.returncode == 0:
+        return json.loads(done.stdout)['data']
+    errors.append(args[4] + ': ' + ' '.join(done.stderr.split())[:200])
 if name == 'dolphin':
     said = ask('call', 'org.kde.dolphin-' + pid, '/dolphin/Dolphin_1', 'org.kde.dolphin.MainWindow', 'isUrlOpen', 's', Path(folder).as_uri())
-    print(json.dumps(None if said is None else [said[0], said[0]]))
+    said = said and [said[0], said[0]]
 else:
     # On Mint the common name belongs to nemo-desktop, which draws the icons and knows only its own windows. The window's own Nemo is asked.
-    said = ask('get-property', 'org.Nemo' if name == 'nemo' else 'org.freedesktop.FileManager1', '/org/freedesktop/FileManager1',
-               'org.freedesktop.FileManager1', 'OpenLocations')
-    print(json.dumps(None if said is None else [[unquote(urlsplit(uri).path).rstrip('/') for uri in said] == [folder], said]))
+    where = 'org.Nemo' if name == 'nemo' else 'org.freedesktop.FileManager1', '/org/freedesktop/FileManager1', 'org.freedesktop.FileManager1'
+    said = ask('get-property', *where, 'OpenLocations')
+    if said is None:        # Nautilus on Omarchy, 2026-12-23
+        windows = ask('get-property', *where, 'OpenWindowsWithLocations')
+        said = windows and [uri for uris in windows.values() for uri in uris]
+    said = said if said is None else [[unquote(urlsplit(uri).path).rstrip('/') for uri in said] == [folder], said]
+print(json.dumps([None, errors] if said is None else said))
 '''
 
 
@@ -98,11 +105,12 @@ class Folder:
         ask, until = ' '.join(['python3 -c', *map(shlex.quote, (OPEN, name, self.pid, folder))]), time.monotonic() + wait
         while True:
             reply = self.ctx.shell(ask)
-            said = json.loads(reply['stdout']) if reply['returncode'] == 0 else None
-            if said and said[0] or time.monotonic() > until:
+            said = json.loads(reply['stdout']) if reply['returncode'] == 0 else [None, ' '.join(reply['stderr'].split())[-300:]]
+            if said[0] or time.monotonic() > until:
                 break
             time.sleep(.5)
-        if said is None:
+        if said[0] is None:
+            self.ctx.note('asked which folder it has open, the desktop says: ' + repr(said[1]))
             self.ctx.blocked('the file manager does not say which folder it has open')
         if not said[0]:
             self.ctx.note('asked which folder it has open, the file manager says: ' + repr(said[1]))

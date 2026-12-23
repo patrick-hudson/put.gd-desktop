@@ -199,6 +199,23 @@ class CheckTests(unittest.TestCase):
         with self.assertRaisesRegex(RecipeBlocked, 'never showed'), fresh(frozen=True):
             pass
 
+    def test_a_page_that_fills_the_screen_is_waited_for_until_it_reaches_the_edges(self):
+        """Hyprland lets it grow: a strip of the wallpaper was left beside it in the saved picture (#3431)."""
+        from PIL import Image
+        def screen(left=0, top=0):
+            image = Image.new('RGB', (400, 300), 'white')
+            image.paste((60, 80, 90), (0, 0, left, 300))
+            image.paste((60, 80, 90), (0, 0, 400, top))
+            return image
+        for looks, taken, noted in (([screen()], 1, 0), ([screen(9, 6), screen(1), screen(0, 1), screen()], 4, 0), ([screen(1)] * 99, None, 1)):
+            seen, notes, clock = [], [], iter(range(99))
+            ctx = SimpleNamespace(note=notes.append, target=SimpleNamespace(capture_image=lambda head: seen.append(head) or looks[len(seen) - 1]))
+            with mock.patch.object(marker, 'time', SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda _: None)):
+                marker._full(ctx, 0)
+            self.assertEqual(len(notes), noted)
+            if taken:
+                self.assertEqual(len(seen), taken)
+
     def test_a_check_that_never_looks_cannot_pass(self):
         with self.assertRaisesRegex(RecipeBlocked, 'never compared'), fresh():
             pass

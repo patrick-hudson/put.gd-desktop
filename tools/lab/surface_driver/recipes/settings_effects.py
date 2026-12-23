@@ -806,41 +806,12 @@ def _row(ctx, action):
 
 @contextlib.contextmanager
 def _alt_gr(ctx):
-    """The right Alt key is AltGr, as on most keyboards outside the US."""
-    if ctx.profile.get('session') == 'x11':
-        german = ctx.fixture('shortcut-keyboard-layout', layout='de')
-        try:
-            yield
-        finally:
-            german.restore()
-        return
-    if (ctx.profile.get('compositor') or {}).get('kind') == 'kwin-script' and ctx.placement == 'guest':
-        # Plasma's own keyboard file, and the signal with which its Settings tell KWin to read it again.
-        rc = 'XDG_CONFIG_HOME="$HOME/.config" %s --file kxkbrc --group Layout --key Options'
-        old = ctx.shell(rc % 'kreadconfig6')
-        write = lambda value: ctx.shell(rc % 'kwriteconfig6' + (' -- ' + shlex.quote(value) if value else ' --delete') + ' && '
-                                        'gdbus emit --session --object-path /Layouts --signal org.kde.keyboard.reloadConfig', cleanup=True)
-        if old['returncode']:
-            ctx.blocked('this Plasma has no program that changes its keyboard file')
-        try:
-            ctx.expect(write('lv3:ralt_switch')['returncode'] == 0, 'the right Alt key is AltGr')
-            time.sleep(2)
-            yield
-        finally:
-            ctx.expect(write(old['stdout'].strip())['returncode'] == 0, 'the keyboard is as it was')
-        return
-    # The desktop's own setting: ctx.shell has the run's private folders.
-    ask = 'XDG_CONFIG_HOME="$HOME/.config" XDG_RUNTIME_DIR="$PIPEWIRE_RUNTIME_DIR" gsettings {} org.gnome.desktop.input-sources xkb-options'
-    old = ctx.shell(ask.format('get'))
-    if old['returncode'] or 'gnome' not in ctx.shell('printf %s "$XDG_CURRENT_DESKTOP"')['stdout'].lower():
-        ctx.blocked('this check knows no way to an AltGr key on this desktop')
+    """The right Alt key is AltGr, as on a German keyboard and most others outside the US."""
+    german = ctx.fixture('shortcut-keyboard-layout', layout='de')
     try:
-        ctx.expect(ctx.shell(ask.format('set') + ' ' + shlex.quote("['lv3:ralt_switch']"))['returncode'] == 0, 'the right Alt key is AltGr')
-        time.sleep(2)   # the desktop hands out the new keyboard a moment later
         yield
     finally:
-        ctx.expect(ctx.shell(ask.format('set') + ' ' + shlex.quote(old['stdout'].strip().removeprefix('@as ')), cleanup=True)['returncode'] == 0,
-                   'the keyboard is as it was')
+        german.restore()
 
 
 @recipe('shortcuts-page.chord', timeout=300, red=in_turn.red)
@@ -887,8 +858,9 @@ def shortcut_chord(ctx):
     in_turn.act(ctx, lambda: ctx.keys('Ctrl+Shift+2'), lambda: kept('Ctrl+Shift+2'), shows='the hotkey is saved as Ctrl+Shift+2')
     _still_starts(ctx, 'desktop', 'Ctrl+Shift+2')
 
-    # Xorg doesn't tell put.gd about AltGr, only the character: the keycap refuses the euro sign without Ctrl, Alt or Meta there.
-    level = 'Add Ctrl, Alt or Meta to €.' if ctx.profile.get('session') == 'x11' else "That key can't be a hotkey. Press another key."
+    # Neither Xorg nor Qt on Wayland (QXkbCommon::modifiers) tells put.gd about AltGr, only the character: the keycap refuses the euro sign without
+    # Ctrl, Alt or Meta. The words for AltGr itself, "That key can't be a hotkey.", are there only until the E is pressed.
+    level = 'Add Ctrl, Alt or Meta to €.'
     with _alt_gr(ctx):
         _back_in_settings(ctx)
         _waits(ctx, 'desktop')
@@ -1208,7 +1180,7 @@ def _repository_channel(ctx):
     ctx.expect(named, 'the page names the file of the repository')
     lines = ctx.shell('cat ' + shlex.quote(named[1]))['stdout'].splitlines()
     channel = next((name for name in ('stable', 'nightly') if any(
-        line.startswith(('Suites:', 'baseurl=')) and name in line for line in lines)), None)
+        line.startswith(('Suites:', 'baseurl=', 'Server = ')) and name in line for line in lines)), None)
     ctx.note(said + ' There: ' + str(channel))
     ctx.expect(channel and _text(ctx, 'updateChannel').lower() == channel, 'the page shows the channel of that file')
 
@@ -1701,10 +1673,44 @@ def _painted_over(window, part):
     return window
 
 
+def _omarchys_colours(ctx):
+    """Omarchy turns light and dark with its themes. Returns a function like the two scripts above, for 'now', 'says', 'light', 'dark' and 'back'."""
+    from .hyprland import OMARCHY, THEMES, theme_programs
+    read, write = theme_programs()
+    names = {'light' if light else 'dark': name for name, light in THEMES.items()}
+    # What every program is told: Omarchy hands its theme's light or dark on to the portal.
+    ask = ('busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.Settings '
+           'Read ss org.freedesktop.appearance color-scheme')
+
+    def run(script, cleanup=False):
+        reply = ctx.shell(script, cleanup=cleanup)
+        if reply['returncode']:
+            if cleanup:
+                raise RecipeFailed('the desktop did not get its own theme back')
+            ctx.blocked("one of Omarchy's own commands for its theme failed")
+        return reply['stdout'].strip()
+
+    def desktop(what, *own):
+        if what == 'now':
+            return run(shlex.join(read))
+        if what == 'says':
+            told = run(OMARCHY + '{ ' + ask + '; }')
+            return {'1': 'dark', '2': 'light'}.get(told.split()[-1] if told else '', told)
+        if what == 'back':
+            run(shlex.join([*write, own[0]]), cleanup=True)
+            for _ in range(10):
+                if run(shlex.join(read), cleanup=True) == own[0] and run(OMARCHY + '{ ' + ask + '; }', cleanup=True).split()[-1:] == [{'dark': '1', 'light': '2'}.get(own[1])]:
+                    return
+                time.sleep(.5)
+            raise RecipeFailed('the desktop did not get its own theme back')
+        run(shlex.join([*write, names[what]]))
+    return desktop
+
+
 def themes(ctx, fixture='settings', names=None):
     """NAMES: what the check that asks for this promises about the theme, where it promises more."""
     kde = ctx.profile.get('compositor', {}).get('kind') == 'kwin-script'
-    other = next((name for name in ('gnome', 'cinnamon') if name in ctx.desktop), None)
+    other = next((name for name in ('gnome', 'cinnamon', 'omarchy') if name in ctx.desktop), None)
     if not kde and not other:
         ctx.blocked('this check knows no switch for light and dark on this desktop')
     if other and (ctx.placement not in ('boat', 'guest') or ctx.target.physical):
@@ -1713,12 +1719,13 @@ def themes(ctx, fixture='settings', names=None):
     # A link and not a copy: below the desktop changes its colours twice, and put.gd has to see each change. The file gets its own bytes back at the end.
     if kde:
         ctx.shell('ln -s "$HOME/.config/kdeglobals" "$XDG_CONFIG_HOME/kdeglobals"')
+    ctx.clear_screen()   # Omarchy keeps put.gd's older banners, and a dark one lay over the light window (2026-12-23)
     opened(ctx, 0, fixture=fixture)
     scope = ctx._fixture_manager.scope
     scope.initialize()
     spare = scope.root + '/kdeglobals'
     code, its = (SCHEME, spare) if kde else (STYLE, other)
-    desktop = lambda *what: _script(ctx, code, what[0], its, *what[1:]).strip()
+    desktop = _omarchys_colours(ctx) if other == 'omarchy' else lambda *what: _script(ctx, code, what[0], its, *what[1:]).strip()
 
     hidden = []
 
@@ -1764,6 +1771,10 @@ def themes(ctx, fixture='settings', names=None):
     if kde:
         desktop('keep')
         scope.defer("the desktop's own colours", lambda: desktop('back', before, colours), priority=700)
+    elif other == 'omarchy':
+        if colours not in ('dark', 'light'):
+            ctx.blocked("Omarchy doesn't tell programs whether its theme is light or dark: " + colours)
+        scope.defer("the desktop's own colours", lambda: desktop('back', before, colours), priority=700, guest_only=True)
     else:
         put_back = 'python3 - ' + shlex.join(['back', other, before, colours]) + " <<'SCRIPT'\n" + STYLE + '\nSCRIPT\n'
         scope.defer("the desktop's own colours", lambda: ctx.expect(ctx.shell(put_back, cleanup=True)['returncode'] == 0, 'the desktop has its own colours back'),

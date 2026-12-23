@@ -505,6 +505,7 @@ bool wrapEvidence(const QString& left,const QString& right,const QString& catego
 // on to the "@", itself or through more such words; the joined part starts with
 // a letter or digit, as the email rule needs. Entry i is true when word i joins
 // word i - 1.
+bool splitAddress(const QString& left,const QString& right,const QRect& a,const QRect& b);
 QList<bool> localJoins(const QList<QString>& words,const QList<RecognizedWord>& candidates) {
  static const QRegularExpression part(QStringLiteral("^[\\p{L}\\p{M}\\p{N}._%+-]+$")),address(QStringLiteral("^[\\p{L}\\p{M}\\p{N}._%+-]+@"));
  QList<bool> local(words.size()+1,false);
@@ -518,7 +519,9 @@ QList<bool> localJoins(const QList<QString>& words,const QList<RecognizedWord>& 
   // The last label of a domain whose dot was restored ("alice@example." "com") starts no address.
   static const QRegularExpression restored(QStringLiteral("^[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+-]*@[A-Za-z0-9-]+\\.$"));
   if(i>1&&candidates.at(i-2).line==before.line&&restored.match(words.at(i-2)).hasMatch())continue;
-  local[i]=address.match(words.at(i)).hasMatch()||(part.match(words.at(i)).hasMatch()&&local.at(i+1));
+  // #3240: or to a word that the "@" of its address was cut from ("jane.ro" "e29" "@mail.example.net").
+  local[i]=address.match(words.at(i)).hasMatch()||(part.match(words.at(i)).hasMatch()&&(local.at(i+1)
+   ||(i+1<words.size()&&words.at(i+1).startsWith('@')&&candidates.at(i+1).line==after.line&&splitAddress(words.at(i),words.at(i+1),after.rect,candidates.at(i+1).rect))));
  }
  for(int i=1;i<words.size();++i)if(local.at(i)&&!local.at(i-1)&&!words.at(i-1).front().isLetterOrNumber())local[i]=false;
  return local;
@@ -3940,11 +3943,17 @@ QList<Subject> patternSubjects(const QList<QString>& plain,const QList<Recognize
 // #2941: recognition can split a dotted name beside one of its dots ("node17.corp. invalid", "files .wayne.example").
 // Measured with PP-OCRv6 in 11 fonts, 11 to 24 px, such a gap is at most 0.29 line heights wide; a real space is wider
 // in a monospaced font, but can be as narrow in a proportional one. A small letter or a digit has to follow the dot, so
-// the end of a sentence ("Done. Next") is no such gap. Whether word i follows word i - 1 over one.
+// the end of a sentence ("Done. Next") is no such gap. Tesseract's are wider (up to half a line height), so two words whose
+// letters are equally wide, as in a monospaced font, may stand up to 0.7 of a letter apart: a space there takes one letter
+// or more. Whether word i follows word i - 1 over one.
 bool splitName(const QList<RecognizedWord>& candidates,int i) {
  if(i<=0||i>=candidates.size()||candidates.at(i).line!=candidates.at(i-1).line)return false;
  const auto& left=candidates.at(i-1).text;const auto& right=candidates.at(i).text;const auto& a=candidates.at(i-1).rect;const auto& b=candidates.at(i).rect;
- if(left.isEmpty()||right.isEmpty()||b.left()<a.left()||b.left()-(a.right()+1)>0.32*qMax(a.height(),b.height()))return false;
+ if(left.isEmpty()||right.isEmpty()||b.left()<a.left())return false;
+ const int gap=b.left()-(a.right()+1),height=qMax(a.height(),b.height());
+ const double one=double(a.width())/left.size(),other=double(b.width())/right.size();
+ const bool even=left.size()>=3&&right.size()>=3&&qMin(one,other)>=0.93*qMax(one,other)&&gap<=0.7*qMin(one,other)&&gap<=0.5*height;
+ if(gap>0.32*height&&!even)return false;
  const auto starts=[](QChar c){return c.isLower()||c.isDigit();};
  if(left.back()=='.')return left.size()>1&&left.at(left.size()-2).isLetterOrNumber()&&starts(right.front());
  return right.front()=='.'&&left.back().isLetterOrNumber()&&right.size()>1&&starts(right.at(1));
@@ -4714,6 +4723,11 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
      const auto text=joined.text.mid(from,length);
      if(rule.valid(text))return true;
      if(rule.category!="card"||!cardNumber(text)||from>=joined.owner.size()||joined.owner.at(from)<0)return false;
+     // #3240: recognition cuts a number printed without spaces anywhere ("999" "9998905176763"); its pieces stand closer
+     // than a space is wide, so they are judged as one number.
+     {const auto inside=owners(joined,from,length);bool cut=inside.size()>1;
+      for(qsizetype i=1;cut&&i<inside.size();++i){const auto& l=candidates.at(inside.at(i-1));const auto& r=candidates.at(inside.at(i));cut=l.line==r.line&&r.rect.left()>l.rect.left()&&(r.rect.left()-l.rect.right()-1)*10<=qMin(l.rect.height(),r.rect.height());}
+      if(cut&&rule.valid(QString(text).remove(' ')))return true;}
      static const QRegularExpression label(QStringLiteral("^(?:card|cards|visa|mastercard|mc|amex|discover|jcb|diners|maestro|unionpay|cc|ccn|pan|credit|debit|kreditkarte|karte|carte|tarjeta)[:.#]*$"),QRegularExpression::CaseInsensitiveOption);
      const int w=joined.owner.at(from);
      for(int k=w-1;k>=0&&k>=w-2&&candidates.at(k).line==candidates.at(w).line;--k)if(label.match(plain.at(k)).hasMatch())return true;

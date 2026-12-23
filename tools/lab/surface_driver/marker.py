@@ -40,6 +40,7 @@ import json
 from pathlib import Path
 import random
 import re
+import time
 
 from tools.lab.map_suite.proof import MARKER, older_wanted, proves
 
@@ -270,6 +271,21 @@ def plain(ctx, page):
         show(blocks)
 
 
+def _full(ctx, head, seconds=8):
+    """Wait until the page, still white, reaches the left and the top edge of the screen. Hyprland lets a window grow to its full size,
+    and the marker can be read before the last pixels are covered (#3431)."""
+    until = time.monotonic() + seconds
+    while True:
+        image = ctx.target.capture_image(head).convert('L')
+        width, height = image.size
+        if all(image.crop(box).getextrema()[0] >= 250 for box in ((0, height // 4, 1, height * 3 // 4), (width // 4, 0, width * 3 // 4, 1))):
+            return
+        if time.monotonic() > until:
+            ctx.note('after %d s the test page did not reach the left and the top edge of the screen' % seconds)
+            return
+        time.sleep(.1)
+
+
 @contextmanager
 def window(ctx, head=0, full=False, size=(400, 280)):
     """A page of its own on monitor HEAD: all of it (FULL), or a small window that stays on top of the others.
@@ -294,6 +310,8 @@ def window(ctx, head=0, full=False, size=(400, 280)):
         scope.write(script, Path(marker_window.__file__).read_bytes())
         scope.launch(['python3', script, wanted, drawn, str(head), *(['full'] if full else map(str, size))], name='marker',
                      environment={'GDK_BACKEND': 'x11' if ctx.profile['session'] == 'x11' else 'wayland'})
+        if full:
+            _full(ctx, head)
         yield Fixture(show=show, heads=(head,), shown=shown)
     finally:
         errors = scope.close()

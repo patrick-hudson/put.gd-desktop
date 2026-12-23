@@ -142,6 +142,58 @@ class Fixtures(FixtureCase):
         for hook in hooks:
             subprocess.run(['sh','-n'],input=hook,text=True,check=True,timeout=10)
 
+    def on_a_guest(self,**programs):
+        """root_hook() with stand-ins for sudo, rpm and dnf; returns what ran as root."""
+        with tempfile.TemporaryDirectory() as folder:
+            log=Path(folder)/'root'
+            programs={'sudo':'echo "sudo $*" >> '+folder+'/calls; '+programs.pop('sudo'),'rpm':'exit 1',**programs}
+            for name,script in programs.items():
+                (Path(folder)/name).write_text('#!/bin/sh\nD='+folder+'\n'+script+'\n');(Path(folder)/name).chmod(0o755)
+            def shell(command,**kwargs):
+                command=command.replace('/usr/bin/dnf',folder+'/dnf').replace('/usr/bin/apt-get',folder+'/apt-get')
+                done=subprocess.run(['sh','-s'],input=command,text=True,capture_output=True,timeout=20,env={'PATH':folder+':/usr/bin:/bin'})
+                return {'returncode':done.returncode,'stdout':done.stdout,'stderr':done.stderr}
+            with patch.object(self.ctx,'shell',shell):
+                privileges.root_hook(self.ctx.manager.scope,"set -eu; printf %s 'a rule' > "+str(log))
+                calls=(Path(folder)/'calls').read_text() if (Path(folder)/'calls').exists() else ''
+                return log.read_text() if log.exists() else None,calls
+
+    # Omarchy and Aurora: pacman or rpm-ostree alone without a password, and everything with it.
+    ASKS='case "$1" in -n) exit 1;; esac; test "$1 $2 $3 $4" = "-S -k -p " || exit 1; shift 4; read -r word; test "$word" = putgd-lab || exit 1; exec "$@"'
+    PLUGIN='for o in "$@"; do case "$o" in --setopt=pluginconfpath=*) sh "${o#*=pluginconfpath=}/do";; esac; done'
+
+    def test_a_guest_that_asks_for_its_password_gets_it_on_standard_input(self):
+        ran,calls=self.on_a_guest(sudo=self.ASKS)
+        self.assertEqual(ran,'a rule')
+        self.assertNotIn('putgd-lab',calls)
+
+    def test_a_guest_with_another_password_is_left_alone(self):
+        self.assertIsNone(self.on_a_guest(sudo=self.ASKS.replace('= putgd-lab','= another'))[0])
+
+    def test_dnf_runs_the_hook_when_its_plugin_is_there_and_otherwise_gets_the_plugin_first(self):
+        only_dnf='test "$1 $2" = "-n $D/dnf" || exit 1; shift; exec "$@"'
+        ran,calls=self.on_a_guest(sudo=only_dnf,dnf=self.PLUGIN,rpm='test "$2" = libdnf5-plugin-actions')
+        self.assertEqual((ran,' install ' in calls,' -S ' in calls),('a rule',False,False))
+        dnf='if test "$1" = install; then echo "$3" > "$D/plugin"; exit; fi; test -e "$D/plugin" || exit 1; '+self.PLUGIN
+        ran,calls=self.on_a_guest(sudo=only_dnf,dnf=dnf,rpm='if test "$2" = --qf; then echo 5.4-1; else test -e "$D/plugin"; fi')
+        self.assertEqual(ran,'a rule')
+        self.assertIn('install -y libdnf5-plugin-actions-5.4-1',calls)
+
+    def test_a_guest_that_allows_everything_needs_no_rule(self):
+        commands=[]
+        def shell(command,**kwargs):
+            commands.append(command)
+            return {'returncode':0,'stdout':'user:0\n','stderr':''}
+        with patch.object(self.ctx,'shell',shell):
+            privileges.ensure(self.ctx.manager.scope)
+            self.assertEqual(len(commands),1)
+            self.ctx.placement='physical'
+            self.ctx.manager.scope.values.pop('_privileges')
+            with self.assertRaisesRegex(RecipeBlocked,'disposable nested guest'):
+                privileges.ensure(self.ctx.manager.scope)
+            self.assertEqual(len(commands),1)
+            self.ctx.placement='guest'
+
     def test_privilege_removal_retries_and_is_proven_by_sudo_listing(self):
         # #762: a held apt lists lock skips the removal hook; retry, bounded,
         # and accept removal only once sudo -l no longer grants the commands.

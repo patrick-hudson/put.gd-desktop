@@ -254,7 +254,7 @@ def check_source(plan):
     """The recording itself is a fair witness: it moves, runs in real time and leaves the pause out.
 
     size: what the recorded area has on this screen. sound: whether it was asked for; marker: [earliest, latest] ms at
-    which the 880 Hz of the test tone begin. facts['slow']: those of the problems that a busy machine may explain."""
+    which the 880 Hz of the test tone begin. facts['slow']: those of the problems that a busy machine may explain; facts['few']: the one about too few pictures."""
     _, _, width, height, tracks = container(plan['path'])
     problems = wrong_size([width, height], plan['size'], off=2) if plan.get('size') else []
     if problems:
@@ -273,8 +273,10 @@ def check_source(plan):
         return problems, facts
     if len(set(counters)) < len(rows) * .7:
         problems.append('the recorded pattern does not move: %d different pictures in %d frames' % (len(set(counters)), len(rows)))
-        return problems, facts
-    if len(set(counters)) < facts['seconds'] * PER_SECOND:
+        if len(set(counters)) < 2:
+            return problems, facts
+        facts['few'] = problems[-1:]
+    elif len(set(counters)) < facts['seconds'] * PER_SECOND:
         late('only %.1f different pictures a second' % (len(set(counters)) / facts['seconds']),
              (facts['seconds'] - len(set(counters)) / PER_SECOND) * 1000)
     if plan.get('crop') and (sides := misplaced(rows)):

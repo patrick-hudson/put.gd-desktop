@@ -14,7 +14,7 @@ import time
 from contextlib import contextmanager
 
 from tools.lab.surface_driver import marker
-from tools.lab.surface_driver.api import DriverFailed, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeFailed, beside_the_failure, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import clipboard
 from tools.lab.surface_driver.fixtures.base import Scope
@@ -40,21 +40,64 @@ def _tell(ctx, lua):
         ctx.blocked('Hyprland did not take: ' + lua + ': ' + reply['stdout'].strip())
 
 
+# Hyprland answers "ok" to a size that is not in the monitor's own list and keeps the old one. The full timing it does take (CTA-861, 1080p at 60 Hz).
+TIMINGS = {(1920, 1080): 'modeline 148.5 1920 2008 2052 2200 1080 1084 1089 1125 +hsync +vsync'}
+
+
 @contextmanager
 def _changed(ctx):
-    """Whatever the body tells Hyprland ends with it."""
-    try:
-        yield
-    finally:
+    """Whatever the body tells Hyprland ends with it.
+
+    A monitor without EDID, as the real NixOS desktop's, has 1920x1080 only from the kernel's start line. "preferred" gave it 1024x768 after
+    a reload, and it stayed so for every check after that one (#3394). So each monitor gets the mode back that it had."""
+    def monitors():
+        reply = ctx.shell('hyprctl -i 0 -j monitors', cleanup=True)
+        return {one['name']: one for one in json.loads(reply['stdout'])} if reply['returncode'] == 0 else {}
+
+    def others():
+        now = monitors()
+        return [one for name, one in before.items() if name not in now or any(now[name][key] != one[key] for key in ('width', 'height', 'transform', 'scale'))]
+
+    def back():
         ctx.shell('hyprctl -i 0 reload', cleanup=True)
         time.sleep(1.5)
+        for one in (wrong := others()):
+            size = one['width'], one['height']
+            listed = any(mode.startswith('%dx%d@' % size) for mode in monitors().get(one['name'], {}).get('availableModes', []))
+            mode = '%dx%d@%.2f' % (*size, one['refreshRate']) if listed or size not in TIMINGS else TIMINGS[size]
+            ctx.shell('hyprctl -i 0 eval ' + shlex.quote('hl.monitor({ output = "%s", mode = "%s", position = "%dx%d", scale = %s, transform = %d })' % (
+                one['name'], mode, one['x'], one['y'], one['scale'], one['transform'])), cleanup=True)
+        if wrong:
+            time.sleep(1.5)
+            ctx.note('after the reload the desktop had another picture size, and got its own back')
+            ctx.expect(not others(), "the desktop's screen has the size back that it had before the check")
+    before = monitors()
+    try:
+        yield
+    except BaseException:
+        with beside_the_failure(ctx, 'whether the desktop is as it was'):
+            back()
+        raise
+    back()
+
+
+OMARCHY = ('export OMARCHY_PATH=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p") '
+           'XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=${WAYLAND_DISPLAY##*/}; '
+           'unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME; [ -n "$OMARCHY_PATH" ] && ')
 
 
 def _omarchy(ctx, command):
     """Run one of Omarchy's own commands as its session does, not with this run's private folders."""
-    return ctx.shell('export OMARCHY_PATH=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p") '
-                     'XDG_RUNTIME_DIR=/run/user/$(id -u) WAYLAND_DISPLAY=${WAYLAND_DISPLAY##*/}; '
-                     'unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME XDG_CACHE_HOME; [ -n "$OMARCHY_PATH" ] && ' + command, timeout=60)
+    return ctx.shell(OMARCHY + command, timeout=60)
+
+
+def theme_programs():
+    """Omarchy's own commands as argument vectors: one prints the theme in use, the other takes the name of the next one."""
+    now = "omarchy-theme-current | tr 'A-Z ' 'a-z-'"      # it says "Tokyo Night" and is told tokyo-night
+    # The command is back before everything has the new theme. The change also has to end in the 30 seconds of a cleanup.
+    change = 'omarchy-theme-set "$1" >/dev/null 2>&1 && for i in $(seq 30); do test "$(' + now + ')" = "$1" && exit 0; sleep .5; done; exit 1'
+    program = lambda script: ['bash', '-c', OMARCHY + '{ ' + script + '; }', 'bash']
+    return program(now), program(change)
 
 
 def _needs_omarchy(ctx):
@@ -589,7 +632,7 @@ def permission_allowed(ctx):
     if _permission(ctx) != ('deny' if ctx.red else 'allow'):
         ctx.blocked('prepare the guest first: tools/lab/hyprland_permission.py RUN ' + ('deny' if ctx.red else 'allow'))
     ctx.break_here()
-    with m._keys(ctx, KEYS, regionSelectionMode='live') as wall, _fresh(ctx, wall) as mark:
+    with m._keys(ctx, KEYS, regionSelectionMode='live') as wall, _no_banners(ctx), _fresh(ctx, wall) as mark:
         wall.move(*m.AWAY)
         m._marked(ctx, wall, mark, m._picture(ctx, m._press(ctx, wall, 'desktop'), 'saved-desktop'), m._desktop(wall), 'the desktop')
         mark.change()

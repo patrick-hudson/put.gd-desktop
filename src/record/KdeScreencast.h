@@ -3,6 +3,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QRect>
+#include <QSize>
 #include <QString>
 #include <functional>
 #include <memory>
@@ -15,7 +16,7 @@ namespace putgd::record {
 class KdeScreencast final : public QObject {
     Q_OBJECT
 public:
-    struct Stream { quint32 node = 0; QRect logical; QString output; };
+    struct Stream { quint32 node = 0; QRect logical; QString output; QSize streamSize; QRect crop; };
     using Done = std::function<void(Error, Stream)>;
     explicit KdeScreencast(QObject* parent = nullptr);
     ~KdeScreencast() override;

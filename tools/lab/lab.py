@@ -1281,6 +1281,29 @@ def layout(run, spec=None, settle=30):
     return result
 
 
+# Keeps the monitor rules it is given at the end of hyprland.lua, where they win. A configuration that belongs to the system, as NixOS's, is a link.
+HYPRLAND_SCREEN = r'''
+import pathlib, sys
+begin, end = '-- putgd-lab-screen\n', '-- end putgd-lab-screen\n'
+path = pathlib.Path.home() / '.config/hypr/hyprland.lua'
+if path.is_file() and not path.is_symlink():
+    old = path.read_text()
+    head, found, rest = old.partition(begin)
+    if found:
+        _, found, tail = rest.partition(end)
+        if not found:
+            sys.exit('the screen block in hyprland.lua has no end')
+        head += tail
+    if head and not head.endswith('\n'):
+        head += '\n'
+    text = head + begin + sys.argv[1] + '\n' + end
+    if text != old:
+        new = path.with_name('hyprland.lua.lab-new')
+        new.write_text(text)
+        new.replace(path)
+'''
+
+
 def apply_layout(run, backend, observed, wanted):
     outputs = observed['outputs'][:len(wanted)]
     left, top = min(head['x'] for head in wanted), min(head['y'] for head in wanted)
@@ -1316,6 +1339,8 @@ def apply_layout(run, backend, observed, wanted):
                 raise LabError(f"{output['name']} offers no {head['width']}x{head['height']} mode")
             rules.append(f'hl.monitor({{ output = {json.dumps(output["name"])}, mode = {json.dumps(mode)}, '
                          f'position = "{head["x"] - left}x{head["y"] - top}", scale = 1 }})')
+        # Hyprland reads its configuration again at every theme change of Omarchy, and what it was only told is gone then (#3445).
+        guest_session(run, 'python3 -c ' + shlex.quote(HYPRLAND_SCREEN) + ' ' + shlex.quote('\n'.join(rules)) + '\n')
         # Hyprland 0.56 with a Lua config refuses `hyprctl keyword`; `eval` runs Lua.
         guest_session(run, shlex.join(['hyprctl', 'eval', '\n'.join(rules)]) + '\n')
     else:
@@ -1863,6 +1888,8 @@ def verify_installed_binaries(run, deb):
             archive.stdout.close()
             if archive.wait() or unpacked.returncode:
                 raise LabError('Could not extract the requested RPM')
+        elif str(deb).endswith('.pkg.tar.zst'):
+            command(['tar', '--zstd', '-xf', str(Path(deb).resolve()), '-C', directory])
         else:
             command(['dpkg-deb', '--extract', str(Path(deb).resolve()), directory])
         expected = {}

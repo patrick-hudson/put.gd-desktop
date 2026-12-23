@@ -108,6 +108,16 @@ class SelectorMapping(unittest.TestCase):
             selector['rect']=[None]*4       # it has only just opened, and GNOME hasn't given it a place yet
             with self.assertRaisesRegex(RuntimeError,'0 matches'):probe.geometry(query)
 
+    def test_a_refused_selector_says_what_is_wrong_with_it(self):
+        """Ubuntu, 2026-12-23: "request changed or its actor is covered" left open whether the selector was gone or got no keyboard."""
+        selector=dict(request_id='request-1',client_pid=7,name='Capture region',rect=[0,0,1280,800],pointer=True,keyboard=True)
+        query=dict(selector=True,accessible={'name':'Capture region'},compositor={'kind':'gnome-lab-witness'})
+        with patch.object(probe,'gnome_witness',side_effect=lambda *args:json.dumps(selector)),patch.object(probe,'owned',return_value=True):
+            guarded=dict(geometry=probe.geometry(query),point=None,compositor=query['compositor'])
+            for change,words in ({'keyboard':False},'it does not get the keyboard'),({'rect':[9,0,1280,800]},'it has moved'),({'request_id':'2'},'another selector is open'),({'name':None},'no selector is open any more'):
+                selector.update(change)
+                self.assertIn(words,probe.witness_foreground(guarded)['obscuring_window'])
+
     def test_the_recording_selector_is_found_only_when_asked_for(self):
         selector=dict(request_id='request-1',client_pid=7,name='Recording region',rect=[0,0,1280,800],pointer=True,keyboard=True)
         query=lambda name:dict(selector=True,accessible={'name':name},compositor={'kind':'gnome-lab-witness'})

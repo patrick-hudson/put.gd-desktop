@@ -1,9 +1,13 @@
 """The editor checks break several things in turn: what a failure run may count as missed, and when it is no failure at all."""
 import base64
+import contextlib
 import fnmatch
 import inspect
 import io
+import json
 import os
+import shlex
+import subprocess
 import tempfile
 import tomllib
 import unittest
@@ -364,6 +368,25 @@ class FileDialog(unittest.TestCase):
 
 
 class Raise(unittest.TestCase):
+    def test_a_window_that_lies_whole_under_others_has_not_the_keyboard(self):
+        from tools.lab.surface_driver.context import DriverContext
+        ctx = DriverContext.__new__(DriverContext)
+        ctx._probe = mock.Mock(return_value={'ok': True})
+        says = 'geometry: RuntimeError: Wayland window cannot be placed on the desktop: Edit image: '
+        for kind, error, blocked in (('toplevel-pixels', 'the window has no distinctive pixels on the outputs (occluded, moving or flat)', False),
+                                     ('toplevel-pixels', "the window's pixels are not found on the outputs", False),
+                                     ('toplevel-pixels', 'toplevel is missing or ambiguous (0 matches)', True),
+                                     ('kwin-script', 'the window has no distinctive pixels on the outputs', True)):
+            ctx.profile, ctx.geometry = {'compositor': {'kind': kind}}, mock.Mock(side_effect=RecipeBlocked(says + error))
+            with self.subTest(kind=kind, error=error):
+                if blocked:
+                    with self.assertRaises(RecipeBlocked):
+                        editor._has_keyboard(ctx, 'editor')
+                else:
+                    self.assertFalse(editor._has_keyboard(ctx, 'editor'))
+        ctx.geometry = mock.Mock(return_value={'id': 1})
+        self.assertTrue(editor._has_keyboard(ctx, 'editor'))
+
     def test_settings_is_waited_for_when_its_window_comes_late(self):
         looks = []
 
@@ -437,6 +460,42 @@ class FileManagers(unittest.TestCase):
             else:
                 with self.assertRaises(settings_folders.RecipeFailed):
                     manager.holds(window, folder, file='config.json', only_one=only_one)
+
+    def test_what_the_desktop_answers_about_the_open_folder_is_kept(self):
+        """Omarchy, 2026-12-23: "the file manager does not say which folder it has open", and the reason was thrown away."""
+        folder, uri = '/home/someone/a b', 'file:///home/someone/a%20b'
+        refused = subprocess.CompletedProcess([], 1, '', 'Unknown property\n')
+
+        def holds(program, answers):
+            said, asked, notes = io.StringIO(), [], []
+
+            def busctl(command, **_):
+                asked.append(command[7])
+                data = answers.get(asked[-1])
+                return refused if data is None else subprocess.CompletedProcess([], 0, json.dumps({'type': 'x', 'data': data}), '')
+
+            def shell(command):
+                words = shlex.split(command)
+                said.seek(0), said.truncate()
+                with mock.patch('sys.argv', ['-c', *words[3:]]), mock.patch('subprocess.run', busctl), contextlib.redirect_stdout(said):
+                    exec(words[2], {})
+                return {'returncode': 0, 'stdout': said.getvalue(), 'stderr': ''}
+
+            def blocked(words):
+                raise RecipeBlocked(words)
+            manager = settings_folders.Folder.__new__(settings_folders.Folder)
+            manager.ctx, manager.pid = SimpleNamespace(shell=shell, note=notes.append, blocked=blocked), '9'
+            try:
+                return manager.holds({'wm_class': program}, folder, wait=0), asked, notes
+            except RecipeBlocked:
+                return None, asked, notes
+        self.assertEqual(holds('org.gnome.Nautilus', {'OpenLocations': [uri]}), (True, ['OpenLocations'], []))
+        self.assertEqual(holds('org.gnome.Nautilus', {'OpenWindowsWithLocations': {'/w/1': [uri]}})[0], True)
+        self.assertEqual(holds('org.gnome.Nautilus', {'OpenWindowsWithLocations': {'/w/1': [uri], '/w/2': ['file:///tmp']}})[0], False)
+        self.assertEqual(holds('org.gnome.Nautilus', {}), (None, ['OpenLocations', 'OpenWindowsWithLocations'], [
+            "asked which folder it has open, the desktop says: ['OpenLocations: Unknown property', 'OpenWindowsWithLocations: Unknown property']"]))
+        self.assertEqual([holds('org.kde.dolphin', {'isUrlOpen': [yes]})[0] for yes in (True, False)], [True, False])
+        self.assertIn('isUrlOpen: Unknown property', holds('org.kde.dolphin', {})[2][0])
 
     def test_only_the_file_manager_is_closed_also_under_its_name_on_nixos(self):
         started = Path('/proc/self/stat').read_text().rsplit(')', 1)[1].split()[19]

@@ -1847,6 +1847,16 @@ private slots:
   const auto result=quickRedact::find(candidates,categories,sources);
   QCOMPARE(found(candidates,result),expected);QCOMPARE(result.skippedPatterns,QList<int>{});
  }
+ // #2941: Tesseract leaves a wider gap beside a dot than PaddleOCR, in a monospaced font still narrower than a letter.
+ void aWiderGapBesideADotInAMonospacedFont() {
+  const auto read=[](int gap,int width){
+   const QList<RecognizedWord> row{{"open",QRect(0,20,56,24),90,0},{"build.",QRect(70,20,84,24),90,0},{"lab.example.org",QRect(154+gap,20,width,24),90,0}};
+   return found(row,quickRedact::find(row,{"list"},patterns({R"(\bbuild\.lab\.example\.org\b)"})));};
+  QCOMPARE(read(8,212),QStringList{"list: build. lab.example.org"});
+  // A letter's width is a space, and in other fonts a space can be as narrow as that gap.
+  QCOMPARE(read(14,212),QStringList{});
+  QCOMPARE(read(8,170),QStringList{});
+ }
  // Neon on #2961: a line's hits that cross no closed gap are not reported a second time, where they would count toward
  // the child's limit and could drop the whole pattern; long words and many gaps stay quick.
  void closedGapsStayCheap() {
@@ -2877,6 +2887,16 @@ private slots:
   // A word another kind matches stays with that kind: the card keeps its last group.
   const QList<RecognizedWord> card{{"4111",QRect(0,0,32,20),90,0},{"1111",QRect(40,0,32,20),90,0},{"1111",QRect(80,0,32,20),90,0},{"1111",QRect(120,0,32,20),90,0},{"doe@example.com",QRect(150,0,120,20),90,0}};
   QCOMPARE(found(card,QStringList{"email","card"}),(QStringList{"card: 4111 1111 1111 1111","email: doe@example.com"}));
+ }
+ // #3240: PaddleOCR cuts 11 px text at any letter, and both parts of a card number or a local part at once.
+ void smallTextCutIntoPieces() {
+  const auto at=[](const QString& text,int x,int width){return RecognizedWord{text,QRect(x,60,width,14),100,0};};
+  const QList<RecognizedWord> card{at("with",97,17),at("999",120,18),at("9998905176763",139,80),at("last",221,19)},apart{at("999",120,18),at("9998905176763",143,80)};
+  QCOMPARE(found(card,QStringList{"card"}),QStringList{"card: 999 9998905176763"});
+  // A space apart they stay two numbers.
+  QCOMPARE(found(apart,QStringList{"card"}),QStringList{});
+  const QList<RecognizedWord> email{at("write",78,25),at("to",104,12),at("jane.ro",118,38),at("e29",155,20),at("@mail.example.net",176,97),at("about",275,33)};
+  QCOMPARE(found(email,QStringList{"email"}),QStringList{"email: jane.ro e29 @mail.example.net"});
  }
  // #2331: overlapping low-confidence OCR noise on text-free photos must not glue into an unprefixed
  // key.run, and ultra-flat texture strips must not bridge wide gaps; regularly spaced faint fragmented

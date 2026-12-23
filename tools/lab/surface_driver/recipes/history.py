@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import html
+import re
 import shlex
 import time
 from contextlib import contextmanager, nullcontext
@@ -29,7 +30,7 @@ from urllib.parse import quote
 
 from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import seen
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from . import in_turn
 from .breaks import other_clipboard, python, settings_not_saved, write_clipboard
 
@@ -586,6 +587,32 @@ def _preview_fails(ctx, path):
     ctx.wait(lambda: _result(ctx.call('ui.snapshot')).get('operationsReady'), 'put.gd has started')
 
 
+def _retried(ctx, path, shown, names):
+    """Retry preview is pressed with the picture readable again. put.gd also loads it by itself some seconds later, and on Budgie the driver
+    needs those to find the button and to see that nothing lies over it (2026-12-23): so both come first and only the click is left. The button
+    still has to be offered then."""
+    box, _, point = _window_node(ctx, 'history', {'name': 'Retry preview', 'role': 'push button'})
+    ctx.focus('history', raise_window=False)
+    ctx.hover(*point, head=box.get('head', 0))      # looks at what is under the pointer
+
+    def readable():
+        ctx.expect(ctx.shell('mv -- ' + shlex.quote(path + '.good') + ' ' + shlex.quote(path))['returncode'] == 0, 'the picture can be read again')
+
+    def press():
+        if not ctx.red:
+            readable()
+        itself = 'put.gd showed the picture by itself before Retry preview was pressed'
+        if not _state(ctx)['canRetryPreview']:
+            ctx.blocked(itself)
+        ctx._pointer_click(*point, 'left', box.get('head', 0), guarded=True)
+        time.sleep(.5)
+        if _state(ctx)['previewExpanded']:      # the picture had come back under the pointer, and that was clicked
+            ctx.blocked(itself)
+    if ctx.red:
+        readable()      # a red run looks before the click, and only the click may be missing
+    in_turn.act(ctx, press, shown, shows='Retry preview shows the picture itself', names=names, kept=in_turn.SCREEN)
+
+
 def _enlarged(ctx):
     """The large preview is open, as a window of its own on the desktop."""
     return _state(ctx)['previewExpanded'] and len(ctx.windows({'name': 'Preview: *', 'visible': True, 'showing': True})) == 1
@@ -646,9 +673,7 @@ def preview(ctx):
     _row(ctx)
     ctx.wait(lambda: _state(ctx)['canRetryPreview'] and not _state(ctx)['canExpandPreview'], 'the preview failed and offers Retry preview')
     _frame(ctx, 'failed')
-    ctx.expect(ctx.shell('mv -- ' + shlex.quote(path + '.good') + ' ' + shlex.quote(path))['returncode'] == 0, 'the picture can be read again')
-    in_turn.act(ctx, lambda: _click_history_node(ctx, {'name': 'Retry preview', 'role': 'push button'}),
-                lambda: _shown_picture(ctx, path, 'Retry preview shows the picture itself'), shows='Retry preview shows the picture itself', names=first, kept=in_turn.SCREEN)
+    _retried(ctx, path, lambda: _shown_picture(ctx, path, 'Retry preview shows the picture itself'), first)
     _frame(ctx, 'retried')
     in_turn.end(ctx)
 
@@ -1329,20 +1354,58 @@ def _restore_name(ctx):
     return 'Maximize' if '-hyprland-' in ctx.profile['desktop'] else 'Restore'
 
 
-@recipe('shell.header-context-menu', needs=('history-row',), timeout=300, red=lambda ctx: _header_menu(ctx, _restore_name(ctx)))
+def _off_its_tile(ctx):
+    """A lone tile already fills the space that Maximize would give it, and a drag puts it back in its row: on Hyprland the window floats first."""
+    from .shell_menus import _as_wide_as, _tiled
+    if _tiled(ctx):
+        _as_wide_as(ctx, 1440, 880)
+
+
+def _ignores_maximize(ctx):
+    """Whether this Hyprland is told to ignore Maximize from every app: Omarchy's own configuration says so, and Hyprland's example does."""
+    if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
+        return False
+    found = ctx.shell('omarchy=$(tr "\\0" "\\n" < /proc/$(pidof -s Hyprland)/environ | sed -n "s/^OMARCHY_PATH=//p"); '
+                      'cat "${omarchy:-/usr/share/omarchy}"/default/hypr/*.lua ~/.config/hypr/*.lua 2>/dev/null')['stdout']
+    # Comments go, strings stay. What is left is read call by call, and only a rule for every window counts.
+    found = re.sub(r'("(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\')|--\[\[.*?\]\]|--[^\n]*', lambda part: part[1] or '', found, flags=re.S)
+    everyone = re.compile(r'o\.window\(\s*"\.\*"\s*,|hl\.window_rule\((?=.*\bmatch\s*=\s*\{\s*class\s*=\s*"\.\*"\s*,?\s*\})', re.S)
+    if not any(everyone.match(call) and re.search(r'\bsuppress_event\s*=\s*"[^"]*\bmaximize\b', call)
+               for call in re.split(r'\b(?=(?:o|hl)\.\w+\s*\()', found)):
+        return False
+    ctx.note('Hyprland is told here to ignore Maximize from every app')
+    return True
+
+
+def _menu_undone(ctx):
+    """Red run: what the last entry did is undone."""
+    if _main_windows(ctx):
+        return _header_menu(ctx, _restore_name(ctx))
+    ctx.view('ui.show', {'view': 'history'})
+    _wait_window(ctx, 'history')
+
+
+@recipe('shell.header-context-menu', needs=('history-row',), timeout=300, red=_menu_undone)
 def header_context_menu(ctx):
     """Maximize, Restore, Minimize and Close in the menu of the header do that to the window."""
     _row(ctx)
+    _off_its_tile(ctx)
     _window_buttons_ready(ctx)
     before = ctx.geometry('history')
     _frame(ctx, 'before')
-    _header_menu(ctx, 'Maximize')
-    ctx.break_here()
-    time.sleep(1)
-    ctx.wait(lambda: ctx.geometry('history')['width'] > before['width'], 'Maximize enlarges the window')
-    _header_menu(ctx, _restore_name(ctx))
-    ctx.wait(lambda: ctx.geometry('history') == before, 'Restore brings the old size back')
-    _header_menu(ctx, 'Close')
+    if _ignores_maximize(ctx):
+        ctx.note('Maximize and Restore were not tried')
+        _header_menu(ctx, 'Close')
+        ctx.wait(lambda: not _main_windows(ctx), 'Close closes the window')     # before a red run brings it back
+        ctx.break_here()
+    else:
+        _header_menu(ctx, 'Maximize')
+        ctx.break_here()
+        time.sleep(1)
+        ctx.wait(lambda: ctx.geometry('history')['width'] > before['width'], 'Maximize enlarges the window')
+        _header_menu(ctx, _restore_name(ctx))
+        ctx.wait(lambda: ctx.geometry('history') == before, 'Restore brings the old size back')
+        _header_menu(ctx, 'Close')
     ctx.wait(lambda: not _main_windows(ctx), 'Close closes the window')
     ctx.frame('closed')
     ctx.view('ui.show', {'view': 'history'})
@@ -1373,6 +1436,7 @@ def _large_again(ctx):
 @recipe('shell.header-drag', needs=('history-row',), timeout=180, red=_dragged_back)
 def header_drag(ctx):
     _row(ctx)
+    _off_its_tile(ctx)
     box = ctx.geometry('history')
     _frame(ctx, 'before')
     start = _header_point(ctx, box)
@@ -1389,11 +1453,15 @@ def header_drag(ctx):
     begin = start[0] + moved['x'] - box['x'], start[1] + moved['y'] - box['y']
     ctx.drag(begin, (begin[0] - 64, begin[1] - 48))
     ctx.wait(lambda: ((g := ctx.geometry('history')) and all(g[key] == box[key] for key in ('x', 'y', 'width', 'height'))), 'header drag restores original rectangle')
+    if _ignores_maximize(ctx):
+        return
     ctx.double_click_at(*_header_point(ctx, ctx.geometry('history')))
     ctx.wait(lambda: ctx.geometry('history')['width'] > box['width'], 'a double click on the header maximizes the window')
     _frame(ctx, 'maximized')
     ctx.double_click_at(*_header_point(ctx, ctx.geometry('history')))
-    ctx.wait(lambda: ctx.geometry('history') == box, 'another double click restores it')
+    # Hyprland ends maximized for the first of the two presses, which starts a move there, and puts the window around the pointer (#3327).
+    keys = ('width', 'height') if '-hyprland-' in ctx.profile['desktop'] else tuple(box)
+    ctx.wait(lambda: (now := ctx.geometry('history')) and all(now.get(key) == box[key] for key in keys), 'another double click restores it')
 
 
 def _resize_point(ctx, box):
@@ -1507,6 +1575,9 @@ def _all_window_buttons(ctx):
 @recipe('shell.window-maximize', needs=('history-row',), red=lambda ctx: _click_history_node(ctx, {'name': _restore_name(ctx), 'role': 'push button'}))
 def maximize(ctx):
     _row(ctx)
+    _off_its_tile(ctx)
+    if _ignores_maximize(ctx):
+        ctx.blocked('Maximize does nothing here for any app')
     with _all_window_buttons(ctx):
         _window_buttons_ready(ctx)
         original = ctx.geometry('history')
@@ -1649,6 +1720,52 @@ def cli_version(ctx):
     _frame(ctx, 'after')
 
 
+def _close_after_moving(ctx):
+    """The click on Close did nothing. On Omarchy the window had opened under the pointer, which had not moved since (#3443):
+    say whether the button notices a pointer that comes back, and a click then. The check has failed either way."""
+    closed = None
+    with beside_the_failure(ctx, 'whether a click on Close works after the pointer has moved', seconds=20):     # its pauses alone take three
+        box, _, (x, y) = _window_node(ctx, 'history', {'name': 'Close window', 'role': 'push button'})
+        head = box.get('head', 0)
+        ctx.hover(x - 160, y + 120, head=head)
+        time.sleep(.5)
+        ctx.frame('pointer-away')
+        ctx.hover(x, y, head=head)
+        time.sleep(.5)
+        ctx.frame('pointer-back')
+        ctx.click_at(x, y, head=head)
+        time.sleep(2)
+        left = _main_windows(ctx)
+        ctx.note('after the pointer had moved away and back, a click on Close ' + ('did nothing' if left else 'closed the window'))
+        closed = None if left else (x, y, head)
+    if closed and (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+        _close_without_animations(ctx, *closed)      # with its own time, on a slow guest as well
+
+
+def _close_without_animations(ctx, x, y, head):
+    """The window opens once more under a pointer that stands still, this time at once in its place. If the click works now, it was
+    lost because Hyprland had told put.gd where the pointer is while the window still moved (#3443)."""
+    with beside_the_failure(ctx, 'whether a click on Close works without animations', seconds=20):
+        def animations(on):
+            return ctx.shell('hyprctl -i 0 eval ' + shlex.quote('hl.config({ animations = { enabled = %s } })' % on), cleanup=on == 'true')['stdout'].strip()
+        option = json.loads(ctx.shell('hyprctl -i 0 -j getoption animations:enabled')['stdout'])
+        if option.get('bool', option.get('int')) not in (True, 1):
+            return ctx.note('Hyprland had no animations')
+        try:
+            said = animations('false')
+            if said != 'ok':
+                return ctx.note('Hyprland did not switch its animations off: ' + said)
+            _launcher(ctx, '--history')
+            _wait_window(ctx, 'history')
+            time.sleep(2)
+            ctx.frame('open-without-animations')
+            ctx.click_at(x, y, head=head)
+            time.sleep(2)
+            ctx.note('without animations and without a move of the pointer, a click on Close ' + ('did nothing' if _main_windows(ctx) else 'closed the window'))
+        finally:
+            animations('true')
+
+
 @recipe('cli.launcher-history', 'cli.second-launch', needs=('history-row', 'launcher'), timeout=240, red=_on_settings)
 def launcher_history(ctx):
     _launcher_identity(ctx)
@@ -1658,7 +1775,13 @@ def launcher_history(ctx):
     for flag in ('--history', '--activity'):
         _window_buttons_ready(ctx)
         _click_history_node(ctx, {'name': 'Close window', 'role': 'push button'})
-        ctx.wait(lambda: not _main_windows(ctx), 'shell is hidden before second launcher')
+        try:
+            ctx.wait(lambda: not _main_windows(ctx), 'shell is hidden before second launcher')
+        except Stopped:
+            raise
+        except RecipeFailed:
+            _close_after_moving(ctx)
+            raise
         ctx.frame('closed-' + flag)
         reply = _launcher(ctx, flag)
         ctx.expect(reply['returncode'] == 0, 'second launcher forwards ' + flag)

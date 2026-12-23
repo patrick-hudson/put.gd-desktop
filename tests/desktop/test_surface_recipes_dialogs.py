@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: F401
-from tools.lab.surface_driver.api import RecipeFailed
+from tools.lab.surface_driver.api import RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.recipes import dialogs
 
 
@@ -80,3 +80,166 @@ def test_fedoras_file_window_has_no_role_of_its_own(chooser, roles, found):
     else:
         with pytest.raises(RecipeFailed, match='accessible and drawn'):
             dialogs._ready(ctx, lambda: state, 'portal', 'save')
+
+
+class Folio:
+    """Omarchy's file window as the pictures of 2026-12-23 show it: Return in the path field only goes to that place."""
+    BUTTONS = {'folder': 'Choose', 'open': 'Open', 'save': 'Save'}
+
+    def __init__(self, mode, *, there=('/r', '/r/Chosen folder', '/r/one.png'), button=True, tells=True):
+        self.mode, self.there, self.button, self.tells = mode, there, button, tells
+        self.path, self.place, self.name = None, '/home', 'Screen-Capture.png' if mode == 'save' else None
+        self.on, self.open, self.chosen, self.log = 'name' if mode == 'save' else 'list', True, None, []
+        self.profile = {'session': 'wayland', 'dialogs': {'portal_identity': {'pid': 7}, 'backends': {'portal': {
+            'chooser': 'folio', 'location_keys': ['Ctrl+L'], 'accept_buttons': self.BUTTONS}}}}
+
+    def keys(self, *keys):
+        for key in keys:
+            if key == 'Ctrl+L':
+                self.on, self.path = 'path', ''
+            elif key == 'Return':
+                assert self.on == 'path', 'Return anywhere else would accept'
+                if self.path in self.there:
+                    self.place, self.path, self.on = self.path, None, 'list'
+
+    def write(self, words):
+        setattr(self, self.on, words)
+
+    def accessible(self, query):
+        if query.get('role') == 'push button':
+            return [{'rect': [900, 600, 90, 36]}] if self.button and query['name'] == '*' + self.BUTTONS[self.mode] + '*' else []
+        fields = [n for n in ({'text': self.path, 'rect': [40, 50, 800, 38]}, {'text': self.name, 'rect': [20, 600, 650, 38]}) if n['text'] is not None]
+        if 'text' in query:
+            return [n for n in fields if n['text'] == query['text'].rstrip('*')]
+        if query.get('states') == {'editable': True}:
+            return fields
+        return [{'name': 'x'}] if self.tells and query.get('name') == self.place.rsplit('/', 1)[1] else []
+
+    def geometry(self, _window):
+        return {'x': 0, 'y': 0, 'width': 1000, 'height': 700}
+
+    def click_at(self, x, y, head=0):
+        self.log.append((x, y))
+        if x < 700:
+            self.on = 'name'
+        else:
+            self.open, self.chosen = False, self.place + '/' + self.name if self.mode == 'save' else self.place
+
+    def wait(self, look, words, **_):
+        if not (answer := look()):
+            raise RecipeFailed('timeout: ' + words)
+        return answer
+
+    def blocked(self, words, **_):
+        raise RecipeBlocked(words)
+
+    def focus(self, *_, **__): pass
+    def frame(self, *_, **__): pass
+    def note(self, words): self.log.append(words)
+
+
+@pytest.mark.parametrize('mode, path, clicks', [('folder', '/r/Chosen folder', [(945, 618)]), ('open', '/r/one.png', [(945, 618)]),
+                                                ('save', '/r/new copy.png', [(345, 619), (945, 618)])])
+def test_omarchys_file_window_takes_the_typed_place_only_with_its_button(monkeypatch, mode, path, clicks):
+    monkeypatch.setattr(dialogs, 'enter_text', lambda ctx, words: ctx.write(words))
+    ctx = Folio(mode)
+    dialogs._input(ctx, 'portal', path, mode, lambda: {'open': ctx.open})
+    assert (ctx.chosen, [at for at in ctx.log if isinstance(at, tuple)]) == (path, clicks)
+    ctx = Folio(mode, tells=False)      # a dialog that names no places is still used, and the result is judged from what put.gd got
+    dialogs._input(ctx, 'portal', path, mode, lambda: {'open': ctx.open})
+    assert ctx.chosen == path
+
+
+@pytest.mark.parametrize('how, words', [(dict(there=()), 'did not go to the typed place'), (dict(button=False), 'has no single button')])
+def test_a_file_window_that_does_otherwise_stops_the_check(monkeypatch, how, words):
+    monkeypatch.setattr(dialogs, 'enter_text', lambda ctx, words: ctx.write(words))
+    for mode, path in (('folder', '/r/Chosen folder'), ('save', '/r/new copy.png')):
+        ctx = Folio(mode, **how)
+        with pytest.raises(RecipeBlocked, match=words):
+            dialogs._input(ctx, 'portal', path, mode, lambda: {'open': ctx.open})
+        assert ctx.open
+
+
+def test_omarchys_profile_names_the_buttons_of_its_file_window():
+    import json
+    from pathlib import Path
+    file = Path(dialogs.__file__).parents[1] / 'profiles/omarchy-hyprland-wayland.d/dialogs.json'
+    portal = json.loads(file.read_text())['dialogs']['backends']['portal']
+    assert portal['chooser'] == 'folio' and portal['accept_buttons'] == Folio.BUTTONS
+
+
+def test_nixos_has_gtks_file_window_and_none_of_omarchys_buttons():
+    from tools.lab.surface_driver.profiles import load_profile
+    nixos, mint = (load_profile(name)['dialogs']['backends'] for name in ('nixos-hyprland-wayland', 'mint-cinnamon-x11'))
+    # The same portal as on Mint (xdg-desktop-portal-gtk), but it opens on "Recent"; Mint's one other line is about X11.
+    ways = ('geometry_accessible', 'folder_first_keys', 'folder_accept_keys')
+    assert {key: value for key, value in nixos['portal'].items() if key not in ways} == {key: value for key, value in mint['portal'].items() if key not in ways}
+    assert (nixos['portal']['folder_first_keys'], nixos['portal']['folder_accept_keys']) == (['Alt+Home'], [])
+    assert 'accept_buttons' not in nixos['portal'] and nixos['fallback'] == mint['fallback']
+    assert load_profile('omarchy-hyprland-wayland')['dialogs']['backends']['portal']['chooser'] == 'folio'
+
+
+class Gtk(Folio):
+    """GTK 3's file window for a folder (gtkfilechooserwidget.c 3.24): Select is off in "Recent" until a real folder is shown, and Return is Select."""
+    def __init__(self, settings, *, recent):
+        super().__init__('folder')
+        self.profile['dialogs']['backends']['portal'] = settings
+        self.place = None if recent else '/home'
+
+    def keys(self, *keys):
+        for key in keys:
+            self.log.append(key)
+            if key == 'Alt+Home':
+                self.place, self.path, self.on = '/home', None, 'list'
+            elif key == 'Ctrl+L':
+                # Pressed in the field it takes the field away again.
+                self.on, self.path = ('list', None) if self.on == 'path' else ('path', '')
+            elif key == 'Return' and self.on == 'path' and self.place and self.path in self.there:
+                self.open, self.chosen = False, self.path
+            elif key == 'Alt+S':
+                self.on = 'search'
+
+
+@pytest.mark.parametrize('recent', [True, False])
+def test_gtks_file_window_goes_to_a_real_place_before_a_folder_is_typed(monkeypatch, recent):
+    from tools.lab.surface_driver.profiles import load_profile
+    monkeypatch.setattr(dialogs, 'enter_text', lambda ctx, words: ctx.write(words))
+    settings = load_profile('nixos-hyprland-wayland')['dialogs']['backends']['portal']
+    ctx = Gtk(settings, recent=recent)
+    dialogs._input(ctx, 'portal', '/r/Chosen folder', 'folder', lambda: {'open': ctx.open})
+    assert ctx.chosen == '/r/Chosen folder' and 'Alt+S' not in ctx.log
+    # What happened on 2026-12-23: from "Recent" nothing was chosen, and Alt+S opened the search.
+    ctx = Gtk({**settings, 'folder_first_keys': [], 'folder_accept_keys': ['Alt+S']}, recent=recent)
+    dialogs._input(ctx, 'portal', '/r/Chosen folder', 'folder', lambda: {'open': ctx.open})
+    assert (ctx.chosen, ctx.on) == ((None, 'search') if recent else ('/r/Chosen folder', 'path'))
+    # A folder that isn't there is not chosen, and the caller sees the window still open.
+    ctx = Gtk(settings, recent=recent)
+    dialogs._input(ctx, 'portal', '/r/no such folder', 'folder', lambda: {'open': ctx.open})
+    assert ctx.open and ctx.chosen is None
+
+
+DESKTOPS, PUTGDS = {'role': 'dialog', 'owned': False, 'rect': [5, 5, 9, 9]}, {'role': 'dialog', 'owned': True, 'rect': None}
+
+
+@pytest.mark.parametrize('nodes, right', [
+    ([DESKTOPS, PUTGDS], True),                                         # Debian, NixOS and Omarchy, 2026-12-23
+    ([DESKTOPS, dict(PUTGDS, rect=[1, 1, 9, 9])], False),               # both on the screen
+    ([PUTGDS], False)])                                                 # put.gd's own one, in a place nobody can tell
+def test_put_gds_window_that_is_never_drawn_is_not_the_dialog(monkeypatch, nodes, right):
+    def expect(condition, words):
+        if not condition:
+            raise RecipeFailed(words)
+    states = [{'open': True, 'backend': 'portal', 'title': 'T'}, {'open': False}]
+    ctx = SimpleNamespace(view=lambda *_: None, expect=expect, frame=lambda *_: None, accessible=lambda query: nodes, wait=lambda look, words, **_: look() or expect(False, words),
+                          call=lambda method, what: (states.pop(0) if len(states) > 1 else states[0]) if what['action'] == 'inspect' else None)
+
+    class Seen(Exception):
+        pass
+
+    def look(ctx, breaks, whose, heals, **_):
+        whose()
+        raise Seen
+    monkeypatch.setattr(dialogs.in_turn, 'look', look)
+    monkeypatch.setattr(dialogs.in_turn, 'found', lambda ctx, **what: None)
+    with pytest.raises(Seen if right else RecipeFailed):
+        dialogs._whose(ctx, 'portal', {'folder': '/f'})

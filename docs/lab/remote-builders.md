@@ -356,7 +356,7 @@ KWin reset its GL context and the stream feeding the tile stopped. The Skylake
 HD 530 had hung the same way three times under Xorg (2026-10-17 07:35Z and
 08:13Z, 2026-10-19 02:32Z), so expect it again; the hang is #89. Check for it with
 `journalctl -b -k | grep 'GPU HANG'` and
-`journalctl -b | grep 'graphics reset attributable'`.
+`journalctl -b _COMM=kwin_wayland | grep -i 'graphics reset'`.
 To tell a frozen tile from a quiet desktop, compare two RFB grabs a minute
 apart: the panel clock changes every minute.
 
@@ -379,9 +379,13 @@ brought live frames back. On d69 a labelled synthetic KWin reset line restarted
 the server after the unit's 5-minute start grace, and frames came back
 ([receipt](https://github.com/putgd/put.gd-evidence/blob/874703b35562c732268c6fe0bc9b42614ffda928/records/2026-10-20-recording-closeout.md#164-wall-vnc-watchdog-on-d69)).
 d69's `patrick` user isn't in `adm`, so the kernel's `GPU HANG` line is
-invisible to the unit there. KWin's own "graphics reset attributable" line is in
-the user journal, and the unit matches it. On k72 the user is in `adm` and
-the unit sees both lines.
+invisible to the unit there. KWin's own line is in the user journal, and the unit
+matches it. KWin has three: a reset "attributable to the current GL context", one "not
+attributable" to it, and one "of an unknown cause". The script knows all three since
+[#3482](https://github.com/putgd/put.gd-desktop/issues/3482); a copy installed before that knows only the
+first, the only one seen so far. On k72 the user is in `adm` and the unit sees the kernel's lines and KWin's.
+After such a reset Plasma can also draw windows black until KWin is started again, so the
+[map's checks](../testing/map-rounds.md#what-runs-and-when-it-stops) don't start there until then.
 A reset that the new stream survives (updates still arriving 30 s after the
 line) no longer forces a second restart. On k72 at 06:05Z a second hang, logged
 3 s after a restart, did that at 06:10:30Z.

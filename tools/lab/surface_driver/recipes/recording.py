@@ -655,13 +655,16 @@ def region_output(ctx):
     _tell(ctx)
 
 
+RECORDING_ROWS = ('Record screen', 'Show recording', *('Show recording (%s)' % phase for phase in ('setup', 'ready', 'live', 'paused', 'ending', 'review', 'saving', 'encode')))
+
+
 @recipe('tray.menu-recording-status', desktop_drawn=True, timeout=420, red=_in_turn)
 def tray_menu_status(ctx):
     """While a recording is there, the tray menu offers to show it where Record screen was: the review window comes to the front."""
     def menu(label):
         """What the menu has now for recordings."""
         tray._menu(ctx)
-        rows = ctx.wait(lambda: [n['name'] for name in ('Show recording*', 'Record screen') for n in tray._nodes(ctx, name, 'menu item')], 'the menu has a row for recordings')
+        rows = ctx.wait(lambda: tray._row_names(ctx, ('Show recording*', 'Record screen'), RECORDING_ROWS), 'the menu has a row for recordings', timeout=30)
         ctx.note('%s: the menu has %s' % (label, ', '.join(rows)))
         tray._menu_frame(ctx, label)
         tray._dismiss_menu(ctx, keys=False)      # the recording's bar lies over put.gd's window
@@ -701,7 +704,9 @@ def tray_menu_status(ctx):
         def show():
             tray._menu(ctx)
             tray._press(ctx, 'Show recording (review)', 'menu item')
-        _each(ctx, show, lambda: ctx.wait(in_front, 'the click brings the review window to the front'))
+        # 26.1222.9898 and older don't hand the click's permission on to the review window, and GNOME and Plasma keep it where it is.
+        _each(ctx, show, lambda: ctx.wait(in_front, 'the click brings the review window to the front',
+                                          known=lambda: 3156 if ctx.profile.get('session') != 'x11' else None))
         ctx.expect(_inspect(ctx, rid)['state'] == 'reviewing', 'the recording is still there to review')
         ctx.frame('after')
     _tell(ctx)

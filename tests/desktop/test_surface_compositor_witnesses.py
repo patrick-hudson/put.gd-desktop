@@ -208,6 +208,92 @@ def paste(screen, window, x, y):
     return sw, sh, bytes(data)
 
 
+class AWindowThatHyprlandCutsOff(unittest.TestCase):
+    """The sizes are from the runs of 2026-12-23 on NixOS (1024x768) and Omarchy."""
+    CHOOSER = 'Save original file as \u2014 put.gd'
+    LOOKS = client('0xc1', CHOOSER, [519, 52], [483, 694], pid=1454, wm_class='xdg-desktop-portal-gtk')
+
+    def placed(self, *looks, title=CHOOSER, pid=1454, size=(659, 694), again=None, kind='hyprctl', owned=(100,)):
+        """Where the driver puts the window; each of LOOKS is Hyprland's list at one look, and the last one stays."""
+        looks, sizes = list(looks), list(again or [size])
+        clock = iter(range(0, 1000))
+
+        def listed(_compositor):
+            return probe.hyprland_parse(looks.pop(0) if len(looks) > 1 else looks[0], MONITORS, {}, {})
+        with patch.object(probe, 'compositor_windows', listed), patch.object(probe, 'owned', lambda who: who in owned), \
+                patch.object(probe.time, 'sleep'), patch.object(probe.time, 'monotonic', lambda: next(clock) / 4):
+            return probe.WaylandPlacement({'kind': kind}).toplevel(pid, title, [0, 0, *size], lambda: [0, 0, *(sizes.pop(0) if sizes else size)])
+
+    def test_the_desktops_file_chooser_has_the_place_the_compositor_says(self):
+        place = self.placed([self.LOOKS])
+        self.assertEqual((place['dx'], place['dy'], place['window_id'], place['frame']), (519, 52, '0xc1', [519, 52, 483, 694]))
+
+    def test_a_window_that_may_be_another_or_still_changes_has_none(self):
+        twin, moved = dict(self.LOOKS, address='0xc2'), dict(self.LOOKS, size=[659, 694])
+        for words, looks, how in (
+                ('0 matches', [[self.LOOKS, twin]], {}),
+                ('0 matches', [[dict(self.LOOKS, title='Another')]], {}),
+                ('0 matches', [[dict(self.LOOKS, pid=9)]], {}),
+                ('0 matches', [[dict(self.LOOKS, size=[483, 600])]], {}),        # smaller both ways: no cut at one edge
+                ('0 matches', [[self.LOOKS]], dict(kind='kwin-script')),
+                ('still changing', [[self.LOOKS]], dict(again=[(483, 694)])),    # the program has got its new size only now
+                ('still changing', [[self.LOOKS], [moved]], {})):
+            with self.subTest(words=words, how=how), self.assertRaisesRegex(RuntimeError, words):
+                self.placed(*looks, **how)
+
+    def test_put_gds_own_window_stays_refused_and_the_reason_says_what_is_missing(self):
+        dialog = client('0xd1', 'Create diagnostics package \u2014 put.gd', [680, 321], [560, 464])
+        with self.assertRaisesRegex(RuntimeError, "shows only 560x464 of 'Create diagnostics package' .* draws 560x519: its bottom is cut off"):
+            self.placed([dialog], title='Create diagnostics package', pid=100, size=(560, 519))
+
+    def test_a_question_hyprland_lists_a_moment_later_is_waited_for(self):
+        main = client('0xa1', 'put.gd', [12, 38], [1896, 1030])
+        question = client('0xa2', 'Forget key \u2014 put.gd', [726, 466], [468, 174])
+        ask = dict(title=question['title'], pid=100, size=(468, 174))
+        self.assertEqual(self.placed([main], [main], [main, question], **ask)['frame'], [726, 466, 468, 174])
+        with self.assertRaisesRegex(RuntimeError, '0 matches'):       # and one that never comes stays without a place
+            self.placed([main], **ask)
+        with self.assertRaisesRegex(RuntimeError, '0 matches'):       # another program's window gets one look
+            self.placed([main], [main, question], **ask, owned=())
+
+    def test_an_edge_around_a_recording_is_not_waited_for(self):
+        """It has no title, so screen readers get the program's name (Qt 6.10); Hyprland lists it as a layer without one."""
+        listed = client('0xa3', 'putgd-record', [190, 296], [646, 3])      # what a second look would find
+        with patch.object(probe, 'executable', return_value={'putgd-record'}):
+            with self.assertRaisesRegex(RuntimeError, '0 matches'):
+                self.placed([], [listed], title='putgd-record', pid=100, size=(646, 3))
+            question = dict(listed, title='Discard recording?')
+            self.assertEqual(self.placed([], [question], title=question['title'], pid=100, size=(646, 3))['window_id'], '0xa3')
+
+    def test_only_what_is_on_the_screen_can_be_clicked(self):
+        class Node:
+            def __init__(self, name, role, rect, children=()):
+                self.name, self.role, self.rect, self.children, self.description = name, role, rect, children, ''
+            def getRoleName(self): return self.role
+            def get_process_id(self): return 1454
+            def getAttributes(self): return []
+            def getState(self): return SimpleNamespace(contains=lambda value: value in ('visible', 'showing', 'enabled'))
+            def queryComponent(self): return SimpleNamespace(getExtents=lambda coords: tuple(self.rect))
+            def queryText(self): raise NotImplementedError
+            def queryAction(self): raise NotImplementedError
+            def __iter__(self): return iter(self.children)
+        buttons = [Node('Cancel', 'push button', [7, 7, 74, 34]), Node('Save', 'push button', [578, 7, 74, 34]),
+                   Node('Name', 'text', [148, 7, 400, 34])]
+        window = Node(self.CHOOSER, 'file chooser', [0, 0, 659, 694], buttons)
+        root = Node('desktop', 'desktop frame', [0, 0, 1, 1], [Node('xdg-desktop-portal-gtk', 'application', [0, 0, 1, 1], [window])])
+        api = SimpleNamespace(DESKTOP_COORDS=0, **{'STATE_' + k.upper(): k for k in ('visible', 'showing', 'enabled')})
+        with patch.dict(probe.os.environ, XDG_SESSION_TYPE='wayland'), patch.dict(sys.modules, pyatspi=api), \
+                patch.object(probe, 'desktop_root', return_value=root), patch.object(probe, 'popup_roots', return_value=[]), \
+                patch.object(probe, 'owned', return_value=False), patch.object(probe.time, 'sleep'), \
+                patch.object(probe, 'compositor_windows', lambda _: probe.hyprland_parse([self.LOOKS], MONITORS, {}, {})):
+            rows = {row['name']: row for row in probe.accessible({'pid': 1454, 'compositor': {'kind': 'hyprctl'}})}
+        self.assertEqual(rows[self.CHOOSER]['rect'], [519, 52, 483, 694])       # what the picture shows of it
+        self.assertEqual(rows['Cancel']['rect'], [526, 59, 74, 34])
+        for name in ('Save', 'Name'):       # beyond the edge, and across it
+            self.assertFalse(rows[name]['rect'], name)
+            self.assertEqual(rows[name]['coordinate_space'], 'window-relative')
+
+
 class HyprlandShellInput(unittest.TestCase):
     """Pointer and keyboard input to surfaces Hyprland does not name as windows: Waybar and the selector."""
 
@@ -279,6 +365,27 @@ class PixelWitness(unittest.TestCase):
 
     def test_window_is_found_exactly_where_its_pixels_are(self):
         self.assertEqual(probe.locate_pixels(self.window, self.screen), {'rect': [113, 47, 80, 50], 'visible': 1.0})
+
+    def test_a_refused_click_says_which_window_is_active_and_where_it_was_found(self):
+        listed = lambda active: {'windows': [{'id': 'a', 'title': 'Details', 'wm_class': 'putgd-ui', 'focus': active == 'a'},
+                                             {'id': 'b', 'title': 'Question', 'wm_class': 'putgd-ui', 'focus': active == 'b'},
+                                             {'id': 'c', 'title': 'a letter', 'wm_class': 'mousepad', 'focus': active == 'c'}]}
+        query = {'compositor': {'kind': 'toplevel-pixels'}, 'geometry': {'window_id': 'a'}, 'point': (1, 1), 'raise': True,
+                 'display': {'size': [320, 200]}}
+        for after, says in (('a', 'read it again'), ('b', "that is 'Question'"), ('c', "that is 'mousepad'"), (None, 'none the compositor names')):
+            states = iter([listed('b')] + [listed(after)] * 99)
+            clock = iter(range(0, 99, 2))
+            with patch.object(probe, 'compositor_windows', side_effect=lambda *_: next(states)), \
+                    patch.object(probe, 'compositor_activate', return_value=True), \
+                    patch.object(probe.time, 'sleep'), patch.object(probe.time, 'monotonic', side_effect=lambda: next(clock)):
+                answer = probe.witness_foreground(query)
+            self.assertEqual((answer['ok'], answer['unverified']), (False, True))
+            self.assertIn(says, answer['obscuring_window'])
+        target = {'window_id': 'a', 'x': 113, 'y': 60, 'width': 80, 'height': 50}
+        with patch.object(probe, 'grim', side_effect=lambda one=None: self.window if one else self.screen), \
+                patch.object(probe, 'toplevel_pixel_windows', return_value=listed('a')):
+            answer = probe.toplevel_pixels_foreground({'kind': 'toplevel-pixels'}, target, (120, 70), attempts=1)
+        self.assertIn('from [113, 60] to [113, 47]', answer['obscuring_window'])
 
     def test_partly_covered_window_still_found_and_hit_test_follows_the_cover(self):
         sw, sh, sb = paste(self.screen, (40, 50, b'\xff' * (40 * 50 * 3)), 113, 47)
@@ -432,6 +539,15 @@ class PixelWitness(unittest.TestCase):
                 frame = placement.toplevel(42, 'Delete', [0, 0, 80, 50])['frame']
             self.assertEqual((found.called, frame), (dialog, 'the dialog' if dialog else [113, 47, 80, 50]))
 
+    def test_one_rule_can_be_for_the_windows_that_are_named_after_a_file(self):
+        rule = 'Preview: * \u2014 put.gd'
+        for title, right in (('Preview: a.png \u2014 put.gd', True), ('Preview: \u2014 put.gd', False), ('Preview: a.png', False),
+                             ('QR code: a.png \u2014 put.gd', False), ('Preview:  \u2014 put.gd', False)):
+            self.assertIs(probe.rule_names(rule, title), right, title)
+        self.assertFalse(probe.rule_names('Error \u2014 put.gd', 'Error \u2014 put.gd 2'))
+        rules = {'window_rules': [{'app_id': 'putgd-ui', 'title': rule, 'position': [113, 47]}]}
+        self.assertEqual(probe.rule_rect(rules, 'Preview: a.png \u2014 put.gd', 'putgd-ui', (80, 50)), [113, 47, 80, 50])
+
     def test_a_window_rule_position_must_show_the_window(self):
         rules = {'window_rules': [{'app_id': 'putgd-ui', 'title': 'Delete', 'position': [113, 47]}]}
         placed = probe.place_pixels(rules, 'Delete', 'putgd-ui', self.window, self.screen)
@@ -444,6 +560,146 @@ class PixelWitness(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'no lab window rule'):
             probe.place_pixels({}, 'Delete', 'putgd-ui', self.window, self.screen, rule_only=True)
 
+
+    def labwc(self, *titles, rules=(), captures=None, screen=None, focus=None, **more):
+        """A placement on labwc with these windows of put.gd's; CAPTURES by title, SCREEN the outputs."""
+        windows = [dict(id=title, title=title, wm_class='putgd-ui', focus=title == focus, **more) for title in titles]
+        placement = probe.WaylandPlacement({'kind': 'toplevel-pixels', 'window_rules': [
+            {'app_id': 'putgd-ui', 'title': title, 'position': list(at)} for title, at in rules]})
+        placement._windows, placement.MAP_SETTLE = windows, 0
+        for name, value in dict(owned=lambda pid: True, app_id_names=lambda app_id, pid: app_id == 'putgd-ui',
+                                toplevel_pixel_windows=lambda compositor: {'windows': windows}, compositor_windows=lambda compositor: {'windows': windows},
+                                grim=lambda wid=None: (captures or {})[wid] if wid else screen, popup_file=lambda: '/nonexistent').items():
+            patcher = patch.object(probe, name, side_effect=value)
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+        return placement
+
+    @staticmethod
+    def card(width=240, height=64):
+        """A small question of put.gd's: flat, with a line of words, and three dots of what lies under each round corner."""
+        image = paste((width, height, bytes((42, 42, 46)) * width * height), (130, 8, noise(130, 8, 7)), 30, 20)
+        return image, [(x, y) for x in (0, 1, 2, width - 3, width - 2, width - 1) for y in (*range(14), *range(height - 14, height))]
+
+    def corners(self, image, dots, seed):
+        data, under = bytearray(image[2]), random.Random(seed)
+        for x, y in dots:
+            data[(y * image[0] + x) * 3:(y * image[0] + x) * 3 + 3] = bytes(under.randrange(256) for _ in range(3))
+        return image[0], image[1], bytes(data)
+
+    def test_what_shines_through_a_small_questions_round_corners_is_no_evidence_against_it(self):
+        # Budgie, 2026-12-23: "Error" lay at its place in full, and 16 of its 105 cells with detail were over its corners.
+        card, dots = self.card()
+        parent = paste((300, 180, bytes((23, 23, 25)) * 300 * 180), self.corners(card, dots, 1), 0, 0)
+        screen = paste((320, 200, bytes((23, 23, 25)) * 320 * 200), self.corners(card, dots, 2), 40, 60)
+        self.assertLess(probe.pixel_share(probe.crop(parent, 0, 0, 240, 64), screen, 40, 60, detailed=True), probe.KNOWN_SHARE)
+        seen = {'put.gd': parent, 'Error \u2014 put.gd': (1, 1, b'\0\0\0')}
+        placement = self.labwc(*seen, rules=[('Error \u2014 put.gd', (40, 60))], captures=seen, screen=screen)
+        self.assertEqual(placement.toplevel(42, 'Error \u2014 put.gd', [0, 0, 240, 64])['frame'], [40, 60, 240, 64])
+        # Its words still have to be there, and at that place.
+        for wrong in (paste(screen, (130, 8, noise(130, 8, 8)), 70, 80), paste((320, 200, bytes((23, 23, 25)) * 320 * 200), card, 41, 60)):
+            self.grim.side_effect = lambda wid=None: seen[wid] if wid else wrong
+            placement = probe.WaylandPlacement(placement.compositor)
+            placement.MAP_SETTLE = 0
+            with self.assertRaisesRegex(RuntimeError, '0 of its process'):
+                placement.toplevel(42, 'Error \u2014 put.gd', [0, 0, 240, 64])
+
+    def test_a_dialog_is_found_by_the_title_its_compositor_has(self):
+        # "Create diagnostics package" is what screen readers are told; labwc and its window rule have the whole title.
+        whole = 'Create diagnostics package \u2014 put.gd'
+        seen = {'put.gd': paste((200, 120, bytes(200 * 120 * 3)), self.window, 0, 0), whole: (1, 1, b'\0\0\0')}
+        placement = self.labwc(*seen, rules=[(whole, (113, 47))], captures=seen, screen=self.screen)
+        found = placement.toplevel(42, 'Create diagnostics package', [0, 0, 80, 50])
+        self.assertEqual((found['frame'], found['window_id']), ([113, 47, 80, 50], whole))
+        target = dict(window_id=whole, pid=42, name='Create diagnostics package', x=113, y=47, width=80, height=50)
+        self.assertTrue(probe.toplevel_pixels_foreground(placement.compositor, target, (150, 70), attempts=1)['ok'])
+        # Another program's window is not it, nor is a window whose title only begins like that.
+        self.owned.side_effect = lambda pid: False
+        self.assertEqual(placement.pixel_windows(42, 'Create diagnostics package'), [])
+        self.owned.side_effect = lambda pid: True
+        self.assertEqual(placement.pixel_windows(42, 'Create diagnostics'), [])
+
+    def test_a_window_that_has_no_place_is_not_looked_for_again_for_each_of_its_rows(self):
+        placement = self.labwc('put.gd')
+        with patch.object(placement, '_toplevel', side_effect=RuntimeError('not found')) as look:
+            for _ in range(47):
+                with self.assertRaisesRegex(RuntimeError, 'not found'):
+                    placement.toplevel(42, 'put.gd', [0, 0, 80, 50])
+            self.assertEqual(look.call_count, 2)
+        with patch.object(placement, '_toplevel', side_effect=[RuntimeError('covered'), {'dx': 1}]) as look:
+            with self.assertRaises(RuntimeError):
+                placement.toplevel(42, 'Error', [0, 0, 80, 50])
+            self.assertEqual([placement.toplevel(42, 'Error', [0, 0, 80, 50]) for _ in range(3)], [{'dx': 1}] * 3)
+            self.assertEqual(look.call_count, 2)
+
+    def test_a_video_that_fills_the_output_is_there_although_its_clock_runs_on(self):
+        flat = (320, 200, bytes((139, 0, 139)) * 320 * 200)
+        flat = paste(flat, (60, 1, noise(60, 1, 9)), 40, 100)       # one row stands still: it says where, but one is not enough
+        now, then = (paste(flat, (60, 12, noise(60, 12, seed)), 40, 40) for seed in (3, 4))
+        with patch.object(probe, 'wlr_outputs', return_value=[[0, 0, 320, 200]]) as outputs:
+            place = lambda screen, **how: probe.place_pixels({}, 'putgd synthetic fixture', 'python3', now, screen, **how)
+            self.assertEqual((place(then, fullscreen=True)['rect'], place(then, fullscreen=True)['by']), ([0, 0, 320, 200], 'output'))
+            with self.assertRaisesRegex(RuntimeError, 'pixels are not found'):
+                place(then)
+            with self.assertRaisesRegex(RuntimeError, 'nor does it fill the one output'):       # something large lies over it
+                place(paste(then, (200, 90, noise(200, 90, 5)), 60, 105), fullscreen=True)
+            outputs.return_value = [[0, 0, 320, 200], [320, 0, 320, 200]]
+            with self.assertRaisesRegex(RuntimeError, 'not found'):
+                place(then, fullscreen=True)
+
+    def test_a_page_with_little_on_it_that_fills_the_output_is_there(self):
+        page = paste((320, 200, b'\xff' * 3 * 320 * 200), (320, 60, bytes((20, 90, 200)) * 320 * 60), 0, 70)
+        ambiguous = RuntimeError("the window's pixels are ambiguous on the outputs ((0, 1):1.00, (0, 0):1.00)")
+        with patch.object(probe, 'wlr_outputs', return_value=[[0, 0, 320, 200]]), \
+                patch.object(probe, 'locate_pixels', side_effect=ambiguous):
+            place = lambda screen, **how: probe.place_pixels({}, 'putgd synthetic fixture', 'python3', page, screen, **how)
+            self.assertEqual(place(page, fullscreen=True), {'rect': [0, 0, 320, 200], 'visible': 1.0, 'by': 'output'})
+            with self.assertRaisesRegex(RuntimeError, 'ambiguous'):      # not in full screen: nothing says where it is
+                place(page)
+            with self.assertRaisesRegex(RuntimeError, 'nor does it fill the one output'):
+                place(paste(page, (200, 90, noise(200, 90, 5)), 60, 60), fullscreen=True)
+
+    def test_a_window_that_lies_whole_under_others_comes_to_the_front_when_a_check_asks_for_it(self):
+        row = {'pid': 42, 'name': 'put.gd', 'role': 'frame', 'ancestors': []}
+        placement = self.labwc('put.gd', 'About put.gd', focus='About put.gd')
+        query = {'title': '^put\\.gd$', 'compositor': placement.compositor}
+
+        def activate(compositor, wid):
+            for window in placement._windows:
+                window['focus'] = window['id'] == wid
+            return True
+        with patch.object(probe, 'accessible', return_value=[row, dict(row, name='About put.gd')]) as rows, \
+                patch.object(probe, 'compositor_activate', side_effect=activate) as raised:
+            self.assertTrue(probe.raise_toplevel(query))
+            self.assertFalse(probe.raise_toplevel(query))       # it is active already
+            rows.return_value = [row, row]
+            self.assertFalse(probe.raise_toplevel(dict(query, title='put')))
+            self.assertEqual([call.args[1] for call in raised.call_args_list], ['put.gd'])
+
+    def test_only_a_check_that_wants_the_window_in_front_raises_it(self):
+        from tools.lab.surface_driver.api import RecipeBlocked
+        from tools.lab.surface_driver.context import DriverContext
+        covered = 'Wayland window cannot be placed on the desktop: put.gd: the window has no distinctive pixels on the outputs (occluded, moving or flat)'
+
+        def focus(raise_window=True, error=covered, kind='toplevel-pixels', recipe='about.website'):
+            ctx, asked = object.__new__(DriverContext), []
+            answers = [RecipeBlocked(error), {'x': 1}]
+            ctx.profile, ctx.recipe, ctx.note = {'compositor': {'kind': kind}}, SimpleNamespace(name=recipe), lambda words: None
+
+            def geometry(window):
+                answer = answers.pop(0)
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            ctx.geometry, ctx._guard = geometry, lambda **how: how['geometry']
+            ctx._probe = lambda name, query: asked.append(name) or True
+            try:
+                return ctx.focus('settings', raise_window=raise_window), asked
+            except RecipeBlocked:
+                return None, asked
+        self.assertEqual(focus(), ({'x': 1}, ['raise_toplevel']))
+        for how in (dict(raise_window=False), dict(error='0 matches'), dict(kind='hyprctl'), dict(recipe='outcomes.upload')):
+            self.assertEqual(focus(**how), (None, []))
 
     def test_the_toplevel_list_reports_fullscreen_only_for_a_window_it_names_once(self):
         module = SimpleNamespace(socket_path=lambda: 'x', snapshot=lambda _: {

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -234,6 +235,9 @@ class Batch(unittest.TestCase):
         with mock.patch.object(suite, 'BASE', self.base):
             self.run_ = suite.Run.create(plan)
 
+    def reset(self):
+        return None
+
     def execute(self, answers, parked=(), guarded=False, most=None):
         """Run the batch with these recipe results; returns (exit code, recipes started)."""
         started = []
@@ -258,6 +262,7 @@ class Batch(unittest.TestCase):
                 stack.enter_context(mock.patch.object(suite, name, value))
             if not guarded:
                 stack.enter_context(mock.patch.object(suite.guard, 'job', lambda *_, **__: contextlib.nullcontext(mock.Mock())))
+            stack.enter_context(mock.patch.object(suite.guard, 'graphics_reset', self.reset))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             return suite.execute(suite.Run(self.run_.folder), most=most), started
 
@@ -293,6 +298,24 @@ class Batch(unittest.TestCase):
         self.assertEqual((code, started), (75, ['a.one', 'a.two', 'a.three']))
         code, started = self.execute(dict.fromkeys(('a.two', 'a.three', 'a.four'), good))
         self.assertEqual((code, started), (0, ['a.two', 'a.three', 'a.four']))
+
+    def test_no_check_starts_after_a_reset_of_the_graphics_chip(self):
+        self.reset = lambda: next(resets)
+        resets, good = iter([None, 'the graphics chip was reset']), (PASSED, 'seen')
+        self.assertEqual(self.execute({'a.one': good, 'a.two': good}), (75, ['a.one']))
+        self.assertEqual([r['recipe'] for r in suite.Run(self.run_.folder).results], ['a.one'])
+        resets = iter([None] * 3)      # KWin was started again
+        self.assertEqual(self.execute({'a.two': good, 'a.three': good, 'a.four': good}), (0, ['a.two', 'a.three', 'a.four']))
+
+    def test_a_check_has_no_result_if_the_graphics_chip_was_reset_meanwhile(self):
+        recipe = dict(name='editor.undo', interactions=['editor.undo'], checks=[], timeout=1)
+        run, lock = mock.Mock(folder=self.run_.folder, plan=dict(self.run_.plan, catalog='c')), mock.Mock(session='s')
+        run.session.side_effect = lambda: contextlib.nullcontext(self.base / 'root')
+        for reset, result in ((None, (PASSED, 'seen')), ('the graphics chip was reset', (COULDNT_RUN, 'the graphics chip was reset'))):
+            with mock.patch.object(suite.guard, 'graphics_reset', return_value=reset), mock.patch.object(suite.results, 'verdict', return_value=(PASSED, 'seen')), \
+                    mock.patch.object(suite.results, 'known_issue', return_value=None):
+                done = suite.attempt(run, recipe, suite.Here(run, lock, self.base), mock.Mock())
+            self.assertEqual((done['result'], done['reason']), result)
 
     def test_a_run_can_give_others_a_turn(self):
         good = (PASSED, 'x')
@@ -409,6 +432,41 @@ class Package(unittest.TestCase):
                 suite.published('v1', 'x86_64.AppImage')
 
 
+class LentKeyring(unittest.TestCase):
+    """A desktop without gnome-keyring gets its own system's package, unpacked and not installed."""
+
+    def lent(self, base, **programs):
+        folder = base / 'bin'
+        folder.mkdir()
+        for name in ('sh', 'mkdir', 'touch', 'cat'):
+            (folder / name).symlink_to(shutil.which(name))
+        for name, text in programs.items():
+            (folder / name.replace('_', '-')).write_text('#!/bin/sh\n' + text)
+            (folder / name.replace('_', '-')).chmod(0o755)
+        with mock.patch.dict(os.environ, PATH=str(folder)), mock.patch.object(suite, 'BASE', base):
+            return suite.keyring()
+
+    def test_kubuntu_takes_ubuntus_packages(self):
+        fetch = 'echo "$@" >>%s/asked\nshift 2\nfor p; do touch "$p.deb"; done\n'
+        unpack = '[ "$1 $3" = "-x ." ] && mkdir -p usr/bin && printf "#!/bin/sh\\necho \\$LD_LIBRARY_PATH \\$@\\n" >usr/bin/gnome-keyring-daemon\n'
+        with tempfile.TemporaryDirectory() as base:
+            base = Path(base)
+            shim = self.lent(base, apt_get=fetch % base, dpkg_deb=unpack)['gnome-keyring-daemon']
+            self.assertEqual((base / 'asked').read_text(), 'download -q gnome-keyring libgck-1-0 libgcr-base-3-1\n')
+            root = base / 'borrowed/keyring'
+            self.assertEqual(shim, '#!/bin/sh\nLD_LIBRARY_PATH=%s/usr/lib/x86_64-linux-gnu exec %s/usr/bin/gnome-keyring-daemon "$@"\n' % (root, root))
+            self.assertTrue((root / 'usr/bin/gnome-keyring-daemon').is_file())
+
+    def test_a_desktop_that_has_one_or_no_such_packages_is_left_alone(self):
+        for programs in (dict(apt_get='exit 1', gnome_keyring_daemon=''), dict(dnf='exit 1', gnome_keyring_daemon=''), {}):
+            with self.subTest(programs), tempfile.TemporaryDirectory() as base:
+                self.assertEqual(self.lent(Path(base), **programs), {})
+
+    def test_packages_that_cannot_be_fetched_are_named(self):
+        with tempfile.TemporaryDirectory() as base, self.assertRaisesRegex(CouldntRun, 'gnome-keyring and libgck-1-0'):
+            self.lent(Path(base), apt_get='exit 100')
+
+
 class McpLibraries(unittest.TestCase):
     def test_no_shim_needs_a_program_that_nixos_does_not_have(self):
         first_lines = re.findall(r"#!([^\\\n]+)", Path(suite.__file__).read_text())
@@ -520,6 +578,27 @@ class Sweep(unittest.TestCase):
                     suite.main(['clear', folder])
                 self.assertEqual(lock.return_value.release.called, released)
 
+    def test_a_process_whose_environment_may_not_be_read_is_known_by_its_command_line(self):
+        """NixOS starts the keyring service with a capability, and five of them outlived their checks (#3438)."""
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve() / '1c83'
+            started = []
+            for argument in ('--control-directory=%s/fx-1/control' % root, '--control-directory=%s0/fx-1/control' % root, 'nothing'):
+                started.append(subprocess.Popen([sys.executable, '-c', 'import time; print(flush=True); time.sleep(60)', argument], stdout=subprocess.PIPE))
+                self.addCleanup(started[-1].stdout.close)
+                self.addCleanup(started[-1].wait)
+                self.addCleanup(started[-1].kill)
+                started[-1].stdout.readline()
+            read, refused = Path.read_bytes, {'/proc/%d/environ' % p.pid for p in started}
+
+            def read_bytes(path):
+                if str(path) in refused:
+                    raise PermissionError(path)
+                return read(path)
+            with mock.patch.object(Path, 'read_bytes', read_bytes):
+                self.assertEqual(suite.session_processes(root), [started[0].pid])
+            self.assertEqual(suite.session_processes(root), [], 'one whose environment can be read is known by that alone')
+
     def test_podmans_shared_processes_are_never_stopped(self):
         """Other people's containers live in them, even when a check happened to start them."""
         with tempfile.TemporaryDirectory() as folder:
@@ -605,7 +684,7 @@ class Driver(unittest.TestCase):
 
     def test_a_failure_that_says_what_went_wrong_keeps_its_words(self):
         context = self.context(False, None)
-        context._deadline, context._check_time = float('inf'), lambda: None
+        context._deadline, context._recipe_ends, context._check_time = float('inf'), None, lambda: None
         with self.assertRaises(RecipeFailed) as caught:
             context.wait(lambda: False, 'the file is saved', timeout=0)
         self.assertEqual(result_sentence(str(caught.exception), caught.exception), 'Expected: the file is saved')

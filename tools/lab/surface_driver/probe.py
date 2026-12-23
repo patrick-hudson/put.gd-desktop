@@ -603,6 +603,29 @@ def compositor_activate(compositor, window_id):
     raise RuntimeError('this compositor witness cannot raise windows')
 
 
+def raise_toplevel(query):
+    """labwc: put.gd's one window with this title comes to the front, as with its button in the taskbar.
+
+    A window that lies whole under others shows nothing it could be found by. It gets no place here:
+    that is read again afterwards. False when nothing was raised, also for the window that is active already.
+    """
+    wanted = {'owned': True, 'visible': True, 'showing': True, **query.get('accessible', {})}
+    rows = [row for row in accessible(wanted, toplevel=True) if re.search(query['title'], row['name'])
+            and (row['role'] in WINDOW_ROLES or (row.get('ancestors') and row['ancestors'][-1]['role'] == 'application'))]
+    if len(rows) != 1:
+        return False
+    placement = WaylandPlacement(query['compositor'])
+    found = placement.pixel_windows(rows[0]['pid'], rows[0]['name'])
+    if len(found) != 1 or found[0].get('focus') or not compositor_activate(query['compositor'], found[0]['id']):
+        return False
+    deadline = time.monotonic() + 2.5
+    while time.monotonic() < deadline:
+        if any(w['id'] == found[0]['id'] and w.get('focus') for w in compositor_windows(query['compositor'])['windows']):
+            return True
+        time.sleep(.1)
+    return False
+
+
 def resize_witness(query):
     """Read Mutter grab signals; geometry changes alone never prove resize start."""
     compositor = query.get('compositor') or {}
@@ -1241,14 +1264,18 @@ def without_menu(image, window, menu):
 
 # A window shown where the desktop is known to put it must match there almost everywhere.
 KNOWN_SHARE = .9
+# put.gd draws a question as a card with round, see-through corners (radius 12 to 14): what is under them differs
+# between its capture and the outputs. In the small "Error" one 16 of its 105 cells with detail lie there.
+CARD_CORNER = 16
 
 
-def pixel_share(window, screen, x, y, detailed=False):
+def pixel_share(window, screen, x, y, detailed=False, corner=0):
     """The share of the window's cells the outputs show exactly, with the window at (x, y).
 
     Every cell counts, flat ones too: at a position known in advance there is no
     other offset for a flat cell to agree with. With DETAILED only cells of at least
-    four colours count (none: 0). Cells off the outputs don't count.
+    four colours count (none: 0). Cells off the outputs don't count, nor do those that
+    reach into a CORNER x CORNER square at one of the window's four corners.
     """
     ww, wh, wb = window
     sw, sh, sb = screen
@@ -1259,12 +1286,20 @@ def pixel_share(window, screen, x, y, detailed=False):
             sy, sx = y + r, x + c
             if not 0 <= sy < sh or sx < 0 or sx + n > sw:
                 continue
+            if (r < corner or r >= wh - corner) and (c < corner or c + n > ww - corner):
+                continue
             if detailed and len({wb[i:i + 3] for i in range((r * ww + c) * 3, (r * ww + c + n) * 3, 3)}) < 4:
                 continue  # a cell with fewer than four colours is no detail, however short
             total += 1
             at = (r * ww + c) * 3
             equal += sb[(sy * sw + sx) * 3:(sy * sw + sx + n) * 3] == wb[at:at + n * 3]
     return equal / total if total else 0.0
+
+
+def rule_names(rule, title):
+    """Whether a lab window rule is for the window with this title. A "*" in it stands for the name of a file."""
+    head, star, tail = rule.partition('*')
+    return title == rule or bool(star) and len(title) > len(head + tail) and title.startswith(head) and title.endswith(tail)
 
 
 def rule_rect(compositor, title, app_id, size):
@@ -1275,7 +1310,7 @@ def rule_rect(compositor, title, app_id, size):
     position is the content's.
     """
     rules = [r for r in (compositor or {}).get('window_rules', ())
-             if r.get('title') == title and r.get('app_id') == app_id and r.get('position')]
+             if rule_names(r.get('title') or '', title) and r.get('app_id') == app_id and r.get('position')]
     if len(rules) > 1:
         raise RuntimeError('more than one window rule places %r' % title)
     return [int(rules[0]['position'][0]), int(rules[0]['position'][1])] + list(size) if rules else None
@@ -1285,14 +1320,16 @@ def place_pixels(compositor, title, app_id, window, screen, rule_only=False, ful
     """Where a toplevel's pixels are on the outputs: {'rect', 'visible', 'by'} or RuntimeError.
 
     A window a lab window rule places must show at the rule's position. Any other is found by its
-    own pixels. When it has none to find (a blank fullscreen kiosk), only a toplevel the compositor
-    reports active and fullscreen (`fullscreen`), on the guest's single enabled output and exactly
-    its size, is placed on that output: flat pixels alone prove no position.
+    own pixels. When it has none to find (a blank fullscreen kiosk), they change from one capture to
+    the next (a playing video with its clock) or they fit at several places (a page with little on it), only a toplevel the compositor reports active and
+    fullscreen (`fullscreen`), on the guest's single enabled output and exactly its size, is placed
+    on that output, and only while the output shows it almost everywhere: flat pixels alone prove
+    no position.
     """
     size = list(window[:2])
     known = rule_rect(compositor, title, app_id, size)
     if known:
-        share = pixel_share(window, screen, known[0], known[1])
+        share = pixel_share(window, screen, known[0], known[1], corner=CARD_CORNER if rule_only else 0)
         if share < KNOWN_SHARE:
             raise RuntimeError('%r is not at its window-rule position %s (%.2f of its pixels there)'
                                % (title, known[:2], share))
@@ -1302,7 +1339,7 @@ def place_pixels(compositor, title, app_id, window, screen, rule_only=False, ful
     try:
         return dict(locate_pixels(window, screen), by='pixels')
     except RuntimeError as error:
-        if 'no distinctive pixels' not in str(error) or not fullscreen:
+        if not fullscreen or not any(words in str(error) for words in ('no distinctive pixels', 'pixels are not found', 'pixels are ambiguous')):
             raise
         outputs = wlr_outputs()
         shown = [o for o in outputs if o[2:] == size and pixel_share(window, screen, o[0], o[1]) >= KNOWN_SHARE]
@@ -1334,7 +1371,7 @@ def dialog_place(compositor, pid, title, window, size, screen):
             refused.append(str(error))
             continue
         # The corner's own detail must show there too, not only its flat parts.
-        if pixel_share(corner, screen, rect[0], rect[1], detailed=True) < KNOWN_SHARE:
+        if pixel_share(corner, screen, rect[0], rect[1], detailed=True, corner=CARD_CORNER) < KNOWN_SHARE:
             refused.append('the detail in the corner of %s does not show at the rule position' % other['id'])
             continue
         placed.append((other['id'], corner, rect))
@@ -1488,18 +1525,18 @@ def toplevel_pixels_foreground(compositor, target, point, attempts=3, display=No
             continue
         try:
             if window[:2] == (1, 1) or (compositor.get('popups_in_captures') and window[:2] != size
-                                        and rule_rect(compositor, target.get('name', ''), me['wm_class'], size)):
+                                        and rule_rect(compositor, me['title'], me['wm_class'], size)):
                 # A dialog labwc captures as 1x1: its own pixels come from its parent's capture.
-                _, window, where = dialog_place(compositor, target.get('pid'), target.get('name', ''), me, size, screen)
+                _, window, where = dialog_place(compositor, target.get('pid'), me['title'], me, size, screen)
             else:
                 window = own_pixels(compositor, window, *size)
-                where = place_pixels(compositor, target.get('name', ''), me['wm_class'], window, screen,
+                where = place_pixels(compositor, me['title'], me['wm_class'], window, screen,
                                      fullscreen=bool(me.get('focus') and me.get('fullscreen')))['rect']
         except RuntimeError as error:
             reason = str(error)
             continue
         if where[:2] != [target.get('x'), target.get('y')]:
-            reason = 'the window moved since it was placed'
+            reason = 'the window moved since it was placed: from %s to %s' % ([target.get('x'), target.get('y')], where[:2])
             continue
         if not (where[0] <= point[0] < where[0] + where[2] and where[1] <= point[1] < where[1] + where[3]):
             return {'ok': False, 'backend': 'toplevel-pixels-pick', 'target': wid,
@@ -1546,7 +1583,7 @@ class WaylandPlacement:
     def __init__(self, compositor):
         self.compositor = compositor
         self.shell = compositor.get('shell_application', '')
-        self._windows, self._cache, self._failed = None, {}, None
+        self._windows, self._cache, self._failed, self._misses = None, {}, None, {}
         self.pixels, self._screen = compositor.get('kind') == 'toplevel-pixels', None
         # Neither labwc nor Hyprland lists xdg popups as windows.
         self.relative_popups = compositor.get('kind') in ('toplevel-pixels', 'hyprctl')
@@ -1570,13 +1607,55 @@ class WaylandPlacement:
     def absolute(self, application):
         return bool(self.shell) and fnmatch.fnmatchcase(application or '', self.shell)
 
-    def toplevel(self, pid, title, rect):
+    def toplevel(self, pid, title, rect, again=None):
+        """Where this window is. One that couldn't be placed is looked for once more, and then never again in this walk:
+        every row of the window asks, and each look takes MAP_SETTLE. put.gd's window has 47 rows under an open question
+        on Budgie, which cost the walk its whole time (2026-12-23). AGAIN reads the window's own size once more."""
         key = ('top', pid, title, tuple(rect))
         if key not in self._cache:
-            self._cache[key] = self._toplevel(pid, title, rect)
+            misses = self._misses.setdefault(key, [])
+            if len(misses) == 2:
+                raise misses[-1]
+            try:
+                self._cache[key] = self._toplevel(pid, title, rect, again)
+            except RuntimeError as error:
+                misses.append(error)
+                raise
         return self._cache[key]
 
-    def _toplevel(self, pid, title, rect):
+    def cut_off(self, pid, title, rect, again):
+        """Hyprland's one window of this title when it shows only a part of it: as wide or as high as the program draws it, and
+        smaller the other way. None if it isn't that.
+
+        Hyprland gives a window the size it likes and cuts off what doesn't fit, at the right and at the bottom (both seen on
+        2026-12-23). GTK's file chooser needs 543 or 659 points and gets 483 on NixOS's small screen: its place is certain, and what
+        lies beyond the edge stays without one (inside()). put.gd's own window is refused: a check that went on could pass while
+        its buttons are not on the screen (Create diagnostics package: 464 of 519).
+        """
+        if self.compositor.get('kind') != 'hyprctl' or not title:
+            return None
+
+        def named():
+            return [w for w in self.windows() if w['pid'] == pid and not w.get('layer') and w.get('type') not in POPUP_WINDOW_TYPES
+                    and w['title'] in ([title, title + ' — put.gd'] if owned(pid) else [title])]
+        width, height = rect[2:]
+        windows = named()
+        if len(windows) != 1:
+            return None
+        frame = windows[0]['frame']
+        if not (0 < frame[2] < width and frame[3] == height or frame[2] == width and 0 < frame[3] < height):
+            return None
+        shows = 'the compositor shows only %dx%d of %r (pid %s), which draws %dx%d' % (*frame[2:], title, pid, width, height)
+        if owned(pid):
+            raise RuntimeError(shows + ': its %s is cut off%s' % ('right side' if frame[2] < width else 'bottom', self.same_process(pid)))
+        # A window that is just being resized looks the same, and its controls are still on their way.
+        time.sleep(.3)
+        self._windows = None
+        if again is None or again() != list(rect) or [w['frame'] for w in named()] != [frame]:
+            raise RuntimeError(shows + ', and one of the two is still changing')
+        return windows[0]
+
+    def _toplevel(self, pid, title, rect, again=None):
         if self.pixels:
             return self._pixel_toplevel(pid, title, rect)
         x, y, width, height = rect
@@ -1599,22 +1678,32 @@ class WaylandPlacement:
                 # " — put.gd" that ends its window title.
                 found = [w for w in self.windows() if w['pid'] == pid and w['title'] == title + ' — put.gd'
                          and w.get('type') not in POPUP_WINDOW_TYPES and w['frame'][2:] == [width, height]]
-            elif not found and title:
+            if not found and title:
                 # Qt ends the title that the compositor gets with the application's name, but not the accessible one
                 # (Dolphin on Debian, "folder — Dolphin"). The size of the window's inside has to be the same as well.
+                # A check starts Dolphin in put.gd's own private session, so owned() says yes for it too.
                 found = [w for w in self.windows() if w['pid'] == pid and w['title'].startswith(title + ' — ') and w.get('content')
                          and w.get('type') not in POPUP_WINDOW_TYPES and [round(v) for v in w['content'][2:]] == [width, height]]
             # Qt reports a new (modal) window as showing before Mutter maps it:
             # the compositor lists it with an empty frame. Re-observe, bounded.
             unmapped = not found and any(w['pid'] == pid and w['title'] == title and not (w['frame'][2] and w['frame'][3])
                                          for w in self.windows())
-            if not unmapped or time.monotonic() >= deadline:
+            # Hyprland lists a question of put.gd's only a moment after screen readers know it (Forget key on Omarchy, 2026-12-23).
+            # One without a title has its program's name there, and Hyprland never lists it by that: each edge and each dimmed part
+            # around a recording is such a surface, and waiting for all twelve cost the walk its whole time.
+            unlisted = (not found and title and not anonymous_selector and self.compositor.get('kind') == 'hyprctl' and owned(pid)
+                        and title not in executable(pid)
+                        and not any(w['pid'] == pid and w['title'] in (title, title + ' — put.gd') for w in self.windows()))
+            if not (unmapped or unlisted) or time.monotonic() >= deadline:
                 break
             time.sleep(.1)
             self._windows = None
         if unmapped:
             raise RuntimeError('compositor window for %r (pid %s) is not mapped after %g s (empty frame)%s'
                                % (title, pid, self.MAP_SETTLE, self.same_process(pid)))
+        cut = None if found else self.cut_off(pid, title, rect, again)
+        if cut:
+            return {'dx': cut['frame'][0] - x, 'dy': cut['frame'][1] - y, 'window_id': cut['id'], 'frame': cut['frame'], 'cut': True}
         if len(found) > 1 and not title and all(w.get('notification') for w in found):
             # Two banners of one size from the shell (#1003: put.gd's first-run notice under
             # "Upload complete"): each is drawn, but which one this node is can't be told.
@@ -1655,11 +1744,12 @@ class WaylandPlacement:
             # position Qt keeps for the window and no exclusive zone, so layer-shell puts it
             # exactly there. A bar Qt reports at the origin is not trusted.
             return {'dx': 0, 'dy': 0, 'window_id': 'layer:%d:%s' % (pid, title), 'frame': list(rect)}
-        found = [w for w in self.windows() if w['title'] == title and app_id_names(w['wm_class'], pid)]
+        found = self.pixel_windows(pid, title)
         if len(found) != 1:
             shown = ', '.join('%r (%s)' % (w['title'], w['wm_class']) for w in self.windows()[:16]) or 'none'
             raise RuntimeError('toplevel for %r (pid %s) is missing or ambiguous (%d matches); toplevels: %s'
                                % (title, pid, len(found), shown))
+        title = found[0]['title']       # the compositor's own, which the window rules go by
         # A dialog shows in AT-SPI before its first buffer: its capture is a 1x1 placeholder.
         deadline = time.monotonic() + self.MAP_SETTLE
         popups = self.compositor.get('popups_in_captures')
@@ -1731,6 +1821,15 @@ class WaylandPlacement:
                 found = ([w for w in self.windows() if w['id'] == found[0]['id']]
                          or [dict(found[0], focus=False, fullscreen=False)])
         return {'dx': content[0] - x, 'dy': content[1] - y, 'window_id': found[0]['id'], 'frame': content}
+
+    def pixel_windows(self, pid, title):
+        """labwc's toplevels for one accessible window of a process."""
+        ours = [w for w in self.windows() if app_id_names(w['wm_class'], pid)]
+        found = [w for w in ours if w['title'] == title]
+        if not found and title and owned(pid):
+            # Create diagnostics package has an accessible name without the " — put.gd" that ends its window title.
+            found = [w for w in ours if w['title'] == title + ' — put.gd']
+        return found
 
     def without_open_menu(self, image, pid, rect):
         """IMAGE without the process's one open menu, if it is sure whose menu it is and how far it sticks out."""
@@ -1862,7 +1961,7 @@ def accessible(query, toplevel=False, detail=True):
         kind = pyatspi.WINDOW_COORDS
     elif query.get('coordinates') not in (None, 'screen'):
         raise ValueError('coordinates must be screen or window')
-    tops = {}
+    tops, top_nodes = {}, {}
     def place(row):
         """Desktop coordinates for a Wayland client row, or None with a reason."""
         if not wayland or not row['rect']:
@@ -1873,6 +1972,7 @@ def accessible(query, toplevel=False, detail=True):
             if placement.relative_popups:
                 row['rect'] = submenu_rect(row)
             return 'desktop', None
+        still = lambda window: lambda: extents(top_nodes[(row['pid'], window)], kind)
         try:
             if row['popup'] and placement.relative_popups:
                 # xdg_popup.configure tells the client where its popup is, relative to the
@@ -1881,7 +1981,7 @@ def accessible(query, toplevel=False, detail=True):
                 parents = [(name, rect) for (pid, name), rect in tops.items() if pid == row['pid'] and rect]
                 if len(parents) != 1:
                     return 'window-relative', 'popup parent of pid %s is missing or ambiguous (%d)' % (row['pid'], len(parents))
-                parent = placement.toplevel(row['pid'], parents[0][0], parents[0][1])
+                parent = placement.toplevel(row['pid'], parents[0][0], parents[0][1], again=still(parents[0][0]))
                 where = dict(parent, frame=shift(row['popup']['rect'], parent))
             elif row['popup']:
                 where = placement.popup(row['pid'], row['popup']['rect'])
@@ -1889,13 +1989,15 @@ def accessible(query, toplevel=False, detail=True):
                 top = tops.get((row['pid'], row['window']))
                 if top is None:
                     return 'window-relative', 'top-level window %r was not observed' % row['window']
-                where = placement.toplevel(row['pid'], row['window'], top)
+                where = placement.toplevel(row['pid'], row['window'], top, again=still(row['window']))
         except AmbiguousNotification as error:
             row['candidate_frames'] = error.frames
             return 'ambiguous-notification', str(error)
         except RuntimeError as error:
             return 'window-relative', str(error)
         placed = shift(row['rect'], where)
+        if where.get('cut') and row['rect'] == tops.get((row['pid'], row['window'])) and row['name'] == row['window']:
+            placed = list(where['frame'])       # the window itself: what of it is on the screen
         if not placement.inside(placed, where['frame']):
             # Scrolled past the window edge: not an input target, but evidence
             # masking still needs where it would be drawn (clipped by the crop).
@@ -1982,7 +2084,7 @@ def accessible(query, toplevel=False, detail=True):
             if role in WINDOW_ROLES or (ancestors and ancestors[-1]['role']=='application' and role not in POPUP_ROLES):
                 window, popup = name, None
                 if placement is not None and not placement.absolute(application):
-                    tops[(pid, name)] = extents(node, kind)
+                    tops[(pid, name)], top_nodes[(pid, name)] = extents(node, kind), node
             state_set = node.getState()
             states = {}
             for key in ('visible', 'showing', 'enabled', 'sensitive', 'active', 'focused', 'focusable',
@@ -3131,8 +3233,10 @@ def witness_foreground(query):
                 selector['client_pid'] == target.get('pid') and
                 selector['rect'] == [target[k] for k in ('x','y','width','height')])
         ok = same and selector['pointer' if point is not None else 'keyboard']
+        why = ('no selector is open any more' if not selector else 'another selector is open' if selector['request_id'] != target.get('window_id') else
+               'it has moved or belongs to another process' if not same else 'it does not get the ' + ('pointer' if point is not None else 'keyboard'))
         return {'ok': bool(ok), 'backend': 'gnome-owned-selector-pick',
-                'obscuring_window': None if ok else 'put.gd selector request changed or its actor is covered'}
+                'obscuring_window': None if ok else 'put.gd selector request changed or its actor is covered: ' + why}
     wid = target.get('window_id')
     if wid is None:
         raise RuntimeError('Wayland target has no compositor window identity')
@@ -3150,8 +3254,15 @@ def witness_foreground(query):
             time.sleep(.1)
         if point is not None and query.get('display'):
             # The driver read the display before this activation: it says nothing about now.
+            windows = compositor_windows(compositor)['windows']
+            why = 'activated after the display was read; read it again'
+            if not any(w['id'] == wid and w.get('focus') for w in windows):
+                own = next((w.get('wm_class') for w in windows if w['id'] == wid), None)
+                why = 'activated, but not the active window 2.5 s later: that is %s' % (    # another program's title is its own affair
+                    ', '.join(repr(w['title'] if own and w.get('wm_class') == own else w.get('wm_class') or 'another program')
+                              for w in windows if w.get('focus')) or 'none the compositor names')
             return {'ok': False, 'unverified': True, 'backend': 'toplevel-pixels-pick', 'target': wid,
-                    'obscuring_window': 'activated after the display was read; read it again', 'obscuring_window_id': None}
+                    'obscuring_window': why, 'obscuring_window_id': None}
     if point is not None and query.get('popup') and compositor.get('kind') in ('toplevel-pixels', 'hyprctl'):
         # A popup is drawn above its own parent; neither compositor lists or captures it alone.
         popup = query['popup']
@@ -3931,7 +4042,8 @@ def main():
                     'notification_monitor': notification_monitor, 'notification_read': notification_read,
                     'popup_watch': popup_watch, 'portal_monitor': portal_monitor, 'server_pid': server_pid,
                     'shell_state': shell_state, 'compositor_windows': compositor_windows_probe,
-                    'clear_screen': clear_screen, 'live_controls': live_controls}[request['probe']]
+                    'clear_screen': clear_screen, 'live_controls': live_controls,
+                    'raise_toplevel': raise_toplevel}[request['probe']]
         print(json.dumps({'ok': True, 'result': function(request['query'])}))
     except Exception as error:
         print(json.dumps({'ok': False, 'error': type(error).__name__ + ': ' + str(error)}))

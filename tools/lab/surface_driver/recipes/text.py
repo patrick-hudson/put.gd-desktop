@@ -255,9 +255,11 @@ def bind(ctx, scope, action, chord):
         ctx.blocked('this desktop did not give put.gd the test hotkey for ' + action)
 
 
-def select(ctx, rect):
-    """Drag around RECT in the open selector."""
+def select(ctx, rect, page=None):
+    """Drag around RECT in the open selector: the content of PAGE, if it is given, wherever that is by now."""
     selectors._focus_selector(ctx, 'region')
+    if page:
+        rect = page.now(rect)
     ctx.frame('selector-open')
     x, y, w, h = rect
     ctx.drag((x - EDGE, y - EDGE), (x + w + EDGE, y + h + EDGE))
@@ -320,6 +322,12 @@ def open_by(ctx, scope, way, action='text'):
         pick_from_tray(ctx, 'Copy text from region' if action == 'text' else 'Copy image from region')
     else:
         ctx.view('ui.show', {'view': 'history'})
+        if _hyprland(ctx) and _leaves_full_screen(ctx, ctx.text.page.role):
+            # On Omarchy put.gd's window opened behind the page (2026-12-23). Now the two stand side by side, once they have moved there.
+            history._wait_window(ctx, 'history')
+            places = []
+            ctx.wait(lambda: places.append({key: value for key, value in ctx.geometry('history').items() if key in ('x', 'y', 'width', 'height')})
+                     or len(places) > 1 and places[-1] == places[-2], "put.gd's window keeps its place", interval=.3)
         if action == 'text':
             history._click_history_node(ctx, {'name': 'Copy text from region'})
         else:
@@ -405,14 +413,48 @@ def break_each(ctx):
         ctx.break_here()
 
 
+def _hyprland(ctx):
+    return (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
+
+
+def _leaves_full_screen(ctx, role):
+    """Hyprland ends the full screen of this window, if it has it. Says whether it had."""
+    address = ctx.geometry(role)['window_id']
+    if not any(w['address'] == address and w['fullscreen'] for w in json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout'])):
+        return False
+    done = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.window.fullscreen({window="address:%s", action="unset", mode="fullscreen"})' % address))
+    if done['stdout'].strip() != 'ok':
+        ctx.blocked('Hyprland did not take the other window out of the full screen: ' + done['stdout'].strip())
+    return True
+
+
 def tray_reachable(ctx, page_rect, paste):
     """The page is full screen, so the panel shows only behind a smaller window that leaves the content alone. The content's place then."""
     if (ctx.profile.get('compositor') or {}).get('kind') == 'gnome-lab-witness':
         return ctx.text.page.beside_panel()     # GNOME hides its panel as long as a full-screen window is there at all
     x, y, w, h = page_rect
     area = (x - EDGE, y - EDGE, x + w + EDGE, y + h + EDGE)
+    hyprland = _hyprland(ctx)
+    if hyprland:        # in a guest it draws the pointer into the screen, and the one of NixOS reached into this area
+        screen = ctx.target.capture_image(0).size
+        ctx.click_drawn(screen[0] // 2, screen[1] - 60, 0, lambda image: True, button=None)
+        time.sleep(.3)
     shown = ctx.target.capture_image(0).convert('RGB').crop(area).tobytes()
     paste.up()
+    if hyprland:
+        # Hyprland puts the two beside each other: the content has another place, and looks there as it did before.
+        # Omarchy gives the new window the full screen that the page had (#3404).
+        _leaves_full_screen(ctx, paste.role)
+        ctx.focus(paste.role, raise_window=True)
+        x, y, w, h = place = ctx.text.page.now(page_rect)
+        if ctx.target.capture_image(0).convert('RGB').crop((x - EDGE, y - EDGE, x + w + EDGE, y + h + EDGE)).tobytes() != shown:
+            ctx.blocked('the content of the page is not to be seen beside the other window')
+        # Hyprland makes the window under the pointer the active one and colours both borders anew. While the tray menu is open the pointer
+        # rests beside it, over the right one of the two: active only then, it had the borders taken for the menu (Omarchy, 2026-12-23).
+        right = max((ctx.geometry(role) for role in (paste.role, ctx.text.page.role)), key=lambda box: box['x'])
+        ctx.click_drawn(right['x'] + right['width'] // 2, right['y'] + right['height'] - 60, 0, lambda image: True, button=None)
+        time.sleep(.3)
+        return place
     ctx.focus(paste.role, raise_window=ctx.profile.get('session') != 'wayland')
     if ctx.target.capture_image(0).convert('RGB').crop(area).tobytes() != shown:
         ctx.blocked('a window covers what is to be copied on this desktop')
@@ -435,7 +477,7 @@ def _copy_and_paste(ctx, scope, way, whole=False):
         ctx.text.rect = tray_reachable(ctx, ctx.text.rect, paste)
     with selectors._portal_scope(ctx):
         open_by(ctx, scope, way)
-        select(ctx, ctx.text.rect)
+        select(ctx, ctx.text.rect, page)
         ctx.wait(lambda: clipboard(scope) != before, 'put.gd copied something (' + way + ')', timeout=30, interval=.3)
     got = paste.paste()
     ctx.frame(way + '-pasted')
@@ -526,7 +568,7 @@ def copy_image(ctx):
                 ctx.text.rect = tray_reachable(ctx, ctx.text.rect, paste)
             with selectors._portal_scope(ctx):
                 open_by(ctx, scope, way, action='copyimage')
-                select(ctx, ctx.text.rect)
+                select(ctx, ctx.text.rect, page)
                 ctx.wait(lambda: clipboard(scope) != before, 'put.gd copied something (' + way + ')', timeout=30, interval=.3)
             got = paste.paste(kind='png')
             ctx.frame(way + '-picture-pasted')
@@ -932,12 +974,18 @@ def _other_code(ctx):
     ctx.text.wrong_row = True     # And Show QR code is asked for another upload's link.
 
 
-DECODERS = r"""import json,re,subprocess,sys
+# Fedora has no ZXingReader, but the same reader as a Python module.
+DECODERS = r"""import json,re,shutil,subprocess,sys
 path,out=sys.argv[1],{}
 z=subprocess.run(['zbarimg','--quiet','--raw','-Sdisable','-Sqrcode.enable',path],capture_output=True,timeout=30)
 out['zbar']=[l for l in z.stdout.decode('utf-8','replace').splitlines() if l]
-x=subprocess.run(['ZXingReader','-format','QRCode',path],capture_output=True,timeout=30)
-out['zxing']=re.findall(r'^\s*Text:\s+"(.*)"\s*$',x.stdout.decode('utf-8','replace'),re.M)
+if shutil.which('ZXingReader'):
+    x=subprocess.run(['ZXingReader','-format','QRCode',path],capture_output=True,timeout=30)
+    out['zxing']=re.findall(r'^\s*Text:\s+"(.*)"\s*$',x.stdout.decode('utf-8','replace'),re.M)
+else:
+    import zxingcpp
+    from PIL import Image
+    out['zxing']=[code.text for code in zxingcpp.read_barcodes(Image.open(path).convert('L'),formats=zxingcpp.BarcodeFormat.QRCode)]
 print(json.dumps(out))
 """
 
@@ -948,7 +996,7 @@ UNREAD_CODE = 'code-micro-plain-vNone-m3-rotated'
 
 def other_decoders(ctx, path):
     """What two decoders that are not put.gd's read in PATH. Without both the check can't run."""
-    if ctx.shell('command -v zbarimg && command -v ZXingReader')['returncode']:
+    if ctx.shell('command -v zbarimg && { command -v ZXingReader || python3 -c "import zxingcpp, PIL"; }')['returncode']:
         ctx.blocked('this machine lacks zbarimg or ZXingReader, the two independent code readers')
     reply = ctx.shell('python3 -c ' + shlex.quote(DECODERS) + ' ' + shlex.quote(path), timeout=70)
     if reply['returncode']:

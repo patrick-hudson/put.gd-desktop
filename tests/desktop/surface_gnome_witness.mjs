@@ -8,9 +8,18 @@ let unexported=false;
 const native={display:{connect:(signal,cb)=>(callbacks.set(signal,cb),signal),disconnect:id=>callbacks.delete(id)}};
 const fake={global:native,Atk:{Object:{prototype:{get_name(){return this.objectName;},get_role(){return this.objectRole;}}}},GLib:{uuid_string_random:()=> 'epoch',get_monotonic_time:()=>1000},
  Gio:{DBusExportedObject:{wrapJSObject:()=>({export(){},unexport(){unexported=true}})},DBus:{session:{}}},
- Meta:{GrabOp:{MOVING:1,RESIZING_SE:24577}},Extension:class {}};
+ Meta:{KeyBindingFlags:{NONE:'no flags'},KeyBindingAction:{NONE:0},GrabOp:{MOVING:1,RESIZING_SE:24577}},Extension:class {}};
 vm.createContext(fake);vm.runInContext(code+'\nthis.Witness=LabWitness;',fake);
 const w=new fake.Witness();w.enable();
+// A key somebody holds is taken; a free one is tried and given straight back.
+const back=[];
+native.display.grab_accelerator=(key,flags)=>(assert.equal(flags,'no flags'),key==='<Control><Shift>1'?0:7);native.display.ungrab_accelerator=id=>back.push(id);
+assert.deepEqual(JSON.parse(w.Taken('["<Control><Shift>1","<Control><Shift>2"]')),['<Control><Shift>1']);
+assert.deepEqual(back,[7]);
+// The bus knows only what the XML names, and what it names has to exist.
+const xml=vm.runInContext('XML',fake);
+for(const [,name] of xml.matchAll(/<method name="(\w+)"/g))assert.equal(typeof w[name],'function',name);
+assert.match(xml,/<method name="Taken"><arg type="s" direction="in"\/><arg type="s" direction="out"\/><\/method>/);
 const window={get_id:()=>11,get_pid:()=>50};
 callbacks.get('grab-op-begin')(native.display,window,24577);
 callbacks.get('grab-op-end')(native.display,window,24577);

@@ -15,6 +15,8 @@ RUN/results.json are what results.py reads.
 import argparse
 import contextlib
 import datetime as dt
+import errno
+import fcntl
 import fnmatch
 import functools
 import importlib
@@ -432,12 +434,25 @@ def rows():
     return found
 
 
-def free_display(monitors=1):
-    """A display whose ports nobody uses: other sessions run guests of their own here. Each monitor has the next VNC port."""
+def free_display(job, monitors=1):
+    """A display whose ports nobody uses: other sessions run guests of their own here. Each monitor has the next VNC port.
+
+    JOB holds a lock on each until its guest is gone. The ports alone are free until QEMU opens them, and two runners that
+    looked in that time took the same display (#3488). A lock ends with its process; the file that stays behind means nothing.
+    """
+    guard.STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     for number in DISPLAYS:
-        with contextlib.ExitStack() as stack, contextlib.suppress(OSError):
-            for port in (22400 + number, *range(5900 + number, 5900 + number + monitors)):
-                stack.enter_context(socket.socket()).bind(('127.0.0.1', port))
+        with contextlib.ExitStack() as locks, contextlib.ExitStack() as ports:
+            try:
+                for screen in range(number, number + monitors):
+                    fcntl.flock(locks.enter_context((guard.STATE / ('display-%d.lock' % screen)).open('a')), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                for port in (22400 + number, *range(5900 + number, 5900 + number + monitors)):      # other tools take ports without a lock
+                    ports.enter_context(socket.socket()).bind(('127.0.0.1', port))
+            except OSError as error:
+                if isinstance(error, BlockingIOError) or error.errno == errno.EADDRINUSE:
+                    continue
+                raise CouldntRun('whether display %d is free cannot be told: %s' % (number, type(error).__name__)) from error
+            job.hold(locks.pop_all())
             return number
     raise CouldntRun('every place for a virtual machine is taken')
 
@@ -445,9 +460,9 @@ def free_display(monitors=1):
 def launch(row, run, out, job, monitors=None):
     """Boot a fresh overlay of the desktop's image and leave it clean: no put.gd, no package updater.
     monitors: lab.py's layout of more than one."""
-    from tools.lab.nightly_desktop_guest import hold_package_updates, switch_off_version_count
+    from tools.lab.nightly_desktop_guest import before_install, switch_off_version_count
     heads = monitors.count(',') + 1 if monitors else 1
-    pinned, number = [], free_display(heads)
+    pinned, number = [], free_display(job, heads)
     if row.get('knownHosts'):
         key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
         known = out / 'known_hosts'
@@ -470,7 +485,12 @@ def launch(row, run, out, job, monitors=None):
         said = qmp.execute('human-monitor-command', {'command-line': 'qemu-io virtio0 "reopen -c unsafe"'})
     if said.strip():
         raise CouldntRun('the virtual machine refused its disk mode: ' + said.strip().splitlines()[0])
-    hold_package_updates(run, out)
+    try:
+        before_install(run, out)
+    except RuntimeError as error:
+        if type(error) is not RuntimeError:     # a LabError's words may name addresses and folders
+            raise
+        raise CouldntRun(str(error)) from error
     switch_off_version_count(run, out)
 
 

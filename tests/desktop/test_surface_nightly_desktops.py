@@ -369,7 +369,7 @@ class NightlyTests(unittest.TestCase):
                     patch.object(nightly, 'preflight', return_value={}), \
                     patch.object(nightly, 'command', side_effect=command), \
                     patch.object(guest, 'prepare', side_effect=prepare), \
-                    patch.object(guest, 'hold_package_updates') as hold, \
+                    patch.object(guest, 'before_install') as before_install, \
                     patch.object(lab, 'state', return_value=dict(id='test', golden_sha256='a'*64)), \
                     patch.object(lab, 'reset') as reset, \
                     patch.object(nightly, 'retire', side_effect=lambda run, *_:(run/'disk.qcow2').unlink()) as retire, \
@@ -382,7 +382,7 @@ class NightlyTests(unittest.TestCase):
                 records = nightly.worker_run(dict(host='d69', rows=[row]), 'vtest', identity,
                                              artifacts, root/'output', 100)
             self.assertEqual(attempts, [40], records[0].get('notRunReason'))
-            self.assertEqual(hold.call_args.args[0], runs[0])
+            self.assertEqual(before_install.call_args.args[0], runs[0])
             if not finished:
                 self.assertEqual(records[0]['cells']['window_desktop']['status'], 'not_run')
             slot = root/'putgd-lab/locks/tier1-guest.lock.d'
@@ -442,7 +442,7 @@ class NightlyTests(unittest.TestCase):
                     patch.object(nightly, 'await_host', return_value=0), patch.object(nightly, 'preflight', return_value={}), \
                     patch.object(nightly, 'command', side_effect=command), patch.object(nightly, 'verdict', return_value=observed), \
                     patch.object(guest, 'prepare', return_value=root/'profiles'), \
-                    patch.object(guest, 'hold_package_updates'), \
+                    patch.object(guest, 'before_install'), \
                     patch.object(lab, 'state', return_value=dict(id='test', golden_sha256='a'*64)), \
                     patch.object(lab, 'reset') as reset, patch.object(nightly, 'guest_clients_live', return_value=False), \
                     patch.object(nightly, 'retire') as retire, patch('tools.lab.desktop_lock.Desktop') as lock:
@@ -455,6 +455,65 @@ class NightlyTests(unittest.TestCase):
             self.reset = reset
             return records[0], cells, retire, (root/'putgd-lab/locks/tier1-guest.lock.d').exists()
 
+
+    def appimage_row(self, looked):
+        """Run a row that installs an AppImage, in a guest where fresh_guest.look() found LOOKED."""
+        from tools.lab import fresh_guest, lab, nightly_desktop_guest as guest
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'putgd-lab/locks').mkdir(parents=True)
+            pins = root/'pins'
+            pins.write_text('localhost ssh-ed25519 synthetic-public-pin\n')
+            artifacts = root/'artifacts'
+            (artifacts/'packages').mkdir(parents=True)
+            package = artifacts/'packages/putgd-test-test.AppImage'
+            package.write_bytes(b'synthetic package')
+            identity = dict(driver=BUILD, gitCommit=BUILD, packages={package.name:nightly.digest(package)})
+            row = dict(name='Test', profile='test', knownHosts=str(pins), bootstrapKey='unused',
+                       package='appimage', asset='test.AppImage', desktop='test', golden='/unused/golden')
+            did = []
+            def command(argv, **kwargs):
+                if argv[:2] == ['git', 'rev-parse']:
+                    return BUILD
+                did.extend(word for word in ('launch', 'install', '-m') if word in argv)
+                if 'launch' in argv:
+                    run = Path(argv[argv.index('--run')+1])
+                    run.mkdir(parents=True)
+                    (run/'state.json').write_text('{}')
+                    (run/'disk.qcow2').touch()
+            def prepare(run, row, out):
+                (out/'lab-libraries.json').write_text('{"libraries": ["libOpenGL.so.0"]}')
+                return root/'profiles'
+            with patch.object(nightly, 'ROOT', root), patch.object(nightly.Path, 'home', return_value=root), \
+                    patch.object(nightly, 'await_host', return_value=0), patch.object(nightly, 'preflight', return_value={}), \
+                    patch.object(nightly, 'command', side_effect=command), patch.object(nightly, 'verdict', return_value=nightly.cell('green')), \
+                    patch.object(guest, 'prepare', side_effect=prepare), patch.object(guest, 'before_install'), \
+                    patch.object(fresh_guest, 'look', return_value=looked), \
+                    patch.object(lab, 'state', return_value=dict(id='test', golden_sha256='a'*64)), patch.object(lab, 'reset'), \
+                    patch.object(nightly, 'retire') as retire, patch('tools.lab.desktop_lock.Desktop') as lock:
+                for name in ('acquire', 'release', 'heartbeat'):
+                    getattr(lock.return_value, name).return_value = {}
+                records = nightly.worker_run(dict(host='d69', rows=[row]), 'vtest', identity, artifacts, root/'output',
+                                             nightly.time.monotonic() + 10**6)
+            retire.assert_called_once()
+            return records[0], did
+
+    def test_a_library_that_a_new_ubuntu_lacks_is_red_and_named(self):
+        record, did = self.appimage_row(dict(missing={'libOpenGL.so.0': ['usr/bin/putgd']}))
+        self.assertEqual(did, ['launch'])       # neither put.gd nor the lab's tools were installed
+        statuses = [value['status'] for value in record['cells'].values()]
+        self.assertEqual((statuses[0], set(statuses[1:])), ('red', {'not_run'}))
+        for words in (record['notRunReason'], *(value['assertion'] for value in record['cells'].values()), nightly.table(dict(desktops=[record]))):
+            self.assertIn('libOpenGL.so.0 (needed by usr/bin/putgd)', words)
+        self.assertIsNone(nightly.host_blocked(record))
+        self.assertNotIn('cleanupBlocked', record)
+
+    def test_an_image_that_lacks_nothing_runs_and_its_row_says_what_the_lab_added(self):
+        for looked in (dict(missing={}), None):
+            record, did = self.appimage_row(looked)
+            self.assertEqual(did[:3], ['launch', 'install', '-m'])
+            self.assertEqual({value['status'] for value in record['cells'].values()}, {'green'})
+            self.assertEqual(record['labLibraries'], {'libraries': ['libOpenGL.so.0']})
 
     def proton_lend_row(self, lends, provision_state='cleanup_confirmed', provider='ksecretd'):
         """Run a live Proton-only row whose lends play LENDS in turn: 'clean' stops before the test with
@@ -517,7 +576,7 @@ class NightlyTests(unittest.TestCase):
                     patch.object(nightly, 'LOCAL', []), patch.object(nightly, 'LIVE', ['proton_region_upload']), \
                     patch.object(credentials, '_load_receipt', side_effect=loaded), \
                     patch.object(guest, 'prepare', return_value=root/'profiles'), \
-                    patch.object(guest, 'hold_package_updates'), \
+                    patch.object(guest, 'before_install'), \
                     patch.object(lab, 'state', return_value=dict(id='test', golden_sha256='a'*64)), \
                     patch.object(lab, 'reset'), patch.object(nightly, 'guest_clients_live', return_value=False), \
                     patch.object(nightly, 'retire'), patch('tools.lab.desktop_lock.Desktop') as lock:
@@ -1215,6 +1274,54 @@ class NightlyTests(unittest.TestCase):
             self.assertEqual(len(inventory['kernel-core.x86_64']), 2)
             self.assertIn('solver diagnostic', (out/'rpm-install.txt').read_text())
 
+
+    def arch_install(self, plan, after):
+        """install_arch() with its real shell script, and a pacman that answers PLAN and then has AFTER installed."""
+        from tools.lab import nightly_desktop_guest as guest
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run, out, programs, package = root/'run', root/'out', root/'bin', root/'published.pkg.tar.zst'
+            for folder in (run, out, programs):
+                folder.mkdir()
+            package.write_bytes(b'published package test input')
+            (run/'package.json').write_text('{"stale":true}')
+            (root/'now').write_text('hyprland 0.55-1\nqt6-base 6.11-1\n')
+            (root/'plan').write_text(plan)
+            (root/'after').write_text(after)
+            (programs/'sudo').write_text('#!/bin/sh\nshift\nexec "$@"\n')
+            (programs/'pacman').write_text('#!/bin/sh\ncd %s\necho "$*" >> asked\ncase "$*" in\n-Q) cat now;;\n*--print-format*) cat plan;;\n'
+                                           '-U*) cp after now;;\nesac\n' % shlex.quote(str(root)))
+            for program in programs.iterdir():
+                program.chmod(0o755)
+            real, ssh = guest.lab.command, Mock(return_value='')
+            shell = lambda words, **more: real(['env', 'HOME=' + tmp, 'PATH=%s:%s' % (programs, os.environ['PATH']), *words], **more)
+            with patch.object(guest.lab, 'verify_owned_guest'), patch.object(guest.lab, 'put'), patch.object(guest.lab, 'ssh', ssh), \
+                    patch.object(guest.lab, 'ssh_args', return_value=[]), patch.object(guest.lab, 'command', shell), \
+                    patch.object(guest.lab, 'verify_installed_binaries', return_value={'/usr/bin/putgd': 'a'*64}):
+                try:
+                    guest.install_arch(run, package, out, 'nightly')
+                    error = None
+                except RuntimeError as refused:
+                    error = str(refused)
+            receipt = json.loads((run/'package.json').read_text()) if (run/'package.json').exists() else None
+            return error, receipt, (root/'asked').read_text().splitlines(), [call.args[1] for call in ssh.call_args_list]
+
+    def test_the_pacman_package_comes_with_putgds_repository(self):
+        old = 'hyprland 0.55-1\nqt6-base 6.11-1\n'
+        error, receipt, asked, commands = self.arch_install('putgd 26.1-1\n', old + 'putgd 26.1-1\n')
+        self.assertIsNone(error)
+        self.assertEqual((receipt['format'], receipt['installedBinarySha256']), ('arch', {'/usr/bin/putgd': 'a'*64}))
+        self.assertRegex(asked[-2], r'^-U --needed --noconfirm /.*/putgd-nightly\.pkg\.tar\.zst$')
+        self.assertEqual(commands, ["printf '%s\\n' putgd-lab | sudo -S -p '' install -m 644 /usr/share/putgd/repo/putgd-nightly.conf /etc/pacman.d/putgd.conf\n"])
+
+    def test_the_pacman_package_moves_nothing_that_is_installed(self):
+        old = 'hyprland 0.55-1\nqt6-base 6.11-1\n'
+        for plan, after, installs in (('putgd 26.1-1\nqt6-base 6.12-1\n', old, False),
+                                      ('putgd 26.1-1\n', old.replace('0.55', '0.56') + 'putgd 26.1-1\n', True)):
+            error, receipt, asked, commands = self.arch_install(plan, after)
+            self.assertIn('without changing an installed package', error)
+            self.assertEqual((receipt, commands), (None, []))
+            self.assertEqual(any('-U --needed --noconfirm' in line for line in asked), installs)
 
     def test_guest_service_selection_is_explicit_and_never_changes_host_default(self):
         from tools.lab import lab, lab_keyring

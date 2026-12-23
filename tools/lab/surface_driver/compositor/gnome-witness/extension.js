@@ -3,7 +3,7 @@
 // hit-test at a point. Activate is the driver's explicit
 // focus(raise_window=True) on Wayland: the same activation a dock click does.
 // HideOverview dismisses the login overview during disposable guest setup.
-// It never moves, resizes or closes a window.
+// Taken asks who holds a key. It never moves, resizes or closes a window.
 import Gio from 'gi://Gio';
 import Atk from 'gi://Atk';
 import GLib from 'gi://GLib';
@@ -21,6 +21,7 @@ const XML = `<node><interface name="org.putgd.LabWitness">
 <method name="Pick"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="s" direction="out"/></method>
 <method name="Selector"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
 <method name="Activate"><arg type="t" direction="in"/><arg type="b" direction="out"/></method>
+<method name="Taken"><arg type="s" direction="in"/><arg type="s" direction="out"/></method>
 </interface></node>`;
 
 const rect = r => [r.x, r.y, r.width, r.height];
@@ -162,6 +163,17 @@ export default class LabWitness extends Extension {
             return false;
         actor.meta_window.activate(global.get_current_time());
         return true;
+    }
+
+    // Which of these keys Mutter refuses to a second extension. A key it gives goes straight back.
+    Taken(accelerators) {
+        return JSON.stringify(JSON.parse(accelerators).filter(accelerator => {
+            const id = global.display.grab_accelerator(accelerator, Meta.KeyBindingFlags.NONE);
+            if (id === Meta.KeyBindingAction.NONE)
+                return true;
+            global.display.ungrab_accelerator(id);
+            return false;
+        }));
     }
 
     Pick(x, y) {

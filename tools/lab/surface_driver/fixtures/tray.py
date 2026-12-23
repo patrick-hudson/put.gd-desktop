@@ -29,6 +29,7 @@ def recording(scope):
     ctx.call('recording.start',{'id':identity})
     return Fixture(id=identity,recording_id=identity,synthetic=True,
                    uncover=lambda:capture.scene.command('quit'),   # the full-screen pattern hides the bar with the tray
+                   freeze=lambda:capture.scene.command('freeze'),
                    inspect=lambda:ctx.call('recording.inspect',{'id':identity}),
                    pause=lambda:ctx.call('recording.pause',{'id':identity}),
                    resume=lambda:ctx.call('recording.resume',{'id':identity}),
@@ -163,7 +164,9 @@ def keyboard_layout(scope,layout='de'):
     guest(scope)
     ctx=scope.ctx
     if ctx.profile.get('session')!='x11':
-        raise RecipeBlocked('native Wayland layout changes need a profile-owned input-source controller; no XWayland substitute',issue=670)
+        from .keyboard import wayland
+        baseline,restore=wayland(scope,layout)
+        return Fixture(layout=layout,baseline=baseline,restore=restore,shortcuts=lambda:shortcut_status(ctx))
     if layout not in ('us','de','fr'):
         raise ValueError('synthetic layout must be us, de or fr')
     import shlex

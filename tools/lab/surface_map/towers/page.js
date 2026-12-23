@@ -277,6 +277,7 @@ function check(c) {
   const used = (c.interactions || []).map(action).filter(Boolean);
   const pictured = used.find(i => picturesOf(i).some(file => outlined(i, file))) || used.find(i => picturesOf(i).length);
   const elsewhere = (c.auto ? automatic : released).filter(o => o.key === c.key && o.id !== c.id);
+  const without = report.notHere[c.key] || [];
   const session = desktops.find(d => d.id === c.desktop)?.label.split('/')[1];
   const where = esc(c.on_desktop) + (c.auto ? '' : c.dropped ? ' · Desktop no longer tested' : c.desktop ? session ? ' · ' + esc(session) : '' : ' · No single desktop');
   const facts = [['Where', where], ['Package', esc(packageName(c.package))], ['Build', `<code>${esc(c.build || tag)}</code>`],
@@ -295,7 +296,8 @@ function check(c) {
   show(c.title, `<div class="checkbody"><div class="record"><div class="outcome">${status(c.result)}${c.issue ? issueLink(c.issue, undefined, 'bad') : ''}</div>${factList(facts)}${more.filter(Boolean).join('')}</div>${
     pictured ? figure(pictured) : ''}</div>${
     used.length ? `<h3>Actions in put.gd</h3>${used.map(i => `<a class="item sublink" href="#action/${encodeURIComponent(i.id)}"><span>${esc(i.name)}</span><span aria-hidden="true">›</span></a>`).join('')}` : ''}${
-    elsewhere.length ? `<h3>Same ${c.auto ? 'test' : 'check'} elsewhere</h3>${elsewhere.map(checkRow).join('')}` : ''}`,
+    elsewhere.length ? `<h3>Same ${c.auto ? 'test' : 'check'} elsewhere</h3>${elsewhere.map(checkRow).join('')}` : ''}${
+    without.length ? `<h3>Where it doesn’t apply</h3>${desktops.map(d => [d.label, without.filter(n => n[0] === d.label)]).filter(([, n]) => n.length).map(([label, n]) => desktopRow(label, null, n)).join('')}` : ''}`,
   c.area + (c.auto ? ' · Automated result' : ' · Check ' + c.id));
   drawFigure(pictured);
 }

@@ -8,7 +8,7 @@ import shlex
 import sys
 import time
 from tools.lab import lab
-from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed
+from .api import Context, DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped
 from .catalog import Catalog, compare, image_modules
 from .critical import armed, critical, entry
 from .profiles import merge
@@ -86,10 +86,21 @@ class DriverContext(Context):
         self._noted_ids=set()
         self._notifications_since = time.time()
         self._deadline = time.monotonic() + (recipe.timeout if recipe else 120)
+        self._recipe_ends = self._deadline if recipe else None
 
     def _check_time(self):
         if time.monotonic() > self._deadline:
-            raise DriverFailed('recipe deadline exceeded')
+            raise self._time_is_over('recipe deadline exceeded')
+
+    def _time_is_over(self, words):
+        """Stopped when the recipe's own time is over: that ends it, and nothing in it may make another answer of that. A shorter limit
+        inside it (beside_the_failure, fixtures/media.py) and the time that a clean-up gets for itself set another _deadline."""
+        return (Stopped if self._deadline == self._recipe_ends else DriverFailed)(words)
+
+    def _stop_if_over(self, during, error=None):
+        """After a question: the recipe's own time may have run out meanwhile, and then no answer, and no missing one, counts."""
+        if self._deadline == self._recipe_ends and time.monotonic() >= self._deadline:
+            raise self._time_is_over('recipe deadline exceeded during '+during+(': '+error.reason if error else '')) from error
 
     def before_recording(self):
         """Note which windows there are. A check that sends recording.prepare by another way than call asks for this first."""
@@ -147,6 +158,7 @@ class DriverContext(Context):
                 if time.monotonic()<min(self._deadline,asked+STARTING_SECONDS):
                     time.sleep(.5)
                     continue
+                self._stop_if_over(method)
                 raise DriverFailed('resident %s: initializing; put.gd had not finished starting %.0f s after it was first asked'
                                    % (method, time.monotonic()-asked))
             # Startup acknowledgement precedes helper construction. Retry only
@@ -155,6 +167,8 @@ class DriverContext(Context):
             if observational and code in ('editor_starting','initializing') and time.monotonic()<deadline:
                 time.sleep(.2)
                 continue
+            if code in ('editor_starting','initializing') and not cleanup:
+                self._stop_if_over(method)
             raise DriverFailed('resident '+method+': '+code)
 
     def view(self, method, params=None):
@@ -184,7 +198,8 @@ class DriverContext(Context):
         if text not in self.proved:
             self.proved.append(text)
 
-    def wait(self, predicate, what, timeout=10.0, interval=.2):
+    def wait(self, predicate, what, timeout=10.0, interval=.2, known=None):
+        """KNOWN, asked only when the time is up, returns the issue if the failure shows a known fault of put.gd, or None."""
         if timeout < 0 or interval <= 0:
             raise ValueError('wait needs a nonnegative timeout and positive interval')
         deadline = min(self._deadline, time.monotonic()+timeout)
@@ -194,9 +209,11 @@ class DriverContext(Context):
             if value:
                 self._prove(what)
                 return value
+            self._stop_if_over('the wait for '+what)
             if time.monotonic() >= deadline:
                 error = RecipeFailed('timeout: '+what)
                 error.expected = True
+                error.issue = known() if known else None
                 raise error
             time.sleep(min(interval,max(0,deadline-time.monotonic())))
 
@@ -225,7 +242,7 @@ class DriverContext(Context):
     def _probe(self, name, query, *, history_display=False):
         self._check_time()
         compositor = self.profile.get('compositor')
-        if compositor and self.profile.get('session') == 'wayland' and name in ('accessible','geometry','control','foreground','windows','resize'):
+        if compositor and self.profile.get('session') == 'wayland' and name in ('accessible','geometry','control','foreground','windows','resize','raise_toplevel'):
             # Wayland AT-SPI extents are window-relative: the compositor witness
             # places them on the desktop and answers focus/hit-tests.
             before = getattr(self, '_recording_bar_before', None)
@@ -256,11 +273,12 @@ class DriverContext(Context):
         if persistent:
             remaining = self._deadline-time.monotonic()
             if remaining <= 0:
-                raise DriverFailed('recipe deadline exceeded before '+name+' probe; no request sent')
+                raise self._time_is_over('recipe deadline exceeded before '+name+' probe; no request sent')
             try:
                 result = persistent(name, query, source, timeout=min(probe_limits()['reply'],remaining))
             except RecipeBlocked as error:
-                if remaining < probe_limits()['reply'] and time.monotonic() >= self._deadline:
+                self._stop_if_over(name+' probe', error)
+                if time.monotonic() >= self._deadline:
                     raise RecipeBlocked('recipe deadline exhausted during '+name+' probe; '+error.reason) from error
                 raise
             except RecipeFailed:
@@ -432,7 +450,12 @@ class DriverContext(Context):
         """Select an input target and verify/optionally raise it before input."""
         owner = self.profile.get('windows',{}).get(window,{}).get('owner',window)
         self._current_window, self._popup = owner, None
-        geometry = self.geometry(owner)
+        try:
+            geometry = self.geometry(owner)
+        except RecipeBlocked as error:
+            if not raise_window or not self._raise_covered(owner, error):
+                raise
+            geometry = self.geometry(owner)
         if geometry.get('override_redirect') or owner in ('region', 'recsel'):
             # Unmanaged bars/covers never become the active window: select them
             # by a server hit-test at their centre. Keyboard input to them is
@@ -440,6 +463,20 @@ class DriverContext(Context):
             centre = (geometry['x']+geometry['width']/2, geometry['y']+geometry['height']/2)
             return self._guard(window=owner, point=centre, geometry=geometry)
         return self._guard(window=owner, geometry=geometry, raise_window=raise_window)
+
+    def covered(self, error):
+        """Whether ERROR says that labwc's window shows nowhere: other windows lie over all of it."""
+        return (self.profile.get('compositor', {}).get('kind') == 'toplevel-pixels'
+                and any(words in str(error) for words in ('no distinctive pixels', 'pixels are not found')))
+
+    def _raise_covered(self, owner, error):
+        """True when WINDOW lay whole under other windows on labwc, where its own pixels are all there is to place it by, and
+        came to the front. Only for a check that asks for that: on the other desktops the guard raises it."""
+        if self._tier1() or not self.covered(error):
+            return False
+        raised = self._probe('raise_toplevel', self._window_query(owner))
+        self.note(owner + (' lay under other windows and was raised' if raised else ' could not be raised'))
+        return raised
 
     def shell_baseline(self):
         """Record the desktop shell process this run starts on (profile shell_health)."""
@@ -770,8 +807,9 @@ class DriverContext(Context):
         self._guard(point=self._global_point(x,y,head))
         self.target.pointer(x,y,w,h,head=head)
 
-    def drag(self,start,end,button='left',steps=12,head=None,*,require_resize=False,cancel=None,through=(),leaves=False):
-        """LEAVES: the drag carries a file out of this window onto another one. The desktop may raise that one meanwhile."""
+    def drag(self,start,end,button='left',steps=12,head=None,*,require_resize=False,cancel=None,through=(),leaves=False,held=None):
+        """LEAVES: the drag carries a file out of this window onto another one. The desktop may raise that one meanwhile.
+        HELD is called at the end of the way, with the button still down."""
         if steps < 1:
             raise ValueError('drag steps must be positive')
         source = self.geometry(self._current_window) if leaves else None
@@ -795,6 +833,8 @@ class DriverContext(Context):
                 self._press(*start,w,h,button,head)
                 self._drag_motion(start,end,w,h,button,head,steps,unmanaged,require_resize,
                                   resize_before,resize_target,last,through,source)
+                if held:
+                    held()
                 if cancel:
                     self._cancel_drag(end,w,h,head,cancel)
             finally:
@@ -861,6 +901,7 @@ class DriverContext(Context):
                     if proof:
                         self.note('resize-start '+json.dumps(dict(proof,epoch=after['epoch']),sort_keys=True))
                         break
+                    self._stop_if_over('the start of the resize')
                     if time.monotonic() >= deadline:
                         raise RecipeBlocked('resize-start not witnessed: Mutter emitted no new interactive resize begin '
                                             'for window '+str(resize_target['window_id'])+' after guarded press and first motion')
@@ -911,7 +952,13 @@ class DriverContext(Context):
             with input_release(self.review, label='a key chord'):
                 self.target.key(chord)
 
-    def scroll(self,x,y,clicks,head=None):
+    SEARCH_NOTCHES = 10
+
+    def scroll(self,x,y,clicks,head=None,search=False):
+        """Turn the wheel over a point. In a guest every notch asks first whether the target is still there. SEARCH is for a way to
+        a control: that question, which takes a second on some desktops, then comes only before the first notch, with every tenth
+        and after the last. So up to nine notches can reach a window that comes in front meanwhile. That is accepted because a guest
+        is thrown away, and because every caller looks for its control anew before it clicks. A physical desktop knows no SEARCH."""
         head = self._input_head if head is None else head
         w,h = self._dimensions(head)
         if not 0 <= x < w or not 0 <= y < h:
@@ -923,8 +970,13 @@ class DriverContext(Context):
             self.target.scroll_vnc(x,y,clicks)
         else:
             self.target.pointer(x,y,w,h,head=head)
-            for _ in range(abs(clicks)):
-                self._guard(point=self._global_point(x,y,head))
+            for notch in range(abs(clicks)):
+                if not search:
+                    self._guard(point=self._global_point(x,y,head))
+                elif notch:
+                    time.sleep(.02)
+                    if notch % self.SEARCH_NOTCHES == 0:
+                        self._guard(point=self._global_point(x,y,head))
                 button = 'wheel-up' if clicks>0 else 'wheel-down'
                 with armed(self.review):
                     try:
@@ -933,6 +985,9 @@ class DriverContext(Context):
                             self.target.events([{'type':'btn','data':{'button':button,'down':True}}],head)
                     finally:
                         self._release_events([{'type':'btn','data':{'button':button,'down':False}}],head)
+            if search:
+                time.sleep(.2)      # the page draws its new place
+                self._guard(point=self._global_point(x,y,head))
 
     @entry
     def _release_events(self, events, head=None):
@@ -963,7 +1018,11 @@ class DriverContext(Context):
                         raise RecipeBlocked('cleanup refused: '+str(error)) from error
                 result = self.target.cli(*args,timeout=min(timeout,30,CLEANUP_TIMEOUT_CAP))
         else:
-            result = self.target.cli(*args,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            try:
+                result = self.target.cli(*args,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            except RecipeBlocked as error:
+                self._stop_if_over('a put.gd command', error)
+                raise
         self.evidence.command('cli', result)
         try:
             self.evidence.redactor.remember(json.loads(result['stdout']))
@@ -995,7 +1054,11 @@ class DriverContext(Context):
         else:
             self._check_time()
             timeout=60 if timeout is None else timeout
-            result = self.target.execute(script,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            try:
+                result = self.target.execute(script,timeout=min(timeout,max(.1,self._deadline-time.monotonic())))
+            except RecipeBlocked as error:
+                self._stop_if_over('a command', error)
+                raise
         self.evidence.command('shell', result)
         try:
             self.evidence.redactor.remember(json.loads(result['stdout']))

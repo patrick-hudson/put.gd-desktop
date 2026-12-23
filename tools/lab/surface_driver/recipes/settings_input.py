@@ -163,7 +163,7 @@ def native_wheel(ctx, geometry, direction, control=''):
             if len(places) == 1:
                 x, y = places[0][0] + places[0][2] - 24, places[0][1] + places[0][3] / 2
     ctx.scroll(round((x - geometry.get('screen_x', 0)) * scale), round((y - geometry.get('screen_y', 0)) * scale),
-               direction, head=geometry.get('head'))
+               direction, head=geometry.get('head'), search=True)
 
 
 def click(ctx, control, *, after_window=None):
@@ -216,7 +216,7 @@ def click(ctx, control, *, after_window=None):
             ctx.note('Searching the visible Settings page for ' + control)
             ctx.scroll(geometry['x'] + geometry['width'] - 24,
                        geometry['y'] + geometry['height'] // 2,
-                       40 if attempt == 0 else -3)
+                       40 if attempt == 0 else -3, search=True)
             continue
         if len(matches) != 1:
             ctx.blocked('Settings live control is missing or ambiguous: ' + control)
@@ -239,7 +239,7 @@ def click(ctx, control, *, after_window=None):
         # Scroll the page at its right edge, never over a choice or spin box.
         ctx.scroll(geometry['x'] + geometry['width'] - 24,
                    geometry['y'] + geometry['height'] // 2,
-                   3 if y < upper else -3)
+                   3 if y < upper else -3, search=True)
     else:
         # So that the next reader sees what the button is called there.
         shown = controls(ctx, {'name': '*', 'role': '*button*'}, owner['pid'])
@@ -303,7 +303,7 @@ def field_click(ctx, control):
         scale = geometry.get('scale', 1)
         ctx.scroll(round((geometry['x'] - geometry.get('screen_x', 0) + geometry['width'] - 24) * scale),
                    round((geometry['y'] - geometry.get('screen_y', 0) + geometry['height'] / 2) * scale),
-                   direction, head=geometry.get('head'))
+                   direction, head=geometry.get('head'), search=True)
     ctx.frame('field-focus-withheld-' + control, window='settings')
     ctx.blocked('Native Settings field did not acquire verified keyboard focus; no text sent: ' + control, issue=856)
 

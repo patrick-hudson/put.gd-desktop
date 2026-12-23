@@ -282,6 +282,16 @@ def plasma_registration(env, repair=False, probe=None):
             'healthy': bool(after['applicationCount']) and (not Path('/usr/share/applications/putgd.desktop').exists() or after['putgd'])}
 
 
+def clipboard_keeper(folder):
+    """put.gd's clipboard keeper outlives it on purpose and lets nobody look into it (clipboard_keeper_main.c). It reads one file, its
+    standard input, and closes that: it never has a history open. What it is called is all that can be read of it."""
+    try:
+        return ((folder / 'comm').read_text() == 'putgd-clipboard\n'
+                and (folder / 'cmdline').read_bytes() == b'putgd-clipboard-keeper\0')
+    except OSError:
+        return False
+
+
 def resident_processes(runtime, data_root=None):
     result = []
     for folder in Path('/proc').iterdir():
@@ -320,6 +330,8 @@ def resident_processes(runtime, data_root=None):
         except PermissionError:
             # A disappearing/other-user process is harmless. An unreadable owned
             # putgd helper is not evidence of its absence.
+            if data_root is not None and clipboard_keeper(folder):
+                continue
             if folder.stat().st_uid == os.getuid() and (folder / 'comm').read_text().startswith('putgd'):
                 raise Refused('Cannot identify an owned product helper; absence is unproven') from None
         except Refused as error:

@@ -665,5 +665,50 @@ class LabContracts(unittest.TestCase):
                 {'text': 'https://fixture.invalid/wrong'})['ok'])
 
 
+class HyprlandScreen(unittest.TestCase):
+    """Omarchy, 2026-12-23: the guest fell back to 1280x800 at every reload of Hyprland's configuration (#3445)."""
+    OUTPUTS = {'outputs': [{'name': 'Virtual-1', 'modes': {'1920x1080': '1920x1080@60.00', '1280x800': '1280x800@74.99'}}]}
+
+    def told(self, width, height):
+        said = []
+        with patch.object(lab, 'guest_session', lambda run, body: said.append(body)):
+            lab.apply_layout('run', 'hyprctl', self.OUTPUTS, [dict(width=width, height=height, x=0, y=0)])
+        return said
+
+    def kept(self, home, width, height):
+        import os
+        import subprocess
+        subprocess.run(['sh', '-c', self.told(width, height)[0]], check=True, env={**os.environ, 'HOME': str(home)})
+
+    def test_the_size_is_told_and_also_kept_in_the_configuration(self):
+        rule = 'hl.monitor({ output = "Virtual-1", mode = "1920x1080@60.00", position = "0x0", scale = 1 })'
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / '.config/hypr/hyprland.lua'
+            path.parent.mkdir(parents=True)
+            path.write_text('require("monitors")\n-- a person\'s own last line')
+            self.kept(home, 1280, 800)
+            self.kept(home, 1920, 1080)
+            self.assertEqual(path.read_text(), 'require("monitors")\n-- a person\'s own last line\n-- putgd-lab-screen\n' + rule + '\n-- end putgd-lab-screen\n')
+            path.write_text(path.read_text() + 'hl.config({})\n')      # what was added after the block stays too
+            self.kept(home, 1920, 1080)
+            self.assertEqual(path.read_text().count(rule), 1)
+            self.assertIn('hl.config({})\n', path.read_text())
+        self.assertIn(rule, self.told(1920, 1080)[1])
+
+    def test_a_configuration_of_the_system_is_left_alone(self):
+        with tempfile.TemporaryDirectory() as home:
+            theirs = Path(home) / 'system.lua'
+            theirs.write_text('theirs')
+            path = Path(home) / '.config/hypr/hyprland.lua'
+            path.parent.mkdir(parents=True)
+            path.symlink_to(theirs)
+            self.kept(home, 1920, 1080)
+            self.assertTrue(path.is_symlink())
+            self.assertEqual(theirs.read_text(), 'theirs')
+            path.unlink()
+            self.kept(home, 1920, 1080)
+            self.assertFalse(path.exists())
+
+
 if __name__ == '__main__':
     unittest.main()

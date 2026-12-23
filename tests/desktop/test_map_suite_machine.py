@@ -1,6 +1,8 @@
 """The map suite's guest mode: which guest a recipe gets, and what a lost one costs."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import errno
 import hashlib
 import io
 import json
@@ -8,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from unittest import mock
@@ -132,6 +135,7 @@ class Aurora(unittest.TestCase):
         made.held.run.return_value.returncode = 0
         with tempfile.TemporaryDirectory() as out, mock.patch.object(lab, 'guest_session', lambda run, script, **_: ran.append(script) or ''), \
                 mock.patch.object(lab, 'ssh', side_effect=list(versions)), \
+                mock.patch.object(machine.fresh_guest, 'look', return_value=dict(missing={})), \
                 mock.patch.object(machine.nightly_desktop_guest, 'prepare', side_effect=KeyboardInterrupt), self.assertRaises(ends):
             made.prepare({}, Path(out))
         return ran
@@ -157,6 +161,14 @@ class Aurora(unittest.TestCase):
         self.assertEqual([needs['need_disk_gib'] for needs in asked], [machine.AURORA_GIB, machine.NEEDS['need_disk_gib']])
 
 
+class Image(unittest.TestCase):
+    def test_a_check_beside_an_appimage_that_lacks_a_library_could_not_run_and_says_which(self):
+        place = machine.Machine(mock.Mock(plan=dict(package='appimage', desktop='ubuntu-gnome-wayland')), 'x.AppImage')
+        with mock.patch.object(machine.fresh_guest, 'look', return_value=dict(missing={'libOpenGL.so.0': ['usr/bin/putgd']})), \
+                self.assertRaisesRegex(CouldntRun, r'libOpenGL\.so\.0 \(needed by usr/bin/putgd\)'):
+            place.prepare({}, Path('unused'))
+
+
 class TwoMonitors(unittest.TestCase):
     def test_the_plan_names_the_checks_that_need_two_monitors(self):
         asked = argparse.Namespace(tag='v1', desktop='ubuntu-gnome-wayland', package='deb', missing_since=None, red=False, parked=False, guest=True,
@@ -169,7 +181,7 @@ class TwoMonitors(unittest.TestCase):
     def test_the_machine_starts_with_two_monitors_on_two_free_ports(self):
         said, job = [], mock.Mock()
         job.run.side_effect = lambda command, **_: said.append(command) or mock.Mock(returncode=1)
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(guest, 'free_display', lambda heads: said.append(heads) or 72), contextlib.redirect_stdout(io.StringIO()):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(guest, 'free_display', lambda _job, heads: said.append(heads) or 72), contextlib.redirect_stdout(io.StringIO()):
             for monitors in (machine.TWO_SCREENS, None):
                 with self.assertRaises(CouldntRun):
                     guest.launch(dict(profile='p', golden='g', bootstrapKey='k', desktop='d'), Path(folder), Path(folder), job, monitors)
@@ -180,12 +192,99 @@ class TwoMonitors(unittest.TestCase):
         class Socket(contextlib.nullcontext):
             def bind(self, address):
                 if address[1] == 5900 + 72:
-                    raise OSError('in use')
+                    raise OSError(reason, 'made up')
 
             def __enter__(self):
                 return self
-        with mock.patch.object(guest.socket, 'socket', Socket), mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
-            self.assertEqual((guest.free_display(), guest.free_display(2)), (71, 73))
+        reason = errno.EADDRINUSE
+        with self.locks(), mock.patch.object(guest.socket, 'socket', Socket), mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
+            for monitors, number in (1, 71), (2, 73):
+                with self.runner() as job:      # each has gone when the next one asks: only the port is in the way
+                    self.assertEqual(guest.free_display(job, monitors), number)
+            reason = errno.EACCES
+            with self.runner() as job, self.assertRaisesRegex(CouldntRun, 'cannot be told: PermissionError'):
+                guest.free_display(job, 2)
+
+    @contextlib.contextmanager
+    def locks(self):
+        """The folder of the locks. It isn't there yet."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(guest.guard, 'STATE', Path(folder) / 'state'):
+            yield guest.guard.STATE
+
+    @contextlib.contextmanager
+    def runner(self):
+        """A job as free_display() knows it. What it holds is let go at the end."""
+        with contextlib.ExitStack() as held:
+            yield types.SimpleNamespace(hold=held.push)
+
+    def test_a_display_that_a_runner_holds_is_not_given_away(self):
+        for first, number, then, other in (2, 71, 1, 73), (1, 72, 2, 73):       # both monitors of the first count, and both of the second
+            with self.subTest(first=first), self.locks(), mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), \
+                    mock.patch.object(guest, 'DISPLAYS', [number]), self.runner() as job, self.runner() as next_job:
+                self.assertEqual(guest.free_display(job, first), number)
+                with mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
+                    self.assertEqual(guest.free_display(next_job, then), other)
+                with self.assertRaisesRegex(CouldntRun, 'is taken'):
+                    guest.free_display(next_job)
+
+    def test_a_lock_that_cannot_be_opened_is_not_a_display_in_use(self):
+        with self.locks() as folder, mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), self.runner() as job:
+            (folder / ('display-%d.lock' % guest.DISPLAYS[0])).mkdir(parents=True)
+            with self.assertRaisesRegex(CouldntRun, 'cannot be told: IsADirectoryError'):
+                guest.free_display(job)
+
+    def test_runners_that_ask_at_the_same_moment_get_different_displays(self):
+        # No port is in use yet: QEMU opens them only after the overlay is ready (#3488).
+        with self.locks() as folder, mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), mock.patch.object(guest, 'DISPLAYS', range(71, 79)):
+            folder.mkdir()
+            (folder / 'display-71.lock').touch()      # of a runner that has ended
+            together = threading.Barrier(4)
+
+            with self.runner() as job:
+                def asks(monitors):
+                    together.wait(10)
+                    return set(range(first := guest.free_display(job, monitors), first + monitors))
+                with ThreadPoolExecutor(4) as pool:
+                    taken = list(pool.map(asks, (1, 2, 1, 1)))
+                self.assertEqual(len(set().union(*taken)), 5, taken)      # one has two monitors
+            with self.runner() as job:
+                self.assertEqual(guest.free_display(job, 2), 71)
+
+    def test_the_display_of_a_runner_that_was_killed_is_free_again(self):
+        holds = """
+import sys, time
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+sys.path.insert(0, sys.argv[1])
+from tools.lab.map_suite import guest
+guest.guard.STATE, guest.DISPLAYS, held = Path(sys.argv[2]), [71, 72], []
+with mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()):
+    print(guest.free_display(SimpleNamespace(hold=held.append)), flush=True)
+time.sleep(60)
+"""
+        with self.locks() as folder, mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), mock.patch.object(guest, 'DISPLAYS', [71, 72]):
+            other = subprocess.Popen([sys.executable, '-B', '-c', holds, str(ROOT), str(folder)], stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(other.stdout.readline(), '71\n')
+                with self.runner() as job:
+                    self.assertEqual(guest.free_display(job), 72)
+            finally:
+                other.kill()
+                other.communicate()
+            with self.runner() as job:
+                self.assertEqual(guest.free_display(job), 71)
+
+    def test_a_desktop_that_is_not_made_ready_for_the_appimage_gets_no_guest(self):
+        import datetime as dt
+        later = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=9)
+        for desktop, said in (('kubuntu-kde-wayland', 'made ready'), ('debian-kde-wayland', 'made ready'), ('fedora-budgie-wayland', 'made ready'),
+                              ('ubuntu-gnome-wayland', 'came further'), ('mint-cinnamon-x11', 'came further'), ('fedora-gnome-wayland', 'came further')):
+            owner = types.SimpleNamespace(plan=dict(desktop=desktop, package='appimage', host='h', recipes=[]), left=lambda: [], folder=Path('/nowhere'))
+            with self.subTest(desktop), mock.patch.object(machine.guard, 'free_until', lambda *_: later), \
+                    mock.patch.object(machine.guest, 'rows', lambda: {desktop: dict(profile='p')}), \
+                    mock.patch.object(Path, 'mkdir', side_effect=CouldntRun('came further')), self.assertRaisesRegex(CouldntRun, said):
+                machine.Machine(owner, None).open(0)
 
     def test_each_gnome_check_and_its_failure_have_the_extension_they_need(self):
         known = {r.name for r in suite.choose('monitors', 'ubuntu-gnome-wayland', None, 'deb')}
@@ -372,6 +471,34 @@ class WindowRules(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))       # a window with two rules is refused
         self.assertIn(('putgd-ui', 'Custom color — put.gd'), names)
         self.assertEqual(merge_labwc_rules('<labwc_config/>', rules).count('<windowRule '), len(rules))
+        # put.gd's three viewers belong to another window too; two of them have the name of a file in their title.
+        self.assertLessEqual({('putgd-ui', name + ' — put.gd') for name in ('Deletion technical details', 'Preview: *', 'QR code: *')}, set(names))
+        for title in ('*', 'Preview* — put.gd', 'Preview: * — *', 'Save [it] — put.gd', 'Real?y — put.gd'):
+            with self.assertRaises(ValueError):
+                merge_labwc_rules('<labwc_config/>', [dict(app_id='putgd-ui', title=title, position=[1, 1])])
+
+    def test_every_question_in_put_gd_has_a_place(self):
+        import re
+        import tomllib
+        from tools.lab.surface_driver.profiles import load_profile
+        root, words = Path(__file__).parents[2], {}
+        def read(name, entry):
+            if texts := {entry[kind] for kind in ('text', 'one', 'other') if isinstance(entry.get(kind), str)}:
+                words.setdefault(name, set()).update(texts)
+            for inner, value in entry.items():
+                if isinstance(value, dict):
+                    read(inner, value)
+        for catalog in (root / 'src/strings/en').glob('*.toml'):
+            read('', tomllib.loads(catalog.read_text()))
+        asked = {}
+        for source in (root / 'src').rglob('*.cpp'):
+            # the call and the first catalog text in it, which is the title; the colour picker has only its title
+            for name in re.findall(r'(?:Ui::(?:confirm|askText|chooseColor)|!ask)\((?:(?!Ui::confirm)[^;{}]){0,200}?(?:strings(?:::\w+)*|labels|names)::(\w+)\(',
+                                   source.read_text()):
+                asked[name] = words[name]
+        self.assertGreater(len(asked), 20)
+        placed = {rule['title'] for rule in load_profile('fedora-budgie-wayland')['compositor']['window_rules'] + machine.LABWC_RULES}
+        self.assertEqual({}, {name: titles for name, titles in asked.items() if not {title + ' — put.gd' for title in titles} <= placed})
 
 
 if __name__ == '__main__':

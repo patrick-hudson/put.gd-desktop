@@ -343,6 +343,19 @@ def of_today(build):
     return automated.order(build) >= automated.order(FIRST_BUILD)
 
 
+def places_without(recipes, not_here):
+    """desktop -> why an action or a check with these RECIPES has nothing to look at there. Not where another one of them still has. The
+    recipes of hyprland.py are about nothing but Hyprland."""
+    found = {}
+    for entry in (e for e in not_here if e['recipe'] in recipes):
+        desktop, package = entry['desktop'], entry.get('package')
+        without = {e['recipe'] for e in not_here if e['desktop'] == desktop and e.get('package') in (None, package)}
+        if all(r in without or r.startswith('hyprland.') and 'hyprland' not in desktop for r in recipes):
+            note, notes = {'why': entry['notHere'], **({'package': package} if package else {})}, found.setdefault(desktop, [])
+            notes += [note] if note not in notes else []
+    return found
+
+
 def build_page_data(model, catalog, output, embed=False, label='', releases=(), rows=(), recorded_at=None, failures=()):
     """FAILURES: as evidence_results.open_failures finds them."""
     # A result that isn't proven, or was taken back, is on the map again once a new run proves it.
@@ -352,11 +365,10 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
     rows = [{k: v for k, v in row.items() if k != 'shownOn' or not automated.shown_here(row)} for row in today if row['result'] != 'no-proof']
     not_here, rows = proven.not_here(rows, open_)
     summary, runs = summarise(model, rows), automation(model, releases, rows)
-    recipes = automated.recipes()[0] if not_here else {}
-    for entry in not_here:
-        for name in (n for n in summary if entry['recipe'] in recipes.get(n, ())):
-            summary[name].setdefault('notHere', {}).setdefault(entry['desktop'], []).append(
-                {'why': entry['notHere'], **({'package': entry['package']} if 'package' in entry else {})})
+    of_actions, of_checks = automated.recipes() if not_here else ({}, {})
+    for name in summary:
+        if places := places_without(of_actions.get(name, ()), not_here):
+            summary[name]['notHere'] = places
     for row in open_:       # the actions say so on every desktop where nothing else is known of them
         for name in row.get('interactions', ()):
             if name in summary and 'desktop' in row and row['desktop'] not in summary[name]['desktops']:
@@ -416,6 +428,8 @@ def build_page_data(model, catalog, output, embed=False, label='', releases=(), 
         'release': releases[-1] if releases else None,
         'desktops': [{k: d[k] for k in ('id', 'label', 'required')} for d in model['desktops']],
         'automation': {**{k: runs[k] for k in ('checks', 'lastRuns', 'results')}, 'source': recorded_at},
+        # Said on the sheet of a check: some, like the one of GNOME's login, belong to no action.
+        'checksNotHere': {key: places for key, recipes in of_checks.items() if (places := places_without(recipes, not_here))},
         'surfaces': surfaces,
         'interactions': interactions,
         'counts': counts,

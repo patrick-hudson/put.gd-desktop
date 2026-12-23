@@ -7968,12 +7968,14 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     // (#1999). Nearer places keep the lenient check: a sticky header that
     // appears while the page moves shares tiles with it and keeps a true move
     // under recoverCells (Sol on #2002), and on a starved X server the frames
-    // come late, so the page is often some way past the hint.
+    // come late, so the page is often some way past the hint. Pair matches use
+    // c.cells (whole overlap) here too, so a repeating look-alike that drops
+    // disagreeing columns out of c.cellsKept cannot slip past the hint (#2721).
     const bool offHint = hinted && !hintSays(c.d) && 2 * std::abs(c.d) > height_;
     return pendingWeak ||
            (strict && ((found ? c.cells : c.cellsKept) < opts_.recoverCells || 3 * inside < height_)) ||
            (known && !hintSays(c.d) && c.cells < opts_.recoverCells) ||
-           (offHint && (found ? c.cells : c.cellsKept) < opts_.recoverCells) ||
+           (offHint && c.cells < opts_.recoverCells) ||
            contradicted(cur, at, strict ? std::max(opts_.keepShare, opts_.recoverKeepShare * c.area) : opts_.keepShare);
   };
   // A tie the expected offset broke is checked against the whole overlap:
@@ -8162,13 +8164,19 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // moved with the pick: on real pages a header or side bar not yet learned
   // lowers how well the whole frame agrees, and plain parts repeat. The image
   // lookup may still find the frame's one place, however far back.
-  if (pick >= 0 && !hinted && cands[size_t(pick)].cells < opts_.recoverCells) {
+  // In a folder of numbered files the look-alikes agree in 0.95 to 0.98 of the
+  // cells, and one was joined thousands of rows short (#3473). There too
+  // something doesn't fit in most rows: each row's number. A second place that
+  // was ruled out since then for repeating counts as well: so does the first.
+  const bool numbersDiffer = pick >= 0 && disagreesInMostRows(cands[size_t(pick)].rowVerdicts);
+  if (pick >= 0 && !hinted && (cands[size_t(pick)].cells < opts_.recoverCells || numbersDiffer)) {
     const Candidate& p = cands[size_t(pick)];
     const int y0 = std::max(0, -p.d), y1 = std::min(height_, height_ - p.d);
-    const bool second =
-        std::any_of(cands.begin(), cands.end(), [&](const Candidate& c) { return c.accepted && c.d != p.d; });
+    const auto second = [&](const std::vector<Candidate>& places) {
+      return std::any_of(places.begin(), places.end(), [&](const Candidate& c) { return c.accepted && c.d != p.d; });
+    };
     const double repeats = p.bandsKept - kLookAlikeMargin;
-    if (second && selfRepeat(cur, y0, y1, pos, &p) >= repeats &&
+    if ((second(cands) || (numbersDiffer && second(peerPool))) && selfRepeat(cur, y0, y1, pos, &p) >= repeats &&
         selfRepeat(ref, y0 + p.d, y1 + p.d, lastPos_, &p, p.d) >= repeats) {
       pick = -1;
       why = SkipReason::Ambiguous;

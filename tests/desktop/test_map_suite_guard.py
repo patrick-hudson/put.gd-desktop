@@ -1,5 +1,6 @@
 """The map suite's machine guard: its start rules as plain numbers, and its cleanup on real processes."""
 import datetime as dt
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -43,6 +44,66 @@ def at(hour, minute=0):
 def seen(**changes):
     return dict(dict(host='k72', now=at(1), disk_free=39.0, disk_usable=True, ram_free=13.0, load=0.2, cpus=4, jobs=0, desktop=None, guests=0,
                      promised=[0, 0], quiet=False, nightly_running=False, nightly_ended=False, nightly_locked=False, until=None, note='is not there'), **changes)
+
+
+class AfterAGraphicsReset(unittest.TestCase):
+    """Debian, 2026-12-22: Plasma drew put.gd's window black after a reset of the graphics chip, until KWin was started again (#3475)."""
+    LINE = '1798000000.125000 desktop kwin_wayland[7]: A graphics reset attributable to the current GL context occurred.\n'
+
+    def said(self, kwin=(7, 1797990000.4), stdout='', stderr='', returncode=None, **run):
+        returncode = (0 if stdout else 1) if returncode is None else returncode
+        self.asked = mock.Mock(return_value=SimpleNamespace(stdout=stdout, stderr=stderr, returncode=returncode), **run)
+        with mock.patch.object(guard, 'kwin_started', return_value=kwin), mock.patch.object(guard.subprocess, 'run', self.asked):
+            return guard.graphics_reset()
+
+    def test_a_reset_since_kwins_start_is_named_with_its_time(self):
+        self.assertEqual(self.said(stdout=self.LINE), 'the graphics chip was reset at 2026-12-23 04:26Z, and KWin has not been started again since')
+        command = self.asked.call_args.args[0]
+        self.assertEqual(command[command.index('--since') + 1], '@1797990001')     # what came before that start is over
+
+    def test_every_message_of_kwin_and_the_kernel_counts(self):
+        self.said()
+        command = self.asked.call_args.args[0]
+        pattern = command[command.index('--grep') + 1]
+        for line in ('A graphics reset attributable to the current GL context occurred.', 'A graphics reset not attributable to the current GL context occurred.',
+                     'A graphics reset of an unknown cause occurred.', 'i915 0000:00:02.0: [drm] GPU HANG: ecode 12:1:85dffffb', 'context reset due to GPU hang'):
+            self.assertRegex(line, pattern)
+        self.assertNotRegex('A graphics reset notice was read', pattern)
+
+    def test_only_the_kernel_and_this_kwin_are_asked_and_only_since_the_machine_started(self):
+        self.said()     # a line of sudo or of a test may hold the same words
+        command = self.asked.call_args.args[0]
+        self.assertIn('-b', command)
+        self.assertEqual(command[command.index('--grep') + 2:], ['_TRANSPORT=kernel', '+', '_PID=7'])
+
+    def test_without_a_reset_or_without_kwin_there_is_nothing_to_say(self):
+        self.assertIsNone(self.said())
+        self.assertIsNone(self.said(kwin=None, stdout=self.LINE))
+        self.asked.assert_not_called()
+
+    def test_a_log_that_cannot_be_read_is_not_taken_for_a_good_one(self):
+        for wrong in (dict(stderr='Compiled without pattern matching support'), dict(side_effect=subprocess.TimeoutExpired('journalctl', 60)), dict(side_effect=FileNotFoundError()),
+                      dict(returncode=-9), dict(returncode=2), dict(returncode=-15, stdout=self.LINE)):
+            with self.subTest(wrong), self.assertRaisesRegex(guard.CouldntRun, 'log could not be read'):
+                self.said(**wrong)
+
+    def test_the_start_is_that_of_this_users_newest_kwin(self):
+        ticks, me = os.sysconf('SC_CLK_TCK'), os.getuid()
+        table = {1: ('kwin_wayland', me, 100, 'S'), 2: ('kwin_wayland', me, 500, 'S'), 3: ('kwin_wayland_wr', me, 900, 'S'),
+                 4: ('kwin_wayland', me + 1, 900, 'S'), 5: ('kwin_wayland', me, 900, 'Z')}
+        def status(path, errors=None):
+            self.assertEqual(errors, 'replace')
+            name, uid, *_ = table[int(path.parent.name)]
+            return 'Name:\t%s\nUmask:\t0022\nUid:\t%d\t%d\t%d\t%d\n' % (name, uid, uid, uid, uid)
+        with mock.patch.object(guard, 'processes', lambda: {pid: (str(start * ticks), pid, state) for pid, (_, _, start, state) in table.items()}), \
+                mock.patch.object(guard.Path, 'read_text', status), mock.patch.object(guard.time, 'time', return_value=10000.0), \
+                mock.patch.object(guard.time, 'clock_gettime', return_value=1000.0):
+            self.assertEqual(guard.kwin_started(), (2, 9500.0))
+            table[2] = ('.kwin_wayland-w', me, 600, 'S')      # NixOS
+            self.assertEqual(guard.kwin_started(), (2, 9600.0))
+            for pid in 1, 2:
+                table[pid] = ('gnome-shell', *table[pid][1:])
+            self.assertIsNone(guard.kwin_started())
 
 
 class Start(unittest.TestCase):
@@ -335,6 +396,104 @@ class Cleanup(unittest.TestCase):
         ''').communicate(timeout=30)[0]
         self.assertEqual(said.strip(), '[]')
         self.assertTrue((self.state / 'cleaned').exists())
+
+    def test_what_a_job_holds_is_let_go_after_its_guest_is_gone(self):
+        # The display of a guest is taken until then (#3488).
+        said = self.script('''
+            import contextlib
+            @contextlib.contextmanager
+            def held():
+                yield
+                print('let go', (Path(sys.argv[1]) / 'cleaned').exists())
+            for end in ('', 'doomed'):
+                with contextlib.suppress(guard.CouldntRun), guard.job('t', 1, 1, 60, output, 1) as job:
+                    job.at_end(['touch', sys.argv[1] + '/cleaned'])
+                    lock = held()
+                    lock.__enter__()
+                    job.hold(lock)
+                    print('at work', (Path(sys.argv[1]) / 'cleaned').exists())
+                    if end:
+                        job.stop(end)
+                        job.check()
+                (Path(sys.argv[1]) / 'cleaned').unlink()
+        ''').communicate(timeout=30)[0]
+        self.assertEqual(said.split('\n'), ['at work False', 'let go True'] * 2 + [''])
+
+    def test_a_job_ends_in_order_when_its_cleanup_or_letting_go_fails(self):
+        said = self.script('''
+            import contextlib, io, signal
+            @contextlib.contextmanager
+            def held(broken):
+                yield
+                print('let go')
+                if broken:
+                    raise OSError('made up')
+            for number in (signal.SIGTERM, signal.SIGHUP):
+                signal.signal(number, signal.SIG_DFL)   # nohup leaves the second one ignored
+            real = guard.finish
+            def fails(record):
+                real(record)
+                raise RuntimeError('cleanup')
+            for guard.finish, broken, end in ((fails, False, None), (fails, True, None), (real, True, None), (real, True, lambda job: job.stop('doomed')),
+                                              (real, True, lambda job: os.kill(os.getpid(), signal.SIGTERM) or time.sleep(5))):
+                said = io.StringIO()
+                try:
+                    with contextlib.redirect_stderr(said), guard.job('t', 1, 1, 60, output, 1) as job:
+                        lock = held(broken)
+                        lock.__enter__()
+                        job.hold(lock)
+                        if end:
+                            end(job)
+                    print('no error')
+                except (Exception, SystemExit) as error:
+                    print(type(error).__name__, error)
+                print(guard.VARIABLE in os.environ, job._undertaker.poll(), [signal.getsignal(n) is signal.SIG_DFL for n in (signal.SIGTERM, signal.SIGHUP)], said.getvalue().strip())
+        ''').communicate(timeout=60)[0]
+        order, told = 'False 0 [True, True] ', 'guard: t: what the job held could not be let go (OSError)'
+        self.assertEqual(said.splitlines(), ['let go', 'RuntimeError cleanup', order, 'let go', 'RuntimeError cleanup', order + told, 'let go', 'no error', order + told,
+                                             'let go', 'CouldntRun stopped early: doomed', order + told, 'let go', 'SystemExit %d' % guard.COULDNT_RUN, order + told])
+
+    def test_a_guest_that_outlives_the_cleanup_keeps_its_display_until_it_is_reaped(self):
+        for fails in ("raise KeyboardInterrupt('again')", "return ['1 processes could not be stopped']"):
+            with self.subTest(fails):
+                owner = self.script('''
+                    import contextlib, fcntl, signal
+                    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+                    @contextlib.contextmanager
+                    def held():
+                        with open(sys.argv[1] + '/display', 'a') as handle:
+                            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            yield
+                    def fails(record):
+                        %s
+                    def work():
+                        with guard.job('t', 1, 1, 60, output, 1) as job:
+                            lock = held()
+                            lock.__enter__()
+                            job.hold(lock)
+                            subprocess.Popen(['sleep', '300'], stdout=subprocess.DEVNULL)
+                            guard.finish = fails
+                    try:
+                        work()
+                    except KeyboardInterrupt:
+                        pass
+                    import gc
+                    gc.collect()
+                    print(guard.VARIABLE in os.environ, signal.getsignal(signal.SIGTERM) is signal.SIG_DFL, guard._unfinished[0]._undertaker.poll(), flush=True)
+                    time.sleep(300)
+                ''' % fails)
+                self.assertEqual(owner.stdout.readline().strip(), 'False True None')   # the undertaker still waits
+                with mock.patch.object(guard, 'STATE', self.state), open(self.state / 'display', 'a') as display:
+                    record, = guard.records()
+                    guests = [pid for pid, _ in guard.job_processes(record['id'])]
+                    self.assertTrue(guests)
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(display, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    owner.kill()
+                    owner.wait()
+                    self.assertIn("'problems': []", self.script('print(guard.reap())').communicate()[0])
+                    self.wait_gone(guests)
+                    fcntl.flock(display, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def test_a_reused_pid_is_not_the_job(self):
         with mock.patch.object(guard, 'STATE', self.state):

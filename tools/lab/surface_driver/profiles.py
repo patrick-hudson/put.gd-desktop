@@ -28,9 +28,9 @@ def load_profile(desktop, directory=None):
     value = json.loads((directory / (desktop + '.json')).read_text())
     if desktop == 'nixos-hyprland-wayland':
         # Share the compositor witness and widget selectors. The bar,
-        # notification service, browser and file manager belong to the guest.
+        # notification service, browser, file manager and file window belong to the guest.
         base = load_profile('omarchy-hyprland-wayland', directory)
-        for key in ('notifications', 'file_manager', 'tray'):
+        for key in ('notifications', 'file_manager', 'tray', 'dialogs'):
             base.pop(key, None)
         value = merge(base, value)
     fragments = {path.name: path for path in (directory / (desktop + '.d')).glob('*.json')}

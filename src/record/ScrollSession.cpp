@@ -1629,6 +1629,8 @@ void ScrollSession::endToTop(bool proved, const std::string& gaveUp) {
     // joined. The image then waits for the page to rest (#3099).
     landing_ = !proved && !stopping() && toTopSent_ >= 0 && toTopTurned_;
     landingChangedAt_ = toTopChanged_ ? toTopChangedAt_ : -1;
+    landingResponseMs_ = stats_.maxResponseMs;
+    if (landing_ && toTopChanged_ && toTopFirstAt_ >= 0) landingResponseMs_ = std::max(landingResponseMs_, int(toTopFirstAt_ - toTopSent_));
     if (!landing_) beginImage();
     progress(true);
 }
@@ -1643,13 +1645,14 @@ void ScrollSession::beginImage() {
 void ScrollSession::observeLanding(const FrameView& view, int64_t t) {
     digestRows(view, scratchDigest_);
     if (differingRows(scratchDigest_, digest_, &toTopAnim_) > samePictureRows) {
-        landingChangedAt_ = t;
+        const bool first = std::exchange(landingChangedAt_, t) < 0;
         // Down is the person's own scrolling already: from here the image follows it.
         if (findVerticalShift(scratchDigest_, digest_) > 0) {
             beginImage();
             feedTracker(view, t);
             return;
         }
+        if (first) landingResponseMs_ = std::max(landingResponseMs_, int(t - toTopSent_));
     }
     std::swap(digest_, scratchDigest_);
     keepScreen(view);
@@ -1658,12 +1661,17 @@ void ScrollSession::observeLanding(const FrameView& view, int64_t t) {
 void ScrollSession::landingTick() {
     const auto resting = [&] {
         const int64_t now = clock_.nowMs();
+        // A slow browser draws one step in parts, further apart the slower it answers (#3426).
+        const int restMs = std::max(opts_.settleMs, int(std::lround(opts_.responseFactor * landingResponseMs_)));
         if (now - toTopSent_ >= opts_.stepTimeoutMs) return true;
-        return landingChangedAt_ >= 0 ? now - landingChangedAt_ >= opts_.settleMs : now - toTopSent_ >= responseWaitMs();
+        return landingChangedAt_ >= 0 ? now - landingChangedAt_ >= restMs : now - toTopSent_ >= responseWaitMs();
     };
     if (clock_.nowMs() <= blindUntil_ || !resting()) return;
     // The screen itself must agree, not only a stream that sends little.
+    // A change that only this frame shows came at a time nobody saw: it says nothing of the page's pace.
+    const int response = landingResponseMs_;
     if (auto fresh = source_.freshFrame(500)) feed(*fresh);
+    landingResponseMs_ = response;
     if (landing_ && !sizeChanged_ && resting()) {
         beginImage();
         progress(true);
