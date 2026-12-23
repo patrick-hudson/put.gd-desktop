@@ -2094,7 +2094,8 @@ def _mako_action(ctx, notice, action):
         ran = ctx.shell('makoctl invoke -n %d %s' % (notice['id'], shlex.quote(action)))
         ctx.expect(ran['returncode'] == 0, 'makoctl does the action ' + action)
     else:
-        _click_title(ctx, summary)
+        # The red run took the banner away itself.
+        _click_title(ctx, summary, still=lambda: ctx.broken or _banner_open(ctx, notice))
     ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                          for e in n.get('action_events', [])), 'mako reports the action ' + action, timeout=5)
 
@@ -2157,20 +2158,21 @@ def _same_words_away(ctx, notice, words):
 
 def _budgie_clicked(ctx, notice, action):
     """A click on Budgie's banner or on its button, where its words are read."""
-    rows = [n for n in ctx.notifications() if n['id'] == notice['id'] and not n.get('closed')]
+    _banner_open(ctx, notice)
     offered = dict(zip(notice.get('actions', [])[::2], notice.get('actions', [])[1::2]))
-    if len(rows) != 1 or action not in offered:
-        ctx.blocked('the banner is gone already, or does not offer ' + action)
+    if action not in offered:
+        ctx.blocked('the banner does not offer ' + action)
     words = ' '.join((notice['summary'] if action == 'default' else offered[action]).split())
     _same_words_away(ctx, notice, words)
     try:
-        _click_title(ctx, words)
+        _click_title(ctx, words, still=lambda: _banner_open(ctx, notice))
         clicked = time.monotonic()
     except DriverFailed:    # covered input or the time limit is an answer of its own
         raise
     except RecipeFailed:
         with beside_the_failure(ctx, 'how long the banner was there'):
             ctx.note(_how_long(ctx, notice))
+        _banner_open(ctx, notice)       # one that put.gd closed is a failure of put.gd's
         ctx.blocked('"%s" was not found on a banner on the screen' % words)
     try:
         ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
@@ -2180,14 +2182,15 @@ def _budgie_clicked(ctx, notice, action):
     except RecipeFailed:
         with beside_the_failure(ctx, 'how long the banner was there'):
             # The notices' times are the guest's own.
-            made = float(ctx.shell('date +%s.%N')['stdout']) - (time.monotonic() - clicked) - rows[0]['at']
+            made = float(ctx.shell('date +%s.%N')['stdout']) - (time.monotonic() - clicked) - notice['at']
             ctx.note('the click was made %.1f s after the banner came; %s' % (made, _how_long(ctx, notice)))
         ctx.blocked('Budgie did not report a click on "%s"' % words)
 
 
 def _click_title(ctx, summary, button='left', beside=False, still=lambda: True):
     """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there.
-    BESIDE: right of the words, where the pointer covers none of them. STILL is asked last, just before the input.
+    BESIDE: just below the words, where the pointer covers none of them. That is still on the button or banner that has them; to the
+    right a long label or the banner's × leaves no room. STILL raises when the banner is gone: it is asked at each look and just before the input.
     """
     def banner(image):
         if _budgie(ctx):
@@ -2198,9 +2201,13 @@ def _click_title(ctx, summary, button='left', beside=False, still=lambda: True):
         # Mint's font: "Save diagnostics for this upload" is read with a large F in "for" (2026-12-23).
         found = [l['rect'] for l in lines if summary.casefold() in ' '.join(l['text'].split()).casefold()]
         return [found[0][0] + left, found[0][1] + top, *found[0][2:]] if found else None
-    x, y, w, h = ctx.wait(lambda: banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
-    x, y = x + w + 20 if beside else x + w / 2, y + h / 2
-    ctx.click_drawn(x, y, 0, lambda image: (not button or banner(image) is not None) and still(), button=button)
+    x, y, w, h = ctx.wait(lambda: still() and banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
+    x, y = x + w / 2, y + h + 3 if beside else y + h / 2
+
+    def there(image):
+        read = not button or banner(image) is not None
+        return still() and read     # reading takes a while; that the banner closed says more than that its words are gone
+    ctx.click_drawn(x, y, 0, there, button=button)
     return round(x), round(y)
 
 
@@ -2253,7 +2260,7 @@ def _click_unreported(ctx, notice, place, clicked):
 
 def _card_clicked(ctx, notice):
     """Omarchy's cards tell screen readers nothing: the click goes where the title is read."""
-    place, clicked = _click_title(ctx, ' '.join(notice['summary'].split())), time.time()
+    place, clicked = _click_title(ctx, ' '.join(notice['summary'].split()), still=lambda: _banner_open(ctx, notice)), time.time()
     try:
         ctx.wait(lambda: any(e['action'] == 'default' for n in ctx.notifications() if n['id'] == notice['id']
                              for e in n.get('action_events', [])), 'Omarchy reports the click', timeout=5)
@@ -2265,9 +2272,14 @@ def _card_clicked(ctx, notice):
 
 
 def _banner_open(ctx, notice):
-    """Whether this very banner is open: no click goes to a place where one that closed or was replaced has been."""
-    if sum(n['id'] == notice['id'] and not n.get('closed') and all(n.get(k) == notice.get(k) for k in ('at', 'sender', 'server')) for n in ctx.notifications()) != 1:
-        ctx.blocked('the banner closed or was replaced before the click')
+    """This very banner is open: no click goes to a place where one that closed or was replaced has been.
+
+    The check fails when put.gd itself closed or replaced it, and couldn't run when its time was up or somebody else did."""
+    this = [n for n in ctx.notifications() if n['id'] == notice['id'] and all(n.get(k) == notice.get(k) for k in ('at', 'sender', 'server'))]
+    if sum(not n.get('closed') for n in this) != 1:
+        if any((n.get('closed') or {}).get('by') == 'put.gd' for n in this):
+            ctx.expect(False, 'put.gd leaves its banner there until it is clicked; ' + _how_long(ctx, notice))
+        ctx.blocked('the banner closed or was replaced before the click; ' + _how_long(ctx, notice))
     return True
 
 
@@ -2301,7 +2313,7 @@ def _action(ctx, notice, action):
             if not _plasma(ctx) and not _cut_short(ctx):
                 # Cinnamon counts a click only where it already knows of the pointer. Sent together with it, the click on
                 # "Upload complete" did nothing (Mint, 2026-12-23). A picture of a real desktop has the pointer in it, so it rests
-                # beside the words. The banner may move under it: they are read again.
+                # below the words. The banner may move under it: they are read again.
                 _same_words_away(ctx, notice, words)
                 _click_title(ctx, words, button=None, beside=True, still=still)
                 time.sleep(.25)
@@ -3195,9 +3207,10 @@ def _how_long(ctx, notice):
     """How long put.gd asked the desktop to show this notice, and when and by whom it was closed."""
     row = next((n for n in ctx.notifications() if n.get('id') == notice['id'] and n.get('at') == notice.get('at')), notice)
     closed = row.get('closed')
-    by = {1: 'its time was up', 2: 'somebody closed it', 3: 'put.gd closed it'}
+    by = {1: 'its time was up', 2: 'somebody closed it', 3: 'a program closed it, not put.gd', 'replaced': 'another notice took its number'}
+    putgd = {3: 'put.gd closed it', 'replaced': 'put.gd replaced it'}
     return 'put.gd asked for %s ms; %s' % (row.get('timeout'), 'not closed so far' if not closed else 'closed after %.1f s: %s' % (
-        closed['at'] - row['at'], by.get(closed['reason'], closed['reason'])))
+        closed['at'] - row['at'], (putgd if closed.get('by') == 'put.gd' else by).get(closed['reason'], closed['reason'])))
 
 
 def _cut_short(ctx):

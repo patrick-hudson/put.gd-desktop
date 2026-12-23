@@ -290,6 +290,9 @@ class HowLongABannerWasThere(unittest.TestCase):
         notice = {"id": 4, "at": 100.0, "timeout": 10000, "closed": None}
         ctx = SimpleNamespace(notifications=lambda: [{**notice, "closed": {"at": 110.2, "reason": 1}}])
         self.assertEqual(tray._how_long(ctx, notice), "put.gd asked for 10000 ms; closed after 10.2 s: its time was up")
+        for by, words in (({}, "a program closed it, not put.gd"), ({"by": "put.gd"}, "put.gd closed it")):     # the lab closes banners too
+            ctx.notifications = lambda: [{**notice, "closed": {"at": 101.0, "reason": 3, **by}}]
+            self.assertEqual(tray._how_long(ctx, notice), "put.gd asked for 10000 ms; closed after 1.0 s: " + words)
         ctx.notifications = lambda: [notice]
         self.assertEqual(tray._how_long(ctx, notice), "put.gd asked for 10000 ms; not closed so far")
 
@@ -770,6 +773,74 @@ class AClickOnABanner(unittest.TestCase):
         self.click(self.REFUSED, beside=[{**older, 'summary': 'Saved locally'}, {**older, 'at': 110.0}])
         self.assertEqual(self.closed, [])       # another one, and a newer one
 
+    def really(self, box, now=None, server='cinnamon', drawn=True, does=None, open_for=99):
+        """A click by the real _click_title on words read at BOX of the 500 x 510 pixels at the top right: where the pointer went, with which button.
+        The banner is open for the first OPEN_FOR times it is asked for, then it is NOW; DRAWN: it is also on the screen then."""
+        notice = {'id': 4, 'at': 104.0, 'sender': ':1.42', 'server': ':1.10', 'timeout': 10000, 'summary': 'Upload complete', 'actions': ['default', 'Open', 'save-diagnostics', 'Upload complete']}
+        moved, asked = [], []
+
+        def notifications():
+            asked.append(1)
+            return [{**notice, 'action_events': [{'action': 'default'}] if moved and moved[-1][2] else [], **(now if now and len(asked) > open_for else {})}]
+
+        def wait(ready, words, timeout):
+            return ready() or self.fail_as_the_driver(words)
+
+        def click_drawn(x, y, head, still, button):
+            self.assertTrue(0 <= x < 1920 and 0 <= y < 1080, 'input point outside selected head')
+            if not still(ctx.target.capture_image(0)):
+                raise RecipeBlocked('the drawn target moved or was covered before the input')
+            moved.append((x, y, button))
+
+        def refuses(*_):
+            raise DriverFailed(self.REFUSED)
+
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(profile={'notification_server': server, 'notifications': {}}, recipe=SimpleNamespace(name='tray.upload_complete', red=None), broken=False,
+                              notifications=notifications, notification_action=refuses, note=lambda words: None, wait=wait, blocked=self.blocked, expect=expect, click_drawn=click_drawn,
+                              target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1920, 1080))))
+        self.moved = moved
+        lines = lambda ctx, image, **_: [{'rect': box, 'text': 'Upload complete'}] if drawn or not now or len(asked) <= open_for else []
+        with patch.multiple(tray, _ocr=lines, _shell=lambda *_: '200.0', _older_banners_away=lambda *_: None, _on_card=lambda *_: True, _click_unreported=lambda *_: None), \
+                patch.object(tray.time, 'sleep'):
+            (does or (lambda ctx, notice: tray._action(ctx, notice, 'default')))(ctx, notice)
+        return moved
+
+    @staticmethod
+    def fail_as_the_driver(words):
+        raise RecipeFailed('timeout: ' + words)
+
+    def test_the_pointer_rests_on_the_banner_or_button_itself_however_long_its_words_are(self):
+        # A title, "Save diagnostics for this upload", and a title that is read together with the banner's x.
+        for box in ([108, 3, 106, 14], [260, 100, 225, 16], [48, 3, 424, 14]):
+            with self.subTest(box=box):
+                rested, clicked = self.really(box)
+                x, y, w, h = box[0] + 1420, box[1] + 30, *box[2:]
+                self.assertTrue(x <= rested[0] <= x + w and y + h < rested[1] <= y + h + 5, rested)     # below the words, inside the button's padding
+                self.assertEqual((rested[2], clicked), (None, (x + w / 2, y + h / 2, 'left')))
+
+    def test_a_banner_that_vanished_before_its_words_were_read_again_says_who_closed_it(self):
+        gone = {'reason': 1, 'at': 114.0}
+        for closed, kind, words in ((gone, RecipeBlocked, 'its time was up'), ({**gone, 'reason': 2}, RecipeBlocked, 'somebody closed it'),
+                                    ({**gone, 'reason': 3}, RecipeBlocked, 'a program closed it, not put.gd'), ({**gone, 'reason': 'replaced'}, RecipeBlocked, 'another notice'),
+                                    ({**gone, 'reason': 3, 'by': 'put.gd'}, RecipeFailed, 'put.gd closed it'), ({**gone, 'reason': 'replaced', 'by': 'put.gd'}, RecipeFailed, 'put.gd replaced it')):
+            for open_for in range(1, 6):        # asked for: before the first look, at each look and before each input
+                with self.subTest(closed=closed, open_for=open_for), self.assertRaisesRegex(kind, words):
+                    self.really([108, 3, 106, 14], {'closed': closed}, drawn=False, open_for=open_for)
+                self.assertFalse([m for m in self.moved if m[2]])
+
+    def test_each_way_to_click_the_words_asks_for_the_banner(self):
+        for server, does in (('budgie-daemon', lambda ctx, notice: tray._budgie_clicked(ctx, notice, 'default')), ('quickshell', tray._card_clicked),
+                             ('mako', lambda ctx, notice: tray._mako_action(ctx, notice, 'default'))):
+            for more, kind in (({}, RecipeBlocked), ({'by': 'put.gd'}, RecipeFailed)):
+                closed = {'closed': {'reason': 3, 'at': 107.0, **more}}
+                for drawn, open_for in itertools.product((False, True), (0, 1, 3) if server == 'budgie-daemon' else (0, 1)):
+                    with self.subTest(server=server, kind=kind, drawn=drawn, open_for=open_for), self.assertRaisesRegex(kind, 'closed after 3.0 s'):
+                        self.really([108, 3, 106, 14], closed, server, drawn, does, open_for=open_for)
+                    self.assertEqual(self.moved, [])
+
     def test_the_pointer_rests_beside_the_words_and_the_banner_is_asked_for_last(self):
         lines, moved, asked = [{'rect': [108, 3, 106, 14], 'text': 'Upload complete'}], [], []
         ctx = SimpleNamespace(profile={'notification_server': 'cinnamon', 'notifications': {}}, wait=lambda ready, words, timeout: ready(),
@@ -777,9 +848,9 @@ class AClickOnABanner(unittest.TestCase):
                               click_drawn=lambda x, y, head, drawn, button: moved.append((x, y, button, drawn(Image.new('RGB', (1920, 1080))))))
         with patch.object(tray, '_ocr', lambda ctx, image: lines):
             tray._click_title(ctx, 'Upload complete', button=None, beside=True, still=lambda: asked.append(1) or True)
-            tray._click_title(ctx, 'Upload complete', still=lambda: asked.append(2))
-        self.assertEqual(moved, [(1654, 40, None, True), (1581, 40, 'left', None)])       # the words end at 1634
-        self.assertEqual(asked, [1, 2])
+            tray._click_title(ctx, 'Upload complete', still=lambda: asked.append(2) or True)
+        self.assertEqual(moved, [(1581, 50, None, True), (1581, 40, 'left', True)])       # the words end at 47
+        self.assertEqual(asked, [1, 1, 2, 2])
 
     def test_a_banner_plasma_does_not_name_is_clicked_where_it_is_read(self):
         missing = 'notification is not uniquely drawn in the desktop accessibility tree'       # k72, 2026-12-22: it lay there in full
@@ -924,7 +995,7 @@ class AClickOnBudgiesBanner(unittest.TestCase):
                                  ([('Local save failed', [1540, 300, 120, 16])], {}, 'was not found on a banner'),
                                  ([('Local save failed', [1600, 170, 129, 16])], {}, 'was not found on a banner'),
                                  ([('Local save failed. Try again', self.TITLE)], {}, 'was not found on a banner'),
-                                 ([title], dict(action='show-in-folder'), 'does not offer'), ([title], dict(closed=True), 'gone already'),
+                                 ([title], dict(action='show-in-folder'), 'does not offer'), ([title], dict(closed={'reason': 1, 'at': 9}), 'closed or was replaced'),
                                  ([title], dict(recipe='outcomes.upload'), 'the way of Tier 1')):
             clicked, error = self.click(lines, **how)
             self.assertEqual(clicked, [])
@@ -1407,7 +1478,8 @@ class WhatABudgieRunKeeps(unittest.TestCase):
             next(n for n in rows if n['id'] == closed[-1])['closed'] = {'reason': 3, 'at': now}
             return {'returncode': 0, 'stdout': '()'}
 
-        def click(ctx, words):
+        def click(ctx, words, still):
+            self.assertTrue(still())
             top = next(n for n in rows if not n['closed'] and words.casefold() in [t.casefold() for t in (n['summary'], n['body'], *n['actions'][1::2])])
             clicked.append(top['id'])
             wanted['action_events'].append({'action': 'default'})
