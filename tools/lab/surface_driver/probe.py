@@ -1584,6 +1584,7 @@ class WaylandPlacement:
         self.compositor = compositor
         self.shell = compositor.get('shell_application', '')
         self._windows, self._cache, self._failed, self._misses = None, {}, None, {}
+        self._minimized = None
         self.pixels, self._screen = compositor.get('kind') == 'toplevel-pixels', None
         # Neither labwc nor Hyprland lists xdg popups as windows.
         self.relative_popups = compositor.get('kind') in ('toplevel-pixels', 'hyprctl')
@@ -1598,7 +1599,9 @@ class WaylandPlacement:
             raise RuntimeError(self._failed)  # one silent witness per walk, not one wait per row
         if self._windows is None:
             try:
-                self._windows = [w for w in compositor_windows(self.compositor)['windows'] if not w.get('minimized')]
+                listed = compositor_windows(self.compositor)['windows']
+                self._windows = [w for w in listed if not w.get('minimized')]
+                self._minimized = [w for w in listed if w.get('minimized')]
             except RuntimeError as error:
                 self._failed = str(error)
                 raise
@@ -1747,8 +1750,9 @@ class WaylandPlacement:
         found = self.pixel_windows(pid, title)
         if len(found) != 1:
             shown = ', '.join('%r (%s)' % (w['title'], w['wm_class']) for w in self.windows()[:16]) or 'none'
-            raise RuntimeError('toplevel for %r (pid %s) is missing or ambiguous (%d matches); toplevels: %s'
-                               % (title, pid, len(found), shown))
+            away = ', '.join('%r (%s)' % (w['title'], w['wm_class']) for w in (self._minimized or [])[:16])
+            raise RuntimeError('toplevel for %r (pid %s) is missing or ambiguous (%d matches); toplevels: %s; minimized: %s'
+                               % (title, pid, len(found), shown, away or 'none'))
         title = found[0]['title']       # the compositor's own, which the window rules go by
         # A dialog shows in AT-SPI before its first buffer: its capture is a 1x1 placeholder.
         deadline = time.monotonic() + self.MAP_SETTLE
@@ -1961,7 +1965,7 @@ def accessible(query, toplevel=False, detail=True):
         kind = pyatspi.WINDOW_COORDS
     elif query.get('coordinates') not in (None, 'screen'):
         raise ValueError('coordinates must be screen or window')
-    tops, top_nodes = {}, {}
+    tops, top_nodes, hidden = {}, {}, set()
     def place(row):
         """Desktop coordinates for a Wayland client row, or None with a reason."""
         if not wayland or not row['rect']:
@@ -1978,9 +1982,10 @@ def accessible(query, toplevel=False, detail=True):
                 # xdg_popup.configure tells the client where its popup is, relative to the
                 # parent; Qt keeps that in the parent's own coordinates. Place it by the
                 # one parent toplevel of that process.
-                parents = [(name, rect) for (pid, name), rect in tops.items() if pid == row['pid'] and rect]
+                parents = [(name, rect) for (pid, name), rect in tops.items() if pid == row['pid'] and rect and (pid, name) not in hidden]
                 if len(parents) != 1:
-                    return 'window-relative', 'popup parent of pid %s is missing or ambiguous (%d)' % (row['pid'], len(parents))
+                    return 'window-relative', 'popup parent of pid %s is missing or ambiguous (%d)%s' % (
+                        row['pid'], len(parents), ': ' + ', '.join(repr(name[:60]) for name, _ in parents) if parents else '')
                 parent = placement.toplevel(row['pid'], parents[0][0], parents[0][1], again=still(parents[0][0]))
                 where = dict(parent, frame=shift(row['popup']['rect'], parent))
             elif row['popup']:
@@ -2081,7 +2086,8 @@ def accessible(query, toplevel=False, detail=True):
                     continue
                 if query.get('owned') and not is_owned(pid):
                     continue
-            if role in WINDOW_ROLES or (ancestors and ancestors[-1]['role']=='application' and role not in POPUP_ROLES):
+            top = role in WINDOW_ROLES or (ancestors and ancestors[-1]['role']=='application' and role not in POPUP_ROLES)
+            if top:
                 window, popup = name, None
                 if placement is not None and not placement.absolute(application):
                     tops[(pid, name)], top_nodes[(pid, name)] = extents(node, kind), node
@@ -2091,6 +2097,8 @@ def accessible(query, toplevel=False, detail=True):
                         'selected', 'expanded', 'checked', 'editable', 'modal', 'iconified'):
                 constant = getattr(pyatspi, 'STATE_' + key.upper(), None)
                 states[key] = bool(constant is not None and state_set.contains(constant))
+            if top and not (states['visible'] and states['showing']):
+                hidden.add((pid, name))     # the list of a closed drop-down, say: no open menu belongs to it
             if depth>2 and any(query.get(key) is True and not states[key] for key in ('visible','showing')):
                 continue
             potential = all(not query.get(key) or fnmatch.fnmatchcase(value, query[key])

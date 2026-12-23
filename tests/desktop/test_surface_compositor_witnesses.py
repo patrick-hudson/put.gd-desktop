@@ -294,6 +294,57 @@ class AWindowThatHyprlandCutsOff(unittest.TestCase):
             self.assertEqual(rows[name]['coordinate_space'], 'window-relative')
 
 
+class LabwcWindows(unittest.TestCase):
+    """Budgie, 2026-12-23: what a window or a menu without a place says, and which window an open menu belongs to."""
+
+    def test_a_window_that_is_not_listed_says_whether_it_is_minimized(self):
+        listed = [dict(id='1', title='Pattern', wm_class='cover.py', minimized=False), dict(id='2', title='Review', wm_class='putgd-record', minimized=True)]
+        for windows, words in ((listed, r"\(0 matches\); toplevels: 'Pattern' \(cover.py\); minimized: 'Review' \(putgd-record\)$"),
+                               (listed[:1], r"toplevels: 'Pattern' \(cover.py\); minimized: none$")):
+            with self.subTest(words=words), patch.object(probe, 'compositor_windows', return_value={'windows': windows}), \
+                    patch.object(probe, 'owned', return_value=True), patch.object(probe, 'app_id_names', return_value=True), \
+                    self.assertRaisesRegex(RuntimeError, words):
+                probe.WaylandPlacement({'kind': 'toplevel-pixels'}).toplevel(7, 'Review', [0, 0, 80, 50])
+
+    def menu_of(self, *windows):
+        """The place of the entry of an open menu, while the program has these windows: (name, whether it is shown)."""
+        shown = ('visible', 'showing', 'enabled')
+
+        class Node:
+            description = ''
+
+            def __init__(self, name, role, rect, states=shown, children=()):
+                self.name, self.role, self.rect, self.states, self.children = name, role, rect, states, children
+            def getRoleName(self): return self.role
+            def get_process_id(self): return 7
+            def getAttributes(self): return []
+            def getState(self): return SimpleNamespace(contains=lambda value: value in self.states)
+            def queryComponent(self): return SimpleNamespace(getExtents=lambda coords: tuple(self.rect))
+            def queryText(self): raise NotImplementedError
+            def queryAction(self): raise NotImplementedError
+            def __iter__(self): return iter(self.children)
+        entry = Node('2×', 'menu item', [40, 60, 90, 20])
+        tops = [Node(name, 'filler', [0, 0, 200, 100], shown if there else ('enabled',)) for name, there in windows]
+        # The walk takes the last child first: the windows are known before the menu.
+        root = Node('desktop', 'desktop frame', [0, 0, 1, 1], children=[Node('putgd-record', 'application', [0, 0, 1, 1], children=[
+            Node('speeds', 'popup menu', [40, 40, 90, 80], children=[entry]), *tops])])
+        api = SimpleNamespace(DESKTOP_COORDS=0, WINDOW_COORDS=1, **{'STATE_' + k.upper(): k for k in shown})
+        with patch.dict(probe.os.environ, XDG_SESSION_TYPE='wayland'), patch.dict(sys.modules, pyatspi=api), \
+                patch.object(probe, 'desktop_root', return_value=root), patch.object(probe, 'popup_roots', return_value=[]), \
+                patch.object(probe, 'owned', return_value=True), \
+                patch.object(probe.WaylandPlacement, 'toplevel', lambda _self, _pid, title, _rect, again=None: dict(dx=300, dy=100, window_id=title, frame=[300, 100, 200, 100])):
+            rows = probe.accessible({'pid': 7, 'name': '2×', 'compositor': {'kind': 'toplevel-pixels'}})
+        return rows[0]['rect'], rows[0].get('coordinate_error')
+
+    def test_an_open_menu_belongs_to_the_window_that_is_shown(self):
+        """review.speeds couldn't run: the program had a second window, and nobody knew which."""
+        self.assertEqual(self.menu_of(('Review', True)), ([340, 160, 90, 20], None))
+        self.assertEqual(self.menu_of(('Review', True), ('a closed list', False)), ([340, 160, 90, 20], None))
+        self.assertEqual(self.menu_of(('Review', True), ('Export failed', True)),
+                         (None, "popup parent of pid 7 is missing or ambiguous (2): 'Export failed', 'Review'"))
+        self.assertEqual(self.menu_of(('Review', False)), (None, 'popup parent of pid 7 is missing or ambiguous (0)'))
+
+
 class HyprlandShellInput(unittest.TestCase):
     """Pointer and keyboard input to surfaces Hyprland does not name as windows: Waybar and the selector."""
 
