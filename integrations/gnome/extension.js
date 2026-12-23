@@ -316,9 +316,9 @@ class RecordingFrame {
         for (const r of [[x - 1, y - 1, w + 2, 1], [x - 1, y + h, w + 2, 1], [x - 1, y, 1, h], [x + w, y, 1, h]])
             add(r, 'rgba(0, 0, 0, 0.78)');
     }
-    // The bar moved: cut its new spot out of the dim strips.
+    // The bar moved, or is hidden (null): only the place it has now stays out of the dim strips.
     moveBar(bar) {
-        if (this._shown?.[2] && bar.some((v, i) => v !== this._bar?.[i]))
+        if (this._shown?.[2] && JSON.stringify(bar) !== JSON.stringify(this._bar))
             this.show(...this._shown, bar, this._beating);
         else
             this._bar = bar;
@@ -1816,6 +1816,7 @@ export default class PutgdExtension extends Extension {
                 if (this._barFollow !== follow)
                     return;
                 this._unfollowFocus(follow);
+                this._recordingFrame?.moveBar(null);
                 // put.gd can hide its bar and show it again. That opens a new window, which Mutter
                 // puts in the middle of the screen, on the recorded area (#2896). `map` comes
                 // before the window is first painted, so it is only ever seen in its place.

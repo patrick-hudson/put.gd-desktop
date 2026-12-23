@@ -183,12 +183,17 @@ print('PASS helper PID rejection and unauthorized caller refusal');
     await flush();
     tick(100);
     assert.deepEqual((await ready).bar, {placed: true, outside: true, rect: [600, 710, 300, 60]});
+    // Everything outside the area is dimmed, except the controls while they show (#3096).
+    const dimmed = (x, y) => extension._recordingFrame._actors.some(a => a.style.includes('0.43') && x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height);
+    assert.deepEqual([dimmed(700, 740), dimmed(100, 100), dimmed(700, 500)], [false, true, false]);
     windows.pop();
     emit(first, 'unmanaged');
+    assert.deepEqual([dimmed(700, 740), dimmed(100, 100), dimmed(700, 500)], [true, true, false]);
     const again = barWindow();
     windows.push(again);
     emit(mapped, 'map', {meta_window: again});
     assert.deepEqual([again.frame.x, again.frame.y, again.above], [600, 710, true]);
+    assert.equal(dimmed(700, 740), false);
     extension._hideRecordingFrame();
     assert.equal(mapped._s.size, 0);
     // Taken down while the controls are hidden, the frame leaves nothing waiting for them.
