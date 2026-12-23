@@ -173,6 +173,17 @@ private slots:
   auto across=read({2000,2000},columns(),false).result;across.codes={qr};auto plain=across;
   across.lineSides=QList<TextResult::Sides>(across.lineTops.size(),{0,10});QCOMPARE(textjob::copyText(across),textjob::copyText(plain));
  }
+ // Few lines, a code far taller than they stand apart, and rows whose cells don't start at quite the same height.
+ void aCodeAmongFewLines() {
+  const auto copied=[](const QString& text,const QList<int>& tops,const QList<TextResult::Sides>& sides,const QRect& at){
+   TextResult result;result.text=text;result.lineTops=tops;result.lineSides=sides;
+   TextCode qr;qr.format="QRCode";qr.text="code";qr.length=4;qr.quad={at.topLeft(),at.topRight(),at.bottomRight(),at.bottomLeft()};result.codes={qr};return textjob::copyText(result);
+  };
+  const TextResult::Sides left{10,90},right{200,290};
+  // Above the first line of the right column, after the space that parts the columns.
+  QCOMPARE(copied("a\nb\nc\n\nd\ne",{300,330,360,330,330,360},{left,left,left,right,right,right},{200,20,300,300}),QString("a\nb\nc\n\ncode\nd\ne"));
+  QCOMPARE(copied("a\nb\nc\nd",{100,92,130,122},{left,right,left,right},{200,100,20,20}),QString("a\nb\ncode\nc\nd"));
+ }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {
   const auto boxes=[](std::initializer_list<QRect> rects){QList<PaddleBox> list;for(const auto& r:rects)list.append({r,0.9f});paddle::sortReadingOrder(list);paddle::joinLinePieces(list);QList<QRect> out;for(const auto& b:list)out.append(b.rect);return out;};

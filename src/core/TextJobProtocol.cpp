@@ -335,20 +335,37 @@ qsizetype characters(const QString& text){
 QString sanitizeText(const QString& text){return sanitize(text,true);}
 QString sanitizeCodeContent(const QString& text){return sanitize(text,false);}
 namespace {
+// #3026: whether the text gives one column after the other: somewhere it goes back up the page to an earlier line of the
+// column it was in, or above that. The uneven tops of a row read across don't reach half that far.
+bool inColumns(const TextResult& result,const QStringList& lines){
+ if(result.lineSides.size()!=lines.size()||result.lineTops.size()!=lines.size())return false;
+ qsizetype last=-1;
+ for(qsizetype i=0;i<lines.size();++i){
+  if(lines[i].isEmpty())continue;
+  if(last>=0&&result.lineTops[i]<result.lineTops[last]){
+   const auto side=result.lineSides[last];
+   // The line before it in its column is close by, also in a table's cells.
+   for(qsizetype j=last-1;j>=0&&j>=last-32;--j){
+    if(lines[j].isEmpty()||result.lineTops[j]>=result.lineTops[last]||result.lineSides[j].right<side.left||result.lineSides[j].left>side.right)continue;
+    if(2*qint64(result.lineTops[i])<qint64(result.lineTops[j])+result.lineTops[last])return true;
+    break;
+   }
+  }
+  last=i;
+ }
+ return false;
+}
 // The line of the text a code's content goes before.
-qsizetype codeLine(const TextResult& result,const TextCode& code,qsizetype lines){
- const int middle=code.centre().y();
+qsizetype codeLine(const TextResult& result,const TextCode& code,const QStringList& text,bool columns){
+ const int middle=code.centre().y();const auto lines=text.size();
  qsizetype line=0;while(line<lines&&result.lineTops.value(line)<=middle)++line;
- if(result.lineSides.size()!=lines||result.lineTops.size()!=lines||code.quad.isEmpty())return line;
- int left=code.quad.first().x(),right=left,top=code.quad.first().y(),bottom=top;
- for(const auto& corner:code.quad){left=qMin(left,corner.x());right=qMax(right,corner.x());top=qMin(top,corner.y());bottom=qMax(bottom,corner.y());}
- // #3026: a text that goes back up the page by more than the unevenness of a row gives one column after the other.
- bool columns=false;for(qsizetype i=1;i<lines&&!columns;++i)columns=2*(result.lineTops[i-1]-result.lineTops[i])>bottom-top;
- if(!columns)return line;
+ if(!columns||code.quad.isEmpty())return line;
+ int left=code.quad.first().x(),right=left;
+ for(const auto& corner:code.quad){left=qMin(left,corner.x());right=qMax(right,corner.x());}
  // The nearest lines above and below the code that share some of its width: its own column's, or a line across the page.
  qsizetype above=-1,below=-1;
  for(qsizetype i=0;i<lines;++i){
-  if(result.lineSides[i].right<left||result.lineSides[i].left>right)continue;
+  if(text[i].isEmpty()||result.lineSides[i].right<left||result.lineSides[i].left>right)continue;
   if(result.lineTops[i]<=middle){if(above<0||result.lineTops[i]>=result.lineTops[above])above=i;}
   else if(below<0||result.lineTops[i]<result.lineTops[below])below=i;
  }
@@ -360,9 +377,10 @@ qsizetype codeLine(const TextResult& result,const TextCode& code,qsizetype lines
 }
 QString copyText(const TextResult& result){
  const auto lines=result.text.isEmpty()?QStringList{}:result.text.split('\n');QList<QStringList> before(lines.size()+1);
+ const bool columns=!result.codes.isEmpty()&&inColumns(result,lines);
  for(const auto& code:result.codes){
   if(code.binary||code.text.isEmpty())continue;
-  before[codeLine(result,code,lines.size())].append(code.text);
+  before[codeLine(result,code,lines,columns)].append(code.text);
  }
  QStringList out;for(qsizetype i=0;i<=lines.size();++i){out.append(before[i]);if(i<lines.size())out.append(lines[i]);}
  return out.join('\n');

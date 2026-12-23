@@ -349,7 +349,7 @@ QString copiedText(const Recognition& job,QList<int>* lineTops,QList<TextResult:
   if(!word.kept)continue;
   if(word.line!=line){
    const int wordBlock=job.lines.value(word.line).block,top=job.lines.value(word.line).rect.top();
-   if(line>=0){text+=wordBlock!=block?QStringLiteral("\n\n"):QStringLiteral("\n");if(wordBlock!=block&&lineTops)lineTops->append(top);if(wordBlock!=block&&lineSides)lineSides->append(TextResult::Sides{});}
+   if(line>=0){text+=wordBlock!=block?QStringLiteral("\n\n"):QStringLiteral("\n");if(wordBlock!=block&&lineTops)lineTops->append(top);if(wordBlock!=block&&lineSides)lineSides->append({-1,-1});}
    if(lineTops)lineTops->append(top);
    if(lineSides)lineSides->append({word.rect.left(),word.rect.right()});
    line=word.line;block=wordBlock;
@@ -359,7 +359,7 @@ QString copiedText(const Recognition& job,QList<int>* lineTops,QList<TextResult:
   text+=word.text;
   if(lineSides){auto& sides=lineSides->last();sides.left=std::min(sides.left,word.rect.left());sides.right=std::max(sides.right,word.rect.right());}
  }
- if(lineSides)for(qsizetype i=lineSides->size()-2;i>=0;--i)if(lineSides->at(i)==TextResult::Sides{})(*lineSides)[i]=lineSides->at(i+1);
+ if(lineSides)for(qsizetype i=lineSides->size()-2;i>=0;--i)if(lineSides->at(i).left<0)(*lineSides)[i]=lineSides->at(i+1);
  return text;
 }
 }
