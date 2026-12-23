@@ -884,7 +884,9 @@ One job can give two outputs:
   - a word of one or two characters needs a confidence of 40 or more
   - a lone symbol must be a code symbol (as in `&&`, `+=` or `{`) with a confidence of 85 or more
   - a word of symbols alone may hold only code symbols, never a dash, quote or sign that an icon produced
-  - a line under 5 pixels tall is dropped
+  - a line under 5 pixels tall is dropped, and so is one whose Latin letters or digits are (#2940). Their ink is measured
+    in the picture, because PaddleOCR's box around letters 3 pixels high is 6 to 11 pixels high. Only boxes up to 15
+    pixels high are measured, and when in doubt the line is kept
   - a word whose glyphs are within 32 grey levels of its own background is dropped, so near-white text on white is not copied while the dimmest real interface text stays
 
   Tesseract splits URLs after the scheme and at dots ("https: //example. test"). The filter

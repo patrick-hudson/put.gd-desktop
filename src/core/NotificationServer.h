@@ -1,18 +1,22 @@
 #pragma once
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 // Notification servers, by the name GetServerInformation returns.
 namespace putgd::notifications {
-// A failure notice is critical: it stays on screen until seen. GNOME Shell,
-// Plasma and Cinnamon then keep it in their list until it is dismissed, and a
-// GNOME screen lock hides a banner but destroys only a transient one, so a
-// refusal History never records (no destination, another installation
-// running) must not be transient there. Omarchy's quickshell server also
-// restores its list after a restart and showed an old failure again after
-// every reboot (#1298); there, and only there, a failure carries the spec's
-// "transient" hint.
-inline bool failuresTransient(const QString& server) { return server == QLatin1String("quickshell"); }
+// The hints every notice of put.gd's carries. A warning has the same urgency as
+// the rest: it says what already happened, and the error log keeps it. Critical
+// means "until the person closes it": Cinnamon shows one banner at a time and
+// holds every program's later ones behind a critical one (#3384), and Omarchy
+// showed an old one again after every reboot (#1298). The urgency is a byte:
+// GNOME Shell shows no banner for an int or for 0 (#1105). The vendor hint tells
+// put.gd's warnings apart for whoever watches the bus, such as the lab's checks.
+inline QVariantMap noticeHints(bool warning) {
+    QVariantMap hints{{"urgency", QVariant::fromValue(static_cast<uchar>(1))}};
+    if (warning) hints.insert("x-putgd-warning", true);
+    return hints;
+}
 // CloseNotification takes a notification off the screen on GNOME Shell,
 // Plasma, Cinnamon, Budgie and most others. Omarchy's shell (a quickshell
 // configuration) answers it with NotificationClosed and leaves a card that is

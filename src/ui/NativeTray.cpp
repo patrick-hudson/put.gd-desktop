@@ -506,9 +506,8 @@ void NativeTrayPrivate::notify(const QString& title, const QString& message, boo
  // Too many unanswered already: a notice that must not be lost is said another way (Sol A7).
  if (notificationsInFlight_ >= 8) { if (undelivered) QTimer::singleShot(0, q_, undelivered); return; }
  auto call = QDBusMessage::createMethodCall(notificationService, notificationPath, notificationService, "Notify");
- QVariantMap hints{{"urgency", QVariant::fromValue(static_cast<uchar>(warning ? 2 : 1))}, {"desktop-entry", "putgd"}};
- // Critical until seen; transient only where the server would restore it after a restart (#1298).
- if (warning && putgd::notifications::failuresTransient(notificationServer_)) hints.insert("transient", true);
+ auto hints = putgd::notifications::noticeHints(warning);
+ hints.insert("desktop-entry", "putgd");
  QStringList names=link.isEmpty()?QStringList{}:QStringList{"default",putgd::strings::tray::native_tray::open_in_browser()};
  QHash<QString,QString> values;
  for(const auto& action:actions)if(action.key!="default"){names<<action.key<<action.label;values.insert(action.key,action.value);}

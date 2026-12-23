@@ -1120,7 +1120,8 @@ asyncio.run(main())
 
     def app_error_banners(self):
         """put.gd's own failure banners this run, as text: never expected in an outcome flow."""
-        return [row['summary']+': '+row['body'] for row in self.notifications() if row['hints'].get('urgency') == 2]
+        return [row['summary']+': '+row['body'] for row in self.notifications() 
+                if row['hints'].get('x-putgd-warning') or row['hints'].get('urgency') == 2]  # builds before #3384 sent them as critical
 
     def click_accessible(self, query, button='left'):
         return self._accessible_pointer(query,button)

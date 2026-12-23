@@ -231,7 +231,10 @@ class DeafWatcher(unittest.TestCase):
                 reading = subprocess.Popen(argv, cwd=root, stdout=log)
                 try:
                     for text in ('one', 'two\nthree'):
-                        board.write_text(text)
+                        # Written elsewhere and renamed, so the reader never finds the file empty (#3408).
+                        fresh = Path(root) / 'fresh'
+                        fresh.write_text(text)
+                        fresh.replace(board)
                         time.sleep(1)
                 finally:
                     reading.kill()

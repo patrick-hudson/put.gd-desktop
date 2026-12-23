@@ -1045,6 +1045,34 @@ private slots:
         }
     }
 
+    // #3343: GNOME tiles a window dropped at the screen's edge only if it could be resized.
+    void theBarCannotBeResizedByTheDesktop() {
+        ControlBar::Options o;
+        o.targetLabel = "Region"; o.formats = {"mp4"}; o.codecs = {{"mp4", QJsonArray{"h264"}}};
+        ControlBar bar(o, config());
+        qint64 recorded = 5000000;
+        bar.setTimeSource([&recorded] { return recorded; });
+        bar.show();
+        QSet<int> widths;
+        for (const char* state : {"ready", "recording", "paused"}) {
+            bar.setState(state);
+            QVERIFY(bar.minimumSize() == bar.size() && bar.maximumSize() == bar.size());
+            widths.insert(bar.width());
+        }
+        QVERIFY(widths.size() > 1);
+        // The dot and Stop that stay when the whole screen is recorded.
+        bar.setHandleWhileRecording(true);
+        bar.setState("recording");
+        QVERIFY(bar.width() < *std::min_element(widths.cbegin(), widths.cend()));
+        QVERIFY(bar.minimumSize() == bar.size() && bar.maximumSize() == bar.size());
+        bar.setHandleWhileRecording(false);
+        // After 100 minutes the time is longer, and the bar grows with it.
+        bar.setState("recording");
+        const int before = bar.width();
+        recorded = 6005000000;
+        PUTGD_TRY_VERIFY(bar.width() > before);
+        QVERIFY(bar.minimumSize() == bar.size() && bar.maximumSize() == bar.size());
+    }
     // While recording, Stop keeps the clip and Discard only asks.
     void stoppingKeepsTheClipAndDiscardStillAsks() {
         ControlBar::Options o;

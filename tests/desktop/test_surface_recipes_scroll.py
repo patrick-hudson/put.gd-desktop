@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -89,6 +89,33 @@ class StoppedEarly(unittest.TestCase):
         ways = ("tell", "due", "midway", "drag_out", "by_agent")
         for function in found:
             self.assertTrue(set(ways) & set(function.__wrapped__.__code__.co_names), function.__name__)
+
+
+class DoneOnTheWayUp(unittest.TestCase):
+    """The mouse has to stop put.gd before the page is at its top. After that the picture rightly starts there (#3099)."""
+
+    def run_it(self, **view):
+        s, ctx = MagicMock(missed=None, view={"state": "done", "endReason": "done", **view}), MagicMock()
+        s.look.return_value, s.state.return_value = s.view, {"y": 900}
+        s.read.return_value.problems = []
+        s.describe.return_value = s.view["state"]
+        ctx.fixture.return_value = s
+        ctx.blocked.side_effect = lambda reason: (_ for _ in ()).throw(RecipeBlocked(reason))
+        with patch.object(scroll, "STATES", {"scrollingToTop": "Scrolling to the top"}), patch.object(scroll, "reach"):
+            scroll.done_halfway(ctx)
+        return s
+
+    def test_a_run_that_was_at_the_top_already_could_not_run(self):
+        with self.assertRaisesRegex(RecipeBlocked, "at the top"):
+            self.run_it()
+
+    def test_a_run_stopped_on_its_way_is_judged(self):
+        self.run_it(topReached=False).expect_all.assert_called_once_with({"scrollingToTop": ""})
+
+    def test_a_run_that_failed_is_a_failure(self):
+        for state in ("failed", "cancelled"):
+            (outcomes,), _ = self.run_it(state=state, endReason=None).expect_all.call_args
+            self.assertIn("instead of done", outcomes["scrollingToTop"])
 
 
 class SavedPicture(unittest.TestCase):

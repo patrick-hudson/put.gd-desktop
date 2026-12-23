@@ -8,21 +8,25 @@
 #include <QDBusObjectPath>
 #include <QDBusVirtualObject>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QTest>
 #include <QWindow>
 using namespace putgd;
 // The desktop's notification server and its portal, on the test's own bus.
 class DesktopFixture : public QDBusVirtualObject {
 public:
+    QString server = "fixture";
     QStringList actions;
+    QVariantMap hints;
     QString opened;
     QVariantMap options;
     QString introspect(const QString&) const override { return {}; }
     bool handleMessage(const QDBusMessage& message, const QDBusConnection& connection) override {
         const auto args = message.arguments();
-        if (message.member() == "GetServerInformation") return connection.send(message.createReply(QVariantList{"fixture", "", "", ""}));
+        if (message.member() == "GetServerInformation") return connection.send(message.createReply(QVariantList{server, "", "", ""}));
         if (message.member() == "Notify") {
             actions = args.value(5).toStringList();
+            hints = qdbus_cast<QVariantMap>(args.value(6).value<QDBusArgument>());
             return connection.send(message.createReply(QVariantList{7u}));
         }
         if (message.member() == "OpenURI") {
@@ -56,6 +60,31 @@ private slots:
         watch.watch();
         PUTGD_COMPARE_STEADY(said.size(), 2, 2200);
         QVERIFY(early.isEmpty());
+    }
+    // #3384: Cinnamon holds every program's later notifications behind a critical one until the person closes it.
+    void aWarningIsNotCritical() {
+        auto bus = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "desktop");
+        DesktopFixture desktop;
+        // The one server put.gd used to send warnings to as critical and gone for good once closed.
+        desktop.server = "quickshell";
+        const auto leave = qScopeGuard([&bus] {
+            bus.unregisterService("org.freedesktop.Notifications");
+            bus.unregisterObject("/org/freedesktop/Notifications");
+            QDBusConnection::disconnectFromBus("desktop");
+        });
+        QVERIFY(bus.registerVirtualObject("/org/freedesktop/Notifications", &desktop) && bus.registerService("org.freedesktop.Notifications"));
+        NativeTray tray(QDBusConnection::sessionBus());
+        // The warning goes second: by then the server's name has been answered.
+        for (const bool warning : {false, true}) {
+            desktop.hints.clear();
+            tray.notify("Scrolling capture stopped", "Stopped at 2,500 px.", warning);
+            PUTGD_TRY_VERIFY(!desktop.hints.isEmpty());
+            // GNOME Shell shows no banner for an int or for 0 (#1105).
+            QCOMPARE(desktop.hints["urgency"].metaType(), QMetaType::fromType<uchar>());
+            QCOMPARE(desktop.hints["urgency"].toInt(), 1);
+            QVERIFY(!desktop.hints.contains("transient"));
+            QCOMPARE(desktop.hints.contains("x-putgd-warning"), warning);
+        }
     }
     // #3109: a click on a notification with a link hands the desktop's permission on, so a hidden browser comes forward.
     void clickBringsTheBrowserForward() {
