@@ -492,7 +492,7 @@ def capture(scope, scene, *, seconds=4.5, automatic=False):
     return identity,path
 
 
-def recording(scope, *, automatic=False):
+def recording(scope, *, automatic=False, seconds=6):
     """A fresh recording of the numbered pattern, open in review, and a copy of it from before any edit."""
     ctx=scope.ctx
     ctx.fixture('destination') # route/settings snapshot must precede prepare
@@ -503,7 +503,7 @@ def recording(scope, *, automatic=False):
         scope.patch({'limits':{'maxFileBytes':getattr(ctx,'_file_limit',65*1024**2)}})
     else:
         scene=ctx.fixture('counter-desktop')
-    identity,_=capture(scope,scene,seconds=6,automatic=automatic)
+    identity,_=capture(scope,scene,seconds=seconds,automatic=automatic)
     source=None
     if not automatic:       # the review recipes need a good clip to edit
         source=keep_source(ctx,identity)
