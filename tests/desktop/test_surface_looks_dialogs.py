@@ -72,6 +72,10 @@ class Places(unittest.TestCase):
         self.assertEqual(shell_window._beside(ctx, {'x': 960, 'width': 960}, (1100, 380), (350, 220)), (940, 380))
         # put.gd's button is at the left: a drag that left at the right would cross the file manager again.
         self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900}, (780, 380), (350, 220)), (520, 380))
+        # The button is where the screen has it: on a second monitor and with a scale that is another number than the window's own.
+        self.assertEqual(shell_window._beside(ctx, {'x': 1400, 'width': 900, 'screen_x': 1280}, (300, 380), (620, 220)), (1040, 380))
+        ctx.target.capture_image.return_value.width = 3840
+        self.assertEqual(shell_window._beside(ctx, {'x': 540, 'width': 900, 'scale': 2}, (1500, 760), (700, 440)), (1060, 760))
 
     def test_a_button_without_a_size_is_none(self):
         ctx = mock.Mock(profile={'dialogs': {'portal_identity': {'pid': 7}}})

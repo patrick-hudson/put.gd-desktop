@@ -1253,7 +1253,14 @@ class NightlyTests(unittest.TestCase):
         self.assertIsNone(error)
         self.assertEqual((receipt['format'], receipt['installedBinarySha256']), ('arch', {'/usr/bin/putgd': 'a'*64}))
         self.assertRegex(asked[-2], r'^-U --needed --noconfirm /.*/putgd-nightly\.pkg\.tar\.zst$')
-        self.assertEqual(commands, ['sudo -n install -m 644 /usr/share/putgd/repo/putgd-nightly.conf /etc/pacman.d/putgd.conf\n'])
+        self.assertEqual(commands, ["printf '%s\\n' putgd-lab | sudo -S -p '' install -m 644 /usr/share/putgd/repo/putgd-nightly.conf /etc/pacman.d/putgd.conf\n"])
+
+    def test_the_driver_takes_every_package_that_a_guest_can_have(self):
+        from tools.lab.map_suite import guest
+        from tools.lab.surface_driver import run
+        kinds = {kind for files in guest.ASSETS.values() for kind in files}
+        self.assertIn('arch', kinds)
+        self.assertLessEqual(kinds, set(next(a for a in run.parser()._actions if a.dest == 'package').choices))
 
     def test_the_pacman_package_moves_nothing_that_is_installed(self):
         old = 'hyprland 0.55-1\nqt6-base 6.11-1\n'

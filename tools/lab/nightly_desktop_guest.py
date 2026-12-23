@@ -571,7 +571,8 @@ if [ -n "$changed" ]; then printf 'NIGHTLY_PACMAN_CHANGED\n%s\n' "$changed"; exi
 printf 'NIGHTLY_PACMAN_OK\n%s\n' "$plan"
 '''
 # The package leaves its repository file to the installer (packaging/install.sh), which puts it here.
-ARCH_REPOSITORY = 'sudo -n install -m 644 /usr/share/putgd/repo/putgd-%s.conf /etc/pacman.d/putgd.conf\n'
+# Omarchy's golden lets the account run only pacman without its password.
+ARCH_REPOSITORY = "printf '%%s\\n' putgd-lab | sudo -S -p '' install -m 644 /usr/share/putgd/repo/putgd-%s.conf /etc/pacman.d/putgd.conf\n"
 
 # Probe programs each desktop's cells use. X11 tools only where X11 runs the session.
 WAYLAND_TOOLS = {'nixos-hyprland': ('tesseract', 'wl-copy', 'wl-paste', 'grim', 'firefox', 'waybar'),

@@ -163,7 +163,7 @@ def _beside(ctx, box, icon, button):
     scale = 1 if ctx.profile['session'] == 'x11' else box.get('scale', 1)
     left = (box['x'] - box.get('screen_x', 0)) * scale
     right = left + box['width'] * scale
-    room = right + 40 < ctx.target.capture_image(box.get('head', 0)).width and not (button[0] < box['x'] and left >= 20)
+    room = right + 40 < ctx.target.capture_image(box.get('head', 0)).width and not (button[0] < left and left >= 20)
     return (round(right + 20) if room else max(0, round(left - 20)), icon[1])
 
 
