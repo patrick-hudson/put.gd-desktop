@@ -31,7 +31,7 @@ import traceback
 ROOT = Path(__file__).resolve().parents[3]
 if str(ROOT) not in sys.path:
     sys.path.insert(0,str(ROOT))
-from tools.lab.surface_driver.api import REGISTRY, DriverFailed, ReceiptRow, RecipeBlocked, RecipeFailed, PACKAGES, PLACEMENTS, DESTINATIONS, HOSTS
+from tools.lab.surface_driver.api import REGISTRY, DriverFailed, ReceiptRow, RecipeBlocked, RecipeFailed, Stopped, PACKAGES, PLACEMENTS, DESTINATIONS, HOSTS
 from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.critical import armed, critical, entry
 from tools.lab.surface_driver.profiles import load_profile
@@ -404,7 +404,7 @@ def run_recipes(context, recipes, environment, out, campaign, coverage):
     termination=[]
     def terminate(signum, _frame):
         termination.append(signum)
-        raise DriverFailed('runner interrupted by '+signal.Signals(signum).name)
+        raise Stopped('runner interrupted by '+signal.Signals(signum).name)
     previous={sig:signal.signal(sig,terminate) for sig in (signal.SIGTERM,signal.SIGHUP)}
     try:
         # Armed (critical.py): a termination due as fixture cleanup starts waits for it.
@@ -548,7 +548,7 @@ def _run_recipes(context, recipes, environment, out, campaign, coverage, termina
         functional, issue, failure, cause, proved, seen = 'passed',None,None,None,None,None
         interrupted = False
         def deadline(_signum,_frame):
-            raise DriverFailed('recipe deadline exceeded: '+recipe.name)
+            raise Stopped('recipe deadline exceeded: '+recipe.name)
         previous = signal.signal(signal.SIGALRM,deadline)
         signal.setitimer(signal.ITIMER_REAL,recipe.timeout)
         stdout, stderr = io.StringIO(), io.StringIO()

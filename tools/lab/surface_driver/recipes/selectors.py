@@ -22,7 +22,7 @@ from pathlib import PurePosixPath
 from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import leftovers, marker, seen
 from tools.lab.surface_driver import api
-from tools.lab.surface_driver.api import Frame, RecipeBlocked, RecipeFailed
+from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, RecipeFailed, beside_the_failure
 from tools.lab.surface_driver.critical import critical, entry
 from tools.lab.surface_driver.fixtures import consent
 from tools.lab.surface_driver.fixtures.base import Scope, require_owned_session
@@ -164,7 +164,20 @@ def _expect_rect(ctx, wanted, recording=False):
 def _focus_selector(ctx, role):
     # geometry() owns the bounded mapping wait, also for subsequent input.
     # Foreground/ownership refusals are never retried or turned into success.
-    ctx.focus(role, raise_window=False)
+    try:
+        ctx.focus(role, raise_window=False)
+    except DriverFailed as error:
+        # Tier 1's own recipes (outcomes*) ask nothing more: they fail at once, as before.
+        if 'put.gd selector request changed' in str(error) and not ctx.recipe.name.startswith('outcomes'):
+            # The selector had been there a moment before (Ubuntu, #3390), and nothing kept said what became of its capture.
+            with beside_the_failure(ctx, 'what the screen showed then'):
+                ctx.frame('selector-refused')
+            with beside_the_failure(ctx, 'what became of the newest capture'):
+                newest = max(ctx.call('operation.recent')['operations'], key=lambda o: o.get('created', ''), default=None)
+                if newest:
+                    now = ctx.call('operation.inspect', {'id': newest['id']})
+                    ctx.note('the newest capture by then: ' + json.dumps({key: now.get(key) for key in ('action', 'created', 'state', 'error')}, sort_keys=True))
+        raise
 
 
 UNDER = r"""
@@ -657,7 +670,8 @@ def _without(ctx, seen, what="the press"):
     if missed is None:
         return
     wait = ctx.wait
-    ctx.wait = lambda predicate, about, timeout=10.0, interval=0.2: wait(predicate, about, min(timeout, 3), interval)
+    # KNOWN stays out: what fails on purpose here is no known fault of put.gd.
+    ctx.wait = lambda predicate, about, timeout=10.0, interval=0.2, known=None: wait(predicate, about, min(timeout, 3), interval)
     try:
         with _is_broken(ctx):
             seen()
@@ -1058,6 +1072,19 @@ def region_outcome(ctx):
         _tell(ctx)
 
 
+HINT = "Drag to select", "Esc to cancel"
+
+
+def _hint_words(ctx, picture):
+    """What the hint says. On Omarchy's magenta page the reader found nothing at all in colour, and every word in grey (#3440)."""
+    from tools.lab.surface_driver.recipes.tray import _ocr
+    for look in (picture, picture.convert("L")):
+        words = " ".join(line["text"] for line in _ocr(ctx, look))
+        if all(part in words for part in HINT):
+            break
+    return words
+
+
 @recipe("region.hint-pill", needs=NEEDS, timeout=240, red=_in_turn)
 def region_hint(ctx):
     """The hint is there at first and gone two seconds later; a selection shows its size beside it."""
@@ -1100,9 +1127,9 @@ def region_hint(ctx):
             ctx.note("%d looks in 3 s; %s" % (len(looks), "the hint is there from %.2f to %.2f s" % (hint[0][0], hint[-1][0]) if hint else "no hint"))
             ctx.expect(len(hint) > 1 and hint[-1][0] > 1, "the hint is drawn for more than a second")
             place.append(box := new(hint[0][1]))
-            words = " ".join(line["text"] for line in _ocr(ctx, hint[0][1].crop((box[0] - 8, 0, box[2] + 8, box[3] + 40))))
+            words = _hint_words(ctx, hint[0][1].crop((box[0] - 8, 0, box[2] + 8, box[3] + 40)))
             ctx.note("the hint says: " + words)
-            ctx.expect("Drag to select" in words and "Esc to cancel" in words, "the hint says what to do")
+            ctx.expect(all(part in words for part in HINT), "the hint says what to do")
             # Red: as if the hint stayed.
             _without(ctx, lambda: faded(hint[-1][1]), "fading")
         ctx._selecting = None
@@ -1405,9 +1432,10 @@ print(json.dumps([row.get('selector') or row.get('fields', {}).get('selector') f
 
 @recipe("recsel.backends", needs=NEEDS, timeout=240, red=_in_turn)
 def recording_picker(ctx):
-    """Which program draws the picker for a recorded area: GNOME Shell on GNOME, put.gd itself on X11 and KDE. The area of a drag is then the one to be recorded."""
+    """Which program draws the picker for a recorded area: GNOME Shell on GNOME, put.gd itself on X11, KDE, Budgie and Hyprland. The area of a drag is then the one to be recorded."""
     wayland = ctx.profile.get("session") == "wayland"
-    if wayland and not any(name in ctx.desktop for name in ("gnome", "kde")):
+    # Budgie and Hyprland have no Shell of GNOME's that could draw it (RecordingService::beginPrepare), and put.gd has a layer of its own there.
+    if wayland and not any(name in ctx.desktop for name in ("gnome", "kde", "budgie", "hyprland")):
         ctx.blocked("which picker belongs to this desktop is not written down in this check")
     kind, program, words = (("shell", "gnome-shell", "the picker over the screen is GNOME Shell's") if wayland and "gnome" in ctx.desktop else
                             ("helper", "putgd-record", "the picker over the screen is put.gd's own"))

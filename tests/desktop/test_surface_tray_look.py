@@ -1,4 +1,7 @@
 """The level of green in put.gd's tray icon, on the rows a real panel drew during an upload."""
+import contextlib
+import itertools
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -17,9 +20,10 @@ sys.path.insert(0, str(ROOT))
 from tools.lab import record_run  # noqa: E402
 from tools.lab.surface_driver import probe, tray_pixels  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
-from tools.lab.surface_driver.recipes import history, monitors, tray, tray_rows  # noqa: E402
+from tools.lab.surface_driver.fixtures import tray as tray_fixtures  # noqa: E402
+from tools.lab.surface_driver.recipes import history, monitors, recording, selectors, tray, tray_rows  # noqa: E402
 from tools.lab.surface_driver.recipes.tray import DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
-from tools.lab.surface_driver.tray_look import Look  # noqa: E402
+from tools.lab.surface_driver.tray_look import Look, neighbours_colour  # noqa: E402
 
 GREEN, BLUE, THIN = (98, 214, 155), (141, 180, 232), (42, 57, 71)
 
@@ -239,6 +243,48 @@ class SubmenuThatOpensUnderThePointer(unittest.TestCase):
         self.assertEqual(self.press(True, opens=False), ([(1740, 770)], True, 0))
 
 
+class ASubmenuUnderThePointer(unittest.TestCase):
+    """Debian, 2026-12-23: "Repeat last region" came up right under the pointer that rested on "Other captures", and the click took nothing."""
+
+    def test_its_first_row_is_clicked_by_a_pointer_that_has_moved_enough_for_qt(self):
+        """QMenuPrivate::hasMouseMoved of Qt 6.8.2: more than 6 motions, or further than 10 px from where the pointer was when the menu opened."""
+        for opened in (1068, 1074, 1080, 1086):      # the pointer was still on its way along the row
+            at, motions, taken = [opened, 432], [0], []
+
+            def pointer(x, y, *a, **k):
+                motions[0] += [x, y] != at
+                at[:] = x, y
+
+            def click(x, y, *a):
+                pointer(x, y)
+                taken.append(motions[0] > 6 or abs(x - opened) + abs(y - 432) > 10)
+            plain = Image.new("RGB", (1280, 800), "white")
+            ctx = SimpleNamespace(target=SimpleNamespace(capture_image=lambda head: plain, pointer=pointer), click_drawn=click,
+                                  environment={"desktop": "debian-kde-wayland"}, profile={"notification_server": "plasmashell"})
+            menu = monitors.Menu.__new__(monitors.Menu)
+            menu.ctx, menu.head, menu.row, menu.column, menu.before = ctx, 0, 432, 1068, plain
+            menu.find = lambda label: (plain, {"text": label, "rect": [1026, 430, 110, 13]})
+            with patch.object(monitors.time, "sleep"):
+                menu.press("Repeat last region")
+            self.assertEqual(taken, [True], opened)
+
+
+class TheTrayOnMonitor2(unittest.TestCase):
+    def test_the_icon_is_looked_for_in_the_panel_of_that_monitor(self):
+        pictures = [Image.new("RGB", size, (33, 44, 51)) for size in ((1280, 800), (1024, 768))]
+        shape = Image.new("L", (16, 20))
+        for y in range(20):
+            shape.paste(255, (8 - (y % 7) - 1, y, 8 + (y % 7) + 1, y + 1))
+        pictures[1].paste((220, 220, 220), (762, 728), shape)
+        glyph = Image.new("RGBA", shape.size, (220, 220, 220, 0))
+        glyph.putalpha(shape)
+        glyph = glyph.crop(shape.getbbox())
+        ctx = SimpleNamespace(profile={"tray": {"pixels": {"edge": "bottom", "thickness": 60}}}, note=lambda words: None,
+                              target=SimpleNamespace(capture_image=lambda head: pictures[head]), wait=lambda look, *a, **k: look())
+        found, panel, picture = tray._pixel_icon(ctx, [glyph], 1)
+        self.assertEqual((found["rect"], panel, picture is pictures[1]), ([762 + shape.getbbox()[0], 728, glyph.width, 20], (0, 708, 1024, 768), True))
+
+
 class HowLongABannerWasThere(unittest.TestCase):
     def test_it_says_who_closed_it(self):
         notice = {"id": 4, "at": 100.0, "timeout": 10000, "closed": None}
@@ -260,7 +306,7 @@ class LeftBehind(unittest.TestCase):
         self.assertEqual(done[-1], ("kill -CONT 4711", True))
 
     def test_only_the_x_of_put_gds_own_banner_is_clicked(self):
-        asked, clicked = [], []
+        asked, clicked, moved = [], [], []
         banner = {"rect": [716, 50, 130, 20], "ancestors": [{"role": "window", "rect": [0, 0, 1920, 1080]}, {"role": "notification", "rect": [704, 4, 512, 146]},
                                                             {"role": "panel", "rect": [716, 50, 480, 90]}]}
         rows = {"title": [banner], "x": [{"rect": [1180, 16, 24, 24]}, {"rect": [1150, 16, 24, 24]}]}
@@ -270,8 +316,9 @@ class LeftBehind(unittest.TestCase):
             return rows["x" if "role" in query else "title"]
         ctx = SimpleNamespace(profile={"notifications": {"accessible": {"application": "gnome-shell*"}}}, accessible=accessible,
                               target=SimpleNamespace(capture_image=lambda head: Image.new("RGB", (1920, 1080))),
-                              click_drawn=lambda x, y, head, still: clicked.append((x, y, still(Image.new("RGB", (1920, 1080))))))
+                              click_drawn=lambda x, y, head, still, button="left": (clicked if button else moved).append((x, y, still(Image.new("RGB", (1920, 1080))))))
         tray._close_warning(ctx, {"*Recording stopped*"})
+        self.assertEqual(moved, [(1192, 28, True)], "Cinnamon ignores a click that arrives together with the pointer")
         self.assertEqual(clicked, [(1192, 28, True)])
         self.assertEqual(asked[-1]["within"], [704, 4, 512, 48])
         rows["title"] = []
@@ -282,6 +329,17 @@ class LeftBehind(unittest.TestCase):
             ctx.profile["notifications"]["accessible"]["application"] = shell
             tray._close_warning(ctx, {"*Finished with errors*"})
             self.assertEqual(len(clicked), closed, shell)
+
+    def test_the_x_is_pressed_where_it_is_once_the_pointer_lies_on_it(self):
+        done, places = [], [[{"rect": [1180, 16, 24, 24]}], [{"rect": [1180, 20, 24, 24]}], [{"rect": [1180, 16, 24, 24]}], []]
+        ctx = SimpleNamespace(profile={"notifications": {"accessible": {"application": "cinnamon*"}}}, accessible=lambda query: places.pop(0),
+                              target=SimpleNamespace(capture_image=lambda head: Image.new("RGB", (1920, 1080))),
+                              click_drawn=lambda x, y, head, still, button="left": done.append((x, y, button)))
+        with patch.object(tray.time, "sleep", lambda seconds: done.append(seconds)):
+            self.assertTrue(tray._press_x(ctx, [704, 4, 512, 146]))
+            self.assertEqual(done, [(1192, 28, None), .25, (1192, 32, "left")])
+            self.assertTrue(tray._press_x(ctx, [704, 4, 512, 146]))       # it went away by itself
+        self.assertEqual(done[3:], [(1192, 28, None), .25])
 
     def test_a_check_forgets_what_the_one_before_it_noted(self):
         kept = {"_left_out": True, "_slip": 120, "_tray_other_colours": True, "_tray_by_pixels": True, "_tray_drawn": object(), "_tray_rows_drawn": True, "_tray_pattern": object(), "_file_limit": 1}
@@ -354,6 +412,36 @@ class WaybarKeepsTheOldRows(unittest.TestCase):
         self.assertIsNone(self.read('Default: Local only', rows=False))
 
 
+class WaybarsRowsAreReadOffTheScreen(unittest.TestCase):
+    """NixOS, 2026-12-23: the menu said "Failed uploads (1)" and "Show recording (live)", and the checks missed both."""
+    DRAWN = ('Failed uploads (1)', 'Show recording (live)', 'Open put.gd')
+
+    def menu(self):
+        """The menu's edge is at 1901. Screen readers know the rows five pixels too far to the right, by their first names."""
+        screen = Image.new('L', (1920, 1080), 255)
+        screen.paste(0, (1901, 0, 1920, 1080))
+        for row in range(3):        # something to tell the rows apart by
+            screen.paste(0, (1720, 20 + 25 * row + 8, 1730 + 10 * row, 20 + 25 * row + 16))
+        nodes = [{'role': 'menu item', 'showing': True, 'enabled': True, 'name': name, 'rect': [1693, 20 + 25 * row, 213, 25]}
+                 for row, name in enumerate(('Failed uploads', 'Show recording', 'Open put.gd'))]
+
+        def read(ctx, image, layout):
+            """As Tesseract read it: a strip of the menu's edge is one more letter."""
+            inside = image.crop((10, 10, image.width - 10, image.height - 10))
+            row = next(row for row in range(3) if inside.getpixel((1725 + 10 * row - 1697, 10)) == 0 and inside.getpixel((1735 + 10 * row - 1697, 10)) != 0)
+            edge = inside.getpixel((inside.width - 1, 1)) == 0
+            return [{'text': self.DRAWN[row] + (' 1' if edge else '')}]
+        ctx = SimpleNamespace(accessible=lambda query: nodes, target=SimpleNamespace(capture_image=lambda head: screen), wait=lambda find, words, timeout: find())
+        return ctx, patch.object(tray, '_ocr', read)
+
+    def test_the_edge_of_the_menu_is_not_a_letter_and_an_old_name_is_not_believed(self):
+        ctx, reads = self.menu()
+        with patch.object(tray, '_profile', return_value={'icon': {'application': 'waybar'}, 'menu': {'names_can_be_old': True, 'roles': ['menu item']}}), reads:
+            self.assertEqual(tray._row_read(ctx, 'Failed uploads (1)')['rect'], [1693, 20, 213, 25])
+            self.assertIsNone(tray._row_read(ctx, 'Failed uploads (2)'))
+            self.assertEqual(tray._row_names(ctx, ('Show recording*', 'Record screen'), recording.RECORDING_ROWS), ['Show recording (live)'])
+
+
 class PlasmasBannerIsReadOffTheScreen(unittest.TestCase):
     """Debian, 2026-12-22: the banner was on the screen, and nothing about it in what screen readers get."""
     def test_its_title_in_the_corner_is_enough_and_an_empty_corner_is_not(self):
@@ -379,6 +467,31 @@ class PlasmasBannerIsReadOffTheScreen(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 tray._drawn_notice(ctx, notice)
             self.assertEqual((len(read), seen_by[-1]), (2, 3))
+
+
+class GnomesBannerThatNeverComes(unittest.TestCase):
+    """Fedora, 2026-12-23: the banner before it was gone, the album's never came, and the one picture at the end couldn't say what stood there meanwhile."""
+    def test_the_place_of_the_banners_is_kept_each_time_it_changes(self):
+        colours, kept = ['grey', 'grey', 'black', 'black', 'red'], []
+
+        def waits(ready, words, timeout):
+            while colours:
+                self.assertFalse(ready())
+            raise RecipeFailed(words)
+        ctx = SimpleNamespace(recipe=SimpleNamespace(name='tray.upload_complete', red=None), profile={'notifications': {'accessible': {'application': 'gnome-shell*'}}},
+                              accessible=lambda query: [], expect=lambda ok, words: self.assertTrue(ok, words), wait=waits, notifications=lambda: [],
+                              target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1920, 1080), colours.pop(0))))
+        with patch.object(tray.in_turn, 'found'), patch.object(tray.in_turn, 'picture', lambda ctx, label, image: kept.append((label.split('-')[:2], image.size, image.getpixel((0, 0))))):
+            with self.assertRaises(RecipeFailed):
+                tray._drawn_notice(ctx, {'summary': 'Album link copied', 'body': 'Album uploaded.'})
+        self.assertEqual(kept, [(['top', 'after'], (640, 160), colour) for colour in ((128, 128, 128), (0, 0, 0), (255, 0, 0))])
+        # The guest is gone: the failure stays the banner's.
+        colours.append('grey')
+        notes, ctx.notifications = [], Mock(side_effect=RecipeBlocked('no answer'))
+        ctx.note = notes.append
+        with patch.object(tray.in_turn, 'picture'), self.assertRaisesRegex(RecipeFailed, 'drawn shell popup'):
+            tray._drawn_notice(ctx, {'summary': 'Album link copied', 'body': 'Album uploaded.'})
+        self.assertEqual(notes, ['what was sent to the desktop is not known: RecipeBlocked'])
 
 
 class APointerHidesTheIcon(unittest.TestCase):
@@ -467,7 +580,7 @@ class ThePictureOfAWindow(unittest.TestCase):
         for server, right in (('quickshell', True), ('mako', True), ('gnome-shell', False)):
             seen = [screen]
             ctx = SimpleNamespace(geometry=lambda role: {'x': 0, 'y': 0, 'width': 400, 'height': 300}, expect=expect, note=lambda words: None,
-                                  profile={'notification_server': server}, clear_screen=lambda: seen.append(window))
+                                  profile={'notification_server': server}, _try_clear_screen=lambda: seen.append(window))
             with patch.object(tray.seen, 'screen', lambda ctx: seen[-1]), patch.object(tray.in_turn, 'picture'), patch.object(tray.time, 'sleep'):
                 if right:
                     tray._shows_window(ctx, window, 'window')
@@ -508,6 +621,13 @@ class TheAlbumsNotice(unittest.TestCase):
         code = inspect.getsource(tray.upload_complete)
         self.assertIn("banner(%r, 'album', title=%r" % (said['completion']['album_uploaded']['text'], said['completion']['album_link_copied']['text']), code)
         self.assertTrue(said['copy']['album']['text'].endswith('copied to clipboard.'))
+
+
+class TheBannerThatIsClicked(unittest.TestCase):
+    def test_it_is_a_new_one_where_a_banner_goes_after_ten_seconds(self):
+        """NixOS, 2026-12-23: read at 09:34:59, and gone when the click came."""
+        self.assertEqual([tray._ten_seconds(SimpleNamespace(profile={'notification_server': server})) for server in ('mako', 'quickshell', 'cinnamon', 'plasmashell')],
+                         [True, True, False, False])
 
 
 class BannersOfEarlierChecks(unittest.TestCase):
@@ -601,7 +721,8 @@ class AClickOnABanner(unittest.TestCase):
         ctx = SimpleNamespace(profile={'notifications': {}, 'notification_server': server}, recipe=SimpleNamespace(name=recipe), notification_action=refuses, note=lambda words: None, wait=wait,
                               notifications=lambda: [{**notice, 'action_events': [{'action': action} for _ in clicked]}],
                               expect=lambda ok, words: self.assertTrue(ok, words))
-        with patch.object(tray, '_click_title', lambda ctx, summary, button='left': clicked.append(summary) if button else self.rested.append(summary)):
+        with patch.object(tray, '_click_title', lambda ctx, summary, button='left': clicked.append(summary) if button else self.rested.append(summary)), \
+                patch.object(tray, '_pointer_away', lambda ctx: clicked.append('the pointer goes away')):
             tray._action(ctx, notice, action)
         return clicked
 
@@ -621,17 +742,109 @@ class AClickOnABanner(unittest.TestCase):
 
     def test_a_button_on_omarchys_card_is_clicked_where_it_is_read(self):
         missing = 'notification is not uniquely drawn in the desktop accessibility tree'       # the card lay there with its button, 2026-12-23
-        self.assertEqual(self.click(missing, kind=RecipeBlocked, server='quickshell', action='save-diagnostics'), ['Save diagnostics for this upload'])
+        self.assertEqual(self.click(missing, kind=RecipeBlocked, server='quickshell', action='save-diagnostics'),
+                         ['the pointer goes away', 'Save diagnostics for this upload'])      # it lay over the words "Show in folder" of the next card
+
+    def test_a_click_that_omarchy_does_not_report_leaves_what_there_was_to_see(self):
+        notes, notice = [], {'id': 4, 'summary': 'Local save failed', 'at': 1, 'timeout': 0, 'actions': ['save-diagnostics', 'Save diagnostics for this upload']}
+
+        def refuses(*_):
+            raise RecipeBlocked('notification is not uniquely drawn in the desktop accessibility tree')
+
+        def wait(ready, words, timeout):
+            self.assertFalse(ready())
+            raise RecipeFailed(words)
+        ctx = SimpleNamespace(profile={'notification_server': 'quickshell', 'compositor': {'kind': 'hyprctl'}}, recipe=SimpleNamespace(name='tray.show_in_folder'),
+                              notification_action=refuses, note=notes.append, wait=wait, notifications=lambda: [notice], frame=notes.append,
+                              shell=lambda command: {'stdout': '960, 540\n'} if command == 'hyprctl cursorpos' else self.fail(command))
+        def click():
+            with patch.object(tray, '_click_title', return_value=(1725, 126)), patch.object(tray, '_pointer_away'), \
+                    self.assertRaisesRegex(RecipeFailed, 'the desktop reports the click'):
+                tray._action(ctx, notice, 'save-diagnostics')
+        click()
+        self.assertEqual(notes[-2:], ['it was sent to 1725,126, and Hyprland has the pointer at 960, 540', 'click-not-reported'])
+        # The guest is gone: that hides the failure no more.
+        ctx.shell = ctx.frame = Mock(side_effect=RecipeBlocked('no answer'))
+        with patch.object(tray, '_how_long', side_effect=RecipeBlocked('no answer')):
+            click()
+        self.assertEqual(notes[-3:], [what + ' is not known: RecipeBlocked' for what in ('how long the banner was there', 'where the click went', 'what the screen showed then')])
 
     def test_the_words_are_looked_for_where_the_desktop_puts_its_banners(self):
-        for server, x, y, corner in (('cinnamon', 1420, 30, (500, 510)), ('plasmashell', 1420, 540, (500, 540))):
+        # Omarchy's and NixOS's compositors say as little of a banner's place as Budgie's, and were taken for it (2026-12-23).
+        profiles = [json.loads((ROOT / 'tools/lab/surface_driver/profiles' / name).read_text())
+                    for name in ('omarchy-hyprland-wayland.json', 'nixos-hyprland-wayland.json')]
+        self.assertEqual([p['notifications']['placement'] for p in profiles], ['unplaced', 'unplaced'])
+        for profile, x, y, corner in (({'notification_server': 'cinnamon', 'notifications': {}}, 1420, 30, (500, 510)),
+                                      ({'notification_server': 'plasmashell', 'notifications': {}}, 1420, 540, (500, 540)),
+                                      (profiles[0], 1520, 30, (400, 510)), (profiles[1], 1520, 30, (400, 510))):
             read, clicks = [], []
-            ctx = SimpleNamespace(profile={'notifications': {}, 'notification_server': server}, wait=lambda ready, words, timeout: ready(),
+            ctx = SimpleNamespace(profile=profile, wait=lambda ready, words, timeout: ready(),
                                   target=SimpleNamespace(capture_image=lambda head: Image.new('RGB', (1920, 1080))),
                                   click_drawn=lambda *at, button: clicks.append(at[:2]))
             with patch.object(tray, '_ocr', lambda ctx, image: read.append(image.size) or [{'rect': [10, 20, 100, 16], 'text': 'Save  diagnostics For this upload'}]):     # what is read in Mint's font, 2026-12-23
-                tray._click_title(ctx, 'Save diagnostics for this upload')
+                self.assertEqual(tray._click_title(ctx, 'Save diagnostics for this upload'), (x + 60, y + 28))
             self.assertEqual((read, clicks), ([corner], [(x + 60, y + 28)]))
+
+
+class AClickOnBudgiesBanner(unittest.TestCase):
+    """labwc says of no banner where it is. Its pictures of 2026-12-23 show one card of one colour, 384 wide, 8 from the right edge."""
+    NOTICE = {'id': 4, 'summary': 'Local save failed', 'at': 1, 'actions': ['default', 'Open', 'save-diagnostics', 'Save diagnostics for this upload']}
+    TITLE, BUTTON = [1600, 65, 129, 16], [1607, 141, 225, 16]
+
+    def screen(self, card=True):
+        picture = Image.new('RGB', (1920, 1080), (165, 192, 221))
+        picture.paste((23, 23, 25), (240, 82, 1680, 962))       # put.gd's window reaches under the banner
+        if card:
+            picture.paste((22, 22, 22), (1528, 47, 1912, 177))
+        return picture
+
+    def click(self, lines, action='default', card=True, reported=True, closed=False, recipe='tray.diagnostics_saved'):
+        clicked = []
+
+        def wait(ready, words, timeout):
+            answer = ready()
+            if not answer:
+                raise RecipeFailed(words)
+            return answer
+
+        def click_drawn(x, y, head, still_drawn, button):
+            self.assertTrue(still_drawn(self.screen(card)))
+            clicked.append((x, y))
+
+        def blocked(words):
+            raise RecipeBlocked(words)
+        row = lambda: {**self.NOTICE, 'closed': closed, 'action_events': [{'action': action}] if clicked and reported else []}
+        ctx = SimpleNamespace(profile={'notifications': {'placement': 'unplaced'}, 'notification_server': 'budgie-daemon'}, recipe=SimpleNamespace(name=recipe),
+                              target=SimpleNamespace(capture_image=lambda head: self.screen(card)), click_drawn=click_drawn, wait=wait, blocked=blocked,
+                              notifications=lambda: [row()], note=lambda words: None, expect=lambda ok, words: self.assertTrue(ok, words),
+                              notification_action=lambda *_: blocked('the way of Tier 1'))
+        read = lambda ctx, image, gap: [{'text': text, 'rect': [x - 1528, y - 30, w, h]} for text, (x, y, w, h) in lines]
+        with patch.object(tray, '_ocr', read), patch.object(tray, '_how_long', return_value='not closed so far'):
+            try:
+                tray._action(ctx, self.NOTICE, action)
+            except RecipeBlocked as error:
+                return clicked, str(error)
+        return clicked, None
+
+    def test_the_click_goes_where_the_words_are_read_on_the_card(self):
+        lines = [('Local save failed', self.TITLE), ("Local save failed. Couldn't save a local", [1600, 90, 273, 16]), ('Save diagnostics  for this upload', self.BUTTON)]
+        self.assertEqual(self.click(lines), ([(1664.5, 73)], None))
+        self.assertEqual(self.click(lines, 'save-diagnostics'), ([(1719.5, 149)], None))
+
+    def test_no_click_goes_anywhere_else(self):
+        title = ('Local save failed', self.TITLE)
+        for lines, how, says in (([title], dict(card=False), 'was not found on a banner'),          # the same words in put.gd's window
+                                 ([('Local save failed', [1540, 300, 120, 16])], {}, 'was not found on a banner'),
+                                 ([('Local save failed', [1600, 170, 129, 16])], {}, 'was not found on a banner'),
+                                 ([('Local save failed. Try again', self.TITLE)], {}, 'was not found on a banner'),
+                                 ([title], dict(action='show-in-folder'), 'does not offer'), ([title], dict(closed=True), 'gone already'),
+                                 ([title], dict(recipe='outcomes.upload'), 'the way of Tier 1')):
+            clicked, error = self.click(lines, **how)
+            self.assertEqual(clicked, [])
+            self.assertIn(says, error)
+
+    def test_a_click_that_the_desktop_does_not_report_proves_nothing(self):
+        self.assertIn('did not report', self.click([('Local save failed', self.TITLE)], reported=False)[1])
 
 
 class ThePageTheMenuLedTo(unittest.TestCase):
@@ -890,6 +1103,139 @@ class TheIconsNameInTheHolidays(unittest.TestCase):
     def test_the_title_that_putgd_publishes_is_looked_for_too(self):
         self.assertEqual(self.rows(), (["button"], "put.gd - Happy Holidays!"))
         self.assertEqual(self.rows("outcomes.tray"), ([], "put.gd"))
+
+
+class TheBarOfNixOS(unittest.TestCase):
+    """2026-12-23: Waybar draws the icon 17 pixels high, and nothing but a workspace number and a clock is on the bar."""
+    def bars(self, *row):
+        image = Image.new("RGB", (len(row), 14))
+        for x, value in enumerate(row):
+            image.paste((value,) * 3, (x, 3, x + 1, 11))
+        look = Look(image, (0, 0, *image.size))
+        return look.bars([0, 2, len(row), 8])
+
+    def test_blurred_bars_are_two_and_one_hole_is_one(self):
+        self.assertEqual(self.bars(101, 122, 54, 68, 81, 41, 122, 114), 2)      # the kept picture
+        self.assertEqual(self.bars(120, 120, 20, 20, 120, 20, 20, 120), 2)
+        self.assertEqual(self.bars(101, 122, 54, 60, 66, 60, 122, 114), 1)
+        self.assertEqual(self.bars(120, 120, 20, 20, 20, 20, 120, 120), 1)
+        self.assertEqual(self.bars(120, 120, 120, 120, 120, 120, 120, 120), 0)
+
+    def test_the_clock_counts_where_nothing_is_nearer(self):
+        bar, box = Image.new("RGB", (1920, 28), (23, 25, 34)), (1895, 7, 1907, 24)
+        self.assertIsNone(neighbours_colour(bar, (0, 0, 1920, 28), box))
+        bar.paste((216, 222, 233), (930, 8, 990, 20))
+        self.assertEqual(neighbours_colour(bar, (0, 0, 1920, 28), box), (216, 222, 233))
+        bar.paste((250, 180, 40), (1860, 8, 1865, 12))
+        self.assertEqual(neighbours_colour(bar, (0, 0, 1920, 28), box), (250, 180, 40))
+
+
+class RecordHotkey(unittest.TestCase):
+    def test_the_pattern_stands_still_only_where_a_window_is_found_by_its_pixels(self):
+        class Stop(Exception):
+            pass
+        for kind, frozen in (('toplevel-pixels', ['freeze', 'focus']), ('kwin-script', ['focus'])):
+            did = []
+
+            def focus(role, raise_window):
+                did.append('focus')
+                raise Stop
+            ctx = SimpleNamespace(profile={'compositor': {'kind': kind}}, focus=focus, fixture=lambda name: SimpleNamespace(freeze=lambda: did.append('freeze')))
+            with self.subTest(kind=kind), patch.object(tray.time, 'sleep'), self.assertRaises(Stop):
+                tray._record_toggle(ctx)
+            self.assertEqual(did, frozen)
+
+    def test_the_recording_of_this_check_has_a_pattern_that_can_stand_still(self):
+        did = []
+        capture = SimpleNamespace(prepare_recording=lambda: {'id': 'r1'}, scene=SimpleNamespace(command=did.append))
+        ctx = SimpleNamespace(fixture=lambda name: capture, wait=lambda *a, **how: None, call=lambda *a: {'state': 'ready'})
+        tray_fixtures.recording(SimpleNamespace(ctx=ctx)).freeze()
+        self.assertEqual(did, ['freeze'])
+
+
+class WhatIsLeftOutOnPurpose(unittest.TestCase):
+    def test_a_known_fault_of_putgd_is_no_reason_there(self):
+        asked, ctx = [], DriverContext.__new__(DriverContext)
+        ctx._deadline, ctx._missed, ctx._prove, ctx.break_here = time.monotonic() + 60, [], lambda what: None, lambda: None
+        looks = iter([False, True])
+        with patch.object(tray.time, 'monotonic', side_effect=itertools.count(time.monotonic(), 5).__next__), patch.object(tray.time, 'sleep'):
+            selectors._each(ctx, lambda: None, lambda: ctx.wait(lambda: next(looks), 'the window is in front', known=lambda: asked.append(1) or 3156))
+        self.assertEqual((ctx._missed, asked), (['the window is in front'], []))
+
+
+class TheSelectorIsRead(unittest.TestCase):
+    """What a check says of a selector that was refused, and of the words in it (2026-12-23)."""
+    CHECK = SimpleNamespace(name='text.copy_text')
+
+    def test_what_became_of_the_capture_is_kept_when_its_selector_is_refused(self):
+        operations = [dict(id='old', created='2026-12-23T09:00:00Z'), dict(id='new', created='2026-12-23T09:25:00Z'), dict(id='older', created='2026-12-23T08:00:00Z')]
+        answers = {'operation.recent': {'operations': operations}, 'operation.inspect': dict(action='text', state='cancelled', error={'code': 'cancelled'})}
+        gone = "input target 'region' is obscured by 'put.gd selector request changed or its actor is covered: it is gone'"
+        for words, noted in ((gone, 1), ("input target 'region' is obscured by 'Firefox'", 0)):
+            ctx = Mock(recipe=self.CHECK)
+            ctx.call.side_effect = lambda method, query=None: answers[method]
+            ctx.focus.side_effect = DriverFailed(words)
+            with self.assertRaisesRegex(DriverFailed, 'obscured'):
+                selectors._focus_selector(ctx, 'region')
+            self.assertEqual((ctx.note.call_count, ctx.frame.call_count), (noted, noted))
+            if noted:
+                self.assertIn({'id': 'new'}, ctx.call.call_args.args)
+                self.assertIn('"state": "cancelled"', ctx.note.call_args.args[0])
+
+    def test_a_putgd_that_does_not_answer_any_more_does_not_take_the_place_of_the_failure(self):
+        gone = "input target 'region' is obscured by 'put.gd selector request changed or its actor is covered: it is gone'"
+        for kind in RecipeBlocked, DriverFailed, OSError:
+            ctx = Mock(recipe=self.CHECK, evidence=None)
+            ctx.focus.side_effect = DriverFailed(gone)
+            ctx.call.side_effect = ctx.frame.side_effect = kind('put.gd does not answer')
+            with self.assertRaisesRegex(DriverFailed, 'obscured'):
+                selectors._focus_selector(ctx, 'region')
+            self.assertEqual([c.args[0] for c in ctx.note.call_args_list],
+                             [what + ' is not known: ' + kind.__name__ for what in ('what the screen showed then', 'what became of the newest capture')])
+
+    def test_the_hint_is_read_in_grey_where_colour_says_nothing(self):
+        """Omarchy, on a page of plain magenta (#3440)."""
+        def said(colour, grey):
+            asked = []
+
+            def read(ctx, picture):
+                asked.append(picture.mode)
+                return [{'text': text} for text in (grey if picture.mode == 'L' else colour)]
+            with patch.object(tray, '_ocr', read):
+                return selectors._hint_words(None, Image.new('RGB', (9, 9))), asked
+        hint = 'Drag to select - Esc to cancel'
+        self.assertEqual(said([hint], []), (hint, ['RGB']))
+        self.assertEqual(said([], [hint]), (hint, ['RGB', 'L']))
+        self.assertEqual(said([], ['Drag to']), ('Drag to', ['RGB', 'L']))
+
+
+class WhosePicker(unittest.TestCase):
+    def run_it(self, desktop, owner, logged='helper', session='wayland'):
+        def shell(script):
+            return {'returncode': 0, 'stdout': '["%s"]\n' % logged if script.startswith('python3') else '/opt/putgd/%s\n' % owner}
+
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(red=False, recipe=None, profile={'session': session}, desktop=desktop, shell=shell, expect=expect, note=lambda _: None, drag=lambda *_: None,
+                              geometry=lambda _: {'pid': 7}, blocked=lambda words: (_ for _ in ()).throw(RecipeBlocked(words)))
+        with patch.multiple(selectors, _local=lambda _: contextlib.nullcontext(), _screen=lambda _: None, _half=lambda _: (1, 2, 3, 4), _open_record=lambda _: 'one', _tell=lambda _: None,
+                            _each=lambda _, do, seen: (do(), seen()), _proof=lambda _, name, words, test: test(), _frame=lambda *_: None, _cancel_record=lambda *_: None,
+                            _state=lambda *_: {'target': {'rect': [1, 2, 3, 4]}}):
+            selectors.recording_picker(ctx)
+
+    def test_putgd_draws_it_itself_on_hyprland_and_budgie(self):
+        for desktop in ('omarchy-hyprland-wayland', 'nixos-hyprland-wayland', 'fedora-budgie-wayland'):
+            with self.subTest(desktop):
+                self.run_it(desktop, 'putgd-record')
+                with self.assertRaisesRegex(RecipeFailed, 'it is of slurp'):
+                    self.run_it(desktop, 'slurp')
+                with self.assertRaisesRegex(RecipeFailed, 'names the same picker'):
+                    self.run_it(desktop, 'putgd-record', logged='shell')
+
+    def test_a_desktop_nobody_wrote_down_stays_unanswered(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'not written down'):
+            self.run_it('arch-sway-wayland', 'putgd-record')
 
 
 if __name__ == "__main__":

@@ -1,6 +1,9 @@
 """Which monitor a capture belongs to when the pointer is on one and the active window on the other."""
 import functools
+import json
+import shlex
 import time
+from contextlib import contextmanager
 
 from ..api import recipe
 from . import monitors as m
@@ -24,6 +27,43 @@ def _next_window(ctx):
     return ['alt', 'tab' if windows else 'esc']
 
 
+@contextmanager
+def _picker(ctx):
+    """A function that makes the window on monitor NUMBER the active one and leaves the pointer where it is.
+
+    With the desktop's own keys. Hyprland has none that goes from monitor to monitor: there the active window follows the pointer, and with
+    another window Hyprland takes the pointer along, unless the user has switched that off (cursor:no_warps). So it is off meanwhile, and
+    the window is picked with Hyprland's own command."""
+    if 'hyprland' not in ctx.environment['desktop']:
+        keys = _next_window(ctx)
+        yield lambda number: ctx.target.key(keys)
+        return
+
+    def hyprland(request, cleanup=False):
+        return ctx.shell('hyprctl -i 0 ' + request, cleanup=cleanup)['stdout'].strip()
+
+    def warps(off, cleanup=False):
+        reply = hyprland('eval ' + shlex.quote('hl.config({ cursor = { no_warps = %s } })' % ('true' if off else 'false')), cleanup)
+        if reply != 'ok' and not cleanup:
+            ctx.blocked('Hyprland did not take cursor:no_warps: ' + reply)
+    option = json.loads(hyprland('-j getoption cursor:no_warps'))
+    before = bool(option.get('bool', option.get('int')))
+
+    def pick(number):
+        place = lambda: json.loads(hyprland('-j cursorpos'))
+        windows, pointer = json.loads(hyprland('-j clients')), place()
+        address = [w['address'] for w in windows if w['title'] == 'put.gd geometry head %d' % (number - 1)]
+        ctx.expect(len(address) == 1, 'monitor %d has one test window' % number)
+        reply = hyprland('dispatch ' + shlex.quote('hl.dsp.focus({ window = "address:%s" })' % address[0]))
+        if reply != 'ok':
+            ctx.blocked('Hyprland did not take its own command for the active window: ' + reply)
+        if place() != pointer:
+            ctx.blocked('Hyprland took the pointer along to the other window')
+    with m._put_back(ctx, 'Hyprland takes the pointer along again', lambda: warps(before, cleanup=True)):
+        warps(True)
+        yield pick
+
+
 @recipe(needs=('two-monitors',), checks=('two.countdown-monitor',), red=m._in_turn, desktop_drawn=True,
         timeout=300)
 @m._every_break
@@ -32,9 +72,7 @@ def countdown_monitor(ctx):
 
     The failures, for each monitor by itself: the pointer goes to the other one behind the check's back.
     """
-    with m._keys(ctx, captureDelaySeconds=5, captureDelayShortcuts=True) as wall:
-        keys = _next_window(ctx)
-
+    with m._keys(ctx, captureDelaySeconds=5, captureDelayShortcuts=True) as wall, _picker(ctx) as pick:
         def look():
             for head in (0, 1):
                 here, other = head + 1, 2 - head
@@ -44,7 +82,7 @@ def countdown_monitor(ctx):
                 ctx.wait(lambda: active_monitors(ctx) == [other], 'the click made the window on monitor %d active' % other, timeout=5)
                 wall.move(head, 640, 600)   # Plasma calls this monitor the active one now, until another window is picked (#2934)
                 for monitor in (here, other):
-                    ctx.target.key(keys)
+                    pick(monitor)
                     ctx.wait(lambda: active_monitors(ctx) == [monitor], 'the window on monitor %d is the active one' % monitor, timeout=5)
                 if wall.get('away') == here:
                     wall.move(other - 1, 640, 600)

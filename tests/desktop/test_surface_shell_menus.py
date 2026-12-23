@@ -4,7 +4,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
@@ -111,7 +111,7 @@ class TheRightPicture(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.out = Path(folder.name) / 'out'
+        self.out, self.whole_screen = Path(folder.name) / 'out', shell_menus._whole_screen
         for where, name, stand_in in (
                 (in_turn, 'write_json', lambda path, value, redactor: path.write_text(str(value))), (in_turn, 'picture', lambda *args: None),
                 (shell_menus.time, 'sleep', lambda seconds: None), (shell_menus, '_start', lambda ctx: None),
@@ -122,6 +122,28 @@ class TheRightPicture(unittest.TestCase):
             patcher = patch.object(where, name, stand_in)
             patcher.start()
             self.addCleanup(patcher.stop)
+
+    def test_a_capture_that_went_wrong_leaves_put_gds_reason(self):
+        ctx = Desktop(self.out, False)
+        for state, right in (({'state': 'completed', 'items': [{'local': {'path': 'a.png'}}]}, True),
+                             ({'state': 'failed', 'items': [], 'error': {'code': 'capture_failed', 'message': 'No screen.'}}, False),
+                             ({'state': 'cancelled', 'items': []}, False)):
+            with self.subTest(state=state['state']), patch.object(shell_menus, '_settle', lambda ctx, made: state):
+                if right:
+                    self.assertEqual(shell_menus._one(ctx, 'x'), 'a.png')
+                else:
+                    with self.assertRaisesRegex(RecipeFailed, 'one picture is saved'):
+                        shell_menus._one(ctx, 'x')
+                    self.assertEqual(ctx.found[-1], {'the capture ended': state['state'], 'pictures': 0, 'error': (state.get('error') or {}).get('code'),
+                                                     'message': (state.get('error') or {}).get('message')})
+
+    def test_put_gds_banner_is_closed_where_it_reaches_the_picture(self):
+        whole = self.whole_screen
+        for server, closed in (('mako', 1), ('quickshell', 1), ('budgie-daemon', 1), ('plasmashell', 0)):
+            ctx = SimpleNamespace(profile={'notification_server': server}, fixture=lambda name: SimpleNamespace(command=lambda what: None), _try_clear_screen=Mock())
+            with self.subTest(server=server), patch.object(shell_menus.seen, 'screen', lambda ctx: 'the screen'):
+                self.assertEqual(whole(ctx), 'the screen')
+                self.assertEqual(ctx._try_clear_screen.call_count, closed)
 
     def test_the_same_area_as_it_is_now(self):
         shell_menus.repeat_last_region(Desktop(self.out, red=False))

@@ -21,7 +21,7 @@ from datetime import datetime
 from tools.lab.map_suite.proof import proves
 from tools.lab.surface_driver import leftovers, marker
 from tools.lab.surface_driver import tray_pixels
-from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, Frame, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.critical import armed
 from tools.lab.surface_driver.fixtures.base import Scope
@@ -154,6 +154,11 @@ def _picture(ctx, operation, label):
     return image
 
 
+def _inside(box, pointer):
+    """BOX lies wholly in POINTER, where the guest draws the mouse pointer, or None."""
+    return bool(pointer) and all(a >= b for a, b in zip(box[:2], pointer)) and all(a <= b for a, b in zip(box[2:], pointer[2:]))
+
+
 def _same(ctx, picture, expected, what, rect=None, proof=None):
     """PICTURE is EXPECTED in every pixel. RECT says which part of the desktop it shows, for the pointer. PROOF: PICTURE's label, where this proves the check's name."""
     _, ImageChops, _ = image_modules()
@@ -162,7 +167,7 @@ def _same(ctx, picture, expected, what, rect=None, proof=None):
         box = ImageChops.difference(picture, expected).convert('RGB').getbbox() or ImageChops.difference(
             picture.getchannel('A'), expected.getchannel('A')).getbbox()
         pointer = rect and _wall(ctx).drawn_pointer(rect)
-        if box and pointer and all(a >= b for a, b in zip(box[:2], pointer)) and all(a <= b for a, b in zip(box[2:], pointer[2:])):
+        if box and _inside(box, pointer):
             ctx.note('%s differs only inside %s, where the guest drew the mouse pointer into its own screen' % (what, box))
             box = None
         if box:
@@ -546,7 +551,16 @@ def _nothing_over(ctx):
                 head + 1, '' if clicks and got['keys'] == ['f'] else '; it got %s and %s' % (got['clicks'], got['keys'])))
             Image, ImageChops, _ = image_modules()
             plain = image.getpixel((m['width'] // 2, m['height'] // 2 + 40))
-            box = ImageChops.difference(image, Image.new('RGB', image.size, plain)).convert('L').point(lambda v: 255 if v > 8 else 0).getbbox()
+            over = lambda shown: ImageChops.difference(shown, Image.new('RGB', shown.size, plain)).convert('L').point(lambda v: 255 if v > 8 else 0).getbbox()
+            box, wall = over(image), _wall(ctx)
+            if box and _inside(box, wall.drawn_pointer([0, 0], at=points[-1])):
+                # Hyprland drew the pointer into the screen. With the pointer elsewhere nothing may be left in its first place.
+                wall.move(head, 600, 560)
+                time.sleep(.4)
+                box = over(ctx.target.capture_image(head).convert('RGB'))
+                if box and _inside(box, wall.drawn_pointer(_rect(m))):
+                    ctx.note('on monitor %d there is only the mouse pointer, which the guest draws into its own screen' % (head + 1))
+                    box = None
             ctx.expect(box is None and abs(plain[0]) <= 8 and abs(plain[1] - 128) <= 8,
                        'afterwards nothing lies over monitor %d%s' % (head + 1, '' if box is None else '; there is something at %s' % (box,)))
 
@@ -924,6 +938,8 @@ def frozen_selector(ctx):
                     _selecting(ctx, wall, operation)
                     _drag(ctx, wall, operation, rect, 1)
                     picture = _picture(ctx, operation, 'saved-soon')
+                    # By the guest's own clock. A picture with the change in it: did the key come late, or did put.gd take that long?
+                    ctx.note('put.gd began the capture %.2f seconds before the page said that it had changed, which it says up to 0.15 seconds late' % (wall.changed_at() - _began(ctx, operation)))
                     _marked(ctx, wall, mark, picture, rect, 'the region selected right after the key press', first)
             wall.settle()   # and the change did happen
     ctx.other = False
@@ -1289,6 +1305,23 @@ def _still(one, two, box):
     return beside and moved[3] - moved[1] <= 30
 
 
+def _no_outlines(page, across=40, down=20):
+    """PAGE, dark words on white, without its straight lines of at least ACROSS or DOWN pixels: the outline of the lit row, the menu's edge."""
+    _, ImageChops, _ = image_modules()
+    lines = None
+    for length, step in ((across, lambda n: (n, 0)), (down, lambda n: (0, n))):
+        whole, grown = page.point(lambda v: 0 if v < 200 else 255), 1
+        while grown < length:       # what stays dark is dark for LENGTH pixels on
+            by = min(grown, length - grown)
+            whole, grown = ImageChops.lighter(whole, ImageChops.offset(whole, *(-v for v in step(by)))), grown + by
+        grown = 1
+        while grown < length:       # and back to its full length
+            by = min(grown, length - grown)
+            whole, grown = ImageChops.darker(whole, ImageChops.offset(whole, *step(by))), grown + by
+        lines = whole if lines is None else ImageChops.darker(lines, whole)
+    return ImageChops.lighter(page, ImageChops.invert(lines))
+
+
 class Menu:
     """A popup driven as a person does: by the words drawn on it. The same way for the tray and the window."""
 
@@ -1297,9 +1330,9 @@ class Menu:
         self.row = None   # the height of the row pressed last
         self.alone = False   # True: what moves outside the menu's box, such as a picture that is recorded, isn't waited for and isn't read
 
-    def _lines(self, gap=24):
+    def _lines(self, gap=24, outlines=True):
         """The popup's text, read once it has stopped changing. Everything that changed since BEFORE is the popup;
-        without a BEFORE it is all the monitor shows. Words further apart than GAP are two lines."""
+        without a BEFORE it is all the monitor shows. Words further apart than GAP are two lines. OUTLINES False takes the lines around rows away."""
         ctx, (Image, ImageChops, _) = self.ctx, image_modules()
         from PIL import ImageFilter
         def settled():
@@ -1329,7 +1362,7 @@ class Menu:
         # Only what differs from its surroundings: tesseract skips the rows of a submenu on a darker ground.
         page = page.crop(box).convert('L')
         page = ImageChops.difference(page, page.filter(ImageFilter.MedianFilter(21))).point(lambda v: max(0, 255 - 2 * v))
-        lines = tray._ocr(ctx, page, self.layout, gap)   # a submenu's row and the menu's row beside it are two
+        lines = tray._ocr(ctx, page if outlines else _no_outlines(page), self.layout, gap)   # a submenu's row and the menu's row beside it are two
         for line in lines:
             line['rect'][0] += box[0]
             line['rect'][1] += box[1]
@@ -1337,9 +1370,11 @@ class Menu:
 
     def find(self, label):
         """(capture, line) of the one row that reads LABEL."""
-        ctx, read = self.ctx, []
+        ctx, read, looks = self.ctx, [], []
         def look():
-            image, lines = self._lines()
+            # Every second look is without the outlines: Plasma's around the lit row cost the reader its word, "None" (Aurora, 2026-12-23).
+            looks.append(len(looks))
+            image, lines = self._lines(outlines=len(looks) % 2 == 1)
             wanted = ''.join(label.lower().split())
             read[:] = [line['text'] for line in lines]
             texts = [''.join(line['text'].lower().split()) for line in lines]
@@ -1384,9 +1419,12 @@ class Menu:
             _save(ctx, evidence, image)
         x, y, w, h = line['rect']
         box = (x, y, x + w, y + h)
-        self.row, self.column, self.before = y + h // 2, x + w // 2, image
         # A hand glides onto the row. Qt may ignore a click right after a jump into a submenu that just opened.
-        for step in (18, 12, 6, 0):
+        # Debian's Plasma opens a wide submenu under the resting pointer, with a row right there. Until the pointer has gone further than
+        # 10 px or has moved more than 6 times since then, Qt takes a click for the one that opened the menu, and closes it (#3386).
+        glide = range(28, -1, -4) if self.row is not None and tray._plasma(ctx) else (18, 12, 6, 0)
+        self.row, self.column, self.before = y + h // 2, x + w // 2, image
+        for step in glide:
             ctx.target.pointer(min(image.width - 1, self.column + step), self.row, image.width, image.height, head=self.head)
             time.sleep(.08)
         time.sleep(.3)
@@ -1403,12 +1441,27 @@ class Menu:
         ctx.target.pointer(max(1, x - 24), y + h // 2, image.width, image.height, head=self.head)
 
 
+def _menu_asked(ctx):
+    """How often the desktop has asked put.gd for its tray menu, or None. It tells a click that was lost from a menu that was not drawn."""
+    menu = (ctx.call('ui.snapshot').get('diagnostics') or {}).get('trayMenu')
+    return tray._asked(menu) if isinstance(menu, dict) else None
+
+
+def _come_over(ctx, head):
+    """Bring the pointer to the middle of monitor HEAD, before it goes to a place near an edge there.
+
+    Plasma 6.3 to 6.5 hold the pointer at an edge between two monitors, also when it jumps, for 100 px, and for 2000 px near a corner.
+    On Debian's (2026-12-23) the tray icon is 2 px below monitor 2's bottom edge: the pointer stayed in that corner and no menu came,
+    eight times of eight. On the way to put.gd's window on monitor 2 it stopped 199 px short, and the click opened another menu.
+    """
+    ctx.click_drawn(*(side // 2 for side in ctx.target.capture_image(head).size), head, lambda image: True, button=None)
+    time.sleep(.1)
+
+
 @contextmanager
 def _tray(ctx, head=0):
     """put.gd's tray menu, opened with a real right-click on its icon, which is on monitor HEAD."""
     pixels = tray._profile(ctx).get('pixels')
-    if head and pixels:
-        ctx.blocked('the tray icon is only looked for on monitor 1 here')
     if not pixels:
         menu = Menu(ctx, head)
         tray._icon_input(ctx, 'right')
@@ -1422,15 +1475,25 @@ def _tray(ctx, head=0):
     ctx.wait(idle, 'the tray icon is idle', timeout=30)
     glyphs, item = tray._published_glyphs(ctx)
     with tray._tray_shown(ctx, item):
-        found, panel, _ = tray._pixel_icon(ctx, glyphs)
+        found, panel, _ = tray._pixel_icon(ctx, glyphs, head)
         x, y, w, h = found['rect']
-        menu = Menu(ctx)
-        ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: tray._same_icon(image, panel, glyphs, found['rect']), button='right')
+        _come_over(ctx, head)
+        menu, asked = Menu(ctx, head), _menu_asked(ctx)
+        # It rests on the icon before the button is pressed, as a person does it.
+        ctx.click_drawn(x + w / 2, y + h / 2, head, lambda image: tray._same_icon(image, panel, glyphs, found['rect']), button=None)
+        time.sleep(.25)     # before its tooltip comes up
+        ctx.click_drawn(x + w / 2, y + h / 2, head, lambda image: True, button='right')
         try:
             yield menu
-        except BaseException:
-            for _ in range(2):   # an open menu would cover the icon for the next recipe
-                ctx.target.key(['esc'])
+        except BaseException as error:
+            try:
+                if isinstance(error, RecipeFailed) and not isinstance(error, Stopped) and asked is not None:
+                    with beside_the_failure(ctx, 'how often the desktop asked put.gd for its menu'):
+                        ctx.note('since the right-click on the icon the desktop asked put.gd %s times for its menu' % ((_menu_asked(ctx) or 0) - asked))
+            finally:
+                with beside_the_failure(ctx, 'whether the menu closed'):
+                    for _ in range(2):   # an open menu would cover the icon for the next recipe
+                        ctx.target.key(['esc'])
             raise
 
 
@@ -1467,6 +1530,8 @@ def _window_menu(ctx, how='right-click', head=0):
             window.press('History')   # the tab of the page that is shown: the window has the keyboard now
     x, y, w, h = line['rect']
     if how == 'right-click':
+        if head:
+            _come_over(ctx, head)
         menu = Menu(ctx, head)
         ctx.click_drawn(x + w // 2, y + h // 2, head, lambda now: True, button='right')
     elif how == 'arrow':
@@ -1488,19 +1553,27 @@ def _window_menu(ctx, how='right-click', head=0):
     yield menu
 
 
-def _differs(picture, screen, plasma=False):
-    """(the share of PICTURE that is not as SCREEN, whether only the shade of Plasma's panel was let pass).
+FLOATS = 12     # pixels between a floating panel of Plasma and the edge, and a few more
 
-    Plasma's panel is darker while a window touches it, and gets lighter for a moment after put.gd's has gone. So where all that
-    differs is one strip along the top or bottom edge, a small change of shade there doesn't count; what is on the panel does."""
+
+def _differs(picture, screen, plasma=False):
+    """(the share of PICTURE that is not as SCREEN, what of Plasma's panel was let pass, in words, or '').
+
+    Plasma's panel is darker while a window touches it, and gets lighter for a moment after put.gd's has gone. A floating panel also
+    glides a few pixels back to its place then. So where all that differs is one strip along the top or bottom edge, a small change of
+    shade there doesn't count, nor that the whole strip stands a little higher or lower; what is on the panel does."""
     _, ImageChops, _ = image_modules()
-    difference = ImageChops.difference(picture, screen).convert('L')
-    share = lambda changed: changed.histogram()[255] / (screen.width * screen.height)
-    changed = difference.point(lambda v: 255 if v > 8 else 0)
-    box = changed.getbbox()
-    if not plasma or share(changed) < .005 or box[3] - box[1] > screen.height // 10 or box[1] and box[3] < screen.height:
-        return share(changed), False
-    return share(difference.point(lambda v: 255 if v > 24 else 0)), True
+    share = lambda one, two, level: ImageChops.difference(one, two).convert('L').point(
+        lambda v: 255 if v > level else 0).histogram()[255] / (screen.width * screen.height)
+    whole, box = share(picture, screen, 8), ImageChops.difference(picture, screen).convert('L').point(lambda v: 255 if v > 8 else 0).getbbox()
+    if not plasma or whole < .005 or box[3] - box[1] > screen.height // 10 or box[1] > FLOATS and box[3] < screen.height - FLOATS:
+        return whole, ''
+    shade = share(picture, screen, 24)
+    if shade < .005:
+        return shade, 'the shade'
+    strip = lambda image, up=0: image.crop((0, box[1] - up, image.width, box[3] - up))
+    moved = min(share(strip(picture), strip(screen, up), 24) for up in range(-FLOATS, FLOATS + 1) if up <= box[1] and box[3] - up <= screen.height)
+    return (moved, 'the place') if moved < .005 else (shade, 'the shade')
 
 
 def _shown_monitor(ctx, picture, head, what, where, proof):
@@ -1510,7 +1583,7 @@ def _shown_monitor(ctx, picture, head, what, where, proof):
         ctx.expect(picture.size == screen.size, '%s is %dx%d; saved %dx%d' % (what, *screen.size, *picture.size))
         share, shade = _differs(picture.convert('RGB'), screen, 'kde' in ctx.environment['desktop'])
         if shade:
-            ctx.note("only the shade of Plasma's panel differs, as put.gd's window had just gone")
+            ctx.note("only %s of Plasma's panel differs, as put.gd's window had just gone" % shade)
         if share >= .005:
             _save(ctx, 'expected-screen', screen)
         ctx.expect(share < .005, '%s is what monitor %d shows; %.1f%% of it differs' % (what, head + 1, 100 * share))
@@ -1557,16 +1630,22 @@ def _waited(ctx, operation):
     """Seconds from the start of a finished capture until its file was written, by the guest's clock."""
     done = _op(ctx, operation)
     written = float(ctx.shell('stat -c %.3Y ' + shlex.quote(done['items'][0]['local']['path']))['stdout'])
-    return written - datetime.fromisoformat(done['created'].replace('Z', '+00:00')).timestamp()
+    return written - _began(ctx, done)
+
+
+def _began(ctx, operation):
+    """When put.gd began this capture, by the guest's clock."""
+    return datetime.fromisoformat(_op(ctx, operation)['created'].replace('Z', '+00:00')).timestamp()
 
 
 def _submenu(ctx, menu, label, evidence=None):
     """Open the submenu of the tray menu's row LABEL.
 
     Mint opens it for a pointer that rests on the row, and a click closes it again once it has been open for a second. So there is no click there.
+    Nor on Plasma: Debian's opens a wide submenu right over its row the first time, and a click there takes a row of the submenu.
     """
     if 'cinnamon' not in ctx.environment['desktop']:
-        menu.press(label, evidence)
+        menu.press(label, evidence, opens=tray._plasma(ctx))
         return
     _, ImageChops, _ = image_modules()
     image, line = menu.find(label)
@@ -1670,7 +1749,13 @@ def _close_window(ctx):
     one = _wall(ctx).monitors[0]['width']   # Cinnamon lets a window that is wider than monitor 1 reach into monitor 2
     for _ in range(3):
         box, _, (x, y) = history._window_node(ctx, 'history', {'name': 'Close window'})
-        ctx.click_drawn(*((x - one, y, 1) if x >= one else (x, y, box.get('head', 0))), lambda now: True)
+        x, y, head = (x - one, y, 1) if x >= one else (x, y, box.get('head', 0))
+        width, height = ctx.target.capture_image(head).size
+        if 0 <= x < width and 0 <= y < height:
+            ctx.click_drawn(x, y, head, lambda now: True)
+        else:       # GNOME keeps the window as wide as it was when it goes to the smaller monitor 2: its button is past the edge there
+            ctx.focus('history')
+            ctx.keys('Alt+F4')
         time.sleep(1)
         if not ctx.accessible({'owned': True, 'name': 'Close window', 'visible': True, 'showing': True}):
             return
@@ -1813,7 +1898,7 @@ def tray_delay(ctx):
 
         def says():
             with _tray(ctx) as menu:
-                menu.press('Capture delay')
+                menu.press('Capture delay', opens=tray._plasma(ctx))
                 _save(ctx, 'hotkeys-capture-at-once', menu.find('Hotkeys capture at once')[0])
                 for _ in range(2):
                     ctx.target.key(['esc'])

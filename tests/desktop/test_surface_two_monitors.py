@@ -1,4 +1,5 @@
 """The two-monitor checks, and the others that use their helpers, keep their own proof."""
+import contextlib
 import json
 from pathlib import Path
 import sys
@@ -7,12 +8,15 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
+from PIL import Image
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tests.desktop.offline import setUpModule, tearDownModule  # noqa: E402,F401
 from tools.lab.map_suite import proof  # noqa: E402
 from tools.lab.surface_driver.api import REGISTRY, DriverFailed, RecipeBlocked, RecipeFailed  # noqa: E402
 from tools.lab.surface_driver.context import DriverContext  # noqa: E402
+from tools.lab.surface_driver.fixtures import monitors as fixture  # noqa: E402
 from tools.lab.surface_driver.recipes import active_monitor, keyring, monitors, shorteners  # noqa: E402
 
 FILES = {module.__name__ for module in (active_monitor, keyring, monitors, shorteners)}
@@ -203,6 +207,9 @@ class ProofTests(unittest.TestCase):
             self.assertEqual(json.loads((Path(folder) / 'red/ended.json').read_text())[0]['new files'], 1)
 
 
+SCREENS = SimpleNamespace(capture_image=lambda head: Image.new('L', ((1280, 800), (1024, 768))[head]))
+
+
 class TheWindowIsReallyClosed(unittest.TestCase):
     """Ubuntu, 2026-12-22: the open menu took the click on Close, and the window went on covering the page with the marker."""
     def close(self, clicks_needed):
@@ -210,10 +217,10 @@ class TheWindowIsReallyClosed(unittest.TestCase):
 
         def blocked(words):
             raise RecipeBlocked(words)
-        ctx = SimpleNamespace(click_drawn=lambda *where: clicks.append(where[:3]), blocked=blocked,
+        ctx = SimpleNamespace(target=SCREENS, click_drawn=lambda *where: clicks.append(where[:3]), blocked=blocked,
                               accessible=lambda query: [] if len(clicks) >= clicks_needed else [{'name': 'Close window'}])
         with mock.patch.object(monitors, '_wall', return_value=SimpleNamespace(monitors=[{'width': 1280}, {'width': 1024}])), \
-             mock.patch.object(monitors.history, '_window_node', return_value=(None, None, (1290, 20))), mock.patch.object(monitors.time, 'sleep'):
+             mock.patch.object(monitors.history, '_window_node', return_value=({}, None, (1290, 20))), mock.patch.object(monitors.time, 'sleep'):
             monitors._close_window(ctx)
         return clicks
 
@@ -226,9 +233,12 @@ class TheWindowIsReallyClosed(unittest.TestCase):
     def test_its_button_is_clicked_on_the_monitor_that_the_window_is_on(self):
         """Kubuntu, 2026-12-22: the window was on monitor 2, and the click went to the same place on monitor 1."""
         for box, point, wanted in (({'head': 0}, (900, 40), (900, 40, 0)), ({}, (900, 40), (900, 40, 0)), ({'head': 1, 'screen_x': 1280}, (900, 40), (900, 40, 1)),
-                                   ({'head': 0}, (1400, 40), (120, 40, 1))):      # the last one: it reaches from monitor 1 into monitor 2
+                                   ({'head': 0}, (1400, 40), (120, 40, 1)),       # it reaches from monitor 1 into monitor 2
+                                   # Ubuntu and Fedora, 2026-12-23: the window was wider than monitor 2, and the button was past its edge.
+                                   ({'head': 1, 'screen_x': 1280}, (1050, 40), 'Alt+F4'), ({'head': 0}, (2360, 40), 'Alt+F4')):
             clicked = []
-            ctx = SimpleNamespace(click_drawn=lambda x, y, head, _drawn: clicked.append((x, y, head)), accessible=lambda query: [], blocked=self.fail)
+            ctx = SimpleNamespace(target=SCREENS, click_drawn=lambda x, y, head, _drawn: clicked.append((x, y, head)), accessible=lambda query: [], blocked=self.fail,
+                                  focus=lambda window: None, keys=clicked.append)
             with mock.patch.object(monitors, '_wall', lambda ctx: SimpleNamespace(monitors=[{'width': 1280}, {'width': 1024}])), \
                  mock.patch.object(monitors.history, '_window_node', lambda *a: (box, {}, point)), mock.patch.object(monitors.time, 'sleep'):
                 monitors._close_window(ctx)
@@ -313,10 +323,10 @@ class ThePanelMayChangeItsShade(unittest.TestCase):
         self.panel(self.picture, (47, 51, 55))
 
     def test_only_on_plasma(self):
-        self.assertEqual(monitors._differs(self.picture, self.screen, True), (0, True))
+        self.assertEqual(monitors._differs(self.picture, self.screen, True), (0, 'the shade'))
         share, shade = monitors._differs(self.picture, self.screen)
         self.assertTrue(share > .05 and not shade)
-        self.assertEqual(monitors._differs(self.screen, self.screen, True), (0, False))
+        self.assertEqual(monitors._differs(self.screen, self.screen, True), (0, ''))
 
     def test_what_is_on_the_panel_counts_and_everything_above_it(self):
         self.draw(self.picture).rectangle((400, 750, 600, 795), fill=(220, 220, 220))
@@ -328,6 +338,276 @@ class ThePanelMayChangeItsShade(unittest.TestCase):
     def test_a_picture_without_the_panel_fails(self):
         self.panel(self.picture, (190, 200, 220))
         self.assertGreater(monitors._differs(self.picture, self.screen, True)[0], .05)
+
+
+class AFloatingPanelMayGlideBack(unittest.TestCase):
+    """Debian, 2026-12-23: put.gd's window had just gone, and Plasma's floating panel stood two pixels lower in the picture than a moment later."""
+    def screen(self, down=0, extra=False, colour=(33, 44, 51)):
+        from PIL import Image, ImageDraw
+        image = Image.new('RGB', (1280, 800), (38, 93, 125))
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((8, 748 + down, 1271, 791 + down), fill=colour)
+        for x in range(20, 1200, 40):
+            draw.rectangle((x, 756 + down, x + 24, 780 + down), fill=(220, 220, 220))
+        if extra:
+            draw.rectangle((600, 756 + down, 860, 780 + down), fill=(200, 40, 40))
+        return image
+
+    def test_a_few_pixels_and_only_on_plasma(self):
+        for down in (2, -3, 8):
+            share, what = monitors._differs(self.screen(down), self.screen(), True)
+            self.assertTrue(share < .005 and what == 'the place', (down, share, what))
+        self.assertGreater(monitors._differs(self.screen(2), self.screen())[0], .005)
+
+    def test_what_is_on_the_panel_still_counts(self):
+        self.assertGreater(monitors._differs(self.screen(2, extra=True), self.screen(), True)[0], .005)
+
+    def test_a_panel_that_moved_away_counts(self):
+        self.assertGreater(monitors._differs(self.screen(-30), self.screen(), True)[0], .005)
+        self.assertGreater(monitors._differs(self.screen(2, colour=(38, 93, 125)), self.screen(), True)[0], .005)
+
+
+class ThePanelMakesRoom(unittest.TestCase):
+    """Aurora, 2026-12-23: the command that hides Plasma's panel has another name there, and nobody saw that it wasn't found."""
+    def ask(self, *commands, status=0):
+        import subprocess
+        with tempfile.TemporaryDirectory() as folder:
+            for name in commands:
+                file = Path(folder, name)
+                file.write_text('#!/bin/sh\necho "%s $3" > "$0.asked"\nexit %d\n' % (name, status))
+                file.chmod(0o755)
+
+            def shell(code):
+                done = subprocess.run(['/bin/sh', '-c', code], capture_output=True, text=True, env={'PATH': folder})
+                return {'returncode': done.returncode, 'stdout': done.stdout, 'stderr': done.stderr}
+            fixture.plasma_panel(SimpleNamespace(shell=shell), 'dodgewindows')
+            return [file.read_text().split() for file in sorted(Path(folder).glob('*.asked'))]
+
+    def test_by_either_name_and_once(self):
+        call = 'org.kde.PlasmaShell.evaluateScript'
+        self.assertEqual(self.ask('qdbus6'), [['qdbus6', call]])
+        self.assertEqual(self.ask('qdbus-qt6'), [['qdbus-qt6', call]])
+        self.assertEqual(self.ask('qdbus-qt6', 'qdbus6'), [['qdbus6', call]])
+
+    def test_a_panel_that_stays_stops_the_check(self):
+        for commands, status in ((), 0), (('qdbus6',), 1):
+            with self.assertRaisesRegex(RecipeBlocked, "Plasma's panel did not take its setting"):
+                self.ask(*commands, status=status)
+
+
+class TheTrayMenuIsOpenedAsAPersonDoesIt(unittest.TestCase):
+    """Debian, 2026-12-23: a pointer that came from monitor 2 never reached the icon, and no menu opened, eight times of eight."""
+    def open(self, asked, head=0, lost=None):
+        did, notes, row = [], [], {'icon_pixmaps': [{'sha256': 'a'}], 'tooltip': {'title': 'put.gd'}}
+        answers = iter(asked)
+
+        def shows():
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        ctx = SimpleNamespace(
+            tray=lambda pixels: [row], wait=lambda look, words, timeout: look(), note=notes.append,
+            target=SimpleNamespace(capture_image=lambda head: did.append('look') or SimpleNamespace(size=(1280, 800)), key=mock.Mock(side_effect=lost or (lambda codes: did.append(codes[0])))),
+            call=lambda method: {'diagnostics': {'trayMenu': {'shows': shows(), 'opened': 0}}},
+            click_drawn=lambda x, y, head, drawn, button: did.append((x, y, head, button, drawn(None))))
+        with mock.patch.multiple(monitors.tray, _profile=lambda ctx: {'pixels': {'edge': 'bottom'}}, _published_glyphs=lambda ctx: ([], {}),
+                                 _pixel_icon=lambda ctx, glyphs, at: did.append(('panel', at)) or ({'rect': [1018, 760, 16, 20]}, None, None), _same_icon=lambda *a: 'the icon',
+                                 _tray_shown=mock.MagicMock()), mock.patch.object(monitors.time, 'sleep', lambda s: did.append(s)):
+            did.clear()
+            try:
+                with monitors._tray(ctx, head):
+                    if len(asked) > 1:
+                        raise RecipeFailed('the menu shows "Other captures" once; it reads: ')
+            except RecipeFailed:
+                did.append('failed')
+        return did, notes
+
+    def test_the_pointer_is_on_the_icon_before_the_button_goes_down(self):
+        did, notes = self.open([3])
+        # The picture before the menu is taken when the pointer is on monitor 1 already.
+        self.assertEqual(did[-6:], [(640, 400, 0, None, True), .1, 'look', (1026, 770, 0, None, 'the icon'), .25, (1026, 770, 0, 'right', True)])
+        self.assertFalse(notes)
+
+    def test_a_tray_on_monitor_2_is_used_there(self):
+        did, _ = self.open([3], head=1)
+        self.assertEqual([step[-1] if step[0] == 'panel' else step[2] for step in did if isinstance(step, tuple)], [1, 1, 1, 1])
+
+    def test_plasmas_corner_between_two_monitors_does_not_hold_the_pointer(self):
+        """PointerInputRedirection::applyEdgeBarrier of KWin 6.3.6, with Debian's two monitors side by side."""
+        one, two = (0, 0, 1280, 800), (1280, 0, 2304, 768)
+        at, held = [1700.0, 400.0], [0.0, 0.0]
+
+        def move(x, y):
+            here = one if at[0] < 1280 else two
+            edge = [min(max(v, here[i]), here[i + 2] - 1) for i, v in enumerate((x, y))]
+            corner = min(abs(edge[0] - cx) + abs(edge[1] - cy) for cx in here[::2] for cy in here[1::2]) <= 15
+            wide = 2000 if corner else 100
+            held[:] = [a + b - c for a, b, c in zip(held, (x, y), edge)]
+            far = (held[0] ** 2 + held[1] ** 2) ** .5
+            if far > wide:
+                edge = [e + h * (1 - wide / far) for e, h in zip(edge, held)]
+            if edge == [x, y] or far > wide:
+                held[:] = [0.0, 0.0]
+            at[:] = edge
+        for _ in range(2):
+            move(1026, 770)
+        self.assertEqual(at[0], 1280, 'as the check did it before: the pointer stays on monitor 2')
+        at[:], held[:] = [1700.0, 400.0], [0.0, 0.0]
+        for step in self.open([3])[0]:
+            if isinstance(step, tuple) and step[0] != 'panel':
+                move(*step[:2])
+        self.assertEqual(at, [1026, 770])
+
+    def test_a_menu_that_does_not_come_says_whether_put_gd_was_asked(self):
+        did, notes = self.open([3, 3])
+        self.assertEqual(did[-3:], ['esc', 'esc', 'failed'])
+        self.assertEqual(notes, ['since the right-click on the icon the desktop asked put.gd 0 times for its menu'])
+        self.assertIn('asked put.gd 1 times', self.open([3, 4])[1][0])
+
+    def test_put_gd_that_does_not_answer_hides_neither_the_failure_nor_the_open_menu(self):
+        did, notes = self.open([3, RecipeBlocked('put.gd does not answer')])
+        self.assertEqual(did[-3:], ['esc', 'esc', 'failed'])
+        self.assertEqual(notes, ['how often the desktop asked put.gd for its menu is not known: RecipeBlocked'])
+        did, notes = self.open([3, 3], lost=RecipeBlocked('the guest does not answer'))
+        self.assertEqual((did[-1], notes[-1]), ('failed', 'whether the menu closed is not known: RecipeBlocked'))
+
+    def test_the_window_s_menu_on_monitor_2_too(self):
+        """Debian, 2026-12-23: the right-click landed 199 px left of Capture region, in the title bar, and opened Minimize, Maximize, Close."""
+        for head, sizes in (1, (1024, 768)), (0, (1280, 800)):
+            did = []
+            menu = SimpleNamespace(find=lambda words: (None, {'rect': [413, 22, 94, 18]}), before=None)
+            ctx = SimpleNamespace(
+                recipe='shell.region-menu', environment={'desktop': 'debian-kde-wayland'}, view=lambda *a: None,
+                target=SimpleNamespace(capture_image=lambda at: SimpleNamespace(size=sizes), key=lambda codes: None),
+                click_drawn=lambda x, y, at, drawn, button: did.append((x, y, at, button)))
+            with mock.patch.multiple(monitors, _use_monitor_1=lambda ctx: None, _show=lambda *a: None, _wall=lambda ctx: {}, qcodes=lambda keys: [],
+                                     Menu=lambda *a, **how: did.append('look') or menu), \
+                    mock.patch.object(monitors.time, 'sleep', lambda s: None):
+                next(monitors._window_menu.__wrapped__(ctx, head=head))
+            self.assertEqual(did, ['look', *([(512, 384, 1, None)] if head else []), 'look', (460, 31, head, 'right')])
+
+
+class TheLitRowIsReadToo(unittest.TestCase):
+    """Aurora, 2026-12-23: Plasma draws a line around the lit row. "None" stood there, and the reader lost it at every look."""
+    def test_the_lines_go_and_the_words_stay(self):
+        from PIL import Image, ImageDraw
+        words = Image.new('L', (420, 160), 255)
+        draw = ImageDraw.Draw(words)
+        draw.text((60, 20), 'None', fill=20)
+        draw.text((60, 90), '3 seconds', fill=20)
+        page = words.copy()
+        ImageDraw.Draw(page).rectangle((4, 4, 300, 50), outline=60, width=2)
+        self.assertEqual(monitors._no_outlines(page).tobytes(), words.tobytes())
+        self.assertEqual(monitors._no_outlines(words).tobytes(), words.tobytes())
+
+    def look(self, plain, bare):
+        """What find() gives when the reader sees PLAIN, and BARE without the outlines. It looks four times at most."""
+        def wait(look, words, timeout):
+            for _ in range(4):
+                if found := look():
+                    return found
+            raise RecipeFailed(words)
+        menu = monitors.Menu(SimpleNamespace(wait=wait, target=SimpleNamespace(capture_image=lambda head: None)))
+        rows = lambda texts: ('the picture', [{'text': text} for text in texts])
+        menu._lines = lambda outlines=True: rows(plain if outlines else bare)
+        with mock.patch.object(monitors, '_save'):
+            return menu.find('None')[1]['text']
+
+    def test_a_row_is_looked_for_both_ways_and_must_still_be_there_once(self):
+        self.assertEqual(self.look(['None', '3 seconds'], []), 'None')
+        self.assertEqual(self.look(['=', '3 seconds'], ['None', '3 seconds']), 'None')
+        for bare in ([], ['None', 'None']):
+            with self.assertRaises(RecipeFailed):
+                self.look(['='], bare)
+
+
+class TheDesktopDrawsItsOwnPointer(unittest.TestCase):
+    """Hyprland in a VM draws the pointer into the screen: an arrow on Omarchy, a drop of 25 by 31 on NixOS, 2026-12-23."""
+    def test_the_drop_fits_on_nixos_and_nothing_larger(self):
+        inside = lambda box, desktop: monitors._inside(box, fixture.pointer_box(desktop, [0, 0, 1280, 800], (600, 560)))
+        self.assertTrue(inside((597, 558, 622, 589), 'nixos-hyprland-wayland'))
+        self.assertFalse(inside((597, 558, 622, 589), 'omarchy-hyprland-wayland'))
+        self.assertFalse(inside((597, 558, 624, 589), 'nixos-hyprland-wayland'))
+        self.assertFalse(inside((597, 558, 598, 559), 'kubuntu-kde-wayland'))
+
+    def look(self, desktop, left_over=None, drawn=True):
+        """_nothing_over() on one monitor of 1280 by 800, with the drop where the pointer is. LEFT_OVER: what else is on the page."""
+        at, moves, m = [(1240, 740)], [], dict(x=0, y=0, width=1280, height=800)
+
+        def screen(head):
+            page = Image.new('RGB', (1280, 800), (0, 128, 64))
+            for box in [left_over] * bool(left_over) + [(at[0][0] - 3, at[0][1] - 1, at[0][0] + 22, at[0][1] + 28)] * drawn:
+                page.paste((20, 200, 230), box)
+            return page
+
+        def move(head, x, y):
+            at[0] = (x, y)
+            moves.append((x, y))
+        wall = SimpleNamespace(monitors=[m], move=move, drawn_pointer=lambda rect, at=None, now=at: fixture.pointer_box(desktop, rect, at or now[0]))
+
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed(words)
+        seen = lambda: {'clicks': [[640, 30], [640, 400], [1240, 740]], 'keys': ['f']}
+        ctx = SimpleNamespace(click_drawn=lambda *a: None, target=SimpleNamespace(key=lambda codes: None, capture_image=screen), expect=expect, note=lambda words: None)
+        with mock.patch.multiple(monitors, _wall=lambda ctx: wall, _save=lambda *a: None, _plain_page=lambda *a, **how: contextlib.nullcontext(seen)), \
+                mock.patch.object(monitors.time, 'sleep', lambda s: None):
+            monitors._nothing_over(ctx)
+        return moves
+
+    def test_a_page_with_nothing_but_the_pointer_is_free(self):
+        self.assertEqual(self.look('nixos-hyprland-wayland'), [(600, 560)])
+        self.assertEqual(self.look('omarchy-hyprland-wayland', drawn=False), [])
+
+    def test_what_lies_under_the_pointer_is_still_found(self):
+        for desktop, left_over in (('nixos-hyprland-wayland', (1241, 741, 1250, 750)), ('nixos-hyprland-wayland', (100, 100, 110, 110)), ('kubuntu-kde-wayland', None)):
+            with self.assertRaisesRegex(RecipeFailed, 'there is something at'):
+                self.look(desktop, left_over)
+
+
+class TheOtherWindowIsPickedOnHyprland(unittest.TestCase):
+    """NixOS and Omarchy, 2026-12-23: no key there goes from monitor to monitor, and the pointer goes along with the window."""
+    def run_it(self, follows=False):
+        state = {'no_warps': False, 'at': {'x': 640, 'y': 600}, 'active': None}
+
+        def shell(command, cleanup=False):
+            reply = 'ok'
+            if 'getoption' in command:
+                reply = json.dumps({'bool': state['no_warps']})
+            elif 'eval' in command:
+                state['no_warps'] = 'no_warps = true' in command
+            elif 'cursorpos' in command:
+                reply = json.dumps(state['at'])
+            elif 'clients' in command:
+                reply = json.dumps([{'title': 'put.gd geometry head %d' % head, 'address': '0x%d' % head} for head in (0, 1)])
+            elif 'dispatch' in command:
+                state['active'] = command.split('address:')[1][:3]
+                if follows or not state['no_warps']:
+                    state['at'] = {'x': 1700, 'y': 400}
+            return {'stdout': reply, 'returncode': 0}
+
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed(words)
+        with tempfile.TemporaryDirectory() as out:
+            ctx = Broken(out)
+            ctx.environment, ctx.shell, ctx.expect = {'desktop': 'nixos-hyprland-wayland'}, shell, expect
+            ctx._fixture_manager = SimpleNamespace(scope=SimpleNamespace(defer=lambda *a, **how: None))
+            try:
+                with active_monitor._picker(ctx) as pick:
+                    pick(2)
+            finally:
+                self.assertFalse(state['no_warps'])
+        return state
+
+    def test_the_pointer_stays_and_the_setting_is_put_back(self):
+        state = self.run_it()
+        self.assertEqual((state['active'], state['at']['x']), ('0x1', 640))
+
+    def test_a_pointer_that_goes_along_is_said(self):
+        with self.assertRaisesRegex(RecipeBlocked, 'took the pointer along'):
+            self.run_it(follows=True)
 
 
 if __name__ == '__main__':

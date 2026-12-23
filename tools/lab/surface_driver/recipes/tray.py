@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlsplit
 
 from tools.lab import lab
 from tools.lab.surface_driver import leftovers, seen, tray_look, tray_pixels
-from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeBlocked, RecipeFailed, Stopped, beside_the_failure, recipe
 from tools.lab.surface_driver.catalog import image_modules
 from tools.lab.surface_driver.fixtures import hotkeys
 from tools.lab.surface_driver.target import input_release
@@ -427,36 +427,36 @@ def _tray_shown(ctx, item):
     yield
 
 
-def _panel(ctx, image):
-    """The panel strip of the first output, from the profile's tray.pixels {edge, thickness}."""
+def _panel(ctx, image, head=0):
+    """The panel strip in IMAGE, the picture of monitor HEAD, from the profile's tray.pixels {edge, thickness}."""
     from tools.lab.surface_driver import tray_pixels
     policy = _profile(ctx)['pixels']
-    scale = next((s.get('scale', 1) for s in ctx.profile.get('screens', []) if s.get('head', 0) == 0), 1)
+    scale = next((s.get('scale', 1) for s in ctx.profile.get('screens', []) if s.get('head', 0) == head), 1)
     if ctx.profile.get('session') == 'x11':
         scale = 1
     return tray_pixels.band(image.size, policy['edge'], round(policy['thickness'] * scale))
 
 
-def _pointer_off_the_bar(ctx, misses):
+def _pointer_off_the_bar(ctx, misses, head=0):
     """After the third MISS: a pointer that an earlier check left on the icon hides half of it."""
     misses.append(True)
     if len(misses) == 3:
-        width, height = ctx.target.capture_image(0).size
-        ctx.click_drawn(width // 2, height // 2, 0, lambda image: True, button=None)
+        width, height = ctx.target.capture_image(head).size
+        ctx.click_drawn(width // 2, height // 2, head, lambda image: True, button=None)
 
 
-def _pixel_icon(ctx, glyphs):
-    """put.gd's tray icon found on the panel by its published shape: (found, panel, capture)."""
+def _pixel_icon(ctx, glyphs, head=0):
+    """put.gd's tray icon found on the panel of monitor HEAD by its published shape: (found, panel, capture)."""
     from tools.lab.surface_driver import tray_pixels
     last, misses = [], []
     def attempt():
-        image = ctx.target.capture_image(0)
-        panel = _panel(ctx, image)
+        image = ctx.target.capture_image(head)
+        panel = _panel(ctx, image, head)
         try:
             return tray_pixels.locate(image, panel, glyphs), panel, image
         except tray_pixels.NoMatch as error:
             last[:] = [str(error)]
-            _pointer_off_the_bar(ctx, misses)
+            _pointer_off_the_bar(ctx, misses, head)
             return None
     try:
         # A host may still be drawing a newly shown item.
@@ -1014,8 +1014,9 @@ def _dismiss_menu(ctx, *, depth=1, keys=True):
         _dismiss_by_pixels(ctx)
     elif _profile(ctx).get('menu_prepare_background'):
         _icon_input(ctx, 'right')
-    elif not keys or (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
-        _click_beside(ctx)   # keys need one of put.gd's windows, and it may have none
+    elif not keys or (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl' or (
+            _plasma(ctx) and not ctx.windows({'visible': True, 'showing': True})):
+        _click_beside(ctx)   # keys need one of put.gd's windows, and it may have none: a fixture that restarts put.gd closes it
     else:
         ctx.keys(*(['Esc'] * depth))
 
@@ -1052,17 +1053,27 @@ def _somewhere_else(ctx):
 
 
 def _press_x(ctx, banner):
-    """Close GNOME's notification at BANNER with the x at its right. False if it has none."""
+    """Close the desktop's notification at BANNER with the x at its right. False if it has none."""
     policy = ctx.profile['notifications']['accessible']
     x, y, w, h = map(round, banner)
-    # The x has no name. Any other button of a banner is below its words.
-    buttons = [n['rect'] for n in ctx.accessible({**policy, 'role': 'push button', 'visible': True, 'showing': True, 'within': [x, y, w, 48]})
-               if n.get('rect') and min(n['rect'][2:]) > 0]
-    if not buttons:
+
+    def button():
+        # The x has no name. Any other button of a banner is below its words.
+        found = [n['rect'] for n in ctx.accessible({**policy, 'role': 'push button', 'visible': True, 'showing': True, 'within': [x, y, w, 48]})
+                 if n.get('rect') and min(n['rect'][2:]) > 0]
+        return max(found) if found else None
+
+    def press(rect, button='left'):
+        before = ctx.target.capture_image(0)
+        ctx.click_drawn(rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, 0, lambda image: _same(before, image, (x, y, x + w, y + h)), button=button)
+    if not (place := button()):
         return False
-    left, top, width, height = max(buttons)
-    before = ctx.target.capture_image(0)
-    ctx.click_drawn(left + width / 2, top + height / 2, 0, lambda image: _same(before, image, (x, y, x + w, y + h)))
+    # Cinnamon counts a click only on a button that already knows the pointer is on it. One that arrives together with
+    # the pointer does nothing (Mint, 2026-12-23).
+    press(place, button=None)
+    time.sleep(.25)
+    if place := button():       # else the banner has gone in the meantime
+        press(place)
     return True
 
 
@@ -1156,8 +1167,8 @@ def _recent_state(ctx, identity):
 
 def _shows_window(ctx, saved, action, role='settings'):
     """The saved picture is what the screen shows: of a window, all of it; of a whole screen, that same window's part."""
-    if action == 'window' and ctx.profile.get('notification_server') in ('mako', 'quickshell'):
-        ctx.clear_screen()      # Hyprland gives the window half the screen, and put.gd's own banner lay over its corner
+    if action == 'window' and ctx.profile.get('notification_server') in ('mako', 'quickshell', 'budgie-daemon'):
+        ctx._try_clear_screen()      # Here the window reaches put.gd's own banner, which lay over its corner (Budgie: #3417)
         time.sleep(1)
     box = ctx.geometry(role)
     rect = [box[k] for k in ('x', 'y', 'width', 'height')]
@@ -1432,6 +1443,41 @@ def _told_enabled(ctx, fits):
     return {'enabled': enabled.pop()} if len(enabled) == 1 else {}
 
 
+def _plain(text):
+    return re.sub(r'[\W_]+', '', text).lower()
+
+
+def _old_rows(ctx, submenu=False):
+    """What screen readers know of Waybar's open menu, or of the SUBMENU beside it: where a row is, and maybe an old name for it."""
+    policy = _profile(ctx)['menu']
+    column = lambda n: (n['rect'][0], n['rect'][2])
+    rows = [n for n in ctx.accessible({'application': _profile(ctx)['icon']['application']})
+            if n.get('role') in policy['roles'] and n.get('name') and n.get('showing', True) and n['rect'][2] > 0 and n['rect'][3] > 0]
+    menu = {column(n) for n in rows if n['name'] == 'Open put.gd'}
+    return [n for n in rows if menu and (column(n) in menu) is not submenu]
+
+
+def _rows_said(ctx):
+    """Each row of Waybar's open menu with the words that are drawn in it, one after the other."""
+    from PIL import ImageOps
+    rows = _old_rows(ctx)
+    screen = ctx.target.capture_image(0).convert('L') if rows else None
+    for node in rows:
+        x, y, w, h = node['rect']
+        # A row is known a few pixels too far to the right, as in the submenu. With the menu's edge in it, "Failed uploads (1)" was read as "Failed uploads (1) 1" (NixOS, 2026-12-23).
+        line = ImageOps.autocontrast(screen.crop((x + 4, y + 2, x + w - 24, y + h - 2)))
+        yield node, ' '.join(read['text'] for read in _ocr(ctx, ImageOps.expand(line, 10, 255), 7))
+
+
+def _row_names(ctx, names, labels):
+    """The names of the open menu's rows that fit NAMES. Where the desktop keeps the old name of a renamed row, the words
+    drawn in the menu count: whichever of put.gd's LABELS they are."""
+    if not _profile(ctx).get('menu', {}).get('names_can_be_old'):
+        return [n['name'] for name in names for n in _nodes(ctx, name, 'menu item')]
+    said = {_plain(text) for _, text in _rows_said(ctx)}
+    return [label for label in labels if _plain(label) in said]
+
+
 def _row_read(ctx, name, submenu=False):
     """The row that says NAME in the open menu, or in the SUBMENU beside it. Where the desktop keeps the
     old name of a renamed row, every row is read off the screen by itself, the pale grey ones too."""
@@ -1440,22 +1486,12 @@ def _row_read(ctx, name, submenu=False):
         node = _node(ctx, name, 'menu item')
         # Cinnamon's rows don't say whether they can be chosen (Mint, 2026-12-23).
         return node if 'enabled' in node else {**node, **_told_enabled(ctx, lambda text: text.startswith(name[:-1]) if name.endswith('*') else text == name)}
-    from PIL import ImageOps
-    plain = lambda text: re.sub(r'[\W_]+', '', text).lower()
-    column = lambda n: (n['rect'][0], n['rect'][2])
+    fits = lambda text: _plain(text).startswith(_plain(name)) if name.endswith('*') else _plain(text) == _plain(name)
     def find():
-        rows = [n for n in ctx.accessible({'application': _profile(ctx)['icon']['application']})
-                if n.get('role') in policy['roles'] and n.get('name') and n.get('showing', True) and n['rect'][2] > 0 and n['rect'][3] > 0]
-        menu = {column(n) for n in rows if n['name'] == 'Open put.gd'}
-        rows = [n for n in rows if menu and (column(n) in menu) is not submenu]
         if submenu:
-            return _submenu_row(ctx, name, [n['rect'] for n in rows], plain) if rows else None
-        screen = ctx.target.capture_image(0).convert('L') if rows else None
-        for node in rows:
-            x, y, w, h = node['rect']
-            line = ImageOps.autocontrast(screen.crop((x + 4, y + 2, x + w - 4, y + h - 2)))
-            said = plain(''.join(read['text'] for read in _ocr(ctx, ImageOps.expand(line, 10, 255), 7)))
-            fits = lambda text: plain(text).startswith(plain(name)) if name.endswith('*') else plain(text) == plain(name)
+            rows = _old_rows(ctx, submenu=True)
+            return _submenu_row(ctx, name, [n['rect'] for n in rows], _plain) if rows else None
+        for node, said in _rows_said(ctx):
             if fits(said):
                 # Cinnamon's rows don't say whether they can be chosen (Mint, 2026-12-23).
                 return {**({} if 'enabled' in node else _told_enabled(ctx, fits)), **node, 'drawn': name}
@@ -2067,9 +2103,68 @@ def _plasma(ctx):
     return ctx.profile.get('notification_server') == 'plasmashell'
 
 
+def _budgie(ctx):
+    """Its compositor says of no banner where it is, so its words are looked for on the screen. Omarchy's and NixOS's
+    say as little, but their banners are no Budgie cards: they were looked for there as such, and not found (2026-12-23)."""
+    return ctx.profile.get('notification_server') == 'budgie-daemon'
+
+
+def _on_card(image, rect):
+    """Whether RECT lies on a banner of Budgie's: a card of one colour, 384 wide and 8 from the right edge, on something else.
+    That is what its pictures of 2026-12-23 show in each row of a banner and in no other. Words of the window beneath are on none."""
+    left, right = image.width - 392, image.width - 9
+    x, y, w, h = rect
+    if min(w, h) <= 0 or x < left or x + w - 1 > right or y < 0 or y + h > image.height:
+        return False
+    for row in range(y, y + h):
+        card = image.getpixel((left + 4, row))
+        if image.getpixel((right - 4, row)) != card or card in (image.getpixel((left - 4, row)), image.getpixel((right + 4, row))):
+            return False
+    return True
+
+
+def _words_on_card(ctx, image, words):
+    """The rectangle of the topmost line or button that says exactly WORDS on one of Budgie's banners, or None."""
+    image, left, top = image.convert('RGB'), image.width - 392, 30
+    # Two buttons beside each other are two lines: their words are further apart than those of one.
+    for line in _ocr(ctx, image.crop((left, top, image.width - 8, image.height // 2)), gap=20):
+        rect = [line['rect'][0] + left, line['rect'][1] + top, *line['rect'][2:]]
+        if ' '.join(line['text'].split()).casefold() == words.casefold() and _on_card(image, rect):
+            return rect
+    return None
+
+
+def _budgie_clicked(ctx, notice, action):
+    """A click on Budgie's banner or on its button, where its words are read."""
+    rows = [n for n in ctx.notifications() if n['id'] == notice['id'] and not n.get('closed')]
+    offered = dict(zip(notice.get('actions', [])[::2], notice.get('actions', [])[1::2]))
+    if len(rows) != 1 or action not in offered:
+        ctx.blocked('the banner is gone already, or does not offer ' + action)
+    words = ' '.join((notice['summary'] if action == 'default' else offered[action]).split())
+    try:
+        _click_title(ctx, words)
+    except DriverFailed:    # covered input or the time limit is an answer of its own
+        raise
+    except RecipeFailed:
+        with beside_the_failure(ctx, 'how long the banner was there'):
+            ctx.note(_how_long(ctx, notice))
+        ctx.blocked('"%s" was not found on a banner on the screen' % words)
+    try:
+        ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
+                             for e in n.get('action_events', [])), 'Budgie reports the click', timeout=5)
+    except DriverFailed:    # covered input or the time limit is an answer of its own
+        raise
+    except RecipeFailed:
+        with beside_the_failure(ctx, 'how long the banner was there'):
+            ctx.note(_how_long(ctx, notice))
+        ctx.blocked('Budgie did not report a click on "%s"' % words)
+
+
 def _click_title(ctx, summary, button='left'):
     """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there."""
     def banner(image):
+        if _budgie(ctx):
+            return _words_on_card(ctx, image, summary)
         left = image.width - (ctx.profile['notifications'].get('ocr_area') or {'width': 500})['width']
         top, bottom = (image.height // 2, image.height) if _plasma(ctx) else (30, image.height // 2)
         lines = _ocr(ctx, image.crop((left, top, image.width, bottom)))
@@ -2078,12 +2173,33 @@ def _click_title(ctx, summary, button='left'):
         return [found[0][0] + left, found[0][1] + top, *found[0][2:]] if found else None
     x, y, w, h = ctx.wait(lambda: banner(ctx.target.capture_image(0)), 'the banner is on the screen', timeout=6)
     ctx.click_drawn(x + w / 2, y + h / 2, 0, lambda image: not button or banner(image) is not None, button=button)
+    return round(x + w / 2), round(y + h / 2)
 
 
 def _pointer_away(ctx):
-    """The middle of the screen: no desktop shows its banners there. While the pointer rests on a banner it stays, and the next one waits behind it."""
+    """The middle of the screen: no desktop shows its banners there. While the pointer rests on a banner it stays, and the next one waits behind it.
+
+    It comes from beside that place, so that it moves also when it is there already. GNOME lets a banner go only when somebody was
+    active since it came up: the second banner stayed for good, and the album's behind it never came (Fedora, three times of three).
+    """
     width, height = ctx.target.capture_image(0).size
-    ctx.click_drawn(width // 2, height // 2, 0, lambda image: True, button=None)
+    for beside in 40, 0:
+        ctx.click_drawn(width // 2 + beside, height // 2, 0, lambda image: True, button=None)
+
+
+def _next_banner_can_come(ctx, notice):
+    """Move the pointer away and, on GNOME, wait until the banner of NOTICE is gone. Only then is the next one sent.
+
+    Without a graphics card, as in the lab's guests, GNOME runs without animations. Then MessageTray._updateState() of GNOME 50 ends the
+    hiding of a banner inside itself, and its look for the next one is skipped: one that already waits only comes when something else
+    happens. The album's never did (Fedora four times, Ubuntu once, #3342)."""
+    _pointer_away(ctx)
+    policy = ctx.profile.get('notifications', {}).get('accessible') or {}
+    if not str(policy.get('application', '')).startswith('gnome-shell'):
+        return
+    name = ctx.profile['notifications'].get('title_name_glob', '{summary}').replace('{summary}', glob.escape(notice['summary']))
+    ctx.wait(lambda: not ctx.accessible({**policy, 'name': name, 'visible': True, 'showing': True}),
+             'the banner "%s" leaves the screen' % notice['summary'], timeout=20)
 
 
 def _pointer_on_banner(ctx, notice):
@@ -2109,6 +2225,8 @@ def _action(ctx, notice, action):
         _mako_action(ctx, notice, action)
     elif _cut_short(ctx) and action == 'default':
         _card_clicked(ctx, notice)
+    elif _budgie(ctx) and not ctx.recipe.name.startswith('outcomes'):
+        _budgie_clicked(ctx, notice, action)
     else:
         if _plasma(ctx) and not ctx.recipe.name.startswith('outcomes'):
             _pointer_on_banner(ctx, notice)     # one look through Plasma's tree can take half of the banner's ten seconds
@@ -2124,13 +2242,22 @@ def _action(ctx, notice, action):
             if ctx.recipe.name.startswith('outcomes') or not known or not words:
                 raise
             ctx.note('the click goes where "' + words + '" is read on the screen: ' + str(error))
-            _click_title(ctx, ' '.join(words.split()))
-            clicked = time.time()
+            if _cut_short(ctx):
+                _pointer_away(ctx)      # left on the last card's button, it lay over the words of this one: "Show in _older"
+            place, clicked = _click_title(ctx, ' '.join(words.split())), time.time()
             try:
                 ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                                      for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
+            except Stopped:
+                raise
             except RecipeFailed:
-                ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
+                with beside_the_failure(ctx, 'how long the banner was there'):
+                    ctx.note('the click was sent %.1f s after the banner; %s' % (clicked - (notice.get('at') or clicked), _how_long(ctx, notice)))
+                with beside_the_failure(ctx, 'where the click went'):
+                    if (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
+                        ctx.note('it was sent to %d,%d, and Hyprland has the pointer at %s' % (*place, ctx.shell('hyprctl cursorpos')['stdout'].strip() or 'no place it tells'))
+                with beside_the_failure(ctx, 'what the screen showed then'):
+                    _frame(ctx, 'click-not-reported')
                 raise
     current = next(n for n in ctx.notifications() if n.get('id') == notice['id'])
     ctx.expect(any(e.get('action') == action for e in current.get('action_events', [])),
@@ -2876,7 +3003,7 @@ def upload_complete(ctx):
 
         def another():
             if not _cut_short(ctx):
-                _pointer_away(ctx)
+                _next_banner_can_come(ctx, notice[0])
             send()
             comes()
         comes()
@@ -2889,13 +3016,14 @@ def upload_complete(ctx):
         links = (ctx.clipboard_text() or '').split()
         ctx.expect(links and all(link.startswith('http') for link in links), 'the links are on the clipboard')
         if ends[-1] != CLICK:
-            _pointer_away(ctx)
+            _next_banner_can_come(ctx, notice[0])
             return
         clicked, opens = [], 'after a click on the banner of ' + frame + ' a browser fetches what the copied link leads to'
 
         def fresh():
-            """Omarchy shows a card for ten seconds, and reading it took most of them: the click gets a card of its own, with a link of its own."""
-            if _cut_short(ctx):
+            """Omarchy and NixOS show a banner for ten seconds, and reading it took most of them: the click gets a banner of its own, with a link of its own.
+            On NixOS it was gone when the click came (#3403)."""
+            if _ten_seconds(ctx):
                 ctx.clear_screen()
                 another()
                 links[:] = ctx.clipboard_text().split()
@@ -2903,7 +3031,7 @@ def upload_complete(ctx):
         before = asked(links)
 
         def click():
-            if _cut_short(ctx) and ctx.red:     # the red run waited before this click
+            if _ten_seconds(ctx) and ctx.red:     # the red run waited before this click
                 fresh()
             clicked.append(True)
             _action(ctx, notice[0], 'default')
@@ -3022,6 +3150,11 @@ def _cut_short(ctx):
     return ctx.profile.get('notification_server') == 'quickshell'
 
 
+def _ten_seconds(ctx):
+    """Mako and Omarchy close put.gd's banner after the ten seconds it asked for, also while the pointer rests on it."""
+    return ctx.profile.get('notification_server') in ('mako', 'quickshell')
+
+
 def _words_drawn(ctx, *sentences):
     """The banner's sentences, read on the screen where the desktop puts its banners; elsewhere its title is all that was read."""
     area = ctx.profile.get('notifications', {}).get('ocr_area')
@@ -3122,7 +3255,15 @@ def _drawn_notice(ctx, notice, *, by_body=False):
     policy = ctx.profile.get('notifications', {}).get('accessible')
     if not policy:
         ctx.blocked('Notification profile has no shell ownership selector', 670)
+    gnome, places, began = str(policy.get('application', '')).startswith('gnome-shell'), [], time.monotonic()
+
     def drawn():
+        if gnome and not tier1:
+            # Its banners come one after the other at the top. If this one never does, the pictures say what was there meanwhile (#3342).
+            screen = ctx.target.capture_image(0)
+            place = screen.crop((screen.width // 3, 0, screen.width * 2 // 3, 160)).convert('RGB')
+            if not places or place.tobytes() != places[-1][1].tobytes():
+                places.append((time.monotonic() - began, place))
         name = (glob.escape(__import__('html').unescape(notice.get('body', ''))) if by_body else
                 ctx.profile.get('notifications', {}).get('title_name_glob', '{summary}').replace('{summary}', glob.escape(notice['summary'])))
         ctx.expect(bool(name), 'notification has an observable body or title')
@@ -3154,15 +3295,24 @@ def _drawn_notice(ctx, notice, *, by_body=False):
     try:
         ctx.wait(drawn, 'drawn shell popup: ' + notice['summary'],
                  timeout=ctx.profile.get('notifications', {}).get('draw_seconds', 3) + (0 if tier1 else 5))
+    except Stopped:
+        raise
     except RecipeFailed:
         if not tier1:       # a desktop may still show another one, or keep this one back
-            in_turn.found(ctx, not_on_the_screen=notice['summary'], sent_to_the_desktop=[
-                {key: n.get(key) for key in ('id', 'replaces_id', 'summary', 'at', 'timeout', 'closed')} for n in ctx.notifications()])
+            with beside_the_failure(ctx, 'what was sent to the desktop'):
+                in_turn.found(ctx, not_on_the_screen=notice['summary'], sent_to_the_desktop=[
+                    {key: n.get(key) for key in ('id', 'replaces_id', 'summary', 'at', 'timeout', 'closed')} for n in ctx.notifications()])
+            with beside_the_failure(ctx, 'what the top of the screen showed'):
+                for after, place in places[-10:]:
+                    in_turn.picture(ctx, 'top-after-%d-ms' % (after * 1000), place)
         raise
 
 
 def _record_toggle(ctx):
     active = ctx.fixture('tray-active-recording')
+    if (ctx.profile.get('compositor') or {}).get('kind') == 'toplevel-pixels':
+        active.freeze()     # Budgie: a window is found by its pixels, and too many of these change from one look to the next (#3418)
+        time.sleep(.5)
     try:
         ctx.focus('trayFixture', raise_window=True)
     except DriverFailed as error:

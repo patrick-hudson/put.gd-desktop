@@ -91,7 +91,10 @@ class Look:
         return [x, y, w, h] if round_ and corner and .2 * self.image.height <= h <= .65 * self.image.height else None
 
     def bars(self, dot):
-        """How many dark bars stand in the badge where DOT was, on its middle rows."""
+        """How many dark bars stand in the badge where DOT was, on its middle rows.
+
+        A bar scaled down has no clean edges: on NixOS's bar the light between the two reached only two thirds of the ring's (#3401). So the next
+        bar begins where it has got clearly lighter and then clearly darker again, by a seventh of the brightest."""
         x, y, w, h = dot
         middle = [y + h // 2 - 1, y + h // 2]
         seen = self.contrast.load()
@@ -101,24 +104,33 @@ class Look:
         if True not in light:
             return 0
         inner = row[light.index(True):len(light) - light[::-1].index(True)]
-        dips, inside = 0, False
+        dips, inside, turn = 0, False, inner[0]     # TURN: the darkest of this bar, or the lightest since the last one
         for value in inner:
-            dark = value < .7 * top
-            dips += dark and not inside
-            inside = dark
+            if inside:
+                turn = min(turn, value)
+                if value >= turn + top / 7:
+                    inside, turn = False, value
+            else:
+                turn = max(turn, value)
+                if value < .7 * top and value <= turn - top / 7:
+                    dips, inside, turn = dips + 1, True, value
         return dips
 
 
 def neighbours_colour(image, panel, box):
-    """The commonest colour that something else is drawn in on the bar beside the icon."""
+    """The commonest colour that something else is drawn in on the bar beside the icon. Where nothing is near it, as on a bar with nothing but a
+    clock in the middle, the whole bar counts."""
     strip = image.convert('RGB')
-    drawn = Counter()
-    for left, right in ((max(panel[0], box[0] - NEIGHBOURS), box[0]), (box[2], min(panel[2], box[2] + NEIGHBOURS))):
-        if right - left < 4:
-            continue
-        part = strip.crop((left, panel[1], right, panel[3]))
-        bare = tray_pixels.background(part)
-        for count, colour in part.getcolors(part.width * part.height):
-            if max(abs(a - b) for a, b in zip(colour, bare)) >= 100:
-                drawn[colour] += count
-    return drawn.most_common(1)[0][0] if drawn else None
+    for near in (NEIGHBOURS, strip.width):
+        drawn = Counter()
+        for left, right in ((max(panel[0], box[0] - near), box[0]), (box[2], min(panel[2], box[2] + near))):
+            if right - left < 4:
+                continue
+            part = strip.crop((left, panel[1], right, panel[3]))
+            bare = tray_pixels.background(part)
+            for count, colour in part.getcolors(part.width * part.height):
+                if max(abs(a - b) for a, b in zip(colour, bare)) >= 100:
+                    drawn[colour] += count
+        if drawn:
+            return drawn.most_common(1)[0][0]
+    return None

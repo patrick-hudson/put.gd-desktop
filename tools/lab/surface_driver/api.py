@@ -35,7 +35,9 @@ changes for that; never run unreviewed recipe code against a live destination.
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Optional
 
@@ -59,6 +61,10 @@ class DriverFailed(RecipeFailed):
     """The driver gave up (a deadline, covered input): functional=failed as before, but no wrong outcome was seen."""
 
 
+class Stopped(DriverFailed):
+    """The runner's own end of a recipe: its time is over, or the run is being ended. Nothing in a recipe goes on after it."""
+
+
 class RecipeBlocked(RuntimeError):
     """The recipe cannot run here (missing session, lock, capability): functional=blocked."""
 
@@ -74,6 +80,32 @@ class GuestUnreachable(RecipeBlocked):
     Whatever the step would have cleaned lives inside the guest, and retiring the guest resolves it.
     Cleanup records these separately from refusals the guest itself answered.
     """
+
+
+@contextlib.contextmanager
+def beside_the_failure(ctx, what, seconds=5):
+    """Asks WHAT else would explain a failure that is raised right after this. put.gd or the whole guest may be gone by then: what can't be
+    asked any more is noted, and never takes the place of the failure. Only the end of the recipe or of the run does.
+
+    The questions get SECONDS and no more: what the recipe has to put back afterwards needs its time."""
+    own = getattr(ctx, '_deadline', None)
+    limited = isinstance(own, (int, float))
+    try:
+        if limited:
+            ctx._deadline = min(own, time.monotonic() + seconds)
+        yield
+    except Stopped:
+        raise
+    except Exception as error:
+        # The words of an exception that isn't the driver's own can hold a whole command: the redactor names only its type.
+        redactor = getattr(getattr(ctx, 'evidence', None), 'redactor', None)
+        words = redactor.exception(error) if redactor else type(error).__name__
+        if limited and ctx._deadline < own and time.monotonic() >= ctx._deadline:
+            words += ' (the %g s for this question were over, not the recipe\'s time)' % seconds
+        ctx.note('%s is not known: %s' % (what, words))
+    finally:
+        if limited:
+            ctx._deadline = own
 
 
 @dataclass(frozen=True)
