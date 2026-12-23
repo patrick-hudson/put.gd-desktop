@@ -609,7 +609,7 @@ private slots:
   }
   command({{"action","closePackage"}});
   // #3223: opened over put.gd's window, it never grows past that window's lower edge, whatever it shows; the text scrolls.
-  auto* over=dialog->parentWidget()->window();over->resize(over->width(),qMax(over->minimumHeight(),height+100));putgd::test::settle(50);
+  auto* over=dialog->parentWidget()->window();const int tall=qMax(over->minimumHeight(),height+100);over->resize(over->width(),tall);PUTGD_TRY_COMPARE(over->height(),tall);
   QVERIFY(open());const int opened=dialog->height();const int lowest=(opened+over->height())/2;
   auto* contents=dialog->findChild<QToolButton*>("packageContentsToggle");auto* result=dialog->findChild<QLabel*>("packageResult");auto* scroll=dialog->findChild<QScrollArea*>("diagnosticsPackageScroll");QVERIFY(contents&&result&&scroll);
   const auto inView=[&](QWidget* widget){return scroll->viewport()->rect().contains(QRect(widget->mapTo(scroll->viewport(),QPoint()),widget->size()));};
