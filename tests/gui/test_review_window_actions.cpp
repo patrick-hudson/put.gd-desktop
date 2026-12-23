@@ -132,6 +132,52 @@ private slots:
         emit review.windowHandle()->screenChanged(review.screen());
         QCOMPARE(review.size(), ReviewWindow::defaultSize());
     }
+    // #3045: Fit shows the whole picture above the playback bar on 1280x720 and 1366x768 at 150% and in the
+    // smallest window on a large screen, also with the rows that sound or a selected blur adds.
+    void fitShowsTheWholePictureInASmallWindow_data() {
+        QTest::addColumn<QSize>("room");
+        QTest::addColumn<bool>("sound");
+        for (const bool sound : {false, true}) {
+            const QByteArray with = sound ? ", with sound" : "";
+            QTest::newRow(("1280x720 at 150%" + with).constData()) << QSize(829, 432) << sound;
+            QTest::newRow(("1366x768 at 150%" + with).constData()) << QSize(886, 464) << sound;
+            QTest::newRow(("smallest window" + with).constData()) << QSize(1896, 1032) << sound;
+        }
+    }
+    void fitShowsTheWholePictureInASmallWindow() {
+        QFETCH(QSize, room);
+        QFETCH(bool, sound);
+        const auto anyScreen = qScopeGuard([] { Ui::setScreenRoomOverride({}); });
+        Ui::setScreenRoomOverride(room);
+        QTemporaryDir dir;
+        auto o = options();
+        o.workingClip = dir.filePath("small.mkv");  // without a clip, the preview's error adds a row at any moment
+        o.durationUs = 1000000;
+        o.audioRecorded = sound;
+        QVERIFY(test::gopclip::write(o.workingClip, 1, o.canvas.width(), o.canvas.height()));
+        ReviewWindow review(o, config());
+        review.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&review));
+        review.resize(1, 1);
+        auto* view = review.findChild<FrameView*>("frame");
+        QVERIFY(view);
+        const auto covered = [&] {
+            QCoreApplication::processEvents();
+            const QRect picture(view->mapTo(&review, view->imageRect().topLeft()), view->imageRect().size());
+            for (auto* other : review.findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+                if (other != view && !other->isAncestorOf(view) && other->isVisible() && !other->isWindow() && other->geometry().intersects(picture)) return other->objectName() + " covers the picture";
+            return QString();
+        };
+        QCOMPARE(covered(), QString());
+        QVERIFY2(view->imageRect().height() >= 10, qPrintable(QString::number(view->imageRect().height())));
+        // The blur's row can take the last of the room on the smallest screens. What is left is still never covered.
+        RecordingEdit edit;
+        edit.revision = 2;
+        edit.masks = {mask("cover", sound ? "solid" : "blur", 0, 1000000)};
+        review.setEdit(edit);
+        QVERIFY(review.drive({{"action", "selectMask"}, {"maskId", "cover"}}).code.isEmpty());
+        QCOMPARE(covered(), QString());
+    }
     void initTestCase() {
         // A case must never restore Qt's pre-install font after the app style's lazy
         // install: later data rows would then measure smaller text.
@@ -1349,8 +1395,9 @@ private slots:
         QTest::keyClick(divider, Qt::Key_Down);
         QVERIFY2(tl->height() < maxExpandedH, qPrintable(QStringLiteral("expected Down after End to shrink from %1, got %2").arg(maxExpandedH).arg(tl->height())));
 
-        // Shrinking the window clamps timeline height so the video stage stays >= 180 px.
-        window.resize(1280, 560);
+        // Shrinking the window clamps timeline height so the video stage stays >= 180 px,
+        // for as long as the lanes are above their own smallest height; below that the stage gives way (#3045).
+        window.resize(1280, 640);
         QCoreApplication::processEvents();
         QVERIFY2(view->height() >= 180, qPrintable(QStringLiteral("stage height %1 < 180").arg(view->height())));
     }
