@@ -1010,6 +1010,17 @@ constexpr uint32_t kRestMs = 250;
 constexpr double kSureStep = 0.95;
 constexpr int kFirstSteps = 3;
 constexpr double kAgreesThroughout = 0.45;
+// orderUnsure: outside the strip the other place may disagree in this share of
+// its rows of tiles, and may have this many times fewer agreeing cells.
+constexpr double kOneSpot = 0.10;
+constexpr double kLessProof = 1.25;
+// fitsBetweenRows: the share of cells that lie between two rows, and that at most
+// may agree with one of them; how many times the strip's rows are compared at
+// least; and how many steps are looked at by cells.
+constexpr double kBetweenRows = 0.92;
+constexpr double kOnOneRow = 0.80;
+constexpr int kWiderTimes = 2;
+constexpr size_t kBetweenLooks = 4;
 int sliverRows(const TrackerOptions& o, int h) {
   return std::max(o.minOverlapRows, int(std::ceil(o.minOverlapFraction * h)));
 }
@@ -3315,6 +3326,98 @@ bool ScrollTracker::doubtfulStep(const Signature& cur, const Signature& ref, int
     for (size_t k = 0; k < bands.size(); ++k)
       if (rows[r].whole() || bands[k].whole()) whole += tiles[r * bands.size() + k];
   return whole < kAgreesThroughout * cells;
+}
+
+// Whether the frame may belong on the other side of the last one (#2804). A strip
+// that appears again (a heading, an advertisement) fits the first screen's top to
+// the second screen's bottom in every cell, and one step down can put the second
+// screen above the first. The page's own step can agree a little less, where
+// something changed, or in part of a row only. The pixels can't tell the two apart,
+// so nothing is placed by this: it says that another step has about as much for it.
+// That step is one of the pair's accepted `places`, judged on the cells outside the
+// strip, where it must agree but for one spot. A place that a page of similar rows
+// offers differs all over, in every row's number, and one whose overlap repeats says
+// nothing. Asked only where the frame shares less than half a screen with the last one
+// and with the image, and neither the driver nor the pace of the last step expects it.
+bool ScrollTracker::orderUnsure(const Signature& cur, const Signature& ref, const std::vector<Candidate>& places,
+                                const Candidate& strip) const {
+  const int H = height_, d = strip.d;
+  const long long pos = lastPos_ + d;
+  if (2 * std::abs(d) <= H || std::abs(d) >= H || 2 * (std::min(bottom_, pos + H) - std::max(top_, pos)) >= H) return false;
+  const int from = std::max(0, -d), to = std::min(H, H - d);
+  const int proof = std::accumulate(strip.tileAgree.begin(), strip.tileAgree.end(), 0);
+  const size_t B = bandLo_.size() - 1;
+  for (const Candidate& c : places) {
+    if (!c.accepted || c.d == 0 || std::abs(c.d - d) < kSamePlaceRows) continue;
+    int agree = 0, compared = 0, rows = 0, rowsOff = 0;
+    for (size_t tr = 0; tr < c.rowVerdicts.size(); ++tr) {
+      if (int(tr + 1) * kTileRows > from && int(tr) * kTileRows < to) continue;
+      rows += c.rowVerdicts[tr] != 0;
+      rowsOff += c.rowVerdicts[tr] == 2;
+      for (size_t t = tr * B; t < (tr + 1) * B; ++t) agree += c.tileAgree[t], compared += c.tileInf[t];
+    }
+    if (rowsOff <= kOneSpot * rows && agree >= opts_.recoverCells * compared && kLessProof * agree >= proof &&
+        !overlapRepeats(cur, ref, c.d))
+      return true;
+  }
+  return fitsBetweenRows(cur, ref, d);
+}
+
+// At a fractional scale the page moves by parts of a row, and no whole step
+// agrees. Drawn between two rows, a cell lies between what those rows showed.
+// Whether one of the two screens does so over a wider overlap than the strip that
+// step `d` shares (#2804).
+bool ScrollTracker::fitsBetweenRows(const Signature& cur, const Signature& ref, int strip) const {
+  const int H = height_, B = cur.bands, dmax = H - kWiderTimes * (H - std::abs(strip));
+  if (dmax < 1) return false;
+  const auto lies = [](int v, int a, int b, int tol) { return v >= std::min(a, b) - tol && v <= std::max(a, b) + tol; };
+  // Row y of `in` between the rows y + d and y + d + 1 of `of`, outside the strip,
+  // which is not asked: first by bands on a few rows for every step, then by cells
+  // on every row for the best steps.
+  const auto fits = [&](const Signature& in, const Signature& of, int first, const std::vector<uint16_t>& incl,
+                        const std::vector<uint8_t>& excluded) {
+    const auto compared = [&](int y, int d) {
+      return y + d >= 0 && y + d + 1 < H && (y < first || y >= first + H - std::abs(strip));
+    };
+    std::vector<std::pair<double, int>> steps;
+    for (int d = -dmax; d < dmax; ++d) {
+      int shown = 0, between = 0;
+      for (const int y : anchors_) {
+        if (!compared(y, d)) continue;
+        const uint16_t *v = in.bandRow(y), *t = in.bandTexRow(y), *a = of.bandRow(y + d), *b = of.bandRow(y + d + 1);
+        for (int k = 0; k < B; ++k) {
+          const int counts = t[k] && incl[size_t(y) * B + k];
+          shown += counts;
+          between += counts && lies(v[k], a[k], b[k], bandTol_);
+        }
+      }
+      if (shown >= 4 * opts_.minEvidenceRows) steps.emplace_back(double(between) / shown, d);
+    }
+    const size_t looks = std::min(kBetweenLooks, steps.size());
+    std::partial_sort(steps.begin(), steps.begin() + std::ptrdiff_t(looks), steps.end(), std::greater<>());
+    for (size_t i = 0; i < looks; ++i) {
+      const int d = steps[i].second;
+      int shown = 0, between = 0, above = 0, below = 0;
+      for (int y = 0; y < H; ++y) {
+        if (!compared(y, d)) continue;
+        const uint16_t *v = in.cellRow(y), *t = in.cellTexRow(y), *a = of.cellRow(y + d), *b = of.cellRow(y + d + 1);
+        const size_t block = size_t(y / opts_.blockRows) * cells_;
+        for (int c = cellLo_; c < cellHi_; ++c) {
+          if (!t[c] || closed_[block + c] || excluded[block + c]) continue;
+          ++shown;
+          between += lies(v[c], a[c], b[c], opts_.cellTolerance);
+          above += std::abs(v[c] - a[c]) <= opts_.cellTolerance;
+          below += std::abs(v[c] - b[c]) <= opts_.cellTolerance;
+        }
+      }
+      // On a page of similar rows a whole step agrees nearly as well: that is no blur.
+      if (shown >= 4 * opts_.minEvidenceRows && between >= kBetweenRows * shown &&
+          std::max(above, below) <= kOnOneRow * shown && 2 * (shown - between) <= shown - std::max(above, below))
+        return true;
+    }
+    return false;
+  };
+  return fits(cur, ref, std::max(0, -strip), bandIncl_, excl_) || fits(ref, cur, std::max(0, strip), refBandIncl_, exclRef_);
 }
 
 // Remembers since when each cell of the screen looks as it does. A change
@@ -7632,6 +7735,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   long long pos = 0;
   int d = 0;
   bool recovered = false;
+  std::vector<Candidate> pairCands;  // the pair's own, where the image gave the place
   // Most of the frame stood still and what moved does not span it: an inner
   // scroll area under the pointer (a page's code block), not the page.
   // (Not a movement the whole overlap agrees with: that is no box. A box's
@@ -8160,6 +8264,7 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
       pos = lastPos_ + d;
       byExp = fb;
       recovered = true;
+      pairCands = std::move(cands);
       cands = found;
     } else if (why == SkipReason::None || fw == SkipReason::Ambiguous) {
       why = fw;
@@ -8232,7 +8337,6 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   r.confidence = r.onHint ? 0.0 : cands[size_t(pick)].cells;
   r.byExpectation = byExp;
   totals_.byExpectation += byExp;
-  (void)recovered;
   r.recovered = skipRun_ > 0;
   totals_.recovered += r.recovered;
   const long long prevLastPos = lastPos_;
@@ -8248,6 +8352,8 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
   // Not a step that verifiedRedraw() proved: only one place fits it.
   if (!wrong && !r.onHint && !redrawPick) wrong = doubtfulStep(cur, ref, d, r.confidence);
   totals_.mismatched += wrong;
+  if (!r.onHint && !redrawPick && !hintSays(d) && !(framesSincePlaced_ == 1 && std::abs(d - expected) <= uncertainty))
+    totals_.orderUnsure += orderUnsure(cur, ref, recovered ? pairCands : cands, cands[size_t(pick)]);
   followPinned(cur, ref, d);
   learn(cur, ref, d);
   noteStatic(frame, d);

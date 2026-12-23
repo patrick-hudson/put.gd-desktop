@@ -314,6 +314,10 @@ context = "Text shown to users in the tray menu and desktop notifications."
 text = "Scrolling capture incomplete"
 context = "Text shown to users in the tray menu and desktop notifications."
 
+[tray.tray_controller.scrolling_capture_may_be_out_of_order]
+text = "Scrolling capture may be out of order"
+context = "Title of the notification for a scrolling capture whose screens may be joined in the wrong order."
+
 [tray.tray_controller.scrolling_capture_may_have_gaps]
 text = "Scrolling capture may have gaps"
 context = "Text shown to users in the tray menu and desktop notifications."
