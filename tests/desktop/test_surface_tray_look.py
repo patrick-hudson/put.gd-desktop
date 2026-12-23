@@ -1047,7 +1047,7 @@ class RecordToggle(unittest.TestCase):
             if said.get(role):
                 raise DriverFailed("input target %r is obscured by %r (window 1)" % (role, said[role].pop(0)))
 
-        def wait(predicate, what, timeout=10):
+        def wait(predicate, what, timeout=10, known=None):
             for _ in range(3):
                 if predicate():
                     return
