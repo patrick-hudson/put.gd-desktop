@@ -1878,10 +1878,11 @@ def _minimized(ctx):
     if compositor and ctx.profile.get('session') == 'wayland':
         rows = [w for w in ctx._probe('compositor_windows', {'compositor': compositor})['windows']
                 if (w.get('title') or '').startswith('Review recording') and 'minimized' in w]
-        if rows:
-            return all(w['minimized'] for w in rows)
-    # Cinnamon keeps a minimized window mapped, so on X11 it is still in the list, with that state.
-    return all((w.get('states') or {}).get('minimized') for w in ctx.windows({'title': 'Review recording*'}))
+        return bool(rows) and all(w['minimized'] for w in rows)     # a window that is gone altogether isn't minimized
+    rows = ctx.windows({'title': '^Review recording', 'include_hidden': True})
+    if ctx.profile.get('session') == 'x11':
+        return any((w.get('states') or {}).get('minimized') for w in rows)
+    return bool(rows) and not ctx.windows({'title': '^Review recording'})
 
 
 @recipe('review.window-close', needs=('recording',), timeout=CAPTURE_BUDGET, red=_in_turn)
@@ -1911,6 +1912,7 @@ def window_close(ctx):
         ctx.expect(not _minimized(ctx), 'the window is on the screen')
         box = ctx.geometry('review')
         _each(ctx, lambda: ctx.click('windowMinimize', window='review'), lambda: ctx.wait(lambda: _minimized(ctx), 'Minimize takes it away'))
+        ctx.expect(_inspect(ctx, rid)['state'] == 'reviewing', 'the recording is still in review')
         ctx.frame('minimized')
         if 'gnome' not in ctx.desktop:
             said = ctx.call('recording.raise', {'id': rid})

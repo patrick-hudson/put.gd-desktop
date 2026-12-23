@@ -485,7 +485,7 @@ def _choose(ctx, rid, rect=None):
 
 @entry
 def _cancel_record(ctx, rid):
-    ctx._later = None       # a check that failed while the clip ran leaves none for the next recording
+    _stands(ctx)        # also after a check that failed while the clip ran
     with critical(review=ctx.review, label='recording cancellation'):
         # Keep both bounded resident requests together if a deadline or stop
         # arrives during inspection. Never cancel a different active recording.
@@ -705,12 +705,15 @@ def _tell(ctx):
 
 
 def _proof(ctx, name, words, test):
-    """TEST shows NAME, whatever it says; the screen as it was then is kept with it. WORDS are the same when it says no."""
-    with proves(ctx, name, words, words):
+    """TEST shows NAME, whatever it says; the screen as it was then is kept with it, or while a clip runs what put.gd said (_runs).
+    WORDS are the same when it says no."""
+    from tools.lab.surface_driver.recipes import in_turn
+    runs = lambda: getattr(ctx, "_clip_runs", False)
+    with proves(ctx, name, words, lambda: in_turn.FOUND if runs() else words):
         try:
             said = test()
         except RecipeFailed as error:
-            if not (getattr(ctx, "_breaking", False) and isinstance(getattr(ctx, "_later", None), list)):
+            if not (getattr(ctx, "_breaking", False) and runs()):
                 ctx.frame(words)        # one taken later would show something else
             if getattr(ctx, "_missed", None) is not None and not getattr(ctx, "_breaking", False):
                 raise RecipeBlocked("nothing was broken at this moment, and still the check says no: " + str(error)) from error
@@ -719,29 +722,22 @@ def _proof(ctx, name, words, test):
                 error.args = (words + "; " + said,)     # what TEST measured stays beside it
             raise
         ctx.expect(True, words)     # WORDS hold exactly if TEST does: the receipt has them among what was proved, or was missed
-        _picture(ctx, words)
+        if runs():
+            in_turn.found(ctx, shown=words, put_gd_says={key: said[key] for key in ("state", "durationUs") if key in said} if isinstance(said, dict) else None)
+        else:
+            ctx.frame(words)
         return said
 
 
 # Our pictures of a virtual machine's screen make it stall (#3084), so none is taken while a clip runs that is judged for smoothness.
 def _runs(ctx):
-    """From here on the clip runs: pictures wait."""
-    ctx._later = []
+    """From here on the clip runs. A picture taken after it would show something else, so a proof keeps put.gd's own words instead."""
+    ctx._clip_runs = True
 
 
 def _stands(ctx):
-    """The clip is paused or has ended: the pictures that waited are taken now."""
-    later, ctx._later = getattr(ctx, "_later", None), None
-    for label in later if isinstance(later, list) else ():
-        ctx.frame(label)
-
-
-def _picture(ctx, label):
-    later = getattr(ctx, "_later", None)
-    if not isinstance(later, list):
-        ctx.frame(label)
-    elif label not in later:
-        later.append(label)
+    """The clip is paused or has ended: pictures are taken again."""
+    ctx._clip_runs = False
 
 
 def _new(ctx, rid):
@@ -1915,10 +1911,11 @@ def _whole_recording(ctx, about):
 
     def step(act, state, words):
         def seen():
-            _state(ctx, rid, state)
+            said = _state(ctx, rid, state)
             at[state] = time.monotonic()        # before the picture of it, which takes a while
             if state == "paused":
                 _stands(ctx)
+            return said
         if about == "pause":
             return _each(ctx, act, lambda: shows(words, seen))
         act()
@@ -1951,7 +1948,7 @@ def _whole_recording(ctx, about):
             began = time.monotonic()
             if not (about == "pause" and _turning(ctx)):       # there the clip is spoiled on purpose, and its smoothness says nothing
                 _runs(ctx)
-            started()       # its picture is taken in the pause
+            started()
             pause = time.monotonic()
             step(lambda: _bar_click(ctx, "text:Pause", window="bar-recording"), "paused", "a click on Pause pauses the recording")
             paused = at["paused"]

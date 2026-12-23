@@ -63,11 +63,24 @@ class HiddenFirefox(unittest.TestCase):
             self.assertEqual(remote.call_args_list[0].args[2].get('comes_forward'), wanted)
 
 
-class MinimizedOnX11(unittest.TestCase):
-    def test_a_mapped_window_with_that_state_is_minimized(self):
-        for rows, wanted in (([], True), ([{'states': {'minimized': True}}], True), ([{'states': {'minimized': False}}], False), ([{'states': {}}], False)):
+class Minimized(unittest.TestCase):
+    """A window that is gone altogether, because put.gd closed it or crashed, isn't minimized."""
+
+    def test_a_mapped_window_with_that_state_is_minimized_on_x11(self):
+        for rows, wanted in (([], False), ([{'states': {'minimized': True}}], True), ([{'states': {'minimized': False}}], False), ([{'states': {}}], False)):
             ctx = SimpleNamespace(profile={'session': 'x11'}, windows=lambda _query, rows=rows: rows)
             self.assertEqual(review._minimized(ctx), wanted, rows)
+
+    def test_the_desktops_own_list_decides_on_wayland(self):
+        title = 'Review recording — put.gd'
+        for rows, wanted in (([], False), ([{'title': title, 'minimized': True}], True), ([{'title': title, 'minimized': False}], False), ([{'title': 'put.gd', 'minimized': True}], False)):
+            ctx = SimpleNamespace(profile={'session': 'wayland', 'compositor': {'kind': 'kwin-script'}}, _probe=lambda *_, rows=rows: {'windows': rows})
+            self.assertIs(review._minimized(ctx), wanted, rows)
+
+    def test_where_no_list_tells_it_the_window_has_to_be_there_but_not_on_the_screen(self):
+        for there, shown, wanted in (([1], [], True), ([1], [1], False), ([], [], False)):
+            ctx = SimpleNamespace(profile={'session': 'wayland'}, windows=lambda query, there=there, shown=shown: there if query.get('include_hidden') else shown)
+            self.assertIs(review._minimized(ctx), wanted)
 
 
 if __name__ == '__main__':

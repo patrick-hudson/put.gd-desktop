@@ -508,18 +508,20 @@ def _mcp_take(ctx, ask, rid, shows=lambda words, test: test()):
         ctx.expect(now['durationUs'] == had['durationUs'], 'and gets no longer: %d us, then %d us' % (had['durationUs'], now['durationUs']))
 
     def goes_on():
-        ctx.wait(lambda: (s := _inspect(ctx, rid))['state'] == 'recording' and s['durationUs'] > at, 'the recording goes on')
-    with while_shown(ctx, rid, 'first'):
-        ask('recording.start', {'id': rid})
-    _runs(ctx)
-    until(5_000_000)
-    _each(ctx, lambda: call('pause'), lambda: shows('pause stops the recording', stands))
-    at = _inspect(ctx, rid)['durationUs']
-    _each(ctx, lambda: (_runs(ctx), call('resume')), lambda: shows('resume goes on with it', goes_on))
-    until(at + 3_000_000)
-    with while_shown(ctx, rid, 'last'):
-        ctx.expect(ask('recording.stop', {'id': rid})['stopReason'] == 'user', 'Stop ends the recording')
-    _stands(ctx)
+        return ctx.wait(lambda: s if (s := _inspect(ctx, rid))['state'] == 'recording' and s['durationUs'] > at else None, 'the recording goes on')
+    try:
+        with while_shown(ctx, rid, 'first'):
+            ask('recording.start', {'id': rid})
+        _runs(ctx)
+        until(5_000_000)
+        _each(ctx, lambda: call('pause'), lambda: shows('pause stops the recording', stands))
+        at = _inspect(ctx, rid)['durationUs']
+        _each(ctx, lambda: (_runs(ctx), call('resume')), lambda: shows('resume goes on with it', goes_on))
+        until(at + 3_000_000)
+        with while_shown(ctx, rid, 'last'):
+            ctx.expect(ask('recording.stop', {'id': rid})['stopReason'] == 'user', 'Stop ends the recording')
+    finally:
+        _stands(ctx)        # the next check on this desktop takes pictures again
     return [[at / 1000, at / 1000, (asked['resume'] - done['pause']) * 1000, (done['resume'] - asked['pause']) * 1000]]
 
 

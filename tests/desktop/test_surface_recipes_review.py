@@ -27,6 +27,7 @@ from tools.lab.surface_driver.context import DriverContext
 from tools.lab.surface_driver.fixtures import recordings
 from tools.lab.surface_driver.fixtures.base import Scope
 from tools.lab.surface_driver.recipes import dialogs, events, recording, review, selectors
+from tools.lab.surface_driver.redact import Redactor
 
 
 def run_target_python(script, *, timeout):
@@ -166,36 +167,66 @@ class PressesInTurn(unittest.TestCase):
             self.switches(self.Context(True), blind=True)
 
 
-class PicturesWait(unittest.TestCase):
+class NoPictureWhileAClipRuns(unittest.TestCase):
     """#3084: our pictures of the screen make a virtual machine's screen stall, so none is taken while a clip that is judged runs."""
 
-    def proof(self, ctx, words, right=True):
-        with patch.object(selectors, 'proves', lambda *_: contextlib.nullcontext()):
-            selectors._proof(ctx, 'bar.record', words, lambda: ctx.expect(right, words))
+    def setUp(self):
+        self.taken = []
+        self.out = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
-    def test_the_picture_is_taken_once_the_clip_stands(self):
-        ctx, taken = PressesInTurn.Context(False), []
-        ctx.frame = taken.append
+    def context(self, red):
+        ctx = PressesInTurn.Context(red)
+        ctx.recipe.configure_mock(interactions=('bar.record',), checks=())
+        ctx.out, ctx.frames, ctx.broken = self.out / 'run', [], red
+        ctx.evidence = SimpleNamespace(out=ctx.out, redactor=Redactor())
+
+        def frame(label):
+            self.taken.append(label)
+            ctx.frames.append(Frame(label, label.replace(' ', '_') + '.png', None, None))
+            (ctx.out / ctx.frames[-1].path).write_bytes(b'png')
+        ctx.frame = frame
+        ctx.out.mkdir(exist_ok=True)
+        return ctx
+
+    def proof(self, ctx, words, right=True, said=None):
+        selectors._proof(ctx, 'bar.record', words, lambda: (ctx.expect(right, words), said)[1])
+
+    def test_every_proof_has_its_file_and_it_is_from_that_moment(self):
+        ctx = self.context(False)
         selectors._runs(ctx)
-        self.proof(ctx, 'it records')
-        self.assertEqual(taken, [])
+        self.proof(ctx, 'it records', said={'state': 'recording', 'durationUs': 7, 'target': 'x'})
+        self.assertEqual(self.taken, [])
         selectors._stands(ctx)
         self.proof(ctx, 'it is paused')
-        self.assertEqual(taken, ['it records', 'it is paused'])
+        self.assertEqual(self.taken, ['it is paused'])
+        self.assertEqual([(p['shown_by'], p.get('file')) for p in proof.read(ctx.out)['shown']], [('it records', 'found.json'), ('it is paused', 'it_is_paused.png')])
+        self.assertEqual(json.loads((ctx.out / 'found.json').read_text()), [{'shown': 'it records', 'put gd says': {'state': 'recording', 'durationUs': 7}}])
 
-    def test_a_break_that_was_missed_meanwhile_gets_no_later_picture_and_a_failure_gets_one_now(self):
-        ctx, taken = PressesInTurn.Context(True), []
-        ctx.frame = taken.append
+    def test_a_test_that_ends_the_clip_itself_gets_a_picture(self):
+        ctx = self.context(False)
+        selectors._runs(ctx)
+        selectors._proof(ctx, 'bar.record', 'it is paused', lambda: selectors._stands(ctx))
+        self.assertEqual((self.taken, proof.read(ctx.out)['shown'][0]['file']), (['it is paused'], 'it_is_paused.png'))
+
+    def test_a_break_that_was_missed_meanwhile_gets_no_picture_and_a_failure_gets_one(self):
+        ctx = self.context(True)
         ctx._missed = []
         selectors._runs(ctx)
         selectors._without(ctx, lambda: self.proof(ctx, 'it is paused', right=False))
         selectors._stands(ctx)
-        self.assertEqual((taken, ctx._missed), ([], ['it is paused']))
+        self.assertEqual((self.taken, ctx._missed), ([], ['it is paused']))
         selectors._runs(ctx)
         ctx._missed = None
         with self.assertRaises(RecipeFailed):
             self.proof(ctx, 'it goes on', right=False)
-        self.assertEqual(taken, ['it goes on'])
+        self.assertEqual(self.taken, ['it goes on'])
+
+    def test_a_recording_by_mcp_that_fails_leaves_the_next_check_its_pictures(self):
+        ctx = self.context(False)
+        with patch.object(recording, 'while_shown', lambda *_: contextlib.nullcontext()), patch.object(recording, '_inspect', side_effect=RecipeFailed('gone')), \
+                self.assertRaises(RecipeFailed):
+            recording._mcp_take(ctx, lambda *_: None, 'r', None)
+        self.assertFalse(ctx._clip_runs)
 
 
 class DropDownList(unittest.TestCase):
