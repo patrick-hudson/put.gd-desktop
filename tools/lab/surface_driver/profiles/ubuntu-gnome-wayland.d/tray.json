@@ -19,6 +19,7 @@
     "hover_before_click": true,
     "notification_prepare_cli": true,
     "activation_clicks": 2,
+    "full_screen_covers_panel": true,
     "menu_prepare_background": true,
     "menu": {
       "role": "label",

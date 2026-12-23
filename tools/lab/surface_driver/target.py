@@ -825,6 +825,7 @@ print(json.dumps({'hostname':platform.node(),'kernel':platform.release(),'machin
     @desktop_transport
     def capture_image(self, head=0):
         """Read pixels through shared VNC, with no raw QMP witness on disk."""
+        self.pictures_taken = getattr(self, 'pictures_taken', 0) + 1
         Image,_,_ = image_modules()
         port = self.physical.config['vnc_port'] if self.physical else 5900+self.info['vnc_display']+head
         if self.info.get('heads'):

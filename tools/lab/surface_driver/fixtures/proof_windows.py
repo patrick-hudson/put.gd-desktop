@@ -25,9 +25,9 @@ def say(**row):
 
 
 def stays_behind():
-    """GNOME and Budgie on Wayland let no program raise its own open window, only one that is new on the screen."""
+    """GNOME, Budgie and Plasma on Wayland let no program raise its own open window, only one that is new on the screen."""
     desktop = os.environ.get('XDG_CURRENT_DESKTOP', '')
-    return ('GNOME' in desktop or 'Budgie' in desktop) and 'Wayland' in type(Gdk.Display.get_default()).__name__
+    return any(name in desktop for name in ('GNOME', 'Budgie', 'KDE')) and 'Wayland' in type(Gdk.Display.get_default()).__name__
 
 
 def bring_up(window):
@@ -54,6 +54,7 @@ class Page:
         self.content, self.serial = {'lines': []}, 0
         display = Gdk.Display.get_default()
         self.monitor = display.get_monitor(0)
+        self.beside = False
         self.window.fullscreen_on_monitor(display.get_default_screen(), 0)
         self.window.show_all()
         self.window.present()
@@ -62,9 +63,28 @@ class Page:
         if command['do'] == 'show':
             self.content, self.serial = command, self.serial + 1
             self.pixbuf = GdkPixbuf.Pixbuf.new_from_file(command['image']) if command.get('image') else None
+            if self.beside:
+                self.beside = False
+                self.window.fullscreen_on_monitor(Gdk.Display.get_default().get_default_screen(), 0)
+            self.area.queue_draw()
+        elif command['do'] == 'beside panel':
+            self.beside, self.serial = True, self.serial + 1
+            self.window.maximize()
+            self.window.unfullscreen()
             self.area.queue_draw()
         elif command['do'] == 'raise':
             bring_up(self.window)
+            if 'Hyprland' in os.environ.get('XDG_CURRENT_DESKTOP', ''):
+                GLib.timeout_add(1500, self.still_behind)
+
+    def still_behind(self):
+        """Omarchy gives the whole screen to a window that is new, and a page behind it doesn't come back by asking: then it comes as a new one."""
+        if not self.window.is_active():
+            self.window.hide()
+            self.window.show()
+            self.window.fullscreen_on_monitor(Gdk.Display.get_default().get_default_screen(), 0)
+            self.window.present()
+        return False
 
     def draw(self, area, cr):
         box, scale = self.monitor.get_geometry(), area.get_scale_factor()
@@ -89,7 +109,9 @@ class Page:
             PangoCairo.show_layout(cr, layout)
         # The monitor's place plus the window's own: right only while the page covers the monitor,
         # so the report carries both sizes for the driver to check.
-        say(state='drawn', serial=self.serial, rect=[box.x + x, box.y + y, int(w), int(h)], scale=scale,
+        # Beside GNOME's panel it lacks the panel's height at the top, and on Ubuntu the dock's width at the left.
+        left, top = (box.width - width, box.height - height) if self.beside else (0, 0)
+        say(state='drawn', serial=self.serial, rect=[box.x + left + x, box.y + top + y, int(w), int(h)], scale=scale,
             window=[width, height], monitor=[box.x, box.y, box.width, box.height])
         return False
 

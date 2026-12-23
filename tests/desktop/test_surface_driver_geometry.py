@@ -35,6 +35,12 @@ class SelectorMapping(unittest.TestCase):
         with self.assertRaisesRegex(RecipeBlocked, 'outside'):
             self.ctx.drag((0, 0), (20, 0), through=((10, 200),))
 
+    def test_a_drag_that_leaves_its_window_asks_for_it_only_while_inside(self):
+        asked, self.ctx._dimensions = [], (lambda head: (100, 100))
+        self.ctx._guard, self.ctx.target = (lambda **query: asked.append(1)), SimpleNamespace(physical=None, pointer=lambda *at, head=0: None)
+        self.ctx._drag_motion((0, 0), (40, 0), 100, 100, 'left', 0, 4, False, False, None, None, [None], (), dict(x=0, y=0, width=25, height=10))
+        self.assertEqual(len(asked), 2)
+
     def test_ambiguous_or_unowned_is_never_retried(self):
         for reason in ('geometry: RuntimeError: live window match is missing or ambiguous (2 matches)',
                        'geometry: unowned override-redirect target'):
@@ -42,6 +48,33 @@ class SelectorMapping(unittest.TestCase):
             with self.assertRaisesRegex(RecipeBlocked, reason.replace('(', r'\(').replace(')', r'\)')):
                 self.ctx.geometry('region')
             self.ctx._probe.assert_called_once()
+
+    @patch('tools.lab.surface_driver.context.time.sleep')
+    def test_a_selector_is_waited_for_until_the_compositor_has_its_window(self, sleep):
+        early = ("geometry: RuntimeError: Wayland window cannot be placed on the desktop: Capture region: compositor window for 'Capture region' "
+                 '(pid 7, 1280x800) is missing or ambiguous (0 matches); compositor has for pid 7: ')
+        self.ctx._probe = Mock(side_effect=[RecipeBlocked(early + 'no windows'), self.box])
+        self.ctx.geometry('region')
+        self.assertEqual(self.ctx._probe.call_count, 2)
+        self.ctx._probe = Mock(side_effect=RecipeBlocked(early + "'Album' 760x640"))  # another window of it: that is not the cover
+        with self.assertRaisesRegex(RecipeBlocked, 'Album'):
+            self.ctx.geometry('region')
+        self.ctx._probe.assert_called_once()
+
+    @patch('tools.lab.surface_driver.context.time.sleep')
+    def test_the_list_of_windows_is_read_again_after_an_application_closed(self, sleep):
+        closed = RecipeBlocked('windows: RuntimeError: accessibility walk incomplete: an application (pid 11) did not answer 1 call(s) '
+                               'within 3000 ms (org.freedesktop.DBus.Error.NoReply: Remote peer disconnected)')
+        self.ctx._probe = Mock(side_effect=[closed, [{'pid': 7}]])
+        self.assertEqual(self.ctx.windows(), [{'pid': 7}])
+        self.ctx._probe = Mock(side_effect=closed)  # one that stays silent still stops the check
+        with self.assertRaisesRegex(RecipeBlocked, 'walk incomplete'):
+            self.ctx.windows()
+        self.assertEqual(self.ctx._probe.call_count, 3)
+        self.ctx._probe = Mock(side_effect=RecipeBlocked('windows: compositor refused'))
+        with self.assertRaisesRegex(RecipeBlocked, 'refused'):
+            self.ctx.windows()
+        self.ctx._probe.assert_called_once()
 
 
 class PhysicalPointerSafety(unittest.TestCase):

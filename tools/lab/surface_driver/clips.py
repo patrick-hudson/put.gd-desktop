@@ -89,18 +89,18 @@ class Picture:
             value |= (level >= 185) << bit
         return value
 
-    def cover(self, rect, margin=4):
-        """(brightest patch inside RECT, darkest patch just outside it)."""
+    def cover(self, rect, margin=4, others=()):
+        """(brightest patch inside RECT, darkest patch just outside it). A patch that lies under one of the OTHERS is dark because of that one."""
         x, y, w, h = rect
         step = max(8, w // 8)
         inside = [mean(self.strip(px, py, min(step, x + w - margin - px)))
                   for py in range(y + margin, y + h - margin, 4)
                   for px in range(x + margin, x + w - margin - 1, step)]
         rows = [y - 2 * margin, y + h + 2 * margin - 1]
-        outside = [mean(self.strip(px, py, step)) for py in rows for px in range(x, x + w - step + 1, step)]
-        outside += [mean(self.strip(px, py, margin)) for px in (x - 3 * margin, x + w + 2 * margin)
-                    for py in range(y, y + h, 4)]
-        return max(inside), min(outside)
+        around = [(px, py, step) for py in rows for px in range(x, x + w - step + 1, step)]
+        around += [(px, py, margin) for px in (x - 3 * margin, x + w + 2 * margin) for py in range(y, y + h, 4)]
+        free = lambda px, py, wide: not any(left < px + wide and px < left + across and top <= py < top + down for left, top, across, down in others)
+        return max(inside), min((mean(self.strip(*patch)) for patch in around if free(*patch)), default=255)
 
     def strange(self, number, leave_out=()):
         """How many places are not as the drawing with this NUMBER has them: two in each square of the
@@ -419,7 +419,7 @@ def check_export(plan):
             removed = not any(at - frame <= shown < at + high - low for _, low, high, at in seams)
             note('from footage that was cut away' if removed else 'from the wrong moment', index)
         for number, mask in enumerate(plan.get('masks') or []):
-            inside, outside = picture.cover(mask['rect'])
+            inside, outside = picture.cover(mask['rect'], others=[m['rect'] for m in plan['masks'] if m is not mask])
             # Needed when the picture was captured under the cover, or its place in the output is.
             hidden = (shown < mask['end'] - .01 and until > mask['start'] + .01
                       or moment < mask['end'] - .01 and moment + tick > mask['start'] + .01)

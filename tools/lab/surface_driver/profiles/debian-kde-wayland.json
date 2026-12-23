@@ -167,5 +167,13 @@
       "kind": "none",
       "reason": "Use KWin native screencast. Automatic portal consent is disabled until the displayed dialog is tied to this request (#791, #822)."
     }
+  },
+  "map_checks": {
+    "tray": {
+      "pixels": {
+        "edge": "bottom",
+        "thickness": 50
+      }
+    }
   }
 }
