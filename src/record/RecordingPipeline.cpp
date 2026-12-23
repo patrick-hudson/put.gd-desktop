@@ -3,6 +3,7 @@
 #include <QPointer>
 #include "DebugLog.h"
 #include "WaylandAcquisition.h"
+#include "PipeWireSource.h"
 #include "SourceDescription.h"
 #include "core/RecordingModel.h"
 #include "core/CpuShare.h"
@@ -13,7 +14,6 @@
 #include <QStorageInfo>
 #include <QThread>
 #include <algorithm>
-#include <gst/base/gstbasesrc.h>
 #include <gst/video/video.h>
 #include <ctime>
 #include <poll.h>
@@ -113,33 +113,6 @@ gint64 monotonicNow() {
     timespec now{};
     clock_gettime(CLOCK_MONOTONIC, &now);
     return gint64(now.tv_sec) * GST_SECOND + now.tv_nsec;
-}
-// pipewiresrc as a live GstBaseSrc: with a header PTS on every frame, base
-// class sync adds one constant to all of them so that the first frame equals
-// its arrival time, which bakes that first frame's delay (0-90 ms measured on
-// KWin) into the whole video track, and then waits on the clock for frames that
-// arrive sooner than the first did. This private subclass only drops the sync
-// times; stampFrame stamps each frame itself. Empty when pipewiresrc is missing.
-void noSyncTimes(GstBaseSrc*, GstBuffer*, GstClockTime* start, GstClockTime* end) { *start = *end = GST_CLOCK_TIME_NONE; }
-void frameClockSourceInit(gpointer klass, gpointer) { GST_BASE_SRC_CLASS(klass)->get_times = noSyncTimes; }
-QString frameClockSource() {
-    static const QString name = [] {
-        GstElementFactory* factory = gst_element_factory_find("pipewiresrc");
-        if (!factory) return QString();
-        GstPluginFeature* loaded = gst_plugin_feature_load(GST_PLUGIN_FEATURE(factory));
-        gst_object_unref(factory);
-        if (!loaded) return QString();
-        const GType parent = gst_element_factory_get_element_type(GST_ELEMENT_FACTORY(loaded));
-        gst_object_unref(loaded);
-        GTypeQuery query{};
-        g_type_query(parent, &query);
-        if (!query.type || !g_type_is_a(parent, GST_TYPE_BASE_SRC)) return QString();
-        const GTypeInfo info{guint16(query.class_size), nullptr, nullptr, frameClockSourceInit, nullptr, nullptr, guint16(query.instance_size), 0, nullptr, nullptr};
-        const GType type = g_type_register_static(parent, "PutgdPipeWireSrc", &info, GTypeFlags(0));
-        if (!type || !gst_element_register(nullptr, "putgdpipewiresrc", GST_RANK_NONE, type)) return QString();
-        return QStringLiteral("putgdpipewiresrc");
-    }();
-    return name;
 }
 }
 
@@ -501,7 +474,7 @@ bool RecordingPipeline::launch(const Options& options, const QString& encoder, c
     // Lab A/B runs: PUTGD_RECORD_PIPEWIRE_TIMESTAMPS=legacy restores the
     // first-frame-anchored timestamps of releases before #86, =compositor maps
     // each frame's header time instead of stamping its arrival.
-    const QString frameSource = options.pipewireNode && qEnvironmentVariable("PUTGD_RECORD_PIPEWIRE_TIMESTAMPS") != "legacy" ? frameClockSource() : QString();
+    const QString frameSource = options.pipewireNode && qEnvironmentVariable("PUTGD_RECORD_PIPEWIRE_TIMESTAMPS") != "legacy" ? noSyncPipeWireSource() : QString();
     // A native node: the recorder's own connection to the session daemon, held
     // until this function returns, after the source opened on its copy (#1994).
     PipeWireConnection session;
