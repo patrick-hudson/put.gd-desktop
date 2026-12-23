@@ -97,6 +97,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
       DEPENDS "${protocol_xml}" VERBATIM)
     list(APPEND putgd_capture_protocol_sources "${protocol_dir}/${protocol_name}-client-protocol.h" "${protocol_dir}/${protocol_name}-protocol.c")
   endforeach()
+  # A minimised window brought back by labwc's window list (#3570). Apart from putgd_wayland, because every window uses it.
+  add_library(putgd_minimized_window STATIC src/platform/wayland/MinimizedWindow.cpp
+    "${protocol_dir}/wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
+    "${protocol_dir}/wlr-foreign-toplevel-management-unstable-v1-protocol.c")
+  target_include_directories(putgd_minimized_window PUBLIC src PRIVATE "${protocol_dir}")
+  target_link_libraries(putgd_minimized_window PUBLIC Qt6::Widgets putgd_build_options PRIVATE PkgConfig::PUTGD_WAYLAND)
   add_library(putgd_wayland_region STATIC src/platform/wayland/RegionProcess.cpp src/platform/wayland/RegionProtocol.cpp)
   target_link_libraries(putgd_wayland_region PUBLIC putgd_app putgd_capture_control putgd_build_identity putgd_visual)
   find_package(Threads REQUIRED)

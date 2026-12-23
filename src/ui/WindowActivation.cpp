@@ -1,4 +1,7 @@
 #include "WindowActivation.h"
+#ifdef PUTGD_WAYLAND_RESTORE
+#include "platform/wayland/MinimizedWindow.h"
+#endif
 
 #include <QElapsedTimer>
 #include <QTimer>
@@ -24,6 +27,16 @@ void activateWindow(QWidget* window, const QString& token)
     // token; ask again only when it is still there, or when there is none.
     if (!withToken || qEnvironmentVariableIsSet(tokenVariable)) window->activateWindow();
     qunsetenv(tokenVariable);
+    restoreIfMinimized(window);
+}
+
+void restoreIfMinimized(QWidget* window)
+{
+#ifdef PUTGD_WAYLAND_RESTORE
+    restoreMinimized(window);
+#else
+    Q_UNUSED(window);
+#endif
 }
 
 void whenActivated(QWidget* window, int timeoutMs, std::function<void(bool)> done)
