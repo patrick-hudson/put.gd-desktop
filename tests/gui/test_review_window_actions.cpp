@@ -1419,6 +1419,13 @@ private slots:
         QVERIFY(state && hint && autoScroll && done);
         bar.setState(QStringLiteral("following"));
         QVERIFY(autoScroll->isEnabled());
+        // #2998: a screen reader gets the height that the bar shows.
+        auto* height = bar.findChild<QLabel*>(QStringLiteral("height"));
+        QVERIFY(height);
+        QCOMPARE(height->accessibleName(), QStringLiteral("Height so far: ") + ScrollBar::heightText(12340));
+        bar.setHeight(1548);
+        QCOMPARE(height->accessibleName(), QStringLiteral("Height so far: ") + ScrollBar::heightText(1548));
+        bar.setHeight(12340);
         bar.setState(QStringLiteral("lost"));
         QCOMPARE(state->text(), QStringLiteral("Lost the page"));
         QCOMPARE(hint->text(), QStringLiteral("Scroll back a little"));
