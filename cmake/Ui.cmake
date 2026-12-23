@@ -42,6 +42,11 @@ endif()
 # How long the desktop keeps showing what has closed; the tray and putgd-ui share it.
 add_library(putgd_closing_fade STATIC src/ui/ClosingFade.cpp src/ui/PanelTone.cpp)
 target_link_libraries(putgd_closing_fade PUBLIC putgd_visual putgd_core)
+# A minimised window on Budgie (#3570).
+if(TARGET putgd_minimized_window)
+  target_compile_definitions(putgd_visual PRIVATE PUTGD_WAYLAND_RESTORE=1)
+  target_link_libraries(putgd_visual PRIVATE putgd_minimized_window)
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_link_libraries(putgd_closing_fade PUBLIC Qt6::DBus PRIVATE putgd_hyprland_ipc)
 endif()

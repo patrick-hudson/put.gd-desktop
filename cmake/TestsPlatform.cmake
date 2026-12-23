@@ -68,6 +68,11 @@ if(BUILD_TESTING AND TARGET putgd_budgie)
   add_test(NAME budgie_labwc_integration COMMAND dbus-run-session -- $<TARGET_FILE:test_budgie_labwc>)
   # A whole-suite skip (labwc missing or too old) shows as Skipped, not Passed.
   set_tests_properties(budgie_labwc_integration PROPERTIES TIMEOUT 120 SKIP_REGULAR_EXPRESSION "SKIP +: [A-Za-z_]+::initTestCase\\(\\)")
+  # A minimised window comes back when put.gd is asked for it, on a real headless labwc (#3570).
+  add_executable(test_minimized_window tests/integration/test_minimized_window.cpp)
+  target_link_libraries(test_minimized_window PRIVATE putgd_visual putgd_wayland Qt6::Test)
+  add_test(NAME minimized_window_labwc COMMAND test_minimized_window)
+  set_tests_properties(minimized_window_labwc PROPERTIES TIMEOUT 60 SKIP_REGULAR_EXPRESSION "SKIP: ")
   # A field in Settings that waits for a new chord loses no hotkey (#3389); the test brings its own gsettings.
   add_executable(test_budgie_hotkeys tests/integration/test_budgie_hotkeys.cpp)
   target_link_libraries(test_budgie_hotkeys PRIVATE putgd_budgie Qt6::Test)
