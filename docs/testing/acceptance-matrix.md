@@ -939,8 +939,8 @@ their own visible GNOME/Plasma desktops. Build and test directly there when the
 host matches the required release/desktop/session. Provision a fresh VM on a
 capable builder for missing distributions, versions or sessions. Discover/copy
 [immutable golden inputs](../lab/remote-golden-images.md) and expose each remote guest
-on the [workstation display wall](../lab/remote-vm-displays.md). Use local VMs when the
-builders cannot run the profile, and record the fallback reason.
+on the [workstation display wall](../lab/remote-vm-displays.md). If no
+builder can run the profile, record the gate as blocked; don't use a VM on the workstation.
 
 **A release gate that requires physical/native hardware must run on the
 appropriate physical machine.** A VM result cannot close that gate. Mark the

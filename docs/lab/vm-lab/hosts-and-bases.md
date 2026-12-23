@@ -8,9 +8,9 @@ Plan host/guest placement with the [Linux acceptance matrix](../../testing/accep
 Cover Mint, Ubuntu, Kubuntu, Fedora, Debian and NixOS, with Cinnamon, GNOME, KDE and Hyprland on X11 and Wayland;
 provision missing VM profiles while using physical machines for physical release gates.
 
-Use the [preferred Fedora/Debian/Kubuntu build servers](../remote-builders.md) before local
-workstation VMs. Select a host with the required capacity, KVM access and visible
-guest display; record a local fallback reason if none can run the profile.
+Use the [lab's build servers](../remote-builders.md), never a VM on the workstation.
+Select a host with the required capacity, KVM access and visible guest display;
+if none can run the profile, record the gate as blocked.
 The runner executes on the actual QEMU host, via pinned SSH for remote hosts;
 it does not currently provide a remote-host switch. Run its storage/process/port
 inventory there, check resolved socket lengths there, and export receipts and
@@ -59,8 +59,7 @@ files may still be writable. These workflow restrictions remain mandatory.
 The provisioned GNOME/KDE goldens are the standalone images
 `gnome-provisioned-20261016` and `kde-provisioned-20261016`. Their host paths
 and hashes are in the [golden inventory](../remote-golden-images.md#current-inventory).
-Use these for new provisioned runs. A workstation fallback first restores the
-one it needs to `work/lab-images/<name>.qcow2`. Their private sidecar manifests
+Use these for new provisioned runs. Their private sidecar manifests
 record the source chain, image SHA256, integrity check and successful guest-visible comparison. The migration receipts
 live under `work/housekeeping/standalone-goldens-20261016/`. Historical run
 metadata retains the old paths and hashes; do not rewrite it to name the new

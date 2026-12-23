@@ -50,7 +50,8 @@ from passing tests.
 | Build, dependency pins, sanitizers | `CMakePresets.json`, `CMakeLists.txt` (a table of contents that includes `cmake/*.cmake` in build order), `tools/verify_dependencies.py` | [build](../release/build.md), [thread checks](../testing/thread-sanitizer.md) |
 | Commit/build identity and package versions | `cmake/BuildVersion.cmake`, `src/core/BuildInfo.h` | `tests/cmake/version_contract.cmake`, `tests/integration/test_version.cpp`, [versioning](../release/versioning.md) |
 
-Use `cmake --preset dev`, `cmake --build --preset dev`, and `ctest --preset dev`.
+On a lab machine, never on the workstation, use `cmake --preset dev`,
+`cmake --build --preset dev`, and `ctest --preset dev`.
 After each commit, run the ordinary build before reporting that commit as the
 running version. Retain `--version`, `build-info.json` and binary hashes with test
 receipts. Archive/VM builds must carry the exact exported commit/tree/count as

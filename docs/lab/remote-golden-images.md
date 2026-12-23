@@ -438,9 +438,9 @@ sha256sum ~/work/put.gd/work/lab-images/transfer-ID/image.qcow2
 
 ## Restore to the workstation
 
-Local VMs are the documented fallback. Restore only the image the run needs,
-to its historical workstation name, and remove that local copy again once no
-overlay references it. Pull from Fedora, from Debian if Fedora is unavailable,
+No VM runs on the workstation. Restore an image there only to
+[copy it to another builder](#standalone-copy-recipe), to its historical
+workstation name, and remove that local copy again after the transfer. Pull from Fedora, from Debian if Fedora is unavailable,
 and from S3 only if neither host is reachable. S3 needs a valid `aws login`
 session and incurs retrieval and egress charges. Run from the workstation:
 
