@@ -1045,7 +1045,7 @@ TOKEN_SEED = 2825     # Chosen before any result. A token that stays readable is
 def private_pages(ctx, scope, wanted=lambda name: True):
     """The published pages: their names, what is private in each and where, and where each picture is.
 
-    Each redact-* page gets a random GitHub token in place of the published one of a single letter (fixtures/token_pages.py)."""
+    Each redact-* page gets random tokens in place of the five published ones that repeat one letter (fixtures/token_pages.py)."""
     path = public_files(ctx, scope, [truth.PAGES])
     names = sorted(n for row in document(ctx, path(truth.PAGES))['rows'] if wanted(n := row['page'][:-4]))
     path = public_files(ctx, scope, [truth.REDACT + n + end for n in names for end in ('.png', '.truth.json')])
@@ -1064,7 +1064,7 @@ def private_pages(ctx, scope, wanted=lambda name: True):
     made = document(ctx, out)
     words.update(made['words'])
     pictures.update((page['name'], page['out']) for page in pages)
-    ctx.note('%d pages have a random GitHub token instead of the published one of a single letter, seed %d%s'
+    ctx.note('%d pages have random AWS, GitHub, GitLab, Slack and Stripe tokens instead of the published ones that repeat one letter, seed %d%s'
              % (len(pages), TOKEN_SEED, ''.join('; %s stands in for %s' % (b, a) for a, b in sorted(made['instead'].items()))))
     known = {n: [w for w in words[n] if w['category'] not in ('clean', 'control')] for n in names}
     return names, known, pictures.__getitem__

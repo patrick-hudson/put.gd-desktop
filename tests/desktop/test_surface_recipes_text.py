@@ -361,22 +361,27 @@ class Redaction(unittest.TestCase):
         self.saved.putpixel((5, 5), (0, 0, 0))
         self.assertTrue(truth.outside_changed(self.saved, self.original, self.mark))
 
-    def test_a_page_gets_a_token_of_its_own_and_one_that_stays_readable_is_noticed(self):
-        image, font, words = Image.new('RGB', (700, 60), '#202124'), ImageFont.load_default(), []
-        for row, line in enumerate(('corpus@example.invalid', token_pages.HEAD + 'a' * 36)):
+    def test_a_page_gets_tokens_of_its_own_and_one_that_stays_readable_is_noticed(self):
+        lines = ['corpus@example.invalid'] + [
+            head + '-'.join(('0' if letters == token_pages.DIGITS else 'A') * size for size, letters in runs)
+            for head, runs in token_pages.KINDS.items()]
+        image, font, words = Image.new('RGB', (700, 120), '#202124'), ImageFont.load_default(), []
+        for row, line in enumerate(lines):
             place = (12, 12 + row * 17)
             ImageDraw.Draw(image).text(place, line, font=font, fill='white')
             words.append(dict(category='token' if row else 'email', text_codepoints=list(map(ord, line)),
                               box=[round(v) for v in ImageDraw.Draw(image).textbbox(place, line, font=font)]))
         page, made = token_pages.replaced(image, dict(words=words, font_pixels=10), 'one', 2825, font)
         self.assertEqual(made[0], words[0])
-        text = ''.join(map(chr, made[1]['text_codepoints']))
-        self.assertRegex(text, '^' + token_pages.HEAD + '[A-Za-z0-9]{36}$')
-        self.assertGreater(len(set(text)), 12)
-        self.assertEqual(text, token_pages.token(2825, 'one'))
-        self.assertNotEqual(text, token_pages.token(2825, 'two'))
+        for word, (head, runs) in zip(made[1:], token_pages.KINDS.items(), strict=True):
+            text = ''.join(map(chr, word['text_codepoints']))
+            self.assertTrue(text.startswith(head))
+            self.assertEqual([len(run) for run in text[len(head):].split('-')], [size for size, _ in runs])
+            self.assertGreater(len(set(text[len(head):])), 7)
+            self.assertEqual(text, token_pages.token(2825, 'one', head))
+            self.assertNotEqual(text, token_pages.token(2825, 'two', head))
         self.assertEqual(page.crop((0, 0, 700, 26)).tobytes(), image.crop((0, 0, 700, 26)).tobytes())
-        self.assertEqual([i['kind'] for i in truth.visible(page, page, made)], ['email', 'token'])
+        self.assertEqual([i['kind'] for i in truth.visible(page, page, made)], ['email'] + ['token'] * 5)
         covered = page.copy()
         for item in made:
             ImageDraw.Draw(covered).rectangle([item['box'][0] - 1, item['box'][1] - 1, item['box'][2] + 1, item['box'][3] + 1], fill='black')
