@@ -98,6 +98,18 @@ class MessageOfTheCrash(unittest.TestCase):
             ctx.clear_screen.assert_called_once_with()
 
 
+class MenuWithoutAWindow(unittest.TestCase):
+    def test_plasma_closes_the_menu_with_a_click_when_putgd_has_no_window(self):
+        # Debian and Aurora, 2026-12-23: Esc was meant for a window that the restart of put.gd had closed.
+        for desktop, windows, click in (('debian-kde-wayland', [], True), ('aurora-kde-wayland', [], True), ('debian-kde-wayland', [{'name': 'put.gd'}], False),
+                                        ('another desktop', [], False)):
+            ctx = mock.Mock(profile=load_profile(desktop) if '-' in desktop else {}, _tray_by_pixels=False)
+            ctx.windows.return_value = windows
+            with mock.patch.object(tray, '_click_beside') as beside:
+                tray._dismiss_menu(ctx, depth=2)
+            self.assertEqual((beside.called, ctx.keys.called), (click, not click), desktop)
+
+
 class UrgentBanner(unittest.TestCase):
     def test_an_urgent_notification_of_another_program_is_closed_before_the_screen_is_recorded(self):
         from PIL import Image

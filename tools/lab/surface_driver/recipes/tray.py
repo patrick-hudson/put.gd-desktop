@@ -1014,8 +1014,9 @@ def _dismiss_menu(ctx, *, depth=1, keys=True):
         _dismiss_by_pixels(ctx)
     elif _profile(ctx).get('menu_prepare_background'):
         _icon_input(ctx, 'right')
-    elif not keys or (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl':
-        _click_beside(ctx)   # keys need one of put.gd's windows, and it may have none
+    elif not keys or (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl' or (
+            _plasma(ctx) and not ctx.windows({'visible': True, 'showing': True})):
+        _click_beside(ctx)   # keys need one of put.gd's windows, and it may have none: a fixture that restarts put.gd closes it
     else:
         ctx.keys(*(['Esc'] * depth))
 
