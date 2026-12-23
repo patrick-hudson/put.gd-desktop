@@ -1775,6 +1775,7 @@ other tool active it does not. The user's side is in the
       follow it, since long names in capitals begin with `AKITA`.
     - A key ID read with too few characters (`AKIAAADAA`): a word of capitals and digits that starts with `AKIA`
       and is at least twelve times as wide as it is tall, which takes more characters than were read.
+      A placeholder (`AKIAXXXXXXXX`) or a masked key ID stays readable.
     - The `@` of an address read as `G`, `Q`, `W`, `®` or `©` (`corpusGexample.invalid`), in a word with a
       confidence below 90. A letter counts only before a mail provider's domain or `example.` with any ending:
       names in mixed case (`myQuery.net`, `docs.openGraph.org`) have the same shape.
