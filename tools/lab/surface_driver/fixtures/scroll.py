@@ -37,7 +37,8 @@ user_pref("termsofuse.bypassNotification",true);user_pref("browser.sessionstore.
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets",true);
 '''
 CHROMIUM = ["--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-session-crashed-bubble",
-            "--disable-features=Translate,OverlayScrollbar", "--disable-component-update", "--disable-sync"]
+            "--disable-features=Translate,OverlayScrollbar", "--disable-component-update", "--disable-sync",
+            "--force-color-profile=srgb"]    # else it paints the page in the monitor's own colours (Mint, 2026-12-23: 0,255,79 was 52,255,72)
 
 
 class Scroll:
