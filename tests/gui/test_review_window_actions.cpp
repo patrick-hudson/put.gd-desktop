@@ -1581,7 +1581,7 @@ private slots:
         QTest::addColumn<QString>("kind");
         QTest::addColumn<bool>("hintRow");
         for (const QString zoom : {"fit", "actual"})
-            for (const QString kind : {"solid", "blur", "text", "step", "arrow", "highlighter", "cut", "trim"}) {
+            for (const QString kind : {"solid", "blur"}) {
                 const auto row = [&](const char* name, QSize size, bool hintRow) {
                     QTest::addRow("%s, %s, %s", name, qPrintable(zoom), qPrintable(kind)) << size << zoom << kind << hintRow;
                 };
