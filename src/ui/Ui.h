@@ -363,6 +363,8 @@ public:
     // Tests and the preview force the custom frame on or off on platforms where
     // it is otherwise decided by the platform name (offscreen). 0: no override.
     static void setCustomFrameOverride(int forced);
+    // Tests: as on Hyprland, which tells every Wayland window that it is maximized (#3250).
+    static void setAlwaysToldMaximized(bool);
     // Makes a top-level window frameless (when customFrame()) with resize
     // edges, and puts this header above its content.
     static WindowHeader* install(QWidget* window, QBoxLayout* rootLayout, QMenu* menu = nullptr, Density density = Density::Standard);
