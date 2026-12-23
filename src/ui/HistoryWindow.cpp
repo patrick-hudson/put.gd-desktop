@@ -1995,6 +1995,10 @@ void HistoryWindow::loadSelectedItem(){
  selectedItemId_=next;
  session_.request("history.detail",{{"id",next}},this,[g=QPointer<HistoryWindow>(this),seq,file=next,refreshing](Error e,QJsonObject data){
   if(!g||g->selectionRequest_!=seq)return;
+  // Resetting hides the controls for a moment, and a hidden one loses the keyboard. A reload of the same
+  // file gives it back at the end, and the link field the text that was marked in it.
+  QPointer<QWidget> focused=refreshing?g->window()->focusWidget():nullptr;if(focused&&!g->inspectorScroll_->isAncestorOf(focused))focused=nullptr;
+  const auto markedLink=g->link_->text();const int markedAt=g->link_->selectionStart(),marked=int(g->link_->selectedText().size());
   if(refreshing)g->resetSelectedItem(file);
   if(e){g->localError("history",e.code,e.message,file);if(auto next=std::exchange(g->afterDetail_,{}))next(false);return;}g->currentDetail_=data;
   g->updateStage();
@@ -2051,6 +2055,8 @@ void HistoryWindow::loadSelectedItem(){
   // Cache replies use artifacts/../previews; older detail snapshots can use previews.
   // Equivalent spellings must not clear the image while a redundant read is queued.
   if(g->shownItemId_!=data["id"].toString()||QDir::cleanPath(g->shownPreviewPath_)!=QDir::cleanPath(previewPath)||!QFileInfo(previewPath).isFile()){g->shownItemId_.clear();g->shownPreviewPath_.clear();g->updatePreviewState();g->pendingPreviewPath_=previewPath;g->startPreview();}
+  if(focused&&focused!=g->window()->focusWidget()&&focused->isEnabled()&&focused->isVisibleTo(g))focused->setFocus(Qt::OtherFocusReason);
+  if(refreshing&&marked>0&&g->link_->text()==markedLink)g->link_->setSelection(markedAt,marked);
   // History reloads the same selection whenever the resident reports a change;
   // only a different item restarts the wait.
   if(g->previewMissing(data)&&(!g->previewRequestTimer_->isActive()||g->previewCandidate_!=data["id"].toString())){g->previewCandidate_=data["id"].toString();g->previewRequestTimer_->start();}});

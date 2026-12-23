@@ -466,6 +466,46 @@ private slots:
  // shared. Without it the cancelled page offers no way back, and its items must be found and added again by hand.
  // Council 2026-12-02: an untitled album is named by its item count. Albums shared before the rename say "Page · N
  // items": both prefixes are untitled, so an old row never reads as a title the user typed, and shows as an album.
+ // History loads the open details again whenever the resident reports a change. The link field lost the keyboard and
+ // the marked text then, so Ctrl+C copied nothing (Budgie, 2026-12-23).
+ void reloadKeepsKeyboardAndMarkedLink(){
+  QTemporaryDir d;SettingsService settings(d.filePath("config.json"));
+  QVERIFY(settings.save(configuration(d.path(),true),{}));
+  ProviderRegistry registry;Source source;
+  OperationService operations(d.filePath("data"),settings,registry,source);
+  PUTGD_TRY_VERIFY(operations.ready());
+  Operation op;op.id="capture";op.created="2020-01-01T00:00:00.000Z";
+  op.restore(OperationState::Completed);op.settings=settings.snapshot();
+  OperationItem item;auto& file=item.artifact;
+  file.id="image";file.name="image.png";file.mime="image/png";file.category="images";
+  file.previewPath=d.filePath(file.name);
+  QImage image(320,180,QImage::Format_RGB32);image.fill(Qt::blue);QVERIFY(image.save(file.previewPath));
+  item.uploadStatus="uploaded";item.receipt.directUrl="https://example.invalid/image.png";
+  op.items.append(item);
+  {HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.saveOperation(op));}
+  HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
+  HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
+  auto* list=view.findChild<QListView*>("historyList");
+  auto* link=view.findChild<QLineEdit*>("historyLink");
+  auto* open=view.findChild<QPushButton*>("openHistoryLink");QVERIFY(open);
+  view.activateWindow();
+  PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
+  selectRow(list,0);
+  PUTGD_TRY_COMPARE(link->text(),item.receipt.directUrl);
+  int reloads=0;fixture.client.hold=[&reloads](const QString& method,const QJsonObject&){if(method=="history.detail")++reloads;return false;};
+  const auto reload=[&]{const int before=reloads;emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(reloads>before);QTest::qWait(100);};
+  link->setFocus(Qt::MouseFocusReason);link->selectAll();
+  reload();
+  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(link));
+  QCOMPARE(link->selectedText(),item.receipt.directUrl);
+  link->setSelection(3,7);reload();
+  QCOMPARE(link->selectedText(),item.receipt.directUrl.mid(3,7));
+  open->setFocus(Qt::TabFocusReason);reload();
+  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(open));
+  // The keyboard stays in the list where it was there.
+  list->setFocus(Qt::OtherFocusReason);reload();
+  QCOMPARE(view.focusWidget(),static_cast<QWidget*>(list));
+ }
  // #2691: copying a link reloads the selected file. A paint before the reply
  // must still have the link and actions, even if the preview is already cached.
  void copyLinkKeepsDetailsWhileRefreshing(){
