@@ -2177,7 +2177,8 @@ other tool active it does not. The user's side is in the
     A shell prompt never counts: the word after it starts with `~`, `:` or `/`, or one of the next
     three words close by is `%`, `$`, `#`, `>`, `❯` or `➜`. Neither do `git@…`, `react@canary` or
     `root@web01`. A host whose name ends that way (`root@intranet`) can be covered in a list beside
-    addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` leaves calls such as
+    addresses, and `ssh deploy@buildcom` anywhere. The repair of `(@` also takes a
+    domain whose dot was read as a comma (`ada(@mail,example`, #3220) and leaves calls such as
     `require(@app.js)` alone. The key rules, which stop at an address, use the text without these
     repairs.
   - A line drawn under the text spoils the end of an address (#3001). A red spelling line is
