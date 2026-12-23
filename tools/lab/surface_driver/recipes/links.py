@@ -56,14 +56,34 @@ def _history(ctx, upload, details=True):
         ctx.view('ui.history', {'action': 'closeDetails'})
 
 
+def _firefox_forward(ctx):
+    """The browser is in front again, the way a person does it on this desktop."""
+    if not ctx.desktop.startswith('nixos-hyprland'):
+        with input_release(ctx.review, label='a key chord'):
+            ctx.target.key(qcodes('Alt+Tab'))
+        time.sleep(1.5)
+        return
+    # NixOS's Hyprland has no key for the next window, so the paste went to put.gd's window and Firefox stayed blank (2026-12-23).
+    # Its windows stand side by side, and a person clicks into the other one.
+    windows = lambda: [w for w in ctx._probe('compositor_windows', {'compositor': ctx.profile['compositor']})['windows']
+                       if 'firefox' in (w.get('wm_class') or '').lower() and not w.get('minimized')]
+    if len(there := windows()) != 1:
+        ctx.blocked('the desktop shows %d windows of Firefox to click into' % len(there))
+    x, y, width, height = there[0]['frame']
+    ctx.click_drawn(x + width // 2, y + height // 2, 0, lambda image: True)
+    ctx.wait(lambda: any(w.get('focus') for w in windows()), 'a click into Firefox gives it the keyboard')
+
+
 def _paste(ctx, behind=False):
-    """Paste into Firefox's address line. BEHIND: put.gd's window lies over Firefox, and the desktop's own key brings Firefox back."""
+    """Paste into Firefox's address line. BEHIND: put.gd's window has the keyboard or lies over Firefox, so Firefox comes to the front first."""
     # From the desktop clipboard: no URL appears in type_text/logs. The keys go to the desktop itself, because Firefox is no
     # window of put.gd that ctx.keys could ask for. Sent through History they stayed in History, and Firefox's page stayed blank.
-    for chord in (('Alt+Tab',) if behind else ()) + ('Ctrl+L', 'Ctrl+V', 'Return'):
+    if behind:
+        _firefox_forward(ctx)
+    for chord in ('Ctrl+L', 'Ctrl+V', 'Return'):
         with input_release(ctx.review, label='a key chord'):
             ctx.target.key(qcodes(chord))
-        time.sleep(1.5 if chord == 'Alt+Tab' else .3)
+        time.sleep(.3)
 
 
 @recipe('notification.open-in-browser', needs=('notification_upload',), timeout=480,

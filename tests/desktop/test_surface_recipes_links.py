@@ -267,5 +267,38 @@ class RecipeContracts(unittest.TestCase):
         self.assertFalse(ctx.events)
 
 
+class PasteIntoFirefox(unittest.TestCase):
+    """The link goes into Firefox while put.gd's window has the keyboard."""
+
+    def paste(self, desktop, windows):
+        ctx, done = FakeContext(), []
+        ctx.desktop, ctx.profile = desktop, {'compositor': {'kind': 'hyprctl'}}
+        ctx.target = SimpleNamespace(key=lambda chord: done.append(chord))
+        ctx._probe = lambda name, query: {'windows': windows}
+
+        def click(x, y, head, still_drawn):
+            done.append((x, y))
+            for w in windows:
+                left, top, width, height = w['frame']
+                w['focus'] = left <= x < left + width and top <= y < top + height
+        ctx.click_drawn = click
+        with patch.object(links, 'qcodes', lambda chord: chord), patch.object(links, 'input_release', lambda *_, **__: contextlib.nullcontext()), \
+                patch.object(links.time, 'sleep'):
+            links._paste(ctx, behind=True)
+        return done
+
+    def test_nixos_has_no_key_for_it_so_the_browser_is_clicked(self):
+        # 2026-12-23: Alt+Tab did nothing there, the link was pasted into History, and Firefox stayed blank.
+        mine = {'wm_class': 'gd.put.putgd', 'frame': [960, 30, 960, 1050], 'focus': True}
+        firefox = {'wm_class': 'firefox', 'frame': [0, 30, 960, 1050], 'focus': False}
+        self.assertEqual(self.paste('nixos-hyprland-wayland', [mine, firefox]), [(480, 555), 'Ctrl+L', 'Ctrl+V', 'Return'])
+        with self.assertRaisesRegex(RecipeBlocked, '0 windows of Firefox'):
+            self.paste('nixos-hyprland-wayland', [mine, dict(firefox, minimized=True)])
+
+    def test_the_others_keep_their_key(self):
+        for desktop in ('omarchy-hyprland-wayland', 'fedora-budgie-wayland', 'mint-cinnamon-x11'):
+            self.assertEqual(self.paste(desktop, []), ['Alt+Tab', 'Ctrl+L', 'Ctrl+V', 'Return'])
+
+
 if __name__ == '__main__':
     unittest.main()
