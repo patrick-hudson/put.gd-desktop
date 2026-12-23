@@ -176,8 +176,8 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
  for(int i=0;i<email.size();++i)if(email.at(i).size()==plain.at(i).size()&&wholeAddress(email.at(i))&&email.at(i).left(email.at(i).indexOf('@')).contains(letter))add(i,email.at(i));
  // #3180: an address read as two or three words around its "@" ("ada @ mail,example"). Its gaps together are at most one and a
  // quarter of the page's ordinary spaces, where "lunch @ mail.example" has two, and 0.35 of the line's height (on a page without
- // ordinary words, 0.25). They may be two thirds wider when the name has a dot, a digit, a hyphen or an underscore after a letter,
- // as few words of a sentence have. A mention (ask @noor.hollis) has one real space and no address's ending.
+ // ordinary words, 0.25). They may be half as wide again, still less than two spaces, when the name has a dot, a digit, a hyphen
+ // or an underscore after a letter, as few words of a sentence have. A mention (ask @noor.hollis) has one real space and no address's ending.
  QList<double> spaces;
  for(int i=1;i<plain.size();++i){
   static const QRegularExpression ordinary(QStringLiteral("^\\p{L}{2,}$"));
@@ -197,16 +197,14 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
   for(int k=from;k<=to;++k){const auto& box=candidates.at(k).rect;height=qMax(height,box.height());if(k>from)gaps+=qMax(0,box.left()-candidates.at(k-1).rect.right()-1);reading.words.append(k);reading.text+=plain.at(k);}
   // Without a cell's border read before the name ("|ada @").
   const auto name=reading.text.left(reading.text.indexOf('@')).remove(border);
-  const double limit=joined.match(name).hasMatch()?widest*5/3:widest;
+  const double limit=joined.match(name).hasMatch()?widest*1.5:widest;
   if(reading.text.count('@')!=1||!name.contains(letter)||gaps>limit*height)continue;
   reading.text=name+reading.text.mid(reading.text.indexOf('@'));
   if(const auto dotted=commaAsDot(reading.text);!dotted.isEmpty())reading.text=dotted;
-  // The domain's ending may stand apart as well ("ada @mail example"): one that an address on the page has, after a dot or comma or
-  // about as close as the other pieces.
+  // The domain's ending may stand apart as well ("ada @mail example"): one that an address on the page has. Its gap counts too.
   static const QRegularExpression unfinished(QStringLiteral("@[A-Za-z][A-Za-z0-9-]*([.,]?)$"));
-  if(const auto open=unfinished.match(reading.text);to+1<plain.size()&&candidates.at(to+1).line==candidates.at(to).line&&open.hasMatch()&&ends.contains(plain.at(to+1).toLower())){
-   const int apart=candidates.at(to+1).rect.left()-candidates.at(to).rect.right()-1;
-   if(open.capturedLength(1)?apart*2<=height:apart+gaps<=limit*height){reading.text.chop(open.capturedLength(1));reading.text+='.'+plain.at(to+1);reading.words.append(to+1);}
+  if(const auto open=unfinished.match(reading.text);to+1<plain.size()&&candidates.at(to+1).line==candidates.at(to).line&&open.hasMatch()&&ends.contains(plain.at(to+1).toLower())&&gaps+qMax(0,candidates.at(to+1).rect.left()-candidates.at(to).rect.right()-1)<=limit*height){
+   reading.text.chop(open.capturedLength(1));reading.text+='.'+plain.at(to+1);reading.words.append(to+1);
   }
   if(wholeAddress(reading.text)&&known.match(reading.text).hasMatch())add(from,reading.text);
   readings.append(reading);
