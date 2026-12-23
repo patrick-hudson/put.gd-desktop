@@ -69,13 +69,20 @@ Result LocalServer::listen(const QString& supplied) {
 // when they start (see RecordingService::exportTo) and need no longer wait.
 int LocalServer::replyDeadlineMs(const QString& method) {
  constexpr int base=15000;
- // A record toggle can stop the helper through action.invoke as well.
+ static_assert(recording::helperProbeMs+recording::helperStartupMs<=recordingProbeReplyMs);
+ static_assert(recording::helperStopMs<=recordingStopReplyMs);
+ static_assert(scroll::helperProbeMs<=recordingStopReplyMs);
+ static_assert(scroll::helperProbeMs+scroll::helperStartupMs+scroll::helperCommandMs<=scrollPrepareReplyMs);
+ // A record or scroll invoke can run the first capability probe or stop the helper (#3607).
+ if(method=="scroll.prepare"||method=="action.invoke")return scrollPrepareReplyMs+base;
+ if(method=="scroll.capabilities")return scroll::helperProbeMs+base;
  if(method=="scroll.stop")return scroll::helperStopMs+base;
  if(method.startsWith("scroll."))return scroll::helperStartupMs+scroll::helperCommandMs+base;
- if(method=="recording.stop"||method=="action.invoke")return recording::helperStopMs+base;
+ if(method=="recording.stop")return recordingStopReplyMs+base;
+ if(QStringList{"recording.capabilities","recording.microphones","recording.prepare"}.contains(method))return recordingProbeReplyMs+base;
  // Answered once the running job has stopped.
  if(method=="text.cancel")return textjob::maximumDeadlineMs+base;
- if(QStringList{"recording.capabilities","recording.microphones","recording.prepare","recording.select","recording.start","recording.pause","recording.resume","recording.raise","recording.overlay","recording.audio","recording.preview","recording.review"}.contains(method))return recording::helperCommandMs+base;
+ if(QStringList{"recording.select","recording.start","recording.pause","recording.resume","recording.raise","recording.overlay","recording.audio","recording.preview","recording.review"}.contains(method))return recording::helperCommandMs+base;
  // Reading the logs and compressing up to 20 MiB stays well inside 45 s; an
  // upload adds the destination test and the upload itself (#123).
  if(method=="diagnostics.bundle")return diagnosticsBundleReplyMs;

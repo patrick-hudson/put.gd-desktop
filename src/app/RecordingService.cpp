@@ -224,8 +224,19 @@ QString RecordingService::microphoneDevice(const QJsonObject& params) const {
     const auto requested = params["audio"].toObject()["microphoneDevice"].toString();
     return requested.isEmpty() ? host_.settings().recordingMicrophoneDevice : requested;
 }
+static bool isProbeErrorReason(const QString& reason) {
+    return reason == QLatin1String("recording_probe_timeout") || reason == QLatin1String("recording_probe_failed") || reason == QLatin1String("recording_probe_invalid");
+}
 QJsonObject RecordingService::withMicrophone(QJsonObject capabilities, const QJsonObject& microphones) const {
     auto audio = capabilities["audio"].toObject();
+    if (!capabilities["available"].toBool() && isProbeErrorReason(capabilities["reason"].toString())) {
+        audio["microphone"] = false;
+        audio["microphoneReason"] = capabilities["reason"].toString();
+        audio["microphoneMessage"] = capabilities["message"].toString();
+        audio.remove("microphoneDevice");
+        capabilities["audio"] = audio;
+        return capabilities;
+    }
     // The helper's probe says whether this installation can record an input at
     // all; the sound server says whether one is connected right now.
     const bool supported = audio["microphone"].toBool();
@@ -554,6 +565,10 @@ void RecordingService::command(const QString& command, const QJsonObject& params
     if (command == "capabilities") {
         backend_->refreshCapabilities([self, reply] {
             if (!self || self->stopping_) return;
+            if (!self->backend_->capabilities()["audio"].toObject()["microphone"].toBool()) {
+                reply({}, self->withMicrophone(self->capabilities(), {}));
+                return;
+            }
             self->backend_->microphones(self->microphoneDevice({}), [self, reply](Error, QJsonObject microphones) {
                 if (!self) return;
                 QMetaObject::invokeMethod(self, [self, reply, microphones] { if (self && !self->stopping_) reply({}, self->withMicrophone(self->capabilities(), microphones)); }, Qt::QueuedConnection);
@@ -567,7 +582,13 @@ void RecordingService::command(const QString& command, const QJsonObject& params
         const QString device = params.contains("device") ? params["device"].toString() : host_.settings().recordingMicrophoneDevice;
         backend_->refreshCapabilities([self, reply, device] {
             if (!self || self->stopping_) return;
-            const bool supported = self->backend_->capabilities()["audio"].toObject()["microphone"].toBool();
+            const auto caps = self->backend_->capabilities();
+            const auto reason = caps["reason"].toString();
+            if (!caps["available"].toBool() && isProbeErrorReason(reason)) {
+                reply({}, {{"available", false}, {"reason", reason}, {"message", caps["message"].toString()}, {"devices", QJsonArray{}}, {"defaultIsMonitor", false}});
+                return;
+            }
+            const bool supported = caps["audio"].toObject()["microphone"].toBool();
             self->backend_->microphones(device, [self, reply, supported](Error error, QJsonObject microphones) {
                 if (!self) return;
                 QMetaObject::invokeMethod(self, [self, reply, error, microphones, supported]() mutable {
@@ -606,9 +627,10 @@ void RecordingService::command(const QString& command, const QJsonObject& params
             }
             // A recording that asks for the microphone needs one now. The remembered
             // toggle is not a request: without a microphone the bar shows it
-            // unavailable and the recording goes on without narration.
-            if (!params["audio"].toObject()["microphone"].toBool() || remembered) { self->prepareSession(params, reply, remembered); return; }
-            if (!self->backend_->capabilities()["audio"].toObject()["microphone"].toBool() && self->backend_->capabilities()["available"].toBool()) {
+            // unavailable and the recording goes on without narration. When the
+            // capability probe itself reported unavailable, skip spawning --microphones.
+            if (!params["audio"].toObject()["microphone"].toBool() || remembered || !self->backend_->capabilities()["available"].toBool()) { self->prepareSession(params, reply, remembered); return; }
+            if (!self->backend_->capabilities()["audio"].toObject()["microphone"].toBool()) {
                 reply({"recording_unsupported", putgd::strings::resident::recording_service::microphone_recording_is_not_supported(), {{"field", "audio.microphone"}, {"reason", "microphone_elements_missing"}}}, {});
                 return;
             }

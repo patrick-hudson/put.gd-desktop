@@ -1,7 +1,10 @@
 #include "fixtures/U2Fixtures.h"
 #include "app/LocalServer.h"
+#include "app/RecordingHelperBackend.h"
+#include "app/ScrollHelperBackend.h"
 #include "fixtures/FakeRecordingBackend.h"
 #include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include "fixtures/Waits.h"
@@ -437,6 +440,157 @@ private slots:
  // Sol R1 S2/S3: cancelling an in-progress saveCopy through recording.review cancelExport
  // is allowed while exporting and returns the recording cleanly to review without a failure
  // or retry banner.
+ // #3607: a slow first capability probe gets its own longer deadline, reports
+ // an honest timeout/failure message instead of "not available on this
+ // installation", skips redundant microphone probing on probe failure, and
+ // retries immediately on the next explicit request while keeping definitive
+ // unavailability and passive scroll capability polls cached.
+ void capabilityProbeTimeoutIsHonestAndRetriesImmediately(){
+  QVERIFY(recording::helperProbeMs>recording::helperStartupMs);
+  QVERIFY(scroll::helperProbeMs>scroll::helperStartupMs);
+  QVERIFY(LocalServer::replyDeadlineMs("recording.prepare")>=recording::helperProbeMs+recording::helperStartupMs+15000);
+  QVERIFY(LocalServer::replyDeadlineMs("recording.capabilities")>=recording::helperProbeMs+recording::helperStartupMs+15000);
+  QVERIFY(LocalServer::replyDeadlineMs("recording.microphones")>=recording::helperProbeMs+recording::helperStartupMs+15000);
+  QVERIFY(LocalServer::replyDeadlineMs("action.invoke")>=scroll::helperProbeMs+scroll::helperStartupMs+scroll::helperCommandMs+15000);
+  QVERIFY(LocalServer::replyDeadlineMs("scroll.prepare")>=scroll::helperProbeMs+scroll::helperStartupMs+scroll::helperCommandMs+15000);
+  QVERIFY(LocalServer::replyDeadlineMs("scroll.capabilities")>=scroll::helperProbeMs+15000);
+
+  auto writeScript=[](const QString& path,const QByteArray& body){
+   QFile f(path);if(!f.open(QIODevice::WriteOnly|QIODevice::Truncate))return false;
+   if(f.write(body)!=body.size())return false;
+   f.close();
+   return f.setPermissions(QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner);
+  };
+  const QByteArray okCaps=R"({"available":true,"targets":["region","monitor"],"formats":["mp4"],"codecs":{"mp4":["h264"]},"audio":{"system":true,"microphone":true},"overlayExclusion":{}})";
+  const QByteArray noEncCaps=R"({"available":false,"reason":"h264_encoder_unusable","message":"No H.264 encoder works.","targets":[],"formats":[],"codecs":{},"audio":{"system":false,"microphone":false},"overlayExclusion":{}})";
+  const QByteArray okScroll=R"({"available":true,"injector":"xtest","frames":"ximagesrc","selection":"helper","maxHeight":60000})";
+
+  // 1. Slow first probe (> startupMs, < probeMs) succeeds on the first try.
+  {
+   Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
+   const QString script=h.dir.filePath("slow-ok-probe.sh");
+   QVERIFY(writeScript(script,"#!/bin/sh\nsleep 0.25\nprintf '%s\\n' '"+okCaps+"'\n"));
+   auto realBackend=std::make_unique<RecordingHelperBackend>(script);
+   realBackend->setTimeouts(100,1000,1000,1000);
+   realBackend->setProbeMs(3000);
+   h.operations->setRecordingBackend(std::move(realBackend));
+   const auto caps=h.rec("capabilities");
+   QVERIFY2(!caps.error,qPrintable(caps.error.message));
+   QVERIFY(caps.result["available"].toBool());
+  }
+
+  // 2. Timed-out probe reports honest message/reason (including capabilities & microphones), skips --microphones, and retries immediately.
+  {
+   Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
+   const QString script=h.dir.filePath("timeout-then-ok.sh");
+   const QString log=h.dir.filePath("calls.log");
+   const QString countFile=h.dir.filePath("count");
+   const QByteArray body="#!/bin/sh\nprintf '%s\\n' \"${1:-session}\" >> '"+log.toUtf8()+"'\n"
+    "if [ \"$1\" = \"--capabilities\" ]; then\n"
+    "  n=$(cat '"+countFile.toUtf8()+"' 2>/dev/null || echo 0)\n"
+    "  n=$((n+1)); printf '%s' \"$n\" > '"+countFile.toUtf8()+"'\n"
+    "  if [ \"$n\" -le 3 ]; then exec sleep 5; fi\n"
+    "  printf '%s\\n' '"+okCaps+"'\n"
+    "  exit 0\n"
+    "fi\n"
+    "exit 0\n";
+   QVERIFY(writeScript(script,body));
+   auto realBackend=std::make_unique<RecordingHelperBackend>(script);
+   realBackend->setTimeouts(1000,1000,1000,1000);
+   realBackend->setProbeMs(200);
+   h.operations->setRecordingBackend(std::move(realBackend));
+
+   const auto first=h.rec("prepare",{{"target",region()},{"format","mp4"},{"audio",QJsonObject{{"microphone",true}}}});
+   QCOMPARE(first.error.code,QString("recording_unavailable"));
+   QCOMPARE(first.error.details["reason"].toString(),QString("recording_probe_timeout"));
+   QCOMPARE(first.error.message,QString("Checking whether screen recording is available took too long. Try again."));
+   QVERIFY(!first.error.message.contains("not available on this installation"));
+
+   const auto caps=h.rec("capabilities");
+   QVERIFY2(!caps.error,qPrintable(caps.error.message));
+   QCOMPARE(caps.result["reason"].toString(),QString("recording_probe_timeout"));
+   QCOMPARE(caps.result["audio"].toObject()["microphoneReason"].toString(),QString("recording_probe_timeout"));
+   QCOMPARE(caps.result["audio"].toObject()["microphoneMessage"].toString(),QString("Checking whether screen recording is available took too long. Try again."));
+
+   const auto mics=h.rec("microphones");
+   QVERIFY2(!mics.error,qPrintable(mics.error.message));
+   QVERIFY(!mics.result["available"].toBool());
+   QCOMPARE(mics.result["reason"].toString(),QString("recording_probe_timeout"));
+   QCOMPARE(mics.result["message"].toString(),QString("Checking whether screen recording is available took too long. Try again."));
+   {QFile f(log);QVERIFY(f.open(QIODevice::ReadOnly));QCOMPARE(QString::fromUtf8(f.readAll()).trimmed(),QString("--capabilities\n--capabilities\n--capabilities"));}
+
+   // Immediate retry does not serve the timed-out result from cache.
+   const auto second=h.rec("prepare",{{"target",region()},{"format","mp4"}});
+   QVERIFY2(!second.error,qPrintable(second.error.message));
+   const auto id=second.result["recordingId"].toString();
+   QVERIFY(!id.isEmpty());
+   (void)h.rec("cancel",{{"id",id}});
+   PUTGD_TRY_COMPARE(h.operations->diagnostics()["activeOperations"].toInt(),0);
+  }
+
+  // 3. Crashed probe reports honest message and retries; definitive unavailability stays cached.
+  {
+   Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
+   const QString script=h.dir.filePath("fail-then-unavail.sh");
+   const QString countFile=h.dir.filePath("count2");
+   const QByteArray body="#!/bin/sh\n"
+    "n=$(cat '"+countFile.toUtf8()+"' 2>/dev/null || echo 0)\n"
+    "n=$((n+1)); printf '%s' \"$n\" > '"+countFile.toUtf8()+"'\n"
+    "if [ \"$n\" -eq 1 ]; then exit 1; fi\n"
+    "printf '%s\\n' '"+noEncCaps+"'\n";
+   QVERIFY(writeScript(script,body));
+   auto realBackend=std::make_unique<RecordingHelperBackend>(script);
+   realBackend->setProbeMs(2000);
+   h.operations->setRecordingBackend(std::move(realBackend));
+
+   const auto first=h.rec("prepare",{{"target",region()},{"format","mp4"}});
+   QCOMPARE(first.error.code,QString("recording_unavailable"));
+   QCOMPARE(first.error.details["reason"].toString(),QString("recording_probe_failed"));
+   QCOMPARE(first.error.message,QString("Couldn't check whether screen recording is available. Try again."));
+
+   const auto second=h.rec("prepare",{{"target",region()},{"format","mp4"}});
+   QCOMPARE(second.error.code,QString("recording_unavailable"));
+   QCOMPARE(second.error.details["reason"].toString(),QString("h264_encoder_unusable"));
+   QCOMPARE(second.error.message,QString("No H.264 encoder works."));
+
+   // Definitive unavailability stays cached for failedProbeCacheMs (no third spawn).
+   const auto third=h.rec("prepare",{{"target",region()},{"format","mp4"}});
+   QCOMPARE(third.error.details["reason"].toString(),QString("h264_encoder_unusable"));
+   {QFile f(countFile);QVERIFY(f.open(QIODevice::ReadOnly));QCOMPARE(f.readAll().trimmed(),QByteArray("2"));}
+  }
+
+  // 4. Scroll probe timeout reports honest message, doesn't loop on passive capabilities, retries on explicit command.
+  {
+   Harness h;PUTGD_TRY_VERIFY(h.operations->ready());
+   const QString script=h.dir.filePath("scroll-timeout-then-ok.sh");
+   const QString countFile=h.dir.filePath("scroll-count");
+   const QByteArray body="#!/bin/sh\n"
+    "n=$(cat '"+countFile.toUtf8()+"' 2>/dev/null || echo 0)\n"
+    "n=$((n+1)); printf '%s' \"$n\" > '"+countFile.toUtf8()+"'\n"
+    "if [ \"$n\" -eq 1 ]; then exec sleep 5; fi\n"
+    "printf '%s\\n' '"+okScroll+"'\n";
+   QVERIFY(writeScript(script,body));
+   auto scrollBackend=std::make_unique<ScrollHelperBackend>(script);
+   scrollBackend->setProbeMs(200);
+   h.operations->setScrollBackend(std::move(scrollBackend));
+
+   const auto first=call(*h.server,"scroll.prepare",{{"rect",QJsonArray{0,0,200,200}}});
+   QCOMPARE(first.error.code,QString("scroll_unavailable"));
+   QCOMPARE(first.error.details["reason"].toString(),QString("scroll_probe_timeout"));
+   QCOMPARE(first.error.message,QString("Checking whether scrolling capture is available took too long. Try again."));
+
+   // Passive capabilities() must respect failedProbeCacheMs and not respawn the probe.
+   auto readCount=[&]{QFile f(countFile);return f.open(QIODevice::ReadOnly)?f.readAll().trimmed():QByteArray();};
+   QCOMPARE(h.operations->scroll().capabilities()["reason"].toString(),QString("scroll_probe_timeout"));
+   PUTGD_COMPARE_STEADY(readCount(),QByteArray("1"),50);
+
+   // Explicit scroll.capabilities retries immediately and succeeds.
+   const auto second=call(*h.server,"scroll.capabilities",{});
+   QVERIFY2(!second.error,qPrintable(second.error.message));
+   QVERIFY(second.result["available"].toBool());
+   QCOMPARE(readCount(),QByteArray("2"));
+  }
+ }
 };
 
 QTEST_GUILESS_MAIN(RecordingServiceContract)

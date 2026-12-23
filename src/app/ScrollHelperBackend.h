@@ -20,11 +20,13 @@ public:
     explicit ScrollHelperBackend(QString helperPath = {}, QObject* parent = nullptr);
     // Tests shorten these; production keeps the defaults (scroll::helper*Ms).
     void setTimeouts(int startupMs, int commandMs);
+    void setProbeMs(int ms) { helper_.setProbeMs(ms); }
     // {available, reason?, message?, injector, frames, selection, maxHeight}.
     // Besides the four reasons of ScrollBackend.h, before the first probe has
-    // answered: scroll_not_probed, scroll_probe_pending; and scroll_probe_failed.
+    // answered: scroll_not_probed, scroll_probe_pending, scroll_probe_failed
+    // and scroll_probe_timeout.
     QJsonObject capabilities() const override { return helper_.capabilities(); }
-    void refreshCapabilities(std::function<void()> done) override { helper_.refreshCapabilities(std::move(done)); }
+    void refreshCapabilities(std::function<void()> done, bool retryProbeError = true) override { helper_.refreshCapabilities(std::move(done), retryProbeError); }
     void setEventSink(Event sink) override { helper_.setEventSink(std::move(sink)); }
     void prepare(const QString& id, const QJsonObject& params, const QString& stagingDirectory, Reply) override;
     void control(const QString& id, const QString& command, const QJsonObject& params, Reply) override;

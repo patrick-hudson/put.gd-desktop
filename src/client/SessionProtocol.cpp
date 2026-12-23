@@ -26,6 +26,9 @@ int deadlineMs(const QString& method) {
     if (method == "page.share" || method == "page.addToDraft" || method == "page.draft") return pageShareReplyMs + transportMarginMilliseconds;
     if (method == "settings.importUploader") return uploaderImportReplyMs + transportMarginMilliseconds;
     if (method == "operation.reportFalseAlarm") return falseAlarmReplyMs + transportMarginMilliseconds;
+    if (method == "action.invoke" || method == "scroll.prepare") return scrollPrepareReplyMs + transportMarginMilliseconds;
+    if (method == "recording.capabilities" || method == "recording.microphones" || method == "recording.prepare") return recordingProbeReplyMs + transportMarginMilliseconds;
+    if (method == "recording.stop" || method == "scroll.stop" || method == "scroll.capabilities") return recordingStopReplyMs + transportMarginMilliseconds;
     // Unlocking can wait on a keyring prompt; an error log step may be that unlock (#1753).
     if (method == "history.unlockCredentials" || method == "errors.act") return 300000 + transportMarginMilliseconds;
     return deadlineMilliseconds;

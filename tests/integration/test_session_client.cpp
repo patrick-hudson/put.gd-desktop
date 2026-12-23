@@ -304,6 +304,16 @@ private slots:
         putgd::test::settle(30);
         PUTGD_TRY_COMPARE(callbacks, 1);
     }
+
+    void recordingAndScrollDeadlinesOutlastCapabilityProbe() {
+        QVERIFY(SessionClient::deadlineMs("action.invoke") >= scrollPrepareReplyMs + 15000);
+        QVERIFY(SessionClient::deadlineMs("scroll.prepare") >= scrollPrepareReplyMs + 15000);
+        QVERIFY(SessionClient::deadlineMs("recording.prepare") >= recordingProbeReplyMs + 15000);
+        QVERIFY(SessionClient::deadlineMs("recording.capabilities") >= recordingProbeReplyMs + 15000);
+        QVERIFY(SessionClient::deadlineMs("recording.microphones") >= recordingProbeReplyMs + 15000);
+        QVERIFY(SessionClient::deadlineMs("recording.stop") >= recordingStopReplyMs + 15000);
+        QVERIFY(SessionClient::deadlineMs("scroll.capabilities") >= recordingStopReplyMs + 15000);
+    }
 };
 QTEST_GUILESS_MAIN(SessionClientContract)
 #include "test_session_client.moc"

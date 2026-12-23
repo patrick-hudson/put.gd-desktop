@@ -32,6 +32,7 @@ HelperSupervisor::HelperSupervisor(HelperPolicy policy, QString helperPath)
     });
     connect(&probeDeadline_, &QTimer::timeout, this, [this] {
         if (!probe_) return;
+        probeTimedOut_ = true;
         probeOutput_.killing(policy_.prefix + "_probe_timeout", {{"deadline", "probe"}, {"deadlineMs", probeDeadline_.interval()}});
         probe_->kill();
     });
@@ -82,38 +83,46 @@ QJsonObject HelperSupervisor::capabilities() const {
     if (!cached_.isEmpty()) return cached_;
     return policy_.probe.unavailable(executable() ? policy_.prefix + (probe_ ? "_probe_pending" : "_not_probed") : QStringLiteral("recording_helper_missing"));
 }
-void HelperSupervisor::refreshCapabilities(std::function<void()> done) {
+void HelperSupervisor::refreshCapabilities(std::function<void()> done, bool retryProbeError) {
     const auto now = QDateTime::currentMSecsSinceEpoch();
     // value(), not []: [] on an empty cache inserts null members, and capabilities() would return those (#1455).
     const bool stale = policy_.probe.stale && !cached_.isEmpty() && policy_.probe.stale(cached_);
-    if (!cached_.isEmpty() && !stale && (cached_.value("available").toBool() || now - cachedAt_ < failedProbeCacheMs)) { done(); return; }
-    if (!executable()) { cached_ = policy_.probe.unavailable("recording_helper_missing"); cachedAt_ = now; done(); return; }
+    // An explicit request retries immediately after a timed-out or failed probe
+    // instead of keeping a stale probe error for failedProbeCacheMs (#3607).
+    const bool retry = retryProbeError && cachedProbeError_;
+    if (!cached_.isEmpty() && !stale && !retry && (cached_.value("available").toBool() || now - cachedAt_ < failedProbeCacheMs)) { done(); return; }
+    if (!executable()) { cached_ = policy_.probe.unavailable("recording_helper_missing"); cachedAt_ = now; cachedProbeError_ = false; done(); return; }
     probeWaiters_.append(std::move(done));
     if (probe_) return;
     auto* process = new QProcess(this);
     probe_ = process;
+    probeTimedOut_ = false;
     process->setProcessChannelMode(QProcess::SeparateChannels);
     connect(process, &QProcess::readyReadStandardError, this, [this, process] { const auto bytes = process->readAllStandardError(); if (probe_ == process) probeOutput_.append(bytes); });
     connect(process, &QProcess::started, this, [this, process] { if (probe_ == process) probeOutput_.started(process->processId()); });
-    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) { if (probe_ == process && error == QProcess::FailedToStart) { probeOutput_.failedToStart(process->errorString()); finishProbe(); } });
-    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this, [this, process](int, QProcess::ExitStatus) { if (probe_ == process) finishProbe(); });
-    probeDeadline_.start(startupMs_);
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) { if (probe_ == process && error == QProcess::FailedToStart) { probeOutput_.failedToStart(process->errorString()); finishProbe(true); } });
+    connect(process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this, [this, process](int, QProcess::ExitStatus) { if (probe_ == process) finishProbe(false); });
+    probeDeadline_.start(probeMs_);
     process->start(helperPath_, {policy_.probe.argument}, QIODevice::ReadOnly);
 }
-void HelperSupervisor::finishProbe() {
+void HelperSupervisor::finishProbe(bool failedToStart) {
     auto* process = probe_;
     probe_ = nullptr;
+    const bool timedOut = std::exchange(probeTimedOut_, false);
     probeDeadline_.stop();
     QJsonObject result;
     bool clean = false;
     if (process) {
         const auto output = process->readAllStandardOutput();
         const auto document = QJsonDocument::fromJson(output.left(policy_.probe.limit));
-        clean = process->exitStatus() == QProcess::NormalExit && process->exitCode() == 0;
+        clean = !failedToStart && process->exitStatus() == QProcess::NormalExit && process->exitCode() == 0;
         if (clean && output.size() <= policy_.probe.limit && document.isObject()) result = policy_.probe.accept(document.object());
     }
-    if (result.isEmpty()) {
-        result = policy_.probe.unavailable(clean && !policy_.probe.invalidReason.isEmpty() ? policy_.probe.invalidReason : policy_.prefix + "_probe_failed");
+    const bool probeError = result.isEmpty();
+    if (probeError) {
+        const QString reason = timedOut ? policy_.prefix + "_probe_timeout"
+            : (clean && !policy_.probe.invalidReason.isEmpty() ? policy_.probe.invalidReason : policy_.prefix + "_probe_failed");
+        result = policy_.probe.unavailable(reason);
         // A failed re-probe keeps what decides how soon the next one runs.
         for (const auto& key : policy_.probe.kept) if (const auto kept = cached_.value(key); kept.isString()) result[key] = kept;
     }
@@ -129,6 +138,7 @@ void HelperSupervisor::finishProbe() {
     }
     cached_ = result;
     cachedAt_ = QDateTime::currentMSecsSinceEpoch();
+    cachedProbeError_ = probeError;
     const auto waiters = std::move(probeWaiters_);
     probeWaiters_.clear();
     QPointer<HelperSupervisor> guard(this);
