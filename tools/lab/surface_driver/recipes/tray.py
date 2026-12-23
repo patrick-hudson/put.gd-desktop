@@ -2206,11 +2206,12 @@ def _place_of(lines, words, *, alone):
     return None
 
 
-def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True):
+def _click_title(ctx, summary, button='left', beside=False, above=False, still=lambda: True, rest=0):
     """A click on the banner that says SUMMARY, found by its words on the screen. BUTTON None only rests the pointer there.
     BESIDE: just below the words, where the pointer covers none of them. That is still on the button or banner that has them; to the
     right a long label or the banner's × leaves no room. ABOVE: in the line above the title of a banner of Plasma's.
     STILL raises when the banner is gone: it is asked at each look and just before the input.
+    REST: so many seconds the pointer lies on the words before the button goes down. Then only STILL is asked: the pointer hides a letter.
     """
     def banner(image):
         if _budgie(ctx):
@@ -2234,7 +2235,10 @@ def _click_title(ctx, summary, button='left', beside=False, above=False, still=l
         ctx._clicked_on = image         # for a click that nobody reports
         read = not button or banner(image) is not None
         return still() and read     # reading takes a while; that the banner closed says more than that its words are gone
-    ctx.click_drawn(x, y, 0, there, button=button)
+    if rest:
+        ctx.click_drawn(x, y, 0, there, button=None)
+        time.sleep(rest)
+    ctx.click_drawn(x, y, 0, (lambda image: still()) if rest else there, button=button)
     return round(x), round(y)
 
 
@@ -2352,7 +2356,10 @@ def _action(ctx, notice, action):
                 _same_words_away(ctx, notice, words)
                 _click_title(ctx, words, button=None, beside=True, still=still)
                 time.sleep(.25)
-            place, clicked = _click_title(ctx, words, still=still), time.time()
+                # From there to the words the press still came with the pointer, and Cinnamon heard only the release (Mint, the same day).
+                place, clicked = _click_title(ctx, words, still=still, rest=.25), time.time()
+            else:
+                place, clicked = _click_title(ctx, words, still=still), time.time()
             try:
                 ctx.wait(lambda: any(e['action'] == action for n in ctx.notifications() if n['id'] == notice['id']
                                      for e in n.get('action_events', [])), 'the desktop reports the click', timeout=5)
