@@ -166,23 +166,74 @@ int editDistance(const QString& a,const QString& b) {
 // (mei@laptop, mei@web-de), a mention or a version in such a column stays as read. The domain has eight letters or more,
 // or a dot or comma before that ending ("ada@web,de"). An underscore read as a space may cut the name, so the column may also start at the
 // word before it. email: the page as the email rule reads it.
-QList<int> columnAddresses(const QList<QString>& plain,const QList<QString>& email,const QList<RecognizedWord>& candidates) {
+QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QString>& email,const QList<RecognizedWord>& candidates) {
  static const QRegularExpression word(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?([\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}._%+,-]*)@([\\p{L}\\p{N}.,\\x{ff0c}\\x{3001}-]+)[.,;)>\"'\\x{201d}]*$")),
   last(QStringLiteral("\\.([A-Za-z]{2,})[.,;)>\"'\\x{201d}]*$")),known(QStringLiteral("[\\p{L}\\p{N}][.,\\x{ff0c}\\x{3001}]+(?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us)$"),QRegularExpression::CaseInsensitiveOption),letter(QStringLiteral("\\p{L}")),dot(QStringLiteral("[.,\\x{ff0c}\\x{3001}]")),other(QStringLiteral("[^\\p{L}\\p{N}]"));
  // Addresses read whole or with a comma for a dot, which keeps the word's length: a dot put back is a guess. A number read
  // together with the mention beside it (252@dalia.marlowe) is no address.
- QList<int> whole,found;QStringList ends;
- for(int i=0;i<email.size();++i)if(email.at(i).size()==plain.at(i).size()&&wholeAddress(email.at(i))&&email.at(i).left(email.at(i).indexOf('@')).contains(letter)){whole.append(i);ends.append(last.match(email.at(i)).captured(1).toLower());}
+ QList<int> whole;QStringList ends,domains;QList<QList<int>> found;
+ const auto add=[&](int i,const QString& address){whole.append(i);ends.append(last.match(address).captured(1).toLower());auto domain=address.mid(address.indexOf('@')+1).toLower();while(!domain.back().isLetterOrNumber())domain.chop(1);domains.append(domain);};
+ for(int i=0;i<email.size();++i)if(email.at(i).size()==plain.at(i).size()&&wholeAddress(email.at(i))&&email.at(i).left(email.at(i).indexOf('@')).contains(letter))add(i,email.at(i));
+ // #3180: an address read as two or three words around its "@" ("ada @ mail,example"). Its gaps together are at most one and a
+ // quarter of the page's ordinary spaces, where "lunch @ mail.example" has two, and 0.35 of the line's height (on a page without
+ // ordinary words, 0.25). They may be two thirds wider when the name has a dot, a digit, a hyphen or an underscore after a letter,
+ // as few words of a sentence have. A mention (ask @noor.hollis) has one real space and no address's ending.
+ QList<double> spaces;
+ for(int i=1;i<plain.size();++i){
+  static const QRegularExpression ordinary(QStringLiteral("^\\p{L}{2,}$"));
+  const auto& before=candidates.at(i-1);const auto& here=candidates.at(i);const int height=qMax(before.rect.height(),here.rect.height()),gap=here.rect.left()-before.rect.right()-1;
+  if(before.line==here.line&&gap>0&&gap*10<=height*8&&ordinary.match(plain.at(i-1)).hasMatch()&&ordinary.match(plain.at(i)).hasMatch())spaces.append(double(gap)/height);
+ }
+ double widest=0.25;
+ if(spaces.size()>=5){const auto middle=spaces.begin()+spaces.size()/2;std::nth_element(spaces.begin(),middle,spaces.end());widest=qMin(1.25**middle,0.35);}
+ struct Reading {QList<int> words;QString text;};
+ QList<Reading> readings;
+ for(int i=0;i<email.size();++i)if(email.at(i).contains('@')&&!wholeAddress(email.at(i)))readings.append({{i},email.at(i)});
+ for(int i=0;i<plain.size();++i){
+  static const QRegularExpression border(QStringLiteral("^[^\\p{L}\\p{N}]+")),joined(QStringLiteral("\\p{L}[._\\d-]"));
+  const auto& sign=plain.at(i);const int from=sign.startsWith('@')?i-1:i,to=sign.endsWith('@')?i+1:i;
+  if(from==to||from<0||to>=plain.size()||candidates.at(from).line!=candidates.at(to).line)continue;
+  int gaps=0,height=0;Reading reading;
+  for(int k=from;k<=to;++k){const auto& box=candidates.at(k).rect;height=qMax(height,box.height());if(k>from)gaps+=qMax(0,box.left()-candidates.at(k-1).rect.right()-1);reading.words.append(k);reading.text+=plain.at(k);}
+  // Without a cell's border read before the name ("|ada @").
+  const auto name=reading.text.left(reading.text.indexOf('@')).remove(border);
+  if(reading.text.count('@')!=1||!name.contains(letter)||gaps>(joined.match(name).hasMatch()?widest*5/3:widest)*height)continue;
+  reading.text=name+reading.text.mid(reading.text.indexOf('@'));
+  if(const auto dotted=commaAsDot(reading.text);!dotted.isEmpty())reading.text=dotted;
+  // The domain's ending may stand apart as well ("ada @mail example"): one that an address on the page has.
+  if(to+1<plain.size()&&candidates.at(to+1).line==candidates.at(to).line&&!wholeAddress(reading.text)&&ends.contains(plain.at(to+1).toLower())&&(candidates.at(to+1).rect.left()-candidates.at(to).rect.right()-1)*2<=height){
+   while(!reading.text.back().isLetterOrNumber()&&reading.text.back()!='@')reading.text.chop(1);
+   reading.text+='.'+plain.at(to+1);reading.words.append(to+1);
+  }
+  if(wholeAddress(reading.text)&&known.match(reading.text).hasMatch())add(from,reading.text);
+  readings.append(reading);
+ }
  if(whole.size()<2)return found;
- for(int i=0;i<email.size();++i){
-  if(!email.at(i).contains('@')||wholeAddress(email.at(i)))continue;
-  const auto parts=word.match(email.at(i));
+ // #3180: the "@" read as a letter or digit that looks like it ("corinQmail.example"), before the domain of a whole address at
+ // the same left edge. The domain is looked for where it fits best, with at most one letter in six read wrong, so docs.mail.example
+ // and www.mail.example stay as read. At most 64 domains, to keep a tall page of addresses quick.
+ for(int i=0;i<plain.size();++i){
+  static const QRegularExpression chars(QStringLiteral("^[\\p{L}\\p{M}\\p{N}._%+,-]{8,}$"));
+  if(!chars.match(plain.at(i)).hasMatch())continue;
+  const auto lower=plain.at(i).toLower();const auto& here=candidates.at(i).rect;QStringList tried;
+  for(qsizetype k=0;k<whole.size()&&tried.size()<64;++k){
+   const auto& domain=domains.at(k);
+   if(std::abs(candidates.at(whole.at(k)).rect.left()-here.left())>here.height()/2||tried.contains(domain))continue;
+   tried.append(domain);
+   int best=int(domain.size()/6)+1;qsizetype sign=-1;const auto start=lower.size()-domain.size();
+   for(auto at=qMax<qsizetype>(1,start-best);at<qMin(lower.size(),start+best);++at)if(const int off=editDistance(lower.mid(at),domain);off<best){best=off;sign=at-1;}
+   if(sign<0||lower.left(sign).count(letter)<3||!QStringLiteral("qcgadefo0").contains(lower.at(sign)))continue;
+   readings.append({{i},lower.left(sign)+'@'+domain});break;
+  }
+ }
+ for(const auto& [words,text]:std::as_const(readings)){
+  const int i=words.first();const auto parts=word.match(text);
   if(!parts.hasMatch()||!parts.captured(1).contains(letter)||parts.captured(1)==QLatin1String("git"))continue;
   auto read=parts.captured(2).toLower();while(!read.isEmpty()&&!read.back().isLetterOrNumber())read.chop(1);
   // The part after the last dot or comma, and what follows its last hyphen: no ending holds one (mei@web-de, vite@7.0.1-dev).
   const auto mark=read.lastIndexOf(dot);const auto label=read.mid(mark+1),tail=label.mid(label.lastIndexOf('-')+1);
   auto domain=read,host=read.left(qMax<qsizetype>(mark,0));domain.remove(other);host.remove(other);
-  if(promptAfter(plain,candidates,i))continue;
+  if(promptAfter(plain,candidates,words.last()))continue;
   const auto& here=candidates.at(i).rect;const int height=here.height();int left=here.left();
   if(i>0&&candidates.at(i-1).line==candidates.at(i).line&&!plain.at(i-1).contains('@')){const auto& before=candidates.at(i-1).rect;if(before.left()<left&&left-before.right()<=height/2)left=before.left();}
   const bool ending=known.match(read).hasMatch();
@@ -190,7 +241,7 @@ QList<int> columnAddresses(const QList<QString>& plain,const QList<QString>& ema
    int column=0;bool alike=ending;QStringList tried;
    for(qsizetype k=0;k<whole.size();++k){
     const auto& there=candidates.at(whole.at(k)).rect;
-    if(std::abs(there.left()-edge)>height/2)continue;
+    if(whole.at(k)==i||std::abs(there.left()-edge)>height/2)continue;
     column+=std::abs(there.top()-here.top())<=7*height;
     const auto& end=ends.at(k);const int most=int(end.size()/3);
     if(alike||tried.contains(end))continue;
@@ -199,7 +250,7 @@ QList<int> columnAddresses(const QList<QString>& plain,const QList<QString>& ema
     if(!host.isEmpty())alike=label==end||(domain.size()>=8&&tail==label&&editDistance(label,end)<=most);
     else if(domain.size()>=8)for(qsizetype n=qMax<qsizetype>(3,end.size()-most);!alike&&n<=end.size()+most&&n+3<=tail.size();++n)alike=editDistance(tail.right(n),end)<=most;
    }
-   if(alike&&column>=2){found.append(i);break;}
+   if(alike&&column>=2){found.append(words);break;}
   }
  }
  return found;
@@ -4465,7 +4516,7 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    }
   }
   // Last, so a word that an address holds already stays its own.
-  if(rule.category=="email")for(const int i:columnAddresses(plain,email,candidates))pending.append(QList<int>{i});
+  if(rule.category=="email")pending.append(columnAddresses(plain,email,candidates));
   for(auto words:pending){
    QList<int> joined;
    if(rule.category=="email")for(const int w:std::as_const(words))if(local.value(w+1)&&words.contains(w+1))joined.append(w);
