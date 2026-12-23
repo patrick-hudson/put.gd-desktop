@@ -6806,6 +6806,8 @@ void testLostWheelSteps() {
     MemoryCanvas canvas{320};
     int64_t time = 0, wheeled = -1000, grewAt = 0, firstUpAt = -1;
     int height = 480, from = 0, to = 0, steps = 0, ups = 0, more = 0, film = 0;
+    int rail = 0, over = 0;            // the page's left part that takes no wheel, and where the pointer is
+    bool plays = false;                // a video that stays in place
     int slack = 0;                     // how far past its end it can be pulled (GTK 4 on Plasma)
     bool here = true, header = false, up = false;
     std::function<int(int)> readAfter;  // when the page reads this step, in ms; never if less than 0
@@ -6816,6 +6818,7 @@ void testLostWheelSteps() {
     int64_t nowMs() override { return time; }
     void sleepMs(int ms) override { time += ms; }
     bool movePointer(int x, int y) override {
+      over = x;
       here = x >= 0 && y >= 0 && x < page.w && y < height;
       read();
       if (!here) due.clear();
@@ -6829,7 +6832,7 @@ void testLostWheelSteps() {
     bool scroll(int n) override {
       ++steps;
       if (n < 0 && ups++ == 0) firstUpAt = time;
-      if (const int ms = readAfter ? readAfter(steps) : 0; ms >= 0) due.push_back({time + ms, n});
+      if (const int ms = readAfter ? readAfter(steps) : 0; ms >= 0 && over >= rail) due.push_back({time + ms, n});
       return true;
     }
     int offset() const { return from + int(std::lround((to - from) * std::clamp((time - wheeled) / 120.0, 0.0, 1.0))); }
@@ -6856,6 +6859,7 @@ void testLostWheelSteps() {
       shot = cropFrame(page, std::min(offset(), end()), height);
       if (header && up) fillRect(shot, 0, 0, shot.w, 40, 30, 60, 90);
       if (film && offset() >= end() - 100 && offset() <= end()) fillFilm(shot, 80, film + end() - offset(), 240, film + 80 + end() - offset(), int(time / 40));
+      if (plays) fillFilm(shot, 80, 200, 240, 280, int(time / 40));
       return {shot.view(), time};
     }
     std::optional<RunFrame> nextFrame(int ms) override {
@@ -6924,13 +6928,23 @@ void testLostWheelSteps() {
   }
   // Steps that never reach the page at all, and a page that stops for good.
   const auto lose = [](Page& p, int from, int count) { p.readAfter = [=](int step) { return step == 4 || (step >= from && step < from + count) ? -1 : 0; }; };
-  for (int count : {2, 4, 6}) {
+  for (int count = 2; count <= 9; ++count) {
     const Outcome o = run("loses one step, then some", [&](Page& p, SessionOptions&) { lose(p, 9, count); });
     check("a page that lost a step before must answer at its end", ended(o) && o.whole);
   }
+  // The proof's step down is lost, and then two more: the answer before counts no longer.
+  const Outcome again = run("answers once, then loses three", [&](Page& p, SessionOptions&) {
+    p.readAfter = [](int step) { return step == 4 || (step >= 9 && step <= 12) || (step >= 14 && step <= 16) ? -1 : 0; };
+  });
+  check("an earlier answer does not prove a later end", ended(again) && again.whole);
   const Outcome dead = run("loses one step, then all", [&](Page& p, SessionOptions&) { lose(p, 9, 100000); });
   check("one that stops answering is handed back, not called done", handedBack(dead) && !dead.whole);
   check("within twelve seconds", dead.endMs <= 12000);
+  const Outcome playing = run("loses one step, then all, beside a video", [&](Page& p, SessionOptions&) { p.plays = true; lose(p, 9, 100000); });
+  check("a video that plays on is no answer", !playing.reached && !playing.whole);
+  // A side bar that sticks once the page has moved takes the wheel at the first wheel point.
+  const Outcome bar = run("a side bar sticks", [](Page& p, SessionOptions&) { p.tick = [&p] { p.rail = p.offset() > 300 ? 80 : 0; }; });
+  check("a wheel point that stops scrolling lost no step", ended(bar) && bar.whole && bar.ups == 0);
 
   // What a page may do on the way up and back down.
   for (int height : {200, 480}) {
@@ -6948,7 +6962,7 @@ void testLostWheelSteps() {
   const Outcome more = run("more of the page loads", [&](Page& p, SessionOptions&) { p.more = 700; lose(p, 0, 0); });
   check("what loads at the end is captured", ended(more) && more.whole && more.ups > 0);
   const Outcome film = run("a video at the end", [&](Page& p, SessionOptions&) { p.film = 250; lose(p, 0, 0); });
-  check("a video at the end does not hold it up", (ended(film) || handedBack(film)) && film.ups <= 3 && film.endMs <= 12000);
+  check("a video at the end does not hold it up", (ended(film) || handedBack(film)) && film.ups >= 1 && film.ups <= 3 && film.endMs <= 12000);
 
   // The person wins at any time.
   for (int after : {10, 150, 400}) {

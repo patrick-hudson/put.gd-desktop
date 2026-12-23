@@ -328,6 +328,7 @@ private:
     void proofTick();
     SessionState state() const;
     void progress(bool force = false);
+    bool interrupted() const { return stopping() || !auto_ || (opts_.request && opts_.request().first != seenSerial_); }
     bool pausedNow() const { return opts_.paused && opts_.paused(); }
     bool stopping() const { return (stop_ && stop_->load()) || (discard_ && discard_->load()); }
     void finishTracker();
@@ -403,11 +404,10 @@ private:
     int toTopPointsTried_ = 0;
     bool toTopChanged_ = false, toTopDone_ = false, toTopMoved_ = false;
     bool toTopAnimFailed_ = false, toTopAnimProbed_ = false, toTopMaskScrolled_ = false;
-    // Lost wheel steps (#3229). The frame given last, valid until the next one
-    // comes; the picture watched for an answer while the pointer stays on the
-    // page, and when it changed; and whether a still step was ever followed by
-    // movement, so that standing still does not prove the page's end.
-    std::optional<scroll::FrameView> lastView_;
+    // Lost wheel steps (#3229). The picture watched for an answer while the
+    // pointer stays on the page, and when it changed; and whether a still step
+    // was ever followed by movement, so that standing still does not prove the
+    // page's end.
     std::vector<uint64_t> watched_;
     int64_t changedAt_ = -1;
     bool staying_ = false, stillSince_ = false, missedStep_ = false;
