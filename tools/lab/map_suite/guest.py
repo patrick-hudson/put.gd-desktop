@@ -15,6 +15,7 @@ RUN/results.json are what results.py reads.
 import argparse
 import contextlib
 import datetime as dt
+import fcntl
 import fnmatch
 import functools
 import importlib
@@ -432,12 +433,20 @@ def rows():
     return found
 
 
-def free_display(monitors=1):
-    """A display whose ports nobody uses: other sessions run guests of their own here. Each monitor has the next VNC port."""
+def free_display(job, monitors=1):
+    """A display whose ports nobody uses: other sessions run guests of their own here. Each monitor has the next VNC port.
+
+    JOB holds a lock on each until its guest is gone. The ports alone are free until QEMU opens them, and two runners that
+    looked in that time took the same display (#3488). A lock ends with its process; the file that stays behind means nothing.
+    """
     for number in DISPLAYS:
-        with contextlib.ExitStack() as stack, contextlib.suppress(OSError):
-            for port in (22400 + number, *range(5900 + number, 5900 + number + monitors)):
-                stack.enter_context(socket.socket()).bind(('127.0.0.1', port))
+        with contextlib.ExitStack() as locks, contextlib.suppress(OSError):
+            for screen in range(number, number + monitors):
+                fcntl.flock(locks.enter_context((guard.STATE / ('display-%d.lock' % screen)).open('a')), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with contextlib.ExitStack() as ports:       # other tools take ports without a lock
+                for port in (22400 + number, *range(5900 + number, 5900 + number + monitors)):
+                    ports.enter_context(socket.socket()).bind(('127.0.0.1', port))
+            job.hold(locks.pop_all())
             return number
     raise CouldntRun('every place for a virtual machine is taken')
 
@@ -447,7 +456,7 @@ def launch(row, run, out, job, monitors=None):
     monitors: lab.py's layout of more than one."""
     from tools.lab.nightly_desktop_guest import hold_package_updates, switch_off_version_count
     heads = monitors.count(',') + 1 if monitors else 1
-    pinned, number = [], free_display(heads)
+    pinned, number = [], free_display(job, heads)
     if row.get('knownHosts'):
         key = next(' '.join(line.split()[1:3]) for line in Path(row['knownHosts']).read_text().splitlines() if ' ssh-ed25519 ' in line)
         known = out / 'known_hosts'

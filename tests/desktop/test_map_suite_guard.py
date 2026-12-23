@@ -396,6 +396,28 @@ class Cleanup(unittest.TestCase):
         self.assertEqual(said.strip(), '[]')
         self.assertTrue((self.state / 'cleaned').exists())
 
+    def test_what_a_job_holds_is_let_go_after_its_guest_is_gone(self):
+        # The display of a guest is taken until then (#3488).
+        said = self.script('''
+            import contextlib
+            @contextlib.contextmanager
+            def held():
+                yield
+                print('let go', (Path(sys.argv[1]) / 'cleaned').exists())
+            for end in ('', 'doomed'):
+                with contextlib.suppress(guard.CouldntRun), guard.job('t', 1, 1, 60, output, 1) as job:
+                    job.at_end(['touch', sys.argv[1] + '/cleaned'])
+                    lock = held()
+                    lock.__enter__()
+                    job.hold(lock)
+                    print('at work', (Path(sys.argv[1]) / 'cleaned').exists())
+                    if end:
+                        job.stop(end)
+                        job.check()
+                (Path(sys.argv[1]) / 'cleaned').unlink()
+        ''').communicate(timeout=30)[0]
+        self.assertEqual(said.split('\n'), ['at work False', 'let go True'] * 2 + [''])
+
     def test_a_reused_pid_is_not_the_job(self):
         with mock.patch.object(guard, 'STATE', self.state):
             guard.append('x', 'pids', [self.bystander.pid, '1'])

@@ -495,6 +495,7 @@ class Job:
         self.output, self.max_output = Path(output).expanduser().absolute(), max_output_gib
         self.id, self.reason, self._outer, self._spare = secrets.token_hex(8), None, None, (None, None)
         self._over, self._watcher, self._undertaker, self._handlers = threading.Event(), None, None, {}
+        self._holds = contextlib.ExitStack()
 
     def __enter__(self):
         if VARIABLE in os.environ and any(job['id'] == os.environ[VARIABLE] and job['owner'][0] == os.getpid() for job in records()):
@@ -542,6 +543,7 @@ class Job:
             self._watcher.join()
         self.reason = self.reason or next(iter(lines(self.id, 'stop')), None)
         problems = finish(self.record)
+        self._holds.close()     # not before the guest is gone
         if self._outer is None:
             os.environ.pop(VARIABLE, None)
         else:
@@ -582,6 +584,10 @@ class Job:
 
     def register(self, pid, start=None):
         register(pid, start, self.id)
+
+    def hold(self, context):
+        """Leave this context (locks, say) once the job's processes are gone and what at_end() was told has run."""
+        self._holds.push(context)
 
     def at_end(self, argv):
         """Run argv once the job's processes are gone: at the end, after a stop, or by reap after a crash.

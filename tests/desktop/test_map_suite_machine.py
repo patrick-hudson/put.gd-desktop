@@ -1,5 +1,6 @@
 """The map suite's guest mode: which guest a recipe gets, and what a lost one costs."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import hashlib
 import io
@@ -8,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import types
 import unittest
 from unittest import mock
@@ -169,7 +171,7 @@ class TwoMonitors(unittest.TestCase):
     def test_the_machine_starts_with_two_monitors_on_two_free_ports(self):
         said, job = [], mock.Mock()
         job.run.side_effect = lambda command, **_: said.append(command) or mock.Mock(returncode=1)
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(guest, 'free_display', lambda heads: said.append(heads) or 72), contextlib.redirect_stdout(io.StringIO()):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(guest, 'free_display', lambda _job, heads: said.append(heads) or 72), contextlib.redirect_stdout(io.StringIO()):
             for monitors in (machine.TWO_SCREENS, None):
                 with self.assertRaises(CouldntRun):
                     guest.launch(dict(profile='p', golden='g', bootstrapKey='k', desktop='d'), Path(folder), Path(folder), job, monitors)
@@ -184,8 +186,53 @@ class TwoMonitors(unittest.TestCase):
 
             def __enter__(self):
                 return self
-        with mock.patch.object(guest.socket, 'socket', Socket), mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
-            self.assertEqual((guest.free_display(), guest.free_display(2)), (71, 73))
+        with self.locks(), mock.patch.object(guest.socket, 'socket', Socket), mock.patch.object(guest, 'DISPLAYS', [71, 72, 73]):
+            self.assertEqual((guest.free_display(mock.Mock()), guest.free_display(mock.Mock(), 2)), (71, 73))
+
+    @contextlib.contextmanager
+    def locks(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(guest.guard, 'STATE', Path(folder)):
+            yield Path(folder)
+
+    def test_runners_that_ask_at_the_same_moment_get_different_displays(self):
+        # No port is in use yet: QEMU opens them only after the overlay is ready (#3488).
+        with self.locks() as folder, mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), mock.patch.object(guest, 'DISPLAYS', range(71, 79)):
+            (folder / 'display-71.lock').touch()      # of a runner that has ended
+            together, held = threading.Barrier(4), []
+
+            def runner(monitors):
+                job = mock.Mock(hold=held.append)
+                together.wait(10)
+                return set(range(first := guest.free_display(job, monitors), first + monitors))
+            with ThreadPoolExecutor(4) as pool:
+                taken = list(pool.map(runner, (1, 2, 1, 1)))
+            self.assertEqual(len(set().union(*taken)), 5, taken)      # one has two monitors
+            for locks in held:
+                locks.close()
+            self.assertEqual(guest.free_display(mock.Mock(), 2), 71)
+
+    def test_the_display_of_a_runner_that_was_killed_is_free_again(self):
+        holds = """
+import sys, time
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+sys.path.insert(0, sys.argv[1])
+from tools.lab.map_suite import guest
+guest.guard.STATE, guest.DISPLAYS, held = Path(sys.argv[2]), [71, 72], []
+with mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()):
+    print(guest.free_display(SimpleNamespace(hold=held.append)), flush=True)
+time.sleep(60)
+"""
+        with self.locks() as folder, mock.patch.object(guest.socket, 'socket', lambda: mock.MagicMock()), mock.patch.object(guest, 'DISPLAYS', [71, 72]):
+            other = subprocess.Popen([sys.executable, '-B', '-c', holds, str(ROOT), str(folder)], stdout=subprocess.PIPE, text=True)
+            try:
+                self.assertEqual(other.stdout.readline(), '71\n')
+                self.assertEqual(guest.free_display(mock.Mock()), 72)
+            finally:
+                other.kill()
+                other.communicate()
+            self.assertEqual(guest.free_display(mock.Mock()), 71)
 
     def test_a_desktop_that_is_not_made_ready_for_the_appimage_gets_no_guest(self):
         import datetime as dt
