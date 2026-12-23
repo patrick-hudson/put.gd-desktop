@@ -6757,7 +6757,196 @@ void testPicturesSeenOnce(Beside beside) {
   if (pictures || drawn) std::fprintf(stderr, "  rows wrong with %d: pictures %d, list %d\n", int(beside), pictures, drawn);
 }
 
+void fillBox(Buf& b, int x0, int y0, int x1, int y1, uint32_t rgb) {
+  for (int y = std::max(0, y0); y < std::min(b.h, y1); ++y)
+    for (int x = x0; x < x1; ++x)
+      for (int c = 0; c < 3; ++c) b.px[(size_t(y) * size_t(b.w) + size_t(x)) * 4 + size_t(c)] = uint8_t(rgb >> (8 * c));
+}
+
+// Made-up letters, each the same wherever it stands: rows of three dots.
+void drawLetters(Buf& b, int x, int y, const std::string& what, uint32_t rgb, int letter, int letterRows) {
+  const int dot = letter / 4;
+  for (size_t k = 0; k < what.size(); ++k)
+    for (int row = 0; what[k] != ' ' && row < letterRows; row += 2)
+      for (int column = 0; column < 3; ++column) {
+        uint32_t bits = (uint32_t(uint8_t(what[k])) * 16u + uint32_t(row / 2)) * 2654435761u;
+        bits = (bits ^ (bits >> 15)) * 2246822519u;
+        const int left = x + int(k) * letter + column * dot;
+        if ((bits >> (20 + column)) & 1u) fillBox(b, left, y + row, left + dot, y + row + 2, rgb);
+      }
+}
+
+// #3263: a whole Kate window. The strip its line numbers stand on has the grey
+// of the bars around it, which stand still, and was held back with them down
+// the whole window: the picture kept the numbers of the first screen, and
+// under them neither number nor the first letter of a line. Sizes, colours
+// and steps as in the recorded captures, by hand and with auto-scroll, at
+// 100% and at 125%; the letters are made up. Every line here moves in one
+// piece. Kate itself, at 125% and by hand, moves the numbers 67 rows where the
+// text moves 68: that isn't drawn here, and isn't repaired.
+struct EditorWindow {
+  const char* name;
+  int pageTop, pageBottom;       // the rows the text scrolls in
+  int stripLeft, stripRight;     // the line numbers' strip; a rule on either side of it
+  int numbersRight, textLeft;
+  int letter, letterRow, letterRows;
+  double lineHeight;
+};
+constexpr EditorWindow kEditor100{"100%", 152, 993, 45, 99, 73, 103, 8, 4, 11, 18};
+constexpr EditorWindow kEditor125{"125%", 190, 971, 56, 123, 91, 128, 10, 5, 14, 22.5};
+
+void testEditorLineNumbers(const EditorWindow& e, const char* how, const std::vector<int>& offsets) {
+  constexpr int W = 1000, H = 1080;
+  const auto at4 = [](int x, int y) { return (size_t(y) * size_t(W) + size_t(x)) * 4; };
+  const auto rect = fillBox;
+  const auto text = [&](Buf& b, int x, int y, const std::string& what, uint32_t rgb) {
+    drawLetters(b, x, y, what, rgb, e.letter, e.letterRows);
+  };
+  static const char* const words[] = {"lantern", "morning", "wooden", "garden", "ladder", "button", "silver",
+                                      "quiet",   "sandy",   "stone",  "kettle", "beach",  "copper", "paper"};
+  Buf page{W, offsets.back() + e.pageBottom - e.pageTop, {}};
+  page.px.assign(size_t(page.w) * size_t(page.h) * 4, 255);
+  rect(page, e.stripLeft, 0, e.stripRight, page.h, 0xf0f0f0);
+  rect(page, e.stripRight, 0, e.stripRight + 1, page.h, 0xd5d5d5);
+  for (int n = 0; int(std::lround(n * e.lineHeight)) < page.h; ++n) {
+    const int y = int(std::lround(n * e.lineHeight)) + e.letterRow;
+    const std::string number = std::to_string(n + 1);
+    text(page, e.numbersRight - int(number.size()) * e.letter, y, number, 0xa0a0a0);
+    char line[80];
+    std::snprintf(line, sizeof line, "%04d The %s %s near the %s %s", n + 1, words[n * 5 % 14], words[n * 9 % 13],
+                  words[n * 3 % 11], words[n * 7 % 14]);
+    text(page, e.textLeft, y, line, 0x1f1c1b);
+    // Few lines reach this far, and the bars have text above it: after a long step more stands still up there than
+    // moves here, which says nothing about the page's own rows.
+    if (n % 9 == 0) text(page, 640, y, "beach", 0x1f1c1b);
+  }
+  Buf window{W, H, std::vector<uint8_t>(size_t(W) * size_t(H) * 4, 255)};
+  rect(window, 0, 0, W, H, 0xeff0f1);
+  rect(window, 0, 0, W, 28, 0xdee0e2);
+  text(window, 420, 8, "notes.txt  Editor", 0x232629);
+  text(window, 640, 8, "Help", 0x232629);
+  text(window, 640, 38, "Find", 0x232629);
+  text(window, 640, 76, "Close", 0x232629);
+  text(window, 640, 112, "Split", 0x232629);
+  text(window, 10, 38, "File  Edit  Selection  View  Go  Projects  Tools  Settings", 0x232629);
+  text(window, 20, 76, "New   Open     Save   Save As     Undo   Redo", 0x232629);
+  rect(window, 0, 103, W, 104, 0xc6c8c9);
+  text(window, e.stripRight, 112, "notes.txt", 0x232629);
+  text(window, e.stripLeft + 4, 138, "work   notes.txt", 0x232629);
+  rect(window, e.stripLeft - 1, 104, e.stripLeft, e.pageBottom, 0xc6c8c9);
+  for (int icon = 0; icon < 4; ++icon)
+    for (int part = 0; part < 3; ++part) {
+      const int y = e.pageTop - 36 + icon * 44 + part * 8;
+      rect(window, 11 + part * (icon + 2), y, 32 - part * icon, y + 6, 0x232629);
+    }
+  rect(window, 0, e.pageBottom, W, e.pageBottom + 1, 0xc6c8c9);
+  text(window, 60, e.pageBottom + 9, "Output  Diagnostics  Search", 0x232629);
+  text(window, 700, e.pageBottom + 9, "Line 1  Column 1  UTF-8", 0x232629);
+  rect(window, 0, e.pageBottom + 27, W, H, 0x202326);
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  long long at = 0;
+  bool followed = true;
+  for (const int offset : offsets) {
+    for (int y = e.pageTop; y < e.pageBottom; ++y)
+      std::memcpy(&window.px[at4(e.stripLeft, y)], &page.px[at4(e.stripLeft, offset + y - e.pageTop)], size_t(W - e.stripLeft) * 4);
+    const TrackResult r = tracker.addFrame(window.view(), {}, at += 100);
+    followed &= r.status == TrackStatus::Placed && r.position == offset;
+  }
+  tracker.finish();
+  const std::string name = std::string("a text editor's window at ") + e.name + ", " + how + ": ";
+  const bool whole = followed && canvas.top() == 0 && canvas.bottom() == H + offsets.back();
+  check((name + "followed").c_str(), whole);
+  if (!whole) return;
+  const std::vector<uint8_t> image = canvas.image(0, canvas.bottom());
+  // The bars' grey is one level off the strip's, which nobody sees.
+  const auto wrongLines = [&](const char* what, auto left, int x1) {
+    int wrong = 0, first = -1;
+    for (int n = 0;; ++n) {
+      const int y0 = int(std::lround(n * e.lineHeight)), y1 = int(std::lround((n + 1) * e.lineHeight));
+      if (y1 > page.h) break;
+      bool same = true;
+      for (int y = y0; y < y1 && same; ++y)
+        for (int x = left(n + 1); x < x1 && same; ++x)
+          for (size_t c = 0; c < 3; ++c)
+            same &= std::abs(int(image[at4(x, y + e.pageTop) + c]) - int(page.px[at4(x, y) + c])) <= 2;
+      if (!same && first < 0) first = n + 1;
+      wrong += !same;
+    }
+    if (wrong) std::fprintf(stderr, "  %d lines wrong, the first is %d\n", wrong, first);
+    check((name + what).c_str(), wrong == 0);
+  };
+  const auto from = [](int x) { return [x](int) { return x; }; };
+  const auto number = [&](int n) { return e.numbersRight - int(std::to_string(n).size()) * e.letter; };
+  wrongLines("every line has its number", number, e.numbersRight);
+  wrongLines("the rule beside the numbers is whole", from(e.stripRight), e.stripRight + 1);
+  wrongLines("every line has its first letter", from(e.textLeft), e.textLeft + e.letter);
+  wrongLines("the text is whole", from(e.textLeft + e.letter), W);
+}
+
+// A side menu (the Python documentation's) goes with the page's first rows,
+// stands still while the page scrolls, and goes with the page again where its
+// column ends. It is in the picture once, where the first screen shows it: its
+// text on its own grey, moving at last, was taken for the page's (#3263).
+void testSideMenuComesLoose() {
+  constexpr int W = 1000, H = 900, kMenuTop = 100, kMenuEnd = 6424, kLast = 6440;
+  Buf page{W, kLast + H, {}};
+  page.px.assign(size_t(page.w) * size_t(page.h) * 4, 255);
+  fillBox(page, 0, 0, W, page.h, 0x222222);
+  for (int n = 0; 22 * n < page.h; ++n) {
+    char line[80];
+    std::snprintf(line, sizeof line, "%04d  %x %x", n * 37 % 9973, unsigned(n) * 40503u, unsigned(n) * 2654435u);
+    drawLetters(page, 460, 22 * n + 5, line, 0xdddddd, 10, 14);
+  }
+  drawLetters(page, 60, kMenuEnd + 30, "Python   English", 0xdddddd, 10, 14);
+  fillBox(page, 12, kMenuEnd + 10, W, kMenuEnd + 11, 0x555555);
+  Buf menu{440, H, std::vector<uint8_t>(size_t(440) * size_t(H) * 4, 255)};
+  fillBox(menu, 0, 0, 440, H, 0x222222);
+  fillBox(menu, 12, 0, 420, H, 0x333333);
+  fillBox(menu, 420, 0, 436, H, 0x555555);
+  drawLetters(menu, 422, 445, "<", 0xe0e0e0, 12, 14);
+  const char* const lines[] = {"Previous topic", "difflib   Helpers", "Next topic", "unicodedata   Database",
+                               "This page",      "Report a bug",      "Improve this page", "Show source"};
+  for (int k = 0; k < 8; ++k) drawLetters(menu, k == 0 || k == 2 || k == 4 ? 24 : 40, 40 + 40 * k, lines[k], 0xe0e0e0, 10, 14);
+  MemoryCanvas canvas(W);
+  ScrollTracker tracker(canvas);
+  long long at = 0;
+  bool followed = true;
+  std::vector<int> offsets{0, 24, 150, 299, 424, 512, 610, 750, 898};
+  while (offsets.back() < 5200) offsets.push_back(offsets.back() + (offsets.size() % 3 ? 148 : 110));
+  for (const int offset : {5288, 5402, 5550, 5690, 5700, 5758, 5846, 5846, kLast}) offsets.push_back(offset);
+  for (const int offset : offsets) {
+    Buf frame{W, H, std::vector<uint8_t>(page.px.begin() + ptrdiff_t(size_t(offset) * W * 4), page.px.begin() + ptrdiff_t(size_t(offset + H) * W * 4))};
+    const int top = std::min(std::max(0, kMenuTop - offset), kMenuEnd - H - offset);
+    for (int y = std::max(0, top); y < std::min(H, top + H); ++y)
+      std::memcpy(&frame.px[size_t(y) * W * 4], &menu.px[size_t(y - top) * 440 * 4], size_t(440) * 4);
+    for (int y = 0; y < 18; ++y) fillBox(frame, 13, 300 + y, 14 + y * 2 / 3, 301 + y, y % 5 ? 0x000000 : 0xffffff);  // the mouse pointer
+    const TrackResult r = tracker.addFrame(frame.view(), {}, at += 100);
+    followed &= r.position == offset;
+  }
+  const auto end = tracker.finish();
+  const auto picture = canvas.image(end.top, end.bottom);
+  int again = 0;
+  for (size_t y = 1000; y < size_t(kMenuEnd); ++y)
+    for (size_t x = 24; x < 280; ++x) again += picture[(y * W + x) * 4] > 0x80;
+  check("side menu that comes loose: every frame is placed where it lies", followed);
+  check(("side menu that comes loose: its text is drawn once, " + std::to_string(again) + " pixels of it again").c_str(), again == 0);
+}
+
+void testEditorWindows() {
+  std::vector<int> wheel100, wheel125;
+  for (int k = 0; k <= 65; k += 3) wheel100.push_back(k * 18);
+  for (int k = 0; k <= 77; k += 3) wheel125.push_back(int(std::lround(k * 22.5)));
+  testEditorLineNumbers(kEditor100, "by hand", wheel100);
+  testEditorLineNumbers(kEditor100, "auto-scroll", {0, 72, 558, 972, 1170});
+  testEditorLineNumbers(kEditor100, "auto-scroll again", {0, 90, 414, 810, 1170});
+  testEditorLineNumbers(kEditor125, "by hand", wheel125);
+  testEditorLineNumbers(kEditor125, "auto-scroll", {0, 90, 495, 900, 1305, 1710, 1733});
+}
+
 void testSidebars() {
+  testEditorWindows();
+  testSideMenuComesLoose();
   testBarsReachTheirPlace();
   for (const Beside beside : {Beside::Nothing, Beside::List, Beside::Bar}) testPicturesSeenOnce(beside);
   testBoxScrollsOnInAMovingPage(150);

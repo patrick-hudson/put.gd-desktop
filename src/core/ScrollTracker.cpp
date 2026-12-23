@@ -4377,6 +4377,13 @@ std::vector<ScrollTracker::Candidate> ScrollTracker::searchStore(const Signature
   return out;
 }
 
+namespace {
+// A block of the screen is the page's area for this many placed frames after
+// a pair showed the page in it (the page's last rows, seen in the last frame
+// only, are written where the frames before showed the page).
+constexpr uint32_t kAreaFrames = 8;
+}  // namespace
+
 // The pinned mask learns from a step that moved: per block, cells that
 // stayed where they were while textured (and are not where the page moved
 // them) vote for "stayed", cells that are where the page moved them and not
@@ -4390,19 +4397,47 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
   }
   std::fill(stillNow_.begin(), stillNow_.end(), 0);
   ++learnedSteps_;
-  std::vector<uint16_t> stay(size_t(blockRowCount_) * C, 0), stayFlat(size_t(blockRowCount_) * C, 0),
-      move(size_t(blockRowCount_) * C, 0), astray(size_t(blockRowCount_) * C, 0);
+  using Votes = std::vector<uint16_t>;
+  const size_t blocks = size_t(blockRowCount_) * C;
+  Votes stay(blocks, 0), stayFlat(blocks, 0), move(blocks, 0), astray(blocks, 0);
   const unsigned tol = unsigned(opts_.cellTolerance);
+  // After a step over half the page's height, the page's middle rows land only
+  // on what lies above and under the page (a tool bar, a status bar), which
+  // looks different either way: letters that met the same letter there would
+  // count as standing still, a whole column of them where every line has the
+  // same word (#3263). Their votes are counted apart.
+  std::vector<uint8_t> beyond;
+  strictRows(beyond, nullptr, nullptr);
+  const auto onPage = [&](int y) { return y >= 0 && y < H && !beyond[size_t(std::min(y / R, blockRowCount_ - 1))]; };
+  std::array<Votes, 4> apart;
   for (int y = 0; y < H; ++y) {
     const bool fwd = y + d >= 0 && y + d < H, back = y - d >= 0 && y - d < H;
     // Where neither frame shows where the page moved this row, a cell that
     // looks the same at the same place is a coincidence, not evidence.
     if (!fwd && !back) continue;
+    const bool middle = onPage(y) && !onPage(y + d) && !onPage(y - d);
+    if (middle && apart[0].empty()) apart.fill(Votes(blocks, 0));
     const size_t base = size_t(std::min(y / R, blockRowCount_ - 1)) * C;
     const auto exclAt = [&](int yy) { return &exclLane16_[size_t(std::min(yy / R, blockRowCount_ - 1)) * C]; };
     votes(cur.cellRow(y), ref.cellRow(y), cur.cellTexRow(y), ref.cellTexRow(y), fwd ? ref.cellRow(y + d) : nullptr,
           back ? cur.cellRow(y - d) : nullptr, fwd ? exclAt(y + d) : nullptr, back ? exclAt(y - d) : nullptr, C, tol, tol / 8,
-          pageCell_, &stay[base], &stayFlat[base], &move[base], &astray[base]);
+          pageCell_, &(middle ? apart[0] : stay)[base], &(middle ? apart[1] : stayFlat)[base], &(middle ? apart[2] : move)[base],
+          &(middle ? apart[3] : astray)[base]);
+  }
+  // They count in the columns whose other rows do not show text moving with
+  // the page: there something may stand still in those rows only.
+  if (!apart[0].empty()) {
+    std::vector<int> moved(size_t(C), 0);
+    for (int y = 0; y < H; ++y) {
+      if (!onPage(y) || !onPage(y + d)) continue;
+      const uint16_t *a = cur.cellRow(y), *b = ref.cellRow(y + d), *tex = cur.cellTexRow(y);
+      for (int c = 0; c < C; ++c) moved[size_t(c)] += tex[c] && absDiff(a[c], b[c]) <= tol;
+    }
+    for (size_t i = 0; i < blocks; ++i)
+      if (!beyond[i / size_t(C)]) moved[i % size_t(C)] -= stay[i];
+    const std::array<Votes*, 4> all{&stay, &stayFlat, &move, &astray};
+    for (size_t i = 0; i < blocks; ++i)
+      for (size_t k = 0; k < all.size() && moved[i % size_t(C)] <= 0; ++k) (*all[k])[i] += apart[k][i];
   }
   bool changed = false;
   // Record textured page motion first so this step's moving text also
@@ -4747,8 +4782,51 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       return colour >= 0 && !pageLike(colour) ? colour : -1;
     };
 
+    // Blocks whose text moved with the page in this pair and nothing in them
+    // stayed, and the plain colour that text stands on: the same right above
+    // and right below it, because a block across a banner's edge has the
+    // page's colour on one side of its text and the banner's on the other.
+    // Kept for some frames, as the page's proofs are: a step over half the
+    // page's height shows no text twice in the middle rows (#3263).
+    // A move of the whole view takes the bars' own text along: it tells nothing.
+    if (viewMoved_) std::fill(textAt_.begin(), textAt_.end(), 0);
+    for (size_t i = 0; i < move.size() && !viewMoved_; ++i) {
+      if (move[i] <= stay[i] + stayFlat[i] + astray[i] || stillNow_[i] || closed_[i] || excl_[i] || ghost_[i]) continue;
+      const int c = int(i) % C, top = int(i) / C * R, end = std::min(H, top + R);
+      int y0 = top, y1 = end - 1;
+      while (y0 < end && !cur.cellTexRow(y0)[c]) ++y0;
+      while (y1 > y0 && !cur.cellTexRow(y1)[c]) --y1;
+      if (y0 == end) continue;
+      // Plain is two rows alike: a letter's soft edge shows no texture either.
+      const auto plain = [&](int y, int next) {
+        return !cur.cellTexRow(y)[c] && !cur.cellTexRow(next)[c] &&
+               int(absDiff(cur.cellRow(y)[c], cur.cellRow(next)[c])) <= strict;
+      };
+      const int lo = std::max(1, y0 - 2 * R), hi = std::min(H - 2, y1 + 2 * R);
+      while (y0 > lo && !plain(y0, y0 - 1)) --y0;
+      while (y1 < hi && !plain(y1, y1 + 1)) ++y1;
+      if (!plain(y0, y0 - 1) || !plain(y1, y1 + 1) || int(absDiff(cur.cellRow(y0)[c], cur.cellRow(y1)[c])) > strict) continue;
+      textOn_[i] = cur.cellRow(y0)[c];
+      textAt_[i] = frameSerial_;
+      // And where it came from: after a long step only the frame before
+      // shows text of the page in the rows the step brought in.
+      const int from = (top + end) / 2 + d;
+      if (from < 0 || from >= H) continue;
+      const size_t was = size_t(std::min(from / R, blockRowCount_ - 1)) * C + c;
+      textOn_[was] = cur.cellRow(y0)[c];
+      textAt_[was] = frameSerial_;
+    }
+    // Not in a column where something stood still among the page's rows: what
+    // moves there may be that part, come loose (a side menu at the page's end).
+    std::vector<uint8_t> stood(size_t(C), 0);
+    for (size_t k = 0; k < pinned_.size(); ++k)
+      if ((pinned_[k] || released_[k]) && !beyond[k / size_t(C)]) stood[k % size_t(C)] = 1;
+    std::vector<size_t> texts;
+    for (size_t k = 0; k < textAt_.size(); ++k)
+      if (textAt_[k] && frameSerial_ - textAt_[k] <= kAreaFrames && !stood[k % size_t(C)] && !excl_[k] && !ghost_[k]) texts.push_back(k);
+
     std::vector<uint8_t> flooded(stillNow_.size(), 0);
-    std::vector<int> floodId(stillNow_.size(), -1);
+    std::vector<int> floodId(stillNow_.size(), -1), pageId(stillNow_.size(), -1);
     int regions = 0;
     std::vector<uint8_t> seed(stillNow_.size(), 0), seen(stillNow_.size(), 0);
     for (size_t i = 0; i < seed.size(); ++i) seed[i] = stillNow_[i] || closed_[i];
@@ -4798,23 +4876,45 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
           flooded[size_t(i)] = 1;
           floodId[size_t(i)] = id;
         }
-      // Its flat blocks of that colour, joined to it.
-      stack = part;
-      while (!stack.empty()) {
-        const int i = stack.back();
-        stack.pop_back();
-        const int br = i / C, c = i % C;
-        const int nb[4] = {br > 0 ? i - C : -1, br + 1 < Rb ? i + C : -1, c > 0 ? i - 1 : -1, c + 1 < C ? i + 1 : -1};
-        for (int k : nb) {
-          if (k < 0 || seed[size_t(k)] || stillNow_[size_t(k)]) continue;
-          const int fc = flatOf(size_t(k));
-          if (fc < 0 || absDiff(uint16_t(fc), uint16_t(bg)) > tol) continue;
-          stillNow_[size_t(k)] = 1;
-          flooded[size_t(k)] = 1;
-          floodId[size_t(k)] = id;
-          stack.push_back(k);
+      // Its flat blocks of that colour, joined to it. Text on the same colour
+      // that moved with the page takes the blocks nearer to it (#3263): Kate's
+      // line numbers stand on the grey of the tool bar beside them, and the
+      // whole column was held back with that bar.
+      // Text seen moving there before counts only in columns where such text
+      // moves in this pair too: an advertisement moves with the page until it
+      // sticks.
+      std::vector<int> page, next;
+      std::vector<uint8_t> moves(size_t(C), 0);
+      const auto onBg = [&](size_t k) { return absDiff(textOn_[k], uint16_t(bg)) <= tol; };
+      for (size_t k : texts)
+        if (textAt_[k] == frameSerial_ && onBg(k)) moves[k % size_t(C)] = 1;
+      for (size_t k : texts)
+        if (moves[k % size_t(C)] && onBg(k) && !stillNow_[k] && !closed_[k]) {
+          pageId[k] = id;
+          page.push_back(int(k));
         }
-      }
+      const auto grow = [&](std::vector<int>& from, bool toPage) {
+        next.clear();
+        for (int i : from) {
+          const int br = i / C, c = i % C;
+          const int nb[4] = {br > 0 ? i - C : -1, br + 1 < Rb ? i + C : -1, c > 0 ? i - 1 : -1, c + 1 < C ? i + 1 : -1};
+          for (int k : nb) {
+            if (k < 0 || seed[size_t(k)] || stillNow_[size_t(k)] || pageId[size_t(k)] == id) continue;
+            const int fc = flatOf(size_t(k));
+            if (fc < 0 || absDiff(uint16_t(fc), uint16_t(bg)) > tol) continue;
+            if (toPage) {
+              pageId[size_t(k)] = id;
+            } else {
+              stillNow_[size_t(k)] = 1;
+              flooded[size_t(k)] = 1;
+              floodId[size_t(k)] = id;
+            }
+            next.push_back(k);
+          }
+        }
+        from.swap(next);
+      };
+      for (stack = part; !stack.empty(); grow(stack, false)) grow(page, true);
     }
     // And its edge: a flat block beside a block of its background, of
     // another colour (the banner's border or shadow, half in a cell), one
@@ -4825,7 +4925,7 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
       const int br = int(i) / C, c = int(i) % C;
       const int nb[4] = {br > 0 ? int(i) - C : -1, br + 1 < Rb ? int(i) + C : -1, c > 0 ? int(i) - 1 : -1, c + 1 < C ? int(i) + 1 : -1};
       for (int k : nb)
-        if (k >= 0 && !stillNow_[size_t(k)] && flatAt(size_t(k)) >= 0) stillNow_[size_t(k)] = 1;
+        if (k >= 0 && !stillNow_[size_t(k)] && pageId[size_t(k)] < 0 && flatAt(size_t(k)) >= 0) stillNow_[size_t(k)] = 1;
     }
     // And what its flat inside surrounds (a white button on a dark banner,
     // of the page's own colour, which nothing votes on): what lies between
@@ -4838,7 +4938,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
           const int id = floodId[size_t(br) * C + c];
           if (id < 0) continue;
           if (id == lastId && c - lastC > 1 && c - lastC - 1 <= 32)
-            for (int k = lastC + 1; k < c; ++k) stillNow_[size_t(br) * C + k] = 1;
+            for (int k = lastC + 1; k < c; ++k)
+              if (pageId[size_t(br) * C + k] < 0) stillNow_[size_t(br) * C + k] = 1;
           lastC = c;
           lastId = id;
         }
@@ -4849,7 +4950,8 @@ void ScrollTracker::learn(const Signature& cur, const Signature& ref, int d) {
           const int id = floodId[size_t(br) * C + c];
           if (id < 0) continue;
           if (id == lastId && br - lastR > 1 && br - lastR - 1 <= 8)
-            for (int k = lastR + 1; k < br; ++k) stillNow_[size_t(k) * C + c] = 1;
+            for (int k = lastR + 1; k < br; ++k)
+              if (pageId[size_t(k) * C + c] < 0) stillNow_[size_t(k) * C + c] = 1;
           lastR = br;
           lastId = id;
         }
@@ -5169,10 +5271,6 @@ constexpr int kPlainSame = 2;
 // A move of the whole view goes on for at most this many placed frames that
 // keep moving its way.
 constexpr int kViewRunFrames = 8;
-// A block of the screen is the page's area for this many placed frames after
-// a pair showed the page in it (the page's last rows, seen in the last frame
-// only, are written where the frames before showed the page).
-constexpr uint32_t kAreaFrames = 8;
 int floorDiv(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b); }
 }  // namespace
 
@@ -7233,6 +7331,8 @@ TrackResult ScrollTracker::place(const FrameView& given, TrackerHint hint, long 
     blocked_.assign(blocks, 0);
     ghost_.assign(blocks, 0);
     proofAt_.assign(blocks, 0);
+    textAt_.assign(blocks, 0);
+    textOn_.assign(blocks, 0);
     pageRows_.assign(size_t(blockRowCount_), 0);
     exclRef_.assign(blocks, 0);
     released_.assign(blocks, 0);
