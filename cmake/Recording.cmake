@@ -29,7 +29,7 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_library(putgd_record_session OBJECT
       src/record/ClickCheck.cpp src/record/MediaProbe.cpp src/record/EncoderCheck.cpp
       src/record/BundledRuntime.cpp src/record/PortalScreenCast.cpp src/record/MutterScreenCast.cpp
-      src/record/WaylandAcquisition.cpp src/record/X11Targets.cpp src/record/AdaptiveRate.cpp
+      src/record/WaylandAcquisition.cpp src/record/PipeWireSource.cpp src/record/X11Targets.cpp src/record/AdaptiveRate.cpp
       src/record/RecordingPipeline.cpp src/record/PauseTimeline.cpp src/record/RecordSession.cpp
       src/record/Microphones.cpp src/record/ClickOverlay.cpp src/record/X11Clicks.cpp
       src/record/Overlays.cpp src/record/record.qrc)
@@ -91,7 +91,7 @@ if(PUTGD_RECORDING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
       # The real pipeline with a stand-in for the compositor's pictures, so ImageCopySource.cpp stays out.
       add_executable(test_recording_image_copy_start tests/integration/test_recording_image_copy_start.cpp
         src/record/RecordingPipeline.cpp src/record/AdaptiveRate.cpp src/record/PauseTimeline.cpp
-        src/record/Microphones.cpp src/record/ClickOverlay.cpp src/record/WaylandAcquisition.cpp)
+        src/record/Microphones.cpp src/record/ClickOverlay.cpp src/record/WaylandAcquisition.cpp src/record/PipeWireSource.cpp)
       target_link_libraries(test_recording_image_copy_start PRIVATE putgd_record_export PkgConfig::PUTGD_GST Qt6::DBus Qt6::Test)
       add_test(NAME recording_image_copy_start_integration COMMAND test_recording_image_copy_start)
       set_tests_properties(recording_image_copy_start_integration PROPERTIES TIMEOUT 60)
