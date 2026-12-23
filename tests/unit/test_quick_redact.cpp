@@ -251,6 +251,10 @@ private slots:
   QTest::newRow("a card read together with its own machine's address")<<"4111 1111 1111 1111127.0.0.1 x"<<QStringList{"card"}<<QStringList{"card: 4111 1111 1111 1111127.0.0.1"};
   QTest::newRow("its own machine's address, addresses only")<<"4111 1111 1111 1111127.0.0.1 x"<<QStringList{"ip"}<<QStringList{};
   QTest::newRow("a card with dashes, and a comma after the address")<<"4111-1111-1111-1111203.0.113.250:8443, x"<<QStringList{"card"}<<QStringList{"card: 4111-1111-1111-1111203.0.113.250:8443,"};
+  // An address read as one word with the first group, or with the number before the card, takes that word only.
+  QTest::newRow("a card right after an address")<<"alice@example.com|4111 1111 1111 1111 x"<<all<<QStringList{"email: alice@example.com|4111","card: 1111 1111 1111"};
+  QTest::newRow("a number and a card right after an address")<<"alice@example.com|1111 4111 1111 1111 1111 x | alice@example.com|1111 4111 1111 1111 1111203.0.113.250 x"<<all
+   <<QStringList{"email: alice@example.com|1111","card: 4111 1111 1111 1111","email: alice@example.com|1111","card: 4111 1111 1111 1111203.0.113.250"};
   QTest::newRow("a long number before an IP address is no card")<<"4111 1111 1111 1112203.0.113.250 x | 1234203.0.113.250 x"<<QStringList{"card","ip"}<<QStringList{};
   // #2076: a UPS tracking number whose "1Z" recognition read as "12" is no card; cards numbered from 1
   // (UATP's 15 digits, Indonesia's GPN 1946… with 16) still are, and a card label still takes the 18 digits.

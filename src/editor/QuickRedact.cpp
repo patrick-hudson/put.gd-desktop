@@ -5035,8 +5035,10 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
    // (alice@example.com,+1 then 202 555 0143): an earlier match that holds such a comma- or semicolon-glued word
    // already covers it. Both apply in one pass, so a number between an address and a key keeps its middle (Sol
    // on #1957).
-   {const bool number=rule.category=="phone"||rule.category=="card";
-    const auto released=[&](int w){return taken.contains(w)&&((number&&keyTaken.contains(w))||(rule.category!="email"&&(plain.at(w).contains(',')||plain.at(w).contains(';'))));};
+   // #3667: and a card whose first word holds the end of an address, whatever stands between them
+   // (alice@example.com|4111 1111 1111 1111).
+   {const bool number=rule.category=="phone"||rule.category=="card";const int first=words.value(0,-1);
+    const auto released=[&](int w){return taken.contains(w)&&((number&&keyTaken.contains(w))||(rule.category=="card"&&w==first&&plain.at(w).contains('@'))||(rule.category!="email"&&(plain.at(w).contains(',')||plain.at(w).contains(';'))));};
     if(!words.isEmpty()&&std::any_of(words.cbegin(),words.cend(),released)&&!std::all_of(words.cbegin(),words.cend(),released)
        &&std::all_of(words.cbegin(),words.cend(),[&](int w){return !taken.contains(w)||released(w);}))
      words.erase(std::remove_if(words.begin(),words.end(),released),words.end());}
