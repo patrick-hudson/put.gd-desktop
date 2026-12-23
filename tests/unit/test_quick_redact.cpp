@@ -2040,6 +2040,21 @@ private slots:
   // Nor does a domain count outside its column.
   QCOMPARE(found(words("ada@saltmarsh.test Cork | hugo@saltmarsh.test Riga | Porto paid liv@saltmarshtst"),email),(QStringList{"email: ada@saltmarsh.test","email: hugo@saltmarsh.test"}));
  }
+ // #3181: the number of the cell before it read as part of an address. A letter is 8 wide here, so "268" moves the word 24 left.
+ void anAddressWithANumberReadInFront() {
+  const QStringList email{"email"};
+  const auto column=[](const QStringList& rows){
+   QList<RecognizedWord> out;int line=0;
+   for(const auto& text:rows){int digits=0;while(text.at(digits).isDigit())++digits;out.append({text,QRect(200-digits*8,line*30,int(text.size())*8,20),90,line});out.append({"Cork",QRect(600,line*30,32,20),90,line});++line;}
+   return out;};
+  const auto all=[](const QStringList& rows){QStringList out;for(const auto& row:rows)out.append("email: "+row);out.sort();return out;};
+  const auto sorted=[](QStringList list){list.sort();return list;};
+  // Beside two whole addresses, one of them with a number too.
+  const QStringList rows{"noor@papermoon.example","41emil@papermoon.example","346liv_silverton@papermoon,exale"};
+  QCOMPARE(sorted(found(column(rows),email)),all(rows));
+  // A host with a number in front stays a host.
+  QCOMPARE(found(column({"noor@papermoon.example","emil@papermoon.example","346liv@workstation","12mei@papermoon"}),email),(QStringList{"email: noor@papermoon.example","email: emil@papermoon.example"}));
+ }
  // #3180: an address read as two or three words around its "@", or with the "@" read as a letter. A space on
  // this page is 8 wide; "~" sets the next word 3 off and "=" sets it 6 off.
  void anAddressWithoutItsAtSign_data() {

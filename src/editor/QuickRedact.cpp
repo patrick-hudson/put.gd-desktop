@@ -160,6 +160,12 @@ int editDistance(const QString& a,const QString& b) {
  }
  return row.last();
 }
+// #3181: the number of the cell before it read as part of an address ("268emil@larkmail.test"). How far into the word the
+// address then starts, by the word's average letter: within half a line height for 98 in 100 of 789 such words. 0 without a number.
+int numberWidth(const RecognizedWord& word) {
+ int digits=0;while(digits<word.text.size()&&word.text.at(digits).isDigit())++digits;
+ return digits<1||digits>6||digits>=word.text.size()||!word.text.at(digits).isLetter()?0:int(word.rect.width()*digits/word.text.size());
+}
 // Whether at most one letter changed, added or dropped turns one text into the other.
 bool oneLetterOff(const QString& a,const QString& b) {
  const auto most=qMin(a.size(),b.size());qsizetype front=0,back=0;
@@ -327,11 +333,12 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
   const auto& here=candidates.at(i).rect;const int height=here.height();int left=here.left();
   if(i>0&&candidates.at(i-1).line==candidates.at(i).line&&!plain.at(i-1).contains('@')){const auto& before=candidates.at(i-1).rect;if(before.left()<left&&left-before.right()<=height/2)left=before.left();}
   const bool ending=known.match(read).hasMatch();
-  for(const int edge:{here.left(),left}){
+  const int number=numberWidth(candidates.at(i)),numberLeft=left==here.left()?left+number:left+numberWidth(candidates.at(i-1));
+  for(const int edge:{here.left(),left,numberLeft}){
    int column=0;bool alike=ending;QStringList tried,seen;
    for(qsizetype k=0;k<whole.size();++k){
     const auto& there=candidates.at(whole.at(k)).rect;
-    if(whole.at(k)==i||std::abs(there.left()-edge)>height/2)continue;
+    if(whole.at(k)==i||(std::abs(there.left()-edge)>height/2&&std::abs(there.left()+numberWidth(candidates.at(whole.at(k)))-edge)>height/2))continue;
     column+=std::abs(there.top()-here.top())<=7*height;
     const auto& end=ends.at(k);const int most=int(end.size()/3);
     // #3220: nearly the domain of a whole address there (one letter in four may differ), and longer than it is without its ending.
