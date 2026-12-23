@@ -256,6 +256,19 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
  }
  return found;
 }
+// #2825: the "@" of an address read as a letter or sign that looks like it ("corpusGexample.invalid"): one of G, Q, W, ® or ©
+// between small letters or digits, before a domain with a known ending, in a word recognition wasn't sure of. A name in mixed
+// case (MovieGasm.com, docs.openGraph.org) has the same shape, so a letter counts only before a mail provider's domain or
+// example.com and its like. Returns the word with its "@", or nothing.
+QString signAsAt(const QString& word,int confidence) {
+ static const QRegularExpression shape(QStringLiteral("^[(<\"'\\x{201c}]?(?:mailto:)?[\\p{L}\\p{N}][\\p{L}\\p{N}._%+-]*[a-z0-9]([GQW\\x{ae}\\x{a9}])([a-z0-9][a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.(?:com|net|org|edu|gov|example|invalid|info|dev|app|de|uk|eu|io|co|fr|nl|es|it|pl|se|ch|at|be|ca|au|us))[.,;)>\"'\\x{201d}]*$")),
+  provider(QStringLiteral("^(?:mail\\.)?(?:example|gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton|protonmail|gmx)\\."));
+ if(confidence>=90||word.contains('@'))return {};
+ const auto found=shape.match(word);if(!found.hasMatch())return {};
+ if(found.captured(1).front().isLetter()&&!provider.match(found.captured(2)).hasMatch())return {};
+ auto out=word;out[found.capturedStart(1)]='@';
+ return wholeAddress(out)?out:QString();
+}
 // guess: also put back what recognition lost inside a word.
 QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>& candidates,bool guess=true) {
  static const QRegularExpression letters(QStringLiteral("^[A-Za-z]{2,24}$"));
@@ -263,6 +276,7 @@ QList<QString> emailView(const QList<QString>& plain,const QList<RecognizedWord>
  // #1942: an "l" just before the "@" read as "|" (tanaka.|@mail.aperture.com).
  for(auto& word:out){const auto at=word.indexOf('@');if(at>1&&word.at(at-1)=='|'&&(word.at(at-2).isLetterOrNumber()||word.at(at-2).isMark()||word.at(at-2).isLowSurrogate()||QStringLiteral("._%+-").contains(word.at(at-2))))word[at-1]='l';}
  if(guess)for(auto& word:out)if(word.contains('@'))if(const auto dotted=commaAsDot(word);!dotted.isEmpty())word=dotted;
+ if(guess)for(qsizetype i=0;i<out.size();++i)if(const auto sign=signAsAt(out.at(i),candidates.at(i).confidence);!sign.isEmpty())out[i]=sign;
  for(qsizetype i=0;i+1<plain.size();++i){
   const auto at=out.at(i).indexOf('@');
   const auto& word=candidates.at(i).rect;const auto& next=candidates.at(i+1).rect;
@@ -754,8 +768,8 @@ struct Prefix {QRegularExpression pattern;int length;bool boundary;bool dotted=f
 const QList<Prefix>& prefixes() {
  static const QList<Prefix> list{
   // #2851: capitals that look like their small letters are read as those in small text (w for W, l for I).
-  // #2825: its I read as T, or as T and I (AKTA…, AKTIA…): only in a word of a key ID's own length (see segmentMatches).
-  {QRegularExpression(R"((A[KA4][Il1|]A|AKT[Il1|]?A|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9cijklmopsuvwxyz]{12,}))"),20,false,false,true},
+  // #2825: its I read as T, or as T and I (AKTA…, AKTIA…, AKITA…): only in a word of a key ID's own length (see segmentMatches).
+  {QRegularExpression(R"((A[KA4][Il1|]A|AKT[Il1|]?A|AKITA|AS[Il1|]A|ABIA|ACCA|AGPA|AIDA|AIPA|ANPA|ANVA|APKA|AROA)()([A-Z0-9cijklmopsuvwxyz]{12,}))"),20,false,false,true},
   {QRegularExpression(R"(([gaq]h[pousr])([_,.\-]?)([A-Za-z0-9]{24,}))"),40,true,false,true},
   {QRegularExpression(R"((github[_,.]?pat)([_,.]?)([A-Za-z0-9_]{20,}))"),93,true,false,true},
   // #1894: the l read as L, I or 1 ("g" "Lpat-…" in a dark editor). #2825: in glpat also as i, or as two of them
@@ -883,7 +897,11 @@ QList<Segment> segments(const QList<int>& line,const QList<QString>& plain,const
    const bool label=left.size()<=12&&std::all_of(left.cbegin(),left.cend(),[](QChar c){return c.isLetter()||c==':';})&&!prefixHead(left)&&!(tail.size()<left.size()&&prefixHead(tail));
    // #2825: a key that isn't finished runs on over the hole recognition left in it, at most as wide as the characters it
    // still misses, to a piece that is no word.
-   const auto runsOn=[&]{const auto rest=wordShape(plain.at(index));return rest.odd>rest.ordinary&&gap<=unfinishedKey(left)*glyph(previous);};
+   const auto runsOn=[&]{const auto rest=wordShape(plain.at(index));
+    if(rest.odd<=rest.ordinary)return false;
+    // A web token whose second part has begun has no fixed length: its hole is at most five line heights wide.
+    static const QRegularExpression token(QStringLiteral("ey[JjIl1][A-Za-z0-9_-]{8,}[.,]ey[JjIl1][A-Za-z0-9_-]*$"));
+    return gap<=unfinishedKey(left)*glyph(previous)||(plain.at(index).size()>=10&&gap<=5*candidates.at(index).rect.height()&&token.match(current.text).hasMatch());};
    if(gap>(label?3:6)*qMax(glyph(previous),glyph(index))&&!runsOn())close();
   }
   reached=current.words.isEmpty()?candidates.at(index).rect.right():qMax(reached,candidates.at(index).rect.right());
@@ -1070,7 +1088,7 @@ void segmentMatches(const Segment& segment,int first,int last,QList<Found>& foun
    if(prefix.dotted&&!candidate.captured(3).contains('.')&&!candidate.captured(3).contains(','))continue;
    // #2825: AKTA… starts words too (Turkish and Swedish ones), so its word has to end where a key ID does. The character
    // a misreading adds or loses is allowed only with a digit, which a word doesn't have.
-   if(index==0&&candidate.captured(1).startsWith(QLatin1String("AKT"))){
+   if(index==0&&(candidate.captured(1).startsWith(QLatin1String("AKT"))||candidate.captured(1)==QLatin1String("AKITA"))){
     const int piece=pieceAt(segment,at+int(candidate.capturedLength(1)));
     int stop=piece+1<segment.starts.size()?segment.starts.at(piece+1):int(segment.text.size());
     while(stop>at&&!segment.text.at(stop-1).isLetterOrNumber())--stop;
@@ -2779,6 +2797,13 @@ QList<KeyMatch> keyMatches(const QList<RecognizedWord>& candidates,const QList<Q
  const auto add=[&](QList<QList<int>> more,const QString& rule){for(auto& words:more){out.append(std::move(words));why.append(rule);}};
  const bool hasConfidence=std::any_of(candidates.cbegin(),candidates.cend(),[](const RecognizedWord& w){return w.confidence>0;});
  const auto shown=publicWords(lines,plain,candidates);
+ // #2825: a key ID read with too few characters ("AKIAAADAA"), known by its width: a word of capitals and digits that starts
+ // with AKIA and is twelve times as wide as it is tall or more, which takes more characters than were read.
+ for(int i=0;i<plain.size();++i){
+  static const QRegularExpression head(QStringLiteral("^[=:/\"'(\\[]?AKIA[A-Z0-9]{4,15}$"));
+  const auto& box=candidates.at(i).rect;
+  if(!shown.contains(i)&&plain.at(i).size()<=19&&box.width()>=12*box.height()&&head.match(plain.at(i)).hasMatch())add({{i}},QStringLiteral("prefix.0"));
+ }
  // #1897: what a line gives the wrap checks is the same whichever token above reaches it, so it is
  // worked out once: its segments, whether its first holds a card or an address, and that segment's
  // own matches. Every line still starts its own chain (Sol on #1902), at the cost of these lookups.
@@ -4057,9 +4082,24 @@ Result find(const QList<RecognizedWord>& candidates,const QStringList& chosen,co
  return merged(one,fresh(back(findRead(subset(replaced),chosen,sources,left,secondProgress,cancel,matcher),replaced,true)));
 }
 namespace {
+// #2825: small type can move the border between two long runs of a digit (9999990000000006 read as 9999999000000006). A number of
+// 16 digits in one word that recognition wasn't sure of is read as the card number it is with the digit on one side of such a
+// border taken for the other run's. Both runs have three digits or more, as in test cards and few other numbers. Returns the
+// card number, or nothing.
+QString cardAtRuns(const QString& word,int confidence) {
+ static const QRegularExpression number(QStringLiteral("^[1-9]\\d{15}$"));
+ if(confidence>=80||!number.match(word).hasMatch()||luhn(word))return {};
+ for(qsizetype k=3;k+3<=word.size();++k){
+  const auto left=word.at(k-1),right=word.at(k);
+  if(left==right||word.mid(k-3,3)!=QString(3,left)||word.mid(k,3)!=QString(3,right))continue;
+  auto longer=word,shorter=word;longer[k]=left;shorter[k-1]=right;
+  for(const auto& read:{longer,shorter})if(cardNumber(read))return read;
+ }
+ return {};
+}
 QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringList& chosen) {
  QList<QString> plain,numbers,hex;
- for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));}
+ for(const auto& word:candidates){const auto text=normalized(word.text);plain.append(text);numbers.append(digitView(text));hex.append(hexView(text));if(const auto card=cardAtRuns(numbers.last(),word.confidence);!card.isEmpty())numbers.last()=card;}
  // #2085: the phone rule's own digit view, which keeps an ID's letter prefix (digitView). A bare group
  // of up to four digits before the word on its line ("555", "(555)", "+1"), not a column apart, is a phone's.
  // phoneWidths: the same before a label or a "~" is left out, so a word's glyph width stays true (columnGap).
