@@ -380,6 +380,15 @@ class StepsOfOneFrame(unittest.TestCase):
             with self.assertRaisesRegex(RecipeFailed, 'the picture of that moment'):
                 review._shows(ctx, 'one', 'there', 1017, 5_000_000 + off)
 
+    def test_after_retry_preview_it_is_the_picture_that_the_recording_holds_a_second_in(self):
+        """review.preview_error on Fedora and Budgie, 2026-12-23: put.gd showed the right picture, 111 and 112 numbers after the first one."""
+        for first, there, before in (1395, 1506, 2175), (756, 868, 1521):
+            ctx = self.ctx([first] * 6 + [there - 4 * (30 - i) for i in range(6, 200)])
+            review._a_second_in(ctx, 'one', there, first, before)
+            for shown, earlier in (there - 8, before), (there + 9, before), (before, before), (there, there):    # the last: it was there already
+                with self.assertRaisesRegex(RecipeFailed, 'the one recorded a second in: %d after %d, where the recording has %d' % (shown, first, there)):
+                    review._a_second_in(ctx, 'one', shown, first, earlier)
+
 
 class ChangedCover(unittest.TestCase):
     def test_the_id_goes_beside_the_cover_because_putgd_refuses_it_inside(self):
