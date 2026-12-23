@@ -15,6 +15,7 @@ RUN/results.json are what results.py reads.
 import argparse
 import contextlib
 import datetime as dt
+import errno
 import fcntl
 import fnmatch
 import functools
@@ -439,13 +440,18 @@ def free_display(job, monitors=1):
     JOB holds a lock on each until its guest is gone. The ports alone are free until QEMU opens them, and two runners that
     looked in that time took the same display (#3488). A lock ends with its process; the file that stays behind means nothing.
     """
+    guard.STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     for number in DISPLAYS:
-        with contextlib.ExitStack() as locks, contextlib.suppress(OSError):
-            for screen in range(number, number + monitors):
-                fcntl.flock(locks.enter_context((guard.STATE / ('display-%d.lock' % screen)).open('a')), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            with contextlib.ExitStack() as ports:       # other tools take ports without a lock
-                for port in (22400 + number, *range(5900 + number, 5900 + number + monitors)):
+        with contextlib.ExitStack() as locks, contextlib.ExitStack() as ports:
+            try:
+                for screen in range(number, number + monitors):
+                    fcntl.flock(locks.enter_context((guard.STATE / ('display-%d.lock' % screen)).open('a')), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                for port in (22400 + number, *range(5900 + number, 5900 + number + monitors)):      # other tools take ports without a lock
                     ports.enter_context(socket.socket()).bind(('127.0.0.1', port))
+            except OSError as error:
+                if isinstance(error, BlockingIOError) or error.errno == errno.EADDRINUSE:
+                    continue
+                raise CouldntRun('whether display %d is free cannot be told: %s' % (number, type(error).__name__)) from error
             job.hold(locks.pop_all())
             return number
     raise CouldntRun('every place for a virtual machine is taken')

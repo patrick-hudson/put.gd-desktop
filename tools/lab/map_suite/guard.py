@@ -542,8 +542,14 @@ class Job:
         if self._watcher:
             self._watcher.join()
         self.reason = self.reason or next(iter(lines(self.id, 'stop')), None)
-        problems = finish(self.record)
-        self._holds.close()     # not before the guest is gone
+        problems = []
+        try:
+            problems = finish(self.record)
+        finally:
+            try:
+                self._holds.close()     # not before the guest is gone
+            except Exception as error:
+                problems.append(f'what the job held could not be let go ({type(error).__name__})')
         if self._outer is None:
             os.environ.pop(VARIABLE, None)
         else:
