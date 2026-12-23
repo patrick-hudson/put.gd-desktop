@@ -91,6 +91,18 @@ COMMANDS = '''        if state['pipeline'] is not None:
             state['pipeline'].command(command)
         if command == 'raise':
             window.present()
+        if command.startswith('whole '):
+            asked = []
+
+            def whole():
+                if placed() == (target['rect'], target['rect'][2:]):
+                    emit(ok=True, state='whole', serial=command.split()[1], asked=len(asked))
+                    return False
+                asked.append(1)
+                window.fullscreen_on_monitor(window.get_screen(), index)
+                return len(asked) < 40
+            if whole():
+                GLib.timeout_add(250, whole)
 '''
 
 

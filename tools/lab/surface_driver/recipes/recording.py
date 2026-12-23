@@ -124,6 +124,7 @@ def _cli(ctx):
 
 
 def _prepared(ctx, ask, target, sound=None, **options):
+    whole_again(ctx)
     ctx.before_recording()      # Plasma knows the controls only as a window that wasn't there before
     rid = ask('recording.prepare', {'target': target, 'format': 'mp4', 'codec': 'h264', 'fps': 30, 'adaptiveFps': False,
                                     'audio': {'system': bool(sound)}, **options})['recordingId']
