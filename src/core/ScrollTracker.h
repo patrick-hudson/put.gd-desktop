@@ -409,6 +409,7 @@ class ScrollTracker {
     double other = 0;        // tiles that neither move with d nor stood still
     int movingTiles = 0;
     std::vector<uint8_t> moving;  // per tile: 1 moves with d, 2 shows something else (it disagrees or stood still), 0 blank
+    std::vector<uint16_t> tileAgree, tileInf;  // agreeing and compared cells per tile
     double bandsKept = 0, cellsKept = 0;  // agreement within the moving tiles (the acceptance)
     // Share of kept moving band agreements not contradicted by a masked-out
     // immediate vertical neighbour on a one-sided textured lane (#2704, #2705).
@@ -423,6 +424,8 @@ class ScrollTracker {
     // Per row of tiles of the frame: 0 where no cell was compared, 1 where
     // every compared cell agreed, 2 where one disagreed (see decide).
     std::vector<uint8_t> rowVerdicts;
+    // Listed for how much of the frame it explains only (see decide).
+    bool extra = false;
   };
   // Agreeing and informative lanes per tile (a voting band by kTileRows rows
   // of the incoming frame), for one candidate.
@@ -441,7 +444,7 @@ class ScrollTracker {
   void computeExcluded(const Signature& cur, const Signature& ref, long long refPos);
   void refreshRefIncl(long long refPos);
   void bandTally(const Signature& cur, const Signature& ref, int d, Tally& t) const;
-  void cellTally(const Signature& cur, const Signature& ref, int d, Tally& t) const;
+  void cellTally(const Signature& cur, const Signature& ref, int d, Tally& t, int every = 2) const;
   void storeBandTally(const Signature& cur, long long pos, int rowStep, Tally& t) const;
   void storeCellSigs(long long from, int n, std::vector<uint16_t>& sigs, std::vector<uint8_t>& have) const;
   void storeCellTally(const Signature& cur, long long pos, const std::vector<uint16_t>& sigs, const std::vector<uint8_t>& have,
@@ -455,6 +458,9 @@ class ScrollTracker {
                      const std::vector<uint16_t>& incl) const;
   void searchPass(const Signature& cur, const Signature& ref, int expected, const std::vector<uint16_t>& incl,
                   std::vector<Candidate>& out, double floorOverride = -1.0) const;
+  void toTheRow(const Signature& cur, const Signature& ref, Candidate& c) const;
+  void searchByCells(const Signature& cur, const Signature& ref, int expected, int uncertainty,
+                     std::vector<Candidate>& out) const;
   std::vector<Candidate> searchNarrowOverlap(const Signature& cur, const Signature& ref, int expected,
                                              bool hinted = false, double* repeatFloor = nullptr) const;
   double storeCoarseShare(const Signature& cur, long long pos, double abortBelow) const;
@@ -471,7 +477,21 @@ class ScrollTracker {
   // and where the next one starts.
   static constexpr long long kSweepRows = 4096;
   long long sweep_ = LLONG_MIN;
+  bool explains(unsigned agree, unsigned inf) const;
+  // Of the tiles that two candidates could both explain: those only the one does
+  // where the other disagrees, and the other way round; all that the other does
+  // and those that both do; and there, how many cells fewer disagree with the
+  // other (a digit).
+  struct Explained {
+    int a = 0, b = 0, byB = 0, both = 0, lessB = 0;
+  };
+  Explained explainedAlone(const Candidate& a, const Candidate& b) const;
+  const Candidate* betterStep(const std::vector<Candidate>& cands, const Candidate& pick, int expected,
+                              int uncertainty) const;
   int decide(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
+             bool* byExpectation, SkipReason* why, int* unexplainedPick, bool rejectEdgePhantom,
+             const Signature* cur = nullptr, const Signature* ref = nullptr) const;
+  int choose(std::vector<Candidate>& cands, int expected, int uncertainty, bool hinted,
              bool* byExpectation, SkipReason* why, int* unexplainedPick,
              bool rejectEdgePhantom) const;
   static std::vector<uint8_t> rowVerdicts(const Tally& cells);
