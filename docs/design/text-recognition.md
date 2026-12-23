@@ -1953,19 +1953,21 @@ other tool active it does not. The user's side is in the
     fields: a group of four right before it or any group right after it, on the same line and
     spaced like the card's own groups (no closer than its narrowest gap less a quarter and 2 px, no
     wider than its widest gap plus a quarter and 2 px), makes one longer number of it (a tracking number such as
-    `9362 0664 7516 8861 60`), unless a slash follows (an expiry, `4242 4242 4242 4242 12 / 34`) or
+    `9362 0664 7516 8861 60`), unless the card is a large issuer's (#3667, below), a slash follows (an
+    expiry) or
     the group of four ends a phone whose group before it has one to three digits
     (`+39 380 719 1173`). A box that overlaps the card or sits closer than its own groups is another
     cell. When no span is a card, matching goes on after the failed span, as before.
   - A card of a large issuer is covered whatever number stands beside it (#3667), even one spaced like its
     own groups: its security code (`4111 1111 1111 1111 123`), a price, a group of four before it. It starts
-    and is as long as a card of Visa (16 digits), Mastercard, American Express (15), Discover, JCB or
-    UnionPay, is grouped as a card is printed and passes the card check. So a longer number
+    as a card of Visa, Mastercard, Discover, JCB or UnionPay with 16 digits or of American Express with 15,
+    is written whole or grouped as a card is printed, and passes the card check. So a longer number
     printed in groups of four is sometimes covered in part: in made-up ones of 20 to 24 digits, 2 to 4
     in 100 more than before.
   - Narrow cells beside each other can be read as one word: a card number's end and the IP address after it
-    (`4111 1111 1111 1111203.0.113.250:8443`, #3667). When such a card stands there, Card numbers covers all of
-    it, and IP addresses covers the word that holds the address.
+    (`4111 1111 1111 1111203.0.113.250:8443`, #3667). When such a card stands there, written whole or grouped
+    with spaces, Card numbers covers all of it, and IP addresses covers the word that holds the address. That
+    goes for an IPv4 address, and for an IPv6 address whose first group has only digits (`2001:db8::1f`).
   - A card read across several words is grouped as a card is printed, or close to it: groups of
     four or more with a shorter last group, plus at most one group of two or three digits where
     recognition moved a digit across a space (three when it is the first: `4111 11 111111 1111`,
