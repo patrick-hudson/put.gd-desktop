@@ -6646,6 +6646,8 @@ struct UnevenText {
   double pitch = 22.5;
   int w = 900, h = 600;
   int header = 0, side = 0;  // rows and columns that stand still
+  int footer = 0;            // rows at the bottom that do too, with short lines close together
+  TrackerRect bar;           // put.gd's own bar over the page
   bool shade = false;        // the header is a shade lighter in every other frame
   bool terminal = false;     // every line begins with the same digit, beside a mark that comes and goes
   int lines = 400;
@@ -6674,6 +6676,9 @@ struct UnevenText {
     for (int y = header; y < h && side; ++y) std::memset(&f.px[size_t(y) * size_t(w) * 4], 240, size_t(side) * 4);
     drawLines(f, 12, side - 12, header + 6, header + 300, 31, 0, 0, 91u);
     for (int y = h - (first % 4 + 3) * 60; y < h && terminal; ++y) std::memset(&f.px[(size_t(y) * size_t(w) + size_t(side)) * 4], 120, 4 * 4);
+    for (int y = h - footer; y < h; ++y) std::memset(&f.px[size_t(y) * size_t(w) * 4], 235, size_t(w) * 4);
+    drawLines(f, 12, 120, h - footer + 6, h, 16, 0, 0, 55u);
+    for (int y = bar.y; y < bar.y + bar.h; ++y) std::memset(&f.px[(size_t(y) * size_t(w) + size_t(bar.x)) * 4], 60, size_t(bar.w) * 4);
     return f;
   }
 };
@@ -6683,6 +6688,7 @@ struct UnevenText {
 void checkUnevenText(const char* name, const UnevenText& text, const std::vector<int>& firstLines, long long spare = 0) {
   MemoryCanvas canvas(text.w);
   ScrollTracker tracker(canvas);
+  tracker.setExcluded(text.bar);
   int most = 0, placed = 0;
   long long at = 0, last = 0;
   Buf screen;
@@ -6701,11 +6707,15 @@ void checkUnevenText(const char* name, const UnevenText& text, const std::vector
   check((std::string(name) + ": nothing is reported as doubtful").c_str(), totals.mismatched == 0);
   const std::vector<uint8_t> got = canvas.image(0, rows);
   const Buf want = text.at(0, int(rows) - text.header);
+  const auto hidden = [&](long long y, int x) {  // by the bar on the last screen
+    y -= rows - text.h;
+    return y >= text.bar.y && y < text.bar.y + text.bar.h && x >= text.bar.x && x < text.bar.x + text.bar.w;
+  };
   long long wrong = 0;
-  for (int y = text.header; y < rows; ++y)
+  for (int y = text.header; y < rows - text.footer; ++y)
     for (int x = text.side + (text.terminal ? 4 : 0); x < text.w; ++x)
-      wrong += std::memcmp(&got[(size_t(y) * size_t(text.w) + size_t(x)) * 4],
-                           &want.px[(size_t(y - text.header) * size_t(text.w) + size_t(x)) * 4], 3) != 0;
+      wrong += !hidden(y, x) && std::memcmp(&got[(size_t(y) * size_t(text.w) + size_t(x)) * 4],
+                                            &want.px[(size_t(y - text.header) * size_t(text.w) + size_t(x)) * 4], 3) != 0;
   check((std::string(name) + ": every line is there once and whole").c_str(), wrong <= spare && totals.bottom == rows);
   if (wrong > spare || totals.bottom != rows)
     std::fprintf(stderr, "  %lld pixels differ, %lld rows instead of %lld\n", wrong, totals.bottom, rows);
@@ -6718,10 +6728,12 @@ void testUnevenLines() {
     return v;
   };
   const std::vector<int> back = {0, 3, 6, 9, 14, 19, 16, 13, 8, 3, 0, 5, 12, 19, 26};
-  UnevenText plain, chrome, terminal;
+  UnevenText plain, chrome, terminal, panel, bar;
   chrome.header = 44;
   chrome.side = 160;
   terminal.terminal = true;
+  panel.footer = 260;
+  bar.bar = {300, 480, 240, 48};
   UnevenText even = plain, quarter = plain, shade = chrome;
   shade.shade = true;
   even.pitch = 22;
@@ -6734,6 +6746,8 @@ void testUnevenLines() {
   // One row of such a header is left in the page, as at whole line heights.
   checkUnevenText("lines of 22.5 rows under a header that changes its shade", shade, steps(3, 60), 400);
   checkUnevenText("lines of 22.5 rows that all begin with the same digit", terminal, steps(3, 60));
+  checkUnevenText("lines of 22.5 rows above a panel with more lines than the page", panel, steps(3, 60));
+  checkUnevenText("lines of 22.5 rows under put.gd's bar", bar, steps(3, 60));
   checkUnevenText("lines of 18.75 rows", quarter, steps(3, 60));
   checkUnevenText("lines of 22 rows", even, steps(3, 60));
 }

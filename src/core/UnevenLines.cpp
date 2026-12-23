@@ -60,7 +60,7 @@ struct Rows {
     const size_t at = size_t(y + d) * size_t(cur.cells) + size_t(c), below = at + size_t(cur.cells);
     return a == ref.cell[at] || a == ref.cell[below] || a == refGiven[at] || a == refGiven[below];
   }
-  const uint8_t* skipRow(int y) const { return skip.empty() ? nullptr : &skip[size_t(y / blockRows) * size_t(cur.cells)]; }
+  const uint8_t* skipRow(int y) const { return &skip[size_t(y / blockRows) * size_t(cur.cells)]; }
 };
 
 uint64_t mix(uint64_t h, uint64_t v) {
@@ -178,8 +178,9 @@ Fit fit(const Rows& r, const uint16_t* onScreen, int d) {
   std::vector<int> still(size_t(C), 0), moved(size_t(C), 0);
   for (int y = f.lo; y < f.hi; ++y) {
     const uint16_t *a = r.cur.row(y), *ta = r.cur.textureRow(y), *g = onScreen + size_t(y) * size_t(C);
+    const uint8_t* skip = r.skipRow(y);
     for (int c = 0; c < C; ++c) {
-      if (!ta[c]) continue;
+      if (!ta[c] || skip[c]) continue;
       still[size_t(c)] += a[c] == g[c];
       moved[size_t(c)] += r.moved(y, c, d);
     }
@@ -191,9 +192,10 @@ Fit fit(const Rows& r, const uint16_t* onScreen, int d) {
     int fits = 0, shown = 0;
     for (int k = 0; k < 2; ++k) {
       const uint16_t *b = r.ref.row(y + d + k), *tb = r.ref.textureRow(y + d + k);
+      const uint8_t* there = r.skipRow(y + d + k);
       int n = 0, same = 0;
       for (int c = r.lo; c < r.hi; ++c) {
-        const int in = ((ta[c] | tb[c]) != 0) & !f.stays[size_t(c)] & !(skip && skip[c]);
+        const int in = ((ta[c] | tb[c]) != 0) & !f.stays[size_t(c)] & !skip[c] & !there[c];
         n += in;
         same += in & (a[c] == b[c]);
       }
@@ -277,7 +279,6 @@ std::optional<LineShift> unevenLines(const LineFrames& frames, int lo, int hi, c
     fits.push_back(fit(rows, onScreen, d));
     if (fits.back().explained() > fits[most].explained()) most = fits.size() - 1;
   }
-  if (fits.empty()) return {};
   const Fit& pick = fits[most];
   double other = 0;
   for (const Fit& f : fits)
@@ -344,7 +345,8 @@ std::optional<LineShift> unevenLines(const LineFrames& frames, int lo, int hi, c
   for (int c = 0; c < C; ++c)
     for (int y = 0, n = stands(0, c) + stands(1, c); y < H; ++y) {
       n += stands(y + 2, c) - stands(y - 3, c);
-      out.stays[size_t(y) * size_t(C) + size_t(c)] = pick.stays[size_t(c)] | (n >= kStillRows);
+      out.stays[size_t(y) * size_t(C) + size_t(c)] =
+          pick.stays[size_t(c)] | (n >= kStillRows) | excluded[size_t(y / blockRows) * size_t(C) + size_t(c)];
     }
   // A pinned block that shows what it showed before, and not only what moved there.
   for (int y0 = 0; y0 < H; y0 += blockRows)

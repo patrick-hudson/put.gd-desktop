@@ -44,9 +44,9 @@ struct LineFrames {
   const uint16_t* onScreen = nullptr;   // the cells of the last frame as it came: what is the same there may stand still
 };
 
-// Cells [lo, hi) are compared. `excluded` and `pinned` mark blocks of blockRows
-// rows by one cell, row by row, that never are; a pinned one stays where it shows
-// what it showed before.
+// Cells [lo, hi) are compared. `excluded` and `pinned` mark, for every block of
+// blockRows rows by one cell, row by row, those that never are, in either frame. An
+// excluded one stays where it is, a pinned one where it shows what it showed before.
 // Nothing where one offset explains the frame, no two do, or the two don't take
 // turns line by line.
 std::optional<LineShift> unevenLines(const LineFrames& frames, int lo, int hi, const std::vector<uint8_t>& excluded,
