@@ -415,7 +415,8 @@ class Redactor:
             if source.parent.name == 'recipes':
                 place = ' at %s:%d' % (source.name, trace.tb_lineno)
             trace = trace.tb_next
-        return 'driver error: '+type(error).__name__+place
+        words = ': '+self.text(str(error)) if getattr(type(error), 'words_are_ours', False) is True else ''
+        return 'driver error: '+type(error).__name__+place+words
 
 
 def rect(value):

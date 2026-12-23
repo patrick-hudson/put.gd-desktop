@@ -67,6 +67,11 @@ def _timeouts(options):
     return values
 
 
+class HelperError(RuntimeError):
+    """The helper on the target failed. Its words are written in this file, never what a program or a page said, so a receipt may show them."""
+    words_are_ours = True
+
+
 def _remote(ctx, action, values, timeout=_TIMEOUTS['helper'], cleanup=False):
     # Source and arguments contain no share links. No raw browser responses leave
     # the target, even on a protocol error. Do not interpolate observed URLs here.
@@ -76,13 +81,13 @@ def _remote(ctx, action, values, timeout=_TIMEOUTS['helper'], cleanup=False):
     # cleanup: Context.shell's deadline-exempt restoration path.
     result = ctx.shell(script, timeout=timeout, cleanup=True) if cleanup else ctx.shell(script, timeout=timeout)
     if result.get('returncode', 1):
-        raise RuntimeError('Target browser helper failed; raw output withheld')
+        raise HelperError('Target browser helper failed; raw output withheld')
     try:
         value = json.loads(result['stdout'])
     except (KeyError, TypeError, ValueError):
-        raise RuntimeError('Target browser helper returned an invalid receipt') from None
+        raise HelperError('Target browser helper returned an invalid receipt') from None
     if value.get('error'):
-        raise RuntimeError('Target browser helper: ' + value['error'])
+        raise HelperError('Target browser helper: ' + value['error'])
     return value
 
 
@@ -991,7 +996,7 @@ def _prepare(options):
                                        env=mime_env, capture_output=True, text=True, check=True, timeout=10)
                 if check.stdout.strip() != desktop.name:
                     raise _TargetError('Real or isolated MIME handler verification failed')
-        return {'directory': str(directory), 'port': state['port'], **recovered}
+        return {'directory': str(directory), 'port': state['port'], 'pid': state['pid'], **recovered}
     except BaseException:
         _restore(state)
         raise
@@ -1503,7 +1508,12 @@ if __name__ == '__main__':
     try:
         answer = _target(sys.argv[1], json.loads(base64.b64decode(sys.argv[2])))
     except BaseException as error:
-        answer = {'error': str(error) if isinstance(error, _TargetError) else type(error).__name__}
+        place, trace = '', error.__traceback__
+        while trace:        # the last of our own lines; this file is what runs, so its numbers are right
+            if trace.tb_frame.f_code.co_filename == _target.__code__.co_filename:
+                place = ' at browser.py:%d' % trace.tb_lineno
+            trace = trace.tb_next
+        answer = {'error': str(error) if isinstance(error, _TargetError) else type(error).__name__ + place}
         # Only our static allowlisted errors, never protocol/OS text or traces.
     try:
         print(json.dumps(answer), flush=True)
