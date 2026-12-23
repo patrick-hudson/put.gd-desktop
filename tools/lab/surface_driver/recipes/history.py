@@ -1287,7 +1287,12 @@ def _header_menu(ctx, entry):
     ctx.click('text:' + entry, window='captureOutputMenu')   # any menu that History's window owns
 
 
-@recipe('shell.header-context-menu', needs=('history-row',), timeout=300, red=lambda ctx: _header_menu(ctx, 'Restore'))
+def _restore_name(ctx):
+    """Hyprland never tells a window whether it is maximized, so Maximize switches both ways there (#3250)."""
+    return 'Maximize' if '-hyprland-' in ctx.profile['desktop'] else 'Restore'
+
+
+@recipe('shell.header-context-menu', needs=('history-row',), timeout=300, red=lambda ctx: _header_menu(ctx, _restore_name(ctx)))
 def header_context_menu(ctx):
     """Maximize, Restore, Minimize and Close in the menu of the header do that to the window."""
     _row(ctx)
@@ -1298,7 +1303,7 @@ def header_context_menu(ctx):
     ctx.break_here()
     time.sleep(1)
     ctx.wait(lambda: ctx.geometry('history')['width'] > before['width'], 'Maximize enlarges the window')
-    _header_menu(ctx, 'Restore')
+    _header_menu(ctx, _restore_name(ctx))
     ctx.wait(lambda: ctx.geometry('history') == before, 'Restore brings the old size back')
     _header_menu(ctx, 'Close')
     ctx.wait(lambda: not _main_windows(ctx), 'Close closes the window')
@@ -1428,7 +1433,7 @@ def _window_buttons_ready(ctx):
 
 
 
-@recipe('shell.window-maximize', needs=('history-row',), red=lambda ctx: _click_history_node(ctx, {'name': 'Restore', 'role': 'push button'}))
+@recipe('shell.window-maximize', needs=('history-row',), red=lambda ctx: _click_history_node(ctx, {'name': _restore_name(ctx), 'role': 'push button'}))
 def maximize(ctx):
     _row(ctx)
     _window_buttons_ready(ctx)
@@ -1440,7 +1445,7 @@ def maximize(ctx):
     ctx.expect(enlarged['height'] >= original['height'], 'maximized height grows')
     ctx.call('ui.viewState')
     _frame(ctx, 'maximized')
-    _click_history_node(ctx, {'name': 'Restore', 'role': 'push button'})
+    _click_history_node(ctx, {'name': _restore_name(ctx), 'role': 'push button'})
     ctx.wait(lambda: ctx.geometry('history') == original, 'Restore returns exact original geometry')
     _frame(ctx, 'after')
 

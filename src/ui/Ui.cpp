@@ -2815,12 +2815,12 @@ bool& toldMaximizedInTest() { static bool told = false; return told; }
 // Hyprland tells every Wayland window that it is maximized, so that apps draw no frame of their own,
 // and answers a request to maximize or to restore by switching between the two (#3250).
 bool alwaysToldMaximized() {
-    return toldMaximizedInTest() || (QGuiApplication::platformName().startsWith(QLatin1String("wayland")) && qEnvironmentVariableIsSet("HYPRLAND_INSTANCE_SIGNATURE"));
+    return toldMaximizedInTest() || (QGuiApplication::platformName().startsWith(QLatin1String("wayland")) && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE"));
 }
 bool knownMaximized(const QWidget* window) { return window->isMaximized() && !alwaysToldMaximized(); }
 void switchMaximized(QWidget* window) {
     // Qt sends only a request that differs from what it was told, which is always "maximized" there.
-    if (alwaysToldMaximized()) { if (auto* handle = window->windowHandle()) handle->setWindowStates(Qt::WindowNoState); }
+    if (alwaysToldMaximized()) { if (auto* handle = window->windowHandle()) handle->setWindowStates(window->isMaximized() ? Qt::WindowNoState : Qt::WindowMaximized); }
     else if (window->isMaximized()) window->showNormal();
     else window->showMaximized();
 }
