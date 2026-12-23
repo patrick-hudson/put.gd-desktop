@@ -2217,20 +2217,22 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
  // Kept current while Destinations shows: a new upload or a History change counts at once.
  connect(&settings_,&UiSession::statusChanged,this,[this]{if(destinationPage_&&destinationPage_->isVisible())refreshUploadedCount();});connect(profile_,&QComboBox::currentIndexChanged,this,[this]{if(loading_)return;flushTyping();storeProfile();loadProfile();refreshDestinationList();if(destinationPage_->isVisible())activateDestinations();emit viewStateChanged();});
  connect(defaultButton_,&QPushButton::clicked,this,[this]{if(checkState(editedProfile())!="passed"&&!Ui::confirm(this,putgd::strings::settings::settings_window::untested_destination_title(),putgd::strings::settings::settings_window::use_untested_destination(profileLabel_->text()),putgd::strings::settings::settings_window::make()))return;{const QSignalBlocker block(captureProfile_);captureProfile_->setCurrentIndex(captureProfile_->findData(profileId_->text()));}queueCaptureEdit(defaultButton_);});
- connect(remove,&QPushButton::clicked,this,[this]{flushTyping();
+ removeShown_=[this]{flushTyping();
  // #1759: the confirmation says how many History items went to it (counted when it was selected); their files stay there.
  const auto all=candidate()["profiles"].toArray();const int at=profile_->currentIndex();if(at<0||at>=all.size())return;const auto label=profileLabel_->text();
  const int uploaded=uploadedCounts_.value(all[at].toObject()["id"].toString(),-1);
  const auto files=uploaded<0?putgd::strings::settings::settings_window::files_stay():uploaded==0?putgd::strings::settings::settings_window::no_history_items_uploaded():putgd::strings::settings::settings_window::history_items_uploaded(uploaded);
  const auto removing=all[at].toObject()["id"].toString();
- if(davRemoving_!=removing&&gdriveRemoving_!=removing&&dropboxRemoving_!=removing&&!Ui::confirm(this,putgd::strings::settings::settings_window::remove_destination_title(),putgd::strings::settings::settings_window::remove_destination_body(label,files),putgd::strings::settings::settings_window::remove_destination(),true))return;
+ if(!loginForgetting_.isEmpty())return;     // the keychain may be asking for its password
+ if(loginRemoving_!=removing&&davRemoving_!=removing&&gdriveRemoving_!=removing&&dropboxRemoving_!=removing&&!Ui::confirm(this,putgd::strings::settings::settings_window::remove_destination_title(),putgd::strings::settings::settings_window::remove_destination_body(label,files),putgd::strings::settings::settings_window::remove_destination(),true))return;
  // #1872: a Nextcloud destination's app password is revoked on the server first (SettingsDav.cpp);
  // the removal follows once that has an answer, whatever it is.
- if(all[at].toObject()["provider"]==dav::nextcloudId&&davRemoving_!=removing&&!selectedDestinationChanged()){revokeBeforeRemoving(removing);return;}
+ if(all[at].toObject()["provider"]==dav::nextcloudId&&davRemoving_!=removing&&!loginShared(removing)&&!selectedDestinationChanged()){revokeBeforeRemoving(removing);return;}
  if(all[at].toObject()["provider"]==gdrive::providerId&&gdriveRemoving_!=removing&&!selectedDestinationChanged()){revokeGDriveBeforeRemoving(removing);return;}
  const auto savedDropbox=[&]{for(const auto& value:acceptedDocument()["profiles"].toArray()){const auto saved=value.toObject();if(saved["id"]==removing)return saved["provider"]==dropbox::providerId;}return false;};
  if(dropboxRemoving_!=removing&&savedDropbox()){revokeDropboxBeforeRemoving(removing);return;}
- davRemoving_.clear();gdriveRemoving_.clear();dropboxRemoving_.clear();storeProfile();draft_=candidate();auto profiles=draft_["profiles"].toArray();const int index=profile_->currentIndex();if(index<0||index>=profiles.size())return;const auto id=profiles[index].toObject()["id"].toString();// Routes to it go back to what the file has: no destination where the file routes to it too.
+ if(loginRemoving_!=removing&&loginToForget(removing)){forgetLoginBeforeRemoving(removing);return;}
+ loginRemoving_.clear();davRemoving_.clear();gdriveRemoving_.clear();dropboxRemoving_.clear();storeProfile();draft_=candidate();auto profiles=draft_["profiles"].toArray();const int index=profile_->currentIndex();if(index<0||index>=profiles.size())return;const auto id=profiles[index].toObject()["id"].toString();// Routes to it go back to what the file has: no destination where the file routes to it too.
   const auto accepted=acceptedDocument();const auto back=[&](const QJsonValue& route){const auto object=route.toObject();const auto named=object.value("profileId").toString();return object.value("destination")=="upload"&&named!=id?named:QString();};
   if(captureProfile_->currentData()==id){const QSignalBlocker block(captureProfile_);captureProfile_->setCurrentIndex(qMax(0,captureProfile_->findData(back(accepted.value("captureDefaults")))));updateCaptureInheritance();}
   {// Quietly: the removal's own fallback, worked out from the file when it is sent, covers these.
@@ -2243,7 +2245,8 @@ connect(combo,&QComboBox::activated,this,[this,combo,edit,showForever](int index
   profiles.removeAt(index);
   // A destination that sent its other uploads here sends them nowhere now (Settings::normalized does the same for any document).
   for(qsizetype i=0;i<profiles.size();++i){auto other=profiles.at(i).toObject();if(other.value("otherUploads")==QJsonValue(id)){other.remove("otherUploads");profiles[i]=other;}}
-  if(index<profileEditors_.size())profileEditors_.removeAt(index);if(index<credentialDrafts_.size())credentialDrafts_.removeAt(index);draft_["profiles"]=profiles;rebuildProfiles(qMin(index,int(profiles.size())-1));queueRemoval(id);refreshDestinationList();});
+  if(index<profileEditors_.size())profileEditors_.removeAt(index);if(index<credentialDrafts_.size())credentialDrafts_.removeAt(index);draft_["profiles"]=profiles;rebuildProfiles(qMin(index,int(profiles.size())-1));queueRemoval(id);refreshDestinationList();};
+ connect(remove,&QPushButton::clicked,this,removeShown_);
  connect(dev,&QPushButton::clicked,this,&SettingsWindow::importDevelopmentProfile);
  connect(s3_["region"],&QLineEdit::textChanged,this,[this](const QString& region){if(loading_)return;auto* endpoint=s3_["endpoint"];const auto previous=s3_["region"]->property("previousRegion").toString();if(endpoint->text()=="https://s3."+previous+".amazonaws.com")endpoint->setText("https://s3."+region+".amazonaws.com");s3_["region"]->setProperty("previousRegion",region);updateProviderVisibility_();});
  // A Region message follows Endpoint: moving a destination to Cloudflare R2, which ignores Region,
@@ -4414,7 +4417,8 @@ void SettingsWindow::flushTyping(){
 }
 bool SettingsWindow::flushAutosave(){
  flushTyping();
- if(!autosaveBlocked_&&!conflict_&&!saveQueue_.isEmpty()&&(setupAccepting_||!setupJobs_.isEmpty())){const auto waiting=putgd::strings::settings::settings_window::waiting_for_setup_save();if(status_->text()!=waiting||status_->property("feedbackTone").toString()!="neutral")Ui::feedback(plain(status_),waiting);return false;}
+ // A destination whose login is being deleted (#3090) is removed before the window goes.
+ if(!loginForgetting_.isEmpty()||(!autosaveBlocked_&&!conflict_&&!saveQueue_.isEmpty()&&(setupAccepting_||!setupJobs_.isEmpty()))){const auto waiting=putgd::strings::settings::settings_window::waiting_for_setup_save();if(status_->text()!=waiting||status_->property("feedbackTone").toString()!="neutral")Ui::feedback(plain(status_),waiting);return false;}
  // The window stays open until the queue is sent, unless saving waits for Retry saving or a
  // reload, or what is left waits for a destination that couldn't be saved.
  if(autosaveBlocked_||conflict_)return true;
@@ -5302,6 +5306,55 @@ QString SettingsWindow::withLoginLeft(const QString& message,bool inKeychain,con
  if(!inKeychain||job["state"]=="completed")return message;
  return putgd::strings::storage::common::two_sentences(message,putgd::strings::settings::settings_window::login_may_be_in_keychain());
 }
+static QJsonObject profileOf(const QJsonObject& document,const QString& id){
+ for(const auto& value:document["profiles"].toArray())if(value.toObject()["id"]==id)return value.toObject();
+ return {};
+}
+bool SettingsWindow::loginToForget(const QString& profileId)const{
+ const auto profile=profileOf(acceptedDocument(),profileId);
+ // The first three sign out instead; Proton Drive's helper and Imgur keep theirs another way.
+ if(QStringList{dav::nextcloudId,gdrive::providerId,dropbox::providerId,"proton-drive",imgur::providerId}.contains(profile["provider"].toString()))return false;
+ return settings_.destinationStatus()[profileId].toObject()["savedLogin"].toBool()&&!loginShared(profileId);
+}
+bool SettingsWindow::loginShared(const QString& profileId)const{
+ const auto login=profileOf(acceptedDocument(),profileId)["credentials"].toObject();if(login["mode"]!="keychain")return false;
+ // As it is in this window: a destination removed here doesn't use it any more, even before that is saved.
+ for(const auto& value:candidate()["profiles"].toArray())if(value.toObject()["id"]!=profileId&&value.toObject()["credentials"].toObject()==login)return true;
+ return false;
+}
+void SettingsWindow::forgetLoginBeforeRemoving(const QString& profileId){
+ loginForgetting_=profileId;updateSetupButton();
+ const auto proceed=[guard=QPointer<SettingsWindow>(this),profileId](const QJsonObject& job){
+  if(!guard)return;
+  guard->loginForgetting_.clear();guard->updateSetupButton();
+  const int index=guard->profile_->findData(profileId);if(index<0)return;
+  if(guard->profile_->currentIndex()!=index)guard->profile_->setCurrentIndex(index);
+  if(guard->profileId_->text()!=profileId||guard->removalWaitsForKeychain(job))return;
+  guard->loginRemoving_=profileId;guard->removeShown_();guard->loginRemoving_.clear();
+  if(job["state"]!="completed")guard->sayOnceRemoved(profileId,putgd::strings::settings::settings_window::login_may_be_in_keychain());
+ };
+ const auto ask=[this,profileId,proceed]{
+  // The removal can't be saved now, so the login stays with it.
+  if(conflict_||autosaveBlocked_){proceed({});return;}
+  settings_.request("setup.forgetCredentials",{{"profileId",profileId},{"expectedRevision",settings_.revision()}},this,[this,proceed](Error e,QJsonObject data){
+   if(e){proceed({});return;}
+   const auto id=data["setupId"].toString();
+   QPointer<QTimer> timer=new QTimer(this);auto polls=std::make_shared<int>(0);auto inFlight=std::make_shared<bool>(false);
+   connect(timer,&QTimer::timeout,this,[this,timer,id,polls,inFlight,proceed]{
+    if(*inFlight||!timer)return;
+    if(++*polls>1200){timer->stop();timer->deleteLater();proceed({});return;}
+    *inFlight=true;
+    settings_.request("setup.inspect",{{"id",id}},this,[timer,inFlight,proceed](Error e,QJsonObject job){
+     *inFlight=false;if(!timer||!timer->isActive()||(!e&&job["state"]=="running"))return;
+     timer->stop();timer->deleteLater();proceed(e?QJsonObject{}:job);
+    });
+   });
+   timer->start(100);
+  });
+ };
+ // A save under way changes the revision the request has to name.
+ drainSaves();if(saving_)saveWaiters_.append([ask](const Error&){ask();});else ask();
+}
 void SettingsWindow::sayOnceRemoved(const QString& profileId,const QString& message){
  const auto say=[this,profileId,message](const Error& error){
   if(error||acceptedHas(profileId))return;
@@ -5689,7 +5742,7 @@ void SettingsWindow::allowControl(QWidget* control,bool allowed){control->setPro
 void SettingsWindow::updateSetupButton(){
  const auto id=profileId_->text();
  updateProtonLoading();
- const bool busy=setupAccepting_||!setupJobs_.isEmpty();
+ const bool busy=setupAccepting_||!setupJobs_.isEmpty()||!loginForgetting_.isEmpty();
  // While setup runs only its actionable controls are disabled: names, account
  // identity, loading text and help stay readable.
  setupBusy_=busy;

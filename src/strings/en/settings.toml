@@ -2502,7 +2502,7 @@ context = "Tooltip in Text & redaction settings. pack_name is the model pack nam
 
 [settings.settings_window.not_removed_keychain_locked]
 text = "The destination wasn't removed, because the system keychain is locked and still holds its login. Unlock the keychain, then remove the destination again."
-context = "Remove destination, for a service that is signed out of first."
+context = "Remove destination, when its saved login can't be deleted."
 
 [settings.settings_window.not_downloaded]
 text = "Not downloaded"
@@ -3094,7 +3094,7 @@ context = "Text shown to users in logging in Advanced settings."
 
 [settings.settings_window.login_may_be_in_keychain]
 text = "The saved login may still be in the system keychain."
-context = "Shown after a destination was removed although signing out of it failed. Follows a sentence about the service."
+context = "Shown after a destination was removed although deleting its login failed. Can follow a sentence about the service."
 
 [settings.settings_window.login_name]
 text = "Login name"

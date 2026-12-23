@@ -727,7 +727,7 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
   QStringList ids;for(const auto& id:p["ids"].toArray()) {if(!id.isString()||id.toString().isEmpty()||id.toString().size()>128) {reply(invalid(),{});return;}ids.append(id.toString());}
   if(method=="delete.prepare")history_.prepareDelete(ids,reply);else history_.deleteConfirmed(ids,p["acknowledgement"].toString(),reply);return;
  }
- if(QStringList{"setup.connectAccount","setup.inspectAccount","setup.createFolder","setup.storeSharePassword","setup.signOut","setup.trustHostKey","setup.storeEncryptPassphrase","setup.unlockEncryptPassphrase","setup.storeShortenerKey","setup.unlockShortener","setup.testShortener"}.contains(method)) {
+ if(QStringList{"setup.connectAccount","setup.inspectAccount","setup.createFolder","setup.storeSharePassword","setup.signOut","setup.forgetCredentials","setup.trustHostKey","setup.storeEncryptPassphrase","setup.unlockEncryptPassphrase","setup.storeShortenerKey","setup.unlockShortener","setup.testShortener"}.contains(method)) {
   const bool hasInput=method=="setup.storeShortenerKey"||method=="setup.createFolder"||method=="setup.storeSharePassword"||method=="setup.trustHostKey"||method=="setup.storeEncryptPassphrase";
   const bool optionalInput=method=="setup.signOut"||method=="setup.testShortener";
   const bool validFields=optionalInput
@@ -965,7 +965,12 @@ void LocalServer::dispatch(const QJsonObject& request,JsonReply reply) {
  }
  if(method=="settings.importUploader") {
   if(!uploaderImport_) {reply({"import_unavailable",putgd::strings::resident::local_server::resident_cannot_import_an_uploader(),{}},{});return;}
-  uploaderImport_(p,std::move(reply));return;
+  // put.gd wrote the keychain entry of an imported login too, so removing the destination deletes it (#3090).
+  uploaderImport_(p,[guarded=QPointer<LocalServer>(this),reply=std::move(reply)](Error error,QJsonObject result) {
+   if(!error&&guarded&&guarded->destinationStatus_&&!result["storedValues"].toArray().isEmpty()&&result["credentials"].toObject()["mode"]=="keychain")
+    for(const auto& profile:guarded->settings_.document()["profiles"].toArray())if(profile.toObject()["id"]==result["profileId"])guarded->destinationStatus_->keychainWritten(profile.toObject()["credentials"].toObject()["reference"].toString());
+   reply(error,result);
+  });return;
  }
  if(method=="settings.importDevelopment") {
   if(!fields(p,{"expectedRevision"})||!p["expectedRevision"].isString()) {reply(invalid(),{});return;}
@@ -1046,7 +1051,7 @@ void LocalServer::noteOutcome(const QString& method,const QJsonObject& p,Error& 
   {"history.copyText","text_recognition"},{"text.recognize","text_recognition"},{"text.downloadModel","text_recognition"},{"text.deleteModel","text_recognition"},
   {"history.share","share_link"},{"history.revokeLink","share_link"},{"history.openLink","share_link"},
   {"history.unlockLinkCredentials","credentials"},{"history.unlockCredentials","credentials"},{"setup.unlockCredentials","credentials"},{"setup.storeCredentials","credentials"},{"setup.storeSharePassword","credentials"},{"setup.storeEncryptPassphrase","credentials"},{"setup.unlockEncryptPassphrase","credentials"},
-  {"setup.testDestination","destination_test"},{"setup.connectAccount","destination_setup"},{"setup.createFolder","destination_setup"},{"setup.signOut","destination_setup"},{"setup.trustHostKey","destination_setup"},
+  {"setup.testDestination","destination_test"},{"setup.connectAccount","destination_setup"},{"setup.createFolder","destination_setup"},{"setup.signOut","destination_setup"},{"setup.forgetCredentials","destination_setup"},{"setup.trustHostKey","destination_setup"},
   {"delete.prepare","deletion"},{"delete.confirm","deletion"},{"delete.retry","deletion"},{"delete.cancel","deletion"},
   {"operation.retry","upload"},{"page.share","upload"},{"operation.retryLocalSave","local_save"},{"operation.cancel","upload"},{"operation.encrypt","upload"},{"upload.files","upload"},
   {"recording.start","recording"},{"recording.stop","recording"},{"recording.upload","recording"},{"recording.saveCopy","recording"},

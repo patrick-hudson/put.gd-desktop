@@ -131,6 +131,99 @@ private slots:
   QCOMPARE(list->currentRow(),1);
   PUTGD_VERIFY_STEADY(profileIds(service.document()).contains("synthetic-alternate"),500);
  }
+ // #3090: the saved login goes with the destination. A locked keychain keeps both, any other failure is said, and a
+ // login that another destination uses stays, signed in.
+ void removalDeletesTheSavedLogin_data(){
+  QTest::addColumn<QString>("provider");QTest::addColumn<QString>("refusal");QTest::addColumn<bool>("shared");
+  QTest::newRow("deleted")<<QString("s3")<<QString()<<false;
+  QTest::newRow("locked")<<QString("s3")<<QString("credential_access_denied")<<false;
+  QTest::newRow("no keychain")<<QString("s3")<<QString("credential_store_unavailable")<<false;
+  QTest::newRow("shared Nextcloud login")<<QString("nextcloud")<<QString()<<true;
+ }
+ void removalDeletesTheSavedLogin(){
+  QFETCH(QString,provider);QFETCH(QString,refusal);QFETCH(bool,shared);const bool locked=refusal=="credential_access_denied";
+  struct TestStore final:CredentialStore {
+   QStringList deleted;Error refusal;
+   void eraseEntry(const QString&,const QJsonObject& ref,std::function<void(Error)> reply)override{if(!refusal)deleted.append(ref["reference"].toString());reply(refusal);}
+  } secrets;
+  if(!refusal.isEmpty())secrets.refusal={refusal,"Synthetic refusal",{{"locked",locked}}};
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();
+  for(int i=0;i<profiles.size();++i){auto profile=profiles[i].toObject();if(i&&provider=="nextcloud"){profile["provider"]=provider;profile["settings"]=dav::defaults(provider);}
+   profile["credentials"]=QJsonObject{{"mode","keychain"},{"reference",i&&shared?QString("putgd/shared"):"putgd/"+profile["id"].toString()}};profiles[i]=profile;}
+  doc["profiles"]=profiles;const auto saved=service.save(doc,{});QVERIFY2(saved,qPrintable(saved.error.message));
+  DestinationStatus written(dir.filePath("status.json"),service);written.keychainWritten("putgd/synthetic-alternate");written.keychainWritten("putgd/shared");
+  UiSessionFixture fixture(service,secrets);fixture.setup.setDestinationStatus(&written);fixture.server.setDestinationStatus(&written);int signOuts=0;
+  bool told=false;fixture.session.refreshSnapshot([&](Error error){told=!error;});PUTGD_TRY_VERIFY(told);
+  fixture.setup.setProviderSetup([&](const QString& kind,const Destination&,const QJsonObject&,auto reply,auto){signOuts+=kind=="signOut";reply({},{});});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();window.findChild<QListWidget*>("destinationList")->setCurrentRow(1);
+  QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
+  auto* status=window.findChild<QLabel*>("destinationStatus");
+  if(locked){
+   PUTGD_TRY_VERIFY(status->text().contains("wasn't removed"));
+   PUTGD_VERIFY_STEADY(profileIds(service.document()).contains("synthetic-alternate"),500);
+   return;
+  }
+  PUTGD_TRY_VERIFY(!profileIds(service.document()).contains("synthetic-alternate"));
+  QCOMPARE(secrets.deleted,refusal.isEmpty()&&!shared?QStringList{"putgd/synthetic-alternate"}:QStringList());QCOMPARE(signOuts,0);
+  if(!refusal.isEmpty())PUTGD_TRY_VERIFY(status->isVisible()&&status->text().contains("may still be in the system keychain"));
+ }
+ // #3090: a login two destinations share is deleted with the second one, also when the first removal isn't saved
+ // yet. A destination that can't be saved yet doesn't hold it up, and closing the window waits for the keychain.
+ void aSharedLoginGoesWithTheLastRemoval(){
+  struct TestStore final:CredentialStore {
+   QStringList deleted;std::function<void(Error)> asked;
+   void eraseEntry(const QString&,const QJsonObject& ref,std::function<void(Error)> reply)override{deleted.append(ref["reference"].toString());asked=std::move(reply);}
+  } secrets;
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();
+  for(int i=1;i<profiles.size();++i){auto profile=profiles[i].toObject();profile["credentials"]=QJsonObject{{"mode","keychain"},{"reference","putgd/shared"}};profiles[i]=profile;}
+  doc["profiles"]=profiles;const auto saved=service.save(doc,{});QVERIFY2(saved,qPrintable(saved.error.message));
+  DestinationStatus written(dir.filePath("status.json"),service);written.keychainWritten("putgd/shared");
+  UiSessionFixture fixture(service,secrets);fixture.setup.setDestinationStatus(&written);fixture.server.setDestinationStatus(&written);
+  bool told=false;fixture.session.refreshSnapshot([&](Error error){told=!error;});PUTGD_TRY_VERIFY(told);
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();auto* list=window.findChild<QListWidget*>("destinationList");
+  auto* service_=window.findChild<QComboBox*>("storageProvider");service_->setCurrentIndex(service_->findData(r2::providerId));     // its account is missing, so it waits
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="settings.save";};
+  const auto remove=[&]{list->setCurrentRow(1);QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();};
+  remove();PUTGD_TRY_COMPARE(fixture.client.held.size(),qsizetype(1));QVERIFY(secrets.deleted.isEmpty());
+  remove();fixture.client.hold={};QVERIFY(fixture.client.release());
+  PUTGD_TRY_COMPARE(secrets.deleted,QStringList{"putgd/shared"});
+  list->setCurrentRow(0);QVERIFY(!window.settings()->flushAutosave());QCOMPARE(profileIds(service.document()).size(),2);
+  secrets.asked({});
+  PUTGD_TRY_COMPARE(profileIds(service.document()),QStringList{"development-s3"});
+ }
+ // #3090: while settings changed elsewhere hold saving back, a removal may still be dropped by Reload: the login stays.
+ void aConflictKeepsTheSavedLogin(){
+  struct TestStore final:CredentialStore {
+   int deleted=0;void eraseEntry(const QString&,const QJsonObject&,std::function<void(Error)> reply)override{++deleted;reply({});}
+  } secrets;
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});
+  auto doc=threeDestinations();auto profiles=doc["profiles"].toArray();auto profile=profiles[1].toObject();profile["credentials"]=QJsonObject{{"mode","keychain"},{"reference","putgd/first"}};profiles[1]=profile;doc["profiles"]=profiles;QVERIFY(service.save(doc,{}));
+  DestinationStatus written(dir.filePath("status.json"),service);written.keychainWritten("putgd/first");
+  UiSessionFixture fixture(service,secrets);fixture.setup.setDestinationStatus(&written);fixture.server.setDestinationStatus(&written);
+  fixture.client.hold=[](const QString& method,const QJsonObject&){return method=="settings.save";};
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  auto* label=window.findChild<QLineEdit*>("destinationLabel");label->setText("Renamed");emit label->editingFinished();PUTGD_TRY_VERIFY(!fixture.client.held.isEmpty());
+  auto elsewhere=service.document();auto preferences=elsewhere["preferences"].toObject();preferences["captureDelaySeconds"]=5;elsewhere["preferences"]=preferences;QVERIFY(service.save(elsewhere,service.revision()));
+  fixture.client.hold={};QVERIFY(fixture.client.release());auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");PUTGD_TRY_VERIFY(retry->isVisible());
+  bool told=false;fixture.session.refreshSnapshot([&](Error error){told=!error;});PUTGD_TRY_VERIFY(told);
+  window.findChild<QListWidget*>("destinationList")->setCurrentRow(1);
+  QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
+  PUTGD_VERIFY_STEADY(!secrets.deleted&&profileIds(service.document()).contains("synthetic-alternate"),500);
+ }
+ // #3090: put.gd wrote the login of an imported custom uploader too, so it goes with the destination.
+ void anImportedLoginIsKnownAsSavedByPutgd(){
+  struct TestStore final:CredentialStore {void save(const QString&,const QJsonObject&,Credentials,std::function<void(Error)> reply)override{reply({});}} secrets;
+  QTemporaryDir dir;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(threeDestinations(),{}));
+  DestinationStatus written(dir.filePath("status.json"),service);UiSessionFixture fixture(service,secrets);fixture.server.setDestinationStatus(&written);
+  fixture.server.setUploaderImport([&](const QJsonObject& params,JsonReply reply){http::importUploaderFile(service,secrets,params,std::move(reply));});
+  QFile file(dir.filePath("uploader.sxcu"));QVERIFY(file.open(QIODevice::WriteOnly));
+  file.write(QJsonDocument(QJsonObject{{"Version","17.0.0"},{"Name","Uploader"},{"DestinationType","ImageUploader"},{"RequestMethod","POST"},{"RequestURL","https://media.example.test/upload"},{"Headers",QJsonObject{{"Authorization","synthetic-value"}}},{"Body","MultipartFormData"},{"FileFormName","file"},{"URL","{json:url}"}}).toJson());file.close();
+  QString id;Error failed;fixture.session.request("settings.importUploader",{{"path",file.fileName()},{"expectedRevision",service.revision()}},this,[&](Error error,QJsonObject result){failed=error;id=result["profileId"].toString();});
+  PUTGD_TRY_VERIFY(!id.isEmpty()||failed);QVERIFY2(!failed,qPrintable(failed.message));
+  QVERIFY(written.keychainSaved("putgd/http/"+id));
+ }
  // #1704: removing the destination the default route uses falls back only the routes the file still
  // has on it when the removal is sent: a route changed elsewhere to another destination meanwhile
  // stays after Retry saving.
