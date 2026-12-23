@@ -342,21 +342,24 @@ Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels){
  }
  return out;
 }
-QString copiedText(const Recognition& job,QList<int>* lineTops){
+QString copiedText(const Recognition& job,QList<int>* lineTops,QList<TextResult::Sides>* lineSides){
  QString text;int line=-1,block=-1;
  for(qsizetype i=0;i<job.words.size();++i){
   const auto& word=job.words[i];
   if(!word.kept)continue;
   if(word.line!=line){
    const int wordBlock=job.lines.value(word.line).block,top=job.lines.value(word.line).rect.top();
-   if(line>=0){text+=wordBlock!=block?QStringLiteral("\n\n"):QStringLiteral("\n");if(wordBlock!=block&&lineTops)lineTops->append(top);}
+   if(line>=0){text+=wordBlock!=block?QStringLiteral("\n\n"):QStringLiteral("\n");if(wordBlock!=block&&lineTops)lineTops->append(top);if(wordBlock!=block&&lineSides)lineSides->append(TextResult::Sides{});}
    if(lineTops)lineTops->append(top);
+   if(lineSides)lineSides->append({word.rect.left(),word.rect.right()});
    line=word.line;block=wordBlock;
   }else if(!(word.attach&&i>0&&job.words[i-1].kept&&job.words[i-1].line==word.line))text+=QLatin1Char(' ');
   // A join counts only with the word it was made with: when that one was
   // dropped, the space stays.
   text+=word.text;
+  if(lineSides){auto& sides=lineSides->last();sides.left=std::min(sides.left,word.rect.left());sides.right=std::max(sides.right,word.rect.right());}
  }
+ if(lineSides)for(qsizetype i=lineSides->size()-2;i>=0;--i)if(lineSides->at(i)==TextResult::Sides{})(*lineSides)[i]=lineSides->at(i+1);
  return text;
 }
 }

@@ -52,6 +52,7 @@ void applyCopyFilter(Recognition& job,const GreyView& source,const CopyFilter& f
 Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels);
 // Kept words joined by spaces, lines by newlines, with a blank line between
 // blocks. lineTops gets the top edge of each line of the text, a blank line
-// taking the top of the line after it.
-QString copiedText(const Recognition& job,QList<int>* lineTops=nullptr);
+// taking the top of the line after it, and lineSides the left and right edges
+// of its words in the same way.
+QString copiedText(const Recognition& job,QList<int>* lineTops=nullptr,QList<TextResult::Sides>* lineSides=nullptr);
 }

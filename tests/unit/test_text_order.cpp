@@ -1,6 +1,7 @@
 // #2852: PaddleOCR reads a page in rows across its columns. The copied text of a tall page has to give one column
 // after the other, while everything Quick redact and the check before uploading work with stays as the engine gave it.
 #include "core/QrImage.h"
+#include "core/TextJobProtocol.h"
 #include "editor/QuickRedact.h"
 #include "editor/TextLayer.h"
 #include "ocr/CodeReader.h"
@@ -145,6 +146,32 @@ private slots:
   const auto now=read(size,cells,true,-1,engine),before=read(size,cells,false,-1,engine);
   QCOMPARE(now.result.text,before.result.text);QCOMPARE(now.result.lineTops,before.result.lineTops);
   QCOMPARE(plain(now.result.words),plain(before.result.words));QCOMPARE(plain(now.result.candidates),plain(before.result.candidates));
+ }
+ // #3026: a code in one of two columns is copied beside the lines around it, in the column it stands in.
+ void aCodeStaysInItsColumn_data() {
+  QTest::addColumn<QRect>("code");QTest::addColumn<QString>("before");
+  QTest::newRow("right column")<<QRect(1100,1000,120,120)<<rightLine(25);
+  QTest::newRow("left column")<<QRect(100,1000,120,120)<<leftLine(25);
+  QTest::newRow("under the right column")<<QRect(1100,1960,30,30)<<QString();
+  QTest::newRow("under the left column")<<QRect(100,1960,30,30)<<rightLine(0);
+ }
+ void aCodeStaysInItsColumn() {
+  QFETCH(QRect,code);QFETCH(QString,before);
+  auto result=read({2000,2000},columns(),true).result;QVERIFY(result.lineSides.isEmpty());
+  // The sides go to the parent only with a code to place; here they come from the words.
+  int word=0;for(const auto& line:result.text.split('\n')){
+   if(line.isEmpty()){result.lineSides.append(TextResult::Sides{});continue;}
+   const int last=word+int(line.count(' '));result.lineSides.append({result.words[word].rect.left(),result.words[last].rect.right()});word=last+1;
+  }
+  for(qsizetype i=result.lineSides.size()-2;i>=0;--i)if(result.lineSides[i]==TextResult::Sides{})result.lineSides[i]=result.lineSides[i+1];
+  TextCode qr;qr.format="QRCode";qr.text="https://example.com/menu";qr.length=qr.text.size();qr.quad={code.topLeft(),code.topRight(),code.bottomRight(),code.bottomLeft()};result.codes={qr};
+  textjob::Options options;options.words=true;options.languages={"eng"};TextResult decoded;
+  QVERIFY(textjob::decodeResult(textjob::encodeResult(result,options),{2000,2000,2000,6000},options,decoded));QCOMPARE(decoded.lineSides,result.lineSides);
+  auto lines=textjob::copyText(decoded).split('\n');lines.removeAll(QString());
+  const auto at=lines.indexOf(qr.text);QVERIFY(at>0);QCOMPARE(lines.value(at+1),before);
+  // In a text read across the page it goes where it always went: by its height alone.
+  auto across=read({2000,2000},columns(),false).result;across.codes={qr};auto plain=across;
+  across.lineSides=QList<TextResult::Sides>(across.lineTops.size(),{0,10});QCOMPARE(textjob::copyText(across),textjob::copyText(plain));
  }
  // #3122: detection broke "Row 00148 column 000888" at its spaces, and "Row" read alone came out as "RoW".
  void thePiecesOfALineAreReadTogether() {

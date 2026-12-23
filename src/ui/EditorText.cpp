@@ -75,7 +75,7 @@ void EditorTextRecognition::documentChanged() {
  // nothing of the old result is shown, selected, copied or returned.
  signature_=signature;++revision_;
  if(cancel_)cancel_->store(true);
- layer_.clear();candidates_.clear();secretCodes_.clear();text_.clear();lineTops_.clear();truncated_=false;detection_=QJsonValue();state_="idle";error_={};
+ layer_.clear();candidates_.clear();secretCodes_.clear();text_.clear();lineTops_.clear();lineSides_.clear();truncated_=false;detection_=QJsonValue();state_="idle";error_={};
  for(auto& done:std::exchange(waiting_,{}))done({"edit_stale",putgd::strings::editor::editor_text::a_redact_mark_the_crop(),{}});
  if(active_)start();
  emit changed();
@@ -158,8 +158,12 @@ void EditorTextRecognition::finished(quint64 revision,Error error,std::shared_pt
   details_={{"engine",engine},{"languagesUsed",used},{"languagesSkipped",skipped},{"detection",detection_},{"truncated",result->truncated},
    {"engineStartMs",double(result->engineStartMs)},{"recognizeMs",double(result->recognizeMs)},{"totalMs",double(result->totalMs)},
    {"cropOffset",QJsonArray{offset.x(),offset.y()}},{"candidates",double(candidates_.size())},{"codes",double(layer_.codes().size())}};}
- lineTops_.clear();if(!text_.isEmpty())for(const int top:std::as_const(result->lineTops))lineTops_.append(top+offset.y());
- else for(const auto& word:layer_.words()){if(word.line>=lineTops_.size())lineTops_.append(word.rect.top());else lineTops_[word.line]=qMin(lineTops_[word.line],word.rect.top());}
+ lineTops_.clear();lineSides_.clear();
+ if(!text_.isEmpty()){for(const int top:std::as_const(result->lineTops))lineTops_.append(top+offset.y());for(const auto& side:std::as_const(result->lineSides))lineSides_.append({side.left+offset.x(),side.right+offset.x()});}
+ else for(const auto& word:layer_.words()){
+  if(word.line>=lineTops_.size()){lineTops_.append(word.rect.top());lineSides_.append({word.rect.left(),word.rect.right()});continue;}
+  lineTops_[word.line]=qMin(lineTops_[word.line],word.rect.top());auto& side=lineSides_[word.line];side={qMin(side.left,word.rect.left()),qMax(side.right,word.rect.right())};
+ }
  state_="completed";error_={};
  for(auto& done:std::exchange(waiting_,{}))done({});
  emit changed();
@@ -171,7 +175,7 @@ void EditorTextRecognition::fail(const Error& error) {
 }
 QString EditorTextRecognition::allText(bool withhold) const {
  TextResult copy;const auto& found=layer_.words();
- copy.text=!text_.isEmpty()?text_:found.isEmpty()?QString():editor::TextLayer::join(found,0,int(found.size())-1);copy.lineTops=lineTops_;
+ copy.text=!text_.isEmpty()?text_:found.isEmpty()?QString():editor::TextLayer::join(found,0,int(found.size())-1);copy.lineTops=lineTops_;copy.lineSides=lineSides_;
  for(const auto& code:layer_.codes()){TextCode entry;entry.format=code.format;entry.binary=code.binary;entry.text=withhold&&!code.secret.isEmpty()?editor::quickRedact::withheldText(code.secret):code.text;entry.length=code.length;for(const auto& point:code.quad)entry.quad.append(point);copy.codes.append(entry);}
  return textjob::copyText(copy);
 }
