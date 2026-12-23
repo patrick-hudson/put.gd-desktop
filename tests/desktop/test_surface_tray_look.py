@@ -673,6 +673,34 @@ class TheWordsOfPlasmasBanner(unittest.TestCase):
             tray._ocr(SimpleNamespace(shell=lambda command: asked.append(command) or {'returncode': 0, 'stdout': ''}), Image.new('RGB', (9, 9)), 11, uneven=True)
         self.assertTrue(asked[0].endswith('tesseract stdin - --psm 11 -c thresholding_method=1 tsv 2>/dev/null'))
 
+    def test_the_pointer_that_keeps_the_banner_there_hides_none_of_its_title(self):
+        """Aurora, 2026-12-23: it lay on the title, which was then read as "Upload camplete", and no click was made."""
+        x, y, w, h = title = [138, 382, 123, 16]
+        moved, notes = [], []
+
+        def ocr(_ctx, _image, **_how):
+            # The arrow is 14 wide and 21 high in that picture, to the right of its tip and below it.
+            hidden = moved and x - 14 < moved[-1][0] - 1420 < x + w and y - 21 < moved[-1][1] - 540 < y + h
+            return [{'text': 'Upload camplete' if hidden else 'Upload complete', 'rect': title}]
+
+        def wait(ready, what, timeout):
+            found = ready()
+            if not found:
+                raise RecipeFailed('timeout: ' + what)
+            return found
+
+        def click_drawn(x, y, _head, still_drawn, button='left'):
+            self.assertTrue(still_drawn(ctx.target.capture_image(0)))
+            moved.append((x, y, button))
+        ctx = SimpleNamespace(profile={'notification_server': 'plasmashell', 'notifications': {}}, wait=wait, click_drawn=click_drawn, note=notes.append,
+                              target=SimpleNamespace(capture_image=lambda _head: Image.new('RGB', (1920, 1080))))
+        with patch.object(tray, '_ocr', ocr):
+            tray._pointer_on_banner(ctx, {'summary': 'Upload complete'})
+            tray._pointer_on_banner(ctx, {'summary': 'Upload complete'})     # once to look at the banner, once before the click
+            tray._click_title(ctx, 'Upload complete')
+        self.assertEqual(([button for *_, button in moved], notes), ([None, None, 'left'], []))
+        self.assertTrue(y + 540 + h < moved[0][1] < 540 + 441 - 1)      # still on the banner, which ends at 441
+
     def test_what_the_rows_have_is_read_once(self):
         self.assertEqual(self.click('Recording', button=None), ([(1593.5, 925, None)], [4]))
 
@@ -904,7 +932,7 @@ class AClickOnABanner(unittest.TestCase):
     def test_a_banner_plasma_does_not_name_is_clicked_where_it_is_read(self):
         missing = 'notification is not uniquely drawn in the desktop accessibility tree'       # k72, 2026-12-22: it lay there in full
         self.assertEqual(self.click(missing, kind=RecipeBlocked, server='plasmashell'), ['Upload complete'])
-        self.assertEqual(self.rested, ['Upload complete'])      # or it is gone after ten seconds, before the click (Kubuntu, 2026-12-22)
+        self.assertEqual(self.rested, [('Upload complete', 'beside it')])      # or it is gone after ten seconds, before the click (Kubuntu, 2026-12-22)
         with self.assertRaises(RecipeBlocked):
             self.click(missing, kind=RecipeBlocked)
 

@@ -2243,9 +2243,11 @@ def _next_banner_can_come(ctx, notice):
 
 
 def _pointer_on_banner(ctx, notice):
-    """Plasma takes a banner away after ten seconds, but not while the pointer rests on it. A banner that can't be read is noted only."""
+    """Plasma takes a banner away after ten seconds, but not while the pointer rests on it. A banner that can't be read is noted only.
+
+    It rests below the title. On the title it hid a letter, and the click a moment later found only "Upload camplete" (Aurora, 2026-12-23)."""
     try:
-        _click_title(ctx, ' '.join(notice['summary'].split()), button=None)
+        _click_title(ctx, ' '.join(notice['summary'].split()), button=None, beside=True)
     except Stopped:
         raise
     except (RecipeFailed, RecipeBlocked) as error:
