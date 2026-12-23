@@ -96,6 +96,17 @@ private slots:
   PUTGD_TRY_COMPARE(delay->currentData().toInt(),5);
   PUTGD_VERIFY_STEADY(!window.settings()->saveViewState()["conflict"].toBool()&&!window.findChild<QWidget*>("destinationConflictBanner")->isVisible(),500);
  }
+ // #3118: the page without destinations still says that removing the last one wasn't saved, and offers Retry saving.
+ void unsavedRemovalOfTheLastDestinationIsShown(){
+  QTemporaryDir dir;CredentialStore secrets;SettingsService service(dir.filePath("config.json"),[](auto,auto){return Error{};});QVERIFY(service.save(Settings::developmentTemplate(),{}));
+  UiSessionFixture fixture(service,secrets);fixture.client.failOnce.insert("settings.save",Error{"config_unwritable","Synthetic refusal.",{}});
+  MainWindow window(fixture.session);window.navigate("destinations");window.show();
+  QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
+  auto* status=window.findChild<QLabel*>("destinationStatus");auto* retry=window.findChild<QPushButton*>("retryDestinationAutosave");QVERIFY(status&&retry);
+  PUTGD_TRY_VERIFY(window.findChild<QWidget*>("destinationStart")->isVisible()&&status->isVisible()&&status->text().contains("Synthetic refusal.")&&retry->isVisible());
+  QCOMPARE(profileIds(service.document()).size(),1);
+  retry->click();PUTGD_TRY_VERIFY(profileIds(service.document()).isEmpty()&&!retry->isVisible()&&!status->isVisible());
+ }
  // #3080: a sign-out that a locked keychain refused leaves the login there, and only the destination can try
  // again: it stays. Any other failure still removes it, and says where the login may be.
  void lockedKeychainKeepsTheDestination_data(){
@@ -120,7 +131,7 @@ private slots:
    ++signOuts;list->setCurrentRow(0);reply(locked?Error{"credential_access_denied","Synthetic lock",{{"locked",true}}}:Error{"credential_store_unavailable","Synthetic failure",{}},{});});
   MainWindow window(fixture.session);window.navigate("destinations");window.show();list=window.findChild<QListWidget*>("destinationList");list->setCurrentRow(row);
   QTimer::singleShot(0,[]{for(auto* widget:QApplication::topLevelWidgets())if(auto* message=qobject_cast<QMessageBox*>(widget))message->button(QMessageBox::Yes)->click();});window.findChild<QPushButton*>("removeDestination")->click();
-  auto* status=window.findChild<QLabel*>(next.isEmpty()?"destinationStartStatus":"destinationStatus");QVERIFY(status);
+  auto* status=window.findChild<QLabel*>("destinationStatus");QVERIFY(status);
   PUTGD_TRY_VERIFY(status->text().contains(locked?"wasn't removed":"may still be in the system keychain"));
   QCOMPARE(signOuts,1);
   if(!locked){
