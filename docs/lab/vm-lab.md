@@ -16,8 +16,8 @@ receipts are separate from the graphical acceptance evidence below.
 ## Budgie goldens
 
 The [golden inventory](remote-golden-images.md#budgie-goldens-ec2-2026-11-08)
-lists four immutable, EC2-built sources on f44 and S3; d69 keeps only
-`fedora45-budgie`, the nightly Budgie row. Use the matching
+lists four immutable, EC2-built sources on f44 and S3. d69 keeps only
+`fedora45-budgie`, the nightly Budgie row, which k72, aurora-amd and nixos66 have too. Use the matching
 profile from companion [code PR #1287](https://github.com/putgd/put.gd-desktop/pull/1287):
 
 | Profile / golden directory | Native session | Package input |

@@ -16,8 +16,8 @@ encryption is the default. Disks are zstd-compressed and stored in Glacier
 Instant Retrieval (millisecond reads, per-GB retrieval fee, 90-day minimum);
 small metadata uses Standard. A lifecycle rule aborts incomplete multipart
 uploads after 7 days. Kubuntu (`k72`), Mint (`m74`) and Aurora (`aurora-amd`) hold
-extra copies of two goldens so they can lend their Proton sessions to guests; see
-[below](#copies-on-k72-m74-and-aurora-amd).
+extra copies of two goldens so they can lend their Proton sessions to guests, and some builders hold
+one for the map's checks; see [below](#copies-on-the-other-builders).
 
 All copies are ignored private artifacts; `git ls-files` will not list them.
 Treat every copy as an immutable source. Never boot, modify, move or overwrite
@@ -92,7 +92,8 @@ The four Budgie images above are standalone **40 GiB** qcow2 files, each at
 `<name>/image.qcow2` with `source.manifest.json`, pinned `known_hosts`,
 `upload-metadata.json` and `restore-receipt.json` on f44. d69 keeps only
 `fedora45-budgie`, the nightly Budgie row; its other three copies were removed on
-2026-12-08. All disk and
+2026-12-08. `fedora45-budgie` is on more builders for the map's checks; see
+[below](#copies-on-the-other-builders). All disk and
 source files are read-only. They trust the existing per-builder bootstrap public
 keys from `work/lab-bootstrap-f44/identity` and `work/lab-bootstrap-d69/identity`;
 private keys stayed on their owning hosts. Login is the
@@ -162,8 +163,9 @@ do not delete them without Patrick's approval.
 The Aurora goldens are named directories rather than `transfer-<id>/`, and each
 holds `source.manifest.json`, `image-info.json`, the pinned guest `known_hosts`
 and the bootstrap inputs beside `image.qcow2`. They are described in
-[Aurora VM](aurora-vm.md). The current Fedora 45 golden is on all five builders and
-in S3. On 2026-11-02, with Patrick's approval, the two older Fedora 45 goldens were
+[Aurora VM](aurora-vm.md). The current Fedora 45 golden is on `f44`, `d69`, `m74`, `aurora-amd` and
+`nixos66` and in S3; the copy on `k72` was removed on 2026-12-23.
+On 2026-11-02, with Patrick's approval, the two older Fedora 45 goldens were
 deleted from the builders: `-852d34e885c1`, which never had a complete S3 image, so
 no copy remains, and the 2026-10-29 cloud golden, which remains in S3 and in the
 Boat snapshot. Deleting `-852d34e885c1` was an approved exception to the two-copies
@@ -246,7 +248,7 @@ Built on EC2 on 2026-11-02 from Aurora `testing-45.20261101.2`; see
 | Compressed SHA-256 | `6a7ef6dd591ea7b69afb0d1ee421450d7a10890f709745bb8e3e89f641ee5a53` |
 | Image / compressed / virtual bytes | 11,139,153,920 / 4,171,244,697 / 50,994,348,032 |
 | Storage | Glacier Instant Retrieval, SSE-S3; small sidecars use Standard |
-| Host copies | `f44`, `d69`, `k72`, `m74` and `aurora-amd`: `~/work/put.gd/work/lab-images/aurora-testing-45.20261101.2-ec2-20261102-a1/image.qcow2` |
+| Host copies | `f44`, `d69`, `m74` and `aurora-amd`: `~/work/put.gd/work/lab-images/aurora-testing-45.20261101.2-ec2-20261102-a1/image.qcow2`; also on `nixos66`. The copy on `k72` was removed on 2026-12-23 to make room for a Budgie image, after the SHA-256 of the copies on `f44` and `nixos66` had been compared. |
 
 The S3 object passed a download round trip on EC2 (both hashes and `qemu-img compare`),
 and each builder's restore checked both hashes and `qemu-img check`. The
@@ -398,7 +400,7 @@ both builders and in S3 (`linux/<name>/<name>.qcow2.zst` and
 | `neon-unstable-noble-20261023-d613510c07bd` (Plasma, Frameworks and Gear git master) | `9fef081035ca6691446672b2914c09ff4a7b4a4b359577a6087279b0d892e8f6` | same name; SHA-256 and sidecars verified 2026-10-23 (receipt `work/verification/golden-transfer-7b9fb1191be6`) | same name (made here) |
 | `neon-user-6.8.1-20261023-9ef808278853` (released Plasma 6.8.1) | `191852a5b552492daa9eac1093acd7e15578b0cc5374f4c9a660037af5863238` | same name (made here) | same name; SHA-256 and sidecars verified 2026-10-23 (receipt `work/verification/golden-transfer-6141be2a1211`) |
 
-### Copies on k72, m74 and aurora-amd
+### Copies on the other builders
 
 On 2026-10-29 and 2026-10-30, two goldens were copied from `f44` to k72, m74 and
 aurora-amd, for Proton lending. These are extra copies: the three-copy rule above still counts Fedora,
@@ -418,6 +420,11 @@ Debian and S3.
 - **Receipts:** under the workstation's `work/verification/golden-transfer-<id>/`.
 
 Aurora's paths are under `/var/home/patrick/`; pass them to `lab.py` in that form.
+
+For the [map's checks in virtual machines](../testing/map-rounds.md#checks-in-a-virtual-machine), these
+builders have a copy of `fedora45-budgie` besides `f44` and `d69`: `k72` (copied from `f44` on 2026-12-23,
+SHA-256 as in the inventory), `aurora-amd` and `nixos66`. `~/work/map-suite/guests.json` on each builder
+says where its images are.
 
 ## Use a host copy in place
 
