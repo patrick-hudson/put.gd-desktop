@@ -127,7 +127,7 @@ target_link_libraries(putgd_ui PUBLIC putgd_core putgd_client putgd_ui_state put
 # #1941: Quick redact's matcher (Qt Core and Gui, no widgets), so the resident can withhold a decoded code
 # that holds a secret from text.inspect; #2134: and the false-alarm report builder the editor helper runs on its
 # matches, kept here for the same reason (no widgets, unit-testable alone).
-add_library(putgd_quick_redact STATIC src/editor/QuickRedact.cpp src/editor/FalseAlarmReport.cpp)
+add_library(putgd_quick_redact STATIC src/editor/QuickRedact.cpp src/editor/CoverEdge.cpp src/editor/FalseAlarmReport.cpp)
 target_include_directories(putgd_quick_redact PUBLIC src)
 target_link_libraries(putgd_quick_redact PUBLIC Qt6::Gui putgd_build_options putgd_strings)
 add_library(putgd_editor STATIC src/editor/EditDocument.cpp src/editor/EditorCommands.cpp src/editor/EditorCanvas.cpp src/editor/HighlightFilter.cpp src/editor/TextLayer.cpp)

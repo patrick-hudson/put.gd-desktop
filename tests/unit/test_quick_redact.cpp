@@ -2223,6 +2223,40 @@ private slots:
   ink(clear,62,99,12,27);ink(clear,107,120,12,27);
   QCOMPARE(right({{"abcd",QRect(60,10,40,20),90,0},{"next",QRect(107,10,20,20),90,0}},clear),99+15);
  }
+ // #3101: the margin above and below ends where the letters of the next line begin, and only where the picture shows
+ // that everything of the match stays covered. The match "abcd" has its ink in rows 42 to 57 and its margin is 5 rows.
+ void marksStayClearOfTheNextLine_data() {
+  using Bars=QList<QRect>;
+  QTest::addColumn<Bars>("bars");QTest::addColumn<int>("top");QTest::addColumn<int>("bottom");
+  const QRect above(40,10,100,22),below(40,68,100,20);
+  QTest::newRow("nothing near")<<Bars{above,below}<<35<<64;
+  QTest::newRow("a tail above and tall letters below")<<Bars{above,{80,32,3,6},below,{50,62,3,6},{90,61,3,7}}<<38<<60;
+  QTest::newRow("a tail that reaches the match's box")<<Bars{above,{80,32,3,9},below}<<40<<64;
+  // The dot of an "i" below is that line's: two rows from its stem, and far from the match.
+  QTest::newRow("a dot below")<<Bars{above,below,{50,61,3,7},{70,61,3,3},{70,66,3,2}}<<35<<60;
+  // The same dot close under the match's letters can be the match's own.
+  QTest::newRow("a dot under a letter")<<Bars{above,below,{50,61,3,7},{70,61,3,3},{70,58,3,1},{70,66,3,2}}<<35<<64;
+  // An underscore of the match beside the tall letters below, and a ring above beside a tail.
+  QTest::newRow("an underscore")<<Bars{above,below,{50,61,3,7},{70,61,10,2}}<<35<<64;
+  QTest::newRow("a ring over a letter")<<Bars{above,{80,32,3,7},{60,36,4,3},{60,41,4,1},below}<<35<<64;
+  // Lines so tight that no row between them is blank.
+  QTest::newRow("no blank row")<<Bars{above,{80,32,3,11},below,{50,57,3,11}}<<35<<64;
+ }
+ void marksStayClearOfTheNextLine() {
+  QFETCH(QList<QRect>,bars);QFETCH(int,top);QFETCH(int,bottom);
+  QImage image(200,100,QImage::Format_RGB32);image.fill(Qt::white);
+  const auto ink=[&](const QRect& bar){for(int y=bar.top();y<=bar.bottom();++y)for(int x=bar.left();x<=bar.right();++x)image.setPixel(x,y,qRgb(0,0,0));};
+  // The lines above and below are strokes with gaps, as letters are.
+  ink({60,42,40,16});for(const auto& bar:bars)if(bar.width()<100)ink(bar);else for(int x=bar.left();x<bar.right();x+=6)ink({x,bar.top(),3,bar.height()});
+  const QList<RecognizedWord> page{{"above",QRect(40,10,100,22),90,0},{"abcd",QRect(60,40,40,20),90,1},{"below",QRect(40,66,100,22),90,2}};
+  const auto mark=quickRedact::markBoxes(page,{"list",{1}},image.rect(),image).first().mark;
+  QCOMPARE(mark.top(),top);QCOMPARE(mark.bottom(),bottom);
+  // Without a line read there, without the picture, or where it is transparent, the margin stays whole.
+  const auto whole=[&](const QList<RecognizedWord>& words,const QImage& picture){const auto m=quickRedact::markBoxes(words,{"list",{words.size()>1?1:0}},image.rect(),picture).first().mark;return m.top()==35&&m.bottom()==64;};
+  QVERIFY(whole({page.at(1)},image));QVERIFY(whole(page,{}));
+  auto clear=image.convertToFormat(QImage::Format_ARGB32);for(int y=0;y<clear.height();++y)clear.setPixel(50,y,qRgba(255,255,255,128));
+  QVERIFY(whole(page,clear));
+ }
  // #1846: one match whose words sit in two columns of a row (two windows side by side, as k72's
  // capture showed) gets a mark per column, so no mark spans the space between them; words a word
  // space apart keep one mark.

@@ -1,5 +1,6 @@
 #include <climits>
 #include "QuickRedact.h"
+#include "CoverEdge.h"
 #include <QElapsedTimer>
 #include <QChar>
 #include <QDate>
@@ -4902,7 +4903,9 @@ QList<MarkBox> markBoxes(const QList<RecognizedWord>& candidates,const Match& ma
     break;
    }
   }
-  const auto mark=QRect(QPoint(left,rowBox.top()-pad),QPoint(right,rowBox.bottom()+pad)).intersected(bounds);if(!mark.isEmpty())out.append({mark,box});
+  // #3101: the margin above and below stays clear of the letters of the next line.
+  QList<QRect> others;for(qsizetype i=0;i<candidates.size();++i)if(!match.words.contains(int(i))&&view.sees(candidates.at(i)))others.append(candidates.at(i).rect);
+  const auto mark=clearOfLines(image,QRect(QPoint(left,rowBox.top()-pad),QPoint(right,rowBox.bottom()+pad)),rowBox,others).intersected(bounds);if(!mark.isEmpty())out.append({mark,box});
  }
  return out;
 }
