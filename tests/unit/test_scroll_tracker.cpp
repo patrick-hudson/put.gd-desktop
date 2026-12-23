@@ -5818,6 +5818,31 @@ void testImageMismatch() {
     check("a store lookup over a narrow written strip is refused when pending rows disagree",
           jump.status == TrackStatus::Skipped && c.results.back().state == TrackState::Lost);
   }
+  {
+    // #3006: a repeating table whose right column differs across copies. After
+    // a jump past the screen, whole left bands agree while the right column
+    // disagrees; because the agreeing content repeats in the store, the step is
+    // doubted.
+    Buf page = prose;
+    for (const int dst : {850, 1300})
+      for (int r = 0; r < 370; ++r)
+        std::memcpy(&page.px[size_t(dst + r) * W * 4], &page.px[size_t(200 + r) * W * 4], size_t(680) * 4);
+    std::vector<Buf> f;
+    for (const int y : {0, 200, 400, 600, 1300, 1500}) f.push_back(cropFrame(page, y, H));
+    const Captured c = captureAll(f, {}, {}, false);
+    const TrackResult& jump = c.results[4];
+    check("a jump onto a repeating table copy with a differing column warns or is refused",
+          jump.status != TrackStatus::Placed || c.totals.mismatched >= 1);
+    // Control: on a unique page, a real step beside a changed right-side box stays silent.
+    Buf ctrlPage = prose;
+    std::vector<Buf> ctrl;
+    for (const int y : {0, 200, 400, 600}) ctrl.push_back(cropFrame(ctrlPage, y, H));
+    for (int r = 0; r < 200; ++r)
+      std::memcpy(&ctrlPage.px[(size_t(850 + r) * W + 720) * 4], &prose.px[(size_t(2900 + r) * W + 720) * 4],
+                  size_t(768 - 720) * 4);
+    for (const int y : {850, 1050}) ctrl.push_back(cropFrame(ctrlPage, y, H));
+    checkNoMismatch("a real step beside a changed right column on a unique page", captureAll(ctrl, {}, {}, false), 6);
+  }
 
   // Good captures say nothing.
   {

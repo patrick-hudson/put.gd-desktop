@@ -1007,9 +1007,14 @@ constexpr uint32_t kRestMs = 250;
 // compared, nor one of the first placed frames, nor one in which bands and
 // rows of tiles that agree throughout hold this share of it. On two recorded
 // pages this finds about 4 in 10 wrong joins after a jump past the screen.
+// When bands do agree throughout alongside genuine disagreement, also doubt
+// the step if the agreeing cells repeat elsewhere at 90% or more across at
+// least half of them (a look-alike table copy whose unique column differs).
 constexpr double kSureStep = 0.95;
 constexpr int kFirstSteps = 3;
 constexpr double kAgreesThroughout = 0.45;
+constexpr int kMinRepeatShift = 24;
+constexpr int kRepeatStoreWindow = 6000;
 // orderUnsure: outside the strip the other place may disagree in this share of
 // its rows of tiles, and may have this many times fewer agreeing cells.
 constexpr double kOneSpot = 0.10;
@@ -3288,7 +3293,9 @@ bool ScrollTracker::mismatches(const ImageFit& fit) {
 // a difference.
 bool ScrollTracker::doubtfulStep(const Signature& cur, const Signature& ref, int d, double agree) const {
   const int H = cur.h, C = cur.cells, B = cur.bands;
-  if (agree >= kSureStep || totals_.placed < kFirstSteps || 5 * std::abs(d) < 2 * H || std::abs(d - lastMove_) <= 2) return false;
+  if (agree >= kSureStep || totals_.placed < kFirstSteps || 5 * std::abs(d) < 2 * H || std::abs(d - lastMove_) <= 2 ||
+      std::abs(d) >= H)
+    return false;
   const unsigned same = unsigned(opts_.cellTolerance) / 4, tol = kRedrawTolerance * unsigned(opts_.cellTolerance);
   struct Count {
     int cells = 0, off = 0;
@@ -3296,14 +3303,17 @@ bool ScrollTracker::doubtfulStep(const Signature& cur, const Signature& ref, int
   };
   std::vector<Count> rows(size_t((H + kTileRows - 1) / kTileRows)), bands(static_cast<size_t>(B));
   std::vector<int> tiles(rows.size() * size_t(B));
-  int cells = 0;
-  for (int y = std::max(0, -d); y < std::min(H, H - d); ++y) {
+  int cells = 0, staticCells = 0, staticOff = 0;
+  const int y0 = std::max(0, -d), y1 = std::min(H, H - d);
+  for (int y = y0; y < y1; ++y) {
     const uint16_t* a = cur.cellRow(y);
     const uint16_t* b = ref.cellRow(y + d);
     const uint16_t* there = ref.cellRow(y);
     const uint16_t* ta = cur.cellTexRow(y);
     const uint16_t* tb = ref.cellTexRow(y + d);
     const size_t row = size_t(y / opts_.blockRows) * C, rowRef = size_t((y + d) / opts_.blockRows) * C;
+    const long long pRef = lastPos_ + y + d;
+    const uint8_t* sd = (hasDyn_ && store_->has(pRef)) ? store_->dynRow(pRef) : nullptr;
     for (int k = 0; k < B; ++k) {
       Count n;
       for (int c = cur.bandLo[size_t(k)]; c < cur.bandLo[size_t(k) + 1]; ++c) {
@@ -3319,13 +3329,174 @@ bool ScrollTracker::doubtfulStep(const Signature& cur, const Signature& ref, int
       }
       tiles[size_t(y / kTileRows) * size_t(B) + size_t(k)] += n.cells;
       cells += n.cells;
+      if (!(sd && sd[k])) {
+        staticCells += n.cells;
+        staticOff += n.off;
+      }
     }
   }
   int whole = 0;
   for (size_t r = 0; r < rows.size(); ++r)
     for (size_t k = 0; k < bands.size(); ++k)
       if (rows[r].whole() || bands[k].whole()) whole += tiles[r * bands.size() + k];
-  return whole < kAgreesThroughout * cells;
+  if (whole < kAgreesThroughout * cells) return true;
+  if (staticCells < 32 || staticCells - staticOff >= kSureStep * staticCells) return false;
+
+  // Whole bands agreed, yet at least 5% of static cells still disagreed even
+  // at redraw tolerance. Check whether the agreeing content repeats elsewhere
+  // in the frame, the reference frame, or the written store (#3006).
+  struct SampleRow {
+    int y = 0;
+    std::vector<int> cols;
+    std::vector<int> bands;
+  };
+  const int rowStep = std::max(4, (y1 - y0) / 160);
+  std::vector<SampleRow> sampleRows;
+  sampleRows.reserve(size_t((y1 - y0 + rowStep - 1) / rowStep));
+  int agSampled = 0, agBSampled = 0;
+  for (int y = y0; y < y1; y += rowStep) {
+    const uint16_t* a = cur.cellRow(y);
+    const uint16_t* b = ref.cellRow(y + d);
+    const uint16_t* ta = cur.cellTexRow(y);
+    const uint16_t* tb = ref.cellTexRow(y + d);
+    const uint16_t* bt = cur.bandTexRow(y);
+    const size_t row = size_t(y / opts_.blockRows) * C, rowRef = size_t((y + d) / opts_.blockRows) * C;
+    const long long pRef = lastPos_ + y + d;
+    const uint8_t* sd = (hasDyn_ && store_->has(pRef)) ? store_->dynRow(pRef) : nullptr;
+    SampleRow sr;
+    sr.y = y;
+    for (int k = 0; k < B; ++k) {
+      if (sd && sd[k]) continue;
+      int bandTex = 0, bandAg = 0;
+      for (int c = cur.bandLo[size_t(k)]; c < cur.bandLo[size_t(k) + 1]; ++c) {
+        if (closed16_[row + c] || closed16_[rowRef + c] || exclRef_[rowRef + c] || (!ta[c] && !tb[c])) continue;
+        ++bandTex;
+        if (absDiff(a[c], b[c]) <= tol) {
+          sr.cols.push_back(c);
+          ++bandAg;
+          ++agSampled;
+        }
+      }
+      if (bt[k] && (bands[size_t(k)].whole() || 4 * bands[size_t(k)].off <= bands[size_t(k)].cells) && bandTex > 0 &&
+          bandAg == bandTex) {
+        sr.bands.push_back(k);
+        ++agBSampled;
+      }
+    }
+    if (!sr.cols.empty() || !sr.bands.empty()) sampleRows.push_back(std::move(sr));
+  }
+  if (agSampled < 48) return false;
+  const int minCov = std::max(48, agSampled / 2);
+  const unsigned ctol = unsigned(opts_.cellTolerance);
+
+  std::vector<int> pref(sampleRows.size() + 1, 0);
+  for (size_t i = 0; i < sampleRows.size(); ++i) pref[i + 1] = pref[i] + int(sampleRows[i].cols.size());
+  const auto repeatsInFrame = [&](const Signature& sig, int shiftToCur) {
+    for (int s = kMinRepeatShift; s < H - 32; ++s) {
+      for (const int dir : {-1, 1}) {
+        const int shift = shiftToCur + dir * s;
+        const auto itLo = std::lower_bound(sampleRows.begin(), sampleRows.end(), -shift,
+                                           [](const SampleRow& r, int v) { return r.y < v; });
+        const auto itHi = std::lower_bound(itLo, sampleRows.end(), H - shift,
+                                           [](const SampleRow& r, int v) { return r.y < v; });
+        const size_t lo = size_t(itLo - sampleRows.begin()), hi = size_t(itHi - sampleRows.begin());
+        const int inBounds = pref[hi] - pref[lo];
+        if (inBounds < minCov) continue;
+        const int maxBad = inBounds / 10;
+        int bad = 0;
+        for (size_t i = lo; i < hi && bad <= maxBad; ++i) {
+          const int y = sampleRows[i].y + shiftToCur;
+          const int z = y + dir * s;
+          const uint16_t* ry = sig.cellRow(y);
+          const uint16_t* rz = sig.cellRow(z);
+          const uint16_t* tz = sig.cellTexRow(z);
+          for (int c : sampleRows[i].cols) {
+            bad += !(tz[c] && absDiff(ry[c], rz[c]) <= ctol);
+            if (bad > maxBad) break;
+          }
+        }
+        if (bad <= maxBad) return true;
+      }
+    }
+    return false;
+  };
+  if (repeatsInFrame(cur, 0) || repeatsInFrame(ref, d)) return true;
+
+  if (agBSampled >= 16) {
+    const long long pos = lastPos_ + d;
+    const long long sLo = std::max(top_ - y0, pos - kRepeatStoreWindow);
+    const long long sHi = std::min(bottom_ - y1, pos + kRepeatStoreWindow);
+    const int minBCov = std::max(16, agBSampled / 2);
+    const unsigned btol = unsigned(bandTol_);
+    struct Peak {
+      double share = 0;
+      long long sp = 0;
+    };
+    std::vector<Peak> peaks;
+    for (long long sp = sLo; sp <= sHi; ++sp) {
+      if (std::llabs(sp - pos) < kMinRepeatShift) continue;
+      int seen = 0, inf = 0, bad = 0;
+      for (const SampleRow& sr : sampleRows) {
+        if (sr.bands.empty()) continue;
+        const long long p = sp + sr.y;
+        if (!store_->has(p)) {
+          seen += int(sr.bands.size());
+          if (inf + (agBSampled - seen) < minBCov) break;
+          continue;
+        }
+        const uint16_t* sb = store_->bandRow(p);
+        const uint16_t* sv = store_->validRow(p);
+        const uint16_t* st = store_->texRow(p);
+        const uint16_t* cb = cur.bandRow(sr.y);
+        for (int k : sr.bands) {
+          ++seen;
+          if (!sv[k]) continue;
+          ++inf;
+          bad += !(st[k] && absDiff(cb[k], sb[k]) <= btol);
+        }
+        const int rem = agBSampled - seen;
+        if (inf + rem < minBCov || 10 * bad > inf + rem) break;
+      }
+      if (inf < minBCov || 10 * bad > inf) continue;
+      const double share = double(inf - bad) / inf;
+      if (!peaks.empty() && sp - peaks.back().sp < kMinRepeatShift) {
+        if (share > peaks.back().share) peaks.back() = {share, sp};
+      } else {
+        peaks.push_back({share, sp});
+      }
+    }
+    if (!peaks.empty()) {
+      std::sort(peaks.begin(), peaks.end(), [](const Peak& a, const Peak& b) { return a.share > b.share; });
+      if (peaks.size() > 8) peaks.resize(8);
+      const int P = opts_.cellPx;
+      std::vector<uint8_t> rowBuf(size_t(width_) * 4);
+      for (const Peak& pk : peaks) {
+        for (const int delta : {0, -1, 1}) {
+          const long long sp = pk.sp + delta;
+          if (std::llabs(sp - pos) < kMinRepeatShift) continue;
+          int cInf = 0, cAg = 0;
+          for (const SampleRow& sr : sampleRows) {
+            if (sr.cols.empty()) continue;
+            const long long p = sp + sr.y;
+            if (!store_->has(p) || !canvas_.readRow(p, rowBuf.data())) continue;
+            const uint16_t* ry = cur.cellRow(sr.y);
+            for (int c : sr.cols) {
+              if (store_->level(p, c) == 0) continue;
+              const int x0 = c * P, x1 = std::min(width_, x0 + P);
+              unsigned sum = 0;
+              for (int x = x0; x < x1; ++x)
+                sum += unsigned(rowBuf[size_t(4 * x)]) + 2u * rowBuf[size_t(4 * x + 1)] + rowBuf[size_t(4 * x + 2)];
+              const uint16_t sig = uint16_t(sum * 16u / unsigned(x1 - x0));
+              ++cInf;
+              cAg += absDiff(ry[c], sig) <= ctol;
+            }
+          }
+          if (cInf >= minCov && 10 * cAg >= 9 * cInf) return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 // Whether the frame may belong on the other side of the last one (#2804). A strip
