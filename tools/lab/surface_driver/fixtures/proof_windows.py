@@ -69,8 +69,13 @@ class Page:
             self.area.queue_draw()
         elif command['do'] == 'beside panel':
             self.beside, self.serial = True, self.serial + 1
-            self.window.maximize()
+            # GNOME doesn't maximize a window that is still full screen: it kept its full height and slid down below the panel
+            # (Fedora and Ubuntu, 2026-12-23, runs 5786 and fc21). Shown anew, it is maximized from its first moment.
+            self.window.hide()
             self.window.unfullscreen()
+            self.window.maximize()
+            self.window.show()
+            self.window.present()
             self.area.queue_draw()
         elif command['do'] == 'raise':
             bring_up(self.window)

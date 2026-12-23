@@ -6,11 +6,14 @@ import json
 import os
 from pathlib import Path
 import shlex
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
+import zipfile
 from unittest import mock
 
 from PIL import Image, ImageDraw
@@ -107,7 +110,7 @@ class Failures(unittest.TestCase):
 
         with mock.patch.multiple(text, require_owned_session=mock.DEFAULT, keep_screen_reader=mock.DEFAULT, Scope=lambda _ctx: scope,
                                  text_available=mock.DEFAULT, ordinary_lines=lambda _ctx, _scope, name, *_: '/r/' + name), \
-                mock.patch.object(text.random, 'SystemRandom', lambda: mock.Mock(choice=lambda _letters: '')):
+                mock.patch.object(text, 'made_up_word', lambda: ''):
             with self.assertRaisesRegex(RecipeBlocked, stop):
                 text.failures(ctx)
         self.assertEqual([c.args for c in ctx.expect.call_args_list if c.args[1] == 'the check put back what it changed'], [(True, 'the check put back what it changed')])
@@ -131,6 +134,59 @@ class Failures(unittest.TestCase):
                 put_gd.listen()
                 self.assertEqual(text_target.listening(job)['pid'], os.getpid())
             self.assertIsNone(text_target.listening(job)['pid'], 'its socket is still there and nobody listens')
+
+
+class MadeUpWord(unittest.TestCase):
+    def test_no_letter_comes_twice(self):
+        """VV would be read as W, and the check would stop before it had looked at anything."""
+        for _ in range(200):
+            word = text.made_up_word()
+            self.assertEqual((len(word), len(set(word))), (14, 14), word)
+
+
+class NothingOnDisk(unittest.TestCase):
+    """The failure run leaves a word in each place that is searched. The search has to find it there, and only there."""
+    def run_in(self, root, code):
+        env = {**os.environ, 'XDG_STATE_HOME': str(root / 'state'), 'XDG_DATA_HOME': str(root / 'data')}
+        return subprocess.run([sys.executable, '-'], input=code, text=True, env=env, timeout=60)
+
+    def test_a_word_left_in_each_place_is_found(self):
+        from tools.lab.surface_driver.fixtures import text_target
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'state/putgd/logs').mkdir(parents=True)
+            (root / 'state/putgd/logs/1.jsonl').write_text('{}\n')
+            (root / 'data/putgd').mkdir(parents=True)
+            with contextlib.closing(sqlite3.connect(root / 'data/putgd/history.sqlite')) as db, db:
+                db.execute('create table operations (id text)')
+            bundle = root / 'after.zip'
+            with zipfile.ZipFile(bundle, 'w') as z:
+                z.writestr('about.txt', 'nothing')
+            deferred = []
+            scope = mock.Mock(defer=lambda label, function: deferred.append(function))
+            scope.python = lambda code: self.assertEqual(self.run_in(root, code).returncode, 0)
+            ctx = mock.Mock(shell=lambda command: subprocess.run(command, shell=True, check=True, timeout=10))
+
+            def search(word):
+                journal = types.SimpleNamespace(returncode=0, stdout=b'')
+                with mock.patch.object(text_target.subprocess, 'run', return_value=journal):
+                    return text_target.scan(dict(roots=[str(root), '/tmp'], since=since, bundle=str(bundle), skip=[],
+                                                 needles=[word.encode().hex(), word.encode('utf-16-le').hex()]))
+            since, places = time.time() - 5, [p for p in text.PLACES if p != 'the system log']
+            self.assertEqual(len(places), 4)
+            for place in places:
+                word = text.made_up_word()
+                self.assertEqual(search(word)['holding'], [], place)
+                text._leave(ctx, scope, place, word, str(bundle))
+                self.assertTrue(search(word)['holding'], place)
+            left = search(word)     # the last one is still there; the file in /tmp goes with the clean-up
+            self.assertTrue(left['holding'])
+            self.assertEqual(len(deferred), 1)
+            deferred[0]()
+
+    def test_every_place_is_python(self):
+        for place, code in text.PLACES.items():
+            compile(code, place, 'exec')
 
 
 class OwnName(unittest.TestCase):
