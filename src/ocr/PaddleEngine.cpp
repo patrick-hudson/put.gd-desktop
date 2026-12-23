@@ -2330,7 +2330,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
 
   // SHARED_SESSION mode (compact pure-CNN recognizers like PP-OCRv6_tiny_rec):
   // 1 shared OrtSession with intra_op=1, DisableMemPattern, CPU arena enabled,
-  // use_env_allocators=0, invoked concurrently by up to 6 LPT worker threads.
+  // use_env_allocators=0, invoked concurrently by up to 6 worker threads.
   // Large SVTR models fall back to 1xN intra-op with MemPattern + env arena.
   const int recIntraThreads = rec.useSharedSession ? 1 : workerCount;
   rec.recSession = createOrtSessionFromBytes(api, warm->ortCtx.env.get(), recBytes, modelNames.recIsOrt,
@@ -2592,7 +2592,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  const int recMaxW = std::max(recMinW, options_.recMaxWidth);
 
  // Flatten all crops (including ultra-wide line chunks) into independent tasks
- // so LPT multi-worker execution schedules widest crops first while final
+ // so several workers can take them in reading order while final
  // stitching and line assembly remain 100% deterministic in reading order.
  struct RecChunkTask {
   int boxIndex = 0;
@@ -2615,10 +2615,6 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  std::vector<RecChunkTask> tasks;
  std::vector<QList<PaddleSpanToken>> taskSpans;
  std::vector<uint8_t> taskDone;
-
- // A result cut at the time budget has to hold the text from the top of the page (#3116). So a picture of 4 megapixels
- // or more is found and read one row of tiles at a time. A line that reaches the next row of tiles waits for it.
- const bool byRows = qint64(image.width) * image.height >= 4000000;
 
  // Read BOXES, whose lines were found as DETECTED, after those read before. False after an error.
  const auto read = [&](const QList<PaddleBox>& boxes, const QList<PaddleBox>& detected) -> bool {
@@ -2746,16 +2742,6 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
 
   bool anyModelError = false;
   if (numWorkers > 1) {
-   // Longest-Processing-Time-first (widest crop first) dynamic work queue.
-   std::vector<size_t> order(taskCount);
-   std::iota(order.begin(), order.end(), firstTask);
-   // A large picture keeps the reading order, so that a cut leaves no holes in the text.
-   if (!byRows) {
-    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
-     return tasks[a].inputW > tasks[b].inputW;
-    });
-   }
-
    // Allocate one dedicated OrtRunOptions per worker slot before spawning threads
    // so any worker hitting the budget deadline (or DeadlineWatchdog) can terminate
    // sibling Run() calls. Fail closed if CreateRunOptions fails (Sol Round 2 #5).
@@ -2795,8 +2781,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
        break;
       }
       const size_t pos = nextOrder.fetch_add(1, std::memory_order_relaxed);
-      if (pos >= order.size()) break;
-      const size_t taskIdx = order[pos];
+      if (pos >= taskCount) break;
+      const size_t taskIdx = firstTask + pos; // in reading order: a cut leaves no holes in the text
       bool runFailed = false;
       bool err = false;
       runRecTask(tasks[taskIdx], recInput, runOpts, taskSpans[taskIdx], runFailed, err);
@@ -2919,6 +2905,7 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   return true;
  };
 
+ const bool byRows = qint64(image.width) * image.height >= options_.byRowsPixels;
  // Finding and reading take turns with the memory. What one freed goes back to the system before the other starts:
  // the C library keeps it otherwise, and a page of 24 megapixels peaked 30 MiB higher than in a single pass.
  const auto giveMemoryBack = [&] {
@@ -2930,6 +2917,8 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  QElapsedTimer runClock;
  runClock.start();
  int boxesRead = 0;
+ bool readerStarted = false;
+ // A line that reaches the next row of tiles waits for it.
  for (int from = 0, to = 0; from < tiles.size(); from = to) {
   to = from + 1;
   while (to < tiles.size() && (!byRows || tiles[to].rect.top() == tiles[from].rect.top())) ++to;
@@ -2947,23 +2936,30 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
   QList<PaddleBox> boxes = tiles.size() > 1
                                ? paddle::deduplicateTileBoxesBounded(std::move(rawBoxes), jobOpts.budgetMs, input.startedAt, &out.truncated)
                                : std::move(rawBoxes);
-  capBoxesByScore(boxes, maxBoxes - boxesRead);
   const int ready = paddle::sortReadingOrder(boxes, last ? image.height : tiles[to].rect.top());
   rawBoxes = boxes.sliced(ready);
   boxes.resize(ready);
   paddle::joinLinePieces(boxes);
+  const bool full = boxes.size() > maxBoxes - boxesRead;
+  if (full) {
+   boxes.resize(maxBoxes - boxesRead);
+   out.truncated = true;
+  }
   boxesRead += int(boxes.size());
-  if (boxes.isEmpty() && !last) continue;
-  if (!recPrep.ok && !startReader()) {
+  if (boxes.isEmpty() && !last && !full) continue;
+  if (!readerStarted && !startReader()) {
    if (!out.error.isEmpty()) return out;
    break;
   }
+  readerStarted = true;
+  if (boxes.isEmpty()) break;
   // Lines are put together from the boxes as detected: widened ones would close the gap between two columns.
   const QList<PaddleBox> detected = boxes;
   boxes += rawBoxes;
   paddle::widenBoxes(boxes, image.width, options_.detWiden);
   boxes.resize(detected.size());
   if (!read(boxes, detected)) return out;
+  if (full) break;
   giveMemoryBack();
  }
  out.recognition.scale = maxDetScale > 0.0 ? std::clamp(maxDetScale, 0.0, 64.0) : 1.0;
@@ -3052,14 +3048,16 @@ BackendOutput PaddleEngine::recognize(const BackendInput& input) {
  int currentBlock = 0;
  QRect currentLineRect;
 
+ // The crops are read in order, so everything after the first one that wasn't read is missing or a stray piece.
+ const size_t done = size_t(std::find(taskDone.begin(), taskDone.end(), uint8_t(0)) - taskDone.begin());
  for (const auto& slot : boxSlots) {
   QList<PaddleSpanToken> lineSpans;
   bool anyChunkDone = false;
   for (size_t k = 0; k < slot.taskCount; ++k) {
    const size_t ti = slot.firstTask + k;
-   if (!taskDone[ti]) {
+   if (ti >= done) {
     out.truncated = true;
-    continue;
+    break;
    }
    if (!anyChunkDone) {
     lineSpans = std::move(taskSpans[ti]);

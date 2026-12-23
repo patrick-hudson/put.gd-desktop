@@ -69,6 +69,9 @@ struct PaddleOptions {
  // The tile's size bounds detection's memory.
  int tileMaxSide = 960;
  int tileOverlap = 128;
+ // From this many pixels on, a picture is found and read one row of tiles at a time, so that a result cut at the time
+ // budget has text at all (#3116). A 4K screen is below it: finding its lines first takes little of the time, and less memory.
+ qint64 byRowsPixels = 10000000;
 
  // SVTR recognition parameters (locked from Stage 0).
  int recHeight = 48;

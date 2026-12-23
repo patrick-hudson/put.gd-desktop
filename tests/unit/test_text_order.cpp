@@ -9,7 +9,10 @@
 #include <QFontMetrics>
 #include <QImage>
 #include <QPainter>
+#include <QScopeGuard>
 #include <QTest>
+#include <fcntl.h>
+#include <unistd.h>
 using namespace putgd;
 using namespace putgd::ocr;
 namespace {
@@ -157,14 +160,15 @@ private slots:
  }
  // #3116: when the time runs out on a large page, the result is its text from the top, without holes.
  void aCutLargePageKeepsItsTop() {
-  if(!OrtRuntime::load().available()){if(qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT")==1)QFAIL("ONNX Runtime is required here");QSKIP("no compatible ONNX Runtime on this host");}
+  if(!OrtRuntime::shared().available()){if(qEnvironmentVariableIntValue("PUTGD_REQUIRE_ORT")==1)QFAIL("ONNX Runtime is required here");QSKIP("no compatible ONNX Runtime on this host");}
   QImage page(1200,3600,QImage::Format_Grayscale8);page.fill(255);QStringList written;
   {QPainter painter(&page);painter.setFont(font());for(int y=30;y<3580;y+=60){written.append(QString::number(1000+written.size()*7));painter.drawText(40,y,"Line "+written.last());}}
+  const int folder=::open(PUTGD_PADDLE_PACK_DIR,O_RDONLY|O_DIRECTORY|O_CLOEXEC);QVERIFY(folder>=0);const auto shut=qScopeGuard([&]{::close(folder);});
   JobOptions options;options.budgetMs=600000;const QList<Quad> codes;const Profile profile;
   const auto numbers=[&](int cutAtTile){
    BackendInput input;input.image={page.constBits(),page.width(),page.height(),int(page.bytesPerLine())};input.options=&options;input.codes=&codes;input.profile=&profile;input.startedAt=std::chrono::steady_clock::now();
    int tile=0;PaddleOptions::TestHooks hooks;hooks.onBeforeDetRun=[&](const std::atomic<bool>*){if(++tile==cutAtTile)input.startedAt-=std::chrono::hours(1);};
-   PaddleOptions paddle;paddle.modelDir=QStringLiteral(PUTGD_PADDLE_PACK_DIR);paddle.testHooks=&hooks;const auto out=PaddleEngine(paddle).recognize(input);
+   PaddleOptions paddle;paddle.modelDirFd=folder;paddle.byRowsPixels=0;paddle.testHooks=&hooks;const auto out=PaddleEngine(paddle).recognize(input);
    QStringList read;for(const auto& word:out.recognition.words)for(const auto& number:written)if(word.text==number)read.append(number);
    return std::tuple(out.error,out.truncated,read);
   };
