@@ -906,6 +906,42 @@ private slots:
         const double end = proposed(proposals)["mask"].toObject()["end"].toDouble();
         QVERIFY2(end > shown, qPrintable(QStringLiteral("cover ends at %1, the frame shown is at %2").arg(end).arg(shown)));
     }
+    // #3502: a click leaves the playhead between two frames, where the frame at
+    // or after it is on screen. One step goes to the frame beside that one, and
+    // not to the one that is shown already, whether it is shown yet or not.
+    void aStepCountsFromTheFrameOnScreen_data() {
+        QTest::addColumn<int>("at");
+        QTest::addColumn<int>("shown");
+        QTest::newRow("first half of a frame") << 180000 << 6;
+        QTest::newRow("second half") << 190000 << 6;
+        QTest::newRow("on a frame") << 200000 << 6;
+        QTest::newRow("on a frame's stored time") << 233000 << 7;
+        QTest::newRow("last microsecond") << 999999 << 29;
+    }
+    void aStepCountsFromTheFrameOnScreen() {
+        QFETCH(int, at);
+        QFETCH(int, shown);
+        QTemporaryDir dir;
+        const QString clip = dir.filePath("gops.mkv");
+        QVERIFY(test::gopclip::write(clip, 1, 320, 180));
+        auto o = options();
+        o.workingClip = clip;
+        o.durationUs = 1000000;
+        o.canvas = QSize(320, 180);
+        ReviewWindow window(o, config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        const auto frameOnScreen = [&] {
+            const auto time = window.inspect()["preview"].toObject()["shownUs"];
+            return time.isNull() ? -1 : int(std::lround(time.toDouble() * test::gopclip::fps / 1e6));
+        };
+        for (const bool wait : {true, false}) for (const int step : {1, -1}) {
+            QVERIFY(window.drive({{"action", "seek"}, {"time", at}}).code.isEmpty());
+            if (wait) PUTGD_TRY_COMPARE(frameOnScreen(), shown);
+            QTest::keyClick(&window, step > 0 ? Qt::Key_Period : Qt::Key_Comma);
+            PUTGD_TRY_COMPARE(frameOnScreen(), std::min(shown + step, test::gopclip::fps - 1));
+        }
+    }
     // r5-neon H6: at 100 % with no cover selected, a click on empty picture or
     // Esc gives held arrows back to frame stepping (no arrow trap).
     // U25 with the rule: Upload sends a pending nudge first and waits for its answer too.

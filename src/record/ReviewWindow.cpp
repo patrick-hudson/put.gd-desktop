@@ -2464,9 +2464,15 @@ bool ReviewWindow::adoptSkim() {
     return true;
 }
 void ReviewWindow::stepFrames(int frames) {
-    const int fps = std::max(1, config_.fps);
-    const qint64 index = std::llround(double(playhead_) * fps / 1e6) + frames;
-    seek(std::max<qint64>(0, frameAt(std::max<qint64>(0, index))));
+    // From the frame on screen, which is the first one at or after the playhead:
+    // at 30 fps a click at 5.18 s (frame 155.4) shows frame 156, and the nearest
+    // is 155, so the next one would be 156 again (#3502). Not shown yet, but on a
+    // frame's own time (every step ends on one), it is that frame: a held key
+    // waits for no decode. A stored time is up to 500 µs beside its grid frame.
+    const qint64 nearest = frameIndex(playhead_), edge = frameAt(nearest);
+    const bool onFrame = std::abs(playhead_ - edge) <= 500 && edge < options_.durationUs;
+    const qint64 shown = onFrame && shownFor_ != playhead_ ? nearest : frameIndex(shownFrameStart());
+    seek(frameAt(std::max<qint64>(0, shown + frames)));
 }
 void ReviewWindow::stepTime(qint64 us) { seek(std::clamp<qint64>(playhead_ + us, 0, std::max<qint64>(0, options_.durationUs - 1))); }
 
