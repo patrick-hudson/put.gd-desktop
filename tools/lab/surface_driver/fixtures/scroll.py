@@ -21,7 +21,7 @@ import time
 from .. import leftovers
 from ..api import DriverFailed, Frame, RecipeBlocked, RecipeFailed
 from ..critical import armed
-from .scroll_ruler import Layout, score
+from .scroll_ruler import Layout, paint, score
 
 HERE = Path(__file__).resolve().parent
 PROGRAMS = {"scroll_host.py": HERE / "scroll_host.py", "scroll_ruler.py": HERE / "scroll_ruler.py",
@@ -77,7 +77,7 @@ class Scroll:
         self.stays = False      # the editor stays open after the look at it
         self.plans = self.commands = self.shown = 0
         self.own_windows = None        # put.gd's windows from before the capture
-        self.windows, self.spec, self.origin = [], {}, (0, 0)
+        self.windows, self.spec, self.origin, self.mouse = [], {}, (0, 0), None
         self.profile = None     # the folder of the browser that shows the page now
         self.started = 0.0
         self.scaled = False
@@ -664,12 +664,41 @@ print(json.dumps(used))
         x, y, w, h = (round(v * self.state()["dpr"]) for v in self.rect)
         return self.ctx.target.capture_image().convert("RGB").crop((x, y, x + w, y + h))
 
+    def bare(self):
+        """The top of the page in this region as it is painted, so that nothing on the screen can be part of it. Only the rows'
+        labels come from the screen: their font is the machine's."""
+        layout, screen = self.layout(), self.on_screen()
+        page = paint(layout, range(int(screen.height / layout.row) + 1)).crop((0, 0, *screen.size))
+        page.paste(screen.crop((0, 0, round(layout.code_x), screen.height)), (0, 0))
+        return page
+
+    def card_over(self, plain):
+        """What lies over the page seen in PLAIN, if it is at least as large as a small card; the page round it is white.
+
+        Its info has the place on the screen. The mouse pointer is no part of it where point_at() has put it into the region."""
+        from PIL import Image, ImageChops
+        inside = (8, 8, plain.width - 8, plain.height - 8)   # the capture's own ring runs along the edge
+        screen = self.on_screen().crop(inside)
+        other = ImageChops.difference(plain.crop(inside), screen).convert("L").point(lambda v: 255 * (v > 24))
+        left, top = (round(v * self.state()["dpr"]) + 8 for v in self.rect[:2])
+        if self.mouse:
+            x, y = self.mouse[0] - left, self.mouse[1] - top
+            other.paste(0, (x - 8, y - 8, x + 40, y + 48))
+        box = other.getbbox()
+        if not box or box[2] - box[0] <= 120 or box[3] - box[1] <= 40:
+            return None
+        card = Image.composite(screen, Image.new("RGB", screen.size, "white"), other).crop(box)
+        card.info["place"] = left + box[0], top + box[1]
+        return card
+
+    def point_at(self, x, y):
+        """The pointer rests at X, Y of the screen. The page doesn't hear of one that is over a banner, so the hand can't take it there."""
+        self.ctx.click_drawn(x, y, 0, lambda _image: True, None)
+        self.mouse = round(x), round(y)
+
     def covered(self, plain):
         """Whether something at least as large as a small card lies over the page seen in PLAIN."""
-        from PIL import ImageChops
-        inside = (8, 8, plain.width - 8, plain.height - 8)   # the capture's own ring runs along the edge
-        box = ImageChops.difference(plain.crop(inside), self.on_screen().crop(inside)).convert("L").point(lambda v: 255 * (v > 24)).getbbox()
-        return bool(box) and box[2] - box[0] > 120 and box[3] - box[1] > 40
+        return self.card_over(plain) is not None
 
     def readable_panel(self):
         """Have the desktop's own panel say what is on it while this check runs. Panels only do when asked to."""

@@ -388,6 +388,13 @@ class NotificationPrivacy(unittest.TestCase):
                       reply(':1.42',99,6),signal('ActionInvoked',5,sender=':1.55')):
             self.assertFalse(self.filter.keep(block),block)
 
+    def test_who_asked_to_close_a_notification(self):
+        blocks=[notify(':1.42',7),reply(':1.42',7,5),close(5,':1.42'),closed(5,3),close(5,':1.77'),close(6,':1.42'),close(9,':1.77')]
+        kept=[b for b in blocks if self.filter.keep(b)]
+        self.assertEqual(kept,blocks[:5])      # also one that comes after the answer; none about another program's
+        row,=parse_notifications(''.join(kept))
+        self.assertEqual(row['close_calls'],[{'sender':':1.42','at':1.15},{'sender':':1.77','at':1.15}])
+
     def test_only_a_banner_that_put_gd_closed_or_replaced_itself_says_so(self):
         # The reason is 3 for each program that asks, also for the lab's own tools, which run in the same private family.
         self.filter=probe.NotificationFilter(':1.10',lambda sender:sender in (':1.42',':1.50'))
@@ -401,7 +408,7 @@ class NotificationPrivacy(unittest.TestCase):
         again=notify(':1.42',8),reply(':1.42',8,5)
         self.assertEqual(end(*again),{'reason':'replaced','at':1.1})
         self.assertEqual(end(again[0].replace('uint32 0','uint32 5'),again[1]),{'reason':'replaced','at':1.1,'by':'put.gd'})
-        self.assertFalse(self.filter.keep(close(9,':1.42')) or self.filter.keep(close(5,':1.77')))
+        self.assertFalse(self.filter.keep(close(9,':1.42')))
 
     def test_monitor_keeps_bodies_in_memory_never_a_file(self):
         import inspect

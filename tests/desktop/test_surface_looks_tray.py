@@ -155,6 +155,20 @@ class UrgentBanner(unittest.TestCase):
                 else:self.assertRaisesRegex(RecipeBlocked,'stays on the screen',tray.no_banner,ctx)
             self.assertEqual(clicks,[(1192,28)]*(waiting if obeys else 10))
 
+    def test_a_banner_that_goes_by_itself_before_its_x_is_found_does_not_stay(self):
+        for looks,stays in ((1,False),(3,False),(99,True)):      # LOOKS: how often it is still listed, always without an x
+            asked=[]
+            def look(query):
+                if query['role']!='notification':return []
+                asked.append(1)
+                return [{'rect':[702,4,516,102]}] if len(asked)<=looks else []
+            def blocked(reason):raise RecipeBlocked(reason)
+            ctx=SimpleNamespace(profile=load_profile('ubuntu-gnome-wayland'),accessible=look,blocked=blocked)
+            with mock.patch.object(tray,'time',SimpleNamespace(sleep=lambda s:None)):
+                if stays:self.assertRaisesRegex(RecipeBlocked,'stays on the screen',tray.no_banner,ctx)
+                else:tray.no_banner(ctx)
+            self.assertEqual(len(asked),11 if stays else looks+1)
+
 
 class NamedOtherwiseOnMint(unittest.TestCase):
     """Mint, 2026-12-23: the window that asks is an alert there, and the list in the package's window has no id."""

@@ -1773,7 +1773,7 @@ def parse_notifications(text,since=0):
         values = re.findall(r'^\s*string ("(?:[^"\\]|\\.)*")\s*$',block,re.M)
         return [ast.literal_eval(v) for v in values]
     blocks = re.split(r'(?m)(?=^(?:method call|method return|signal) )',text)
-    rows, pending, active, asked = [], {}, {}, set()
+    rows, pending, active = [], {}, {}
     for block in blocks:
         timestamp = re.search(r'time=([0-9.]+)',block)
         if not timestamp:
@@ -1798,7 +1798,7 @@ def parse_notifications(text,since=0):
                        'sender':sender[1],'server':None,'timeout':int(timeout[-1]) if timeout else None,
                        'hints':hints, 'resident':hints.get('resident',False),
                        'replaces_id':int(integers[0]) if integers else 0,'at':at,
-                       'action_events':[], 'closed':None}
+                       'action_events':[], 'closed':None, 'close_calls':[]}
                 rows.append(row);pending[(sender[1],serial[1])]=row
         elif block.startswith('method return'):
             serial = re.search(r'\breply_serial=(\d+)',block)
@@ -1812,10 +1812,12 @@ def parse_notifications(text,since=0):
                 if previous:
                     previous['closed'] = {'at':at,'reason':'replaced',**({'by':'put.gd'} if row['replaces_id']==row['id'] else {})}
                 active[(sender[1],row['id'])] = row
-        elif block.startswith('method call') and 'member=CloseNotification' in block:
+        elif sender and 'member=CloseNotification' in block:
+            # Also one that comes after the notification has gone: who asked, and when, is for the reader to judge.
             identity = re.search(r'^\s*uint32 (\d+)',block,re.M)
-            asked.update(id(row) for (_,number),row in active.items()
-                         if identity and sender and number==int(identity[1]) and row['sender']==sender[1])
+            row = next((row for row in reversed(rows) if identity and row['id'] == int(identity[1])),None)
+            if row is not None:
+                row['close_calls'].append({'sender':sender[1],'at':at})
         elif sender and ('member=ActionInvoked' in block or 'member=NotificationClosed' in block):
             integers = re.findall(r'^\s*uint32 (\d+)',block,re.M)
             row = active.get((sender[1],int(integers[0]))) if integers else None
@@ -1826,7 +1828,7 @@ def parse_notifications(text,since=0):
                         row['action_events'].append({'action':values[0],'at':at})
                 elif len(integers)>1:
                     row['closed'] = {'reason':int(integers[1]),'at':at,
-                                     **({'by':'put.gd'} if integers[1]=='3' and id(row) in asked else {})}
+                                     **({'by':'put.gd'} if integers[1]=='3' and any(call['sender']==row['sender'] for call in row['close_calls']) else {})}
     return [row for row in rows if row['at']>=since]
 
 
