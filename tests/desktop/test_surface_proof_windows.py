@@ -37,6 +37,17 @@ class Raising(unittest.TestCase):
             self.assertFalse(windows.Page.still_behind(page))       # once is enough: GTK asks again after True
             self.assertEqual((page.window.hide.called, page.window.fullscreen_on_monitor.called), (not front, not front))
 
+    def test_beside_the_panel_the_page_is_shown_anew_and_maximized_before_it_is_on_the_screen(self):
+        """GNOME left a page that was still full screen as high as the monitor, and the check waited for a smaller one."""
+        with mock.patch.dict(sys.modules, {'gi': mock.MagicMock(), 'gi.repository': mock.MagicMock()}):
+            spec = importlib.util.spec_from_file_location('proof_windows_under_test', SCRIPT)
+            windows = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(windows)
+        page = SimpleNamespace(window=mock.Mock(), area=mock.Mock(), serial=4, beside=False)
+        windows.Page.do(page, {'do': 'beside panel'})
+        self.assertEqual([call[0] for call in page.window.method_calls], ['hide', 'unfullscreen', 'maximize', 'show', 'present'])
+        self.assertEqual((page.serial, page.beside), (5, True))
+
 
 if __name__ == '__main__':
     unittest.main()
