@@ -688,7 +688,7 @@ void RecordSession::prepareImageCopy(Reply reply) {
         screen = screens.first();
     }
     if (screen) { source.identity = screen->name(); shared = screen->geometry(); }
-    if (target_.kind == "region") source.area = target_.rect.translated(-shared.topLeft());
+    if (target_.kind == "region") { source.area = target_.rect.translated(-shared.topLeft()); source.outputSize = shared.size(); }
     imageCopy_ = std::make_unique<ImageCopySource>();
     QSize size; QString identity, appId;
     // #1364: with click highlights the pointer's place has to come from this source (labwc tells

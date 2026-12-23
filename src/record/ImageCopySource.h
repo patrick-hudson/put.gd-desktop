@@ -36,9 +36,10 @@ public:
  // content, at most this often (60 a second), flagged GST_BUFFER_FLAG_DROPPABLE: the cadence lock gives
  // such a frame a slot only at the slot's time, so it never takes one from the screen's next change.
  static constexpr qint64 cursorIntervalNs=16'000'000;
- // window with no identity: the active window now. area: the part of the output that is wanted, logical and
- // from the output's corner; copiesArea() says whether the stream is that part alone or the whole output.
- struct Target {bool window=false;QString identity;QRect area;};
+ // window with no identity: the active window now. area: the part of the output that is wanted, from the
+ // output's corner, and outputSize the output's size, both logical; copiesArea() says whether the stream is
+ // that part alone or the whole output.
+ struct Target {bool window=false;QString identity;QRect area;QSize outputSize;};
  // pointer: an output's pointer cursor session can be asked for (a seat with a pointer).
  struct Facts {bool available=false,windows=false,pointer=false;int outputs=0;QString reason,windowReason;QJsonObject protocols;};
  // A connection, three round trips, the advertised globals; nothing is captured.

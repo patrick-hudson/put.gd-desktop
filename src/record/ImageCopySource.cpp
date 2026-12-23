@@ -41,7 +41,7 @@ const char* gstFormat(uint32_t format){
 }
 }
 struct ImageCopySource::Impl {
- struct Output {wl_output* native=nullptr;uint32_t id=0;QString name;uint32_t transform=WL_OUTPUT_TRANSFORM_NORMAL;};
+ struct Output {wl_output* native=nullptr;uint32_t id=0;QString name;uint32_t transform=WL_OUTPUT_TRANSFORM_NORMAL;QSize pixels;};
  struct Window {Impl* owner=nullptr;void* native=nullptr;WaylandToplevel current,pending;bool done=false;};
  // One shared-memory frame buffer. GStreamer holds a slot from the push until
  // the pipeline's copy releases it; a slot from an older size is retired and
@@ -170,7 +170,7 @@ struct ImageCopySource::Impl {
   else if(name==wl_output_interface.name&&version>=4&&self->outputs.size()<16){
    Output output;output.id=id;output.native=static_cast<wl_output*>(wl_registry_bind(registry,id,&wl_output_interface,4));self->outputs.append(output);
    static const wl_output_listener listener={[](void* data,wl_output* native,int32_t,int32_t,int32_t,int32_t,int32_t,const char*,const char*,int32_t transform){auto* self=static_cast<Impl*>(data);for(auto& o:self->outputs)if(o.native==native)o.transform=uint32_t(transform);},
-    [](void*,wl_output*,uint32_t,int32_t,int32_t,int32_t){},[](void*,wl_output*){},[](void*,wl_output*,int32_t){},
+    [](void* data,wl_output* native,uint32_t flags,int32_t w,int32_t h,int32_t){auto* self=static_cast<Impl*>(data);if(flags&WL_OUTPUT_MODE_CURRENT)for(auto& o:self->outputs)if(o.native==native)o.pixels=QSize(w,h);},[](void*,wl_output*){},[](void*,wl_output*,int32_t){},
     [](void* data,wl_output* native,const char* value){auto* self=static_cast<Impl*>(data);for(auto& o:self->outputs)if(o.native==native)o.name=text(value);},[](void*,wl_output*,const char*){}};
    wl_output_add_listener(output.native,&listener,self);
   }
@@ -254,7 +254,6 @@ struct ImageCopySource::Impl {
    // The monitor's scale, mode or rotation changed: new buffers first, then the area again.
    dropAreaFrame();inFlight=nullptr;size=offer.size;format=offer.format;reallocate=true;constraintChanges.fetch_add(1);return;
   }
-  for(const auto& o:std::as_const(outputs))if(o.native==recorded)frameTransform=o.transform;
   // The first picture is the screen as it is; every later one waits until the screen changed.
   if(areaFresh)zwlr_screencopy_frame_v1_copy(areaFrame,inFlight->buffer);
   else zwlr_screencopy_frame_v1_copy_with_damage(areaFrame,inFlight->buffer);
@@ -265,8 +264,12 @@ struct ImageCopySource::Impl {
   if(!areaFailing)areaFailing=now;else if(now-areaFailing>areaGiveUpNs)sourceClosed();
  }
  // Whether the compositor copies `wanted` (logical, from the output's corner) alone; learns the picture's size.
- bool startArea(QRect wanted,const Output& output){
-  if(!hyprland||!areaCopy||wanted.isEmpty())return false;
+ // Only on an output that is neither scaled nor turned. Hyprland (0.57.2) finds the area of the last picture
+ // again by comparing the scaled box with the one asked for, so on a scaled output every picture would leave
+ // one more session in it and draw the whole screen again. A turned output's area comes in the output's
+ // orientation from 0.54 to 0.56 and upright from 0.57, and the protocol doesn't say which.
+ bool startArea(QRect wanted,QSize logical,const Output& output){
+  if(!hyprland||!areaCopy||wanted.isEmpty()||output.transform!=WL_OUTPUT_TRANSFORM_NORMAL||output.pixels!=logical)return false;
   area=wanted;recorded=output.native;recordedId=output.id;
   askArea();
   QElapsedTimer clock;clock.start();
@@ -277,7 +280,7 @@ struct ImageCopySource::Impl {
   size=offer.size;format=offer.format;constraints=true;return true;
  }
  void capture(Slot* slot){
-  if(!area.isEmpty()){inFlight=slot;presentation=-1;askArea();return;}
+  if(!area.isEmpty()){inFlight=slot;presentation=-1;frameTransform=WL_OUTPUT_TRANSFORM_NORMAL;askArea();return;}
   inFlight=slot;presentation=-1;frameTransform=transform;
   frame=ext_image_copy_capture_session_v1_create_frame(session);
   static const ext_image_copy_capture_frame_v1_listener listener={
@@ -601,7 +604,7 @@ Error ImageCopySource::open(const Target& target,QSize* size,QString* identity,Q
  // Hyprland copies a whole monitor through memory for each picture, which slows everything it draws. An area
  // is copied alone where it offers that (#3505); a cursor drawn here needs the output's session.
  bool alone=false;
- if(!d_->ownCursor)for(const auto& o:std::as_const(d_->outputs))if(o.native==recorded)alone=d_->startArea(target.area,o);
+ if(!d_->ownCursor)for(const auto& o:std::as_const(d_->outputs))if(o.native==recorded)alone=d_->startArea(target.area,target.outputSize,o);
  if(!alone)if(auto e=d_->startSession())return e;
  if(d_->ownCursor){
   // The first frames should already carry the cursor: wait, briefly, until the
