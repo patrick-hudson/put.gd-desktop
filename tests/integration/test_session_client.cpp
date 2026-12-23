@@ -312,7 +312,7 @@ private slots:
         QVERIFY(SessionClient::deadlineMs("recording.capabilities") >= recordingProbeReplyMs + 15000);
         QVERIFY(SessionClient::deadlineMs("recording.microphones") >= recordingProbeReplyMs + 15000);
         QVERIFY(SessionClient::deadlineMs("recording.stop") >= recordingStopReplyMs + 15000);
-        QVERIFY(SessionClient::deadlineMs("scroll.capabilities") >= recordingStopReplyMs + 15000);
+        QVERIFY(SessionClient::deadlineMs("scroll.capabilities") >= scrollProbeReplyMs + 15000);
     }
 };
 QTEST_GUILESS_MAIN(SessionClientContract)

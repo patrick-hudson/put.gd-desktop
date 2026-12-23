@@ -30,7 +30,7 @@ inline constexpr int uploaderImportReplyMs = 120000;
 inline constexpr int falseAlarmReplyMs = 90000;
 // Recording and scroll commands that may run the first capability probe before
 // answering (RecordingBackend.h / ScrollBackend.h, #3607).
-inline constexpr int recordingProbeReplyMs = 40000, recordingStopReplyMs = 30000, scrollPrepareReplyMs = 55000;
+inline constexpr int recordingProbeReplyMs = 40000, recordingStopReplyMs = 30000, scrollProbeReplyMs = 30000, scrollPrepareReplyMs = 55000;
 namespace SessionProtocol {
 inline constexpr qsizetype maximumRequest = 1024 * 1024;
 inline constexpr qsizetype maximumResponse = 16 * 1024 * 1024;

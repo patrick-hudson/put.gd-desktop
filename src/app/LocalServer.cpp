@@ -71,11 +71,11 @@ int LocalServer::replyDeadlineMs(const QString& method) {
  constexpr int base=15000;
  static_assert(recording::helperProbeMs+recording::helperStartupMs<=recordingProbeReplyMs);
  static_assert(recording::helperStopMs<=recordingStopReplyMs);
- static_assert(scroll::helperProbeMs<=recordingStopReplyMs);
+ static_assert(scroll::helperProbeMs<=scrollProbeReplyMs);
  static_assert(scroll::helperProbeMs+scroll::helperStartupMs+scroll::helperCommandMs<=scrollPrepareReplyMs);
  // A record or scroll invoke can run the first capability probe or stop the helper (#3607).
  if(method=="scroll.prepare"||method=="action.invoke")return scrollPrepareReplyMs+base;
- if(method=="scroll.capabilities")return scroll::helperProbeMs+base;
+ if(method=="scroll.capabilities")return scrollProbeReplyMs+base;
  if(method=="scroll.stop")return scroll::helperStopMs+base;
  if(method.startsWith("scroll."))return scroll::helperStartupMs+scroll::helperCommandMs+base;
  if(method=="recording.stop")return recordingStopReplyMs+base;
