@@ -10,7 +10,7 @@ coverage; it does not establish that any row has passed.
 
 | Distribution | Desktop/session baseline | Preferred execution placement |
 | --- | --- | --- |
-| Linux Mint | Cinnamon/X11 | Physical Mint 22.3 Cinnamon/X11 server `.74` (m74) for gates requiring physical Cinnamon; fresh VM on a capable build server for other versions; local VM fallback when needed |
+| Linux Mint | Cinnamon/X11 | Physical Mint 22.3 Cinnamon/X11 server `.74` (m74) for gates requiring physical Cinnamon; fresh VM on a capable build server for other versions |
 | Ubuntu | GNOME/Wayland, with GNOME/X11 coverage on a release that supplies it | Builder-hosted VM of the required Ubuntu version, or an appropriate physical Ubuntu machine |
 | Kubuntu | KDE/Plasma Wayland, with KDE/X11 coverage on a release that supplies it | Builder-hosted VM of the required Kubuntu version, or an appropriate physical Kubuntu machine |
 | Fedora | Fedora 44 GNOME 50/Wayland | Fresh `fedora-gnome-wayland` VM overlay on f44. Use the matching profile for each other declared variant |

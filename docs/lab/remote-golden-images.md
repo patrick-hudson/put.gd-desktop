@@ -466,8 +466,8 @@ ln "$dest.part" "$dest" && rm "$dest.part"
 
 For Debian substitute `.69` and `d69/known_hosts`, and use its inventory path.
 Copy the provisioned sidecar (`source.manifest.json` on a host, or the S3
-`.manifest.json`) to `${dest%.qcow2}.manifest.json` when the run needs it.
-Record the restore source in the run's evidence.
+`.manifest.json`) to `${dest%.qcow2}.manifest.json` when the other builder needs it.
+Record the restore source in the transfer's receipt.
 
 ## Standalone copy recipe
 
