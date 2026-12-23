@@ -410,7 +410,7 @@ function renderChecks(main){
   let h = '<h4>' + esc(area) + '</h4><table class="list"><tr><th></th><th>Release ' + esc(REL.tag) + '</th><th>Automated runs</th></tr>';
   group.forEach((cs, title) => {
    const on = [...new Set(cs.flatMap(c => c.interactions||[]))];
-   h += '<tr><td>' + esc(title) + (on.length ? '<div class="on-map">Actions: ' + on.map(n => '<a href="#" role="button" data-i="' + esc(n) + '" title="' + esc(byId[n].label) + '">' + esc(byId[n].label.split(' (')[0]) + '</a>').join(', ') + '</div>' : '') + howLine(cs) + '</td><td>' +
+   h += '<tr><td>' + esc(title) + (on.length ? '<div class="on-map">Actions: ' + on.map(n => '<a href="#" role="button" data-i="' + esc(n) + '" title="' + esc(byId[n].label) + '">' + esc(byId[n].label.split(' (')[0]) + '</a>').join(', ') + '</div>' : '') + howLine(cs) + notHere(cs[0].key) + '</td><td>' +
     cs.slice().sort((a,b) => ORDER.indexOf(a.result) - ORDER.indexOf(b.result)).map(c => '<span class="res">' + swatch(F[c.result]) + esc([c.on_desktop, pkg(c.package)].filter(Boolean).join(' · ')) + ' <small>' + esc(word(c.result) + (c.build ? ' on ' + c.build : '') + (c.dropped ? ', desktop no longer tested' : '')) + '</small>' + (c.issue ? ' ' + issueLink(c.issue) : '') + '</span>').join('') + '</td><td>' +
     RUNS.results.filter(a => a.key===cs[0].key && (!desktop || a.desktop===desktop)).map(a => '<span class="res auto">' + runLine(a, [desktopLabel[a.desktop] && desktopLabel[a.desktop] + (a.scale ? ' at ' + a.scale + '%' : ''), pkg(a.package)].filter(Boolean).join(' · ')) + '</span>').join('') + '</td></tr>';
   });
@@ -419,6 +419,14 @@ function renderChecks(main){
  wrap.querySelectorAll('[data-only]').forEach(b => b.addEventListener('click', () => { only = b.dataset.only; render(); }));
  wrap.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); popover(byId[b.dataset.i], b); }));
  main.appendChild(wrap);
+}
+
+// Where a check has nothing to look at, once for each reason.
+function notHere(key){
+ const by = new Map();
+ Object.entries(DATA.checksNotHere[key] || {}).filter(([d]) => !desktop || d===desktop).forEach(([d, notes]) => notes.forEach(n =>
+  by.set(n.why, [...(by.get(n.why) || []), desktopLabel[d] + (n.package ? ' (' + pkg(n.package) + ')' : '')])));
+ return [...by].map(([why, places]) => '<div class="on-map">Doesn\'t apply on ' + esc(places.join(', ')) + ': ' + esc(why) + '</div>').join('');
 }
 
 // How the lines of one check are run, for the Checks tab: the best state reached, and why it is not further.
