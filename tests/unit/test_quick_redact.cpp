@@ -2073,7 +2073,7 @@ private slots:
   // The dot as a space, with a comma, and with letters misread too.
   for(const auto* text:{"emil@papermoon example.org","emil@papermoon, example.org","emil@papermeon exauple.orq","emil@paper moon example org","emil@papermoon exampleorg,","emil@papermoon example",
    // Where the first pieces look like an address by themselves, or nearly like the domain.
-   "emil@papermoon example org","emil@papermoon ex ample.org","emil@papermoon example.or g","emil@papermoon exam ple.org"})row(text,{QStringLiteral("email: ")+text});
+   "emil@papermoon example org","emil@papermoon ex ample.org","emil@papermoon example.or g","emil@papermoon exam ple.org","emil@ papermoon example.org"})row(text,{QStringLiteral("email: ")+text});
   // A sentence after a mention or a prompt, another domain, and the domain's words in the next column.
   for(const auto* text:{"emil@papermoon next week","emil@papermoon tells","emil@workstation example.org","emil@workstation: ls","ask@noor example.org","emil@papermoon   example.org","emil@papermeon example.com"})row(text,{});
   // A number after an address that only lost its dots.

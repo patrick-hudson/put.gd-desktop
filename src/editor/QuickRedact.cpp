@@ -338,7 +338,7 @@ QList<QList<int>> columnAddresses(const QList<QString>& plain,const QList<QStrin
  }
  // How far a domain is from the nearest one of the whole addresses at a left edge, of at most 64.
  const auto distance=[&](const QString& domain,int edge,int height){
-  QStringList seen;int off=int(domain.size());
+  QStringList seen;int off=INT_MAX;
   for(qsizetype k=0;k<whole.size()&&seen.size()<64;++k){
    const auto& there=candidates.at(whole.at(k));
    if((std::abs(there.rect.left()-edge)>height/2&&std::abs(there.rect.left()+numberWidth(there)-edge)>height/2)||seen.contains(domains.at(k)))continue;
