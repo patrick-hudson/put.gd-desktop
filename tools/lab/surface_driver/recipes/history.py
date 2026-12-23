@@ -1373,7 +1373,15 @@ def _ignores_maximize(ctx):
     return True
 
 
-@recipe('shell.header-context-menu', needs=('history-row',), timeout=300, red=lambda ctx: _header_menu(ctx, _restore_name(ctx)))
+def _menu_undone(ctx):
+    """Red run: what the last entry did is undone."""
+    if _main_windows(ctx):
+        return _header_menu(ctx, _restore_name(ctx))
+    ctx.view('ui.show', {'view': 'history'})
+    _wait_window(ctx, 'history')
+
+
+@recipe('shell.header-context-menu', needs=('history-row',), timeout=300, red=_menu_undone)
 def header_context_menu(ctx):
     """Maximize, Restore, Minimize and Close in the menu of the header do that to the window."""
     _row(ctx)
@@ -1382,14 +1390,18 @@ def header_context_menu(ctx):
     before = ctx.geometry('history')
     _frame(ctx, 'before')
     if _ignores_maximize(ctx):
-        ctx.blocked('Maximize and Restore do nothing here for any app, and there is no Minimize')
-    _header_menu(ctx, 'Maximize')
-    ctx.break_here()
-    time.sleep(1)
-    ctx.wait(lambda: ctx.geometry('history')['width'] > before['width'], 'Maximize enlarges the window')
-    _header_menu(ctx, _restore_name(ctx))
-    ctx.wait(lambda: ctx.geometry('history') == before, 'Restore brings the old size back')
-    _header_menu(ctx, 'Close')
+        ctx.note('Maximize and Restore were not tried')
+        _header_menu(ctx, 'Close')
+        ctx.wait(lambda: not _main_windows(ctx), 'Close closes the window')     # before a red run brings it back
+        ctx.break_here()
+    else:
+        _header_menu(ctx, 'Maximize')
+        ctx.break_here()
+        time.sleep(1)
+        ctx.wait(lambda: ctx.geometry('history')['width'] > before['width'], 'Maximize enlarges the window')
+        _header_menu(ctx, _restore_name(ctx))
+        ctx.wait(lambda: ctx.geometry('history') == before, 'Restore brings the old size back')
+        _header_menu(ctx, 'Close')
     ctx.wait(lambda: not _main_windows(ctx), 'Close closes the window')
     ctx.frame('closed')
     ctx.view('ui.show', {'view': 'history'})

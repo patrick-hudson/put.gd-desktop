@@ -614,6 +614,35 @@ class MaximizeOnHyprland(unittest.TestCase):
         self.assertNotIn('Maximize', self.did)
         self.assertEqual(self.notes, ['Hyprland is told here to ignore Maximize from every app'])
 
+    def menu(self, config, desktop, red=False):
+        ctx, there = self.ctx(config, desktop=desktop), [True]
+        ctx.frame = lambda label: None
+
+        def view(*_):
+            there[0] = True
+            self.did.append('opened again')
+
+        def entry(_ctx, name):
+            self.did.append(name)
+            if name == 'Close':
+                there[0] = False
+            else:
+                self.size[:] = [1440, 880] if self.size[0] > 1440 else [1900, 1030]
+        ctx.view, ctx.break_here = view, lambda: red and history._menu_undone(ctx)
+        with patch.multiple(history, _row=lambda _: None, _window_buttons_ready=lambda _: None, _frame=lambda *_: None, _header_menu=entry,
+                            _wait_window=lambda *_: None, _main_windows=lambda _: there[0]), patch.object(history.time, 'sleep'):
+            history.header_context_menu(ctx)
+        return self.did
+
+    def test_the_header_menu_is_tested_without_maximize_where_the_desktop_ignores_it(self):
+        self.assertEqual(self.menu('', 'nixos-hyprland-wayland'), ['floats', 'resized', 'Maximize', 'Maximize', 'Close', 'opened again'])
+        self.assertEqual(self.menu(self.OMARCHY, 'omarchy-hyprland-wayland'), ['floats', 'resized', 'Close', 'opened again'])
+        self.assertIn('Maximize and Restore were not tried', self.notes)
+        with self.assertRaisesRegex(RecipeFailed, 'Maximize enlarges the window'):
+            self.menu('', 'nixos-hyprland-wayland', red=True)
+        with self.assertRaisesRegex(RecipeFailed, 'Close closes the window'):
+            self.menu(self.OMARCHY, 'omarchy-hyprland-wayland', red=True)
+
     def test_only_a_rule_that_is_in_force_counts(self):
         example = 'hl.window_rule({\n    match = { class = ".*" },\n    suppress_event = "%s",\n})\n'
         for config, kind, ignored in ((self.OMARCHY, 'hyprctl', True), (example % 'maximize', 'hyprctl', True), (example % 'fullscreen maximize', 'hyprctl', True),
