@@ -312,9 +312,13 @@ TrayController::TrayController(OperationService& operations,
    if(key=="save-diagnostics")saveDiagnostics(value);
    else if(key=="show-in-folder")showSavedPackage(value);
    else if(key.startsWith("restart-file-manager-"))restartFileManager(value);
-   else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,token);
+   else if(key=="show-sensitive")operations_.raiseSensitivePrompt(value,!token.isEmpty()?token:(makeActivationTokenForViews_&&makeActivationToken_?makeActivationToken_():QString{}));
    else if(key==showRecordingKey)showWaitingRecording(value,token);
-   else if(key==chooseOtherUploadsKey){activationToken_=token;const auto clear=qScopeGuard([this]{activationToken_.clear();});chooseOtherUploads(value);}
+   else if(key==chooseOtherUploadsKey){
+    const auto previousToken=std::exchange(activationToken_,token);const auto previousUser=std::exchange(userInitiated_,true);
+    const auto restore=qScopeGuard([this,previousToken,previousUser]{activationToken_=previousToken;userInitiated_=previousUser;});
+    chooseOtherUploads(value);
+   }
   });
   connect(native_.get(), &NativeTray::menuAboutToShow,this,&TrayController::refreshMenu);
   connect(native_.get(), &NativeTray::availabilityResolved, this, &TrayController::availabilityResolved);
@@ -1142,8 +1146,9 @@ void TrayController::runMenuCommand(const QString& action,const QString& token) 
  const auto run=[guard=QPointer<TrayController>(this),action,token]{
   if(!guard)return;
   // Views opened for this click carry the host's token, so Wayland activates them.
-  guard->activationToken_=token;
-  const auto clear=qScopeGuard([guard]{if(guard)guard->activationToken_.clear();});
+  const auto previousToken=std::exchange(guard->activationToken_,token);
+  const auto previousUser=std::exchange(guard->userInitiated_,true);
+  const auto restore=qScopeGuard([guard,previousToken,previousUser]{if(guard){guard->activationToken_=previousToken;guard->userInitiated_=previousUser;}});
   guard->runCommand(action);
  };
  if(!traysettle::readsScreen(action))run();
@@ -1190,7 +1195,7 @@ void TrayController::runCommand(const QString& action) {
  else if (action == "settings") showSettings();
  else if (action == "history") showHistory();
  // A click on the icon brings a waiting sensitive text prompt forward before History (#1804).
- else if (action == "icon") {if(!operations_.raiseSensitivePrompt(activationToken_))showHistory();}
+ else if (action == "icon") {if(!operations_.raiseSensitivePrompt(effectiveActivationToken({},true)))showHistory();}
  // Lands on Settings → General → Updates with its action focused, not the first settings page.
  else if (action == "update") showView("updates");
  else if (action == "quit") { const auto quit = quit_; quit(); }
@@ -1199,16 +1204,23 @@ void TrayController::setPageDraft(const QJsonObject& snapshot) {
  if(snapshot==pageDraft_)return;
  pageDraft_=snapshot;refreshMenu();
 }
+QString TrayController::effectiveActivationToken(const QString& token, bool forView) const {
+ const QString& given = token.isEmpty() ? activationToken_ : token;
+ if (!given.isEmpty()) return given;
+ if (!userInitiated_ || !makeActivationToken_) return {};
+ return (!forView || makeActivationTokenForViews_) ? makeActivationToken_() : QString{};
+}
 void TrayController::showView(const QString& view) {
  const auto open = openView_;
- open(view, activationToken_);
+ open(view, effectiveActivationToken({}, true));
 }
 void TrayController::invokeShortcut(const QString& action, const QString& activationToken) {
  // This tray's own open menu holds the keyboard and mouse a selection needs,
  // so close it first. A desktop or window capture keeps it in the picture (#341).
  if (menu_ && menu_->isVisible() && !QStringList{"desktop", "window", "monitor", "repeat"}.contains(action)) menu_->hide();
  const auto previousToken = std::exchange(activationToken_, activationToken);
- const auto restoreToken = qScopeGuard([this, previousToken] { activationToken_ = previousToken; });
+ const auto previousUser = std::exchange(userInitiated_, true);
+ const auto restoreToken = qScopeGuard([this, previousToken, previousUser] { activationToken_ = previousToken; userInitiated_ = previousUser; });
  // The five hotkey-only commands dispatch with the tray's exact semantics, never falling back to unencrypted.
  if (action == Settings::regionEncryptedActionName()) {
   const auto encrypt = operations_.encryptStateFor("region");
@@ -1244,7 +1256,7 @@ void TrayController::invokeAction(const QString& action, bool fromShortcut, cons
  // A click's token raises the editor that is already open (#657).
  // And the recording's review window (#3156).
  if (action == "edit" || action == Settings::recordingActionName())
-  if (const auto token = activationToken_.isEmpty() && makeActivationToken_ ? makeActivationToken_() : activationToken_; !token.isEmpty()) effective["activationToken"] = token;
+  if (const auto token = effectiveActivationToken(); !token.isEmpty()) effective["activationToken"] = token;
  // The tray's captures start after the chosen delay (#1363). A shortcut waits
  // only when preferences.captureDelayShortcuts says so, and an edit only when it
  // captures the screen (the clipboard and a file have nothing to wait for).
@@ -1617,7 +1629,9 @@ void TrayController::announceRecordingReview(const QString& id,bool behind) {
 void TrayController::showWaitingRecording(const QString& id,const QString& activationToken) {
  // Never a new recording: the one this notice was about may be gone by now.
  if(!operations_.recording().reviewing()||operations_.recording().activeId()!=id)return;
- const auto previous=std::exchange(activationToken_,activationToken);const auto restore=qScopeGuard([this,previous]{activationToken_=previous;});
+ const auto previous=std::exchange(activationToken_,activationToken);
+ const auto previousUser=std::exchange(userInitiated_,true);
+ const auto restore=qScopeGuard([this,previous,previousUser]{activationToken_=previous;userInitiated_=previousUser;});
  invokeAction(Settings::recordingActionName());
 }
 void TrayController::notifyFileManagerProblem(const QString& message) {logError("other",{"file_manager_menu_problem",message,{}},"file_manager_menu");notifyMessage("file_manager_menu_problem",strings::tray::notice::file_manager_menu(),message,true);}

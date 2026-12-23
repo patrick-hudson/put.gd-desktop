@@ -1,5 +1,6 @@
 #include "ui/Ui.h"
 #include "putgd/strings/resident.h"
+#include "core/ActivationToken.h"
 #include "core/AllocatorPolicy.h"
 #include "core/BuildInfo.h"
 #include "core/HostEnvironment.h"
@@ -1001,6 +1002,7 @@ int main(int argc,char* argv[]) {
  if(budgie)QObject::connect(&app,&QCoreApplication::aboutToQuit,budgie,[budgie]{budgie->clearShortcuts();});
 #endif
 #ifdef PUTGD_NATIVE_HYPRLAND
+ if(hyprland)tray.setActivationTokens(&putgd::hyprlandActivationToken,true);
  if(hyprland)QObject::connect(hyprland,&putgd::HyprlandSourceAdapter::actionRequested,&tray,requested);
  // Runtime binds are put.gd's until it quits; a reload restores the desktop's own.
  if(hyprland)QObject::connect(&app,&QCoreApplication::aboutToQuit,hyprland,[hyprland]{hyprland->clearShortcuts();});
