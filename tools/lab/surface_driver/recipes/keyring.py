@@ -23,7 +23,7 @@ bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 def ask(path, interface, method, args, reply):
     asked[:] = [method, path]
     return bus.call_sync('org.freedesktop.secrets', path, interface, method, args, GLib.VariantType(reply), 0, 5000, None).unpack()
-root, late, asked = '/org/freedesktop/secrets', [], []
+root, late, asked, hidden = '/org/freedesktop/secrets', [], [], []
 def locked():
     # The first question in a fresh guest starts the keyring service. It can be late.
     began = time.monotonic()
@@ -31,8 +31,15 @@ def locked():
         try:
             return _locked()
         except GLib.Error as error:
-            if Gio.DBusError.get_remote_error(error) != 'org.freedesktop.DBus.Error.UnknownMethod' or time.monotonic() - began > 5:
+            if Gio.DBusError.get_remote_error(error) != 'org.freedesktop.DBus.Error.UnknownMethod':
                 raise
+            if time.monotonic() - began > 5:
+                # GNOME's service shows on the bus only the keyrings it had when it started. A login keyring that is made
+                # afterwards is the default by name, and no program can ask it anything (gnome-keyring 50, #3432).
+                if asked[1] != root + '/aliases/default' or root + '/collection/' not in error.message:
+                    raise
+                hidden[:] = [error.message]
+                return True
             late[:] = [round(time.monotonic() - began, 1), error.message]
             time.sleep(.2)
 def refused(error):
@@ -232,16 +239,18 @@ assert ask(ours, 'org.freedesktop.Secret.Collection', 'Delete', None, '(o)')[0] 
 
 def locked(ctx, scope):
     """Whether the desktop's own default keyring is locked."""
-    said, late, refused = scope.json(SECRETS + '''import json
+    said, late, refused, hidden = scope.json(SECRETS + '''import json
 try:
     said, no = locked(), None
 except GLib.Error as error:
     said, no = None, refused(error)
-print(json.dumps([said, late, no]))
+print(json.dumps([said, late, no, hidden]))
 ''')
     if refused:
         ctx.blocked("the desktop's keyring service doesn't say whether it is locked: " + json.dumps(refused, sort_keys=True))
-    if late:
+    if hidden:
+        ctx.note("the desktop's default keyring is not there for any program: " + hidden[0][-200:])
+    elif late:
         ctx.note('the keyring service answered late, after more than %s s; until then it said: %s' % tuple(late))
     return said
 
@@ -305,18 +314,24 @@ def make(label):
     return path
 if name == '/':
     name, said = make('Login'), 'made'
+else:
+    locked()    # says whether the default is hidden
 try:
-    unlock(name)
+    if not hidden:
+        unlock(name)
 except GLib.Error as error:
     if 'Denied' not in (Gio.DBusError.get_remote_error(error) or ''):
         raise
-    said = [name, make('put.gd check')]
+    hidden[:] = ['refused']
+if hidden:
+    said = [name, make('put.gd check'), hidden[0]]
     unlock(said[1])
 print(json.dumps(said))
 ''')
     if isinstance(said, list):      # the desktop's own, and the check's
-        ctx.refused = said
-        ctx.note("the desktop's keyring has another password than the login's, so the check uses one of its own")
+        ctx.refused, why = said[:2], said[2]
+        ctx.note("the desktop's keyring %s, so the check uses one of its own" % (
+            "has another password than the login's" if why == 'refused' else 'is not there for any program'))
     if said == 'made':
         ctx.made_keyring = True
         ctx.note('the desktop had no keyring yet, so the check made one')

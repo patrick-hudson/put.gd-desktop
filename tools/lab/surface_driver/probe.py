@@ -3258,7 +3258,9 @@ def witness_foreground(query):
     if raise_window and compositor.get('kind') == 'toplevel-pixels':
         # Only a toplevel that is not already active: activating again would close its open popup,
         # and put.gd's own layer surfaces (selector, bar) have no handle to activate.
-        raise_window = not str(wid).startswith('layer:') and not query.get('popup') and not any(
+        # Nor one that was just raised for this same input while labwc left the keyboard with a question of the same
+        # program (see below): the pixels of the display read since then say whether it lies on top.
+        raise_window = query.get('raised') != wid and not str(wid).startswith('layer:') and not query.get('popup') and not any(
             w['id'] == wid and w.get('focus') for w in compositor_windows(compositor)['windows'])
     if raise_window:
         if not compositor_activate(compositor, wid):
@@ -3269,14 +3271,18 @@ def witness_foreground(query):
         if point is not None and query.get('display'):
             # The driver read the display before this activation: it says nothing about now.
             windows = compositor_windows(compositor)['windows']
-            why = 'activated after the display was read; read it again'
+            why, raised = 'activated after the display was read; read it again', None
             if not any(w['id'] == wid and w.get('focus') for w in windows):
                 own = next((w.get('wm_class') for w in windows if w['id'] == wid), None)
                 why = 'activated, but not the active window 2.5 s later: that is %s' % (    # another program's title is its own affair
                     ', '.join(repr(w['title'] if own and w.get('wm_class') == own else w.get('wm_class') or 'another program')
                               for w in windows if w.get('focus')) or 'none the compositor names')
+                # labwc raises the window, but where a program has a modal question open, the question keeps the keyboard
+                # (desktop_focus_view): the technical details over "Delete from destination" are never the active window.
+                # A click needs only that the window is what shows at the point.
+                raised = wid if own and any(w.get('focus') and w.get('wm_class') == own for w in windows) else None
             return {'ok': False, 'unverified': True, 'backend': 'toplevel-pixels-pick', 'target': wid,
-                    'obscuring_window': why, 'obscuring_window_id': None}
+                    'obscuring_window': why, 'obscuring_window_id': None, 'raised': raised}
     if point is not None and query.get('popup') and compositor.get('kind') in ('toplevel-pixels', 'hyprctl'):
         # A popup is drawn above its own parent; neither compositor lists or captures it alone.
         popup = query['popup']
