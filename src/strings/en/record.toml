@@ -3070,9 +3070,9 @@ text = "Set cut end to the playhead"
 context = "Tooltip of Set to playhead beside a cut's end time."
 
 [record.review_window.error_showing_an_earlier_frame]
-text = "%{error} Showing an earlier frame (%{at})."
+text = "%{error} Still showing the frame from %{at}."
 params = {error = "string", at = "string"}
-context = "Review preview error while an older frame stays on screen. error is a whole sentence, at the older frame's time."
+context = "Review preview error while the last frame shown stays on screen. error is a whole sentence; at is that frame's time, before or after the time asked for."
 
 [record.review_window.without_audio]
 text = "without audio"
