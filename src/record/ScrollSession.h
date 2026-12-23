@@ -299,6 +299,9 @@ private:
     void observeToTop(const scroll::FrameView&, int64_t t);
     void keepScreen(const scroll::FrameView& view);
     scroll::FrameView keptScreen() const { return {lastPixels_.data(), lastPixelsW_, lastPixelsH_, std::ptrdiff_t(lastPixelsW_) * 4}; }
+    void beginImage();
+    void observeLanding(const scroll::FrameView&, int64_t t);
+    void landingTick();
     // Waits up to ms, feeding whatever frames come.
     bool pump(int ms);
     void applyRequests();
@@ -417,6 +420,10 @@ private:
     bool answered_ = false, proofBack_ = false, afterProof_ = false;
     int64_t proofSentAt_ = -1;
     std::vector<uint64_t> endDigest_;
+    // The way to the top was interrupted with a step still under way: the
+    // image begins once the page rests, and when the page was last seen moving.
+    bool landing_ = false, toTopTurned_ = false;  // toTopTurned_: the step's wheel was really sent
+    int64_t landingChangedAt_ = -1;
     // Progress.
     SessionProgress shown_;
     int64_t shownAt_ = -1;

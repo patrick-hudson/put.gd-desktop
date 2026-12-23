@@ -6242,9 +6242,112 @@ void testJumpToLookAlikeRows() {
   }
 }
 
+// #3099: the mouse, or Done, comes while the page still glides to its top.
+void testTopInterrupted() {
+  using namespace putgd::record;
+  struct Page : RunFrames, RunClock, RunInjector, SessionCanvas {
+    Buf page = makePage(320, 9000), shot;
+    MemoryCanvas canvas{320};
+    int64_t time = 0, wheeled = -10000, sentAt = -1, began = -1;
+    int from = 7000, to = 7000, glideMs = 400, steps = 0, sent = -1, lowest = 9000;
+    bool video = false;
+    std::atomic<bool> stop{false};
+    std::function<void()> tick;
+    int64_t nowMs() override { return time; }
+    void sleepMs(int ms) override { time += ms; }
+    bool movePointer(int, int) override { return true; }
+    int offset() const { return from + int(std::lround((to - from) * std::clamp((time - wheeled) / double(glideMs), 0.0, 1.0))); }
+    void turn(int by) {
+      from = offset();
+      to = std::clamp(to + by, 0, page.h - 480);
+      wheeled = time;
+    }
+    bool scroll(int n) override {
+      if (++steps == 3) sentAt = time;
+      turn(100 * n);
+      return true;
+    }
+    RunFrame frame() {
+      sent = offset();
+      lowest = std::min(lowest, sent);
+      shot = cropFrame(page, sent, 480);
+      if (video) fillRect(shot, 40, 200, 280, 300, uint8_t(time / 3), uint8_t(time / 5), uint8_t(time / 7));
+      return {shot.view(), time};
+    }
+    // As KWin does: a frame every 16 ms, and none while the picture stays the same.
+    std::optional<RunFrame> nextFrame(int ms) override {
+      time += std::min(ms, 16);
+      if (tick) tick();
+      if (!video && offset() == sent) return {};
+      return frame();
+    }
+    std::optional<RunFrame> freshFrame(int) override { time += 20; return frame(); }
+    void clear() override { canvas = MemoryCanvas(320); }
+    long long top() const override { return canvas.top(); }
+    long long bottom() const override { return canvas.bottom(); }
+    bool readRow(long long y, uint8_t* p) const override { return canvas.readRow(y, p); }
+    void writeSpan(long long y, int a, int b, const uint8_t* p) override { canvas.writeSpan(y, a, b, p); }
+  };
+  // after: ms from the third step, the first of 40 notches, to the interruption.
+  // then: what else happens, given the ms since that step.
+  const auto run = [](int after, bool done, const std::function<void(Page&, int64_t)>& then) {
+    auto page = std::make_unique<Page>();
+    bool paused = false;
+    std::atomic<bool> discard{false};
+    SessionOptions opts;
+    opts.autoScroll = opts.pointer = opts.fromTop = true;
+    opts.away = RunPoint{16, -34};
+    opts.paused = [&] { return paused; };
+    page->tick = [&, p = page.get()] {
+      if (p->time > 60000) p->stop = true;
+      if (p->sentAt < 0) return;
+      const int64_t since = p->time - p->sentAt;
+      if (since >= after) (done ? p->stop = true : paused = true);
+      if (since >= after + 6000) p->stop = true;
+      if (then) then(*p, since);
+    };
+    HandBack by = HandBack::None;
+    opts.onProgress = [&, p = page.get()](const SessionProgress& progress) {
+      if (progress.pausedBy != HandBack::None && by == HandBack::None) by = progress.pausedBy;
+    };
+    opts.onFrame = [p = page.get()](const TrackResult&, const TrackerHint&, int64_t) { if (p->began < 0) p->began = p->time; };
+    ScrollSession session(*page, *page, *page, *page, opts);
+    const auto end = session.run(page->stop, discard);
+    check("the image starts within three seconds", page->began >= 0 && page->began - page->sentAt <= 3100);
+    check("the interruption ends the way to the top", end == SessionEnd::Finished && !session.stats().topReached && page->steps == 3 &&
+          by == (done ? HandBack::None : HandBack::Pointer));
+    check("the page is not lost", !session.stats().endedLost && session.stats().skipped == 0);
+    return page;
+  };
+  // The image is the page from row `start` down to where it stands now.
+  const auto shows = [](const Page& p, int start) {
+    const long long rows = p.bottom() - p.top();
+    return start >= 0 && rows == p.offset() + 480 - start && p.canvas.image(p.top(), p.bottom()) == cropFrame(p.page, start, int(rows)).px;
+  };
+  for (int glide : {200, 400, 900}) {
+    for (int after : {5, 96, 180, 350}) {
+      const auto slow = [glide](Page& p, int64_t) { p.glideMs = glide; };
+      const auto moved = run(after, false, slow);
+      check("the image starts where the page comes to rest", shows(*moved, moved->to) && moved->bottom() - moved->top() == 480);
+      const auto done = run(after, true, slow);
+      check("Done takes the one screen it finds", shows(*done, done->sent) && done->sent == done->offset());
+      // The person scrolls on at once, while the page may still glide.
+      int turns = 0;
+      const auto on = run(after, false, [&](Page& p, int64_t since) {
+        slow(p, since);
+        if (since >= after + 150 && turns < 8 && since >= after + 150 + 90 * turns) { p.from = p.to = p.offset(); p.turn(100); ++turns; }
+      });
+      check("the person's own scrolling is followed from where the page turned", turns == 8 && shows(*on, on->lowest) && on->bottom() - on->top() > 480);
+    }
+  }
+  const auto video = run(96, false, [](Page& p, int64_t) { p.video = true; });
+  check("a page that never rests gets its image too", video->bottom() - video->top() >= 480);
+}
+
 void testPointerAndRedraw() {
   testLatePointerAnswers();
   testWheelPointerCheck();
+  testTopInterrupted();
   testOneRedrawPerStep();
   {
     using putgd::record::PointerCorrection;
