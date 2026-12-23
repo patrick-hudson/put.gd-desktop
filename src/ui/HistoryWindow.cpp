@@ -2026,7 +2026,8 @@ void HistoryWindow::loadSelectedItem(){
  session_.request("history.detail",{{"id",next}},this,[g=QPointer<HistoryWindow>(this),seq,file=next,refreshing](Error e,QJsonObject data){
   if(!g||g->selectionRequest_!=seq)return;
   if(e){if(refreshing)g->resetSelectedItem(file);g->localError("history",e.code,e.message,file);if(auto next=std::exchange(g->afterDetail_,{}))next(false);return;}g->currentDetail_=data;
-  if(g->selectedDeletion_["id"]!=data["deleteOperationId"])g->clearSelectedDeletion();
+  // value(), because operator[] puts a missing key in: "Advanced file details" then showed a deletion that never was.
+  if(g->selectedDeletion_.value("id")!=data.value("deleteOperationId"))g->clearSelectedDeletion();
   g->browserFeedback_->clear();g->browserFeedback_->hide();g->chooseOtherUploads_->hide();
   if(const auto rows=g->table_->selectionModel()->selectedRows();rows.size()==1){const auto group=g->model_->record(rows.first().row());g->showRowActions(rows.first(),group);if(g->items_->count()>1)setHistoryOutcome(g->outcome_,group);}
   // The same address again keeps the cursor and the marked text.
@@ -2931,7 +2932,7 @@ void HistoryWindow::pollDeletion(){
    g->refresh();
   }
   // The details follow while it runs, unless inspectSelectedDeletion() has asked since or still waits: its answer decides.
-  if(g->selectedDeletion_["id"]==id&&g->deletionRequest_==shown&&g->deletionAnswered_==shown){g->selectedDeletion_=data;g->showDetailsText();}
+  if(g->selectedDeletion_.value("id")==id&&g->deletionRequest_==shown&&g->deletionAnswered_==shown){g->selectedDeletion_=data;g->showDetailsText();}
   emit g->viewStateChanged();
  });
 }

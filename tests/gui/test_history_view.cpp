@@ -606,6 +606,12 @@ private slots:
   connect(qApp,&QApplication::focusChanged,&view,[&moves](QWidget*,QWidget* now){moves.append(now?now->objectName():QStringLiteral("nothing"));});
   // Returns once the reply has been handled, not only asked for.
   const auto reload=[&]{moves.clear();interruptions.seen.clear();const int before=answers;emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(answers>before);};
+  // Advanced file details shows the file as History has it: no deletion where there never was one, loaded once or again.
+  auto* details=view.findChild<QPlainTextEdit*>("historyDetails");QVERIFY(details);
+  for(int loaded=0;loaded<3;++loaded){
+   const auto shown=QJsonDocument::fromJson(details->toPlainText().toUtf8()).object();
+   QVERIFY(!shown.isEmpty());QVERIFY(!shown.contains("deletion"));reload();
+  }
   const auto url=item.receipt.directUrl;
   QScrollArea* area=nullptr;for(auto* w=link->parentWidget();w&&!area;w=w->parentWidget())area=qobject_cast<QScrollArea*>(w);
   QVERIFY(area);auto* bar=area->verticalScrollBar();interruptions.pane=area->widget();qApp->installEventFilter(&interruptions);
