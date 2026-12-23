@@ -4408,9 +4408,9 @@ QList<Match> findOrdered(const QList<RecognizedWord>& candidates,const QStringLi
     }
     // #2989: a phone number after the status and size of a web server's log line ("GET /call HTTP/1.1" 200 39653 415 555 0143):
     // matching starts again after the size when ten to twelve digits follow it, with single spaces at most. Fewer may be the rest
-    // of a number whose start was read together with the size. "202 555 0143" right after a request is a phone number itself.
+    // of a number whose start was read together with the size. An address, a date or "120ms" after the number doesn't count. "202 555 0143" right after a request is a phone number itself.
     if(rule.category=="phone"){
-     static const QRegularExpression request(QStringLiteral("HTTP/[^\\s\"]{1,4}[\"'\\x{201c}\\x{201d}]+ ?$")),counts(QStringLiteral("^[1-5]\\d\\d (?!\\d{3} \\d{4}(?!\\d))\\d+ (?=(\\d+(?: \\d{2,}){0,3})(?!\\d))"));
+     static const QRegularExpression request(QStringLiteral("HTTP/[^\\s\"]{1,4}[\"'\\x{201c}\\x{201d}]+ ?\\z")),counts(QStringLiteral("^[1-5]\\d\\d (?!\\d{3} \\d{4}(?!\\d))\\d+ (?=(\\d+(?![\\w-]|[./:]\\d)(?: \\d{2,}(?![\\w-]|[./:]\\d)){0,4}))"));
      const auto after=counts.match(joined.text.mid(start,48));const auto count=digits(after.captured(1));
      if(count>=10&&count<=12&&request.match(joined.text.mid(qMax<qsizetype>(0,start-12),qMin<qsizetype>(12,start))).hasMatch()){offset=start+after.capturedLength();continue;}
     }
