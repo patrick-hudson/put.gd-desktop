@@ -3080,6 +3080,10 @@ bool ReviewWindow::setConfig(const RecordingConfig& config, quint64 seq) {
     return true;
 }
 void ReviewWindow::setExporting(bool exporting, const QString& label) {
+    // Qt moves the keyboard on when its control is switched off, and Minimize in the header was next: the first Enter after
+    // a saved copy hid the window (#3499). The control that had it gets it back, unless the person moved it meanwhile.
+    const bool ends = exporting_ && !exporting;
+    if (exporting && !exporting_) keyboardBefore_ = focusWidget();
     if (exporting) finishText(true);
     stopPlayback();
     // #2079: the resident ignores the Encrypt toggle while an export runs, so it can't change then.
@@ -3111,6 +3115,11 @@ void ReviewWindow::setExporting(bool exporting, const QString& label) {
     // Progress lives in Band 3 Row 2 while exporting; a finished label still surfaces in statusRow_.
     message_ = (!exporting && !label.isEmpty()) ? StatusEntry{label, QStringLiteral("success"), {{putgd::strings::record::review_window::dismiss(), QJsonObject{{"action", "dismissStatus"}}}}} : StatusEntry{};
     refreshAll();
+    if (exporting) keyboardDuring_ = focusWidget();
+    else if (ends && (!focusWidget() || focusWidget() == keyboardDuring_)) {
+        auto* back = keyboardBefore_ && keyboardBefore_->isEnabled() && keyboardBefore_->isVisibleTo(this) ? keyboardBefore_.data() : timeline_;
+        back->setFocus(Qt::OtherFocusReason);
+    }
 }
 void ReviewWindow::setExportProgress(double fraction) {
     if (!exportProgress_ || !exporting_) return;

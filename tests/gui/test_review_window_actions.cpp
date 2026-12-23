@@ -289,6 +289,47 @@ private slots:
     }
     void cleanupTestCase() { Ui::WindowHeader::setCustomFrameOverride(0); }
 
+    // #3499: the keyboard stayed on the header's Minimize, and the next Enter hid the window.
+    void aSavedCopyGivesTheKeyboardBack() {
+        ReviewWindow window(options(), config());
+        window.show();
+        QVERIFY(putgd::test::waitForWindowExposed(&window));
+        auto* timeline = window.findChild<QWidget*>("timeline");
+        auto* format = window.findChild<QWidget*>("format");
+        auto* close = window.findChild<QWidget*>("windowClose");
+        QVERIFY(timeline && format && close);
+        const auto enterKeepsTheWindow = [&] {
+            QTest::keyClick(&window, Qt::Key_Return);
+            return !window.isMinimized() && window.isVisible();
+        };
+        for (auto* had : {timeline, format}) {
+            had->setFocus();
+            QCOMPARE(window.focusWidget(), had);
+            window.setExporting(true, "MP4");
+            QVERIFY(!had->isEnabled());
+            QVERIFY(enterKeepsTheWindow());
+            window.setExporting(true, "MP4");
+            window.setExporting(false, {});
+            QCOMPARE(window.focusWidget(), had);
+            QVERIFY(enterKeepsTheWindow());
+        }
+        // Try again goes away with its message.
+        window.showError("It failed", true);
+        QPushButton* again = nullptr;
+        for (auto* button : window.findChildren<QPushButton*>("statusAction")) if (button->property("driveAction").toJsonObject()["action"] == "retryExport") again = button;
+        QVERIFY(again);
+        again->setFocus();
+        QCOMPARE(window.focusWidget(), again);
+        window.setExporting(true, "MP4");
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), timeline);
+        // A person who moved the keyboard while the copy was saved keeps it there.
+        window.setExporting(true, "MP4");
+        QVERIFY(window.focusWidget() != close);
+        close->setFocus(Qt::TabFocusReason);
+        window.setExporting(false, {});
+        QCOMPARE(window.focusWidget(), close);
+    }
     void videoStylesSeedDrawingAndAllowExplicitOverrides() {
         auto start = options();
         start.annotationDefaults = {{"step", QJsonObject{{"size", 48}, {"color", "#009933"}}},

@@ -673,6 +673,7 @@ private:
     bool playing_ = false;
     double speed_ = 1.0;
     bool exporting_ = false, closing_ = false;
+    QPointer<QWidget> keyboardBefore_, keyboardDuring_;  // the control with the keyboard before and while a copy is saved (#3499)
     qint64 animationMaxUs_ = 0;
     int animationMaxEdge_ = 0;
 };
