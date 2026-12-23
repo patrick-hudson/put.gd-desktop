@@ -18,6 +18,7 @@
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QSignalSpy>
 #include <QTimer>
@@ -375,6 +376,30 @@ private slots:
   names["0"]="Synthetic.png";targets.append(QJsonObject{{"historyId","0"},{"effect","Deletes exactly this object version. Older versions and other objects in the bucket remain."},{"receipt",QJsonObject{{"destination",QJsonObject{{"providerId","proton-drive"},{"settings",QJsonObject{{"folderName","put.gd"}}}}},{"objectReference",QJsonObject{{"key","stale-s3-key"},{"versionId","stale-s3-version"},{"nodeUid","synthetic-node"}}}}}});
   std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",targets}},names,{}));dialog->show();QCoreApplication::processEvents();QVERIFY(!dialog->findChild<QPushButton*>("confirmActionButton"));
   QSignalSpy accepted(dialog.get(),&QDialog::accepted);dialog->findChild<QPushButton*>("confirmCancel")->click();QVERIFY(!dialog->isVisible());QCOMPARE(accepted.count(),0);
+ }
+ // #3529: labwc keeps the keyboard on the modal question unless its details window is modal too. Elsewhere the
+ // question stays usable while the details are open.
+ void deletionDetailsTakeTheKeyboardOnBudgie_data(){
+  QTest::addColumn<QByteArray>("desktop");QTest::addColumn<bool>("modal");
+  QTest::newRow("Budgie")<<QByteArray("Budgie")<<true;
+  QTest::newRow("Budgie with GNOME")<<QByteArray("Budgie:GNOME")<<true;
+  QTest::newRow("GNOME")<<QByteArray("GNOME")<<false;
+  QTest::newRow("KDE")<<QByteArray("KDE")<<false;
+ }
+ void deletionDetailsTakeTheKeyboardOnBudgie(){
+  QFETCH(QByteArray,desktop);QFETCH(bool,modal);
+  const bool had=qEnvironmentVariableIsSet("XDG_CURRENT_DESKTOP");const auto before=qgetenv("XDG_CURRENT_DESKTOP");
+  const auto restore=qScopeGuard([&]{if(had)qputenv("XDG_CURRENT_DESKTOP",before);else qunsetenv("XDG_CURRENT_DESKTOP");});
+  qputenv("XDG_CURRENT_DESKTOP",desktop);
+  QWidget parent;parent.resize(1060,680);parent.show();
+  const QJsonArray targets{QJsonObject{{"historyId","0"},{"receipt",QJsonObject{{"destination",QJsonObject{{"providerId","s3"},{"settings",QJsonObject{{"bucket","captures"}}}}},{"objectReference",QJsonObject{{"key","shot.png"}}}}}}};
+  std::unique_ptr<QDialog> dialog(HistoryWindow::deletionConfirmation(&parent,{{"targets",targets}},{{"0","Synthetic.png"}},{}));dialog->show();
+  auto* toggle=dialog->findChild<QToolButton*>("deleteConfirmationDetailsExpanded");QVERIFY(toggle);toggle->click();
+  auto* details=dialog->findChild<QPlainTextEdit*>("deleteConfirmationDetails");QVERIFY(details);auto* window=qobject_cast<QDialog*>(details->window());QVERIFY(window&&window!=dialog.get());
+  PUTGD_TRY_VERIFY(window->isVisible());QCOMPARE(window->windowModality(),modal?Qt::WindowModal:Qt::NonModal);
+  // Closing the details gives the question back, still open and with the keyboard where it was.
+  window->reject();PUTGD_TRY_COMPARE(QApplication::activeWindow(),dialog.get());PUTGD_TRY_VERIFY(toggle->hasFocus());
+  QVERIFY(dialog->isVisible());QVERIFY(!toggle->isChecked());
  }
  // #2179: deleting an item that is also on a live page says the page keeps its copy. Without the line the
  // user takes the item for gone from the web while the page still shows it.
