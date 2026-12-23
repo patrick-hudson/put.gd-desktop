@@ -666,7 +666,7 @@ private slots:
   // #2986: the scroll area takes no focus, so Page Down on a control in it scrolls the text.
   {auto* bar=scroll->verticalScrollBar();QVERIFY(bar->maximum()>0);bar->setValue(0);contents->setFocus();bar->setValue(0);QTest::keyClick(contents,Qt::Key_PageDown);QVERIFY(bar->value()>0);}
   save->click();PUTGD_TRY_VERIFY(package().contains("saved"));PUTGD_TRY_VERIFY(inView(result));QVERIFY2(dialog->height()<=lowest,qPrintable(QString("%1 > %2").arg(dialog->height()).arg(lowest)));
-  command({{"action","closePackage"}});QVERIFY(open());QCOMPARE(dialog->focusWidget(),first);QVERIFY(inView(first));
+  command({{"action","closePackage"}});QVERIFY(open());QVERIFY(dialog->testAttribute(Qt::WA_KeyboardFocusChange));QCOMPARE(dialog->focusWidget(),first);QVERIFY(inView(first));
   command({{"action","closePackage"}});
   operations.shutdown();
  }
