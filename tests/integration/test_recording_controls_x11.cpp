@@ -1,4 +1,5 @@
 #include "record/Overlays.h"
+#include "fixtures/Waits.h"
 #include "fixtures/X11DesktopFixture.h"
 #include <QApplication>
 #include <QComboBox>
@@ -25,13 +26,13 @@ class RecordingControlsX11Test : public QObject {
         other.key(0xff1b, true);
         other.key(0xff1b, false);
         other.inputFocus();
-        QTest::qWait(150);
+        putgd::test::settle(150);
     }
 private slots:
     void escapeCancelsBeforeRecording() {
         ControlBar bar(options(), RecordingConfig{});
         bar.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        QVERIFY(putgd::test::waitForWindowExposed(&bar));
         X11DesktopFixture other;
         QCOMPARE(other.inputFocus(), other.window);
         QSignalSpy cancelled(&bar, &ControlBar::cancelRequested);
@@ -41,7 +42,7 @@ private slots:
     void escapeKeepsTheRecordingAtTheQuestionOnly() {
         ControlBar bar(options(), RecordingConfig{});
         bar.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        QVERIFY(putgd::test::waitForWindowExposed(&bar));
         X11DesktopFixture other;
         QSignalSpy cancelled(&bar, &ControlBar::cancelRequested);
         for (const QString state : {"recording", "paused"}) {
@@ -58,7 +59,7 @@ private slots:
     void hiddenControlsLeaveEscapeAlone() {
         ControlBar bar(options(), RecordingConfig{});
         bar.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        QVERIFY(putgd::test::waitForWindowExposed(&bar));
         bar.hide();
         X11DesktopFixture other;
         QSignalSpy cancelled(&bar, &ControlBar::cancelRequested);
@@ -69,11 +70,11 @@ private slots:
     void focusedControlsAnswerOnce() {
         ControlBar bar(options(), RecordingConfig{});
         bar.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        QVERIFY(putgd::test::waitForWindowExposed(&bar));
         X11DesktopFixture other;
         xcb_set_input_focus(other.connection, XCB_INPUT_FOCUS_POINTER_ROOT, xcb_window_t(bar.winId()), XCB_CURRENT_TIME);
         QCOMPARE(other.inputFocus(), xcb_window_t(bar.winId()));
-        QTest::qWait(100);
+        putgd::test::settle(100);
         QSignalSpy cancelled(&bar, &ControlBar::cancelRequested);
         escape(other);
         QCOMPARE(cancelled.size(), 1);
@@ -81,14 +82,14 @@ private slots:
     void escapeInTheFormatListOnlyClosesIt() {
         ControlBar bar(options(), RecordingConfig{});
         bar.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        QVERIFY(putgd::test::waitForWindowExposed(&bar));
         X11DesktopFixture other;
         QSignalSpy cancelled(&bar, &ControlBar::cancelRequested);
         bar.findChild<QComboBox*>("format")->showPopup();
-        QTRY_VERIFY(QApplication::activePopupWidget());
-        QTest::qWait(100);
+        PUTGD_TRY_VERIFY(QApplication::activePopupWidget());
+        putgd::test::settle(100);
         escape(other);
-        QTRY_VERIFY(!QApplication::activePopupWidget());
+        PUTGD_TRY_VERIFY(!QApplication::activePopupWidget());
         QCOMPARE(cancelled.size(), 0);
         escape(other);
         QCOMPARE(cancelled.size(), 1);
