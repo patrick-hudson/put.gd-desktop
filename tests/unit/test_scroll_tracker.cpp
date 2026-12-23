@@ -5806,23 +5806,25 @@ void testNumberedFilesBehindWhatStays() {
     }
     return wrong;
   };
-  // The pointer at 430 px, on whatever row lies there, or near the top or the end.
-  for (int at : {430, 60, 800})
-    for (int rows : {2, 4, 6, 26}) {
-      const auto lit = [&](Buf& f, int y) {
-        const int top = (y + at) / kFileRow * kFileRow - y;
-        light(f, top, top + kFileRow);
-      };
-      const int far = rows * kFileRow;
-      check("a list moved under a lit row is not taken for one at rest", !wrongPlaces({0, far, 2 * far}, lit));
-      check("nor after a step that was refused", !wrongPlaces({0, 156, 312, 468, 624, 780}, lit));
-    }
-  // Once a frame was skipped the page may be anywhere, and a panel that is still
-  // the same doesn't show that it came back. The skipped one is as Dolphin draws
-  // it while it scrolls, with the icons a pixel lower than their rows.
+  // The pointer at 430 px, on whatever row lies there, or on one of the first or
+  // the last.
+  for (int at : {430, 20, 60, 800, 840}) {
+    const auto lit = [&](Buf& f, int y) {
+      const int top = (y + at) / kFileRow * kFileRow - y;
+      light(f, top, top + kFileRow);
+    };
+    for (int rows : {2, 4, 6, 26})
+      check("a list moved under a lit row is not taken for one at rest", !wrongPlaces({0, rows * kFileRow, 2 * rows * kFileRow}, lit));
+    check("nor after a step that was refused", !wrongPlaces({0, 156, 312, 468, 624, 780}, lit));
+  }
+  // Nor beside a panel, which is still the same. Either the numbers that changed
+  // show that the list moved, or a frame was skipped, and the page may be anywhere.
+  // The skipped one is as Dolphin draws it while it scrolls, with the icons a
+  // pixel lower than their rows.
   for (int rows : {2, 4, 6, 26}) {
     const int far = rows * kFileRow;
-    check("nor is a list beside a panel, once a frame was skipped",
+    if (rows < 26) check("nor is a list beside a panel", !wrongPlaces({0, far, 2 * far}, [&](Buf& f, int) { panel(f); }));
+    check("nor is one beside a panel once a frame was skipped",
           !wrongPlaces({0, 156, far, far + 156, 2 * far}, [&](Buf& f, int y) {
             for (int line = h - 1; line > 0 && y % far; --line)
               std::memcpy(&f.px[(size_t(line) * w + 80) * 4], &f.px[(size_t(line - 1) * w + 80) * 4], 24 * 4);
@@ -5846,20 +5848,21 @@ void testNumberedFilesBehindWhatStays() {
   };
   const auto settle = [&](Buf& f, int i) {
     for (int top = 0; top + kFileRow <= f.h; top += kFileRow)
-      for (int line : {3, 4}) {
-        const int shade = f.px[(size_t(top + 2) * size_t(f.w) + 72) * 4], v = i % 2 ? (236 + shade) / 2 : line == 3 ? 236 : shade;
+      for (int line : {3, 47}) {
+        const int shade = f.px[(size_t(top + 2) * size_t(f.w) + 72) * 4], v = i % 2 ? (236 + shade) / 2 : line == 3 ? shade : 236;
         fillRect(f, 72, top + line, 106, top + line + 1, v, v, v);
       }
   };
   check("a list at rest stays at rest while its icons settle", rests(files, settle));
   check("also beside a panel", rests(files, [&](Buf& f, int i) { settle(f, i); panel(f); }));
   // A table whose numbers change in every row, each beside a name of its own.
-  check("and so does a table whose numbers change", rests(makeFileList(w, 140, false), [&](Buf& f, int i) {
-    for (int row = 0; row * kFileRow < f.h; ++row) {
-      fillNoise(f, 118, row * kFileRow + 18, 330, row * kFileRow + 34, uint32_t(row + 1));
-      fillNoise(f, 420, row * kFileRow + 18, 444, row * kFileRow + 34, uint32_t(100 * i + row + 50));
-    }
-  }));
+  for (int end : {330, 518})
+    check("and so does a table whose numbers change", rests(makeFileList(w, 140, false), [&](Buf& f, int i) {
+      for (int row = 0; row * kFileRow < f.h; ++row) {
+        fillNoise(f, 118, row * kFileRow + 18, end, row * kFileRow + 34, uint32_t(row + 1));
+        fillNoise(f, 540, row * kFileRow + 18, 564, row * kFileRow + 34, uint32_t(100 * i + row + 50));
+      }
+    }));
 }
 
 // A timeline: every box has the same bar across its top, then one to four
