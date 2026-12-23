@@ -7,7 +7,7 @@ import re
 import shlex
 import time
 
-from tools.lab.surface_driver.api import RecipeFailed, recipe
+from tools.lab.surface_driver.api import DriverFailed, RecipeFailed, recipe
 from . import in_turn, settings
 
 FILE_MANAGERS = ('dolphin', 'nautilus', 'nemo', 'folio')
@@ -43,7 +43,7 @@ else:
     # On Mint the common name belongs to nemo-desktop, which draws the icons and knows only its own windows. The window's own Nemo is asked.
     where = 'org.Nemo' if name == 'nemo' else 'org.freedesktop.FileManager1', '/org/freedesktop/FileManager1', 'org.freedesktop.FileManager1'
     said = ask('get-property', *where, 'OpenLocations')
-    if said is None:        # Nautilus on Omarchy, 2026-12-23
+    if said is None:
         windows = ask('get-property', *where, 'OpenWindowsWithLocations')
         said = windows and [uri for uris in windows.values() for uri in uris]
     said = said if said is None else [[unquote(urlsplit(uri).path).rstrip('/') for uri in said] == [folder], said]
@@ -102,6 +102,8 @@ class Folder:
             except RecipeFailed:
                 self.ctx.note("the file manager's window says: " + '; '.join(dict.fromkeys(row['name'] for row in self.ctx.accessible(pid) if row['name']))[:700])
                 raise
+        if name == 'folio':
+            return self._in_the_path_field(window, folder)
         ask, until = ' '.join(['python3 -c', *map(shlex.quote, (OPEN, name, self.pid, folder))]), time.monotonic() + wait
         while True:
             reply = self.ctx.shell(ask)
@@ -115,6 +117,34 @@ class Folder:
         if not said[0]:
             self.ctx.note('asked which folder it has open, the file manager says: ' + repr(said[1]))
         return said[0]
+
+    def _in_the_path_field(self, window, folder):
+        """Folio, Omarchy's file manager, answers no question about its folders, and its title has only the folder's own name (#3493).
+        Ctrl+L makes its path bar a field with the whole path. That is read, and Escape leaves it as it was."""
+        ctx, windows, scope = self.ctx, self.ctx.profile.get('windows', {}), {'pid': int(self.pid), 'visible': True, 'showing': True}
+        ctx.profile['windows'] = {**windows, 'opened-folder': {'title': '^' + re.escape(window['title']) + '$', 'owned': False,
+                                                              'accessible': {'pid': int(self.pid), 'owned': False, 'coordinates': 'window'}}}
+
+        def paths():
+            fields = ctx.accessible({**scope, 'states': {'editable': True}})
+            return {said for n in fields for said in (str(n.get('text') or n.get('value') or ''),) if said.startswith('/')}
+        try:
+            ctx.focus('opened-folder', raise_window=False)
+            ctx.keys('Ctrl+L')
+            try:
+                said = ctx.wait(paths, "the file manager's path field has a path", timeout=10)
+            except DriverFailed:
+                raise
+            except RecipeFailed:
+                ctx.note("the file manager's window says: " + '; '.join(dict.fromkeys(n['name'] for n in ctx.accessible(scope) if n['name']))[:700])
+                ctx.blocked('the file manager does not say which folder it has open')
+            ctx.keys('Escape')
+        finally:
+            ctx.profile['windows'] = windows
+        right = {path.rstrip('/') for path in said} == {folder}
+        if not right:
+            ctx.note('its path field says: ' + repr(sorted(said)))
+        return right
 
     def open(self):
         return any(str(w['pid']) == self.pid for w in _windows(self.ctx))

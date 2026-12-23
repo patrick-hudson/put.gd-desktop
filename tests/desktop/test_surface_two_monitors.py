@@ -291,6 +291,47 @@ class TheMessageIsClosedFirst(unittest.TestCase):
         self.assertEqual(order, ['window closed', 'message closed', 'looked'])
 
 
+class WhatPutGdSaysOnTheScreen(unittest.TestCase):
+    def says(self, lines, expected=True):
+        """LINES: what the reader finds, or None where nothing new comes on the screen."""
+        now, saved = object(), []
+
+        def read():
+            if lines is None:
+                error = RecipeFailed('timeout: the menu is drawn')
+                error.expected = expected
+                raise error
+            return 'as read', [{'text': text, 'rect': [0, 0, 9, 9]} for text in lines]
+
+        def wait(ready, words, **_):
+            if not ready():
+                error = RecipeFailed('timeout: ' + words)
+                error.expected = True
+                raise error
+
+        def expect(holds, words):
+            if not holds:
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(wait=wait, expect=expect, target=SimpleNamespace(capture_image=lambda head: now))
+        with mock.patch.multiple(monitors, Menu=lambda *a, **how: SimpleNamespace(_lines=read), _save=lambda ctx, label, image: saved.append(image)):
+            try:
+                monitors._says(ctx, 'Update the extension.')
+                return 'said', saved
+            except RecipeFailed as error:
+                return str(error), ['now' if image is now else image for image in saved]
+
+    def test_a_message_and_another_one(self):
+        self.assertEqual(self.says(['Update the', 'extension.']), ('said', ['as read']))
+        self.assertEqual(self.says(['Saved']), ('put.gd says "Update the extension."; the screen reads: Saved', ['as read']))
+
+    def test_no_message_at_all_is_the_answer_no_and_no_fault_of_the_driver(self):
+        """The failure on purpose on Fedora, 2026-12-23: an extension that is up to date takes the picture and says nothing (#3207)."""
+        self.assertEqual(self.says(None), ('put.gd says "Update the extension."; the screen reads: nothing new', ['now']))
+
+    def test_the_end_of_the_time_stays_what_it_is(self):
+        self.assertEqual(self.says(None, expected=False), ('timeout: the menu is drawn', []))
+
+
 class ThePictureIsFullScreenAgain(unittest.TestCase):
     """Omarchy, 2026-12-22: after the lab's page closed, the numbered picture was an ordinary window under the bar."""
     def run_on(self, desktop, answer='ok'):
@@ -585,6 +626,28 @@ class TheDesktopDrawsItsOwnPointer(unittest.TestCase):
                 mock.patch.object(monitors.time, 'sleep', lambda s: None):
             monitors._nothing_over(ctx)
         return moves
+
+    def test_a_frozen_picture_has_the_pointer_where_it_was_at_the_key_press(self):
+        """monitors.frozen_selector on NixOS, 2026-12-23: the drag had moved the pointer on, and only its new place was looked at."""
+        rect, page = [200, 180, 700, 500], Image.new('RGBA', (700, 500), (0, 128, 64, 255))
+        picture = page.copy()
+        picture.paste((20, 200, 230, 255), (397, 378, 422, 409))
+        wall = SimpleNamespace(drawn_pointer=lambda rect, at=None: fixture.pointer_box('nixos-hyprland-wayland', rect, at or (900, 680)))
+
+        def expect(right, words):
+            if not right:
+                raise RecipeFailed(words)
+        ctx = SimpleNamespace(expect=expect, note=lambda words: None, frames=())
+
+        def same(**where):
+            with mock.patch.multiple(monitors, _wall=lambda ctx: wall, _save=lambda *a: None, _proves=lambda *a: contextlib.nullcontext()):
+                monitors._same(ctx, picture, page, 'the region', rect, **where)
+        same(at=(600, 560))
+        with self.assertRaisesRegex(RecipeFailed, 'it differs inside'):
+            same()
+        picture.paste((255, 0, 0, 255), (10, 10, 12, 12))
+        with self.assertRaisesRegex(RecipeFailed, 'it differs inside'):
+            same(at=(600, 560))
 
     def test_a_page_with_nothing_but_the_pointer_is_free(self):
         self.assertEqual(self.look('nixos-hyprland-wayland'), [(600, 560)])

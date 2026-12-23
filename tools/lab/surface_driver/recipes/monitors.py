@@ -159,14 +159,15 @@ def _inside(box, pointer):
     return bool(pointer) and all(a >= b for a, b in zip(box[:2], pointer)) and all(a <= b for a, b in zip(box[2:], pointer[2:]))
 
 
-def _same(ctx, picture, expected, what, rect=None, proof=None):
-    """PICTURE is EXPECTED in every pixel. RECT says which part of the desktop it shows, for the pointer. PROOF: PICTURE's label, where this proves the check's name."""
+def _same(ctx, picture, expected, what, rect=None, proof=None, at=None):
+    """PICTURE is EXPECTED in every pixel. RECT says which part of the desktop it shows, for the pointer, which was at the point AT when
+    the picture was taken, else where it is now. PROOF: PICTURE's label, where this proves the check's name."""
     _, ImageChops, _ = image_modules()
     with _proves(ctx, 'every pixel of %s is what the screen showed' % what, proof):
         ctx.expect(picture.size == expected.size, '%s is %dx%d; saved %dx%d' % (what, *expected.size, *picture.size))
         box = ImageChops.difference(picture, expected).convert('RGB').getbbox() or ImageChops.difference(
             picture.getchannel('A'), expected.getchannel('A')).getbbox()
-        pointer = rect and _wall(ctx).drawn_pointer(rect)
+        pointer = rect and _wall(ctx).drawn_pointer(rect, at)
         if box and _inside(box, pointer):
             ctx.note('%s differs only inside %s, where the guest drew the mouse pointer into its own screen' % (what, box))
             box = None
@@ -440,10 +441,10 @@ def _broken_from(ctx, head):
         starts[1]()
 
 
-def _marked(ctx, wall, mark, picture, rect, what, value=None, proof=None):
+def _marked(ctx, wall, mark, picture, rect, what, value=None, proof=None, at=None):
     """PICTURE has the marker that the page showed when it was due, and in every other pixel too it is what RECT showed."""
     mark.check(picture, value)
-    _same(ctx, picture, wall.expected(rect, stamp=marker.stamp(value or mark.value)), what, rect, proof)
+    _same(ctx, picture, wall.expected(rect, stamp=marker.stamp(value or mark.value)), what, rect, proof, at)
 
 
 def _changed(ctx, mark, **how):
@@ -753,8 +754,9 @@ def delay_region(ctx):
                     _selecting(ctx, wall, operation)
                     mark.change(on_screen=False)
                     time.sleep(1)
+                    stood = wall['pointer']   # the drag moves it on, but the picture is from before
                     _drag(ctx, wall, operation, rect, 1)
-                    _marked(ctx, wall, mark, _picture(ctx, operation, 'saved-screenshot-first'), rect, 'the delayed screenshot-first region', frozen)
+                    _marked(ctx, wall, mark, _picture(ctx, operation, 'saved-screenshot-first'), rect, 'the delayed screenshot-first region', frozen, at=stood)
                     falls()
             wall.settle()
 
@@ -849,6 +851,7 @@ def _changes_under(ctx, live):
     with _keys(ctx, regionSelectionMode='live' if live != ctx.other else 'screenshot_first') as wall:
         wall.set(settled=False, repaint=False, swap=False)   # the marker's own look at the screen, below, shows that it is drawn
         wall.move(1, 600, 560)
+        frozen = None if live else wall['pointer']   # the drag moves it on, but a frozen picture is from before
         with marker.fresh(ctx, marker.wall(ctx, wall)) as mark:
             first = mark.value
 
@@ -880,7 +883,7 @@ def _changes_under(ctx, live):
                 picture = _picture(ctx, operation, 'saved')
                 mark.check(picture, None if live else first)
                 scene = dict(repaint=True, swap=True, stamp=marker.stamp(mark.value)) if live else dict(stamp=marker.stamp(first))
-                _same(ctx, picture, wall.expected(rect, **scene), 'the region selected ' + ('live' if live else 'on the frozen picture'), rect)
+                _same(ctx, picture, wall.expected(rect, **scene), 'the region selected ' + ('live' if live else 'on the frozen picture'), rect, at=frozen)
         wall.settle()   # and the changes did happen
 
 
@@ -922,6 +925,7 @@ def frozen_selector(ctx):
         with _keys(ctx, regionSelectionMode='live' if ctx.other else 'screenshot_first') as wall:
             wall.set(settled=False, repaint=False, swap=False)
             wall.move(1, 600, 560)
+            frozen = wall['pointer']   # the drag moves it on, but the picture is from before
             with marker.fresh(ctx, marker.wall(ctx, wall)) as mark:
                 first = mark.value
 
@@ -940,7 +944,7 @@ def frozen_selector(ctx):
                     picture = _picture(ctx, operation, 'saved-soon')
                     # By the guest's own clock. A picture with the change in it: did the key come late, or did put.gd take that long?
                     ctx.note('put.gd began the capture %.2f seconds before the page said that it had changed, which it says up to 0.15 seconds late' % (wall.changed_at() - _began(ctx, operation)))
-                    _marked(ctx, wall, mark, picture, rect, 'the region selected right after the key press', first)
+                    _marked(ctx, wall, mark, picture, rect, 'the region selected right after the key press', first, at=frozen)
             wall.settle()   # and the change did happen
     ctx.other = False
     _behaves(ctx, soon, marker.IS_NEW, lambda: setattr(ctx, 'other', True), lambda: setattr(ctx, 'other', False))
@@ -2039,10 +2043,14 @@ def _says(ctx, text, parts=(), under=None, proof=None, before=None):
         try:
             ctx.wait(said, 'the screen shows "%s"' % text, timeout=15, interval=1)
             right = True
-        except RecipeFailed:
+        except RecipeFailed as error:
+            if not getattr(error, 'expected', False):       # the time is up or the guest is gone: put.gd is not to blame
+                raise
             right = False
-        _save(ctx, 'message', read[1])
-        ctx.expect(right, 'put.gd says "%s"' % text + ('' if right else '; the screen reads: ' + read[0][:400]))
+        # Nothing was read where nothing new came on the screen, as with an extension that is up to date (#3207).
+        said_instead, image = read or ('nothing new', ctx.target.capture_image(0))
+        _save(ctx, 'message', image)
+        ctx.expect(right, 'put.gd says "%s"' % text + ('' if right else '; the screen reads: ' + said_instead[:400]))
 
 
 @recipe(needs=('second-monitor',), checks=('two.gnome-outdated',), red=_current_extension,
