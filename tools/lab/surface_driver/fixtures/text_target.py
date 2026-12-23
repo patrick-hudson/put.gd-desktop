@@ -19,7 +19,11 @@ ENDED = ('completed', 'failed', 'cancelled')
 
 
 class Refused(Exception):
-    """The resident's own error code."""
+    """The resident's own error code; ``said`` also has what was asked and the resident's words."""
+
+    def __init__(self, code, method='', message=''):
+        super().__init__(code)
+        self.said = ' '.join(filter(None, (code, method and 'to ' + method, message and '(' + message + ')')))
 
 
 def call(method, params=None, timeout=60):
@@ -27,7 +31,8 @@ def call(method, params=None, timeout=60):
                            capture_output=True, timeout=timeout)
     answer = json.loads(reply.stdout)
     if not answer.get('ok'):
-        raise Refused(answer.get('error', {}).get('code', 'unknown'))
+        error = answer.get('error', {})
+        raise Refused(error.get('code', 'unknown'), method, error.get('message', ''))
     return answer['result']
 
 
@@ -108,8 +113,29 @@ def open_editor(path):
         except Refused as error:
             if str(error) != 'editor_starting':
                 raise
-    until(ready, 20, .1)
+    try:
+        until(ready, 20, .1)
+    except (Refused, TimeoutError):
+        close_editor(identity)  # only one can be open: left there, it would stop every later page
+        raise
     return identity
+
+
+def close_editor(identity):
+    """Cancel it, waiting for a save or a copy to end; what the resident says when it stays open."""
+    def cancelled():
+        try:
+            call('editor.cancel', {'id': identity})
+        except Refused as error:
+            if str(error) == 'editor_busy':
+                said.append(error.said)
+                return False
+        return True  # any other refusal: it is ending or has ended
+    said = []
+    try:
+        until(cancelled, 15, .1)
+    except TimeoutError:
+        return said[-1]
 
 
 def redact(job):
@@ -128,15 +154,11 @@ def redact(job):
             row = {'marks': [{'kind': s['suggested'], 'rect': s['rect']} for s in shapes], 'counts': applied.get('counts'),
                    'skippedPatterns': applied.get('skippedPatterns', []), 'nameUnchecked': applied.get('nameUnchecked')}
         except Refused as error:
-            row = {'error': str(error)}
+            row = {'error': error.said}
         except TimeoutError:
             row = {'error': 'never ended'}
-        finally:
-            if identity:
-                try:
-                    call('editor.cancel', {'id': identity})
-                except Refused:
-                    pass
+        if identity and (stuck := close_editor(identity)):
+            row['error'] = '; '.join(filter(None, (row.get('error'), 'the editor stayed open: ' + stuck)))
         rows[item['id']] = row
     return rows
 
@@ -209,6 +231,8 @@ INVISIBLE_CODE = 'co\x02de\u202e in\u200b the\u200d pic\u2067ture\U000e0042'
 
 STAND_IN = r"""#!/usr/bin/python3 -I
 import ctypes,hashlib,json,os,struct,sys
+# helpers() finds it by this name. NixOS's Python is started by a wrapper, which leaves its own name here (#3429).
+open('/proc/self/comm','w').write('putgd-ocr')
 real,data,mode=REAL,DATA,open(MODE).read()
 arguments=sys.argv[1:]
 if '--version-json' in arguments or '--ort-probe' in arguments or '--verify-model' in arguments:

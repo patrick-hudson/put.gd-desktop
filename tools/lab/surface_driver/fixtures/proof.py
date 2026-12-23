@@ -4,7 +4,7 @@ from pathlib import Path
 import shlex
 import time
 
-from ..api import RecipeBlocked
+from ..api import RecipeBlocked, RecipeFailed
 from .base import Fixture, require_owned_session
 
 ROLES = {'page': 'proof-page', 'paste': 'proof-paste'}
@@ -79,7 +79,33 @@ def page(scope):
         time.sleep(1)
         return [r for r in rows('drawn') if fits(r)][-1]['rect']
 
-    return Fixture(show=show, beside_panel=beside_panel, up=lambda: send(do='raise'), quit=lambda: send(do='quit'), role=ROLES['page'])
+    def now(rect):
+        """Where the content is now. On Hyprland the page leaves the full screen when another window opens beside it (NixOS, Omarchy,
+        2026-12-23): then it is where the compositor has the page, and where the page says that it drew inside."""
+        ctx = scope.ctx
+        if (ctx.profile.get('compositor') or {}).get('kind') != 'hyprctl':
+            return rect
+        found = []
+
+        def settled():
+            try:
+                box = ctx.geometry(ROLES['page'])
+            except RecipeBlocked:
+                return None
+            row = [r for r in rows('drawn') if r['serial'] == shown[0]][-1]
+            place = [box[k] for k in ('x', 'y', 'width', 'height')]
+            found.append((place, row) if row['window'] == place[2:] else None)
+            return found[-1] if len(found) > 1 and found[-1] == found[-2] else None     # the same twice: nothing moves any more
+        try:
+            (left, top, width, height), row = ctx.wait(settled, 'the page keeps its place', timeout=10)
+        except RecipeFailed:
+            raise RecipeBlocked('the page did not keep one place on the screen') from None
+        x, y, w, h = row['rect'][0] - row['monitor'][0], row['rect'][1] - row['monitor'][1], *row['rect'][2:]
+        if [w, h] != list(rect[2:]) or x < 0 or y < 0 or x + w > width or y + h > height:
+            raise RecipeBlocked('the page is too small for its content since another window opened')
+        return [left + x, top + y, w, h]
+
+    return Fixture(show=show, beside_panel=beside_panel, now=now, up=lambda: send(do='raise'), quit=lambda: send(do='quit'), role=ROLES['page'])
 
 
 def paste_target(scope):
@@ -91,7 +117,9 @@ def paste_target(scope):
         before = len(rows('pasted'))
         send(do='clear')
         send(do='raise')
-        box = ctx.focus(ROLES['paste'], raise_window=ctx.profile.get('session') != 'wayland') and ctx.geometry(ROLES['paste'])
+        # NixOS's Hyprland lets no program bring its own window forward, but does it when asked itself (2026-12-23).
+        asked = ctx.profile.get('session') != 'wayland' or (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
+        box = ctx.focus(ROLES['paste'], raise_window=asked) and ctx.geometry(ROLES['paste'])
         ctx.click_at(round(box['x'] + box['width'] / 2), round(box['y'] + box['height'] / 2))
         ctx.keys('Ctrl+V')
         got = ctx.wait(lambda: (r[before] if len(r := rows('pasted')) > before else None),

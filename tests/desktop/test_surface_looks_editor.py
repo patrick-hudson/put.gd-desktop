@@ -1,4 +1,5 @@
 """Checks that looked at the wrong thing on one desktop: where they look now (the editor and text, 2026-12-23)."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -67,6 +68,42 @@ class PageAndPanel(unittest.TestCase):
         ctx = SimpleNamespace(profile={'compositor': {'kind': 'gnome-lab-witness'}, 'session': 'wayland'}, text=SimpleNamespace(page=page))
         self.assertEqual(text.tray_reachable(ctx, [690, 200, 160, 60], paste), [700, 220, 160, 60])
         paste.up.assert_not_called()
+
+    def test_on_hyprland_the_content_beside_the_other_window_has_to_look_as_before(self):
+        from PIL import Image
+        for same, full in ((True, False), (True, True), (False, False)):
+            before, after = Image.new('RGB', (1920, 1080), 'white'), Image.new('RGB', (1920, 1080), 'white')
+            before.paste((200, 0, 0), (690, 200, 850, 260))
+            after.paste((200, 0, 0) if same else (0, 0, 0), (300, 230, 460, 290))
+            page, paste = mock.Mock(), mock.Mock(role='proof-paste')
+            page.now.return_value = [300, 230, 160, 60]
+            ctx = SimpleNamespace(profile={'compositor': {'kind': 'hyprctl'}, 'session': 'wayland'}, text=SimpleNamespace(page=page), focus=mock.Mock(),
+                                  target=mock.Mock(), blocked=mock.Mock(side_effect=RecipeFailed('blocked')), click_drawn=mock.Mock(),
+                                  geometry=lambda _role: {'window_id': '0x5'}, shell=mock.Mock(side_effect=lambda command: {
+                                      'stdout': json.dumps([{'address': '0x5', 'fullscreen': 2 * full}, {'address': '0x6', 'fullscreen': 2}]) if 'clients' in command else 'ok'}))
+            # Before the first picture the pointer goes away: NixOS draws it, and it reached into the compared area (2026-12-23).
+            pointed = before.copy()
+            pointed.paste((20, 200, 230), (770, 150, 795, 182))
+            ctx.target.capture_image.side_effect = [pointed, before, after]
+            if same:
+                self.assertEqual(text.tray_reachable(ctx, [690, 200, 160, 60], paste), [300, 230, 160, 60])
+            else:
+                self.assertRaises(RecipeFailed, text.tray_reachable, ctx, [690, 200, 160, 60], paste)
+            ctx.click_drawn.assert_called_once()
+            self.assertIsNone(ctx.click_drawn.call_args.kwargs['button'])
+            asked = [call.args[0] for call in ctx.shell.call_args_list if 'dispatch' in call.args[0]]
+            self.assertEqual(len(asked), int(full))     # Omarchy gives the new window the full screen
+            self.assertTrue(all('address:0x5' in command and 'unset' in command for command in asked))
+            ctx.focus.assert_called_once_with('proof-paste', raise_window=True)
+
+    def test_the_selection_goes_around_the_page_as_it_lies_now(self):
+        page, ctx = mock.Mock(), mock.Mock()
+        page.now.return_value = [300, 230, 160, 60]
+        with mock.patch.object(text.selectors, '_focus_selector'):
+            text.select(ctx, [690, 200, 160, 60], page)
+            text.select(ctx, [690, 200, 160, 60])
+        edge = text.EDGE
+        self.assertEqual([call.args for call in ctx.drag.call_args_list], [((x - edge, y - edge), (x + 160 + edge, y + 60 + edge)) for x, y in ((300, 230), (690, 200))])
 
     def test_the_click_on_the_page_waits_once_for_the_paste_window_to_get_its_place(self):
         for words, tries in (("input target 'proof-page' is obscured by 'putgd paste target' (window 7)", 2), ("input target 'proof-page' is obscured by 'Firefox'", 1)):

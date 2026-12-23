@@ -255,9 +255,11 @@ def bind(ctx, scope, action, chord):
         ctx.blocked('this desktop did not give put.gd the test hotkey for ' + action)
 
 
-def select(ctx, rect):
-    """Drag around RECT in the open selector."""
+def select(ctx, rect, page=None):
+    """Drag around RECT in the open selector: the content of PAGE, if it is given, wherever that is by now."""
     selectors._focus_selector(ctx, 'region')
+    if page:
+        rect = page.now(rect)
     ctx.frame('selector-open')
     x, y, w, h = rect
     ctx.drag((x - EDGE, y - EDGE), (x + w + EDGE, y + h + EDGE))
@@ -411,8 +413,26 @@ def tray_reachable(ctx, page_rect, paste):
         return ctx.text.page.beside_panel()     # GNOME hides its panel as long as a full-screen window is there at all
     x, y, w, h = page_rect
     area = (x - EDGE, y - EDGE, x + w + EDGE, y + h + EDGE)
+    hyprland = (ctx.profile.get('compositor') or {}).get('kind') == 'hyprctl'
+    if hyprland:        # in a guest it draws the pointer into the screen, and the one of NixOS reached into this area
+        screen = ctx.target.capture_image(0).size
+        ctx.click_drawn(screen[0] // 2, screen[1] - 60, 0, lambda image: True, button=None)
+        time.sleep(.3)
     shown = ctx.target.capture_image(0).convert('RGB').crop(area).tobytes()
     paste.up()
+    if hyprland:
+        # Hyprland puts the two beside each other: the content has another place, and looks there as it did before.
+        # Omarchy gives the new window the full screen that the page had (#3404).
+        address = ctx.geometry(paste.role)['window_id']
+        if any(w['address'] == address and w['fullscreen'] for w in json.loads(ctx.shell('hyprctl -i 0 -j clients')['stdout'])):
+            done = ctx.shell('hyprctl -i 0 dispatch ' + shlex.quote('hl.dsp.window.fullscreen({window="address:%s", action="unset", mode="fullscreen"})' % address))
+            if done['stdout'].strip() != 'ok':
+                ctx.blocked('Hyprland did not take the other window out of the full screen: ' + done['stdout'].strip())
+        ctx.focus(paste.role, raise_window=True)
+        x, y, w, h = place = ctx.text.page.now(page_rect)
+        if ctx.target.capture_image(0).convert('RGB').crop((x - EDGE, y - EDGE, x + w + EDGE, y + h + EDGE)).tobytes() != shown:
+            ctx.blocked('the content of the page is not to be seen beside the other window')
+        return place
     ctx.focus(paste.role, raise_window=ctx.profile.get('session') != 'wayland')
     if ctx.target.capture_image(0).convert('RGB').crop(area).tobytes() != shown:
         ctx.blocked('a window covers what is to be copied on this desktop')
@@ -435,7 +455,7 @@ def _copy_and_paste(ctx, scope, way, whole=False):
         ctx.text.rect = tray_reachable(ctx, ctx.text.rect, paste)
     with selectors._portal_scope(ctx):
         open_by(ctx, scope, way)
-        select(ctx, ctx.text.rect)
+        select(ctx, ctx.text.rect, page)
         ctx.wait(lambda: clipboard(scope) != before, 'put.gd copied something (' + way + ')', timeout=30, interval=.3)
     got = paste.paste()
     ctx.frame(way + '-pasted')
@@ -526,7 +546,7 @@ def copy_image(ctx):
                 ctx.text.rect = tray_reachable(ctx, ctx.text.rect, paste)
             with selectors._portal_scope(ctx):
                 open_by(ctx, scope, way, action='copyimage')
-                select(ctx, ctx.text.rect)
+                select(ctx, ctx.text.rect, page)
                 ctx.wait(lambda: clipboard(scope) != before, 'put.gd copied something (' + way + ')', timeout=30, interval=.3)
             got = paste.paste(kind='png')
             ctx.frame(way + '-picture-pasted')

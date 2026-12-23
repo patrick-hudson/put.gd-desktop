@@ -83,8 +83,10 @@ class Page:
                 GLib.timeout_add(1500, self.still_behind)
 
     def still_behind(self):
-        """Omarchy gives the whole screen to a window that is new, and a page behind it doesn't come back by asking: then it comes as a new one."""
-        if not self.window.is_active():
+        """Omarchy gives the whole screen to a window that is new, and a page behind it doesn't come back by asking: then it comes as a new one.
+        So does a page that is in front but no longer full screen, which it isn't after put.gd's window opened beside it."""
+        box = self.monitor.get_geometry()
+        if not self.window.is_active() or (self.area.get_allocated_width(), self.area.get_allocated_height()) != (box.width, box.height):
             self.window.hide()
             self.window.show()
             self.window.fullscreen_on_monitor(Gdk.Display.get_default().get_default_screen(), 0)

@@ -35,10 +35,29 @@ user_pref("browser.startup.homepage_override.mstone","ignore");user_pref("app.no
 user_pref("widget.gtk.overlay-scrollbars.enabled",false);user_pref("browser.translations.enable",false);
 user_pref("termsofuse.bypassNotification",true);user_pref("browser.sessionstore.resume_from_crash",false);
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets",true);
+user_pref("browser.preonboarding.enabled",false);user_pref("browser.preonboarding.splashShown",true);
+user_pref("browser.aboutwelcome.experimentsGate.enabled",false);
 '''
 CHROMIUM = ["--no-first-run", "--no-default-browser-check", "--password-store=basic", "--disable-session-crashed-bubble",
             "--disable-features=Translate,OverlayScrollbar", "--disable-component-update", "--disable-sync",
             "--force-color-profile=srgb"]    # else it paints the page in the monitor's own colours (Mint, 2026-12-23: 0,255,79 was 52,255,72)
+
+
+def stopped_itself(log, view, rect):
+    """The issue, where auto-scroll waits for the person although no mouse moved, or None. LOG: put.gd's lines about scrolling."""
+    if not view or view.get("activity") != "paused":
+        return None
+    pauses = [i for i, line in enumerate(log) if "auto-scroll paused by" in line or "auto-scroll handed the wheel back" in line]
+    if not pauses:
+        return None
+    if "(pointer_unavailable)" in log[pauses[-1]]:      # Hyprland's answer came late
+        return 3110
+    before = log[:pauses[-1]]
+    step = next((m for line in reversed(before) if (m := re.search(r"scroll step: -?\d+ notches at (-?[\d.]+),(-?[\d.]+)", line))), None)
+    moved = before and re.search(r"scroll: pointer at (-?[\d.]+),(-?[\d.]+) on the watch", before[-1])
+    if step and moved and all(abs(float(at) - corner - float(turned)) <= 4 for at, corner, turned in zip(moved.groups(), rect, step.groups())):
+        return 3338      # GNOME told late of put.gd's own way back from the page
+    return None
 
 
 class Scroll:
@@ -104,20 +123,32 @@ class Scroll:
             self.windows.append(self._browser(app, self._soon("address.json", 10, "the page server did not start")["url"]))
         s = self.spec
         self._soon("state.json", 40, "the page never showed", lambda now: now["ready"]
-                   and now["size"][0] >= s["left"] + s["width"] and now["size"][1] >= s["top"] + s["height"])
+                   and now["size"][0] >= s["left"] + s["width"] and now["size"][1] >= s["top"] + s["height"],
+                   ended=None if app in VIEWS else self._browser_ended)
         time.sleep(.5)
         self.origin = self._found() if s.get("window") else (0, 0)
         if app in VIEWS:
             self.spec["height"] = self.state()["tall"]
 
+    SEEN = 20       # seconds until a page that says it is ready can be seen
+
     def _found(self):
-        """Where a page in an ordinary window starts on the screen: its backdrop has a colour nothing else has."""
+        """Where a page in an ordinary window starts on the screen: its backdrop has a colour nothing else has.
+
+        A page is ready before it can be seen: with a new profile Firefox may lay its logo over the whole window, for 3 to 10 seconds.
+        A monitor can show the colour a little differently (Debian's: 193,31,159 instead of 194,25,160).
+        """
         from PIL import Image, ImageChops
-        image = self.ctx.target.capture_image().convert("RGB")
-        far = ImageChops.difference(image, Image.new("RGB", image.size, BACKDROP)).convert("L")
-        box = far.point(lambda v: 255 * (v < 4)).getbbox()
-        if not box:
-            raise RecipeBlocked("the page's window is not on the screen")
+        end, box = time.monotonic() + self.SEEN, None
+        while True:
+            before, image = box, self.ctx.target.capture_image().convert("RGB")
+            far = ImageChops.difference(image, Image.new("RGB", image.size, BACKDROP)).convert("L")
+            box = far.point(lambda v: 255 * (v < 8)).getbbox()
+            if box and box == before:       # and it no longer moves
+                break
+            if time.monotonic() > end:
+                raise RecipeBlocked("the page's window is not on the screen" if not box else "the page's window does not come to rest")
+            time.sleep(.3)
         scale = self.state()["dpr"]
         return round(box[0] / scale), round(box[1] / scale)
 
@@ -267,6 +298,21 @@ assert not p.exists()
             *(["--start-maximized", "--app=" + url] if self.spec.get("window") else ["--kiosk", url])]
         return self.scope.launch(self._native(folder["command"] + argv), name=f"browser{self.shown}")
 
+    def _browser_ended(self):
+        """What the newest browser said last, when its process is gone."""
+        return self.scope.json('''import json
+from pathlib import Path
+why=None
+try:gone=Path('/proc/PID/stat').read_text().split(') ',1)[1].split()[19]!=START
+except OSError:gone=True
+if gone:
+ try:said=[l.strip() for l in Path(LOG).read_text(errors='replace').splitlines() if l.strip()]
+ except OSError:said=[]
+ why=NAME+' ended'+(', it said: '+said[-1].replace(str(Path.home()),'~')[-160:] if said else ' without a word')
+print(json.dumps(why))
+'''.replace("PID", str(self.windows[-1]["pid"])).replace("START", repr(self.windows[-1]["start"]))
+            .replace("LOG", repr(f"{self.scope.root}/browser{self.shown}.log")).replace("NAME", repr(self.app)))
+
     def _drop_hand(self):
         self.scope.python('''import time
 from pathlib import Path
@@ -299,14 +345,17 @@ try:print(json.dumps([l for l in Path(LOG).read_text().splitlines() if any(w in 
 except OSError:print('[]')
 '''.replace("LOG", repr(self.log)).replace("WORDS", repr(words)))
 
-    def _soon(self, name, seconds, otherwise, good=bool):
-        deadline = time.monotonic() + seconds
+    def _soon(self, name, seconds, otherwise, good=bool, ended=None):
+        """ENDED says why nothing more can come. It is asked again after five seconds: what started a browser may end before it."""
+        deadline, over = time.monotonic() + seconds, None
         while True:
             value = self.poll()[name.removesuffix(".json")]
             if value is not None and good(value):
                 return value
-            if time.monotonic() > deadline:
-                raise RecipeBlocked(otherwise)
+            why = ended() if ended else None
+            over = (over or time.monotonic() + 5) if why else None
+            if time.monotonic() > (over or deadline):
+                raise RecipeBlocked(otherwise + (": " + why if why else ""))
             time.sleep(.2)
 
     def state(self):
@@ -342,6 +391,8 @@ t.write_text(TEXT);t.replace(p)
             done = now["hand-done"]
             if done and done["id"] == self.plans:
                 if done.get("stuck") and not getattr(self.ctx, "broken", False):
+                    if "lost the keyboard focus" in done["stuck"]:
+                        self._who_has_it()
                     raise RecipeBlocked(done["stuck"])
                 return now["state"]
             if self.id:
@@ -354,6 +405,19 @@ t.write_text(TEXT);t.replace(p)
                 self.halt()
                 raise RecipeBlocked("the person did not finish scrolling in time")
             time.sleep(.15)
+
+    def _who_has_it(self):
+        """Note which window has the keyboard instead of the page, and whether the page has it again a moment later (#3433)."""
+        try:
+            if self.ctx.profile["session"] == "x11":
+                active = [w["name"] for w in self.ctx.windows({"owned": False}) if w["states"].get("active")]
+            else:
+                active = [w["title"] for w in self.ctx._probe("compositor_windows", {"compositor": self.ctx.profile["compositor"]})["windows"] if w.get("focus")]
+            time.sleep(1)
+            self.ctx.note("the active window now: %s; the page %s" % (
+                ", ".join(name or "one without a name" for name in active) or "none that the desktop names", "has the keyboard again" if self.state()["focus"] else "still doesn't have it"))
+        except RecipeBlocked as error:
+            self.ctx.note("which window has the keyboard could not be read: " + str(error)[:200])
 
     def halt(self):
         self.scope.python(f"from pathlib import Path\nPath({self.folder + '/halt'!r}).touch()")
@@ -395,8 +459,8 @@ t.write_text(TEXT);t.replace(p)
         try:
             self.ctx.expect(right, what if right else f"{what} ({seen})" if seen else what)
         except RecipeFailed as failure:
-            failure.issue = None if self.ctx.broken else known
             log = self.lines("scroll", *PLACED)
+            failure.issue = None if self.ctx.broken else known or stopped_itself(log, self.view, self.rect)
             (self.ctx.out / "scroll.log").write_text("\n".join(log) + "\n")
             self.ctx.note("put.gd's log: " + " | ".join(line[-200:] for line in log[-25:]))
             raise

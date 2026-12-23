@@ -41,14 +41,18 @@ SPY = """const home=location.origin,root=document.documentElement,plain=root.sty
  blank(c){root.style.background=c.on?'#c219a0':plain;document.body.style.opacity=c.on?0:''},
  top(c){scrollTo({top:c.y,behavior:'instant'});top_=scrollY},
  cut(c){const all=[...document.querySelectorAll('p,li,tr')].filter(e=>{const r=e.getBoundingClientRect();return r.height>16&&r.left<c.x&&c.x<r.right});all[all.length>>1].remove()}};
-let wheels=0,keys=0,clicks=0,point=null,seen=0,last='',due=0,top_=0;
-function tell(){const y=scrollY;top_=Math.max(top_,y);const s={y,high:top_,max:document.documentElement.scrollHeight-innerHeight,focus:document.hasFocus(),point,wheels,keys,clicks,
+let wheels=0,keys=0,clicks=0,point=null,seen=0,last='',due=0,top_=0,still=true,same=0,place=0;
+// Still: the page has drawn itself three times at one place since the wheel turned or it moved.
+function look(){if(scrollY===place)same++;else{same=0;place=scrollY}still=same>2;if(!still)requestAnimationFrame(look)}
+function moving(){same=0;if(still){still=false;requestAnimationFrame(look)}}
+addEventListener('scroll',moving,{passive:true});
+function tell(){const y=scrollY;top_=Math.max(top_,y);const s={y,high:top_,max:document.documentElement.scrollHeight-innerHeight,focus:document.hasFocus(),point,wheels,keys,clicks,still,
   size:[innerWidth,innerHeight],dpr:devicePixelRatio,seen,ready:document.readyState==='complete'};
  const t=JSON.stringify(s);if(t===last&&performance.now()<due)return;last=t;due=performance.now()+400;
  fetch(home+'/state',{method:'POST',body:t}).catch(()=>{})}
 setInterval(tell,50);
 addEventListener('mousemove',e=>{point=[e.clientX,e.clientY]},{passive:true});
-addEventListener('wheel',e=>{wheels++},{passive:true});addEventListener('keydown',e=>{keys++});addEventListener('mousedown',e=>{clicks++},true);
+addEventListener('wheel',e=>{wheels++;moving()},{passive:true});addEventListener('keydown',e=>{keys++});addEventListener('mousedown',e=>{clicks++},true);
 new EventSource(home+'/commands').onmessage=e=>{const c=JSON.parse(e.data);if(c.id<=seen)return;acts[c.do](c);seen=c.id;tell()};"""
 PAGE = """<!doctype html><html><head><meta charset=utf-8><title>put.gd scroll page</title><style>
 html{background:#c219a0;scrollbar-width:BARS;overflow-anchor:none}body{margin:0;font:18px sans-serif;color:#0a0f1c}
@@ -410,10 +414,15 @@ class Hand:
         self.devices = Devices("putgd-scroll")
         self.pad = Touchpad("putgd-scroll")
 
+    SILENT = 10     # seconds without a word from the page
+    ARRIVED = 60    # seconds for the way to a point
+
     def state(self):
         value = get(self.folder / "state.json")
-        if not value or time.time() - value["at"] > 3:
-            raise Stuck("the page stopped answering")
+        silent = time.time() - value["at"] if value else None
+        # A browser that draws in software on a busy host was silent for more than three seconds, twice (Debian's guest, 2026-12-23).
+        if silent is None or silent > self.SILENT:
+            raise Stuck("the page stopped answering" + ("" if silent is None else f": its last word is {silent:.0f} s old"))
         return value
 
     def halt(self):
@@ -427,29 +436,43 @@ class Hand:
     def to(self, x, y, near=12):
         """Move there the way a hand does: look, correct, look again."""
         self.devices.rel(3, 2)
-        cornered, last = False, None
-        for _ in range(90):
+        last, until, force, unheard = None, time.time() + self.ARRIVED, .6, 0
+        while time.time() < until:
             time.sleep(.06)
             point = self.state()["point"]
-            # Where drawing is slow the page tells late: correct only what the last push did, not what is still under way.
-            for _ in range(8):
+            # Where drawing is slow the page tells late: correct only what the last push did, not what is still under way. After
+            # 0.4 s the hand pushed again, and on a very slow guest it went to and fro beside the point until it gave up.
+            for _ in range(40):
                 if point is None or point != last:
                     break
                 time.sleep(.05)
                 point = self.state()["point"]
-            last = point
-            if point is None:
-                # It is somewhere beside the page: come in from the corner no desktop has an action on.
-                self.devices.rel(*((30, -30) if cornered else (-6000, 6000)))
-                cornered = True
+            unheard = unheard + 1 if point is not None and point == last else 0
+            if point is None or unheard > 2:
+                # It is somewhere beside the page: at first, or because the page was silent while the hand pushed on (#3413).
+                self.come_in(point, until)
+                last, unheard, force = None, 0, force if point is None else max(.15, force / 2)
                 continue
+            last = point
             dx, dy = x - point[0], y - point[1]
             if abs(dx) <= near and abs(dy) <= near:
                 return
             # Acceleration makes a long push overshoot, so push less than the way left.
-            self.devices.rel(round(max(-90, min(90, dx * .6))) or (dx > 0) - (dx < 0),
-                             round(max(-90, min(90, dy * .6))) or (dy > 0) - (dy < 0))
+            self.devices.rel(round(max(-90, min(90, dx * force))) or (dx > 0) - (dx < 0),
+                             round(max(-90, min(90, dy * force))) or (dy > 0) - (dy < 0))
         raise Stuck("the pointer never reached the page" + ("" if last is None else f"'s point {x},{y}: at the end it was at {last[0]:.0f},{last[1]:.0f}"))
+
+    def come_in(self, before, until):
+        """From the corner no desktop has an action on, until the page says another point than BEFORE."""
+        pushes = 0
+        while time.time() < until:
+            # From the corner again before it has crossed the page: until then the page may only have been silent.
+            self.devices.rel(*((30, -30) if pushes % 16 else (-6000, 6000)))
+            pushes += 1
+            for _ in range(10):
+                time.sleep(.04)
+                if self.state()["point"] != before:
+                    return
 
     def notch(self, step):
         before = self.state()
@@ -457,6 +480,13 @@ class Hand:
             raise Stuck("the page lost the keyboard focus")
         self.devices.wheel(step)
         return before
+
+    LATE = 2        # seconds: a page that doesn't move or never rests is scrolled on
+
+    @staticmethod
+    def drawn(before, after):
+        """The last notch moved the page, and it stands and is drawn there. A text view doesn't say."""
+        return "still" not in after or after["still"] and after["y"] != before["y"]
 
     def scroll(self, to, bursts, pause=.23, between=.34):
         """Wheel until the page is at ``to`` ("end", "start" or px), in uneven bursts."""
@@ -476,6 +506,13 @@ class Hand:
                 for _ in range(40):
                     if after["wheels"] != before["wheels"] or self.halt():
                         break
+                    time.sleep(.05)
+                    after = self.state()
+                # A person sees where the page is before the finger goes on. Debian's guest drew so late that two notches fell
+                # between two pictures: 786 px at once in a region of 780, and nobody can put those together (2026-12-23).
+                # This waits for the page alone, never for put.gd; a page that is drawn in time has come to rest by now, or nearly.
+                late = time.time() + self.LATE
+                while after["wheels"] != before["wheels"] and not self.drawn(before, after) and time.time() < late and not self.halt():
                     time.sleep(.05)
                     after = self.state()
                 if after["wheels"] == before["wheels"]:
@@ -568,17 +605,22 @@ class Hand:
         """
         self.to(*start, near=3)
         self.devices.button("left", True)
+        until = time.time() + self.ARRIVED
         try:
-            for _ in range(200):
+            while time.time() < until:
                 now = self.state()
                 goal = now["max"] if to == "end" else to
                 if self.halt() or abs(goal - now["y"]) < 60:
                     break
                 gap = (goal - now["y"]) * now["size"][1] / (now["max"] + now["size"][1])
                 self.devices.rel(0, round(max(-fastest, min(fastest, gap * .7))) or (1 if gap > 0 else -1))
-                time.sleep(.03)
+                # A person sees where the page went before pulling on; a slow one was pulled to and fro past the place (#3413).
+                for _ in range(20):
+                    time.sleep(.03)
+                    if self.halt() or self.state()["y"] != now["y"]:
+                        break
             else:
-                raise Stuck("the scrollbar could not be dragged there")
+                raise Stuck(f"the scrollbar could not be dragged there: the page is at {now['y']:.0f} px instead of {goal:.0f}")
         finally:
             self.devices.button("left", False)
         self.rest(.4)

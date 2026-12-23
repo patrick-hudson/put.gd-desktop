@@ -282,6 +282,16 @@ class Recording(unittest.TestCase):
     def test_a_still_pattern_is_not_a_recording(self):
         self.assertIn('does not move', '; '.join(self.grade(source(moving=False), [])))
 
+    def test_a_still_start_is_not_hidden_by_too_few_pictures(self):
+        """#3100 on Hyprland, 2026-12-23: only "does not move" was said of clips whose first picture also stood for 1.6 s."""
+        def rows(each, still=0):    # a new picture every EACH frames, and the first one stands for STILL frames
+            return [[i * TICK, TICK, value, drawn(value)] for i in range(180) for value in [7 + (still if i < still else i // each * each) * 4]]
+        self.assertEqual(self.grade(rows(1), []), [])
+        self.assertIn('does not move: 60 different pictures in 180 frames', self.grade(rows(3), [])[0])
+        said = '; '.join(self.grade(rows(3, 48), []))
+        self.assertIn('does not move', said)
+        self.assertRegex(said, 'the first picture is -1[56]')
+
 
 class Decoder(unittest.TestCase):
     H264 = (' V....D h264_qsv             H264 video (Intel Quick Sync Video acceleration) (codec h264)\n'
@@ -325,6 +335,23 @@ class Decoder(unittest.TestCase):
 class Pattern(unittest.TestCase):
     def test_the_drawing_still_fits_the_cover_player(self):
         compile(counter_pattern.source(), 'cover_player.py', 'exec')
+
+    def test_it_says_how_many_different_pictures_it_drew(self):
+        from unittest.mock import MagicMock
+        words, said, clock = {}, [], [100.]
+        exec(counter_pattern.DRAWING, words)
+        gi = MagicMock()
+        with patch.dict('sys.modules', {'gi': gi, 'gi.repository': gi.repository}), patch('time.monotonic', lambda: clock[0]):
+            pattern = words['Counted'](MagicMock(), lambda **fields: said.append(fields))
+            for at in (.5, 1, 1, 1.5, 2, 3):        # the desktop asked twice for the same picture
+                clock[0] = 100 + at
+                pattern.draw(None, MagicMock())
+            pattern.command('freeze')
+            for at in (3.1, 3.2):
+                clock[0] = 100 + at
+                pattern.draw(None, MagicMock())
+            pattern.command('drawn 0.9 3.5')
+        self.assertEqual(said[-1], {'ok': True, 'state': 'drawn', 'since': .9, 'until': 3.5, 'pictures': 4})
 
 
 if __name__ == '__main__':

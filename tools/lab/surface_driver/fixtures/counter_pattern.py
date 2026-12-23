@@ -6,6 +6,7 @@ video is replaced: a GTK drawing of a 16-bit counter that advances 120 times a s
 moving board and a flat bright panel for covers. ``freeze`` holds the picture and its counter.
 Every mouse button and key that reaches this window is a line in its log, so a recipe can tell what
 lies on it or lets a press through.
+``drawn A B`` is answered in its log with how many different pictures it drew from A to B seconds after number 0: a recording can't show more.
 ``began`` in its first words is the monotonic time of number 0: what is on screen at a moment can be told from the clock.
 """
 from pathlib import Path
@@ -18,9 +19,10 @@ class Counted:
     """The drawing, with the set_state() cover_player.py calls when it closes."""
 
     def __init__(self, stack, emit):
-        import time
+        import collections, time
         from gi.repository import Gdk, Gtk
         self.clock, self.began, self.held = time.monotonic, time.monotonic(), None
+        self.emit, self.last, self.drawn = emit, None, collections.deque(maxlen=40000)
         area = Gtk.DrawingArea()
         area.set_size_request(640, 320)
         area.set_halign(Gtk.Align.CENTER)
@@ -47,9 +49,15 @@ class Counted:
             self.held = self.number()
         if name == 'resume':
             self.held = None
+        if name.startswith('drawn '):
+            since, until = map(float, name.split()[1:])
+            self.emit(ok=True, state='drawn', since=since, until=until, pictures=sum(since <= at <= until for at in self.drawn))
 
     def draw(self, _area, paint):
         number = self.number() if self.held is None else self.held
+        if number != self.last:
+            self.last = number
+            self.drawn.append(self.clock() - self.began)
 
         def box(red, green, blue, *rect):
             paint.set_source_rgb(red, green, blue)

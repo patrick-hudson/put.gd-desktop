@@ -529,6 +529,23 @@ class Redaction(unittest.TestCase):
                 self.assertIn(str(unpacked / 'putgd-ocr'), (root / 'usr/bin/putgd-ocr').read_text())
                 self.assertTrue((root / 'usr/lib').is_symlink())
 
+    def test_the_stand_in_has_the_helpers_name_under_a_python_that_is_started_by_a_wrapper(self):
+        """NixOS's Python is. The process then had the name of the wrapped Python, and the check never found it (#3429)."""
+        from tools.lab.surface_driver.fixtures import text_target
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / 'mode').write_text('wrong build')
+            helper = folder / 'another-name'
+            helper.write_text(text_target.STAND_IN.replace('/usr/bin/python3', sys.executable, 1).replace('REAL', repr('/bin/true'), 1)
+                              .replace('DATA', repr(str(folder)), 1).replace('MODE', repr(str(folder / 'mode')), 1)
+                              .replace('=ANSWER[1]', "=''", 1).replace('=ANSWER[0]', "=''", 1))
+            with subprocess.Popen([sys.executable, str(helper)], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+                process.stdin.write(json.dumps({'payload': dict(role='r', nonce='n', generation=1, build={'version': '12'})}).encode() + b'\n')
+                process.stdin.flush()
+                self.assertEqual(json.loads(process.stdout.readline())['payload']['build'], {'version': '10'})
+                self.assertIn(process.pid, text_target.helpers(os.getpid()))
+                process.stdin.close()
+
     def test_a_mark_beside_the_word_is_read_again_and_noticed(self):
         """The editor gives a new result only after its marks changed, so a broken run still needs a mark."""
         from tools.lab.surface_driver.fixtures import text_target
@@ -554,6 +571,46 @@ class Redaction(unittest.TestCase):
                 with mock.patch.multiple(text_target, call=call, open_editor=lambda path: 'e'), mock.patch.object(text_target.time, 'sleep'):
                     row = text_target.covered_word({'path': 'p', 'word': 'ORANGE1', 'moment': moment, 'mark': mark})
                 self.assertEqual(row, {'before': True, 'inspect': not mark, 'stale_select': 'edit_stale', 'stale_copy': 'edit_stale'}, (mark, moment))
+
+    def test_a_page_the_editor_refuses_does_not_spoil_the_next_one(self):
+        """#3407: only one editor can be open, so one that never gets ready has to go before the next page."""
+        from tools.lab.surface_driver.fixtures import text_target
+        with tempfile.TemporaryDirectory() as folder:
+            def run(refuse, busy=0):
+                is_open, opened, waits = [], [], [busy]
+
+                def call(method, params=None):
+                    if method == 'editor.open':
+                        if is_open:
+                            raise text_target.Refused('editor_active')
+                        opened.append(params['path'])
+                        is_open.append(params['path'])
+                        return {'operationId': params['path']}
+                    if is_open == ['one'] and method == refuse:
+                        raise text_target.Refused('editor_busy', method, 'Too many commands')
+                    if method == 'editor.cancel':
+                        if waits[0]:
+                            waits[0] -= 1
+                            raise text_target.Refused('editor_busy', method, 'A copy is still being saved')
+                        is_open.clear()
+                    if method == 'editor.saveCopy':
+                        Path(params['path']).write_bytes(b'x')
+                    return {'shapes': [], 'counts': {}}
+                clock = iter(range(10 ** 6))
+                items = [dict(id=n, path=n, categories=['email'], saved=folder + '/' + n) for n in ('one', 'two')]
+                with mock.patch.object(text_target, 'call', call), mock.patch.object(text_target.time, 'sleep'), \
+                        mock.patch.object(text_target.time, 'monotonic', lambda: next(clock)):
+                    return text_target.redact({'items': items}), opened
+            for refuse in ('editor.inspect', 'editor.apply', 'editor.saveCopy'):
+                rows, opened = run(refuse)
+                self.assertEqual(rows['one'], {'error': 'editor_busy to %s (Too many commands)' % refuse})
+                self.assertNotIn('error', rows['two'], refuse)
+                self.assertEqual(opened, ['one', 'two'])
+            rows, _ = run(None, busy=3)
+            self.assertFalse(any('error' in row for row in rows.values()), 'a cancel is asked again while a copy is being saved')
+            rows, _ = run('editor.cancel')
+            self.assertEqual(rows['one']['error'], 'the editor stayed open: editor_busy to editor.cancel (Too many commands)')
+            self.assertEqual(rows['two'], {'error': 'never ended'})
 
     def test_a_copied_picture_is_found_only_pixel_for_pixel(self):
         piece = self.original.crop((40, 10, 100, 50))
