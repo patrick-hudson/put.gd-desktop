@@ -1950,9 +1950,13 @@ def _on_screen_again(ctx):
 
 @recipe('review.window-close', needs=('recording',), timeout=CAPTURE_BUDGET, red=_in_turn)
 def window_close(ctx):
+    from tools.lab.surface_driver.recipes import history
     rid = _open(ctx)
     shown = {n['objectName'] for n in ctx.accessible({'owned': True, 'visible': True, 'showing': True}) if n['objectName'].startswith('window')}
-    if 'windowMaximize' in shown:
+    if 'windowMaximize' in shown and history._ignores_maximize(ctx):
+        # Hyprland's example configuration says so, and NixOS's desktop has that one (2026-12-23).
+        ctx.note('Maximize was not tried')
+    elif 'windowMaximize' in shown:
         was = _state(ctx, rid)['size']
         maximize = lambda: ctx.click('windowMaximize', window='review')
         _each(ctx, maximize,
