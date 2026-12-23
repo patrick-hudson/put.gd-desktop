@@ -109,6 +109,14 @@ class MessageOfTheCrash(unittest.TestCase):
                 events._message_closed(ctx)
             self.assertEqual(asked, [True])
 
+    def test_the_full_screen_pattern_goes_where_it_lies_over_the_panel(self):
+        """Mint, 2026-12-23: the menu was asked for while the pattern covered the panel with the icon."""
+        for desktop, covered in (('mint-cinnamon-x11', 1), ('debian-kde-wayland', 1), ('omarchy-hyprland-wayland', 1), ('kubuntu-kde-wayland', 0)):
+            uncover = mock.Mock()
+            with self.subTest(desktop=desktop), mock.patch.object(tray.time, 'sleep'):
+                tray._panel_in_sight(SimpleNamespace(profile=load_profile(desktop)), uncover)
+                self.assertEqual(uncover.call_count, covered)
+
     def test_a_plasma_whose_windows_nothing_lists_is_only_cleared(self):
         for desktop in ('kubuntu-kde-x11', 'neon-kde-wayland'):
             ctx = SimpleNamespace(profile=load_profile(desktop), clear_screen=mock.Mock())
