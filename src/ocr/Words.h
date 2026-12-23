@@ -47,9 +47,10 @@ void placeEmoji(Recognition& job,const QList<EmojiHit>& hits);
 void applyCopyFilter(Recognition& job,const GreyView& source,const CopyFilter& filter);
 // The same words panel by panel, for the copied text of an engine that read a screen in rows across its
 // columns (#2852). A word belongs to the panel that holds its centre, or to the nearest one, and the columns
-// of a table stay one panel. Inside a panel the engine's order stays, and a paragraph gap is measured
-// between the panel's own lines.
-Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels);
+// of a table stay one panel: two panels with the same rows, when one of them is narrow, or when `image` shows
+// lines or shaded rows that run on between them (#3020). Inside a panel the engine's order stays, and a paragraph
+// gap is measured between the panel's own lines.
+Recognition inPanelOrder(const Recognition& job,const QList<QRect>& panels,const GreyView& image);
 // Kept words joined by spaces, lines by newlines, with a blank line between
 // blocks. lineTops gets the top edge of each line of the text, a blank line
 // taking the top of the line after it.
