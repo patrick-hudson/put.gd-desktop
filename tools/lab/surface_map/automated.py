@@ -424,7 +424,8 @@ def claims():
     for names in recipes():
         for name, by in names.items():
             for recipe in by:
-                found.setdefault(recipe, set()).update([name, *always.get(name, [])])
+                # One of several recipes of a check says itself which of its actions it shows.
+                found.setdefault(recipe, set()).update([name, *(always.get(name, []) if len(by) == 1 else [])])
     for path in sorted((HERE.parent / 'map_suite/checks').glob('*.py')):
         for call in (d for f in ast.parse(path.read_text(encoding='utf-8')).body for d in getattr(f, 'decorator_list', ())):
             if getattr(getattr(call, 'func', None), 'id', None) == 'guest_check':

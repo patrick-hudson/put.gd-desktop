@@ -131,7 +131,8 @@ def automated_runs(data, places):
                 if name in found and 'key' in row and says_of_it(row) != says_of_it(found[name][0]):
                     # What the check says today is about something else, and this action is still red, or its pass was shown in another
                     # place: it gets a line of its own, unless that part of the check has one already.
-                    if any('key' not in r and says_of_it(r) == says_of_it(row) and subject(r)[1:5] == name[1:5] for r in cell['automated']):
+                    if any('key' not in r and parts.get(r.get('recipe')) == row['key'] and says_of_it(r) == says_of_it(row)
+                           and subject(r)[1:5] == name[1:5] for r in cell['automated']):
                         continue
                     row = {k: v for k, v in row.items() if k != 'key'}
                     name = subject(row, action['id'])

@@ -147,6 +147,10 @@ def test_the_map_shows_only_what_a_proven_run_said_of_the_app_of_today(tmp_path,
             ([auto('passed', key=STICKY, recipe='x.y', interactions=[region, window], at='2026-12-22T09:00:00Z', shownOn=FEDORA),
               auto('passed', key=STICKY, recipe='x.y', interactions=[region], at='2026-12-22T11:00:00Z')], (region, window), [window]),
             ([auto('passed', recipe='x.y', interactions=[region]), auto('passed', recipe='x.y', interactions=[window], shownOn=FEDORA)], (region, window), [window]),
+            # What another check showed elsewhere for the same action takes no line and no link from this one.
+            ([auto('passed', key=STICKY, recipe='x.y', interactions=[region], at='2026-12-22T09:00:00Z'),
+              auto('passed', key=STICKY, recipe='x.y', interactions=[window], at='2026-12-22T11:00:00Z', shownOn=FEDORA),
+              auto('passed', recipe='x.z', interactions=[window], shownOn='kubuntu-kde-wayland')], (region, window), [window]),
             ([{**r, 'key': STICKY} if 'key' in r else r for r in joined], (SCROLL, THEME), [THEME])):
         data, items = page(*rows)
         report, catalog = towers.compile_page(data, tmp_path)

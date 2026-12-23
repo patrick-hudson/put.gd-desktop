@@ -823,6 +823,16 @@ class GateTests(unittest.TestCase):
                 found = evidence_results.open_failures(apart, facts)
                 self.assertCountEqual(found, [dict(f, interactions=sorted(names)) for f, names in wanted])
 
+    def test_a_failure_of_one_part_of_a_check_ends_with_a_later_pass_of_that_part(self):
+        """tray.idle and tray.context_menu show one action each of the check start.tray."""
+        place = dict(PLACE, recipe='tray.idle')
+        failed = dict(place, build='v26.1222.9030-nightly', at='2026-12-22T10:00:00Z')
+        passes = [{**place, 'key': 'start.tray', 'recipe': recipe, 'interactions': [action], 'result': 'passed',
+                   'build': 'v26.1222.9031-nightly', 'at': '2026-12-22T12:00:00Z'}
+                  for recipe, action in (('tray.idle', 'tray.icon-idle'), ('tray.context_menu', 'tray.context-menu'))]
+        self.assertEqual([f['interactions'] for f in evidence_results.open_failures(passes[1:], [failed])], [['start.tray', 'tray.icon-idle']])
+        self.assertEqual(evidence_results.open_failures(passes, [failed]), [])
+
     def test_a_fault_stays_red_on_its_build_and_ends_with_a_pass_on_a_newer_one(self):
         failed = {k: v for k, v in run()[0].items() if k != 'proof'} | dict(result='failed', issue=7, build='v26.1222.9000-nightly')
 
