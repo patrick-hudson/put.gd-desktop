@@ -37,6 +37,24 @@ class FocusAndRoles(unittest.TestCase):
         ctx.target.release_pointer.assert_called_once_with(20,30,1920,1080,'left',0)
         self.assertFalse(ctx._press_open)
 
+    def test_a_look_raises_no_window_whatever_the_profile_asks_for_before_input(self):
+        # Fedora, 2026-12-23: the check brought the review window to the front itself, and then said that it was there.
+        ctx, directory = context({'session': 'wayland', 'compositor': {'kind': 'gnome-lab-witness'}, 'focus': {'raise_before_input': True}})
+        self.addCleanup(directory.cleanup)
+        front = ['the other window']
+
+        def desktop(name, query):
+            self.assertEqual(name, 'foreground')
+            if query['raise']:
+                front[0] = 'review'
+            return {'ok': front[0] == 'review', 'obscuring_window': front[0], 'active': 42}
+        ctx._probe, ctx._try_clear_screen = desktop, lambda **_: False
+        with self.assertRaisesRegex(RecipeFailed, "'review' is obscured by 'the other window'"):
+            ctx.focus('review', looks_only=True)
+        self.assertEqual(front, ['the other window'])
+        self.assertTrue(ctx.focus('review')['ok'])       # before input the profile's word still counts
+        self.assertTrue(ctx.focus('review', looks_only=True)['ok'])
+
     def test_live_control_refuses_any_part_clipped_by_a_viewport(self):
         sys.path.insert(0, str(Path(__file__).parent))
         from test_surface_driver_desktop import row

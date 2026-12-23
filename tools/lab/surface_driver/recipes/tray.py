@@ -3512,7 +3512,7 @@ def _record_toggle(ctx):
     # Validate activation without raising the review window ourselves; the desktop may take a moment to bring it forward.
     def in_front():
         try:
-            ctx.focus('review', raise_window=False)
+            ctx.focus('review', looks_only=True)
         except (DriverFailed, RecipeBlocked) as error:
             # On X11 put.gd takes the window off the screen for a moment to bring it to the front (Mint, 2026-12-23).
             if not (str(error).startswith("input target 'review' is obscured by ") or

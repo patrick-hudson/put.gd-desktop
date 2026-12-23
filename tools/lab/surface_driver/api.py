@@ -259,8 +259,11 @@ class Context:
         """
         raise NotImplementedError
 
-    def focus(self, window: str, raise_window: bool = False) -> dict:
+    def focus(self, window: str, raise_window: bool = False, looks_only: bool = False) -> dict:
         """Select and verify an input target; optionally raise it using desktop policy.
+
+        Without raise_window a profile's raise_before_input still raises it. A check whose verdict
+        is that a window is in front, or isn't, passes looks_only: then nothing raises it here.
 
         Every input rechecks focus/stacking. Obstruction is RecipeFailed naming
         the window (including shell-drawn banners/panels); unavailable witnesses

@@ -505,8 +505,10 @@ class DriverContext(Context):
                 self.note('window walk retried: ' + str(error)[:160])
                 time.sleep(1)
 
-    def focus(self, window, raise_window=False):
-        """Select an input target and verify/optionally raise it before input."""
+    def focus(self, window, raise_window=False, looks_only=False):
+        """Select an input target and verify/optionally raise it before input. LOOKS_ONLY: a check asks what the desktop did, so the
+        window is not raised here either way. A profile may ask for that before each input (raise_before_input): the check then
+        brought the review window to the front itself and found it there (Fedora, 2026-12-23)."""
         owner = self.profile.get('windows',{}).get(window,{}).get('owner',window)
         self._current_window, self._popup = owner, None
         try:
@@ -521,7 +523,7 @@ class DriverContext(Context):
             # still refused unless the X input focus is really inside them.
             centre = (geometry['x']+geometry['width']/2, geometry['y']+geometry['height']/2)
             return self._guard(window=owner, point=centre, geometry=geometry)
-        return self._guard(window=owner, geometry=geometry, raise_window=raise_window)
+        return self._guard(window=owner, geometry=geometry, raise_window=raise_window, looks_only=looks_only)
 
     def covered(self, error):
         """Whether ERROR says that labwc's window shows nowhere: other windows lie over all of it."""
@@ -587,7 +589,7 @@ class DriverContext(Context):
             self.review(shell['failure'])
         return shell['failure']
 
-    def _guard(self, window=None, point=None, geometry=None, popup=None, raise_window=False, holding=False):
+    def _guard(self, window=None, point=None, geometry=None, popup=None, raise_window=False, holding=False, looks_only=False):
         self._check_time()
         if self._input_poisoned or (self._press_open and not holding):
             raise RecipeBlocked('input release was not confirmed; further input is withheld for this run')
@@ -599,7 +601,7 @@ class DriverContext(Context):
             raise RecipeBlocked('real input has no target window; use view(), focus(), or click(window=...)')
         geometry = geometry or self.geometry(role)
         query = {'geometry': geometry, 'point': point, 'popup': popup or self._popup,
-                 'raise': raise_window or self.profile.get('focus',{}).get('raise_before_input',False),
+                 'raise': not looks_only and (raise_window or self.profile.get('focus',{}).get('raise_before_input',False)),
                  'compositor_script': self.profile.get('focus', {}).get('compositor_script')}
         if self.profile.get('session') == 'x11':
             # A just-mapped target may not be active yet (#750): the probe may
