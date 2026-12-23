@@ -485,6 +485,15 @@ private slots:
   item.uploadStatus="uploaded";item.receipt.directUrl="https://example.invalid/image.png";
   op.items.append(item);
   {HistoryStore ledger(operations.databasePath());QVERIFY(!ledger.saveOperation(op));}
+  int answers=0;QStringList moves;
+  // Controls hidden or disabled on the way, even if they come back in the same turn.
+  struct Interruptions final:QObject{
+   QWidget* pane=nullptr;QStringList seen;
+   bool eventFilter(QObject* object,QEvent* event)override{
+    auto* widget=qobject_cast<QWidget*>(object);if(!pane||!widget||!pane->isAncestorOf(widget))return false;
+    if(event->type()==QEvent::Hide||(event->type()==QEvent::EnabledChange&&!widget->isEnabled()))seen.append(widget->objectName());
+    return false;}
+  } interruptions;
   HistoryService history(operations);UiSessionFixture fixture(settings,operations,history);
   HistoryWindow view(fixture.session);view.resize(1280,800);view.show();
   auto* list=view.findChild<QListView*>("historyList");
@@ -494,15 +503,17 @@ private slots:
   PUTGD_TRY_COMPARE(list->model()->rowCount(),1);
   selectRow(list,0);
   PUTGD_TRY_COMPARE(link->text(),item.receipt.directUrl);
-  int answers=0;fixture.client.answered=[&answers](const QString& method){if(method=="history.detail")++answers;};
-  QStringList moves;const auto watch=connect(qApp,&QApplication::focusChanged,&view,[&moves](QWidget*,QWidget* now){moves.append(now?now->objectName():QStringLiteral("nothing"));});
+  fixture.client.answered=[&answers](const QString& method){if(method=="history.detail")++answers;};
+  connect(qApp,&QApplication::focusChanged,&view,[&moves](QWidget*,QWidget* now){moves.append(now?now->objectName():QStringLiteral("nothing"));});
   // Returns once the reply has been handled, not only asked for.
-  const auto reload=[&]{moves.clear();const int before=answers;emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(answers>before);};
+  const auto reload=[&]{moves.clear();interruptions.seen.clear();const int before=answers;emit fixture.session.operationsChanged();PUTGD_TRY_VERIFY(answers>before);};
   const auto url=item.receipt.directUrl;
+  QScrollArea* area=nullptr;for(auto* w=link->parentWidget();w&&!area;w=w->parentWidget())area=qobject_cast<QScrollArea*>(w);
+  QVERIFY(area);auto* bar=area->verticalScrollBar();interruptions.pane=area->widget();qApp->installEventFilter(&interruptions);
   link->setFocus(Qt::MouseFocusReason);link->selectAll();
   reload();
   PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(link),100);
-  QCOMPARE(moves,QStringList{});QCOMPARE(link->selectedText(),url);
+  QCOMPARE(moves,QStringList{});QCOMPARE(interruptions.seen,QStringList{});QCOMPARE(link->selectedText(),url);
   link->setSelection(3,7);reload();
   PUTGD_COMPARE_STEADY(link->selectedText(),url.mid(3,7),100);
   QCOMPARE(link->cursorPosition(),10);
@@ -518,8 +529,7 @@ private slots:
   QCOMPARE(moves,QStringList{});
   // A person who scrolled away from the focused field stays where they are.
   view.resize(1280,420);link->setFocus(Qt::TabFocusReason);
-  QScrollBar* bar=nullptr;for(auto* w=link->parentWidget();w&&!bar;w=w->parentWidget())if(auto* area=qobject_cast<QScrollArea*>(w))bar=area->verticalScrollBar();
-  QVERIFY(bar);PUTGD_TRY_VERIFY(bar->maximum()>0);
+  PUTGD_TRY_VERIFY(bar->maximum()>0);putgd::test::settle(200);
   bar->triggerAction(QAbstractSlider::SliderToMaximum);const int scrolled=bar->value();QVERIFY(scrolled>0);
   reload();
   PUTGD_COMPARE_STEADY(bar->value(),scrolled,100);
@@ -534,7 +544,6 @@ private slots:
   // The keyboard stays in the list where it was there.
   list->setFocus(Qt::OtherFocusReason);reload();
   PUTGD_COMPARE_STEADY(view.focusWidget(),static_cast<QWidget*>(list),100);
-  disconnect(watch);
  }
  // #2691: copying a link reloads the selected file. A paint before the reply
  // must still have the link and actions, even if the preview is already cached.
