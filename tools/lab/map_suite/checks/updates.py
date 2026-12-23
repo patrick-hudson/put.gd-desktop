@@ -39,10 +39,11 @@ def reads(words, text):
     return sum(block.size for block in same) >= .85 * len(wanted)
 
 
-def shows(g, words, name, seconds=15):
-    """The screen has WORDS on it, in the picture NAME. They are read from the picture: no accessibility service gets them (#2862)."""
+def shows(g, words, name, seconds=15, box=None):
+    """The screen has WORDS on it, in the picture NAME. They are read from the picture: no accessibility service gets them (#2862).
+    BOX is a part of the screen that is read by itself too."""
     end = time.monotonic() + seconds
-    while not reads(words, text := g.read(name)):
+    while not reads(words, text := g.read(name)) and not (box and reads(words, text := g.read(name, box))):
         g.expect(time.monotonic() < end, 'the screen does not say: ' + words)
         time.sleep(1)
     return text
@@ -992,6 +993,11 @@ def cleanup(g):
 
 # --- the two links to the release
 
+# Firefox greys an address after its server's name, and of the whole picture only that name is read (#3217). This is the row with the
+# address of a maximized Firefox below GNOME's bar, on the 1280x800 that a guest starts with.
+ADDRESS = (0, 76, 1280, 117)
+
+
 def page_closed(g):
     """The browser is gone again, as if the button had opened nothing."""
     g.ssh("pkill -f -- '[f]irefox'; sleep 3", check=False)
@@ -1041,7 +1047,7 @@ def browser_links(g):
     time.sleep(10)
     g.break_here(page_closed)
     with proves(g, 'settings.update-links', 'Release notes opens the page of the new version in the browser', 'notes.png'):
-        shows(g, 'releases/tag/v' + g.version, 'notes', 90)
+        shows(g, 'releases/tag/v' + g.version, 'notes', 90, ADDRESS)
     page_closed(g)      # it would cover the window with the other button
     updates_page(g)
     click(g, 'Download ' + g.version)

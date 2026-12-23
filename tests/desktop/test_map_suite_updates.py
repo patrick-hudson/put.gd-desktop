@@ -98,5 +98,17 @@ def test_a_download_is_read_only_once_the_browser_has_ended_it(monkeypatch):
     assert updates.browser_saves(SimpleNamespace(ssh=ssh)) == {'a.AppImage': 'abc'}
 
 
+def test_an_address_that_only_its_own_strip_gives_is_read(monkeypatch):
+    # Fedora, 2026-12-23: what the reader gave for the whole screen, and for the strip with the address, once the page had loaded.
+    monkeypatch.setattr(updates.time, 'sleep', lambda seconds: None)
+    strip = 'CG Q github.com/putgd/put.gd-desktop/releases/tag/v26.1222.9898-nightly A ww'
+    seen = lambda name, box=None: strip if box else 'Y github.com\ngithub-actions released this 3 hours ago'
+    expect = lambda right, words: None if right else pytest.fail(words)
+    g = SimpleNamespace(read=seen, expect=expect)
+    assert updates.shows(g, 'releases/tag/v26.1222.9898-nightly', 'notes', 0, updates.ADDRESS) == strip
+    with pytest.raises(pytest.fail.Exception, match='does not say'):
+        updates.shows(g, 'releases/tag/v26.1222.9897-nightly', 'notes', 0, updates.ADDRESS)
+
+
 def test_nothing_downloaded_is_said_so():
     assert updates.browser_saves(SimpleNamespace(ssh=lambda script, check=True: '' if 'sha256sum' in script else (0, '')), 0) == {}
