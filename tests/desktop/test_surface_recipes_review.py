@@ -24,6 +24,7 @@ from tools.lab.map_suite import proof
 from tools.lab.surface_driver import api
 from tools.lab.surface_driver.api import Frame, RecipeBlocked, RecipeFailed
 from tools.lab.surface_driver.context import DriverContext
+from tools.lab.surface_driver import fixtures
 from tools.lab.surface_driver.fixtures import recordings
 from tools.lab.surface_driver.fixtures.base import Scope
 from tools.lab.surface_driver.recipes import dialogs, events, recording, review, selectors
@@ -40,6 +41,25 @@ def run_target_python(script, *, timeout):
         except SystemExit as error:
             code = error.code
     return {'returncode': code, 'stdout': stdout.getvalue(), 'stderr': stderr.getvalue()}
+
+
+class ARecordingLongEnoughToZoomTwice(unittest.TestCase):
+    def test_the_check_of_the_zoom_takes_the_longer_recording(self):
+        scope, asked = Mock(), []
+
+        def capture(scope, scene, *, seconds, automatic):
+            asked.append(seconds)
+            raise RecipeBlocked('far enough')
+        with patch.object(recordings, 'capture', capture):
+            for name in ('recording', 'recording-long'):
+                with self.assertRaises(RecipeBlocked):
+                    fixtures.FACTORIES[name](scope)
+        # put.gd offers a third level from 8 px * pictures / width > 2 on; the strip of the smallest window is 876 px wide.
+        self.assertEqual(asked[0], 6)
+        self.assertGreater(8 * asked[1] * 30 / 876, 2)
+        self.assertLess(8 * asked[0] * 30 / 876, 2)
+        zoom, = (r for r in api.REGISTRY if r.name == 'review.timeline_zoom')
+        self.assertEqual(zoom.needs, ('recording-long',))
 
 
 class MintGivesNoObjectNames(unittest.TestCase):

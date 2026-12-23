@@ -1565,11 +1565,12 @@ def wheel_lanes(ctx):
     _tell(ctx)
 
 
-@recipe('review.timeline-zoom', needs=('recording',), timeout=EXPORT_BUDGET, red=_in_turn)
+@recipe('review.timeline-zoom', needs=('recording-long',), timeout=EXPORT_BUDGET, red=_in_turn)
 def timeline_zoom(ctx):
     """Every level of the zoom menu, every key and Ctrl with the wheel; a click then lands on the moment the zoomed strip shows there."""
-    rid = _open(ctx)
-    # In a wide window a short recording has two levels only: the deepest one shows eight pixels for each picture.
+    # A short recording has two levels only: the deepest one shows eight pixels for each picture. Even in the small window it takes
+    # about 220 pictures for a third, and the usual recording had as few as 203.
+    rid = _open(ctx, 'recording-long')
     small = _state(ctx, rid)['minimumSize']
     _drive(ctx, rid, 'resize', width=small[0], height=small[1])
     ctx.wait(lambda: _state(ctx, rid)['size'] == small, 'the window is small')
@@ -1592,7 +1593,7 @@ def timeline_zoom(ctx):
         ctx.wait(lambda: abs((s := _state(ctx, rid))['playheadUs'] - moment) <= 50_000 and s['preview']['shownUs'] is not None and not s['preview']['stale'], 'the click goes there')
         _shows(ctx, rid, 'clicked-when-zoomed', zero, moment)
     levels = timeline()['zoomLevels']
-    ctx.expect(levels[0] == 1 and len(levels) > 2, 'this recording has more than one zoom')
+    ctx.expect(levels[0] == 1 and len(levels) > 2, 'this recording can be zoomed in by more than one level')
     for level in [*levels[1:], 1]:
         def choose():
             _press_button(ctx, 'timelineZoom')
